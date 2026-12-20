@@ -14,6 +14,43 @@ use windows::core::{HSTRING, PCWSTR, PWSTR};
 
 use crate::util::{activate, from_wide, wide};
 
+const FOLDERID_SYSTEM: &str = "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}";
+const FOLDERID_SYSTEM_X86: &str = "{D65231B0-B2F1-4857-A4CE-A8E7C6EA7D27}";
+const FOLDERID_WINDOWS: &str = "{F38BF404-1D43-42F2-9305-67DE0B28FC23}";
+const FOLDERID_PROGRAM_FILES_X64: &str = "{6D809377-6AF0-444B-8957-A3773F02200E}";
+const FOLDERID_PROGRAM_FILES_X86: &str = "{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}";
+
+/// Normalized installation folders used to build Known-Folder AUMIDs for
+/// unpackaged desktop executables.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct DesktopRoots {
+    windows: String,
+    program_files: String,
+    program_files_x86: String,
+}
+
+impl DesktopRoots {
+    pub(crate) fn new(windows: &str, program_files: &str, program_files_x86: &str) -> Self {
+        let folder = |path: &str| {
+            path.trim_end_matches(['\\', '/'])
+                .replace('/', "\\")
+                .to_lowercase()
+        };
+        Self {
+            windows: folder(windows),
+            program_files: folder(program_files),
+            program_files_x86: folder(program_files_x86),
+        }
+    }
+
+    pub(crate) fn current(windows_dir: &str) -> Self {
+        let variable = |name: &str| std::env::var(name).unwrap_or_default();
+        let program_files =
+            std::env::var("ProgramW6432").unwrap_or_else(|_| variable("ProgramFiles"));
+        Self::new(windows_dir, &program_files, &variable("ProgramFiles(x86)"))
+    }
+}
+
 // Declared here instead of enabling a `windows` feature, which would rebuild the
 // `windows` crate and everything sharing it. kernel32 has them since Windows 8.
 #[link(name = "kernel32")]
@@ -143,7 +180,64 @@ fn display_name(aumid: &str) -> Option<String> {
     let name = unsafe { raw.to_string() };
     unsafe { CoTaskMemFree(Some(raw.0.cast_const().cast())) };
     let name = name.ok()?.trim().to_owned();
-    (!name.is_empty() && name != aumid).then_some(name)
+    (!name.is_empty() && name.to_lowercase() != aumid.to_lowercase()).then_some(name)
+}
+
+/// Start's localized display name for an unpackaged local desktop executable
+/// registered in `shell:AppsFolder` (for example `File Explorer` for
+/// `%SystemRoot%\explorer.exe` or a Start Menu shortcut's display name);
+/// needs COM on the calling thread.
+pub(crate) fn desktop_display_name(path: &str, roots: &DesktopRoots) -> Option<String> {
+    let aumid = desktop_aumid(path, roots)?;
+    display_name(&aumid)
+}
+
+/// Maps a local unpackaged `.exe` path to the AppUserModelID under which
+/// `shell:AppsFolder` indexes path-identified desktop apps.
+fn desktop_aumid(path: &str, roots: &DesktopRoots) -> Option<String> {
+    let trimmed = path.trim();
+    let local = trimmed
+        .strip_prefix(r"\\?\")
+        .or_else(|| trimmed.strip_prefix(r"\??\"))
+        .unwrap_or(trimmed);
+    let bytes = local.as_bytes();
+    if bytes.len() < 4
+        || !bytes[0].is_ascii_alphabetic()
+        || bytes[1] != b':'
+        || (bytes[2] != b'\\' && bytes[2] != b'/')
+        || installed_in(local).is_some()
+    {
+        return None;
+    }
+    let lower = local.replace('/', "\\").to_lowercase();
+    if !lower.ends_with(".exe") {
+        return None;
+    }
+    let under = |root: &str| -> Option<&str> {
+        (!root.is_empty())
+            .then(|| lower.strip_prefix(root)?.strip_prefix('\\'))
+            .flatten()
+            .filter(|rest| !rest.is_empty())
+    };
+    if let Some(rel) = under(&roots.windows) {
+        if rel == "explorer.exe" {
+            return Some("Microsoft.Windows.Explorer".to_owned());
+        }
+        if let Some(sys) = rel.strip_prefix(r"system32\") {
+            return (!sys.is_empty()).then(|| format!(r"{FOLDERID_SYSTEM}\{sys}"));
+        }
+        if let Some(wow) = rel.strip_prefix(r"syswow64\") {
+            return (!wow.is_empty()).then(|| format!(r"{FOLDERID_SYSTEM_X86}\{wow}"));
+        }
+        return Some(format!(r"{FOLDERID_WINDOWS}\{rel}"));
+    }
+    if let Some(rel) = under(&roots.program_files_x86) {
+        return Some(format!(r"{FOLDERID_PROGRAM_FILES_X86}\{rel}"));
+    }
+    if let Some(rel) = under(&roots.program_files) {
+        return Some(format!(r"{FOLDERID_PROGRAM_FILES_X64}\{rel}"));
+    }
+    Some(lower)
 }
 
 fn attribute(node: &IXmlNode, name: &str) -> String {
@@ -327,5 +421,79 @@ mod tests {
         assert_eq!(entry("Default").map(|a| a.listed), Some(true));
         assert_eq!(entry("Headless"), Some(Application::default()));
         assert_eq!(entry("Missing"), None);
+    }
+
+    #[test]
+    fn desktop_paths_map_to_shell_apps_folder_ids() {
+        let roots = DesktopRoots::new(
+            r"C:\Windows\",
+            r"C:\Program Files",
+            r"C:\Program Files (x86)",
+        );
+        let aumid = |path: &str| desktop_aumid(path, &roots);
+        assert_eq!(
+            aumid(r"C:\Windows\explorer.exe").as_deref(),
+            Some("Microsoft.Windows.Explorer")
+        );
+        assert_eq!(
+            aumid(r"\\?\c:/WINDOWS/Explorer.EXE").as_deref(),
+            Some("Microsoft.Windows.Explorer")
+        );
+        assert_eq!(
+            aumid(r"C:\Windows\System32\cmd.exe").as_deref(),
+            Some(r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\cmd.exe")
+        );
+        assert_eq!(
+            aumid(r"C:\Windows\SysWOW64\WindowsPowerShell\v1.0\powershell.exe").as_deref(),
+            Some(r"{D65231B0-B2F1-4857-A4CE-A8E7C6EA7D27}\windowspowershell\v1.0\powershell.exe")
+        );
+        assert_eq!(
+            aumid(r"C:\Windows\regedit.exe").as_deref(),
+            Some(r"{F38BF404-1D43-42F2-9305-67DE0B28FC23}\regedit.exe")
+        );
+        assert_eq!(
+            aumid(r"C:\Program Files\Contoso\App\contoso.exe").as_deref(),
+            Some(r"{6D809377-6AF0-444B-8957-A3773F02200E}\contoso\app\contoso.exe")
+        );
+        assert_eq!(
+            aumid(r"C:\Program Files (x86)\Contoso\legacy.exe").as_deref(),
+            Some(r"{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}\contoso\legacy.exe")
+        );
+        assert_eq!(
+            aumid(r"D:\Portable\Contoso\client.exe").as_deref(),
+            Some(r"d:\portable\contoso\client.exe")
+        );
+        // Packaged, device, UNC and non-executable paths do not query desktop AUMIDs.
+        assert_eq!(
+            aumid(
+                r"C:\Program Files\WindowsApps\Contoso.Notes_1.2.30.0_x64__8wekyb3d8bbwe\app.exe"
+            ),
+            None
+        );
+        assert_eq!(
+            aumid(r"\\?\GLOBALROOT\Device\HarddiskVolume3\Windows\explorer.exe"),
+            None
+        );
+        assert_eq!(aumid(r"\\server\share\tool.exe"), None);
+        assert_eq!(aumid(r"C:\Windows\System32\kernel32.dll"), None);
+    }
+
+    #[test]
+    fn explorer_resolves_its_apps_folder_display_name() {
+        let _ = unsafe {
+            windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+            )
+        };
+        let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let roots = DesktopRoots::current(&system_root);
+        let explorer = format!(r"{system_root}\explorer.exe");
+        let name = desktop_display_name(&explorer, &roots);
+        assert!(name.as_deref().is_some_and(|s| !s.is_empty()));
+        assert_eq!(
+            desktop_display_name(r"C:\NonExistent\Contoso\missing.exe", &roots),
+            None
+        );
     }
 }

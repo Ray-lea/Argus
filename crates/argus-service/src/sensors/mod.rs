@@ -359,7 +359,7 @@ impl SensorClient {
             .as_ref()
             .is_some_and(|c| c.state == SensorState::Ready && c.memory_snapshot_available)
         {
-            snapshot.hardware.memory_sensors = self.memory.sample();
+            snapshot.hardware.memory_sensors = self.memory.sample(stale_after);
         } else {
             self.memory.reset();
         }

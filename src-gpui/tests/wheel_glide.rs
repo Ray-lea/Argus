@@ -1,12 +1,103 @@
-//! Wheel glides of the vendored GPUI (`smooth_scroll` in its div.rs) at a
-//! fractional scale factor, where a scroller's far edge can lie between
-//! device pixels and snapping can fall on either side of the limit.
+//! Wheel glides of the vendored GPUI (`smooth_scroll` in its div.rs): their
+//! curves, and glides at a fractional scale factor, where a scroller's far
+//! edge can lie between device pixels and snapping can fall on either side
+//! of the limit.
 use gpui_test::{
     AppContext, Context, InteractiveElement, IntoElement, Modifiers, ParentElement, Render,
     ScrollDelta, ScrollEvent, ScrollHandle, ScrollSource, StatefulInteractiveElement, Styled,
     TestAppContext, TouchPhase, UniformListScrollHandle, VisualTestContext, Window, div, point, px,
+    smooth_scroll::{self, WheelCurve},
     uniform_list,
 };
+use std::time::{Duration, Instant};
+
+/// Past the longest glide of the curve new glides take, with a margin for
+/// the frame that lands it.
+fn past_longest() -> Duration {
+    smooth_scroll::curve().longest() + Duration::from_millis(50)
+}
+
+#[test]
+fn impulse_durations_grow_with_the_distance_from_200_to_500_ms() {
+    let close = |a: f32, b: f32| (a - b).abs() < 1e-6;
+    assert!(close(WheelCurve::Impulse.duration(100.), 0.2));
+    assert!(close(WheelCurve::Impulse.duration(200.), 0.3));
+    assert!(close(WheelCurve::Impulse.duration(-300.), 0.45));
+    assert!(close(WheelCurve::Impulse.duration(1000.), 0.5));
+    assert_eq!(WheelCurve::Impulse.longest(), Duration::from_millis(500));
+    assert_eq!(smooth_scroll::curve(), WheelCurve::Impulse);
+}
+
+#[test]
+fn ease_in_out_durations_follow_chromium_inverse_delta() {
+    let close = |a: f32, b: f32| (a - b).abs() < 1e-6;
+    assert!(close(WheelCurve::EaseInOut.duration(100.), 0.2));
+    assert!(close(WheelCurve::EaseInOut.duration(-120.), 0.2));
+    assert!(close(WheelCurve::EaseInOut.duration(300.), 0.15));
+    assert!(close(WheelCurve::EaseInOut.duration(900.), 0.1));
+    assert_eq!(WheelCurve::EaseInOut.longest(), Duration::from_millis(200));
+}
+
+#[test]
+fn both_curves_rise_monotonically_from_zero_to_one_at_any_slope() {
+    for (curve, slopes) in [
+        (
+            WheelCurve::Impulse,
+            &[0., 0.5, 1., 2., 3.9, 4., 4.1, 8., 50., 1000., 1e6][..],
+        ),
+        (
+            WheelCurve::EaseInOut,
+            &[0., 0.5, 1., 2., 1. / 0.42, 10.][..],
+        ),
+    ] {
+        for &slope in slopes {
+            assert!(curve.ease(slope, 0.).0.abs() < 1e-4, "{curve:?} at {slope}");
+            assert!(
+                (curve.ease(slope, 1.).0 - 1.).abs() < 1e-4,
+                "{curve:?} at {slope}"
+            );
+            let mut prev = 0f32;
+            for step in 0..=200 {
+                let x = step as f32 / 200.;
+                let (y, dy_dx) = curve.ease(slope, x);
+                assert!(
+                    y + 1e-4 >= prev && y <= 1. + 1e-4,
+                    "{curve:?} went back or past its end: y={y} after {prev} at x={x}, slope={slope}"
+                );
+                assert!(
+                    dy_dx >= -1e-3,
+                    "{curve:?} has a negative slope {dy_dx} at x={x}, slope={slope}"
+                );
+                prev = y;
+            }
+        }
+    }
+}
+
+#[test]
+fn curves_start_at_the_velocity_they_carry() {
+    // A retargeted glide keeps its speed: the curve starts at that slope.
+    for slope in [0., 2., 8.] {
+        let (_, start) = WheelCurve::Impulse.ease(slope, 0.);
+        assert!(
+            (start - slope).abs() < 1e-2,
+            "impulse starts at {start}, not {slope}"
+        );
+    }
+    let (_, start) = WheelCurve::EaseInOut.ease(2., 0.);
+    assert!((start - 2.).abs() < 1e-2);
+    // Ease-in-out is CSS's: halfway at half time.
+    assert!((WheelCurve::EaseInOut.ease(0., 0.5).0 - 0.5).abs() < 1e-4);
+}
+
+#[test]
+fn the_impulse_curve_covers_most_of_a_notch_in_its_first_quarter() {
+    // A notch from rest: more than half of it at a quarter of its time, where
+    // ease-in-out has gone a tenth; most of the rest coasts.
+    assert!(WheelCurve::Impulse.ease(0., 0.25).0 > 0.55);
+    assert!(WheelCurve::EaseInOut.ease(0., 0.25).0 < 0.15);
+    assert!(WheelCurve::Impulse.ease(0., 0.5).0 > 0.85);
+}
 
 /// A 50 px box with content specified in device pixels at 1.5x.
 struct Tall {
@@ -71,8 +162,8 @@ fn a_wheel_glide_leaves_a_bottom_edge_between_device_pixels() {
         frame(&mut cx);
         assert!(scroll.offset().y >= -max, "a step went past the edge");
     }
-    // Past the longest glide (200 ms), the last step lands on the target.
-    std::thread::sleep(std::time::Duration::from_millis(250));
+    // Past the longest glide, the last step lands on the target.
+    std::thread::sleep(past_longest());
     frame(&mut cx);
     let target = -max + px(100.);
     assert!(
@@ -102,7 +193,7 @@ fn a_glide_reaches_the_edge_even_when_snapping_would_stop_short() {
         assert!(scroll.scroll_by_lines(point(0., -30.)));
         window.refresh();
         window.draw(cx).clear(cx);
-        std::thread::sleep(std::time::Duration::from_millis(250));
+        std::thread::sleep(past_longest());
         window.refresh();
         window.draw(cx).clear(cx);
         assert_eq!(scroll.offset().y, end);
@@ -155,17 +246,21 @@ impl Paging {
     }
 
     /// Two frames: the first starts a glide, the second, past the longest
-    /// one (200 ms), lands it.
+    /// one, lands it.
     fn settle(&mut self) {
-        for wait in [0, 250] {
-            std::thread::sleep(std::time::Duration::from_millis(wait));
-            self.cx
-                .update_window(self.window.into(), |_, window, cx| {
-                    window.refresh();
-                    window.draw(cx).clear(cx);
-                })
-                .unwrap();
+        for wait in [Duration::ZERO, past_longest()] {
+            std::thread::sleep(wait);
+            self.frame();
         }
+    }
+
+    fn frame(&mut self) {
+        self.cx
+            .update_window(self.window.into(), |_, window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            })
+            .unwrap();
     }
 
     fn notch(&mut self, pages: f32) -> f32 {
@@ -201,6 +296,50 @@ fn a_page_notch_glides_by_most_of_the_scrollers_height() {
         .unwrap();
     paging.settle();
     assert_eq!(scroll.offset().y, px(-175.));
+}
+
+/// A notch from rest moves most of its 100 px within a quarter of its
+/// 200 ms, then coasts the rest of the way.
+#[test]
+fn a_notch_moves_most_of_the_way_first_and_coasts_to_its_target() {
+    let mut paging = Paging::new(200., 1.);
+    let scroll = paging.scroll.clone();
+    let start = Instant::now();
+    assert!(scroll.scroll_by_lines(point(0., -3.)));
+    std::thread::sleep(Duration::from_millis(50));
+    paging.frame();
+    let moved = -f32::from(scroll.offset().y);
+    // Later frames only add to it: at a quarter the curve is at 57.5 px.
+    assert!(moved >= 55., "a quarter into the notch it moved {moved} px");
+    if start.elapsed() < Duration::from_millis(150) {
+        assert!(moved < 100., "the notch ended without a tail");
+    }
+    paging.settle();
+    assert_eq!(scroll.offset().y, px(-100.));
+}
+
+/// Reduced motion: glides that start after the curve changes take the
+/// ease-in-out curve, which has barely moved a quarter of the way in.
+#[test]
+fn glides_take_the_curve_set_when_they_start() {
+    smooth_scroll::set_curve(WheelCurve::EaseInOut);
+    let mut paging = Paging::new(200., 1.);
+    let scroll = paging.scroll.clone();
+    assert!(scroll.scroll_by_lines(point(0., -3.)));
+    paging.frame();
+    let start = Instant::now();
+    std::thread::sleep(Duration::from_millis(30));
+    paging.frame();
+    if start.elapsed() < Duration::from_millis(45) {
+        let moved = -f32::from(scroll.offset().y);
+        assert!(
+            moved < 30.,
+            "ease-in-out moved {moved} px in its first fifth"
+        );
+    }
+    paging.settle();
+    assert_eq!(scroll.offset().y, px(-100.));
+    smooth_scroll::set_curve(WheelCurve::Impulse);
 }
 
 /// At 125 % a page of a box 251 device pixels tall (219.625 of them) is cut
@@ -340,6 +479,10 @@ fn div_wheel_reversal_mid_glide_discards_windup_and_stays_monotonic() {
         })
         .unwrap();
     };
+    frame(&mut cx);
+    // From the middle: the reversed notch must not run into the top, which
+    // a curve that starts slowly from rest leaves close by.
+    scroll.set_offset(point(px(0.), px(-10_000.)));
     frame(&mut cx);
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
     for _ in 0..6 {

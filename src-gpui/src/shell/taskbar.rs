@@ -2372,6 +2372,42 @@ impl LayeredSurface {
     }
 }
 
+/// The first band of a classic taskbar's strip after its task buttons, in the
+/// same row, screen pixels: a toolbar, or the language bar docked in the
+/// taskbar (GitHub issue 655). Explorer lays the buttons out anew to end
+/// before it, which may be about where the monitor narrowed them: taken for
+/// its own narrowing, the buttons' end by the tray would still lie under the
+/// band. Each band's window is a child of the strip, shown by its own style
+/// as `leading` reads the taskbar's own windows. Only the strip's own bands
+/// count: another program's window beside the buttons (as TrafficMonitor's)
+/// moves whenever their length changes, and the room ending before it would
+/// narrow them again and again.
+fn next_band(strip: HWND, buttons: HWND, axis: usize) -> Option<[i32; 4]> {
+    let tasks = rect_of(buttons)?;
+    let across = 1 - axis;
+    let mut first: Option<[i32; 4]> = None;
+    let mut next = unsafe { GetWindow(strip, GW_CHILD) }.ok();
+    while let Some(window) = next {
+        next = unsafe { GetWindow(window, GW_HWNDNEXT) }.ok();
+        let shown = unsafe { GetWindowLongW(window, GWL_STYLE) } as u32 & WS_VISIBLE.0 != 0;
+        if window == buttons || !shown {
+            continue;
+        }
+        let Some(rect) = rect_of(window) else {
+            continue;
+        };
+        if rect[axis] > tasks[axis]
+            && rect[axis + 2] > rect[axis]
+            && rect[across] < tasks[across + 2]
+            && rect[across + 2] > tasks[across]
+            && first.is_none_or(|first| rect[axis] < first[axis])
+        {
+            first = Some(rect);
+        }
+    }
+    first
+}
+
 /// The taskbar's layout, as far as the monitor's place depends on it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Geometry {
@@ -2382,6 +2418,9 @@ pub(crate) struct Geometry {
     /// Windows 10's news and interests button before the tray, screen
     /// pixels, while it shows.
     pub feeds: Option<[i32; 4]>,
+    /// The first band of a classic taskbar's strip after its task buttons,
+    /// screen pixels (`next_band`).
+    pub next_band: Option<[i32; 4]>,
     /// The container and task buttons of a classic taskbar.
     classic_buttons: Option<(HWND, HWND)>,
     /// The native Windows 11 layout, also used by the test stand-in.
@@ -2463,10 +2502,13 @@ impl Geometry {
         let leading = start
             .filter(|_| classic_buttons.is_some())
             .and_then(|start| leading(host, bar, axis, start[axis]));
+        let next_band =
+            classic_buttons.and_then(|(strip, buttons)| next_band(strip, buttons, axis));
         Self {
             bar,
             tray,
             feeds,
+            next_band,
             classic_buttons,
             windows11: shell || stand_in,
             centred: stand_in || (shell && shell_centred),
@@ -2649,7 +2691,8 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
     let along = |rect: [i32; 4]| (rect[axis] - from, rect[axis + 2] - from);
     let parts = geometry.parts;
     // Where the room by the tray ends: a gap before it (or before the news
-    // and interests button that comes first), or, on another display's
+    // and interests button, or a band of a classic taskbar's strip such as
+    // the language bar, that comes first), or, on another display's
     // taskbar, before the clock as read, else as long as it may be (with a
     // few icons beside it along a horizontal taskbar, its two lines and the
     // desktop button down a vertical one).
@@ -2657,7 +2700,11 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
     let tray = window.into_iter().chain(uia).min().map_or_else(
         || length - if vertical { px(72.) } else { px(160.) },
         |tray| {
-            let ends = geometry.feeds.map_or(tray, |feeds| feeds[axis].min(tray));
+            let ends = [geometry.feeds, geometry.next_band]
+                .into_iter()
+                .flatten()
+                .map(|rect| rect[axis])
+                .fold(tray, i32::min);
             ends - from - gap
         },
     );
@@ -2985,6 +3032,7 @@ mod tests {
             bar: [0, 1392, 2560, 1440],
             tray: Some([2047, 1392, 2560, 1440]),
             feeds: None,
+            next_band: None,
             classic_buttons: None,
             windows11: true,
             centred: true,
@@ -3203,6 +3251,42 @@ mod tests {
             rooms(&off, TaskbarPlace::Tray),
             [Room {
                 end: 831,
+                ..by_tray
+            }]
+        );
+    }
+
+    #[test]
+    fn on_a_classic_taskbar_the_room_by_the_tray_ends_before_a_band_after_the_buttons() {
+        // Windows 10 with the language bar docked in the taskbar: a band of
+        // the buttons' strip between them and the tray.
+        let classic = HWND(std::ptr::dangling_mut());
+        let g = Geometry {
+            bar: [0, 728, 1024, 768],
+            tray: Some([835, 728, 1024, 768]),
+            next_band: Some([771, 728, 831, 768]),
+            windows11: false,
+            centred: false,
+            classic_buttons: Some((classic, classic)),
+            start: Some([0, 728, 48, 768]),
+            ..geometry()
+        };
+        let by_tray = Room {
+            start: 52,
+            end: 767,
+            at_end: true,
+            narrows: true,
+        };
+        assert_eq!(rooms(&g, TaskbarPlace::Tray), [by_tray]);
+        // News and interests too: the room ends before whichever comes first.
+        let feeds = Geometry {
+            feeds: Some([719, 728, 767, 768]),
+            ..g
+        };
+        assert_eq!(
+            rooms(&feeds, TaskbarPlace::Tray),
+            [Room {
+                end: 715,
                 ..by_tray
             }]
         );

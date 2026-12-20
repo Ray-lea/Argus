@@ -1,6 +1,8 @@
-//! A CSV snapshot or configuration picker stays exclusive until cancellation
-//! or handoff. The lease also releases on window destruction and task errors.
+//! A CSV snapshot, configuration or history folder picker stays exclusive
+//! until cancellation or handoff. The lease also releases on window
+//! destruction and task errors.
 use super::{Context, Desktop, Window, label, widgets::ToastKind};
+use crate::platform::file_picker::Pick;
 use std::{
     path::PathBuf,
     sync::{Arc, Weak},
@@ -48,15 +50,13 @@ impl Desktop {
         cx: &mut Context<Self>,
         kind: &'static str,
         dialog: rfd::FileDialog,
-        save: bool,
+        pick: Pick,
     ) -> Option<Picker> {
         let lease = self.overlay.file_picker.acquire()?;
         let elevated = self.held.info.elevated;
         let pinned = self.keeps_on_top();
         let started = Instant::now();
-        let Ok(result) =
-            crate::platform::file_picker::start(window, elevated, pinned, dialog, save)
-        else {
+        let Ok(result) = crate::platform::file_picker::start(window, elevated, dialog, pick) else {
             self.notify_toast(ToastKind::Error, label("host.pickFailed"));
             cx.notify();
             return None;

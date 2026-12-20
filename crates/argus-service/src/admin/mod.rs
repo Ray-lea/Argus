@@ -1089,6 +1089,109 @@ fn remove_runtime(id: &str) -> Result<()> {
     result
 }
 
+/// Removes every administrator startup scheduled task and runtime file for `id`
+/// during portable cleanup. If a copy is still mapped by the running process,
+/// schedules that locked copy (and its ancestor folders up to the protected
+/// root) for deletion on the next restart and returns `Ok(true)`.
+pub(crate) fn remove_for_cleanup(id: &str) -> Result<bool> {
+    if !argus_core::privilege::is_elevated() {
+        return Err(5);
+    }
+    if !valid_id(id) {
+        return Err(87);
+    }
+    task::Scheduler::new()?.remove_all(id)?;
+    let mut locked = false;
+    let mut first_err: Option<u32> = None;
+    for root in [root(id)?, legacy_root(id)?] {
+        match remove_runtime_in_cleanup(&root) {
+            Ok(root_locked) => locked |= root_locked,
+            Err(code) => {
+                first_err.get_or_insert(code);
+            }
+        }
+        remove_empty_runtime(&root);
+    }
+    if let Ok(base) = crate::layout::root()
+        && let Ok(Some(base_dir)) = crate::cleanup::Directory::open(&base)
+        && base_dir.remove_empty().is_err()
+        && locked
+    {
+        schedule_delete_on_reboot(&base);
+    }
+    match first_err {
+        Some(code) => Err(code),
+        None => Ok(locked),
+    }
+}
+
+fn remove_runtime_in_cleanup(root: &Path) -> Result<bool> {
+    let Some(guard) = crate::cleanup::Directory::open(root)? else {
+        return Ok(false);
+    };
+    let mut locked = false;
+    for entry in fs::read_dir(root).map_err(io)? {
+        let entry = entry.map_err(io)?;
+        let sid = entry.file_name().to_string_lossy().into_owned();
+        if security::validate_sid(&sid).is_err() {
+            continue;
+        }
+        let dir = root.join(&sid);
+        if let Some(pin) = crate::cleanup::Directory::open(&dir)? {
+            let dir_locked = remove_runtime_files_cleanup(&dir)?;
+            locked |= dir_locked;
+            if pin.remove_empty().is_err() && dir_locked {
+                schedule_delete_on_reboot(&dir);
+            }
+        }
+    }
+    if guard.remove_empty().is_err() && locked {
+        schedule_delete_on_reboot(root);
+        if let Some(parent) = root.parent() {
+            schedule_delete_on_reboot(parent);
+        }
+    }
+    Ok(locked)
+}
+
+fn remove_runtime_files_cleanup(dir: &Path) -> Result<bool> {
+    let Some(directory) = crate::cleanup::Directory::open(dir)? else {
+        return Ok(false);
+    };
+    let mut locked = false;
+    for file in fs::read_dir(dir).map_err(io)? {
+        let file = file.map_err(io)?;
+        let name = file.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if !runtime_file(name_str) {
+            continue;
+        }
+        match remove_retrying(&directory, name_str) {
+            Ok(()) => {}
+            Err(5 | 32) if copy_name(name_str) => {
+                schedule_delete_on_reboot(&dir.join(name_str));
+                locked = true;
+            }
+            Err(code) => return Err(code),
+        }
+    }
+    Ok(locked)
+}
+
+fn schedule_delete_on_reboot(path: &Path) {
+    use windows::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
+    let wide_path = wide(&path.to_string_lossy());
+    let _ = unsafe {
+        MoveFileExW(
+            PCWSTR(wide_path.as_ptr()),
+            None,
+            MOVEFILE_DELAY_UNTIL_REBOOT,
+        )
+    };
+}
+
 fn remove_runtime_in(root: &Path) -> Result<()> {
     let Some(guard) = crate::cleanup::Directory::open(root)? else {
         return Ok(());

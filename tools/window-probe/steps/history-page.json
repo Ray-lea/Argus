@@ -1,5 +1,5 @@
 {
-  "about": "历史页的主要交互：悬停与固定时刻、选取区间、回到最新、添加第二条轨道、滚轮与键盘的缩放和平移、拖动后保持暂停、从最右列打开行菜单，并截取按名称排序的分组和浅色主题，最后单击“磁盘”表头核对进程表按该列降序排序（检查 `columns` 的 `sort`）。",
+  "about": "历史页的主要交互：悬停与固定时刻、选取区间、回到最新、添加第二条轨道、滚轮与键盘的缩放和平移、触控板横扫平移与捏合缩放（按 End 后仍生效）、拖动后保持暂停、从最右列打开行菜单，并截取按名称排序的分组和浅色主题，最后单击“磁盘”表头核对进程表按该列降序排序（检查 `columns` 的 `sort`）。",
   "window": [1280, 900],
   "steps": [
     { "control": { "page": "history", "pointerOutside": true }, "inspect": "layout", "label": "default", "capture": "default",
@@ -39,6 +39,16 @@
     { "control": { "wheel": { "x": 400, "y": 300, "lines": 5 } }, "inspect": "layout", "label": "wheel-zoom",
       "expect": { "history.follow": false } },
     { "control": { "keys": ["end"] }, "inspect": "layout", "label": "wheel-end", "expect": { "history.follow": true } },
+    { "control": { "wheel": { "x": 400, "y": 300, "pixels": 0, "phase": "started" } } },
+    { "control": { "wheel": { "x": 400, "y": 300, "pixelsX": 100, "pixels": 4 } }, "inspect": "layout", "label": "swipe-pan",
+      "expect": { "history.follow": false } },
+    { "control": { "wheel": { "x": 400, "y": 300, "pixels": 0, "phase": "ended" } } },
+    { "control": { "keys": ["end"] }, "inspect": "layout", "label": "swipe-end", "expect": { "history.follow": true } },
+    { "control": { "pinch": { "x": 400, "y": 300, "delta": 0, "phase": "started" } } },
+    { "control": { "pinch": { "x": 400, "y": 300, "delta": 0.25 } }, "inspect": "layout", "label": "pinch-zoom",
+      "expect": { "history.follow": false } },
+    { "control": { "pinch": { "x": 400, "y": 300, "delta": 0, "phase": "ended" } } },
+    { "control": { "keys": ["end"] }, "inspect": "layout", "label": "pinch-end", "expect": { "history.follow": true } },
     { "control": { "mouse": { "type": "down", "x": 70, "y": 676 } } },
     { "control": { "mouse": { "type": "up", "x": 70, "y": 676 } }, "capture": "name-sorted" },
     { "control": { "theme": "light" }, "wait": 600, "capture": "light" },

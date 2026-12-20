@@ -207,14 +207,10 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 
 ## 🔐 코드 서명 정책 (Code signing policy)
 
-무료 코드 서명 서비스는 [SignPath.io](https://about.signpath.io/)에서, 코드 서명 인증서는 [SignPath Foundation](https://signpath.org/)에서 제공합니다.
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-테스트 서명은 연동되어 있으며, 현재 정식 릴리스는 Windows Authenticode 서명 없이 배포됩니다. 정식 서명이 활성화된 뒤에는 이 저장소 소스에서 GitHub Actions로 빌드하는 Argus 기본 프로그램, 작업 관리자 보조 프로그램, 제거 프로그램, 설치 프로그램이 서명 대상이 되며, 함께 포함되는 타사 프로그램은 원래 서명을 유지합니다.
+코드 서명 검증 워크플로가 연동되어 있으며, 현재 정식 릴리스는 Windows Authenticode 서명 없이 배포됩니다. 정식 서명이 활성화된 뒤에는 이 저장소 소스에서 GitHub Actions로 빌드하는 Argus 기본 프로그램(실행 시 복제되는 특권 서비스 및 관리자 실행 사본 포함), 작업 관리자 보조 프로그램, 제거 프로그램, 설치 프로그램이 서명 대상이 되며, 함께 포함되는 타사 프로그램은 원래 서명을 유지합니다.
 
 - **코드 관리 및 리뷰(Committers and reviewers)**: [@Ray-lea](https://github.com/Ray-lea), 코드 유지 보수와 외부 기여 리뷰를 담당합니다.
-- **서명 승인(Approvers)**: [@Ray-lea](https://github.com/Ray-lea), 모든 정식 서명 요청을 직접 검토하고 승인합니다.
+- **서명 및 배포(Release signing)**: [@Ray-lea](https://github.com/Ray-lea), 정식 빌드 서명과 릴리스 배포 관리를 담당합니다.
 - **개인정보 처리방침(Privacy policy)**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). 기본으로 켜져 있는 업데이트 확인, 프록시 대체 연결, 필요 시 PawnIO 다운로드, 사용자 피드백 제출 및 타사 서비스의 데이터 처리를 설명합니다.
 
 앱 내 업데이트는 별도의 Minisign 배포 키로 설치 패키지와 버전 번호를 검증하며, Windows Authenticode는 실행 파일의 서명자를 확인하는 데 사용됩니다.

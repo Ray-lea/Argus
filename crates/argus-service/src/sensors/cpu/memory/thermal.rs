@@ -12,6 +12,12 @@ const I801: &[u8] = include_bytes!("../../../../vendor/pawnio/SmbusI801.bin");
 const PIIX4: &[u8] = include_bytes!("../../../../vendor/pawnio/SmbusPIIX4.bin");
 const BYTE: u64 = 2;
 const WORD: u64 = 3;
+/// How long a module's last temperature stands in for reads that fail:
+/// another monitor holding the bus past our wait, the AMD controller on
+/// another port, or a failed transfer. The CPU's readings ride out PCI
+/// contention the same way, and a module's temperature changes slowly.
+/// Transfers failing for longer close the bus until the next scan.
+const HOLD: Duration = Duration::from_secs(10);
 
 /// The only transfers accepted by the private module wrapper.
 pub(in crate::sensors::cpu) fn allowed(input: &[u64]) -> bool {
@@ -109,12 +115,47 @@ impl Sensor {
     }
 }
 
+/// Each module's last temperature, by address, and when it was read.
+#[derive(Default)]
+struct Held(Vec<(u8, Instant, f32)>);
+
+impl Held {
+    /// Records this sample's readings in `out`, then adds the last of the
+    /// modules that gave none now and were read within `HOLD`.
+    fn merge(&mut self, now: Instant, out: &mut Vec<MemoryTemperature>) {
+        for reading in out.iter() {
+            let held = (reading.address, now, reading.celsius);
+            match self
+                .0
+                .iter_mut()
+                .find(|(address, ..)| *address == reading.address)
+            {
+                Some(entry) => *entry = held,
+                None => self.0.push(held),
+            }
+        }
+        self.0
+            .retain(|&(_, at, _)| now.saturating_duration_since(at) < HOLD);
+        for &(address, _, celsius) in &self.0 {
+            if !out.iter().any(|reading| reading.address == address) {
+                out.push(MemoryTemperature { address, celsius });
+            }
+        }
+        out.sort_by_key(|reading| reading.address);
+    }
+}
+
 pub(super) struct Reader {
     intel: bool,
     sensor: Sensor,
     bus: Option<Module>,
     addresses: Vec<u8>,
     next_scan: Option<Instant>,
+    /// Why there are no sensors to read until the next scan.
+    absent: SensorState,
+    /// Since when every transfer to the sensors found has failed.
+    failing_since: Option<Instant>,
+    held: Held,
 }
 impl Reader {
     pub(super) fn new(id: Identity, kind: Dram, info: &MemoryInfo) -> Option<Self> {
@@ -138,10 +179,13 @@ impl Reader {
             bus: None,
             addresses: Vec::new(),
             next_scan: None,
+            absent: SensorState::NoData,
+            failing_since: None,
+            held: Held::default(),
         })
     }
+    /// Opens the controller's module. The caller holds the PCI lock.
     fn open(&self) -> Result<Module, SensorState> {
-        let _pci = super::PciGuard::acquire().ok_or(SensorState::NoData)?;
         let module = Module::open(if self.intel { I801 } else { PIIX4 })?;
         let mut identity = [0; 3];
         // I801 uses its mapped MMIO BAR. Its legacy I/O base may be zero.
@@ -156,51 +200,129 @@ impl Reader {
         }
         Ok(module)
     }
+    /// This sample's module temperatures, and those of modules read within
+    /// `HOLD` that gave none now. Brief contention for the bus left the
+    /// memory page and the monitors without one for a sample, and a single
+    /// sample without any closed the bus for a minute.
     pub(super) fn sample(&mut self, out: &mut Vec<MemoryTemperature>) -> Result<(), SensorState> {
         let now = Instant::now();
+        let read = self.read(now, out);
+        self.finish(now, read, out)
+    }
+
+    /// Adds the readings that stand in (`Held`) to this sample's `read`.
+    fn finish(
+        &mut self,
+        now: Instant,
+        read: Result<(), SensorState>,
+        out: &mut Vec<MemoryTemperature>,
+    ) -> Result<(), SensorState> {
+        self.held.merge(now, out);
+        if out.is_empty() {
+            read.and(Err(SensorState::NoData))
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Whether to scan for sensors now; why there are none to read until
+    /// the next scan.
+    fn due(&self, now: Instant) -> Result<bool, SensorState> {
         let scan = self.next_scan.is_none_or(|at| at <= now);
         if self.addresses.is_empty() && !scan {
-            return Err(SensorState::NoData);
+            return Err(self.absent);
         }
+        Ok(scan)
+    }
+
+    fn read(&mut self, now: Instant, out: &mut Vec<MemoryTemperature>) -> Result<(), SensorState> {
+        let scan = self.due(now)?;
         let _bus =
             BusLock::acquire(Bus::Smbus, Duration::from_millis(10)).ok_or(SensorState::NoData)?;
-        if self.bus.is_none() {
-            self.next_scan = Some(now + RETRY);
-            self.bus = Some(self.open()?);
-        }
-        let bus = self.bus.as_ref().ok_or(SensorState::NoData)?;
+        let bus = match self.bus.take() {
+            Some(bus) => bus,
+            None => {
+                // A busy PCI lock only puts the opening off to the next sample.
+                let _pci = super::PciGuard::acquire().ok_or(SensorState::NoData)?;
+                self.next_scan = Some(now + RETRY);
+                self.open().inspect_err(|&state| self.absent = state)?
+            }
+        };
         // -1 is a query only. Never switch the AMD controller to another bus.
         if !self.intel && bus.read(b"ioctl_piix4_port_sel", &[u64::MAX]) != Some(0) {
+            self.bus = Some(bus);
             return Err(SensorState::NoData);
         }
+        let read = self.transfer(&bus, now, scan, out);
+        // Without sensors to read the bus closes until the next scan.
+        if !self.addresses.is_empty() {
+            self.bus = Some(bus);
+        }
+        read
+    }
+
+    /// Scans for sensors when due, keeping those already found, then reads
+    /// each. `now` is the sample's time; the budgets run from the call.
+    fn transfer(
+        &mut self,
+        bus: &impl BusRead,
+        now: Instant,
+        scan: bool,
+        out: &mut Vec<MemoryTemperature>,
+    ) -> Result<(), SensorState> {
+        let started = Instant::now();
         if scan {
             self.next_scan = Some(now + RETRY);
-            self.addresses.clear();
             let base = self.sensor.base();
+            let mut complete = true;
             for address in base..base + 8 {
-                if now.elapsed() > Duration::from_millis(120) {
+                if self.addresses.contains(&address) {
+                    continue;
+                }
+                if started.elapsed() > Duration::from_millis(120) {
+                    complete = false;
                     break;
                 }
                 if self.sensor.identify(bus, address).is_some() {
                     self.addresses.push(address)
                 }
             }
+            self.addresses.sort_unstable();
+            if self.addresses.is_empty() {
+                // No module answered as a sensor: none fitted, or the
+                // firmware keeps them off the bus. A scan cut short may
+                // find them next time.
+                self.absent = if complete {
+                    SensorState::Unsupported
+                } else {
+                    SensorState::NoData
+                };
+                return Err(self.absent);
+            }
         }
+        let before = out.len();
         for &address in &self.addresses {
-            if now.elapsed() > Duration::from_millis(200) {
+            if started.elapsed() > Duration::from_millis(200) {
                 break;
             }
             if let Some(celsius) = self.sensor.temperature(bus, address) {
                 out.push(MemoryTemperature { address, celsius });
             }
         }
-        if out.is_empty() {
-            self.bus = None;
+        if out.len() > before {
+            self.failing_since = None;
+            return Ok(());
+        }
+        let since = *self.failing_since.get_or_insert(now);
+        if now.saturating_duration_since(since) >= HOLD {
+            // Failing for longer than a reading stands in: drop the sensors,
+            // and the bus with them, until the next scan.
+            self.failing_since = None;
             self.addresses.clear();
             self.next_scan = Some(now + RETRY);
-            return Err(SensorState::NoData);
+            self.absent = SensorState::NoData;
         }
-        Ok(())
+        Err(SensorState::NoData)
     }
 }
 
@@ -239,6 +361,108 @@ mod tests {
         assert!(Sensor::Hub.identify(&spd, 0x51).is_some());
         assert_eq!(Sensor::Hub.temperature(&spd, 0x51), Some(45.75));
     }
+
+    /// A DDR5 hub at 45.75 °C.
+    const HUB: &[(u8, u64, u16)] = &[
+        (0, WORD, 0x1851),
+        (3, WORD, 0x2c80),
+        (5, BYTE, 2),
+        (2, BYTE, 0x10),
+        (0x1a, BYTE, 0),
+        (0x31, WORD, 0x02dc),
+    ];
+
+    /// Hubs at the addresses that answer now.
+    struct Hubs(std::cell::Cell<&'static [u8]>);
+    impl BusRead for Hubs {
+        fn read(&self, address: u8, command: u8, protocol: u64) -> Option<u16> {
+            self.0
+                .get()
+                .contains(&address)
+                .then(|| Mock(HUB).read(address, command, protocol))?
+        }
+    }
+
+    fn hub_reader() -> Reader {
+        Reader {
+            intel: false,
+            sensor: Sensor::Hub,
+            bus: None,
+            addresses: Vec::new(),
+            next_scan: None,
+            absent: SensorState::NoData,
+            failing_since: None,
+            held: Held::default(),
+        }
+    }
+
+    /// `Reader::sample` with `bus` in place of the controller, at `now`:
+    /// the state and the addresses given.
+    fn sample(reader: &mut Reader, bus: &Hubs, now: Instant) -> (Result<(), SensorState>, Vec<u8>) {
+        let mut out = Vec::new();
+        let read = reader
+            .due(now)
+            .and_then(|scan| reader.transfer(bus, now, scan, &mut out));
+        let state = reader.finish(now, read, &mut out);
+        (state, out.iter().map(|reading| reading.address).collect())
+    }
+
+    #[test]
+    fn readings_stand_in_through_brief_failures_and_the_bus_closes_after_long_ones() {
+        let both: &[u8] = &[0x51, 0x53];
+        let bus = Hubs(both.into());
+        let mut reader = hub_reader();
+        let start = Instant::now();
+        let mut at = |seconds, answer: &'static [u8]| {
+            bus.0.set(answer);
+            sample(&mut reader, &bus, start + Duration::from_secs(seconds))
+        };
+        assert_eq!(at(0, both), (Ok(()), both.to_vec()));
+        // Another monitor's turn on the bus: the last readings stand in.
+        assert_eq!(at(2, &[]), (Ok(()), both.to_vec()));
+        assert_eq!(at(4, both), (Ok(()), both.to_vec()));
+        // One module failing this time keeps its place too.
+        assert_eq!(at(6, &[0x51]), (Ok(()), both.to_vec()));
+        assert_eq!(at(7, &[]), (Ok(()), both.to_vec()));
+        // Readings expire, but the modules found stay for a while longer,
+        // and read at once when the bus answers again.
+        assert_eq!(at(16, &[]), (Err(SensorState::NoData), vec![]));
+        assert_eq!(at(17, both), (Ok(()), both.to_vec()));
+        // Failing for longer than a reading stands in closes the bus until
+        // the next scan, a minute on.
+        assert_eq!(at(18, &[]), (Ok(()), both.to_vec()));
+        assert_eq!(at(28, &[]), (Err(SensorState::NoData), vec![]));
+        assert_eq!(at(29, both), (Err(SensorState::NoData), vec![]));
+        assert_eq!(at(28 + 60, both), (Ok(()), both.to_vec()));
+    }
+
+    #[test]
+    fn a_new_scan_keeps_the_modules_found_and_none_at_all_is_unsupported() {
+        let bus = Hubs((&[0x51u8, 0x53][..]).into());
+        let mut reader = hub_reader();
+        let start = Instant::now();
+        assert!(sample(&mut reader, &bus, start).0.is_ok());
+        // A module not answering when the minute's scan comes round is
+        // still read once it answers.
+        bus.0.set(&[0x51]);
+        assert_eq!(
+            sample(&mut reader, &bus, start + RETRY),
+            (Ok(()), vec![0x51])
+        );
+        bus.0.set(&[0x51, 0x53]);
+        assert_eq!(reader.addresses, [0x51, 0x53]);
+        let later = start + RETRY + Duration::from_secs(30);
+        assert_eq!(sample(&mut reader, &bus, later).1, [0x51, 0x53]);
+
+        // A whole scan without a sensor: there is none to read.
+        let none = Hubs((&[][..]).into());
+        let mut reader = hub_reader();
+        let unsupported = Err(SensorState::Unsupported);
+        assert_eq!(sample(&mut reader, &none, start).0, unsupported);
+        let soon = start + Duration::from_secs(5);
+        assert_eq!(sample(&mut reader, &none, soon).0, unsupported);
+    }
+
     #[test]
     fn deny_unrelated_addresses_writes_shutdown_and_invalid_ids() {
         for bad in [

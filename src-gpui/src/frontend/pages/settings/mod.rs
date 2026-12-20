@@ -387,13 +387,44 @@ impl Desktop {
                     window,
                     cx,
                 );
-                cards.push(self.setting_text(
-                    "autostart",
-                    "PowerIcon",
-                    "settings.startup.autostart.title",
-                    "settings.startup.autostart.desc",
-                    vec![autostart],
-                ));
+                if self.portable() {
+                    let title = label("settings.startup.autostart.title");
+                    let desc = label("settings.startup.autostart.desc");
+                    let note = label("settings.startup.autostart.portableNote");
+                    let p = self.nav.palette;
+                    cards.push(SectionCard::new(
+                        self.setting(
+                            "autostart",
+                            self.glyph("PowerIcon"),
+                            title.clone(),
+                            Some(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(2.))
+                                    .child(desc.clone())
+                                    .child(
+                                        div()
+                                            .text_size(theme::font(12.))
+                                            .text_color(p.muted)
+                                            .child(note.clone()),
+                                    )
+                                    .into_any_element(),
+                            ),
+                            None,
+                            vec![autostart],
+                        ),
+                        [title, desc, note],
+                    ));
+                } else {
+                    cards.push(self.setting_text(
+                        "autostart",
+                        "PowerIcon",
+                        "settings.startup.autostart.title",
+                        "settings.startup.autostart.desc",
+                        vec![autostart],
+                    ));
+                }
                 cards.push(self.start_page_setting(cx));
                 // The tray's settings are on the Components page.
                 cards.push(self.components_link(cx));
@@ -468,6 +499,9 @@ impl Desktop {
                     ));
                 }
                 cards.push(self.task_manager_card(cx));
+                if self.portable() {
+                    cards.push(self.portable_cleanup_card(cx));
+                }
             }
             "motion" => {
                 let window_motion = self.toggle(

@@ -132,13 +132,13 @@ export const GROUPS = [
   {
     name: "hidden window paint",
     about: "a hidden Win32 window with an update region painted once on an inactive desktop",
-    cargo: ["-p", "gpui-pre-windows", "--lib"],
+    cargo: ["-p", "gpui_platform_windows", "--lib"],
     tests: ["events::paint_tests::a_hidden_window_with_an_update_region_is_painted_once"],
   },
   {
     name: "renderer memory counters",
     about: "process-wide atlas page, layer and present counters",
-    cargo: ["-p", "gpui-pre-windows", "--lib"],
+    cargo: ["-p", "gpui_renderer_d3d11", "--lib"],
     tests: ["memory_stats::tests::page_lifetime_reuse_layers_and_present_status"],
   },
 ];

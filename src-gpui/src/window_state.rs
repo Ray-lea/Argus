@@ -23,7 +23,14 @@ const SUBCLASS: usize = 0x5753_5441;
 const TIMER: usize = 0xA673;
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static MAXIMIZE_ON_SHOW: AtomicBool = AtomicBool::new(false);
+static SUPPRESSED: AtomicBool = AtomicBool::new(false);
 static FILE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Stops persisting window placement (used when portable cleanup removes app
+/// data right before exit).
+pub fn suppress() {
+    SUPPRESSED.store(true, Ordering::Release);
+}
 
 fn placement(hwnd: HWND) -> Option<WINDOWPLACEMENT> {
     let mut placement = WINDOWPLACEMENT {
@@ -113,6 +120,9 @@ pub fn prepare_show(hwnd: HWND) {
 
 /// Saves the current placement (also before the process exits).
 pub fn flush() {
+    if SUPPRESSED.load(Ordering::Acquire) {
+        return;
+    }
     let hwnd = HWND(WINDOW.load(Ordering::Relaxed) as *mut _);
     if hwnd.0.is_null() || crate::window_motion::changing_visibility() {
         return;

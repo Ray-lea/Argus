@@ -2009,9 +2009,11 @@ impl Desktop {
         cx.notify();
     }
 
-    /// Keyboard on the history page: arrows move the cursor (Shift ten at a
-    /// time), Home goes to the earliest point, End back to the latest, + and −
-    /// zoom, 0 shows the whole range, Esc clears the cursor and selection.
+    /// Keyboard on the history page: Left and Right move the cursor (Shift ten
+    /// at a time), Home goes to the earliest point, End back to the latest, +
+    /// and − zoom, 0 shows the whole range, Esc clears the cursor and
+    /// selection. Up and Down select the process row above or below, Enter
+    /// opens it as a double-click does.
     pub(in crate::frontend) fn history_key(
         &mut self,
         key: &str,
@@ -2038,6 +2040,13 @@ impl Desktop {
         // Typing in the table's search box keeps its keys.
         if self.history_searching(window, cx) {
             return false;
+        }
+        match key {
+            "up" | "down" => {
+                return self.history_table_step(if key == "up" { -1 } else { 1 }, window, cx);
+            }
+            "enter" => return self.history_table_enter(window, cx),
+            _ => {}
         }
         let clock = self.history_clock();
         match key {
@@ -2224,7 +2233,7 @@ impl Desktop {
     }
 
     /// The page's state for the test controls (`inspectLayout.history`).
-    pub(in crate::frontend) fn history_inspect(&self, cx: &App) -> Value {
+    pub(in crate::frontend) fn history_inspect(&self, window: &Window, cx: &App) -> Value {
         let h = &self.perf.history;
         json!({
             "page": h.source.as_str(),
@@ -2242,6 +2251,8 @@ impl Desktop {
             "extent": [h.extent.0, h.extent.1],
             "pin": h.pin,
             "selection": h.selection.map(|(a, b)| [a, b]),
+            "tableSelected": h.selected,
+            "tableFocused": h.table_focus.as_ref().is_some_and(|focus| focus.is_focused(window)),
             "mode": if h.mode == TableMode::Range { "range" } else { "moment" },
             "lanes": h.live_lanes().map(|l| json!({"id": l.id, "reading": l.reading, "overlay": l.overlay, "weight": l.weight})).collect::<Vec<_>>(),
             "active": h.active,

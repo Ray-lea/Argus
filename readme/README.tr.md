@@ -203,14 +203,10 @@ Yayımlanan değişiklikler için [değişiklik günlüğüne](../changelog/tr-T
 
 ## 🔐 Kod imzalama politikası
 
-Ücretsiz kod imzalama [SignPath.io](https://about.signpath.io/) tarafından, sertifika ise [SignPath Foundation](https://signpath.org/) tarafından sağlanmaktadır.
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-Test imzalama entegre edilmiştir; resmî sürümler şu anda Windows Authenticode imzaları olmadan yayımlanmaktadır. Üretim imzalaması etkinleştirildiğinde, bu deponun kaynak kodundan GitHub Actions tarafından derlenen Argus uygulamasını, Görev Yöneticisi yardımcılarını, kaldırıcıyı ve yükleyiciyi kapsayacaktır. Birlikte gelen üçüncü taraf programlar kendi özgün imzalarını korur.
+Kod imzalama doğrulama iş akışı entegre edilmiştir; resmî sürümler şu anda Windows Authenticode imzaları olmadan yayımlanmaktadır. Üretim imzalaması etkinleştirildiğinde, bu deponun kaynak kodundan GitHub Actions tarafından derlenen Argus uygulamasını (çalışma zamanında oluşturulan ayrıcalıklı hizmet ve yönetici kopyaları dâhil), Görev Yöneticisi yardımcılarını, kaldırıcıyı ve yükleyiciyi kapsayacaktır. Birlikte gelen üçüncü taraf programlar kendi özgün imzalarını korur.
 
 - **Kod sorumluları ve gözden geçirenler**: [@Ray-lea](https://github.com/Ray-lea), kodun bakımından ve dış katkıların incelenmesinden sorumludur.
-- **Onaylayanlar**: [@Ray-lea](https://github.com/Ray-lea), her üretim imzalama isteğini el ile onaylamaktan sorumludur.
+- **Sürüm imzalama ve yayımlama**: [@Ray-lea](https://github.com/Ray-lea), üretim derlemelerinin imzalanmasından ve resmî sürümlerin yayımlanmasından sorumludur.
 - **Gizlilik politikası**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Varsayılan olarak etkin güncelleme denetimlerini, proxy yedeğini, isteğe bağlı PawnIO indirmelerini, gönüllü geri bildirimi ve üçüncü taraf veri işlemeyi kapsar.
 
 Uygulama içi güncellemeler, yükleyicileri ve sürüm numaralarını doğrulamak için ayrı bir Minisign sürüm anahtarı kullanır; Windows Authenticode ise bir yürütülebilir dosyanın imzalayıcısını tanımlar.

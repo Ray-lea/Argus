@@ -1,0 +1,271 @@
+# Manual Authenticode code-signing verification for x64 and ARM64 using evsign CLI.
+# Builds from clean source, signs all 5 PE targets in isolated steps, verifies
+# public trust chains and byte-identical runtime copies (service, administrator
+# grant, Task Manager replacement, main executable and uninstaller), and uploads
+# signed artifacts without publishing a release.
+name: Code signing verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: Target Windows architecture
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - x64
+          - arm64
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-signing-verify-${{ github.ref }}-${{ inputs.arch || 'all' }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  sign:
+    name: Build, sign and verify (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.arch == 'x64' && '[{"arch":"x64","runner":"windows-latest","toolchain":"stable-x86_64-pc-windows-msvc"}]' || inputs.arch == 'arm64' && '[{"arch":"arm64","runner":"windows-11-arm","toolchain":"stable-aarch64-pc-windows-msvc"}]' || '[{"arch":"x64","runner":"windows-latest","toolchain":"stable-x86_64-pc-windows-msvc"},{"arch":"arm64","runner":"windows-11-arm","toolchain":"stable-aarch64-pc-windows-msvc"}]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check signing configuration
+        env:
+          HAS_KEY: ${{ secrets.EVSIGN_KEY != '' }}
+          EVSIGN_CERT_ID: ${{ vars.EVSIGN_CERT_ID }}
+          EVSIGN_TIMESTAMP: ${{ vars.EVSIGN_TIMESTAMP }}
+          EVSIGN_NETWORK: ${{ vars.EVSIGN_NETWORK }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ($env:HAS_KEY -ne "true") {
+            Write-Error "缺少仓库 Secret EVSIGN_KEY"
+            exit 1
+          }
+          if ($env:EVSIGN_CERT_ID -and $env:EVSIGN_CERT_ID -notmatch '^\d+$') {
+            Write-Error "仓库变量 EVSIGN_CERT_ID 须为非负整数（未设置时默认使用 0）"
+            exit 1
+          }
+          if ($env:EVSIGN_TIMESTAMP -and $env:EVSIGN_TIMESTAMP -notin @("auto", "cloud", "digicert")) {
+            Write-Error "仓库变量 EVSIGN_TIMESTAMP 仅支持 auto、cloud 或 digicert"
+            exit 1
+          }
+          if ($env:EVSIGN_NETWORK -and $env:EVSIGN_NETWORK -notin @("direct", "cdn")) {
+            Write-Error "仓库变量 EVSIGN_NETWORK 仅支持 direct 或 cdn"
+            exit 1
+          }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.29.0
+
+      - name: Download and verify evsign CLI
+        env:
+          EVSIGN_CLI_URL: ${{ vars.EVSIGN_CLI_URL }}
+          EVSIGN_CLI_SHA256: ${{ vars.EVSIGN_CLI_SHA256 }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          node scripts/evsign.mjs --arch ${{ matrix.arch }} install-cli
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/verify-authenticode.ps1 -Files @("target/evsign/bin/evsign.exe") -RequireTimestamp $false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install ${{ matrix.toolchain }} --profile minimal --no-self-update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default ${{ matrix.toolchain }}
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build and stage task manager helpers
+        run: |
+          $ErrorActionPreference = "Stop"
+          cargo build -p argus-service --bins --release --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/evsign.mjs --arch ${{ matrix.arch }} prepare-helpers
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Sign helpers
+        env:
+          EVSIGN_KEY: ${{ secrets.EVSIGN_KEY }}
+          EVSIGN_PASSWORD: ${{ secrets.EVSIGN_PASSWORD }}
+          EVSIGN_CERT_ID: ${{ vars.EVSIGN_CERT_ID }}
+          EVSIGN_TIMESTAMP: ${{ vars.EVSIGN_TIMESTAMP }}
+          EVSIGN_NETWORK: ${{ vars.EVSIGN_NETWORK }}
+        run: node scripts/evsign.mjs --arch ${{ matrix.arch }} sign helpers
+
+      - name: Verify and embed signed helpers
+        timeout-minutes: 3
+        run: |
+          $ErrorActionPreference = "Stop"
+          ./scripts/verify-authenticode.ps1 -Directory "target/evsign/${{ matrix.arch }}/helpers-signed" -ReportPath "target/evsign/${{ matrix.arch }}/signatures.json"
+          node scripts/evsign.mjs --arch ${{ matrix.arch }} apply-helpers
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build application and capture NSIS uninstaller
+        env:
+          ARGUS_BUILD_METADATA: ""
+        run: |
+          $ErrorActionPreference = "Stop"
+          node scripts/build.mjs --skip-helpers --arch ${{ matrix.arch }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/install-nsis.ps1
+          node scripts/build.mjs --bundle-only --arch ${{ matrix.arch }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/evsign.mjs --arch ${{ matrix.arch }} prepare-application
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Sign application and uninstaller
+        env:
+          EVSIGN_KEY: ${{ secrets.EVSIGN_KEY }}
+          EVSIGN_PASSWORD: ${{ secrets.EVSIGN_PASSWORD }}
+          EVSIGN_CERT_ID: ${{ vars.EVSIGN_CERT_ID }}
+          EVSIGN_TIMESTAMP: ${{ vars.EVSIGN_TIMESTAMP }}
+          EVSIGN_NETWORK: ${{ vars.EVSIGN_NETWORK }}
+        run: node scripts/evsign.mjs --arch ${{ matrix.arch }} sign application
+
+      - name: Verify application and build NSIS installer
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = "Stop"
+          ./scripts/verify-authenticode.ps1 -Directory "target/evsign/${{ matrix.arch }}/application-signed" -ReportPath "target/evsign/${{ matrix.arch }}/signatures.json"
+          node scripts/evsign.mjs --arch ${{ matrix.arch }} build-installer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Sign installer
+        env:
+          EVSIGN_KEY: ${{ secrets.EVSIGN_KEY }}
+          EVSIGN_PASSWORD: ${{ secrets.EVSIGN_PASSWORD }}
+          EVSIGN_CERT_ID: ${{ vars.EVSIGN_CERT_ID }}
+          EVSIGN_TIMESTAMP: ${{ vars.EVSIGN_TIMESTAMP }}
+          EVSIGN_NETWORK: ${{ vars.EVSIGN_NETWORK }}
+        run: node scripts/evsign.mjs --arch ${{ matrix.arch }} sign installer
+
+      - name: Verify installer and stage verification artifacts
+        timeout-minutes: 3
+        run: |
+          $ErrorActionPreference = "Stop"
+          ./scripts/verify-authenticode.ps1 -Directory "target/evsign/${{ matrix.arch }}/installer-signed" -ReportPath "target/evsign/${{ matrix.arch }}/signatures.json"
+          node scripts/evsign.mjs --arch ${{ matrix.arch }} collect --verification-artifacts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install, verify all privileged runtime copies and uninstall
+        run: |
+          $ErrorActionPreference = "Stop"
+          $arch = "${{ matrix.arch }}"
+          $setup = (Get-ChildItem "target/evsign/$arch/installer-signed/*-setup.exe" | Select-Object -First 1).FullName
+          $dir = Join-Path $env:RUNNER_TEMP "argus-evsign-smoke"
+          $privileged = Join-Path $env:ProgramFiles "Argus Privileged"
+          $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+
+          $process = Start-Process $setup -ArgumentList "/S", "/D=$dir" -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
+
+          $installedExe = Join-Path $dir "argus.exe"
+          $installedUninst = Join-Path $dir "uninstall.exe"
+          $signedMainHash = (Get-FileHash -LiteralPath "target/evsign/$arch/application-signed/argus.exe" -Algorithm SHA256).Hash
+          $signedUninstHash = (Get-FileHash -LiteralPath "target/evsign/$arch/application-signed/uninstall.exe" -Algorithm SHA256).Hash
+          $signedLauncherHash = (Get-FileHash -LiteralPath "target/evsign/$arch/helpers-signed/argus-taskmgr-launcher.exe" -Algorithm SHA256).Hash
+          $signedRecoverHash = (Get-FileHash -LiteralPath "target/evsign/$arch/helpers-signed/argus-taskmgr-recover.exe" -Algorithm SHA256).Hash
+
+          if ((Get-FileHash -LiteralPath $installedExe -Algorithm SHA256).Hash -ne $signedMainHash) {
+            throw "Installed argus.exe differs from signed input"
+          }
+          if ((Get-FileHash -LiteralPath $installedUninst -Algorithm SHA256).Hash -ne $signedUninstHash) {
+            throw "Installed uninstall.exe differs from signed input"
+          }
+
+          $caller = $null
+          try {
+            $p = Start-Process $installedExe -ArgumentList "--argus-service-manage", "install", $sid -WindowStyle Hidden -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Service install failed: $($p.ExitCode)" }
+
+            $p = Start-Process $installedExe -ArgumentList "--argus-admin-manage", "enable", $sid -WindowStyle Hidden -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Administrator grant enable failed: $($p.ExitCode)" }
+
+            $caller = Start-Process $installedExe -ArgumentList "--hidden", "--stop-after", "180" -WindowStyle Hidden -PassThru
+            Start-Sleep -Seconds 8
+            if ($caller.HasExited) { throw "Caller instance exited prematurely ($($caller.ExitCode))" }
+            $created = (Get-Process -Id $caller.Id).StartTime.ToFileTimeUtc().ToString()
+            $p = Start-Process $installedExe -ArgumentList "--argus-taskmgr-manage", "enable", $sid, $caller.Id.ToString(), $created -WindowStyle Hidden -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Task Manager replacement enable failed: $($p.ExitCode)" }
+            if (-not $caller.HasExited) { Stop-Process -Id $caller.Id -Force; $caller.WaitForExit(10000) | Out-Null }
+            $caller = $null
+
+            $adminDir = Join-Path $privileged "runtime\dev.argus.taskmanager\$sid"
+            $serviceExe = Join-Path $privileged "argus-service.exe"
+            $adminExe = Join-Path $adminDir "argus-admin.exe"
+            $adminLauncherExe = Join-Path $adminDir "argus-launcher.exe"
+            $taskmgrLauncherExe = Join-Path $privileged "argus-taskmgr-launcher.exe"
+            $taskmgrRecoverExe = Join-Path $privileged "argus-taskmgr-recover.exe"
+            $taskmgrUiExe = Join-Path $privileged "argus-taskmgr-ui.exe"
+
+            foreach ($copyPath in @($serviceExe, $adminExe, $taskmgrUiExe)) {
+              if ((Get-FileHash -LiteralPath $copyPath -Algorithm SHA256).Hash -ne $signedMainHash) {
+                throw "Derived runtime binary differs from signed argus.exe: $copyPath"
+              }
+            }
+            foreach ($copyPath in @($adminLauncherExe, $taskmgrLauncherExe)) {
+              if ((Get-FileHash -LiteralPath $copyPath -Algorithm SHA256).Hash -ne $signedLauncherHash) {
+                throw "Derived launcher binary differs from signed argus-taskmgr-launcher.exe: $copyPath"
+              }
+            }
+            if ((Get-FileHash -LiteralPath $taskmgrRecoverExe -Algorithm SHA256).Hash -ne $signedRecoverHash) {
+              throw "Derived recovery binary differs from signed argus-taskmgr-recover.exe"
+            }
+
+            ./scripts/verify-authenticode.ps1 -Files @(
+              $installedExe,
+              $installedUninst,
+              $serviceExe,
+              $adminExe,
+              $adminLauncherExe,
+              $taskmgrLauncherExe,
+              $taskmgrRecoverExe,
+              $taskmgrUiExe
+            )
+          } finally {
+            if ($null -ne $caller -and -not $caller.HasExited) {
+              Stop-Process -Id $caller.Id -Force -ErrorAction SilentlyContinue
+            }
+            Start-Process $installedExe -ArgumentList "--argus-taskmgr-manage", "restore", $sid -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue | Out-Null
+            Start-Process $installedExe -ArgumentList "--argus-admin-manage", "disable", $sid -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue | Out-Null
+            Start-Process $installedExe -ArgumentList "--argus-service-remove" -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue | Out-Null
+          }
+
+          node scripts/uninstall-smoke.mjs $dir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Collect verification report
+        run: |
+          $arch = "${{ matrix.arch }}"
+          Copy-Item "target/evsign/$arch/signatures.json" "target/evsign/$arch/artifacts/"
+          @"
+          ## Code signing verification ($arch)
+          - Source commit: $env:GITHUB_SHA
+          - Verified signed build targets: 5
+          - Verified installed and runtime copies: 8
+          "@ | Add-Content $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Argus-signed-verify-${{ matrix.arch }}-${{ github.sha }}
+          path: target/evsign/${{ matrix.arch }}/artifacts/*
+          if-no-files-found: error
+          retention-days: 14
