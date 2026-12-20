@@ -1,5 +1,8 @@
-//! The window's pages: which there are, in the navigation's order, and the
+//! The window's pages: which there are, in the default order, and the
 //! name each goes by in preferences, text keys and test controls.
+
+mod navigation;
+pub use navigation::Navigation;
 
 /// Where Ctrl+F and `/` send the keyboard from a page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -64,7 +67,7 @@ impl Page {
         Page::ALL.into_iter().find(|page| page.as_str() == name)
     }
 
-    /// Where the page is in the navigation, from 0.
+    /// Stable index in `Page::ALL`, independent of navigation preferences.
     pub const fn index(self) -> usize {
         self as usize
     }

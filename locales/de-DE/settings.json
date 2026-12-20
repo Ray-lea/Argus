@@ -54,7 +54,12 @@
     "title": "Navigationsposition",
     "desc": "Im Seitenbereich werden standardmäßig nur Symbole angezeigt; die Schaltfläche ☰ oben links erweitert ihn.",
     "side": "Seitlich",
-    "top": "Oben"
+    "top": "Oben",
+    "itemsTitle": "Navigationseinträge",
+    "itemsDesc": "Verschieben Sie Einträge durch Ziehen oder mit den Pfeilen nach oben und unten. Ausgeblendete Seiten lassen sich weiterhin per Tastenkombination öffnen.",
+    "always": "Immer sichtbar",
+    "reset": "Standardwerte wiederherstellen",
+    "customize": "Anpassen"
   },
   "startup": {
     "autostart": {

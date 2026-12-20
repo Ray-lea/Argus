@@ -239,6 +239,23 @@ impl Desktop {
             .child(grip)
             .into_any_element()
     }
+    pub(in crate::frontend) fn reset_navigation_layout(&self) {
+        self.nav
+            .navigation_regions
+            .borrow_mut()
+            .fill(Bounds::default());
+        let mut mark = self.nav.mark.get();
+        mark.epoch += 1;
+        self.nav.mark.set(mark);
+        self.nav.toolbar_fit.replace(Default::default());
+        if self.options.test {
+            self.nav
+                .anchors
+                .borrow_mut()
+                .retain(|key, _| !key.starts_with("page-nav-"));
+        }
+    }
+
     pub(in crate::frontend) fn navigation(
         &self,
         top: bool,
@@ -246,11 +263,25 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let selected = PAGES
+        // A shortcut or startup preference can open a hidden page. Keep its
+        // selected tab while it is open, without changing the saved layout.
+        let pages: Vec<_> = self
+            .nav
+            .items
+            .order()
+            .iter()
+            .copied()
+            .filter(|page| self.nav.items.is_visible(*page) || *page == self.nav.page)
+            .map(|page| PAGES[page.index()])
+            .collect();
+        let selected = pages
             .iter()
             .position(|page| page.0 == self.nav.page)
             .unwrap_or(0);
-        let names = PAGES.map(|(page, _)| label(&format!("shell.page.{page}")));
+        let names: Vec<_> = pages
+            .iter()
+            .map(|(page, _)| label(&format!("shell.page.{page}")))
+            .collect();
         // On a user-narrowed rail, give the translated labels room before
         // spending the remaining width on the two insets and the icon gap.
         let spacing = if !top && self.nav.nav_expanded {
@@ -423,9 +454,10 @@ impl Desktop {
                 cx,
             );
         };
-        let entry = |index: usize, page: Page, glyph: &'static str| {
-            let name = &names[index];
-            let chosen = index == selected;
+        let entry = |position: usize, page: Page, glyph: &'static str| {
+            let index = page.index();
+            let name = &names[position];
+            let chosen = position == selected;
             let control = SharedString::from(format!("page-nav-{page}"));
             let title = tr!("shell.pageTitle", page = name.clone(), key = index + 1);
             let has_dot = page == Page::Settings && update_waiting;
@@ -434,7 +466,7 @@ impl Desktop {
             gpui_kit::base::Tab::new(("page", index))
                 .selected(chosen)
                 .line_height(theme::line_height())
-                .set_position(index + 1, PAGES.len())
+                .set_position(position + 1, pages.len())
                 .accessibility_label(name.clone())
                 .relative()
                 .flex()
@@ -454,7 +486,7 @@ impl Desktop {
                     // While the tabs morph they move every frame: note where
                     // they are, without drawing the desktop again each time.
                     let track = track_region(
-                        index + 1,
+                        position + 1,
                         self.nav.navigation_regions.clone(),
                         owner.clone(),
                     );
@@ -470,7 +502,7 @@ impl Desktop {
                         }
                         let bounds = navigation_content_bounds(bounds, scroll.as_ref());
                         if morphing {
-                            regions.borrow_mut()[index + 1] = bounds;
+                            regions.borrow_mut()[position + 1] = bounds;
                         } else {
                             track(bounds, window, cx);
                         }
@@ -501,7 +533,7 @@ impl Desktop {
                             .justify_center()
                     };
                     tab.h(px(32.))
-                        .w(widths[index])
+                        .w(widths[position])
                         .px_0()
                         .overflow_hidden()
                         .child(
@@ -615,7 +647,7 @@ impl Desktop {
                 })
                 .when(!wrap && !morphing, |tabs| tabs.flex_shrink_0())
                 .children(
-                    PAGES
+                    pages
                         .iter()
                         .enumerate()
                         .map(|(index, (page, glyph))| entry(index, *page, glyph)),
@@ -684,9 +716,11 @@ impl Desktop {
                     });
                 }
             });
-        for (index, (page, glyph)) in PAGES.iter().enumerate() {
-            // Components, Settings and About sit apart at the end.
-            if *page == Page::Components {
+        // Separate only a trailing group of utility pages, even if the
+        // first of them is hidden or moved into the main list.
+        let last_main = pages.iter().rposition(|(page, _)| page.opens_at_start());
+        for (index, (page, glyph)) in pages.iter().enumerate() {
+            if last_main.is_some_and(|last| index == last + 1) {
                 items = items.child(div().flex_1());
             }
             items = items.child(entry(index, *page, glyph));

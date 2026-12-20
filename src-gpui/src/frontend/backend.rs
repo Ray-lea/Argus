@@ -1255,8 +1255,13 @@ impl Desktop {
                 self.process.details_hold = None;
                 if self.nav.page != page {
                     self.nav.page_epoch = self.nav.page_epoch.wrapping_add(1);
-                    self.nav.page_direction =
-                        (page.index() as f32 - self.nav.page.index() as f32).signum();
+                    let items = &self.nav.items;
+                    self.nav.page_direction = (items.position(page) as f32
+                        - items.position(self.nav.page) as f32)
+                        .signum();
+                    if !items.is_visible(page) || !items.is_visible(self.nav.page) {
+                        self.reset_navigation_layout();
+                    }
                     self.nav.page_switched = Instant::now();
                     self.nav.page_enter_pending = true;
                     self.overlay.drop_select();
@@ -1657,7 +1662,7 @@ impl Desktop {
         // Ctrl+1–9 also while typing in the search box.
         if key == "tab" && m.control && !m.alt && !m.platform {
             self.act(
-                FrontendAction::Page(self.nav.page.cycle(m.shift)),
+                FrontendAction::Page(self.nav.items.cycle(self.nav.page, m.shift)),
                 window,
                 cx,
             );

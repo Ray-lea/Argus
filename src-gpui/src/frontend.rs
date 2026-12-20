@@ -61,7 +61,7 @@ mod widgets;
 use crate::{Options, native_runtime::Host};
 use answers::Answer;
 use argus_core::tr;
-pub(in crate::frontend) use argus_view_logic::page::Page;
+pub(in crate::frontend) use argus_view_logic::page::{Navigation, Page};
 pub(in crate::frontend) use argus_view_logic::views::{
     ConnectionView, CpuMode, DevicePage, ProcessView,
 };
@@ -87,6 +87,7 @@ use theme::{Palette, icon, label};
 use units::ByteUnitExt as _;
 /// The preference for SMART raw values in hexadecimal (default decimal).
 const DISK_RAW_HEX: &str = "diskRawHex";
+const NAV_ITEMS: &str = "navigationItems";
 /// Minutes hidden before the window gives its memory back; 0 for never.
 const RELEASE_HIDDEN_MINUTES: [u64; 4] = [0, 1, 10, 30];
 const DEFAULT_RELEASE_HIDDEN_MINUTES: u64 = 10;
@@ -502,6 +503,7 @@ impl Desktop {
             .get("detailsWidth", f32::from(theme::dimension("detailsWidth")))
             .clamp(Self::DETAILS_MIN_WIDTH, Self::DETAILS_MAX_WIDTH);
         let nav_top = prefs.get::<String>("navPosition", "top".into()) == "top";
+        let nav_items = Navigation::from_value(&prefs.get(NAV_ITEMS, Value::Null));
         let nav_expanded = prefs.get("navExpanded", false);
         let nav_width = Desktop::clamp_nav_width(prefs.get("navWidth", layout::NAV_WIDTH));
         let sections: HashSet<String> = prefs
@@ -686,6 +688,8 @@ impl Desktop {
                 render_count: Default::default(),
                 regions: regions::Regions::default(),
                 nav_top,
+                items: nav_items,
+                editing_navigation: false,
                 nav_expanded,
                 nav_width,
                 mark: Default::default(),
