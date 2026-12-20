@@ -283,7 +283,6 @@ impl Desktop {
         let field = self.text_field(
             &input,
             widgets::input(&input),
-            widgets::Field::Boxed,
             usual.into(),
             true,
             window,

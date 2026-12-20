@@ -1,22 +1,10 @@
-// Compares two builds (or one build under two environments) by alternating
-// runs of scripts/perf-native.mjs, and reports per phase how the new side
-// differs from the base: the method of docs/development/performance.md in one
-// command.
+// Compares two builds (or environments) via alternating runs of
+// scripts/perf-native.mjs and writes target/native-validation/<label>/summary.json.
+// Method and options: docs/development/performance.md#对照两个构建.
 //
 //   node scripts/perf-ab.mjs <label> <base.exe> <new.exe> [--pairs N]
 //     [--base-env NAME=VALUE]… [--new-env NAME=VALUE]… [--default-scheduling]
 //     [-- <options of perf-native.mjs>…]
-//
-// Each pair measures both sides back to back, and the side that goes first
-// alternates. Runs are confined to the performance cores (see
-// ARGUS_PROBE_PERFORMANCE_CORES) unless --default-scheduling is given. The
-// same executable may stand on both sides with --base-env / --new-env, to
-// compare a switch such as ARGUS_TABLE_ROWS=component. Everything after `--`
-// goes to every run: --scenario, --fixture, --stream-fixture, --seconds,
-// --width, --no-capture and so on.
-//
-// Runs are written to target/native-validation/<label>-b<N> and -n<N>, the
-// comparison to target/native-validation/<label>/summary.json.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";

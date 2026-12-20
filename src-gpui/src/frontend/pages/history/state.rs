@@ -447,6 +447,8 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) restored: bool,
     /// Theme and language the readings' names and colours were made for.
     pub(super) catalogue_key: (bool, u8),
+    /// The sampler shares each adapter's immutable info across snapshots.
+    pub(super) catalogue_gpus: Vec<std::sync::Arc<argus_core::hardware::GpuInfo>>,
     /// When each query was last sent, and what the table's answer is for.
     pub(super) channels_asked: Option<Instant>,
     pub(super) range_asked: Option<Instant>,
@@ -475,6 +477,10 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) fixture_watch: Heard<WatchView>,
     /// The table's selected row (name, or name and PID).
     pub(super) selected: Option<String>,
+    /// The process table's keyboard focus, made with its first drawing: while
+    /// it holds the focus, the selected row is the node assistive technology
+    /// follows.
+    pub(super) table_focus: Option<gpui_kit::gpui::FocusHandle>,
     /// The processes the tooltip ranks, for the point (start, span) they were asked for.
     pub(super) tip: Option<((i64, i64), super::tip::TipAnswer)>,
     pub(super) tip_for: Option<(i64, i64)>,
@@ -633,6 +639,53 @@ impl Kinds {
 }
 
 impl HistoryState {
+    pub(in crate::frontend) fn retained(&self) -> [argus_core::diagnostics::memory::Estimate; 2] {
+        use argus_core::diagnostics::memory::Estimate;
+        let mut series = Estimate::default();
+        for p in self
+            .points
+            .iter()
+            .chain(&self.previous)
+            .chain(&self.overview)
+            .chain(&self.stash)
+        {
+            series += Estimate::vector(&p.ts);
+            series.bytes += Estimate::vector(&p.span).bytes
+                + Estimate::vector(&p.frame).bytes
+                + Estimate::vector(&p.peak).bytes
+                + Estimate::vector(&p.gaps).bytes
+                + Estimate::map(&p.columns).bytes;
+            for column in p.columns.values() {
+                series.bytes += Estimate::vector(&column.mean).bytes
+                    + Estimate::vector(&column.low).bytes
+                    + Estimate::vector(&column.high).bytes;
+            }
+        }
+        let mut rows = Estimate::default();
+        if let Some(frame) = self.frame.get() {
+            rows += Estimate::vector(&frame.processes);
+        }
+        if let Some(cache) = &self.table_cache {
+            rows += cache.retained();
+        }
+        for table in self
+            .table
+            .iter()
+            .chain(&self.trends)
+            .chain(self.curves.values().map(|c| &c.table))
+        {
+            let list = &table.processes;
+            rows += Estimate::vector(list);
+            let bytes: usize = list
+                .iter()
+                .take(16)
+                .map(|p| p.name.capacity() + Estimate::vector(&p.trend).bytes)
+                .sum();
+            rows.bytes += bytes * list.len() / list.len().clamp(1, 16);
+        }
+        [series, rows]
+    }
+
     pub(super) fn request_tip(
         &mut self,
         point: (i64, i64),
@@ -715,6 +768,7 @@ impl Default for HistoryState {
             range_name: None,
             restored: false,
             catalogue_key: (false, u8::MAX),
+            catalogue_gpus: Vec::new(),
             channels_asked: None,
             range_asked: None,
             points_asked: None,
@@ -731,6 +785,7 @@ impl Default for HistoryState {
             fixture_points: None,
             fixture_watch: Heard::NotYet,
             selected: None,
+            table_focus: None,
             tip: None,
             tip_for: None,
             tip_kind: super::tip::TipList::Nothing,
@@ -1128,9 +1183,24 @@ impl HistoryState {
     /// Moves the window by `dt` inside the range; this pauses following.
     pub(super) fn pan(&mut self, dt: i64, duration: Duration) {
         let span = self.span();
-        let from =
-            (self.view.0 + dt).clamp(self.extent.0, (self.extent.1 - span).max(self.extent.0));
+        let from = self.panned(dt);
         self.set_window(from, from + span, duration);
+    }
+
+    /// Where the window starts moved by `dt` inside the range.
+    fn panned(&self, dt: i64) -> i64 {
+        let span = self.span();
+        (self.view.0 + dt).clamp(self.extent.0, (self.extent.1 - span).max(self.extent.0))
+    }
+
+    /// Moves the window by `dt` as `pan` does, but only when it moves: a
+    /// touchpad brushed sideways at the range's end keeps following.
+    pub(super) fn pan_if_moved(&mut self, dt: i64, duration: Duration) -> bool {
+        if self.panned(dt) == self.view.0 {
+            return false;
+        }
+        self.pan(dt, duration);
+        true
     }
 
     /// The whole range again.

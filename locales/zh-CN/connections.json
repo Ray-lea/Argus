@@ -58,9 +58,7 @@
   "close": {
     "failed": "无法断开连接 {local} → {remote}。{error}",
     "error": {
-      "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus。",
-      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此操作。",
-      "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。"
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此操作。"
     }
   }
 }

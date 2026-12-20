@@ -409,14 +409,28 @@ mod native {
             }
             first
         };
+        // Unquoted candidates have already been tried in the current directory.
+        let current = quoted.map(|_| Path::new(""));
+        Some(find_executable(first, current, search_path).unwrap_or_else(|| first.to_owned()))
+    }
+
+    pub(super) fn find_executable(
+        first: &str,
+        directory: Option<&Path>,
+        search_path: Option<&std::ffi::OsStr>,
+    ) -> Option<String> {
         if !first.contains(['\\', '/', ':']) {
             let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-            // The unquoted candidates have already been tried in the current directory.
-            let dirs = quoted
-                .map(|_| std::path::PathBuf::new())
+            let dirs = directory
+                .map(Path::to_path_buf)
                 .into_iter()
                 .chain(std::iter::once(Path::new(&root).join("System32")))
-                .chain(search_path.into_iter().flat_map(std::env::split_paths));
+                .chain(
+                    search_path
+                        .into_iter()
+                        .flat_map(std::env::split_paths)
+                        .filter(|p| !p.as_os_str().is_empty()),
+                );
             let with_exe = Path::new(first)
                 .extension()
                 .is_none()
@@ -435,7 +449,7 @@ mod native {
                 }
             }
         }
-        Some(first.to_owned())
+        None
     }
 
     /// Target and arguments of a `.lnk` shortcut.
@@ -753,6 +767,14 @@ mod tests {
             );
         }
         assert_eq!(missing.as_deref(), Some("ContosoMissing.exe"));
+    }
+
+    #[test]
+    fn empty_path_entries_do_not_search_argus_current_directory() {
+        assert!(std::path::Path::new("Cargo.toml").is_file());
+        let dir = std::env::temp_dir().join(unique("argus-empty-path-"));
+        let search = std::ffi::OsString::from(format!(";{};;", dir.display()));
+        assert_eq!(find_executable("Cargo.toml", None, Some(&search)), None);
     }
 
     #[test]

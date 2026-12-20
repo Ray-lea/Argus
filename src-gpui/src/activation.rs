@@ -19,7 +19,7 @@ use windows::{
             WindowsAndMessaging::*,
         },
     },
-    core::BOOL,
+    core::{BOOL, PCWSTR, w},
 };
 
 const SUBCLASS: usize = 0x4143_5456;
@@ -233,14 +233,65 @@ pub(crate) fn focus(hwnd: HWND) {
     }
 }
 
+fn eq_ascii_ignore_case(wide: &[u16], ascii: &[u8]) -> bool {
+    wide.len() == ascii.len()
+        && wide
+            .iter()
+            .zip(ascii)
+            .all(|(&w, &b)| u8::try_from(w).is_ok_and(|c| c.eq_ignore_ascii_case(&b)))
+}
+
+/// Whether `hwnd` is a Windows desktop host (`GetShellWindow`, `Progman`, or a
+/// desktop `WorkerW`). Placing Argus behind a desktop host hides it behind the
+/// desktop itself.
+fn is_desktop_host(hwnd: HWND) -> bool {
+    unsafe {
+        let shell = GetShellWindow();
+        if !shell.is_invalid() && hwnd == shell {
+            return true;
+        }
+        let mut class = [0u16; 32];
+        let len = usize::try_from(GetClassNameW(hwnd, &mut class))
+            .unwrap_or(0)
+            .min(class.len());
+        let class = &class[..len];
+        if eq_ascii_ignore_case(class, b"Progman") {
+            return true;
+        }
+        if eq_ascii_ignore_case(class, b"WorkerW") {
+            if FindWindowExW(Some(hwnd), None, w!("SHELLDLL_DefView"), PCWSTR::null())
+                .is_ok_and(|child| !child.is_invalid())
+            {
+                return true;
+            }
+            if !shell.is_invalid() {
+                let mut shell_pid = 0u32;
+                let mut pid = 0u32;
+                GetWindowThreadProcessId(shell, Some(&mut shell_pid));
+                GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                if shell_pid != 0 && pid == shell_pid {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
 fn restore_after(hwnd: HWND, next: HWND) -> HWND {
     unsafe {
         for candidate in [GetForegroundWindow(), next] {
+            if candidate.is_invalid() {
+                continue;
+            }
             let root = GetAncestor(candidate, GA_ROOT);
             if !root.is_invalid()
                 && root != hwnd
                 && GetAncestor(root, GA_ROOTOWNER) != hwnd
                 && IsWindowVisible(root).as_bool()
+                && !IsIconic(root).as_bool()
+                && !cloaked(root)
+                && !is_desktop_host(root)
                 && GetWindowLongPtrW(root, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0
             {
                 // Inserting behind a normal window also removes WS_EX_TOPMOST.
@@ -308,7 +359,7 @@ unsafe extern "system" fn procedure(
 
 #[cfg(test)]
 mod tests {
-    use super::covers;
+    use super::{covers, eq_ascii_ignore_case};
     use windows::Win32::Foundation::RECT;
     #[test]
     fn large_obstructions_are_distinct_from_small_tooltips_and_empty_windows() {
@@ -337,5 +388,16 @@ mod tests {
             }
         ));
         assert!(!covers(RECT::default(), target));
+    }
+
+    #[test]
+    fn desktop_class_matching_is_exact_and_case_insensitive() {
+        let wide = |text: &str| text.encode_utf16().collect::<Vec<u16>>();
+        assert!(eq_ascii_ignore_case(&wide("Progman"), b"Progman"));
+        assert!(eq_ascii_ignore_case(&wide("progman"), b"Progman"));
+        assert!(eq_ascii_ignore_case(&wide("WorkerW"), b"WorkerW"));
+        assert!(!eq_ascii_ignore_case(&wide("ProgmanExtra"), b"Progman"));
+        assert!(!eq_ascii_ignore_case(&wide("Worker"), b"WorkerW"));
+        assert!(!eq_ascii_ignore_case(&[0x4E2D; 7], b"Progman"));
     }
 }

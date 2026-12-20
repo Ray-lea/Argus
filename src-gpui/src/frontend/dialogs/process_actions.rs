@@ -92,6 +92,7 @@ impl Desktop {
             "priority" => "set_priority",
             "ioPriority" => "set_io_priority",
             "memoryPriority" => "set_memory_priority",
+            "cpuSets" => "set_cpu_sets",
             "suspend" => "set_suspended",
             _ => "set_efficiency_mode",
         };
@@ -195,14 +196,14 @@ impl Desktop {
             "end" if picked && failed.is_empty() => (
                 ToastKind::Success,
                 tr!("actions.selection.end.done", count = total),
-                5000,
+                3000,
             ),
             "end" if total > 1 || picked => {
                 if failed.is_empty() {
                     (
                         ToastKind::Success,
                         tr!("actions.endGroup.done", name = name, count = total),
-                        5000,
+                        3000,
                     )
                 } else {
                     (
@@ -301,7 +302,7 @@ impl Desktop {
                     )
                 }
             }
-            "ioPriority" | "memoryPriority" => {
+            "ioPriority" | "memoryPriority" | "cpuSets" => {
                 let wanted = batch
                     .priority
                     .as_ref()

@@ -6,12 +6,7 @@
     "done": "{name} a été terminé.",
     "failed": "Impossible de terminer {name}. {error}",
     "error": {
-      "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur. Les processus protégés peuvent rester impossibles à terminer.",
-      "accessDeniedPrivileged": "Windows a refusé l’opération, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
-      "notFound": "Le processus est déjà terminé.",
       "critical": "Il s’agit d’un processus système critique. Son arrêt ferait planter Windows ; l’opération a été bloquée.",
-      "refused": "Argus n’autorise pas l’arrêt de ce processus.",
-      "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez.",
       "criticalityUnknown": "Argus n’a pas pu vérifier s’il s’agit d’un processus système critique ; l’opération a été bloquée."
     }
   },
@@ -60,23 +55,10 @@
       "many": "Priorité modifiée pour {count} processus ; échecs : {failed} (accès refusé ou processus déjà terminés).",
       "other": "Priorité modifiée pour {count} processus ; échecs : {failed} (accès refusé ou processus déjà terminés)."
     },
-    "done": "La priorité de {name} a été définie sur {priority}.",
-    "error": {
-      "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur. La priorité des processus protégés peut rester impossible à modifier.",
-      "accessDeniedPrivileged": "Windows a refusé la modification, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
-      "refused": "Argus n’autorise pas cette modification pour ce processus.",
-      "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez."
-    }
+    "done": "La priorité de {name} a été définie sur {priority}."
   },
   "ioPriority": {
     "failed": "Impossible de modifier la priorité d’I/O de {name}. {error}",
-    "error": {
-      "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur. La priorité d’I/O des processus protégés peut rester impossible à modifier.",
-      "accessDeniedPrivileged": "Windows a refusé la modification, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
-      "refused": "Argus n’autorise pas cette modification pour ce processus.",
-      "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez.",
-      "notFound": "{name} est déjà terminé."
-    },
     "partial": {
       "one": "Priorité d’I/O modifiée pour {count} processus ; non modifiés : {failed}. {error}",
       "many": "Priorité d’I/O modifiée pour {count} processus ; non modifiés : {failed}. {error}",
@@ -86,19 +68,21 @@
   },
   "memoryPriority": {
     "failed": "Impossible de modifier la priorité mémoire de {name}. {error}",
-    "error": {
-      "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur ; les processus protégés peuvent rester inaccessibles.",
-      "accessDeniedPrivileged": "Windows a refusé la modification, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
-      "refused": "Argus n’autorise pas cette modification pour ce processus.",
-      "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez.",
-      "notFound": "{name} est déjà terminé."
-    },
     "partial": {
       "one": "Priorité mémoire modifiée pour {count} processus ; non modifiés : {failed}. {error}",
       "many": "Priorité mémoire modifiée pour {count} processus ; non modifiés : {failed}. {error}",
       "other": "Priorité mémoire modifiée pour {count} processus ; non modifiés : {failed}. {error}"
     },
     "done": "La priorité mémoire de {name} est désormais « {priority} »."
+  },
+  "cpuSets": {
+    "failed": "Impossible de modifier les cœurs utilisés par {name}. {error}",
+    "partial": {
+      "one": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}",
+      "many": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}",
+      "other": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}"
+    },
+    "done": "Les cœurs par défaut de {name} sont désormais « {priority} »."
   },
   "efficiency": {
     "on": {
@@ -118,28 +102,19 @@
         "other": "Mode d’efficacité désactivé pour {count} processus ; échecs : {failed} (accès refusé ou processus déjà terminés)."
       },
       "done": "Mode d’efficacité désactivé pour {name}."
-    },
-    "error": {
-      "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur. Le mode d’efficacité des processus protégés peut rester impossible à modifier.",
-      "accessDeniedPrivileged": "Windows a refusé la modification, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
-      "refused": "Argus n’autorise pas cette modification pour ce processus.",
-      "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez."
     }
   },
   "suspend": {
     "title": "Suspendre {name} ?",
-    "body": "Tous les threads du PID {pid} seront arrêtés jusqu’à sa reprise. Ses fenêtres ne répondront plus et les connexions réseau peuvent expirer ; certains programmes (jeux, applications avec anti-triche ou autoprotection) peuvent échouer.",
+    "body": "Le PID {pid} cessera de s’exécuter jusqu’à sa reprise ; ses fenêtres ne répondront plus et ses connexions réseau peuvent être coupées.",
     "bodyGroup": {
-      "one": "{count} processus de {name} sera suspendu jusqu’à sa reprise. Ses fenêtres ne répondront plus et les connexions réseau peuvent expirer ; certains programmes (jeux, applications avec anti-triche ou autoprotection) peuvent échouer.",
-      "many": "Les {count} processus de {name} seront suspendus jusqu’à leur reprise. Leurs fenêtres ne répondront plus et les connexions réseau peuvent expirer ; certains programmes (jeux, applications avec anti-triche ou autoprotection) peuvent échouer.",
-      "other": "Les {count} processus de {name} seront suspendus jusqu’à leur reprise. Leurs fenêtres ne répondront plus et les connexions réseau peuvent expirer ; certains programmes (jeux, applications avec anti-triche ou autoprotection) peuvent échouer."
+      "one": "{count} processus de {name} sera suspendu jusqu’à sa reprise ; ses fenêtres ne répondront plus et ses connexions réseau peuvent être coupées.",
+      "many": "Les {count} processus de {name} seront suspendus jusqu’à leur reprise ; leurs fenêtres ne répondront plus et leurs connexions réseau peuvent être coupées.",
+      "other": "Les {count} processus de {name} seront suspendus jusqu’à leur reprise ; leurs fenêtres ne répondront plus et leurs connexions réseau peuvent être coupées."
     },
     "confirm": "Suspendre",
     "error": {
-      "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur ; les processus protégés peuvent rester inaccessibles.",
-      "accessDeniedPrivileged": "Windows a refusé l’opération, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
       "refused": "Il s’agit d’un processus système, d’un processus gelé par Windows, ou d’un processus dont la suspension empêcherait l’écran ou Argus de répondre.",
-      "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez.",
       "critical": "{name} est un processus système critique. Le suspendre bloquerait Windows ; l’opération a été bloquée.",
       "stillSuspended": "{name} est peut-être encore suspendu : certains threads n’ont pas pu être repris ou leur état n’a pas pu être lu. Réessayez."
     },
@@ -183,9 +158,8 @@
     "done": "Fichier de vidage mémoire de {name} créé",
     "failed": "Impossible de créer le fichier de vidage mémoire de {name}. {error}",
     "error": {
-      "accessDenied": "L’accès à {name} a été refusé. Exécutez Argus en tant qu’administrateur pour créer son fichier de vidage mémoire ; les processus protégés ne peuvent pas être vidés.",
+      "accessDenied": "L’accès à {name} a été refusé. Exécutez Argus en tant qu’administrateur pour créer son fichier de vidage mémoire.",
       "accessDeniedPrivileged": "{name} est protégé par Windows ; son fichier de vidage mémoire ne peut pas être créé.",
-      "notFound": "{name} est déjà terminé.",
       "refused": "Impossible de créer un fichier de vidage mémoire de {name}."
     }
   },
@@ -195,9 +169,8 @@
     "started": "{debugger} lancé pour {name}.",
     "failed": "Impossible de déboguer {name}. {error}",
     "error": {
-      "accessDenied": "L’accès à {name} a été refusé. Exécutez Argus en tant qu’administrateur pour le déboguer ; les processus protégés ne peuvent pas être débogués.",
+      "accessDenied": "L’accès à {name} a été refusé. Exécutez Argus en tant qu’administrateur pour le déboguer.",
       "accessDeniedPrivileged": "{name} est protégé par Windows et ne peut pas être débogué.",
-      "notFound": "{name} est déjà terminé.",
       "refused": "{name} ne peut pas être débogué : tant qu’il est en pause, l’écran ou Argus ne répond plus.",
       "critical": "{name} est un processus système critique. S’il se ferme à la fin du débogage, Windows plante ; l’opération a été bloquée.",
       "criticalityUnknown": "Impossible de vérifier si {name} est un processus système critique. Le débogage a été bloqué."
@@ -223,7 +196,7 @@
         "many": "Suspendre les {count} processus sélectionnés ?",
         "other": "Suspendre les {count} processus sélectionnés ?"
       },
-      "body": "Comprend {names}. Ils seront suspendus jusqu’à leur reprise. Leurs fenêtres ne répondront plus et les connexions réseau peuvent expirer ; certains programmes (jeux, applications avec anti-triche ou autoprotection) peuvent échouer.",
+      "body": "Y compris {names}. Ces processus seront suspendus jusqu’à leur reprise ; leurs fenêtres ne répondront plus et leurs connexions réseau peuvent être coupées.",
       "on": {
         "failed": "Impossible de suspendre les processus sélectionnés. {error}",
         "done": {
@@ -270,6 +243,14 @@
         "other": "La priorité mémoire de {count} processus est désormais « {priority} »."
       }
     },
+    "cpuSets": {
+      "failed": "Impossible de modifier les cœurs utilisés par les processus sélectionnés. {error}",
+      "done": {
+        "one": "Les cœurs par défaut de {count} processus sont désormais « {priority} ».",
+        "many": "Les cœurs par défaut de {count} processus sont désormais « {priority} ».",
+        "other": "Les cœurs par défaut de {count} processus sont désormais « {priority} »."
+      }
+    },
     "efficiency": {
       "on": {
         "failed": "Impossible d’activer le mode d’efficacité pour les processus sélectionnés. {error}",
@@ -298,5 +279,13 @@
       "notFound": "La fenêtre a été fermée ou le processus est déjà terminé.",
       "refused": "Argus n’autorise pas le contrôle de cette fenêtre."
     }
+  },
+  "error": {
+    "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur.",
+    "accessDeniedPrivileged": "Windows a refusé l’opération, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
+    "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez.",
+    "refused": "Argus n’autorise pas cette opération sur ce processus.",
+    "notFound": "Le processus est déjà terminé.",
+    "notFoundNamed": "{name} est déjà terminé."
   }
 }

@@ -35,6 +35,7 @@ pub(in crate::frontend) enum ModalKind {
     Inspector,
     Columns,
     Visibility,
+    Featured,
     Note,
     Update,
     License,
@@ -45,6 +46,7 @@ pub(in crate::frontend) enum ModalKind {
     WhatsNew,
     Fonts,
     HideTray,
+    PortableCleanup,
 }
 
 impl ModalKind {
@@ -68,6 +70,7 @@ impl ModalKind {
             "inspector" => Some(Self::Inspector),
             "columns" => Some(Self::Columns),
             "visibility" => Some(Self::Visibility),
+            "featured" => Some(Self::Featured),
             "note" => Some(Self::Note),
             "update" => Some(Self::Update),
             "license" => Some(Self::License),
@@ -78,6 +81,7 @@ impl ModalKind {
             "whatsnew" => Some(Self::WhatsNew),
             "fonts" => Some(Self::Fonts),
             "hideTray" => Some(Self::HideTray),
+            "portableCleanup" => Some(Self::PortableCleanup),
             _ => None,
         }
     }
@@ -102,6 +106,7 @@ impl ModalKind {
             Self::Inspector => "inspector",
             Self::Columns => "columns",
             Self::Visibility => "visibility",
+            Self::Featured => "featured",
             Self::Note => "note",
             Self::Update => "update",
             Self::License => "license",
@@ -112,6 +117,7 @@ impl ModalKind {
             Self::WhatsNew => "whatsnew",
             Self::Fonts => "fonts",
             Self::HideTray => "hideTray",
+            Self::PortableCleanup => "portableCleanup",
         }
     }
 
@@ -145,6 +151,9 @@ pub(in crate::frontend) struct Ask {
     pub label: String,
     pub danger: bool,
     pub then: Handler,
+    /// Optional secondary action shown at the leading side of the footer
+    /// (for example, opening the installer download page from a portable warning).
+    pub alt: Option<(String, Handler)>,
 }
 
 #[derive(Clone)]
@@ -269,7 +278,10 @@ impl Desktop {
             }
         });
         modal.shell = window.focused(cx);
-        if !matches!(modal.kind, ModalKind::Task | ModalKind::Note) {
+        if !matches!(
+            modal.kind,
+            ModalKind::Task | ModalKind::Note | ModalKind::Featured
+        ) {
             primary.focus(window, cx);
         }
         self.overlay.modal = Some(modal);
@@ -740,8 +752,8 @@ impl Desktop {
                 }
                 let top = frame.top;
                 drop(frames);
-                // The component sets the surface's opacity and shadow itself;
-                // a transform in the style scales and fades all of it.
+                // The component sets the surface's opacity itself, after our
+                // style; a transform in the style scales and fades all of it.
                 let pose = self.dialog_pose(id, window, cx);
                 dialog
                     .margin_top(top - shift)
@@ -841,7 +853,7 @@ impl Desktop {
         (!pose.settled).then_some(pose.value)
     }
 
-    /// A dialog's title in the display face (`.dialog-title`).
+    /// A dialog's title in `theme::display_font()`.
     pub(in crate::frontend) fn dialog_title(&self, title: impl Into<SharedString>) -> Div {
         div()
             .font_family(theme::display_font())
@@ -851,7 +863,7 @@ impl Desktop {
             .child(title.into())
     }
 
-    /// The footer strip (`.dialog-footer`): a top border on the layer colour.
+    /// The dialog footer strip: a top `Palette::stroke` border on `Palette::layer`.
     pub(in crate::frontend) fn dialog_footer(&self) -> Div {
         div()
             .flex()
@@ -956,6 +968,10 @@ impl Desktop {
                 let dialog = self.surface(dialog, id, 580., 16., window, cx);
                 self.visibility_dialog(dialog, &modal, window, cx)
             }
+            ModalKind::Featured => {
+                let dialog = self.surface(dialog, id, 640., 16., window, cx);
+                self.featured_dialog(dialog, &modal, window, cx)
+            }
             ModalKind::Fonts => {
                 let dialog = self.surface(dialog, id, 640., 16., window, cx);
                 self.font_dialog(dialog, &modal, window, cx)
@@ -963,6 +979,10 @@ impl Desktop {
             ModalKind::HideTray => {
                 let dialog = self.surface(dialog, id, 480., 16., window, cx);
                 self.hide_tray_dialog(dialog, &modal, cx)
+            }
+            ModalKind::PortableCleanup => {
+                let dialog = self.surface(dialog, id, 520., 16., window, cx);
+                self.portable_cleanup_dialog(dialog, &modal, window, cx)
             }
             _ => {
                 let dialog = self.surface(dialog, id, 420., 16., window, cx);

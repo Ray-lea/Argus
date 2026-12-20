@@ -168,6 +168,21 @@ mod native {
         configs: Arc<Mutex<ConfigCache>>,
     }
 
+    impl ServiceCatalog {
+        pub fn config_memory(&self) -> Option<crate::diagnostics::memory::Estimate> {
+            use crate::diagnostics::memory::Estimate;
+            let cache = self.configs.try_lock().ok()?;
+            Some(Estimate::sampled_map(&cache.entries, |name, c| {
+                size_of::<Config>()
+                    + name.capacity()
+                    + c.display_name.as_ref().map_or(0, String::capacity)
+                    + c.path.as_deref().map_or(0, str::len)
+                    + c.account.as_deref().map_or(0, str::len)
+                    + c.description.as_deref().map_or(0, str::len)
+            }))
+        }
+    }
+
     impl Default for ServiceCatalog {
         fn default() -> Self {
             let configs = Arc::new(Mutex::new(ConfigCache::default()));

@@ -84,6 +84,28 @@ fn client(timeout: Duration) -> Result<reqwest::Client, Error> {
         .user_agent(concat!("Argus/", env!("CARGO_PKG_VERSION")))
         .build()?)
 }
+/// The most of a manifest that is read; installed copies since 0.1 stop there.
+const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
+
+/// Whether the source answered that it has no such file (HTTP 404), as for
+/// the split manifest of a release before it.
+pub fn not_found(error: &Error) -> bool {
+    matches!(error, Error::Reqwest(e) if e.status() == Some(reqwest::StatusCode::NOT_FOUND))
+}
+
+/// The body at `url`, up to `limit` bytes; `None` for an empty answer (204).
+pub async fn fetch(url: Url, timeout: Duration, limit: usize) -> Result<Option<Vec<u8>>, Error> {
+    let response = client(timeout)?.get(url).send().await?;
+    if response.status() == reqwest::StatusCode::NO_CONTENT {
+        return Ok(None);
+    }
+    let response = response.error_for_status()?;
+    let total = response.content_length();
+    read_installer(total, response.bytes_stream(), limit, |_, _| {})
+        .await
+        .map(Some)
+}
+
 /// The release `endpoint`'s manifest offers, if newer than this copy.
 /// `prereleases`: whether the channel takes them (beta).
 pub async fn check(
@@ -92,26 +114,9 @@ pub async fn check(
     timeout: Duration,
     prereleases: bool,
 ) -> Result<Option<Update>, Error> {
-    let response = client(timeout)?.get(endpoint).send().await?;
-    if response.status() == reqwest::StatusCode::NO_CONTENT {
+    let Some(bytes) = fetch(endpoint, timeout, MAX_MANIFEST_BYTES).await? else {
         return Ok(None);
-    }
-    let response = response.error_for_status()?;
-    if response
-        .content_length()
-        .is_some_and(|n| n > 2 * 1024 * 1024)
-    {
-        return Err(Error::ReleaseNotFound);
-    }
-    let mut bytes = Vec::new();
-    let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk?;
-        if bytes.len() + chunk.len() > 2 * 1024 * 1024 {
-            return Err(Error::ReleaseNotFound);
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    };
     let raw: Value = serde_json::from_slice(&bytes).map_err(|_| Error::ReleaseNotFound)?;
     let installed = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("package version");
     parse_release(raw, keys, &installed, prereleases)
@@ -157,6 +162,8 @@ fn parse_release(
         keys: keys.clone(),
     }))
 }
+/// Reads a body of at most `limit` bytes, refusing a larger advertised
+/// length before reading and a larger body before reporting the chunk.
 async fn read_installer<B: AsRef<[u8]>>(
     total: Option<u64>,
     mut stream: impl Stream<Item = Result<B, reqwest::Error>> + Unpin,

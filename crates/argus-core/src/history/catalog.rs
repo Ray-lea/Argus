@@ -54,7 +54,7 @@ impl Catalog {
             unit: unit.into(),
             group: group.into(),
             label: label.into(),
-            service: key == "cpuVoltage" || key.starts_with("fan."),
+            service: matches!(key, "cpuVoltage" | "memoryTemp") || key.starts_with("fan."),
             device: device.map(str::to_owned),
             first: ts,
             last: ts,
@@ -237,6 +237,14 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
     ] {
         set(key, "bytes", "memory", "", None, value.map(|v| v as f64));
     }
+    if let Some(hottest) = hw
+        .memory_sensors
+        .as_deref()
+        .and_then(|memory| memory.hottest_celsius())
+    {
+        let value = Some(f64::from(hottest));
+        set("memoryTemp", "celsius", "memory", "", None, value);
+    }
     for (key, v) in [
         ("processes", sys.process_count),
         ("threads", sys.thread_count),
@@ -341,6 +349,19 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
             key_buf.clear();
             let _ = write!(&mut key_buf, "gpu.{id}.{metric}");
             set(&key_buf, unit, "gpu", &g.info.name, Some(id), v);
+        }
+        // Few adapters report these: a channel only once there is a reading.
+        let details = g.details.as_deref();
+        for (metric, v) in [
+            ("hotspot", details.and_then(|d| d.hotspot_c)),
+            ("memoryTemp", details.and_then(|d| d.memory_c)),
+        ] {
+            if let Some(v) = v {
+                key_buf.clear();
+                let _ = write!(&mut key_buf, "gpu.{id}.{metric}");
+                let v = Some(f64::from(v));
+                set(&key_buf, "celsius", "gpu", &g.info.name, Some(id), v);
+            }
         }
     }
     let bs = &hw.batteries;
@@ -478,6 +499,52 @@ pub fn channels(dir: &Path, from: i64, to: i64) -> Vec<HistoryChannel> {
 mod tests {
     use super::*;
     use crate::history::tests::{battery, snapshot, temp_dir};
+
+    #[test]
+    fn sensors_few_computers_have_get_a_channel_only_once_they_read() {
+        use crate::hardware::{GpuDetails, GpuStats, MemorySensors, MemoryTemperature};
+        let mut s = snapshot(20_737 * DAY_MS, 5.0, Vec::new());
+        s.hardware.gpus = vec![GpuStats::default()];
+        Arc::make_mut(&mut s.hardware.gpus[0].info).name = "Contoso GPU".into();
+        let keys = |s: &Snapshot, groups: RecordGroups| {
+            let mut catalog = Catalog::default();
+            readings(&mut catalog, s, groups);
+            let mut keys = catalog
+                .rows
+                .into_iter()
+                .filter(|row| {
+                    row.key.ends_with(".hotspot") || row.key.to_lowercase().ends_with("memorytemp")
+                })
+                .map(|row| (row.key, row.service))
+                .collect::<Vec<_>>();
+            keys.sort();
+            keys
+        };
+        let all = RecordGroups::default();
+        assert!(keys(&s, all).is_empty());
+        s.hardware.gpus[0].details = Some(Arc::new(GpuDetails {
+            hotspot_c: Some(88.0),
+            memory_c: Some(80.0),
+            ..Default::default()
+        }));
+        s.hardware.memory_sensors = Some(Arc::new(MemorySensors {
+            temperatures: vec![MemoryTemperature {
+                address: 0x50,
+                celsius: 45.0,
+            }],
+            ..Default::default()
+        }));
+        let recorded = keys(&s, all);
+        assert_eq!(recorded.len(), 3);
+        // Only the memory modules' comes from the privileged service.
+        assert_eq!(recorded[2], ("memoryTemp".to_owned(), true));
+        assert!(recorded[..2].iter().all(|(_, service)| !service));
+        let without = RecordGroups {
+            sensors: false,
+            ..all
+        };
+        assert!(keys(&s, without).is_empty());
+    }
 
     #[test]
     fn records_battery_level_and_rate() {

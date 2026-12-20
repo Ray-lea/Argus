@@ -2,9 +2,11 @@
 //! axis, and which recorded channels it is drawn from. The base readings are
 //! always there; the rest come from what was recorded (`history_channels`).
 use super::series::{Part, Points, nice_top};
+use super::tip::TipList;
 use crate::frontend::charts;
 use crate::frontend::theme::{self, Palette, label};
 use crate::frontend::units::{ByteUnit, GIGA, KILO, MEGA, TERA};
+use argus_core::hardware::Hardware;
 use argus_core::tr;
 use gpui_kit::gpui::Hsla;
 
@@ -105,8 +107,11 @@ pub(super) struct Reading {
     pub(super) total: Option<String>,
     /// Only the privileged service reads it.
     pub(super) service: bool,
-    /// The per-process value the table's trend column follows for it.
-    pub(super) process: Option<&'static str>,
+    /// The breakdown available in a frame or a range table.
+    pub(super) tip: TipList,
+    /// The table labels its trend separately, so it can show a related metric
+    /// even when the lane has no per-process breakdown.
+    pub(super) trend: &'static str,
     /// An adapter's utilization where the history has two or more adapters:
     /// its id (`gpu.<id>.util`), by which the tooltip ranks the processes'
     /// use of that adapter rather than of any.
@@ -152,7 +157,8 @@ impl Reading {
             peak: None,
             total: None,
             service: false,
-            process: None,
+            tip: TipList::Nothing,
+            trend: "cpu",
             adapter: None,
             recorded: false,
             device: None,
@@ -171,12 +177,25 @@ impl Reading {
         self
     }
     fn process(mut self, key: &'static str) -> Self {
-        self.process = Some(key);
+        self.tip = TipList::Processes(key);
+        self.trend(key)
+    }
+    fn trend(mut self, key: &'static str) -> Self {
+        self.trend = key;
         self
     }
     fn total(mut self, key: &str) -> Self {
         self.total = Some(key.into());
         self
+    }
+
+    /// A dashed curve needs the same metric as the lane. Dedicated memory
+    /// has per-process peaks, but the GPU trend is utilization in percent.
+    pub(super) fn process_curve(&self) -> Option<&'static str> {
+        match self.tip {
+            TipList::Processes(key) if key == self.trend => Some(key),
+            _ => None,
+        }
     }
 
     pub(super) fn is_pair(&self) -> bool {
@@ -482,7 +501,11 @@ fn named(key: &str, name: &str) -> String {
 }
 
 /// Every reading there is to draw: the base readings, then what was recorded.
-pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
+pub(super) fn catalogue(
+    channels: &[Channel],
+    p: &Palette,
+    hardware: Option<&Hardware>,
+) -> Vec<Reading> {
     let has = |key: &str| channels.iter().any(|c| c.key == key);
     let service = |key: &str| channels.iter().any(|c| c.key == key && c.service);
     let resource = |name: &str| label(&format!("common.resource.{name}"));
@@ -511,8 +534,7 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
         ("cpuTemp", p.temperature, Unit::Celsius, Axis::Temperature),
         ("cpuVoltage", p.cpu_e, Unit::Volts, Axis::Voltage),
     ] {
-        let mut reading =
-            Reading::new(key, short(key), long(key), Group::Cpu, color, unit, axis).process("cpu");
+        let mut reading = Reading::new(key, short(key), long(key), Group::Cpu, color, unit, axis);
         reading.service = matches!(key, "cpuTemp" | "cpuVoltage") || service(key);
         reading.recorded = has(key);
         out.push(reading);
@@ -570,9 +592,25 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
                 Axis::Auto
             },
         )
-        .process("mem");
+        .trend("mem");
         reading.total = total.map(str::to_owned);
         reading.recorded = has(key);
+        out.push(reading);
+    }
+    // Few memory modules report a temperature, and only to the service.
+    if has("memoryTemp") {
+        let mut reading = Reading::new(
+            "memoryTemp",
+            short("memoryTemp"),
+            long("memoryTemp"),
+            Group::Memory,
+            p.temperature,
+            Unit::Celsius,
+            Axis::Temperature,
+        )
+        .trend("mem");
+        reading.service = true;
+        reading.recorded = true;
         out.push(reading);
     }
 
@@ -621,7 +659,7 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
                 &key("write"),
                 ("history.part.read", "history.part.write"),
             )
-            .process("disk")
+            .trend("disk")
             .of_device(&name, "diskOf");
             pair.recorded = true;
             out.push(pair);
@@ -710,7 +748,7 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
             &format!("nic.{id}.send"),
             ("history.part.receive", "history.part.send"),
         )
-        .process("net")
+        .trend("net")
         .of_device(&name, "nicOf");
         pair.recorded = true;
         out.push(pair);
@@ -729,20 +767,27 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
     .process("gpu");
     gpu.recorded = true;
     out.push(gpu);
-    let mut gpus: Vec<(&str, Option<&str>)> = Vec::new();
+    // Channel keys sort by hash. Only the live snapshot supplies GPU numbers.
+    let mut gpus: Vec<(&str, Option<&str>, Option<usize>)> = Vec::new();
     for channel in channels {
         if let Some((id, _)) = device_of(&channel.key, "gpu")
-            && !gpus.iter().any(|(known, _)| *known == id)
+            && !gpus.iter().any(|(known, ..)| *known == id)
         {
-            gpus.push((id, channel.label.as_deref()));
+            let index = hardware.and_then(|hw| argus_core::history::gpu_index(hw, id));
+            gpus.push((id, channel.label.as_deref(), index));
         }
     }
+    gpus.sort_by_key(|&(_, _, index)| index.unwrap_or(usize::MAX));
     let colors = [p.group_background, p.gpu];
-    for (index, (id, adapter)) in gpus.iter().enumerate() {
-        let number = format!("{} {index}", resource("gpu"));
+    for (position, &(id, model, index)) in gpus.iter().enumerate() {
+        let (name, suffix) = match index {
+            Some(index) => (format!("{} {index}", resource("gpu")), model),
+            None => (model.map_or_else(|| resource("gpu"), str::to_owned), None),
+        };
+        let device = suffix.map_or_else(|| name.clone(), |model| format!("{name} · {model}"));
         let key = |part: &str| format!("gpu.{id}.{part}");
         let color = if gpus.len() > 1 {
-            colors[index % 2]
+            colors[position % 2]
         } else {
             p.gpu
         };
@@ -780,6 +825,22 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
                 None,
             ),
             (
+                "hotspot",
+                "history.device.gpuHotspot",
+                Unit::Celsius,
+                Axis::Temperature,
+                p.temperature,
+                None,
+            ),
+            (
+                "memoryTemp",
+                "history.device.gpuMemoryTemp",
+                Unit::Celsius,
+                Axis::Temperature,
+                p.temperature,
+                None,
+            ),
+            (
                 "power",
                 "history.device.gpuPower",
                 Unit::Watts,
@@ -807,16 +868,16 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
             if !has(&key(part)) {
                 continue;
             }
-            let long = named(text, &number);
+            let long = named(text, &name);
             let mut reading = Reading::new(
                 &key(part),
                 if part == "util" {
-                    number.clone()
+                    name.clone()
                 } else {
                     long.clone()
                 },
-                match adapter {
-                    Some(adapter) if part == "util" => format!("{long} · {adapter}"),
+                match suffix {
+                    Some(model) if part == "util" => format!("{long} · {model}"),
                     _ => long,
                 },
                 Group::Gpu,
@@ -824,13 +885,18 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
                 unit,
                 axis,
             )
-            .process("gpu")
-            .of_device(
-                &adapter.map_or_else(|| number.clone(), |adapter| format!("{number} · {adapter}")),
-                text.trim_start_matches("history.device."),
-            );
+            .trend("gpu")
+            .of_device(&device, text.trim_start_matches("history.device."));
             reading.total = total.map(&key);
-            reading.adapter = (part == "util" && gpus.len() > 1).then(|| (*id).to_owned());
+            match part {
+                "util" => {
+                    reading.tip = TipList::Processes("gpu");
+                    reading.adapter = (gpus.len() > 1).then(|| id.to_owned());
+                }
+                // Process memory is recorded across all adapters, without a split.
+                "dedicated" => reading.tip = TipList::Processes("gpuMem"),
+                _ => {}
+            }
             reading.recorded = true;
             out.push(reading);
         }
@@ -888,6 +954,9 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
             Unit::Count,
             Axis::Count,
         );
+        if key == "processes" {
+            reading.tip = TipList::Programs;
+        }
         reading.recorded = has(key);
         out.push(reading);
     }
@@ -1096,7 +1165,75 @@ pub(super) fn sensors_down(
 
 #[cfg(test)]
 mod tests {
-    use super::{SensorsDown, device_of, sensors_down, voltage_axis_range};
+    use super::{
+        Channel, Palette, SensorsDown, catalogue, device_of, label, sensors_down, tab_ids,
+        voltage_axis_range,
+    };
+    use argus_core::hardware::{GpuStats, Hardware};
+    use std::sync::Arc;
+
+    #[test]
+    fn gpu_names_use_live_indices_and_keep_the_recorded_ids_for_processes() {
+        crate::catalog::register();
+        // Unique model ids, as in a snapshot without PnP or PCI information.
+        // The discrete card sorts first by hash but is second in Performance.
+        let discrete = ("05c01637e45c542b", "Contoso Discrete");
+        let gone = ("23d5dca4a94660ba", "Contoso Ultra");
+        let integrated = ("54ae13e13928b335", "Contoso Integrated");
+        let channels = [discrete, gone, integrated]
+            .into_iter()
+            .flat_map(|(id, name)| {
+                ["temp", "util"].map(|part| Channel {
+                    key: format!("gpu.{id}.{part}"),
+                    label: Some(name.into()),
+                    service: false,
+                })
+            })
+            .collect::<Vec<_>>();
+        let mut hw = Hardware::default();
+        for (_, name) in [integrated, discrete] {
+            let mut gpu = GpuStats::default();
+            Arc::get_mut(&mut gpu.info).unwrap().name = name.into();
+            hw.gpus.push(gpu);
+        }
+        let palette = Palette::default();
+        let readings = catalogue(&channels, &palette, Some(&hw));
+        let tabs = tab_ids(&readings);
+        let prefix = label("common.resource.gpu");
+        for (slot, (id, model)) in [integrated, discrete, gone].into_iter().enumerate() {
+            let key = format!("gpu.{id}.util");
+            let util = readings.iter().find(|r| r.id == key).unwrap();
+            let temp = readings
+                .iter()
+                .find(|r| r.id == format!("gpu.{id}.temp"))
+                .unwrap();
+            assert_eq!(tabs[4 + slot], key);
+            assert_eq!(util.adapter.as_deref(), Some(id));
+            assert_eq!(util.device, temp.device);
+            assert_eq!(util.long.matches(model).count(), 1);
+            assert!(temp.long.contains(&util.name));
+            if slot < 2 {
+                assert_eq!(util.name, format!("{prefix} {slot}"));
+                assert!(util.long.contains(&util.name));
+                assert!(util.device.as_ref().unwrap().contains(&util.name));
+            } else {
+                assert_eq!(util.name, model);
+                assert_eq!(util.device.as_deref(), Some(model));
+            }
+        }
+        // A recording with only the second live adapter must retain its index.
+        let only = catalogue(&channels[..2], &palette, Some(&hw));
+        let key = format!("gpu.{}.util", discrete.0);
+        assert_eq!(
+            only.iter().find(|r| r.id == key).unwrap().name,
+            format!("{prefix} 1")
+        );
+        let offline = catalogue(&channels[..2], &palette, None);
+        assert_eq!(
+            offline.iter().find(|r| r.id == key).unwrap().name,
+            discrete.1
+        );
+    }
 
     #[test]
     fn voltage_axis_defaults_to_core_band_and_widens_for_idle_and_boost() {

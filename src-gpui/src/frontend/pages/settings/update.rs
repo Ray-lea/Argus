@@ -4,7 +4,7 @@
 use super::super::section_rail::SectionCard;
 use super::*;
 use crate::frontend::backend::settings_edit::{UpdateChange, typed_proxy, update_settings};
-use crate::frontend::widgets::{ButtonExt, Field, Tone};
+use crate::frontend::widgets::{ButtonExt, Tone};
 use crate::settings::{UpdateChannel, UpdateRoute};
 use crate::updater::UpdatePhase;
 
@@ -91,7 +91,7 @@ impl Desktop {
             match status.state {
                 UpdatePhase::Disabled => status.error.clone().unwrap_or_default(),
                 UpdatePhase::Ready => label("settings.update.detail.ready"),
-                UpdatePhase::Available => label("settings.update.detail.portable"),
+                UpdatePhase::Available => label("updates.dialog.portable"),
                 UpdatePhase::Downloading => match total {
                     Some(total) => tr!(
                         "settings.update.detail.downloadedOf",
@@ -473,7 +473,6 @@ impl Desktop {
                     .child(div().w(px(220.)).child(self.text_field(
                         &input,
                         widgets::input(&input),
-                        Field::Boxed,
                         label("settings.update.custom.label").into(),
                         true,
                         window,

@@ -28,7 +28,7 @@ The following Windows global shortcut rules apply:
 - Only one ordinary key is allowed; two ordinary keys cannot be combined, such as numpad `+` and `-`.
 - Hold the modifier keys before pressing the ordinary key.
 
-Modifiers match by Ctrl, Alt, Shift, and Win, treating left and right sides as the same key. Caps Lock, Num Lock, and Scroll Lock are lock keys.
+Caps Lock, Num Lock, and Scroll Lock are lock keys and do not act as modifiers.
 
 ## Conflict warnings and keyboard layouts
 
@@ -42,6 +42,4 @@ Conflict warnings and key mapping during recording work as follows:
 
 ## Shortcut reference
 
-**View shortcuts** under **Keyboard shortcuts** opens the full key reference, including the configured global shortcut, page switching, temporary pause, process actions, and history chart controls.
-
-When expanding sections such as **When a list has focus**, the dialog grows downward while its top edge stays fixed; once it exceeds the available window height, the content scrolls inside the dialog. Press Esc to close the dialog and return focus to the button that opened it.
+**View shortcuts** under **Keyboard shortcuts** opens the full key reference, including the configured global shortcut, page switching, temporary pause, process actions, and history chart controls; press Esc to close the dialog.

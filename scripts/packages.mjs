@@ -9,6 +9,7 @@ import { t } from "./lib/console-language.mjs";
 import {
   isStableVersion,
   normalizeVersion,
+  onlyWingetSchemaWarnings,
   PACKAGE_REPO,
   readReleaseNotesFromRepo,
   releaseAssetsFromChecksums,
@@ -196,11 +197,17 @@ function cmdValidate(args) {
     fail(t("winget validate 需要在 Windows 上运行", "winget validate requires Windows"));
   }
   const result = spawnSync("winget", ["validate", "--manifest", manifestDir], {
-    stdio: "inherit",
+    encoding: "utf8",
     windowsHide: true,
   });
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
   if (result.error) {
     fail(t(`无法运行 winget：${result.error.message}`, `Could not run winget: ${result.error.message}`));
+  }
+  if (onlyWingetSchemaWarnings(result, (name) => readFileSync(join(manifestDir, name), "utf8"))) {
+    console.warn(t("已逐份核对 4 个清单的架构地址、类型与版本。", "Verified the schema URL, type and version of all four manifests."));
+    return;
   }
   if (result.status !== 0) {
     fail(t(`winget validate 失败（退出码 ${result.status}）`, `winget validate failed (exit ${result.status})`));

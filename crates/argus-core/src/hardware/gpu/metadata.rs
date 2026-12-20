@@ -1,4 +1,4 @@
-//! Static GPU metadata, matched by adapter LUID and collected once at enumeration.
+//! Static GPU metadata, matched by adapter LUID. DirectX can be queried later.
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,6 +75,10 @@ mod native {
 
     pub(crate) struct Metadata {
         pub(super) drivers: HashMap<u64, Driver>,
+        direct_x: std::cell::OnceCell<Capabilities>,
+    }
+
+    pub(crate) struct Capabilities {
         factory: Option<IDXGIFactory4>,
     }
 
@@ -82,11 +86,7 @@ mod native {
         pub fn new() -> Self {
             Self {
                 drivers: crate::diagnostics::startup_phase("gpu.metadata.pnp", drivers),
-                factory: crate::diagnostics::startup_phase(
-                    "gpu.metadata.dxgi-factory",
-                    || unsafe { CreateDXGIFactory1() },
-                )
-                .ok(),
+                direct_x: Default::default(),
             }
         }
 
@@ -95,8 +95,29 @@ mod native {
         }
 
         pub fn direct_x(&self, luid: LUID) -> Option<DirectXInfo> {
+            self.direct_x.get_or_init(Capabilities::new).direct_x(luid)
+        }
+    }
+
+    impl Capabilities {
+        pub fn new() -> Self {
+            Self {
+                factory: crate::diagnostics::startup_phase(
+                    "gpu.metadata.dxgi-factory",
+                    || unsafe { CreateDXGIFactory1() },
+                )
+                .ok(),
+            }
+        }
+
+        pub fn direct_x(&self, luid: LUID) -> Option<DirectXInfo> {
             let adapter: IDXGIAdapter =
                 unsafe { self.factory.as_ref()?.EnumAdapterByLuid(luid) }.ok()?;
+            // Even the null-output capability query can load a presentation
+            // provider, independently of the adapter used to draw windows.
+            if crate::hardware::smooth_motion_enabled(unsafe { adapter.GetDesc() }.ok()?.VendorId) {
+                return None;
+            }
             // A null output tests capability without creating/retaining a D3D12 device.
             for level in [
                 D3D_FEATURE_LEVEL_12_2,
@@ -281,7 +302,7 @@ mod native {
 }
 
 #[cfg(windows)]
-pub(super) use native::Metadata;
+pub(super) use native::{Capabilities, Metadata};
 
 #[cfg(all(test, windows))]
 mod tests {

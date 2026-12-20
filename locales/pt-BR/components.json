@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Ícone da bandeja",
-      "desc": "Tendência exibe as amostras mais recentes da CPU em colunas, Proporção acende uma grade de pontos para o uso atual e Número exibe a porcentagem; todos os três ficam âmbar ou vermelhos conforme os limites de uso da CPU, âmbar a partir de 80% por padrão. Corrida ajusta a velocidade do gato conforme o uso da CPU e a cor conforme o uso de memória: âmbar a partir de 70%, vermelho a partir de 90%.",
+      "desc": "Todos os estilos, exceto o ícone do aplicativo, mostram o uso da CPU em tempo real. Tendência, Distribuição e Número mudam de cor conforme o uso da CPU em “Limites”; a cor de Corrida indica o uso de memória: âmbar a partir de 70%, vermelho a partir de 90%.",
       "logo": "Ícone do aplicativo",
       "load": "Tendência",
       "share": "Proporção",
@@ -38,55 +38,31 @@
     },
     "hide": {
       "title": "Ocultar o ícone da bandeja?",
-      "intro": "O Argus continuará em execução em segundo plano; a amostragem, o histórico e as regras seguem normalmente.",
-      "lost": "Indisponível enquanto oculto",
-      "icon": {
-        "title": "Ícone da bandeja",
-        "desc": "O Argus deixa de aparecer na área de notificação, e não é mais possível mostrar ou ocultar a janela clicando no ícone."
-      },
-      "card": {
-        "title": "Cartão ao passar o cursor",
-        "desc": "As leituras em tempo real exibidas enquanto o cursor permanece sobre o ícone."
-      },
-      "panel": {
-        "title": "Painel rápido",
-        "desc": "Leituras em tempo real, os processos mais ativos e ações comuns, abertos ao clicar com o botão direito no ícone."
-      },
-      "menu": {
-        "title": "Menu da bandeja",
-        "desc": "Ações comuns, abertas ao clicar com o botão direito no ícone."
-      },
-      "notify": {
-        "title": "Notificações de nova versão",
-        "desc": "Nenhuma notificação do Windows é enviada; o aviso aparece na janela quando ela for aberta."
-      },
-      "ways": "Outras formas de abrir a janela",
-      "way": {
-        "taskbar": "Clicar no monitor da barra de tarefas",
-        "desktop": "Dar clique duplo no monitor da área de trabalho",
-        "relaunch": "Iniciar o Argus novamente"
-      },
-      "later": "O ícone da bandeja pode ser exibido novamente a qualquer momento na página Componentes.",
-      "confirm": "Ocultar ícone"
+      "confirm": "Ocultar ícone",
+      "body": "Ao ocultar, abra a janela iniciando o Argus novamente. A amostragem e as regras continuam rodando em segundo plano.",
+      "toast": "Ícone da bandeja oculto. Você pode exibi-lo novamente a qualquer momento na página Componentes."
     }
   },
   "metrics": {
     "title": "Leituras exibidas",
     "desc": "Arraste uma categoria ou leitura para alterar a ordem. Quando houver várias GPUs, discos ou adaptadores de rede, é possível escolher as leituras para cada dispositivo.",
-    "taskbarDesc": "Arraste uma categoria ou leitura para alterar a ordem. Quando houver várias GPUs, discos ou adaptadores de rede, é possível escolher as leituras para cada dispositivo. Para renomear uma leitura selecionada na barra de tarefas, passe o cursor sobre ela e clique em ⋯ ao lado. Para taxas de disco e rede, ⇅ inverte qual dos dois valores fica em cima.",
+    "taskbarDesc": "Arraste categorias ou leituras para reordenar; passe o cursor sobre uma leitura selecionada para renomeá-la ou trocar leitura e gravação.",
     "group": {
       "cpu": "CPU",
       "memory": "Memória",
       "gpu": "GPU",
       "disk": "Disco",
       "network": "Rede",
+      "board": "Placa-mãe",
       "other": "Outros"
     },
     "all": {
       "disk": "Exibição inteligente de discos",
       "diskDetail": "Velocidade total, atividade e temp. máx.",
       "network": "Todos os adaptadores de rede",
-      "networkDetail": "Taxa total"
+      "networkDetail": "Taxa total",
+      "board": "Todas as ventoinhas da placa-mãe",
+      "boardDetail": "Maior velocidade"
     },
     "gpuMemory": "{memory} dedicada",
     "gpuMain": "{memory} · GPU padrão",
@@ -201,7 +177,30 @@
     },
     "read": "L",
     "write": "G",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "Temperatura do ponto quente da GPU",
+      "short": "P. quente",
+      "option": "Ponto quente",
+      "tag": "P. quente"
+    },
+    "gpuMemoryTemperature": {
+      "name": "Temperatura da VRAM",
+      "short": "VRAM",
+      "option": "Temperatura da VRAM",
+      "tag": "Temp. VRAM"
+    },
+    "memoryTemperature": {
+      "name": "Temperatura da memória",
+      "short": "RAM",
+      "option": "Temperatura"
+    },
+    "boardFan": {
+      "name": "Ventoinha da placa-mãe",
+      "numbered": "Vent. {index}",
+      "short": "Vent.",
+      "option": "Ventoinha"
+    }
   },
   "desktop": {
     "title": "Monitor da área de trabalho",
@@ -224,6 +223,13 @@
       "cards": "Cartões",
       "stripes": "Faixas de cor",
       "rules": "Divisores"
+    },
+    "color": {
+      "title": "Cor dos valores",
+      "desc": "Cor dos valores no estado normal; muda conforme os limites quando excedidos.",
+      "default": "Monocromática",
+      "custom": "Personalizada",
+      "pick": "Cor"
     },
     "topmost": {
       "title": "Sempre no topo"
@@ -289,13 +295,22 @@
     },
     "color": {
       "title": "Cor dos valores",
-      "desc": "No estilo Rótulos, os valores seguem a cor do texto da barra de tarefas por padrão ou usam a cor de cada dispositivo; valores altos continuam âmbar e críticos, vermelhos.",
+      "desc": "Cor dos valores no estado normal; muda conforme os limites quando excedidos.",
       "ink": "Monocromática",
-      "tone": "Colorida"
+      "tone": "Colorida",
+      "custom": "Personalizada",
+      "pick": "Cor"
+    },
+    "labelColor": {
+      "title": "Cor dos rótulos",
+      "desc": "Cor apenas dos rótulos dos dispositivos (CPU, RAM, GPU etc.). Não muda ao atingir os limites.",
+      "system": "Monocromática",
+      "device": "Colorida",
+      "custom": "Personalizada",
+      "pick": "Cor"
     },
     "size": {
       "title": "Tamanho do texto",
-      "desc": "Tamanho do texto, dos blocos de curva e das cápsulas na barra de tarefas, nos quatro estilos.",
       "small": "Pequeno",
       "medium": "Médio",
       "large": "Grande"
@@ -306,7 +321,6 @@
     },
     "format": {
       "title": "Formato numérico",
-      "desc": "Como o monitor da barra de tarefas formata os valores; o monitor da área de trabalho não é afetado.",
       "standard": {
         "title": "Padrão",
         "desc": "Igual ao monitor da área de trabalho"
@@ -340,7 +354,6 @@
       },
       "percent": {
         "title": "Sinal de porcentagem",
-        "desc": "Quando oculto, as porcentagens aparecem apenas como números.",
         "show": "Exibir",
         "hide": "Ocultar"
       },
@@ -418,26 +431,31 @@
     },
     "font": {
       "title": "Fonte",
-      "desc": "Fonte do texto do monitor da barra de tarefas, definida separadamente da fonte da interface, nos quatro estilos. Caracteres ausentes na fonte usam as fontes do sistema.",
       "unsuitable": "A fonte {name} não consegue exibir as leituras. A fonte padrão está em uso."
+    },
+    "fontWeight": {
+      "title": "Peso da fonte",
+      "desc": "O padrão usa peso normal nos rótulos e médio nos valores. Negrito destaca todo o texto do monitor da barra de tarefas.",
+      "standard": "Padrão",
+      "bold": "Negrito"
     },
     "offset": {
       "title": "Deslocamento",
-      "trayDesc": "Espaço entre o monitor e a bandeja, para abrir lugar para widgets que outros aplicativos colocam na barra de tarefas; medido na escala de 100%.",
-      "startDesc": "Espaço entre o monitor e a borda esquerda da barra de tarefas, para abrir lugar para widgets que outros aplicativos colocam nela; medido na escala de 100%.",
-      "topDesc": "Espaço entre o monitor e o topo da barra de tarefas, para abrir lugar para widgets que outros aplicativos colocam nela; medido na escala de 100%.",
+      "trayDesc": "Espaço a partir da bandeja (em escala de 100%) para dar lugar a outros widgets.",
+      "startDesc": "Espaço a partir da borda esquerda da barra de tarefas (em escala de 100%) para outros widgets.",
+      "topDesc": "Espaço a partir da borda superior da barra de tarefas (em escala de 100%) para outros widgets.",
       "unit": "px",
       "pixels": "Pixels",
       "reset": "Restaurar padrão",
-      "roomLeft": "Pode mover mais {count} px para a esquerda sem ocultar leituras; a marca indica a posição mais distante.",
-      "roomRight": "Pode mover mais {count} px para a direita sem ocultar leituras; a marca indica a posição mais distante.",
-      "roomUp": "Pode mover mais {count} px para cima sem ocultar leituras; a marca indica a posição mais distante.",
-      "roomDown": "Pode mover mais {count} px para baixo sem ocultar leituras; a marca indica a posição mais distante.",
+      "roomLeft": "Mais {count} px à esquerda (a marca indica o limite com todas as leituras visíveis).",
+      "roomRight": "Mais {count} px à direita (a marca indica o limite com todas as leituras visíveis).",
+      "roomUp": "Mais {count} px para cima (a marca indica o limite com todas as leituras visíveis).",
+      "roomDown": "Mais {count} px para baixo (a marca indica o limite com todas as leituras visíveis).",
       "farthest": "Na posição mais distante em que todas as leituras são exibidas.",
       "cut": {
-        "one": "Espaço insuficiente: {count} leitura não é exibida e aparece como +{count} na barra de tarefas.",
-        "many": "Espaço insuficiente: {count} leituras não são exibidas e aparecem como +{count} na barra de tarefas.",
-        "other": "Espaço insuficiente: {count} leituras não são exibidas e aparecem como +{count} na barra de tarefas."
+        "one": "Espaço insuficiente: {count} leitura oculta (+{count}).",
+        "many": "Espaço insuficiente: {count} leituras ocultas (+{count}).",
+        "other": "Espaço insuficiente: {count} leituras ocultas (+{count})."
       },
       "unknown": "Quando o monitor da barra de tarefas for exibido, a posição mais distante em que todas as leituras aparecem será marcada aqui."
     },
@@ -475,7 +493,7 @@
   },
   "thresholds": {
     "title": "Alto e crítico",
-    "desc": "Os valores ficam âmbar em Alto e vermelhos em Crítico, tanto no monitor da área de trabalho quanto no da barra de tarefas; o ícone da bandeja segue a linha de utilização da CPU. Duração: o valor só muda de cor após permanecer acima do limite por esse tempo, e volta ao normal depois de recuar um pouco.",
+    "desc": "Compartilhados pelo monitor da área de trabalho e pelo da barra de tarefas; o ícone da bandeja segue a linha de utilização da CPU, exceto Corrida. Os valores ficam âmbar em “Alto” e vermelhos em “Crítico”; “Duração” define por quanto tempo o limite deve ser ultrapassado antes da mudança.",
     "reading": "Leitura",
     "now": "Atual",
     "high": "Alto",
@@ -486,6 +504,6 @@
     "reported": "Auto",
     "reset": "Restaurar padrões",
     "resetAll": "Restaurar todos os padrões",
-    "note": "A temperatura do disco segue a temperatura de aviso informada pelo disco, ou 70 °C quando não informada; a carga da bateria só conta no modo bateria; taxas de rede não têm limite salvo se configurado."
+    "note": "A temperatura do disco usa por padrão a temperatura de aviso do dispositivo (ou 70 °C); a bateria vale apenas sem energia externa."
   }
 }

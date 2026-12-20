@@ -20,19 +20,25 @@ mod instance;
 mod leftovers;
 mod logging;
 mod memory_pressure;
+mod memory_report;
+pub use memory_report::allocator::CountingAllocator;
 mod native_runtime;
 mod packaging;
 mod platform;
+mod portable_cleanup;
 mod regional;
 mod restart;
 mod sampler;
 mod settings;
 mod shell;
+mod startup_timeline;
 mod subclass;
 #[cfg(target_os = "windows")]
 mod system_fonts;
+mod task_manager_start;
 mod tasks;
 mod tray_anchor;
+mod ui_stall;
 mod update_check;
 mod update_signature;
 mod update_state;
@@ -49,6 +55,7 @@ use argus_service::RuleRunner;
 use native_runtime::{Channel, Host, HostEvent};
 use sampler::{Control, Sampler};
 use settings::SettingsStore;
+use startup_timeline::Step;
 use std::{
     path::PathBuf,
     sync::{
@@ -56,7 +63,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
-static TASKMGR_COMPLETED: AtomicBool = AtomicBool::new(false);
+
 static NETWORK_OWNED: AtomicBool = AtomicBool::new(false);
 static NETWORK_SESSION: OnceLock<String> = OnceLock::new();
 pub(crate) fn stop_network_session() {
@@ -138,6 +145,11 @@ pub(crate) fn default_identifier() -> String {
 }
 
 pub fn run() -> anyhow::Result<()> {
+    let started = std::time::Instant::now();
+    #[cfg(windows)]
+    if let Some(code) = graphics_startup::presentation::run_mode() {
+        std::process::exit(code);
+    }
     // Development builds never install the per-account administrator grant.
     argus_service::admin::configure_support(!cfg!(debug_assertions));
     for mode in [
@@ -147,6 +159,7 @@ pub fn run() -> anyhow::Result<()> {
         installer::run_mode,
         explorer::run_mode,
         tasks::run_mode,
+        portable_cleanup::run_mode,
         argus_app::reveal::run_mode,
     ] {
         if let Some(code) = mode() {
@@ -231,7 +244,10 @@ pub fn run() -> anyhow::Result<()> {
     );
     let initial_settings = settings.get();
     catalog::set_locale(initial_settings.language.resolve());
-    // Before the event loop creates the graphics device.
+    let entry = argus_service::taskmgr::ready::queue_start(&launch_args);
+    let task_manager_start = entry.is_some();
+    task_manager_start::start(entry);
+    options.hidden |= task_manager_start;
     settings::apply_graphics_settings(&initial_settings);
     // A test instance answers its test controls alone: the pointer of whoever
     // uses the desktop neither hovers, clicks, scrolls nor activates it.
@@ -240,22 +256,29 @@ pub fn run() -> anyhow::Result<()> {
         paths.app_log_dir()?.join("diagnostics"),
         std::env::args().any(|arg| arg == "--startup-trace"),
     )?;
+    let _startup = startup_timeline::start(started, entry);
+    let local_data = paths.app_local_data_dir()?;
+    #[cfg(windows)]
+    graphics_startup::presentation::register(&local_data);
     // Read before the log opened, the failure was not logged then.
     if let Some(failure) = settings.start_failure() {
         argus_core::diagnostics::warn("read settings", failure);
         log::warn!("settings: not read at start; this run uses the defaults and saves nothing");
     }
-    log::info!(
-        "Argus {} started; renderer=GPUI; hardware_acceleration={}; graphics_adapter={}; hidden={}; isolated_test={}",
-        env!("ARGUS_VERSION"),
-        initial_settings.hardware_acceleration,
-        settings::graphics_adapter_log(&initial_settings.graphics_adapter),
-        options.hidden,
-        options.test
-    );
+    let log_start = |hidden: bool| {
+        log::info!(
+            "Argus {} started; renderer=GPUI; hardware_acceleration={}; graphics_adapter={}; hidden={hidden}; entry={}; isolated_test={}",
+            env!("ARGUS_VERSION"),
+            initial_settings.hardware_acceleration,
+            settings::graphics_adapter_log(&initial_settings.graphics_adapter),
+            startup_timeline::label(entry),
+            options.test
+        );
+    };
     let elevated = argus_core::privilege::is_elevated();
     diagnostics::log_environment(elevated);
     if let Err(session) = platform::require_interactive_desktop() {
+        log_start(options.hidden);
         log::error!(
             "cannot start desktop interface: window station is not interactive; session={}; station_flags={}",
             session.session_label(),
@@ -283,13 +306,24 @@ pub fn run() -> anyhow::Result<()> {
                 move || {
                     let mut collector =
                         argus_core::diagnostics::startup_phase("collector.construct", || {
-                            Collector::new(meta)
+                            if task_manager_start {
+                                Collector::for_task_manager(meta)
+                            } else {
+                                Collector::new(meta)
+                            }
                         });
+                    startup_timeline::mark(Step::CollectorBuilt);
                     if !test {
-                        let owned = collector.enable_process_network(
+                        collector.defer_process_network(
                             NETWORK_SESSION.get().expect("network identity initialized"),
+                            elevated,
+                            |owned| {
+                                NETWORK_OWNED.store(owned, Ordering::Release);
+                                if owned {
+                                    startup_timeline::mark(Step::NetworkReady);
+                                }
+                            },
                         );
-                        NETWORK_OWNED.store(owned, Ordering::Release);
                     }
                     collector
                 }
@@ -297,9 +331,6 @@ pub fn run() -> anyhow::Result<()> {
             rules.clone(),
         )
     };
-    let task_manager_start =
-        argus_service::taskmgr::ready::queue(&std::env::args().collect::<Vec<_>>());
-    options.hidden |= task_manager_start;
     let app_state = AppState {
         sampler,
         elevated,
@@ -308,7 +339,6 @@ pub fn run() -> anyhow::Result<()> {
         services: ServiceCatalog::default(),
         rules,
     };
-    let local_data = paths.app_local_data_dir()?;
     let saved = settings.get();
     let default = local_data.join("history");
     let configured = saved.history_dir.as_deref().unwrap_or(&default);
@@ -380,6 +410,7 @@ pub fn run() -> anyhow::Result<()> {
         let failures_heard = AtomicU64::new(argus_core::history::write_failures_begun());
         let failure_changes_heard = AtomicU64::new(argus_core::history::write_failures_changed());
         move |snapshot: Snapshot| {
+            startup_timeline::mark(Step::FirstSnapshotSent);
             diagnostics::log_hardware_once(&snapshot);
             if !test || shell::test_tray_delay().is_some() {
                 let mem = snapshot.system.mem_used as f64 / snapshot.system.mem_total.max(1) as f64
@@ -407,17 +438,23 @@ pub fn run() -> anyhow::Result<()> {
         let host = host.clone();
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(15));
-            if !TASKMGR_COMPLETED.load(Ordering::Acquire) {
-                log::error!("task manager launch timed out before first frame");
+            if let Some(failed) = task_manager_start::timeout() {
+                if matches!(failed, task_manager_start::Timeout::Probe { .. }) {
+                    log::error!("task manager probe timed out before acknowledgement");
+                } else {
+                    log::error!("task manager launch timed out before first frame");
+                }
+                startup_timeline::finish(true);
+                if matches!(failed, task_manager_start::Timeout::Probe { keep: true }) {
+                    return;
+                }
                 host.exit(1);
                 // Hard-exit backstop in case DirectX/UI thread init is wedged
                 // before the GPUI event loop can drain `host.exit(1)`.
                 std::thread::sleep(std::time::Duration::from_secs(2));
-                if !TASKMGR_COMPLETED.load(Ordering::Acquire) {
-                    stop_network_session();
-                    log::logger().flush();
-                    std::process::exit(1);
-                }
+                stop_network_session();
+                log::logger().flush();
+                std::process::exit(1);
             }
         });
     }
@@ -425,6 +462,15 @@ pub fn run() -> anyhow::Result<()> {
         updater::start(&host);
     }
     options.hidden |= updater::take_relaunch_hidden(&host);
+    log_start(options.hidden);
+    memory_report::start(started, {
+        let host = host.clone();
+        move || memory_report::HostStats {
+            metadata: host.app().meta.cache_sizes(),
+            services: host.app().services.config_memory(),
+            taskbar: shell::taskbar_window_count(),
+        }
+    });
     if let Some(seconds) = options.stop_after {
         let host = host.clone();
         std::thread::spawn(move || {
@@ -438,6 +484,7 @@ pub fn run() -> anyhow::Result<()> {
         recovery.hardware_acceleration = false;
         settings::apply_graphics_settings(&recovery);
     }
+    ui_stall::install();
     let output = argus_core::diagnostics::startup_phase("graphics.event-loop", || {
         frontend::run(host.clone(), options)
     });
@@ -467,6 +514,7 @@ pub(crate) fn exit_now(host: &Host) -> ! {
 }
 
 pub fn shutdown_all(host: &native_runtime::HostServices) {
+    memory_report::finish();
     graphics_startup::finish();
     automation::shutdown();
     flush_settings(host);

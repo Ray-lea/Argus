@@ -17,7 +17,7 @@
     "start": "Observar processo",
     "stop": "Parar registro",
     "delete": "Excluir registro",
-    "note": "Cada execução do mesmo caminho é registrada separadamente. Os dados são mantidos por até 7 dias e os mais antigos são limpos antes se o armazenamento encher. Parar mantém os dados; excluir encerra a observação e apaga o registro. Inicie a observação novamente após reiniciar o Argus.",
+    "note": "Os registros ficam salvos por até 7 dias; é necessário reiniciar a observação após reiniciar o Argus.",
     "metric": {
       "memory": "Conjunto de trabalho privado",
       "commit": "Confirmação privada"
@@ -122,6 +122,7 @@
       "memCompressed": "Memória compactada",
       "pagedPool": "Pool paginado",
       "nonpagedPool": "Pool não paginado",
+      "memoryTemp": "Temperatura da memória",
       "batteryRate": "Potência de carga e descarga da bateria",
       "batteryVoltage": "Tensão da bateria",
       "batteryTemp": "Temperatura da bateria",
@@ -140,6 +141,7 @@
       "memCompressed": "Compactada",
       "pagedPool": "Pool paginado",
       "nonpagedPool": "Pool não paginado",
+      "memoryTemp": "Temp. da memória",
       "batteryRate": "Potência da bateria",
       "batteryVoltage": "Tensão da bateria",
       "batteryTemp": "Temp. da bateria"
@@ -157,6 +159,8 @@
     "gpuShared": "Memória GPU compartilhada de {name}",
     "gpuPower": "Potência de {name}",
     "gpuClock": "Frequência de {name}",
+    "gpuHotspot": "Temperatura do ponto quente de {name}",
+    "gpuMemoryTemp": "Temperatura da VRAM de {name}",
     "gpuFan": "Ventoinha de {name}"
   },
   "part": {
@@ -222,6 +226,7 @@
     "frame": "Registro de 5 segundos",
     "average": "Média",
     "allGpus": "Uso em todas as GPUs (não registrado por GPU)",
+    "gpuMemoryPeaks": "Todos os adaptadores de GPU · Soma dos picos de VRAM por processo",
     "hint": "Clique para fixar · Botão direito para o mais recente · Esc para limpar",
     "otherPrograms": {
       "one": "Mais {count} programa",
@@ -264,12 +269,12 @@
       "cpu": "CPU",
       "mem": "Memória",
       "disk": "Disco",
-      "diskRead": "Leit. de disco",
-      "diskWrite": "Grav. em disco",
+      "diskRead": "Leitura de disco",
+      "diskWrite": "Gravação de disco",
       "io": "I/O",
       "net": "Rede",
       "gpu": "GPU",
-      "gpuMem": "Mem. GPU ded.",
+      "gpuMem": "Memória GPU dedicada",
       "power": "Uso de energia",
       "threads": "Threads",
       "handles": "Identificadores"
@@ -280,11 +285,11 @@
       "mem": "Pico de memória",
       "disk": "Disco (total)",
       "diskRead": "Disco lido",
-      "diskWrite": "Grav. em disco",
+      "diskWrite": "Disco gravado",
       "io": "I/O transferido",
       "net": "Tráfego de rede",
       "gpu": "GPU média",
-      "gpuMem": "Pico GPU ded.",
+      "gpuMem": "Pico de memória GPU dedicada",
       "power": "Uso de energia",
       "seen": "Tempo registrado",
       "threads": "Threads",
@@ -399,6 +404,8 @@
     "gpuShared": "Memória GPU compartilhada",
     "gpuPower": "Potência",
     "gpuClock": "Frequência",
+    "gpuHotspot": "Temperatura do ponto quente",
+    "gpuMemoryTemp": "Temperatura da VRAM",
     "gpuFan": "Ventoinha"
   },
   "page": {

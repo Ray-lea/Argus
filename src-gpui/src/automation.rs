@@ -319,6 +319,12 @@ pub fn run_mode(identifier: &str) -> Option<i32> {
     if !std::env::args().skip(1).any(|arg| arg == "--mcp") {
         return None;
     }
+    // A client that starts the bridge again as soon as the installer ends it
+    // would keep the installer from replacing this file (GitHub issue 699).
+    if std::env::current_exe().is_ok_and(|exe| argus_app::installing::underway(&exe)) {
+        eprintln!("argus --mcp: Argus is being updated; connect again once the update is done");
+        return Some(1);
+    }
     let name = match user_pipe::name(identifier) {
         Ok(name) => name,
         Err(code) => {

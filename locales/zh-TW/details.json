@@ -39,6 +39,7 @@
     "open": "檢視 PID {pid} 的詳細資料"
   },
   "services": "執行的服務（{count}）",
+  "tasks": "子工作（{count}）",
   "section": {
     "process": "處理程序",
     "resources": "資源",

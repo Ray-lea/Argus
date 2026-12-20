@@ -13,6 +13,7 @@ use std::{
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
     UI::{
+        HiDpi::GetDpiForWindow,
         Shell::{DefSubclassProc, SetWindowSubclass},
         WindowsAndMessaging::*,
     },
@@ -22,7 +23,14 @@ const SUBCLASS: usize = 0x5753_5441;
 const TIMER: usize = 0xA673;
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static MAXIMIZE_ON_SHOW: AtomicBool = AtomicBool::new(false);
+static SUPPRESSED: AtomicBool = AtomicBool::new(false);
 static FILE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Stops persisting window placement (used when portable cleanup removes app
+/// data right before exit).
+pub fn suppress() {
+    SUPPRESSED.store(true, Ordering::Release);
+}
 
 fn placement(hwnd: HWND) -> Option<WINDOWPLACEMENT> {
     let mut placement = WINDOWPLACEMENT {
@@ -31,6 +39,28 @@ fn placement(hwnd: HWND) -> Option<WINDOWPLACEMENT> {
     };
     unsafe { GetWindowPlacement(hwnd, &mut placement) }.ok()?;
     Some(placement)
+}
+
+/// A move across DPIs can synchronously send WM_DPICHANGED. GPUI adopts
+/// the new DPI and, for a normal window, applies the suggested scaled
+/// rectangle. Our saved frame is already in physical pixels. Apply it once
+/// more at the destination DPI, keeping WINDOWPLACEMENT's workspace origin
+/// and letting Windows relocate an off-screen window on both passes.
+fn restore(
+    saved: &WINDOWPLACEMENT,
+    dpi: impl Fn() -> u32,
+    mut apply: impl FnMut(&WINDOWPLACEMENT) -> bool,
+) -> bool {
+    let before = dpi();
+    if !apply(saved) {
+        return false;
+    }
+    let after = dpi();
+    if before != 0 && after != 0 && before != after {
+        // Even if the correction fails, the original show state was applied.
+        apply(saved);
+    }
+    true
 }
 
 /// Restores the saved placement and saves it again as the window moves.
@@ -56,8 +86,11 @@ pub fn install(hwnd: HWND, file: PathBuf) {
             },
             ..Default::default()
         };
-        // Windows relocates a placement whose monitor has disappeared.
-        if unsafe { SetWindowPlacement(hwnd, &restored) }.is_ok() {
+        if restore(
+            &restored,
+            || unsafe { GetDpiForWindow(hwnd) },
+            |p| unsafe { SetWindowPlacement(hwnd, p) }.is_ok(),
+        ) {
             MAXIMIZE_ON_SHOW.store(saved.maximized && !visible, Ordering::Relaxed);
         }
     }
@@ -87,6 +120,9 @@ pub fn prepare_show(hwnd: HWND) {
 
 /// Saves the current placement (also before the process exits).
 pub fn flush() {
+    if SUPPRESSED.load(Ordering::Acquire) {
+        return;
+    }
     let hwnd = HWND(WINDOW.load(Ordering::Relaxed) as *mut _);
     if hwnd.0.is_null() || crate::window_motion::changing_visibility() {
         return;
@@ -140,4 +176,57 @@ unsafe extern "system" fn settled(hwnd: HWND, _: u32, id: usize, _: u32) {
         let _ = KillTimer(Some(hwnd), id);
     }
     flush();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RECT, SW_HIDE, SW_SHOWNORMAL, WINDOWPLACEMENT, restore};
+    use std::cell::Cell;
+
+    #[test]
+    fn repeated_restores_keep_the_saved_physical_frame() {
+        for (from, to, left, width, height, scaled) in [
+            (168, 96, 2700, 1421, 1003, (812, 573)),
+            (144, 96, 3900, 1445, 1036, (963, 691)),
+            (144, 96, 2700, 907, 804, (605, 536)),
+            (96, 144, -1800, 1001, 701, (1502, 1052)),
+            (144, 144, 300, 1445, 1036, (1445, 1036)),
+        ] {
+            let original = RECT {
+                left,
+                top: 16,
+                right: left + width,
+                bottom: 16 + height,
+            };
+            let mut frame = original;
+            for show in [SW_SHOWNORMAL, SW_HIDE] {
+                let saved = WINDOWPLACEMENT {
+                    rcNormalPosition: frame,
+                    showCmd: show.0 as u32,
+                    ..Default::default()
+                };
+                let dpi = Cell::new(from);
+                let mut passes = Vec::new();
+                assert!(restore(
+                    &saved,
+                    || dpi.get(),
+                    |p| {
+                        assert_eq!(p.showCmd, saved.showCmd);
+                        // Model GPUI accepting the system's suggested frame on a
+                        // DPI change. The next launch reads back the final frame.
+                        let old = dpi.replace(to) as i32;
+                        let scale = |px: i32| (px * to as i32 + old / 2) / old;
+                        frame = p.rcNormalPosition;
+                        frame.right = frame.left + scale(frame.right - frame.left);
+                        frame.bottom = frame.top + scale(frame.bottom - frame.top);
+                        passes.push((frame.right - frame.left, frame.bottom - frame.top));
+                        true
+                    }
+                ));
+                assert_eq!(passes[0], scaled);
+                assert_eq!(passes.len(), if from == to { 1 } else { 2 });
+                assert_eq!(frame, original);
+            }
+        }
+    }
 }

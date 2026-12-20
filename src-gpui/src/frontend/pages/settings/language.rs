@@ -70,10 +70,9 @@ impl Desktop {
 
     // ---- Appearance ---------------------------------------------------------------
 
-    /// Interface scale or font size: a short number box with its
-    /// unit (`.appearance-number`) and a button back to the default. The box
-    /// commits on Enter, when it loses focus and when its spin button is let
-    /// go; the arrow keys step it and commit.
+    /// Interface scale or font size: a compact number box with its unit and a
+    /// reset-to-default button. Commits on Enter, blur, and spin-button
+    /// release; arrow keys step and commit immediately.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn appearance_setting(
         &mut self,
@@ -151,7 +150,7 @@ impl Desktop {
                             ),
                     )
                     .child(self.spin_button(setting, id, &group, focused || held, window, cx))
-                    // `:focus-visible`: the 2 px ring in the text colour.
+                    // 2 px focus ring in `Palette::ink`.
                     .when(focused, |d| d.child(widgets::focus_ring(p.ink, px(1.)))),
             )
             .child(div().text_color(p.ink).child(unit))
@@ -234,12 +233,11 @@ impl Desktop {
         }
     }
 
-    /// A number box's spin button (`::-webkit-inner-spin-button`, drawn by
-    /// Chromium): 15 px wide at the end of the box's text, its two halves
-    /// stepping up and down. It shows while the box is pointed at or focused;
-    /// the arrow under the pointer lights up. Held, it steps once, again after
-    /// 250 ms and then every 50 ms the way the half under the pointer points,
-    /// as Chromium repeats it; the box commits when it is let go.
+    /// A number box's spin button: 15 px wide at the end of the box's text,
+    /// its two halves stepping up and down. It shows while the box is pointed
+    /// at or focused; the arrow under the pointer lights up. Held, it steps
+    /// once, again after `scrollbar::REPEAT_DELAY` (250 ms), and then every
+    /// `scrollbar::REPEAT_INTERVAL` (50 ms); the box commits on release.
     fn spin_button(
         &self,
         setting: &'static appearance::Setting,

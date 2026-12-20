@@ -381,7 +381,11 @@ impl Flyout {
                             ("monitor-display", index),
                             name.clone(),
                             Ask::Taskbar(TaskbarChoice::Display(key.clone())),
-                            if current { p.control_checked } else { p.hover },
+                            if current {
+                                gpui_kit::gpui::transparent_black()
+                            } else {
+                                p.hover
+                            },
                             cx,
                         )
                         .role(Role::RadioButton)
@@ -390,13 +394,14 @@ impl Flyout {
                         } else {
                             Toggled::False
                         })
+                        .relative()
                         .h(px(24.))
                         .px(px(8.))
                         .flex()
                         .items_center()
                         .text_size(theme::font(12.))
                         .text_color(if current { p.ink } else { p.muted })
-                        .when(current, |tab| tab.bg(p.control_checked))
+                        .when(current, |tab| tab.child(widgets::segment_face(p)))
                         .child(div().max_w(px(140.)).truncate().child(name.clone()))
                     }),
             )
@@ -467,7 +472,7 @@ impl Flyout {
                         .items_center()
                         .text_size(theme::font(12.))
                         .text_color(if current { p.ink } else { p.muted })
-                        .when(current, |tab| tab.bg(p.control_checked))
+                        .when(current, |tab| tab.child(widgets::segment_face(p)))
                         .when(!current, |tab| tab.hover(move |s| s.bg(p.hover)))
                         .child(div().max_w(px(120.)).truncate().child(device.tab.clone()))
                         .when(device.chosen, |tab| {
@@ -595,6 +600,7 @@ impl Flyout {
                 .children(kind.devices.iter().enumerate().map(|(tab, device)| {
                     let current = tab == at;
                     div()
+                        .relative()
                         .h(px(22.))
                         .px(px(8.))
                         .rounded(px(4.))
@@ -602,7 +608,7 @@ impl Flyout {
                         .items_center()
                         .text_size(theme::font(12.))
                         .text_color(if current { p.ink } else { p.muted })
-                        .when(current, |tab| tab.bg(p.control_checked))
+                        .when(current, |tab| tab.child(widgets::segment_face(p)))
                         .child(div().max_w(px(120.)).truncate().child(device.tab.clone()))
                 }))
         });

@@ -85,6 +85,7 @@ pub(super) fn query(index: u32) -> DiskDetails {
     result.trim_enabled = record(&mut result, DiskQuery::Trim, trim);
     let bus = result.identity.as_ref().map_or("", |i| i.bus.as_str());
     let native_nvme = bus == "nvme";
+    let usb = bus == "usb";
     let controller = super::pcie::controller(index);
     if probe_nvme(bus, result.solid_state, controller.as_deref()) {
         let identity = nvme_query(native_nvme, |scope| {
@@ -137,6 +138,10 @@ pub(super) fn query(index: u32) -> DiskDetails {
                 win32_error: None,
             });
         }
+    }
+    if usb {
+        result.usb_link = super::usb::query(index);
+        result.usb_device = super::usb::device(index).map(|(device, _)| device);
     }
     if result.needs_smart_supplement() {
         super::legacy::prediction(handle.0, &mut result);

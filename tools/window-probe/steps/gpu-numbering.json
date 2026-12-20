@@ -1,0 +1,42 @@
+{
+  "about": "用 sample 按核显、独显的顺序提供两块显卡，用 data 按相反的设备标识顺序提供历史通道。通过 preference 恢复两条轨道，核对 history.lanes、悬停进程和读数选择框的 history.chooser.devices。移除核显后核对原轨道显示型号、独显改为 GPU 0。通过 taskbarMonitor、desktopMonitor 和 monitors.taskbarLabels 核对任务栏编号、桌面读数与设备键。",
+  "window": [1024, 768],
+  "steps": [
+    {"control":{"sample":{"set":{"/timestamp":1792731865000,"/hardware/gpus":[
+      {"info":{"id":"7011","name":"Contoso Integrated","dedicatedTotal":134217728,"engines":["3D"]},"util":12,"engines":[12]},
+      {"info":{"id":"7012","name":"Contoso Discrete","dedicatedTotal":8589934592,"engines":["3D"]},"util":64,"engines":[64]}
+    ]}},"page":"performance","device":"gpu:7011","pointerOutside":true},"capture":"performance"},
+    {"control":{"data":{
+      "historyChannels":[
+        {"key":"gpu.05c01637e45c542b.util","deviceId":"05c01637e45c542b","label":"Contoso Discrete","group":"gpu","unit":"percent","service":false,"first":1792731565000,"last":1792731865000},
+        {"key":"gpu.54ae13e13928b335.util","deviceId":"54ae13e13928b335","label":"Contoso Integrated","group":"gpu","unit":"percent","service":false,"first":1792731565000,"last":1792731865000}
+      ],
+      "historyPoints":{"from":1792731565000,"to":1792731865000,"origin":1792731565000,"settled":1792731865000,"bucket":60000,
+        "ts":[1792731565000,1792731625000,1792731685000,1792731745000,1792731805000],
+        "series":{"gpu.05c01637e45c542b.util":{"mean":[58,68,64,70,64]},"gpu.54ae13e13928b335.util":{"mean":[8,16,12,9,12]}}},
+      "historyTable":{"from":1792731565000,"to":1792731865000,"recorded":300000,"processes":[
+        {"name":"Display.exe","pid":101,"gpu":12,"gpuAdapters":[{"adapter":"54ae13e13928b335","gpu":12}]},
+        {"name":"Render.exe","pid":202,"gpu":64,"gpuAdapters":[{"adapter":"05c01637e45c542b","gpu":64}]}
+      ]}
+    },"preference":{"history.lanes":[{"reading":"gpu.54ae13e13928b335.util"},{"reading":"gpu.05c01637e45c542b.util"}]},"page":"history"},
+      "inspect":"layout","label":"lanes","capture":"history","expect":{"history.lanes.0.reading":"gpu.54ae13e13928b335.util","history.lanes.1.reading":"gpu.05c01637e45c542b.util","history.points.count":5}},
+    {"control":{"mouse":{"type":"move","x":580,"y":226}},"capture":"integrated-hover"},
+    {"control":{"mouse":{"type":"move","x":580,"y":357}},"capture":"discrete-hover"},
+    {"control":{"pointerOutside":true}},
+    {"control":{"clickAnchor":"history-lane-name-1"}},
+    {"control":{"formValues":{"historyReadingSearch":"GPU 0 · Contoso Integrated"}},"inspect":"layout","label":"integrated","expect":{"history.chooser.devices":1}},
+    {"control":{"formValues":{"historyReadingSearch":"GPU 1 · Contoso Discrete"}},"inspect":"layout","label":"discrete","expect":{"history.chooser.devices":1}},
+    {"control":{"keys":["escape"]}},
+    {"control":{"desktopMonitor":{"enabled":true,"metrics":["gpu","gpu@gpu:Contoso Integrated"]}}},
+    {"control":{"taskbarMonitor":{"enabled":true,"style":"labels","metrics":["gpu@gpu:Contoso Integrated","gpu@gpu:Contoso Discrete"]}},
+      "inspect":"layout","label":"monitors","expect":{"monitors.desktop.rows.0.metric":"gpu","monitors.desktop.rows.1.metric":"gpu@gpu:Contoso Integrated","monitors.taskbarMetrics":["gpu@gpu:Contoso Integrated","gpu@gpu:Contoso Discrete"],"monitors.taskbarLabels":[[["GPU0",""]],[["GPU1",""]]]}},
+    {"captureWindow":{"name":"taskbar","class":"ArgusTestTaskbar"}},
+    {"captureWindow":{"name":"desktop","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"sample":{"set":{"/timestamp":1792731865000,"/hardware/gpus":[
+      {"info":{"id":"7012","name":"Contoso Discrete","dedicatedTotal":8589934592,"engines":["3D"]},"util":64,"engines":[64]}
+    ]}},"pointerOutside":true},"capture":"integrated-offline"},
+    {"control":{"clickAnchor":"history-lane-name-1"}},
+    {"control":{"formValues":{"historyReadingSearch":"GPU 0 · Contoso Discrete"}},"inspect":"layout","label":"renumbered","expect":{"history.chooser.devices":1}},
+    {"control":{"formValues":{"historyReadingSearch":"GPU 0 · Contoso Integrated"}},"inspect":"layout","label":"offline","expect":{"history.chooser.devices":0}}
+  ]
+}

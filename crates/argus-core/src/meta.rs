@@ -133,7 +133,7 @@ impl MetaStore {
         let weak = Arc::downgrade(&store);
         let _ = std::thread::Builder::new()
             .name("argus-meta".into())
-            .spawn(move || worker(weak, rx))
+            .spawn(move || worker(weak, rx, true))
             .inspect_err(|error| {
                 crate::diagnostics::warn("metadata worker creation", crate::diagnostics::io(error))
             });
@@ -229,7 +229,7 @@ impl MetaStore {
             let weak = self.self_weak.clone();
             if let Err(error) = std::thread::Builder::new()
                 .name("argus-meta-remote".into())
-                .spawn(move || worker(weak, rx))
+                .spawn(move || worker(weak, rx, false))
             {
                 crate::diagnostics::warn(
                     "remote metadata worker creation",
@@ -276,6 +276,17 @@ impl MetaStore {
             "pendingPaths":inner.pending.len(), "pendingBytes":inner.pending_bytes,
             "sourceImages":inner.icons.len(), "sourcePngBytes":inner.icons.values().map(|p| p.len()).sum::<usize>()
         })
+    }
+
+    pub fn cache_sizes(&self) -> Option<[crate::diagnostics::memory::Estimate; 2]> {
+        use crate::diagnostics::memory::Estimate;
+        let inner = self.inner.try_read().ok()?;
+        let mut paths = Estimate::sampled_map(&inner.by_path, |path, _| path.capacity());
+        paths += Estimate::map(&inner.pending);
+        paths.bytes += inner.pending_bytes;
+        let mut icons = Estimate::sampled_map(&inner.icons, |_, png| png.len());
+        icons.bytes += Estimate::map(&inner.icon_ids).bytes;
+        Some([paths, icons])
     }
 
     /// PNG bytes of a previously resolved icon.
@@ -429,15 +440,19 @@ pub(crate) fn is_remote_path(path: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn worker(store: Weak<MetaStore>, rx: Receiver<String>) {
+fn worker(store: Weak<MetaStore>, rx: Receiver<String>, local: bool) {
     crate::privilege::lower_current_thread_priority();
-    // SHGetFileInfo requires COM on the calling thread.
+    // SHGetFileInfo and AppsFolder lookups require COM on the calling thread.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     }
     let system_root = windows_directory();
+    let desktop_roots = package::DesktopRoots::current(&system_root);
     while let Ok(path) = rx.recv() {
-        let version = version_info(&path);
+        let mut version = version_info(&path);
+        if local && let Some(app_name) = package::desktop_display_name(&path, &desktop_roots) {
+            version.description = Some(app_name);
+        }
         let icon = extract_icon_png(&path);
         match store.upgrade() {
             Some(store) => store.insert(&path, version, icon, &system_root),

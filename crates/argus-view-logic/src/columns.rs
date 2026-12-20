@@ -1035,6 +1035,9 @@ pub const DEFAULTS: [&str; 11] = [
 pub struct Sources {
     /// Per-process network traffic, measured locally or by the service.
     pub network: bool,
+    /// Local network tracing failed because Windows has no event tracing
+    /// session or provider slot left (#417); the service cannot say why.
+    pub network_slots_full: bool,
     /// A GPU the performance page lists; without one, the software renderer
     /// of a machine without a GPU is not reported as GPU usage.
     pub gpu: bool,
@@ -1043,13 +1046,31 @@ pub struct Sources {
 impl Sources {
     pub const ALL: Self = Self {
         network: true,
+        network_slots_full: false,
         gpu: true,
     };
 
     pub fn of(snapshot: &Snapshot) -> Self {
+        use argus_core::collector::LocalNetworkState;
         Self {
             network: snapshot.process_network,
+            network_slots_full: matches!(
+                snapshot.local_network,
+                LocalNetworkState::SystemLoggersFull
+                    | LocalNetworkState::SessionsFull
+                    | LocalNetworkState::ProviderLimit
+            ),
             gpu: !snapshot.hardware.gpus.is_empty(),
+        }
+    }
+
+    /// The catalog key that says why a category's selected columns are
+    /// hidden.
+    pub fn unavailable_label(self, category: &str) -> String {
+        if category == "network" && self.network_slots_full {
+            "processes.columns.networkSlotsFull".to_owned()
+        } else {
+            format!("processes.columns.{category}Unavailable")
         }
     }
 
@@ -1241,7 +1262,7 @@ impl Preferences {
         } else {
             self.selected.retain(|saved| saved != key);
         }
-        self.normalize_order();
+        self.sync_selected_order();
     }
 
     fn normalize_order(&mut self) {
@@ -1260,6 +1281,10 @@ impl Preferences {
                 self.order.push(column.key.into());
             }
         }
+        self.sync_selected_order();
+    }
+
+    fn sync_selected_order(&mut self) {
         let selected: HashSet<_> = self.selected.iter().cloned().collect();
         self.selected = self
             .order
@@ -1298,7 +1323,7 @@ impl Preferences {
             .and_then(|target| self.order.iter().position(|value| value == target))
             .unwrap_or(self.order.len());
         self.order.insert(index, key.into());
-        self.normalize_order();
+        self.sync_selected_order();
         self.order != previous
     }
 }
@@ -1314,6 +1339,7 @@ mod tests {
 
     const WITHOUT_NETWORK: Sources = Sources {
         network: false,
+        network_slots_full: false,
         gpu: true,
     };
 
@@ -1406,6 +1432,7 @@ mod tests {
             Sources::of(&snapshot),
             Sources {
                 network: true,
+                network_slots_full: false,
                 gpu: false
             }
         );
@@ -1439,6 +1466,40 @@ mod tests {
         for key in ["gpu", "gpuEngine", "gpuDedicated", "gpuShared"] {
             assert!(shown.contains(&key));
         }
+    }
+
+    #[test]
+    fn full_tracing_slots_explain_the_hidden_network_columns() {
+        use argus_core::collector::LocalNetworkState;
+        let unavailable = Sources::of(&Snapshot::default());
+        assert_eq!(
+            unavailable.unavailable_label("network"),
+            "processes.columns.networkUnavailable"
+        );
+        for state in [
+            LocalNetworkState::SystemLoggersFull,
+            LocalNetworkState::SessionsFull,
+            LocalNetworkState::ProviderLimit,
+        ] {
+            let sources = Sources::of(&Snapshot {
+                local_network: state,
+                ..Default::default()
+            });
+            assert_eq!(
+                sources.unavailable_label("network"),
+                "processes.columns.networkSlotsFull"
+            );
+            assert_eq!(
+                sources.unavailable_label("gpu"),
+                "processes.columns.gpuUnavailable"
+            );
+        }
+        // Access denied hands the work to the service; nothing to explain.
+        let denied = Sources::of(&Snapshot {
+            local_network: LocalNetworkState::AccessDenied,
+            ..Default::default()
+        });
+        assert!(!denied.network_slots_full);
     }
 
     #[test]

@@ -173,6 +173,10 @@ sc.exe stop ArgusPrivileged
 sc.exe delete ArgusPrivileged
 ```
 
+## 任务管理器启动慢或窗口无响应
+
+遇到启动慢、窗口未显示或显示后无响应时，记下触发时间和打开方式，在[诊断日志](README.md#日志)中找到 `argus.log`，提交缺陷报告时一并附上同一目录中的 `taskmgr.log`（如有）。日志中各启动与卡顿诊断字段的含义见[启动与卡顿诊断](../architecture/host.md#启动与卡顿诊断)。
+
 ## 其他页面中的报错
 
 以下报错的处理方法写在各功能的页面中：

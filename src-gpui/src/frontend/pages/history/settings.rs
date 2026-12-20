@@ -6,6 +6,7 @@ use super::super::section_rail::SectionCard;
 use super::super::settings::short_time;
 use super::*;
 use crate::frontend::widgets::{ButtonExt, Tone};
+use crate::platform::file_picker::Pick;
 use argus_app::commands::HistoryUsageView;
 use argus_core::history::{HistoryDetail, RecordGroups, WriteFailure};
 
@@ -560,6 +561,32 @@ impl Desktop {
         SectionCard::new(element, [title, merged_desc])
     }
 
+    /// Asks for a folder to keep the records in, in a dialog that stays above
+    /// the main window; once one is chosen, the card asks whether the records
+    /// go along.
+    fn pick_history_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.options.fixture.is_some() {
+            return;
+        }
+        let dialog = rfd::FileDialog::new().set_title(label("settings.data.history.place.pick"));
+        let Some(picker) = self.start_picker(window, cx, "history-place", dialog, Pick::Folder)
+        else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let Some(path) = picker.choose().await else {
+                return;
+            };
+            drop(picker);
+            let _ = this.update(cx, |this, cx| {
+                this.perf.history_move_to = Some(path.to_string_lossy().into_owned());
+                this.perf.history_move_records = true;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// Where the records are kept: the folder (the default one or another),
     /// opened in File Explorer or changed; a folder chosen asks, under the
     /// card, whether the records go along.
@@ -616,19 +643,7 @@ impl Desktop {
                 Tone::Plain,
             )
             .inert(busy)
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.overlay.busy.insert("pickHistory".into());
-                this.request(
-                    crate::app_command::AppCommand::PickPath {
-                        folder: true,
-                        task: None,
-                    },
-                    None,
-                    crate::app_command::RequestMeta::default(),
-                    window,
-                    cx,
-                );
-            }))
+            .on_click(cx.listener(|this, _, window, cx| this.pick_history_place(window, cx)))
             .into_any_element();
         let mut controls = vec![open, change];
         if custom {

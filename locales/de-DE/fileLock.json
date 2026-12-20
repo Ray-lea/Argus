@@ -10,7 +10,7 @@
     "notFound": "Die Datei oder der Ordner konnte nicht gefunden werden.",
     "failed": "Prüfung fehlgeschlagen: {error}"
   },
-  "none": "Die Abfrage hat keine zugänglichen Prozesse gefunden, die diese Dateien oder Ordner verwenden.",
+  "none": "Kein Prozess verwendet diesen Pfad.",
   "found": {
     "one": "{count} Prozess verwendet diese Dateien oder Ordner.",
     "other": "{count} Prozesse verwenden diese Dateien oder Ordner."
@@ -50,6 +50,5 @@
     "one": "{count} weitere Datei konnte nicht geprüft werden.",
     "other": "{count} weitere Dateien konnten nicht geprüft werden."
   },
-  "truncated": "Der Ordner enthält zu viele Dateien; es wurden nur die ersten {count} überprüft.",
-  "footerHint": "Dateizugriffe geschützter Prozesse werden möglicherweise nicht angezeigt."
+  "truncated": "Der Ordner enthält zu viele Dateien; es wurden nur die ersten {count} überprüft."
 }
