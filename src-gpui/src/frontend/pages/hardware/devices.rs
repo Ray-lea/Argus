@@ -1784,7 +1784,7 @@ impl Desktop {
                         "hardware-device-remove",
                         label("hardware.deviceActions.remove"),
                         Some("TrashIcon"),
-                        Tone::Plain,
+                        Tone::Danger,
                     )
                     .when(is_test, |button| {
                         button.child(crate::frontend::layout::anchor_probe(
@@ -1807,7 +1807,7 @@ impl Desktop {
                             "hardware.deviceActions.disable"
                         }),
                         Some(if disabled { "PowerIcon" } else { "DisableIcon" }),
-                        Tone::Plain,
+                        if disabled { Tone::Plain } else { Tone::Danger },
                     )
                     .when(is_test, |button| {
                         button.child(crate::frontend::layout::anchor_probe(
