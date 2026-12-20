@@ -10,10 +10,25 @@ import {
   resolveSignConfig,
   sha256Hex,
   signBatchWithRetry,
+  signedArtifactPrefix,
   transientSignFailure,
   validateCliUrl,
+  verifyCliHash,
   verifySignedPayload,
 } from "../lib/evsign.mjs";
+
+test("signed release files keep the updater names and manual files include the revision", () => {
+  const commit = "abcdef01".repeat(5);
+  for (const arch of ["x64", "arm64"]) {
+    for (const version of ["1.2.3", "1.2.3-beta.1"]) {
+      const release = signedArtifactPrefix(version, arch, commit, "--release-artifacts");
+      assert.equal(release, `Argus_${version}_${arch}`);
+      assert.equal(signedArtifactPrefix(version, arch, commit, "--verification-artifacts"), `Argus_${version}_abcdef0_${arch}`);
+    }
+  }
+  assert.throws(() => signedArtifactPrefix("1.2.3", "x64", "", "--release-artifacts"));
+  assert.throws(() => signedArtifactPrefix("1.2.3", "x64", commit, "--invalid"));
+});
 
 function executable(magic = 0x20b, length = 513, machine = 0x8664) {
   const data = Buffer.alloc(length, 0x31);
@@ -277,12 +292,22 @@ test("fetchCliBinary enforces HTTPS allowlisted hosts across redirects and verif
     /lacks an embedded Authenticode signature/,
   );
 
+  // Neither omission nor an empty pin can disable digest checking.
+  assert.throws(() => verifyCliHash(signedCli), /SHA-256 mismatch/);
+  assert.throws(() => verifyCliHash(Buffer.concat([signedCli, Buffer.of(1)]), digest), /SHA-256 mismatch/);
+  await assert.rejects(fetchCliBinary({ expectedSha256: "" }), /Invalid evsign client pin/);
+  await assert.rejects(
+    fetchCliBinary({ fetchImpl: async () => new Response(signedCli) }),
+    /SHA-256 mismatch/,
+  );
+
   // Valid redirect mc.evsign.cn -> down.evsign.cn with SHA-256 verification.
+  const latest = "https://mc.evsign.cn/evsign-client-cli-windows-latest";
   const fetched = await fetchCliBinary({
-    url: DEFAULT_CLI_URL,
+    url: latest,
     expectedSha256: digest.toUpperCase(),
     fetchImpl: async (requestedUrl) => {
-      if (requestedUrl === DEFAULT_CLI_URL) {
+      if (requestedUrl === latest) {
         return {
           status: 302,
           ok: false,

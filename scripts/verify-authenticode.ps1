@@ -1,8 +1,7 @@
 param(
     [string]$Directory = "",
     [string[]]$Files = @(),
-    [string]$ReportPath = "",
-    [bool]$RequireTimestamp = $true
+    [string]$ReportPath = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -77,7 +76,7 @@ foreach ($file in $targets) {
         throw "Invalid Authenticode signature on $($file.Name): $($verified.Status) ($($verified.StatusMessage))"
     }
     $timestamped = $null -ne $verified.TimeStamperCertificate
-    if ($RequireTimestamp -and -not $timestamped) {
+    if (-not $timestamped) {
         throw "Missing Authenticode timestamp signature: $($file.Name)"
     }
     $digests = @(Get-AuthenticodeDigests $file.FullName)

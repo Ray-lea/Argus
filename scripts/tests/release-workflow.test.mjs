@@ -141,7 +141,8 @@ test("the release signing keys reach only the step that runs the prebuilt signer
 
   const signing = build.indexOf(sign);
   for (const [what, match] of [
-    ["the build", (line) => /\bscripts\/build\.mjs\b/.test(line)],
+    ["the Authenticode check", (line) => /verify-authenticode\.ps1 -Files @\("\$prefix\.exe", "\$prefix-setup\.exe"\)/.test(line)],
+    ["the signed artifact digest check", (line) => line.includes("Get-FileHash") && line.includes("$entry[0].sha256")],
     ["the signer's build", (line) => /\bcargo\s+build\b/.test(line) && /\bargus-update-signer\b/.test(line)],
     ["the release notes", (line) => /\brelease\.mjs\s+release-notes\b/.test(line)],
   ]) {
@@ -228,9 +229,31 @@ test("no workflow interpolates secrets into run commands or enables shell tracin
   }
 });
 
+test("release consumes the verified signed build from the same run before signing updates", () => {
+  assert.deepEqual(triggersOf(workflow), ["push"]);
+  assert.match(workflow, /push:\s+tags: \["v\*"\]/);
+  assert.match(workflow, /\n  build:\s+name: [^\n]+\s+needs: signed\s/);
+  const build = stepsOf(workflow, "build");
+  const at = build.findIndex((s) => s.action && s.text.includes("actions/download-artifact@"));
+  assert(at >= 0);
+  assert.match(build[at].text, /name: Argus-signed-release-\$\{\{ matrix.arch \}\}-\$\{\{ github.sha \}\}\s+path: signed/);
+  assert.doesNotMatch(build[at].text, /run-id:|repository:|github-token:/);
+  assert(at < build.findIndex((s) => s.text.includes("verify-authenticode.ps1")));
+  assert.doesNotMatch(workflow, /scripts\/build\.mjs|target\/release\/argus\.exe/);
+  const signed = stepsOf(signingWorkflow, "sign");
+  const positions = [
+    "install-cli", "sign helpers", "apply-helpers", "--skip-helpers", "sign application",
+    "build-installer", "sign installer", "collect --", "uninstall-smoke.mjs", "actions/upload-artifact@",
+  ].map((token) => signed.findIndex((s) => s.text.includes(token)));
+  assert(positions.every((n, i) => n >= 0 && (!i || n > positions[i - 1])));
+  assert.equal(signed.filter((s) => s.text.includes("verify-authenticode.ps1")).length, 5);
+  assert.doesNotMatch(signingWorkflow, /continue-on-error:|secrets:\s*inherit/);
+});
+
 test("evsign signing secrets stay isolated to dedicated evsign.mjs sign steps and never mix with other secrets", () => {
   assert(signingWorkflow, "signing.yml must exist");
-  assert.deepEqual(triggersOf(signingWorkflow), ["workflow_dispatch"], "signing.yml must only run via manual workflow_dispatch");
+  assert.deepEqual(triggersOf(signingWorkflow), ["workflow_call", "workflow_dispatch"]);
+  assert.match(signingWorkflow, /if: >-\s+\(github.event_name == 'workflow_dispatch' && github.ref == 'refs\/heads\/main'\) \|\|\s+\(github.event_name == 'push' && startsWith\(github.ref, 'refs\/tags\/v'\)\)\s+strategy:/);
   assert.equal(keys(signingWorkflow).length, 0, "signing.yml must never touch update signing keys");
 
   const EVSIGN_CMD = /^node\s+scripts\/evsign\.mjs\s+--arch\s+\$\{\{\s*matrix\.arch\s*\}\}\s+sign\s+(?:helpers|application|installer)$/;
@@ -240,8 +263,13 @@ test("evsign signing secrets stay isolated to dedicated evsign.mjs sign steps an
       .split(/\r?\n/)
       .filter((line) => !line.trim().startsWith("#"))
       .join("\n");
-    const fileEvsignRefs = secretRefs(stripped).filter((name) => EVSIGN_SECRETS.includes(name));
+    // Allow only the explicit, same-commit handoff to the shared signing workflow.
+    const caller = /\n  signed:\s+needs: check\s+uses: \.\/\.github\/workflows\/signing\.yml\s+secrets:\s+EVSIGN_KEY: \$\{\{ secrets\.EVSIGN_KEY \}\}\s+EVSIGN_PASSWORD: \$\{\{ secrets\.EVSIGN_PASSWORD \}\}(?=\s*\n  build:)/;
+    if (file === "release.yml") assert.match(stripped, caller);
+    const remaining = file === "release.yml" ? stripped.replace(caller, "") : stripped;
+    const fileEvsignRefs = secretRefs(remaining).filter((name) => EVSIGN_SECRETS.includes(name));
     if (fileEvsignRefs.length === 0) continue;
+    assert.equal(file, "signing.yml");
 
     let stepEvsignCount = 0;
     for (const { name: job } of jobsOf(content)) {
