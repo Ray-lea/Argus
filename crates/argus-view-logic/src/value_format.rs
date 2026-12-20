@@ -249,9 +249,7 @@ impl Recent {
     pub fn keep(&mut self, seq: u64, figures: impl IntoIterator<Item = (String, f64)>) {
         if self.seq == Some(seq) {
             for (key, value) in figures {
-                if !self.values.contains_key(&key) {
-                    self.values.insert(key, vec![value]);
-                }
+                self.values.entry(key).or_insert_with(|| vec![value]);
             }
             return;
         }
