@@ -33,7 +33,7 @@
 //! The layout measures text through `Fonts`; the interface sets and draws it
 //! with DirectWrite (`shell/taskbar_draw.rs` in `src-gpui`, its `Painter`).
 use argus_core::monitors::{
-    ColorMode, Reading, TaskbarMonitor, TaskbarSize, TaskbarStyle as Style, parse_hex_color,
+    ColorMode, Metric, Reading, TaskbarMonitor, TaskbarSize, TaskbarStyle as Style, parse_hex_color,
 };
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -136,9 +136,10 @@ pub struct Group {
     pub history: Vec<f32>,
 }
 
-/// The card a reading opens: its device's kind (by its tone) and which one
-/// of that kind it is (`Reading::device`).
-type Card = (Tone, Option<String>);
+/// The card a reading opens: its device's kind (by its tone), which one of
+/// that kind it is (`Reading::device`), and whether it ranks applications by
+/// dedicated GPU memory rather than by load (`reading_card::busiest_of`).
+type Card = (Tone, Option<String>, bool);
 
 impl Group {
     /// The card its reading opens; none for a battery's charge and the time
@@ -147,9 +148,12 @@ impl Group {
         if !self.tone.carded() {
             return None;
         }
-        let key = &self.cells.first()?.key;
-        let device = Reading::parse(key).and_then(|reading| reading.device);
-        Some((self.tone, device))
+        let reading = Reading::parse(&self.cells.first()?.key);
+        let memory = reading
+            .as_ref()
+            .is_some_and(|reading| reading.metric == Metric::GpuMemory);
+        let device = reading.and_then(|reading| reading.device);
+        Some((self.tone, device, memory))
     }
 }
 
@@ -2177,6 +2181,21 @@ mod tests {
         for key in ["cpu", "memory", "cpuTemperature", "gpu@1", "gpu@2"] {
             assert_eq!(apart.block(&reading(key)), Some(&reading(key)), "{key}");
         }
+        // GPU memory ranks applications by memory, not load: a block of its
+        // own between the GPU's other readings (issue #703).
+        let memory = vec![
+            keyed(single("GPU", "4%"), "gpu"),
+            keyed(after(1, "GPU", "VRAM", "2 GB"), "gpuMemory"),
+            keyed(after(1, "GPU", "T", "60"), "gpuTemperature"),
+            keyed(after(1, "GPU", "W", "90"), "gpuPower"),
+        ];
+        let memory = lay_out(&memory, 48, 1., look(Style::Labels), &Even, None);
+        let blocks = ["gpu", "gpuMemory", "gpuTemperature", "gpuPower"]
+            .map(|key| memory.block(&reading(key)).cloned());
+        assert_eq!(
+            blocks,
+            ["gpu", "gpuMemory", "gpuTemperature", "gpuTemperature"].map(|key| Some(reading(key)))
+        );
         // Capsules and tiles keep apart, and light up together.
         let capsules = lay_out(&groups, 48, 1., look(Style::Capsules), &Even, None);
         let pills = capsules.lit(&reading("cpuPower")).unwrap();
