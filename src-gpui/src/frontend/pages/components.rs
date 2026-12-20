@@ -1931,7 +1931,6 @@ impl Desktop {
         ];
         // The box asking a reading's name, over the page: it takes no room.
         let overlays: Vec<AnyElement> = self.naming_layer(window, cx).into_iter().collect();
-
         cards.push(
             self.setting_text(
                 "taskbarRows",

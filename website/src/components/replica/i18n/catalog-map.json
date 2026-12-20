@@ -1400,7 +1400,6 @@
   "单色": "components.json:taskbar.color.ink",
   "彩色": "components.json:taskbar.color.tone",
   "taskbar:字号": "components.json:taskbar.size.title",
-
   "小": "components.json:taskbar.size.small",
   "taskbar:中": "components.json:taskbar.size.medium",
   "大": "components.json:taskbar.size.large",
