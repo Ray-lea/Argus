@@ -234,6 +234,12 @@ fn load_and_cache_index(
         mark = read_hist(path, &mut idx, hist, mark, generation, keep_recent_bytes)?;
     }
 
+    // Compare with the original snapshot before tail overlays extend the
+    // index. A concurrent append may already have taken us past that size.
+    let incomplete = (idx.valid as u64) < hist.len;
+    if idx.incomplete_hist != incomplete {
+        Arc::make_mut(&mut idx).incomplete_hist = incomplete;
+    }
     let base_hist_idx = (idx.version == VERSION).then(|| idx.clone());
     let tails_hold_frames = base_hist_idx.is_some() && tails.iter().any(|&(tl, _)| tl > 5);
     let tail_inc = match &base_hist_idx {

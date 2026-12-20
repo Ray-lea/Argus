@@ -522,6 +522,9 @@ fn has_earlier_frames(dir: &Path, day: i64, end: i64) -> bool {
             // absent day instead of treating a failed probe as complete.
             return !matches!(path.try_exists(), Ok(false));
         };
+        if idx.incomplete_hist {
+            return true;
+        }
         let start = utc * DAY_MS;
         let span = if idx.is_sealed() { MINUTE_MS } else { FRAME_MS };
         let range = idx.range(utc, start, end + 1 - span);
@@ -805,6 +808,27 @@ mod tests {
         assert_eq!((rows[0].received, rows[0].sent), (600, 120));
         assert_eq!(rows[0].breakdown[0].received, 600);
         assert!(daily_traffic(&dir, day, day).unwrap().is_empty());
+        // A torn append must not turn a readable prefix into a full day's total.
+        use std::io::{Seek, SeekFrom, Write};
+        let path = day_path(&dir, 20000);
+        let original = fs::read(&path).unwrap();
+        let mut file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.seek(SeekFrom::End(0)).unwrap();
+        file.write_all(&[0xff, 0xff]).unwrap();
+        forget(&dir);
+        assert!(index(&path).unwrap().frame_len() > 0);
+        let blocked = traffic_with_history(&dir, day, day).unwrap();
+        assert!(blocked[0].unavailable);
+        assert_eq!(
+            fs::metadata(&path).unwrap().len(),
+            original.len() as u64 + 2
+        );
+        file.set_len(original.len() as u64).unwrap();
+        drop(file);
+        assert_eq!(fs::read(&path).unwrap(), original);
+        let recovered = traffic_with_history(&dir, day, day).unwrap();
+        assert!(!recovered[0].unavailable);
+        assert_eq!(recovered[0].received, 600);
         let mut part = Partition::load(&dir, 20000).unwrap();
         part.row(day, start).record(7, 2, "LAN", "abc");
         part.save(&dir).unwrap();

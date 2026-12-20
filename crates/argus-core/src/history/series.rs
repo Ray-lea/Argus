@@ -498,6 +498,12 @@ fn read_series(
         let limit = to.min(cut.saturating_sub(1));
         for (day, path, idx) in &range_days {
             let day = *day;
+            if idx.incomplete_hist
+                && let Some(days) = failed.as_mut()
+            {
+                days.push(day);
+                continue;
+            }
             let sealed = idx.is_sealed();
             let first_ts = if sealed && bucket < MINUTE_MS {
                 align(first, 0, MINUTE_MS)
