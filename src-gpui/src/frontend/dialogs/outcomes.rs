@@ -134,7 +134,6 @@ impl Desktop {
             PendingCommand::Unit("pick_path") => {
                 self.overlay.busy.remove("pick");
                 let AppReply::OptionalText(Some(path)) = reply else {
-                    self.overlay.busy.remove("pickHistory");
                     return;
                 };
                 let path = path.as_str();
@@ -153,11 +152,6 @@ impl Desktop {
                     }
                     Some(ModalKind::FileLock) => {
                         self.search_lockers(vec![path.to_owned()], window, cx)
-                    }
-                    // A folder for the history, from its settings card.
-                    None if self.overlay.busy.remove("pickHistory") => {
-                        self.perf.history_move_to = Some(path.to_owned());
-                        self.perf.history_move_records = true;
                     }
                     _ => {}
                 }
@@ -272,7 +266,6 @@ impl Desktop {
             }
             PendingCommand::Unit("pick_path") => {
                 self.overlay.busy.remove("pick");
-                self.overlay.busy.remove("pickHistory");
                 self.notify_toast(ToastKind::Error, message);
             }
             PendingCommand::Unit("find_lockers") => {

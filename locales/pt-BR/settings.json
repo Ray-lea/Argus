@@ -435,6 +435,7 @@
         "default": "(padrão)",
         "open": "Abrir",
         "change": "Alterar…",
+        "pick": "Escolha uma pasta para o histórico",
         "reset": "Restaurar padrão",
         "new": "Novo local",
         "records": "Mover também os registros existentes ({size}); caso contrário, a gravação começará do zero no novo local",

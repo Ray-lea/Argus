@@ -432,6 +432,7 @@
         "default": "(varsayılan)",
         "open": "Aç",
         "change": "Değiştir…",
+        "pick": "Geçmiş için bir klasör seçin",
         "reset": "Varsayılanı geri yükle",
         "new": "Yeni konum",
         "records": "Mevcut kayıtları ({size}) da taşı; aksi halde kayıt yeni konumda sıfırdan başlar",

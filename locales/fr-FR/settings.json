@@ -435,6 +435,7 @@
         "default": "(par défaut)",
         "open": "Ouvrir",
         "change": "Modifier…",
+        "pick": "Choisissez un dossier pour l’historique",
         "reset": "Rétablir l’emplacement par défaut",
         "new": "Nouvel emplacement",
         "records": "Déplacer aussi les enregistrements existants ({size}) ; sinon l’enregistrement repart de zéro au nouvel emplacement",

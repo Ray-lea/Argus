@@ -432,6 +432,7 @@
         "default": "(default)",
         "open": "Open",
         "change": "Change…",
+        "pick": "Choose a folder for the history",
         "reset": "Restore default",
         "new": "New location",
         "records": "Move the existing records ({size}) as well; otherwise recording starts afresh in the new location",

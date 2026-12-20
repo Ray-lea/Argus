@@ -432,6 +432,7 @@
         "default": "(Standard)",
         "open": "Öffnen",
         "change": "Ändern…",
+        "pick": "Wählen Sie einen Ordner für den Verlauf aus",
         "reset": "Standard wiederherstellen",
         "new": "Neuer Speicherort",
         "records": "Vorhandene Aufzeichnungen ({size}) mitverschieben; sonst beginnt die Aufzeichnung am neuen Ort neu",

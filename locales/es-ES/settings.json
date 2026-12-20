@@ -435,6 +435,7 @@
         "default": "(predeterminada)",
         "open": "Abrir",
         "change": "Cambiar…",
+        "pick": "Elija una carpeta para el historial",
         "reset": "Restaurar la predeterminada",
         "new": "Nueva ubicación",
         "records": "Mover también los registros existentes ({size}); si no, el registro empieza de nuevo en la nueva ubicación",
