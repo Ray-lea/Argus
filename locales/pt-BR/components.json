@@ -276,8 +276,9 @@
     },
     "style": {
       "title": "Estilo",
-      "desc": "Curvas, cápsulas e números grandes exigem altura para duas linhas de texto; em barras de tarefas mais baixas, são exibidos como rótulos.",
+      "desc": "Curvas, curvas em duas linhas, cápsulas e números grandes exigem altura para duas linhas de texto; em barras de tarefas mais baixas, são exibidos como rótulos.",
       "labels": "Rótulos",
+      "graphs": "Curvas em duas linhas",
       "curves": "Curvas",
       "capsules": "Cápsulas",
       "figures": "Números grandes"

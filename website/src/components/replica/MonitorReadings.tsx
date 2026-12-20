@@ -7,10 +7,11 @@ import { byMetric } from "./metrics";
 import { fill } from "./historyTime";
 import { translate } from "./i18n";
 import { monitorGroups, setMonitor, useShared, type MonitorKind } from "./store";
-export const taskbarStyles = ["标签", "曲线", "胶囊", "大数字"];
+export const taskbarStyles = ["标签", "双排曲线", "曲线", "胶囊", "大数字"];
 export const desktopStyles = ["列表", "曲线", "仪表"];
 const styleKeys: Record<string, string> = {
   标签: "label",
+  双排曲线: "graphs",
   曲线: "curve",
   胶囊: "capsule",
   大数字: "number",
@@ -173,8 +174,8 @@ export function gauge(key: string, tick: number, needTrend = true): Gauge {
     }
     case "disk":
     case "net": {
-      const other = second(id, device),
-        top = needTrend ? Math.max(peak(get), peak(other)) : 1;
+      const other = second(id, device);
+      const top = needTrend ? Math.max(peak(get), peak(other)) : 1;
       const marks = id === "disk" ? ["读", "写"] : ["↓", "↑"];
       return {
         ...base,
@@ -462,7 +463,7 @@ function Strip({ groups }: { groups: Gauge[][] }) {
 }
 type Cell = { label: string; name: string; run: number; value: string; widest: string; high: boolean };
 // `plain`: of no device, so in no device's colour (`Tone::Plain`).
-type TaskGroup = { cells: Cell[]; tone: string; plain: boolean; history: number[] };
+type TaskGroup = { cells: Cell[]; tone: string; plain: boolean; history: number[]; histories: number[][] };
 // The taskbar's cells: a single value under its short name, a pair of rates
 // under their marks; a CPU or GPU reading after another of its device also
 // has its parameter's name (monitors.rs `taskbar_groups`).
@@ -472,15 +473,11 @@ function taskGroups(list: Gauge[]): TaskGroup[] {
     const before = list[index - 1];
     const follows = (g.family === 0 || g.family === 2) && !!before && before.family === g.family;
     if (!follows) run = index + 1;
-    return {
-      tone: tone(g),
-      plain: g.family === 6,
-      history: g.trend?.[0] ?? [],
-      cells:
-        g.parts.length === 1
-          ? [{ label: g.short, name: follows ? (metric[g.id].tag ?? "") : "", run, value: g.parts[0].text, widest: g.parts[0].widest, high: g.high }]
-          : g.parts.map((p) => ({ label: g.short + p.mark, name: "", run, value: p.text, widest: p.widest, high: false })),
-    };
+    const cells =
+      g.parts.length === 1
+        ? [{ label: g.short, name: follows ? (metric[g.id].tag ?? "") : "", run, value: g.parts[0].text, widest: g.parts[0].widest, high: g.high }]
+        : g.parts.map((p) => ({ label: g.short + p.mark, name: "", run, value: p.text, widest: p.widest, high: false }));
+    return { tone: tone(g), plain: g.family === 6, history: g.trend?.[0] ?? [], histories: g.trend ?? [], cells };
   });
 }
 // Columns of `rows` cells: a group's cells stay together, single cells share a column.
@@ -590,17 +587,25 @@ function TaskFace({
         ))}
       </>
     );
-  const cols = stacks(groups, rows);
+  const graphs = style === "双排曲线";
+  const rowCount = graphs ? 2 : rows;
+  const cols = stacks(groups, rowCount);
   return (
     <>
       {cols.map((column, n) => (
         <span className="w-tb-column" key={n}>
           {column.map(([c, g], row) => {
-            const before = row > 0 ? column[row - 1][0] : rows === 1 && n > 0 ? (cols[n - 1].at(-1)?.[0] ?? null) : null;
+            const before = row > 0 ? column[row - 1][0] : rowCount === 1 && n > 0 ? (cols[n - 1].at(-1)?.[0] ?? null) : null;
             const shown = before && before.run === c.run ? tag(c) : c.label;
             const valueColor = !c.high && colored && !g.plain ? g.tone : undefined;
+            const series = graphs ? (g.histories.length > 1 ? g.histories[row] : g.histories[0]) : undefined;
             return (
               <span className="w-tb-row" key={c.label + row} style={valueColor ? ({ "--tb-val": valueColor } as CSSProperties) : undefined}>
+                {series && series.length > 1 && (
+                  <span className="w-tb-behind" style={{ "--tone": g.tone } as CSSProperties}>
+                    <TaskCurve values={series} />
+                  </span>
+                )}
                 {/* In its device's colour, as a figure's name; a reading of no device keeps the quieter ink. */}
                 {shown && (
                   <span className="w-tb-name" style={g.plain ? undefined : { color: g.tone }}>
@@ -653,7 +658,7 @@ export function MonitorFace({
   let ids = cfg.order.filter((id) => cfg.keys.includes(id) && metric[id]);
   // The taskbar's previews show its first two readings (monitors.rs `taskbar_previews`).
   if (preview && kind === "taskbar") ids = ids.length ? ids.slice(0, 2) : ["cpu", "memoryPercent"];
-  const needTrend = style === "曲线";
+  const needTrend = style === "曲线" || style === "双排曲线";
   const list = ids.map((id) => gauge(id, tick, needTrend));
   const groups = groupsOf(list);
   const grouping = { 卡片: "cards", 色条: "stripes", 分隔线: "rules" }[widgets.desktop.grouping] ?? "cards";

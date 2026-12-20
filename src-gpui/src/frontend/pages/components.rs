@@ -102,17 +102,14 @@ const THRESHOLDS_GLYPH: &str = "WarningIcon";
 /// The height of a style's preview: the taskbar's middle band, up to
 /// Large's 44 px.
 const STYLE_PREVIEW: f32 = 44.;
-/// The least width of a style card in a row of four; with less room the
-/// cards go two by two.
-const STYLE_CARD: f32 = 150.;
 const STYLE_GAP: f32 = 6.;
 /// The height of a desktop monitor style's preview: its first group and a
 /// part of the next.
 const DESK_PREVIEW: f32 = 128.;
 
 /// The taskbar monitor's styles, as saved, in the order offered.
-pub(in crate::frontend) const TASKBAR_STYLES: [&str; 4] =
-    ["labels", "curves", "capsules", "figures"];
+pub(in crate::frontend) const TASKBAR_STYLES: [&str; 5] =
+    ["labels", "graphs", "curves", "capsules", "figures"];
 
 /// What a control of the taskbar monitor's panel does.
 #[derive(Clone, Debug, PartialEq)]
@@ -2026,9 +2023,8 @@ impl Desktop {
 
     /// The taskbar monitor's styles as its panel offers them: a card each
     /// with the monitor's look in it on the taskbar's colour and its name
-    /// beside a radio mark; a click chooses one. Four in a row where the
-    /// card has the room, else two by two: the cards go in pairs, and the
-    /// second pair wraps.
+    /// beside a radio mark; a click chooses one. Two in the first row and
+    /// the remaining three in the second.
     fn style_card(
         &self,
         chosen: TaskbarStyle,
@@ -2064,14 +2060,13 @@ impl Desktop {
             div()
                 .flex()
                 .gap(px(STYLE_GAP))
-                .flex_grow(1.)
-                .flex_basis(px(2. * STYLE_CARD + STYLE_GAP))
+                .w_full()
                 .min_w_0()
                 .children(cards)
         };
         let body = div()
             .flex()
-            .flex_wrap()
+            .flex_col()
             .gap(px(STYLE_GAP))
             .child(pair(cards))
             .child(pair(second))
