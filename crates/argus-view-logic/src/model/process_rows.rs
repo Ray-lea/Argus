@@ -324,6 +324,9 @@ pub(super) fn group_rows(
             || p.description.as_deref().is_some_and(contains)
             || p.company.as_deref().is_some_and(contains)
             || p.path.as_deref().is_some_and(contains)
+            // Digits alone ask for a process ID; command lines are full of
+            // numbers that would match unrelated processes.
+            || p.facts.command_line.as_deref().is_some_and(|line| query.finds_text(line))
             || p.web_view.as_deref().is_some_and(|w| {
                 w.host_name.as_deref().is_some_and(contains)
                     || w.host_description.as_deref().is_some_and(contains)
@@ -1430,6 +1433,69 @@ mod tests {
             "{shown:?}"
         );
         assert!(!shown.contains(&"20:2") && !shown.contains(&"10:1"));
+    }
+
+    /// The rows a view shows for `query`, sorted by CPU.
+    fn searched_in(snapshot: &Arc<Snapshot>, mode: ProcessView, query: &str) -> Vec<Row> {
+        let none = HashSet::new();
+        let hosted = HashMap::new();
+        process_rows(
+            snapshot,
+            ProcessOptions {
+                mode,
+                query,
+                sort: ProcessColumn::Cpu,
+                descending: true,
+                expanded: &none,
+                tree_expanded: &none,
+                sections: &none,
+                hosted: &hosted,
+                visibility: None,
+                featured: None,
+                users: None,
+                user_folds: &none,
+                open: false,
+            },
+        )
+    }
+
+    #[test]
+    fn a_search_finds_a_process_by_its_command_line() {
+        let with_line = |mut p: Value, line: &str| {
+            p["commandLine"] = json!(line);
+            p
+        };
+        let snapshot = snapshot(&[
+            with_line(
+                process(10, 1, 1, "shell", 0.),
+                r"C:\Windows\System32\cmd.exe",
+            ),
+            with_line(
+                process(20, 10, 2, "node", 3.),
+                r#""C:\Program Files\nodejs\node.exe" mcp-server.js --stdio"#,
+            ),
+            with_line(
+                process(21, 10, 3, "node", 1.),
+                r#""C:\Program Files\nodejs\node.exe" build.js --port 2000"#,
+            ),
+            process(30, 1, 4, "editor", 0.),
+        ]);
+        let pids = |rows: Vec<Row>| -> Vec<u32> { rows.iter().filter_map(Row::pid).collect() };
+        // The list keeps only the process whose arguments match, ignoring case.
+        let rows = searched_in(&snapshot, ProcessView::List, "MCP-SERVER");
+        assert_eq!(pids(rows), [20]);
+        // The tree keeps the ancestors of the match, and no other process.
+        let rows = searched_in(&snapshot, ProcessView::Tree, "mcp-server");
+        assert_eq!(pids(rows), [10, 20]);
+        // A process without a command line is found by the other fields only.
+        let rows = searched_in(&snapshot, ProcessView::List, "editor");
+        assert_eq!(pids(rows), [30]);
+        assert!(pids(searched_in(&snapshot, ProcessView::List, "nonexistent")).is_empty());
+        // Digits alone find process IDs, not the numbers in a command line.
+        let rows = searched_in(&snapshot, ProcessView::List, "20");
+        assert_eq!(pids(rows), [20]);
+        let rows = searched_in(&snapshot, ProcessView::List, "port 2000");
+        assert_eq!(pids(rows), [21]);
     }
 
     #[test]
