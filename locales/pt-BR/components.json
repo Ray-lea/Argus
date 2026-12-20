@@ -12,7 +12,7 @@
       "desc": "Todos os estilos, exceto o ícone do aplicativo, mostram o uso da CPU em tempo real. Tendência, Distribuição e Número mudam de cor conforme o uso da CPU em “Limites”; a cor de Corrida indica o uso de memória: âmbar a partir de 70%, vermelho a partir de 90%.",
       "logo": "Ícone do aplicativo",
       "load": "Tendência",
-      "share": "Distribuição",
+      "share": "Proporção",
       "number": "Número",
       "runner": "Corrida"
     },
@@ -45,7 +45,7 @@
   },
   "metrics": {
     "title": "Leituras exibidas",
-    "desc": "Arraste uma categoria ou leitura para alterar a ordem. Quando houver mais de uma GPU, disco ou adaptador de rede, é possível escolher as leituras para cada dispositivo.",
+    "desc": "Arraste uma categoria ou leitura para alterar a ordem. Quando houver várias GPUs, discos ou adaptadores de rede, é possível escolher as leituras para cada dispositivo.",
     "taskbarDesc": "Arraste categorias ou leituras para reordenar; passe o cursor sobre uma leitura selecionada para renomeá-la ou trocar leitura e gravação.",
     "group": {
       "cpu": "CPU",
@@ -238,8 +238,8 @@
       "title": "Bloquear posição"
     },
     "clickThrough": {
-      "title": "Atravessar cliques",
-      "desc": "Cliques e arrastos passam para a janela abaixo. Depois de ativado, só pode ser desativado nesta página."
+      "title": "Ignorar cliques",
+      "desc": "Cliques e ações de arrastar passam para a janela abaixo. Depois de ativado, só pode ser desativado nesta página."
     },
     "opacity": {
       "title": "Opacidade"
@@ -388,9 +388,9 @@
       },
       "hint": "Clique com o botão direito para reordenar ou remover leituras",
       "note": {
-        "one": "Sem espaço na barra de tarefas: {count} leitura tracejada não é exibida",
-        "many": "Sem espaço na barra de tarefas: {count} leituras tracejadas não são exibidas",
-        "other": "Sem espaço na barra de tarefas: {count} leituras tracejadas não são exibidas"
+        "one": "Sem espaço na barra de tarefas: {count} leitura com borda tracejada não é exibida",
+        "many": "Sem espaço na barra de tarefas: {count} leituras com borda tracejada não são exibidas",
+        "other": "Sem espaço na barra de tarefas: {count} leituras com borda tracejada não são exibidas"
       },
       "tag": "Não exibida"
     },
@@ -411,13 +411,13 @@
       },
       "received": "Recebido",
       "sent": "Enviado",
-      "busiestDisk": "Mais ocupado: {disk}",
+      "busiestDisk": "Mais ativo: {disk}",
       "rest": {
         "one": "Mais {count} processo",
         "many": "Mais {count} processos",
         "other": "Mais {count} processos"
       },
-      "idle": "Nenhum processo está usando",
+      "idle": "Nenhum processo usando este recurso",
       "allDiskRates": "As taxas por aplicativo somam todos os discos.",
       "allNetworkRates": "As taxas por aplicativo somam todos os adaptadores de rede.",
       "networkUnavailable": "Os dados de tráfego de rede por processo não estão disponíveis.",
@@ -487,8 +487,8 @@
   },
   "card": {
     "click": "Clique: exibir ou ocultar a janela",
-    "rightPanel": "Clique direito: abrir o painel rápido",
-    "rightMenu": "Clique direito: abrir o menu",
+    "rightPanel": "Botão direito: abrir o painel rápido",
+    "rightMenu": "Botão direito: abrir o menu",
     "update": "Versão {version}"
   },
   "thresholds": {
