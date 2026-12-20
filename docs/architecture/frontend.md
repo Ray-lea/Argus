@@ -211,9 +211,13 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 滚动手感
 
-滚轮的滑行曲线由 `charts.rs` 的 `apply_motion` 随**界面动画**选择（`smooth_scroll::set_curve`）。开启时用 impulse 曲线，取自 Chromium 120 及以前的 Windows scrolling personality 选项：一格的大部分距离在前四分之一时间走完，用时按距离 200–500 ms。关闭时用缓入缓出曲线，约 200 ms。连续转动时 impulse 的尾段较长：每 16 ms 转一格、连转 10 格，按曲线计算 impulse 约 625 ms 停稳，缓入缓出约 250 ms。
+滚轮的滑行曲线由 `charts.rs` 的 `apply_motion` 随**界面动画**选择（`smooth_scroll::set_curve`）。开启时用三阶临界阻尼曲线（`WheelCurve::Spring`），参照 Apple 界面的物理动画：内容前往的点按 UIKit 的减速方式指数地趋近滚轮目标，内容再以同一速率的临界阻尼弹簧跟随该点。关闭时用缓入缓出曲线，约 200 ms。
 
-尾段较长也使高速连转期间一直在滑行。`quick` 构建、固定快照、每 16 ms 转 15 行时（`high-speed-scroll.json`），进程页的呈现帧率从 72–76 fps 升到约 100 fps，进程 CPU 时间随之增加三到四成；两种曲线都在持续滑行的服务页上，每帧开销相同。普通速度的滚动（`process-scroll.json`）开销不变。
+一格 100 px 从静止起步，速度与加速度都从零开始，但立即移动：最初 16 ms 移动 6 px，约 36 ms 时最快（约 1500 px/s），170 ms 内停在半像素以内。WebKit 的动画滚动最长 200 ms，曲线的停稳时间落在其中。
+
+曲线是线性的：滑行中再转一格，这一格的运动叠加在进行中的滑行上，速度与加速度都不跳变。按曲线计算，每 20–40 ms 转一格时速度起伏在 2%–16% 以内，最后一格之后约 160 ms 停在 1 px 以内，与转动多快无关。参数的取舍见 `smooth_scroll.rs` 中 `SPRING_OMEGA` 的说明。
+
+高速连转时曲线一直在滑行。`quick` 构建、固定快照、每 16 ms 转 15 行时（`high-speed-scroll.json`），之前的 impulse 曲线使进程页的呈现帧率从缓入缓出曲线的 72–76 fps 升到约 100 fps，进程 CPU 时间随之增加三到四成。三阶曲线同样一直在滑行，帧率约 93 fps，每帧开销与 impulse 曲线相差不到一成。普通速度的滚动（`process-scroll.json`）开销不变。
 
 触控板与触摸滑过两端时，内容被拉出一段后弹回（gpui-base 的 `ScrollBounce`），拉伸量取其触控板默认值：跟随约 7.5% 的滑动距离，最多 36 px。启用的范围与原因如下：
 

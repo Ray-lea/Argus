@@ -10,32 +10,78 @@ use std::{
 /// 100 px per notch at the default three lines.
 pub const PIXELS_PER_LINE: f32 = 100. / 3.;
 
-/// How a glide eases toward its target. Both are Chromium's
-/// (`cc::ScrollOffsetAnimationCurve`); a glide keeps the curve it started
+/// How a glide moves toward its target. A glide keeps the curve it started
 /// with, and the next one takes the curve set then ([`set_curve`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WheelCurve {
-    /// The impulse curve (`kImpulse`, behind Chromium's "Windows scrolling
-    /// personality" up to version 120): most of a notch's travel in its first
-    /// quarter, then a long tail, 1.5 ms per pixel between 200 and 500 ms, so
-    /// that a quickly turned wheel coasts further.
+    /// The motion of Apple's interfaces, physical and without a set
+    /// duration: the point the content heads for eases out exponentially
+    /// toward the wheel's target, as UIKit decelerates, and the content
+    /// follows that point on a critically damped spring (SwiftUI's `.smooth`,
+    /// no bounce) of the same rate, [`SPRING_OMEGA`]. That is three
+    /// identical first-order lags in a row: from rest a notch starts moving
+    /// at once but without a jolt, is fastest a little after its start and
+    /// eases out, and it never passes the target.
+    ///
+    /// The motion is linear: a notch during a glide adds its own motion to
+    /// what is running (the segment toward the extended target starts at
+    /// the glide's velocity and acceleration), so neither jumps, a quickly
+    /// turned wheel scrolls at a nearly even speed, and the glide settles in
+    /// about the same time after the last notch however fast the wheel turned.
     #[default]
-    Impulse,
-    /// The ease-in-out curve Chromium uses by default: 100 to 200 ms, shorter
-    /// as the distance grows. Argus keeps it for reduced motion.
+    Spring,
+    /// The ease-in-out curve Chromium uses by default
+    /// (`cc::ScrollOffsetAnimationCurve`): 100 to 200 ms, shorter as the
+    /// distance grows. Argus keeps it for reduced motion.
     EaseInOut,
 }
 
+/// How a segment starts moving, relative to its distance: its velocity over
+/// the distance (per second) and its acceleration over it (per second²).
+/// A retargeted glide carries the motion it has into the next segment.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Motion {
+    /// Velocity over the distance, per second.
+    pub rate: f32,
+    /// Acceleration over the distance, per second².
+    pub accel: f32,
+}
+
+/// The rate of each of the spring's three stages (per second; each lags by
+/// 1/ω ≈ 18 ms). A notch of 100 px moves 6 px in its first 16 ms, is
+/// fastest at 2/ω ≈ 36 ms (1,500 px/s), and is within half a pixel of its
+/// end at 170 ms, inside the 200 ms WebKit gives an animated scroll. Faster
+/// would make quick turning less even, slower would trail the wheel.
+pub const SPRING_OMEGA: f32 = 55.;
+/// A spring segment ends this close to its target (px): it only creeps from
+/// there, and the last step is less than a device pixel at 200 %.
+const SPRING_SETTLE: f32 = 0.5;
+/// A spring segment ends by then however far it goes (seconds); one of
+/// 100,000 px settles in 0.32 s.
+const SPRING_LONGEST: f32 = 0.4;
+
 impl WheelCurve {
-    /// Seconds a segment of `distance` px takes (cc's `ImpulseSegmentDuration`
-    /// and its `kInverseDelta` duration).
-    pub fn duration(self, distance: f32) -> f32 {
+    /// Seconds a segment of `distance` px takes that starts with `motion`:
+    /// the spring's time to settle, or Chromium's `kInverseDelta` duration.
+    pub fn duration(self, distance: f32, motion: Motion) -> f32 {
         match self {
-            Self::Impulse => {
-                const MS_PER_PIXEL: f32 = 1.5;
-                const MIN_MS: f32 = 200.;
-                const MAX_MS: f32 = 500.;
-                (MS_PER_PIXEL * distance.abs()).clamp(MIN_MS, MAX_MS) / 1000.
+            Self::Spring => {
+                let distance = distance.abs();
+                let close = |t: f32| spring(motion, t).0 * distance <= SPRING_SETTLE;
+                if close(0.) {
+                    return 0.;
+                }
+                if !close(SPRING_LONGEST) {
+                    return SPRING_LONGEST;
+                }
+                // The remaining distance only falls until the target is
+                // reached, and the segment ends before it would be passed.
+                let (mut low, mut high) = (0f32, SPRING_LONGEST);
+                for _ in 0..24 {
+                    let mid = (low + high) / 2.;
+                    if close(mid) { high = mid } else { low = mid }
+                }
+                high
             }
             Self::EaseInOut => {
                 const RAMP_START: f32 = 120.;
@@ -53,36 +99,37 @@ impl WheelCurve {
     /// The longest a segment of this curve takes.
     pub fn longest(self) -> Duration {
         match self {
-            Self::Impulse => Duration::from_millis(500),
+            // `SPRING_LONGEST`, exactly.
+            Self::Spring => Duration::from_millis(400),
             Self::EaseInOut => Duration::from_millis(200),
         }
     }
 
-    /// Progress at fraction `x` of a segment that starts at `slope` (its
-    /// speed relative to the segment's average), and the progress's slope there.
-    pub fn ease(self, slope: f32, x: f32) -> (f32, f32) {
-        let (x1, y1, x2, y2) = self.control_points(slope);
-        bezier(x1, y1, x2, y2, x)
-    }
-
-    /// The timing function's control points for an initial slope (cc's
-    /// `ImpulseCurveWithInitialSlope` and `EaseInOutWithInitialSlope`).
-    fn control_points(self, slope: f32) -> (f32, f32, f32, f32) {
+    /// Progress at `t` seconds into a segment of `duration` that starts with
+    /// `motion`, and its motion there; the segment is at its end, at rest,
+    /// from `duration` on.
+    pub fn progress(self, motion: Motion, duration: f32, t: f32) -> (f32, Motion) {
+        if t >= duration {
+            return (1., Motion::default());
+        }
         match self {
-            Self::Impulse => {
-                // cubic-bezier(0.25, 0.25 * slope, 0, 1), its first point
-                // moved toward the start once it would rise past 1.
-                let slope = slope.clamp(0., MAX_IMPULSE_SLOPE);
-                let (x1, y1) = if 0.25 * slope < 1. {
-                    (0.25, 0.25 * slope)
-                } else {
-                    (1. / slope, 1.)
-                };
-                (x1, y1, 0., 1.)
+            Self::Spring => {
+                let (left, motion) = spring(motion, t);
+                ((1. - left).min(1.), motion)
             }
             Self::EaseInOut => {
-                let slope = slope.clamp(0., MAX_EASE_IN_OUT_SLOPE);
-                (0.42, 0.42 * slope, 0.58, 1.)
+                // cc's `EaseInOutWithInitialSlope`: the slope relative to
+                // the segment's average speed, kept monotonic. A glide that
+                // turns to this curve leaves its acceleration behind.
+                let slope = (motion.rate * duration).clamp(0., MAX_EASE_IN_OUT_SLOPE);
+                let (y, slope) = bezier(0.42, 0.42 * slope, 0.58, 1., t / duration);
+                (
+                    y,
+                    Motion {
+                        rate: slope / duration,
+                        accel: 0.,
+                    },
+                )
             }
         }
     }
@@ -91,12 +138,33 @@ impl WheelCurve {
 /// Highest initial slope that keeps `cubic-bezier(0.42, 0.42 * slope, 0.58, 1)`
 /// monotonic (`0.42 * slope <= 1`), preventing overshoot and velocity reversal.
 const MAX_EASE_IN_OUT_SLOPE: f32 = 1. / 0.42;
-/// The impulse curve stays monotonic at any slope; this only keeps it finite
-/// (cc clamps the ease-in-out slope to the same bound).
-const MAX_IMPULSE_SLOPE: f32 = 1000.;
+
+/// Three first-order lags in a row from 0 toward 1, starting with `motion`:
+/// what is left of the way is `P(t) e^(-ωt)` with `P` quadratic and fixed by
+/// the start (left 1, with the motion's rate and acceleration), so from rest
+/// `P = 1 + ωt + (ωt)²/2`. What is left at `t` seconds, and the motion there.
+fn spring(motion: Motion, t: f32) -> (f32, Motion) {
+    let omega = SPRING_OMEGA;
+    let a = 1.;
+    let b = omega * a - motion.rate;
+    let c = (omega * omega * a - 2. * omega * motion.rate - motion.accel) / 2.;
+    let decay = (-omega * t).exp();
+    let p = a + (b + c * t) * t;
+    let dp = b + 2. * c * t;
+    let left = p * decay;
+    let left_rate = (dp - omega * p) * decay;
+    let left_accel = (2. * c - 2. * omega * dp + omega * omega * p) * decay;
+    (
+        left,
+        Motion {
+            rate: -left_rate,
+            accel: -left_accel,
+        },
+    )
+}
 
 thread_local! {
-    static CURVE: Cell<WheelCurve> = const { Cell::new(WheelCurve::Impulse) };
+    static CURVE: Cell<WheelCurve> = const { Cell::new(WheelCurve::Spring) };
 }
 
 /// The curve of the glides that start from now on.
@@ -117,10 +185,11 @@ struct Glide {
     /// Seconds; `None` until the first frame, which clamps the target to
     /// the scrollable range and then times the segment.
     duration: Option<f32>,
-    /// The timing function's initial slope, carrying a retargeted glide's velocity.
-    slope: f32,
-    /// The velocity (px/s along the larger axis) when the segment began.
-    velocity: f32,
+    /// How the segment starts moving, carrying a retargeted glide's motion.
+    motion: Motion,
+    /// The velocity (px/s) and acceleration (px/s²) along the larger axis
+    /// when the segment began.
+    velocity: (f32, f32),
     /// The offset the glide last wrote; anything else means someone else scrolled.
     written: Point<Pixels>,
 }
@@ -165,31 +234,33 @@ fn bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> (f32, f32) {
 }
 
 impl Glide {
-    fn progress(&self, now: Instant) -> f32 {
-        match self.duration {
-            Some(duration) if duration > 0. => {
-                (now.saturating_duration_since(self.start).as_secs_f32() / duration).min(1.)
-            }
-            _ => 0.,
-        }
+    /// Progress along the segment and its motion; none until it is timed.
+    fn at(&self, now: Instant) -> Option<(f32, Motion)> {
+        let duration = self.duration?;
+        let t = now.saturating_duration_since(self.start).as_secs_f32();
+        Some(self.curve.progress(self.motion, duration, t))
+    }
+
+    fn ended(&self, now: Instant) -> bool {
+        self.duration.is_some_and(|duration| {
+            now.saturating_duration_since(self.start).as_secs_f32() >= duration
+        })
     }
 
     fn value(&self, now: Instant) -> Point<Pixels> {
-        let (y, _) = self.curve.ease(self.slope, self.progress(now));
+        let y = self.at(now).map_or(0., |(y, _)| y);
         self.from + (self.to - self.from) * y
     }
 
-    /// Velocity in px/s along the larger axis of the segment.
-    fn velocity(&self, now: Instant) -> f32 {
-        match self.duration {
-            Some(duration) if duration > 0. => {
-                let x = self.progress(now);
-                if x >= 1. {
-                    return 0.;
-                }
-                self.curve.ease(self.slope, x).1 * major(self.to - self.from) / duration
+    /// Velocity (px/s) and acceleration (px/s²) along the larger axis of
+    /// the segment.
+    fn velocity(&self, now: Instant) -> (f32, f32) {
+        match self.at(now) {
+            Some((_, motion)) => {
+                let distance = major(self.to - self.from);
+                (motion.rate * distance, motion.accel * distance)
             }
-            _ => self.velocity,
+            None => self.velocity,
         }
     }
 }
@@ -237,16 +308,18 @@ pub fn glide_to(key: usize, current: Point<Pixels>, to: Point<Pixels>) {
                 let pos = glide.value(now);
                 let axis = |pos: Pixels, at: Pixels, to: Pixels| pos.clamp(at.min(to), at.max(to));
                 let from = point(axis(pos.x, current.x, to.x), axis(pos.y, current.y, to.y));
+                // A reversal starts from rest: the motion away from the new
+                // target, and its acceleration with it, is dropped.
                 let velocity = glide.velocity(now);
                 let distance = major(to - from);
-                let velocity = if velocity * distance > 0. {
+                let velocity = if velocity.0 * distance > 0. {
                     velocity
                 } else {
-                    0.
+                    (0., 0.)
                 };
                 (from, velocity)
             }
-            _ => (current, 0.),
+            _ => (current, (0., 0.)),
         };
         glides.insert(
             key,
@@ -256,7 +329,7 @@ pub fn glide_to(key: usize, current: Point<Pixels>, to: Point<Pixels>) {
                 to,
                 start: now,
                 duration: None,
-                slope: 0.,
+                motion: Motion::default(),
                 velocity,
                 written: current,
             },
@@ -374,14 +447,18 @@ pub(super) fn advance(
                 glides.remove(&key);
                 return;
             }
-            let duration = glide.curve.duration(distance);
-            glide.duration = Some(duration);
-            // Each curve clamps the slope to what keeps it monotonic.
-            glide.slope = if glide.velocity * distance > 0. {
-                glide.velocity * duration / distance
+            // The segment carries the glide's motion when it heads the same
+            // way; each curve keeps itself from passing the target.
+            let (velocity, acceleration) = glide.velocity;
+            glide.motion = if velocity * distance > 0. {
+                Motion {
+                    rate: velocity / distance,
+                    accel: acceleration / distance,
+                }
             } else {
-                0.
+                Motion::default()
             };
+            glide.duration = Some(glide.curve.duration(distance, glide.motion));
         }
         let now = Instant::now();
         // On whole device pixels, each frame of a glide moves the content
@@ -393,7 +470,7 @@ pub(super) fn advance(
         // what the glide wrote, the next step would take that for someone
         // else's scroll and end the glide, and a glide leaving that edge
         // would never get away from it.
-        if glide.progress(now) >= 1. {
+        if glide.ended(now) {
             // Land exactly at a targeted edge. Snapping inward leaves a
             // remainder that claims the next notch meant for the parent.
             let snapped = clamp(window.pixel_snap_point(to));
