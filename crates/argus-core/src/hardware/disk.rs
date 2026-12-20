@@ -54,6 +54,7 @@ pub(super) fn bus_name(code: u32) -> &'static str {
         3 => "ata",
         7 => "usb",
         8 => "raid",
+        9 => "iscsi",
         10 => "sas",
         11 => "sata",
         12 => "sd",
@@ -176,7 +177,7 @@ pub struct DiskInfo {
     /// Empty when the drive does not report one.
     pub model: String,
     pub size: u64,
-    /// `nvme` | `sata` | `usb` | `sd` | `other`
+    /// `nvme` | `iscsi` | `sata` | `usb` | `sd` | `other`
     pub bus: &'static str,
     /// False for spinning disks; None when the drive does not say.
     pub ssd: Option<bool>,

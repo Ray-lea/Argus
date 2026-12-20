@@ -37,7 +37,8 @@
   "search": "이름, 게시자 또는 명령 검색",
   "column": {
     "publisher": "게시자",
-    "location": "위치"
+    "location": "위치",
+    "trigger": "트리거"
   },
   "missing": {
     "label": "파일 없음",
@@ -68,5 +69,13 @@
     "folder": "시작 프로그램 폴더",
     "package": "앱 패키지",
     "task": "예약된 작업"
+  },
+  "trigger": {
+    "boot": "부팅",
+    "logon": "로그온",
+    "time": "예약",
+    "daily": "매일",
+    "weekly": "매주",
+    "monthly": "매월"
   }
 }

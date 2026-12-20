@@ -240,6 +240,7 @@ impl CellSpec {
             CellKind::Dim
             | CellKind::ServicePid
             | CellKind::StartupLocation
+            | CellKind::StartupTrigger
             | CellKind::ProcessText
             | CellKind::Pid
             | CellKind::Identifier => {

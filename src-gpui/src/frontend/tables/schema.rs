@@ -24,6 +24,7 @@ pub(super) enum CellKind {
     StartType,
     Enabled,
     StartupLocation,
+    StartupTrigger,
     ProcessText,
     /// Task Manager's type of a process, after a dot in the colour of its
     /// category's heading.
@@ -110,6 +111,12 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
                 "startup.column.location",
                 StartupLocation,
                 Fit(100., 280.),
+            ),
+            (
+                "trigger",
+                "startup.column.trigger",
+                StartupTrigger,
+                Fit(60., 160.),
             ),
             ("command", "common.command", MonoDim, Fill(240.)),
         ],

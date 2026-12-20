@@ -37,11 +37,11 @@
       "other": "{count} processos finalizados."
     },
     "partial": {
-      "one": "{count} processo finalizado; não foi possível finalizar {failed} (acesso negado ou já encerrado).",
-      "many": "{count} processos finalizados; não foi possível finalizar {failed} (acesso negado ou já encerrados).",
-      "other": "{count} processos finalizados; não foi possível finalizar {failed} (acesso negado ou já encerrados)."
+      "one": "{count} processo finalizado; não foi possível finalizar {failed} (acesso negado ou processo já encerrado).",
+      "many": "{count} processos finalizados; não foi possível finalizar {failed} (acesso negado ou processo já encerrado).",
+      "other": "{count} processos finalizados; não foi possível finalizar {failed} (acesso negado ou processo já encerrado)."
     },
-    "unchecked": "{count} processos finalizados; {failed} não foram finalizados, incluindo {unchecked} cujo estado crítico não pôde ser verificado.",
+    "unchecked": "Finalizados: {count}; não finalizados: {failed}, incluindo {unchecked} cuja criticidade não pôde ser verificada.",
     "failed": "Não foi possível finalizar a árvore de processos de {name}. {error}"
   },
   "priority": {
@@ -51,9 +51,9 @@
     "failed": "Não foi possível alterar a prioridade de {name}. {error}",
     "downgraded": "A prioridade Tempo real requer privilégios de administrador; foi definida como “Alta”.",
     "partial": {
-      "one": "Prioridade alterada em {count} processo; não foi possível alterar {failed} (acesso negado ou já encerrado).",
-      "many": "Prioridade alterada em {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados).",
-      "other": "Prioridade alterada em {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados)."
+      "one": "Prioridade alterada em {count} processo; não foi possível alterar {failed} (acesso negado ou processo já encerrado).",
+      "many": "Prioridade alterada em {count} processos; não foi possível alterar {failed} (acesso negado ou processo já encerrado).",
+      "other": "Prioridade alterada em {count} processos; não foi possível alterar {failed} (acesso negado ou processo já encerrado)."
     },
     "done": "A prioridade de {name} foi definida como “{priority}”."
   },
@@ -88,18 +88,18 @@
     "on": {
       "failed": "Não foi possível ativar o Modo de eficiência para {name}. {error}",
       "partial": {
-        "one": "Modo de eficiência ativado para {count} processo; não foi possível alterar {failed} (acesso negado ou já encerrado).",
-        "many": "Modo de eficiência ativado para {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados).",
-        "other": "Modo de eficiência ativado para {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados)."
+        "one": "Modo de eficiência ativado para {count} processo; não foi possível alterar {failed} (acesso negado ou processo já encerrado).",
+        "many": "Modo de eficiência ativado para {count} processos; não foi possível alterar {failed} (acesso negado ou processo já encerrado).",
+        "other": "Modo de eficiência ativado para {count} processos; não foi possível alterar {failed} (acesso negado ou processo já encerrado)."
       },
       "done": "Modo de eficiência ativado para {name}."
     },
     "off": {
       "failed": "Não foi possível desativar o Modo de eficiência para {name}. {error}",
       "partial": {
-        "one": "Modo de eficiência desativado para {count} processo; não foi possível alterar {failed} (acesso negado ou já encerrado).",
-        "many": "Modo de eficiência desativado para {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados).",
-        "other": "Modo de eficiência desativado para {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados)."
+        "one": "Modo de eficiência desativado para {count} processo; não foi possível alterar {failed} (acesso negado ou processo já encerrado).",
+        "many": "Modo de eficiência desativado para {count} processos; não foi possível alterar {failed} (acesso negado ou processo já encerrado).",
+        "other": "Modo de eficiência desativado para {count} processos; não foi possível alterar {failed} (acesso negado ou processo já encerrado)."
       },
       "done": "Modo de eficiência desativado para {name}."
     }
@@ -139,8 +139,8 @@
   },
   "ruleScope": {
     "title": "Adicionar regra para todos os processos com este nome?",
-    "body": "As regras correspondem ao nome do executável {name}. A regra será aplicada a todos os processos com esse nome, independentemente do host ou caminho de instalação.",
-    "confirm": "Continuar para as configurações de regras"
+    "body": "As regras fazem correspondência pelo nome do executável ({name}). A regra será aplicada a todos os processos com esse nome, independentemente do host ou caminho de instalação.",
+    "confirm": "Continuar para regras"
   },
   "copied": "Copiado: {what}.",
   "staleProcess": "As informações da instância do processo estão desatualizadas. Atualize e tente novamente.",

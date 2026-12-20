@@ -37,7 +37,8 @@
   "search": "Rechercher un nom, un éditeur ou une commande",
   "column": {
     "publisher": "Éditeur",
-    "location": "Emplacement"
+    "location": "Emplacement",
+    "trigger": "Déclencheur"
   },
   "missing": {
     "label": "Fichier manquant",
@@ -68,5 +69,13 @@
     "folder": "Dossier de démarrage",
     "package": "Package d’application",
     "task": "Tâche planifiée"
+  },
+  "trigger": {
+    "boot": "Démarrage",
+    "logon": "Connexion",
+    "time": "Planifié",
+    "daily": "Quotidien",
+    "weekly": "Hebdomadaire",
+    "monthly": "Mensuel"
   }
 }

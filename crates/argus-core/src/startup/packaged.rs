@@ -267,6 +267,7 @@ fn package_tasks(package: &Package) -> windows::core::Result<Vec<PackagedItem>> 
                 command,
                 path: path.clone(),
                 location: "package",
+                triggers: Vec::new(),
                 machine: false,
                 enabled: false,
                 blocked: None,
