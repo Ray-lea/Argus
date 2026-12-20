@@ -829,6 +829,6 @@ impl Desktop {
         self.act(FrontendAction::Select(identity.clone()), window, cx);
         // In the middle of the list, clear of the headings held at its top;
         // a row that shows already stays where it is.
-        self.bring_into_view(identity, ScrollStrategy::Center, cx);
+        self.bring_into_view(identity, ScrollStrategy::Center, false, cx);
     }
 }

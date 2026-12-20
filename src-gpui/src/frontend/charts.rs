@@ -2068,6 +2068,13 @@ impl Desktop {
             .unwrap_or(system);
         cx.set_reduce_motion(!motion);
         self.nav.icon_motions.set_still(!motion);
+        // Reduced motion keeps the wheel's fixed ease-in-out glide instead of
+        // the spring that follows the wheel.
+        gpui_kit::gpui::smooth_scroll::set_curve(if motion {
+            gpui_kit::gpui::smooth_scroll::WheelCurve::Spring
+        } else {
+            gpui_kit::gpui::smooth_scroll::WheelCurve::EaseInOut
+        });
         // Native window transitions have their own choice, independent of the UI.
         crate::window_motion::set_enabled(
             self.host

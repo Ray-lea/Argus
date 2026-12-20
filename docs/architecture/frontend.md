@@ -207,7 +207,27 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 `scrollbar` 从滚动句柄取得范围与偏移，在内容边缘绘制滑块。拖动可直接定位，单击轨道翻过 87.5% 的视口。
 
-虚拟表格的纵向滚轮、横向滚轮和 Shift+滚轮共用平滑滚动，内层到达边缘后再由外层处理。实现见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md)。
+虚拟表格的纵向滚轮、横向滚轮和 Shift+滚轮共用平滑滚动，内层到达边缘后再由外层处理。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。
+
+### 滚动手感
+
+滚轮的滑行曲线由 `charts.rs` 的 `apply_motion` 随**界面动画**选择（`smooth_scroll::set_curve`）。开启时用三阶临界阻尼曲线（`WheelCurve::Spring`），参照 Apple 界面的物理动画：内容前往的点按 UIKit 的减速方式指数地趋近滚轮目标，内容再以同一速率的临界阻尼弹簧跟随该点。关闭时用缓入缓出曲线，约 200 ms。
+
+一格 100 px 从静止起步，速度与加速度都从零开始，但立即移动：最初 16 ms 移动 6 px，约 36 ms 时最快（约 1500 px/s），170 ms 内停在半像素以内。WebKit 的动画滚动最长 200 ms，曲线的停稳时间落在其中。
+
+曲线是线性的：滑行中再转一格，这一格的运动叠加在进行中的滑行上，速度与加速度都不跳变。按曲线计算，每 20–40 ms 转一格时速度起伏在 2%–16% 以内，最后一格之后约 160 ms 停在 1 px 以内，与转动多快无关。参数的取舍见 `smooth_scroll.rs` 中 `SPRING_OMEGA` 的说明。
+
+高速连转时曲线一直在滑行。`quick` 构建、固定快照、每 16 ms 转 15 行时（`high-speed-scroll.json`），之前的 impulse 曲线使进程页的呈现帧率从缓入缓出曲线的 72–76 fps 升到约 100 fps，进程 CPU 时间随之增加三到四成。三阶曲线同样一直在滑行，帧率约 93 fps，每帧开销与 impulse 曲线相差不到一成。普通速度的滚动（`process-scroll.json`）开销不变。
+
+触控板与触摸滑过两端时，内容被拉出一段后弹回（gpui-base 的 `ScrollBounce`），拉伸量取其触控板默认值：跟随约 7.5% 的滑动距离，最多 36 px。启用的范围与原因如下：
+
+- 各表格：`ScrollBounce` 自行处理纵向滚动；滚轮先经 `scrollbar::wheel_glide` 滑行，不受影响。
+- 设置页、组件页（`section_rail`）与关于页：由 `bounce::bouncing` 包裹，滚动容器自行滚动与滑行，只有滚不动的触控板增量才拉伸。这需要手指抬起时的结束事件，由 Windows 平台补丁在进入惯性时发出（[GPUI 补丁](../../vendor/gpui_platform_windows/ARGUS-PATCHES.md)）。
+- 性能页、历史页进程表与详情窗格含图表层，对话框正文按子元素位置测量高度，均不拉伸。
+
+拉伸平移的是滚动句柄的边界，滚动条与进程页的分组标记据此定位，因此扣除拉伸量（`bounce::Stretch`）：表格在列表布局后记下拉伸距离，滚动条画在后面；页面容器在内容平移前记下未拉伸的顶边，滚动条画在容器内。滚动条与分组标记因此停在原处。
+
+表格的 PageUp、PageDown、Home 与 End 以滚轮的滑行曲线滚到所选行（`tables::paging`），从进行中的滑行的终点算起，连按时依次接续；↑ ↓ 每次一行，直接定位。行数自上次布局后变化时，按原方式直接定位。
 
 ### 悬停提示
 
@@ -237,6 +257,8 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 **历史**页进程表在独立的 `HistoryTable` 区域内以 `uniform_list` 与 `isolate_glides` 按视口虚拟化渲染，不包裹弹性越界变换，使纵向滚轮保持整设备像素偏移。表格经 `ProcRef` 统一读取实时 `ProcessRow` 与历史记录中的 `FrameProcess` 或 `TableProcess`，暂停态平移或缩放未改变采样时刻时直接复用已缓存区域（`CachedHistoryTable`）。
 
+各行外层是持有键盘焦点的列表（`Role::List`），每行是带位置与名称的列表项，选中行标出选中状态，并在列表持有焦点时作为辅助技术跟随的活动后代。↑ ↓ 与 Enter 由 `history_key` 交给 `history_table_step` 与 `history_table_enter`，按缓存的行在同名进程的行之间移动选择，并滚动到可见位置。
+
 ### 表格滚动的重绘
 
 表格纵向平滑滚动的各帧只重建行所在的视图：行、固定分组标题，其他表格连同纵向滚动条。表头、页面区域和桌面不重建自身的元素树，重放上一帧的绘制结果，行在原位置重新绘制。横向滚动的各帧重建整张表格。
@@ -265,7 +287,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 表格和详情窗格以 `hover_fills_in_place` 标记：其中悬停样式只改变底色的元素（列表行、详情条目和按钮）直接修改已呈现画面中的底色并提交，不重建视图。
 
-这两处随指针变化的内容自行请求重绘：单元格提示由 `tips` 在指针停稳后请求，带动效的图标由 `icon_probe` 自带的悬停样式触发。实现见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md)。
+这两处随指针变化的内容自行请求重绘：单元格提示由 `tips` 在指针停稳后请求，带动效的图标由 `icon_probe` 自带的悬停样式触发。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。
 
 ### 页面切换
 
@@ -304,7 +326,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 对话框从首个可见帧起由 96% 放大到原尺寸（250 ms，曲线 `cubic-bezier(0, 0, 0, 1)`），前 83 ms 线性淡入。关闭时从当时的尺寸和透明度开始，向 96% 缩小（167 ms，同一曲线），100 ms 内线性淡出后移除（`dialogs/presence.rs`）。
 
-组件以自身的不透明度与投影覆盖表面样式，缩放和淡入淡出因此放进样式携带的变换（`Styled::paint_transform`，见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md)）。表面的投影、底色、边框与内容一同变换；静止时不带变换，文字按整像素绘制。
+组件以自身的不透明度覆盖表面样式，投影则沿用 Argus 设置的浮层投影（`widgets::flyout_shadow`）；缩放和淡入淡出因此放进样式携带的变换（`Styled::paint_transform`，见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)）。表面的投影、底色、边框与内容一同变换；静止时不带变换，文字按整像素绘制。
 
 关闭**界面动画**后，对话框与遮罩直接出现和消失。
 
@@ -376,7 +398,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 `inline` 用等宽占位将按钮和键帽嵌入一行文字，使控件随文本整体换行。数字与单位、标题与型号按首行基线对齐，基线取整到设备像素。
 
-`vendor/gpui-pre` 中的独立扩展包括像素对齐辅助 `argus_layout.rs`、文本排版扩展 `argus_text.rs` 与零克隆样式栈 `text_style_stack.rs`。图像侧另有单通道覆盖率 `argus_coverage.rs` 与解码缓存只读查询 `argus_cached_image.rs`。相关补丁见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md) 与 [Windows 平台层补丁](../../vendor/gpui-pre-windows/ARGUS-PATCHES.md)。
+`vendor/gpui` 中的独立扩展包括像素对齐辅助 `argus_layout.rs`、文本排版扩展 `argus_text.rs` 与零克隆样式栈 `text_style_stack.rs`。图像侧另有单通道覆盖率 `argus_coverage.rs` 与解码缓存只读查询 `argus_cached_image.rs`。相关补丁见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)、[Windows 平台层补丁](../../vendor/gpui_platform_windows/ARGUS-PATCHES.md) 与 [Windows 渲染器补丁](../../vendor/gpui_renderer_d3d11/ARGUS-PATCHES.md)。
 
 ## 辅助技术
 
@@ -400,4 +422,4 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 区域重放的帧不携带辅助功能节点，这样的帧不发送树。辅助技术保留上一棵完整的树，随后补绘一帧完整画面：停顿后立即补绘，动画持续时至多每 250 ms 一次。焦点变化本身就完整重绘。
 
-辅助技术读取窗口期间，表格行由组件绘制（`NativeTable::draws_rows`），单元格以文字为名称。实现见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md)。
+辅助技术读取窗口期间，表格行由组件绘制（`NativeTable::draws_rows`），单元格以显示的文字为名称（`cell_label`）。行以名称列的文字开头，其后依次为其余各列的列名与读数，略去缺失的读数（`row_label`）；选中行在表格持有焦点时作为活动后代。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。

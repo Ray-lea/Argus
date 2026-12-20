@@ -103,6 +103,26 @@ fn initial_scope(pnp: &[u8]) -> Option<PowerScope> {
         .then_some(PowerScope::Unavailable)
 }
 
+/// The PCI address of an AMD adapter ADL lists as present or existing. With
+/// the display off or over Remote Desktop, ADL reports every index of a GPU
+/// as not present but still existing, and PMLog keeps answering for it
+/// (GitHub issue 681).
+fn listed(adapter: &Adapter) -> Option<Pci> {
+    if (adapter.present == 0 && adapter.exists == 0)
+        || !matches!(adapter.vendor, 1002 | 0x1002)
+        || !(0..=255).contains(&adapter.bus)
+        || !(0..=31).contains(&adapter.device)
+        || !(0..=7).contains(&adapter.function)
+    {
+        return None;
+    }
+    Some((
+        adapter.bus as u32,
+        adapter.device as u32,
+        adapter.function as u32,
+    ))
+}
+
 unsafe extern "C" fn allocate(size: i32) -> *mut c_void {
     if !(1..=16_777_216).contains(&size) {
         return std::ptr::null_mut();
@@ -159,20 +179,13 @@ impl Adl {
             {
                 return None;
             }
-            for adapter in adapters {
-                if adapter.present == 0
-                    || !matches!(adapter.vendor, 1002 | 0x1002)
-                    || !(0..=255).contains(&adapter.bus)
-                    || !(0..=31).contains(&adapter.device)
-                    || !(0..=7).contains(&adapter.function)
-                {
+            // Present indices first, so a GPU keeps the one that drives a
+            // display when it has both kinds.
+            adapters.sort_by_key(|adapter| adapter.present == 0);
+            for adapter in &adapters {
+                let Some(pci) = listed(adapter) else {
                     continue;
-                }
-                let pci = (
-                    adapter.bus as u32,
-                    adapter.device as u32,
-                    adapter.function as u32,
-                );
+                };
                 // ADL can expose two display indices for the same physical GPU.
                 if !result.adapters.iter().any(|device| device.pci == pci) {
                     result.adapters.push(Device {
@@ -495,5 +508,20 @@ mod tests {
             assert_eq!(reading.watts, Some(watts as f32));
             assert_eq!(reading.source, Some(GpuPowerSource::AdlGfx));
         }
+    }
+    #[test]
+    fn lists_gpus_that_exist_without_being_present() {
+        let adapter = |vendor, present, exists| {
+            // SAFETY: every field is a plain integer or byte array.
+            let mut adapter: Adapter = unsafe { std::mem::zeroed() };
+            (adapter.vendor, adapter.bus, adapter.device) = (vendor, 45, 0);
+            (adapter.present, adapter.exists) = (present, exists);
+            adapter
+        };
+        assert_eq!(listed(&adapter(0x1002, 1, 1)), Some((45, 0, 0)));
+        assert_eq!(listed(&adapter(0x1002, 0, 1)), Some((45, 0, 0)));
+        assert_eq!(listed(&adapter(1002, 1, 0)), Some((45, 0, 0)));
+        assert_eq!(listed(&adapter(0x1002, 0, 0)), None);
+        assert_eq!(listed(&adapter(0x10DE, 1, 1)), None);
     }
 }

@@ -105,7 +105,7 @@
   },
   "portable": {
     "title": "Vous utilisez la version portable",
-    "body": "La version portable n’offre ni mises à jour intégrées, ni raccourci dans le menu Démarrer, ni entrée de désinstallation, et ne met pas à jour le service automatiquement. La version installée est recommandée au quotidien (réglages et historique conservés).",
+    "body": "La version portable n’offre ni mises à jour intégrées, ni raccourci Démarrer, ni entrée de désinstallation Windows. Si vous activez le service privilégié, le démarrage administrateur ou le remplacement du Gestionnaire des tâches, nettoyez-les dans les paramètres avant de supprimer l’exécutable ; la version installée est recommandée au quotidien (réglages et historique conservés).",
     "website": "Télécharger depuis le site Web",
     "github": "Télécharger depuis GitHub"
   },

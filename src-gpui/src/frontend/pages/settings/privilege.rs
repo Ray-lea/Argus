@@ -366,6 +366,27 @@ impl Desktop {
         )
     }
 
+    /// Secondary button shown in portable-edition warnings to guide users to
+    /// the installer download page.
+    fn portable_installer_alt(&self) -> Option<(String, widgets::Handler)> {
+        self.portable().then(|| {
+            (
+                label("settings.portable.useInstaller"),
+                Rc::new(
+                    |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                        this.request(
+                            crate::app_command::AppCommand::OpenDownloadPage,
+                            None,
+                            crate::app_command::RequestMeta::default(),
+                            window,
+                            cx,
+                        );
+                    },
+                ) as widgets::Handler,
+            )
+        })
+    }
+
     /// Installs, starts, updates, repairs or removes the service. Installing
     /// and removing ask first, and so does a repair: it authorizes this
     /// account anew, which is confirmed with what an installation grants.
@@ -378,7 +399,7 @@ impl Desktop {
         if self.overlay.busy.contains("privilege") {
             return;
         }
-        let (title, body, confirm) = match action {
+        let (title, mut body, confirm) = match action {
             argus_service::ManageServiceAction::Install => (
                 label("settings.privilege.install.title"),
                 label("settings.privilege.install.body"),
@@ -405,11 +426,18 @@ impl Desktop {
                 return;
             }
         };
+        let alt = if action == argus_service::ManageServiceAction::Install && self.portable() {
+            body.push_str("\n\n");
+            body.push_str(&label("settings.privilege.install.portableWarning"));
+            self.portable_installer_alt()
+        } else {
+            None
+        };
         let danger = action == argus_service::ManageServiceAction::Uninstall;
         let run = move |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
             this.service_action(action, window, cx)
         };
-        self.ask(title, body, label(confirm), danger, run, window, cx);
+        self.ask_with_alt(title, body, label(confirm), danger, run, alt, window, cx);
     }
 
     /// Says once per run that the service is registered but damaged, with a
@@ -682,6 +710,20 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.portable() && enabled && !self.held.settings.kernel_sensors {
+            let alt = self.portable_installer_alt();
+            self.ask_with_alt(
+                label("settings.sensors.portableConfirm.title"),
+                label("settings.sensors.portableConfirm.body"),
+                label("settings.sensors.portableConfirm.confirm"),
+                false,
+                |this, window, cx| this.request_sensors(true, false, window, cx),
+                alt,
+                window,
+                cx,
+            );
+            return;
+        }
         self.request_sensors(enabled, false, window, cx);
     }
 
@@ -889,12 +931,21 @@ impl Desktop {
             this.task_manager_action(action, window, cx)
         };
         if enable {
-            self.ask(
+            let mut body = label("settings.taskManager.confirm.body");
+            let alt = if self.portable() {
+                body.push_str("\n\n");
+                body.push_str(&label("settings.taskManager.confirm.portableWarning"));
+                self.portable_installer_alt()
+            } else {
+                None
+            };
+            self.ask_with_alt(
                 label("settings.taskManager.confirm.title"),
-                label("settings.taskManager.confirm.body"),
+                body,
                 label("settings.taskManager.enable"),
                 false,
                 run,
+                alt,
                 window,
                 cx,
             );
@@ -1085,6 +1136,36 @@ impl Desktop {
     /// Turns the administrator start on or off, or repairs it. Outside the
     /// onboarding the host restarts Argus at once with the new permissions.
     fn set_administrator(
+        &mut self,
+        enabled: bool,
+        repair: bool,
+        onboarding: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.overlay.busy.contains("administrator") {
+            return;
+        }
+        if self.portable() && enabled && !repair {
+            let alt = self.portable_installer_alt();
+            self.ask_with_alt(
+                label("settings.administrator.portableConfirm.title"),
+                label("settings.administrator.portableConfirm.body"),
+                label("settings.administrator.portableConfirm.confirm"),
+                false,
+                move |this, window, cx| {
+                    this.apply_set_administrator(true, false, onboarding, window, cx);
+                },
+                alt,
+                window,
+                cx,
+            );
+            return;
+        }
+        self.apply_set_administrator(enabled, repair, onboarding, window, cx);
+    }
+
+    fn apply_set_administrator(
         &mut self,
         enabled: bool,
         repair: bool,
