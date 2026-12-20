@@ -731,7 +731,7 @@ impl Desktop {
         // The groups, the headings held at the top and the name beside the scrollbar.
         let groups = table.map(|table| {
             let delegate = table.read(cx).delegate();
-            delegate.group_view.diagnostics(&delegate.rows)
+            delegate.group_diagnostics(cx)
         });
         json!({"page":page,"listWidths":self.list_widths(page),
             "preferences":columns::Preferences::load(&self.prefs),"visible":visible,"anchors":anchors,

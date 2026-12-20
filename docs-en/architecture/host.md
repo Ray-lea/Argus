@@ -280,6 +280,10 @@ The taskbar thread computes available room (`taskbar::rooms`): on the native Win
 
 Buttons, widgets, and the clock on the native Windows 11 taskbar are drawn by XAML without individual `HWND`s. The `argus-taskbar-parts` thread (`taskbar/parts.rs`) queries the bounding rectangles of `TaskbarFrameRepeater` and the first notification icon in `InputSite` through the UI Automation raw view (`RawViewCondition`). Once cached, element positions are read once per second and re-queried every 30 seconds or on settings changes, reading only coordinates and Explorer button identifiers (never task-button names containing window titles or paths) and falling back to Start-button symmetry when unavailable.
 
+Newer builds (confirmed on 26300.10253 and 29728) also place the notification icons and the clock inside `TaskbarFrameRepeater`, whose bounds then reach the end of the taskbar. Each reading then fetches the class names and rectangles of all its children at once: children whose class name starts with `SystemTray.` are merged into the tray's span, and the others (except the widgets button) into the task buttons' span.
+
+The Start button's position likewise comes from the `StartButton` read through UI Automation, falling back to the `Start` window only when it cannot be read. The `Start` window does not always lie over the Start button; when it stays at the taskbar's start, neither room computed from it on a centered taskbar fits the readings. When there is no room, the layout log also records the taskbar's length, the Start button from both sources, the task buttons, the tray edge and the span of each room.
+
 ### Offsets and Adjusting Position
 
 Configured offsets (`TaskbarOffsets`, in 100%-scale pixels) apply from the monitor's end; when an offset exceeds available room, `taskbar/offset.rs` bisects back to the largest offset that still fits the readings and "+N" without altering the saved value. The `Reach` bounds needed by the offset row are computed only within 5 seconds of a UI query.
@@ -358,6 +362,10 @@ Requests under other cache keys are page reads; duplicates while an earlier read
 `FilePreferenceStore` in `crates/argus-app/src/preferences.rs` implements the `PreferenceStore` port. UI preferences and window placement are atomically saved to `preferences.json` in the config directory, shared across launch entry points using that config directory. UI preferences are written only when changed by the user.
 
 Preferences are stored under `values` and window placement under `window`, preserving other keys on update; see [Upgrading from Older Versions and Data](../guide/settings/updates.md#upgrading-from-older-versions-and-data).
+
+Both `preferences.json` and `settings.json` are first written to a temporary file in the same folder, flushed to disk, and then replace the original file whole. Each write uses a temporary file of its own (`crates/argus-app/src/staging.rs`: the name carries the process ID and a counter, and the file is created only if it does not exist), so writes that overlap in time do not overwrite each other. Temporary files left by a power loss or crash during a write are removed by later writes: a temporary file of the same file still present after 10 minutes is deleted. Earlier versions shared one fixed temporary file name; when two processes saved at once, the shorter content could keep the end of the longer one after it, leaving a file that could not be parsed.
+
+When `preferences.json` cannot be parsed as a whole, it is read from the complete JSON object at the start of the file, so a file with such a leftover end keeps all preferences; when the start is not a complete object, defaults are used. Before the next write, the original file is copied to `preferences.json.bad`, and then the repaired file is written from the object read (or an empty configuration); if the copy fails, nothing is written and the original file stays unchanged.
 
 ### Preference Migrations
 

@@ -48,9 +48,10 @@ impl Desktop {
                         } else {
                             title
                         })
+                        // On: ringed in the accent itself, the tint alone
+                        // being near 1:1 on the light theme.
                         .when(active, |b| {
-                            b.bg(p.accent.opacity(0.14))
-                                .border_color(p.accent.opacity(0.5))
+                            b.bg(p.accent.opacity(0.14)).border_color(p.accent)
                         })
                         .tooltip(move |window, cx| {
                             widgets::wrapping_tooltip(hint.clone().into(), px(320.), window, cx)

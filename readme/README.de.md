@@ -36,11 +36,17 @@
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
+<!-- sponsors:start · node scripts/sponsors.mjs -->
+<p align="center">
+  <b>Sponsoren</b> · <a href="mailto:contact@argustask.com">Sponsor werden</a>
+  <br>
+  <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/sponsors/zhenapi-en-dark.svg"><img src="../docs/images/sponsors/zhenapi-en-light.svg" width="332" height="84" alt="ZhenAPI — Real official LLM APIs, clear pricing."></picture></a>
+</p>
+<!-- sponsors:end -->
+
 [Funktionen](#features) · [Vergleich](#comparison) · [Download](#download) · [Dokumentation](#documentation) · [Community](#community)
 
 </div>
-
-<br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/images/screenshot-en-dark.png">
@@ -113,6 +119,12 @@ Die Zeiten sind Mediane auf einem PC im Leerlauf, vom Mausklick (beim Kaltstart 
 Die aktuelle Version steht unter [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) oder auf der [offiziellen Downloadseite](https://argustask.com/de/download/) bereit.
 
 Die Unterschiede zwischen installierter und portabler Version, die Prüfung der Downloads und Updates beschreibt [Installation und Updates](../docs-en/start/install.md) auf Englisch.
+
+## 🔒 Datenschutz
+
+Argus verarbeitet Daten zu Prozessen, Hardware, Netzwerkverbindungen und Ressourcennutzung lokal. Einstellungen, Verlauf und Diagnoseprotokolle bleiben auf dem Gerät. Argus verwendet keine Nutzungstelemetrie, kein Werbetracking und keine automatischen Absturzberichte.
+
+Wie Argus bei Updates, Treiberdownloads, externen Diensten und Rückmeldungen mit Daten umgeht, erläutert die [Datenschutzerklärung](../PRIVACY.md#english) ([简体中文](../PRIVACY.md#简体中文)).
 
 <a id="system-requirements"></a>
 
@@ -196,22 +208,6 @@ Veröffentlichte Änderungen stehen im [Änderungsprotokoll](../changelog/de-DE.
 
 - [ ] **Weitere Hardwaresensoren**: Unterstützung zusätzlicher Consumer-Hardware über den offiziellen PawnIO-Treiber; siehe [Hardwareabdeckung](../docs-en/guide/hardware-data.md) auf Englisch.
 - [ ] **Erweiterte Tastenkombinationen**: linke und rechte Modifikatortasten unterscheiden sowie Kombinationen nur aus Modifikatoren oder aus zwei gewöhnlichen Tasten unterstützen.
-
-<a id="code-signing-policy"></a>
-
-## 🔐 Richtlinie zur Codesignierung
-
-Die kostenlose Codesignierung wird von [SignPath.io](https://about.signpath.io/) bereitgestellt, das Zertifikat von der [SignPath Foundation](https://signpath.org/).
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-Testsignierung ist integriert. Offizielle Veröffentlichungen werden derzeit ohne Windows-Authenticode-Signaturen ausgeliefert. Sobald die Produktionssignierung aktiviert ist, umfasst sie die Argus-Anwendung, Task-Manager-Hilfsprogramme sowie Deinstallations- und Installationsprogramme, die GitHub Actions aus dem Quellcode dieses Repositorys erstellt. Mitgelieferte Drittprogramme behalten ihre ursprünglichen Signaturen.
-
-- **Codepflege und Reviews**: [@Ray-lea](https://github.com/Ray-lea), zuständig für die Pflege des Codes und die Prüfung externer Beiträge.
-- **Freigaben**: [@Ray-lea](https://github.com/Ray-lea), zuständig für die manuelle Genehmigung jeder Produktionssignierung.
-- **Datenschutzrichtlinie**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Beschreibt standardmäßig aktivierte Updateprüfungen, Proxy-Ausweichrouten, PawnIO-Downloads bei Bedarf, freiwillige Rückmeldungen und die Datenverarbeitung durch Dritte.
-
-Updates innerhalb der Anwendung verwenden einen separaten Minisign-Veröffentlichungsschlüssel zur Prüfung von Installationspaketen und Versionsnummern. Windows Authenticode identifiziert den Unterzeichner einer ausführbaren Datei.
 
 <a id="acknowledgements"></a>
 

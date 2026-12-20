@@ -90,3 +90,5 @@ Argus 以管理员身份运行时，回答包含 Argus 以该身份读取到的�
 | `Argus did not answer: it answers only programs of the same Windows user that are not sandboxed.` | AI 客户端以其他 Windows 用户身份运行，或运行在沙盒、低完整性级别中 | 以运行 Argus 的用户身份在沙盒外启动 AI 客户端 |
 | `Argus answered in a form this program cannot read.` | 更新后，正在运行的 Argus 与 `argus.exe` 的版本不同 | 重新启动 Argus |
 | `Argus has not taken its first sample yet.` | Argus 刚刚启动 | 稍后重试 |
+
+更新 Argus 期间，安装程序替换 `argus.exe` 前会结束正在运行的桥接进程。AI 客户端随即重新启动的桥接进程向标准错误写入 `argus --mcp: Argus is being updated; connect again once the update is done` 后立即退出，不占用正在替换的程序文件。更新完成后，AI 客户端重新连接即可。

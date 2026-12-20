@@ -60,6 +60,7 @@
     "autostart": {
       "title": "Iniciar al iniciar sesión en Windows",
       "desc": "Se inicia en la bandeja del sistema.",
+      "portableNote": "La versión portátil registra la ruta de este ejecutable al inicio; desactívala antes de moverlo o eliminarlo.",
       "error": "No se pudo cambiar la configuración de inicio: {error}"
     },
     "startPage": {
@@ -216,6 +217,7 @@
     "install": {
       "title": "¿Habilitar el servicio privilegiado?",
       "body": "El servicio en segundo plano se inicia con Windows y permite a la cuenta actual de Windows, sin volver a pedir autorización:\n· finalizar, suspender o reanudar procesos de cualquier usuario, excepto los críticos del sistema, y cambiar su prioridad, núcleos de CPU y modo de eficiencia;\n· iniciar, detener y eliminar cualquier servicio de Windows y cambiar su tipo de inicio, incluidos los del software de seguridad y Windows Update;\n· cerrar cualquier conexión IPv4 TCP y consultar los archivos en uso, el tráfico de red y las lecturas y escrituras de disco de todos los procesos;\n· consultar, en modo de solo lectura, los datos SMART de los discos y los sensores del núcleo.\n\nOtros programas de esta cuenta también podrán invocar el servicio, lo que equivale a otorgar permisos parciales de administrador; instálelo solo en una cuenta personal. La instalación requiere permisos de administrador y puede desinstalarse en cualquier momento en Configuración.",
+      "portableWarning": "Estás usando la versión portátil, que no tiene entrada de desinstalación en Windows. La instalación registra un servicio de inicio automático en Program Files\\Argus Privileged; desinstala el servicio o usa «Limpiar componentes del sistema» en Ajustes antes de eliminar este archivo. Para uso diario se recomienda el instalador.",
       "action": "Instalar y habilitar"
     },
     "uninstall": {
@@ -252,7 +254,8 @@
     "desc": "Hace que Ctrl+Shift+Esc y otros accesos al Administrador de tareas abran Argus.",
     "confirm": {
       "title": "¿Sustituir el Administrador de tareas?",
-      "body": "Ctrl+Shift+Esc y otros accesos al Administrador de tareas abrirán Argus. El cambio afecta a todo el equipo; las demás cuentas seguirán abriendo el Administrador de tareas de Windows. La activación requiere autorización de administrador. Si Argus no se inicia, se intenta abrir el Administrador de tareas de Windows. Conserve la herramienta de recuperación independiente para restaurarlo si la interfaz o el servicio no pueden ejecutarse."
+      "body": "Ctrl+Shift+Esc y otros accesos al Administrador de tareas abrirán Argus. El cambio afecta a todo el equipo; las demás cuentas seguirán abriendo el Administrador de tareas de Windows. La activación requiere autorización de administrador. Si Argus no se inicia, se intenta abrir el Administrador de tareas de Windows. Conserve la herramienta de recuperación independiente para restaurarlo si la interfaz o el servicio no pueden ejecutarse.",
+      "portableWarning": "Estás usando la versión portátil, sin entrada de desinstalación en Windows. No elimines este ejecutable ni la carpeta Argus Privileged mientras el reemplazo esté activo, o los accesos directos del Administrador de tareas fallarán; restaura primero el Administrador de tareas de Windows o usa «Limpiar componentes del sistema»."
     },
     "enable": "Activar sustitución",
     "restore": "Restaurar el Administrador de tareas de Windows",
@@ -432,6 +435,7 @@
         "default": "(predeterminada)",
         "open": "Abrir",
         "change": "Cambiar…",
+        "pick": "Elija una carpeta para el historial",
         "reset": "Restaurar la predeterminada",
         "new": "Nueva ubicación",
         "records": "Mover también los registros existentes ({size}); si no, el registro empieza de nuevo en la nueva ubicación",
@@ -673,7 +677,12 @@
     "preparing": "Preparando el controlador. Complete la solicitud de autorización de administrador si aparece; la primera instalación requiere descargar archivos.",
     "needService": "Instale primero el servicio privilegiado y luego active esta opción.",
     "driverUnavailable": "El controlador PawnIO no está disponible o es inaccesible. Haga clic en «Reparar controlador» para volver a comprobarlo, reinstalarlo o iniciarlo.",
-    "moduleRejected": "PawnIO rechazó el módulo de sensores. Haga clic en «Reparar controlador» para comprobar o actualizar el controlador oficial."
+    "moduleRejected": "PawnIO rechazó el módulo de sensores. Haga clic en «Reparar controlador» para comprobar o actualizar el controlador oficial.",
+    "portableConfirm": {
+      "title": "¿Activar los sensores del núcleo en la versión portátil?",
+      "body": "Activar los sensores del núcleo instala el controlador compartido del sistema PawnIO si hace falta. Como otras herramientas de monitorización pueden compartirlo, desactivar esta opción o eliminar el archivo portátil no lo desinstala; desinstálalo aparte desde Configuración de Windows → Aplicaciones si ya no lo necesitas.",
+      "confirm": "Continuar"
+    }
   },
   "administrator": {
     "title": "Ejecutar como administrador",
@@ -686,7 +695,12 @@
     "currentAdmin": "Proceso actual: administrador",
     "currentStandard": "Proceso actual: permisos estándar",
     "restart": "Argus se reinicia después de cambiar, manteniendo la configuración y el historial.",
-    "afterOnboarding": "Tras autorizar, puede continuar con la guía. Al finalizarla, Argus se reinicia para aplicar los permisos seleccionados."
+    "afterOnboarding": "Tras autorizar, puede continuar con la guía. Al finalizarla, Argus se reinicia para aplicar los permisos seleccionados.",
+    "portableConfirm": {
+      "title": "¿Activar la ejecución como administrador en la versión portátil?",
+      "body": "Esto registra una tarea persistente en el Programador de tareas y guarda una copia protegida en Program Files\\Argus Privileged. La versión portátil no tiene entrada de desinstalación en Windows; desactívala o usa «Limpiar componentes del sistema» antes de mover o eliminar este archivo. Para uso diario se recomienda el instalador.",
+      "confirm": "Activar de todos modos"
+    }
   },
   "appearance": {
     "scaleTitle": "Escala de la interfaz",
@@ -795,5 +809,38 @@
   },
   "confirmEnd": {
     "title": "Confirmar antes de finalizar una tarea"
+  },
+  "portable": {
+    "useInstaller": "Obtener instalador"
+  },
+  "portableCleanup": {
+    "title": "Quitar versión portátil",
+    "desc": "Antes de eliminar el ejecutable, restaura el Administrador de tareas, desinstala el servicio privilegiado y elimina la tarea programada y el inicio automático en un paso.",
+    "activeSummary": "Activo actualmente: {items}. Límpialos antes de eliminar el archivo para evitar servicios residuales o accesos directos rotos del Administrador de tareas.",
+    "cleanSummary": "No hay componentes del sistema activos. Puedes cerrar Argus y eliminar el ejecutable directamente.",
+    "open": "Limpiar componentes del sistema",
+    "dialogTitle": "Limpiar componentes del sistema de la versión portátil",
+    "dialogLead": "Los elementos activos se restaurarán y eliminarán en orden seguro (con un único aviso de administrador si hace falta):",
+    "statusWillRestore": "Restaurará el Administrador de tareas de Windows",
+    "statusWillUninstall": "Detendrá y eliminará el servicio y los archivos protegidos",
+    "statusWillRemove": "Se eliminará",
+    "statusDeletePending": "Esperando a que Windows complete la eliminación",
+    "statusNotEnabled": "No activado",
+    "statusChecking": "Comprobando…",
+    "pawnioNote": "El controlador compartido PawnIO no se desinstala aquí; si ningún otro programa lo usa, desinstálalo aparte en Configuración de Windows → Aplicaciones.",
+    "openApps": "Abrir Aplicaciones",
+    "deleteData": "Eliminar también ajustes, historial y registros de diagnóstico",
+    "deleteDataHint": "Elimina de forma permanente las carpetas de configuración e historial de esta cuenta.",
+    "run": "Limpiar",
+    "running": "Limpiando componentes del sistema; aprueba el aviso de administrador si aparece…",
+    "doneTitle": "Componentes del sistema limpiados",
+    "doneBody": "Ya puedes cerrar Argus y eliminar el ejecutable portátil.",
+    "doneDeletePending": "El servicio privilegiado quedó marcado para eliminarse y desaparecerá al cerrar programas que lo consulten o al reiniciar Windows. Ya puedes cerrar Argus y eliminar el archivo.",
+    "doneCopyLocked": "Se eliminaron el servicio, la tarea programada y el reemplazo del Administrador de tareas; la copia protegida en ejecución se eliminará al reiniciar Windows. Ya puedes cerrar Argus y eliminar el archivo.",
+    "doneDataLeft": "Algunos archivos de estas carpetas siguen en uso y pueden borrarse tras cerrar Argus: {paths}",
+    "nothingToClean": "No hay componentes del sistema que limpiar. Puedes cerrar Argus y eliminar el archivo directamente.",
+    "revealAndQuit": "Mostrar archivo y salir",
+    "quitOnly": "Salir de Argus",
+    "failed": "No se pudo completar la limpieza: {error}"
   }
 }

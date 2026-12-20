@@ -4,6 +4,15 @@
 
 Alterações visíveis para o usuário em cada versão do Argus. As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). Este arquivo é traduzido do [registro de alterações em chinês simplificado](zh-CN.md), entrada por entrada.
 
+## [0.9.1](https://github.com/Ray-lea/Argus/compare/v0.9.0...v0.9.1) - 2026-12-17
+
+### Correções
+
+- **Monitor da barra de tarefas na nova barra de tarefas**: As versões recentes do Windows 11 colocam os ícones de notificação e o relógio na mesma área dos botões da barra de tarefas. Por isso, a v0.9.0 não encontrava espaço “Ao lado da bandeja”: com os botões centralizados, o monitor passava para o “Lado esquerdo” e, com os botões à esquerda ou a barra de tarefas vertical, não aparecia. O monitor da barra de tarefas volta a aparecer ao lado da bandeja. ([#639](https://github.com/Ray-lea/Argus/issues/639), [#640](https://github.com/Ray-lea/Argus/issues/640), [#641](https://github.com/Ray-lea/Argus/issues/641))
+- **Monitor que aparece e desaparece**: Tentativa de corrigir o monitor da barra de tarefas que desaparecia e reaparecia repetidamente no Windows 11 com os botões centralizados, por exemplo em uma tela secundária, e que desaparecia após o uso de uma ferramenta de captura de tela. A posição do botão Iniciar agora vem do próprio botão lido.
+- **Execução como administrador e versão portátil**: Com “Permitir execução como administrador” ativado, executar com permissões padrão uma versão portátil mantida em outro local agora abre essa versão, e não a versão instalada autorizada. Para usar permissões de administrador, execute-a como administrador.
+- **Salvamento das preferências da interface**: Corrigido o arquivo de preferências da interface que mantinha o final de um conteúdo anterior quando dois salvamentos se sobrepunham; depois disso, todo salvamento falhava e as preferências voltavam ao padrão. Um arquivo danificado dessa forma é reparado no próximo salvamento, mantendo as preferências e as posições das janelas, e o original é guardado como `preferences.json.bad`.
+
 ## [0.9.0](https://github.com/Ray-lea/Argus/compare/v0.8.0...v0.9.0) - 2026-12-17
 
 A v0.9.0 adiciona visualizações detalhadas de memória e GPU em Desempenho para comparar parâmetros de memória por slot e acompanhar temporizações e temperaturas da memória em tempo real, além de sensores da GPU, curvas de potência, tempo de redução de clock e link PCIe. Os detalhes de disco passam a identificar o modo de conexão USB e ler dados de saúde de unidades NVMe em determinadas gavetas USB. Processos ganha uma janela para inspecionar processos, seleção de núcleos da CPU (conjuntos de CPU) em processadores híbridos, processos em destaque, descrições de tarefas de subprocessos de navegadores e linhas para janelas da barra de tarefas na visualização “Aplicativos”.

@@ -36,11 +36,17 @@
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
+<!-- sponsors:start · node scripts/sponsors.mjs -->
+<p align="center">
+  <b>Спонсоры</b> · <a href="mailto:contact@argustask.com">Стать спонсором</a>
+  <br>
+  <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/sponsors/zhenapi-en-dark.svg"><img src="../docs/images/sponsors/zhenapi-en-light.svg" width="332" height="84" alt="ZhenAPI — Real official LLM APIs, clear pricing."></picture></a>
+</p>
+<!-- sponsors:end -->
+
 [Возможности](#features) · [Сравнение](#comparison) · [Загрузка](#download) · [Документация](#documentation) · [Сообщество](#community)
 
 </div>
-
-<br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/images/screenshot-en-dark.png">
@@ -113,6 +119,12 @@ Argus обращается к нативным API Windows напрямую из
 Последняя версия доступна в [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) или на [официальной странице загрузки](https://argustask.com/ru/download/).
 
 Различия между установленной и портативной версиями, проверка загрузок и обновление описаны на странице [Установка и обновление](../docs-en/start/install.md) на английском.
+
+## 🔒 Политика конфиденциальности
+
+Argus обрабатывает данные о процессах, оборудовании, сетевых подключениях и использовании ресурсов локально. Настройки, история и журналы диагностики хранятся на устройстве. Argus не собирает телеметрию использования, не отслеживает рекламу и не отправляет отчёты о сбоях автоматически.
+
+Об обработке данных при обновлении, загрузке драйверов, работе со сторонними сервисами и отправке отзывов см. [политику конфиденциальности](../PRIVACY.md#english) ([简体中文](../PRIVACY.md#简体中文)).
 
 <a id="system-requirements"></a>
 
@@ -196,22 +208,6 @@ Argus обращается к нативным API Windows напрямую из
 
 - [ ] **Больше аппаратных датчиков**: расширение поддержки потребительского оборудования через официальный драйвер PawnIO; см. [поддерживаемое оборудование](../docs-en/guide/hardware-data.md) на английском.
 - [ ] **Расширенные сочетания клавиш**: различать левые и правые модификаторы и поддерживать комбинации только из модификаторов либо из двух обычных клавиш.
-
-<a id="code-signing-policy"></a>
-
-## 🔐 Политика подписи кода
-
-Бесплатную услугу подписи кода предоставляет [SignPath.io](https://about.signpath.io/), сертификат — [SignPath Foundation](https://signpath.org/).
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-Тестовая подпись уже интегрирована. Официальные выпуски пока распространяются без подписей Windows Authenticode. После включения подписи для официальных выпусков она будет охватывать приложение Argus, вспомогательные программы Диспетчера задач, деинсталлятор и установщик, собранные GitHub Actions из исходников этого репозитория. Включённые сторонние программы сохранят исходные подписи.
-
-- **Сопровождение кода и проверка изменений**: [@Ray-lea](https://github.com/Ray-lea), отвечает за поддержку кода и проверку внешних вкладов.
-- **Утверждение подписи**: [@Ray-lea](https://github.com/Ray-lea), вручную одобряет каждый запрос подписи для официального выпуска.
-- **Политика конфиденциальности**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Описывает включённую по умолчанию проверку обновлений, резервные прокси, загрузку PawnIO по необходимости, добровольную обратную связь и обработку данных третьими лицами.
-
-Обновления из приложения используют отдельный ключ выпуска Minisign для проверки установщиков и номеров версий. Windows Authenticode определяет подписанта исполняемого файла.
 
 <a id="acknowledgements"></a>
 

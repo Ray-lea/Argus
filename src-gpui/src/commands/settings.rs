@@ -82,6 +82,8 @@ pub fn set_language(app: &Host, language: Language) -> (SettingsView, Unsaved) {
         app_commands::set_language(app.settings(), &HostShellPort(Some(app)), language, |loc| {
             crate::catalog::set_locale(loc);
         });
+    // The offered release's notes, in the new language where it has them.
+    crate::updater::language_changed(app);
     (settings_view(app), unsaved)
 }
 

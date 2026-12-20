@@ -53,40 +53,40 @@ fn an_animation_keeps_running_after_a_show_from_within_an_update() {
     let readings = Rc::new(Cell::new(None::<(u32, u32, u32)>));
     let reported = readings.clone();
     gpui_kit::application().run(move |cx| {
-        let handle = cx
-            .open_window(
-                WindowOptions {
-                    titlebar: None,
-                    show: false,
-                    focus: false,
-                    kind: WindowKind::PopUp,
-                    inactive_frame_interval: None,
-                    ..Default::default()
-                },
-                |_, cx| cx.new(|_| EmptyView),
-            )
-            .unwrap();
-        let hwnd = handle.update(cx, |_, window, _| hwnd(window)).unwrap();
-        unsafe {
-            // Far off screen, not activated, small enough for a 1024×768 CI
-            // screen: the frame clock serves shown windows.
-            SetWindowPos(
-                hwnd,
-                None,
-                -4000,
-                -4000,
-                160,
-                100,
-                SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW,
-            )
-            .unwrap();
-        }
-        let ticks = Rc::new(Cell::new(0));
-        handle
-            .update(cx, |_, window, _| tick(ticks.clone(), window))
-            .unwrap();
-
+        let opened = cx.open_window(
+            WindowOptions {
+                titlebar: None,
+                show: false,
+                focus: false,
+                kind: WindowKind::PopUp,
+                inactive_frame_interval: None,
+                ..Default::default()
+            },
+            |_, cx| cx.new(|_| EmptyView),
+        );
+        // GPUI opens windows from a task.
         cx.spawn(async move |cx| {
+            let handle = opened.await.unwrap();
+            let hwnd = handle.update(cx, |_, window, _| hwnd(window)).unwrap();
+            unsafe {
+                // Far off screen, not activated, small enough for a 1024×768 CI
+                // screen: the frame clock serves shown windows.
+                SetWindowPos(
+                    hwnd,
+                    None,
+                    -4000,
+                    -4000,
+                    160,
+                    100,
+                    SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW,
+                )
+                .unwrap();
+            }
+            let ticks = Rc::new(Cell::new(0));
+            handle
+                .update(cx, |_, window, _| tick(ticks.clone(), window))
+                .unwrap();
+
             let executor = cx.background_executor().clone();
             let wait = |ms| executor.timer(Duration::from_millis(ms));
             wait(300).await;

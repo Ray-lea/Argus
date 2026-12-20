@@ -1,6 +1,6 @@
 #![cfg(target_os = "windows")]
 //! The vendored Windows platform's frame clock (`frame_clock.rs` in
-//! gpui-pre-windows) invalidates a window only when it asks for a frame. A
+//! gpui_platform_windows) invalidates a window only when it asks for a frame. A
 //! shown window with nothing to draw receives no `WM_PAINT`, a notification is
 //! drawn at the next vblank, and an animation draws every vblank without
 //! waking the windows beside it. The clock once invalidated every shown window
@@ -16,8 +16,8 @@ use std::{
 };
 
 use gpui_kit::gpui::{
-    AppContext, Context, IntoElement, Render, Styled, Window, WindowKind, WindowOptions,
-    WindowVisibility, div,
+    AppContext, AsyncApp, Context, IntoElement, Render, Styled, Window, WindowHandle, WindowKind,
+    WindowOptions, WindowVisibility, div,
 };
 // The native Windows backend, which owns the frame clock.
 use gpui_windows as _;
@@ -113,63 +113,76 @@ fn a_shown_window_paints_only_when_it_asks_for_a_frame() {
     let readings = Rc::new(Cell::new(None::<Readings>));
     let reported = readings.clone();
     gpui_kit::application().run(move |cx| {
-        let mut open = |counter: &'static AtomicU32, x: i32| {
+        let mut open = || {
             let probe = Rc::new(Probe::default());
             let view = probe.clone();
-            let handle = cx
-                .open_window(
-                    WindowOptions {
-                        titlebar: None,
-                        show: false,
-                        focus: false,
-                        kind: WindowKind::PopUp,
-                        // Never activated: without this, GPUI limits the
-                        // animation to its inactive-window rate.
-                        inactive_frame_interval: None,
-                        ..Default::default()
-                    },
-                    |_, cx| cx.new(|_| ProbeView(view)),
-                )
-                .unwrap();
-            let (hwnd, refresh) = handle
-                .update(cx, |_, window, cx| {
-                    (hwnd(window), window.refresh_interval(cx))
-                })
-                .unwrap();
-            unsafe {
-                assert!(
-                    SetWindowSubclass(hwnd, Some(count_paints), 1, counter as *const _ as usize)
-                        .as_bool()
-                );
-                // Shown far off screen, not activated, small enough for a
-                // 1024×768 CI screen: the frame clock serves shown windows.
-                SetWindowPos(
-                    hwnd,
-                    None,
-                    -4000 + x,
-                    -4000,
-                    160,
-                    100,
-                    SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW,
-                )
-                .unwrap();
-            }
-            (probe, handle, hwnd, refresh)
+            let opened = cx.open_window(
+                WindowOptions {
+                    titlebar: None,
+                    show: false,
+                    focus: false,
+                    kind: WindowKind::PopUp,
+                    // Never activated: without this, GPUI limits the
+                    // animation to its inactive-window rate.
+                    inactive_frame_interval: None,
+                    ..Default::default()
+                },
+                |_, cx| cx.new(|_| ProbeView(view)),
+            );
+            (probe, opened)
         };
-        let (animated, animated_view, animated_hwnd, refresh) = open(&ANIMATED_PAINTS, 0);
-        let (_idle, idle_view, idle_hwnd, _) = open(&IDLE_PAINTS, 400);
-        let changes = Rc::new(Cell::new(None::<(WindowVisibility, Instant)>));
-        let observed = changes.clone();
-        let visibility = idle_view
-            .update(cx, |_, window, _| {
-                window.observe_window_visibility(move |visibility, _, _| {
-                    observed.set(Some((visibility, Instant::now())));
-                })
-            })
-            .unwrap();
+        let (animated, animated_opened) = open();
+        let (_idle, idle_opened) = open();
 
+        // GPUI opens windows from a task.
         cx.spawn(async move |cx| {
-            let _visibility = visibility;
+            let show = |handle: WindowHandle<ProbeView>,
+                        counter: &'static AtomicU32,
+                        x: i32,
+                        cx: &mut AsyncApp| {
+                let (hwnd, refresh) = handle
+                    .update(cx, |_, window, cx| {
+                        (hwnd(window), window.refresh_interval(cx))
+                    })
+                    .unwrap();
+                unsafe {
+                    assert!(
+                        SetWindowSubclass(
+                            hwnd,
+                            Some(count_paints),
+                            1,
+                            counter as *const _ as usize
+                        )
+                        .as_bool()
+                    );
+                    // Shown far off screen, not activated, small enough for a
+                    // 1024×768 CI screen: the frame clock serves shown windows.
+                    SetWindowPos(
+                        hwnd,
+                        None,
+                        -4000 + x,
+                        -4000,
+                        160,
+                        100,
+                        SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW,
+                    )
+                    .unwrap();
+                }
+                (hwnd, refresh)
+            };
+            let animated_view = animated_opened.await.unwrap();
+            let (animated_hwnd, refresh) = show(animated_view, &ANIMATED_PAINTS, 0, cx);
+            let idle_view = idle_opened.await.unwrap();
+            let (idle_hwnd, _) = show(idle_view, &IDLE_PAINTS, 400, cx);
+            let changes = Rc::new(Cell::new(None::<(WindowVisibility, Instant)>));
+            let observed = changes.clone();
+            let _visibility = idle_view
+                .update(cx, |_, window, _| {
+                    window.observe_window_visibility(move |visibility, _, _| {
+                        observed.set(Some((visibility, Instant::now())));
+                    })
+                })
+                .unwrap();
             let executor = cx.background_executor().clone();
             let wait = |ms| executor.timer(Duration::from_millis(ms));
             let paints =
