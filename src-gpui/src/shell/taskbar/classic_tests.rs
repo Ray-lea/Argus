@@ -117,7 +117,7 @@ impl Fixture {
                 },
                 display: String::new(),
                 font: String::new(),
-                groups,
+                groups: Arc::new(groups),
                 format: Default::default(),
                 revision: 1,
                 closed: false,
@@ -143,6 +143,34 @@ impl Fixture {
             worker,
             axis: usize::from(vertical),
         }
+    }
+
+    // Keep the simulated bar 48 DIPs thick so it draws curves even at
+    // high DPI. Allow for a whole reading, overflow and a 20-DIP offset.
+    fn with_readings(vertical: bool) -> Self {
+        let bar = Self::new(vertical);
+        let scale = unsafe { GetDpiForWindow(bar.host) }.max(96) as f32 / 96.;
+        let thickness = (48. * scale).round() as i32;
+        let host = rect_of(bar.host).unwrap();
+        let length = host[bar.axis + 2] - host[bar.axis];
+        let strip = unsafe { GetParent(bar.buttons) }.unwrap();
+        let end = bar.span().1;
+        let start = end - (196. * scale).round() as i32;
+        for (window, first, last) in [
+            (bar.host, 0, length),
+            (strip, 0, end),
+            (bar.buttons, start, end),
+        ] {
+            let [x, y, w, h] = if vertical {
+                [0, first, thickness, last - first]
+            } else {
+                [first, 0, last - first, thickness]
+            };
+            unsafe {
+                SetWindowPos(window, None, x, y, w, h, SWP_NOACTIVATE | SWP_NOZORDER).unwrap();
+            }
+        }
+        bar
     }
 
     fn refresh(&mut self) {
@@ -225,14 +253,15 @@ impl Drop for Fixture {
 #[test]
 fn classic_bar_fits_whole_readings_and_restores_after_translation_on_either_axis() {
     for vertical in [false, true] {
-        let mut bar = Fixture::new(vertical);
+        let mut bar = Fixture::with_readings(vertical);
+        let length = bar.button_length();
         bar.refresh();
         let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
         let buttons = rect_of(bar.buttons).unwrap();
         assert!(buttons[bar.axis + 2] < monitor[bar.axis]);
         assert!((1..6).contains(&bar.worker.layout.tiles.len()));
         let narrowed = bar.button_length();
-        assert!((1..196).contains(&narrowed));
+        assert!((1..length).contains(&narrowed));
 
         unsafe {
             SetWindowPos(
@@ -249,7 +278,7 @@ fn classic_bar_fits_whole_readings_and_restores_after_translation_on_either_axis
         bar.refresh();
         assert_eq!(bar.button_length(), narrowed);
         bar.worker.detach();
-        assert_eq!(bar.button_length(), 196);
+        assert_eq!(bar.button_length(), length);
     }
 }
 
@@ -438,7 +467,8 @@ fn classic_bar_follows_the_tray_and_restores_within_the_strip() {
 
 #[test]
 fn classic_bar_keeps_the_offset_from_the_tray_and_stops_where_the_room_ends() {
-    let mut bar = Fixture::new(false);
+    let mut bar = Fixture::with_readings(false);
+    let length = bar.button_length();
     bar.refresh();
     let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
     let scale = unsafe { GetDpiForWindow(bar.host) }.max(96) as f32 / 96.;
@@ -456,7 +486,7 @@ fn classic_bar_keeps_the_offset_from_the_tray_and_stops_where_the_room_ends() {
     assert!(!bar.worker.layout.cut.is_empty());
     assert!(rect_of(bar.buttons).unwrap()[2] < far[0]);
     bar.worker.detach();
-    assert_eq!(bar.button_length(), 196);
+    assert_eq!(bar.button_length(), length);
 }
 
 #[test]
@@ -466,7 +496,7 @@ fn classic_bar_leaves_buttons_another_program_narrowed_beside_it() {
     {
         // One reading: the buttons keep most of their length.
         let mut state = bar.worker.shared.state.lock().unwrap();
-        state.groups.truncate(1);
+        Arc::make_mut(&mut state.groups).truncate(1);
         state.offsets = TaskbarOffsets { tray: 20, start: 0 };
     }
     bar.refresh();
@@ -519,7 +549,7 @@ fn classic_bar_leaves_buttons_another_program_narrowed_beside_it() {
 #[test]
 fn classic_bar_at_the_start_narrows_the_buttons_from_theirs_and_restores_them_on_either_axis() {
     for vertical in [false, true] {
-        let mut bar = Fixture::new(vertical);
+        let mut bar = Fixture::with_readings(vertical);
         bar.place_at_start();
         let natural = bar.span();
         bar.refresh();
@@ -679,7 +709,7 @@ fn classic_bar_asks_again_when_explorer_lays_the_buttons_out_anew_meanwhile() {
 fn classic_bar_at_the_start_brings_buttons_left_past_their_strip_back_within_it() {
     let mut bar = Fixture::new(false);
     bar.place_at_start();
-    bar.worker.shared.state.lock().unwrap().groups.truncate(1);
+    Arc::make_mut(&mut bar.worker.shared.state.lock().unwrap().groups).truncate(1);
     let natural = bar.span();
     bar.refresh();
     let monitor = bar.monitor();
@@ -715,7 +745,7 @@ fn classic_bar_at_the_start_brings_buttons_left_past_their_strip_back_within_it(
 
 #[test]
 fn classic_bar_keeps_the_offset_from_the_buttons_start_and_stops_where_the_room_ends() {
-    let mut bar = Fixture::new(false);
+    let mut bar = Fixture::with_readings(false);
     bar.place_at_start();
     let natural = bar.span();
     bar.refresh();
@@ -773,7 +803,7 @@ fn classic_bar_at_the_start_shares_the_buttons_with_another_program_narrowing_th
         {
             // One reading: the buttons keep most of their length.
             let mut state = bar.worker.shared.state.lock().unwrap();
-            state.groups.truncate(1);
+            Arc::make_mut(&mut state.groups).truncate(1);
             state.offsets = TaskbarOffsets { tray: 0, start: 20 };
         }
         let natural = bar.span();
@@ -829,7 +859,7 @@ fn classic_bar_moved_by_hand_at_the_start_lies_where_it_was_moved_to() {
     let mut bar = Fixture::new(false);
     bar.place_at_start();
     // One reading, as long wherever it lies.
-    bar.worker.shared.state.lock().unwrap().groups.truncate(1);
+    Arc::make_mut(&mut bar.worker.shared.state.lock().unwrap().groups).truncate(1);
     let natural = bar.span();
     bar.worker.adjusting = Some(adjust::Adjusting::default());
     bar.refresh();

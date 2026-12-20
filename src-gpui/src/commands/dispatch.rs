@@ -126,10 +126,6 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::ManageTaskManager { action } => Ok(AppReply::TaskManagerStatus(
             commands::manage_task_manager(action)?,
         )),
-        AppCommand::TaskManagerReady => {
-            commands::task_manager_ready(host);
-            Ok(AppReply::Unit)
-        }
         AppCommand::SetInterval { ms } => {
             commands::set_interval(app, ms);
             Ok(AppReply::Unit)
@@ -397,6 +393,17 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::open_log_dir(host)?;
             Ok(AppReply::Unit)
         }
+        AppCommand::PortableCleanup { delete_data } => Ok(AppReply::PortableCleanup(
+            crate::portable_cleanup::run(host, delete_data)?,
+        )),
+        AppCommand::RevealPortableAndQuit => {
+            crate::portable_cleanup::reveal_and_quit(host)?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::OpenWindowsAppsSettings => {
+            crate::portable_cleanup::open_windows_apps_settings()?;
+            Ok(AppReply::Unit)
+        }
         AppCommand::ListServices => Ok(AppReply::Services(commands::list_services(app)?)),
         AppCommand::ControlService { name, action } => {
             commands::control_service(app, name, action)?;
@@ -503,6 +510,10 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
                                 *priority,
                             )
                             .map(|()| BatchItemValue::Done)
+                        }
+                        BatchOperation::SetCpuSets(sets) => {
+                            commands::set_cpu_sets(app, target.pid, target.create_time, *sets)
+                                .map(|()| BatchItemValue::Done)
                         }
                         BatchOperation::SetSuspended(suspend) => {
                             commands::set_suspended(app, target.pid, target.create_time, *suspend)

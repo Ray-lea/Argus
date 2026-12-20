@@ -20,6 +20,13 @@ impl Desktop {
         self.held.info.portable
     }
 
+    /// Marks the portable-copy notice as already shown (called when the
+    /// first-run onboarding already presented the portable card, so the
+    /// toast does not repeat 1.5 s after closing onboarding).
+    pub(in crate::frontend) fn mark_portable_noticed(&mut self) {
+        self.prefs.set(SHOWN, true);
+    }
+
     /// Each second: brings the notice in on a portable copy that has not
     /// shown it yet, once the onboarding is saved as done and the window is
     /// free. Not while a deferred administrator choice may still restart

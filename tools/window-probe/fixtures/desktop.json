@@ -4782,6 +4782,7 @@
       }
     ],
     "processNetwork": true,
+    "localNetwork": "accessDenied",
     "windows": [
       { "pid": 12602, "handle": 330242, "title": "main.rs - contoso-app - Visual Studio Code" },
       { "pid": 9220, "handle": 197654, "title": "Contoso 产品文档 - Google Chrome" },

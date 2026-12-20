@@ -3,7 +3,8 @@
 //! page draws them with the same lanes, navigator and tooltips.
 use super::{
     SAMPLE_MS, SeriesQuery, WatchState,
-    chunks::{ChunkedRing, CompactPoint, PointSample},
+    chunks::{ChunkedRing, CompactPoint, MetricField, PointSample},
+    v2::WatchEntryRing,
 };
 use crate::history::{Column, Gap, HistorySeries};
 
@@ -17,6 +18,14 @@ pub(super) struct RecentRun {
 }
 
 impl RecentRun {
+    pub(super) fn memory(&self) -> crate::diagnostics::memory::Estimate {
+        let n = self.samples.len();
+        crate::diagnostics::memory::Estimate::new(
+            n,
+            n.next_multiple_of(RECENT_CHUNK) * size_of::<(CompactPoint, i64)>(),
+        )
+    }
+
     pub(super) fn latest(&self) -> Option<&CompactPoint> {
         self.samples.back().map(|(p, _)| p)
     }
@@ -62,6 +71,7 @@ const BANDED: i64 = 10_000;
 pub(super) const MAX_SPACING_MS: i64 = 30_000 + SAMPLE_MS;
 
 /// The start of the bucket `ts` falls in.
+#[inline]
 fn align(ts: i64, origin: i64, bucket: i64) -> i64 {
     ts - (ts - origin).rem_euclid(bucket)
 }
@@ -95,69 +105,285 @@ impl Default for Band {
     }
 }
 
-struct Bucket {
+struct InlineBucket {
     ts: i64,
     span: i64,
     sample: bool,
-    bands: Vec<Band>,
+    bands: [Band; MAX_KEYS],
 }
 
-impl Bucket {
-    fn emit(self, out: &mut HistorySeries, keys: &[String], banded: bool) {
-        out.ts.push(self.ts);
-        out.span.push(self.span);
-        out.frame.push(0);
-        out.peak.push(0);
-        if self.sample || !out.sample.is_empty() {
-            out.sample.resize(out.ts.len() - 1, false);
-            out.sample.push(self.sample);
+struct PendingDiskMetric {
+    ts: i64,
+    vals: [Option<f64>; MAX_KEYS],
+}
+
+/// Zero-per-bucket-allocation series accumulator with 1-point disk lookahead.
+struct SeriesBuilder<'a> {
+    query: &'a SeriesQuery,
+    bucket: i64,
+    banded: bool,
+    first: i64,
+    n_keys: usize,
+    unique_cols: Vec<(String, Column)>,
+    key_col_idx: [usize; MAX_KEYS],
+    out: HistorySeries,
+    acc: Option<InlineBucket>,
+    previous: Option<(i64, i64)>,
+    missing: Option<i64>,
+    missing_end: i64,
+    newest: Option<i64>,
+    pending: Option<PendingDiskMetric>,
+    stopped: bool,
+}
+
+impl<'a> SeriesBuilder<'a> {
+    #[allow(clippy::result_large_err)]
+    fn new(query: &'a SeriesQuery) -> Result<Self, HistorySeries> {
+        let bucket = query.bucket;
+        if !(1..=MAX_BUCKET).contains(&bucket)
+            || query.to < query.from
+            || query.to.saturating_sub(query.from) / bucket > MAX_POINTS
+            || query.keys.len() > MAX_KEYS
+        {
+            return Err(HistorySeries {
+                bucket,
+                settled: query.from,
+                series: query
+                    .keys
+                    .iter()
+                    .map(|key| (key.clone(), Column::default()))
+                    .collect(),
+                ..Default::default()
+            });
         }
-        for (key, band) in keys.iter().zip(self.bands) {
-            let column = out.series.entry(key.clone()).or_default();
+        let banded = bucket >= BANDED;
+        let est = ((query.to.saturating_sub(query.from) / bucket) as usize + 2).min(20_002);
+        let mut unique_cols: Vec<(String, Column)> = Vec::with_capacity(query.keys.len());
+        let mut key_col_idx = [0usize; MAX_KEYS];
+        for (i, key) in query.keys.iter().enumerate() {
+            if let Some(pos) = unique_cols.iter().position(|(k, _)| k == key) {
+                key_col_idx[i] = pos;
+            } else {
+                let pos = unique_cols.len();
+                unique_cols.push((
+                    key.clone(),
+                    Column {
+                        mean: Vec::with_capacity(est),
+                        low: if banded {
+                            Vec::with_capacity(est)
+                        } else {
+                            Vec::new()
+                        },
+                        high: if banded {
+                            Vec::with_capacity(est)
+                        } else {
+                            Vec::new()
+                        },
+                    },
+                ));
+                key_col_idx[i] = pos;
+            }
+        }
+        Ok(Self {
+            query,
+            bucket,
+            banded,
+            first: align(query.from, query.origin, bucket),
+            n_keys: query.keys.len(),
+            unique_cols,
+            key_col_idx,
+            out: HistorySeries {
+                bucket,
+                settled: query.from,
+                ts: Vec::with_capacity(est),
+                span: Vec::with_capacity(est),
+                frame: Vec::with_capacity(est),
+                peak: Vec::with_capacity(est),
+                ..Default::default()
+            },
+            acc: None,
+            previous: None,
+            missing: None,
+            missing_end: 0,
+            newest: None,
+            pending: None,
+            stopped: false,
+        })
+    }
+
+    fn emit_bucket(&mut self, b: InlineBucket) {
+        self.out.ts.push(b.ts);
+        self.out.span.push(b.span);
+        self.out.frame.push(0);
+        self.out.peak.push(0);
+        if b.sample || !self.out.sample.is_empty() {
+            self.out.sample.resize(self.out.ts.len() - 1, false);
+            self.out.sample.push(b.sample);
+        }
+        // Only write once per unique column (matching `BTreeMap::entry` order if keys are unique).
+        for i in 0..self.n_keys {
+            let col_idx = self.key_col_idx[i];
+            let column = &mut self.unique_cols[col_idx].1;
+            // Guard against duplicate keys in `query.keys` pushing twice into the same column.
+            if column.mean.len() == self.out.ts.len() {
+                continue;
+            }
+            let band = b.bands[i];
             column
                 .mean
                 .push((band.n > 0).then(|| band.sum / f64::from(band.n)));
-            if banded {
+            if self.banded {
                 column.low.push((band.n > 0).then_some(band.low));
                 column.high.push((band.n > 0).then_some(band.high));
             }
         }
     }
+
+    fn flush_pending(&mut self, next_disk_metric_ts: Option<i64>) {
+        let Some(pend) = self.pending.take() else {
+            return;
+        };
+        let span = next_disk_metric_ts
+            .map(|nts| nts - pend.ts)
+            .filter(|d| (1..=MAX_SPACING_MS).contains(d))
+            .unwrap_or(SAMPLE_MS);
+        self.accept_metric(pend.ts, span, false, &pend.vals[..self.n_keys]);
+    }
+
+    fn accept_metric(&mut self, point_ts: i64, span: i64, is_live: bool, vals: &[Option<f64>]) {
+        self.previous = Some((point_ts, span));
+        let raw = self.bucket <= if is_live { 1_000 } else { SAMPLE_MS };
+        if point_ts < if raw { self.query.from } else { self.first } {
+            return;
+        }
+        let ts = if raw {
+            point_ts
+        } else {
+            align(point_ts, self.query.origin, self.bucket)
+        };
+        self.newest = Some(ts);
+        if self.acc.as_ref().is_some_and(|b| b.ts != ts)
+            && let Some(done) = self.acc.take()
+        {
+            self.emit_bucket(done);
+        }
+        let current = self.acc.get_or_insert_with(|| InlineBucket {
+            ts,
+            span: if raw { span } else { self.bucket },
+            sample: raw,
+            bands: [Band::default(); MAX_KEYS],
+        });
+        for (band, &val_opt) in current.bands[..self.n_keys].iter_mut().zip(vals) {
+            if let Some(value) = val_opt {
+                band.sum += value;
+                band.low = band.low.min(value);
+                band.high = band.high.max(value);
+                band.n += 1;
+            }
+        }
+    }
+
+    /// Feeds one chronological observation point. Returns `false` once `point_ts > query.to`
+    /// so upstream iterators/segment decoders can stop immediately.
+    fn push(
+        &mut self,
+        point_ts: i64,
+        state: WatchState,
+        has_any_metric: bool,
+        live_span: Option<i64>,
+        vals: &[Option<f64>],
+    ) -> bool {
+        if self.stopped {
+            return false;
+        }
+        if !has_any_metric {
+            self.flush_pending(None);
+            if state == WatchState::Gap {
+                let start = self
+                    .previous
+                    .map_or(point_ts, |(ts, span)| ts.saturating_add(span).min(point_ts));
+                self.missing.get_or_insert(start);
+                self.missing_end = point_ts.saturating_add(live_span.unwrap_or(SAMPLE_MS).max(1));
+            } else if self.missing.is_some() {
+                self.missing_end = point_ts;
+            }
+            return true;
+        }
+
+        self.flush_pending(live_span.is_none().then_some(point_ts));
+
+        let delta = self.previous.map(|(ts, _)| point_ts.saturating_sub(ts));
+        // Slower background sampling is valid. Recent samples carry explicit
+        // interruptions; old files can also have a hole without a marker.
+        let gap = self.missing.take().or_else(|| {
+            self.previous
+                .filter(|_| delta.is_some_and(|d| d > MAX_SPACING_MS))
+                .map(|(ts, span)| ts.saturating_add(span))
+        });
+        if let Some(from) = gap {
+            add_gap(&mut self.out, self.query, from, point_ts);
+        }
+        if point_ts > self.query.to {
+            self.stopped = true;
+            return false;
+        }
+        if let Some(span) = live_span.or(delta.filter(|d| *d > 0 && gap.is_none())) {
+            self.accept_metric(point_ts, span, live_span.is_some(), vals);
+        } else {
+            let mut copied = [None; MAX_KEYS];
+            copied[..self.n_keys].copy_from_slice(&vals[..self.n_keys]);
+            self.pending = Some(PendingDiskMetric {
+                ts: point_ts,
+                vals: copied,
+            });
+        }
+        true
+    }
+
+    fn finish(mut self) -> HistorySeries {
+        if !self.stopped {
+            self.flush_pending(None);
+        }
+        if let Some(done) = self.acc.take() {
+            self.emit_bucket(done);
+        }
+        if let Some(from) = self.missing {
+            add_gap(
+                &mut self.out,
+                self.query,
+                from,
+                self.missing_end.min(self.query.to),
+            );
+        }
+        self.out.settled = self.newest.unwrap_or(self.query.from);
+        self.out.series = self.unique_cols.into_iter().collect();
+        self.out
+    }
 }
 
-enum SampleRef<'a, P> {
-    Disk(&'a P),
-    Live(&'a CompactPoint),
+fn resolve_fields(keys: &[String]) -> [Option<MetricField>; MAX_KEYS] {
+    let mut fields = [None; MAX_KEYS];
+    for (slot, key) in fields.iter_mut().zip(keys) {
+        *slot = MetricField::from_key(key);
+    }
+    fields
 }
 
-impl<P: PointSample> PointSample for SampleRef<'_, P> {
-    fn ts(&self) -> i64 {
-        match self {
-            Self::Disk(p) => p.ts(),
-            Self::Live(p) => p.ts(),
-        }
-    }
-
-    fn state(&self) -> WatchState {
-        match self {
-            Self::Disk(p) => p.state(),
-            Self::Live(p) => p.state(),
-        }
-    }
-
-    fn has_any_metric(&self) -> bool {
-        match self {
-            Self::Disk(p) => p.has_any_metric(),
-            Self::Live(p) => p.has_any_metric(),
-        }
-    }
-
-    fn metric(&self, key: &str) -> Option<f64> {
-        match self {
-            Self::Disk(p) => p.metric(key),
-            Self::Live(p) => p.metric(key),
-        }
-    }
+fn live_cutover(recent: Option<&RecentRun>, query: &SeriesQuery) -> i64 {
+    recent
+        .and_then(|run| {
+            let ts = run.samples.front()?.0.ts;
+            Some(if run.evicted && query.bucket > 1_000 {
+                align(
+                    ts.saturating_add(query.bucket - 1),
+                    query.origin,
+                    query.bucket,
+                )
+            } else {
+                ts
+            })
+        })
+        .unwrap_or(i64::MAX)
 }
 
 /// The run's `points`, oldest first, over the query's window: each record
@@ -170,166 +396,102 @@ pub(super) fn series<'a, P: PointSample + 'a, I: Iterator<Item = &'a P>>(
     recent: Option<&'a RecentRun>,
     query: &SeriesQuery,
 ) -> HistorySeries {
-    let bucket = query.bucket;
-    let mut out = HistorySeries {
-        bucket,
-        settled: query.from,
-        series: query
-            .keys
-            .iter()
-            .map(|key| (key.clone(), Column::default()))
-            .collect(),
-        ..Default::default()
+    let mut builder = match SeriesBuilder::new(query) {
+        Ok(b) => b,
+        Err(empty) => return empty,
     };
-    if !(1..=MAX_BUCKET).contains(&bucket)
-        || query.to < query.from
-        || query.to.saturating_sub(query.from) / bucket > MAX_POINTS
-        || query.keys.len() > MAX_KEYS
+    let fields = resolve_fields(&query.keys);
+    let n_keys = query.keys.len();
+    let mut vals = [None; MAX_KEYS];
+    let cut = live_cutover(recent, query);
+
+    if builder.first < cut {
+        for p in saved(builder.first) {
+            let ts = p.ts();
+            if ts >= cut {
+                break;
+            }
+            let has_any = p.has_any_metric();
+            if has_any {
+                for (k, &f_opt) in fields[..n_keys].iter().enumerate() {
+                    vals[k] = f_opt.and_then(|f| p.metric_field(f));
+                }
+            }
+            if !builder.push(ts, p.state(), has_any, None, &vals[..n_keys]) {
+                break;
+            }
+        }
+    }
+    if !builder.stopped
+        && let Some(run) = recent
     {
-        return out;
-    }
-    let banded = bucket >= BANDED;
-    let first = align(query.from, query.origin, bucket);
-    let mut acc: Option<Bucket> = None;
-    // The last record with readings, and whether samples went missing since.
-    let mut previous: Option<(i64, i64)> = None;
-    let mut missing = None;
-    let mut missing_end = 0;
-    let mut newest = None;
-    // Keep a partially evicted aggregate bucket on the disk side. Every
-    // timestamp then contributes exactly once, also for incremental queries.
-    let cut = recent
-        .and_then(|run| {
-            let ts = run.samples.front()?.0.ts;
-            Some(if run.evicted && bucket > 1_000 {
-                align(ts.saturating_add(bucket - 1), query.origin, bucket)
-            } else {
-                ts
-            })
-        })
-        .unwrap_or(i64::MAX);
-    let disk = (first < cut)
-        .then(|| saved(first))
-        .into_iter()
-        .flatten()
-        .take_while(|p| p.ts() < cut)
-        .map(|p| (SampleRef::Disk(p), None));
-    let live = recent
-        .into_iter()
-        .flat_map(|r| &r.samples)
-        .filter(|(p, _)| p.ts >= cut)
-        .map(|(p, span)| (SampleRef::Live(p), Some(*span)));
-    let mut points = disk.chain(live).peekable();
-    while let Some((point, live_span)) = points.next() {
-        let point_ts = point.ts();
-        if !point.has_any_metric() {
-            if point.state() == WatchState::Gap {
-                let start =
-                    previous.map_or(point_ts, |(ts, span)| ts.saturating_add(span).min(point_ts));
-                missing.get_or_insert(start);
-                missing_end = point_ts.saturating_add(live_span.unwrap_or(SAMPLE_MS).max(1));
-            } else if missing.is_some() {
-                missing_end = point_ts;
+        for (p, span) in &run.samples {
+            if p.ts < cut {
+                continue;
             }
-            continue;
-        }
-        let delta = previous.map(|(ts, _)| point_ts.saturating_sub(ts));
-        // Slower background sampling is valid. Recent samples carry explicit
-        // interruptions; old files can also have a hole without a marker.
-        let gap = missing.take().or_else(|| {
-            previous
-                .filter(|_| delta.is_some_and(|d| d > MAX_SPACING_MS))
-                .map(|(ts, span)| ts.saturating_add(span))
-        });
-        if let Some(from) = gap {
-            add_gap(&mut out, query, from, point_ts);
-        }
-        if point_ts > query.to {
-            break;
-        }
-        let span = live_span
-            .or(delta.filter(|d| *d > 0 && gap.is_none()))
-            .or_else(|| {
-                points
-                    .peek()
-                    .filter(|(p, span)| span.is_none() && p.has_any_metric())
-                    .map(|(p, _)| p.ts() - point_ts)
-                    .filter(|d| (1..=MAX_SPACING_MS).contains(d))
-            })
-            .unwrap_or(SAMPLE_MS);
-        previous = Some((point_ts, span));
-        let raw = bucket
-            <= if live_span.is_some() {
-                1_000
-            } else {
-                SAMPLE_MS
-            };
-        if point_ts < if raw { query.from } else { first } {
-            continue;
-        }
-        let ts = if raw {
-            point_ts
-        } else {
-            align(point_ts, query.origin, bucket)
-        };
-        newest = Some(ts);
-        if acc.as_ref().is_some_and(|b| b.ts != ts)
-            && let Some(done) = acc.take()
-        {
-            done.emit(&mut out, &query.keys, banded);
-        }
-        let current = acc.get_or_insert_with(|| Bucket {
-            ts,
-            span: if raw { span } else { bucket },
-            sample: raw,
-            bands: vec![Band::default(); query.keys.len()],
-        });
-        for (key, band) in query.keys.iter().zip(&mut current.bands) {
-            if let Some(value) = point.metric(key) {
-                band.sum += value;
-                band.low = band.low.min(value);
-                band.high = band.high.max(value);
-                band.n += 1;
+            let has_any = p.has_any_metric();
+            if has_any {
+                for (k, &f_opt) in fields[..n_keys].iter().enumerate() {
+                    vals[k] = f_opt.and_then(|f| p.metric_field(f));
+                }
+            }
+            if !builder.push(p.ts, p.state, has_any, Some(*span), &vals[..n_keys]) {
+                break;
             }
         }
     }
-    if let Some(done) = acc {
-        done.emit(&mut out, &query.keys, banded);
-    }
-    if let Some(from) = missing {
-        add_gap(&mut out, query, from, missing_end.min(query.to));
-    }
-    out.settled = newest.unwrap_or(query.from);
-    out
+    builder.finish()
 }
 
-/// Queries one run's readings from saved `entries` and optional live `recent`.
-pub(super) fn series_from_entries(
-    entries: &super::store::EntryRing,
+/// Queries one run's readings from saved `WatchEntryRing` (selective columnar decode +
+/// segment binary search) and optional live `recent`.
+pub(super) fn series_from_watch_ring(
+    entries: &WatchEntryRing,
     recent: Option<&RecentRun>,
     query: &SeriesQuery,
 ) -> HistorySeries {
+    let mut builder = match SeriesBuilder::new(query) {
+        Ok(b) => b,
+        Err(empty) => return empty,
+    };
+    let fields = resolve_fields(&query.keys);
+    let n_keys = query.keys.len();
+    let cut = live_cutover(recent, query);
     let key = (query.pid, query.create_time.raw());
-    series(
-        |from| {
-            let at = entries.partition_point(|e| e.point.ts < from);
-            // Two earlier readings give both the cadence at the left edge
-            // and the start of a gap crossing it. Markers between them stay.
-            let start = entries
-                .range(..at)
-                .enumerate()
-                .rev()
-                .filter(|(_, e)| (e.pid, e.created) == key && e.point.has_any_metric())
-                .nth(1)
-                .map_or(0, |(i, _)| i);
-            entries
-                .range(start..)
-                .filter(move |e| (e.pid, e.created) == key)
-                .map(|e| &e.point)
-        },
-        recent,
-        query,
-    )
+
+    if builder.first < cut {
+        entries.visit_series_from(
+            key,
+            builder.first,
+            &fields[..n_keys],
+            |ts, state, has_any, vals| {
+                if ts >= cut {
+                    return false;
+                }
+                builder.push(ts, state, has_any, None, vals)
+            },
+        );
+    }
+    if !builder.stopped
+        && let Some(run) = recent
+    {
+        let mut vals = [None; MAX_KEYS];
+        for (p, span) in &run.samples {
+            if p.ts < cut {
+                continue;
+            }
+            let has_any = p.has_any_metric();
+            if has_any {
+                for (k, &f_opt) in fields[..n_keys].iter().enumerate() {
+                    vals[k] = f_opt.and_then(|f| p.metric_field(f));
+                }
+            }
+            if !builder.push(p.ts, p.state, has_any, Some(*span), &vals[..n_keys]) {
+                break;
+            }
+        }
+    }
+    builder.finish()
 }
 
 #[cfg(test)]

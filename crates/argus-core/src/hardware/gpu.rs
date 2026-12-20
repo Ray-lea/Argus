@@ -48,12 +48,12 @@ use crate::gpu_process::{GpuAdapters, GpuMemoryLayout, pretty_engine};
 use crate::util::from_wide;
 mod metadata;
 #[cfg(windows)]
-mod power;
+pub(super) mod power;
 pub use metadata::DirectXInfo;
 #[cfg(windows)]
 use power::Access;
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct GpuInfo {
     /// Adapter LUID as a string.
@@ -120,6 +120,8 @@ impl NodeCounter {
 #[serde(default, rename_all = "camelCase")]
 pub struct GpuStats {
     pub info: Arc<GpuInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<Arc<super::GpuDetails>>,
     /// Busiest engine, supplemented by process and GPU-core telemetry, 0–100.
     pub util: f32,
     pub util_source: GpuUtilSource,
@@ -162,6 +164,7 @@ pub struct GpuStats {
 #[cfg(windows)]
 #[derive(Clone, Default)]
 struct DriverReadings {
+    details: Option<Arc<super::GpuDetails>>,
     temperature: Option<f32>,
     fan_rpm: Option<u32>,
     power: Option<f32>,
@@ -177,6 +180,7 @@ struct DriverReadings {
 impl DriverReadings {
     fn of(stats: &GpuStats) -> Self {
         Self {
+            details: stats.details.clone(),
             temperature: stats.temperature,
             fan_rpm: stats.fan_rpm,
             power: stats.power,
@@ -190,6 +194,7 @@ impl DriverReadings {
     }
 
     fn apply(&self, stats: &mut GpuStats) {
+        stats.details = self.details.clone();
         stats.temperature = self.temperature;
         stats.fan_rpm = self.fan_rpm;
         stats.power = self.power;
@@ -221,10 +226,56 @@ impl GpuStats {
 }
 
 #[cfg(windows)]
+#[derive(Clone, Copy)]
+pub(super) enum DirectXTiming {
+    OnEnumeration,
+    AfterFirstSnapshot,
+}
+
+#[cfg(windows)]
+impl DirectXTiming {
+    fn initialize(
+        self,
+        query: impl FnOnce() -> Option<DirectXInfo>,
+    ) -> (Option<DirectXInfo>, DirectXProbe) {
+        match self {
+            Self::OnEnumeration => (query(), DirectXProbe::Done),
+            Self::AfterFirstSnapshot => (None, DirectXProbe::Prime),
+        }
+    }
+}
+
+#[cfg(windows)]
+#[derive(Clone, Copy)]
+enum DirectXProbe {
+    Prime,
+    FirstSnapshot,
+    Pending,
+    Done,
+}
+
+#[cfg(windows)]
+impl DirectXProbe {
+    fn due(&mut self, access: Access) -> bool {
+        *self = match self {
+            Self::Prime => Self::FirstSnapshot,
+            Self::FirstSnapshot => Self::Pending,
+            Self::Pending if access == Access::Read => {
+                *self = Self::Done;
+                return true;
+            }
+            _ => return false,
+        };
+        false
+    }
+}
+
+#[cfg(windows)]
 struct Adapter {
     handle: u32,
     luid: LUID,
     info: Arc<GpuInfo>,
+    direct_x: DirectXProbe,
     memory: GpuMemoryLayout,
     /// Engine index (into `info.engines`) for every node.
     node_engine: Vec<usize>,
@@ -240,6 +291,7 @@ struct Adapter {
     /// The adapter's device, for its power state; None when PnP names none.
     device: Option<power::Device>,
     gate: power::Gate,
+    throughput: super::nvml::Throughput,
     /// The driver readings of the last sample, shown while the driver is left
     /// alone.
     kept: DriverReadings,
@@ -312,11 +364,15 @@ impl GpuTracker {
         }
     }
     pub fn new(excluded: &HashSet<u64>) -> Self {
-        Self::new_with_vendor(true, excluded)
+        Self::new_with_vendor(true, DirectXTiming::AfterFirstSnapshot, excluded)
     }
 
-    pub(super) fn new_with_vendor(vendor_telemetry: bool, excluded: &HashSet<u64>) -> Self {
-        let (adapters, ignored) = startup_phase("gpu.enumerate", || enumerate(excluded))
+    pub(super) fn new_with_vendor(
+        vendor_telemetry: bool,
+        direct_x: DirectXTiming,
+        excluded: &HashSet<u64>,
+    ) -> Self {
+        let (adapters, ignored) = startup_phase("gpu.enumerate", || enumerate(excluded, direct_x))
             .unwrap_or_else(|| (Vec::new(), excluded.clone()));
         Self {
             adapters,
@@ -351,7 +407,7 @@ impl GpuTracker {
         let had_refresh_trigger = self.needs_refresh;
         self.needs_refresh = false;
         self.empty_check_at = Instant::now();
-        let Some((found, mut ignored)) = enumerate(excluded) else {
+        let Some((found, mut ignored)) = enumerate(excluded, DirectXTiming::OnEnumeration) else {
             crate::diagnostics::warn("gpu.enumerate", "adapters could not be enumerated again");
             return;
         };
@@ -390,6 +446,8 @@ impl GpuTracker {
             if self.vendor_telemetry {
                 for a in &mut self.adapters {
                     a.vendor.clear(self.empty_check_at);
+                    a.throughput = Default::default();
+                    a.kept.details = None;
                 }
                 self.vendor.refresh();
             }
@@ -428,6 +486,7 @@ impl GpuTracker {
             .map(|a| {
                 let mut stats = GpuStats {
                     info: a.info.clone(),
+                    details: None,
                     util: 0.0,
                     util_source: GpuUtilSource::Windows,
                     engines: vec![0.0; a.info.engines.len()],
@@ -510,9 +569,23 @@ impl GpuTracker {
         ) * 3;
         let vendor = self.vendor.sample(now, timeout, asked);
 
+        let mut capabilities = None;
         for (a, (stats, access)) in self.adapters.iter_mut().zip(&mut samples) {
+            // Retire the previous transfer before deciding if the next one is due.
+            a.throughput.poll();
+            // Only the fixed DirectX version row needs this capability query.
+            // Keep the first snapshot immutable, including its engine labels.
+            if a.direct_x.due(*access)
+                && let Some(dx) = capabilities
+                    .get_or_insert_with(metadata::Capabilities::new)
+                    .direct_x(a.luid)
+            {
+                Arc::make_mut(&mut a.info).direct_x = Some(dx);
+                stats.info = a.info.clone();
+            }
             match access {
                 Access::Asleep => {
+                    a.throughput = Default::default();
                     a.kept = DriverReadings::default();
                     a.vendor.clear(now);
                     a.driver_busy = false;
@@ -520,7 +593,17 @@ impl GpuTracker {
                     stats.clock_max_mhz = hold(&mut a.clock_max_mhz, None);
                     continue;
                 }
-                Access::Keep => a.kept.apply(stats),
+                Access::Keep => {
+                    a.kept.apply(stats);
+                    if let Some(values) = &mut stats.details
+                        && !values.power_held
+                        && (values.instant_watts.is_some() || values.average_watts.is_some())
+                    {
+                        // A held clock or link state is useful between idle
+                        // reads, but it must not create new power observations.
+                        Arc::make_mut(values).power_held = true;
+                    }
+                }
                 Access::Read => {
                     if let Some(perf) = a.perf_query.query(now, || {
                         let mut perf = D3DKMT_ADAPTER_PERFDATA::default();
@@ -546,6 +629,16 @@ impl GpuTracker {
                         (stats.board_power, stats.board_power_limit) =
                             nvml.power(bus, device, function);
                         stats.power_source = stats.board_power.map(|_| GpuPowerSource::Nvml);
+                        if a.nvidia {
+                            stats.details = nvml
+                                .details(
+                                    (bus, device, function),
+                                    &mut a.throughput,
+                                    a.device.as_ref(),
+                                    now,
+                                )
+                                .map(Arc::new);
+                        }
                         if let Some(util) = nvml.utilization(bus, device, function) {
                             stats.include_usage(util, GpuUtilSource::Nvml);
                             // Compute work can be missing from the engine
@@ -568,6 +661,9 @@ impl GpuTracker {
                     }
                 }
             }
+            if let Some(details) = stats.details.as_mut() {
+                a.throughput.collect(now, details);
+            }
             // Keep the synchronous and asynchronous sources independently: a
             // pending vendor read must neither erase watts nor keep them forever.
             a.kept = DriverReadings::of(stats);
@@ -579,6 +675,9 @@ impl GpuTracker {
                 .vendor
                 .sample(now, timeout, *access == Access::Read, reply)
             {
+                if stats.details.is_none() {
+                    stats.details = Some(Arc::new(reading.details.clone()));
+                }
                 if reading.watts.is_some() {
                     stats.board_power = reading.watts;
                     stats.board_power_limit = reading.limit;
@@ -748,7 +847,10 @@ fn adapter_list() -> Option<Vec<D3DKMT_ADAPTERINFO>> {
 /// (such as NPUs) so neither hybrid WDDM drivers nor PDH engine counters fold
 /// them into the GPU list.
 #[cfg(windows)]
-fn enumerate(excluded: &HashSet<u64>) -> Option<(Vec<Adapter>, HashSet<u64>)> {
+fn enumerate(
+    excluded: &HashSet<u64>,
+    direct_x: DirectXTiming,
+) -> Option<(Vec<Adapter>, HashSet<u64>)> {
     let list = adapter_list()?;
     let mut out = Vec::new();
     let mut ignored = excluded.clone();
@@ -759,7 +861,7 @@ fn enumerate(excluded: &HashSet<u64>) -> Option<(Vec<Adapter>, HashSet<u64>)> {
     for a in list {
         let key = luid_key(a.AdapterLuid);
         let adapter = (!excluded.contains(&key))
-            .then(|| describe(&a, &mut metadata))
+            .then(|| describe(&a, &mut metadata, direct_x))
             .flatten();
         match adapter {
             Some(adapter) => out.push(adapter),
@@ -797,7 +899,11 @@ fn task_manager_order<T>(items: Vec<T>, has_location: impl Fn(&T) -> bool) -> Ve
 }
 
 #[cfg(windows)]
-fn describe(a: &D3DKMT_ADAPTERINFO, metadata: &mut metadata::Metadata) -> Option<(Adapter, bool)> {
+fn describe(
+    a: &D3DKMT_ADAPTERINFO,
+    metadata: &mut metadata::Metadata,
+    direct_x: DirectXTiming,
+) -> Option<(Adapter, bool)> {
     // Skip software renderers and display-only adapters (no engines to watch).
     let mut kind = D3DKMT_ADAPTERTYPE::default();
     let mut adapter_type = 0;
@@ -885,6 +991,7 @@ fn describe(a: &D3DKMT_ADAPTERINFO, metadata: &mut metadata::Metadata) -> Option
         Some(None) => "unknown",
         None => "no device",
     });
+    let (direct_x, probe) = direct_x.initialize(|| metadata.direct_x(luid));
     Some((
         Adapter {
             handle: a.hAdapter,
@@ -904,8 +1011,9 @@ fn describe(a: &D3DKMT_ADAPTERINFO, metadata: &mut metadata::Metadata) -> Option
                 intel_integrated: processor_graphics(vendor, pci),
                 driver_version: driver.version,
                 driver_date: driver.date,
-                direct_x: metadata.direct_x(luid),
+                direct_x,
             }),
+            direct_x: probe,
             memory,
             node_engine,
             node_3d,
@@ -918,6 +1026,7 @@ fn describe(a: &D3DKMT_ADAPTERINFO, metadata: &mut metadata::Metadata) -> Option
             nvidia: pci.is_some() && vendor.is_none_or(|id| id == 0x10de),
             device: driver.device,
             gate: power::Gate::new(powers_down),
+            throughput: Default::default(),
             kept: DriverReadings::default(),
             vendor: VendorSlot::default(),
             clock_max_mhz: None,
@@ -1005,6 +1114,28 @@ fn engine_type_name(kind: DXGK_ENGINE_TYPE) -> &'static str {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[cfg(windows)]
+    #[test]
+    fn direct_x_waits_for_a_driver_read_after_the_first_snapshot() {
+        let (info, mut probe) =
+            DirectXTiming::OnEnumeration.initialize(|| Some(DirectXInfo::default()));
+        assert!(info.is_some());
+        assert!(!probe.due(Access::Read));
+        for asleep in [false, true] {
+            let (info, mut probe) =
+                DirectXTiming::AfterFirstSnapshot.initialize(|| panic!("too early"));
+            assert!(info.is_none());
+            assert!(!probe.due(Access::Read));
+            assert!(!probe.due(Access::Read));
+            if asleep {
+                assert!(!probe.due(Access::Asleep));
+                assert!(!probe.due(Access::Keep));
+            }
+            assert!(probe.due(Access::Read));
+            assert!(!probe.due(Access::Read));
+        }
+    }
 
     #[test]
     fn gpu_frequency_preserves_fractional_mhz_and_rejects_unavailable_values() {
@@ -1336,6 +1467,7 @@ mod tests {
     }
     fn stats() -> GpuStats {
         GpuStats {
+            details: None,
             info: Arc::new(GpuInfo {
                 id: "1".into(),
                 history_id: None,

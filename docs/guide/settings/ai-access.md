@@ -39,7 +39,7 @@ AI 客户端以 stdio 方式启动 `argus.exe --mcp`。该进程不显示窗口�
 }
 ```
 
-免安装版的路径即程序所在的位置，移动程序后须重新复制配置。以管理员身份运行时，配置指向授权记录中的源程序；由[替换的任务管理器入口](task-manager.md)打开时，配置指向安装程序登记的主程序。两种情形各自仅在找不到对应的程序时，采用当前程序的路径。
+免安装版的路径即程序所在的位置，移动程序后须重新复制配置；管理员运行与[替换的任务管理器入口](task-manager.md)自动指向对应的主程序路径。
 
 ## 可查询的内容
 
@@ -86,3 +86,5 @@ Argus 以管理员身份运行时，回答包含 Argus 以该身份读取到的�
 | `Argus did not answer: it answers only programs of the same Windows user that are not sandboxed.` | AI 客户端以其他 Windows 用户身份运行，或运行在沙盒、低完整性级别中 | 以运行 Argus 的用户身份在沙盒外启动 AI 客户端 |
 | `Argus answered in a form this program cannot read.` | 更新后，正在运行的 Argus 与 `argus.exe` 的版本不同 | 重新启动 Argus |
 | `Argus has not taken its first sample yet.` | Argus 刚刚启动 | 稍后重试 |
+
+更新 Argus 期间，安装程序替换 `argus.exe` 前会结束正在运行的桥接进程。AI 客户端随即重新启动的桥接进程向标准错误写入 `argus --mcp: Argus is being updated; connect again once the update is done` 后立即退出，不占用正在替换的程序文件。更新完成后，AI 客户端重新连接即可。

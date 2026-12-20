@@ -33,7 +33,7 @@
     "sharedMemory": "Paylaşılan bellek kullanır",
     "battery": "Pil",
     "designed": "Tasarım kapasitesi {capacity}",
-    "health": "Sağlık {percent}%"
+    "health": "Sağlık %{percent}"
   },
   "exited": {
     "title": "İşlemden çıkıldı"
@@ -48,6 +48,7 @@
     "open": "PID {pid} ayrıntılarını göster"
   },
   "services": "Çalışan hizmetler ({count})",
+  "tasks": "Görevler ({count})",
   "section": {
     "process": "İşlem",
     "resources": "Kaynaklar",

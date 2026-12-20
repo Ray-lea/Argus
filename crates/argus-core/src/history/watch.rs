@@ -9,12 +9,15 @@ use crate::Snapshot;
 use crate::identity::{BirthTime, ProcessBirthMs};
 use arc_swap::ArcSwap;
 use serde::{Deserialize, Serialize};
-mod chunks;
+pub(super) mod chunks;
 mod identity;
 mod program;
 mod series;
-mod store;
+pub(super) mod store;
+mod v2;
 pub use identity::ProgramIdentity;
+pub(crate) use store::LEGACY_FILE_NAME;
+pub(crate) use store::UPGRADE_TMP_NAME;
 pub use store::{
     CAPACITY as PROGRAM_CAPACITY, FILE_NAME, MAX_BYTES as PROGRAM_MAX_BYTES,
     RETENTION_MS as PROGRAM_RETENTION_MS,
@@ -252,6 +255,24 @@ pub enum WatchError {
 type SharedWatch = Arc<RwLock<Option<program::WatchSnapshot>>>;
 static ACTIVE: LazyLock<ArcSwap<HashMap<PathBuf, SharedWatch>>> = LazyLock::new(Default::default);
 
+pub fn memory() -> Option<[crate::diagnostics::memory::Estimate; 2]> {
+    use crate::diagnostics::memory::Estimate;
+    let mut entries = Estimate::default();
+    let mut recent = Estimate::default();
+    for watch in ACTIVE.load().values() {
+        // Release the read lock before examining the immutable shared chunks.
+        let snapshot = watch.try_read().ok()?.clone();
+        if let Some(snapshot) = snapshot {
+            entries += snapshot.entries.memory();
+            recent.bytes += Estimate::map(&snapshot.recent).bytes;
+            for run in snapshot.recent.values() {
+                recent += run.memory();
+            }
+        }
+    }
+    Some([entries, recent])
+}
+
 fn register_active(dir: PathBuf, shared: SharedWatch) {
     ACTIVE.rcu(|active| {
         let mut entries = (**active).clone();
@@ -283,6 +304,7 @@ pub struct WatchRecorder {
 
 impl Drop for WatchRecorder {
     fn drop(&mut self) {
+        crate::diagnostics::memory::WATCH_INSTANCES.clear();
         unregister_active(&self.dir, &self.shared);
         let old = self
             .shared
@@ -295,6 +317,11 @@ impl Drop for WatchRecorder {
 
 impl WatchRecorder {
     fn publish(&mut self) {
+        crate::diagnostics::memory::WATCH_INSTANCES.publish(
+            self.watch
+                .as_ref()
+                .map_or_else(Default::default, program::ProgramWatch::instance_memory),
+        );
         let (next, generation) = match &self.watch {
             Some(watch) => (Some(watch.snapshot()), Some(watch.snapshot_generation())),
             None => (None, None),
@@ -330,29 +357,21 @@ impl WatchRecorder {
     }
 
     pub(crate) fn prune_saved(dir: &std::path::Path) -> std::io::Result<()> {
-        store::Store::prune_saved(&dir.join(FILE_NAME), now_ms())
+        store::Store::prune_saved_dir(dir, now_ms())
     }
 
     pub fn storage_bytes(dir: &std::path::Path) -> u64 {
-        fs::metadata(dir.join(FILE_NAME)).map_or(0, |meta| meta.len())
+        store::Store::storage_bytes_dir(dir)
     }
 
     pub fn delete_saved(dir: &std::path::Path) -> Result<(), WatchError> {
         let _owner = crate::history::owned_directory(dir).map_err(|_| WatchError::Storage)?;
-        store::Store::delete_saved(&dir.join(FILE_NAME))
+        store::Store::delete_saved_dir(dir)
     }
 
     pub fn open(dir: PathBuf) -> Result<Self, WatchError> {
         let _owner = crate::history::owned_directory(&dir).map_err(|_| WatchError::Storage)?;
-        let watch = if dir
-            .join(FILE_NAME)
-            .try_exists()
-            .map_err(|_| WatchError::Storage)?
-        {
-            Some(program::ProgramWatch::open(&dir)?)
-        } else {
-            None
-        };
+        let watch = store::Store::open_dir(&dir, now_ms())?.map(program::ProgramWatch::from_store);
         let shared = SharedWatch::default();
         let mut rec = Self {
             dir: dir.clone(),
@@ -390,15 +409,15 @@ impl WatchRecorder {
         if let Some(shared) = ACTIVE.load().get(dir).cloned() {
             let snap = shared.read().unwrap_or_else(|e| e.into_inner()).clone();
             return snap.map_or(Err(WatchError::Missing), |snap| {
-                Ok(series::series_from_entries(
+                Ok(series::series_from_watch_ring(
                     &snap.entries,
                     snap.recent.get(&key),
                     query,
                 ))
             });
         }
-        let entries = store::Store::read_only(&dir.join(FILE_NAME), now_ms())?;
-        Ok(series::series_from_entries(&entries, None, query))
+        let entries = store::Store::read_only_dir(dir, now_ms())?;
+        Ok(series::series_from_watch_ring(&entries, None, query))
     }
 
     pub fn action(&mut self, action: WatchAction) -> Result<Option<WatchView>, WatchError> {
@@ -469,6 +488,29 @@ impl WatchRecorder {
         }
         Ok(())
     }
+
+    #[cfg(any(test, feature = "watch-bench"))]
+    #[doc(hidden)]
+    pub fn __bench_arm_persist(&mut self) {
+        if let Some(watch) = &mut self.watch {
+            watch.clear_sample_timer();
+        }
+    }
+
+    #[cfg(all(windows, any(test, feature = "watch-bench")))]
+    #[doc(hidden)]
+    pub fn __bench_seed_active_instances(&mut self, keys: &[(u32, ProcessBirthMs)]) {
+        if let Some(watch) = &mut self.watch {
+            watch.seed_bench_instances(keys);
+            self.publish();
+        }
+    }
+
+    #[cfg(any(test, feature = "watch-bench"))]
+    #[doc(hidden)]
+    pub fn __bench_set_sync_delay_ms(delay_ms: u64) {
+        store::set_bench_sync_delay_ms(delay_ms);
+    }
 }
 
 fn now_ms() -> i64 {
@@ -515,6 +557,7 @@ mod tests {
             sessions: Vec::new(),
             leaks: Vec::new(),
             process_network: false,
+            local_network: Default::default(),
             windows: Vec::new(),
             processes: vec![ProcessRow {
                 pid: view.pid,
@@ -550,7 +593,7 @@ mod tests {
         }
         rec.record(&snapshot).unwrap();
         assert_eq!(rec.view().unwrap().points[0].memory, Some(1024));
-        rec.watch.as_mut().unwrap().clear_sample_timer_for_test();
+        rec.watch.as_mut().unwrap().clear_sample_timer();
         snapshot.processes[0].create_time =
             ProcessBirthMs::from_raw(snapshot.processes[0].create_time.raw() + 1);
         snapshot.timestamp += SAMPLE_MS;

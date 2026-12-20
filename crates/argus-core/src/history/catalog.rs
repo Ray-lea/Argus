@@ -21,7 +21,7 @@ pub struct HistoryChannel {
 #[derive(Default, Clone)]
 pub(super) struct Catalog {
     pub(super) rows: Vec<HistoryChannel>,
-    pub(super) by_key: HashMap<String, usize>,
+    pub(super) by_key: quant::FastMap<String, usize>,
     pub(super) offsets: Vec<usize>,
     pub(super) bytes: usize,
 }
@@ -54,7 +54,7 @@ impl Catalog {
             unit: unit.into(),
             group: group.into(),
             label: label.into(),
-            service: key == "cpuVoltage" || key.starts_with("fan."),
+            service: matches!(key, "cpuVoltage" | "memoryTemp") || key.starts_with("fan."),
             device: device.map(str::to_owned),
             first: ts,
             last: ts,
@@ -237,6 +237,14 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
     ] {
         set(key, "bytes", "memory", "", None, value.map(|v| v as f64));
     }
+    if let Some(hottest) = hw
+        .memory_sensors
+        .as_deref()
+        .and_then(|memory| memory.hottest_celsius())
+    {
+        let value = Some(f64::from(hottest));
+        set("memoryTemp", "celsius", "memory", "", None, value);
+    }
     for (key, v) in [
         ("processes", sys.process_count),
         ("threads", sys.thread_count),
@@ -342,6 +350,19 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
             let _ = write!(&mut key_buf, "gpu.{id}.{metric}");
             set(&key_buf, unit, "gpu", &g.info.name, Some(id), v);
         }
+        // Few adapters report these: a channel only once there is a reading.
+        let details = g.details.as_deref();
+        for (metric, v) in [
+            ("hotspot", details.and_then(|d| d.hotspot_c)),
+            ("memoryTemp", details.and_then(|d| d.memory_c)),
+        ] {
+            if let Some(v) = v {
+                key_buf.clear();
+                let _ = write!(&mut key_buf, "gpu.{id}.{metric}");
+                let v = Some(f64::from(v));
+                set(&key_buf, "celsius", "gpu", &g.info.name, Some(id), v);
+            }
+        }
     }
     let bs = &hw.batteries;
     for (key, unit, v) in [
@@ -404,29 +425,19 @@ pub fn channels(dir: &Path, from: i64, to: i64) -> Vec<HistoryChannel> {
         }
         true
     };
-    for day in days(dir)
-        .into_iter()
-        .filter(|&d| d >= from.div_euclid(DAY_MS) && d <= to.div_euclid(DAY_MS))
-    {
-        let Some(idx) = index(&day_path(dir, day)) else {
-            continue;
-        };
+    for (day, _path, idx) in indexes_in(dir, from.div_euclid(DAY_MS), to.div_euclid(DAY_MS)) {
         let start = day * DAY_MS;
-        let from = if idx.version == MINUTE_VERSION {
+        let adj_from = if idx.is_sealed() {
             align(from, 0, MINUTE_MS)
         } else {
             from
         };
-        let ts = |i: usize| start + i64::from(idx.frames[i].0);
-        let first = idx
-            .frames
-            .partition_point(|&(t, _)| start + i64::from(t) < from);
-        let end = idx
-            .frames
-            .partition_point(|&(t, _)| start + i64::from(t) <= to);
+        let r = idx.range(day, adj_from, to);
+        let (first, end) = (r.start, r.end);
         if end <= first {
             continue;
         }
+        let ts = |i: usize| start + i64::from(idx.frame_day_ms(i).unwrap_or(0));
         let mut bounds = vec![None; idx.catalog.rows.len()];
         let mut observe = |j: usize, a: usize, b: usize| {
             bounds[j].get_or_insert((ts(a), ts(a))).1 = ts(b);
@@ -462,24 +473,22 @@ pub fn channels(dir: &Path, from: i64, to: i64) -> Vec<HistoryChannel> {
         }
     }
     let live = live(dir);
-    let (front, back) = live.samples.as_slices();
-    for samples in [front, back]
-        .into_iter()
-        .flat_map(|part| part.chunk_by(|a, b| Arc::ptr_eq(&a.catalog, &b.catalog)))
-    {
-        let Some(sample) = samples.first() else {
-            continue;
-        };
-        for (j, c) in sample.catalog.iter().enumerate() {
-            let mut observed = samples.iter().filter(|s| {
-                (from..=to).contains(&s.ts)
-                    && s.values.get(j).is_some_and(|&v| v != f64::NEG_INFINITY)
-            });
-            if let Some(first) = observed.next() {
-                let last = observed.next_back().unwrap_or(first);
-                if !merge(c, first.ts, last.ts, &c.label) {
-                    return Vec::new();
+    for (cat, chunk_samples) in live.samples.iter_by_catalog() {
+        for (j, c) in cat.iter().enumerate() {
+            let mut first_ts: Option<i64> = None;
+            let mut last_ts: i64 = 0;
+            for s in chunk_samples.iter().copied() {
+                if (from..=to).contains(&s.ts) && s.get(j).is_some_and(|v| v != f64::NEG_INFINITY) {
+                    if first_ts.is_none() {
+                        first_ts = Some(s.ts);
+                    }
+                    last_ts = s.ts;
                 }
+            }
+            if let Some(f_ts) = first_ts
+                && !merge(c, f_ts, last_ts, &c.label)
+            {
+                return Vec::new();
             }
         }
     }
@@ -490,6 +499,52 @@ pub fn channels(dir: &Path, from: i64, to: i64) -> Vec<HistoryChannel> {
 mod tests {
     use super::*;
     use crate::history::tests::{battery, snapshot, temp_dir};
+
+    #[test]
+    fn sensors_few_computers_have_get_a_channel_only_once_they_read() {
+        use crate::hardware::{GpuDetails, GpuStats, MemorySensors, MemoryTemperature};
+        let mut s = snapshot(20_737 * DAY_MS, 5.0, Vec::new());
+        s.hardware.gpus = vec![GpuStats::default()];
+        Arc::make_mut(&mut s.hardware.gpus[0].info).name = "Contoso GPU".into();
+        let keys = |s: &Snapshot, groups: RecordGroups| {
+            let mut catalog = Catalog::default();
+            readings(&mut catalog, s, groups);
+            let mut keys = catalog
+                .rows
+                .into_iter()
+                .filter(|row| {
+                    row.key.ends_with(".hotspot") || row.key.to_lowercase().ends_with("memorytemp")
+                })
+                .map(|row| (row.key, row.service))
+                .collect::<Vec<_>>();
+            keys.sort();
+            keys
+        };
+        let all = RecordGroups::default();
+        assert!(keys(&s, all).is_empty());
+        s.hardware.gpus[0].details = Some(Arc::new(GpuDetails {
+            hotspot_c: Some(88.0),
+            memory_c: Some(80.0),
+            ..Default::default()
+        }));
+        s.hardware.memory_sensors = Some(Arc::new(MemorySensors {
+            temperatures: vec![MemoryTemperature {
+                address: 0x50,
+                celsius: 45.0,
+            }],
+            ..Default::default()
+        }));
+        let recorded = keys(&s, all);
+        assert_eq!(recorded.len(), 3);
+        // Only the memory modules' comes from the privileged service.
+        assert_eq!(recorded[2], ("memoryTemp".to_owned(), true));
+        assert!(recorded[..2].iter().all(|(_, service)| !service));
+        let without = RecordGroups {
+            sensors: false,
+            ..all
+        };
+        assert!(keys(&s, without).is_empty());
+    }
 
     #[test]
     fn records_battery_level_and_rate() {

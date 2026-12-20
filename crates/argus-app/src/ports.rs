@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use argus_core::ProcessBirthMs;
-use argus_core::actions::{ActionError, IoPriority, MemoryPriority, Priority};
+use argus_core::actions::{ActionError, CpuSets, IoPriority, MemoryPriority, Priority};
 use argus_core::handles::HandleReport;
 use argus_core::services::{ServiceAction, StartType};
 
@@ -74,6 +74,11 @@ pub enum PrivilegedOperation {
         create_time: ProcessBirthMs,
         priority: MemoryPriority,
     },
+    CpuSets {
+        pid: u32,
+        create_time: ProcessBirthMs,
+        sets: CpuSets,
+    },
     Suspend {
         pid: u32,
         create_time: ProcessBirthMs,
@@ -114,6 +119,8 @@ pub enum PrivilegedReply {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KernelSensorError {
     pub message: String,
+    /// Setup stopped for a Windows restart. Only explicit user action can resume it.
+    pub reboot_required: bool,
     /// Other software registered the shared driver outside its official
     /// folders: asked first, the official setup may replace it.
     pub replaceable: bool,
@@ -126,6 +133,7 @@ impl From<String> for KernelSensorError {
     fn from(message: String) -> Self {
         Self {
             message,
+            reboot_required: false,
             replaceable: false,
             help: None,
         }

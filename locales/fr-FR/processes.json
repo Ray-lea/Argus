@@ -155,15 +155,15 @@
     },
     "power": {
       "label": "Consommation d’énergie",
-      "title": "Consommation d’énergie actuelle estimée à partir de l’activité CPU, GPU et disque ; les groupes affichent le total des membres."
+      "title": "Consommation d’énergie actuelle estimée d’après l’activité CPU, GPU et disque."
     },
     "powerTrend": {
       "label": "Tendance de consommation d’énergie",
-      "title": "Consommation d’énergie moyenne des deux dernières minutes environ, estimée à partir de l’activité CPU, GPU et disque ; les groupes affichent le total des membres."
+      "title": "Consommation d’énergie moyenne estimée sur les deux dernières minutes environ."
     },
     "cpuTime": {
       "label": "Temps processeur",
-      "title": "Temps CPU accumulé par l’utilisateur et le noyau ; les groupes affichent le total des membres."
+      "title": "Temps CPU cumulé en mode utilisateur et noyau."
     },
     "cpuUserTime": {
       "label": "Temps CPU utilisateur",
@@ -179,11 +179,11 @@
     },
     "workingSet": {
       "label": "Plage de travail",
-      "title": "Mémoire physique résidente, y compris les pages partagées. Les groupes additionnent les plages de travail des membres."
+      "title": "Mémoire physique résidente, pages partagées incluses."
     },
     "peakWorkingSet": {
       "label": "Plage de travail maximale",
-      "title": "Plage de travail maximal d’un processus depuis le démarrage. Développez un groupe d’applications pour afficher ses processus."
+      "title": "Plage de travail maximale du processus depuis son démarrage."
     },
     "commit": {
       "label": "Taille de validation",
@@ -243,71 +243,71 @@
     },
     "gpuDedicated": {
       "label": "Mémoire GPU dédiée",
-      "title": "Mémoire GPU dédiée résidente actuelle attribuée au processus. Les groupes additionnent les compteurs des membres."
+      "title": "Mémoire GPU dédiée résidente actuelle du processus."
     },
     "gpuShared": {
       "label": "Mémoire GPU partagée",
-      "title": "Mémoire GPU partagée résidente actuelle attribuée au processus. Les groupes additionnent les compteurs des membres."
+      "title": "Mémoire GPU partagée résidente actuelle du processus."
     },
     "peakThreads": {
       "label": "Threads maximum",
-      "title": "Nombre maximal de threads simultanés d’un processus depuis le démarrage. Développez un groupe d’applications pour afficher ses processus."
+      "title": "Nombre maximal de threads simultanés du processus depuis le démarrage."
     },
     "children": {
       "label": "Processus enfants",
-      "title": "Processus en cours d’exécution démarrés par ce processus. Développez un groupe d’applications pour afficher ses processus."
+      "title": "Processus en cours d’exécution démarrés par ce processus."
     },
     "runtime": {
       "label": "Durée d’exécution",
-      "title": "Temps écoulé depuis le démarrage d’un processus. Développez un groupe d’applications pour afficher ses processus."
+      "title": "Temps écoulé depuis le démarrage du processus."
     },
     "cpuKernel": {
       "label": "CPU noyau",
-      "title": "Part de l’utilisation du CPU en mode noyau, répartie selon le rapport entre temps CPU noyau et utilisateur sur le dernier intervalle d’actualisation ; les groupes affichent le total des membres."
+      "title": "Part de l’utilisation du CPU en mode noyau."
     },
     "cpuUser": {
       "label": "CPU utilisateur",
-      "title": "Part de l’utilisation du CPU en mode utilisateur, répartie selon le rapport entre temps CPU noyau et utilisateur sur le dernier intervalle d’actualisation ; les groupes affichent le total des membres."
+      "title": "Part de l’utilisation du CPU en mode utilisateur."
     },
     "contextSwitchRate": {
       "label": "Changements de contexte/s",
-      "title": "Changements de contexte par seconde des threads du processus ; les groupes affichent le total des membres."
+      "title": "Changements de contexte par seconde des threads du processus."
     },
     "contextSwitches": {
       "label": "Changements de contexte",
-      "title": "Changements de contexte accumulés des threads actuels du processus, sans les threads terminés ; les groupes affichent le total des membres."
+      "title": "Changements de contexte cumulés des threads actuels du processus."
     },
     "sharedWs": {
       "label": "Plage de travail partagée",
-      "title": "Partie de la plage de travail que d’autres processus peuvent partager : la plage de travail moins la plage de travail privée. Les groupes additionnent leurs membres."
+      "title": "Partie de la plage de travail partageable avec d’autres processus."
     },
     "peakCommit": {
       "label": "Taille de validation maximale",
-      "title": "Mémoire privée engagée maximale d’un processus depuis le démarrage. Développez un groupe d’applications pour afficher ses processus."
+      "title": "Mémoire privée engagée maximale du processus depuis le démarrage."
     },
     "peakVirtualSize": {
       "label": "Espace d’adressage virtuel maximal",
-      "title": "Maximum des plages d’adresses réservées et validées d’un processus depuis le démarrage. Développez un groupe d’applications pour afficher ses processus."
+      "title": "Maximum d’espace d’adressage réservé et validé depuis le démarrage."
     },
     "pagedPool": {
       "label": "Réserve paginée",
-      "title": "Mémoire de la réserve paginée du noyau imputée au processus ; les groupes affichent le total des membres."
+      "title": "Mémoire de la réserve paginée du noyau imputée au processus."
     },
     "nonPagedPool": {
       "label": "Réserve non paginée",
-      "title": "Mémoire de la réserve non paginée du noyau imputée au processus, toujours résidente en mémoire physique ; les groupes affichent le total des membres."
+      "title": "Mémoire de la réserve non paginée du noyau imputée au processus (toujours résidente en mémoire physique)."
     },
     "pageFaultRate": {
       "label": "Défauts de page/s",
-      "title": "Défauts de page par seconde, y compris les défauts logiciels et matériels ; les groupes affichent le total des membres."
+      "title": "Défauts de page par seconde (logiciels et matériels)."
     },
     "hardFaults": {
       "label": "Défauts de page matériels",
-      "title": "Défauts de page matériels accumulés : ceux résolus par une lecture sur le disque. Les groupes affichent le total des membres."
+      "title": "Défauts de page matériels cumulés résolus depuis le disque."
     },
     "hardFaultRate": {
       "label": "Défauts de page matériels/s",
-      "title": "Défauts de page résolus depuis le disque par seconde. Des valeurs élevées et durables indiquent en général un manque de mémoire physique. Les groupes affichent le total des membres."
+      "title": "Défauts de page matériels par seconde ; des valeurs élevées durables indiquent souvent un manque de mémoire physique."
     },
     "diskReadOps": {
       "label": "Lectures disque/s",
@@ -356,6 +356,10 @@
     "ioOtherOpsTotal": {
       "label": "Total autres opérations I/O",
       "title": "Nombre total d’autres opérations I/O au cours de la durée de vie du processus."
+    },
+    "type": {
+      "label": "Type",
+      "title": "Classement du Gestionnaire des tâches : application, processus en arrière-plan ou processus Windows."
     }
   },
   "noMatch": "Aucun processus ne correspond à « {query} »",
@@ -413,6 +417,12 @@
     "belowNormal": "Inférieure à la normale",
     "normal": "Normale"
   },
+  "cpuSets": {
+    "all": "Tous les cœurs",
+    "performance": "Cœurs P uniquement",
+    "efficient": "Cœurs E uniquement",
+    "custom": "Personnalisé"
+  },
   "power": {
     "veryLow": "Très faible",
     "low": "Faible",
@@ -427,10 +437,13 @@
       "other": "Terminer les {count} processus"
     },
     "setPriority": "Définir la priorité",
+    "priorityAndCores": "Priorité et cœurs",
     "ioPriority": "Priorité d’I/O",
     "memoryPriority": "Priorité mémoire",
+    "cpuSets": "Cœurs du CPU",
     "suspend": "Suspendre le processus",
     "resume": "Reprendre le processus",
+    "advanced": "Avancé",
     "addRule": "Ajouter une règle",
     "debug": "Déboguer",
     "createDump": "Créer un fichier de vidage mémoire",
@@ -472,6 +485,7 @@
     "hide": "Masquer la colonne {name}",
     "description": "Faites glisser les éléments de la liste de droite ou les en-têtes pour réorganiser les colonnes.",
     "networkUnavailable": "Les colonnes du réseau sélectionnées apparaissent lorsque les données de trafic sont disponibles.",
+    "networkSlotsFull": "Windows n’a plus de session de suivi d’événements disponible : le trafic réseau par processus ne peut pas être mesuré pour le moment. Argus réessaie automatiquement ; les sessions laissées par d’autres programmes occupent aussi des places, et redémarrer l’ordinateur les libère.",
     "gpuUnavailable": "Aucun GPU détecté. Les colonnes GPU sélectionnées sont masquées.",
     "category": {
       "general": "Général",
@@ -563,5 +577,45 @@
     "maximize": "Agrandir",
     "close": "Fermer la fenêtre",
     "copyTitle": "Copier le titre"
+  },
+  "type": {
+    "apps": "Application",
+    "background": "Processus en arrière-plan",
+    "windows": "Processus Windows"
+  },
+  "appMark": {
+    "windows": {
+      "one": "Application : {count} fenêtre dans la barre des tâches",
+      "many": "Application : {count} fenêtres dans la barre des tâches",
+      "other": "Application : {count} fenêtres dans la barre des tâches"
+    },
+    "suspended": "Application : suspendue par Windows"
+  },
+  "featured": {
+    "title": "Processus suivis",
+    "description": "Ajoutez un à un les programmes à garder à l’œil. Un processus est suivi lorsque son nom de fichier contient une entrée, sans tenir compte de la casse : argus couvre argus.exe et argus-helper.exe.",
+    "entryHint": "Nom de fichier ou une partie ; séparez-en plusieurs par |, par ex. argus|code.exe",
+    "addEntry": "Ajouter",
+    "removeEntry": "Retirer « {name} »",
+    "emptyList": "Aucun processus suivi pour l’instant",
+    "notRunning": "Arrêté",
+    "duplicate": "Cette entrée figure déjà dans la liste.",
+    "full": "Vous pouvez suivre 100 entrées au maximum.",
+    "done": "Terminé",
+    "showOnly": "Afficher uniquement les processus suivis",
+    "showAll": "Afficher tous les processus",
+    "manage": "Processus suivis…",
+    "manageHint": "Gérez les processus suivis depuis le menu Autres actions.",
+    "addProcess": "Ajouter aux suivis",
+    "removeProcess": "Retirer des suivis",
+    "none": "Aucun des processus suivis n’est en cours d’exécution."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Processus d’extension",
+      "media": "Service multimédia",
+      "plugin": "Processus de module complémentaire"
+    }
   }
 }

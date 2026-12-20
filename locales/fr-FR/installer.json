@@ -31,7 +31,7 @@
   "appRunning": "{product} est en cours d’exécution. Fermez-le et réessayez.",
   "appRunningOkKill": "{product} est en cours d’exécution.\nCliquez sur OK pour le terminer.",
   "failedToKillApp": "Impossible de terminer {product}. Fermez-le et réessayez.",
-  "silentDowngrades": "Cet installateur ne permet pas de revenir à une version antérieure en mode silencieux. Utilisez l’interface graphique.\n",
+  "silentDowngrades": "L’installation d’une version antérieure n’est pas prise en charge. Pour installer une version antérieure, désinstallez d’abord la version actuelle.\n",
   "ArgusServiceUpdating": "Mise à jour du service privilégié Argus…",
   "ArgusDisableAdmin": "Avant la désinstallation, désactivez « Exécuter en tant qu’administrateur » dans les paramètres d’Argus.",
   "ArgusRemoveService": "Le service privilégié Argus est installé. Voulez-vous également le désinstaller ?\n\nUne autorisation d’administrateur est nécessaire. Le Gestionnaire des tâches Windows sera d’abord restauré. Si vous choisissez Non, le service restera installé et continuera à démarrer avec Windows.",

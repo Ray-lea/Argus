@@ -168,7 +168,6 @@ async function local() {
     "changelog/",
     "security/",
     "privacy/",
-    "signing/",
   ]) {
     for (const { id } of languages) {
       const prefix = id === "zh" ? "" : id + "/";
@@ -193,45 +192,59 @@ async function local() {
         );
     }
   }
-  const { editions } = JSON.parse(
+  const { editions, editionsEn } = JSON.parse(
     await readFile(join(dist, "input/site.json"), "utf8"),
   );
   assert.deepEqual(
     editions.map((edition) => edition.base),
     ["/docs/", "/docs/dev/"],
   );
+  assert.deepEqual(
+    editionsEn.map((edition) => edition.base),
+    ["/en/docs/", "/en/docs/dev/"],
+  );
   const sitemap = await readFile(join(dir, "sitemap.xml"), "utf8");
-  for (const edition of editions) {
-    const index = pages.get(edition.base.slice(1) + "index.html");
-    // The sidebar lists every chapter's pages; a page with pages of its own is a
-    // folder that opens on its page, so those pages are linked from there.
-    const openedFrom = new Map(
-      edition.nav.flatMap((group) =>
-        group.items.flatMap((item) => (item.children ?? []).map((child) => [child.path, item.path])),
-      ),
-    );
-    const linked = (url) =>
-      index.links.includes(url) ||
-      Boolean(pages.get(openedFrom.get(url)?.slice(1) + "index.html")?.links.includes(url));
-    for (const [file, url] of Object.entries(edition.routes)) {
-      const page = pages.get(url.slice(1) + "index.html");
-      assert(page, "Missing document " + url);
-      // Development pages that the stable edition also has defer to it.
-      const canonical =
-        (edition.id === "dev" && editions[0].routes[file]) || url;
-      assert.equal(page.canonical, origin + canonical);
-      assert.equal(
-        sitemap.includes("<loc>" + origin + url + "</loc>"),
-        canonical === url,
-        "Sitemap entry for " + url,
+  for (const group of [editions, editionsEn]) {
+    for (const edition of group) {
+      const index = pages.get(edition.base.slice(1) + "index.html");
+      // The sidebar lists every chapter's pages; a page with pages of its own is a
+      // folder that opens on its page, so those pages are linked from there.
+      const openedFrom = new Map(
+        edition.nav.flatMap((navGroup) =>
+          navGroup.items.flatMap((item) => (item.children ?? []).map((child) => [child.path, item.path])),
+        ),
       );
-      assert(linked(url), "Document missing from navigation: " + url);
-      assert(page.schemas.some((s) => s["@type"] === "BreadcrumbList"), url);
-      // "Copy Markdown" and "View as Markdown" read this file.
-      assert(siteFiles.has("llms.mdx" + url + "content.md"), "Missing Markdown for " + url);
+      const linked = (url) =>
+        index.links.includes(url) ||
+        Boolean(pages.get(openedFrom.get(url)?.slice(1) + "index.html")?.links.includes(url));
+      for (const [file, url] of Object.entries(edition.routes)) {
+        const page = pages.get(url.slice(1) + "index.html");
+        assert(page, "Missing document " + url);
+        // Development pages that the stable edition also has defer to it.
+        const canonical =
+          (edition.id === "dev" && group[0].routes[file]) || url;
+        assert.equal(page.canonical, origin + canonical);
+        assert.equal(
+          sitemap.includes("<loc>" + origin + url + "</loc>"),
+          canonical === url,
+          "Sitemap entry for " + url,
+        );
+        assert(linked(url), "Document missing from navigation: " + url);
+        assert(page.schemas.some((s) => s["@type"] === "BreadcrumbList"), url);
+        // "Copy Markdown" and "View as Markdown" read this file.
+        assert(siteFiles.has("llms.mdx" + url + "content.md"), "Missing Markdown for " + url);
+      }
     }
   }
   const moved = await readFile(join(dir, "_redirects"), "utf8");
+  for (const { id } of languages) {
+    const from = localized(id, "/signing/");
+    const to = localized(id, "/download/");
+    assert(!pages.has(from.slice(1) + "index.html"), "Obsolete page " + from);
+    assert(pages.get(to.slice(1) + "index.html").ids.has("checksums"), "Missing checksum anchor on " + to);
+    for (const path of [from, from + "index.md"])
+      assert(moved.split(/\r?\n/).includes(`${path} ${to}#checksums 301`), "Missing redirect for " + path);
+  }
   // Each old address also redirects as index.md, where requests for Markdown arrive.
   for (const from of ["/questions/", "/en/questions/", "/search/"].flatMap((path) => [path, path + "index.md"]))
     assert(
@@ -239,7 +252,13 @@ async function local() {
       "Missing redirect for " + from,
     );
   // The search dialog loads one exported compact index per edition.
-  for (const edition of ["stable", "dev"]) {
+  for (const [edition, base, devBase] of [
+    ["stable", "/docs/", "/docs/dev/"],
+    ["dev", "/docs/", "/docs/dev/"],
+    ["en-stable", "/en/docs/", "/en/docs/dev/"],
+    ["en-dev", "/en/docs/", "/en/docs/dev/"],
+  ]) {
+    const isDev = edition.endsWith("dev");
     const index = JSON.parse(await readFile(join(dir, "docs-search", edition + ".json"), "utf8"));
     const pagesList = Array.isArray(index.pages) ? index.pages : [];
     assert(
@@ -251,7 +270,8 @@ async function local() {
             typeof url === "string" &&
             typeof title === "string" &&
             Array.isArray(sections) &&
-            (url === "/docs/dev/" || url.startsWith("/docs/dev/")) === (edition === "dev"),
+            url.startsWith(base) &&
+            (url === devBase || url.startsWith(devBase)) === isDev,
         ),
       "Invalid search index for the " + edition + " edition",
     );
@@ -327,8 +347,12 @@ async function online(service) {
             ...languages.flatMap(({ id }) => ["/", "/download/", "/changelog/"].map(path => [origin + localized(id, path), null])),
             [origin + "/docs/guide/", null],
             [origin + "/docs/dev/", null],
+            [origin + "/en/docs/guide/", null],
+            [origin + "/en/docs/dev/", null],
             [origin + "/docs-search/stable.json", null],
             [origin + "/docs-search/dev.json", null],
+            [origin + "/docs-search/en-stable.json", null],
+            [origin + "/docs-search/en-dev.json", null],
             [origin + "/.well-known/security.txt", null],
             [origin + "/robots.txt", null],
             [origin + "/en/download/index.md", null],

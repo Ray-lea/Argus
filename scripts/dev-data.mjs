@@ -1,8 +1,5 @@
-// Development profiles only. A data format or protocol changes its version number at
-// most once between releases; a later incompatible change in the same cycle keeps the
-// number, and the files development builds wrote before it are removed here, never by
-// the application. Raise the kind's revision in dev-data.json in the same commit: the
-// development launcher clears that kind before it starts the next build.
+// Clears stale development-profile data files when a kind's revision in
+// dev-data.json advances. Rules and mechanism: docs/development/README.md#开发数据的清除.
 //
 //   node scripts/dev-data.mjs                   apply dev-data.json to this checkout's profile
 //   node scripts/dev-data.mjs clear <kind>...   clear these kinds now (Argus must not be running)
@@ -19,8 +16,8 @@ const STAMP = "dev-data.json";
 
 // The files each kind owns, all direct children of the history folder.
 export const KINDS = {
-  history: /^\d{4}-\d{2}-\d{2}\.(?:hist|proc|roll|idx|measure|merge-tmp)$/,
-  watch: /^(?:process-watch\.jsonl|program-watch\.v\d+\.bin)$/,
+  history: /^\d{4}-\d{2}-\d{2}\.(?:hist|proc|roll|idx|tail|tail1|tail\.bad|tail1\.bad|measure|merge-tmp)$/,
+  watch: /^(?:process-watch\.jsonl|program-watch\.v\d+\.(?:bin|upgrade-tmp))$/,
 };
 
 export function releaseIdentifier(root = workspace) {

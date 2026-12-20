@@ -64,7 +64,7 @@ fn cell(row: &Row, field: &Field) -> String {
     }
     match field.kind {
         CellKind::Name => row.title.clone(),
-        CellKind::ProcessText => col
+        CellKind::ProcessText | CellKind::ProcessType => col
             .and_then(|c| row.column_text(c))
             .map(|value| columns::shown(field.key, value).into_owned())
             .unwrap_or_else(missing),

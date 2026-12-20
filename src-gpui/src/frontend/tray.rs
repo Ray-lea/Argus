@@ -248,10 +248,23 @@ pub(in crate::frontend) struct Open {
     flyout: Entity<Flyout>,
 }
 
+/// A flyout asked for while its window was still being made: shown once the
+/// window is there, unless closed first.
+struct PendingShow {
+    kind: Kind,
+    anchor: Anchor,
+    readings: Readings,
+    requested: Instant,
+}
+
 /// The desktop's flyout window, once made.
 #[derive(Default)]
 pub(in crate::frontend) struct Flyouts {
     open: Option<Open>,
+    /// The window is being made: GPUI opens windows from a task.
+    opening: bool,
+    /// The latest flyout asked for while `opening`.
+    pending: Option<PendingShow>,
     /// The window is to be made once the interface is idle.
     warming: bool,
     /// Where the pointer is gets looked at, for a card that resting on a
@@ -1033,21 +1046,25 @@ impl Flyout {
         let scale = window.scale_factor();
         let tallest = self.anchor.tallest((GAP * scale).round() as i32) as f32 / scale;
         let cut = &self.readings.cut;
+        // A value too long to go beside its name goes on under it, to the
+        // right: the name is not squeezed to make room for it.
         let rows = cut.iter().map(|row| {
             div()
                 .flex()
+                .flex_wrap()
                 .items_center()
-                .gap(px(12.))
+                .gap_x(px(12.))
                 .child(
                     div()
-                        .flex_1()
                         .min_w_0()
+                        .max_w_full()
                         .truncate()
                         .text_color(super::monitors::metric_color(row.metric, p))
                         .child(row.name.clone()),
                 )
                 .child(
                     div()
+                        .ml_auto()
                         .flex_shrink_0()
                         .font_features(theme::tabular())
                         .child(row.value.clone()),
@@ -1616,32 +1633,33 @@ impl Desktop {
                 ..Default::default()
             };
         }
-        let history = |key: &model::SeriesKey| -> Vec<f64> {
+        let history = |key: &model::SeriesKey, scale: f64| -> Vec<f64> {
             self.charts
                 .timeline
-                .points(key)
+                .samples
+                .get(key)
                 .map(|samples| {
                     let skip = samples.len().saturating_sub(HISTORY);
                     samples
-                        .into_iter()
+                        .iter()
                         .skip(skip)
-                        .map(|(_, value)| value.unwrap_or(0.))
+                        .map(|(_, value)| value.unwrap_or(0.) / scale)
                         .collect()
                 })
                 .unwrap_or_default()
         };
-        let network = history(&model::SeriesKey::TotalsNetwork);
+        let mut network = history(&model::SeriesKey::TotalsNetwork, 1.);
         let network_top = network.iter().copied().fold(1., f64::max);
+        for value in &mut network {
+            *value /= network_top;
+        }
         let units = ByteUnit::current();
         let gb = |bytes: f64| units.gigabytes(bytes);
         let tiles = [
             Tile {
                 figure: format!("{}%", f64::from(sys.cpu).round()),
                 detail: String::new(),
-                curve: history(&model::SeriesKey::SystemCpu)
-                    .iter()
-                    .map(|v| v / 100.)
-                    .collect(),
+                curve: history(&model::SeriesKey::SystemCpu, 100.),
                 device: "cpu".into(),
             },
             Tile {
@@ -1652,10 +1670,7 @@ impl Desktop {
                     gb(mem_total),
                     units.symbol(GIGA)
                 ),
-                curve: history(&model::SeriesKey::SystemMemUsed)
-                    .iter()
-                    .map(|v| v / mem_total)
-                    .collect(),
+                curve: history(&model::SeriesKey::SystemMemUsed, mem_total),
                 device: "memory".into(),
             },
             Tile {
@@ -1663,16 +1678,13 @@ impl Desktop {
                     .map(|g| format!("{}%", f64::from(g.util).round()))
                     .unwrap_or_else(|| label("format.missing")),
                 detail: String::new(),
-                curve: history(&model::SeriesKey::TotalsGpu)
-                    .iter()
-                    .map(|v| v / 100.)
-                    .collect(),
+                curve: history(&model::SeriesKey::TotalsGpu, 100.),
                 device: gpu.map_or_else(|| "cpu".into(), |g| format!("gpu:{}", g.info.id)),
             },
             Tile {
                 figure: format!("↓ {rx_text}"),
                 detail: format!("↑ {tx_text}"),
-                curve: network.iter().map(|v| v / network_top).collect(),
+                curve: network,
                 device: format!(
                     "nic:{}",
                     hw.nics
@@ -1738,7 +1750,7 @@ impl Desktop {
     /// Makes the flyout window, hidden, unless it exists: a flyout then only
     /// has to be shown.
     pub(in crate::frontend) fn warm_tray(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tray.open.is_some() || !self.tray_flyouts_used() {
+        if self.tray.open.is_some() || self.tray.opening || !self.tray_flyouts_used() {
             return;
         }
         let started = Instant::now();
@@ -1747,6 +1759,11 @@ impl Desktop {
         let host = self.host.clone();
         let (activate, test) = (!self.options.test, self.options.test);
         let options = WindowOptions {
+            window_bounds: Some(WindowBounds::centered(
+                None,
+                size(px(Kind::Panel.width()), px(Kind::Panel.guess())),
+                cx,
+            )),
             titlebar: None,
             focus: false,
             show: false,
@@ -1763,24 +1780,60 @@ impl Desktop {
         let opened = gpui_kit::open_window(options, cx, move |window, cx| {
             cx.new(|cx| Flyout::new(desktop, desktop_window, host, activate, test, window, cx))
         });
-        match opened {
-            Ok((window, flyout)) => {
-                if test {
-                    println!(
-                        "{}",
-                        json!({"event":"tray-flyout","phase":"made","ms":started.elapsed().as_secs_f64()*1000.})
-                    );
-                }
-                let readings = self.tray_readings(true);
-                let _ = window.update(cx, |_, window, cx| {
-                    flyout.update(cx, |flyout, cx| flyout.prime(readings, window, cx))
-                });
-                self.tray.open = Some(Open { window, flyout });
+        self.tray.opening = true;
+        cx.spawn_in(window, async move |this, cx| {
+            let opened = opened.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.tray.opening = false;
+                this.tray_window_opened(opened, started, test, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Keeps the flyout window `warm_tray` asked for and shows the flyout
+    /// asked for meanwhile, if any.
+    fn tray_window_opened(
+        &mut self,
+        opened: anyhow::Result<(AnyWindowHandle, Entity<Flyout>)>,
+        started: Instant,
+        test: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let pending = self.tray.pending.take();
+        let (flyout_window, flyout) = match opened {
+            Ok(opened) => opened,
+            Err(error) => {
+                argus_core::diagnostics::warn(
+                    "tray flyout creation",
+                    argus_core::diagnostics::error_chain(error.as_ref()),
+                );
+                return;
             }
-            Err(error) => argus_core::diagnostics::warn(
-                "tray flyout creation",
-                argus_core::diagnostics::error_chain(error.as_ref()),
-            ),
+        };
+        if test {
+            println!(
+                "{}",
+                json!({"event":"tray-flyout","phase":"made","ms":started.elapsed().as_secs_f64()*1000.})
+            );
+        }
+        let readings = self.tray_readings(true);
+        let _ = flyout_window.update(cx, |_, window, cx| {
+            flyout.update(cx, |flyout, cx| flyout.prime(readings, window, cx))
+        });
+        self.tray.open = Some(Open {
+            window: flyout_window,
+            flyout,
+        });
+        if let Some(PendingShow {
+            kind,
+            anchor,
+            readings,
+            requested,
+        }) = pending
+        {
+            self.show_tray_since(kind, anchor, readings, requested, window, cx);
         }
     }
 
@@ -1861,9 +1914,36 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let requested = Instant::now();
+        self.show_tray_since(kind, anchor, readings, Instant::now(), window, cx);
+    }
+
+    /// `show_tray` for a flyout asked for at `requested`.
+    fn show_tray_since(
+        &mut self,
+        kind: Kind,
+        anchor: Anchor,
+        readings: Readings,
+        requested: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.warm_tray(window, cx);
         let Some(Open { window, flyout }) = self.tray.open.clone() else {
+            // A card does not take the place of a panel asked for, as it
+            // would not of one shown.
+            let panel_pending = self
+                .tray
+                .pending
+                .as_ref()
+                .is_some_and(|pending| !pending.kind.card());
+            if self.tray.opening && !(kind.card() && panel_pending) {
+                self.tray.pending = Some(PendingShow {
+                    kind,
+                    anchor,
+                    readings,
+                    requested,
+                });
+            }
             return;
         };
         let panel = (kind == Kind::Monitor).then(|| self.taskbar_panel(anchor.scale));
@@ -1885,6 +1965,14 @@ impl Desktop {
 
     /// Closes the flyout, if `kind` (or any) shows, with its fade.
     fn close_tray(&mut self, kind: Option<Kind>, cx: &mut App) {
+        if self
+            .tray
+            .pending
+            .as_ref()
+            .is_some_and(|pending| kind.is_none_or(|kind| kind == pending.kind))
+        {
+            self.tray.pending = None;
+        }
         if let Some(Open { window, flyout }) = self.tray.open.clone()
             && flyout.read(cx).showing(kind)
         {
@@ -1909,7 +1997,10 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (shown, closed) = self.tray.open.as_ref().map_or((false, None), |open| {
+        // A panel asked for while the flyout's window is still being made
+        // counts as shown, so that a second click takes it back.
+        let pending = (self.tray.pending.as_ref()).is_some_and(|pending| pending.kind == kind);
+        let (shown, closed) = self.tray.open.as_ref().map_or((pending, None), |open| {
             let flyout = open.flyout.read(cx);
             (
                 flyout.showing(Some(kind)),

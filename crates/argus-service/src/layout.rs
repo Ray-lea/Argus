@@ -294,20 +294,20 @@ pub(crate) fn link_aside(dir: &Path, target: &Path, stem: &str) -> Result<PathBu
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod test_files {
     use super::*;
     use std::os::windows::process::CommandExt;
     use std::process::{Child, Command, Stdio};
 
-    struct Scratch(PathBuf);
+    pub(crate) struct Scratch(pub(crate) PathBuf);
     impl Scratch {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             let dir = std::env::temp_dir()
                 .join(format!("argus-layout-{}", crate::taskmgr::id().unwrap()));
             fs::create_dir(&dir).unwrap();
             Self(dir)
         }
-        fn names(&self) -> Vec<String> {
+        pub(crate) fn names(&self) -> Vec<String> {
             let mut names: Vec<_> = fs::read_dir(&self.0)
                 .unwrap()
                 .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -325,7 +325,7 @@ mod tests {
     /// A copy of a system console program in `dir`, started and waiting: a
     /// program that is running, as an interface copy is during an update.
     /// Its image is mapped by the time `spawn` returns.
-    fn running(dir: &Path, name: &str) -> (PathBuf, Child) {
+    pub(crate) fn running(dir: &Path, name: &str) -> (PathBuf, Child) {
         let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
         let path = dir.join(name);
         fs::copy(system.join("PING.EXE"), &path).unwrap();
@@ -338,6 +338,12 @@ mod tests {
             .unwrap();
         (path, child)
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_files::{Scratch, running};
+    use super::*;
 
     #[test]
     fn aside_names_are_numbered_and_recognized() {

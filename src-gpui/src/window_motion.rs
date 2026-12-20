@@ -415,6 +415,24 @@ pub fn show(hwnd: HWND) {
     dispatch(hwnd, Op::Go(Target::Shown));
 }
 
+/// The launcher needs a usable window even when the fade clock is starved.
+/// Called only on the window thread after authenticating the request.
+pub(crate) fn show_immediately(hwnd: HWND) {
+    debug_assert_eq!(unsafe { GetWindowThreadProcessId(hwnd, None) }, unsafe {
+        GetCurrentThreadId()
+    });
+    if let Some(data) = crate::subclass::data(hwnd, Some(procedure), SUBCLASS) {
+        let motion = unsafe { &*(data as *const Motion) };
+        motion.finish(hwnd, Target::Shown);
+        if !shown(hwnd) {
+            motion.change(hwnd, Target::Shown);
+            motion.sync_transitions(hwnd);
+        }
+    } else {
+        apply(hwnd, Target::Shown);
+    }
+}
+
 pub fn hide(hwnd: HWND) {
     dispatch(hwnd, Op::Go(Target::Hidden));
 }

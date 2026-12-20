@@ -397,6 +397,10 @@ function render(text, rewrite) {
   return markdown.renderer.render(tokens, markdown.options, {});
 }
 
+export function renderPrivacy(markdownText, heading) {
+  return render(section(markdownText, heading), href => href.startsWith("docs/") ? repo + "/blob/main/" + href : href);
+}
+
 // Release notes of the published versions, newest first, as each language's
 // changelog/<locale>.md reads at the stable tag: each version's intro and its
 // groups of labelled entries, in plain text for summaries and as HTML with links.
@@ -610,10 +614,9 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
   const at = { ref: docs.ref, worktree };
   const privacy = await readFile(join(root, "PRIVACY.md"), "utf8");
   const translations = {};
-  const privacyEnglish = render(section(privacy, "English"), href => href.startsWith("docs/") ? repo + "/blob/main/" + href : href);
+  const privacyEnglish = renderPrivacy(privacy, "English");
   for (const { id: lang, readme: readmeFile, requirements: heading } of languages) {
     const en = lang === "en";
-    const prefix = lang === "zh" ? "" : "/" + lang;
     const readme = (await source(at, readmeFile)).toString();
     const requirements = section(readme, heading);
     if (!requirements.trim()) throw Error("Missing system requirements: " + readmeFile);
@@ -635,11 +638,7 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
           ? allRoutes[target] + (fragment ? "#" + fragment : "")
           : href;
       }),
-      privacy: labelTables(lang === "zh" ? render(section(privacy, "简体中文"), href => href.startsWith("docs/") ? repo + "/blob/main/" + href : href) : en ? privacyEnglish : translateHtml(privacyEnglish, messages)),
-      signing: render(section(readme, "code signing policy"), (link) => {
-        const href = fromReadme(readmeFile, link);
-        return href.startsWith("PRIVACY.md") ? prefix + "/privacy/" : href;
-      }),
+      privacy: labelTables(lang === "zh" ? renderPrivacy(privacy, "简体中文") : en ? privacyEnglish : translateHtml(privacyEnglish, messages)),
     };
   }
   await putAsset("argus.svg", await readFile(join(root, "resources/logo.svg")));
@@ -682,6 +681,36 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
     if (note) await putAsset(`release-notes-${id}.json`, JSON.stringify(note));
   }
   await prune(assetsDir, assetsWritten);
+  // Sponsors live in the repository-level sponsors/ directory (shared with README generation).
+  const sponsorsRoot = join(root, "sponsors");
+  const sponsorEntries = JSON.parse(await readFile(join(sponsorsRoot, "sponsors.json"), "utf8"));
+  const cleanSvg = (raw) =>
+    raw
+      .replace(/<\?xml[\s\S]*?\?>/gi, "")
+      .replace(/<svg\b[^>]*>/i, (tag) =>
+        tag.replace(/\s+(?:width|height|role|aria-label)=["'][^"']*["']/gi, ""),
+      )
+      .trim();
+  const sponsorsData = await Promise.all(
+    sponsorEntries.map(async (entry) => {
+      const dir = join(sponsorsRoot, entry.id);
+      const [light, dark, mono] = await Promise.all([
+        readFile(join(dir, "light.svg"), "utf8"),
+        readFile(join(dir, "dark.svg"), "utf8"),
+        readFile(join(dir, "mono.svg"), "utf8"),
+      ]);
+      return {
+        id: entry.id,
+        name: entry.name,
+        url: entry.url,
+        tagline: entry.tagline,
+        light: cleanSvg(light),
+        dark: cleanSvg(dark),
+        mono: cleanSvg(mono),
+      };
+    }),
+  );
+  await putIfChanged(contentDir, "sponsors.json", JSON.stringify(sponsorsData, null, 2));
   await putIfChanged(
     contentDir,
     "site.json",

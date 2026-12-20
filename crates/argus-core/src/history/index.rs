@@ -1,6 +1,32 @@
-//! A day's index: its frames' places, catalog, identities, summaries and
-//! gaps, kept in a bounded cache between queries.
+//! A day's index: where its frames are, its catalog, identities, summaries
+//! and gaps. Indexes are read from `.hist` and the write-ahead tails
+//! (`load`), kept between queries (`cache`), and keep the system values of
+//! the chunks queries decoded (`decoded_sys`).
 use super::*;
+
+mod cache;
+mod decoded_sys;
+mod load;
+mod scan_legacy;
+mod scan_v5;
+mod scan_v6;
+mod tails;
+
+#[cfg(test)]
+pub(super) use cache::{INDEX_IDLE_TTL, record_dir_generation_in, sweep_index_cache_in_at};
+pub(super) use cache::{
+    INDEXES, evict_cached_day, forget, read_or_cached_hist_slice, try_load_warm_sealed_days,
+};
+pub use cache::{index_memory, sweep_index_cache};
+#[cfg(test)]
+pub(super) use decoded_sys::MAX_CACHED_SYS_COLUMNS;
+pub(super) use decoded_sys::{
+    CachedDecodedSys, SysRowScratch, V5DecodedSysChunk, V5SysChunkSlot, V6SysBlockSlot,
+    cached_sys_chunk, cached_sys_columns,
+};
+pub(super) use load::{index, index_entry, indexes_in, load_day_entries};
+#[cfg(test)]
+pub(super) use {load::HIST_FULL_READS, tails::set_test_before_tail_read};
 
 #[derive(Clone, Copy, Default, Serialize, serde::Deserialize)]
 pub(super) struct Stamp {
@@ -65,6 +91,25 @@ pub(super) fn gap(a: Stamp, b: Stamp) -> Option<Gap> {
         && i128::from(b.ts) - i128::from(a.ts) - i128::from(b.awake - a.awake) > 2000
     {
         "sleep"
+    } else if a.stop == 0 && b.ts.saturating_sub(a.ts) <= MAX_CADENCE_MS {
+        // A frame never spans more than five seconds, even on a 10 s or
+        // 30 s schedule. The recorder keeps the same boot stamp throughout
+        // a run and starts subsequent frames on the slot grid. An explicit
+        // stop, sleep or reboot always takes precedence over this inference.
+        let elapsed = b.ts - a.ts;
+        let aligned = b.ts.rem_euclid(FRAME_MS) == 0;
+        let continuous = a.boot == b.boot
+            && a.awake >= 0
+            && b.awake >= a.awake
+            && (b.awake - a.awake).abs_diff(elapsed) <= 2_000;
+        let sparse = [10_000_i64, 30_000]
+            .iter()
+            .any(|&period| elapsed.abs_diff(period) <= FRAME_MS as u64);
+        if aligned && continuous && sparse {
+            return None;
+        }
+        // Without a stop marker a short ambiguous gap is not proof of exit.
+        "unknown"
     } else {
         "notRunning"
     };
@@ -73,6 +118,35 @@ pub(super) fn gap(a: Stamp, b: Stamp) -> Option<Gap> {
         to: b.ts,
         reason,
     })
+}
+
+/// The frames of a raw day's tails, re-encoded as `.hist` and `.proc`
+/// records that continue the day's files at `hist_base` and `proc_base`.
+#[derive(Clone, Default)]
+pub(super) struct V5TailOverlay {
+    pub(super) hist_base: usize,
+    pub(super) proc_base: u64,
+    pub(super) hist_bytes: Arc<Vec<u8>>,
+    pub(super) hist_len: usize,
+    pub(super) proc_bytes: Arc<Vec<u8>>,
+    pub(super) proc_len: usize,
+}
+
+impl V5TailOverlay {
+    #[inline]
+    pub(super) fn hist_slice(&self) -> &[u8] {
+        &self.hist_bytes[..self.hist_len.min(self.hist_bytes.len())]
+    }
+
+    #[inline]
+    pub(super) fn proc_slice(&self) -> &[u8] {
+        &self.proc_bytes[..self.proc_len.min(self.proc_bytes.len())]
+    }
+
+    #[inline]
+    pub(super) fn heap_cost(&self) -> usize {
+        self.hist_bytes.capacity() + self.proc_bytes.capacity()
+    }
 }
 
 #[derive(Clone, Default)]
@@ -86,7 +160,14 @@ pub(super) struct Index {
     pub(super) ids: Vec<Identity>,
     /// Program names by id (`PROGRAM`).
     pub(super) programs: Vec<String>,
+    /// The same names, shared by the identities that run them.
+    pub(super) program_arcs: Vec<Arc<str>>,
     pub(super) frames: Vec<(u32, u32)>,
+    pub(super) v5_chunks: Vec<v5::V5ChunkRef>,
+    pub(super) v5_frame_count: u32,
+    pub(super) v5_chunk_prev_ts: i64,
+    pub(super) v5_chunk_prev_awake: i64,
+    pub(super) v6_blocks: Vec<minute_v6::V6BlockRef>,
     pub(super) summaries: Vec<RollRef>,
     pub(super) masks: Vec<(usize, Vec<u8>)>,
     pub(super) labels: Vec<(i64, usize, String)>,
@@ -97,15 +178,105 @@ pub(super) struct Index {
     pub(super) proc_end: u64,
     pub(super) process_bytes: u64,
     pub(super) edges: Option<[Stamp; 2]>,
+    pub(super) raw_hist: Option<Arc<[u8]>>,
+    pub(super) tail_overlay: Option<V5TailOverlay>,
+    pub(super) v5_sys_cache: Vec<V5SysChunkSlot>,
+    pub(super) v6_sys_cache: Vec<V6SysBlockSlot>,
 }
 impl Index {
+    #[inline]
+    pub(super) fn is_sealed(&self) -> bool {
+        matches!(self.version, MINUTE_VERSION | V4_VERSION)
+    }
+
+    #[inline]
+    pub(super) fn is_raw(&self) -> bool {
+        matches!(self.version, VERSION | V3_VERSION)
+    }
+
+    #[inline]
+    pub(super) fn frame_len(&self) -> usize {
+        if self.version == VERSION {
+            self.v5_frame_count as usize
+        } else {
+            self.frames.len()
+        }
+    }
+
+    /// Finds `(chunk_idx, local_frame_idx)` for monotonic frame `i` on a v5 day.
+    pub(super) fn v5_chunk_of_frame(&self, i: usize) -> Option<(usize, usize)> {
+        if i >= self.v5_frame_count as usize {
+            return None;
+        }
+        let c_idx = self
+            .v5_chunks
+            .partition_point(|c| (c.first_frame as usize) + usize::from(c.count) <= i);
+        let c = self.v5_chunks.get(c_idx)?;
+        if c.count == 0 || i < c.first_frame as usize {
+            return None;
+        }
+        let local = i - c.first_frame as usize;
+        (local < usize::from(c.count)).then_some((c_idx, local))
+    }
+
+    /// The block and the minute within it of minute `i` on a v6 day.
+    #[inline]
+    pub(super) fn v6_minute(&self, i: usize) -> Option<(usize, usize)> {
+        let &(_, packed) = self.frames.get(i)?;
+        Some(((packed >> 6) as usize, (packed & 63) as usize))
+    }
+
+    pub(super) fn frame_day_ms(&self, i: usize) -> Option<u32> {
+        if self.version == VERSION {
+            let (c_idx, local) = self.v5_chunk_of_frame(i)?;
+            Some(self.v5_chunks[c_idx].frame_ms(local))
+        } else {
+            self.frames.get(i).map(|&(ms, _)| ms)
+        }
+    }
+
+    pub(super) fn count_frames_before_ms(&self, target_ms: u32) -> usize {
+        if target_ms == 0 {
+            return 0;
+        }
+        if self.version == VERSION {
+            let c_idx = self.v5_chunks.partition_point(|c| c.last_ms() < target_ms);
+            let Some(c) = self.v5_chunks.get(c_idx) else {
+                return self.v5_frame_count as usize;
+            };
+            if target_ms <= c.first_ms {
+                return c.first_frame as usize;
+            }
+            let local = match &c.custom_ms {
+                Some(list) => list.partition_point(|&ms| ms < target_ms),
+                None => ((target_ms - c.first_ms).div_ceil(FRAME_MS as u32) as usize)
+                    .min(usize::from(c.count)),
+            };
+            c.first_frame as usize + local
+        } else {
+            self.frames.partition_point(|&(t, _)| t < target_ms)
+        }
+    }
+
+    pub(super) fn contains_frame_ms(&self, ms: u32) -> bool {
+        let pos = self.count_frames_before_ms(ms);
+        self.frame_day_ms(pos) == Some(ms)
+    }
+
+    pub(super) fn contains_frame_ms_in(&self, range: std::ops::Range<usize>, ms: u32) -> bool {
+        let pos = self.count_frames_before_ms(ms);
+        range.contains(&pos) && self.frame_day_ms(pos) == Some(ms)
+    }
+
     pub(super) fn gap_start(&self) -> Option<Stamp> {
         self.edges.map(|e| e[0]).or(self.first)
     }
     pub(super) fn gap_end(&self) -> Option<Stamp> {
         self.edges.map(|e| e[1]).or(self.last)
     }
-    pub(super) fn stamp(&mut self, s: Stamp, at: usize) {
+
+    /// Takes `s` as the day's next frame, noting the gap before it.
+    pub(super) fn push_stamp(&mut self, s: Stamp) {
         if let Some(prev) = self.last
             && let Some(g) = gap(prev, s)
         {
@@ -113,437 +284,112 @@ impl Index {
         }
         self.first.get_or_insert(s);
         self.last = Some(s);
-        self.frames
-            .push((s.ts.rem_euclid(DAY_MS) as u32, at as u32));
-    }
-    // In a checkpoint, expand runs back to main-file byte positions. Every
-    // address and the block end must agree with the catalog's frame width.
-    pub(super) fn scan(
-        &mut self,
-        bytes: &[u8],
-        proc_limit: u64,
-        checkpoint_end: Option<usize>,
-    ) -> usize {
-        packets(bytes, 0, |_, tag, p| {
-            let at = self.valid;
-            let Some(end) = at.checked_add(5 + p.len()) else {
-                return false;
-            };
-            let limit = checkpoint_end.unwrap_or(MAX_FILE_BYTES);
-            if tag == FRAME_RUN || tag == FRAME_RUN_COUNTED {
-                return checkpoint_end.is_some()
-                    && self.address_run(p, limit, tag == FRAME_RUN_COUNTED);
-            }
-            if end > limit
-                || self
-                    .record(at, tag, p, proc_limit, checkpoint_end.is_some())
-                    .is_none()
-            {
-                return false;
-            }
-            self.valid = end;
-            true
-        })
     }
 
-    fn record(
-        &mut self,
-        at: usize,
-        tag: u8,
-        p: &[u8],
-        proc_limit: u64,
-        checkpoint: bool,
-    ) -> Option<()> {
-        let capped = match tag {
-            CHANNEL => p.len() > MAX_METADATA_BYTES || self.labels.len() >= MAX_FRAMES,
-            INSTANCE => p.len() > MAX_METADATA_BYTES || self.ids.len() >= MAX_INSTANCES,
-            PROGRAM => p.len() > MAX_METADATA_BYTES || self.programs.len() >= MAX_INSTANCES,
-            minute::MINUTE if self.version == MINUTE_VERSION => self.frames.len() >= 1440,
-            minute::GAP if self.version == MINUTE_VERSION => self.gaps.len() >= MAX_FRAMES,
-            FRAME => self.frames.len() >= MAX_FRAMES,
-            PRESENCE => self.masks.len() >= MAX_FRAMES,
-            _ => false,
-        };
-        if capped {
-            self.limited = true;
-            return None;
-        }
-        match tag {
-            CHANNEL => {
-                let (i, c) = serde_json::from_slice::<(usize, HistoryChannel)>(p).ok()?;
-                if i == MAX_CHANNELS && i == self.catalog.rows.len() {
-                    self.limited = true;
-                    return None;
-                }
-                if i > self.catalog.rows.len()
-                    || self
-                        .catalog
-                        .rows
-                        .get(i)
-                        .is_some_and(|old| old.key != c.key || old.unit != c.unit)
-                    || self.catalog.by_key.get(&c.key).is_some_and(|&j| j != i)
-                {
-                    return None;
-                }
-                let j = self.catalog.register(
-                    &c.key,
-                    &c.unit,
-                    &c.group,
-                    &c.label,
-                    c.device.as_deref(),
-                    c.first,
-                )?;
-                self.catalog.rows[j].service = c.service;
-                self.labels.push((c.first, j, c.label));
-            }
-            INSTANCE => {
-                let (i, id) = serde_json::from_slice::<(usize, Identity)>(p).ok()?;
-                if i != self.ids.len() {
-                    return None;
-                }
-                self.ids.push(id);
-                self.process_bytes += (5 + p.len()) as u64;
-            }
-            PROGRAM => {
-                let (i, name) = serde_json::from_slice::<(usize, String)>(p).ok()?;
-                if i != self.programs.len() {
-                    return None;
-                }
-                self.programs.push(name);
-                self.process_bytes += (5 + p.len()) as u64;
-            }
-            // Read with the frame before it.
-            PROGRAMS if p.len() == PROGRAMS_LEN => self.process_bytes += (5 + p.len()) as u64,
-            MARKER if p.len() == 25 => match p[0] {
-                1 => self.boot = i64::from_le_bytes(field(p, 9)?),
-                2 | 3 => {
-                    if let Some(s) = &mut self.last {
-                        s.stop = p[0];
-                    }
-                }
-                _ => return None,
-            },
-            PRESENCE if p.len() == self.catalog.rows.len().div_ceil(8) => {
-                self.masks.push((self.frames.len(), p.to_vec()));
-            }
-            SYSTEM_ROLL => {
-                if !self.disordered
-                    && let Some(r) = RollRef::parse(p, self)
-                {
-                    self.summaries.push(r);
-                }
-            }
-            minute::MINUTE if self.version == MINUTE_VERSION => {
-                let minute = Minute::parse(p, self.day)?;
-                if self.last.is_some_and(|s| s.ts >= minute.ts) {
-                    return None;
-                }
-                let stamp = Stamp {
-                    ts: minute.ts,
-                    span: MINUTE_MS,
-                    ..Default::default()
-                };
-                self.first.get_or_insert(stamp);
-                self.last = Some(stamp);
-                self.frames
-                    .push((stamp.ts.rem_euclid(DAY_MS) as u32, at as u32));
-                self.process_bytes += minute.process_bytes();
-            }
-            minute::EDGES if self.version == MINUTE_VERSION && p.len() <= 512 => {
-                let edges: [Stamp; 2] = serde_json::from_slice(p).ok()?;
-                if edges[1].ts < edges[0].ts
-                    || edges.iter().any(|s| {
-                        s.ts.div_euclid(DAY_MS) != self.day
-                            || !(1..=FRAME_MS).contains(&s.span)
-                            || s.stop > 3
-                    })
-                {
-                    return None;
-                }
-                self.edges = Some(edges);
-            }
-            minute::SEALED if self.version == MINUTE_VERSION && p == minute::SEAL => (),
-            minute::GAP if self.version == MINUTE_VERSION => {
-                let g = minute::parse_gap(p, self.day)?;
-                if self.gaps.last().is_some_and(|prev| prev.to > g.from) {
-                    return None;
-                }
-                self.gaps.push(g);
-            }
-            FRAME if self.version != MINUTE_VERSION && !checkpoint => {
-                let f = Stored::parse(p)?;
-                let end = f.offset.checked_add(f.len as u64)?;
-                if f.offset != self.proc_end
-                    || end > proc_limit
-                    || f.values.len() != self.catalog.bytes
-                    || f.ts.div_euclid(DAY_MS) != self.day
-                {
-                    return None;
-                }
-                self.proc_end = end;
-                // Keep physical offsets for the following records, but expose
-                // the first pass through a repeated wall-clock interval.
-                if self.last.is_some_and(|s| f.ts <= s.ts) {
-                    self.disordered = true;
-                    self.summaries.clear();
-                    return Some(());
-                }
-                self.stamp(
-                    Stamp {
-                        ts: f.ts,
-                        span: f.span,
-                        boot: self.boot,
-                        awake: f.awake,
-                        stop: 0,
-                    },
-                    at,
-                );
-            }
-            _ => return None,
-        }
-        Some(())
+    /// Takes `s` as the day's next frame, recorded at `at` in `.hist` (v3).
+    pub(super) fn stamp(&mut self, s: Stamp, at: usize) {
+        self.push_stamp(s);
+        self.frames
+            .push((s.ts.rem_euclid(DAY_MS) as u32, at as u32));
     }
 
     pub(super) fn range(&self, day: i64, from: i64, to: i64) -> std::ops::Range<usize> {
         let start = day * DAY_MS;
-        self.frames
-            .partition_point(|&(t, _)| start + i64::from(t) < from)
-            ..self
-                .frames
-                .partition_point(|&(t, _)| start + i64::from(t) <= to)
+        let len = self.frame_len();
+        let lo = if from <= start {
+            0
+        } else if from >= start + DAY_MS {
+            len
+        } else {
+            self.count_frames_before_ms((from - start) as u32)
+        };
+        let hi = if to < start {
+            0
+        } else if to >= start + DAY_MS - 1 {
+            len
+        } else {
+            self.count_frames_before_ms((to - start + 1) as u32)
+        };
+        lo..hi.max(lo)
     }
-}
 
-pub(super) struct CachedIndex {
-    generation: u64,
-    modified: Option<SystemTime>,
-    created: Option<SystemTime>,
-    len: u64,
-    cost: usize,
-    /// When it was last read (`INDEX_USES`), to drop the least recently used first.
-    used: u64,
-    accessed_at: std::time::Instant,
-    idx: Arc<Index>,
-}
-/// What the day indexes kept between queries may cost. A day's index is about
-/// 0.6 MiB in the current format and 2.2 MiB in the older ones: a week of the
-/// older ones fits, so that a week's range read again is not read from disk.
-const INDEX_CACHE_BYTES: usize = 24 * 1024 * 1024;
-/// Unused day indexes are evicted once history queries have been idle this long.
-pub(super) const INDEX_IDLE_TTL: std::time::Duration = std::time::Duration::from_secs(45);
-static INDEX_USES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-static CLEAR_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-pub(super) static INDEXES: LazyLock<Mutex<HashMap<PathBuf, CachedIndex>>> =
-    LazyLock::new(Default::default);
+    pub(super) fn shrink_buffers(&mut self) {
+        self.frames.shrink_to_fit();
+        for c in &mut self.v5_chunks {
+            c.shrink();
+        }
+        self.v5_chunks.shrink_to_fit();
+        self.v6_blocks.shrink_to_fit();
+        self.summaries.shrink_to_fit();
+        self.ids.shrink_to_fit();
+        self.programs.shrink_to_fit();
+        self.program_arcs.shrink_to_fit();
+        self.masks.shrink_to_fit();
+        self.labels.shrink_to_fit();
+        self.gaps.shrink_to_fit();
+        self.catalog.rows.shrink_to_fit();
+        self.catalog.offsets.shrink_to_fit();
+        self.catalog.by_key.shrink_to_fit();
+        self.fit_decoded_sys_slots();
+    }
 
-pub(super) fn index(path: &Path) -> Option<Arc<Index>> {
-    let generation = CLEAR_GENERATION.load(std::sync::atomic::Ordering::Acquire);
-    let meta = history_read(path, metadata(path))?;
-    let len = meta.len();
-    if len > MAX_FILE_BYTES as u64 {
-        return None;
-    }
-    let modified = meta.modified().ok();
-    let created = meta.created().ok();
-    let mut cache = INDEXES.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(c) = cache.get_mut(path)
-        && c.generation == generation
-        && c.created == created
-        && c.modified == modified
-        && c.len == len
-    {
-        c.used = INDEX_USES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        c.accessed_at = std::time::Instant::now();
-        return Some(c.idx.clone());
-    }
-    let mut idx = cache
-        .remove(path)
-        .filter(|c| c.generation == generation && c.len < len && c.created == created)
-        .map(|c| c.idx)
-        .unwrap_or_default();
-    drop(cache);
-    let mut f = history_read(path, File::open(path))?;
-    let data = Arc::make_mut(&mut idx);
-    if data.valid == 0 {
-        let mut magic = [0; 5];
-        f.read_exact(&mut magic).ok()?;
-        // Other versions (the v1/v2 days of earlier releases) are not read.
-        if &magic != MAGIC && &magic != MINUTE_MAGIC {
-            return None;
-        }
-        data.day = day_of(path.file_name()?)?;
-        data.version = magic[4];
-        data.valid = 5;
-        if data.version == VERSION {
-            data.load_checkpoints(path, len);
-        }
-    }
-    f.seek(SeekFrom::Start(data.valid as u64)).ok()?;
-    let mut tail = Vec::new();
-    history_read(
-        path,
-        f.take(len.saturating_sub(data.valid as u64))
-            .read_to_end(&mut tail),
-    )?;
-    data.scan(&tail, u64::MAX, None);
-    // Bound uncommon catalogs and churn too (`INDEX_CACHE_BYTES`).
-    let cost = |i: &Index| {
-        i.frames.capacity() * 8
-            + i.masks.iter().map(|m| 32 + m.1.capacity()).sum::<usize>()
-            + i.summaries.capacity() * std::mem::size_of::<RollRef>()
-            + i.summaries
+    pub(super) fn heap_cost(&self) -> usize {
+        let shared_names = !self.program_arcs.is_empty();
+        self.frames.capacity() * 8
+            + self.v5_chunks.capacity() * std::mem::size_of::<v5::V5ChunkRef>()
+            + self
+                .v5_chunks
                 .iter()
-                .map(|r| r.bands.len() * std::mem::size_of::<Band>())
+                .map(v5::V5ChunkRef::heap_cost)
                 .sum::<usize>()
-            + i.gaps.capacity() * std::mem::size_of::<Gap>()
-            + i.ids.iter().map(|id| 64 + id.name.len()).sum::<usize>()
-            + i.programs.iter().map(|n| 32 + n.len()).sum::<usize>()
-            + i.catalog
+            + self.v6_blocks.capacity() * std::mem::size_of::<minute_v6::V6BlockRef>()
+            + self
+                .masks
+                .iter()
+                .map(|m| 32 + m.1.capacity())
+                .sum::<usize>()
+            + self.summaries.capacity() * std::mem::size_of::<RollRef>()
+            + self
+                .summaries
+                .iter()
+                .map(|r| r.bands.heap_cost())
+                .sum::<usize>()
+            + self.gaps.capacity() * std::mem::size_of::<Gap>()
+            + self
+                .ids
+                .iter()
+                .map(|id| {
+                    std::mem::size_of::<Identity>() + if shared_names { 0 } else { id.name.len() }
+                })
+                .sum::<usize>()
+            + self
+                .programs
+                .iter()
+                .map(|n| 48 + n.len() * 2)
+                .sum::<usize>()
+            + self
+                .catalog
                 .rows
                 .iter()
                 .map(|c| {
-                    256 + c.key.len() * 2
+                    192 + c.key.len() * 2
                         + c.unit.len()
                         + c.label.len()
                         + c.group.len()
                         + c.device.as_ref().map_or(0, String::len)
                 })
                 .sum::<usize>()
-            + i.labels.iter().map(|(_, _, s)| 48 + s.len()).sum::<usize>()
-    };
-    let size = cost(&idx).max(512);
-    let mut cache = INDEXES.lock().unwrap_or_else(|e| e.into_inner());
-    if size <= INDEX_CACHE_BYTES
-        && generation == CLEAR_GENERATION.load(std::sync::atomic::Ordering::Acquire)
-    {
-        // The days read longest ago go first: a long range read once leaves
-        // the recent days that the shorter ranges read.
-        let mut total = cache
-            .iter()
-            .filter(|(p, _)| p.as_path() != path)
-            .map(|(_, c)| c.cost)
-            .sum::<usize>();
-        while total + size > INDEX_CACHE_BYTES {
-            let Some(oldest) = cache
+            + self
+                .labels
                 .iter()
-                .filter(|(p, _)| p.as_path() != path)
-                .min_by_key(|(_, c)| c.used)
-                .map(|(p, _)| p.clone())
-            else {
-                break;
-            };
-            if let Some(dropped) = cache.remove(&oldest) {
-                total = total.saturating_sub(dropped.cost);
-            }
-        }
-        cache.insert(
-            path.into(),
-            CachedIndex {
-                generation,
-                modified,
-                cost: size,
-                created,
-                len,
-                used: INDEX_USES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-                accessed_at: std::time::Instant::now(),
-                idx: idx.clone(),
-            },
-        );
-    }
-    Some(idx)
-}
-
-/// Drops cached day indexes that have not been queried for `INDEX_IDLE_TTL`.
-pub fn sweep_index_cache() {
-    sweep_index_cache_at(std::time::Instant::now());
-}
-
-pub(super) fn sweep_index_cache_at(now: std::time::Instant) {
-    let Ok(mut cache) = INDEXES.try_lock() else {
-        return;
-    };
-    cache.retain(|_, c| now.saturating_duration_since(c.accessed_at) <= INDEX_IDLE_TTL);
-    let reserve = cache.len() + 4;
-    if cache.capacity() > reserve * 2 {
-        cache.shrink_to(reserve);
-    }
-}
-
-pub(super) fn forget(dir: &Path) {
-    CLEAR_GENERATION.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-    if let Ok(mut cache) = INDEXES.try_lock() {
-        cache.retain(|p, _| p.parent() != Some(dir));
-        let reserve = cache.len() + 4;
-        if cache.capacity() > reserve * 2 {
-            cache.shrink_to(reserve);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::history::tests::{proc, snapshot, temp_dir};
-
-    #[test]
-    fn thirty_days_idle_sweep_reclaims_cached_day_indexes() {
-        let dir = temp_dir("index-idle-sweep");
-        prepare_directory(&dir, None).unwrap();
-        let base = 20_700 * DAY_MS;
-        for day in 0..16 {
-            let mut rec = HistoryRecorder::new(dir.clone());
-            let day_start = base + day * DAY_MS;
-            rec.record(&snapshot(
-                day_start,
-                10.,
-                vec![proc(1, "app.exe", 5., 4096)],
-            ));
-            rec.record(&snapshot(day_start + FRAME_MS, 12., vec![]));
-            drop(rec);
-        }
-        // The cache is the process's: count only this test's days, and never
-        // hold the lock across an assertion (a panic would poison it for
-        // every other test).
-        let own = || {
-            INDEXES
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .keys()
-                .filter(|p| p.parent() == Some(dir.as_path()))
-                .count()
-        };
-        // Another test opening a day of its own while these days are read
-        // (`forget` moves the cache's generation on) keeps them out of the
-        // cache: read the range again until every day is in.
-        let mut cached_before = 0;
-        for _ in 0..100 {
-            let queried = series(
-                &dir,
-                base,
-                base + 15 * DAY_MS + FRAME_MS,
-                3_600_000,
-                0,
-                &["cpu".into()],
-            );
-            assert!(!queried.ts.is_empty());
-            cached_before = own();
-            if cached_before >= 16 {
-                break;
-            }
-        }
-        assert!(cached_before >= 16, "{cached_before} days cached");
-
-        // The sweep skips a turn while another thread holds the cache
-        // (`try_lock`): repeat it until it has run, as the sampler's would.
-        let idle = std::time::Instant::now() + INDEX_IDLE_TTL + std::time::Duration::from_secs(1);
-        let give_up = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        let mut cached_after = cached_before;
-        while cached_after > 0 && std::time::Instant::now() < give_up {
-            sweep_index_cache_at(idle);
-            cached_after = own();
-            std::thread::yield_now();
-        }
-        assert_eq!(cached_after, 0);
-        let _ = fs::remove_dir_all(dir);
+                .map(|(_, _, s)| 48 + s.len())
+                .sum::<usize>()
+            + self.raw_hist.as_ref().map_or(0, |b| b.len())
+            + self
+                .tail_overlay
+                .as_ref()
+                .map_or(0, V5TailOverlay::heap_cost)
+            + self.v5_sys_cache.capacity() * std::mem::size_of::<V5SysChunkSlot>()
+            + self.v6_sys_cache.capacity() * std::mem::size_of::<V6SysBlockSlot>()
     }
 }

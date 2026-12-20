@@ -184,10 +184,9 @@ impl Desktop {
         );
     }
 
-    /// How often to sample while minimized or in the tray; under 5 s only
-    /// after a warning. `superseded` while a monitor keeps sampling at the
-    /// refresh interval (`background_superseded`): faded, yet it still takes
-    /// a choice for when the interval applies again.
+    /// How often to sample while minimized or in the tray. `superseded` while
+    /// a monitor keeps sampling at the refresh interval (`background_superseded`):
+    /// faded, yet it still takes a choice for when the interval applies again.
     pub(in crate::frontend) fn background_select(
         &self,
         place: &str,
@@ -213,31 +212,11 @@ impl Desktop {
             superseded,
             move |this, index, window, cx| {
                 let ms = choices[index];
-                let save =
-                    move |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
-                        this.edit_settings(
-                            crate::frontend::backend::settings_edit::background_intervals(away, ms),
-                            window,
-                            cx,
-                        );
-                    };
-                if ms >= 5000 {
-                    save(this, window, cx);
-                } else {
-                    let seconds = crate::regional::seconds(ms);
-                    this.ask(
-                        label(&format!("shell.background.confirm.{away}.title")),
-                        argus_core::i18n::format(
-                            &format!("shell.background.confirm.{away}.body"),
-                            &[("seconds", &seconds)],
-                        ),
-                        tr!("shell.background.confirm.accept", seconds = seconds),
-                        false,
-                        save,
-                        window,
-                        cx,
-                    );
-                }
+                this.edit_settings(
+                    crate::frontend::backend::settings_edit::background_intervals(away, ms),
+                    window,
+                    cx,
+                );
             },
             cx,
         )
@@ -261,7 +240,7 @@ impl Desktop {
         let superseded = self.background_superseded(away);
         let select = self.background_select(place, away, superseded.is_some(), cx);
         let title = label(&format!("settings.data.{away}.title"));
-        let desc_text = label(&format!("settings.data.{away}.desc"));
+        let desc_text = label("settings.data.background.desc");
         let note = SharedString::from(format!("{place}-{id}-pace"));
         let last = window
             .use_keyed_state(SharedString::from(format!("{note}-last")), cx, |_, _| {
@@ -280,7 +259,20 @@ impl Desktop {
             window,
             cx,
         );
-        let desc = div().child(desc_text.clone()).children(note);
+        let fast = superseded.is_none() && background_interval(&self.held.settings, away) < 5000;
+        let fast_note = folding(
+            SharedString::from(format!("{place}-{id}-fast")),
+            fast,
+            0,
+            0.,
+            self.background_fast_note(),
+            window,
+            cx,
+        );
+        let desc = div()
+            .child(desc_text.clone())
+            .children(note)
+            .children(fast_note);
         SectionCard::new(
             self.setting(
                 id,
@@ -330,6 +322,29 @@ impl Desktop {
                     .child(icon("InfoIcon", p.accent)),
             )
             .child(div().flex_1().min_w_0().child(text))
+            .into_any_element()
+    }
+
+    /// Soft inline note when a background interval under 5 s is selected.
+    fn background_fast_note(&self) -> AnyElement {
+        let p = self.nav.palette;
+        div()
+            .pt(px(6.))
+            .flex()
+            .gap(px(6.))
+            .text_color(p.ink)
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .mt(px(1.))
+                    .child(icon("InfoIcon", p.heat)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(label("settings.data.background.fastHint")),
+            )
             .into_any_element()
     }
 }

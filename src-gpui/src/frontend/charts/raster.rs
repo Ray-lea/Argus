@@ -144,6 +144,22 @@ thread_local! {
         const { RefCell::new(Vec::new()) };
 }
 
+pub(super) fn retained_rasters(cx: &App) -> argus_core::diagnostics::memory::Estimate {
+    let mut size =
+        argus_core::diagnostics::memory::Estimate::new(0, super::sprites::reserved_bytes());
+    CACHES.with_borrow(|entries| {
+        for (cache, _) in entries {
+            if let Some(cache) = cache.upgrade()
+                && let Some(texture) = &cache.read(cx).texture
+            {
+                size.count += 1;
+                size.bytes += texture.image.as_bytes(0).map_or(0, <[u8]>::len);
+            }
+        }
+    });
+    size
+}
+
 /// CPU pixel ownership at an explicit test inspection. One image can be held
 /// both by its cache and by the surface still on screen during a handoff.
 pub(in crate::frontend) fn memory_snapshot(cx: &App) -> Value {

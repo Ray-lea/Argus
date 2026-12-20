@@ -25,6 +25,9 @@ pub(super) enum CellKind {
     Enabled,
     StartupLocation,
     ProcessText,
+    /// Task Manager's type of a process, after a dot in the colour of its
+    /// category's heading.
+    ProcessType,
     Identifier,
     NetworkRate,
     Duration,
@@ -174,6 +177,7 @@ pub(super) fn process_fields(
         .map(|column| {
             let kind = match column.format {
                 Format::Name => CellKind::Name,
+                Format::Text if column.key == "type" => CellKind::ProcessType,
                 Format::Text => CellKind::ProcessText,
                 Format::Identifier if column.key == "pid" => CellKind::Pid,
                 Format::Identifier => CellKind::Identifier,
@@ -258,6 +262,7 @@ pub(super) fn cell_labels(kind: CellKind) -> (&'static str, &'static [&'static s
             ],
             14.,
         ),
+        CellKind::ProcessType => ("processes.type", &["apps", "background", "windows"], 14.),
         _ => ("", &[], 0.),
     }
 }

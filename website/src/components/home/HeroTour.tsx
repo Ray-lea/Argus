@@ -615,7 +615,7 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
               </svg>
             </button>
             <span className="tour-note-tip" role="tooltip" id="tour-note">
-              此演示在网页中重现 Argus 的界面与交互，仅供参考。受浏览器技术所限，动画、流畅度与细节可能不及实际程序，新版本的功能也可能尚未同步。请以实际程序为准。
+              网页版界面演示，使用模拟数据；实际流畅度与最新功能以桌面端为准。
             </span>
           </span>
           <button

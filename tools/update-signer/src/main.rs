@@ -1,10 +1,10 @@
 //! Release-only signer. Keys come from the release job's environment, never command arguments.
 //!
-//!   argus-update-signer <version> <file>
-//!       Writes <file>.sig, the minisign signature (ARGUS_SIGNING_PRIVATE_KEY and
-//!       its password), and <file>.pqsig, the ML-DSA-65 signature, when
-//!       ARGUS_PQ_SIGNING_KEY is set. The file's name says what it is
-//!       (argus_update_signature::Artifact::of_file_name).
+//!   argus-update-signer <version> <file>...
+//!       Writes <file>.sig for each file, the minisign signature
+//!       (ARGUS_SIGNING_PRIVATE_KEY and its password), and <file>.pqsig, the
+//!       ML-DSA-65 signature, when ARGUS_PQ_SIGNING_KEY is set. The file's name
+//!       says what it is (argus_update_signature::Artifact::of_file_name).
 //!   argus-update-signer pq-keygen <secret key file>
 //!       Makes an ML-DSA-65 key: writes the secret key to a new file and prints
 //!       the public key for resources/app.json (`updater.pqPubkeys`).
@@ -43,23 +43,27 @@ fn pq_key() -> Result<Option<SecretKey>> {
     }
 }
 
-fn sign_release(version: &str, file: &str) -> Result<()> {
+fn sign_release(version: &str, files: &[String]) -> Result<()> {
     let encoded =
         std::env::var("ARGUS_SIGNING_PRIVATE_KEY").context("release signing key unavailable")?;
     let text = String::from_utf8(STANDARD.decode(encoded.trim())?)
         .context("invalid signing key encoding")?;
     let password = std::env::var("ARGUS_SIGNING_PRIVATE_KEY_PASSWORD").unwrap_or_default();
     let key = minisign::SecretKeyBox::from_string(&text)?.into_secret_key(Some(password))?;
-    let data = fs::read(file)?;
-    let signature = signed(&data, &key, version)?;
-    // Both are made before either is written: a release file never has only one.
-    let pq = pq_key()?
-        .map(|key| pq_signed(&data, &key, version, Path::new(file)).map(|s| (s, key.id())))
-        .transpose()?;
-    fs::write(format!("{file}.sig"), signature)?;
-    if let Some((signature, id)) = pq {
-        fs::write(format!("{file}.pqsig"), signature)?;
-        println!("post-quantum signature by key {id}");
+    let pq_key = pq_key()?;
+    for file in files {
+        let data = fs::read(file).with_context(|| format!("reading {file}"))?;
+        let signature = signed(&data, &key, version)?;
+        // Both are made before either is written: a release file never has only one.
+        let pq = pq_key
+            .as_ref()
+            .map(|key| pq_signed(&data, key, version, Path::new(file)).map(|s| (s, key.id())))
+            .transpose()?;
+        fs::write(format!("{file}.sig"), signature)?;
+        if let Some((signature, id)) = pq {
+            fs::write(format!("{file}.pqsig"), signature)?;
+            println!("{file}: post-quantum signature by key {id}");
+        }
     }
     Ok(())
 }
@@ -95,9 +99,9 @@ fn main() -> Result<()> {
             print_public(&SecretKey::decode(&text).context("not a post-quantum secret key")?);
             Ok(())
         }
-        [version, file] => sign_release(version, file),
+        [version, files @ ..] if !files.is_empty() => sign_release(version, files),
         _ => anyhow::bail!(
-            "usage: argus-update-signer VERSION FILE | pq-keygen SECRET_FILE | pq-public SECRET_FILE"
+            "usage: argus-update-signer VERSION FILE... | pq-keygen SECRET_FILE | pq-public SECRET_FILE"
         ),
     }
 }
@@ -107,7 +111,8 @@ mod tests {
     use super::*;
     #[test]
     fn temporary_key_signatures_verify_and_bind_the_release_version() {
-        let keys = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+        let keys = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+            .unwrap();
         let payload = b"native installer test payload";
         let encoded = signed(payload, &keys.sk, "1.2.3-beta.1").unwrap();
         let signature = minisign_verify::Signature::decode(
@@ -133,8 +138,10 @@ mod tests {
         assert!(verify(&trusted, arm64, "1.2.3", payload, &signature).is_ok());
         let x64 = Artifact::Installer(Arch::X64);
         assert!(verify(&trusted, x64, "1.2.3", payload, &signature).is_err());
-        let notes = pq_signed(payload, &key, "1.2.3", Path::new("release-notes.json")).unwrap();
-        assert!(verify(&trusted, Artifact::ReleaseNotes, "1.2.3", payload, &notes).is_ok());
+        for name in ["release-notes.json", "notes/release-notes.uk-UA.json"] {
+            let notes = pq_signed(payload, &key, "1.2.3", Path::new(name)).unwrap();
+            assert!(verify(&trusted, Artifact::ReleaseNotes, "1.2.3", payload, &notes).is_ok());
+        }
         // Only files the updater reads get one, and only for a release version.
         assert!(pq_signed(payload, &key, "1.2.3", Path::new("Argus_1.2.3_x64.exe")).is_err());
         assert!(pq_signed(payload, &key, "latest", installer).is_err());

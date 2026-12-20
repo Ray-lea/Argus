@@ -34,6 +34,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         self.table_chrome.pointer_in_table = false;
+        self.release_details(cx);
         self.table_chrome.tips.dismiss(window, cx);
         if self.nav.page == Page::Processes && !self.holds_order() {
             self.rebuild_rows(false, cx);
@@ -42,6 +43,29 @@ impl Desktop {
     pub(in crate::frontend) fn rebuild_rows(&mut self, hold: bool, cx: &mut Context<Self>) {
         self.rebuild_rows_prepared(hold, None, cx);
     }
+    /// Sampling, monitors, rules and timelines keep running while hidden.
+    /// A held order or multi-selection must still follow every change of
+    /// membership, even a process disappearing for just one sample.
+    /// The details pane takes the PIDs for extra counters from these rows.
+    pub(in crate::frontend) fn defer_process_rows(&self, window: &Window) -> bool {
+        self.options.fixture.is_none()
+            && self.snapshot.is_some()
+            && self.hidden_since.is_some()
+            && !window.is_visible()
+            && !self.holds_order()
+            && !self.picking()
+            && (self.process_focus().is_none() || !self.details_shown())
+            && self.process.pending_window_pick.is_none()
+    }
+
+    pub(in crate::frontend) fn resume_process_rows(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.process.rows_deferred) && self.nav.page == Page::Processes {
+            self.refresh_width_rows(Some(WIDTH_ROWS_EVERY), cx);
+            self.rebuild_rows(self.holds_order(), cx);
+            cx.notify();
+        }
+    }
+
     pub(in crate::frontend) fn rebuild_rows_prepared(
         &mut self,
         hold: bool,
@@ -49,6 +73,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let started = Instant::now();
+        self.process.rows_deferred = false;
         let mut rows = if let Some(rows) = prepared {
             rows
         } else if self.nav.page == Page::Processes {
@@ -66,6 +91,7 @@ impl Desktop {
                         sections: &self.process.sections,
                         hosted: &self.hosted_services(),
                         visibility: self.visibility_rules(Page::Processes).as_ref(),
+                        featured: self.featured_filter().as_ref(),
                         users: users.as_ref(),
                         user_folds: &self.process.user_folds,
                         open: false,

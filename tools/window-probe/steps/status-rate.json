@@ -1,5 +1,5 @@
 {
-  "about": "检查状态栏的刷新控件：单击刷新状态打开频率菜单，再次单击收起，1 秒后再单击重新打开；单击右端按钮暂停、继续刷新。暂停按钮以窗口内坐标单击（1400×900 窗口、100% 缩放），用截图核对按钮位置在两种状态下相同。",
+  "about": "检查状态栏的刷新控件：单击刷新状态打开频率菜单，再次单击收起，1 秒后再单击重新打开；单击右端按钮暂停、继续刷新。暂停按钮以窗口内坐标单击（1400×900 窗口、100% 缩放），用截图核对按钮位置在两种状态下相同。最后在最小窗口（640×480）、150% 界面缩放下依次截取展开的侧边导航、折叠的侧边导航和顶部导航：页面一栏放不下带名称的标记时，状态栏只保留图标，刷新控件在这时仍能打开频率菜单；文字审计核对没有被裁切的标记与读数。",
   "window": [1400, 900],
   "steps": [
     {"control":{"page":"processes","details":false,"motion":"off"},"capture":"running"},
@@ -13,6 +13,11 @@
     {"control":{"mouse":{"type":"up","x":1268,"y":882}},"wait":400,"inspect":"layout","label":"paused","capture":"paused"},
     {"control":{"mouse":{"type":"move","x":1268,"y":882}},"wait":50},
     {"control":{"mouse":{"type":"down","x":1268,"y":882}},"wait":50},
-    {"control":{"mouse":{"type":"up","x":1268,"y":882}},"wait":400,"inspect":"layout","label":"resumed","capture":"resumed"}
+    {"control":{"mouse":{"type":"up","x":1268,"y":882}},"wait":400,"inspect":"layout","label":"resumed","capture":"resumed"},
+    {"control":{"preference":{"uiScale":150,"navPosition":"side","navExpanded":true},"nativeResize":[640,480]},"wait":600,"capture":"narrow"},
+    {"control":{"clickAnchor":"status-rate"},"inspect":"menu","label":"narrow-opened","expect":{"state.open":true},"capture":"narrow-opened"},
+    {"control":{"keys":["escape"]},"inspect":"menu","label":"narrow-escaped","expect":{"state.open":false}},
+    {"control":{"preference":{"navExpanded":false}},"wait":500,"capture":"rail"},
+    {"control":{"preference":{"navPosition":"top"}},"wait":500,"capture":"top"}
   ]
 }

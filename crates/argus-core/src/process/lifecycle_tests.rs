@@ -213,6 +213,21 @@ fn without_privileges<T>(f: impl FnOnce() -> T) -> T {
 }
 
 #[test]
+fn gpu_lookup_distinguishes_two_births_in_the_same_millisecond() {
+    let mut tracker = ProcessTracker::new(MetaStore::new());
+    let pid = std::process::id();
+    let a = NtBirthTicks(133_000_000_000_000_000);
+    let b = NtBirthTicks(a.0 + 1);
+    assert_eq!(a.to_birth_ms(), b.to_birth_ms());
+    zero_thread_snapshot(&mut tracker, (pid, a), 0);
+    fresh_counters(&mut tracker, Instant::now());
+    let first = tracker.instance(pid).unwrap().0;
+    zero_thread_snapshot(&mut tracker, (pid, b), 0);
+    fresh_counters(&mut tracker, Instant::now());
+    assert_ne!(first, tracker.instance(pid).unwrap().0);
+}
+
+#[test]
 fn exited_process_releases_its_cached_handle_and_keeps_final_cycles() {
     let mut child = ChildProcess::start(false);
     let key = child.key();

@@ -485,8 +485,9 @@ impl Desktop {
         let busiest = hw
             .disks
             .iter()
-            .filter(|disk| disk.active.is_some())
-            .max_by(|a, b| a.active.unwrap_or(0.).total_cmp(&b.active.unwrap_or(0.)));
+            .filter_map(|disk| Some((disk, disk.active?)))
+            .max_by(|(_, a), (_, b)| a.total_cmp(b))
+            .map(|(disk, _)| disk);
         // The busiest GPU; the first one listed while they are equally busy.
         let gpu =
             hw.gpus.iter().fold(
@@ -720,6 +721,17 @@ impl Desktop {
             // A card opens a device the performance page's list shows.
             let device = self.device_target(id, device);
             let (figure_size, unit_size, content) = fit(id, index);
+            // Short of room for the memory's total beside its figure, the
+            // card gives the unit alone: the scale's label above the curve
+            // gives the total.
+            let unit = if id == "memory"
+                && self.vital_figure_width(&figure, figure_size, &unit, unit_size, window, cx)
+                    > content
+            {
+                gb_symbol.to_string()
+            } else {
+                unit
+            };
             let readings = match readings {
                 Readings::Metrics(metrics, small) => {
                     // Smaller text before cut readings, as the card narrows.
@@ -810,6 +822,29 @@ impl Desktop {
             ));
         }
         band.into_any_element()
+    }
+    /// A card's figure and unit as `Face::body` draws them: in the display
+    /// face, the figure light, the unit 3 px after it.
+    fn vital_figure_width(
+        &self,
+        figure: &str,
+        figure_size: Pixels,
+        unit: &str,
+        unit_size: Pixels,
+        window: &Window,
+        cx: &App,
+    ) -> Pixels {
+        let width = |text: &str, size: Pixels, weight: FontWeight| {
+            let mut run = theme::text_run(text, weight, cx);
+            run.font.family = theme::display_font();
+            window
+                .text_system()
+                .layout_line(text, size, &[run], None)
+                .width
+        };
+        width(figure, figure_size, FontWeight(330.))
+            + px(3.)
+            + width(unit, unit_size, FontWeight::NORMAL)
     }
     /// The width of a reading at `size`, in tabular figures.
     fn vital_text_width(&self, text: &str, size: Pixels, window: &Window, cx: &App) -> Pixels {

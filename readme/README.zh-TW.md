@@ -36,11 +36,17 @@
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
+<!-- sponsors:start · node scripts/sponsors.mjs -->
+<p align="center">
+  <b>贊助商</b> · <a href="mailto:contact@argustask.com">成為贊助商</a>
+  <br>
+  <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/sponsors/zhenapi-en-dark.svg"><img src="../docs/images/sponsors/zhenapi-en-light.svg" width="332" height="84" alt="ZhenAPI — Real official LLM APIs, clear pricing."></picture></a>
+</p>
+<!-- sponsors:end -->
+
 [功能](#features) · [比較](#comparison) · [下載](#download) · [文件](#documentation) · [交流與意見反應](#community)
 
 </div>
-
-<br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/images/screenshot-dark.png">
@@ -71,8 +77,8 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-zh-TW-dark.svg"><img src="../docs/images/features/processes-zh-TW-light.svg" width="390" alt="處理程序頁從依應用程式檢視切換到處理程序樹，再搜尋 code，篩選出 Visual Studio Code 及其子處理程序"></picture><br><b>處理程序</b>：依應用程式、處理程序樹或清單檢視，支援搜尋、排序與結束處理程序樹。可選取多個處理程序，一次結束或調整優先順序。可能洩漏控制代碼或處理程序的程式會另外標出。</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-zh-TW-dark.svg"><img src="../docs/images/features/performance-zh-TW-light.svg" width="390" alt="效能頁顯示 CPU 使用率、速度、溫度與功耗，以及每個效能核心與效率核心的折線"></picture><br><b>效能</b>：CPU 各核心、時脈、溫度與功耗，以及記憶體、磁碟（含健康狀態與 SMART 屬性）、網路與 GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-zh-TW-dark.svg"><img src="../docs/images/features/processes-zh-TW-light.svg" width="390" alt="處理程序頁從依應用程式檢視切換到處理程序樹，再搜尋 code，篩選出 Visual Studio Code 及其子處理程序"></picture><br><b>處理程序</b>：依應用程式、處理程序樹或清單檢視，支援搜尋、排序與結束處理程序樹；可多選批次結束或調整優先順序與 CPU 核心，支援處理程序檢查（控制代碼、模組、執行緒）並標出疑似資源洩漏。</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-zh-TW-dark.svg"><img src="../docs/images/features/performance-zh-TW-light.svg" width="390" alt="效能頁顯示 CPU 使用率、速度、溫度與功耗，以及每個效能核心與效率核心的折線"></picture><br><b>效能</b>：CPU 各核心、時脈、溫度與功耗，網路速率，以及記憶體、磁碟（SMART）與顯示卡詳細資料</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-zh-TW-dark.svg"><img src="../docs/images/features/history-zh-TW-light.svg" width="390" alt="在歷程記錄頁的時間範圍清單中選擇 3 天，再先後按一下折線上的兩個時段，下方列出各時段最忙碌的處理程序"></picture><br><b>歷程記錄</b>：選擇時間範圍後按一下折線上的任意時刻，檢視當時最忙碌的處理程序</td>
@@ -94,7 +100,7 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 </tr>
 <tr>
 <td width="50%" valign="top"><b>取代工作管理員</b><br>可<a href="../docs/architecture/task-manager.md">取代 Windows 工作管理員</a>並回應 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>（連結文件為簡體中文）；可執行新工作、重新啟動檔案總管。「執行新工作」提供五種執行身分。</td>
-<td width="50%" valign="top"><b>外觀與語言</b><br>Mica 材質，跟隨系統強調色與淺色、深色佈景主題；支援 11 種介面語言</td>
+<td width="50%" valign="top"><b>外觀與語言</b><br>Mica 材質，跟隨系統強調色與淺色、深色佈景主題；支援 14 種介面語言</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>應用程式內更新</b><br>穩定版與測試版通道，背景下載，可檢視更新內容</td>
@@ -102,30 +108,7 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 </tr>
 </table>
 
-<details>
-<summary><b>在 AI 用戶端中新增 Argus</b></summary>
-
-先在設定頁的 **AI 存取**群組中開啟**允許 AI 用戶端存取**，再以下列任一方式新增：
-
-- **交給 AI 用戶端**：按一下**交給 AI 設定**卡片中的**複製指令**，傳送給可執行命令或編輯檔案的 AI 用戶端（例如程式設計助理），由其寫入自身的 MCP 設定。
-- **手動新增**：按一下**用戶端設定**卡片中的**複製設定**，合併到 AI 用戶端的 MCP 設定檔中。內容與以下範例類似，程式路徑以卡片中顯示的為準：
-
-```json
-{
-  "mcpServers": {
-    "argus": {
-      "command": "C:\\Program Files\\Argus\\argus.exe",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
-AI 用戶端只能讀取資料，無法結束處理程序或變更設定；不提供命令列、視窗標題、帳戶名稱、網路連線與位址。AI 用戶端可能將查詢結果傳送給其使用的模型服務，開啟前請確認該用戶端的隱私權規範。詳見 [AI 存取](../docs/guide/settings/ai-access.md)（簡體中文）。
-
-</details>
-
-<sub>受 README 篇幅與圖片格式所限，以上示範為依據程式介面重新繪製的簡化示意，所示處理程序與資料均為範例，僅供參考；實際介面與功能以程式為準。在 [官方網站](https://argustask.com/zh-TW/) 可直接透過瀏覽器體驗完整介面與功能導覽，無需下載安裝。</sub>
+<sub>以上為示意動畫，可在 [官方網站](https://argustask.com/zh-TW/) 直接互動體驗。</sub>
 
 <a id="download"></a>
 
@@ -134,6 +117,12 @@ AI 用戶端只能讀取資料，無法結束處理程序或變更設定；不�
 可在 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 或[官網下載頁](https://argustask.com/zh-TW/download/)取得最新版本。
 
 安裝版與免安裝版的差異、下載驗證與更新方式見[安裝與更新](../docs/start/install.md)（簡體中文）。
+
+## 🔒 隱私權政策
+
+Argus 在本機處理處理程序、硬體、網路連線與資源使用資料。設定、歷程記錄和診斷記錄都儲存在本機。Argus 不含使用行為遙測、廣告追蹤或自動當機回報。
+
+自動更新、驅動程式下載、外部服務與意見回饋涉及的資料處理方式，請參閱[隱私權政策](../PRIVACY.md#简体中文)（[English](../PRIVACY.md#english)）。
 
 <a id="system-requirements"></a>
 
@@ -152,7 +141,7 @@ AI 用戶端只能讀取資料，無法結束處理程序或變更設定；不�
 | --- | --- |
 | 切換頁面 | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | 下一個 / 上一個頁面 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| 搜尋處理程序 | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| 搜尋目前頁面 | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | 暫時停止重新整理 | 按住 <kbd>Ctrl</kbd>，放開後恢復（處理程序頁、效能頁） |
 | 開啟詳細資料 | <kbd>Enter</kbd> |
 | 結束處理程序 | <kbd>Alt</kbd>+<kbd>E</kbd> 或 <kbd>Delete</kbd>（<kbd>Shift</kbd>+<kbd>Delete</kbd> 略過確認） |
@@ -180,9 +169,9 @@ AI 用戶端只能讀取資料，無法結束處理程序或變更設定；不�
 
 ## 💬 交流與意見反應
 
-[![GitHub 討論區](https://img.shields.io/badge/GitHub-%E8%A8%8E%E8%AB%96%E5%8D%80-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![QQ 群組 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram 頻道 @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub 討論區](https://img.shields.io/badge/GitHub-%E8%A8%8E%E8%AB%96%E5%8D%80-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![官方 Discord 伺服器](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ 群組 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram 頻道 @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
-使用問題可在 [GitHub 討論區](https://github.com/Ray-lea/Argus/discussions/categories/q-a)提問。也歡迎加入 QQ 群組回報問題、提出建議或交流使用心得，或加入 Telegram 頻道取得版本更新與專案動態。也可透過應用程式的「關於 → 加入 QQ 群」或「關於 → 加入頻道」開啟。
+使用問題可在 [GitHub 討論區](https://github.com/Ray-lea/Argus/discussions/categories/q-a)提問。也歡迎加入[官方 Discord 伺服器](https://discord.gg/DUJzvrTNDq)或 QQ 群組回報問題、提出建議與交流使用心得，或加入 Telegram 頻道取得版本更新與專案動態。這三個入口也可在應用程式的「關於」頁（加入伺服器、加入 QQ 群、加入頻道）開啟。
 
 <a id="build-from-source"></a>
 
@@ -191,7 +180,7 @@ AI 用戶端只能讀取資料，無法結束處理程序或變更設定；不�
 建置前需準備以下環境：
 
 - Rust `stable-x86_64-pc-windows-msvc` 或 `stable-aarch64-pc-windows-msvc` 工具鏈（1.100.0 及以上）
-- Node.js 26.13.1 及以上的 26.x 版本（亦支援 24.22.3 及以上的 24.x LTS）與 pnpm 12.26.0
+- Node.js 26.15.0 及以上的 26.x 版本（亦支援 24.24.0 及以上的 24.x LTS）與 pnpm 12.29.0
 - Visual Studio Build Tools（選取「使用 C++ 的桌面開發」工作負載）
 
 在存放庫根目錄使用 PowerShell 執行：
@@ -213,22 +202,6 @@ AI 用戶端只能讀取資料，無法結束處理程序或變更設定；不�
 
 - [ ] **硬體感測器擴充**：透過官方 PawnIO 驅動程式持續擴大消費級硬體的感測器涵蓋範圍；詳見[硬體支援範圍](../docs/guide/hardware-data.md)（簡體中文）。
 - [ ] **快速鍵擴充**：區分左右輔助按鍵，支援僅由輔助按鍵或兩個一般按鍵組成的組合。
-
-<a id="code-signing-policy"></a>
-
-## 🔐 程式碼簽署政策（Code signing policy）
-
-免費程式碼簽署服務由 [SignPath.io](https://about.signpath.io/) 提供，程式碼簽署憑證由 [SignPath Foundation](https://signpath.org/) 提供。
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-目前已接入測試簽署，正式發行仍使用未經 Windows Authenticode 簽署的檔案。正式簽署啟用後，簽署範圍為本存放庫原始碼經 GitHub Actions 建置的 Argus 主程式、工作管理員輔助程式、解除安裝程式與安裝程式；隨附的第三方程式保留原有簽章。
-
-- **程式碼提交與審查（Committers and reviewers）**：[@Ray-lea](https://github.com/Ray-lea)，負責維護程式碼及審查外部貢獻。
-- **簽署核准（Approvers）**：[@Ray-lea](https://github.com/Ray-lea)，負責手動核准每個正式簽署請求。
-- **隱私權政策（Privacy policy）**：[简体中文](../PRIVACY.md#简体中文) · [English](../PRIVACY.md#english)。說明預設開啟的更新檢查、Proxy 後備連線、按需下載 PawnIO、主動意見反應，以及第三方服務的資料處理。
-
-應用程式內更新使用獨立的 Minisign 發行金鑰驗證安裝套件與版本號；Windows Authenticode 用於驗證可執行檔的簽署者。
 
 ## 🙏 致謝
 

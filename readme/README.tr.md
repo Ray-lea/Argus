@@ -27,49 +27,60 @@
 
 <a href="https://argustask.com/tr/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/tr-dark.svg"><img src="../docs/images/website/tr-light.svg" alt="Web sitesi ve canlı demo"></picture></a>
 
-[Resmî web sitesinde](https://argustask.com/tr/) tam etkileşimli arayüzü ve rehberli turu kurulum gerekmeden doğrudan tarayıcınızda deneyin
-
 [![Son sürüm](https://img.shields.io/github/v/release/Ray-lea/Argus?include_prereleases&sort=semver&label=s%C3%BCr%C3%BCm&color=2f80ed)](https://github.com/Ray-lea/Argus/releases)
 [![İndirmeler](https://img.shields.io/github/downloads/Ray-lea/Argus/total?label=indirmeler&color=2ea44f)](https://github.com/Ray-lea/Argus/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20(x64%20%C2%B7%20ARM64)-0078D4)](#-sistem-gereksinimleri)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20(x64%20%C2%B7%20ARM64)-0078D4)](#system-requirements)
 [![Lisans](https://img.shields.io/badge/license-AGPL--3.0--or--later-A42E2B?logo=gnu&logoColor=white)](../LICENSE)
 
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily" alt="Ray-lea/Argus | Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
-[Özellikler](#-özellikler) · [İndir](#download) · [Kaynaktan derle](#-kaynaktan-derle) · [Klavye kısayolları](#-klavye-kısayolları) · [Belgeler](#-belgeler) · [Topluluk](#-topluluk)
+<!-- sponsors:start · node scripts/sponsors.mjs -->
+<p align="center">
+  <b>Sponsorlar</b> · <a href="mailto:contact@argustask.com">Sponsor olun</a>
+  <br>
+  <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/sponsors/zhenapi-en-dark.svg"><img src="../docs/images/sponsors/zhenapi-en-light.svg" width="332" height="84" alt="ZhenAPI — Real official LLM APIs, clear pricing."></picture></a>
+</p>
+<!-- sponsors:end -->
+
+[Özellikler](#features) · [Karşılaştırma](#comparison) · [İndir](#download) · [Belgeler](#documentation) · [Topluluk](#community)
 
 </div>
-
-<br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/images/screenshot-en-dark.png">
   <img src="../docs/images/screenshot-en-light.png" alt="Argus İşlemler sayfası; uygulamalar ada göre sıralanmış. Listenin üzerindeki grafikler son bir dakikanın CPU, bellek, disk, ağ ve GPU etkinliğini gösteriyor.">
 </picture>
 
+<sub>Önizleme görselinde İngilizce arayüz gösterilmektedir.</sub>
+
 <br>
 
 Argus, Rust ile Windows yerel API'lerini doğrudan sorgular; GPUI Kit yerel bileşenleriyle oluşturulan bir arayüze ve ekranın yenileme hızında akıcı biçimde akan grafiklere sahiptir. Proje adını Yunan mitolojisindeki yüz gözlü dev Argus Panoptes'ten alır.
 
-## ⭐ Yıldız geçmişi
+<a id="comparison"></a>
 
-Argus günlük iş akışınızda işinize yarıyorsa lütfen GitHub'da yıldız vermeyi düşünün. Bu, projeyi desteklemenin en doğrudan yoludur ve daha fazla kişinin keşfetmesine yardımcı olur.
+## ⚡ Windows Görev Yöneticisi ile karşılaştırma
 
-<a href="https://www.star-history.com/#Ray-lea/Argus&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date&theme=dark">
-    <img src="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date" alt="Argus'un zaman içindeki yıldız sayısı">
-  </picture>
-</a>
+| | Argus | Windows Görev Yöneticisi |
+| --- | --- | --- |
+| Sayfa değiştirme ve sıralama | 28–52 ms | 127–871 ms |
+| Soğuk başlangıç | 739 ms | 2970 ms |
+| Kaynak kullanım geçmişi | Varsayılan olarak 30 gün; geçmişteki herhangi bir anda en yoğun işlemleri gösterir | Performans grafikleri son 60 saniyeyi gösterir |
+| Donanım okumaları | CPU sıcaklığı (çekirdek sensörleri gerekir) ve gücü, disk sağlığı ve SMART öznitelikleri | CPU sıcaklığı ve disk sağlığı yok |
+| Sorun giderme | Dosya kilitleri, bağlantılar ve bağlantı noktaları, kaynak sızıntısı uyarıları | Yok; bağlantılar ve dosya tanıtıcıları için Kaynak İzleyicisi gerekir |
+
+Süreler, boşta çalışan bir bilgisayarda fare tıklamasından (soğuk başlangıçta programın başlatılmasından) pencerenin hedef görünümü eksiksiz göstermesine kadar ölçülen ortanca değerlerdir. Yoğun bir bilgisayarda fark daha da açılır: Windows Görev Yöneticisi'nde sıralama 2,5 saniye sürerken Argus 100 ms'nin altında kalır. Tam karşılaştırma ve test koşulları için [Windows Görev Yöneticisi ile karşılaştırma](../docs-en/start/comparison.md) (İngilizce) sayfasına bakın.
+
+<a id="features"></a>
 
 ## ✨ Özellikler
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-tr-dark.svg"><img src="../docs/images/features/processes-tr-light.svg" width="390" alt="İşlemler sayfası uygulamalar görünümünden işlem ağacına geçiyor; ardından code araması yalnızca Visual Studio Code ve alt işlemlerini bırakıyor"></picture><br><b>İşlemler</b>: uygulamaya, işlem ağacına veya listeye göre göz atın; arayın, sıralayın ve tüm ağacı sonlandırın. Birden fazla işlem seçerek birlikte sonlandırın veya önceliklerini değiştirin.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-tr-dark.svg"><img src="../docs/images/features/performance-tr-light.svg" width="390" alt="Performans sayfası CPU kullanımını, hızını, sıcaklığını ve gücünü, her P çekirdeği ve E çekirdeği için ayrı grafikle gösteriyor"></picture><br><b>Performans</b>: çekirdek başına CPU yükü, hızı, sıcaklığı ve gücü ile birlikte bellek, diskler, ağ ve GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-tr-dark.svg"><img src="../docs/images/features/processes-tr-light.svg" width="390" alt="İşlemler sayfası uygulamalar görünümünden işlem ağacına geçiyor; ardından code araması yalnızca Visual Studio Code ve alt işlemlerini bırakıyor"></picture><br><b>İşlemler</b>: uygulamaya, işlem ağacına veya listeye göre göz atın; arayın, sıralayın ve tüm ağacı sonlandırın. Birden fazla işlemi birlikte sonlandırın veya önceliklerini değiştirin, CPU çekirdeklerini seçin, tanıtıcıları, modülleri ve iş parçacıklarını inceleyin ve olası kaynak sızıntılarını görün.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-tr-dark.svg"><img src="../docs/images/features/performance-tr-light.svg" width="390" alt="Performans sayfası CPU kullanımını, hızını, sıcaklığını ve gücünü, her P çekirdeği ve E çekirdeği için ayrı grafikle gösteriyor"></picture><br><b>Performans</b>: çekirdek başına CPU yükü, hızı, sıcaklığı ve gücü, ağ trafiği ile bellek, disk (SMART) ve GPU ayrıntıları</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-tr-dark.svg"><img src="../docs/images/features/history-tr-light.svg" width="390" alt="Geçmiş sayfasında zaman aralığı listesinden 3 gün seçiliyor, ardından grafikteki iki dönem sırayla tıklanıyor ve her birindeki en yoğun işlemler aşağıda listeleniyor"></picture><br><b>Geçmiş</b>: bir zaman aralığı seçin ve grafikteki herhangi bir ana tıklayarak o andaki en yoğun işlemleri görün</td>
@@ -91,52 +102,31 @@ Argus günlük iş akışınızda işinize yarıyorsa lütfen GitHub'da yıldız
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Görev Yöneticisi değiştirme</b><br><a href="../docs-en/architecture/task-manager.md">Windows Görev Yöneticisi'nin yerini alabilir</a> (İngilizce) ve <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> ile açılabilir; yeni görevler çalıştırır ve Windows Gezgini'ni yeniden başlatır. Yeni görev çalıştır, “Şu kimlikle çalıştır” altında beş seçenek sunar.</td>
-<td width="50%" valign="top"><b>Görünüm ve diller</b><br>Sistem vurgu rengini ve açık veya koyu temayı izleyen Mica arka planı; 11 arayüz dili</td>
+<td width="50%" valign="top"><b>Görünüm ve diller</b><br>Sistem vurgu rengini ve açık veya koyu temayı izleyen Mica arka planı; 14 arayüz dili</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Uygulama içi güncellemeler</b><br>Kararlı ve Beta kanalları, arka planda indirme ve uygulama içi sürüm notları</td>
-<td width="50%" valign="top"><b>İzinler</b><br>Standart kullanıcılar tüm işlemleri görebilir; ayrıcalıklı hizmet ve yönetici olarak başlatma isteğe bağlıdır</td>
+<td width="50%" valign="top"><b>İzinler ve gizlilik</b><br>Standart kullanıcılar tüm işlemleri görebilir; ayrıcalıklı hizmet ve yönetici olarak başlatma isteğe bağlıdır. Kullanım telemetrisi veya otomatik çökme raporu içermez (<a href="../PRIVACY.md#english">gizlilik politikası</a>, İngilizce)</td>
 </tr>
 </table>
 
-<details>
-<summary><b>Argus'u bir yapay zekâ istemcisine ekleme</b></summary>
-
-Ayarlar'ın **Yapay zekâ erişimi** bölümünde **Yapay zekâ istemcilerine izin ver** seçeneğini açın, ardından Argus'u şu iki yoldan biriyle ekleyin:
-
-- **Yapay zekâ istemcisinin kurmasına izin verin**: **Yapay zekâ istemcisinin kurmasına izin verin** kartındaki **Talimatı kopyala**'ya tıklayın ve talimatı komut çalıştırabilen veya dosya düzenleyebilen bir kodlama asistanı gibi bir yapay zekâ istemcisine gönderin; istemci Argus'u kendi MCP yapılandırmasına ekler.
-- **Elle ekleyin**: **İstemci kurulumu** kartındaki **Yapılandırmayı kopyala**'ya tıklayın ve yapay zekâ istemcisinin MCP yapılandırma dosyasıyla birleştirin. Yapılandırma aşağıdaki örneğe benzer; program yolu kartta gösterilen yoldur.
-
-```json
-{
-  "mcpServers": {
-    "argus": {
-      "command": "C:\\Program Files\\Argus\\argus.exe",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
-Yapay zekâ istemcileri yalnızca veri okuyabilir: işlemleri sonlandıramaz veya ayarları değiştiremezler; kendilerine komut satırları, pencere başlıkları, hesap adları, ağ bağlantıları veya adresleri verilmez. Bir yapay zekâ istemcisi sorgu sonuçlarını kullandığı model hizmetine gönderebilir; bu nedenle açmadan önce gizlilik koşullarını gözden geçirin. Ayrıntılar için [Yapay zekâ erişimi](../docs-en/guide/settings/ai-access.md) (İngilizce) sayfasına bakın.
-
-</details>
-
-<sub>README'nin izin verdiği alan ve görsel biçimleri nedeniyle yukarıdaki demolar, örnek işlemler ve verilerle hazırlanmış Argus arayüzünün sadeleştirilmiş yeniden çizimleridir. Yalnızca referans amaçlıdır; esas alınan uygulamanın kendisidir.</sub>
+<sub>Yukarıdaki demolar temsili animasyonlardır; etkileşimli arayüzü [resmî web sitesinde](https://argustask.com/tr/) doğrudan deneyebilirsiniz.</sub>
 
 <a id="download"></a>
 
 ## 📦 İndir
 
-En son kararlı sürümü ve SHA-256 sağlama toplamlarını [resmî indirme sayfasından](https://argustask.com/tr/download/) edinin. Tüm sürümler [GitHub Releases](https://github.com/Ray-lea/Argus/releases) üzerinde mevcuttur.
+En son sürümü [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) üzerinden veya [resmî indirme sayfasından](https://argustask.com/tr/download/) edinebilirsiniz.
 
-| Dosya | Açıklama |
-| --- | --- |
-| `Argus_<version>_x64-setup.exe` / `Argus_<version>_arm64-setup.exe` | **Yükleyici (önerilen).** Tüm kullanıcılar için `Program Files` içine kurar; kurulum ve güncelleme yönetici izni gerektirir. Uygulama içi güncellemeleri destekler. |
-| `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **Taşınabilir sürüm.** Doğrudan bağımsız bir yürütülebilir dosya olarak çalışır ve yüklü sürümle ayarları ve geçmişi paylaşır; otomatik güncellemeleri desteklemez. |
-| `SHA256SUMS.txt` | Yukarıdaki sürüm dosyalarının SHA-256 sağlama toplamları. |
+Kurulu ve taşınabilir sürümler arasındaki farklar, indirme doğrulaması ve güncelleme yöntemleri için [Kurulum ve güncellemeler](../docs-en/start/install.md) (İngilizce) sayfasına bakın.
 
-[Kod imzalama politikası](#code-signing-policy) · [Gizlilik politikası](../PRIVACY.md#english) (İngilizce)
+## 🔒 Gizlilik politikası
+
+Argus işlemler, donanım, ağ bağlantıları ve kaynak kullanımıyla ilgili verileri cihazda işler. Ayarlar, geçmiş ve tanılama günlükleri cihazda saklanır. Argus kullanım telemetrisi toplamaz, reklam takibi yapmaz ve çökme raporlarını otomatik olarak göndermez.
+
+Güncellemeler, sürücü indirmeleri, harici hizmetler ve geri bildirim sırasında verilerin nasıl işlendiğini öğrenmek için [gizlilik politikasına](../PRIVACY.md#english) ([简体中文](../PRIVACY.md#简体中文)) bakın.
+
+<a id="system-requirements"></a>
 
 ## 💻 Sistem gereksinimleri
 
@@ -145,22 +135,7 @@ En son kararlı sürümü ve SHA-256 sağlama toplamlarını [resmî indirme say
 
 Test edilmiş Windows sürümleri, özellik farkları ve izin gereksinimleri için [uyumluluk](../docs-en/guide/hardware-data.md#system-compatibility) (İngilizce) bölümüne bakın.
 
-## 🔧 Kaynaktan derle
-
-Ön koşullar:
-
-- Rust `stable-x86_64-pc-windows-msvc` veya `stable-aarch64-pc-windows-msvc` araç zinciri (1.100.0 veya üzeri)
-- Node.js 26.x (26.13.1 ve üzeri; 24.x LTS 24.22.3 ve üzeri de desteklenir) ve pnpm 12.26.0
-- Visual Studio Build Tools ("C++ ile masaüstü geliştirme" iş yükü)
-
-Depo kök dizininde PowerShell üzerinden şu komutları çalıştırın:
-
-```powershell
-.\start.bat           # geliştirme modu: Rust ve kaynak değişiklikleri otomatik yeniden derlenir ve başlatılır; başarısız derlemeler çalışan örneği korur
-.\start.bat build     # yayın derlemesi: target\release\argus.exe çıktısını üretir
-```
-
-Kod denetimleri, yükleyici paketleme ve önbellek temizliği için [geliştirme kılavuzuna](../docs-en/development/README.md) (İngilizce) bakın.
+<a id="keyboard-shortcuts"></a>
 
 ## 🔑 Klavye kısayolları
 
@@ -168,13 +143,15 @@ Kod denetimleri, yükleyici paketleme ve önbellek temizliği için [geliştirme
 | --- | --- |
 | Sayfa değiştir | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | Sonraki / önceki sayfa | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| İşlem ara | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Geçerli sayfada ara | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Güncellemeleri geçici olarak duraklat | <kbd>Ctrl</kbd> tuşunu basılı tutun; sürdürmek için bırakın (İşlemler ve Performans) |
 | Ayrıntıları aç | <kbd>Enter</kbd> |
 | Görevi sonlandır | <kbd>Alt</kbd>+<kbd>E</kbd> veya <kbd>Delete</kbd> (<kbd>Shift</kbd>+<kbd>Delete</kbd> onayı atlar) |
 | Pencereyi göster veya gizle (genel) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
 
 Tam kısayol listesi **Ayarlar → Klavye kısayolları → Kısayolları görüntüle** altında bulunur; ayrıntılı kullanım bilgileri [kullanıcı kılavuzunda](../docs-en/guide/README.md) (İngilizce) yer alır.
+
+<a id="documentation"></a>
 
 ## 📚 Belgeler
 
@@ -190,15 +167,36 @@ Resmî belgeler İngilizce (`docs-en/`) ve Çince (`docs/`) olarak sunulmaktadı
 | [Bilinen sorunlar](../docs-en/known-issues.md) | Mevcut sürümün bilinen sınırlamaları (İngilizce) |
 | [Değişiklik günlüğü](../changelog/tr-TR.md) | Her sürümdeki ayrıntılı değişiklikler |
 
+<a id="community"></a>
+
 ## 💬 Topluluk
 
-[![QQ grubu 453803497](https://img.shields.io/badge/QQ%20grubu-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram kanalı @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Resmî Discord sunucusu](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ grubu 453803497](https://img.shields.io/badge/QQ%20grubu-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram kanalı @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
-Sorun bildirmek, özellik önermek veya diğer kullanıcılarla deneyim paylaşmak için Çince konuşulan QQ grubuna katılabilirsiniz. Telegram kanalı sürüm güncellemelerini ve proje haberlerini paylaşır. Her ikisine de Argus içinden **Hakkında → QQ grubuna katıl** ve **Hakkında → Kanala katıl** yoluyla ulaşabilirsiniz.
+Kullanım sorularınızı [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a) üzerinden sorabilirsiniz. Sorun bildirmek, özellik önermek veya diğer kullanıcılarla deneyim paylaşmak için [resmî Discord sunucusuna](https://discord.gg/DUJzvrTNDq) ya da Çince konuşulan QQ grubuna katılabilirsiniz. Telegram kanalı sürüm güncellemelerini ve proje haberlerini paylaşır. Üçüne de Argus içinden **Hakkında** sayfasından (**Sunucuya katıl**, **QQ grubuna katıl** ve **Kanala katıl**) ulaşabilirsiniz.
+
+<a id="build-from-source"></a>
+
+## 🔧 Kaynaktan derle
+
+Ön koşullar:
+
+- Rust `stable-x86_64-pc-windows-msvc` veya `stable-aarch64-pc-windows-msvc` araç zinciri (1.100.0 veya üzeri)
+- Node.js 26.x (26.15.0 ve üzeri; 24.x LTS 24.24.0 ve üzeri de desteklenir) ve pnpm 12.29.0
+- Visual Studio Build Tools ("C++ ile masaüstü geliştirme" iş yükü)
+
+Depo kök dizininde PowerShell üzerinden şu komutları çalıştırın:
+
+```powershell
+.\start.bat           # geliştirme modu: Rust ve kaynak değişiklikleri otomatik yeniden derlenir ve başlatılır; başarısız derlemeler çalışan örneği korur
+.\start.bat build     # yayın derlemesi: target\release\argus.exe çıktısını üretir
+```
+
+Kod denetimleri, yükleyici paketleme ve önbellek temizliği için [geliştirme kılavuzuna](../docs-en/development/README.md) (İngilizce) bakın.
 
 ## 🤝 Katkıda bulunma
 
-Sorun bildirimleri ve çekme istekleri memnuniyetle karşılanır; lütfen önce [katkı kılavuzunu](../.github/contributing/CONTRIBUTING.en.md) (İngilizce) okuyun. Güvenlik açıklarını [güvenlik politikasında](../.github/SECURITY.md) (Çince) açıklandığı şekilde gizli olarak bildirin.
+Sorun bildirimleri ve çekme istekleri memnuniyetle karşılanır; lütfen önce [katkı kılavuzunu](../.github/contributing/CONTRIBUTING.tr.md) okuyun. Güvenlik açıklarını [güvenlik politikasında](../.github/SECURITY.md) (Çince) açıklandığı şekilde gizli olarak bildirin.
 
 ## 🧭 Yol haritası
 
@@ -206,22 +204,6 @@ Yayımlanan değişiklikler için [değişiklik günlüğüne](../changelog/tr-T
 
 - [ ] **Genişletilmiş donanım sensörleri**: resmî PawnIO sürücüsü aracılığıyla tüketici donanımı sensör kapsamını genişletmeye devam etmek (bkz. [donanım kapsamı](../docs-en/guide/hardware-data.md), İngilizce)
 - [ ] **Genişletilmiş klavye kısayolları**: sol ve sağ değiştirici tuşları ayırt etmek ve yalnızca değiştirici tuşlardan veya iki normal tuştan oluşan bileşimleri desteklemek
-
-<a id="code-signing-policy"></a>
-
-## 🔐 Kod imzalama politikası
-
-Ücretsiz kod imzalama [SignPath.io](https://about.signpath.io/) tarafından, sertifika ise [SignPath Foundation](https://signpath.org/) tarafından sağlanmaktadır.
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-Test imzalama entegre edilmiştir; resmî sürümler şu anda Windows Authenticode imzaları olmadan yayımlanmaktadır. Üretim imzalaması etkinleştirildiğinde, bu deponun kaynak kodundan GitHub Actions tarafından derlenen Argus uygulamasını, Görev Yöneticisi yardımcılarını, kaldırıcıyı ve yükleyiciyi kapsayacaktır. Birlikte gelen üçüncü taraf programlar kendi özgün imzalarını korur.
-
-- **Kod sorumluları ve gözden geçirenler**: [@Ray-lea](https://github.com/Ray-lea), kodun bakımından ve dış katkıların incelenmesinden sorumludur.
-- **Onaylayanlar**: [@Ray-lea](https://github.com/Ray-lea), her üretim imzalama isteğini el ile onaylamaktan sorumludur.
-- **Gizlilik politikası**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Varsayılan olarak etkin güncelleme denetimlerini, proxy yedeğini, isteğe bağlı PawnIO indirmelerini, gönüllü geri bildirimi ve üçüncü taraf veri işlemeyi kapsar.
-
-Uygulama içi güncellemeler, yükleyicileri ve sürüm numaralarını doğrulamak için ayrı bir Minisign sürüm anahtarı kullanır; Windows Authenticode ise bir yürütülebilir dosyanın imzalayıcısını tanımlar.
 
 ## 🙏 Teşekkürler
 
@@ -247,9 +229,20 @@ Desteği için [LINUX DO](https://linux.do/) topluluğuna teşekkürler.
 </p>
 <!-- supporters:end -->
 
-## 📄 Lisans
+<a id="star-history"></a>
 
-Argus, [GNU Affero Genel Kamu Lisansı](../LICENSE) sürüm 3 veya (isteğinize bağlı olarak) daha sonraki herhangi bir sürümü (`AGPL-3.0-or-later`) altında yayımlanan özgür bir yazılımdır.
+## ⭐ Yıldız geçmişi ve tanınırlık
+
+Argus günlük iş akışınızda işinize yarıyorsa lütfen GitHub'da yıldız vermeyi düşünün. Bu, projeyi desteklemenin en doğrudan yoludur ve daha fazla kişinin keşfetmesine yardımcı olur.
+
+<a href="https://www.star-history.com/#Ray-lea/Argus&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date&theme=dark">
+    <img src="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date" alt="Argus'un zaman içindeki yıldız sayısı">
+  </picture>
+</a>
+
+[Resmî GPUI Kit uygulama vitrininde](https://gpui-kit.com/apps/) öne çıkarılmış ve Ruan Yifeng'in [Tech Enthusiast Weekly bülteninin 422. sayısında](https://www.ruanyifeng.com/blog/2026/12/weekly-issue-422.html) (Çince) yer almıştır.
 
 <a href="https://next.ossinsight.io/widgets/official/compose-recent-active-contributors?repo_id=1415551131&limit=30" target="_blank" style="display: block" align="center">
   <picture>
@@ -259,6 +252,12 @@ Argus, [GNU Affero Genel Kamu Lisansı](../LICENSE) sürüm 3 veya (isteğinize 
 </a>
 
 <!-- Made with [OSS Insight](https://ossinsight.io/) -->
+
+<a id="license"></a>
+
+## 📄 Lisans
+
+Argus, [GNU Affero Genel Kamu Lisansı](../LICENSE) sürüm 3 veya (isteğinize bağlı olarak) daha sonraki herhangi bir sürümü (`AGPL-3.0-or-later`) altında yayımlanan özgür bir yazılımdır.
 
 <div align="center">
 <br>

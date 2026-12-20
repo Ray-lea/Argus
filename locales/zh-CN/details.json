@@ -39,6 +39,7 @@
     "open": "查看 PID {pid} 的详细信息"
   },
   "services": "运行的服务（{count}）",
+  "tasks": "子任务（{count}）",
   "section": {
     "process": "进程",
     "resources": "资源",

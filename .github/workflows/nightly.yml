@@ -75,7 +75,7 @@ jobs:
           node-version-file: .node-version
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.26.0
+          version: 12.29.0
       - name: npm security audit
         run: pnpm audit --audit-level low
       - name: Rust security audit
@@ -109,7 +109,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Issue timeouts, old-thread locking, conflict checks, and Monday's digest
+  # Issue timeouts, old-thread locking, and Monday's digest
   # advance on wall-clock time, so they run every night even without new commits.
   triage:
     name: Issue triage

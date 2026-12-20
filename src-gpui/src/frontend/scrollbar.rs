@@ -3,7 +3,7 @@
 use super::*;
 use gpui_kit::Axis;
 
-/// The gutter (`--scrollbar-size`).
+/// Scrollbar gutter thickness in logical pixels.
 pub(in crate::frontend) const SIZE: f32 = 10.;
 /// The shortest thumb: Blink gives an auto-sized custom thumb the platform
 /// scrollbar's thickness, 17 px on Windows.
@@ -96,15 +96,17 @@ pub(in crate::frontend) struct Scrollbar {
     id: ElementId,
     handle: ScrollHandle,
     axis: Axis,
-    /// `::-webkit-scrollbar-track { margin }` at the track's start and end.
+    /// Margin inset at the track's start and end.
     margin: (Pixels, Pixels),
     /// The scroller's border, which the bar sits inside.
     border: Pixels,
     /// The view that paints the scrolled element, when another view paints the bar.
     view: Option<EntityId>,
-    /// A horizontal bar in its own rail just below this scroller (the process
-    /// table's `.hscroll`), rather than over the scroller's bottom edge.
-    rail_below: Option<ScrollHandle>,
+    /// Tables can scroll a header or a wide list inside a stationary frame.
+    /// Keep the track on the frame's edge across the scrolling axis.
+    frame_edge: bool,
+    /// The scroller's stretch past an end, left out of its bounds.
+    stretch: Option<bounce::Stretch>,
     dark: bool,
 }
 
@@ -121,7 +123,8 @@ pub(in crate::frontend) fn scrollbar(
         margin: (px(0.), px(0.)),
         border: px(0.),
         view: None,
-        rail_below: None,
+        frame_edge: false,
+        stretch: None,
         dark,
     }
 }
@@ -132,7 +135,7 @@ impl Scrollbar {
         self
     }
 
-    /// Track margin at both ends (`::-webkit-scrollbar-track { margin: N 0 }`).
+    /// Track margin at both ends of the scrollbar.
     pub fn track_margin(mut self, margin: f32) -> Self {
         self.margin = (px(margin), px(margin));
         self
@@ -144,21 +147,66 @@ impl Scrollbar {
         self
     }
 
-    /// The view to redraw when the bar scrolls, if not the one painting the bar.
-    /// A horizontal bar in a rail of its own just below `above`'s scroller.
-    pub fn rail_below(mut self, above: &ScrollHandle) -> Self {
-        self.axis = Axis::Horizontal;
-        self.rail_below = Some(above.clone());
+    /// Use the enclosing frame for placement, the scroller for length and travel.
+    pub fn at_frame_edge(mut self) -> Self {
+        self.frame_edge = true;
         self
     }
 
+    /// The view to redraw when the bar scrolls, if not the one painting the bar.
     pub fn view(mut self, view: EntityId) -> Self {
         self.view = Some(view);
         self
     }
 
-    fn geometry(&self) -> Option<Geometry> {
+    /// A scroller that stretches past its ends (`bounce`): the stretch moves
+    /// the scroller's bounds with its content, and the bar stays.
+    pub fn stretch(mut self, stretch: bounce::Stretch) -> Self {
+        self.stretch = Some(stretch);
+        self
+    }
+
+    /// Where the scroller is, without its stretch.
+    fn viewport(&self) -> Bounds<Pixels> {
         let viewport = self.handle.bounds();
+        match (&self.stretch, self.axis) {
+            (Some(stretch), Axis::Vertical) => stretch.unstretched(viewport),
+            _ => viewport,
+        }
+    }
+
+    fn track(
+        &self,
+        viewport: Bounds<Pixels>,
+        frame: Bounds<Pixels>,
+        right_to_left: bool,
+    ) -> Bounds<Pixels> {
+        let edge = if self.frame_edge { frame } else { viewport };
+        let span = |length: Pixels| length - self.border * 2. - self.margin.0 - self.margin.1;
+        match self.axis {
+            Axis::Vertical => Bounds::new(
+                point(
+                    if right_to_left {
+                        edge.left() + self.border
+                    } else {
+                        edge.right() - self.border - px(SIZE)
+                    },
+                    viewport.top() + self.border + self.margin.0,
+                ),
+                size(px(SIZE), span(viewport.size.height)),
+            ),
+            Axis::Horizontal => Bounds::new(
+                point(
+                    viewport.left() + self.border + self.margin.0,
+                    edge.bottom() - self.border - px(SIZE),
+                ),
+                size(span(viewport.size.width), px(SIZE)),
+            ),
+        }
+    }
+
+    fn geometry(&self, frame: Bounds<Pixels>) -> Option<Geometry> {
+        let viewport = self.viewport();
         let max = self.handle.max_offset();
         let offset = self.handle.offset();
         let border = self.border;
@@ -174,29 +222,7 @@ impl Scrollbar {
         // A right-to-left interface keeps its vertical bars on the left, where
         // the mirrored layout leaves their room.
         let right_to_left = gpui_kit::gpui::is_right_to_left_interface();
-        let track = match self.axis {
-            Axis::Vertical => Bounds::new(
-                point(
-                    if right_to_left {
-                        viewport.left() + border
-                    } else {
-                        viewport.right() - border - px(SIZE)
-                    },
-                    viewport.top() + border + self.margin.0,
-                ),
-                size(px(SIZE), visible - self.margin.0 - self.margin.1),
-            ),
-            Axis::Horizontal => Bounds::new(
-                point(
-                    viewport.left() + border + self.margin.0,
-                    match &self.rail_below {
-                        Some(above) => above.bounds().bottom(),
-                        None => viewport.bottom() - border - px(SIZE),
-                    },
-                ),
-                size(visible - self.margin.0 - self.margin.1, px(SIZE)),
-            ),
-        };
+        let track = self.track(viewport, frame, right_to_left);
         let track_length = f32::from(match self.axis {
             Axis::Vertical => track.size.height,
             Axis::Horizontal => track.size.width,
@@ -280,8 +306,13 @@ impl Element for Scrollbar {
         };
         style.inset.top = px(0.).into();
         style.inset.left = px(0.).into();
-        style.size.width = px(0.).into();
-        style.size.height = px(0.).into();
+        if self.frame_edge {
+            style.inset.right = px(0.).into();
+            style.inset.bottom = px(0.).into();
+        } else {
+            style.size.width = px(0.).into();
+            style.size.height = px(0.).into();
+        }
         (window.request_layout(style, None, cx), ())
     }
 
@@ -289,7 +320,7 @@ impl Element for Scrollbar {
         &mut self,
         id: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
+        bounds: Bounds<Pixels>,
         _: &mut Self::RequestLayoutState,
         window: &mut Window,
         _: &mut App,
@@ -298,8 +329,8 @@ impl Element for Scrollbar {
             let state = state.unwrap_or_default();
             (state.clone(), state)
         });
+        let geometry = self.geometry(bounds);
         if let Some(ms) = trace_ms() {
-            let geometry = self.geometry();
             println!(
                 "{}",
                 json!({"event":"scroll","id":self.id.to_string(),"ms":ms,
@@ -323,7 +354,7 @@ impl Element for Scrollbar {
         {
             window.request_isolated_animation_frame();
         }
-        let Some(geometry) = self.geometry() else {
+        let Some(geometry) = geometry else {
             // Nothing to scroll: a held thumb or track lets go.
             *state.borrow_mut() = BarState::default();
             return None;
@@ -359,8 +390,8 @@ impl Element for Scrollbar {
             let state = state.borrow();
             state.hovered || state.grab.is_some()
         };
-        // `border: 3px solid transparent` (2 px when active) with `border-radius:
-        // 10px`, which CSS scales down to half the box's narrower side.
+        // Inset 3 px from the gutter (2 px when active) and round the thumb
+        // as a pill capped at half the narrower side (up to 10 px radius).
         let inset = px(if active { 2. } else { 3. });
         let thumb = geometry.thumb;
         let outer = (thumb.size.width.min(thumb.size.height) / 2.).min(px(10.));
@@ -624,15 +655,29 @@ pub(in crate::frontend) fn fresh_handle(name: &'static str, generation: u64) -> 
     })
 }
 
+/// The table frame reserves `SIZE` below the rows, even when filtering has
+/// removed the list. The header's handle still describes the scrollable columns.
+pub(in crate::frontend) fn table_columns(
+    columns: &ScrollHandle,
+    dark: bool,
+    view: EntityId,
+) -> Scrollbar {
+    scrollbar("table-columns-scrollbar", columns, dark)
+        .horizontal()
+        .at_frame_edge()
+        .view(view)
+}
+
 /// Wheel notches over a scroller whose own wheel handling jumps (the tables'
 /// virtual lists) glide instead, as everywhere else. Paint it before the
 /// scroller: it takes the notch in the capture phase. `view` paints the scroller.
-pub(in crate::frontend) fn wheel_glide(
-    vertical: &ScrollHandle,
+/// Omit the vertical handle when the rows are absent or handle their own wheel.
+pub(in crate::frontend) fn wheel_glide<'a>(
+    vertical: impl Into<Option<&'a ScrollHandle>>,
     horizontal: &ScrollHandle,
     view: EntityId,
 ) -> impl IntoElement {
-    let vertical = vertical.clone();
+    let vertical = vertical.into().cloned();
     let horizontal = horizontal.clone();
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
@@ -651,22 +696,16 @@ pub(in crate::frontend) fn wheel_glide(
                     ScrollDelta::Pixels(_) => return,
                 };
                 let (axis, amount) = wheel_axis(amount, event.modifiers.shift);
-                let body = vertical.bounds();
-                let header = horizontal.bounds();
-                let rail = Bounds::new(
-                    point(header.left(), body.bottom()),
-                    size(header.size.width, px(SIZE)),
-                );
-                if !body.contains(&event.position)
-                    && (axis == Axis::Vertical
-                        || (!header.contains(&event.position) && !rail.contains(&event.position)))
-                {
-                    return;
-                }
+                // The frame's hitbox includes the header, empty body and bottom
+                // rail. A list that was filtered away retains its old bounds.
                 let handle = if axis == Axis::Horizontal {
                     &horizontal
+                } else if let Some(rows) = &vertical
+                    && rows.bounds().contains(&event.position)
+                {
+                    rows
                 } else {
-                    &vertical
+                    return;
                 };
                 if amount.x == 0. && amount.y == 0. {
                     return;
@@ -690,7 +729,7 @@ pub(in crate::frontend) fn wheel_glide(
         },
     )
     .absolute()
-    .size_full()
+    .inset_0()
 }
 
 /// The axis a notch of `amount` (lines or pages) scrolls along, and the amount on it.
@@ -754,7 +793,54 @@ pub(in crate::frontend) fn style_library(dark: bool, cx: &mut App) {
 
 #[cfg(test)]
 mod wheel_tests {
-    use super::{Axis, point, wheel_axis};
+    use super::{
+        Axis, Bounds, ScrollHandle, point, px, scrollbar, size, table_columns, wheel_axis,
+    };
+
+    #[test]
+    fn an_empty_table_keeps_the_header_rail_at_the_resized_frame_bottom() {
+        let bar = table_columns(&ScrollHandle::new(), false, 1u64.into());
+        let header = Bounds::new(point(px(210.), px(80.)), size(px(420.), px(38.)));
+        for height in [320., 540., 210.] {
+            let frame = Bounds::new(point(px(10.), px(80.)), size(px(620.), px(height)));
+            let track = bar.track(header, frame, false);
+            assert_eq!(track.bottom(), frame.bottom());
+            assert_eq!(track.top(), frame.bottom() - px(10.));
+            assert_eq!(track.left(), header.left());
+            assert_eq!(track.right(), header.right());
+        }
+    }
+
+    #[test]
+    fn a_wide_list_scrolls_past_a_fixed_vertical_track_above_the_rail() {
+        let bar = scrollbar("rows", &ScrollHandle::new(), false).at_frame_edge();
+        let frame = Bounds::new(point(px(20.), px(40.)), size(px(600.), px(320.)));
+        for x in [20., -100., -290.] {
+            let list = Bounds::new(point(px(x), px(70.)), size(px(900.), px(280.)));
+            let track = bar.track(list, frame, false);
+            assert_eq!(track.top(), list.top());
+            assert_eq!(track.bottom(), frame.bottom() - px(10.));
+            assert_eq!(track.right(), frame.right());
+            assert_eq!(bar.track(list, frame, true).left(), frame.left());
+        }
+    }
+
+    #[test]
+    fn ordinary_tracks_stay_inside_their_scroller() {
+        let bar = scrollbar("content", &ScrollHandle::new(), false)
+            .border(1.)
+            .track_margin(3.);
+        let viewport = Bounds::new(point(px(40.), px(50.)), size(px(200.), px(100.)));
+        assert_eq!(
+            bar.track(viewport, Bounds::default(), false),
+            Bounds::new(point(px(229.), px(54.)), size(px(10.), px(92.)))
+        );
+        assert_eq!(
+            bar.horizontal().track(viewport, Bounds::default(), true),
+            Bounds::new(point(px(44.), px(139.)), size(px(192.), px(10.)))
+        );
+    }
+
     #[test]
     fn horizontal_wheels_and_shift_wheels_keep_their_direction() {
         assert_eq!(

@@ -4,9 +4,52 @@
 use super::*;
 use std::time::{Duration, Instant};
 
+mod programs;
+mod recent;
+
+use programs::*;
+pub(super) use recent::live;
+pub use recent::recent_memory;
+use recent::*;
+
+pub fn recent_size() -> crate::diagnostics::memory::Estimate {
+    let mut size = crate::diagnostics::memory::Estimate::default();
+    for live in ACTIVE.load().values() {
+        let live = live.load();
+        size.count += live.samples.len();
+        size.bytes += live.samples.value_capacity_bytes()
+            + live.frames.capacity() * size_of::<i64>()
+            + live.gaps.capacity() * size_of::<Gap>();
+    }
+    size
+}
+
 /// Failures in a row after which the interface hears that the records are
 /// not being saved.
 const FAILING_AFTER: u32 = 2;
+
+/// Retry delays after a failed write, by history directory: tests run in parallel in one
+/// process, so each sets its own.
+#[cfg(test)]
+static TEST_RETRY_BACKOFF: LazyLock<Mutex<HashMap<PathBuf, Duration>>> =
+    LazyLock::new(Default::default);
+
+/// Makes the recorder of `dir` retry `delay` after each failed open or write, instead of
+/// after 5 s to 5 min (tests only).
+#[cfg(test)]
+pub(super) fn set_test_retry_backoff(dir: &Path, delay: Duration) {
+    lock_retry_backoff().insert(dir.to_path_buf(), delay);
+}
+
+#[cfg(test)]
+fn test_retry_backoff(dir: &Path) -> Option<Duration> {
+    lock_retry_backoff().get(dir).copied()
+}
+
+#[cfg(test)]
+fn lock_retry_backoff() -> std::sync::MutexGuard<'static, HashMap<PathBuf, Duration>> {
+    TEST_RETRY_BACKOFF.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 #[derive(Default)]
 pub(super) struct ProcAcc {
@@ -14,25 +57,39 @@ pub(super) struct ProcAcc {
     pub(super) disk_write: Mean,
     pub(super) power: Mean,
     pub(super) gpu_mem: Option<u64>,
-    pub(super) threads: u32,
-    pub(super) handles: u32,
-    measured: bool,
-    missing: u32,
     pub(super) name: Arc<str>,
-    pub(super) pid: u32,
     pub(super) create_time: crate::identity::ProcessBirthMs,
     pub(super) cpu: f64,
     pub(super) mem: u64,
     pub(super) io: f64,
     pub(super) gpu: f64,
-    /// `gpu` by adapter (the recorder's channel numbers), summed like it.
-    pub(super) gpu_shares: GpuShares,
+    pub(super) gpu_untold: f64,
+    /// `gpu` by adapter when two or more adapters are recorded; `None` otherwise, which keeps
+    /// the row 64 bytes smaller.
+    pub(super) gpu_shares: Option<Box<GpuShares>>,
     pub(super) net: f64,
+    pub(super) threads: u32,
+    pub(super) handles: u32,
+    pub(super) pid: u32,
+    missing: u32,
+    last_sample_seq: u32,
+    last_sample_hits: u16,
+    measured: bool,
 }
 
 impl ProcAcc {
     pub(super) fn divisor(&self, samples: u32) -> f64 {
         samples.saturating_sub(self.missing).max(1) as f64
+    }
+
+    #[inline]
+    pub(super) fn total_gpu_untold(&self) -> f64 {
+        self.gpu_untold + self.gpu_shares.as_deref().map_or(0.0, |s| s.untold)
+    }
+
+    #[inline]
+    pub(super) fn gpu_adapter_iter(&self) -> impl Iterator<Item = (u16, f64)> + '_ {
+        self.gpu_shares.iter().flat_map(|s| s.iter())
     }
 }
 
@@ -42,7 +99,6 @@ pub(super) struct Window {
     /// sample, and how many programs it had (`programs_of`).
     pub(super) programs: Vec<(Arc<str>, u32)>,
     pub(super) program_count: u32,
-    last_names: Vec<Arc<str>>,
     pub(super) values: Vec<Mean>,
     pub(super) present: Vec<bool>,
     pub(super) awake: i64,
@@ -52,7 +108,10 @@ pub(super) struct Window {
     pub(super) start: i64,
     pub(super) samples: u32,
     pub(super) cpu_peak: f32,
-    procs: HashMap<Arc<str>, ProcAcc>,
+    procs: Vec<ProcAcc>,
+    by_pid_birth: quant::FastMap<(u32, i64), u32>,
+    by_key: quant::FastMap<Arc<str>, u32>,
+    program_scratch: ProgramScratch,
 }
 
 impl Window {
@@ -62,15 +121,20 @@ impl Window {
     }
 
     fn reset(&mut self) {
-        let proc_reserve = self.procs.len() + 64;
+        let proc_reserve = self.procs.len() + 8;
         self.procs.clear();
-        if self.procs.capacity() > proc_reserve * 2 {
+        if self.procs.capacity() > proc_reserve * 6 / 5 {
             self.procs.shrink_to(proc_reserve);
         }
-        let name_reserve = self.last_names.len() + 64;
-        self.last_names.clear();
-        if self.last_names.capacity() > name_reserve * 2 {
-            self.last_names.shrink_to(name_reserve);
+        let pid_reserve = self.by_pid_birth.len() + 8;
+        self.by_pid_birth.clear();
+        if self.by_pid_birth.capacity() > pid_reserve * 5 / 4 {
+            self.by_pid_birth.shrink_to(pid_reserve);
+        }
+        let key_reserve = self.by_key.len() + 8;
+        self.by_key.clear();
+        if self.by_key.capacity() > key_reserve * 5 / 4 {
+            self.by_key.shrink_to(key_reserve);
         }
         self.programs.clear();
         self.program_count = 0;
@@ -84,10 +148,46 @@ impl Window {
         self.samples = 0;
         self.cpu_peak = 0.0;
     }
+
+    /// The accumulator of process `p`, added when first seen; `None` once the window holds
+    /// `MAX_INSTANCES`. A process is known by its instance key, or without one by pid and
+    /// start time.
+    #[inline]
+    fn proc_acc(&mut self, p: &crate::ProcessRow) -> Option<&mut ProcAcc> {
+        let pair = (p.pid, p.create_time.raw());
+        let known = match p.instance_key.as_deref() {
+            Some(key) => self.by_key.get(key),
+            None => self.by_pid_birth.get(&pair),
+        };
+        let idx = match known {
+            Some(&idx) => idx as usize,
+            None => {
+                if self.procs.len() >= MAX_INSTANCES {
+                    return None;
+                }
+                if self.procs.len() == self.procs.capacity() {
+                    self.procs.reserve_exact(64);
+                }
+                let idx = self.procs.len();
+                match &p.instance_key {
+                    Some(key) => self.by_key.insert(key.clone(), idx as u32),
+                    None => self.by_pid_birth.insert(pair, idx as u32),
+                };
+                self.procs.push(ProcAcc {
+                    name: p.name.clone(),
+                    pid: p.pid,
+                    ..Default::default()
+                });
+                idx
+            }
+        };
+        Some(&mut self.procs[idx])
+    }
 }
 
 pub struct HistoryRecorder {
     dir: PathBuf,
+    bg_worker: Arc<Mutex<Option<V5RecorderWorker>>>,
     file: Option<DayFile>,
     window: Window,
     pub(super) catalog: Catalog,
@@ -168,6 +268,31 @@ impl HistoryRecorder {
     pub fn directory(&self) -> &Path {
         &self.dir
     }
+
+    /// Waits until the background worker has run every command queued so far (tests only).
+    #[cfg(test)]
+    pub(super) fn wait_background_idle_for_test(&self) {
+        let worker = self
+            .bg_worker
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let Some(worker) = worker {
+            worker.wait_idle();
+        }
+    }
+
+    /// Whether the open day records without a `.tail` (degraded mode), if a day is open.
+    #[cfg(test)]
+    pub(super) fn tail_disabled_for_test(&self) -> Option<bool> {
+        self.file.as_ref().and_then(DayFile::tail_disabled)
+    }
+
+    /// The `.tail` generation the open day writes (0: `.tail`, 1: `.tail1`).
+    #[cfg(test)]
+    pub(super) fn tail_generation_for_test(&self) -> Option<usize> {
+        self.file.as_ref().and_then(DayFile::tail_generation)
+    }
     pub fn new(dir: PathBuf) -> Self {
         let shared = SharedLive::default();
         ACTIVE.rcu(|active| {
@@ -175,6 +300,7 @@ impl HistoryRecorder {
             entries.insert(dir.clone(), shared.clone());
             entries
         });
+        let bg_worker = Arc::new(Mutex::new(None));
         Self {
             shared,
             live: Live::default(),
@@ -189,6 +315,7 @@ impl HistoryRecorder {
             retry_after: None,
             io_failures: 0,
             dir,
+            bg_worker,
             file: None,
             window: Window::default(),
         }
@@ -198,8 +325,10 @@ impl HistoryRecorder {
     /// recording carries on into a new file.
     pub fn clear(&mut self) -> io::Result<()> {
         self.measurement = Measurement::default();
-        // Close the day file before deleting it.
-        self.file = None;
+        // Close the day file and wait for any background worker handles before deleting it.
+        if let Some(mut f) = self.file.take() {
+            f.close_for_clear();
+        }
         self.window = Window::default();
         self.boot = None;
         self.live = Live::default();
@@ -230,6 +359,20 @@ impl HistoryRecorder {
                 .saturating_sub(self.window.last)
                 .clamp(1, FRAME_MS);
             self.flush_window();
+            if let Some(file) = self.file.as_mut() {
+                // A worker failure can surface here rather than with a frame. Unheard, it would
+                // leave the day open with every later seal refused.
+                match file.flush_pending(false) {
+                    Ok(flushed) => {
+                        self.measurement.bytes = self.measurement.bytes.saturating_add(flushed);
+                        self.live.measurement = self.measurement;
+                    }
+                    Err(error) => {
+                        let day = file.day;
+                        self.day_write_failed(&error, day);
+                    }
+                }
+            }
             self.recording = recording;
             self.measurement = Measurement::default();
         }
@@ -283,6 +426,12 @@ impl HistoryRecorder {
             .map(|p| s.timestamp.saturating_sub(p.ts))
             .filter(|&d| d > 0 && d <= 60_000)
             .unwrap_or(1000);
+        if !first_sample
+            && self.window.samples == 1
+            && let Some(file) = self.file.as_mut()
+        {
+            file.warm_background_tail();
+        }
         let w = &mut self.window;
         if w.samples == 0 {
             w.start = if first_sample { s.timestamp } else { slot };
@@ -290,24 +439,16 @@ impl HistoryRecorder {
                 .checked_sub(s.timestamp - w.start)
                 .unwrap_or(-1);
             w.boot = boot;
-            self.live.first.get_or_insert(Stamp {
+            let stamp = Stamp {
                 ts: w.start,
                 span: FRAME_MS,
                 boot,
                 awake: w.awake,
                 stop: 0,
-            });
+            };
+            self.live.first.get_or_insert(stamp);
             if let Some(prev) = self.live.previous
-                && let Some(g) = gap(
-                    prev,
-                    Stamp {
-                        ts: w.start,
-                        span: FRAME_MS,
-                        boot,
-                        awake: w.awake,
-                        stop: 0,
-                    },
-                )
+                && let Some(g) = gap(prev, stamp)
             {
                 self.live.gaps.push_back(g);
             }
@@ -322,84 +463,20 @@ impl HistoryRecorder {
             w.present[i] |= v != f64::NEG_INFINITY;
         }
         w.cpu_peak = w.cpu_peak.max(s.system.cpu);
-        w.last_names.clear();
-        w.last_names
-            .extend(s.processes.iter().map(|p| p.name.clone()));
-        if self.live.catalog.as_ref() != &self.catalog.rows {
-            self.live.catalog = Arc::new(self.catalog.rows.clone());
-        }
-        self.live.samples.push_back(Arc::new(Sample {
-            ts: s.timestamp,
-            span: interval,
-            slot: w.start,
-            catalog: self.live.catalog.clone(),
-            values,
-        }));
-        while self.live.samples.len() > MAX_RECENT
-            || self
-                .live
-                .samples
-                .front()
-                .is_some_and(|p| p.ts < s.timestamp.saturating_sub(RECENT_MS))
-        {
-            self.live.evicted = true;
-            self.live.samples.pop_front();
-        }
-        let sample_reserve = self.live.samples.len() + 64;
-        if self.live.samples.capacity() > sample_reserve * 2 {
-            self.live.samples.shrink_to(sample_reserve);
-        }
-        while self.live.frames.len() > MAX_RECENT
-            || self
-                .live
-                .frames
-                .front()
-                .is_some_and(|&ts| ts < s.timestamp.saturating_sub(RECENT_MS + FRAME_MS))
-        {
-            self.live.frames.pop_front();
-        }
-        let frame_reserve = self.live.frames.len() + 64;
-        if self.live.frames.capacity() > frame_reserve * 2 {
-            self.live.frames.shrink_to(frame_reserve);
-        }
-        while self.live.gaps.len() > MAX_RECENT
-            || self
-                .live
-                .gaps
-                .front()
-                .is_some_and(|g| g.to < s.timestamp.saturating_sub(RECENT_MS))
-        {
-            self.live.gaps.pop_front();
-        }
-        let gap_reserve = self.live.gaps.len() + 16;
-        if self.live.gaps.capacity() > gap_reserve * 2 {
-            self.live.gaps.shrink_to(gap_reserve);
-        }
+        let cur_sample_seq = w.samples;
+        self.live
+            .add_sample(&self.catalog.rows, s.timestamp, interval, w.start, &values);
         self.shared.store(Arc::new(self.live.clone()));
-        let mut fallback_key = String::new();
         for p in &s.processes {
-            let lookup: &str = match p.instance_key.as_deref() {
-                Some(key) => key,
-                None => {
-                    use std::fmt::Write;
-                    fallback_key.clear();
-                    let _ = write!(&mut fallback_key, "{}:{}", p.pid, p.create_time);
-                    &fallback_key
-                }
+            let Some(acc) = w.proc_acc(p) else {
+                continue;
             };
-            let acc = if let Some(acc) = w.procs.get_mut(lookup) {
-                acc
+            if acc.last_sample_seq == cur_sample_seq {
+                acc.last_sample_hits = acc.last_sample_hits.saturating_add(1);
             } else {
-                if w.procs.len() >= MAX_INSTANCES {
-                    continue;
-                }
-                let key = p.instance_key.clone().unwrap_or_else(|| Arc::from(lookup));
-                w.procs.entry(key).or_insert_with(|| ProcAcc {
-                    name: p.name.clone(),
-                    pid: p.pid,
-                    ..Default::default()
-                })
-            };
+                acc.last_sample_seq = cur_sample_seq;
+                acc.last_sample_hits = 1;
+            }
             if matches!(
                 p.create_time.birth(),
                 crate::identity::BirthTime::Verified(_)
@@ -431,15 +508,25 @@ impl HistoryRecorder {
             acc.gpu += p.gpu as f64;
             if p.gpu > 0. {
                 if self.gpu_adapters.is_empty() {
-                    acc.gpu_shares.untold += f64::from(p.gpu);
+                    acc.gpu_untold += f64::from(p.gpu);
                 } else {
-                    add_adapter_use(&mut acc.gpu_shares, &self.gpu_adapters, &p.gpu_engines);
+                    let shares = acc
+                        .gpu_shares
+                        .get_or_insert_with(|| Box::new(GpuShares::default()));
+                    add_adapter_use(shares, &self.gpu_adapters, &p.gpu_engines);
                 }
             }
             if self.recording.groups.process_network {
                 acc.net += p.net_sent as f64 + p.net_received as f64;
             }
         }
+        use crate::diagnostics::memory::{Estimate, HISTORY_WINDOW};
+        let mut size = Estimate::vector(&w.procs);
+        size.bytes += Estimate::map(&w.by_pid_birth).bytes
+            + Estimate::map(&w.by_key).bytes
+            + Estimate::vector(&w.values).bytes
+            + Estimate::vector(&w.programs).bytes;
+        HISTORY_WINDOW.publish(size);
     }
 
     fn can_retry_io(&self) -> bool {
@@ -456,6 +543,8 @@ impl HistoryRecorder {
             2 => Duration::from_secs(60),
             _ => Duration::from_secs(300),
         };
+        #[cfg(test)]
+        let backoff = test_retry_backoff(&self.dir).unwrap_or(backoff);
         self.io_failures = self.io_failures.saturating_add(1);
         self.retry_after = Some(Instant::now() + backoff);
         if self.io_failures >= FAILING_AFTER {
@@ -476,14 +565,31 @@ impl HistoryRecorder {
         if self.file.as_ref().is_some_and(|f| f.day == day) {
             return Ok(());
         }
-        if let Some(old) = self.file.take() {
-            self.measurement.save(&self.dir, old.day);
+        if let Some(mut old) = self.file.take() {
+            // A failure here loses nothing: the old day closes either way, and its next opening
+            // replays what its `.tail` files kept. It is only logged.
+            match old.flush_pending(true) {
+                Ok(flushed) => {
+                    self.measurement.bytes = self.measurement.bytes.saturating_add(flushed);
+                }
+                Err(e) => {
+                    let path = old
+                        .last_error_path()
+                        .unwrap_or_else(|| day_path(&self.dir, old.day));
+                    crate::diagnostics::file_failure("history day close", &path, &e);
+                }
+            }
+            let old_day = old.day;
+            drop(old);
+            self.measurement.save(&self.dir, old_day);
             self.measurement = Measurement::default();
         }
-        let mut file = open_day(&self.dir, day)?;
+        let mut file = open_day_with_worker(&self.dir, day, Some(Arc::clone(&self.bg_worker)))?;
         forget(&self.dir);
         file.marker(1, ts, boot, awake)?;
         self.file = Some(file);
+        self.live.open_day = Some(day);
+        self.shared.store(Arc::new(self.live.clone()));
         self.note_io_success();
         Ok(())
     }
@@ -509,37 +615,61 @@ impl HistoryRecorder {
             return;
         }
         let mut w = std::mem::take(&mut self.window);
-        (w.programs, w.program_count) = programs_of(&w.last_names);
+        (w.programs, w.program_count) = programs_of(&mut w.program_scratch, &w.procs, w.samples);
+        if self.stopped {
+            w.by_pid_birth = Default::default();
+            w.by_key = Default::default();
+        }
         if self.file.is_none() && !self.can_retry_io() {
-            w.reset();
-            self.window = w;
+            if !self.stopped {
+                w.reset();
+                self.window = w;
+            }
             return;
         }
         match self.write(&w) {
             Ok(false) => (),
             Ok(true) => {
                 self.note_io_success();
-                self.live.frames.push_back(w.start);
-                self.live.previous = Some(Stamp {
-                    ts: w.start,
-                    span: w.span(),
-                    boot: w.boot,
-                    awake: w.awake,
-                    stop: 0,
-                });
+                if !self.stopped {
+                    self.live.frames.push_back(w.start);
+                    self.live.previous = Some(Stamp {
+                        ts: w.start,
+                        span: w.span(),
+                        boot: w.boot,
+                        awake: w.awake,
+                        stop: 0,
+                    });
+                }
             }
-            Err(error) => {
-                self.file = None;
-                self.note_io_failure(&error);
-                crate::diagnostics::file_failure(
-                    "history frame write",
-                    &day_path(&self.dir, w.start.div_euclid(DAY_MS)),
-                    &error,
-                );
-            }
+            Err(error) => self.day_write_failed(&error, w.start.div_euclid(DAY_MS)),
         }
-        w.reset();
-        self.window = w;
+        if !self.stopped {
+            w.reset();
+            self.window = w;
+        }
+    }
+
+    /// A write to `day` failed: the day closes and the failure counts toward telling the
+    /// interface (`note_io_failure`); the next sample opens the day again once the backoff
+    /// allows, which replays what the day's `.tail` files kept.
+    fn day_write_failed(&mut self, error: &io::Error, day: i64) {
+        let err_path = self
+            .file
+            .as_ref()
+            .and_then(|f| f.last_error_path())
+            .unwrap_or_else(|| day_path(&self.dir, day));
+        // A stopping recorder still closes the day with its stop marker (`stop`).
+        if !(self.stopped
+            && self
+                .file
+                .as_ref()
+                .is_some_and(DayFile::takes_stop_marker_after_error))
+        {
+            self.file = None;
+        }
+        self.note_io_failure(error);
+        crate::diagnostics::file_failure("history frame write", &err_path, error);
     }
     pub fn stop(&mut self, disabled: bool) {
         if self.stopped {
@@ -558,17 +688,29 @@ impl HistoryRecorder {
                 .min(ts.saturating_sub(self.window.last))
                 .max(1);
         }
+        if let Some(file) = self.file.as_mut() {
+            file.prepare_for_stop();
+        }
         self.flush_window();
+        let closed_day = self.file.as_ref().map(|f| f.day);
+        self.window = Window::default();
+        self.catalog = Catalog::default();
         if let Some(file) = self.file.as_mut() {
             let reason = if disabled { 2 } else { 3 };
-            if let Err(e) = file.marker(reason, ts, self.boot.unwrap_or(0), unbiased_ms()) {
-                crate::diagnostics::file_failure(
-                    "history stop marker",
-                    &day_path(&self.dir, file.day),
-                    &e,
-                );
+            match file.close_with_stop_marker(reason, ts, self.boot.unwrap_or(0), unbiased_ms()) {
+                Ok(flushed) => {
+                    self.measurement.bytes = self.measurement.bytes.saturating_add(flushed);
+                }
+                Err(e) => {
+                    let err_path = file
+                        .last_error_path()
+                        .unwrap_or_else(|| day_path(&self.dir, file.day));
+                    crate::diagnostics::file_failure("history stop marker", &err_path, &e);
+                }
             }
         }
+        // The recent samples and `open_day` stay published until the last frame and the stop
+        // marker are written, so readers see the day whole (and keep refreshing its size).
         ACTIVE.rcu(|active| {
             let mut entries = (**active).clone();
             if entries
@@ -579,14 +721,16 @@ impl HistoryRecorder {
             }
             entries
         });
+        self.shared.store(Arc::default());
         // A failure told goes with the recorder; the next one tells its own.
         self.note_io_success();
-        if let Some(file) = &self.file {
-            self.measurement.save(&self.dir, file.day);
+        self.file = None;
+        *self.bg_worker.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        if let Some(d) = closed_day {
+            self.measurement.save(&self.dir, d);
         }
         self.shared = SharedLive::default();
         self.live = Live::default();
-        self.file = None;
     }
     fn write(&mut self, w: &Window) -> io::Result<bool> {
         self.open(w.start, w.boot, w.awake)?;
@@ -595,7 +739,7 @@ impl HistoryRecorder {
             return Ok(false);
         }
         let picked = select(
-            w.procs.values().filter(|p| p.measured).collect(),
+            w.procs.iter().filter(|p| p.measured).collect(),
             self.recording.processes,
             |p, metric| {
                 let n = p.divisor(w.samples);
@@ -613,13 +757,7 @@ impl HistoryRecorder {
             },
             |p| (p.pid, p.create_time.raw()),
         );
-        let size = file.writer.frame(
-            &mut file.out,
-            &self.catalog,
-            w,
-            &picked,
-            self.recording.groups,
-        )?;
+        let size = file.frame(&self.catalog, w, &picked, self.recording.groups)?;
         file.recorded_until = Some(w.start + w.span());
         self.measurement.add(self.recording, size);
         self.live.measurement = self.measurement;
@@ -629,49 +767,9 @@ impl HistoryRecorder {
 
 impl Drop for HistoryRecorder {
     fn drop(&mut self) {
+        crate::diagnostics::memory::HISTORY_WINDOW.clear();
         self.stop(false);
     }
-}
-
-/// How many processes each program runs, a program being an executable name
-/// with case set aside (spelled as first seen): the most first, then by
-/// name, as many as `PROGRAMS_KEPT`; and how many programs there are.
-fn programs_of(names: &[Arc<str>]) -> (Vec<(Arc<str>, u32)>, u32) {
-    let mut by_name: HashMap<String, (Arc<str>, u32)> =
-        HashMap::with_capacity(names.len().min(256));
-    let mut ascii_buf = [0u8; 128];
-    for name in names {
-        if name.is_ascii() && name.len() <= ascii_buf.len() {
-            let slot = &mut ascii_buf[..name.len()];
-            for (dst, src) in slot.iter_mut().zip(name.bytes()) {
-                *dst = src.to_ascii_lowercase();
-            }
-            let lower = std::str::from_utf8(slot).unwrap();
-            if let Some(entry) = by_name.get_mut(lower) {
-                entry.1 += 1;
-            } else {
-                by_name.insert(lower.to_owned(), (name.clone(), 1));
-            }
-        } else {
-            by_name
-                .entry(name.to_lowercase())
-                .or_insert_with(|| (name.clone(), 0))
-                .1 += 1;
-        }
-    }
-    let total = by_name.len() as u32;
-    let mut list: Vec<(String, Arc<str>, u32)> = by_name
-        .into_iter()
-        .map(|(key, (name, count))| (key, name, count))
-        .collect();
-    list.sort_unstable_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
-    list.truncate(PROGRAMS_KEPT);
-    (
-        list.into_iter()
-            .map(|(_, name, count)| (name, count))
-            .collect(),
-        total,
-    )
 }
 
 /// Each resource contributes its busiest distinct instances. An unknown/pending
@@ -727,53 +825,6 @@ impl Mean {
     }
 }
 
-#[derive(Clone)]
-pub(super) struct Sample {
-    pub(super) ts: i64,
-    pub(super) span: i64,
-    pub(super) slot: i64,
-    pub(super) catalog: Arc<Vec<HistoryChannel>>,
-    pub(super) values: Vec<f64>,
-}
-#[derive(Clone, Default)]
-pub(super) struct Live {
-    pub(super) measurement: Measurement,
-    pub(super) evicted: bool,
-    previous: Option<Stamp>,
-    pub(super) first: Option<Stamp>,
-    pub(super) gaps: VecDeque<Gap>,
-    catalog: Arc<Vec<HistoryChannel>>,
-    pub(super) samples: VecDeque<Arc<Sample>>,
-    pub(super) frames: VecDeque<i64>,
-}
-type SharedLive = Arc<ArcSwap<Live>>;
-static ACTIVE: LazyLock<ArcSwap<HashMap<PathBuf, SharedLive>>> = LazyLock::new(Default::default);
-
-/// Aggregate the currently published recent samples without reading history files.
-pub fn recent_memory(dir: &Path) -> Option<serde_json::Value> {
-    let live = ACTIVE.load().get(dir)?.load_full();
-    let values: usize = live.samples.iter().map(|s| s.values.len()).sum();
-    let value_capacity: usize = live.samples.iter().map(|s| s.values.capacity()).sum();
-    let span = live
-        .samples
-        .front()
-        .zip(live.samples.back())
-        .map(|(a, b)| b.ts - a.ts);
-    Some(serde_json::json!({
-        "samples":live.samples.len(), "sampleSlots":live.samples.capacity(),
-        "values":values, "valueCapacityBytes":value_capacity * size_of::<f64>(),
-        "frames":live.frames.len(), "frameSlots":live.frames.capacity(), "gaps":live.gaps.len(),
-        "retainedSpanMs":span, "catalogChannels":live.catalog.len()
-    }))
-}
-
-pub(super) fn live(dir: &Path) -> Arc<Live> {
-    ACTIVE
-        .load()
-        .get(dir)
-        .map(|s| s.load_full())
-        .unwrap_or_default()
-}
 pub(super) fn unix_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -905,6 +956,109 @@ mod tests {
     }
 
     #[test]
+    fn background_frames_keep_their_real_span_without_inventing_downtime() {
+        let base = 20_737 * DAY_MS;
+        let start = Stamp {
+            ts: base,
+            span: FRAME_MS,
+            boot: 42,
+            awake: 1000,
+            stop: 0,
+        };
+        let later = |delta| Stamp {
+            ts: base + delta,
+            awake: start.awake + delta,
+            ..start
+        };
+        for delta in [5_000, 10_000, 15_000, 25_000, 30_000, 35_000] {
+            assert!(gap(start, later(delta)).is_none());
+        }
+        let next = later(30_000);
+        for (prev, current, reason) in [
+            (Stamp { stop: 2, ..start }, next, "off"),
+            (Stamp { stop: 3, ..start }, next, "notRunning"),
+            (start, Stamp { boot: 4000, ..next }, "shutdown"),
+            (
+                start,
+                Stamp {
+                    awake: 1100,
+                    ..next
+                },
+                "sleep",
+            ),
+            (start, Stamp { awake: -1, ..next }, "unknown"),
+            (start, Stamp { boot: 52, ..next }, "unknown"),
+            (start, later(20_000), "unknown"),
+            (start, later(30_123), "unknown"),
+            (start, later(40_000), "notRunning"),
+        ] {
+            let missing = gap(prev, current).unwrap();
+            assert_eq!(
+                (missing.from, missing.to, missing.reason),
+                (base + FRAME_MS, current.ts, reason)
+            );
+        }
+    }
+
+    #[test]
+    fn live_series_skips_a_scheduled_gap_without_filling_in_readings() {
+        let dir = temp_dir("sparse-live");
+        let base = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        rec.boot = Some(42);
+        rec.record(&snapshot(base, 10., vec![]));
+        let awake = unbiased_ms();
+        // The injected clock includes an awake 30-second interval.
+        rec.window.awake = awake - 30_000;
+        rec.record(&snapshot(base + 30_000, 20., vec![]));
+        let data = series(&dir, base, base + 31_000, 1000, base, &["cpu".into()]);
+        assert_eq!(data.ts, [base, base + 30_000]);
+        if awake >= 30_000 {
+            assert!(data.gaps.is_empty());
+        } else {
+            assert!(data.gaps.iter().all(|gap| gap.reason == "unknown"));
+        }
+        drop(rec);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn sparse_samples_survive_midnight_reopen_and_minute_merge() {
+        let dir = temp_dir("sparse-frames");
+        let midnight = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        rec.boot = Some(12345);
+        for delta in [0, 10_000, 40_000, 70_000, 100_000, 110_000] {
+            rec.record(&snapshot(midnight - 60_000 + delta, 1., vec![]));
+            rec.window.awake = 500_000 + delta;
+        }
+        rec.stop(false);
+        drop(rec);
+        for merged in [false, true] {
+            if merged {
+                for day in [20_736, 20_737] {
+                    minute::merge(&dir, day, 0).unwrap();
+                }
+            }
+            let data = series(
+                &dir,
+                midnight - 60_000,
+                midnight + 55_000,
+                FRAME_MS,
+                0,
+                &["cpu".into()],
+            );
+            assert!(!data.ts.is_empty());
+            assert!(data.gaps.is_empty(), "{:?}", data.gaps);
+            if !merged {
+                assert_eq!(data.ts.len(), 6);
+                assert!(data.span.iter().all(|&s| s <= FRAME_MS));
+            }
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn marker_reasons_survive_reopen_and_ranges_inside_empty_days() {
         let dir = temp_dir("gap-markers");
         let base = 20_737 * DAY_MS;
@@ -945,5 +1099,23 @@ mod tests {
             "shutdown"
         );
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn test_retry_backoff_applies_to_its_directory_only() {
+        let (dir, other) = (temp_dir("retry-backoff"), temp_dir("retry-backoff-other"));
+        set_test_retry_backoff(&dir, Duration::ZERO);
+        let error = io::Error::other("injected");
+        let mut rec = HistoryRecorder::new(dir.clone());
+        let mut rec_other = HistoryRecorder::new(other.clone());
+        for _ in 0..3 {
+            rec.note_io_failure(&error);
+            assert!(rec.can_retry_io());
+        }
+        rec_other.note_io_failure(&error);
+        assert!(!rec_other.can_retry_io());
+        drop((rec, rec_other));
+        let _ = fs::remove_dir_all(dir);
+        let _ = fs::remove_dir_all(other);
     }
 }

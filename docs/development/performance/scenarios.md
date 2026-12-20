@@ -16,7 +16,8 @@
 | `--software-rendering` | 关闭**硬件加速**后软件渲染设备的图层路径 |
 | `--opaque-window` | 使用实色窗口 |
 | `--scroll-copy` | 逐格滚动进程列表后，与完整重绘的画面逐像素比较 |
-| `--hover-retained` | 深浅主题下的顶部曲线和列表列说明 |
+| `--hover-retained` | 深浅主题下的顶部曲线、列表列说明与 CPU 图表读数 |
+| `--require-readout-cache` | 配合 `--hover-retained` 检查读数圆点是否使用独立合成图层 |
 | `--interactions` | 跨行悬停、列说明、进程选择与详情提示等交互的画面 |
 | `--snapshots` | 采样更新的绘制边界与历史页的画面 |
 
@@ -39,7 +40,7 @@ node scripts/ui-smoke.mjs <标签> --retained --executable <EXE路径> --probe <
 渲染器的几何回归用以下命令运行：
 
 ```powershell
-cargo test --locked -p gpui-pre-windows --lib --target-dir target/rust-analyzer retained_tests
+cargo test --locked -p gpui_renderer_d3d11 --lib --target-dir target/rust-analyzer retained_tests
 ```
 
 ## 曲线尺寸与图集
@@ -88,7 +89,9 @@ cargo test --locked -p gpui-pre-windows --lib --target-dir target/rust-analyzer 
 
 每次滑动结束后捕获画面，再强制完整重绘并捕获，两者须逐像素一致，软件渲染下字形边缘允许两个色阶。每种情形都须有经复制绘制的帧。
 
-诊断事件 `gpu-scroll-copy` 记录每个复制帧的移动图元数、位移、复制与重绘的像素数和裁剪绘制次数。同一程序设置 `ARGUS_GPUI_DISABLE_SCROLL_COPY=1` 可关闭复制，对照滚动与页面切换的开销。
+诊断事件 `gpu-scroll-copy` 记录每个复制帧的移动图元数、位移和裁剪绘制次数。`copiedPixels` 为移动时复制到显示缓冲区的像素数，`drawnPixels` 为重画的像素数。`changePixels` 为本帧变化区域的面积，`savedPixels` 为实际写回缓存的像素数，两者可用于核对列表纵向滚动和页面横向滑入时的缓存复用。
+
+常规绘制更新滚动缓存时，`gpu-scroll-refresh` 记录整窗面积 `fullPixels` 和实际写回的像素数 `savedPixels`。硬件加速下两者相同，软件渲染下可用两者的差值核对局部写回。设置 `ARGUS_GPUI_DISABLE_SCROLL_COPY=1` 可关闭复制，对照滚动与页面切换的开销。
 
 ## 表格行的两种绘制
 
@@ -98,7 +101,11 @@ cargo test --locked -p gpui-pre-windows --lib --target-dir target/rust-analyzer 
 
 ## 悬停与指针交互
 
-追加 `--hover-retained` 可对照深浅主题下的顶部曲线和列表列说明。`gpu-chart-layers.foregroundBytes` 记录前景缓存空间，`foregroundGrouped` 标识同组合成路径。`gpu-chart-foreground-plan` 与拒绝事件用于排查绘制顺序和图元类型，`gpu-chart-foreground-subpixel` 的 `ink` 是未能留在前景图层的 RGB 子像素字形的矩形（客户区设备像素）。性能场景可用 `hover` 字段观察静止悬停，见[场景文件](../performance.md#场景文件)。
+追加 `--hover-retained` 可对照深浅主题下的顶部曲线、列表列说明与 CPU 图表读数。脚本在完成各位置的对照后汇总像素差异，逐项保留原有容差。可配合 `--require-readout-cache` 检查两种主题下的读数圆点，再分别追加 `--software-rendering` 和 `--opaque-window` 核对软件渲染与实色窗口。
+
+`gpu-chart-layers.foregroundBytes` 记录前景缓存空间，`foregroundGrouped` 标识同组合成路径。`gpu-chart-foreground-plan` 与拒绝事件用于排查绘制顺序和图元类型，`gpu-chart-foreground-subpixel` 的 `ink` 是未能留在前景图层的 RGB 子像素字形的矩形（客户区设备像素）。
+
+性能场景可用 `hover` 字段观察静止悬停，见[场景文件](../performance.md#场景文件)。读数圆点的移动与跨图表边界的重画面积见[前景与表面回收](frame-trace.md#前景与表面回收)。
 
 `scripts/ui-smoke.mjs <标签> --interactions` 在深浅主题中对照跨行悬停、列说明、进程选择及取消、详情提示与移出的画面。检查还覆盖只发送指针输入时就地改色的列表行与详情条目（含详情窗格滚动后指针移到另一条目）。
 

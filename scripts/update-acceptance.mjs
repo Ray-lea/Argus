@@ -3,10 +3,13 @@
 // published (release workflow, job "accept"). Runs `argus.exe
 // --argus-verify-update <manifest> <folder>` (src-gpui/src/update_check.rs).
 //
-//   node scripts/update-acceptance.mjs <version> <x64|arm64> <manifest> <folder> [--releases <url>]
+//   node scripts/update-acceptance.mjs <version> <x64|arm64> <manifest> <folder> [--split <manifest>] [--releases <url>]
 //
 // <folder> holds the release's files under their published names, the new
-// portable build among them. Published builds come from <url>/latest/download
+// portable build and the notes files by language among them. --split names
+// the manifest that lists those files (latest-v2.json), which the new build
+// and the published builds that read it (readsSplitNotes) must accept too.
+// Published builds come from <url>/latest/download
 // (latest.json, beta.json) and <url>/download/v<version>/; the default is
 // the repository's releases page on GitHub. A build from before the check
 // existed (LAST_WITHOUT_CHECK and earlier) is skipped: it checks only the
@@ -30,9 +33,12 @@ import {
   publishedVersions,
   readPublishedChannels,
   readReport,
+  readsSplitNotes,
 } from "./lib/update-acceptance.mjs";
 
 const args = process.argv.slice(2);
+const splitAt = args.indexOf("--split");
+const split = splitAt >= 0 ? args.splice(splitAt, 2)[1] : null;
 const at = args.indexOf("--releases");
 const server = process.env.GITHUB_SERVER_URL ?? "https://github.com";
 const releases =
@@ -40,17 +46,22 @@ const releases =
     ? args.splice(at, 2)[1]
     : process.env.GITHUB_REPOSITORY && `${server}/${process.env.GITHUB_REPOSITORY}/releases`;
 const [version, arch, manifest, folder] = args;
-if (!version || !["x64", "arm64"].includes(arch) || !manifest || !folder || !releases) {
+if (!version || !["x64", "arm64"].includes(arch) || !manifest || !folder || !releases || split === undefined) {
   console.error(
     t(
-      "用法：node scripts/update-acceptance.mjs <版本> <x64|arm64> <清单> <文件夹> [--releases <地址>]",
-      "Usage: node scripts/update-acceptance.mjs <version> <x64|arm64> <manifest> <folder> [--releases <url>]",
+      "用法：node scripts/update-acceptance.mjs <版本> <x64|arm64> <清单> <文件夹> [--split <清单>] [--releases <地址>]",
+      "Usage: node scripts/update-acceptance.mjs <version> <x64|arm64> <manifest> <folder> [--split <manifest>] [--releases <url>]",
     ),
   );
   process.exit(2);
 }
 
-function check(label, exe) {
+/** A build's check of each manifest it reads: the split one too from 0.9.0 (`reads`). */
+function check(label, exe, reads = false) {
+  for (const path of [manifest, ...(split && reads ? [split] : [])]) checkOne(label, exe, path);
+}
+
+function checkOne(label, exe, manifest) {
   const run = spawnSync(exe, [FLAG, resolve(manifest), resolve(folder)], { encoding: "utf8", timeout: 60_000, windowsHide: true });
   const report = run.error ? { passed: false, error: run.error.message } : readReport(run.stdout ?? "");
   if (!report.passed || run.status !== 0) {
@@ -85,7 +96,7 @@ const sevenZip = join(process.env.ProgramFiles ?? "C:\\Program Files", "7-Zip", 
 const extract = (setup, size) =>
   execFileSync(sevenZip, ["e", "-tNSIS", "-so", setup, INSTALLED_PROGRAM], { windowsHide: true, timeout: 60_000, maxBuffer: size + 1 });
 
-check(t(`新构建 ${version}`, `the new build ${version}`), join(folder, portableName(version, arch)));
+check(t(`新构建 ${version}`, `the new build ${version}`), join(folder, portableName(version, arch)), true);
 
 const releasePath = releases.startsWith(`${server}/`) ? releases.slice(server.length) : "";
 const api = process.env.GITHUB_API_URL ?? (server === "https://github.com" ? "https://api.github.com" : null);
@@ -128,7 +139,7 @@ try {
       process.exitCode = 1;
       continue;
     }
-    check(t(`已发布的 ${published}`, `the published ${published}`), exe);
+    check(t(`已发布的 ${published}`, `the published ${published}`), exe, readsSplitNotes(published));
   }
 } finally {
   rmSync(scratch, { recursive: true, force: true });

@@ -1,36 +1,22 @@
-//! Nuvoton NCT6779/NCT679x monitoring. Only index/bank selectors and the
-//! temporary I/O-space access latch are written; PWM and fan curves are untouched.
+//! Super I/O fan tachometers: Nuvoton NCT6779/NCT679x and ITE IT8728F.
+//! Only configuration-mode keys, index/bank selectors and Nuvoton's temporary
+//! I/O-space access latch are written; PWM and fan curves are untouched.
 use std::time::{Duration, Instant};
 
 use argus_core::hardware::{BoardMetric, BoardMetricKind as Kind, CpuFanReading, CpuSensors};
-use windows::Win32::Foundation::{WAIT_ABANDONED, WAIT_OBJECT_0};
-use windows::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
 use windows::core::{PCWSTR, w};
 
 use super::Module;
-use crate::util::Handle;
+use crate::platform::locks::{Bus, BusLock};
+use crate::sensors::guard::Probe;
 
 const BLOB: &[u8] = include_bytes!("../../../vendor/pawnio/LpcIO.bin");
 const FAN_REGISTERS: [u16; 7] = [0x4b0, 0x4b2, 0x4b4, 0x4b6, 0x4b8, 0x4ba, 0x4cc];
 
-struct IsaGuard(Handle);
+struct IsaGuard;
 impl IsaGuard {
-    fn acquire() -> Option<Self> {
-        let handle = Handle(
-            unsafe { CreateMutexW(None, false, w!(r"Global\Access_ISABUS.HTP.Method")) }.ok()?,
-        );
-        matches!(
-            unsafe { WaitForSingleObject(handle.0, 20) },
-            WAIT_OBJECT_0 | WAIT_ABANDONED
-        )
-        .then(|| Self(handle))
-    }
-}
-impl Drop for IsaGuard {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = ReleaseMutex(self.0.0);
-        }
+    fn acquire() -> Option<BusLock> {
+        BusLock::acquire(Bus::IsaSuperIo, Duration::from_millis(20))
     }
 }
 
@@ -59,6 +45,10 @@ trait ConfigIo {
     fn read(&self, register: u8) -> Option<u8>;
     fn write(&self, register: u8, value: u8) -> bool;
     fn port(&self, port: u16, value: u8) -> bool;
+    /// A register pair, high byte first, such as the chip ID at 0x20.
+    fn word(&self, register: u8) -> Option<u16>;
+    /// Lets the module reach the monitoring I/O space named in configuration.
+    fn find_bars(&self) -> bool;
 }
 impl ConfigIo for Module {
     fn read(&self, register: u8) -> Option<u8> {
@@ -70,25 +60,65 @@ impl ConfigIo for Module {
     fn port(&self, port: u16, value: u8) -> bool {
         write_port(self, port, value)
     }
+    fn word(&self, register: u8) -> Option<u16> {
+        self.read(b"ioctl_superio_inw", &[register as u64])
+            .map(|v| v as u16)
+    }
+    fn find_bars(&self) -> bool {
+        self.call(b"ioctl_find_bars", &[], &mut [])
+    }
+}
+
+/// Whether `id` is an ITE chip ID (IT86xx or IT87xx).
+fn ite_id(id: u16) -> bool {
+    matches!(id >> 8, 0x86 | 0x87)
+}
+
+/// Whether an ITE chip on the selected port answers its ID without a key:
+/// the firmware left it in configuration mode. IT8790E, IT8792E/IT8795E and
+/// early IT87952E are left so, and entering or leaving configuration mode on
+/// them hangs some boards (Linux `it87`, `FEAT_NOCONF`).
+fn left_in_configuration(io: &dyn ConfigIo) -> bool {
+    io.word(0x20).is_some_and(ite_id)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Vendor {
+    Nuvoton,
+    Ite,
 }
 
 struct Config<'a> {
     io: &'a dyn ConfigIo,
     port: u16,
+    vendor: Vendor,
+    /// Whether this session sent the key, and so leaves configuration mode
+    /// at its end. A chip found in configuration mode is left in it.
+    keyed: bool,
     ldn: Option<u8>,
     options: Option<u8>,
     finished: bool,
 }
 impl<'a> Config<'a> {
-    fn enter(io: &'a dyn ConfigIo, port: u16) -> Option<Self> {
+    fn enter(io: &'a dyn ConfigIo, port: u16, vendor: Vendor) -> Option<Self> {
+        Self::open(io, port, vendor, true)
+    }
+    /// A session on a chip already in configuration mode: no key is sent
+    /// and the chip stays in configuration mode afterwards.
+    fn attach(io: &'a dyn ConfigIo, port: u16, vendor: Vendor) -> Option<Self> {
+        Self::open(io, port, vendor, false)
+    }
+    fn open(io: &'a dyn ConfigIo, port: u16, vendor: Vendor, keyed: bool) -> Option<Self> {
         let mut value = Self {
             io,
             port,
+            vendor,
+            keyed,
             ldn: None,
             options: None,
             finished: false,
         };
-        if !io.port(port, 0x87) || !io.port(port, 0x87) {
+        if !value.enter_mode() {
             return None;
         }
         value.ldn = io.read(0x07);
@@ -106,13 +136,33 @@ impl<'a> Config<'a> {
         }
         Some(())
     }
+    /// The key that opens configuration mode: Nuvoton's two 0x87 bytes, or
+    /// ITE's four-byte sequence, whose last byte differs per port. Nothing
+    /// for a chip found in configuration mode.
+    fn enter_mode(&self) -> bool {
+        if !self.keyed {
+            return true;
+        }
+        let key: &[u8] = match (self.vendor, self.port) {
+            (Vendor::Nuvoton, _) => &[0x87, 0x87],
+            (Vendor::Ite, 0x2e) => &[0x87, 0x01, 0x55, 0x55],
+            (Vendor::Ite, _) => &[0x87, 0x01, 0x55, 0xaa],
+        };
+        key.iter().all(|byte| self.io.port(self.port, *byte))
+    }
     fn exit_mode(&self) -> bool {
-        self.io.port(self.port, 0xaa)
+        if !self.keyed {
+            return true;
+        }
+        match self.vendor {
+            Vendor::Nuvoton => self.io.port(self.port, 0xaa),
+            // ITE leaves configuration mode through bit 1 of register 0x02.
+            Vendor::Ite => self.io.write(0x02, 0x02),
+        }
     }
     fn finish(&mut self) -> bool {
         // Re-enter because hardware-monitor reads happen outside configuration mode.
-        let mut ok = self.io.port(self.port, 0x87);
-        ok &= self.io.port(self.port, 0x87);
+        let mut ok = self.enter_mode();
         if let Some(options) = self.options {
             ok &= self.io.write(0x07, 0x0b);
             ok &= self.io.write(0x28, options);
@@ -136,6 +186,7 @@ impl Drop for Config<'_> {
 struct Chip {
     module: Module,
     port: u16,
+    vendor: Vendor,
     base: u16,
     name: &'static str,
     fans: usize,
@@ -156,6 +207,10 @@ pub(super) struct Board {
 }
 impl Board {
     pub fn sample(&mut self, frame: &mut CpuSensors) {
+        // Detection is recorded on disk (`guard`) before the bus is taken.
+        if !self.attempted && !crate::sensors::guard::admit(Probe::SuperIo) {
+            self.attempted = true;
+        }
         let Some(_isa) = IsaGuard::acquire() else {
             return;
         };
@@ -170,20 +225,28 @@ impl Board {
             return;
         }
         let Some(chip) = &mut self.chip else { return };
-        let Some(mut config) = Config::enter(&chip.module, chip.port) else {
-            return;
+        let readings = match chip.vendor {
+            // Nuvoton opens its monitoring I/O space only while a latch in
+            // configuration space is cleared; ITE's is always open.
+            Vendor::Nuvoton => {
+                let Some(mut config) = Config::enter(&chip.module, chip.port, chip.vendor) else {
+                    return;
+                };
+                if config.unlock().is_none() || !config.exit_mode() {
+                    return;
+                }
+                let readings = chip.read();
+                if !config.finish() { None } else { readings }
+            }
+            Vendor::Ite => chip.read_ite(),
         };
-        if config.unlock().is_none() || !config.exit_mode() {
-            return;
-        }
-        let readings = chip.read();
-        if !config.finish() || readings.is_none() {
+        if readings.is_none() {
             self.failed_at = Some(Instant::now());
             return;
         }
         frame.board_sensor = Some(chip.name.into());
         let readings = readings.unwrap();
-        frame.board_metrics = readings.metrics;
+        frame.board_metrics.extend(readings.metrics);
         for (index, rpm) in readings.fans.into_iter().enumerate() {
             let Some(rpm) = rpm else { continue };
             if rpm > 0.0 {
@@ -206,8 +269,80 @@ fn detect() -> Option<Chip> {
         if !module.call(b"ioctl_select_slot", &[slot], &mut []) {
             continue;
         }
-        let Some(mut config) = Config::enter(&module, port) else {
-            continue;
+        // An ITE chip already in configuration mode gets neither key.
+        let module = if left_in_configuration(&module) {
+            module
+        } else {
+            match detect_nuvoton(module, port) {
+                Ok(chip) => return Some(chip),
+                Err(module) => module,
+            }
+        };
+        if let Some(chip) = detect_ite(module, port) {
+            return Some(chip);
+        }
+    }
+    None
+}
+
+/// A monitoring base address read twice from configuration space: aligned to
+/// its 8-port window and clear of the fixed and PCI configuration ports.
+fn base_address(io: &dyn ConfigIo) -> Option<u16> {
+    let base = io.word(0x60)?;
+    let confirm = io.word(0x60)?;
+    (base == confirm
+        && (0x100..=0xfff0).contains(&base)
+        && base & 7 == 0
+        && !(0xcf8..=0xcff).contains(&base))
+    .then_some(base)
+}
+
+/// An ITE chip on `port`. Its environment controller is logical device 4;
+/// only an activated one is used.
+fn detect_ite(module: Module, port: u16) -> Option<Chip> {
+    let (base, name, fans) = ite_session(&module, port)?;
+    Some(Chip {
+        module,
+        port,
+        vendor: Vendor::Ite,
+        base,
+        name,
+        fans,
+        seen: 0,
+        strix_x670e: false,
+    })
+}
+
+/// The monitoring base, name and fan count of a supported ITE chip on the
+/// selected `port`. As Linux `it87` does, the ID is read before any key: a
+/// chip that answers is used as found and stays in configuration mode; only
+/// one that does not is sent the key, and leaves configuration mode again.
+fn ite_session(io: &dyn ConfigIo, port: u16) -> Option<(u16, &'static str, usize)> {
+    let mut config = if left_in_configuration(io) {
+        Config::attach(io, port, Vendor::Ite)?
+    } else {
+        Config::enter(io, port, Vendor::Ite)?
+    };
+    let result = (|| {
+        let (name, fans) = ite_profile(io.word(0x20)?)?;
+        if !io.find_bars() || !io.write(0x07, 0x04) {
+            return None;
+        }
+        if io.read(0x30)? & 1 == 0 {
+            return None;
+        }
+        Some((base_address(io)?, name, fans))
+    })();
+    let restored = config.finish();
+    drop(config);
+    result.filter(|_| restored)
+}
+
+/// A Nuvoton chip on `port`; hands the module back when there is none.
+fn detect_nuvoton(module: Module, port: u16) -> Result<Chip, Module> {
+    {
+        let Some(mut config) = Config::enter(&module, port, Vendor::Nuvoton) else {
+            return Err(module);
         };
         let result = (|| {
             let id = module.read(b"ioctl_superio_inw", &[0x20])? as u16;
@@ -216,23 +351,15 @@ fn detect() -> Option<Chip> {
             {
                 return None;
             }
-            let base = module.read(b"ioctl_superio_inw", &[0x60])? as u16;
-            let confirm = module.read(b"ioctl_superio_inw", &[0x60])? as u16;
-            if base != confirm
-                || !(0x100..=0xfff0).contains(&base)
-                || base & 7 != 0
-                || (0xcf8..=0xcff).contains(&base)
-            {
-                return None;
-            }
-            Some((base, name, fans))
+            Some((base_address(&module)?, name, fans))
         })();
         let restored = config.finish();
         drop(config);
         if let Some((base, name, fans)) = result.filter(|_| restored) {
-            return Some(Chip {
+            return Ok(Chip {
                 module,
                 port,
+                vendor: Vendor::Nuvoton,
                 base,
                 name,
                 fans,
@@ -241,8 +368,28 @@ fn detect() -> Option<Chip> {
             });
         }
     }
-    None
+    Err(module)
 }
+
+/// ITE chips whose fan registers are confirmed; IT8728F counts five fans in
+/// 16 bits (Linux `it87`, LibreHardwareMonitor).
+fn ite_profile(id: u16) -> Option<(&'static str, usize)> {
+    match id {
+        0x8728 => Some(("IT8728F", 5)),
+        _ => None,
+    }
+}
+
+/// ITE fan count low and high bytes, per fan.
+const ITE_FAN_REGISTERS: [(u8, u8); 5] = [
+    (0x0d, 0x18),
+    (0x0e, 0x19),
+    (0x0f, 0x1a),
+    (0x80, 0x81),
+    (0x82, 0x83),
+];
+/// ITE environment controllers answer 0x90 here.
+const ITE_VENDOR_REGISTER: u8 = 0x58;
 
 fn chip_profile(id: u16) -> Option<(&'static str, usize)> {
     Some(match id {
@@ -270,6 +417,27 @@ impl Chip {
             return None;
         }
         read_port(&self.module, self.base + 6)
+    }
+    fn ite_byte(&self, register: u8) -> Option<u8> {
+        if !write_port(&self.module, self.base + 5, register) {
+            return None;
+        }
+        read_port(&self.module, self.base + 6)
+    }
+    fn read_ite(&self) -> Option<Readings> {
+        if self.ite_byte(ITE_VENDOR_REGISTER)? != 0x90 {
+            return None;
+        }
+        let mut fans = Vec::with_capacity(self.fans);
+        for &(low, high) in &ITE_FAN_REGISTERS[..self.fans] {
+            let low = self.ite_byte(low)?;
+            let high = self.ite_byte(high)?;
+            fans.push(ite_fan_rpm(u16::from_le_bytes([low, high])));
+        }
+        Some(Readings {
+            fans,
+            metrics: Vec::new(),
+        })
     }
     fn read(&self) -> Option<Readings> {
         // Preserve the bank selector for other cooperating monitor programs.
@@ -402,6 +570,16 @@ fn board_metrics(read: impl Fn(u16) -> Option<u8>) -> Vec<BoardMetric> {
     values
 }
 
+/// A 16-bit ITE fan count: all ones for a stopped fan, and counts this low
+/// are noise rather than a fan past 20 000 rpm.
+fn ite_fan_rpm(count: u16) -> Option<f32> {
+    match count {
+        0xffff => Some(0.0),
+        0..=0x3f => None,
+        _ => super::valid(1_350_000.0 / (f64::from(count) * 2.0), 0.0, 20000.0),
+    }
+}
+
 fn fan_rpm(high: u8, low: u8) -> Option<f32> {
     let count = (u16::from(high) << 5) | u16::from(low & 31);
     if count == 0 || count == 0x1fff {
@@ -442,6 +620,157 @@ mod tests {
             self.last_port.set(value);
             true
         }
+        fn word(&self, _: u8) -> Option<u16> {
+            None
+        }
+        fn find_bars(&self) -> bool {
+            true
+        }
+    }
+
+    /// An ITE chip that records every port and configuration write. It
+    /// answers in configuration space only in configuration mode, which the
+    /// four-byte key opens and register 2 closes.
+    #[derive(Default)]
+    struct IteConfig {
+        id: u16,
+        configuring: std::cell::Cell<bool>,
+        key: std::cell::Cell<u8>,
+        ldn: std::cell::Cell<u8>,
+        log: std::cell::RefCell<Vec<(&'static str, u8, u8)>>,
+    }
+    impl IteConfig {
+        fn new(id: u16, configuring: bool) -> Self {
+            let io = Self {
+                id,
+                ..Self::default()
+            };
+            io.configuring.set(configuring);
+            io.ldn.set(2);
+            io
+        }
+    }
+    impl ConfigIo for IteConfig {
+        fn read(&self, register: u8) -> Option<u8> {
+            if !self.configuring.get() {
+                return Some(0xff);
+            }
+            match register {
+                7 => Some(self.ldn.get()),
+                0x30 => Some(1),
+                _ => None,
+            }
+        }
+        fn write(&self, register: u8, value: u8) -> bool {
+            if self.configuring.get() {
+                match (register, value) {
+                    (7, _) => self.ldn.set(value),
+                    (2, 2) => self.configuring.set(false),
+                    _ => {}
+                }
+            }
+            self.log.borrow_mut().push(("config", register, value));
+            true
+        }
+        fn port(&self, port: u16, value: u8) -> bool {
+            self.log.borrow_mut().push(("port", port as u8, value));
+            self.key.set(self.key.get() + 1);
+            if self.key.get().is_multiple_of(4) {
+                self.configuring.set(true);
+            }
+            true
+        }
+        fn word(&self, register: u8) -> Option<u16> {
+            Some(match (self.configuring.get(), register) {
+                (true, 0x20) => self.id,
+                (true, 0x60) => 0x290,
+                _ => 0xffff,
+            })
+        }
+        fn find_bars(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn an_ite_chip_left_in_configuration_mode_gets_no_key_and_stays_in_it() {
+        // IT8792E/IT8795E, IT8790E and early IT87952E, then a supported chip.
+        for (id, found) in [
+            (0x8733, None),
+            (0x8790, None),
+            (0x8695, None),
+            (0x8728, Some((0x290, "IT8728F", 5))),
+        ] {
+            let io = IteConfig::new(id, true);
+            assert_eq!(ite_session(&io, 0x4e), found);
+            let log = io.log.borrow();
+            assert!(log.iter().all(|(kind, ..)| *kind == "config"), "{log:?}");
+            assert!(!log.contains(&("config", 2, 2)));
+            assert!(io.configuring.get());
+            assert_eq!(io.ldn.get(), 2);
+        }
+    }
+
+    #[test]
+    fn an_ite_chip_out_of_configuration_mode_is_keyed_and_left_again() {
+        for id in [0x8728, 0x8620] {
+            let io = IteConfig::new(id, false);
+            let found = ite_session(&io, 0x2e);
+            assert_eq!(found, (id == 0x8728).then_some((0x290, "IT8728F", 5)));
+            let log = io.log.borrow();
+            assert_eq!(
+                log[..4],
+                [0x87, 0x01, 0x55, 0x55].map(|v| ("port", 0x2e, v))
+            );
+            assert_eq!(log.last(), Some(&("config", 2, 2)));
+            assert!(!io.configuring.get());
+            assert_eq!(io.ldn.get(), 2);
+        }
+        // Nothing answers before or after the key.
+        let io = IteConfig::new(0xffff, false);
+        assert_eq!(ite_session(&io, 0x2e), None);
+        assert!(!left_in_configuration(&io));
+    }
+
+    #[test]
+    fn only_ite_ids_count_as_left_in_configuration_mode() {
+        for id in [0x8733, 0x8790, 0x8695, 0x8728, 0x8620] {
+            assert!(ite_id(id), "{id:#x}");
+        }
+        for id in [0xffff, 0x0000, 0xd802, 0xc803] {
+            assert!(!ite_id(id), "{id:#x}");
+        }
+    }
+
+    #[test]
+    fn ite_sessions_use_its_own_keys_and_restore_the_logical_device() {
+        for (port, last) in [(0x2e, 0x55), (0x4e, 0xaa)] {
+            let io = IteConfig::new(0x8728, false);
+            {
+                let config = Config::enter(&io, port, Vendor::Ite).unwrap();
+                assert!(io.write(0x07, 0x04));
+                drop(config);
+            }
+            assert_eq!(io.ldn.get(), 2);
+            let log = io.log.borrow();
+            let key = [0x87, 0x01, 0x55, last].map(|v| ("port", port as u8, v));
+            assert_eq!(log[..4], key);
+            // Restored and left through register 2, never the Nuvoton exit key.
+            assert_eq!(log[log.len() - 2..], [("config", 7, 2), ("config", 2, 2)]);
+            if port == 0x2e {
+                assert!(!log.contains(&("port", 0x2e, 0xaa)));
+            }
+        }
+    }
+
+    #[test]
+    fn ite_fan_counts_and_chip_ids_are_bounded() {
+        assert_eq!(ite_profile(0x8728), Some(("IT8728F", 5)));
+        assert_eq!(ite_profile(0x8686), None);
+        assert_eq!(ite_fan_rpm(562), Some(1_350_000.0 / 1124.0));
+        assert_eq!(ite_fan_rpm(0xffff), Some(0.0));
+        assert_eq!(ite_fan_rpm(0x3f), None);
+        assert_eq!(ite_fan_rpm(0), None);
     }
     #[test]
     fn restores_monitor_access_latch_and_logical_device_on_success_and_failure() {
@@ -453,7 +782,7 @@ mod tests {
                 last_port: 0.into(),
             };
             {
-                let mut config = Config::enter(&io, 0x2e).unwrap();
+                let mut config = Config::enter(&io, 0x2e, Vendor::Nuvoton).unwrap();
                 assert_eq!(config.unlock().is_none(), fail);
                 if !fail {
                     assert_eq!(io.options.get(), 0xa5);
