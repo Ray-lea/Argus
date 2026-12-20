@@ -281,7 +281,8 @@ pub fn query(
         }
         "get_history_series" => {
             let (from, to) = args.range()?;
-            let metrics = match (given.get("keys"), given.get("adapter")) {
+            // A null argument counts as absent, as for every other tool.
+            let metrics = match (args.get("keys"), args.get("adapter")) {
                 (Some(keys), None) => SeriesMetrics::Keys(
                     Vec::<String>::deserialize(keys)
                         .map_err(|_| bad("`keys` is a list of metric keys."))?,
@@ -534,6 +535,32 @@ mod tests {
                 from: NOW - DAY_MS,
                 to: NOW,
                 points: 30
+            })
+        );
+        // Clients that fill unset optional arguments with null are answered
+        // as if they had left them out.
+        assert_eq!(
+            ask(
+                "get_history_series",
+                json!({"keys": ["cpu"], "adapter": null})
+            ),
+            Ok(Query::HistorySeries {
+                metrics: SeriesMetrics::Keys(vec!["cpu".into()]),
+                from: NOW - DAY_MS,
+                to: NOW,
+                points: 60
+            })
+        );
+        assert_eq!(
+            ask(
+                "get_history_series",
+                json!({"keys": null, "adapter": "Wi-Fi"})
+            ),
+            Ok(Query::HistorySeries {
+                metrics: SeriesMetrics::Adapter("Wi-Fi".into()),
+                from: NOW - DAY_MS,
+                to: NOW,
+                points: 60
             })
         );
     }
