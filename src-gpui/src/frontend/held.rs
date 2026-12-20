@@ -114,6 +114,11 @@ pub(in crate::frontend) struct Held {
     pub(in crate::frontend) updates: Heard<UpdateStatus>,
     pub(in crate::frontend) taskmgr: Heard<argus_service::taskmgr::Status>,
     pub(in crate::frontend) administrator: Heard<argus_service::admin::Status>,
+    /// The administrator mode's status as first told, at start: whether an
+    /// administrator start fell back to standard permissions
+    /// (`announce_administrator`). Later answers leave it: one that a change
+    /// made since brings, before the window first shows, is not the start's.
+    pub(in crate::frontend) administrator_at_start: Option<argus_service::admin::Status>,
     pub(in crate::frontend) ai_access: Heard<argus_app::automation::AccessStatus>,
     /// The process watch; nothing while no process is watched.
     pub(in crate::frontend) process_watch: Heard<WatchView>,
@@ -147,6 +152,7 @@ impl Held {
             updates: Heard::NotYet,
             taskmgr: Heard::NotYet,
             administrator: Heard::NotYet,
+            administrator_at_start: None,
             ai_access: Heard::NotYet,
             process_watch: Heard::NotYet,
             lockers: Heard::NotYet,
@@ -200,6 +206,8 @@ impl Held {
                 self.taskmgr = Heard::Told(told.clone());
             }
             (Answer::Administrator, AppReply::AdministratorStatus(told)) => {
+                self.administrator_at_start
+                    .get_or_insert_with(|| told.clone());
                 self.administrator = Heard::Told(told.clone());
             }
             (Answer::AiAccess, AppReply::AiAccessStatus(told)) => {
@@ -389,6 +397,35 @@ mod tests {
         assert!(held.has(&Answer::HistoryDays) && held.has(&Answer::HistoryEvents));
         held.forget(&Answer::HistoryEvents);
         assert!(!held.has(&Answer::HistoryEvents));
+    }
+
+    #[test]
+    fn the_administrator_status_at_start_is_the_first_told() {
+        use argus_service::admin::{AdminError, Status};
+        let status = |error| {
+            AppReply::AdministratorStatus(Status {
+                error,
+                ..Default::default()
+            })
+        };
+        let mut held = Held::fresh();
+        assert!(held.administrator_at_start.is_none());
+        assert!(held.keep(&Answer::Administrator, &status(None)));
+        // A change made since, even before the start's is announced, and
+        // one asked for again, are not the start's.
+        assert!(held.keep(&Answer::Administrator, &status(Some(AdminError::Busy))));
+        held.forget(&Answer::Administrator);
+        assert!(held.keep(&Answer::Administrator, &status(Some(AdminError::Fallback))));
+        assert_eq!(
+            held.administrator.get().and_then(|s| s.error.clone()),
+            Some(AdminError::Fallback)
+        );
+        assert_eq!(
+            held.administrator_at_start
+                .as_ref()
+                .map(|s| s.error.clone()),
+            Some(None)
+        );
     }
 
     #[test]
