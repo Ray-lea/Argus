@@ -104,6 +104,11 @@ impl HardwareState {
     pub(in crate::frontend) fn has_pending_locate_problem(&self) -> bool {
         self.devices.pending_locate_problem
     }
+
+    /// Drops a pending locate-problem request after the device list request fails.
+    pub(in crate::frontend) fn cancel_pending_locate_problem(&mut self) {
+        self.devices.pending_locate_problem = false;
+    }
 }
 
 impl Default for HardwareState {

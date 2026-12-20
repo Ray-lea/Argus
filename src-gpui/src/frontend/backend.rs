@@ -360,14 +360,16 @@ impl Desktop {
                 let settings = pending.cache == Some(Answer::Settings)
                     || (pending.command.is_setter() && is_settings_reply);
                 if let Some(key) = pending.cache.as_ref() {
-                    self.held.keep(key, &reply);
+                    let kept = self.held.keep(key, &reply);
                     // A locate-problem click made before the tree arrived
                     // runs once the device list is held.
-                    if matches!(key, Answer::Devices)
-                        && self.hardware.has_pending_locate_problem()
-                        && self.held.devices.get().is_some()
+                    if matches!(key, Answer::Devices) && self.hardware.has_pending_locate_problem()
                     {
-                        self.locate_problem_device(window, cx);
+                        if kept && self.held.devices.get().is_some() {
+                            self.locate_problem_device(window, cx);
+                        } else if !kept {
+                            self.hardware.cancel_pending_locate_problem();
+                        }
                     }
                 }
                 if let PendingCommand::WatchProcess { op } = &pending.command {
@@ -406,6 +408,9 @@ impl Desktop {
                 }
             }
             Err(error) => {
+                if pending.cache == Some(Answer::Devices) {
+                    self.hardware.cancel_pending_locate_problem();
+                }
                 if pending.cache == Some(Answer::Settings) {
                     let mut rejected_thresholds = None;
                     let restored_monitor = match pending.command.command_name() {
