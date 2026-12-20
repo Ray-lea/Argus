@@ -124,9 +124,9 @@ impl Desktop {
                     cx,
                 )
                 .selected(active)
+                // On: ringed in the accent itself, as the other switches.
                 .when(active, |b| {
-                    b.bg(p.accent.opacity(0.14))
-                        .border_color(p.accent.opacity(0.5))
+                    b.bg(p.accent.opacity(0.14)).border_color(p.accent)
                 })
                 .accessibility_label(title)
                 .tooltip(move |window, cx| {

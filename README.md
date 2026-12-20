@@ -113,7 +113,15 @@ Argus 采用 Rust 直接调用 Windows 原生接口，基于 GPUI Kit 原生组�
 
 可在 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 或[官网下载页](https://argustask.com/download/)获取最新版本。
 
+<a id="code-signing-policy"></a>
+
 安装版与免安装版的区别、下载校验与更新方法见[安装与更新](docs/start/install.md)。
+
+## 🔒 隐私政策
+
+Argus 在本机处理进程、硬件、网络连接与资源占用数据。设置、历史记录和诊断日志保存在本机。Argus 不含使用行为遥测、广告追踪或自动崩溃上报。
+
+自动更新、驱动下载、外部服务与反馈涉及的数据处理方式见[隐私政策](PRIVACY.md#简体中文)（[English](PRIVACY.md#english)）。
 
 ## 💻 系统要求
 
@@ -183,22 +191,6 @@ Argus 采用 Rust 直接调用 Windows 原生接口，基于 GPUI Kit 原生组�
 
 - [ ] **硬件传感器扩展**：基于官方 PawnIO 驱动持续扩大消费级硬件的传感器覆盖范围（当前支持见[硬件支持范围](docs/guide/hardware-data.md)）
 - [ ] **快捷键扩展**：区分左右修饰键，支持仅由修饰键或两个普通键组成的组合
-
-<a id="code-signing-policy"></a>
-
-## 🔐 代码签名策略（Code signing policy）
-
-免费代码签名服务由 [SignPath.io](https://about.signpath.io/) 提供，代码签名证书由 [SignPath Foundation](https://signpath.org/) 提供。
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-当前已接入测试签名，正式发布仍使用未签署 Windows Authenticode 的文件。正式签名启用后，签名范围为本仓库源码经 GitHub Actions 构建的 Argus 主程序、任务管理器辅助程序、卸载程序与安装程序；随附的第三方程序保留其原有签名。
-
-- **代码提交与审查（Committers and reviewers）**：[@Ray-lea](https://github.com/Ray-lea)，负责维护代码及审查外部贡献。
-- **签名审批（Approvers）**：[@Ray-lea](https://github.com/Ray-lea)，负责人工批准每个正式签名请求。
-- **隐私策略（Privacy policy）**：[简体中文](PRIVACY.md#简体中文) · [English](PRIVACY.md#english)。说明默认开启的更新检查、代理回退、按需下载 PawnIO、主动反馈及第三方服务的数据处理。
-
-应用内更新使用独立的 Minisign 发布密钥校验安装包与版本号；Windows Authenticode 用于验证可执行文件的签名者。
 
 ## 🙏 致谢
 

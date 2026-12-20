@@ -1817,7 +1817,7 @@ impl Desktop {
                     &["pcap", "pcapng", "cap"],
                 )
                 .set_title(label("performance.network.analysisOpenCapture")),
-            false,
+            crate::platform::file_picker::Pick::File,
         ) else {
             return;
         };

@@ -933,6 +933,7 @@ impl Desktop {
             .flex_shrink_0()
         });
 
+        let stretch = bounce::Stretch::inside();
         let body = div()
             .id(SharedString::from(format!("{page}-content")))
             .size_full()
@@ -952,11 +953,20 @@ impl Desktop {
                 MouseButton::Left,
                 cx.listener(move |this, _, _, _| rail(this).picked = false),
             )
-            .child(scrollbar::scrollbar(
-                SharedString::from(format!("{page}-scrollbar")),
-                &scroll,
-                p.dark,
-            ));
+            .child(
+                scrollbar::scrollbar(
+                    SharedString::from(format!("{page}-scrollbar")),
+                    &scroll,
+                    p.dark,
+                )
+                .stretch(stretch.clone()),
+            );
+        let body = bounce::bouncing(
+            SharedString::from(format!("{page}-bounce")),
+            &scroll,
+            body,
+            &stretch,
+        );
 
         let mark = gpui_kit::base::motion::transition(
             format!("{page}-nav-mark"),

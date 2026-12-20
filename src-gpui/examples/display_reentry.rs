@@ -21,7 +21,7 @@ impl Render for Probe {
 fn main() {
     gpui_kit::application().run(|cx| {
         gpui_kit::init(cx);
-        gpui_kit::open_window(
+        let opened = gpui_kit::open_window(
             WindowOptions {
                 show: false,
                 focus: false,
@@ -51,8 +51,12 @@ fn main() {
                 });
                 cx.new(|_| Probe)
             },
-        )
-        .expect("open isolated probe window");
+        );
+        // GPUI opens windows from a task.
+        cx.spawn(async move |_| {
+            opened.await.expect("open isolated probe window");
+        })
+        .detach();
         cx.spawn(async |cx| {
             cx.background_executor().timer(Duration::from_secs(2)).await;
             cx.update(|cx| cx.quit());

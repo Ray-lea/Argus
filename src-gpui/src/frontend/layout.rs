@@ -1308,7 +1308,7 @@ impl Desktop {
             }))
             .child(
                 self.tool_face(PICK_WINDOW, "", Some("CrosshairIcon"), active)
-                    .when(active, |b| b.border_color(p.accent.opacity(0.55)))
+                    .when(active, |b| b.border_color(p.accent))
                     .accessibility_label(title)
                     .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
                     .on_click(cx.listener(|this, _, window, cx| {

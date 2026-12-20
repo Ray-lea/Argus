@@ -477,6 +477,10 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) fixture_watch: Heard<WatchView>,
     /// The table's selected row (name, or name and PID).
     pub(super) selected: Option<String>,
+    /// The process table's keyboard focus, made with its first drawing: while
+    /// it holds the focus, the selected row is the node assistive technology
+    /// follows.
+    pub(super) table_focus: Option<gpui_kit::gpui::FocusHandle>,
     /// The processes the tooltip ranks, for the point (start, span) they were asked for.
     pub(super) tip: Option<((i64, i64), super::tip::TipAnswer)>,
     pub(super) tip_for: Option<(i64, i64)>,
@@ -781,6 +785,7 @@ impl Default for HistoryState {
             fixture_points: None,
             fixture_watch: Heard::NotYet,
             selected: None,
+            table_focus: None,
             tip: None,
             tip_for: None,
             tip_kind: super::tip::TipList::Nothing,
@@ -1178,9 +1183,24 @@ impl HistoryState {
     /// Moves the window by `dt` inside the range; this pauses following.
     pub(super) fn pan(&mut self, dt: i64, duration: Duration) {
         let span = self.span();
-        let from =
-            (self.view.0 + dt).clamp(self.extent.0, (self.extent.1 - span).max(self.extent.0));
+        let from = self.panned(dt);
         self.set_window(from, from + span, duration);
+    }
+
+    /// Where the window starts moved by `dt` inside the range.
+    fn panned(&self, dt: i64) -> i64 {
+        let span = self.span();
+        (self.view.0 + dt).clamp(self.extent.0, (self.extent.1 - span).max(self.extent.0))
+    }
+
+    /// Moves the window by `dt` as `pan` does, but only when it moves: a
+    /// touchpad brushed sideways at the range's end keeps following.
+    pub(super) fn pan_if_moved(&mut self, dt: i64, duration: Duration) -> bool {
+        if self.panned(dt) == self.view.0 {
+            return false;
+        }
+        self.pan(dt, duration);
+        true
     }
 
     /// The whole range again.

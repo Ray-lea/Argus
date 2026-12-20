@@ -22,6 +22,7 @@ mod pipe;
 mod pipe_server;
 pub mod platform;
 mod poller;
+pub mod portable_cleanup;
 mod protocol;
 mod registration;
 mod security;

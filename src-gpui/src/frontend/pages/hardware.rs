@@ -532,7 +532,13 @@ impl Desktop {
         let dialog = rfd::FileDialog::new()
             .add_filter(label("hardware.model.filter"), &["json"])
             .set_title(label("hardware.model.import"));
-        let Some(picker) = self.start_picker(window, cx, "board-model", dialog, false) else {
+        let Some(picker) = self.start_picker(
+            window,
+            cx,
+            "board-model",
+            dialog,
+            crate::platform::file_picker::Pick::File,
+        ) else {
             return;
         };
         cx.spawn_in(window, async move |this, cx| {

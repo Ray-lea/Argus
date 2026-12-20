@@ -168,7 +168,6 @@ async function local() {
     "changelog/",
     "security/",
     "privacy/",
-    "signing/",
   ]) {
     for (const { id } of languages) {
       const prefix = id === "zh" ? "" : id + "/";
@@ -238,6 +237,14 @@ async function local() {
     }
   }
   const moved = await readFile(join(dir, "_redirects"), "utf8");
+  for (const { id } of languages) {
+    const from = localized(id, "/signing/");
+    const to = localized(id, "/download/");
+    assert(!pages.has(from.slice(1) + "index.html"), "Obsolete page " + from);
+    assert(pages.get(to.slice(1) + "index.html").ids.has("checksums"), "Missing checksum anchor on " + to);
+    for (const path of [from, from + "index.md"])
+      assert(moved.split(/\r?\n/).includes(`${path} ${to}#checksums 301`), "Missing redirect for " + path);
+  }
   // Each old address also redirects as index.md, where requests for Markdown arrive.
   for (const from of ["/questions/", "/en/questions/", "/search/"].flatMap((path) => [path, path + "index.md"]))
     assert(

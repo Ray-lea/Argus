@@ -134,7 +134,7 @@ On Mica windows, the dialog backdrop linearly animates its dimness over 167 ms. 
 
 From the first panel opening until the last panel closes, the window keeps the same layer stack. On close, the panel and scrim begin fading together, with the panel removed after 100 ms; once the scrim finishes fading to full transparency, the window returns to normal rendering.
 
-Panel scale timing is documented in [Native frontend](../architecture/frontend.md#dialogs-and-input), and layered rendering in [Windows renderer patches](../../vendor/gpui-pre-windows/ARGUS-PATCHES.md).
+Panel scale timing is documented in [Native frontend](../architecture/frontend.md#dialogs-and-input), and layered rendering in [Windows renderer patches](../../vendor/gpui_renderer_d3d11/ARGUS-PATCHES.md).
 
 Nested panels share one scrim. Closing an upper panel leaves the underlying panel at its existing dimness. Reversing mid-fade continues from that frame's current dimness at the same rate. Opaque windows draw the fade directly over the page. Mica windows lacking layered compositing use a fixed scrim and restore brightness when the last panel disappears. With **Interface animations** off, panels and the scrim appear and disappear immediately.
 
