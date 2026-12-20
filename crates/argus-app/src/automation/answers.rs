@@ -622,6 +622,10 @@ fn series(
             }
         };
         let series = history::series(dir, from, to, bucket, from, keys);
+        // Retention can remove the last day between the catalog and series reads.
+        if series.ts.is_empty() {
+            return Err(unavailable("Nothing was recorded in this range."));
+        }
         Ok((series, channels, unknown))
     })??;
     let time = Times(sources);
