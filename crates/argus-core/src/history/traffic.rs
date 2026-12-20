@@ -393,6 +393,12 @@ impl Ledger {
     }
 }
 
+// The first sample after UTC midnight may also hold the previous local
+// date's share of an interval of at most MAX_CADENCE_MS.
+fn ledger_dates(start: i64, last: i64) -> std::ops::RangeInclusive<i64> {
+    (start - MAX_CADENCE_MS).div_euclid(DAY_MS)..=last.div_euclid(DAY_MS)
+}
+
 /// Inclusive local day bounds. The live UTC partition replaces its saved
 /// copy, so refreshing the view never counts the same bytes twice.
 pub fn daily_traffic(dir: &Path, from: i64, to: i64) -> io::Result<Vec<TrafficDay>> {
@@ -403,6 +409,7 @@ pub fn daily_traffic(dir: &Path, from: i64, to: i64) -> io::Result<Vec<TrafficDa
     let mut days = BTreeMap::new();
     let mut unavailable = Vec::new();
     for utc in from - 1..=to + 1 {
+        let affected = || ledger_dates(local_ms(utc * DAY_MS), local_ms((utc + 1) * DAY_MS - 1));
         let saved;
         let part = match live
             .traffic
@@ -411,17 +418,14 @@ pub fn daily_traffic(dir: &Path, from: i64, to: i64) -> io::Result<Vec<TrafficDa
             .find(|p| p.utc == utc)
         {
             Some(part) if part.needs_base => {
-                let start = local_ms(utc * DAY_MS).div_euclid(DAY_MS);
-                let end = local_ms((utc + 1) * DAY_MS - 1).div_euclid(DAY_MS);
-                unavailable.extend(start..=end);
+                unavailable.extend(affected());
+                unavailable.extend(part.rows.iter().map(|row| row.day));
                 continue;
             }
             Some(part) => part.as_ref(),
             None => {
                 let Ok(part) = Partition::load(dir, utc) else {
-                    let start = local_ms(utc * DAY_MS).div_euclid(DAY_MS);
-                    let end = local_ms((utc + 1) * DAY_MS - 1).div_euclid(DAY_MS);
-                    unavailable.extend(start..=end);
+                    unavailable.extend(affected());
                     continue;
                 };
                 saved = part;
@@ -458,7 +462,7 @@ pub fn daily_traffic(dir: &Path, from: i64, to: i64) -> io::Result<Vec<TrafficDa
 pub fn traffic_with_history(dir: &Path, from: i64, to: i64) -> io::Result<Vec<TrafficDay>> {
     let mut rows = daily_traffic(dir, from, to)?;
     let mut prior = Vec::new();
-    for row in &rows {
+    for row in &mut rows {
         let Some(since) = row.since_ms else { continue };
         if since.div_euclid(DAY_MS).abs_diff(row.day) > 1 {
             continue;
@@ -475,7 +479,7 @@ pub fn traffic_with_history(dir: &Path, from: i64, to: i64) -> io::Result<Vec<Tr
         if !has_earlier_frames(dir, row.day, end) {
             continue;
         }
-        collect_history(
+        let failed = collect_history(
             dir,
             (row.day - 1) * DAY_MS,
             end,
@@ -483,12 +487,13 @@ pub fn traffic_with_history(dir: &Path, from: i64, to: i64) -> io::Result<Vec<Tr
             Some(since),
             &mut prior,
         );
+        row.unavailable = failed.contains(&row.day);
     }
     let missing: Vec<_> = (from..=to)
         .filter(|d| !rows.iter().any(|r| r.day == *d))
         .collect();
     if let (Some(first), Some(last)) = (missing.first(), missing.last()) {
-        collect_history(
+        let failed = collect_history(
             dir,
             (first - 1) * DAY_MS,
             (last + 2) * DAY_MS - 1,
@@ -496,6 +501,11 @@ pub fn traffic_with_history(dir: &Path, from: i64, to: i64) -> io::Result<Vec<Tr
             None,
             &mut prior,
         );
+        rows.extend(failed.into_iter().map(|day| TrafficDay {
+            day,
+            unavailable: true,
+            ..Default::default()
+        }));
     }
     rows.extend(prior);
     Ok(rows)
@@ -506,8 +516,11 @@ fn has_earlier_frames(dir: &Path, day: i64, end: i64) -> bool {
         .read()
         .unwrap_or_else(|e| e.into_inner());
     (day - 1..=end.div_euclid(DAY_MS)).rev().any(|utc| {
-        let Some(idx) = index(&day_path(dir, utc)) else {
-            return false;
+        let path = day_path(dir, utc);
+        let Some(idx) = index(&path) else {
+            // Let the checked backfill distinguish an I/O failure from an
+            // absent day instead of treating a failed probe as complete.
+            return !matches!(path.try_exists(), Ok(false));
         };
         let start = utc * DAY_MS;
         let span = if idx.is_sealed() { MINUTE_MS } else { FRAME_MS };
@@ -526,7 +539,8 @@ fn collect_history(
     missing: &[i64],
     since_ms: Option<i64>,
     rows: &mut Vec<TrafficDay>,
-) {
+) -> Vec<i64> {
+    let mut failed = Vec::new();
     let mut keys = vec!["netReceive".to_owned(), "netSend".to_owned()];
     let mut cards = BTreeMap::new();
     for channel in channels(dir, start, end) {
@@ -539,7 +553,7 @@ fn collect_history(
     }
     let mut estimates = BTreeMap::new();
     for chunk in keys.chunks(128) {
-        let data = series::recorded_bytes(dir, start, end, chunk);
+        let data = series::recorded_bytes(dir, start, end, chunk, &mut failed);
         for (i, ts) in data.ts.iter().enumerate() {
             let day = local_ms(*ts).div_euclid(DAY_MS);
             if !missing.contains(&day) {
@@ -577,7 +591,21 @@ fn collect_history(
             }
         }
     }
+    let affected: Vec<_> = missing
+        .iter()
+        .copied()
+        .filter(|day| {
+            failed.iter().any(|utc| {
+                let first = local_ms(utc * DAY_MS).div_euclid(DAY_MS);
+                let last = local_ms(((utc + 1) * DAY_MS - 1).min(end)).div_euclid(DAY_MS);
+                (first..=last).contains(day)
+            })
+        })
+        .collect();
     for mut row in estimates.into_values() {
+        if affected.contains(&row.day) {
+            continue;
+        }
         let mut rx = 0u64;
         let mut tx = 0u64;
         for card in &row.breakdown {
@@ -595,6 +623,7 @@ fn collect_history(
         }
         rows.push(row);
     }
+    affected
 }
 
 #[cfg(test)]
@@ -707,6 +736,54 @@ mod tests {
     }
 
     #[test]
+    fn utc_midnight_split_marks_both_dates_only_when_the_interval_can_cross() {
+        let midnight = 20_000 * DAY_MS;
+        let affected = ledger_dates(midnight, midnight + DAY_MS - 1);
+        assert_eq!(affected, 19999..=20000);
+        assert_eq!(
+            ledger_dates(midnight + MAX_CADENCE_MS, midnight + DAY_MS - 1),
+            20000..=20000
+        );
+        let dir = temp_dir("traffic-split-failure");
+        let path = day_path(&dir, 20000);
+        fs::File::create(&path).unwrap();
+        fs::write(path.with_extension("traffic"), b"broken").unwrap();
+        let mut ledger = Ledger::default();
+        for ts in [midnight - 500, midnight + 500] {
+            ledger.sample(&dir, ts, ts, &[nic("LAN", Some((10, 6)))], true);
+        }
+        let part = ledger.current().unwrap();
+        assert!(part.needs_base);
+        assert_eq!(part.rows.len(), 2);
+        assert!(
+            part.rows
+                .iter()
+                .all(|r| affected.contains(&r.day) && r.received == 5)
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn traffic_missing_history_is_empty_but_read_failure_retries() {
+        let dir = temp_dir("traffic-read-history");
+        let utc = 20000;
+        let since = utc * DAY_MS + 6 * 3_600_000;
+        let day = local_ms(since).div_euclid(DAY_MS);
+        assert!(traffic_with_history(&dir, day, day).unwrap().is_empty());
+        let path = day_path(&dir, utc);
+        fs::create_dir(&path).unwrap();
+        let rows = traffic_with_history(&dir, day, day).unwrap();
+        assert!(rows.iter().any(|r| r.day == day && r.unavailable));
+        let mut part = Partition::load(&dir, utc).unwrap();
+        part.row(day, since).record(7, 2, "LAN", "abc");
+        part.save(&dir).unwrap();
+        let rows = traffic_with_history(&dir, day, day).unwrap();
+        assert!(rows[0].unavailable);
+        assert_eq!(rows[0].received, 7);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn old_rates_use_observed_frames_only_and_never_overlap_the_ledger() {
         let dir = temp_dir("daily-history");
         let start = 20_000 * DAY_MS + 6 * 3_600_000;
@@ -736,6 +813,19 @@ mod tests {
         assert_eq!(rows.len(), 1);
         part.rows[0].since_ms = Some(start + 5000);
         part.save(&dir).unwrap();
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            forget(&dir);
+            let lock = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(day_path(&dir, 20000))
+                .unwrap();
+            let blocked = traffic_with_history(&dir, day, day).unwrap();
+            assert!(blocked[0].unavailable);
+            drop(lock);
+        }
         let mut rows = traffic_with_history(&dir, day, day).unwrap();
         let prior = rows.split_off(1);
         TrafficDay::include_history(&mut rows, &prior);

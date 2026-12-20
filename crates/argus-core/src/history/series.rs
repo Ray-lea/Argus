@@ -375,11 +375,17 @@ pub fn series(
     origin: i64,
     keys: &[String],
 ) -> HistorySeries {
-    read_series(dir, from, to, bucket, origin, keys, false)
+    read_series(dir, from, to, bucket, origin, keys, None)
 }
 
-pub(super) fn recorded_bytes(dir: &Path, from: i64, to: i64, keys: &[String]) -> HistorySeries {
-    read_series(dir, from, to, 900_000, 0, keys, true)
+pub(super) fn recorded_bytes(
+    dir: &Path,
+    from: i64,
+    to: i64,
+    keys: &[String],
+    failed: &mut Vec<i64>,
+) -> HistorySeries {
+    read_series(dir, from, to, 900_000, 0, keys, Some(failed))
 }
 
 fn read_series(
@@ -389,8 +395,9 @@ fn read_series(
     bucket: i64,
     origin: i64,
     keys: &[String],
-    integrate: bool,
+    mut failed: Option<&mut Vec<i64>>,
 ) -> HistorySeries {
+    let integrate = failed.is_some();
     let _read = maintenance::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
@@ -463,6 +470,17 @@ fn read_series(
         Vec::new()
     };
 
+    if let Some(days) = failed.as_mut() {
+        // Batched index loading omits failed entries. A missing day is
+        // normal, but an existing or inaccessible file needs a retry.
+        for day in from.div_euclid(DAY_MS)..=to.div_euclid(DAY_MS) {
+            if !range_days.iter().any(|(d, _, _)| *d == day)
+                && !matches!(day_path(dir, day).try_exists(), Ok(false))
+            {
+                days.push(day);
+            }
+        }
+    }
     let keys: Vec<_> = out.series.keys().cloned().collect();
     let grid = Grid {
         integrate,
@@ -509,9 +527,9 @@ fn read_series(
                 .unwrap_or(usize::MAX);
             // Raw frames' values come in this order: the keys, then the peak.
             let want: Vec<usize> = ids.iter().copied().chain([peak]).collect();
-            let raw_frames = |range: std::ops::Range<usize>,
-                              acc: &mut Option<Bucket>,
-                              out: &mut HistorySeries| {
+            let mut raw_frames = |range: std::ops::Range<usize>,
+                                  acc: &mut Option<Bucket>,
+                                  out: &mut HistorySeries| {
                 let read = || DayRead::by_frames(path, idx.clone(), range.clone(), false);
                 // The projected system cache omits frame durations.
                 if idx.version == VERSION && !integrate {
@@ -531,7 +549,9 @@ fn read_series(
                     return;
                 }
                 if idx.version == MINUTE_VERSION {
+                    let mut visited = 0;
                     let mut visit = |ts, bands: &[Band]| {
+                        visited += 1;
                         let pk = bands.get(peak).map_or(f64::NEG_INFINITY, Band::value);
                         grid.bin(acc, out, ts, MINUTE_MS)
                             .add_minute(ts, pk, bands, &ids);
@@ -541,14 +561,29 @@ fn read_series(
                     {
                         d.visit_v6_system_minutes(visit);
                     }
+                    if let Some(days) = failed.as_mut()
+                        && visited != range.len()
+                    {
+                        days.push(day);
+                    }
                     return;
                 }
                 let Some(d) = read() else {
+                    if let Some(days) = failed.as_mut() {
+                        days.push(day);
+                    }
                     return;
                 };
                 let resolution = if sealed { MINUTE_MS } else { FRAME_MS };
                 for i in d.range.clone() {
-                    let Some(r) = d.row(i) else { continue };
+                    let Some(r) = d.row(i) else {
+                        if let Some(days) = failed.as_mut()
+                            && days.last() != Some(&day)
+                        {
+                            days.push(day);
+                        }
+                        continue;
+                    };
                     let ts = r.ts();
                     if bucket < resolution && ts < from && !sealed {
                         continue;
