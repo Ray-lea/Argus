@@ -76,7 +76,8 @@ pub(crate) const CPU_INSTRUCTIONS: &[&str] = &[
 ];
 pub(crate) const CPU_BASE_SOURCES: &[&str] = &["windows", "cpuid"];
 pub(crate) const DISK_BUSES: &[&str] = &[
-    "scsi", "ata", "usb", "raid", "sas", "sata", "sd", "mmc", "virtual", "spaces", "nvme", "other",
+    "scsi", "iscsi", "ata", "usb", "raid", "sas", "sata", "sd", "mmc", "virtual", "spaces", "nvme",
+    "other",
 ];
 pub(crate) const NIC_KINDS: &[&str] = &["ethernet", "wifi", "virtual", "other"];
 pub(crate) const SERVICE_STATES: &[&str] = &[
