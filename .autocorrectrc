@@ -39,7 +39,6 @@ spellcheck:
     - macOS
     - Cloudflare
     - WinGet
-    - SignPath
     - PawnIO
     - IPv4
     - IPv6

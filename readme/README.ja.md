@@ -207,14 +207,10 @@ Issue や Pull Request を歓迎します。[貢献ガイド](../.github/contrib
 
 ## 🔐 コード署名ポリシー
 
-無料のコード署名サービスは [SignPath.io](https://about.signpath.io/)、証明書は [SignPath Foundation](https://signpath.org/) から提供されています。
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-テスト署名は導入済みです。現在の正式リリースには Windows Authenticode 署名がありません。正式署名の有効化後は、このリポジトリのソースから GitHub Actions でビルドする Argus 本体、タスク マネージャー補助プログラム、アンインストーラー、インストーラーが対象になります。同梱する第三者のプログラムは元の署名を維持します。
+コード署名検証ワークフローは導入済みです。現在の正式リリースには Windows Authenticode 署名がありません。正式署名の有効化後は、このリポジトリのソースから GitHub Actions でビルドする Argus 本体（実行時に複製される特権サービスおよび管理者実行用コピーを含む）、タスク マネージャー補助プログラム、アンインストーラー、インストーラーが対象になります。同梱する第三者のプログラムは元の署名を維持します。
 
 - **コードの管理とレビュー**：[@Ray-lea](https://github.com/Ray-lea)。コードの保守と外部からの貢献のレビューを担当します。
-- **署名の承認**：[@Ray-lea](https://github.com/Ray-lea)。正式署名のリクエストを毎回手動で承認します。
+- **署名とリリース管理**：[@Ray-lea](https://github.com/Ray-lea)。正式リリースのビルド署名および公開管理を担当します。
 - **プライバシー ポリシー**：[English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文)。既定で有効な更新確認、プロキシへの切り替え、必要時の PawnIO ダウンロード、任意のフィードバック、第三者によるデータの取り扱いを説明しています。
 
 アプリ内更新では、独立した Minisign リリース キーでインストーラーとバージョン番号を検証します。Windows Authenticode は実行ファイルの署名者を確認するための仕組みです。

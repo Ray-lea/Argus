@@ -207,14 +207,10 @@ Consulte o [registro de alterações](../changelog/pt-BR.md) para ver os recurso
 
 ## 🔐 Política de assinatura de código
 
-O serviço gratuito de assinatura de código é fornecido pela [SignPath.io](https://about.signpath.io/) e o certificado pela [SignPath Foundation](https://signpath.org/).
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-A assinatura de teste já está integrada. Atualmente, os lançamentos oficiais são distribuídos sem assinaturas Windows Authenticode. Quando a assinatura de produção for ativada, ela abrangerá o aplicativo Argus, os auxiliares do Gerenciador de Tarefas, o desinstalador e o instalador compilados a partir deste repositório via GitHub Actions. Programas de terceiros incluídos mantêm suas assinaturas originais.
+A verificação de assinatura de código já está integrada. Atualmente, os lançamentos oficiais são distribuídos sem assinaturas Windows Authenticode. Quando a assinatura de produção for ativada, ela abrangerá o aplicativo Argus (incluindo as cópias do serviço privilegiado e de execução como administrador), os auxiliares do Gerenciador de Tarefas, o desinstalador e o instalador compilados a partir deste repositório via GitHub Actions. Programas de terceiros incluídos mantêm suas assinaturas originais.
 
 - **Responsável pelo código e revisões**: [@Ray-lea](https://github.com/Ray-lea), responsável por manter o código e revisar contribuições externas.
-- **Responsável pelas aprovações**: [@Ray-lea](https://github.com/Ray-lea), responsável por aprovar manualmente cada solicitação de assinatura de produção.
+- **Assinatura e publicação**: [@Ray-lea](https://github.com/Ray-lea), responsável pela assinatura das compilações e publicação oficial.
 - **Política de privacidade**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Descreve a verificação de atualizações ativada por padrão, o uso alternativo de proxies, os downloads sob demanda do PawnIO, comentários voluntários e o tratamento de dados por terceiros.
 
 As atualizações integradas usam uma chave de publicação Minisign independente para verificar os instaladores e seus números de versão. O Windows Authenticode identifica o signatário do executável.

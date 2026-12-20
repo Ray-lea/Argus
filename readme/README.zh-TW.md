@@ -201,14 +201,10 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 
 ## 🔐 程式碼簽署政策（Code signing policy）
 
-免費程式碼簽署服務由 [SignPath.io](https://about.signpath.io/) 提供，程式碼簽署憑證由 [SignPath Foundation](https://signpath.org/) 提供。
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-目前已接入測試簽署，正式發行仍使用未經 Windows Authenticode 簽署的檔案。正式簽署啟用後，簽署範圍為本存放庫原始碼經 GitHub Actions 建置的 Argus 主程式、工作管理員輔助程式、解除安裝程式與安裝程式；隨附的第三方程式保留原有簽章。
+目前已接入程式碼簽署驗證工作流程，正式發行仍使用未經 Windows Authenticode 簽署的檔案。正式簽署啟用後，簽署範圍為本存放庫原始碼經 GitHub Actions 建置的 Argus 主程式（含執行階段複製產生的特權服務與系統管理員執行副本）、工作管理員輔助程式、解除安裝程式與安裝程式；隨附的第三方程式保留原有簽章。
 
 - **程式碼提交與審查（Committers and reviewers）**：[@Ray-lea](https://github.com/Ray-lea)，負責維護程式碼及審查外部貢獻。
-- **簽署核准（Approvers）**：[@Ray-lea](https://github.com/Ray-lea)，負責手動核准每個正式簽署請求。
+- **簽署與發行（Release signing）**：[@Ray-lea](https://github.com/Ray-lea)，負責正式版本的建置簽署與發行管理。
 - **隱私權政策（Privacy policy）**：[简体中文](../PRIVACY.md#简体中文) · [English](../PRIVACY.md#english)。說明預設開啟的更新檢查、Proxy 後備連線、按需下載 PawnIO、主動意見反應，以及第三方服務的資料處理。
 
 應用程式內更新使用獨立的 Minisign 發行金鑰驗證安裝套件與版本號；Windows Authenticode 用於驗證可執行檔的簽署者。

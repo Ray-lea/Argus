@@ -14,9 +14,9 @@ Add the following artifact configurations to the project using the corresponding
 
 | Artifact configuration slug | File | Contents |
 | --- | --- | --- |
-| `windows-helpers` | [helpers.xml](../../signpath/helpers.xml) | Task Manager launcher and recovery helper |
-| `windows-application` | [application.xml](../../signpath/application.xml) | Main executable and uninstaller |
-| `windows-installer` | [installer.xml](../../signpath/installer.xml) | NSIS installer |
+| `windows-helpers` | `signpath/helpers.xml` | Task Manager launcher and recovery helper |
+| `windows-application` | `signpath/application.xml` | Main executable and uninstaller |
+| `windows-installer` | `signpath/installer.xml` | NSIS installer |
 
 Artifact configuration requirements:
 
