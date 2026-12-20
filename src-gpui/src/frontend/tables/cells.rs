@@ -4,8 +4,9 @@ use super::*;
 use crate::frontend::plain::{Plain, PlainStyled as _, Prepainted, plain, plain_text};
 
 /// The process list's heat bars use the shared heat scale raised from its
-/// 34% maximum to about 44%, so busy cells read more clearly in the list.
-const PROCESS_HEAT_SCALE: f32 = 44. / 34.;
+/// 34% maximum to 100%, so the fill goes from a faint tint to an opaque
+/// colour as the reading reaches the top of its range.
+const PROCESS_HEAT_SCALE: f32 = 100. / 34.;
 
 struct SavedNameLayouts {
     title: SharedString,
