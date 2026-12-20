@@ -596,13 +596,24 @@ fn series(
     let index = widths.partition_point(|&ms| ms < wanted as i64);
     let bucket = widths[index.min(widths.len() - 1)];
     let (series, channels, unknown) = with_history(sources, |dir| {
-        let channels = history::channels(dir, from, to);
-        if channels.is_empty() {
-            return Err(unavailable("Nothing was recorded in this range."));
-        }
-        let adapter;
-        let (keys, unknown): (&[String], Vec<_>) = match metrics {
+        let read = |keys: &[String]| history::series(dir, from, to, bucket, from, keys);
+        let catalog = || {
+            let channels = history::channels(dir, from, to);
+            if channels.is_empty() {
+                return Err(unavailable("Nothing was recorded in this range."));
+            }
+            Ok(channels)
+        };
+        match metrics {
             SeriesMetrics::Keys(keys) => {
+                // Check the catalog after reading so expired keys count as unrecorded.
+                let series = read(keys);
+                let mut channels = catalog()?;
+                // A new adapter can appear in the catalog after the sample read.
+                // Unlike optional sensors, a recorded adapter always has numeric rates.
+                channels.retain(|c| {
+                    c.group != "network" || c.device.is_none() || has_rate(&series, &c.key)
+                });
                 let unknown: Vec<_> = keys
                     .iter()
                     .filter(|k| !channels.iter().any(|c| &c.key == *k))
@@ -614,20 +625,25 @@ fn series(
                         unknown.join(", ")
                     )));
                 }
-                (keys, unknown)
+                Ok((series, channels, unknown))
             }
             SeriesMetrics::Adapter(name) => {
-                adapter = adapter_keys(&channels, name)?;
-                (&adapter, Vec::new())
+                let channels = catalog()?;
+                let keys = adapter_keys(&channels, name)?;
+                let series = read(&keys);
+                // Retention can remove the adapter's day while unrelated timestamps survive.
+                if !keys.iter().all(|key| has_rate(&series, key)) {
+                    return Err(unavailable(
+                        "This range does not contain both adapter rates. Check list_history_metrics.",
+                    ));
+                }
+                Ok((series, channels, Vec::new()))
             }
-        };
-        let series = history::series(dir, from, to, bucket, from, keys);
-        // Retention can remove the last day between the catalog and series reads.
-        if series.ts.is_empty() {
-            return Err(unavailable("Nothing was recorded in this range."));
         }
-        Ok((series, channels, unknown))
     })??;
+    if series.ts.is_empty() {
+        return Err(unavailable("Nothing was recorded in this range."));
+    }
     let time = Times(sources);
     // The reader can return individual samples or cap its width at six hours.
     // Keep whole source buckets together. The last group includes the endpoint.
@@ -681,6 +697,13 @@ fn series(
         out["notRecorded"] = json!(unknown);
     }
     Ok(out)
+}
+
+fn has_rate(series: &history::HistorySeries, key: &str) -> bool {
+    series
+        .series
+        .get(key)
+        .is_some_and(|column| column.mean.iter().any(Option::is_some))
 }
 
 fn mean_and_peak(column: &history::Column, range: Range<usize>) -> (Option<f64>, Option<f64>) {

@@ -642,6 +642,26 @@ fn named_adapter_reads_both_directions_from_history() {
 }
 
 #[test]
+fn timestamps_alone_do_not_establish_adapter_rates() {
+    let column = |value| history::Column {
+        mean: vec![None, value],
+        ..Default::default()
+    };
+    let series = history::HistorySeries {
+        ts: vec![NOW - 5000, NOW],
+        series: [
+            ("nic.a.receive".into(), column(Some(0.))),
+            ("nic.a.send".into(), column(None)),
+        ]
+        .into(),
+        ..Default::default()
+    };
+    assert!(has_rate(&series, "nic.a.receive"));
+    assert!(!has_rate(&series, "nic.a.send"));
+    assert!(!has_rate(&series, "nic.b.receive"));
+}
+
+#[test]
 fn explicit_keys_still_return_the_recorded_subset() {
     let query = Query::HistorySeries {
         metrics: SeriesMetrics::Keys(vec!["cpu".into(), "missing".into()]),
