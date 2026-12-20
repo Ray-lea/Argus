@@ -1,4 +1,4 @@
-mod foreground;
+pub(crate) mod foreground;
 
 use super::{errors::TaskmgrError, launch, state::Result};
 use crate::{
