@@ -2713,27 +2713,23 @@ impl Desktop {
                     .absolute()
                     .top(px(14.))
                     .bottom(px(14.))
-                    .left(px(14. + directory_width - DIRECTORY_HANDLE_WIDTH))
+                    .left(px(14. + directory_width - DIRECTORY_HANDLE_WIDTH + 2.))
                     .w(px(DIRECTORY_HANDLE_WIDTH))
                     .cursor_col_resize()
                     .role(Role::Splitter)
                     .aria_label(label("tasksTimeline.resizeDirectory"))
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .bottom_0()
-                            .left(px(DIRECTORY_HANDLE_WIDTH - 2.))
-                            .w(px(2.))
-                            .bg(p.accent)
-                            .when(dragging, |line| line.opacity(1.))
-                            .when(!dragging, |line| {
-                                line.opacity(0.)
-                                    .group_hover("task-directory-splitter", |style| {
-                                        style.opacity(1.)
-                                    })
-                            }),
-                    )
+                    .child(splitter::line(
+                        &p,
+                        true,
+                        dragging,
+                        "task-directory-splitter".into(),
+                    ))
+                    .child(splitter::grip(
+                        &p,
+                        true,
+                        dragging,
+                        "task-directory-splitter".into(),
+                    ))
                     .child(anchor_probe("task-directory-splitter", anchors))
                     .on_mouse_down(
                         MouseButton::Left,

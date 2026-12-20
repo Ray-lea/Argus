@@ -209,31 +209,8 @@ impl Desktop {
             .as_ref()
             .is_some_and(|(kind, _, _)| kind == "nav");
         let shown = dragging || focus.is_focused(window);
-        let line = div()
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .right(px(3.))
-            .w(px(2.))
-            .rounded(px(1.))
-            .bg(p.accent)
-            .opacity(if shown { 1. } else { 0. })
-            .when(!shown, move |line| {
-                line.group_hover("nav-splitter", move |style| style.opacity(1.))
-            });
-        let grip = div()
-            .absolute()
-            .top(relative(0.5))
-            .mt(px(-16.))
-            .left(px(3.))
-            .w(px(2.))
-            .h(px(32.))
-            .rounded(px(1.))
-            .bg(theme::token("stroke-strong", p.dark))
-            .when(!shown, move |grip| {
-                grip.opacity(0.)
-                    .group_hover("nav-splitter", move |style| style.opacity(1.))
-            });
+        let line = splitter::line(&p, true, shown, "nav-splitter".into());
+        let grip = splitter::grip(&p, true, shown, "nav-splitter".into());
         div()
             .id("nav-splitter")
             .group("nav-splitter")

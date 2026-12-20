@@ -45,6 +45,7 @@ mod scrollbar;
 mod sensor_hint;
 use mirror::{PlacedAt, left_to_right, physical};
 mod shift;
+mod splitter;
 mod star;
 mod state;
 mod tables;

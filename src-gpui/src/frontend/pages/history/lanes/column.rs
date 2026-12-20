@@ -424,23 +424,13 @@ impl Desktop {
         div()
             .id(("history-divider", index))
             .group(group.clone())
+            .relative()
             .flex_none()
             .h(px(GAP_Y * presence))
-            .flex()
-            .items_center()
-            .justify_center()
             .cursor_row_resize()
             .opacity(presence)
-            .child(
-                div()
-                    .h(px(1.))
-                    .flex_1()
-                    .mx(px(GUTTER))
-                    .bg(if active { p.accent } else { p.stroke })
-                    .when(!active, |line| {
-                        line.group_hover(group, move |s| s.bg(p.accent))
-                    }),
-            )
+            .child(splitter::line(&p, false, active, group.clone()))
+            .child(splitter::grip(&p, false, active, group))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {

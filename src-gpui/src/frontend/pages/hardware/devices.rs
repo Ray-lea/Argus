@@ -2393,33 +2393,8 @@ impl Desktop {
                 .as_ref()
                 .is_some_and(|(kind, _, _)| kind == "device-detail");
             let shown = dragging || focus.is_focused(window);
-            let line = div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left(relative(0.5))
-                .ml(px(-1.))
-                .w(px(2.))
-                .rounded(px(1.))
-                .bg(p.accent)
-                .opacity(if shown { 1. } else { 0. })
-                .when(!shown, move |line| {
-                    line.group_hover("hardware-device-splitter", move |style| style.opacity(1.))
-                });
-            let grip = div()
-                .absolute()
-                .top(relative(0.5))
-                .mt(px(-HW_GRIP_HEIGHT / 2.))
-                .left(relative(0.5))
-                .ml(px(-HW_GRIP_WIDTH / 2.))
-                .w(px(HW_GRIP_WIDTH))
-                .h(px(HW_GRIP_HEIGHT))
-                .rounded(px(1.))
-                .bg(p.stroke)
-                .opacity(if shown { 1. } else { 0.8 })
-                .when(!shown, move |grip| {
-                    grip.group_hover("hardware-device-splitter", move |style| style.opacity(1.))
-                });
+            let line = splitter::line(&p, true, shown, "hardware-device-splitter".into());
+            let grip = splitter::grip(&p, true, shown, "hardware-device-splitter".into());
             div()
                 .id("hardware-device-splitter")
                 .group("hardware-device-splitter")

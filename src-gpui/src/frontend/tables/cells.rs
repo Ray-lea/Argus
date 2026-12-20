@@ -3,6 +3,10 @@
 use super::*;
 use crate::frontend::plain::{Plain, PlainStyled as _, Prepainted, plain, plain_text};
 
+/// The process list's heat bars use the shared heat scale raised from its
+/// 34% maximum to about 44%, so busy cells read more clearly in the list.
+const PROCESS_HEAT_SCALE: f32 = 44. / 34.;
+
 struct SavedNameLayouts {
     title: SharedString,
     detail: SharedString,
@@ -297,8 +301,11 @@ impl CellSpec {
                             | CellKind::Power
                     )
                 {
-                    spec.background =
-                        reading.map(|value| p.heat.opacity(theme::heat_alpha(field.key, value)));
+                    spec.background = reading.map(|value| {
+                        p.heat.opacity(
+                            (theme::heat_alpha(field.key, value) * PROCESS_HEAT_SCALE).min(1.),
+                        )
+                    });
                 }
             }
         }

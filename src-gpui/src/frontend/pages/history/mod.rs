@@ -2384,29 +2384,8 @@ impl Desktop {
             .items_center()
             .justify_center()
             .cursor_row_resize()
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .top(relative(0.5))
-                    .mt(px(-1.))
-                    .h(px(2.))
-                    .rounded(px(1.))
-                    .bg(p.accent)
-                    .opacity(if active { 1. } else { 0. })
-                    .when(!active, move |line| {
-                        line.group_hover("history-splitter", move |s| s.opacity(1.))
-                    }),
-            )
-            .child(
-                div()
-                    .w(px(36.))
-                    .h(px(3.))
-                    .rounded_full()
-                    .bg(p.stroke_strong)
-                    .opacity(if active { 1. } else { 0.9 }),
-            )
+            .child(splitter::line(&p, false, active, "history-splitter".into()))
+            .child(splitter::grip(&p, false, active, "history-splitter".into()))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, _, cx| {

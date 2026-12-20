@@ -40,12 +40,8 @@ const HW_SPLITTER_GAP: f32 = 8.;
 const HW_SPLITTER_WIDTH: f32 = 12.;
 /// Vertical gap between the scene row and the device manager section.
 const HW_CONTENT_GAP: f32 = 12.;
-const HW_GRIP_HEIGHT: f32 = 32.;
-const HW_GRIP_WIDTH: f32 = 2.;
-/// Hit height and grip size of the horizontal splitter under the scene.
+/// Hit height of the horizontal splitter under the scene.
 const HW_H_SPLITTER_HEIGHT: f32 = 12.;
-const HW_H_GRIP_WIDTH: f32 = 40.;
-const HW_H_GRIP_HEIGHT: f32 = 3.;
 const KEY_STEP: f32 = 16.;
 
 /// A pointer press on the scene: where it started and where it was last.
@@ -1748,36 +1744,8 @@ impl Desktop {
                 .as_ref()
                 .is_some_and(|(kind, _, _)| kind == "hw-sidebar");
             let shown = dragging || focus.is_focused(window);
-            // The grip stays neutral so it remains distinct from the accent
-            // highlight line while hovered, dragged or focused.
-            let line = div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left(relative(0.5))
-                .ml(px(-1.))
-                .w(px(2.))
-                .rounded(px(1.))
-                .bg(p.accent)
-                .opacity(if shown { 1. } else { 0. })
-                .when(!shown, move |line| {
-                    line.group_hover("hw-splitter", move |style| style.opacity(1.))
-                });
-            let grip = div()
-                .absolute()
-                .top(relative(0.5))
-                .mt(px(-HW_GRIP_HEIGHT / 2.))
-                .left(relative(0.5))
-                .ml(px(-HW_GRIP_WIDTH / 2.))
-                .w(px(HW_GRIP_WIDTH))
-                .h(px(HW_GRIP_HEIGHT))
-                .rounded(px(1.))
-                // Neutral grip so it stays distinct from the accent line.
-                .bg(p.stroke_strong)
-                .opacity(if shown { 1. } else { 0.85 })
-                .when(!shown, move |grip| {
-                    grip.group_hover("hw-splitter", move |style| style.opacity(1.))
-                });
+            let line = splitter::line(&p, true, shown, "hw-splitter".into());
+            let grip = splitter::grip(&p, true, shown, "hw-splitter".into());
             div()
                 .id("hw-splitter")
                 .group("hw-splitter")
@@ -1854,32 +1822,8 @@ impl Desktop {
                 .as_ref()
                 .is_some_and(|(kind, _, _)| kind == "hw-scene-height");
             let shown = dragging || focus.is_focused(window);
-            let line = div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .top(relative(0.5))
-                .mt(px(-1.))
-                .h(px(2.))
-                .rounded(px(1.))
-                .bg(p.accent)
-                .opacity(if shown { 1. } else { 0. })
-                .when(!shown, move |line| {
-                    line.group_hover("hw-h-splitter", move |style| style.opacity(1.))
-                });
-            let grip = div()
-                .absolute()
-                .top(relative(0.5))
-                .mt(px(-HW_H_GRIP_HEIGHT / 2.))
-                .left(relative(0.5))
-                .ml(px(-HW_H_GRIP_WIDTH / 2.))
-                .w(px(HW_H_GRIP_WIDTH))
-                .h(px(HW_H_GRIP_HEIGHT))
-                .rounded_full()
-                // Keep the thick pill in its neutral color so it stays
-                // distinct from the accent highlight line on hover.
-                .bg(p.stroke_strong)
-                .opacity(if shown { 1. } else { 0.9 });
+            let line = splitter::line(&p, false, shown, "hw-h-splitter".into());
+            let grip = splitter::grip(&p, false, shown, "hw-h-splitter".into());
             div()
                 .id("hw-h-splitter")
                 .group("hw-h-splitter")
