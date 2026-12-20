@@ -82,6 +82,8 @@ struct ShellRuntime {
     pub(super) warmed: Mutex<Option<Instant>>,
     pub(super) mica_supported: OnceLock<bool>,
     pub(super) os_build: OnceLock<Option<u32>>,
+    /// What a test instance has in place of Windows' animation effects.
+    pub(super) test_animations: OnceLock<Option<bool>>,
     pub(super) flyout: AtomicBool,
     pub(super) desktop_monitor: AtomicBool,
     pub(super) taskbar_created_msg: OnceLock<u32>,
@@ -113,6 +115,7 @@ impl ShellRuntime {
             warmed: Mutex::new(None),
             mica_supported: OnceLock::new(),
             os_build: OnceLock::new(),
+            test_animations: OnceLock::new(),
             flyout: AtomicBool::new(false),
             desktop_monitor: AtomicBool::new(false),
             taskbar_created_msg: OnceLock::new(),
@@ -179,12 +182,7 @@ pub(crate) fn is_visible(hwnd: HWND) -> bool {
 /// Fault injection stays inside an explicitly isolated test instance.
 pub(crate) fn test_tray_delay() -> Option<Duration> {
     *RUNTIME.tray_delay.get_or_init(|| {
-        let args: Vec<_> = std::env::args().collect();
-        if !args.iter().any(|arg| arg == "--test")
-            || !args.windows(2).any(|pair| {
-                pair[0] == "--identifier" && pair[1].starts_with("dev.argus.taskmanager.test.")
-            })
-        {
+        if !isolated_test() {
             return None;
         }
         let millis = std::env::var("ARGUS_TEST_TRAY_DELAY_MS")
@@ -233,7 +231,13 @@ pub fn app_title() -> String {
     argus_app::config::app_title()
 }
 
+/// Windows' animation effects. An isolated development test instance may
+/// stand in for them (`ARGUS_TEST_SYSTEM_ANIMATIONS`): hosted CI runners
+/// turn them off, which steps that watch a transition cannot do without.
 pub fn animations_enabled() -> bool {
+    if let Some(enabled) = *RUNTIME.test_animations.get_or_init(test_animations) {
+        return enabled;
+    }
     let mut enabled = windows::core::BOOL(1);
     unsafe {
         let _ = SystemParametersInfoW(
@@ -244,6 +248,30 @@ pub fn animations_enabled() -> bool {
         );
     }
     enabled.as_bool()
+}
+
+/// `ARGUS_TEST_SYSTEM_ANIMATIONS` in an isolated development test instance:
+/// `1` as if Windows' animation effects were on, `0` off.
+fn test_animations() -> Option<bool> {
+    if !cfg!(debug_assertions) || !isolated_test() {
+        return None;
+    }
+    match std::env::var("ARGUS_TEST_SYSTEM_ANIMATIONS").ok()?.as_str() {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => None,
+    }
+}
+
+/// Whether this is an explicitly isolated test instance (`--test` with a
+/// `dev.argus.taskmanager.test.*` identifier): the only one test overrides
+/// reach.
+fn isolated_test() -> bool {
+    let args: Vec<_> = std::env::args().collect();
+    args.iter().any(|arg| arg == "--test")
+        && args.windows(2).any(|pair| {
+            pair[0] == "--identifier" && pair[1].starts_with("dev.argus.taskmanager.test.")
+        })
 }
 
 pub fn supports_mica() -> bool {
@@ -260,18 +288,14 @@ fn detect_mica() -> bool {
     // Only isolated development tests may substitute the backdrop's OS build.
     // Keep the composition renderer unchanged to exercise the real solid fallback.
     let test_build = if cfg!(debug_assertions) {
-        let args: Vec<_> = std::env::args().collect();
-        (args.iter().any(|arg| arg == "--test")
-            && args.windows(2).any(|pair| {
-                pair[0] == "--identifier" && pair[1].starts_with("dev.argus.taskmanager.test.")
-            }))
-        .then(|| {
-            std::env::var("ARGUS_TEST_BACKDROP_BUILD")
-                .ok()?
-                .parse()
-                .ok()
-        })
-        .flatten()
+        isolated_test()
+            .then(|| {
+                std::env::var("ARGUS_TEST_BACKDROP_BUILD")
+                    .ok()?
+                    .parse()
+                    .ok()
+            })
+            .flatten()
     } else {
         None
     };
