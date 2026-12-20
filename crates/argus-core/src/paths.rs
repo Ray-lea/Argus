@@ -93,7 +93,9 @@ impl PathResolver {
         let Some(nt) = query_nt_image_name(pid) else {
             return crate::details::image_path_of(pid);
         };
-        if nt.is_empty() {
+        // Kernel-created processes without a file, such as Registry and
+        // Memory Compression, report a bare name instead of a path.
+        if !nt.starts_with('\\') {
             return None;
         }
         if let Some(p) = self.to_dos(&nt) {
@@ -228,6 +230,26 @@ mod tests {
                 .unwrap()
                 .eq_ignore_ascii_case(&actual)
         );
+    }
+
+    #[test]
+    fn kernel_processes_without_a_file_have_no_image_path() {
+        let named: Vec<(u32, String)> = crate::nt::with_system_processes(|processes| {
+            processes
+                .map(|p| {
+                    let name = unsafe { p.info.image_name.to_string_lossy() };
+                    (p.info.unique_process_id.0 as usize as u32, name)
+                })
+                .filter(|(_, name)| matches!(name.as_str(), "Registry" | "Memory Compression"))
+                .collect()
+        })
+        .unwrap();
+        // Registry exists on every supported Windows; Memory Compression may be turned off.
+        assert!(named.iter().any(|(_, name)| name == "Registry"));
+        let mut resolver = PathResolver::new();
+        for (pid, name) in named {
+            assert_eq!(resolver.image_path(pid), None, "{name}");
+        }
     }
 
     #[test]
