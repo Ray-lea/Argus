@@ -182,7 +182,7 @@ Argus локально обробляє дані про процеси, обла
 Вимоги для збирання:
 
 - Інструментарій Rust `stable-x86_64-pc-windows-msvc` або `stable-aarch64-pc-windows-msvc` (версія 1.100.0 або новіша).
-- Node.js 26.x від 26.15.0 (також підтримується Node.js 24.x LTS від 24.24.0) і pnpm 12.29.0.
+- Node.js 26.x від 26.15.0 (також підтримується Node.js 24.x LTS від 24.24.0) і pnpm 12.30.1.
 - Visual Studio Build Tools із компонентом **Desktop development with C++** («Розробка класичних програм із C++»).
 
 Виконайте в PowerShell із кореневої папки репозиторію:

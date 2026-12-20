@@ -182,7 +182,7 @@ Argus はプロセス、ハードウェア、ネットワーク接続、リソ�
 必要な環境：
 
 - Rust `stable-x86_64-pc-windows-msvc` または `stable-aarch64-pc-windows-msvc` ツールチェーン（1.100.0 以降）。
-- Node.js 26.15.0 以降の 26.x、または 24.24.0 以降の 24.x LTS、および pnpm 12.29.0。
+- Node.js 26.15.0 以降の 26.x、または 24.24.0 以降の 24.x LTS、および pnpm 12.30.1。
 - Visual Studio Build Tools の「C++ によるデスクトップ開発」ワークロード。
 
 リポジトリのルート ディレクトリで PowerShell から実行します。

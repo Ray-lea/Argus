@@ -182,7 +182,7 @@ Fragen zur Nutzung können in [GitHub Discussions](https://github.com/Ray-lea/Ar
 Voraussetzungen:
 
 - Rust-Toolchain `stable-x86_64-pc-windows-msvc` oder `stable-aarch64-pc-windows-msvc`, Version 1.100.0 oder neuer.
-- Node.js 26.x ab 26.15.0 oder 24.x LTS ab 24.24.0 sowie pnpm 12.29.0.
+- Node.js 26.x ab 26.15.0 oder 24.x LTS ab 24.24.0 sowie pnpm 12.30.1.
 - Visual Studio Build Tools mit der Workload „Desktopentwicklung mit C++“.
 
 Im Stammverzeichnis des Repositorys mit PowerShell ausführen:

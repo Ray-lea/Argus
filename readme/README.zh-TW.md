@@ -180,7 +180,7 @@ Argus 在本機處理處理程序、硬體、網路連線與資源使用資料�
 建置前需準備以下環境：
 
 - Rust `stable-x86_64-pc-windows-msvc` 或 `stable-aarch64-pc-windows-msvc` 工具鏈（1.100.0 及以上）
-- Node.js 26.15.0 及以上的 26.x 版本（亦支援 24.24.0 及以上的 24.x LTS）與 pnpm 12.29.0
+- Node.js 26.15.0 及以上的 26.x 版本（亦支援 24.24.0 及以上的 24.x LTS）與 pnpm 12.30.1
 - Visual Studio Build Tools（選取「使用 C++ 的桌面開發」工作負載）
 
 在存放庫根目錄使用 PowerShell 執行：

@@ -182,7 +182,7 @@ Argus는 프로세스, 하드웨어, 네트워크 연결 및 리소스 사용량
 빌드 전 준비할 환경:
 
 - Rust `stable-x86_64-pc-windows-msvc` 또는 `stable-aarch64-pc-windows-msvc` 툴체인(1.100.0 이상)
-- Node.js 26.15.0 이상의 26.x(또는 24.24.0 이상의 24.x LTS) 및 pnpm 12.29.0
+- Node.js 26.15.0 이상의 26.x(또는 24.24.0 이상의 24.x LTS) 및 pnpm 12.30.1
 - Visual Studio Build Tools(‘C++를 사용한 데스크톱 개발’ 워크로드 선택)
 
 저장소 루트 디렉터리에서 PowerShell로 실행합니다.
