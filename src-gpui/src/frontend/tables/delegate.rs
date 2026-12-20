@@ -232,6 +232,37 @@ impl TableDelegate for NativeTable {
     fn rows_count(&self, _cx: &App) -> usize {
         if self.own_rows { 0 } else { self.rows.len() }
     }
+    /// The text a cell shows, which names it for assistive technology. Only
+    /// the component's rows are read: Argus draws none while assistive
+    /// technology reads the window (`draws_rows`).
+    fn cell_label(&self, row_ix: usize, col_ix: usize, _cx: &App) -> Option<SharedString> {
+        let text = display_cell(self.rows.get(row_ix)?, self.fields.get(col_ix)?, self.bits);
+        (!text.is_empty()).then(|| text.into())
+    }
+    /// The row as a screen reader reads it once selected (GitHub issue 713):
+    /// its first cell, the name, then each other cell after its column's
+    /// name, so that a figure is not read without what it measures. Cells
+    /// with no reading are left out; read one by one, they say so.
+    fn row_label(&self, row_ix: usize, _cx: &App) -> Option<SharedString> {
+        let row = self.rows.get(row_ix)?;
+        let missing = label("format.missing");
+        let parts: Vec<String> = self
+            .fields
+            .iter()
+            .enumerate()
+            .filter_map(|(index, field)| {
+                let text = display_cell(row, field, self.bits);
+                (!text.is_empty() && text != missing).then(|| {
+                    if index == 0 || field.label.is_empty() {
+                        text
+                    } else {
+                        format!("{} {text}", field.label)
+                    }
+                })
+            })
+            .collect();
+        (!parts.is_empty()).then(|| parts.join(", ").into())
+    }
     fn column(&self, index: usize, _cx: &App) -> Column {
         self.columns[index].clone()
     }

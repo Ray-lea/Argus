@@ -418,4 +418,4 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 区域重放的帧不携带辅助功能节点，这样的帧不发送树。辅助技术保留上一棵完整的树，随后补绘一帧完整画面：停顿后立即补绘，动画持续时至多每 250 ms 一次。焦点变化本身就完整重绘。
 
-辅助技术读取窗口期间，表格行由组件绘制（`NativeTable::draws_rows`），单元格以文字为名称。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。
+辅助技术读取窗口期间，表格行由组件绘制（`NativeTable::draws_rows`），单元格以显示的文字为名称（`cell_label`）。行以名称列的文字开头，其后依次为其余各列的列名与读数，略去缺失的读数（`row_label`）；选中行在表格持有焦点时作为活动后代。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。
