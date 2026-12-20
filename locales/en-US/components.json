@@ -475,6 +475,23 @@
       "fromTop": "From the taskbar's top",
       "hint": "Drag the monitor to move it; it snaps to the edge and to the farthest point that shows every reading. Clicking elsewhere also finishes.",
       "done": "Done"
+    },
+    "background": {
+      "title": "Background card",
+      "desc": "Draw a rounded card behind readings to improve contrast on transparent or bright taskbars; off by default.",
+      "color": {
+        "title": "Background color",
+        "desc": "Choose the fill color for the background card, or pick any hex color under Custom.",
+        "theme": "Theme",
+        "dark": "Dark",
+        "light": "Light",
+        "custom": "Custom",
+        "pick": "Color"
+      },
+      "opacity": {
+        "title": "Background opacity",
+        "desc": "Adjust the background card opacity independently without fading the text."
+      }
     }
   },
   "planned": {

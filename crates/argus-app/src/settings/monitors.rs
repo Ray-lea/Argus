@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use argus_core::monitors::{
-    ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, DeskGrouping, DeskLayout, DeskStyle,
-    DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES, Metric, Reading, TASKBAR_FONT_WEIGHTS,
-    TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family,
+    ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_TASKBAR_BACKGROUND_COLOR, DEFAULT_VALUE_COLOR,
+    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES,
+    Metric, Reading, TASKBAR_FONT_WEIGHTS, TaskbarBackgroundColorMode, TaskbarMonitor,
+    TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family,
     normalize_hex_color, taskbar_names, taskbar_swapped,
 };
 use serde::{Deserialize, Serialize};
@@ -130,6 +131,15 @@ impl DesktopMonitorPatch {
     }
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TaskbarBackgroundPatch {
+    pub enabled: Option<bool>,
+    pub color_mode: Option<TaskbarBackgroundColorMode>,
+    pub color: Option<Box<str>>,
+    pub opacity: Option<u8>,
+}
+
 /// Partial update to [`TaskbarMonitor`].
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -151,6 +161,7 @@ pub struct TaskbarMonitorPatch {
     pub value_color_mode: Option<ColorMode>,
     pub value_color: Option<Box<str>>,
     pub opacity: Option<u8>,
+    pub background: Option<Box<TaskbarBackgroundPatch>>,
     pub display: Option<String>,
     pub format: Option<ValueFormat>,
     /// Every reading's own name, in place of those saved.
@@ -187,6 +198,11 @@ impl TaskbarMonitorPatch {
     pub fn valid(&self) -> bool {
         self.opacity
             .is_none_or(|value| MONITOR_OPACITIES.contains(&value))
+            && self
+                .background
+                .as_ref()
+                .and_then(|bg| bg.opacity)
+                .is_none_or(|value| value <= 100)
             && self
                 .font_weight
                 .is_none_or(|value| TASKBAR_FONT_WEIGHTS.contains(&value))
@@ -237,6 +253,21 @@ impl TaskbarMonitorPatch {
         }
         if newer.opacity.is_some() {
             self.opacity = newer.opacity;
+        }
+        if let Some(bg) = newer.background {
+            let target = self.background.get_or_insert_with(Default::default);
+            if bg.enabled.is_some() {
+                target.enabled = bg.enabled;
+            }
+            if bg.color_mode.is_some() {
+                target.color_mode = bg.color_mode;
+            }
+            if bg.color.is_some() {
+                target.color = bg.color;
+            }
+            if bg.opacity.is_some() {
+                target.opacity = bg.opacity;
+            }
         }
         if newer.display.is_some() {
             self.display = newer.display;
@@ -311,6 +342,21 @@ impl TaskbarMonitorPatch {
         }
         if let Some(opacity) = self.opacity {
             monitor.opacity = opacity;
+        }
+        if let Some(bg) = self.background {
+            if let Some(enabled) = bg.enabled {
+                monitor.background_enabled = enabled;
+            }
+            if let Some(mode) = bg.color_mode {
+                monitor.background_color_mode = mode;
+            }
+            if let Some(color) = bg.color {
+                monitor.background_color = normalize_hex_color(&color)
+                    .unwrap_or_else(|| DEFAULT_TASKBAR_BACKGROUND_COLOR.to_owned());
+            }
+            if let Some(opacity) = bg.opacity {
+                monitor.background_opacity = opacity.min(100);
+            }
         }
         if let Some(display) = self.display {
             monitor.display = display;

@@ -479,6 +479,23 @@
       "fromTop": "Da borda superior",
       "hint": "Arraste o monitor para movê-lo; ele se ajusta à borda e ao ponto mais distante que mostra todas as leituras. Clicar em outro lugar também conclui.",
       "done": "Concluir"
+    },
+    "background": {
+      "title": "Cartão de fundo",
+      "desc": "Desenha um cartão arredondado atrás das leituras para melhorar a legibilidade em barras de tarefas transparentes ou claras; desativado por padrão.",
+      "color": {
+        "title": "Cor de fundo",
+        "desc": "Escolha a cor de preenchimento do cartão de fundo ou defina qualquer cor em Personalizado.",
+        "theme": "Tema",
+        "dark": "Escuro",
+        "light": "Claro",
+        "custom": "Personalizado",
+        "pick": "Cor"
+      },
+      "opacity": {
+        "title": "Opacidade do fundo",
+        "desc": "Ajusta a opacidade do cartão de fundo de forma independente sem esmaecer o texto."
+      }
     }
   },
   "planned": {

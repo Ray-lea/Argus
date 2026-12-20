@@ -475,6 +475,23 @@
       "fromTop": "Vom oberen Rand",
       "hint": "Ziehen Sie die Anzeige, um sie zu verschieben; sie rastet am Rand und an der entferntesten Stelle ein, an der alle Werte sichtbar sind. Ein Klick an eine andere Stelle schließt ebenfalls ab.",
       "done": "Fertig"
+    },
+    "background": {
+      "title": "Hintergrundkarte",
+      "desc": "Zeichnet eine abgerundete Karte hinter den Werten für bessere Lesbarkeit auf transparenten oder hellen Taskleisten; standardmäßig deaktiviert.",
+      "color": {
+        "title": "Hintergrundfarbe",
+        "desc": "Wählt die Füllfarbe der Hintergrundkarte oder unter Benutzerdefiniert eine beliebige Hex-Farbe.",
+        "theme": "Design",
+        "dark": "Dunkel",
+        "light": "Hell",
+        "custom": "Benutzerdefiniert",
+        "pick": "Farbe"
+      },
+      "opacity": {
+        "title": "Hintergrund-Deckkraft",
+        "desc": "Passt die Deckkraft der Hintergrundkarte unabhängig vom Text an."
+      }
     }
   },
   "planned": {

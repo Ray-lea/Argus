@@ -479,6 +479,23 @@
       "fromTop": "Depuis le bord supérieur",
       "hint": "Faites glisser le moniteur pour le déplacer ; il s’aimante au bord et au point le plus éloigné qui affiche toutes les valeurs. Un clic ailleurs termine aussi.",
       "done": "Terminé"
+    },
+    "background": {
+      "title": "Carte d’arrière-plan",
+      "desc": "Dessine une carte arrondie derrière les mesures pour améliorer la lisibilité sur les barres des tâches transparentes ou claires ; désactivée par défaut.",
+      "color": {
+        "title": "Couleur d’arrière-plan",
+        "desc": "Choisissez la couleur de remplissage de la carte d’arrière-plan ou une couleur personnalisée.",
+        "theme": "Thème",
+        "dark": "Sombre",
+        "light": "Clair",
+        "custom": "Personnalisé",
+        "pick": "Couleur"
+      },
+      "opacity": {
+        "title": "Opacité de l’arrière-plan",
+        "desc": "Règle indépendamment l’opacité de la carte d’arrière-plan sans atténuer le texte."
+      }
     }
   },
   "planned": {

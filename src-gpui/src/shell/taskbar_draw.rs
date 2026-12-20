@@ -160,6 +160,80 @@ pub(super) fn rounded(x: f32, y: f32, rect: [f32; 4], radius: f32) -> f32 {
     (0.5 - distance).clamp(0., 1.)
 }
 
+/// Resolves the RGB color of the optional background card.
+/// `Theme` aligns with the monitor floor colors in `resources/theme.json`.
+fn background_rgb(background: &Background, light: bool) -> (Rgb, bool) {
+    let rgb = match background.mode {
+        argus_core::monitors::TaskbarBackgroundColorMode::Theme => {
+            hex(if light { 0xececef } else { 0x1d1e21 })
+        }
+        argus_core::monitors::TaskbarBackgroundColorMode::Dark => hex(0x18181b),
+        argus_core::monitors::TaskbarBackgroundColorMode::Light => hex(0xf4f4f5),
+        argus_core::monitors::TaskbarBackgroundColorMode::Custom => [
+            f32::from(background.color[0]) / 255.,
+            f32::from(background.color[1]) / 255.,
+            f32::from(background.color[2]) / 255.,
+        ],
+    };
+    let card_is_light = color_brightness(rgb) >= 0.55;
+    (rgb, card_is_light)
+}
+
+/// Draws a rounded card fill and a subtle 1 px inner border so the card
+/// keeps crisp edges against transparent taskbars and bright wallpapers.
+fn fill_background_card(
+    pixels: &mut [[f32; 4]],
+    width: i32,
+    background: &Background,
+    light: bool,
+    scale: f32,
+) {
+    let alpha = f32::from(background.opacity.min(100)) / 100.;
+    if alpha <= 0. {
+        return;
+    }
+    let (card_rgb, card_is_light) = background_rgb(background, light);
+    let rect = background.rect.map(|v| v as f32);
+    fill(pixels, width, rect, background.radius, card_rgb, alpha);
+
+    // Subtle 1 px inner border scaled with the card's opacity.
+    let stroke = (1. * scale).max(1.);
+    let inner_rect = [
+        rect[0] + stroke,
+        rect[1] + stroke,
+        rect[2] - stroke,
+        rect[3] - stroke,
+    ];
+    if inner_rect[2] <= inner_rect[0] || inner_rect[3] <= inner_rect[1] {
+        return;
+    }
+    let inner_radius = (background.radius - stroke).max(0.);
+    let (border_rgb, border_alpha) = if card_is_light {
+        (hex(0x000000), 0.12 * alpha)
+    } else {
+        (hex(0xffffff), 0.14 * alpha)
+    };
+    let height = pixels.len() as i32 / width.max(1);
+    let [left, top, right, bottom] = rect;
+    for y in (top.floor() as i32).max(0)..(bottom.ceil() as i32).min(height) {
+        for x in (left.floor() as i32).max(0)..(right.ceil() as i32).min(width) {
+            let outer = rounded(x as f32 + 0.5, y as f32 + 0.5, rect, background.radius);
+            if outer <= 0. {
+                continue;
+            }
+            let inner = rounded(x as f32 + 0.5, y as f32 + 0.5, inner_rect, inner_radius);
+            let ring = (outer - inner).clamp(0., 1.);
+            if ring > 0. {
+                blend(
+                    &mut pixels[(y * width + x) as usize],
+                    border_rgb,
+                    border_alpha * ring,
+                );
+            }
+        }
+    }
+}
+
 /// Fills `rect` of premultiplied `pixels`, `width` wide, rounded.
 pub(super) fn fill(
     pixels: &mut [[f32; 4]],
@@ -817,8 +891,9 @@ impl Painter {
             &colors,
         );
         // The monitor's opacity scales its premultiplied text and tiles in
-        // step; the hover fill underneath keeps the taskbar's own strength,
-        // and every pixel keeps a trace of alpha for pointer hit-testing.
+        // step; the optional background card and hover fill underneath keep
+        // their own strengths, and every pixel keeps a trace of alpha for
+        // pointer hit-testing.
         let opacity = f32::from(layout.opacity.clamp(60, 100)) / 100.;
         if opacity < 1. {
             for pixel in &mut scratch.pixels {
@@ -827,21 +902,25 @@ impl Painter {
                 }
             }
         }
-        if let Some(lit) = lit {
-            // The taskbar buttons' fill under the pointer, behind the
-            // monitor's content: over a tile or a capsule, it brightens
-            // that one's own fill.
+        if layout.background.is_some() || lit.is_some() {
             scratch.backdrop.clear();
             scratch.backdrop.resize(len, [0f32; 4]);
-            let size = [width, height];
-            fill_glow(
-                &mut scratch.backdrop,
-                lit,
-                size,
-                layout.vertical,
-                scale,
-                colors.hover,
-            );
+            if let Some(background) = &layout.background {
+                fill_background_card(&mut scratch.backdrop, width, background, light, scale);
+            }
+            if let Some(lit) = lit {
+                // The taskbar buttons' fill under the pointer, above the
+                // background card and behind the monitor's content.
+                let size = [width, height];
+                fill_glow(
+                    &mut scratch.backdrop,
+                    lit,
+                    size,
+                    layout.vertical,
+                    scale,
+                    colors.hover,
+                );
+            }
             for (fg, bg) in scratch.pixels.iter_mut().zip(&scratch.backdrop) {
                 let clear = 1. - fg[3];
                 for channel in 0..4 {
@@ -1448,5 +1527,205 @@ mod tests {
             height * zoom as u32,
             &path.replace(".png", "-4x.png"),
         );
+    }
+
+    #[test]
+    #[ignore]
+    fn taskbar_background_samples() {
+        let Ok(path) = std::env::var("ARGUS_TASKBAR_BG_SAMPLES") else {
+            return;
+        };
+        let wave = |level: f32, swing: f32, seed: f32| {
+            (0..40)
+                .map(|i| {
+                    let t = i as f32;
+                    (level + swing * (0.6 * (t * 0.31 + seed).sin() + 0.3 * (t * 0.77).sin()))
+                        .clamp(0.02, 0.98)
+                })
+                .collect::<Vec<_>>()
+        };
+        let reading = |label: &str, value: &str, widest: &str, tone, history| Group {
+            cells: vec![Cell {
+                label: label.into(),
+                value: value.into(),
+                widest: widest.into(),
+                ..Cell::default()
+            }],
+            tone,
+            history,
+        };
+        let groups = vec![
+            reading("CPU", "41%", "100%", Tone::Cpu, wave(0.38, 0.22, 0.4)),
+            reading("MEM", "72%", "100%", Tone::Memory, wave(0.7, 0.04, 1.3)),
+            reading("GPU", "63%", "100%", Tone::Gpu, wave(0.55, 0.16, 2.2)),
+        ];
+        let Some(painter) = Painter::new(15, "", 0) else {
+            return;
+        };
+        let modes = [
+            (
+                "off",
+                false,
+                argus_core::monitors::TaskbarBackgroundColorMode::Theme,
+                80,
+                false,
+            ),
+            (
+                "theme-dark-80",
+                true,
+                argus_core::monitors::TaskbarBackgroundColorMode::Theme,
+                80,
+                false,
+            ),
+            (
+                "custom-dark-85",
+                true,
+                argus_core::monitors::TaskbarBackgroundColorMode::Dark,
+                85,
+                false,
+            ),
+            (
+                "theme-light-80",
+                true,
+                argus_core::monitors::TaskbarBackgroundColorMode::Theme,
+                80,
+                true,
+            ),
+        ];
+        let mut strips = Vec::new();
+        for (height, style) in [
+            (48, Style::Labels),
+            (48, Style::Curves),
+            (48, Style::Capsules),
+            (48, Style::Figures),
+            (32, Style::Labels),
+        ] {
+            for &(_, enabled, mode, opacity, light) in &modes {
+                let layout = lay_out(
+                    &groups,
+                    height,
+                    1.,
+                    Look {
+                        style,
+                        background_enabled: enabled,
+                        background_color_mode: mode,
+                        background_opacity: opacity,
+                        ..look(style)
+                    },
+                    &painter,
+                    None,
+                );
+                let image = painter.paint(&layout, light, None, 1.).unwrap();
+                strips.push((layout.width, layout.height, image, light));
+            }
+        }
+        let width = strips.iter().map(|s| s.0).max().unwrap() as u32 + 24;
+        let height = strips.iter().map(|s| s.1 + 8).sum::<i32>() as u32 + 8;
+        let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+        let pad_row = |rgba: &mut Vec<u8>, y_abs: i32| {
+            for x in 0..width as i32 {
+                // Simulated bright gradient wallpaper to show readability.
+                let t = x as f32 / width.max(1) as f32;
+                let s = y_abs as f32 / height.max(1) as f32;
+                let r = (195. + 45. * t).round() as u8;
+                let g = (205. - 30. * s + 25. * t).round() as u8;
+                let b = (225. - 20. * t + 15. * s).round() as u8;
+                rgba.extend([r, g, b, 255]);
+            }
+        };
+        let mut y_cursor = 0i32;
+        for _ in 0..8 {
+            pad_row(&mut rgba, y_cursor);
+            y_cursor += 1;
+        }
+        for (sw, sh, image, _) in &strips {
+            for y in 0..*sh {
+                for x in 0..width as i32 {
+                    let t = x as f32 / width.max(1) as f32;
+                    let s = y_cursor as f32 / height.max(1) as f32;
+                    let wr = (195. + 45. * t).round() as u8;
+                    let wg = (205. - 30. * s + 25. * t).round() as u8;
+                    let wb = (225. - 20. * t + 15. * s).round() as u8;
+                    let lx = x - 12;
+                    if lx >= 0 && lx < *sw {
+                        let at = ((y * sw + lx) * 4) as usize;
+                        let [b, g, r, a] = [image[at], image[at + 1], image[at + 2], image[at + 3]];
+                        let over = |src: u8, dst: u8| {
+                            (u32::from(src) + u32::from(dst) * (255 - u32::from(a)) / 255).min(255)
+                                as u8
+                        };
+                        rgba.extend([over(r, wr), over(g, wg), over(b, wb), 255]);
+                    } else {
+                        rgba.extend([wr, wg, wb, 255]);
+                    }
+                }
+                y_cursor += 1;
+            }
+            for _ in 0..8 {
+                pad_row(&mut rgba, y_cursor);
+                y_cursor += 1;
+            }
+        }
+        tiny_skia::Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(width, height).unwrap())
+            .unwrap()
+            .save_png(&path)
+            .unwrap();
+    }
+
+    #[test]
+    fn background_card_opacity_is_independent_of_foreground_opacity() {
+        let Some(painter) = Painter::new(15, "", 0) else {
+            return;
+        };
+        let groups = vec![Group {
+            cells: vec![Cell {
+                label: "CPU".into(),
+                value: "41%".into(),
+                widest: "100%".into(),
+                ..Cell::default()
+            }],
+            tone: Tone::Cpu,
+            ..Group::default()
+        }];
+        let opaque_fg = lay_out(
+            &groups,
+            48,
+            1.,
+            Look {
+                opacity: 100,
+                background_enabled: true,
+                background_color_mode: argus_core::monitors::TaskbarBackgroundColorMode::Dark,
+                background_opacity: 80,
+                ..look(Style::Labels)
+            },
+            &painter,
+            None,
+        );
+        let dim_fg = lay_out(
+            &groups,
+            48,
+            1.,
+            Look {
+                opacity: 60,
+                background_enabled: true,
+                background_color_mode: argus_core::monitors::TaskbarBackgroundColorMode::Dark,
+                background_opacity: 80,
+                ..look(Style::Labels)
+            },
+            &painter,
+            None,
+        );
+        let img_opaque = painter.paint(&opaque_fg, false, None, 1.).unwrap();
+        let img_dim = painter.paint(&dim_fg, false, None, 1.).unwrap();
+        let bg = opaque_fg.background.expect("background enabled");
+        // Sample inside the card away from glyphs (top-left interior).
+        let sample_x = bg.rect[0] + 6;
+        let sample_y = bg.rect[1] + 2;
+        let idx = ((sample_y * opaque_fg.width + sample_x) * 4) as usize;
+        assert_eq!(&img_opaque[idx..idx + 4], &img_dim[idx..idx + 4]);
+        // 80% opacity -> alpha around 204 (accounting for subtle border blend).
+        assert!(img_opaque[idx + 3] >= 195 && img_opaque[idx + 3] <= 220);
+        // Outside the card stays on the 1/255 hit-test floor.
+        assert_eq!(&img_opaque[0..4], &[0, 0, 0, 1]);
     }
 }

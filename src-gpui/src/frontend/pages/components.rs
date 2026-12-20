@@ -1902,6 +1902,126 @@ impl Desktop {
             },
             cx,
         );
+        let bg_on = monitor.background_enabled;
+        let bg_switch = self.setting_toggle(
+            "taskbarBackground",
+            "components.taskbar.background.title",
+            bg_on,
+            |checked| {
+                crate::app_command::AppCommand::SetTaskbarMonitor(TaskbarMonitorPatch {
+                    background: Some(Box::new(crate::settings::TaskbarBackgroundPatch {
+                        enabled: Some(checked),
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                })
+            },
+            window,
+            cx,
+        );
+        use crate::settings::TaskbarBackgroundColorMode;
+        let bg_color_mode = self.segments(
+            "setting-taskbarBackgroundColor",
+            [
+                (TaskbarBackgroundColorMode::Theme, "theme"),
+                (TaskbarBackgroundColorMode::Dark, "dark"),
+                (TaskbarBackgroundColorMode::Light, "light"),
+                (TaskbarBackgroundColorMode::Custom, "custom"),
+            ]
+            .iter()
+            .map(|&(mode, name)| {
+                (
+                    label(&format!("components.taskbar.background.color.{name}")),
+                    None,
+                    FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                        TaskbarMonitorPatch {
+                            background: Some(Box::new(crate::settings::TaskbarBackgroundPatch {
+                                color_mode: Some(mode),
+                                ..Default::default()
+                            })),
+                            ..Default::default()
+                        },
+                    )),
+                    monitor.background_color_mode == mode,
+                )
+            })
+            .collect(),
+            cx,
+        );
+        let bg_color_pick = (monitor.background_color_mode == TaskbarBackgroundColorMode::Custom)
+            .then(|| {
+                self.color_swatch_button(
+                    ColorTarget::TaskbarBackground,
+                    label("components.taskbar.background.color.pick"),
+                    &monitor.background_color,
+                    cx,
+                )
+            });
+        let bg_opacity_value = monitor.background_opacity.min(100);
+        let bg_opacity_slider = match self.monitors.background_opacity_slider.clone() {
+            Some(slider) => slider,
+            None => {
+                let slider = cx.new(|_| {
+                    gpui_kit::component::slider::SliderState::new()
+                        .min(0.)
+                        .max(100.)
+                        .step(1.)
+                        .default_value(f32::from(bg_opacity_value))
+                });
+                self.subscriptions.push(cx.subscribe_in(
+                    &slider,
+                    window,
+                    |this, _, event: &gpui_kit::component::slider::SliderEvent, window, cx| {
+                        let (gpui_kit::component::slider::SliderEvent::Change(value)
+                        | gpui_kit::component::slider::SliderEvent::Release(value)) = event;
+                        let next = value.end().round().clamp(0., 100.) as u8;
+                        if this.held.settings.taskbar_monitor.background_opacity == next {
+                            return;
+                        }
+                        this.change_monitor(
+                            crate::frontend::monitors::MonitorPatch::Taskbar(TaskbarMonitorPatch {
+                                background: Some(Box::new(
+                                    crate::settings::TaskbarBackgroundPatch {
+                                        opacity: Some(next),
+                                        ..Default::default()
+                                    },
+                                )),
+                                ..Default::default()
+                            }),
+                            window,
+                            cx,
+                        );
+                    },
+                ));
+                self.monitors.background_opacity_slider = Some(slider.clone());
+                slider
+            }
+        };
+        bg_opacity_slider.update(cx, |state, cx| {
+            let shown = f32::from(bg_opacity_value);
+            if (state.value().end() - shown).abs() >= 0.5 {
+                state.set_value(shown, window, cx);
+                cx.notify();
+            }
+        });
+        let bg_opacity_control = div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(
+                div()
+                    .w(px(140.))
+                    .child(gpui_kit::component::slider::Slider::new(&bg_opacity_slider)),
+            )
+            .child(
+                div()
+                    .min_w(px(36.))
+                    .text_right()
+                    .text_size(theme::font(13.))
+                    .text_color(self.nav.palette.muted)
+                    .child(format!("{bg_opacity_value}%")),
+            )
+            .into_any_element();
         let choices = display_choices(&monitor.display, true);
         let chosen = choices.iter().position(|(key, _)| *key == monitor.display);
         let keys = choices
@@ -2008,6 +2128,30 @@ impl Desktop {
                 "components.taskbar.opacity.desc",
                 vec![opacity],
             ),
+            self.setting_text(
+                "taskbarBackground",
+                "ThemeIcon",
+                "components.taskbar.background.title",
+                "components.taskbar.background.desc",
+                vec![bg_switch],
+            ),
+            self.setting_text(
+                "taskbarBackgroundColor",
+                "ThemeIcon",
+                "components.taskbar.background.color.title",
+                "components.taskbar.background.color.desc",
+                bg_color_pick
+                    .into_iter()
+                    .chain(std::iter::once(bg_color_mode))
+                    .collect(),
+            ),
+            self.setting_text(
+                "taskbarBackgroundOpacity",
+                "EyeIcon",
+                "components.taskbar.background.opacity.title",
+                "components.taskbar.background.opacity.desc",
+                vec![bg_opacity_control],
+            ),
             self.taskbar_place_card(place, window, cx),
             self.setting_text(
                 "taskbarDisplay",
@@ -2022,14 +2166,19 @@ impl Desktop {
             "taskbarFont",
             "taskbarFontWeight",
             "taskbarOpacity",
+            "taskbarBackground",
+            "taskbarBackgroundColor",
+            "taskbarBackgroundOpacity",
             "taskbarPlace",
             "taskbarDisplay",
         ];
-        cards.extend(
-            rest.into_iter()
-                .zip(keys)
-                .map(|(card, key)| card.folded(key, on)),
-        );
+        cards.extend(rest.into_iter().zip(keys).map(|(card, key)| {
+            let show = match key {
+                "taskbarBackgroundColor" | "taskbarBackgroundOpacity" => on && bg_on,
+                _ => on,
+            };
+            card.folded(key, show)
+        }));
         (cards, overlays)
     }
 
