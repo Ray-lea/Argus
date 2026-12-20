@@ -4,7 +4,7 @@
 
 ## 签名配置
 
-GitHub Actions 从[签名脚本](../../scripts/lib/evsign.mjs)指定的版本地址下载 `evsign` 客户端，校验客户端的 Authenticode 签名。脚本在下载后和每次调用前核对客户端文件的 SHA-256。升级客户端时，核实新文件后同时更新版本地址与摘要。
+GitHub Actions 从[签名脚本](../../scripts/lib/evsign.mjs)指定的版本地址下载 `evsign` 客户端，校验客户端的 Authenticode 签名。仅客户端自身的签名允许省略时间戳，Argus 的所有签名文件仍须带有时间戳。脚本在下载后和每次调用前核对客户端文件的 SHA-256。升级客户端时，核实新文件后同时更新版本地址与摘要。
 
 工作流读取以下仓库 Secrets 与 Variables：
 

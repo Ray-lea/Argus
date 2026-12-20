@@ -229,6 +229,17 @@ test("no workflow interpolates secrets into run commands or enables shell tracin
   }
 });
 
+test("only the pinned evsign client can omit an Authenticode timestamp", () => {
+  const verifier = readFileSync(new URL("../verify-authenticode.ps1", import.meta.url), "utf8");
+  assert.match(verifier, /\[bool\]\$RequireTimestamp\s*=\s*\$true/i);
+  const overrides = [...workflows.values()].flatMap((yaml) =>
+    yaml.split(/\r?\n/).filter((line) => /-RequireTimestamp\b/i.test(line)).map((line) => line.trim()),
+  );
+  assert.deepEqual(overrides, [
+    './scripts/verify-authenticode.ps1 -Files @("target/evsign/bin/evsign.exe") -RequireTimestamp $false',
+  ]);
+});
+
 test("release consumes the verified signed build from the same run before signing updates", () => {
   assert.deepEqual(triggersOf(workflow), ["push"]);
   assert.match(workflow, /push:\s+tags: \["v\*"\]/);

@@ -92,7 +92,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           node scripts/evsign.mjs --arch ${{ matrix.arch }} install-cli
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./scripts/verify-authenticode.ps1 -Files @("target/evsign/bin/evsign.exe")
+          ./scripts/verify-authenticode.ps1 -Files @("target/evsign/bin/evsign.exe") -RequireTimestamp $false
 
       - name: Install Rust
         run: |
