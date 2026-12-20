@@ -464,6 +464,8 @@ pub(super) fn paint(plot: &TimePlot, bounds: Bounds<Pixels>, window: &mut Window
             min: texture.min,
             max: texture.max,
             top: texture.top,
+            series: texture.series.clone(),
+            smooth: texture.smooth,
         };
         let image_bounds = surface.bounds_at(plot, bounds, plot.end);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {

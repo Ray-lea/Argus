@@ -596,6 +596,10 @@ pub enum AppCommand {
     DiskDetails {
         index: u32,
     },
+    /// Runs one interactive hardware self-test off the interface thread.
+    RunHardwareTest {
+        kind: argus_core::hardware_test::HardwareTestKind,
+    },
     KillProcess {
         pid: u32,
         create_time: i64,
@@ -986,6 +990,7 @@ pub enum AppReply {
     ProcessDetails(ProcessDetails),
     Inspection(argus_core::inspector::Report),
     DiskDetails(Box<DiskDetails>),
+    HardwareTest(Box<argus_core::hardware_test::HardwareTestResult>),
     Text(String),
     OptionalText(Option<String>),
     Settings(SettingsView),
@@ -1041,6 +1046,9 @@ impl AppReply {
             }
             Self::Inspection(v) => serde_json::to_value(v).expect("serializable inspection"),
             Self::DiskDetails(v) => serde_json::to_value(v).expect("serializable disk details"),
+            Self::HardwareTest(v) => {
+                serde_json::to_value(v).expect("serializable hardware test result")
+            }
             Self::Text(v) | Self::SensorDriverForeign(v) => Value::String(v),
             Self::OptionalText(v) => serde_json::to_value(v).expect("serializable optional text"),
             Self::Settings(v) => serde_json::to_value(v).expect("serializable settings view"),
@@ -1126,6 +1134,11 @@ impl AppReply {
             "disk_details" => serde_json::from_value::<DiskDetails>(value)
                 .map(|d| Self::DiskDetails(Box::new(d)))
                 .map_err(|_| decode_err()),
+            "run_hardware_test" => {
+                serde_json::from_value::<argus_core::hardware_test::HardwareTestResult>(value)
+                    .map(|result| Self::HardwareTest(Box::new(result)))
+                    .map_err(|_| decode_err())
+            }
             "create_dump" => serde_json::from_value(value)
                 .map(Self::Text)
                 .map_err(|_| decode_err()),
@@ -1293,6 +1306,7 @@ impl AppCommand {
             Self::ProcessDetails { .. } => "process_details",
             Self::InspectProcess(_) => "inspect_process",
             Self::DiskDetails { .. } => "disk_details",
+            Self::RunHardwareTest { .. } => "run_hardware_test",
             Self::KillProcess { .. } => "kill_process",
             Self::CreateDump { .. } => "create_dump",
             Self::RegisteredDebugger => "registered_debugger",
@@ -1908,6 +1922,9 @@ impl AppCommand {
             },
             "disk_details" => Self::DiskDetails {
                 index: arg_or_default(args, "index"),
+            },
+            "run_hardware_test" => Self::RunHardwareTest {
+                kind: arg_or_default(args, "kind"),
             },
             "kill_process" => Self::KillProcess {
                 pid: arg_or_default(args, "pid"),

@@ -799,7 +799,7 @@ impl Desktop {
                     .rounded(px(1.))
                     .bg(p.stroke_strong)
                     .opacity(0.45)
-                    .group_hover("gpu-share", |s| s.opacity(1.)),
+                    .group_hover("gpu-share", move |s| s.opacity(1.).bg(p.accent)),
             )
             .on_drag(ShareDrag, |_, _, _, cx| cx.new(|_| DragGhost))
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {

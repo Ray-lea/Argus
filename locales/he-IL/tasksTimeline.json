@@ -73,6 +73,7 @@
   "processAttribution": "שיוך לפי שושלת תהליכים; אינו מאשר קריאת MCP, פעולת שליטה במחשב או פעולה אנושית",
   "noAutomaticSessions": "לא נמצאו עדיין יישומי AI במעקב. פתח יישום שיחה או כלי תכנות AI כרגיל והפעלות נפרדות יופיעו כאן; ניתן גם להוסיף תוכניות אחרות.",
   "trackDirectory": "יישומים / הפעלות / תהליכים",
+  "resizeDirectory": "שנה את רוחב עמודת הקטלוג",
   "zoomOut": "הקטנה",
   "zoomIn": "הגדלה",
   "zoomFit": "התאמת הכול",
@@ -134,6 +135,8 @@
   "rangeManual": "ידני",
   "rangeStart": "שעת התחלה",
   "rangeEnd": "שעת סיום",
+  "followLatestOn": "עקוב אחר הזמן העדכני ביותר בעת גרירה לקצה הימני (מופעל)",
+  "followLatestOff": "עקוב אחר הזמן העדכני ביותר בעת גרירה לקצה הימני (כבוי)",
   "rangeApply": "החל",
   "rangeHint": "הצג את כל טווח הזמן במעקב",
   "rangeDragHint": "גרור את הידיות או סמן קטע על הסקאלה",
@@ -147,5 +150,9 @@
   "rangePlusMinute": "+10 דק׳",
   "rangePlusHour": "+1 שעה",
   "rangePlusDay": "+1 יום",
-  "machineOnly": "חיישני מערכת בלבד"
+  "machineOnly": "חיישני מערכת בלבד",
+  "confirmRemoveTask": "למחוק את כל הפעילות המוקלטת של המשימה {name}?",
+  "confirmRemoveProgram": "להסיר את התוכנית {rule} מהניטור האוטומטי? משימות AI חדשות לא יצרפו אותה יותר.",
+  "confirmWarning": "לא ניתן לבטל פעולה זו.",
+  "confirmDelete": "מחק"
 }

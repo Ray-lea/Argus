@@ -64,6 +64,9 @@ pub(super) struct Texture {
     pub(super) max: f64,
     /// Where the top of the range was drawn, below the plot's top edge.
     pub(super) top: f32,
+    /// The curve shape this texture was drawn with: the readout reads the
+    /// same data the texture shows and interpolates it the same way.
+    pub(super) smooth: bool,
     pub(super) content: u64,
 }
 
@@ -114,6 +117,11 @@ pub(in crate::frontend) struct ImageSurface {
     pub(super) min: f64,
     pub(super) max: f64,
     pub(super) top: f32,
+    /// The series this texture shows, and the curve shape it was drawn with:
+    /// the readout reads them so its dot sits on the drawn curve even while a
+    /// newer revision is still rasterizing.
+    pub(super) series: Arc<Vec<Series>>,
+    pub(super) smooth: bool,
 }
 
 impl ImageSurface {

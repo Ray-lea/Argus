@@ -1,0 +1,45 @@
+{
+  "about": "网络拓扑页的防火墙中心卡片：展开后从卸载注册表、SCM 服务、运行进程映像与常见安装目录只读检测 Defender/simplewall/TinyWall/Portmaster。产品目录恒定返回 4 条；不断言第三方是否安装或运行，规则写入仅为禁用占位，不执行任何提权或写入。",
+  "window": [1400, 900],
+  "steps": [
+    { "control": { "page": "performance", "deviceKind": "network", "networkTopology": false, "motion": "off", "pointerOutside": true }, "inspect": "layout", "label": "net", "capture": "network" },
+
+    { "control": { "clickAnchor": "network-page-topology" }, "wait": 400, "inspect": "layout", "label": "topo",
+      "expect": { "performance.networkTopology": true }, "capture": "topology" },
+
+    { "note": "防火墙中心排在网络分析卡片之后，先向下滚动主内容区（合成滚轮向下为负 lines）。" },
+    { "control": { "mouse": { "type": "move", "x": 700, "y": 700 } } },
+    { "control": { "wheel": { "x": 700, "y": 700, "lines": -9 } }, "wait": 250 },
+    { "control": { "wheel": { "x": 700, "y": 700, "lines": -9 } }, "wait": 250 },
+    { "control": { "wheel": { "x": 700, "y": 700, "lines": -9 } }, "wait": 400, "inspect": "layout", "label": "scrolled", "capture": "firewall-before-toggle" },
+
+    { "note": "展开并等待后台检测完成：目录恒定 4 条（Defender 加三家第三方），第三方 installed/running 与本机环境有关，不作为断言。" },
+    { "control": { "clickAnchor": "firewall-center-toggle" }, "wait": 2800, "inspect": "layout", "label": "expanded",
+      "expect": {
+        "performance.firewallCenterExpanded": true,
+        "performance.firewallCenterDetectAttempted": true,
+        "performance.firewallCenterProductCount": 4,
+        "performance.firewallCenterHasError": false
+      },
+      "capture": "firewall-expanded" },
+
+    { "control": { "wheel": { "x": 700, "y": 700, "lines": -5 } }, "wait": 350, "inspect": "layout", "label": "products", "capture": "firewall-products" },
+
+    { "note": "重新检测走同一后台路径，完成后仍是 4 条目录。" },
+    { "control": { "wheel": { "x": 700, "y": 700, "lines": -3 } }, "wait": 250 },
+    { "control": { "clickAnchor": "firewall-center-refresh" }, "wait": 2800, "inspect": "layout", "label": "refreshed",
+      "expect": {
+        "performance.firewallCenterExpanded": true,
+        "performance.firewallCenterDetectAttempted": true,
+        "performance.firewallCenterProductCount": 4,
+        "performance.firewallCenterHasError": false
+      },
+      "capture": "firewall-refreshed" },
+
+    { "note": "窄窗口核对产品行与操作按钮不溢出。" },
+    { "probe": "size 1024 768" },
+    { "control": { "pointerOutside": true }, "wait": 500, "inspect": "layout", "label": "narrow", "capture": "firewall-narrow" },
+    { "probe": "size 1400 900" },
+    { "wait": 300 }
+  ]
+}

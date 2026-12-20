@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{FirewallCollector, FirewallCounters, Port, TopologySnapshot};
+use super::{Edge, FirewallCollector, FirewallCounters, FlowRecord, Port, TopologySnapshot};
 
 /// How long a disappeared port remains visible with its last known values.
 pub const OFFLINE_RETENTION_MS: i64 = 5 * 60_000;
@@ -71,7 +71,54 @@ impl TopologyCollector {
     /// that is unavailable passes `None`.
     pub fn observe_with_firewall(
         &mut self,
+        ports: Vec<Port>,
+        observed_at: i64,
+        elapsed_ms: Option<u64>,
+        firewall: Option<(FirewallCounters, i64)>,
+    ) -> TopologySnapshot {
+        self.observe_inner(
+            ports,
+            Vec::new(),
+            Vec::new(),
+            false,
+            observed_at,
+            elapsed_ms,
+            firewall,
+        )
+    }
+
+    /// Full observation entry point: authoritative association `edges`,
+    /// bounded ETW `flows` and their truncation flag join the aligned port
+    /// sample. Edge rates stay `None` unless an edge-level byte source exists.
+    #[allow(clippy::too_many_arguments)]
+    pub fn observe_with_topology(
+        &mut self,
+        ports: Vec<Port>,
+        edges: Vec<Edge>,
+        flows: Vec<FlowRecord>,
+        flow_truncated: bool,
+        observed_at: i64,
+        elapsed_ms: Option<u64>,
+        firewall: Option<(FirewallCounters, i64)>,
+    ) -> TopologySnapshot {
+        self.observe_inner(
+            ports,
+            edges,
+            flows,
+            flow_truncated,
+            observed_at,
+            elapsed_ms,
+            firewall,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn observe_inner(
+        &mut self,
         mut ports: Vec<Port>,
+        edges: Vec<Edge>,
+        flows: Vec<FlowRecord>,
+        flow_truncated: bool,
         observed_at: i64,
         elapsed_ms: Option<u64>,
         firewall: Option<(FirewallCounters, i64)>,
@@ -150,9 +197,11 @@ impl TopologyCollector {
             source_aligned: true,
             stale: false,
             ports,
-            edges: Vec::new(),
+            edges,
             paths: Vec::new(),
             firewall: self.firewall.observe(firewall),
+            flows,
+            flow_truncated,
         }
     }
 }

@@ -5,8 +5,11 @@
     "zoomIn": "拡大",
     "zoomOut": "縮小",
     "reset": "表示をリセット",
+    "fit": "ビューに合わせる",
     "autoRotate": "自動回転",
-    "labels": "パーツラベル"
+    "labels": "パーツラベル",
+    "resizeHeight": "ボード概要の高さを調整",
+    "resize": "ボード概要とセルフチェック パネルの幅を調整"
   },
   "selfcheck": {
     "title": "ハードウェア自己診断",
@@ -32,14 +35,19 @@
     "byConnection": "接続別",
     "showHidden": "非表示のデバイスを表示",
     "refresh": "更新",
-    "filtered": "{count} 個のデバイスが一致"
+    "filtered": "{count} 個のデバイスが一致",
+    "resize": "デバイス ツリーと詳細ウィンドウの幅を調整"
   },
   "part": {
     "board": "マザーボード",
     "cpu": "プロセッサー",
+    "cpuIndexed": "プロセッサ {index}",
     "memory": "メモリ",
+    "memoryIndexed": "メモリ {index}",
     "disk": "ストレージ",
+    "diskIndexed": "ストレージ {index}",
     "gpu": "グラフィックス",
+    "gpuIndexed": "グラフィックス {index}",
     "nic": "ネットワーク アダプター",
     "vrm": "電源回路",
     "chipset": "チップセット",
@@ -334,5 +342,66 @@
     "searching": "Windows Update でドライバーを検索しています…",
     "unavailable": "Windows Update を利用できないため、ドライバーをオンラインで検索できません。",
     "noUpdates": "利用可能なドライバー更新はありません。"
+  },
+  "audit": {
+    "title": "ハードウェアごとのセルフチェック",
+    "hint": "各デバイスの計測値と状態を確認し、対話式テストを実行します",
+    "enabled": "有効",
+    "fact": {
+      "temperature": "温度",
+      "capacity": "容量",
+      "state": "状態"
+    },
+    "test": {
+      "cpu": "計算ベンチマークを実行",
+      "memory": "帯域幅テストを実行",
+      "disk": "読み書きベンチマークを実行",
+      "network": "遅延テストを実行",
+      "diskHealth": "健全性情報を読み取る",
+      "running": "テスト中…"
+    },
+    "result": {
+      "cpu": "シングルコア {single} Mops/s · マルチコア {multi} Mops/s · {threads} スレッド · {duration} ms",
+      "memory": "コピー帯域幅 {bandwidth} GB/s · {size} MiB · {duration} ms",
+      "disk": "シーケンシャル書き込み {write} MB/s · シーケンシャル読み取り {read} MB/s · {size} MiB · {duration} ms",
+      "network": "往復遅延 {rtt} ms · {ok}/{total} 台が応答"
+    },
+    "error": {
+      "failed": "テストを完了できませんでした",
+      "io": "テストファイルを読み書きできませんでした",
+      "permission": "アクセス許可がありません",
+      "noSpace": "ディスク容量が不足しています",
+      "timeout": "ネットワーク要求がタイムアウトしました",
+      "unreachable": "ネットワークに接続できません",
+      "unsupported": "このテストはこのシステムではサポートされていません"
+    }
+  },
+  "thermal": {
+    "title": "リアルタイム温度とファン",
+    "hint": "ハードウェアセンサーのリアルタイム値。未報告の項目は — と表示されます",
+    "gpu": "グラフィックスカード {index} の温度",
+    "disk": "ストレージ {index} の温度",
+    "gpuFan": "グラフィックスカード {index} のファン",
+    "fans": "ファン回転数"
+  },
+  "label": {
+    "selfcheck": "セルフチェック"
+  },
+  "model": {
+    "import": "モデルをインポート",
+    "restore": "内蔵モデルに戻す",
+    "filter": "Argus ボードモデル",
+    "imported": "カスタムモデルをインポートしました：{name}",
+    "restored": "内蔵ボードモデルに戻しました",
+    "untitled": "カスタムボード",
+    "error": {
+      "tooLarge": "モデルファイルがサイズ上限を超えています",
+      "json": "モデルファイルは有効な JSON ではありません",
+      "format": "有効な Argus ボードモデルファイルではありません",
+      "version": "サポートされていないボードモデルのバージョンです",
+      "board": "モデルには board パーツが必要です",
+      "part": "モデルに不明または重複したパーツがあります：{name}",
+      "geometry": "パーツ {name} の形状またはスタイルが無効です"
+    }
   }
 }

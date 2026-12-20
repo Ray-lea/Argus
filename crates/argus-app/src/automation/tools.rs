@@ -175,6 +175,103 @@ const TOOLS: &[Tool] = &[
         arguments: Vec::new,
         required: &[],
     },
+    Tool {
+        name: "get_hardware",
+        description: "Detailed hardware readings from the hardware center: CPU identity, cache and features, memory slots, timings and temperatures, power, fan and board sensor readings, disks, GPUs, NPUs, network adapters and batteries. Omits serial numbers, SMART data, MAC and IP addresses. Does not run the hardware self-check or its interactive tests.",
+        arguments: Vec::new,
+        required: &[],
+    },
+    Tool {
+        name: "list_devices",
+        description: "Devices from the device manager, with status, problem code and driver metadata. Set details to include resources, power wake state and recent device events. Omits device instance IDs, hardware IDs, location paths and property lists. Read-only; does not enable, disable, remove, rescan or update drivers.",
+        arguments: || {
+            vec![
+                (
+                    "class",
+                    json!({"type": "string", "description": "Only devices of this system class, e.g. Display, Net or USB."}),
+                ),
+                (
+                    "state",
+                    json!({"type": "string", "enum": ["present", "disabled", "problem", "notPresent", "all"], "description": "Which device states; all when left out."}),
+                ),
+                (
+                    "nameContains",
+                    json!({"type": "string", "description": "Only devices whose name or description contains this text, ignoring case."}),
+                ),
+                (
+                    "includeHidden",
+                    json!({"type": "boolean", "description": "Also list devices that are not currently present; false when left out."}),
+                ),
+                (
+                    "details",
+                    json!({"type": "boolean", "description": "Include resources, power wake state and recent events; false when left out."}),
+                ),
+                ("limit", limit_argument(50, 200)),
+            ]
+        },
+        required: &[],
+    },
+    Tool {
+        name: "list_installed_apps",
+        description: "Programs registered as installed in Windows, with version, publisher, estimated size and install date. Omits uninstall commands and registry keys. Read-only; does not uninstall anything.",
+        arguments: || {
+            vec![
+                (
+                    "nameContains",
+                    json!({"type": "string", "description": "Only programs whose name or publisher contains this text, ignoring case."}),
+                ),
+                ("limit", limit_argument(50, 300)),
+            ]
+        },
+        required: &[],
+    },
+    Tool {
+        name: "list_driver_packages",
+        description: "Third-party driver packages installed on this computer (oemN.inf), with provider, class, version, date, catalog signer and size. Read-only; does not install, roll back or search Windows Update for drivers.",
+        arguments: Vec::new,
+        required: &[],
+    },
+    Tool {
+        name: "list_cleanup_categories",
+        description: "Scans the whitelisted temporary-file and usage-trace categories of the hardware center and reports their sizes, item counts, risk and whether cleaning needs administrator rights. Read-only; deletes nothing.",
+        arguments: Vec::new,
+        required: &[],
+    },
+    Tool {
+        name: "get_task_series",
+        description: "Recorded resource curves for the task timeline over a time range: the whole machine and task samples (CPU, memory, GPU, disk, network, power, temperatures), optionally one task's process curves. Points are thinned to the requested count. Read-only; does not start, attach to, end or delete tasks.",
+        arguments: || {
+            let mut arguments = vec![
+                (
+                    "taskId",
+                    json!({"type": "integer", "minimum": 0, "description": "Only this task from list_tasks; all tasks without it."}),
+                ),
+                (
+                    "points",
+                    json!({"type": "integer", "minimum": 1, "maximum": 300, "description": "Most samples to return per series; 120 when left out."}),
+                ),
+                (
+                    "includeProcesses",
+                    json!({"type": "boolean", "description": "With taskId, include that task's per-process curves; false when left out."}),
+                ),
+            ];
+            arguments.extend(range_arguments());
+            arguments
+        },
+        required: &[],
+    },
+    Tool {
+        name: "list_firewall_products",
+        description: "Firewall products detected by the firewall center: Windows Defender Firewall, simplewall, TinyWall and Portmaster, with whether each is installed or running, its version and whether it is the built-in product. Omits executable paths and website links. Read-only; changes no firewall policy or service.",
+        arguments: Vec::new,
+        required: &[],
+    },
+    Tool {
+        name: "get_network_topology",
+        description: "Summary of the performance page's network topology, firewall counters and Wireshark detection: ports with link speed and traffic rates, online and physical port counts, edge, path and flow counts, admitted or blocked firewall bytes and events, and whether Wireshark or tshark is installed. Omits connections, IP and MAC addresses, interface GUIDs, flow endpoints and packet contents.",
+        arguments: Vec::new,
+        required: &[],
+    },
 ];
 
 /// The `tools/list` result.
@@ -343,6 +440,48 @@ pub fn query(
         },
         "list_startup_items" => Query::Startup,
         "list_tasks" => Query::Tasks,
+        "get_hardware" => Query::Hardware,
+        "list_devices" => Query::Devices {
+            class: args.text("class")?,
+            state: match args.text("state")?.as_deref() {
+                None | Some("all") => None,
+                Some(state @ ("present" | "disabled" | "problem" | "notPresent")) => {
+                    Some(state.to_owned())
+                }
+                Some(_) => {
+                    return Err(bad(
+                        "`state` is present, disabled, problem, notPresent or all.",
+                    ));
+                }
+            },
+            name: args.text("nameContains")?,
+            include_hidden: args.flag("includeHidden")?,
+            details: args.flag("details")?,
+            limit: args.limit(50, 200)?,
+        },
+        "list_installed_apps" => Query::InstalledApps {
+            name: args.text("nameContains")?,
+            limit: args.limit(50, 300)?,
+        },
+        "list_driver_packages" => Query::DriverPackages,
+        "list_cleanup_categories" => Query::Cleanup,
+        "list_firewall_products" => Query::FirewallProducts,
+        "get_task_series" => {
+            let (from, to) = args.range()?;
+            let task_id = match args.integer("taskId")? {
+                None => None,
+                Some(id) if id >= 0 => Some(id as u64),
+                Some(_) => return Err(bad("`taskId` is a task ID.")),
+            };
+            Query::TaskSeries {
+                task_id,
+                from,
+                to,
+                points: args.count("points", 120, 300)?,
+                include_processes: args.flag("includeProcesses")?,
+            }
+        }
+        "get_network_topology" => Query::NetworkTopology,
         _ => return Err(CallError::Unknown),
     })
 }
@@ -539,6 +678,60 @@ mod tests {
                 points: 30
             })
         );
+        assert_eq!(
+            ask(
+                "list_devices",
+                json!({"class": "USB", "state": "problem", "nameContains": "contoso", "includeHidden": true, "details": true, "limit": 5})
+            ),
+            Ok(Query::Devices {
+                class: Some("USB".into()),
+                state: Some("problem".into()),
+                name: Some("contoso".into()),
+                include_hidden: true,
+                details: true,
+                limit: 5
+            })
+        );
+        assert_eq!(
+            ask(
+                "list_installed_apps",
+                json!({"nameContains": "contoso", "limit": 10})
+            ),
+            Ok(Query::InstalledApps {
+                name: Some("contoso".into()),
+                limit: 10
+            })
+        );
+        assert_eq!(
+            ask(
+                "get_task_series",
+                json!({"taskId": 7, "points": 30, "includeProcesses": true})
+            ),
+            Ok(Query::TaskSeries {
+                task_id: Some(7),
+                from: NOW - DAY_MS,
+                to: NOW,
+                points: 30,
+                include_processes: true
+            })
+        );
+        assert_eq!(ask("get_hardware", json!({})), Ok(Query::Hardware));
+        assert_eq!(
+            ask("list_cleanup_categories", json!({})),
+            Ok(Query::Cleanup)
+        );
+        assert_eq!(
+            ask("list_driver_packages", json!({})),
+            Ok(Query::DriverPackages)
+        );
+        assert_eq!(
+            ask("list_firewall_products", json!({})),
+            Ok(Query::FirewallProducts)
+        );
+        assert_eq!(
+            ask("get_network_topology", json!({})),
+            Ok(Query::NetworkTopology)
+        );
     }
 
     #[test]
@@ -557,6 +750,10 @@ mod tests {
                 json!({"from": "2026-12-05T00:00:00Z", "to": "2026-12-04T00:00:00Z"}),
             ),
             ("list_services", json!({"state": "paused"})),
+            ("list_devices", json!({"state": "paused"})),
+            ("list_devices", json!({"limit": 201})),
+            ("get_task_series", json!({"taskId": -1})),
+            ("get_task_series", json!({"points": 301})),
             ("get_overview", json!([1])),
         ] {
             assert!(

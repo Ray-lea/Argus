@@ -2,14 +2,16 @@
 //! status glow, part decorations, label leaders and the readings shown in
 //! the part detail card.
 use super::*;
+use argus_core::hardware::BoardMetricKind;
+use argus_core::tr;
 use argus_view_logic::hardware_scene::binding::{board_counts, part_visuals};
 use argus_view_logic::hardware_scene::board::annotated_parts;
 use argus_view_logic::hardware_scene::{
-    Box3, Camera, ColorRole, CpuReading, DiskReading, GpuReading, MemoryReading, NicReading,
-    PartDeco, PartId, PartShape, PartStatus, PartVisual, SceneReadings, ScreenPoint, Vec3, layout,
-    sorted_boxes,
+    Box3, Camera, ColorRole, CpuReading, DiskReading, GpuReading, MAX_CPU_SOCKETS, MemoryReading,
+    NicReading, PartDeco, PartId, PartShape, PartStatus, PartVisual, SceneReadings, ScreenPoint,
+    Vec3, layout, sorted_boxes,
 };
-use gpui_kit::gpui::{PathBuilder, Point, point};
+use gpui_kit::gpui::{Hsla, PathBuilder, Point, point, rgb};
 use std::collections::BTreeMap;
 
 /// A part's painted geometry and visual state for one frame.
@@ -21,11 +23,53 @@ pub(super) struct SceneModel {
 /// Reads the live hardware snapshot into the scene's plain readings.
 pub(super) fn readings_from_snapshot(snapshot: &argus_core::Snapshot) -> SceneReadings {
     let hardware = &snapshot.hardware;
-    let cpu_temperature = hardware
+    let packages = hardware
         .cpu_sensors
         .as_ref()
-        .and_then(|sensors| sensors.package_celsius)
-        .filter(|value| value.is_finite() && (0.0..=150.0).contains(value));
+        .map(|sensors| sensors.packages.as_slice())
+        .unwrap_or(&[]);
+    let cpu_temperature = packages
+        .first()
+        .and_then(|package| package.history_celsius())
+        .filter(|value| value.is_finite() && (0.0..=150.0).contains(value))
+        .or_else(|| {
+            hardware
+                .cpu_sensors
+                .as_ref()
+                .and_then(|sensors| sensors.package_celsius)
+                .filter(|value| value.is_finite() && (0.0..=150.0).contains(value))
+        });
+    let socket_count = hardware.cpu.sockets.clamp(1, u32::from(MAX_CPU_SOCKETS)) as usize;
+    let cpu_load = Some(snapshot.system.cpu.clamp(0., 100.));
+    let cpu_packages: Vec<CpuReading> = (0..socket_count)
+        .map(|index| {
+            let package = packages.get(index);
+            let temperature = package
+                .and_then(|package| package.history_celsius())
+                .filter(|value| value.is_finite() && (0.0..=150.0).contains(value));
+            if index == 0 {
+                CpuReading {
+                    load: cpu_load,
+                    temperature: cpu_temperature.or(temperature),
+                    power: hardware
+                        .power
+                        .package
+                        .or_else(|| package.and_then(|package| package.package_watts)),
+                }
+            } else {
+                CpuReading {
+                    load: None,
+                    temperature,
+                    power: package.and_then(|package| package.package_watts),
+                }
+            }
+        })
+        .collect();
+    let cpu_reading = cpu_packages.first().copied().unwrap_or(CpuReading {
+        load: cpu_load,
+        temperature: cpu_temperature,
+        power: hardware.power.package,
+    });
     let memory_ratio = (snapshot.system.mem_total > 0).then(|| {
         (snapshot.system.mem_used as f32 / snapshot.system.mem_total as f32).clamp(0., 1.)
     });
@@ -38,11 +82,8 @@ pub(super) fn readings_from_snapshot(snapshot: &argus_core::Snapshot) -> SceneRe
         nics = hardware.nics.iter().collect();
     }
     SceneReadings {
-        cpu: CpuReading {
-            load: Some(snapshot.system.cpu.clamp(0., 100.)),
-            temperature: cpu_temperature,
-            power: hardware.power.package,
-        },
+        cpu: cpu_reading,
+        cpu_packages,
         memory: MemoryReading {
             slots_total: hardware.memory.slots_total.min(u32::from(u8::MAX)) as u8,
             slots_used: hardware.memory.slots_used.min(u32::from(u8::MAX)) as u8,
@@ -77,14 +118,17 @@ pub(super) fn readings_from_snapshot(snapshot: &argus_core::Snapshot) -> SceneRe
     }
 }
 
-/// The board layout and part visuals for the current snapshot.
+/// The board layout and part visuals for the current snapshot. An imported
+/// custom model replaces the built-in geometry while the visuals still bind
+/// to the same part ids.
 pub(super) fn scene_model(
     snapshot: Option<&argus_core::Snapshot>,
     overrides: &[(PartId, PartStatus)],
+    custom: Option<&argus_view_logic::hardware_scene::custom::CustomBoardModel>,
 ) -> SceneModel {
     let readings = snapshot.map(readings_from_snapshot).unwrap_or_default();
     let counts = board_counts(&readings);
-    let parts = layout(&counts);
+    let parts = custom.map_or_else(|| layout(&counts), |model| model.parts.clone());
     let mut visuals = part_visuals(&readings, &parts);
     argus_view_logic::hardware_scene::binding::apply_overrides(&mut visuals, overrides);
     SceneModel { parts, visuals }
@@ -94,15 +138,30 @@ fn screen_point(origin: Point<Pixels>, screen: ScreenPoint) -> Point<Pixels> {
     point(origin.x + px(screen.x), origin.y + px(screen.y))
 }
 
-fn project_corners(
+/// One face of a box as a viewport polygon, clipped at the near plane so a
+/// box near the camera never disappears as a whole.
+fn face_polygon(
+    camera: &Camera,
+    corners: &[Vec3; 8],
+    face: [usize; 4],
+    width: f32,
+    height: f32,
+) -> Vec<ScreenPoint> {
+    let points = face.map(|index| corners[index]);
+    camera.project_polygon(&points, width, height)
+}
+
+/// The top face's four corners when all of them project; used for decals and
+/// outlines that interpolate across the face.
+fn project_quad(
     camera: &Camera,
     corners: &[Vec3; 8],
     width: f32,
     height: f32,
-) -> Option<[ScreenPoint; 8]> {
-    let mut out = [ScreenPoint { x: 0., y: 0. }; 8];
-    for (index, corner) in corners.iter().enumerate() {
-        out[index] = camera.project(*corner, width, height)?;
+) -> Option<[ScreenPoint; 4]> {
+    let mut out = [ScreenPoint { x: 0., y: 0. }; 4];
+    for (slot, index) in (4..8).enumerate() {
+        out[slot] = camera.project(corners[index], width, height)?;
     }
     Some(out)
 }
@@ -168,15 +227,20 @@ fn role_color(role: ColorRole, palette: &Palette, empty: bool) -> Hsla {
         return palette.faint.opacity(0.32);
     }
     match role {
-        ColorRole::Board => palette.chart_surface,
-        ColorRole::Socket => palette.control_face.opacity(0.9),
+        // The PCB stays a dark board in both themes; a light-theme
+        // `chart_surface` would turn it near-white and lose the solid board
+        // look against the pale scene.
+        ColorRole::Board => rgb(0x1e3a2e).into(),
+        // The processor is drawn in its chart colour so it stays legible on
+        // both themes; the control surface alone is near-white in light mode.
+        ColorRole::Socket => palette.cpu.opacity(0.9),
         ColorRole::Chip => palette.cpu,
         ColorRole::Memory => palette.memory,
-        ColorRole::MemorySlot => palette.faint.opacity(0.35),
+        ColorRole::MemorySlot => palette.faint.opacity(0.45),
         ColorRole::Storage => palette.io,
-        ColorRole::StorageEmpty => palette.faint.opacity(0.3),
+        ColorRole::StorageEmpty => palette.faint.opacity(0.4),
         ColorRole::Gpu => palette.gpu,
-        ColorRole::GpuEmpty => palette.faint.opacity(0.3),
+        ColorRole::GpuEmpty => palette.faint.opacity(0.4),
         ColorRole::Nic => palette.network,
         ColorRole::Heatsink => palette.muted.opacity(0.82),
         ColorRole::Metal => palette.muted.opacity(0.65),
@@ -187,7 +251,7 @@ fn role_color(role: ColorRole, palette: &Palette, empty: bool) -> Hsla {
 
 fn status_color(base: Hsla, status: PartStatus, palette: &Palette) -> Hsla {
     match status {
-        PartStatus::Unknown => base.opacity(0.55),
+        PartStatus::Unknown => base.opacity(0.72),
         PartStatus::Healthy | PartStatus::Busy => base,
         PartStatus::Warn => palette.io,
         PartStatus::Fault => palette.danger,
@@ -379,64 +443,75 @@ pub(super) fn paint_scene(
             .find(|shape| shape.id == part)
             .map(|shape| (shape.role, shape.empty, shape.deco))
     };
-    // The PCB first so the parts above it always draw over it.
+    // The PCB first so the parts above it always draw over it. It is drawn
+    // as a closed solid: the two side faces facing the camera, then the top
+    // face, all opaque so the board reads as a slab from every angle.
+    let pcb_top: Hsla = rgb(0x1e3a2e).into();
+    let pcb_side_x: Hsla = rgb(0x152a22).into();
+    let pcb_side_z: Hsla = rgb(0x102019).into();
+    let pcb_hole: Hsla = rgb(0x0b1613).into();
+    let pcb_ink: Hsla = rgb(0xffffff).into();
+    let pcb_trace = pcb_ink.opacity(0.10);
+    let pcb_edge = pcb_ink.opacity(0.26);
     for shape in model.parts.iter().filter(|shape| shape.id == PartId::Board) {
         for volume in &shape.boxes {
             let corners = volume.corners();
-            let Some(projected) = project_corners(camera, &corners, width, height) else {
-                continue;
-            };
-            let color = role_color(shape.role, palette, shape.empty);
-            fill_polygon(
-                window,
-                origin,
-                &[projected[1], projected[2], projected[6], projected[5]],
-                color.opacity(0.72),
-            );
-            fill_polygon(
-                window,
-                origin,
-                &[projected[3], projected[7], projected[6], projected[2]],
-                color.opacity(0.6),
-            );
-            let top = [projected[4], projected[5], projected[6], projected[7]];
-            fill_polygon(window, origin, &top, color.opacity(0.97));
-            stroke_polygon(
-                window,
-                origin,
-                &top,
-                1.25,
-                palette.stroke_strong.opacity(0.55),
-                true,
-            );
+            let center = volume.center;
+            // Only the two sides facing the camera are drawn, so the board
+            // never shows a back face or a missing corner from any angle.
+            if eye.x > center.x {
+                fill_polygon(
+                    window,
+                    origin,
+                    &face_polygon(camera, &corners, [1, 2, 6, 5], width, height),
+                    pcb_side_x,
+                );
+            } else {
+                fill_polygon(
+                    window,
+                    origin,
+                    &face_polygon(camera, &corners, [0, 4, 7, 3], width, height),
+                    pcb_side_x,
+                );
+            }
+            if eye.z > center.z {
+                fill_polygon(
+                    window,
+                    origin,
+                    &face_polygon(camera, &corners, [3, 7, 6, 2], width, height),
+                    pcb_side_z,
+                );
+            } else {
+                fill_polygon(
+                    window,
+                    origin,
+                    &face_polygon(camera, &corners, [0, 1, 5, 4], width, height),
+                    pcb_side_z,
+                );
+            }
+            let top = face_polygon(camera, &corners, [4, 5, 6, 7], width, height);
+            fill_polygon(window, origin, &top, pcb_top);
+            stroke_polygon(window, origin, &top, 1.25, pcb_edge, true);
             // Traces across the board surface.
-            let trace = palette.stroke_strong.opacity(0.16);
             for step in -5..=5 {
                 let offset = step as f32 * 2.1;
                 let a = camera.project(Vec3::new(-11.4, 0.02, offset), width, height);
                 let b = camera.project(Vec3::new(11.4, 0.02, offset), width, height);
                 if let (Some(a), Some(b)) = (a, b) {
-                    stroke_polygon(window, origin, &[a, b], 1., trace, false);
+                    stroke_polygon(window, origin, &[a, b], 1., pcb_trace, false);
                 }
                 let a = camera.project(Vec3::new(offset, 0.02, -11.4), width, height);
                 let b = camera.project(Vec3::new(offset, 0.02, 11.4), width, height);
                 if let (Some(a), Some(b)) = (a, b) {
-                    stroke_polygon(window, origin, &[a, b], 1., trace, false);
+                    stroke_polygon(window, origin, &[a, b], 1., pcb_trace, false);
                 }
             }
             // Mounting holes at the corners.
             for (x, z) in [(-11.1, -11.1), (11.1, -11.1), (11.1, 11.1), (-11.1, 11.1)] {
                 if let Some(center) = camera.project(Vec3::new(x, 0.02, z), width, height) {
                     let hole = regular_polygon(center, 3., 10, 0.);
-                    fill_polygon(window, origin, &hole, palette.background.opacity(0.7));
-                    stroke_polygon(
-                        window,
-                        origin,
-                        &hole,
-                        1.,
-                        palette.stroke_strong.opacity(0.5),
-                        true,
-                    );
+                    fill_polygon(window, origin, &hole, pcb_hole);
+                    stroke_polygon(window, origin, &hole, 1., pcb_edge, true);
                 }
             }
         }
@@ -461,9 +536,6 @@ pub(super) fn paint_scene(
         };
         let volume = render.volume;
         let corners = volume.corners();
-        let Some(projected) = project_corners(camera, &corners, width, height) else {
-            continue;
-        };
         let visual = model
             .visuals
             .get(&render.part)
@@ -472,7 +544,8 @@ pub(super) fn paint_scene(
         let base = role_color(role, palette, empty);
         let color = status_color(base, visual.status, palette);
         let center = volume.center;
-        let top = [projected[4], projected[5], projected[6], projected[7]];
+        let top = face_polygon(camera, &corners, [4, 5, 6, 7], width, height);
+        let top_quad = project_quad(camera, &corners, width, height);
         // Glow behind the part when it is busy or has a problem.
         if let Some(glow) = glow_color(visual.status, palette) {
             let alpha = (0.08 + 0.24 * visual.intensity).min(0.36);
@@ -483,14 +556,14 @@ pub(super) fn paint_scene(
             fill_polygon(
                 window,
                 origin,
-                &[projected[1], projected[2], projected[6], projected[5]],
+                &face_polygon(camera, &corners, [1, 2, 6, 5], width, height),
                 color.opacity(0.58),
             );
         } else {
             fill_polygon(
                 window,
                 origin,
-                &[projected[0], projected[4], projected[7], projected[3]],
+                &face_polygon(camera, &corners, [0, 4, 7, 3], width, height),
                 color.opacity(0.46),
             );
         }
@@ -498,14 +571,14 @@ pub(super) fn paint_scene(
             fill_polygon(
                 window,
                 origin,
-                &[projected[3], projected[7], projected[6], projected[2]],
+                &face_polygon(camera, &corners, [3, 7, 6, 2], width, height),
                 color.opacity(0.46),
             );
         } else {
             fill_polygon(
                 window,
                 origin,
-                &[projected[0], projected[1], projected[5], projected[4]],
+                &face_polygon(camera, &corners, [0, 1, 5, 4], width, height),
                 color.opacity(0.58),
             );
         }
@@ -519,28 +592,368 @@ pub(super) fn paint_scene(
                 0.95
             }),
         );
-        if top_boxes.get(&render.part) == Some(&volume) {
-            paint_deco(window, origin, &top, deco, palette, &visual);
+        // A thin outline keeps a part readable on a light theme and when a
+        // thin board is seen at a low pitch.
+        stroke_polygon(
+            window,
+            origin,
+            &top,
+            1.,
+            palette.stroke_strong.opacity(0.32),
+            true,
+        );
+        if let Some(quad) = top_quad
+            && top_boxes.get(&render.part) == Some(&volume)
+        {
+            paint_deco(window, origin, &quad, deco, palette, &visual);
         }
+        let outline: &[ScreenPoint] = top_quad
+            .as_ref()
+            .map(|quad| quad.as_slice())
+            .unwrap_or(&top);
         // Status outline: a glow for busy/problem parts, plus hover and
         // selection rings.
         if let Some(glow) = glow_color(visual.status, palette) {
             stroke_polygon(
                 window,
                 origin,
-                &top,
+                outline,
                 1.5,
                 glow.opacity(0.55 + 0.35 * visual.intensity),
                 true,
             );
         }
         if hover == Some(render.part) {
-            stroke_polygon(window, origin, &top, 1.5, palette.ink.opacity(0.65), true);
+            stroke_polygon(
+                window,
+                origin,
+                outline,
+                1.5,
+                palette.ink.opacity(0.65),
+                true,
+            );
         }
         if selected == Some(render.part) {
-            stroke_polygon(window, origin, &top, 2., palette.accent, true);
+            stroke_polygon(window, origin, outline, 2., palette.accent, true);
         }
     }
+}
+
+/// One temperature or fan reading pinned beside a spot on the board model.
+#[derive(Clone, Debug)]
+pub(super) struct ThermalTag {
+    /// Stable key for test anchors and overlap handling.
+    pub key: String,
+    /// The part the reading belongs to, highlighted when it is selected.
+    pub part: Option<PartId>,
+    /// Board-space point the tag sits beside.
+    pub anchor: Vec3,
+    pub name: String,
+    pub value: String,
+}
+
+/// Where a thermal tag sits inside the scene, in viewport pixels.
+#[derive(Clone, Debug)]
+pub(super) struct ThermalTagPlacement {
+    pub key: String,
+    pub part: Option<PartId>,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub name: String,
+    pub value: String,
+}
+
+pub(super) const THERMAL_TAG_HEIGHT: f32 = 20.;
+
+fn valid_temperature(value: Option<f32>) -> Option<f32> {
+    value.filter(|value| value.is_finite() && (0.0..=150.0).contains(value))
+}
+
+/// A temperature line: one degree with its unit, or an em dash when absent.
+fn temperature_text(value: Option<f32>) -> String {
+    valid_temperature(value).map_or_else(|| "—".into(), |value| format!("{value:.0} °C"))
+}
+
+fn part_anchor(parts: &[PartShape], id: PartId) -> Option<Vec3> {
+    parts
+        .iter()
+        .find(|part| part.id == id && !part.empty)
+        .map(|part| part.anchor)
+}
+
+/// The board's extent on the board plane (x min, x max, z min, z max), from
+/// the board part's boxes or the built-in 24-unit board when it is missing.
+fn board_bounds(parts: &[PartShape]) -> (f32, f32, f32, f32) {
+    let mut bounds = None::<(f32, f32, f32, f32)>;
+    for part in parts.iter().filter(|part| part.id == PartId::Board) {
+        for b in &part.boxes {
+            let (min, max) = (b.min(), b.max());
+            bounds = Some(match bounds {
+                Some((x0, x1, z0, z1)) => {
+                    (x0.min(min.x), x1.max(max.x), z0.min(min.z), z1.max(max.z))
+                }
+                None => (min.x, max.x, min.z, max.z),
+            });
+        }
+    }
+    bounds.unwrap_or((-12., 12., -12., 12.))
+}
+
+/// The live temperature and fan readings of the parts that have no label card
+/// (VRM, motherboard, board fans), anchored to the part they belong to.
+/// Labelled parts carry their readings inside the label card instead.
+pub(super) fn thermal_tags(
+    snapshot: Option<&argus_core::Snapshot>,
+    parts: &[PartShape],
+) -> Vec<ThermalTag> {
+    let mut tags = Vec::new();
+    let (min_x, max_x, min_z, max_z) = board_bounds(parts);
+    let board_front = Vec3::new(min_x * 0.95, 0.05, max_z * 0.95);
+    let board_back = Vec3::new(max_x * 0.95, 0.05, min_z * 0.95);
+    let Some(snapshot) = snapshot else {
+        tags.push(ThermalTag {
+            key: "board-fans".into(),
+            part: Some(PartId::Board),
+            anchor: board_back,
+            name: label("hardware.thermal.fans"),
+            value: "—".into(),
+        });
+        return tags;
+    };
+    let hardware = &snapshot.hardware;
+    let sensors = hardware.cpu_sensors.as_ref();
+    if let Some(sensors) = sensors {
+        for metric in &sensors.board_metrics {
+            let (part, anchor) = match metric.kind {
+                BoardMetricKind::VrmCelsius => (Some(PartId::Vrm), part_anchor(parts, PartId::Vrm)),
+                BoardMetricKind::MotherboardCelsius => (Some(PartId::Board), Some(board_front)),
+                _ => continue,
+            };
+            let Some(anchor) = anchor else {
+                continue;
+            };
+            tags.push(ThermalTag {
+                key: format!("board-{}", metric.kind.as_str()),
+                part,
+                anchor,
+                name: label(&format!(
+                    "performance.cpu.boardMetrics.{}",
+                    metric.kind.as_str()
+                )),
+                value: temperature_text(Some(metric.value)),
+            });
+        }
+    }
+    let mut board_fans = Vec::new();
+    if let Some(sensors) = sensors {
+        for fan in &sensors.board_fans {
+            if fan.rpm.is_finite() && fan.rpm >= 0.0 {
+                board_fans.push(format!("{:.0} RPM", fan.rpm));
+            }
+        }
+    }
+    if !board_fans.is_empty() {
+        tags.push(ThermalTag {
+            key: "board-fans".into(),
+            part: Some(PartId::Board),
+            anchor: board_back,
+            name: label("hardware.thermal.fans"),
+            value: board_fans.join(" · "),
+        });
+    } else if hardware.gpus.is_empty() {
+        tags.push(ThermalTag {
+            key: "board-fans".into(),
+            part: Some(PartId::Board),
+            anchor: board_back,
+            name: label("hardware.thermal.fans"),
+            value: "—".into(),
+        });
+    }
+    tags
+}
+
+/// The label text of a part: the plain category name when one part of that
+/// kind is present, numbered (`处理器 1`, `显卡 2`, `存储设备 3`) when several
+/// share the category.
+pub(super) fn part_display_name(part: PartId, parts: &[PartShape]) -> String {
+    let kind_count = |predicate: &dyn Fn(PartId) -> bool| {
+        parts
+            .iter()
+            .filter(|shape| !shape.empty && predicate(shape.id))
+            .count()
+    };
+    match part {
+        PartId::Cpu(index) => {
+            if kind_count(&|id| matches!(id, PartId::Cpu(_))) > 1 {
+                tr!("hardware.part.cpuIndexed", index = index + 1)
+            } else {
+                label("hardware.part.cpu")
+            }
+        }
+        PartId::Ram(index) => {
+            if kind_count(&|id| matches!(id, PartId::Ram(_))) > 1 {
+                tr!("hardware.part.memoryIndexed", index = index + 1)
+            } else {
+                label("hardware.part.memory")
+            }
+        }
+        PartId::Gpu(index) => {
+            if kind_count(&|id| matches!(id, PartId::Gpu(_))) > 1 {
+                tr!("hardware.part.gpuIndexed", index = index + 1)
+            } else {
+                label("hardware.part.gpu")
+            }
+        }
+        PartId::M2(_) | PartId::Sata(_) => {
+            let m2_bays = argus_view_logic::hardware_scene::board::M2_BAYS;
+            let disk_index = match part {
+                PartId::M2(index) => index,
+                PartId::Sata(index) => m2_bays + index,
+                _ => 0,
+            };
+            let disks = kind_count(&|id| matches!(id, PartId::M2(_) | PartId::Sata(_)));
+            if disks > 1 {
+                tr!("hardware.part.diskIndexed", index = disk_index + 1)
+            } else {
+                label("hardware.part.disk")
+            }
+        }
+        other => label(other.label_key()),
+    }
+}
+
+/// The temperature and fan reading a part's label card carries, if any.
+/// Missing sensors show an em dash instead of an invented value.
+pub(super) fn part_readings(
+    part: PartId,
+    snapshot: Option<&argus_core::Snapshot>,
+) -> Option<String> {
+    let snapshot = snapshot?;
+    let hardware = &snapshot.hardware;
+    let sensors = hardware.cpu_sensors.as_ref();
+    match part {
+        PartId::Cpu(index) => {
+            let temperature = hardware
+                .cpu_sensors
+                .as_ref()
+                .and_then(|sensors| sensors.packages.get(index as usize))
+                .and_then(|package| package.history_celsius())
+                .filter(|value| value.is_finite() && (0.0..=150.0).contains(value))
+                .or_else(|| {
+                    (index == 0).then(|| {
+                        sensors
+                            .and_then(|sensors| sensors.history_celsius())
+                            .filter(|value| value.is_finite() && (0.0..=150.0).contains(value))
+                    })?
+                });
+            Some(temperature_text(temperature))
+        }
+        PartId::Ram(_) => hardware
+            .memory_sensors
+            .as_deref()
+            .and_then(|sensors| sensors.hottest_celsius())
+            .map(|value| temperature_text(Some(value))),
+        PartId::M2(index) => Some(temperature_text(
+            hardware
+                .disks
+                .get(index as usize)
+                .and_then(|disk| disk.temperature),
+        )),
+        PartId::Sata(index) => Some(temperature_text(
+            hardware
+                .disks
+                .get((argus_view_logic::hardware_scene::board::M2_BAYS + index) as usize)
+                .and_then(|disk| disk.temperature),
+        )),
+        PartId::Gpu(index) => {
+            let gpu = hardware.gpus.get(index as usize)?;
+            let temperature = temperature_text(gpu.temperature);
+            let mut fan_parts = Vec::new();
+            if let Some(rpm) = gpu.fan_rpm {
+                fan_parts.push(format!("{rpm} RPM"));
+            }
+            if let Some(percent) = gpu
+                .details
+                .as_deref()
+                .and_then(|details| details.fan_percent)
+                .filter(|value| value.is_finite())
+            {
+                fan_parts.push(format!("{:.0}%", percent.clamp(0.0, 100.0)));
+            }
+            let fan = if fan_parts.is_empty() {
+                "—".into()
+            } else {
+                fan_parts.join(" · ")
+            };
+            Some(format!("{temperature} · {fan}"))
+        }
+        PartId::Chipset => sensors
+            .and_then(|sensors| {
+                sensors
+                    .board_metrics
+                    .iter()
+                    .find(|metric| metric.kind == BoardMetricKind::ChipsetCelsius)
+            })
+            .map(|metric| temperature_text(Some(metric.value))),
+        _ => None,
+    }
+}
+
+/// Projects the thermal tags onto the scene, placing each beside its anchor
+/// and nudging overlapping tags and part labels apart.
+pub(super) fn thermal_tag_layout(
+    tags: &[ThermalTag],
+    labels: &[LabelPlacement],
+    camera: &Camera,
+    width: f32,
+    height: f32,
+) -> Vec<ThermalTagPlacement> {
+    let pad = 6.;
+    let mut placed: Vec<ThermalTagPlacement> = Vec::new();
+    for tag in tags {
+        let Some(anchor) = camera.project(tag.anchor, width, height) else {
+            continue;
+        };
+        if anchor.x < -40. || anchor.x > width + 40. || anchor.y < -40. || anchor.y > height + 40. {
+            continue;
+        }
+        let approx = (tag.name.chars().count() + tag.value.chars().count()) as f32 * 6.5 + 16.;
+        let tag_width = approx.clamp(64., 190.);
+        let x = (anchor.x + 10.).min(width - pad - tag_width).max(pad);
+        let mut y = (anchor.y - 30.).max(pad);
+        for _ in 0..16 {
+            let overlaps_tag = placed.iter().any(|other| {
+                x < other.x + other.width + 4.
+                    && x + tag_width + 4. > other.x
+                    && y < other.y + THERMAL_TAG_HEIGHT + 2.
+                    && y + THERMAL_TAG_HEIGHT + 2. > other.y
+            });
+            let overlaps_label = labels.iter().any(|label| {
+                x < label.x + label.width + 4.
+                    && x + tag_width + 4. > label.x
+                    && y < label.y + LABEL_HEIGHT + 2.
+                    && y + THERMAL_TAG_HEIGHT + 2. > label.y
+            });
+            if !overlaps_tag && !overlaps_label {
+                break;
+            }
+            y += THERMAL_TAG_HEIGHT + 3.;
+        }
+        if y + THERMAL_TAG_HEIGHT > height - pad {
+            y = (height - pad - THERMAL_TAG_HEIGHT).max(pad);
+        }
+        placed.push(ThermalTagPlacement {
+            key: tag.key.clone(),
+            part: tag.part,
+            x,
+            y,
+            width: tag_width,
+            name: tag.name.clone(),
+            value: tag.value.clone(),
+        });
+    }
+    placed
 }
 
 /// Where a part's label card sits inside the scene, in viewport pixels.
@@ -555,7 +968,8 @@ pub(super) struct LabelPlacement {
 }
 
 /// Approximate card size used for placement; the card truncates its name.
-pub(super) const LABEL_WIDTH: f32 = 156.;
+/// Wide enough for the name, status and the per-part self-check button.
+pub(super) const LABEL_WIDTH: f32 = 216.;
 pub(super) const LABEL_HEIGHT: f32 = 24.;
 
 /// Places one label per annotated part, on the side of the board its anchor
@@ -595,11 +1009,12 @@ pub(super) fn label_layout(
     // own side when the viewport is too narrow.
     let mut board_left = f32::INFINITY;
     let mut board_right = f32::NEG_INFINITY;
+    let (min_x, max_x, min_z, max_z) = board_bounds(parts);
     for corner in [
-        Vec3::new(-12., 0., -12.),
-        Vec3::new(12., 0., -12.),
-        Vec3::new(12., 0., 12.),
-        Vec3::new(-12., 0., 12.),
+        Vec3::new(min_x, 0., min_z),
+        Vec3::new(max_x, 0., min_z),
+        Vec3::new(max_x, 0., max_z),
+        Vec3::new(min_x, 0., max_z),
     ] {
         if let Some(point) = camera.project(corner, width, height) {
             board_left = board_left.min(point.x);
@@ -722,7 +1137,7 @@ pub(super) fn part_detail(
     };
     let hardware = &snapshot.hardware;
     let spec = match part {
-        PartId::Cpu => {
+        PartId::Cpu(_) => {
             let cpu = &hardware.cpu;
             let cores = if cpu.performance_cores > 0 && cpu.efficiency_cores > 0 {
                 format!("{}P+{}E", cpu.performance_cores, cpu.efficiency_cores)
@@ -794,15 +1209,22 @@ pub(super) fn part_detail(
         _ => String::new(),
     };
     let live = match part {
-        PartId::Cpu => format!(
-            "{}% · {} · {}",
-            visual.load.unwrap_or(0.).round() as i32,
-            optional_value(visual.temperature.map(|temp| format!("{temp:.0} °C"))),
-            hardware
-                .power
-                .package
-                .map_or_else(|| "—".into(), |watts| format!("{watts:.1} W"))
-        ),
+        PartId::Cpu(index) => {
+            let load = visual
+                .load
+                .map_or_else(|| "—".into(), |load| format!("{}%", load.round() as i32));
+            let power = hardware
+                .cpu_sensors
+                .as_ref()
+                .and_then(|sensors| sensors.packages.get(index as usize))
+                .and_then(|package| package.package_watts)
+                .or_else(|| (index == 0).then_some(hardware.power.package).flatten())
+                .map_or_else(|| "—".into(), |watts| format!("{watts:.1} W"));
+            format!(
+                "{load} · {} · {power}",
+                optional_value(visual.temperature.map(|temp| format!("{temp:.0} °C")))
+            )
+        }
         PartId::Ram(_) => format!(
             "{}% · {} / {}",
             visual.intensity * 100.,

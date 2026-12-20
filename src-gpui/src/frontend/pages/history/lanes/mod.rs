@@ -135,7 +135,7 @@ impl Desktop {
             f32::from(window.viewport_size().height) - 140.
         };
         // Its share of the page; lanes that do not fit there scroll inside.
-        (content * self.perf.history.split).max(260.)
+        (content * self.perf.history.split).max(320.)
     }
 
     /// The chart card: the lanes over the time axis, and the navigator,

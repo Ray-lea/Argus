@@ -752,9 +752,12 @@ impl AutoWidths {
         } else {
             self.measure(text, Role::Cell, system, cx)
         };
-        // A process's type has a dot and its gap before the label
-        // (`schema::cell_labels`).
-        let beside = if field.kind == CellKind::ProcessType {
+        // A process's type and category carry a dot and its gap before the
+        // label (`schema::cell_labels`).
+        let beside = if matches!(
+            field.kind,
+            CellKind::ProcessType | CellKind::ProcessCategory
+        ) {
             super::schema::cell_labels(field.kind).2
         } else {
             0.

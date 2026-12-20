@@ -3,7 +3,9 @@
 //! activity intensity, and mapped onto the parts of the same hardware. The
 //! interface builds [`SceneReadings`] from `Snapshot.hardware`; the rules
 //! and their thresholds live here so they can be tested without a window.
-use super::board::{BoardCounts, M2_BAYS, MAX_RAM_SLOTS, PartId, PartShape, SATA_BAYS};
+use super::board::{
+    BoardCounts, M2_BAYS, MAX_CPU_SOCKETS, MAX_RAM_SLOTS, PartId, PartShape, SATA_BAYS,
+};
 use std::collections::BTreeMap;
 
 /// The state a part is drawn in. `Busy` is activity (high load or traffic),
@@ -94,7 +96,10 @@ pub struct NicReading {
 /// Everything the scene reads from one hardware sample.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SceneReadings {
+    /// The first processor (or the machine-wide reading on single-socket systems).
     pub cpu: CpuReading,
+    /// One reading per processor package, in package order, when reported.
+    pub cpu_packages: Vec<CpuReading>,
     pub memory: MemoryReading,
     pub disks: Vec<DiskReading>,
     pub gpus: Vec<GpuReading>,
@@ -231,7 +236,12 @@ fn nic_visual(nic: &NicReading) -> PartVisual {
 
 /// The board counts the layout needs, from the readings.
 pub fn board_counts(readings: &SceneReadings) -> BoardCounts {
+    let cpus = readings
+        .cpu_packages
+        .len()
+        .clamp(1, MAX_CPU_SOCKETS as usize) as u8;
     BoardCounts {
+        cpus,
         ram_slots: readings.memory.slots_total.clamp(1, MAX_RAM_SLOTS),
         ram_used: readings.memory.slots_used.min(readings.memory.slots_total),
         disks: (readings.disks.len() as u8).min(M2_BAYS + SATA_BAYS),
@@ -245,7 +255,11 @@ pub fn part_visuals(readings: &SceneReadings, parts: &[PartShape]) -> BTreeMap<P
     let mut visuals = BTreeMap::new();
     for part in parts {
         let visual = match part.id {
-            PartId::Cpu => cpu_visual(&readings.cpu),
+            PartId::Cpu(0) => cpu_visual(&readings.cpu),
+            PartId::Cpu(index) => readings
+                .cpu_packages
+                .get(index as usize)
+                .map_or(PartVisual::unknown(), cpu_visual),
             PartId::Ram(_) => {
                 if part.empty {
                     PartVisual::unknown()
@@ -306,6 +320,7 @@ mod tests {
                 temperature: Some(66.),
                 power: Some(30.),
             },
+            cpu_packages: Vec::new(),
             memory: MemoryReading {
                 slots_total: 4,
                 slots_used: 2,
@@ -341,7 +356,7 @@ mod tests {
         let readings = full_readings();
         let parts = layout(&board_counts(&readings));
         let visuals = part_visuals(&readings, &parts);
-        let cpu = visuals[&PartId::Cpu];
+        let cpu = visuals[&PartId::Cpu(0)];
         assert_eq!(cpu.status, PartStatus::Healthy);
         // The glow follows the hotter of load and temperature (66 / 95).
         assert!(
@@ -371,7 +386,7 @@ mod tests {
         readings.nics[0].link_speed = 0;
         let parts = layout(&board_counts(&readings));
         let visuals = part_visuals(&readings, &parts);
-        assert_eq!(visuals[&PartId::Cpu].status, PartStatus::Warn);
+        assert_eq!(visuals[&PartId::Cpu(0)].status, PartStatus::Warn);
         assert_eq!(visuals[&PartId::Ram(0)].status, PartStatus::Warn);
         assert_eq!(visuals[&PartId::M2(0)].status, PartStatus::Fault);
         assert_eq!(visuals[&PartId::Gpu(0)].status, PartStatus::Fault);
@@ -379,7 +394,7 @@ mod tests {
         readings.cpu.temperature = Some(95.);
         readings.cpu.load = Some(90.);
         let visuals = part_visuals(&readings, &parts);
-        assert_eq!(visuals[&PartId::Cpu].status, PartStatus::Fault);
+        assert_eq!(visuals[&PartId::Cpu(0)].status, PartStatus::Fault);
     }
 
     #[test]
@@ -407,16 +422,49 @@ mod tests {
         let readings = full_readings();
         let parts = layout(&board_counts(&readings));
         let mut visuals = part_visuals(&readings, &parts);
-        apply_overrides(&mut visuals, &[(PartId::Cpu, PartStatus::Fault)]);
-        assert_eq!(visuals[&PartId::Cpu].status, PartStatus::Fault);
+        apply_overrides(&mut visuals, &[(PartId::Cpu(0), PartStatus::Fault)]);
+        assert_eq!(visuals[&PartId::Cpu(0)].status, PartStatus::Fault);
         assert_eq!(visuals[&PartId::M2(0)].status, PartStatus::Healthy);
-        apply_overrides(&mut visuals, &[(PartId::Cpu, PartStatus::Healthy)]);
-        assert_eq!(visuals[&PartId::Cpu].status, PartStatus::Fault);
+        apply_overrides(&mut visuals, &[(PartId::Cpu(0), PartStatus::Healthy)]);
+        assert_eq!(visuals[&PartId::Cpu(0)].status, PartStatus::Fault);
+    }
+
+    #[test]
+    fn dual_socket_readings_map_each_package_to_its_socket() {
+        let readings = SceneReadings {
+            cpu: CpuReading {
+                load: Some(30.),
+                temperature: Some(55.),
+                power: Some(40.),
+            },
+            cpu_packages: vec![
+                CpuReading {
+                    load: Some(30.),
+                    temperature: Some(55.),
+                    power: Some(40.),
+                },
+                CpuReading {
+                    load: None,
+                    temperature: Some(70.),
+                    power: Some(45.),
+                },
+            ],
+            ..SceneReadings::default()
+        };
+        let counts = board_counts(&readings);
+        assert_eq!(counts.cpus, 2);
+        let parts = layout(&counts);
+        let visuals = part_visuals(&readings, &parts);
+        assert_eq!(visuals[&PartId::Cpu(0)].temperature, Some(55.));
+        assert_eq!(visuals[&PartId::Cpu(1)].temperature, Some(70.));
+        assert_eq!(visuals[&PartId::Cpu(1)].status, PartStatus::Healthy);
+        assert_eq!(visuals[&PartId::Cpu(1)].load, None);
     }
 
     #[test]
     fn board_counts_clamp_to_the_boards_slots() {
         let readings = SceneReadings {
+            cpu_packages: vec![CpuReading::default(); 4],
             memory: MemoryReading {
                 slots_total: 9,
                 slots_used: 8,

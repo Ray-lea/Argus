@@ -5,8 +5,11 @@
     "zoomIn": "Vergrößern",
     "zoomOut": "Verkleinern",
     "reset": "Ansicht zurücksetzen",
+    "fit": "Ansicht anpassen",
     "autoRotate": "Automatisch drehen",
-    "labels": "Bauteilbeschriftungen"
+    "labels": "Bauteilbeschriftungen",
+    "resizeHeight": "Höhe der Board-Übersicht anpassen",
+    "resize": "Breite von Board-Übersicht und Selbstprüfung anpassen"
   },
   "selfcheck": {
     "title": "Hardware-Selbsttest",
@@ -32,14 +35,19 @@
     "byConnection": "Nach Verbindung",
     "showHidden": "Ausgeblendete Geräte anzeigen",
     "refresh": "Aktualisieren",
-    "filtered": "{count} Geräte entsprechen"
+    "filtered": "{count} Geräte entsprechen",
+    "resize": "Breite von Geräteliste und Detailbereich anpassen"
   },
   "part": {
     "board": "Hauptplatine",
     "cpu": "Prozessor",
+    "cpuIndexed": "Prozessor {index}",
     "memory": "Arbeitsspeicher",
+    "memoryIndexed": "Speicher {index}",
     "disk": "Datenspeicher",
+    "diskIndexed": "Speichergerät {index}",
     "gpu": "Grafikkarte",
+    "gpuIndexed": "Grafikkarte {index}",
     "nic": "Netzwerkadapter",
     "vrm": "Spannungsversorgung",
     "chipset": "Chipsatz",
@@ -334,5 +342,66 @@
     "searching": "Windows Update wird nach Treibern durchsucht…",
     "unavailable": "Windows Update ist nicht verfügbar, daher können Treiber nicht online gesucht werden.",
     "noUpdates": "Es sind keine Treiberupdates verfügbar."
+  },
+  "audit": {
+    "title": "Hardware-Selbstprüfung je Gerät",
+    "hint": "Messwerte und Status jedes Geräts ansehen und interaktive Tests ausführen",
+    "enabled": "Aktiviert",
+    "fact": {
+      "temperature": "Temperatur",
+      "capacity": "Kapazität",
+      "state": "Zustand"
+    },
+    "test": {
+      "cpu": "Rechen-Benchmark ausführen",
+      "memory": "Bandbreitentest ausführen",
+      "disk": "Lese-/Schreib-Benchmark ausführen",
+      "network": "Latenztest ausführen",
+      "diskHealth": "Zustandsdaten lesen",
+      "running": "Wird getestet…"
+    },
+    "result": {
+      "cpu": "Einzelkern {single} Mops/s · Mehrkern {multi} Mops/s · {threads} Threads · {duration} ms",
+      "memory": "Kopierbandbreite {bandwidth} GB/s · {size} MiB · {duration} ms",
+      "disk": "Sequenzielles Schreiben {write} MB/s · Sequenzielles Lesen {read} MB/s · {size} MiB · {duration} ms",
+      "network": "Umlaufzeit {rtt} ms · {ok}/{total} Server antworteten"
+    },
+    "error": {
+      "failed": "Test nicht abgeschlossen",
+      "io": "Testdatei konnte nicht gelesen oder geschrieben werden",
+      "permission": "Zugriff verweigert",
+      "noSpace": "Nicht genügend Speicherplatz",
+      "timeout": "Zeitüberschreitung der Netzwerkanfrage",
+      "unreachable": "Netzwerk nicht erreichbar",
+      "unsupported": "Dieser Test wird auf diesem System nicht unterstützt"
+    }
+  },
+  "thermal": {
+    "title": "Live-Temperaturen und Lüfter",
+    "hint": "Live-Werte der Hardwaresensoren; nicht gemeldete Elemente zeigen —",
+    "gpu": "Grafikkarte {index} Temperatur",
+    "disk": "Speichergerät {index} Temperatur",
+    "gpuFan": "Grafikkarte {index} Lüfter",
+    "fans": "Lüfterdrehzahl"
+  },
+  "label": {
+    "selfcheck": "Selbsttest"
+  },
+  "model": {
+    "import": "Modell importieren",
+    "restore": "Eingebautes Modell wiederherstellen",
+    "filter": "Argus-Platinenmodell",
+    "imported": "Benutzerdefiniertes Modell importiert: {name}",
+    "restored": "Eingebautes Platinenmodell wiederhergestellt",
+    "untitled": "Benutzerdefinierte Platine",
+    "error": {
+      "tooLarge": "Modelldatei überschreitet die Größenbeschränkung",
+      "json": "Modelldatei ist kein gültiges JSON",
+      "format": "Keine gültige Argus-Platinenmodelldatei",
+      "version": "Nicht unterstützte Platinenmodellversion",
+      "board": "Modell muss ein board-Teil enthalten",
+      "part": "Modell enthält ein unbekanntes oder doppeltes Teil: {name}",
+      "geometry": "Teil {name} hat ungültige Geometrie oder Darstellung"
+    }
   }
 }

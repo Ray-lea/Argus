@@ -14,12 +14,14 @@ pub const SATA_BAYS: u8 = 2;
 /// PCIe slots and network ports the board can show.
 pub const GPU_SLOTS: u8 = 2;
 pub const NIC_PORTS: u8 = 2;
+/// Processor sockets the board can show (single and dual socket).
+pub const MAX_CPU_SOCKETS: u8 = 2;
 
 /// A part of the board the scene can draw, pick and annotate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PartId {
     Board,
-    Cpu,
+    Cpu(u8),
     Ram(u8),
     M2(u8),
     Sata(u8),
@@ -36,7 +38,7 @@ impl PartId {
     pub fn key(self) -> String {
         match self {
             PartId::Board => "board".into(),
-            PartId::Cpu => "cpu".into(),
+            PartId::Cpu(index) => format!("cpu{index}"),
             PartId::Ram(index) => format!("ram{index}"),
             PartId::M2(index) => format!("m2_{index}"),
             PartId::Sata(index) => format!("sata{index}"),
@@ -53,7 +55,7 @@ impl PartId {
     pub fn label_key(self) -> &'static str {
         match self {
             PartId::Board => "hardware.part.board",
-            PartId::Cpu => "hardware.part.cpu",
+            PartId::Cpu(_) => "hardware.part.cpu",
             PartId::Ram(_) => "hardware.part.memory",
             PartId::M2(_) | PartId::Sata(_) => "hardware.part.disk",
             PartId::Gpu(_) => "hardware.part.gpu",
@@ -69,7 +71,7 @@ impl PartId {
     pub fn kind(self) -> PartKind {
         match self {
             PartId::Board => PartKind::Board,
-            PartId::Cpu => PartKind::Cpu,
+            PartId::Cpu(_) => PartKind::Cpu,
             PartId::Ram(_) => PartKind::Memory,
             PartId::M2(_) | PartId::Sata(_) => PartKind::Disk,
             PartId::Gpu(_) => PartKind::Gpu,
@@ -204,6 +206,7 @@ pub struct PartShape {
 /// How many of each part the board should show, from the hardware present.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BoardCounts {
+    pub cpus: u8,
     pub ram_slots: u8,
     pub ram_used: u8,
     pub disks: u8,
@@ -214,6 +217,7 @@ pub struct BoardCounts {
 impl Default for BoardCounts {
     fn default() -> BoardCounts {
         BoardCounts {
+            cpus: 1,
             ram_slots: MAX_RAM_SLOTS,
             ram_used: 0,
             disks: 0,
@@ -255,21 +259,32 @@ pub fn layout(counts: &BoardCounts) -> Vec<PartShape> {
         empty: false,
     });
 
-    // CPU socket and chip package.
-    parts.push(PartShape {
-        id: PartId::Cpu,
-        role: ColorRole::Socket,
-        boxes: vec![
-            Box3::new(Vec3::new(-3.6, 0.12, -4.6), Vec3::new(5.4, 0.24, 5.4)),
-            Box3::new(Vec3::new(-3.6, 0.42, -4.6), Vec3::new(3.3, 0.36, 3.3)),
-        ],
-        anchor: Vec3::new(-3.6, 1.1, -4.6),
-        deco: PartDeco::Pins {
-            columns: 7,
-            rows: 7,
-        },
-        empty: false,
-    });
+    // CPU sockets and chip packages: the single socket keeps its full size,
+    // a dual-socket board stacks two smaller sockets above the M.2 bays.
+    let cpus = counts.cpus.clamp(1, MAX_CPU_SOCKETS);
+    for index in 0..cpus {
+        let (z, socket, chip, pins) = if cpus == 1 {
+            (-4.6, 5.4, 3.3, 7)
+        } else if index == 0 {
+            (-8.0, 4.4, 2.8, 6)
+        } else {
+            (-3.0, 4.4, 2.8, 6)
+        };
+        parts.push(PartShape {
+            id: PartId::Cpu(index),
+            role: ColorRole::Socket,
+            boxes: vec![
+                Box3::new(Vec3::new(-3.6, 0.12, z), Vec3::new(socket, 0.24, socket)),
+                Box3::new(Vec3::new(-3.6, 0.42, z), Vec3::new(chip, 0.36, chip)),
+            ],
+            anchor: Vec3::new(-3.6, 1.1, z),
+            deco: PartDeco::Pins {
+                columns: pins,
+                rows: pins,
+            },
+            empty: false,
+        });
+    }
 
     // VRM heatsink to the left of the CPU, with capacitors between them.
     parts.push(PartShape {
@@ -485,6 +500,7 @@ mod tests {
     #[test]
     fn the_layout_adapts_to_the_hardware_present() {
         let full = BoardCounts {
+            cpus: 1,
             ram_slots: 4,
             ram_used: 2,
             disks: 3,
@@ -495,7 +511,7 @@ mod tests {
         let ids: Vec<PartId> = parts.iter().map(|part| part.id).collect();
         for expected in [
             PartId::Board,
-            PartId::Cpu,
+            PartId::Cpu(0),
             PartId::Ram(0),
             PartId::Ram(3),
             PartId::M2(0),
@@ -541,6 +557,7 @@ mod tests {
     #[test]
     fn an_empty_machine_still_shows_slots_and_no_phantom_devices() {
         let parts = layout(&BoardCounts {
+            cpus: 1,
             ram_slots: 2,
             ram_used: 0,
             disks: 0,
@@ -575,12 +592,31 @@ mod tests {
     }
 
     #[test]
+    fn dual_socket_boards_show_two_cpu_parts() {
+        let parts = layout(&BoardCounts {
+            cpus: 2,
+            ..BoardCounts::default()
+        });
+        let cpus: Vec<&super::PartShape> = parts
+            .iter()
+            .filter(|part| matches!(part.id, PartId::Cpu(_)))
+            .collect();
+        assert_eq!(cpus.len(), 2);
+        assert_eq!(cpus[0].id, PartId::Cpu(0));
+        assert_eq!(cpus[1].id, PartId::Cpu(1));
+        assert!(cpus.iter().all(|part| !part.empty));
+        assert!(cpus[0].anchor.z < cpus[1].anchor.z);
+    }
+
+    #[test]
     fn part_keys_are_stable_and_unique() {
         let parts = layout(&BoardCounts::default());
         let mut keys: Vec<String> = parts.iter().map(|part| part.id.key()).collect();
         keys.sort();
         keys.dedup();
         assert_eq!(keys.len(), parts.len());
+        assert_eq!(PartId::Cpu(0).key(), "cpu0");
+        assert_eq!(PartId::Cpu(1).key(), "cpu1");
         assert_eq!(PartId::Ram(2).key(), "ram2");
         assert_eq!(PartId::M2(1).key(), "m2_1");
         assert_eq!(PartId::Gpu(0).key(), "gpu0");

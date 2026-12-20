@@ -158,6 +158,7 @@ impl NicStats {
             link_speed: (self.info.link_speed > 0).then_some(self.info.link_speed),
             online: true,
             last_seen: Some(at_ms),
+            interface_guid: Some(self.info.history_guid.clone()),
         }
     }
 }

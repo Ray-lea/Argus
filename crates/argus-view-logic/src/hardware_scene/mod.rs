@@ -5,6 +5,7 @@
 pub mod binding;
 pub mod board;
 pub mod camera;
+pub mod custom;
 pub mod math;
 pub mod pick;
 
@@ -12,7 +13,12 @@ pub use binding::{
     CpuReading, DiskReading, GpuReading, MemoryReading, NicReading, PartStatus, PartVisual,
     SceneReadings,
 };
-pub use board::{BoardCounts, Box3, ColorRole, PartDeco, PartId, PartKind, PartShape, layout};
+pub use board::{
+    BoardCounts, Box3, ColorRole, MAX_CPU_SOCKETS, PartDeco, PartId, PartKind, PartShape, layout,
+};
 pub use camera::{Camera, Ray, ScreenPoint};
+pub use custom::{
+    BoardModelError, CustomBoardModel, EXAMPLE_MODEL, parse_board_model, parse_part_id,
+};
 pub use math::Vec3;
 pub use pick::{RenderBox, pick_at, ray_box, sorted_boxes};

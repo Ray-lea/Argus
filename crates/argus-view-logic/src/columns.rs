@@ -40,6 +40,9 @@ pub enum ProcessColumn {
     /// What Task Manager calls the row: an app, a background process or a
     /// Windows process (`model::SectionKind`).
     Type,
+    /// The detailed internal category inferred from the process identity
+    /// (`model::SubCategory`), such as Node.js, Python or WebView.
+    Category,
     Pid,
     Ppid,
     Path,
@@ -141,6 +144,7 @@ impl ProcessColumn {
             "name" => Some(Self::Name),
             "imageName" => Some(Self::ImageName),
             "type" => Some(Self::Type),
+            "category" => Some(Self::Category),
             "pid" => Some(Self::Pid),
             "ppid" => Some(Self::Ppid),
             "path" => Some(Self::Path),
@@ -306,6 +310,7 @@ impl ProcessColumn {
         match self {
             Self::Architecture => label(&format!("details.arch.{value}")).into(),
             Self::Type => label(&format!("processes.type.{value}")).into(),
+            Self::Category => label(&format!("processes.subCategory.{value}")).into(),
             Self::IoPriority | Self::MemoryPriority => {
                 label(&format!("processes.{}.{value}", self.key())).into()
             }
@@ -320,6 +325,7 @@ impl ProcessColumn {
             Self::Name
                 | Self::ImageName
                 | Self::Type
+                | Self::Category
                 | Self::Path
                 | Self::Description
                 | Self::Company
@@ -436,6 +442,7 @@ impl ProcessColumn {
             Self::Name
             | Self::ImageName
             | Self::Type
+            | Self::Category
             | Self::Path
             | Self::Description
             | Self::Company
@@ -520,6 +527,14 @@ pub const DEFINITIONS: &[Definition] = &[
         false,
     ),
     column(ProcessColumn::Type, "type", "general", Text, 120., false),
+    column(
+        ProcessColumn::Category,
+        "category",
+        "general",
+        Text,
+        120.,
+        false,
+    ),
     column(ProcessColumn::Pid, "pid", "general", Identifier, 72., false),
     column(
         ProcessColumn::Ppid,
@@ -1015,7 +1030,7 @@ pub const DEFINITIONS: &[Definition] = &[
     ),
 ];
 
-pub const DEFAULTS: [&str; 11] = [
+pub const DEFAULTS: [&str; 12] = [
     "name",
     "pid",
     "cpu",
@@ -1027,6 +1042,7 @@ pub const DEFAULTS: [&str; 11] = [
     "net",
     "threads",
     "handles",
+    "category",
 ];
 
 /// The optional sources of process columns that the snapshot measures.
@@ -1172,9 +1188,17 @@ pub fn matching(category: &str, query: &str) -> Vec<&'static Definition> {
         .collect()
 }
 
+/// Version of the saved column layout, bumped when a new default column is
+/// added so older saved layouts receive it on upgrade.
+const PREFERENCE_VERSION: u8 = 1;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Preferences {
+    /// Missing in layouts saved before the versioned default columns; read as
+    /// zero so `parse` can bring them up to date.
+    #[serde(default)]
+    pub version: u8,
     pub selected: Vec<String>,
     /// All known columns retain a position, including temporarily hidden columns.
     pub order: Vec<String>,
@@ -1192,6 +1216,7 @@ pub struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            version: PREFERENCE_VERSION,
             selected: DEFAULTS.iter().map(|s| (*s).into()).collect(),
             order: Vec::new(),
             auto_width: true,
@@ -1209,6 +1234,14 @@ impl Preferences {
 
     pub fn parse(value: &Value) -> Self {
         let mut preferences = Self::deserialize(value).unwrap_or_default();
+        if preferences.version < PREFERENCE_VERSION {
+            // Layouts saved before the detailed category column existed gain
+            // it next to the other default columns when upgraded.
+            if !preferences.selected.iter().any(|key| key == "category") {
+                preferences.selected.push("category".into());
+            }
+            preferences.version = PREFERENCE_VERSION;
+        }
         let mut seen = HashSet::new();
         preferences
             .selected
@@ -1349,7 +1382,7 @@ mod tests {
             &json!({"selected":["gpu","unknown","pid","gpu","name"],"autoWidth":false,"widths":{"gpu":98,"pid":-1,"unknown":150,"name":2000},
                 "overrides":{"cpu":90,"name":20}}),
         );
-        assert_eq!(preferences.selected, ["name", "gpu", "pid"]);
+        assert_eq!(preferences.selected, ["name", "gpu", "pid", "category"]);
         assert!(!preferences.auto_width);
         assert_eq!(preferences.widths.len(), 1);
         assert_eq!(preferences.widths["gpu"], 98.);
@@ -1362,7 +1395,32 @@ mod tests {
         assert_eq!(auto.set_width("gpu"), None);
         assert_eq!(
             Preferences::parse(&json!({"selected":[]})).selected,
-            ["name"]
+            ["name", "category"]
+        );
+    }
+
+    #[test]
+    fn older_saved_layouts_gain_the_category_column_once() {
+        let old = Preferences::parse(&json!({
+            "selected": ["name", "cpu", "mem"],
+            "order": ["name", "cpu", "mem"],
+            "autoWidth": true
+        }));
+        assert_eq!(old.version, 1);
+        assert_eq!(old.selected, ["name", "cpu", "mem", "category"]);
+        assert_eq!(old.ordered_selected(), ["name", "cpu", "mem", "category"]);
+        // A layout saved by this version that hides the column keeps it hidden.
+        let hidden = Preferences::parse(&json!({
+            "version": 1,
+            "selected": ["name", "cpu", "mem"],
+            "order": ["name", "cpu", "mem"]
+        }));
+        assert_eq!(hidden.selected, ["name", "cpu", "mem"]);
+        assert!(
+            Preferences::default()
+                .selected
+                .iter()
+                .any(|key| key == "category")
         );
     }
 
@@ -1388,7 +1446,8 @@ mod tests {
 
     #[test]
     fn order_migrates_and_survives_hiding_a_column_and_restart() {
-        let mut prefs = Preferences::parse(&json!({"selected":["name","gpu","cpu","net","mem"]}));
+        let mut prefs =
+            Preferences::parse(&json!({"version":1,"selected":["name","gpu","cpu","net","mem"]}));
         assert_eq!(
             prefs.ordered_selected(),
             ["name", "gpu", "cpu", "net", "mem"]

@@ -160,6 +160,22 @@ pub(super) fn compare_rows(a: &Row, b: &Row, sort: ProcessColumn, descending: bo
     let order = match sort {
         ProcessColumn::Name => direct(by_name()),
         ProcessColumn::Pid => direct(pid(a).cmp(&pid(b))),
+        // Categories sort by their stable internal rank rather than by the
+        // localized label, so the order is the same in every language.
+        ProcessColumn::Category => {
+            let rank = |row: &Row| {
+                row.primary_process()
+                    .or_else(|| row.members().next())
+                    .map(|p| super::sub_category(p).rank())
+            };
+            match (rank(a), rank(b)) {
+                (Some(a), Some(b)) => direct(a.cmp(&b)),
+                (None, None) => Ordering::Equal,
+                (None, _) => Ordering::Greater,
+                (_, None) => Ordering::Less,
+            }
+            .then_with(by_name)
+        }
         col if col.format() == Format::Text => match (a.column_text(col), b.column_text(col)) {
             (Some(a), Some(b)) => direct(match (col.rank(a), col.rank(b)) {
                 (Some(a), Some(b)) => a.cmp(&b),
@@ -1618,6 +1634,96 @@ mod tests {
                 .iter()
                 .all(|r| !r.title.contains("Extension: Contoso Adblock")
                     && !r.detail.contains("Embedded document"))
+        );
+    }
+
+    #[test]
+    fn category_column_sorts_every_internal_category_by_rank_without_overriding_other_columns() {
+        use super::super::{SubCategory, sub_category};
+        // One process per internal category, with pids following the rank
+        // order of `SubCategory::ALL`.
+        let values = [
+            json!({"pid": 1, "name": "csrss.exe", "windowsCore": true, "cpu": 1.0, "createTime": 1}),
+            json!({"pid": 2, "name": "svchost.exe", "windowsCore": true, "description": "Windows 服务主进程", "cpu": 2.0, "createTime": 1}),
+            json!({"pid": 3, "name": "ntoskrnl.sys", "cpu": 3.0, "createTime": 1}),
+            json!({"pid": 4, "name": "msedgewebview2.exe", "description": "Microsoft Edge WebView2", "cpu": 4.0, "createTime": 1}),
+            json!({"pid": 5, "name": "chrome.exe", "description": "Google Chrome", "company": "Google LLC", "cpu": 5.0, "createTime": 1}),
+            json!({"pid": 100, "name": "brave.exe", "description": "Brave", "company": "Brave Software", "cpu": 0.5, "createTime": 1}),
+            json!({"pid": 6, "name": "wscript.exe", "description": "Windows Script Host", "cpu": 6.0, "createTime": 1}),
+            json!({"pid": 7, "name": "Calculator.exe", "package": "Microsoft.WindowsCalculator", "cpu": 7.0, "createTime": 1}),
+            json!({"pid": 8, "name": "node.exe", "description": "Node.js JavaScript Runtime", "company": "Node.js", "cpu": 8.0, "createTime": 1}),
+            json!({"pid": 9, "name": "python.exe", "description": "Python", "company": "Python Software Foundation", "cpu": 9.0, "createTime": 1}),
+            json!({"pid": 10, "name": "javaw.exe", "description": "Java(TM) Platform SE binary", "cpu": 10.0, "createTime": 1}),
+            json!({"pid": 11, "name": "mygoapp.exe", "description": "Go build", "company": "The Go Authors", "cpu": 11.0, "createTime": 1}),
+            json!({"pid": 12, "name": "cargo.exe", "description": "Cargo", "company": "The Rust Project", "cpu": 12.0, "createTime": 1}),
+            json!({"pid": 13, "name": "dotnet.exe", "description": ".NET Runtime", "cpu": 13.0, "createTime": 1}),
+            json!({"pid": 14, "name": "cl.exe", "description": "Microsoft C/C++ compiler", "cpu": 14.0, "createTime": 1}),
+            json!({"pid": 15, "name": "Code.exe", "description": "Visual Studio Code", "company": "Microsoft Corporation", "cpu": 15.0, "createTime": 1}),
+            json!({"pid": 16, "name": "custom.exe", "description": "Custom tool", "cpu": 16.0, "createTime": 1}),
+        ];
+        let snapshot = snapshot(&values);
+        let none = HashSet::new();
+        let hosted = HashMap::new();
+        let listed = |sort: ProcessColumn, descending: bool| {
+            process_rows(
+                &snapshot,
+                ProcessOptions {
+                    mode: ProcessView::List,
+                    query: "",
+                    sort,
+                    descending,
+                    expanded: &none,
+                    tree_expanded: &none,
+                    sections: &none,
+                    hosted: &hosted,
+                    visibility: None,
+                    featured: None,
+                    users: None,
+                    user_folds: &none,
+                    open: false,
+                },
+            )
+        };
+        let pids = |rows: &[Row]| -> Vec<u32> {
+            rows.iter()
+                .map(|row| row.primary_process().unwrap().pid)
+                .collect()
+        };
+        // Ascending by category follows the stable rank order, with names
+        // ascending inside a category (Brave before Google Chrome); every
+        // row shows its own category key.
+        let ascending = listed(ProcessColumn::Category, false);
+        assert_eq!(
+            pids(&ascending),
+            [1, 2, 3, 4, 100, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        );
+        let mut seen: HashSet<SubCategory> = HashSet::new();
+        for row in &ascending {
+            let process = row.primary_process().unwrap();
+            let category = sub_category(process);
+            seen.insert(category);
+            assert_eq!(
+                row.column_text(ProcessColumn::Category),
+                Some(category.key()),
+                "{}",
+                process.name
+            );
+        }
+        // Every internal category is represented in the data above.
+        assert_eq!(seen.len(), SubCategory::ALL.len());
+        // Descending reverses the categories but keeps names ascending
+        // inside each category.
+        let descending = listed(ProcessColumn::Category, true);
+        assert_eq!(
+            pids(&descending),
+            [16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 100, 5, 4, 3, 2, 1]
+        );
+        // Another column still orders the whole list: the highest CPU is
+        // first whichever category it belongs to.
+        let by_cpu = listed(ProcessColumn::Cpu, true);
+        assert_eq!(
+            pids(&by_cpu),
+            [16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 100]
         );
     }
 }

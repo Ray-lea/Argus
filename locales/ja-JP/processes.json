@@ -356,6 +356,10 @@
     "type": {
       "label": "種類",
       "title": "タスク マネージャーでの分類 (アプリ、バックグラウンド プロセス、Windows プロセス)。"
+    },
+    "category": {
+      "label": "カテゴリ",
+      "title": "プロセスの詳細な内部カテゴリ（ブラウザー、WebView2、Node.js、Python、Java など）です。"
     }
   },
   "noMatch": "「{query}」に一致するプロセスはありません",
@@ -591,5 +595,23 @@
       "media": "メディアサービス",
       "plugin": "プラグインプロセス"
     }
+  },
+  "subCategory": {
+    "web": "ブラウザー",
+    "webView": "WebView2",
+    "nodeJs": "Node.js",
+    "python": "Python",
+    "java": "Java",
+    "go": "Go",
+    "rust": "Rust",
+    "electron": "Electron",
+    "dotNet": ".NET",
+    "cpp": "C/C++",
+    "runtime": "ランタイム",
+    "packaged": "パッケージ アプリ",
+    "windowsCore": "Windows コア",
+    "serviceHost": "サービス ホスト",
+    "driver": "ドライバー",
+    "other": "その他"
   }
 }

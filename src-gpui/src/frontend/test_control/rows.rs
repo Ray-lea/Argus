@@ -94,6 +94,7 @@ impl Desktop {
                         "count": count,
                         "section": row.section,
                         "nested": row.nested,
+                        "category": row.column_text(columns::ProcessColumn::Category),
                         "cpu": row.metric(columns::ProcessColumn::Cpu),
                         "gpu": row.metric(columns::ProcessColumn::Gpu),
                     })

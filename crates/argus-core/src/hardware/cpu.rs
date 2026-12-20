@@ -136,6 +136,8 @@ pub struct CpuThread {
     pub efficient: bool,
     /// A low-power efficiency core (Intel LP E-core); also `efficient`.
     pub low_power: bool,
+    /// Processor package (socket) index this logical processor belongs to.
+    pub package: u32,
 }
 
 #[cfg(any(windows, test))]
@@ -412,6 +414,8 @@ pub fn cpu_info() -> CpuInfo {
     }
 
     let mut core_classes = Vec::new();
+    // (group, mask) of the processors each package (socket) owns, in enumeration order.
+    let mut package_masks: Vec<(u16, usize)> = Vec::new();
     // (group, mask) of the processors each L3 cache serves
     let mut l3_masks: Vec<(u16, usize)> = Vec::new();
     let mut numa_masks = BTreeMap::<(u32, u16), usize>::new();
@@ -471,7 +475,18 @@ pub fn cpu_info() -> CpuInfo {
                     }
                 }
             }
-            r if r == RelationProcessorPackage => info.sockets += 1,
+            r if r == RelationProcessorPackage => {
+                let p_ptr = unsafe { std::ptr::addr_of!((*rec_ptr).Anonymous.Processor) };
+                if (p_ptr as usize) + size_of::<PROCESSOR_RELATIONSHIP>() > rec_end {
+                    break;
+                }
+                let p = unsafe { &*p_ptr };
+                let masks_ptr = unsafe { std::ptr::addr_of!((*p_ptr).GroupMask) }.cast();
+                for m in masks_in_record(masks_ptr, p.GroupCount, 1) {
+                    package_masks.push((m.Group, m.Mask));
+                }
+                info.sockets += 1;
+            }
             r if r == RelationNumaNode || r == RelationNumaNodeEx => {
                 let node_ptr = unsafe { std::ptr::addr_of!((*rec_ptr).Anonymous.NumaNode) };
                 if (node_ptr as usize) + size_of::<NUMA_NODE_RELATIONSHIP>() > rec_end {
@@ -520,6 +535,14 @@ pub fn cpu_info() -> CpuInfo {
         }
     }
     info.classify_cores(core_classes, &served, intel_core_type);
+    for thread in &mut info.threads {
+        thread.package = package_masks
+            .iter()
+            .position(|(group, mask)| {
+                *group == thread.group && mask & (1usize << thread.processor) != 0
+            })
+            .unwrap_or(0) as u32;
+    }
     info.threads
         .sort_unstable_by_key(|t| (t.group, t.processor));
     info.index_numa_threads(numa_masks);

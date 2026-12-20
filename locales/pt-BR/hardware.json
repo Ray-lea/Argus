@@ -5,8 +5,11 @@
     "zoomIn": "Ampliar",
     "zoomOut": "Reduzir",
     "reset": "Redefinir vista",
+    "fit": "Ajustar visualização",
     "autoRotate": "Rotação automática",
-    "labels": "Rótulos dos componentes"
+    "labels": "Rótulos dos componentes",
+    "resizeHeight": "Redimensionar a altura da visão da placa",
+    "resize": "Redimensionar a visão da placa e a autoverificação"
   },
   "selfcheck": {
     "title": "Autoteste de hardware",
@@ -32,14 +35,19 @@
     "byConnection": "Por conexão",
     "showHidden": "Mostrar dispositivos ocultos",
     "refresh": "Atualizar",
-    "filtered": "{count} dispositivos correspondem"
+    "filtered": "{count} dispositivos correspondem",
+    "resize": "Redimensionar a árvore de dispositivos e os detalhes"
   },
   "part": {
     "board": "Placa-mãe",
     "cpu": "Processador",
+    "cpuIndexed": "Processador {index}",
     "memory": "Memória",
+    "memoryIndexed": "Memória {index}",
     "disk": "Armazenamento",
+    "diskIndexed": "Dispositivo de armazenamento {index}",
     "gpu": "Placa de vídeo",
+    "gpuIndexed": "Placa de vídeo {index}",
     "nic": "Adaptador de rede",
     "vrm": "Alimentação",
     "chipset": "Chipset",
@@ -334,5 +342,66 @@
     "searching": "Pesquisando drivers no Windows Update…",
     "unavailable": "O Windows Update não está disponível, portanto não é possível pesquisar drivers online.",
     "noUpdates": "Nenhuma atualização de driver está disponível."
+  },
+  "audit": {
+    "title": "Autoverificação por hardware",
+    "hint": "Veja as leituras e o estado de cada dispositivo e execute testes interativos",
+    "enabled": "Ativado",
+    "fact": {
+      "temperature": "Temperatura",
+      "capacity": "Capacidade",
+      "state": "Estado"
+    },
+    "test": {
+      "cpu": "Executar teste de cálculo",
+      "memory": "Executar teste de banda",
+      "disk": "Executar teste de leitura e gravação",
+      "network": "Executar teste de latência",
+      "diskHealth": "Ler dados de integridade",
+      "running": "Testando…"
+    },
+    "result": {
+      "cpu": "Núcleo único {single} Mops/s · Vários núcleos {multi} Mops/s · {threads} threads · {duration} ms",
+      "memory": "Banda de cópia {bandwidth} GB/s · {size} MiB · {duration} ms",
+      "disk": "Gravação sequencial {write} MB/s · Leitura sequencial {read} MB/s · {size} MiB · {duration} ms",
+      "network": "Latência de ida e volta {rtt} ms · {ok}/{total} servidores responderam"
+    },
+    "error": {
+      "failed": "O teste não foi concluído",
+      "io": "Não foi possível ler ou gravar o arquivo de teste",
+      "permission": "Permissão negada",
+      "noSpace": "Espaço em disco insuficiente",
+      "timeout": "Tempo limite da solicitação de rede esgotado",
+      "unreachable": "Não foi possível acessar a rede",
+      "unsupported": "Este teste não é compatível com este sistema"
+    }
+  },
+  "thermal": {
+    "title": "Temperaturas e ventoinhas em tempo real",
+    "hint": "Leituras em tempo real dos sensores de hardware; itens não informados mostram —",
+    "gpu": "Temperatura da placa de vídeo {index}",
+    "disk": "Temperatura do armazenamento {index}",
+    "gpuFan": "Ventoinha da placa de vídeo {index}",
+    "fans": "Velocidade da ventoinha"
+  },
+  "label": {
+    "selfcheck": "Autoverificação"
+  },
+  "model": {
+    "import": "Importar modelo",
+    "restore": "Restaurar modelo integrado",
+    "filter": "Modelo de placa Argus",
+    "imported": "Modelo personalizado importado: {name}",
+    "restored": "Modelo de placa integrado restaurado",
+    "untitled": "Placa personalizada",
+    "error": {
+      "tooLarge": "O arquivo do modelo excede o limite de tamanho",
+      "json": "O arquivo do modelo não é JSON válido",
+      "format": "Não é um arquivo de modelo de placa Argus válido",
+      "version": "Versão de modelo de placa não suportada",
+      "board": "O modelo deve conter uma peça board",
+      "part": "O modelo contém uma peça desconhecida ou duplicada: {name}",
+      "geometry": "A peça {name} tem geometria ou estilo inválidos"
+    }
   }
 }

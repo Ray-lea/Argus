@@ -8,13 +8,24 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
+mod assoc;
 mod collector;
 mod firewall;
+mod flows;
+#[cfg(windows)]
+pub(crate) mod host_sources;
 
+pub use assoc::{
+    AssociationInput, AssociationResult, HcnEndpointInfo, HcnNetworkInfo, NeighborInfo, RouteInfo,
+    build_associations,
+};
 pub use collector::TopologyCollector;
 #[cfg(windows)]
 pub(crate) use firewall::FirewallTracker;
 pub use firewall::{FirewallCollector, FirewallCounters};
+pub use flows::{
+    FlowCounters, FlowKey, FlowRecord, FlowTracker, MAX_TRACKED_FLOWS, PROTO_TCP, PROTO_UDP,
+};
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -59,6 +70,10 @@ pub struct Port {
     pub online: bool,
     /// Last observation before a VM or virtual adapter disappeared.
     pub last_seen: Option<i64>,
+    /// Stable interface GUID as 32 lowercase hex digits (the same value as
+    /// `NicInfo.history_guid`). Used to align HCN endpoints with host ports.
+    #[serde(default)]
+    pub interface_guid: Option<String>,
 }
 
 impl Port {
@@ -99,6 +114,55 @@ pub struct Edge {
     /// normal edge and adds a warning outline; it is never inferred from the
     /// edge's rate.
     pub blocked: bool,
+    /// Which authoritative host source produced this edge. `None` only for
+    /// hand-built fixtures and forward-compatible snapshots.
+    #[serde(default)]
+    pub source: Option<EdgeSource>,
+    /// Evidence strength behind the edge. Weak same-MAC clues are never
+    /// promoted to an edge.
+    #[serde(default)]
+    pub confidence: Option<EdgeConfidence>,
+    /// Source-specific details shown in the UI; all fields are optional and
+    /// carry functional network data only (never credentials or packet payloads).
+    #[serde(default)]
+    pub evidence: Option<EdgeEvidence>,
+}
+
+/// Authoritative Windows data source that reported an edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EdgeSource {
+    /// Host Compute Network: explicit Hyper-V virtual network/endpoint state.
+    Hcn,
+    /// Joint IP Helper routing table (`GetIpForwardTable2`) and neighbor
+    /// table (`GetIpNetTable2`) resolution state.
+    RouteNeighbor,
+}
+
+/// How directly the source proves the edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EdgeConfidence {
+    /// Explicit hypervisor configuration (HCN network/endpoint alignment).
+    Explicit,
+    /// The live forwarding/neighbor tables jointly resolve the next hop to a
+    /// local port. Time-sensitive; the evidence carries the observation time.
+    ForwardingState,
+}
+
+/// Auditable details behind an automatically associated edge.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EdgeEvidence {
+    pub network_id: Option<String>,
+    pub network_name: Option<String>,
+    pub endpoint_id: Option<String>,
+    pub route_prefix: Option<String>,
+    pub next_hop: Option<String>,
+    pub neighbor_mac: Option<String>,
+    pub neighbor_state: Option<String>,
+    pub route_if_luid: Option<String>,
+    pub observed_at_ms: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -129,6 +193,14 @@ pub struct TopologySnapshot {
     pub edges: Vec<Edge>,
     pub paths: Vec<Path>,
     pub firewall: FirewallTotals,
+    /// Bounded per-flow records derived from ETW kernel network events. Empty
+    /// when the ETW source is unavailable; never synthesized from port totals.
+    #[serde(default)]
+    pub flows: Vec<FlowRecord>,
+    /// `true` when the flow table hit its in-memory cap and new keys were
+    /// dropped during the last aggregation window.
+    #[serde(default)]
+    pub flow_truncated: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]

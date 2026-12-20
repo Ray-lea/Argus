@@ -289,7 +289,28 @@
           "c3": 30
         }
       ],
-      "cpuSensors": null,
+      "cpuSensors": {
+        "state": "ready",
+        "packages": [
+          {
+            "package": 0,
+            "state": "ready",
+            "packageCelsius": 56.2,
+            "controlCelsius": 52.0,
+            "coreTemperatures": [],
+            "packageWatts": 88.4
+          }
+        ],
+        "packageCelsius": 56.2,
+        "boardFans": [
+          { "rpm": 1200.0 }
+        ],
+        "boardMetrics": [
+          { "kind": "vrmCelsius", "value": 48.0 },
+          { "kind": "motherboardCelsius", "value": 38.0 },
+          { "kind": "chipsetCelsius", "value": 42.0 }
+        ]
+      },
       "power": {
         "package": 88.40198260248667,
         "cores": 73.06664414794258,
@@ -303,6 +324,15 @@
         "slotsTotal": 2,
         "formFactor": "SODIMM",
         "kind": "DDR5"
+      },
+      "memorySensors": {
+        "timings": [],
+        "temperatures": [
+          { "address": 80, "celsius": 45.0 },
+          { "address": 88, "celsius": 43.0 }
+        ],
+        "timingState": "ready",
+        "temperatureState": "ready"
       },
       "disks": [
         {

@@ -510,14 +510,16 @@ impl Desktop {
             .w(px(2.))
             .h(px(32.))
             .rounded(px(1.))
-            .bg(if dragging {
+            .bg(if shown {
                 p.accent
             } else {
                 design_color("stroke-strong", cx)
             })
-            .when(!shown, |grip| {
+            .when(!shown, move |grip| {
                 grip.opacity(0.)
-                    .group_hover("details-splitter", |style| style.opacity(1.))
+                    .group_hover("details-splitter", move |style| {
+                        style.opacity(1.).bg(p.accent)
+                    })
             });
         div()
             .id("details-splitter")

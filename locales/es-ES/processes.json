@@ -360,6 +360,10 @@
     "type": {
       "label": "Tipo",
       "title": "Clasificación del Administrador de tareas: aplicación, proceso en segundo plano o proceso de Windows."
+    },
+    "category": {
+      "label": "Categoría",
+      "title": "Categoría interna detallada del proceso: navegador, WebView2, Node.js, Python, Java y otras."
     }
   },
   "noMatch": "Ningún proceso coincide con “{query}”",
@@ -617,5 +621,23 @@
       "media": "Servicio de medios",
       "plugin": "Proceso de complemento"
     }
+  },
+  "subCategory": {
+    "web": "Navegador",
+    "webView": "WebView2",
+    "nodeJs": "Node.js",
+    "python": "Python",
+    "java": "Java",
+    "go": "Go",
+    "rust": "Rust",
+    "electron": "Electron",
+    "dotNet": ".NET",
+    "cpp": "C/C++",
+    "runtime": "Entorno de ejecución",
+    "packaged": "Aplicación empaquetada",
+    "windowsCore": "Núcleo de Windows",
+    "serviceHost": "Host de servicio",
+    "driver": "Controlador",
+    "other": "Otros"
   }
 }

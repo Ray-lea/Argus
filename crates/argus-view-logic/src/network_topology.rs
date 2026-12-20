@@ -4,9 +4,13 @@
 //! host. Existing nodes keep their positions; only newly observed ports are
 //! assigned a free slot in their layer.
 
+use std::cmp::Ordering;
 use std::collections::{HashMap, VecDeque};
 
-use argus_core::network_topology::{NodeLayout, Port, PortKind, SCHEMA_VERSION, TopologyLayout};
+use argus_core::network_topology::{
+    Edge, EdgeConfidence, EdgeSource, FlowRecord, NodeLayout, PROTO_TCP, PROTO_UDP, Port, PortKind,
+    SCHEMA_VERSION, TopologyLayout, TopologySnapshot,
+};
 
 pub const NODE_WIDTH: f64 = 208.0;
 pub const NODE_HEIGHT: f64 = 104.0;
@@ -155,6 +159,152 @@ pub fn edge_width(rate: Option<f64>) -> Option<f32> {
     Some((1.0 + 3.0 * normalized) as f32)
 }
 
+/// Authoritative provenance category driving edge visual encoding.
+///
+/// Every emitted edge is backed by an OS fact; this only distinguishes how
+/// direct and time-sensitive that fact is. There is deliberately no "inferred"
+/// or "guessed" variant: correlation-only clues never become edges.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeRole {
+    /// Explicit HCN network/endpoint configuration.
+    ExplicitNetwork,
+    /// Live routing and neighbor-table joint resolution.
+    ForwardingState,
+    /// Provenance absent (hand-built fixtures or older snapshots); rendered
+    /// neutrally and never relabelled as an authoritative source.
+    Unspecified,
+}
+
+/// Resolves the edge role from its source and confidence fields. Source wins
+/// when both are present; confidence alone covers forward-compatible cases.
+pub fn edge_role(edge: &Edge) -> EdgeRole {
+    match edge.source {
+        Some(EdgeSource::Hcn) => EdgeRole::ExplicitNetwork,
+        Some(EdgeSource::RouteNeighbor) => EdgeRole::ForwardingState,
+        None => match edge.confidence {
+            Some(EdgeConfidence::Explicit) => EdgeRole::ExplicitNetwork,
+            Some(EdgeConfidence::ForwardingState) => EdgeRole::ForwardingState,
+            None => EdgeRole::Unspecified,
+        },
+    }
+}
+
+/// Canvas presentation parameters for one authoritative edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EdgeStyle {
+    pub role: EdgeRole,
+    /// Stroke opacity multiplier in `0..=1`; lower values mark less direct
+    /// evidence without resorting to a "guess" dash pattern.
+    pub alpha: f32,
+    /// `true` for time-sensitive forwarding state that may change on the next
+    /// route/neighbor read.
+    pub dynamic: bool,
+}
+
+pub fn edge_style(edge: &Edge) -> EdgeStyle {
+    let role = edge_role(edge);
+    match role {
+        EdgeRole::ExplicitNetwork => EdgeStyle {
+            role,
+            alpha: 0.95,
+            dynamic: false,
+        },
+        EdgeRole::ForwardingState => EdgeStyle {
+            role,
+            alpha: 0.8,
+            dynamic: true,
+        },
+        EdgeRole::Unspecified => EdgeStyle {
+            role,
+            alpha: 0.55,
+            dynamic: false,
+        },
+    }
+}
+
+/// Upper bound of the sorted flow list handed to the panel. The core tracker
+/// is already bounded (`MAX_TRACKED_FLOWS`); this additionally keeps rendering
+/// and i18n work flat on a busy machine.
+pub const FLOW_VIEW_LIMIT: usize = 200;
+
+/// Finite non-negative combined rate used for ordering; missing or invalid
+/// rates sort as zero.
+fn rate_rank(flow: &FlowRecord) -> f64 {
+    [flow.sent_rate, flow.recv_rate]
+        .into_iter()
+        .flatten()
+        .filter(|value| value.is_finite() && *value >= 0.0)
+        .sum()
+}
+
+/// Activity ordering: current combined rate descending, then cumulative
+/// octets descending, then the stable five-tuple/PID key ascending so equal
+/// rows keep a deterministic order across snapshots.
+pub fn compare_flows(a: &FlowRecord, b: &FlowRecord) -> Ordering {
+    rate_rank(b)
+        .partial_cmp(&rate_rank(a))
+        .unwrap_or(Ordering::Equal)
+        .then_with(|| {
+            let a_bytes = a.counters.sent_octets + a.counters.recv_octets;
+            let b_bytes = b.counters.sent_octets + b.counters.recv_octets;
+            b_bytes.cmp(&a_bytes)
+        })
+        .then_with(|| a.key.cmp(&b.key))
+}
+
+/// Sorts flows in place for display. Rates are per-window values, so the order
+/// is recomputed from each fresh snapshot rather than persisted.
+pub fn sort_flows(flows: &mut [FlowRecord]) {
+    flows.sort_by(compare_flows);
+}
+
+/// Returns references to the most active `limit` flows. Records are not cloned
+/// (they own process-name strings) and the shared snapshot order is untouched.
+pub fn top_flows(flows: &[FlowRecord], limit: usize) -> Vec<&FlowRecord> {
+    let mut ranked: Vec<&FlowRecord> = flows.iter().collect();
+    ranked.sort_by(|a, b| compare_flows(a, b));
+    ranked.truncate(limit);
+    ranked
+}
+
+/// Static transport label for the protocols the ETW side path decodes.
+/// Unknown numbers return `None` so the UI can render the numeric value
+/// without inventing a protocol name.
+pub fn protocol_label(proto: u8) -> Option<&'static str> {
+    match proto {
+        PROTO_TCP => Some("TCP"),
+        PROTO_UDP => Some("UDP"),
+        _ => None,
+    }
+}
+
+/// Counts of authoritative edges by provenance plus the flow table state,
+/// backing the topology footer and empty-state decisions.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TopologyEvidenceSummary {
+    pub hcn_edges: usize,
+    pub forwarding_edges: usize,
+    pub unspecified_edges: usize,
+    pub flows: usize,
+    pub flow_truncated: bool,
+}
+
+pub fn evidence_summary(snapshot: &TopologySnapshot) -> TopologyEvidenceSummary {
+    let mut summary = TopologyEvidenceSummary {
+        flows: snapshot.flows.len(),
+        flow_truncated: snapshot.flow_truncated,
+        ..TopologyEvidenceSummary::default()
+    };
+    for edge in &snapshot.edges {
+        match edge_role(edge) {
+            EdgeRole::ExplicitNetwork => summary.hcn_edges += 1,
+            EdgeRole::ForwardingState => summary.forwarding_edges += 1,
+            EdgeRole::Unspecified => summary.unspecified_edges += 1,
+        }
+    }
+    summary
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,5 +387,120 @@ mod tests {
         assert_eq!(series.rx.back(), Some(&Some(64.0)));
         assert_eq!(series.rx[0], None);
         assert_eq!(series.rx[1], Some(6.0));
+    }
+
+    fn edge_with(source: Option<EdgeSource>, confidence: Option<EdgeConfidence>) -> Edge {
+        Edge {
+            source,
+            confidence,
+            ..Edge::default()
+        }
+    }
+
+    #[test]
+    fn edge_role_and_style_follow_authoritative_source() {
+        let hcn = edge_with(Some(EdgeSource::Hcn), Some(EdgeConfidence::Explicit));
+        assert_eq!(edge_role(&hcn), EdgeRole::ExplicitNetwork);
+        let hcn_style = edge_style(&hcn);
+        assert!(!hcn_style.dynamic);
+        assert_eq!(hcn_style.alpha, 0.95);
+
+        let forwarding = edge_with(
+            Some(EdgeSource::RouteNeighbor),
+            Some(EdgeConfidence::ForwardingState),
+        );
+        assert_eq!(edge_role(&forwarding), EdgeRole::ForwardingState);
+        let forwarding_style = edge_style(&forwarding);
+        assert!(forwarding_style.dynamic);
+        assert!(forwarding_style.alpha < hcn_style.alpha);
+
+        // Source wins over a mismatched confidence field.
+        let source_wins = edge_with(Some(EdgeSource::Hcn), Some(EdgeConfidence::ForwardingState));
+        assert_eq!(edge_role(&source_wins), EdgeRole::ExplicitNetwork);
+    }
+
+    #[test]
+    fn edge_role_falls_back_to_confidence_then_neutral() {
+        assert_eq!(
+            edge_role(&edge_with(None, Some(EdgeConfidence::Explicit))),
+            EdgeRole::ExplicitNetwork
+        );
+        assert_eq!(
+            edge_role(&edge_with(None, Some(EdgeConfidence::ForwardingState))),
+            EdgeRole::ForwardingState
+        );
+        let unspecified = edge_with(None, None);
+        assert_eq!(edge_role(&unspecified), EdgeRole::Unspecified);
+        assert!(
+            edge_style(&unspecified).alpha
+                < edge_style(&edge_with(Some(EdgeSource::RouteNeighbor), None)).alpha
+        );
+    }
+
+    fn flow(pid: u32, proto: u8, sent_rate: Option<f64>, sent_octets: u64) -> FlowRecord {
+        let mut record = FlowRecord::default();
+        record.key.pid = pid;
+        record.key.proto = proto;
+        record.sent_rate = sent_rate;
+        record.counters.sent_octets = sent_octets;
+        record
+    }
+
+    #[test]
+    fn top_flows_orders_by_rate_then_cumulative_bytes_and_truncates() {
+        let flows = vec![
+            flow(1, PROTO_TCP, Some(10.0), 100),
+            flow(2, PROTO_TCP, Some(500.0), 10),
+            flow(3, PROTO_UDP, None, 9_999),
+            flow(4, PROTO_TCP, Some(500.0), 5_000),
+        ];
+        let ranked = top_flows(&flows, 3);
+        let pids: Vec<u32> = ranked.iter().map(|f| f.key.pid).collect();
+        // Equal rates break on cumulative bytes; missing rates sort as zero.
+        assert_eq!(pids, vec![4, 2, 1]);
+        // Input slice is untouched.
+        assert_eq!(flows.len(), 4);
+    }
+
+    #[test]
+    fn sort_flows_keeps_deterministic_key_order_for_ties() {
+        let mut flows = vec![
+            flow(30, PROTO_TCP, Some(1.0), 0),
+            flow(10, PROTO_TCP, Some(1.0), 0),
+            flow(20, PROTO_UDP, Some(1.0), 0),
+        ];
+        sort_flows(&mut flows);
+        // Same rate and bytes: protocol field of FlowKey orders TCP (6)
+        // before UDP (17), then PID.
+        let pids: Vec<u32> = flows.iter().map(|f| f.key.pid).collect();
+        assert_eq!(pids, vec![10, 30, 20]);
+    }
+
+    #[test]
+    fn evidence_summary_counts_sources_and_flow_state() {
+        let snapshot = TopologySnapshot {
+            edges: vec![
+                edge_with(Some(EdgeSource::Hcn), None),
+                edge_with(Some(EdgeSource::Hcn), None),
+                edge_with(Some(EdgeSource::RouteNeighbor), None),
+                edge_with(None, None),
+            ],
+            flows: vec![flow(1, PROTO_TCP, None, 0), flow(2, PROTO_UDP, None, 0)],
+            flow_truncated: true,
+            ..TopologySnapshot::default()
+        };
+        let summary = evidence_summary(&snapshot);
+        assert_eq!(summary.hcn_edges, 2);
+        assert_eq!(summary.forwarding_edges, 1);
+        assert_eq!(summary.unspecified_edges, 1);
+        assert_eq!(summary.flows, 2);
+        assert!(summary.flow_truncated);
+    }
+
+    #[test]
+    fn protocol_label_maps_only_decoded_transports() {
+        assert_eq!(protocol_label(PROTO_TCP), Some("TCP"));
+        assert_eq!(protocol_label(PROTO_UDP), Some("UDP"));
+        assert_eq!(protocol_label(1), None);
     }
 }

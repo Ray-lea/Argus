@@ -28,9 +28,11 @@ pub mod disk_process;
 pub mod dump;
 mod error;
 pub mod filelock;
+pub mod firewall_center;
 pub mod gpu_process;
 pub mod handles;
 pub mod hardware;
+pub mod hardware_test;
 pub mod history;
 pub mod i18n;
 pub mod identity;
@@ -40,6 +42,7 @@ pub mod meta;
 pub mod monitors;
 #[cfg(windows)]
 pub mod net_process;
+pub mod network_analysis;
 pub mod network_topology;
 #[cfg(windows)]
 mod nt;

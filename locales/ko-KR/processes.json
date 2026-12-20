@@ -352,6 +352,10 @@
     "type": {
       "label": "유형",
       "title": "작업 관리자의 분류(앱, 백그라운드 프로세스, Windows 프로세스)입니다."
+    },
+    "category": {
+      "label": "범주",
+      "title": "프로세스의 세부 내부 범주(브라우저, WebView2, Node.js, Python, Java 등)입니다."
     }
   },
   "noMatch": "‘{query}’ 검색 결과에 해당하는 프로세스가 없습니다",
@@ -581,5 +585,23 @@
       "media": "미디어 서비스",
       "plugin": "플러그인 프로세스"
     }
+  },
+  "subCategory": {
+    "web": "브라우저",
+    "webView": "WebView2",
+    "nodeJs": "Node.js",
+    "python": "Python",
+    "java": "Java",
+    "go": "Go",
+    "rust": "Rust",
+    "electron": "Electron",
+    "dotNet": ".NET",
+    "cpp": "C/C++",
+    "runtime": "런타임",
+    "packaged": "패키지 앱",
+    "windowsCore": "Windows 핵심",
+    "serviceHost": "서비스 호스트",
+    "driver": "드라이버",
+    "other": "기타"
   }
 }

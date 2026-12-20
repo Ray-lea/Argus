@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 /// The longest request the instance reads.
 pub const MAX_REQUEST: usize = 64 * 1024;
 /// The longest reply the bridge reads.
@@ -79,6 +79,30 @@ pub enum Query {
     },
     Startup,
     Tasks,
+    Hardware,
+    Devices {
+        class: Option<String>,
+        state: Option<String>,
+        name: Option<String>,
+        include_hidden: bool,
+        details: bool,
+        limit: usize,
+    },
+    InstalledApps {
+        name: Option<String>,
+        limit: usize,
+    },
+    DriverPackages,
+    Cleanup,
+    FirewallProducts,
+    TaskSeries {
+        task_id: Option<u64>,
+        from: i64,
+        to: i64,
+        points: usize,
+        include_processes: bool,
+    },
+    NetworkTopology,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

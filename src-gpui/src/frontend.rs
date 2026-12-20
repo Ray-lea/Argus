@@ -348,6 +348,13 @@ struct WorkCounters {
     background_group_us: u64,
     background_list_us: u64,
 }
+impl Desktop {
+    /// The application's local data directory for this identifier.
+    pub(in crate::frontend) fn local_data_dir(&self) -> Option<std::path::PathBuf> {
+        self.host.path().app_local_data_dir().ok()
+    }
+}
+
 struct Desktop {
     // ---- Core runtime, host & sampler -----------------------------------------
     host: Host,
@@ -528,6 +535,14 @@ impl Desktop {
             "perfSideWidth",
             f32::from(theme::dimension("deviceRailWidth")),
         );
+        let hw_sidebar_width = prefs
+            .get("hwSideWidth", pages::HW_SIDEBAR_DEFAULT)
+            .clamp(pages::HW_SIDEBAR_MIN, pages::HW_SIDEBAR_MAX);
+        let hw_scene_height =
+            Self::clamp_hw_scene_height(prefs.get("hwSceneHeight", pages::HW_SCENE_DEFAULT));
+        let device_detail_width = Self::clamp_device_detail_width(
+            prefs.get("deviceDetailWidth", pages::DEVICE_DETAIL_DEFAULT),
+        );
         let device = prefs.get("perfDevice", "cpu".into());
         let cpu_mode = CpuMode::saved(&saved("cpuMode"));
         let cpu_page = DevicePage::saved(&saved("cpuPage"));
@@ -577,7 +592,13 @@ impl Desktop {
             tray: tray::Flyouts::default(),
             monitors: monitors::Monitors::default(),
             tasks: pages::TasksState::default(),
-            hardware: pages::HardwareState::default(),
+            hardware: {
+                let mut hw = pages::HardwareState::default();
+                hw.sidebar_width = hw_sidebar_width;
+                hw.scene_height = hw_scene_height;
+                hw.set_device_detail_width(device_detail_width);
+                hw
+            },
             process: state::ProcessPageState {
                 view,
                 sorts,
@@ -637,6 +658,8 @@ impl Desktop {
                 topology_marquee: None,
                 topology_scroll: ScrollHandle::new(),
                 topology_series: Default::default(),
+                network_analysis: Default::default(),
+                firewall_center: Default::default(),
                 disk_raw_hex,
                 disk_details_open: None,
                 sidebar_width,

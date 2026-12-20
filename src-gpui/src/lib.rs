@@ -1,3 +1,8 @@
+//! Argus native host: GPUI application, windowing and OS integration.
+// The performance probe report is one large `json!` object; keep expansion
+// headroom as more probe sections are appended.
+#![recursion_limit = "256"]
+
 mod activation;
 mod admin;
 mod app_command;

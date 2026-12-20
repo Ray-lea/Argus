@@ -352,6 +352,10 @@
     "type": {
       "label": "类型",
       "title": "系统任务管理器的分类：应用、后台进程或 Windows 进程。"
+    },
+    "category": {
+      "label": "类别",
+      "title": "按进程的内部类别区分：浏览器、WebView2、Node.js、Python、Java 等。"
     }
   },
   "noMatch": "没有与“{query}”匹配的进程",
@@ -581,5 +585,23 @@
       "media": "媒体服务",
       "plugin": "插件进程"
     }
+  },
+  "subCategory": {
+    "web": "浏览器",
+    "webView": "WebView2",
+    "nodeJs": "Node.js",
+    "python": "Python",
+    "java": "Java",
+    "go": "Go",
+    "rust": "Rust",
+    "electron": "Electron",
+    "dotNet": ".NET",
+    "cpp": "C/C++",
+    "runtime": "运行时",
+    "packaged": "打包应用",
+    "windowsCore": "Windows 核心",
+    "serviceHost": "服务主机",
+    "driver": "驱动程序",
+    "other": "其他"
   }
 }

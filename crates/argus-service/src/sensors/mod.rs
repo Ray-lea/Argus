@@ -110,6 +110,9 @@ fn combine_package(
     let Some(package) = package else {
         return detail.map(|frame| (*frame).clone()).unwrap_or_default();
     };
+    if package.packages.len() > 1 {
+        return (*package).clone();
+    }
     if package.state != SensorState::Ready {
         return detail
             .filter(|frame| frame.state == SensorState::Ready)
@@ -149,6 +152,16 @@ fn combine_package(
         )
     });
     frame.metrics.extend(package.metrics.iter().cloned());
+    if frame.packages.len() <= 1 {
+        frame.packages = vec![argus_core::hardware::CpuPackageSensors {
+            package: 0,
+            state: SensorState::Ready,
+            package_celsius: frame.package_celsius,
+            control_celsius: frame.control_celsius,
+            core_temperatures: frame.core_temperatures.clone(),
+            package_watts: frame.package_watts,
+        }];
+    }
     frame
 }
 

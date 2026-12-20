@@ -1322,11 +1322,17 @@ impl Plot for TimePlot {
         let (start, _, span) = self.live_window();
         let width = f32::from(bounds.size.width).max(1.);
         let at = start + (f32::from(position.x) / width) as f64 * span;
-        let dots = self
-            .series
+        let (series, smooth) = {
+            let surface = self.image_surface.borrow();
+            match &surface.image {
+                Some(image) => (image.series.clone(), image.smooth),
+                None => (self.series.clone(), self.smooth),
+            }
+        };
+        let dots = series
             .iter()
             .filter_map(|s| {
-                curve_at(&s.points, at).map(|v| point(position.x, self.y_of(v, bounds)))
+                curve_at(&s.points, at, smooth).map(|v| point(position.x, self.y_of(v, bounds)))
             })
             .collect::<Vec<_>>();
         if dots.is_empty() {
@@ -1356,10 +1362,21 @@ impl Plot for TimePlot {
         let device = |v: f32| (v - 0.5).ceil();
         let line = (device(f32::from(x) * scale) + device(scale).max(1.) / 2.) / scale;
         let at = start + (line / width) as f64 * span;
+        // The texture on screen may still show the previous revision while a
+        // newer one rasterizes: read the series it was drawn from and the
+        // shape it was drawn with, so the dot and the text sit on the curve
+        // actually painted.
+        let (series, smooth) = {
+            let surface = self.image_surface.borrow();
+            match &surface.image {
+                Some(image) => (image.series.clone(), image.smooth),
+                None => (self.series.clone(), self.smooth),
+            }
+        };
         let read = |at: f64| {
-            self.series
+            series
                 .iter()
-                .filter_map(|s| curve_at(&s.points, at).map(|v| (s, v)))
+                .filter_map(|s| curve_at(&s.points, at, smooth).map(|v| (s, v)))
                 .collect::<Vec<_>>()
         };
         // The dots sit on the curve as drawn this frame; the text reads it on
@@ -2233,8 +2250,10 @@ impl Desktop {
 }
 
 /// The value the drawn curve passes through at `at`: the same monotone cubic the
-/// raster strokes, so a readout's dot sits on the line. Unknown samples stay gaps.
-fn curve_at(points: &[(f64, Option<f64>)], at: f64) -> Option<f64> {
+/// raster strokes when `smooth`, or the straight segment it strokes otherwise
+/// (history's step lanes), so a readout's dot sits on the line. Unknown samples
+/// stay gaps.
+fn curve_at(points: &[(f64, Option<f64>)], at: f64, smooth: bool) -> Option<f64> {
     let known = |index: usize| {
         points
             .get(index)
@@ -2245,6 +2264,17 @@ fn curve_at(points: &[(f64, Option<f64>)], at: f64) -> Option<f64> {
         return known(right).filter(|p| p.0 == at).map(|p| p.1);
     }
     let (before, after) = (known(right - 1)?, known(right)?);
+    if !smooth {
+        // The raster strokes straight segments between points; a vertical
+        // step (equal times) holds the earlier value at its own time, as
+        // `Cubic::through` does.
+        let span = after.0 - before.0;
+        if span <= 0. {
+            return Some(if at > after.0 { after.1 } else { before.1 });
+        }
+        let t = ((at - before.0) / span).clamp(0., 1.);
+        return Some(before.1 + (after.1 - before.1) * t);
+    }
     // Tangents depend only on neighbouring slopes, so four points reproduce the run's.
     let middle = Slope::between(before, after);
     let left = right
@@ -2486,6 +2516,26 @@ mod tests {
         assert_eq!(plot.readout_end(px(41.), 1132., false), 1132.);
     }
     #[test]
+    fn straight_segments_match_the_readout() {
+        // History's step lanes: flat across a bucket, a vertical jump at the
+        // next bucket's start, flat again. The readout reads the same straight
+        // segments the raster strokes when `smooth` is false.
+        let points = [
+            (0., Some(0.)),
+            (10., Some(100.)),
+            (20., Some(100.)),
+            (20., Some(0.)),
+            (30., Some(0.)),
+        ];
+        assert_eq!(super::curve_at(&points, 5., false), Some(50.));
+        assert_eq!(super::curve_at(&points, 15., false), Some(100.));
+        // At the jump's own time the step holds the value before it.
+        assert_eq!(super::curve_at(&points, 20., false), Some(100.));
+        assert_eq!(super::curve_at(&points, 25., false), Some(0.));
+        // A smoothed curve bends away from the straight chord at a bend.
+        assert!(super::curve_at(&points, 5., true).is_some_and(|v| (v - 50.).abs() > 1e-9));
+    }
+    #[test]
     fn smoothing_preserves_peaks_and_uneven_sample_times() {
         let points = [
             (0., 0.),
@@ -2501,7 +2551,7 @@ mod tests {
             assert!(curve.contains(&point));
         }
         for (at, value) in curve {
-            assert!((super::curve_at(&readings, at).unwrap() - value).abs() < 1e-8);
+            assert!((super::curve_at(&readings, at, true).unwrap() - value).abs() < 1e-8);
             let right = points.partition_point(|p| p.0 < at).min(points.len() - 1);
             let left = right.saturating_sub(1);
             assert!(value >= points[left].1.min(points[right].1) - 1e-8);

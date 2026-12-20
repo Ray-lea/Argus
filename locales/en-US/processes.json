@@ -358,6 +358,10 @@
     "type": {
       "label": "Type",
       "title": "Task Manager's classification: app, background process or Windows process."
+    },
+    "category": {
+      "label": "Category",
+      "title": "The process's detailed internal category: browser, WebView2, Node.js, Python, Java and others."
     }
   },
   "noMatch": "No processes match “{query}”",
@@ -608,5 +612,23 @@
       "media": "Media service",
       "plugin": "Plugin process"
     }
+  },
+  "subCategory": {
+    "web": "Browser",
+    "webView": "WebView2",
+    "nodeJs": "Node.js",
+    "python": "Python",
+    "java": "Java",
+    "go": "Go",
+    "rust": "Rust",
+    "electron": "Electron",
+    "dotNet": ".NET",
+    "cpp": "C/C++",
+    "runtime": "Runtime",
+    "packaged": "Packaged app",
+    "windowsCore": "Windows Core",
+    "serviceHost": "Service Host",
+    "driver": "Driver",
+    "other": "Other"
   }
 }

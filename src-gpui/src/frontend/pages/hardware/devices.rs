@@ -4,8 +4,9 @@
 //! through the privileged service and ask for confirmation first.
 use super::*;
 use crate::frontend::held::Heard;
-use argus_core::devices::{DeviceNode, DeviceState, class_presentation};
+use argus_core::devices::{DeviceNode, DeviceState, class_presentation, device_glyph};
 use argus_core::tr;
+use gpui_kit::gpui::ScrollHandle;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,6 +135,10 @@ pub(super) struct DeviceManagerState {
     pub drivers_open: bool,
     /// Whether an online driver search was asked for in this visit.
     pub updates_requested: bool,
+    /// The device tree's scroll handle, so locating a device can reveal its row.
+    pub tree_scroll: ScrollHandle,
+    /// Width of the device details pane on the right, in px.
+    pub detail_width: f32,
 }
 
 impl Default for DeviceManagerState {
@@ -151,6 +156,92 @@ impl Default for DeviceManagerState {
             action_feedback: None,
             drivers_open: false,
             updates_requested: false,
+            tree_scroll: ScrollHandle::new(),
+            detail_width: DEVICE_DETAIL_DEFAULT,
+        }
+    }
+}
+
+/// The row index of `target` in the device tree's direct children for the
+/// current view and expansion state, mirroring `device_tree_rows`.
+fn device_row_index(
+    view: DeviceView,
+    devices: &[DeviceNode],
+    include_hidden: bool,
+    collapsed_classes: &HashSet<String>,
+    expanded_nodes: &HashSet<String>,
+    target: &str,
+) -> Option<usize> {
+    let filtered: Vec<&DeviceNode> = devices
+        .iter()
+        .filter(|node| include_hidden || node.present)
+        .collect();
+    match view {
+        DeviceView::ByClass => {
+            let mut groups: BTreeMap<String, Vec<&DeviceNode>> = BTreeMap::new();
+            for node in filtered {
+                groups.entry(node.class_key.clone()).or_default().push(node);
+            }
+            let mut groups: Vec<(String, Vec<&DeviceNode>)> = groups.into_iter().collect();
+            groups.sort_by(|left, right| {
+                class_name(&left.0)
+                    .to_lowercase()
+                    .cmp(&class_name(&right.0).to_lowercase())
+            });
+            let mut index = 0usize;
+            for (class_key, nodes) in groups {
+                index += 1;
+                if collapsed_classes.contains(&class_key) {
+                    continue;
+                }
+                for node in nodes {
+                    if node.id == target {
+                        return Some(index);
+                    }
+                    index += 1;
+                }
+            }
+            None
+        }
+        DeviceView::ByConnection => {
+            fn visit(
+                node: &DeviceNode,
+                children: &HashMap<String, Vec<&DeviceNode>>,
+                expanded: &HashSet<String>,
+                target: &str,
+                index: &mut usize,
+            ) -> bool {
+                if node.id == target {
+                    return true;
+                }
+                *index += 1;
+                if expanded.contains(&node.id)
+                    && let Some(list) = children.get(&node.id)
+                {
+                    for child in list {
+                        if visit(child, children, expanded, target, index) {
+                            return true;
+                        }
+                    }
+                }
+                false
+            }
+            let ids: HashSet<&str> = filtered.iter().map(|node| node.id.as_str()).collect();
+            let mut children: HashMap<String, Vec<&DeviceNode>> = HashMap::new();
+            let mut roots: Vec<&DeviceNode> = Vec::new();
+            for node in filtered {
+                match node.parent.as_deref().filter(|parent| ids.contains(parent)) {
+                    Some(parent) => children.entry(parent.to_owned()).or_default().push(node),
+                    None => roots.push(node),
+                }
+            }
+            let mut index = 0usize;
+            for root in roots {
+                if visit(root, &children, expanded_nodes, target, &mut index) {
+                    return Some(index);
+                }
+            }
+            None
         }
     }
 }
@@ -665,7 +756,9 @@ impl Desktop {
     }
 
     /// Selects the first present device of the class a scene part belongs to,
-    /// for the detail card's "locate in device manager" action.
+    /// for the detail card's "locate in device manager" action. Clears the
+    /// search, expands the class (and its ancestors in the connection view),
+    /// reveals the row in the tree and scrolls the page to the device manager.
     pub(super) fn locate_device_for_part(
         &mut self,
         part: PartId,
@@ -673,7 +766,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let keyword = match part {
-            PartId::Cpu => "processor",
+            PartId::Cpu(_) => "processor",
             PartId::Ram(_) => "system",
             PartId::M2(_) | PartId::Sata(_) => "diskdrive",
             PartId::Gpu(_) => "display",
@@ -688,10 +781,56 @@ impl Desktop {
             .devices
             .iter()
             .find(|node| node.present && node.class_key.to_lowercase().contains(keyword))
-            .map(|node| node.id.clone());
-        if let Some(id) = found {
-            self.select_device(id, window, cx);
+            .cloned();
+        let Some(node) = found else {
+            return;
+        };
+        // Clear the filter so the located device is not hidden by an old query.
+        self.hardware.devices.query.clear();
+        if let Some(input) = self.overlay.inputs.get("hardwareDeviceSearch").cloned() {
+            input.update(cx, |state, cx| state.set_value("", window, cx));
         }
+        self.hardware
+            .devices
+            .collapsed_classes
+            .remove(&node.class_key);
+        if self.hardware.devices.view == DeviceView::ByConnection {
+            let mut parent = node.parent.clone();
+            while let Some(id) = parent {
+                self.hardware.devices.expanded_nodes.insert(id.clone());
+                parent = tree
+                    .devices
+                    .iter()
+                    .find(|candidate| candidate.id == id)
+                    .and_then(|candidate| candidate.parent.clone());
+            }
+        }
+        let row = device_row_index(
+            self.hardware.devices.view,
+            &tree.devices,
+            self.hardware.devices.include_hidden,
+            &self.hardware.devices.collapsed_classes,
+            &self.hardware.devices.expanded_nodes,
+            &node.id,
+        );
+        self.select_device(node.id.clone(), window, cx);
+        if let Some(row) = row {
+            self.hardware.devices.tree_scroll.scroll_to_item(row);
+        }
+        // The device manager is the last child of the page; the service
+        // banner above the scene shifts its index when it is shown.
+        let devices_index = if self
+            .held
+            .privilege
+            .get()
+            .is_some_and(|status| !widgets::service_connected(status))
+        {
+            2
+        } else {
+            1
+        };
+        self.hardware.content_scroll.scroll_to_item(devices_index);
+        cx.notify();
     }
 
     /// Selects the first device that reports a problem (or is disabled) for
@@ -733,7 +872,7 @@ impl Desktop {
         let selected = self.hardware.devices.selected.as_deref() == Some(node.id.as_str());
         let is_test = self.options.test;
         let anchors = self.nav.anchors.clone();
-        let (glyph, _) = class_presentation(&node.class_key);
+        let glyph = device_glyph(node);
         let state = node.status;
         let tint = state_color(state, &p);
         let mut row = div()
@@ -1157,13 +1296,13 @@ impl Desktop {
         let Some(node) = node else {
             let notice = self.device_action_inline(cx);
             return div()
-                .w_full()
+                .size_full()
+                .p(px(10.))
                 .flex()
                 .flex_col()
                 .items_center()
                 .justify_center()
                 .gap(px(8.))
-                .h(px(360.))
                 .text_size(theme::font(11.))
                 .text_color(p.faint)
                 .child(label("hardware.devices.selectHint"))
@@ -1218,12 +1357,7 @@ impl Desktop {
                     )),
             );
         }
-        let mut tabs = div()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap(px(4.));
+        let mut tabs = div().flex().flex_row().items_center().gap(px(2.));
         for tab in DeviceTab::ALL {
             let active = self.hardware.devices.tab == tab;
             let tab_key = tab.key();
@@ -1234,6 +1368,7 @@ impl Desktop {
                     None,
                     if active { Tone::Accent } else { Tone::Ghost },
                 )
+                .flex_shrink_0()
                 .when(is_test, {
                     let anchor = SharedString::from(format!("hardware-device-tab-{tab_key}"));
                     let anchors = anchors.clone();
@@ -1605,15 +1740,19 @@ impl Desktop {
         let node_id = node.id.clone();
         let node_name = node.name.clone();
         let busy = self.hardware.devices.in_flight.is_some();
+        // The action bar sits at the bottom of the details pane: uninstall on
+        // the left, disable (or enable) on the right.
         let mut actions = div()
+            .w_full()
             .flex()
             .flex_row()
-            .flex_wrap()
             .items_center()
+            .justify_between()
             .gap(px(6.));
         if busy {
             actions = actions.child(
                 div()
+                    .ml_auto()
                     .text_size(theme::font(10.5))
                     .text_color(p.faint)
                     .child(label("hardware.deviceActions.working")),
@@ -1642,29 +1781,6 @@ impl Desktop {
             actions = actions
                 .child(
                     self.btn_small(
-                        "hardware-device-toggle-state",
-                        label(if disabled {
-                            "hardware.deviceActions.enable"
-                        } else {
-                            "hardware.deviceActions.disable"
-                        }),
-                        Some("RefreshIcon"),
-                        Tone::Plain,
-                    )
-                    .when(is_test, |button| {
-                        button.child(crate::frontend::layout::anchor_probe(
-                            "hardware-device-toggle-state",
-                            anchors.clone(),
-                        ))
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.hardware.devices.pending_action = Some(toggle_action.clone());
-                        this.hardware.devices.action_feedback = None;
-                        cx.notify();
-                    })),
-                )
-                .child(
-                    self.btn_small(
                         "hardware-device-remove",
                         label("hardware.deviceActions.remove"),
                         Some("TrashIcon"),
@@ -1678,6 +1794,29 @@ impl Desktop {
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.hardware.devices.pending_action = Some(remove_action.clone());
+                        this.hardware.devices.action_feedback = None;
+                        cx.notify();
+                    })),
+                )
+                .child(
+                    self.btn_small(
+                        "hardware-device-toggle-state",
+                        label(if disabled {
+                            "hardware.deviceActions.enable"
+                        } else {
+                            "hardware.deviceActions.disable"
+                        }),
+                        Some(if disabled { "PowerIcon" } else { "DisableIcon" }),
+                        Tone::Plain,
+                    )
+                    .when(is_test, |button| {
+                        button.child(crate::frontend::layout::anchor_probe(
+                            "hardware-device-toggle-state",
+                            anchors.clone(),
+                        ))
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.hardware.devices.pending_action = Some(toggle_action.clone());
                         this.hardware.devices.action_feedback = None;
                         cx.notify();
                     })),
@@ -1929,18 +2068,39 @@ impl Desktop {
                 .child(label("hardware.deviceActions.needsElevation"))
                 .into_any_element()
         });
-        div()
+        let content = div()
+            .id("hardware-device-detail-scroll")
+            .flex_1()
+            .min_h_0()
             .w_full()
+            .overflow_y_scroll()
+            .p(px(10.))
             .flex()
             .flex_col()
             .gap(px(8.))
             .child(header)
-            .child(actions)
             .when_some(elevation_hint, |pane, hint| pane.child(hint))
-            .when_some(confirm, |pane, confirm| pane.child(confirm))
-            .when_some(feedback, |pane, feedback| pane.child(feedback))
             .child(tabs)
-            .child(body)
+            .child(body);
+        let footer = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .px(px(10.))
+            .pt(px(6.))
+            .pb(px(10.))
+            .border_t_1()
+            .border_color(p.stroke)
+            .when_some(confirm, |footer, confirm| footer.child(confirm))
+            .when_some(feedback, |footer, feedback| footer.child(feedback))
+            .child(actions);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(content)
+            .child(footer)
             .into_any_element()
     }
 
@@ -1965,14 +2125,14 @@ impl Desktop {
             .gap(px(6.))
             .child(
                 div()
-                    .w(px(210.))
+                    .w(px(160.))
                     .when(is_test, |field| {
                         field.child(crate::frontend::layout::anchor_probe(
                             "hardware-device-search",
                             anchors.clone(),
                         ))
                     })
-                    .child(self.text_field(
+                    .child(self.text_field_small(
                         &search_input,
                         widgets::input(&search_input),
                         label("hardware.devices.search").into(),
@@ -2166,6 +2326,7 @@ impl Desktop {
                         .w_full()
                         .h(px(420.))
                         .overflow_y_scroll()
+                        .track_scroll(&self.hardware.devices.tree_scroll)
                         .flex()
                         .flex_col()
                         .gap(px(1.))
@@ -2180,6 +2341,92 @@ impl Desktop {
                 .find(|node| Some(node.id.as_str()) == self.hardware.devices.selected.as_deref())
         });
         let detail = self.device_detail_pane(selected_node, cx);
+        let detail_width = self.hardware.devices.detail_width;
+        // The handle between the device tree and the details pane, dragged
+        // left or right to resize the details column.
+        let device_splitter = {
+            let focus = window
+                .use_keyed_state("hardware-device-splitter-focus", cx, |_, cx| {
+                    cx.focus_handle().tab_stop(true)
+                })
+                .read(cx)
+                .clone();
+            let dragging = self
+                .nav
+                .drag
+                .as_ref()
+                .is_some_and(|(kind, _, _)| kind == "device-detail");
+            let shown = dragging || focus.is_focused(window);
+            let grip = div()
+                .absolute()
+                .top(relative(0.5))
+                .mt(px(-HW_GRIP_HEIGHT / 2.))
+                .left(relative(0.5))
+                .ml(px(-HW_GRIP_WIDTH / 2.))
+                .w(px(HW_GRIP_WIDTH))
+                .h(px(HW_GRIP_HEIGHT))
+                .rounded(px(1.))
+                .bg(if shown { p.accent } else { p.stroke })
+                .opacity(if shown { 1. } else { 0.8 })
+                .when(!shown, move |grip| {
+                    grip.group_hover("hardware-device-splitter", move |style| {
+                        style.bg(p.accent).opacity(1.)
+                    })
+                });
+            div()
+                .id("hardware-device-splitter")
+                .group("hardware-device-splitter")
+                .relative()
+                .w(px(10.))
+                .h(px(420.))
+                .flex_shrink_0()
+                .cursor_col_resize()
+                .track_focus(&focus)
+                .role(Role::Splitter)
+                .aria_label(label("hardware.devices.resize"))
+                .when(is_test, |splitter| {
+                    splitter.child(crate::frontend::layout::anchor_probe(
+                        "hardware-device-splitter",
+                        anchors.clone(),
+                    ))
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, event: &MouseDownEvent, _window, cx| {
+                        if event.click_count >= 2 {
+                            this.hardware.devices.detail_width = DEVICE_DETAIL_DEFAULT;
+                            this.prefs.set("deviceDetailWidth", DEVICE_DETAIL_DEFAULT);
+                            this.nav.drag = None;
+                        } else {
+                            this.nav.drag = Some((
+                                "device-detail".into(),
+                                event.position,
+                                this.hardware.devices.detail_width,
+                            ));
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {
+                    // The details pane is right of the handle: moving the
+                    // handle left widens it.
+                    let width = match mirror::logical_key(event.keystroke.key.as_str()) {
+                        "left" => this.hardware.devices.detail_width + KEY_STEP,
+                        "right" => this.hardware.devices.detail_width - KEY_STEP,
+                        "home" => DEVICE_DETAIL_MIN,
+                        "end" => DEVICE_DETAIL_MAX,
+                        _ => return,
+                    };
+                    this.hardware.devices.detail_width = Self::clamp_device_detail_width(width);
+                    this.prefs
+                        .set("deviceDetailWidth", this.hardware.devices.detail_width);
+                    cx.stop_propagation();
+                    cx.notify();
+                }))
+                .child(grip)
+                .into_any_element()
+        };
 
         div()
             .w_full()
@@ -2201,16 +2448,16 @@ impl Desktop {
                     .w_full()
                     .flex()
                     .flex_row()
-                    .gap(px(10.))
+                    .items_stretch()
                     .child(div().flex_1().min_w(px(0.)).child(tree_area))
+                    .child(device_splitter)
                     .child(
                         div()
-                            .id("hardware-device-detail-scroll")
-                            .w(px(330.))
+                            .id("hardware-device-detail")
+                            .w(px(detail_width))
                             .flex_shrink_0()
                             .h(px(420.))
-                            .overflow_y_scroll()
-                            .p(px(10.))
+                            .overflow_hidden()
                             .rounded(px(6.))
                             .bg(p.chart_surface)
                             .border_1()

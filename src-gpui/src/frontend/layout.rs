@@ -1,4 +1,8 @@
 //! Application layout uses the native component rhythm and theme roles.
+use super::pages::{
+    DEVICE_DETAIL_DEFAULT, DEVICE_DETAIL_MAX, DEVICE_DETAIL_MIN, HW_SCENE_DEFAULT, HW_SCENE_MAX,
+    HW_SCENE_MIN, HW_SIDEBAR_DEFAULT, HW_SIDEBAR_MAX, HW_SIDEBAR_MIN,
+};
 use super::units::ByteUnitExt as _;
 use super::*;
 use crate::updater::{UpdatePhase, UpdateStatus};
@@ -134,6 +138,31 @@ impl Desktop {
         self.restyle_monitors(cx);
         cx.notify();
     }
+    /// A saved or dragged hardware sidebar width within its limits.
+    pub(in crate::frontend) fn clamp_hw_sidebar_width(width: f32) -> f32 {
+        if width.is_finite() {
+            width.round().clamp(HW_SIDEBAR_MIN, HW_SIDEBAR_MAX)
+        } else {
+            HW_SIDEBAR_DEFAULT
+        }
+    }
+    /// A saved or dragged 3D scene height within its limits.
+    pub(in crate::frontend) fn clamp_hw_scene_height(height: f32) -> f32 {
+        if height.is_finite() {
+            height.round().clamp(HW_SCENE_MIN, HW_SCENE_MAX)
+        } else {
+            HW_SCENE_DEFAULT
+        }
+    }
+    /// A saved or dragged device details pane width within its limits.
+    pub(in crate::frontend) fn clamp_device_detail_width(width: f32) -> f32 {
+        if width.is_finite() {
+            width.round().clamp(DEVICE_DETAIL_MIN, DEVICE_DETAIL_MAX)
+        } else {
+            DEVICE_DETAIL_DEFAULT
+        }
+    }
+
     /// A saved or dragged navigation width within its limits.
     pub(in crate::frontend) fn clamp_nav_width(width: f32) -> f32 {
         if width.is_finite() {
@@ -188,14 +217,14 @@ impl Desktop {
             .w(px(2.))
             .h(px(32.))
             .rounded(px(1.))
-            .bg(if dragging {
+            .bg(if shown {
                 p.accent
             } else {
                 theme::token("stroke-strong", p.dark)
             })
-            .when(!shown, |grip| {
+            .when(!shown, move |grip| {
                 grip.opacity(0.)
-                    .group_hover("nav-splitter", |style| style.opacity(1.))
+                    .group_hover("nav-splitter", move |style| style.opacity(1.).bg(p.accent))
             });
         div()
             .id("nav-splitter")
@@ -2150,6 +2179,21 @@ impl Desktop {
                 self.prefs.set("detailsWidth", self.process.details_width);
             } else if kind == "perf-sidebar" {
                 self.prefs.set("perfSideWidth", self.perf.sidebar_width);
+            } else if kind == "hw-sidebar" {
+                self.prefs.set(
+                    "hwSideWidth",
+                    Self::clamp_hw_sidebar_width(self.hardware.sidebar_width),
+                );
+            } else if kind == "device-detail" {
+                self.prefs.set(
+                    "deviceDetailWidth",
+                    Self::clamp_device_detail_width(self.hardware.device_detail_width()),
+                );
+            } else if kind == "hw-scene-height" {
+                self.prefs.set(
+                    "hwSceneHeight",
+                    Self::clamp_hw_scene_height(self.hardware.scene_height),
+                );
             } else if kind == "nav" {
                 self.prefs.set("navWidth", self.nav.nav_width);
             }
@@ -2186,6 +2230,25 @@ impl Desktop {
             } else if kind == "perf-sidebar" {
                 self.perf.sidebar_width =
                     (*start + mirror::logical_x(event.position.x - origin.x)).clamp(200., 440.);
+                cx.notify();
+            } else if kind == "hw-sidebar" {
+                // The self-check pane is anchored to the right edge: dragging
+                // the handle left widens it.
+                self.hardware.sidebar_width = Self::clamp_hw_sidebar_width(
+                    *start - mirror::logical_x(event.position.x - origin.x),
+                );
+                cx.notify();
+            } else if kind == "device-detail" {
+                let width = Self::clamp_device_detail_width(
+                    *start - mirror::logical_x(event.position.x - origin.x),
+                );
+                self.hardware.set_device_detail_width(width);
+                cx.notify();
+            } else if kind == "hw-scene-height" {
+                // The scene is above the handle: dragging it down makes the
+                // scene taller.
+                self.hardware.scene_height =
+                    Self::clamp_hw_scene_height(*start + f32::from(event.position.y - origin.y));
                 cx.notify();
             } else if kind == "nav" {
                 self.nav.nav_width =

@@ -1,0 +1,31 @@
+{
+  "about": "检查硬件中心：主板概览与自检面板之间的分割条、主板概览与设备管理器之间的横向分割条、设备树与详情栏之间的分割条都能拖拽并双击复位；设备详情底部的卸载设备按钮在左下角、禁用/启用设备按钮在右下角；设备搜索框与工具栏小按钮等高。",
+  "window": [1400, 900],
+  "steps": [
+    { "control": { "page": "hardware", "motion": "off", "pointerOutside": true }, "wait": 300, "inspect": "layout", "label": "initial",
+      "expect": { "hardware.sceneSidebarWidth": 340, "hardware.sceneHeight": 440, "hardware.deviceManager.detailWidth": 330 }, "capture": "hardware-splitters-initial" },
+    { "control": { "pointer": { "at": "hardware-scene-splitter", "event": "down" } }, "wait": 150 },
+    { "control": { "pointer": { "event": "move", "dx": -60 } }, "wait": 150 },
+    { "control": { "pointer": { "event": "up", "dx": -60 } }, "wait": 400, "inspect": "layout", "label": "sceneWidened",
+      "expect": { "hardware.sceneSidebarWidth": 400 }, "capture": "hardware-scene-splitter" },
+    { "control": { "pointer": { "at": "hardware-scene-splitter", "event": "double" } }, "wait": 400, "inspect": "layout", "label": "sceneReset",
+      "expect": { "hardware.sceneSidebarWidth": 340 } },
+    { "control": { "pointer": { "at": "hardware-scene-height-splitter", "event": "down" } }, "wait": 150 },
+    { "control": { "pointer": { "event": "move", "dy": 60 } }, "wait": 150 },
+    { "control": { "pointer": { "event": "up", "dy": 60 } }, "wait": 400, "inspect": "layout", "label": "sceneHeightGrown",
+      "expect": { "hardware.sceneHeight": 500 }, "capture": "hardware-scene-height-splitter" },
+    { "control": { "pointer": { "at": "hardware-scene-height-splitter", "event": "double" } }, "wait": 400, "inspect": "layout", "label": "sceneHeightReset",
+      "expect": { "hardware.sceneHeight": 440 } },
+    { "control": { "wheel": { "x": 700, "y": 845, "lines": -30 } }, "wait": 300 },
+    { "control": { "wheel": { "x": 700, "y": 674, "lines": -30 } }, "wait": 300 },
+    { "control": { "formValues": { "hardwareDeviceSearch": "Contoso Storage" }, "pointerOutside": true }, "wait": 400 },
+    { "control": { "clickAnchor": "hardware-device-row-0", "pointerOutside": true }, "wait": 500, "inspect": "layout", "label": "deviceSelected",
+      "expectNot": { "hardware.deviceManager.selected": null }, "capture": "hardware-device-actions" },
+    { "control": { "pointer": { "at": "hardware-device-splitter", "event": "down" } }, "wait": 150 },
+    { "control": { "pointer": { "event": "move", "dx": -80 } }, "wait": 150 },
+    { "control": { "pointer": { "event": "up", "dx": -80 } }, "wait": 400, "inspect": "layout", "label": "detailWidened",
+      "expect": { "hardware.deviceManager.detailWidth": 410 }, "capture": "hardware-device-splitter" },
+    { "control": { "pointer": { "at": "hardware-device-splitter", "event": "double" } }, "wait": 400, "inspect": "layout", "label": "detailReset",
+      "expect": { "hardware.deviceManager.detailWidth": 330 }, "capture": "hardware-device-actions-reset" }
+  ]
+}

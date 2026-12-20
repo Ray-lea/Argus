@@ -146,6 +146,9 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::InspectProcess(request) => Ok(AppReply::Inspection(
             argus_service::inspector::query(request),
         )),
+        AppCommand::RunHardwareTest { kind } => Ok(AppReply::HardwareTest(Box::new(
+            commands::run_hardware_test(kind),
+        ))),
         AppCommand::DiskDetails { index } => Ok(AppReply::DiskDetails(Box::new(
             commands::disk_details(index),
         ))),

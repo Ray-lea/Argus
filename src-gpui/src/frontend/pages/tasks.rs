@@ -58,6 +58,41 @@ pub(in crate::frontend) struct RangeDrag {
     anchor_ms: i64,
     start_ms: i64,
     end_ms: i64,
+    /// The right handle reached the latest edge; releasing may follow live time.
+    follow_on_release: bool,
+}
+
+/// How close to the track's right end counts as dragging the right handle there.
+const RANGE_FOLLOW_EDGE_FRACTION: f32 = 0.995;
+
+/// A drag of the directory column's right-hand splitter.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::frontend) struct DirectoryDrag {
+    origin_x: Pixels,
+    start_width: f32,
+}
+
+const DIRECTORY_MIN_WIDTH: f32 = 120.;
+const DIRECTORY_MAX_WIDTH: f32 = 440.;
+const DIRECTORY_DEFAULT_WIDTH: f32 = 200.;
+const DIRECTORY_NARROW_WIDTH: f32 = 150.;
+const DIRECTORY_HANDLE_WIDTH: f32 = 6.;
+
+/// The widest the directory column may be while keeping a usable plot.
+fn directory_max_width(viewport_width: f32) -> f32 {
+    (viewport_width - 24. - scrollbar::SIZE - tasks_charts::AXIS_WIDTH - 240.)
+        .clamp(DIRECTORY_MIN_WIDTH, DIRECTORY_MAX_WIDTH)
+}
+
+/// A saved or dragged directory width within its limits.
+fn clamp_directory_width(width: f32, viewport_width: f32) -> f32 {
+    if width.is_finite() {
+        width
+            .round()
+            .clamp(DIRECTORY_MIN_WIDTH, directory_max_width(viewport_width))
+    } else {
+        DIRECTORY_DEFAULT_WIDTH
+    }
 }
 
 /// Window-space bounds of a task or process bar, collected while painting so
@@ -76,6 +111,14 @@ struct BarHit {
 type BarHits = HashMap<(u64, Option<(u32, i64)>), BarHit>;
 type ModeClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::frontend) enum TaskConfirm {
+    /// Delete one task from the timeline (shows its name).
+    RemoveTask { task_id: u64, name: String },
+    /// Remove a detected program rule by which tasks auto-attach processes.
+    RemoveTaskProgram { rule: String },
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::frontend) struct TasksState {
     pub selected: Option<u64>,
@@ -83,7 +126,13 @@ pub(in crate::frontend) struct TasksState {
     pub timeline_start: Option<i64>,
     pub timeline_end: Option<i64>,
     pub follow_now: bool,
+    /// Whether dragging the right range handle to the latest edge keeps following
+    /// live time; `None` until preferences load, defaulting to on.
+    pub(in crate::frontend) range_follow_latest: Option<bool>,
     pub selected_process: Option<(u32, i64)>,
+    /// Pending destructive action awaiting user confirmation (shown as a bar
+    /// above the affected list). Cleared whenever the user chooses.
+    pub confirm: Option<TaskConfirm>,
     /// Time under the shared cursor, and the task/process whose bar was hit.
     pub hover_at: Option<i64>,
     pub hover_task: Option<u64>,
@@ -105,7 +154,18 @@ pub(in crate::frontend) struct TasksState {
     range_picker_month: Option<(i32, u8)>,
     surface_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     range_row_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Last laid-out bounds of the timeline ruler and range strip, kept in
+    /// state across frames solely so the cursor time pill (an overlay sibling
+    /// constructed before layout) can anchor to the previous frame's rect.
+    /// Construction-time geometry reads use per-frame local cells instead.
+    cursor_ruler_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    cursor_range_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     pub(in crate::frontend) range_drag: Option<RangeDrag>,
+    pub(in crate::frontend) directory_drag: Option<DirectoryDrag>,
+    /// Last laid-out directory width, for test inspection and drag origins.
+    pub(in crate::frontend) directory_width: f32,
+    /// Saved directory width chosen by dragging the splitter, if any.
+    track_directory_width: Option<f32>,
     range_picker_invalid: bool,
 }
 
@@ -461,20 +521,21 @@ fn task_process_color(p: Palette) -> Hsla {
     }
 }
 
-/// Emerald indicator line shared by the ruler, lanes and charts.
-fn cursor_green(p: Palette) -> Hsla {
+/// Bright purple indicator line shared by the ruler, lanes, range strip and charts.
+/// The hue stays clear of the red major ticks and cyan minor ticks.
+fn cursor_purple(p: Palette) -> Hsla {
     if p.dark {
         Hsla {
-            h: 0.435,
-            s: 0.74,
-            l: 0.60,
+            h: 0.765,
+            s: 0.85,
+            l: 0.70,
             a: 1.0,
         }
     } else {
         Hsla {
-            h: 0.44,
-            s: 0.74,
-            l: 0.38,
+            h: 0.765,
+            s: 0.82,
+            l: 0.52,
             a: 1.0,
         }
     }
@@ -782,6 +843,15 @@ impl Desktop {
                 self.prefs.values().get("taskTrackOrder"),
             );
             self.tasks.order_descending = self.prefs.get::<bool>("taskTrackOrderDescending", false);
+            self.tasks.range_follow_latest =
+                Some(self.prefs.get::<bool>("taskRangeFollowLatest", true));
+            self.tasks.track_directory_width = self
+                .prefs
+                .values()
+                .get("taskTrackDirectoryWidth")
+                .and_then(serde_json::Value::as_f64)
+                .map(|width| width as f32)
+                .filter(|width| width.is_finite() && *width > 0.);
             self.tasks.order_prefs_loaded = true;
         }
         if let Some(overview) = overview {
@@ -856,7 +926,10 @@ impl Desktop {
             .gap(px(10.))
             .child(self.power_strip(&overview))
             .child(self.automatic_tracks(&overview, native_window, cx))
-            .child(self.task_toolbar(&overview, cx));
+            .child(self.task_toolbar(&overview, cx))
+            .when(self.tasks.confirm.is_some(), |column| {
+                column.child(self.task_confirm_bar(cx))
+            });
 
         if overview.tasks.is_empty() {
             column = column.child(self.empty_tasks());
@@ -1045,14 +1118,11 @@ impl Desktop {
                         12.,
                         Tone::Ghost,
                     )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.task_command(
-                            AppCommand::RemoveTaskProgram {
-                                rule: value.clone(),
-                            },
-                            window,
-                            cx,
-                        );
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.tasks.confirm = Some(TaskConfirm::RemoveTaskProgram {
+                            rule: value.clone(),
+                        });
+                        cx.notify();
                     })),
                 )
         });
@@ -1106,7 +1176,7 @@ impl Desktop {
                         cx,
                     )))
                     .child(
-                        self.btn_small(
+                        self.btn(
                             "task-program-add",
                             label("tasksTimeline.addProgram"),
                             Some("PlusIcon"),
@@ -1240,8 +1310,10 @@ impl Desktop {
         };
         let end = latest.saturating_add(5_000);
         let start = end.saturating_sub(window.span_ms());
-        self.tasks.timeline_start = Some(start);
-        self.tasks.timeline_end = Some(end);
+        let next = TimeWindow::new(start, end);
+        let next = Self::full_task_window(overview).map_or(next, |full| next.clamped_within(&full));
+        self.tasks.timeline_start = Some(next.start_ms);
+        self.tasks.timeline_end = Some(next.end_ms);
     }
 
     pub(in crate::frontend) fn timeline_window(
@@ -1306,14 +1378,15 @@ impl Desktop {
             }
         });
         let range_hover_fraction = in_range_strip.then_some(fraction);
-        let next_fraction = if in_range_strip {
-            None
-        } else {
-            hover_at.and_then(|at| {
-                (at >= visible_window.start_ms && at <= visible_window.end_ms)
-                    .then(|| visible_window.fraction_at(at))
-            })
-        };
+        // The crosshair spans the whole surface for every hover source. While
+        // hovering the range strip, `hover_at` was already mapped into the
+        // visible window when the pointer is inside the selected range; when it
+        // falls outside the visible window there is no detail fraction and only
+        // the strip segment is drawn.
+        let next_fraction = hover_at.and_then(|at| {
+            (at >= visible_window.start_ms && at <= visible_window.end_ms)
+                .then(|| visible_window.fraction_at(at))
+        });
         let hovered = if in_plot {
             let px = f32::from(position.x);
             let py = f32::from(position.y);
@@ -1385,6 +1458,7 @@ impl Desktop {
             anchor_ms: at_ms,
             start_ms,
             end_ms,
+            follow_on_release: false,
         });
         self.tasks.timeline_start = Some(start_ms);
         self.tasks.timeline_end = Some(end_ms);
@@ -1457,11 +1531,69 @@ impl Desktop {
                 (start, end)
             }
         };
+        let reaches_latest =
+            drag.kind == RangeDragKind::Right && fraction >= RANGE_FOLLOW_EDGE_FRACTION;
+        if let Some(active) = self.tasks.range_drag.as_mut() {
+            active.follow_on_release = reaches_latest;
+        }
         if self.tasks.timeline_start != Some(start) || self.tasks.timeline_end != Some(end) {
             self.tasks.timeline_start = Some(start);
             self.tasks.timeline_end = Some(end);
             self.tasks.range_mode = TaskRangeMode::Manual;
             self.tasks.follow_now = false;
+            cx.notify();
+        }
+    }
+
+    /// Finishes a range drag; releasing the right handle at the latest edge
+    /// resumes following live time when the setting is on.
+    fn end_range_drag(&mut self, cx: &mut Context<Self>) {
+        let Some(drag) = self.tasks.range_drag.take() else {
+            return;
+        };
+        if drag.kind == RangeDragKind::Right
+            && drag.follow_on_release
+            && self.tasks.range_follow_latest.unwrap_or(true)
+        {
+            if let Some(overview) = self.held.task_overview.get().cloned() {
+                self.follow_latest(&overview, cx);
+            } else {
+                self.tasks.follow_now = true;
+            }
+        }
+        cx.notify();
+    }
+
+    /// Follows the pointer while the directory splitter is dragged and clamps
+    /// the column width to the room left for the plot.
+    fn directory_drag_move(
+        &mut self,
+        pointer_x: Pixels,
+        viewport_width: f32,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(drag) = self.tasks.directory_drag else {
+            return;
+        };
+        let width = clamp_directory_width(
+            drag.start_width + f32::from(pointer_x - drag.origin_x),
+            viewport_width,
+        );
+        if self.tasks.track_directory_width != Some(width)
+            || (self.tasks.directory_width - width).abs() > 0.01
+        {
+            self.tasks.track_directory_width = Some(width);
+            self.tasks.directory_width = width;
+            cx.notify();
+        }
+    }
+
+    /// Ends a directory splitter drag and saves the chosen width.
+    fn end_directory_drag(&mut self, cx: &mut Context<Self>) {
+        if self.tasks.directory_drag.take().is_some() {
+            if let Some(width) = self.tasks.track_directory_width {
+                self.prefs.set("taskTrackDirectoryWidth", width);
+            }
             cx.notify();
         }
     }
@@ -1613,7 +1745,13 @@ impl Desktop {
         let selected_id = self.tasks.selected;
         let selected_process = self.tasks.selected_process;
         let narrow = viewport_width < 820.;
-        let directory_width = if narrow { 150. } else { 200. };
+        let preferred_directory = self.tasks.track_directory_width.unwrap_or(if narrow {
+            DIRECTORY_NARROW_WIDTH
+        } else {
+            DIRECTORY_DEFAULT_WIDTH
+        });
+        let directory_width = clamp_directory_width(preferred_directory, viewport_width);
+        self.tasks.directory_width = directory_width;
         let timeline_plot_width =
             (viewport_width - 24. - scrollbar::SIZE - directory_width - tasks_charts::AXIS_WIDTH)
                 .max(240.);
@@ -1621,10 +1759,18 @@ impl Desktop {
         let estimated_plot_width =
             (viewport_width - 100. - directory_width - tasks_charts::AXIS_WIDTH).max(240.);
         let ticks = window.ticks();
+        // Per-frame layout cells: empty while the element tree is built, so
+        // construction-time width reads keep their estimated fallbacks. The
+        // layout canvases fill them during prepaint and paint/mouse handlers
+        // read the current frame's rects.
         let ruler_bounds = Rc::new(Cell::new(None));
         let ruler_bounds_reader = ruler_bounds.clone();
         let range_bounds = Rc::new(Cell::new(None));
         let range_bounds_reader = range_bounds.clone();
+        // Cross-frame rects for the cursor pill, which is constructed before
+        // the layout canvases run. Refreshed from the overlay paint callback.
+        let cursor_ruler_bounds = self.tasks.cursor_ruler_bounds.clone();
+        let cursor_range_bounds = self.tasks.cursor_range_bounds.clone();
         let charts_bounds = Rc::new(Cell::new(None));
         let charts_bounds_reader = charts_bounds.clone();
         let mut ruler = div()
@@ -1716,50 +1862,6 @@ impl Desktop {
             );
         }
         ruler = ruler
-            .when_some(
-                self.tasks
-                    .hover_at
-                    .filter(|_| !self.tasks.hover_in_range && self.tasks.range_picker.is_none()),
-                |ruler, at| {
-                    let text = cursor_clock(at, window.span_ms());
-                    let fraction = self.tasks.hover_fraction.unwrap_or(0.);
-                    let long = text.len() > 12;
-                    let width = if long { 126. } else { 62. };
-                    let ruler_width = f32::from(
-                        ruler_bounds_reader
-                            .get()
-                            .map_or(px(600.), |bounds: Bounds<Pixels>| bounds.size.width),
-                    );
-                    let shift = if fraction > 0.88 {
-                        -ruler_width * (fraction - 0.88)
-                    } else if fraction < 0.12 {
-                        ruler_width * (0.12 - fraction)
-                    } else {
-                        0.
-                    };
-                    ruler.child(
-                        div()
-                            .absolute()
-                            .left(relative(fraction))
-                            .bottom(px(0.))
-                            .w(px(width))
-                            .h(px(16.))
-                            .ml(px(-width / 2. + shift))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(3.))
-                            .border_1()
-                            .border_color(cursor_green(p).opacity(0.55))
-                            .bg(p.raised)
-                            .text_size(theme::font(9.))
-                            .text_color(p.ink)
-                            .font_features(theme::tabular())
-                            .whitespace_nowrap()
-                            .child(text),
-                    )
-                },
-            )
             .child(
                 canvas(
                     move |bounds, _, _| {
@@ -2072,6 +2174,33 @@ impl Desktop {
         let range_bounds_for_move = range_bounds_reader.clone();
         let charts_bounds_for_move = charts_bounds_reader.clone();
         let lanes_bounds_for_move = lanes_bounds_reader.clone();
+        let directory_drag_capture = self.tasks.directory_drag.map(|_| {
+            let desktop = cx.entity().downgrade();
+            let moving = desktop.clone();
+            canvas(
+                |bounds, _, _| bounds,
+                move |_, _, window, _| {
+                    window.set_window_cursor_style(CursorStyle::ResizeLeftRight);
+                    let moving = moving.clone();
+                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                        if phase == DispatchPhase::Capture {
+                            let viewport_width = f32::from(window.viewport_size().width);
+                            let _ = moving.update(cx, |this, cx| {
+                                this.directory_drag_move(event.position.x, viewport_width, cx);
+                            });
+                        }
+                    });
+                    let ending = desktop.clone();
+                    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                        if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+                            let _ = ending.update(cx, |this, cx| this.end_directory_drag(cx));
+                        }
+                    });
+                },
+            )
+            .absolute()
+            .size_0()
+        });
         let attribution = if selected_task.is_some_and(|task| task.origin == TaskOrigin::Automatic)
         {
             format!(
@@ -2082,6 +2211,81 @@ impl Desktop {
         } else {
             label("tasksTimeline.processAttribution")
         };
+        // Single cursor time pill, parked in the gap above the range strip
+        // (the same slot as the strip's own pill). It is mounted after the
+        // crosshair canvas so its opaque background breaks the line instead of
+        // being crossed by it.
+        let cursor_pill = self.tasks.hover_at.and_then(|at| {
+            if self.tasks.range_picker.is_some() {
+                return None;
+            }
+            let surface = surface_bounds_reader.get()?;
+            let (anchor_left, anchor_width, fraction, top, span_ms) =
+                if let (Some(ruler), Some(fraction)) =
+                    (cursor_ruler_bounds.get(), self.tasks.hover_fraction)
+                {
+                    (
+                        ruler.left(),
+                        ruler.size.width,
+                        fraction,
+                        cursor_range_bounds.get().map_or_else(
+                            || ruler.bottom() - px(16.),
+                            |range: Bounds<Pixels>| range.top(),
+                        ),
+                        window.span_ms(),
+                    )
+                } else if let (Some(range), Some(fraction)) =
+                    (cursor_range_bounds.get(), self.tasks.range_hover_fraction)
+                {
+                    (
+                        range.left(),
+                        range.size.width,
+                        fraction,
+                        range.top(),
+                        full_window.span_ms(),
+                    )
+                } else {
+                    return None;
+                };
+            let text = cursor_clock(at, span_ms);
+            let long = text.len() > 12;
+            let width = if long { 126. } else { 62. };
+            let half = width / 2.;
+            let anchor_left = f32::from(anchor_left);
+            let anchor_width = f32::from(anchor_width);
+            let mut center_x = anchor_left + fraction * anchor_width;
+            let min_x = anchor_left + half + 3.;
+            let max_x = anchor_left + anchor_width - half - 3.;
+            if max_x > min_x {
+                center_x = center_x.clamp(min_x, max_x);
+            } else {
+                center_x = anchor_left + anchor_width / 2.;
+            }
+            let left = center_x - f32::from(surface.left());
+            let top = f32::from(top) - f32::from(surface.top());
+            Some(
+                div()
+                    .absolute()
+                    .left(px(left))
+                    .top(px(top))
+                    .w(px(width))
+                    .h(px(16.))
+                    .ml(px(-half))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(3.))
+                    .border_1()
+                    .border_color(cursor_purple(p).opacity(0.55))
+                    .bg(p.raised)
+                    .text_size(theme::font(9.))
+                    .text_color(p.ink)
+                    .font_features(theme::tabular())
+                    .whitespace_nowrap()
+                    .child(text)
+                    .into_any_element(),
+            )
+        });
         self.task_surface()
             .id("task-timeline-surface")
             .p(px(0.))
@@ -2215,6 +2419,9 @@ impl Desktop {
                             .gap(px(4.))
                             .pl(px(10.))
                             .pr(px(4.))
+                            .text_size(theme::font(10.5))
+                            .font_weight(theme::LABEL_WEIGHT)
+                            .text_color(p.muted)
                             .when(
                                 !narrow
                                     && matches!(
@@ -2375,12 +2582,18 @@ impl Desktop {
                     .child(attribution),
             )
             .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
-                if this.tasks.range_drag.is_some() {
+                if this.tasks.range_drag.is_some() || this.tasks.directory_drag.is_some() {
                     return;
                 }
                 let Some(ruler) = ruler_bounds_for_move.get() else {
                     return;
                 };
+                let pointer_x = f32::from(event.position.x);
+                let edge_x = f32::from(ruler.left());
+                if pointer_x >= edge_x - DIRECTORY_HANDLE_WIDTH && pointer_x < edge_x {
+                    this.clear_timeline_cursor(cx);
+                    return;
+                }
                 let range = range_bounds_for_move.get();
                 let bottom = charts_bounds_for_move
                     .get()
@@ -2436,23 +2649,28 @@ impl Desktop {
                     .then_some(self.tasks.range_hover_fraction)
                     .flatten();
                 let cursor_in_range = self.tasks.hover_in_range;
+                let cursor_ruler_paint = cursor_ruler_bounds.clone();
+                let cursor_range_paint = cursor_range_bounds.clone();
                 canvas(
                     move |bounds, _, _| bounds,
                     move |bounds, _, window, _| {
+                        // Publish current-frame layout for next frame's pill.
+                        cursor_ruler_paint.set(ruler_bounds_reader.get());
+                        cursor_range_paint.set(range_bounds_reader.get());
                         if cursor_fraction.is_none() && cursor_range_fraction.is_none() {
                             return;
                         }
                         let Some(ruler) = ruler_bounds_reader.get() else {
                             return;
                         };
-                        let green = cursor_green(p);
+                        let indicator = cursor_purple(p);
                         use gpui_kit::gpui::{PathBuilder, point};
                         let mut draw_line = |x: Pixels, top: Pixels, bottom: Pixels| {
                             let mut line = PathBuilder::stroke(px(1.25));
                             line.move_to(point(x, top));
                             line.line_to(point(x, bottom));
                             if let Ok(path) = line.build() {
-                                window.paint_path(path, green);
+                                window.paint_path(path, indicator);
                             }
                         };
                         if cursor_in_range
@@ -2478,13 +2696,65 @@ impl Desktop {
                         marker.line_to(point(x, marker_top + px(7.)));
                         marker.close();
                         if let Ok(path) = marker.build() {
-                            window.paint_path(path, green);
+                            window.paint_path(path, indicator);
                         }
                     },
                 )
                 .absolute()
                 .inset_0()
             })
+            .children(cursor_pill)
+            .child({
+                let dragging = self.tasks.directory_drag.is_some();
+                let anchors = self.nav.anchors.clone();
+                div()
+                    .id("task-directory-splitter")
+                    .group("task-directory-splitter")
+                    .absolute()
+                    .top(px(14.))
+                    .bottom(px(14.))
+                    .left(px(14. + directory_width - DIRECTORY_HANDLE_WIDTH))
+                    .w(px(DIRECTORY_HANDLE_WIDTH))
+                    .cursor_col_resize()
+                    .role(Role::Splitter)
+                    .aria_label(label("tasksTimeline.resizeDirectory"))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left(px(DIRECTORY_HANDLE_WIDTH - 2.))
+                            .w(px(2.))
+                            .bg(p.accent)
+                            .when(dragging, |line| line.opacity(1.))
+                            .when(!dragging, |line| {
+                                line.opacity(0.)
+                                    .group_hover("task-directory-splitter", |style| {
+                                        style.opacity(1.)
+                                    })
+                            }),
+                    )
+                    .child(anchor_probe("task-directory-splitter", anchors))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            if cx.has_active_drag() {
+                                cx.stop_active_drag(window);
+                            }
+                            let viewport_width = f32::from(window.viewport_size().width);
+                            let width =
+                                clamp_directory_width(this.tasks.directory_width, viewport_width);
+                            this.tasks.directory_drag = Some(DirectoryDrag {
+                                origin_x: event.position.x,
+                                start_width: width,
+                            });
+                            this.tasks.track_directory_width = Some(width);
+                            cx.notify();
+                        }),
+                    )
+            })
+            .children(directory_drag_capture)
             .children(
                 surface_bounds_reader
                     .get()
@@ -2891,42 +3161,71 @@ impl Desktop {
             .on_click(cx.listener(|this, _, window, cx| {
                 this.open_range_picker(RangeEnd::End, window, cx);
             }));
-        track = track.child(start_chip).child(end_chip);
-        track = track.when_some(
-            self.tasks
-                .hover_at
-                .filter(|_| self.tasks.hover_in_range && self.tasks.range_picker.is_none()),
-            |track, at| {
-                let text = cursor_clock(at, full.span_ms());
-                let fraction = self
-                    .tasks
-                    .range_hover_fraction
-                    .unwrap_or_else(|| full.fraction_at(at));
-                let long = text.len() > 12;
-                let width = if long { 126. } else { 62. };
-                track.child(
-                    div()
-                        .absolute()
-                        .top(px(0.))
-                        .left(relative(fraction))
-                        .w(px(width))
-                        .h(px(16.))
-                        .ml(px(-width / 2.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(3.))
-                        .border_1()
-                        .border_color(cursor_green(p).opacity(0.55))
-                        .bg(p.raised)
-                        .text_size(theme::font(9.))
-                        .text_color(p.ink)
-                        .font_features(theme::tabular())
-                        .whitespace_nowrap()
-                        .child(text),
+        let follow_enabled = self.tasks.range_follow_latest.unwrap_or(true);
+        let follow_tip = label(if follow_enabled {
+            "tasksTimeline.followLatestOn"
+        } else {
+            "tasksTimeline.followLatestOff"
+        });
+        let follow_toggle = div()
+            .id("task-range-follow-latest")
+            .absolute()
+            .top(px(1.))
+            .left(relative(end_frac))
+            .ml(px(-9.))
+            .size(px(18.))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(if follow_enabled {
+                p.accent.opacity(0.7)
+            } else {
+                p.stroke
+            })
+            .bg(if follow_enabled {
+                p.accent.opacity(0.2)
+            } else {
+                p.control_face.opacity(0.85)
+            })
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .hover(move |style| {
+                style.bg(if follow_enabled {
+                    p.accent.opacity(0.3)
+                } else {
+                    p.control_hover
+                })
+            })
+            .aria_label(follow_tip.clone())
+            .tooltip({
+                let tip = follow_tip.clone();
+                move |window, cx| widgets::tooltip(tip.clone(), window, cx)
+            })
+            .child(
+                icon(
+                    "FollowLatestIcon",
+                    if follow_enabled { p.accent } else { p.faint },
                 )
-            },
-        );
+                .size(px(11.)),
+            )
+            .child(anchor_probe(
+                "task-range-follow-latest",
+                self.nav.anchors.clone(),
+            ))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_this, _event: &MouseDownEvent, _window, cx| {
+                    cx.stop_propagation();
+                }),
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                let enabled = !this.tasks.range_follow_latest.unwrap_or(true);
+                this.tasks.range_follow_latest = Some(enabled);
+                this.prefs.set("taskRangeFollowLatest", enabled);
+                cx.notify();
+            }));
+        track = track.child(start_chip).child(end_chip).child(follow_toggle);
         let bounds_down = bounds.clone();
         let bounds_move = bounds.clone();
         let snap_points_move = snap_points.clone();
@@ -2973,19 +3272,11 @@ impl Desktop {
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    if this.tasks.range_drag.take().is_some() {
-                        cx.notify();
-                    }
-                }),
+                cx.listener(|this, _, _, cx| this.end_range_drag(cx)),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    if this.tasks.range_drag.take().is_some() {
-                        cx.notify();
-                    }
-                }),
+                cx.listener(|this, _, _, cx| this.end_range_drag(cx)),
             );
         let directory = div()
             .w(px(directory_width))
@@ -3057,11 +3348,7 @@ impl Desktop {
                     let ending = desktop.clone();
                     window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
                         if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                            let _ = ending.update(cx, |this, cx| {
-                                if this.tasks.range_drag.take().is_some() {
-                                    cx.notify();
-                                }
-                            });
+                            let _ = ending.update(cx, |this, cx| this.end_range_drag(cx));
                         }
                     });
                 },
@@ -4185,6 +4472,12 @@ impl Desktop {
                 );
         }
         if let Some(id) = self.tasks.selected {
+            let name = overview
+                .tasks
+                .iter()
+                .find(|t| t.id == id)
+                .map(|t| t.title.clone())
+                .unwrap_or_default();
             bar = bar.child(
                 self.btn_small(
                     "task-delete",
@@ -4192,12 +4485,126 @@ impl Desktop {
                     Some("TrashIcon"),
                     Tone::Danger,
                 )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.task_command(AppCommand::RemoveTask { task_id: id }, window, cx);
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.tasks.confirm = Some(TaskConfirm::RemoveTask {
+                        task_id: id,
+                        name: name.clone(),
+                    });
+                    cx.notify();
                 })),
             );
         }
         bar.into_any_element()
+    }
+
+    /// Bar shown when a task-delete or program-remove click needs a second
+    /// confirmation before the destructive command runs. Mirrors the pattern
+    /// used by `hardware::apps::confirm`: a tip-coloured strip with two
+    /// buttons, one confirming (runs the command and clears `confirm`), one
+    /// cancelling (clears `confirm` only).
+    fn task_confirm_bar(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.nav.palette;
+        let is_test = self.options.test;
+        let anchors = self.nav.anchors.clone();
+        let confirm = self.tasks.confirm.clone();
+        let confirm_anchor = SharedString::from("task-delete-confirm");
+        let cancel_anchor = SharedString::from("task-delete-cancel");
+        let confirm_text = confirm
+            .as_ref()
+            .map(|c| match c {
+                TaskConfirm::RemoveTask { name, .. } => {
+                    tr!("tasksTimeline.confirmRemoveTask", name = name.as_str())
+                }
+                TaskConfirm::RemoveTaskProgram { rule } => {
+                    tr!("tasksTimeline.confirmRemoveProgram", rule = rule.as_str())
+                }
+            })
+            .unwrap_or_default();
+
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .p(px(10.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(p.io.opacity(0.6))
+            .bg(p.tip)
+            .child(
+                div()
+                    .text_size(theme::font(11.))
+                    .text_color(p.ink)
+                    .child(confirm_text),
+            )
+            .child(
+                div()
+                    .text_size(theme::font(10.))
+                    .text_color(p.faint)
+                    .child(label("tasksTimeline.confirmWarning")),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(6.))
+                    .child(
+                        self.btn_small(
+                            "task-delete-confirm",
+                            label("tasksTimeline.confirmDelete"),
+                            Some("TrashIcon"),
+                            Tone::Danger,
+                        )
+                        .when(is_test, |button| {
+                            button.child(crate::frontend::layout::anchor_probe(
+                                confirm_anchor,
+                                anchors.clone(),
+                            ))
+                        })
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                let confirm = this.tasks.confirm.take();
+                                cx.notify();
+                                match confirm {
+                                    Some(TaskConfirm::RemoveTask { task_id, .. }) => {
+                                        this.task_command(
+                                            AppCommand::RemoveTask { task_id },
+                                            window,
+                                            cx,
+                                        );
+                                    }
+                                    Some(TaskConfirm::RemoveTaskProgram { rule }) => {
+                                        this.task_command(
+                                            AppCommand::RemoveTaskProgram { rule },
+                                            window,
+                                            cx,
+                                        );
+                                    }
+                                    None => {}
+                                }
+                            },
+                        )),
+                    )
+                    .child(
+                        self.btn_small(
+                            "task-delete-cancel",
+                            label("hardware.apps.cancel"),
+                            None,
+                            Tone::Plain,
+                        )
+                        .when(is_test, |button| {
+                            button.child(crate::frontend::layout::anchor_probe(
+                                cancel_anchor,
+                                anchors.clone(),
+                            ))
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.tasks.confirm = None;
+                            cx.notify();
+                        })),
+                    ),
+            )
+            .into_any_element()
     }
 
     fn empty_tasks(&self) -> AnyElement {
@@ -4629,7 +5036,8 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::{
-        Palette, TaskOverview, TaskView, TimeWindow, TrackedProcess, minor_tick_step,
+        DIRECTORY_DEFAULT_WIDTH, DIRECTORY_MAX_WIDTH, DIRECTORY_MIN_WIDTH, Palette, TaskOverview,
+        TaskView, TimeWindow, TrackedProcess, clamp_directory_width, minor_tick_step,
         snap_range_move, snap_to_points, tick_color, tick_label_color, timeline_snap_points,
     };
     use argus_app::tasks_timeline::TaskPhase;
@@ -4703,5 +5111,17 @@ mod tests {
         assert_eq!(snap_range_move(10_004, 20_004, &points, 6), 10_000);
         assert_eq!(snap_range_move(19_997, 29_997, &points, 6), 20_000);
         assert_eq!(snap_range_move(15_000, 25_000, &points, 6), 15_000);
+    }
+
+    #[test]
+    fn directory_width_is_clamped_to_available_room() {
+        assert_eq!(clamp_directory_width(240., 1180.), 240.);
+        assert_eq!(clamp_directory_width(10., 1180.), DIRECTORY_MIN_WIDTH);
+        assert_eq!(clamp_directory_width(1000., 1180.), DIRECTORY_MAX_WIDTH);
+        assert_eq!(clamp_directory_width(400., 700.), 374.);
+        assert_eq!(
+            clamp_directory_width(f32::NAN, 1180.),
+            DIRECTORY_DEFAULT_WIDTH
+        );
     }
 }

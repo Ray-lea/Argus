@@ -232,6 +232,7 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
     use argus_core::details::ProcessDetails;
     use argus_core::filelock::LockReport;
     use argus_core::hardware::disk_details::DiskDetails;
+    use argus_core::hardware_test::HardwareTestResult;
     use argus_core::rules::RuleStats;
     use argus_core::watch::WatchView;
     match answer {
@@ -276,6 +277,9 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
         }
         Answer::DiskDetails(_) => answered::<DiskDetails>(answer, given, |details| {
             AppReply::DiskDetails(Box::new(details))
+        }),
+        Answer::HardwareTest(_) => answered::<HardwareTestResult>(answer, given, |result| {
+            AppReply::HardwareTest(Box::new(result))
         }),
         Answer::HistoryDays => answered::<HistorySeries>(answer, given, AppReply::Series),
         Answer::HistoryEvents => answered::<HistoryEvents>(answer, given, AppReply::HistoryEvents),

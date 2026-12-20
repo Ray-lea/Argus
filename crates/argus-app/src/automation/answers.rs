@@ -17,11 +17,19 @@ use std::path::Path;
 use std::sync::Arc;
 
 use argus_core::Snapshot;
+use argus_core::apps::InstalledApp;
+use argus_core::cleanup::CleanupCategory;
+use argus_core::device_drivers::DriverPackage;
+use argus_core::devices::{DeviceDetails, DeviceState, DeviceTree};
+use argus_core::firewall_center::FirewallProduct;
 use argus_core::history::{self, HistoryEvent, ResourceKind};
+use argus_core::network_analysis::WiresharkInstall;
 use argus_core::process::ProcessRow;
 use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
 use serde_json::{Map, Value, json};
+
+use crate::tasks_timeline::{TaskResourceSample, TaskSeriesView};
 
 use super::format::{iso, kibps, mib, path, round1};
 use super::protocol::{HistorySort, ProcessSort, Query, Refusal};
@@ -39,6 +47,30 @@ pub trait Sources {
     fn startup(&self) -> Vec<StartupItem>;
     /// Task records are optional for non-window hosts and test sources.
     fn tasks(&self) -> Option<crate::tasks_timeline::TaskOverview> {
+        None
+    }
+    fn task_series(&self, _from: i64, _to: i64) -> Option<TaskSeriesView> {
+        None
+    }
+    fn devices(&self, _include_hidden: bool) -> Option<DeviceTree> {
+        None
+    }
+    fn device_details(&self, _id: &str) -> Option<DeviceDetails> {
+        None
+    }
+    fn installed_apps(&self) -> Option<Vec<InstalledApp>> {
+        None
+    }
+    fn cleanup_categories(&self) -> Option<Vec<CleanupCategory>> {
+        None
+    }
+    fn driver_packages(&self) -> Option<Vec<DriverPackage>> {
+        None
+    }
+    fn firewall_products(&self) -> Option<Vec<FirewallProduct>> {
+        None
+    }
+    fn wireshark(&self) -> Option<WiresharkInstall> {
         None
     }
     /// Unix milliseconds.
@@ -160,6 +192,35 @@ pub fn answer(query: &Query, sources: &dyn Sources) -> Result<Value, Refused> {
             }
             serde_json::to_value(overview).map_err(|_| unavailable("Task records cannot be read."))
         }
+        Query::Hardware => hardware(sources),
+        Query::Devices {
+            class,
+            state,
+            name,
+            include_hidden,
+            details,
+            limit,
+        } => devices(
+            sources,
+            class.as_deref(),
+            state.as_deref(),
+            name.as_deref(),
+            *include_hidden,
+            *details,
+            *limit,
+        ),
+        Query::InstalledApps { name, limit } => installed_apps(sources, name.as_deref(), *limit),
+        Query::DriverPackages => driver_packages(sources),
+        Query::Cleanup => cleanup(sources),
+        Query::FirewallProducts => firewall_products(sources),
+        Query::TaskSeries {
+            task_id,
+            from,
+            to,
+            points,
+            include_processes,
+        } => task_series(sources, *task_id, *from, *to, *points, *include_processes),
+        Query::NetworkTopology => network_topology(sources),
     }
 }
 
@@ -867,6 +928,614 @@ fn startup(sources: &dyn Sources) -> Value {
             "program": i.path.as_deref().map(|p| path(p, folders)),
         })).collect::<Vec<_>>(),
     })
+}
+
+fn hardware(sources: &dyn Sources) -> Result<Value, Refused> {
+    let snapshot = latest(sources)?;
+    let time = Times(sources);
+    let hardware = &snapshot.hardware;
+    let cpu = &hardware.cpu;
+    let sensors = hardware.cpu_sensors.as_ref();
+    let memory_sensors = hardware.memory_sensors.as_deref();
+    let slots: Vec<_> = hardware
+        .memory
+        .slots
+        .iter()
+        .map(|slot| {
+            json!({
+                "locator": slot.locator,
+                "populated": slot.populated,
+                "capacityMiB": slot.capacity.map(mib),
+                "speedMTps": slot.speed,
+                "configuredSpeedMTps": slot.configured_speed,
+                "ranks": slot.ranks,
+                "dataWidth": slot.data_width,
+                "totalWidth": slot.total_width,
+                "configuredMv": slot.configured_mv,
+            })
+        })
+        .collect();
+    let core_temperatures: Vec<_> = sensors
+        .map(|s| {
+            s.core_temperatures
+                .iter()
+                .map(|t| {
+                    json!({
+                        "group": t.group,
+                        "processor": t.processor,
+                        "celsius": round1(f64::from(t.celsius)),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let board_fans: Vec<_> = sensors
+        .map(|s| {
+            s.board_fans
+                .iter()
+                .map(|fan| {
+                    json!({
+                        "channel": fan.channel,
+                        "rpm": round1(f64::from(fan.rpm)),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let board_metrics: Vec<_> = sensors
+        .map(|s| {
+            s.board_metrics
+                .iter()
+                .map(|metric| {
+                    json!({
+                        "kind": metric.kind.as_str(),
+                        "value": round1(f64::from(metric.value)),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let limits: Vec<_> = sensors
+        .map(|s| {
+            s.limits
+                .iter()
+                .filter(|limit| limit.active || limit.occurred)
+                .map(|limit| {
+                    json!({
+                        "reason": limit.reason.as_str(),
+                        "active": limit.active,
+                        "occurred": limit.occurred,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let disks: Vec<_> = hardware
+        .disks
+        .iter()
+        .map(|d| {
+            json!({
+                "index": d.info.index,
+                "model": d.info.model,
+                "volumes": d.info.volumes,
+                "bus": d.info.bus,
+                "ssd": d.info.ssd,
+                "removable": d.info.removable,
+                "sizeGiB": round1(d.info.size as f64 / (1u64 << 30) as f64),
+                "activePercent": round_opt(d.active),
+                "readKiBps": d.read.map(|v| kibps(v as f64)),
+                "writeKiBps": d.write.map(|v| kibps(v as f64)),
+                "responseMs": round_opt(d.response_ms),
+                "celsius": round_opt(d.temperature),
+            })
+        })
+        .collect();
+    let gpus: Vec<_> = hardware
+        .gpus
+        .iter()
+        .map(|g| {
+            json!({
+                "name": g.info.name,
+                "dedicatedTotalMiB": mib(g.info.dedicated_total),
+                "sharedTotalMiB": mib(g.info.shared_total),
+                "engines": g.info.engines,
+                "driverVersion": g.info.driver_version,
+                "driverDate": g.info.driver_date,
+                "usagePercent": round1(f64::from(g.util)),
+                "enginePercent": g.info.engines.iter().zip(g.engines.iter()).map(|(name, percent)| {
+                    json!({"name": name, "percent": round1(f64::from(*percent))})
+                }).collect::<Vec<_>>(),
+                "dedicatedUsedMiB": mib(g.dedicated_used),
+                "sharedUsedMiB": mib(g.shared_used),
+                "celsius": round_opt(g.temperature),
+                "hotspotCelsius": round_opt(g.details.as_deref().and_then(|d| d.hotspot_c)),
+                "memoryCelsius": round_opt(g.details.as_deref().and_then(|d| d.memory_c)),
+                "fanRpm": g.fan_rpm,
+                "watts": round_opt(g.board_power.or(g.power)),
+                "powerLimitWatts": round_opt(g.board_power_limit),
+                "clockMHz": round_opt(g.clock_mhz),
+                "clockMaxMHz": round_opt(g.clock_max_mhz),
+                "voltageMv": g.voltage_mv,
+                "memoryClockMHz": round_opt(g.memory_clock_mhz),
+                "lowPower": g.low_power,
+            })
+        })
+        .collect();
+    let npus: Vec<_> = hardware
+        .npus
+        .iter()
+        .map(|n| json!({"name": n.name, "usagePercent": round_opt(n.util)}))
+        .collect();
+    let adapters: Vec<_> = hardware
+        .nics
+        .iter()
+        .map(|n| {
+            json!({
+                "name": n.info.name,
+                "description": n.info.description,
+                "kind": n.info.kind,
+                "linkMbps": n.info.link_speed / 1_000_000,
+                "receiveLinkMbps": n.info.receive_link_speed / 1_000_000,
+                "transmitLinkMbps": n.info.transmit_link_speed / 1_000_000,
+                "receiveKiBps": kibps(n.rx as f64),
+                "sendKiBps": kibps(n.tx as f64),
+            })
+        })
+        .collect();
+    let batteries: Vec<_> = hardware
+        .batteries
+        .iter()
+        .map(|b| {
+            json!({
+                "name": b.info.name,
+                "manufacturer": b.info.manufacturer,
+                "chemistry": b.info.chemistry,
+                "designedCapacityMWh": b.info.designed_capacity,
+                "fullCapacityMWh": b.info.full_capacity,
+                "cycleCount": b.info.cycle_count,
+                "manufactured": b.info.manufactured,
+                "percent": round1(f64::from(b.percent)),
+                "capacityMWh": b.capacity,
+                "rateMw": b.rate,
+                "voltageMv": b.voltage,
+                "state": b.state,
+                "pluggedIn": b.plugged_in,
+                "critical": b.critical,
+                "remainingSeconds": b.remaining,
+                "temperatureCelsius": round_opt(b.temperature),
+            })
+        })
+        .collect();
+    Ok(json!({
+        "sampledAt": time.at(snapshot.timestamp),
+        "cpu": {
+            "name": cpu.name,
+            "vendor": cpu.vendor,
+            "family": cpu.family,
+            "model": cpu.model,
+            "stepping": cpu.stepping,
+            "microcode": cpu.microcode,
+            "sockets": cpu.sockets,
+            "cores": cpu.cores,
+            "performanceCores": cpu.performance_cores,
+            "efficiencyCores": cpu.efficiency_cores,
+            "lowPowerCores": cpu.low_power_cores,
+            "logicalProcessors": cpu.logical,
+            "baseMHz": cpu.base_mhz,
+            "activeMHz": hardware.cpu_mhz,
+            "l1KiB": cpu.l1 / 1024,
+            "l2KiB": cpu.l2 / 1024,
+            "l3KiB": cpu.l3 / 1024,
+            "virtualization": cpu.virtualization,
+            "instructions": cpu.instructions,
+            "coreTemperatures": core_temperatures,
+        },
+        "memory": {
+            "installedMiB": mib(hardware.memory.installed),
+            "speedMTps": hardware.memory.speed,
+            "slotsUsed": hardware.memory.slots_used,
+            "slotsTotal": hardware.memory.slots_total,
+            "formFactor": hardware.memory.form_factor,
+            "kind": hardware.memory.kind,
+            "slots": slots,
+            "temperatures": memory_sensors.map(|s| s.temperatures.iter().map(|t| json!({
+                "address": t.address,
+                "celsius": round1(f64::from(t.celsius)),
+            })).collect::<Vec<_>>()),
+            "timings": memory_sensors.map(|s| s.timings.iter().map(|t| json!({
+                "controller": t.controller,
+                "channel": t.channel,
+                "cl": t.cl,
+                "rcd": t.rcd,
+                "rp": t.rp,
+                "ras": t.ras,
+            })).collect::<Vec<_>>()),
+        },
+        "power": {
+            "packageWatts": round_opt(hardware.power.package),
+            "coresWatts": round_opt(hardware.power.cores),
+            "graphicsWatts": round_opt(hardware.power.graphics),
+            "memoryWatts": round_opt(hardware.power.memory),
+        },
+        "sensors": {
+            "state": sensors.map(|s| s.state.as_str()),
+            "packageCelsius": round_opt(sensors.and_then(|s| s.package_celsius)),
+            "controlCelsius": round_opt(sensors.and_then(|s| s.control_celsius)),
+            "hottestCoreCelsius": round_opt(sensors.and_then(|s| s.core_temperatures.iter()
+                .map(|t| t.celsius)
+                .filter(|v| v.is_finite())
+                .reduce(f32::max))),
+            "coreVoltage": round_opt(sensors.and_then(|s| s.core_voltage)),
+            "packageWatts": round_opt(sensors.and_then(|s| s.package_watts)),
+            "thermalThrottling": sensors.and_then(|s| s.thermal_throttling),
+            "boardSensor": sensors.and_then(|s| s.board_sensor.clone()),
+            "boardFans": board_fans,
+            "boardMetrics": board_metrics,
+            "limits": limits,
+        },
+        "disks": disks,
+        "gpus": gpus,
+        "npus": npus,
+        "networkAdapters": adapters,
+        "batteries": batteries,
+    }))
+}
+
+fn devices(
+    sources: &dyn Sources,
+    class: Option<&str>,
+    state: Option<&str>,
+    name: Option<&str>,
+    include_hidden: bool,
+    details: bool,
+    limit: usize,
+) -> Result<Value, Refused> {
+    let tree = sources
+        .devices(include_hidden)
+        .ok_or_else(|| unavailable("The device list could not be read."))?;
+    let class = class.map(str::to_lowercase).filter(|v| !v.is_empty());
+    let name = name.map(str::to_lowercase).filter(|v| !v.is_empty());
+    let chosen: Vec<_> = tree
+        .devices
+        .iter()
+        .filter(|d| {
+            class
+                .as_ref()
+                .is_none_or(|c| d.class_key.to_lowercase() == *c)
+        })
+        .filter(|d| match state {
+            Some("present") => d.present,
+            Some("disabled") => d.status == DeviceState::Disabled,
+            Some("problem") => d.status == DeviceState::Problem || d.problem_code != 0,
+            Some("notPresent") => !d.present || d.status == DeviceState::NotPresent,
+            _ => true,
+        })
+        .filter(|d| {
+            name.as_ref().is_none_or(|n| {
+                d.name.to_lowercase().contains(n) || d.description.to_lowercase().contains(n)
+            })
+        })
+        .collect();
+    let mut rows = Vec::new();
+    for node in chosen.iter().take(limit) {
+        let mut row = json!({
+            "name": node.name,
+            "description": node.description,
+            "class": node.class_key,
+            "manufacturer": node.manufacturer,
+            "status": node.status,
+            "problemCode": node.problem_code,
+            "present": node.present,
+            "driver": node.driver.as_ref().map(|driver| json!({
+                "version": driver.version,
+                "date": driver.date,
+                "provider": driver.provider,
+                "description": driver.description,
+                "inf": driver.inf,
+            })),
+            "service": node.service,
+        });
+        if details && let Some(found) = sources.device_details(&node.id) {
+            let events: Vec<_> = if found.events_unavailable {
+                Vec::new()
+            } else {
+                found
+                    .events
+                    .iter()
+                    .take(10)
+                    .map(|event| {
+                        let mut message = event.message.replace(&node.id, "<device>");
+                        for id in &node.hardware_ids {
+                            message = message.replace(id, "<device>");
+                        }
+                        for (folder, variable) in sources.folders() {
+                            message = message.replace(folder, variable);
+                        }
+                        json!({
+                            "time": event.time,
+                            "level": event.level,
+                            "source": event.source,
+                            "eventId": event.event_id,
+                            "message": message,
+                        })
+                    })
+                    .collect()
+            };
+            row["resources"] = serde_json::to_value(&found.resources).unwrap_or(Value::Null);
+            row["power"] = json!({
+                "canWake": found.power.can_wake,
+                "wakeArmed": found.power.wake_armed,
+            });
+            row["events"] = json!(events);
+            row["eventsUnavailable"] = json!(found.events_unavailable);
+        }
+        rows.push(row);
+    }
+    Ok(json!({
+        "total": tree.devices.len(),
+        "matched": chosen.len(),
+        "truncated": tree.truncated || chosen.len() > limit,
+        "devices": rows,
+    }))
+}
+
+fn installed_apps(
+    sources: &dyn Sources,
+    name: Option<&str>,
+    limit: usize,
+) -> Result<Value, Refused> {
+    let all = sources
+        .installed_apps()
+        .ok_or_else(|| unavailable("The list of installed programs could not be read."))?;
+    let name = name.map(str::to_lowercase).filter(|n| !n.is_empty());
+    let chosen: Vec<&InstalledApp> = all
+        .iter()
+        .filter(|app| {
+            name.as_ref().is_none_or(|n| {
+                app.name.to_lowercase().contains(n) || app.publisher.to_lowercase().contains(n)
+            })
+        })
+        .collect();
+    Ok(json!({
+        "total": all.len(),
+        "matched": chosen.len(),
+        "truncated": chosen.len() > limit,
+        "apps": chosen.iter().take(limit).map(|app| {
+            let size = (app.size_bytes > 0).then(|| mib(app.size_bytes));
+            json!({
+                "name": app.name,
+                "version": app.version,
+                "publisher": app.publisher,
+                "sizeMiB": size,
+                "installDate": app.install_date,
+                "machineWide": app.machine_wide,
+                "scope": app.hive,
+            })
+        }).collect::<Vec<_>>(),
+    }))
+}
+
+fn driver_packages(sources: &dyn Sources) -> Result<Value, Refused> {
+    let packages = sources
+        .driver_packages()
+        .ok_or_else(|| unavailable("The list of driver packages could not be read."))?;
+    Ok(json!({
+        "count": packages.len(),
+        "packages": packages.iter().map(|p| json!({
+            "infName": p.inf_name,
+            "provider": p.provider,
+            "class": p.class,
+            "version": p.version,
+            "date": p.date,
+            "signer": p.signer,
+            "signed": !p.signer.is_empty(),
+            "sizeMiB": mib(p.size_bytes),
+        })).collect::<Vec<_>>(),
+    }))
+}
+
+fn firewall_products(sources: &dyn Sources) -> Result<Value, Refused> {
+    let products = sources
+        .firewall_products()
+        .ok_or_else(|| unavailable("The firewall product list could not be read."))?;
+    Ok(json!({
+        "products": products.iter().map(|p| json!({
+            "id": p.id,
+            "name": p.display_name,
+            "installed": p.installed,
+            "version": p.version,
+            "running": p.running,
+            "serviceRunning": p.service_running,
+            "builtin": p.builtin,
+        })).collect::<Vec<_>>(),
+    }))
+}
+
+fn cleanup(sources: &dyn Sources) -> Result<Value, Refused> {
+    let categories = sources
+        .cleanup_categories()
+        .ok_or_else(|| unavailable("The cleanup scan could not be read."))?;
+    let total: u64 = categories.iter().map(|c| c.bytes).sum();
+    let items: u64 = categories.iter().map(|c| c.item_count).sum();
+    Ok(json!({
+        "totalBytes": total,
+        "totalMiB": mib(total),
+        "totalItems": items,
+        "categories": categories.iter().map(|c| json!({
+            "id": c.id,
+            "titleKey": c.title_key,
+            "bytes": c.bytes,
+            "sizeMiB": mib(c.bytes),
+            "itemCount": c.item_count,
+            "risk": c.risk,
+            "needsAdmin": c.needs_admin,
+        })).collect::<Vec<_>>(),
+    }))
+}
+
+fn task_sample(sample: &TaskResourceSample, time: &Times<'_>) -> Value {
+    json!({
+        "at": time.at(sample.at),
+        "cpuPercent": round_opt(sample.cpu_percent),
+        "memoryMiB": sample.memory_bytes.map(mib),
+        "gpuPercent": round_opt(sample.gpu_percent),
+        "gpuMemoryMiB": sample.gpu_memory_bytes.map(mib),
+        "diskKiBps": sample.disk_bytes_per_second.map(kibps),
+        "networkKiBps": sample.network_bytes_per_second.map(kibps),
+        "cpuWatts": sample.cpu_watts.map(round1),
+        "gpuWatts": sample.gpu_watts.map(round1),
+        "cpuCelsius": sample.cpu_celsius.map(round1),
+        "gpuCelsius": sample.gpu_celsius.map(round1),
+        "gapBefore": sample.gap_before,
+    })
+}
+
+fn thin(samples: &[TaskResourceSample], max: usize, time: &Times<'_>) -> Vec<Value> {
+    let max = max.max(1);
+    if samples.len() <= max {
+        return samples.iter().map(|s| task_sample(s, time)).collect();
+    }
+    let last = samples.len() - 1;
+    (0..max)
+        .map(|i| {
+            let index = if max == 1 { last } else { i * last / (max - 1) };
+            task_sample(&samples[index], time)
+        })
+        .collect()
+}
+
+fn task_series(
+    sources: &dyn Sources,
+    task_id: Option<u64>,
+    from: i64,
+    to: i64,
+    points: usize,
+    include_processes: bool,
+) -> Result<Value, Refused> {
+    range(from, to)?;
+    let view = sources
+        .task_series(from, to)
+        .ok_or_else(|| unavailable("Task recording is not available."))?;
+    let time = Times(sources);
+    let machine = thin(&view.machine, points, &time);
+    let mut task_ids: Vec<u64> = match task_id {
+        Some(id) => view
+            .tasks
+            .contains_key(&id)
+            .then_some(id)
+            .into_iter()
+            .collect(),
+        None => {
+            let mut ids: Vec<u64> = view.tasks.keys().copied().collect();
+            ids.sort_unstable();
+            ids
+        }
+    };
+    let tasks_omitted = task_ids.len().saturating_sub(20);
+    task_ids.truncate(20);
+    let per_task = if task_id.is_some() {
+        points
+    } else {
+        (points / task_ids.len().max(1)).max(4)
+    };
+    let tasks: Vec<Value> = task_ids
+        .iter()
+        .filter_map(|id| {
+            let samples = view.tasks.get(id)?;
+            Some(json!({
+                "taskId": id,
+                "samples": thin(samples, per_task, &time),
+            }))
+        })
+        .collect();
+    let mut processes = Vec::new();
+    let mut processes_omitted = 0;
+    if let Some(id) = task_id
+        && include_processes
+    {
+        let mut entries: Vec<_> = view.processes.get(&id).into_iter().flatten().collect();
+        entries.sort_by_key(|p| p.pid);
+        processes_omitted = entries.len().saturating_sub(20);
+        for process in entries.iter().take(20) {
+            processes.push(json!({
+                "taskId": id,
+                "pid": process.pid,
+                "startedAt": (process.create_time > 0).then(|| time.at(process.create_time)),
+                "samples": thin(&process.samples, points.min(60), &time),
+            }));
+        }
+    }
+    Ok(json!({
+        "from": time.at(from),
+        "to": time.at(to),
+        "requestedPoints": points,
+        "taskId": task_id,
+        "machine": machine,
+        "tasks": tasks,
+        "processes": processes,
+        "tasksOmitted": tasks_omitted,
+        "processesOmitted": processes_omitted,
+        "processesIncluded": include_processes && task_id.is_some(),
+    }))
+}
+
+fn network_topology(sources: &dyn Sources) -> Result<Value, Refused> {
+    let snapshot = latest(sources)?;
+    let time = Times(sources);
+    let topology = &snapshot.hardware.topology;
+    let firewall = &topology.firewall;
+    let folders = sources.folders();
+    let wireshark = sources.wireshark();
+    let ports: Vec<_> = topology
+        .ports
+        .iter()
+        .map(|port| {
+            json!({
+                "name": port.name,
+                "kind": port.kind,
+                "domain": port.domain,
+                "online": port.online,
+                "linkMbps": port.link_speed.map(|speed| speed / 1_000_000),
+                "receiveKiBps": port.rx_rate.map(kibps),
+                "sendKiBps": port.tx_rate.map(kibps),
+                "receiveBytes": port.rx_octets,
+                "sendBytes": port.tx_octets,
+            })
+        })
+        .collect();
+    Ok(json!({
+        "sampledAt": time.at(topology.ts.max(snapshot.timestamp)),
+        "stale": topology.stale,
+        "windowMs": topology.window_ms,
+        "onlinePorts": topology.ports.iter().filter(|p| p.online).count(),
+        "physicalPorts": topology.ports.iter().filter(|p| p.contributes_to_physical()).count(),
+        "ports": ports,
+        "edgeCount": topology.edges.len(),
+        "pathCount": topology.paths.len(),
+        "flowCount": topology.flows.len(),
+        "flowTruncated": topology.flow_truncated,
+        "firewall": {
+            "available": firewall.has_data(),
+            "admittedBytes": firewall.admitted_octets,
+            "blockedBytes": firewall.blocked_octets,
+            "admittedKiBps": firewall.admitted_rate.map(kibps),
+            "blockedKiBps": firewall.blocked_rate.map(kibps),
+            "admittedEvents": firewall.admitted_hits,
+            "blockedEvents": firewall.blocked_hits,
+            "admittedEventsPerSecond": firewall.admitted_hits_rate.map(round1),
+            "blockedEventsPerSecond": firewall.blocked_hits_rate.map(round1),
+            "hits": firewall.hits,
+        },
+        "wireshark": wireshark.map(|w| json!({
+            "installed": w.gui_available() || w.tshark_available(),
+            "version": w.version,
+            "guiAvailable": w.gui_available(),
+            "tsharkAvailable": w.tshark_available(),
+            "source": w.source,
+            "wiresharkExe": w.wireshark_exe.as_deref().map(|p| path(p, folders)),
+            "tsharkExe": w.tshark_exe.as_deref().map(|p| path(p, folders)),
+        })),
+    }))
 }
 
 #[cfg(test)]

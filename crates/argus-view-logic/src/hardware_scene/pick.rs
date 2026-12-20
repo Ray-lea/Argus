@@ -78,20 +78,19 @@ pub struct RenderBox {
 pub fn sorted_boxes(
     parts: &[PartShape],
     camera: &Camera,
-    width: f32,
-    height: f32,
+    _width: f32,
+    _height: f32,
 ) -> Vec<RenderBox> {
     let mut boxes: Vec<RenderBox> = Vec::new();
     for part in parts {
         for volume in &part.boxes {
-            let center_depth = match camera.project_depth(volume.center, width, height) {
-                Some((_, depth)) => depth,
-                None => continue,
-            };
+            // Every box is kept: a box whose center crosses the near plane is
+            // the closest one and must still be drawn (the painter clips its
+            // faces at the near plane instead).
             boxes.push(RenderBox {
                 part: part.id,
                 volume: *volume,
-                depth: center_depth,
+                depth: camera.depth(volume.center),
             });
         }
     }
@@ -108,6 +107,7 @@ mod tests {
 
     fn full_board() -> Vec<crate::hardware_scene::board::PartShape> {
         layout(&BoardCounts {
+            cpus: 1,
             ram_slots: 4,
             ram_used: 2,
             disks: 2,
@@ -137,11 +137,11 @@ mod tests {
         let parts = full_board();
         let camera = Camera::reset();
         let (width, height) = (900., 700.);
-        let cpu = parts.iter().find(|p| p.id == PartId::Cpu).unwrap();
+        let cpu = parts.iter().find(|p| p.id == PartId::Cpu(0)).unwrap();
         let cpu_screen = camera.project(cpu.anchor, width, height).unwrap();
         assert_eq!(
             pick_at(&parts, &camera, width, height, cpu_screen),
-            Some(PartId::Cpu)
+            Some(PartId::Cpu(0))
         );
 
         let self_check = parts.iter().find(|p| p.id == PartId::SelfCheck).unwrap();
@@ -163,12 +163,22 @@ mod tests {
         // its projected center picks the CPU rather than a box behind.
         camera.pitch = 1.4;
         let (width, height) = (800., 800.);
-        let cpu = parts.iter().find(|p| p.id == PartId::Cpu).unwrap();
+        let cpu = parts.iter().find(|p| p.id == PartId::Cpu(0)).unwrap();
         let screen = camera.project(cpu.anchor, width, height).unwrap();
         assert_eq!(
             pick_at(&parts, &camera, width, height, screen),
-            Some(PartId::Cpu)
+            Some(PartId::Cpu(0))
         );
+    }
+
+    #[test]
+    fn boxes_near_the_camera_are_not_dropped_from_the_draw_order() {
+        let parts = full_board();
+        let mut camera = Camera::reset();
+        camera.distance = 2.;
+        let total: usize = parts.iter().map(|part| part.boxes.len()).sum();
+        let sorted = sorted_boxes(&parts, &camera, 900., 700.);
+        assert_eq!(sorted.len(), total);
     }
 
     #[test]

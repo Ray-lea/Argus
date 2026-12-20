@@ -5,8 +5,11 @@
     "zoomIn": "放大",
     "zoomOut": "缩小",
     "reset": "复位视角",
+    "fit": "自适应视角",
     "autoRotate": "自动旋转",
-    "labels": "部件标注"
+    "labels": "部件标注",
+    "resizeHeight": "调整主板概览的高度",
+    "resize": "调整主板概览与自检面板的宽度"
   },
   "selfcheck": {
     "title": "硬件自检",
@@ -32,14 +35,19 @@
     "byConnection": "按连接",
     "showHidden": "显示隐藏设备",
     "refresh": "刷新",
-    "filtered": "筛选出 {count} 个设备"
+    "filtered": "筛选出 {count} 个设备",
+    "resize": "调整设备树与详情栏的宽度"
   },
   "part": {
     "board": "主板",
     "cpu": "处理器",
+    "cpuIndexed": "处理器 {index}",
     "memory": "内存",
+    "memoryIndexed": "内存 {index}",
     "disk": "存储设备",
+    "diskIndexed": "存储设备 {index}",
     "gpu": "显卡",
+    "gpuIndexed": "显卡 {index}",
     "nic": "网络适配器",
     "vrm": "供电模块",
     "chipset": "芯片组",
@@ -334,5 +342,66 @@
     "searching": "正在搜索 Windows 更新中的驱动…",
     "unavailable": "Windows 更新当前不可用，无法在线搜索驱动。",
     "noUpdates": "未发现可用的驱动更新。"
+  },
+  "audit": {
+    "title": "逐硬件自检",
+    "hint": "查看每个硬件的自身读数与状态，并运行交互测试",
+    "enabled": "已启用",
+    "fact": {
+      "temperature": "温度",
+      "capacity": "容量",
+      "state": "状态"
+    },
+    "test": {
+      "cpu": "运行计算基准",
+      "memory": "运行带宽测试",
+      "disk": "运行读写基准",
+      "network": "运行延迟测试",
+      "diskHealth": "读取健康信息",
+      "running": "正在测试…"
+    },
+    "result": {
+      "cpu": "单核 {single} Mops/s · 多核 {multi} Mops/s · {threads} 线程 · 耗时 {duration} ms",
+      "memory": "复制带宽 {bandwidth} GB/s · {size} MiB · 耗时 {duration} ms",
+      "disk": "顺序写 {write} MB/s · 顺序读 {read} MB/s · {size} MiB · 耗时 {duration} ms",
+      "network": "往返延迟 {rtt} ms · {ok}/{total} 个节点响应"
+    },
+    "error": {
+      "failed": "测试未完成",
+      "io": "无法读写测试文件",
+      "permission": "权限不足",
+      "noSpace": "磁盘空间不足",
+      "timeout": "网络请求超时",
+      "unreachable": "无法连接网络",
+      "unsupported": "当前系统不支持此测试"
+    }
+  },
+  "thermal": {
+    "title": "实时温度与风扇",
+    "hint": "来自硬件传感器的实时读数，未报告的项显示 —",
+    "gpu": "显卡 {index} 温度",
+    "disk": "存储设备 {index} 温度",
+    "gpuFan": "显卡 {index} 风扇",
+    "fans": "风扇转速"
+  },
+  "label": {
+    "selfcheck": "自检"
+  },
+  "model": {
+    "import": "导入模型",
+    "restore": "恢复内置模型",
+    "filter": "Argus 主板模型",
+    "imported": "已导入自定义模型：{name}",
+    "restored": "已恢复内置主板模型",
+    "untitled": "自定义主板",
+    "error": {
+      "tooLarge": "模型文件超出大小限制",
+      "json": "模型文件不是有效的 JSON",
+      "format": "不是有效的 Argus 主板模型文件",
+      "version": "不支持的主板模型版本",
+      "board": "模型必须包含 board 部件",
+      "part": "模型包含未知或重复的部件：{name}",
+      "geometry": "部件 {name} 的几何或样式无效"
+    }
   }
 }

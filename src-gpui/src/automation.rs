@@ -304,6 +304,39 @@ impl Sources for HostSources {
         Some(timeline.overview(argus_app::tasks_timeline::now_ms()))
     }
 
+    fn task_series(&self, from: i64, to: i64) -> Option<argus_app::tasks_timeline::TaskSeriesView> {
+        let timeline = self.host.tasks().lock().ok()?;
+        Some(timeline.series(from, to))
+    }
+
+    fn devices(&self, include_hidden: bool) -> Option<argus_core::devices::DeviceTree> {
+        Some(argus_core::devices::enumerate_devices(include_hidden))
+    }
+
+    fn device_details(&self, id: &str) -> Option<argus_core::devices::DeviceDetails> {
+        argus_core::devices::device_details(id)
+    }
+
+    fn installed_apps(&self) -> Option<Vec<argus_core::apps::InstalledApp>> {
+        Some(argus_core::apps::list_installed_apps())
+    }
+
+    fn cleanup_categories(&self) -> Option<Vec<argus_core::cleanup::CleanupCategory>> {
+        Some(argus_core::cleanup::scan_cleanup())
+    }
+
+    fn driver_packages(&self) -> Option<Vec<argus_core::device_drivers::DriverPackage>> {
+        Some(argus_core::device_drivers::list_driver_packages())
+    }
+
+    fn firewall_products(&self) -> Option<Vec<argus_core::firewall_center::FirewallProduct>> {
+        Some(argus_core::firewall_center::detect_firewalls())
+    }
+
+    fn wireshark(&self) -> Option<argus_core::network_analysis::WiresharkInstall> {
+        argus_core::network_analysis::detect_wireshark()
+    }
+
     fn now(&self) -> i64 {
         now_ms()
     }

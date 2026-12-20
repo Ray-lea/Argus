@@ -442,6 +442,7 @@ pub(super) fn draw_raster(
         min: plot.min,
         max: plot.max,
         top,
+        smooth: plot.smooth,
         content: plot.content,
     })
 }

@@ -1,0 +1,13 @@
+{
+  "about": "检查进程页的新样式与详细内部类别排序：默认列显示 PID 与“类别”；列表行间隔有微暗斑马纹；按类别升序、降序排序时各类别按内部排名排列，同一类别内按名称升序，其他列仍按整表排序；另截取浅色主题。`dumpRows` 输出每行的类别键与读数，供逐类别核对排序。",
+  "window": [1400, 900],
+  "steps": [
+    {"control":{"page":"processes","view":"list","details":false,"motion":"off","preference":{"processSort":{"key":"category","desc":false},"groupByUser":"off"},"pointerOutside":true},"wait":1200,"inspect":"columns","label":"asc","expect":{"state.visible.0.key":"name","state.visible.1.key":"pid","state.visible.11.key":"category","state.sort.key":"category","state.sort.desc":false},"capture":"category-asc"},
+    {"control":{"dumpRows":"asc"},"wait":200},
+    {"control":{"sort":"category"},"wait":400,"inspect":"columns","label":"desc","expect":{"state.sort.key":"category","state.sort.desc":true},"capture":"category-desc"},
+    {"control":{"dumpRows":"desc"},"wait":200},
+    {"control":{"sort":"cpu"},"wait":400,"inspect":"columns","label":"cpu","expect":{"state.sort.key":"cpu","state.sort.desc":true},"capture":"cpu-desc"},
+    {"control":{"dumpRows":"cpu"},"wait":200},
+    {"control":{"theme":"light"},"wait":800,"capture":"category-light"}
+  ]
+}

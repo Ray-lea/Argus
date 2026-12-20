@@ -226,6 +226,7 @@ impl CellSpec {
             | CellKind::Enabled
             | CellKind::ServiceState
             | CellKind::ProcessType
+            | CellKind::ProcessCategory
             | CellKind::ConnectionState
             | CellKind::Protocol => return spec,
             CellKind::Mono | CellKind::MonoDim | CellKind::Port | CellKind::PortDim => {
@@ -705,6 +706,7 @@ impl NativeTable {
             CellKind::Enabled
                 | CellKind::ServiceState
                 | CellKind::ProcessType
+                | CellKind::ProcessCategory
                 | CellKind::ConnectionState
                 | CellKind::Protocol
         );
@@ -817,6 +819,28 @@ impl NativeTable {
                     element = element.gap(px(7.)).child(dot(tone)).child(value);
                 }
             }
+            // The detailed internal category as a tinted badge; a window has
+            // none.
+            CellKind::ProcessCategory => {
+                let tone = row
+                    .primary_process()
+                    .or_else(|| row.members().next())
+                    .map(|process| category_tone(model::sub_category(process), p));
+                if let Some(tone) = tone {
+                    element = element.child(
+                        plain()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .h(px(20.))
+                            .px(px(6.))
+                            .rounded(px(4.))
+                            .bg(tone.opacity(0.13))
+                            .child(dot(tone))
+                            .child(value),
+                    );
+                }
+            }
             // A program's heading has no state of its own.
             CellKind::ConnectionState if row.expandable => {}
             CellKind::ConnectionState => {
@@ -841,6 +865,28 @@ impl NativeTable {
             _ => element = element.child(value),
         }
         Content::Element(element.into_any_element())
+    }
+}
+/// The colour of a process's detailed internal category badge.
+fn category_tone(category: model::SubCategory, p: &Palette) -> Hsla {
+    use model::SubCategory::*;
+    match category {
+        Web => p.group_apps,
+        WebView => p.cpu,
+        NodeJs => p.network,
+        Python => p.io,
+        Java => p.danger,
+        Go => p.npu,
+        Rust => p.temperature,
+        Electron => p.memory,
+        DotNet => p.group_users[2],
+        Cpp => p.gpu,
+        Runtime => p.group_users[0],
+        Packaged => p.battery,
+        WindowsCore => p.group_windows,
+        ServiceHost => p.group_windows,
+        Driver => p.group_users[1],
+        Other => p.faint,
     }
 }
 /// The mark under an app's icon (`Row::app_mark`), as the taskbar marks a

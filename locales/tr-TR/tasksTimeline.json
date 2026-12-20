@@ -73,6 +73,7 @@
   "processAttribution": "İşlem soyuyla ilişkilendirme; doğrulanmış MCP çağrısı, bilgisayar kontrolü veya insan işlemi anlamına gelmez",
   "noAutomaticSessions": "Henüz izlenen AI uygulaması bulunamadı. Bir sohbet uygulamasını veya AI kodlama aracını normal şekilde açın; ayrı oturumlar burada görünür. Başka programlar da ekleyebilirsiniz.",
   "trackDirectory": "Uygulamalar / oturumlar / işlemler",
+  "resizeDirectory": "Dizin sütununu yeniden boyutlandır",
   "zoomOut": "Uzaklaştır",
   "zoomIn": "Yakınlaştır",
   "zoomFit": "Tümünü sığdır",
@@ -134,6 +135,8 @@
   "rangeManual": "Manuel",
   "rangeStart": "Başlangıç saati",
   "rangeEnd": "Bitiş saati",
+  "followLatestOn": "Sağ uca sürüklendiğinde en son zamanı izle (açık)",
+  "followLatestOff": "Sağ uca sürüklendiğinde en son zamanı izle (kapalı)",
   "rangeApply": "Uygula",
   "rangeHint": "İzlenen tüm zaman aralığını göster",
   "rangeDragHint": "Uç tutamaçlarını sürükleyin veya ölçekte bir dönem seçin",
@@ -147,5 +150,9 @@
   "rangePlusMinute": "+10 dk",
   "rangePlusHour": "+1 saat",
   "rangePlusDay": "+1 gün",
-  "machineOnly": "Yalnızca sistem sensörleri"
+  "machineOnly": "Yalnızca sistem sensörleri",
+  "confirmRemoveTask": "{name} görevinin kaydedilen tüm etkinliği silinsin mi?",
+  "confirmRemoveProgram": "Otomatik izlenen {rule} programı kaldırılsın mı? Yeni yapay zekâ görevleri artık onu eklemeyecek.",
+  "confirmWarning": "Bu işlem geri alınamaz.",
+  "confirmDelete": "Sil"
 }

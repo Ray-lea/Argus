@@ -5,8 +5,11 @@
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "reset": "Restablecer vista",
+    "fit": "Ajustar vista",
     "autoRotate": "Rotación automática",
-    "labels": "Etiquetas de componentes"
+    "labels": "Etiquetas de componentes",
+    "resizeHeight": "Cambiar la altura de la vista de la placa",
+    "resize": "Cambiar el ancho de la vista de la placa y la autocomprobación"
   },
   "selfcheck": {
     "title": "Autocomprobación de hardware",
@@ -32,14 +35,19 @@
     "byConnection": "Por conexión",
     "showHidden": "Mostrar dispositivos ocultos",
     "refresh": "Actualizar",
-    "filtered": "{count} dispositivos coinciden"
+    "filtered": "{count} dispositivos coinciden",
+    "resize": "Cambiar el ancho del árbol de dispositivos y los detalles"
   },
   "part": {
     "board": "Placa base",
     "cpu": "Procesador",
+    "cpuIndexed": "Procesador {index}",
     "memory": "Memoria",
+    "memoryIndexed": "Memoria {index}",
     "disk": "Almacenamiento",
+    "diskIndexed": "Dispositivo de almacenamiento {index}",
     "gpu": "Tarjeta gráfica",
+    "gpuIndexed": "Tarjeta gráfica {index}",
     "nic": "Adaptador de red",
     "vrm": "Alimentación",
     "chipset": "Chipset",
@@ -334,5 +342,66 @@
     "searching": "Buscando controladores en Windows Update…",
     "unavailable": "Windows Update no está disponible, por lo que no se pueden buscar controladores en línea.",
     "noUpdates": "No hay actualizaciones de controladores disponibles."
+  },
+  "audit": {
+    "title": "Autocomprobación por hardware",
+    "hint": "Consulta las lecturas y el estado de cada dispositivo y ejecuta pruebas interactivas",
+    "enabled": "Activado",
+    "fact": {
+      "temperature": "Temperatura",
+      "capacity": "Capacidad",
+      "state": "Estado"
+    },
+    "test": {
+      "cpu": "Ejecutar prueba de cálculo",
+      "memory": "Ejecutar prueba de ancho de banda",
+      "disk": "Ejecutar prueba de lectura y escritura",
+      "network": "Ejecutar prueba de latencia",
+      "diskHealth": "Leer datos de salud",
+      "running": "Probando…"
+    },
+    "result": {
+      "cpu": "Un núcleo {single} Mops/s · Varios núcleos {multi} Mops/s · {threads} subprocesos · {duration} ms",
+      "memory": "Ancho de banda de copia {bandwidth} GB/s · {size} MiB · {duration} ms",
+      "disk": "Escritura secuencial {write} MB/s · Lectura secuencial {read} MB/s · {size} MiB · {duration} ms",
+      "network": "Latencia de ida y vuelta {rtt} ms · {ok}/{total} servidores respondieron"
+    },
+    "error": {
+      "failed": "La prueba no se completó",
+      "io": "No se pudo leer o escribir el archivo de prueba",
+      "permission": "Permiso denegado",
+      "noSpace": "No hay suficiente espacio en disco",
+      "timeout": "Se agotó el tiempo de espera de la red",
+      "unreachable": "No se pudo conectar a la red",
+      "unsupported": "Esta prueba no es compatible con este sistema"
+    }
+  },
+  "thermal": {
+    "title": "Temperaturas y ventiladores en directo",
+    "hint": "Lecturas en directo de los sensores de hardware; los elementos no informados muestran —",
+    "gpu": "Temperatura de la tarjeta gráfica {index}",
+    "disk": "Temperatura del dispositivo de almacenamiento {index}",
+    "gpuFan": "Ventilador de la tarjeta gráfica {index}",
+    "fans": "Velocidad del ventilador"
+  },
+  "label": {
+    "selfcheck": "Autocomprobación"
+  },
+  "model": {
+    "import": "Importar modelo",
+    "restore": "Restaurar modelo integrado",
+    "filter": "Modelo de placa Argus",
+    "imported": "Modelo personalizado importado: {name}",
+    "restored": "Modelo de placa integrado restaurado",
+    "untitled": "Placa personalizada",
+    "error": {
+      "tooLarge": "El archivo del modelo supera el límite de tamaño",
+      "json": "El archivo del modelo no es JSON válido",
+      "format": "No es un archivo de modelo de placa Argus válido",
+      "version": "Versión de modelo de placa no compatible",
+      "board": "El modelo debe incluir una pieza board",
+      "part": "El modelo contiene una pieza desconocida o duplicada: {name}",
+      "geometry": "La pieza {name} tiene geometría o estilo no válidos"
+    }
   }
 }

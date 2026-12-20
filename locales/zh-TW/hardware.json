@@ -5,8 +5,11 @@
     "zoomIn": "放大",
     "zoomOut": "縮小",
     "reset": "重設視角",
+    "fit": "自適應視角",
     "autoRotate": "自動旋轉",
-    "labels": "元件標註"
+    "labels": "元件標註",
+    "resizeHeight": "調整主機板概覽的高度",
+    "resize": "調整主機板概覽與自我檢查面板的寬度"
   },
   "selfcheck": {
     "title": "硬體自我檢查",
@@ -32,14 +35,19 @@
     "byConnection": "依連線",
     "showHidden": "顯示隱藏裝置",
     "refresh": "重新整理",
-    "filtered": "篩選出 {count} 個裝置"
+    "filtered": "篩選出 {count} 個裝置",
+    "resize": "調整裝置樹與詳細資料欄的寬度"
   },
   "part": {
     "board": "主機板",
     "cpu": "處理器",
+    "cpuIndexed": "處理器 {index}",
     "memory": "記憶體",
+    "memoryIndexed": "記憶體 {index}",
     "disk": "儲存裝置",
+    "diskIndexed": "儲存裝置 {index}",
     "gpu": "顯示卡",
+    "gpuIndexed": "顯示卡 {index}",
     "nic": "網路介面卡",
     "vrm": "供電模組",
     "chipset": "晶片組",
@@ -334,5 +342,66 @@
     "searching": "正在搜尋 Windows Update 中的驅動程式…",
     "unavailable": "Windows Update 目前無法使用，無法線上搜尋驅動程式。",
     "noUpdates": "找不到可用的驅動程式更新。"
+  },
+  "audit": {
+    "title": "逐硬體自我檢查",
+    "hint": "查看每個硬體自身的讀數與狀態，並執行互動測試",
+    "enabled": "已啟用",
+    "fact": {
+      "temperature": "溫度",
+      "capacity": "容量",
+      "state": "狀態"
+    },
+    "test": {
+      "cpu": "執行運算基準",
+      "memory": "執行頻寬測試",
+      "disk": "執行讀寫基準",
+      "network": "執行延遲測試",
+      "diskHealth": "讀取健康資訊",
+      "running": "正在測試…"
+    },
+    "result": {
+      "cpu": "單核 {single} Mops/s · 多核 {multi} Mops/s · {threads} 執行緒 · 耗時 {duration} ms",
+      "memory": "複製頻寬 {bandwidth} GB/s · {size} MiB · 耗時 {duration} ms",
+      "disk": "循序寫入 {write} MB/s · 循序讀取 {read} MB/s · {size} MiB · 耗時 {duration} ms",
+      "network": "往返延遲 {rtt} ms · {ok}/{total} 個節點回應"
+    },
+    "error": {
+      "failed": "測試未完成",
+      "io": "無法讀寫測試檔案",
+      "permission": "權限不足",
+      "noSpace": "磁碟空間不足",
+      "timeout": "網路請求逾時",
+      "unreachable": "無法連線網路",
+      "unsupported": "目前系統不支援此測試"
+    }
+  },
+  "thermal": {
+    "title": "即時溫度與風扇",
+    "hint": "來自硬體感測器的即時讀數，未回報的項目顯示 —",
+    "gpu": "顯示卡 {index} 溫度",
+    "disk": "儲存裝置 {index} 溫度",
+    "gpuFan": "顯示卡 {index} 風扇",
+    "fans": "風扇轉速"
+  },
+  "label": {
+    "selfcheck": "自我檢測"
+  },
+  "model": {
+    "import": "匯入模型",
+    "restore": "恢復內建模型",
+    "filter": "Argus 主機板模型",
+    "imported": "已匯入自訂模型：{name}",
+    "restored": "已恢復內建主機板模型",
+    "untitled": "自訂主機板",
+    "error": {
+      "tooLarge": "模型檔案超出大小限制",
+      "json": "模型檔案不是有效的 JSON",
+      "format": "不是有效的 Argus 主機板模型檔案",
+      "version": "不支援的主機板模型版本",
+      "board": "模型必須包含 board 部件",
+      "part": "模型包含未知或重複的部件：{name}",
+      "geometry": "部件 {name} 的幾何或樣式無效"
+    }
   }
 }

@@ -252,7 +252,7 @@
 | `inspectVitals` | 输出 `ui-vitals`：概况带中各读数的边界 |
 | `inspectText` | 输出 `ui-text`：各窗口中排不下、被裁切或被截断的文字 |
 | `inspectProcessSampling`（配 `pids`） | 输出 `process-sampling`：采样序号、名单与计数的补齐状态，`pids` 中各进程的明细 |
-| `dumpRows` | 输出 `rows`：当前页各行的键、标题、层级、成员数与读数 |
+| `dumpRows` | 输出 `rows`：当前页各行的键、标题、层级、成员数、类别键与读数 |
 | `scrollTrace` | 在一段时间内逐帧输出各滚动条的 `scroll` 事件 |
 | `delayProcessQuery` | 延迟下一次进程计数的回复；仅开发构建 |
 | `settle`（配 `within`） | 实例空闲后输出 `ui-settled` |

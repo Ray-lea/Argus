@@ -6,6 +6,7 @@ mod apps;
 mod cleanup;
 mod devices;
 mod dispatch;
+mod hardware_test;
 mod history;
 mod process;
 mod services;
@@ -33,6 +34,7 @@ pub use devices::{
     search_driver_updates, set_device_state, set_wake_armed,
 };
 pub use dispatch::{OnMain, execute, execute_on_main};
+pub use hardware_test::run_hardware_test;
 pub use history::{
     clear_history, history_channels, history_events, history_frame, history_move, history_open_dir,
     history_points, history_range, history_reset_dir, history_table, history_usage,

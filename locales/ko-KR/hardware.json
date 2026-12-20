@@ -5,8 +5,11 @@
     "zoomIn": "확대",
     "zoomOut": "축소",
     "reset": "보기 초기화",
+    "fit": "화면에 맞추기",
     "autoRotate": "자동 회전",
-    "labels": "부품 레이블"
+    "labels": "부품 레이블",
+    "resizeHeight": "보드 개요 높이 조정",
+    "resize": "보드 개요 및 자체 검사 창 너비 조정"
   },
   "selfcheck": {
     "title": "하드웨어 자가 진단",
@@ -32,14 +35,19 @@
     "byConnection": "연결별",
     "showHidden": "숨겨진 장치 표시",
     "refresh": "새로 고침",
-    "filtered": "일치하는 장치 {count}개"
+    "filtered": "일치하는 장치 {count}개",
+    "resize": "장치 트리 및 세부 정보 창 너비 조정"
   },
   "part": {
     "board": "메인보드",
     "cpu": "프로세서",
+    "cpuIndexed": "프로세서 {index}",
     "memory": "메모리",
+    "memoryIndexed": "메모리 {index}",
     "disk": "저장 장치",
+    "diskIndexed": "저장 장치 {index}",
     "gpu": "그래픽 카드",
+    "gpuIndexed": "그래픽 카드 {index}",
     "nic": "네트워크 어댑터",
     "vrm": "전원 공급부",
     "chipset": "칩셋",
@@ -334,5 +342,66 @@
     "searching": "Windows Update에서 드라이버를 검색하는 중…",
     "unavailable": "Windows Update를 사용할 수 없어 온라인에서 드라이버를 검색할 수 없습니다.",
     "noUpdates": "사용할 수 있는 드라이버 업데이트가 없습니다."
+  },
+  "audit": {
+    "title": "하드웨어별 자체 검사",
+    "hint": "각 장치의 판독값과 상태를 확인하고 대화형 테스트를 실행합니다",
+    "enabled": "사용",
+    "fact": {
+      "temperature": "온도",
+      "capacity": "용량",
+      "state": "상태"
+    },
+    "test": {
+      "cpu": "연산 벤치마크 실행",
+      "memory": "대역폭 테스트 실행",
+      "disk": "읽기/쓰기 벤치마크 실행",
+      "network": "지연 시간 테스트 실행",
+      "diskHealth": "상태 정보 읽기",
+      "running": "테스트 중…"
+    },
+    "result": {
+      "cpu": "싱글 코어 {single} Mops/s · 멀티 코어 {multi} Mops/s · {threads} 스레드 · {duration} ms",
+      "memory": "복사 대역폭 {bandwidth} GB/s · {size} MiB · {duration} ms",
+      "disk": "순차 쓰기 {write} MB/s · 순차 읽기 {read} MB/s · {size} MiB · {duration} ms",
+      "network": "왕복 지연 {rtt} ms · {ok}/{total}개 응답"
+    },
+    "error": {
+      "failed": "테스트를 완료하지 못했습니다",
+      "io": "테스트 파일을 읽거나 쓸 수 없습니다",
+      "permission": "권한이 없습니다",
+      "noSpace": "디스크 공간이 부족합니다",
+      "timeout": "네트워크 요청 시간이 초과되었습니다",
+      "unreachable": "네트워크에 연결할 수 없습니다",
+      "unsupported": "이 시스템에서는 이 테스트를 지원하지 않습니다"
+    }
+  },
+  "thermal": {
+    "title": "실시간 온도 및 팬",
+    "hint": "하드웨어 센서의 실시간 판독값, 보고되지 않은 항목은 —로 표시됩니다",
+    "gpu": "그래픽 카드 {index} 온도",
+    "disk": "저장 장치 {index} 온도",
+    "gpuFan": "그래픽 카드 {index} 팬",
+    "fans": "팬 속도"
+  },
+  "label": {
+    "selfcheck": "자가 점검"
+  },
+  "model": {
+    "import": "모델 가져오기",
+    "restore": "기본 모델 복원",
+    "filter": "Argus 보드 모델",
+    "imported": "사용자 모델을 가져왔습니다: {name}",
+    "restored": "기본 보드 모델을 복원했습니다",
+    "untitled": "사용자 보드",
+    "error": {
+      "tooLarge": "모델 파일이 크기 제한을 초과합니다",
+      "json": "모델 파일이 유효한 JSON이 아닙니다",
+      "format": "유효한 Argus 보드 모델 파일이 아닙니다",
+      "version": "지원되지 않는 보드 모델 버전입니다",
+      "board": "모델에는 board 부품이 있어야 합니다",
+      "part": "모델에 알 수 없거나 중복된 부품이 있습니다: {name}",
+      "geometry": "{name} 부품의 형상 또는 스타일이 잘못되었습니다"
+    }
   }
 }

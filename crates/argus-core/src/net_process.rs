@@ -38,6 +38,7 @@ use windows::Win32::System::Threading::{ALL_PROCESSOR_GROUPS, GetActiveProcessor
 use windows::core::{GUID, PCWSTR, PWSTR, w};
 
 use crate::identity::ProcessBirthMs;
+use crate::network_topology::{FlowKey, FlowRecord, FlowTracker, PROTO_TCP, PROTO_UDP};
 use crate::util::{AlignedBuf, wide};
 
 const KERNEL_NETWORK: GUID = GUID::from_u128(0x7dd42a49_5329_4832_8dfd_43d979153a88);
@@ -439,6 +440,8 @@ type Totals = Mutex<HashMap<u32, (u64, u64)>>;
 struct ConsumerContext {
     shared: Arc<Totals>,
     local: UnsafeCell<HashMap<u32, (u64, u64)>>,
+    flows: Arc<Mutex<FlowTracker>>,
+    flow_local: UnsafeCell<HashMap<FlowKey, (u64, u64)>>,
     pending_events: Cell<u32>,
 }
 
@@ -457,10 +460,12 @@ impl SendPtr {
 const LOCAL_FLUSH_BATCH: u32 = 256;
 
 impl ConsumerContext {
-    fn new(shared: Arc<Totals>) -> Self {
+    fn new(shared: Arc<Totals>, flows: Arc<Mutex<FlowTracker>>) -> Self {
         Self {
             shared,
             local: UnsafeCell::new(HashMap::new()),
+            flows,
+            flow_local: UnsafeCell::new(HashMap::new()),
             pending_events: Cell::new(0),
         }
     }
@@ -469,20 +474,35 @@ impl ConsumerContext {
     unsafe fn flush_local(&self) {
         use crate::diagnostics::memory::{ETW_BATCH, ETW_TOTALS, Estimate};
         let local = unsafe { &mut *self.local.get() };
-        if local.is_empty() {
-            self.pending_events.set(0);
-            return;
-        }
-        if let Ok(mut shared) = self.shared.lock() {
-            ETW_BATCH.publish(Estimate::map(local));
-            for (pid, (sent, recv)) in local.drain() {
-                let entry = shared.entry(pid).or_default();
-                entry.0 = entry.0.saturating_add(sent);
-                entry.1 = entry.1.saturating_add(recv);
+        if !local.is_empty() {
+            if let Ok(mut shared) = self.shared.lock() {
+                ETW_BATCH.publish(Estimate::map(local));
+                for (pid, (sent, recv)) in local.drain() {
+                    let entry = shared.entry(pid).or_default();
+                    entry.0 = entry.0.saturating_add(sent);
+                    entry.1 = entry.1.saturating_add(recv);
+                }
+                ETW_TOTALS.publish(Estimate::map(&shared));
+            } else {
+                local.clear();
             }
-            ETW_TOTALS.publish(Estimate::map(&shared));
-        } else {
-            local.clear();
+        }
+        // Flow batches flush independently of the PID counters so an empty PID
+        // map never leaves decoded five-tuples unpersisted until the buffer
+        // callback happens.
+        let flow_local = unsafe { &mut *self.flow_local.get() };
+        if !flow_local.is_empty() {
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or_default();
+            if let Ok(mut flows) = self.flows.lock() {
+                for (key, (sent, recv)) in flow_local.drain() {
+                    flows.record(key, sent, recv, now_ms);
+                }
+            } else {
+                flow_local.clear();
+            }
         }
         self.pending_events.set(0);
     }
@@ -558,6 +578,7 @@ pub struct NetworkTracker {
     session: CONTROLTRACE_HANDLE,
     trace: PROCESSTRACE_HANDLE,
     totals: Arc<Totals>,
+    flows: Arc<Mutex<FlowTracker>>,
     consumer: Option<JoinHandle<()>>,
     rates: RateWindow,
     source: Source,
@@ -622,7 +643,11 @@ impl NetworkTracker {
         }
 
         let totals: Arc<Totals> = Arc::default();
-        let ctx_raw = Box::into_raw(Box::new(ConsumerContext::new(totals.clone())));
+        let flows: Arc<Mutex<FlowTracker>> = Arc::default();
+        let ctx_raw = Box::into_raw(Box::new(ConsumerContext::new(
+            totals.clone(),
+            flows.clone(),
+        )));
         let mut logger = name.clone();
         let mut logfile = EVENT_TRACE_LOGFILEW {
             LoggerName: PWSTR(logger.as_mut_ptr()),
@@ -693,6 +718,7 @@ impl NetworkTracker {
             session,
             trace,
             totals,
+            flows,
             consumer: Some(consumer),
             rates: RateWindow::default(),
             source,
@@ -728,6 +754,17 @@ impl NetworkTracker {
         self.flusher.observe_read();
         self.report_health();
         std::mem::take(&mut *self.totals.lock().unwrap())
+    }
+
+    /// Rate-annotated five-tuple snapshot for the topology flows panel. The
+    /// snapshot advances the rate baselines, so only the collector owner calls
+    /// it at the UI cadence. A poisoned lock still yields the accumulated data.
+    pub fn flow_snapshot(&self, observed_at_ms: i64) -> (Vec<FlowRecord>, bool) {
+        let mut tracker = self
+            .flows
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        tracker.snapshot(observed_at_ms)
     }
 
     fn report_health(&mut self) {
@@ -890,7 +927,9 @@ unsafe extern "system" fn on_event(record: *mut EVENT_RECORD) {
     ) else {
         return;
     };
-    let data = unsafe { std::slice::from_raw_parts(r.UserData as *const u8, 8) };
+    let data = unsafe {
+        std::slice::from_raw_parts(r.UserData as *const u8, usize::from(r.UserDataLength))
+    };
     let pid = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
     let size = u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as u64;
     let ctx = unsafe { &*(r.UserContext as *const ConsumerContext) };
@@ -903,6 +942,23 @@ unsafe extern "system" fn on_event(record: *mut EVENT_RECORD) {
             entry.1 = entry.1.saturating_add(size);
         }
     }
+    // Independent five-tuple side path. Unknown/short payloads return `None`
+    // and never affect the PID byte counters above.
+    if let Some(flow) = parse_flow(
+        r.EventHeader.ProviderId,
+        r.EventHeader.EventDescriptor.Id,
+        r.EventHeader.EventDescriptor.Opcode,
+        r.EventHeader.EventDescriptor.Version,
+        data,
+    ) {
+        let flow_local = unsafe { &mut *ctx.flow_local.get() };
+        let entry = flow_local.entry(flow.key).or_insert((0, 0));
+        if flow.sent {
+            entry.0 = entry.0.saturating_add(flow.size);
+        } else {
+            entry.1 = entry.1.saturating_add(flow.size);
+        }
+    }
     let pending = ctx.pending_events.get().saturating_add(1);
     if pending >= LOCAL_FLUSH_BATCH {
         unsafe { ctx.flush_local() };
@@ -912,16 +968,43 @@ unsafe extern "system" fn on_event(record: *mut EVENT_RECORD) {
 }
 
 fn direction(provider: GUID, id: u16, opcode: u8, version: u8) -> Option<bool> {
+    flow_identity(provider, id, opcode, version).map(|(_, _, sent)| sent)
+}
+
+/// Decoded identity of a kernel network data event: `(ip protocol, is_ipv6, sent)`.
+///
+/// The mapping is fixed by the provider manifests: on
+/// `Microsoft-Windows-Kernel-Network` the event Id itself selects TCP/UDP and
+/// IPv4/IPv6 (10/11 TCPv4, 26/27 TCPv6, 42/43 UDPv4, 58/59 UDPv6); on the
+/// classic TCPIP/UDPIP providers the opcode carries the same distinction and
+/// version 2+ is required for the documented layout.
+fn flow_identity(provider: GUID, id: u16, opcode: u8, version: u8) -> Option<(u8, bool, bool)> {
     if provider == KERNEL_NETWORK {
         match id {
-            10 | 26 | 42 | 58 => Some(true),
-            11 | 27 | 43 | 59 => Some(false),
+            10 => Some((PROTO_TCP, false, true)),
+            11 => Some((PROTO_TCP, false, false)),
+            26 => Some((PROTO_TCP, true, true)),
+            27 => Some((PROTO_TCP, true, false)),
+            42 => Some((PROTO_UDP, false, true)),
+            43 => Some((PROTO_UDP, false, false)),
+            58 => Some((PROTO_UDP, true, true)),
+            59 => Some((PROTO_UDP, true, false)),
             _ => None,
         }
-    } else if (provider == TCP_IP || provider == UDP_IP) && version >= 2 {
+    } else if provider == TCP_IP && version >= 2 {
         match opcode {
-            10 | 26 => Some(true),
-            11 | 27 => Some(false),
+            10 => Some((PROTO_TCP, false, true)),
+            11 => Some((PROTO_TCP, false, false)),
+            26 => Some((PROTO_TCP, true, true)),
+            27 => Some((PROTO_TCP, true, false)),
+            _ => None,
+        }
+    } else if provider == UDP_IP && version >= 2 {
+        match opcode {
+            10 => Some((PROTO_UDP, false, true)),
+            11 => Some((PROTO_UDP, false, false)),
+            26 => Some((PROTO_UDP, true, true)),
+            27 => Some((PROTO_UDP, true, false)),
             _ => None,
         }
     } else {
@@ -929,9 +1012,85 @@ fn direction(provider: GUID, id: u16, opcode: u8, version: u8) -> Option<bool> {
     }
 }
 
+/// One decoded data event normalized to the local socket perspective.
+struct ParsedFlow {
+    key: FlowKey,
+    sent: bool,
+    size: u64,
+}
+
+/// Decodes the authoritative five-tuple from an ETW payload.
+///
+/// Field order follows the MOF `WmiDataId` layout documented in
+/// `TcpIp_TypeGroup1/3` and `UdpIp_TypeGroup1/2` and confirmed against the
+/// local `root/wmi` CIM classes:
+/// `PID:u32`, `size:u32`, `daddr`, `saddr`, `dport:u16`, `sport:u16`.
+/// IPv4 addresses are 4 bytes (total prefix 20 bytes), IPv6 addresses 16 bytes
+/// each (total prefix 44 bytes); addresses and ports use network byte order.
+/// Send events keep source as the local endpoint, receive events swap to the
+/// destination, so both directions of one socket share a [`FlowKey`].
+fn parse_flow(provider: GUID, id: u16, opcode: u8, version: u8, data: &[u8]) -> Option<ParsedFlow> {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+    let (proto, is_v6, sent) = flow_identity(provider, id, opcode, version)?;
+    if data.len() < 8 {
+        return None;
+    }
+    let pid = u32::from_le_bytes(data[0..4].try_into().ok()?);
+    let size = u32::from_le_bytes(data[4..8].try_into().ok()?) as u64;
+
+    // Classic TCP receive events (opcode 11/27, version 2+) serialize the
+    // SOURCE endpoint first: a controlled loopback probe on Windows 11 26H2
+    // showed the source port at offset 16 in opcode 11 payloads, whereas TCP
+    // sends and every UDP event place the destination port there. The manifest
+    // Kernel-Network provider templates keep destination first for all events.
+    let source_first = provider == TCP_IP && proto == PROTO_TCP && !sent;
+
+    let (src_ip, src_port, dst_ip, dst_port) = if is_v6 {
+        if data.len() < 44 {
+            return None;
+        }
+        let first_ip = IpAddr::V6(Ipv6Addr::from(<[u8; 16]>::try_from(&data[8..24]).ok()?));
+        let second_ip = IpAddr::V6(Ipv6Addr::from(<[u8; 16]>::try_from(&data[24..40]).ok()?));
+        let first_port = u16::from_be_bytes([data[40], data[41]]);
+        let second_port = u16::from_be_bytes([data[42], data[43]]);
+        if source_first {
+            (first_ip, first_port, second_ip, second_port)
+        } else {
+            (second_ip, second_port, first_ip, first_port)
+        }
+    } else {
+        if data.len() < 20 {
+            return None;
+        }
+        let first_ip = IpAddr::V4(Ipv4Addr::new(data[8], data[9], data[10], data[11]));
+        let second_ip = IpAddr::V4(Ipv4Addr::new(data[12], data[13], data[14], data[15]));
+        let first_port = u16::from_be_bytes([data[16], data[17]]);
+        let second_port = u16::from_be_bytes([data[18], data[19]]);
+        if source_first {
+            (first_ip, first_port, second_ip, second_port)
+        } else {
+            (second_ip, second_port, first_ip, first_port)
+        }
+    };
+
+    let (local_ip, local_port, remote_ip, remote_port) = if sent {
+        (src_ip, src_port, dst_ip, dst_port)
+    } else {
+        (dst_ip, dst_port, src_ip, src_port)
+    };
+
+    Some(ParsedFlow {
+        key: FlowKey::new(proto, local_ip, local_port, remote_ip, remote_port, pid),
+        sent,
+        size,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     #[test]
     fn start_errors_distinguish_the_two_session_limits_and_provider_slots() {
@@ -1135,7 +1294,7 @@ mod tests {
     #[test]
     fn both_sources_decode_tcp_udp_ipv4_ipv6_without_counting_retransmits() {
         let totals: Arc<Totals> = Arc::default();
-        let ctx = ConsumerContext::new(totals.clone());
+        let ctx = ConsumerContext::new(totals.clone(), Arc::default());
         let mut payload = [42u32.to_le_bytes(), 512u32.to_le_bytes()].concat();
         let mut record = EVENT_RECORD {
             UserContext: (&ctx as *const ConsumerContext).cast_mut().cast(),
@@ -1175,7 +1334,7 @@ mod tests {
         assert_eq!(direction(GUID::default(), 10, 10, 2), None);
         assert_eq!(direction(TCP_IP, 0, 10, 1), None);
         let totals: Arc<Totals> = Arc::default();
-        let ctx = ConsumerContext::new(totals.clone());
+        let ctx = ConsumerContext::new(totals.clone(), Arc::default());
         let mut payload = [42u32.to_le_bytes(), 512u32.to_le_bytes()].concat();
         let mut record = EVENT_RECORD {
             UserContext: (&ctx as *const ConsumerContext).cast_mut().cast(),
@@ -1268,5 +1427,255 @@ mod tests {
         });
         assert_eq!(rates.value(42, b20), (1000, 2000));
         assert_eq!(rates.value(42, b10), (0, 0));
+    }
+
+    fn ipv4_payload(
+        pid: u32,
+        size: u32,
+        daddr: [u8; 4],
+        dport: u16,
+        saddr: [u8; 4],
+        sport: u16,
+    ) -> Vec<u8> {
+        let mut p = Vec::with_capacity(20);
+        p.extend_from_slice(&pid.to_le_bytes());
+        p.extend_from_slice(&size.to_le_bytes());
+        p.extend_from_slice(&daddr);
+        p.extend_from_slice(&saddr);
+        p.extend_from_slice(&dport.to_be_bytes());
+        p.extend_from_slice(&sport.to_be_bytes());
+        p
+    }
+
+    fn ipv6_payload(
+        pid: u32,
+        size: u32,
+        daddr: [u8; 16],
+        dport: u16,
+        saddr: [u8; 16],
+        sport: u16,
+    ) -> Vec<u8> {
+        let mut p = Vec::with_capacity(44);
+        p.extend_from_slice(&pid.to_le_bytes());
+        p.extend_from_slice(&size.to_le_bytes());
+        p.extend_from_slice(&daddr);
+        p.extend_from_slice(&saddr);
+        p.extend_from_slice(&dport.to_be_bytes());
+        p.extend_from_slice(&sport.to_be_bytes());
+        p
+    }
+
+    #[test]
+    fn flow_identity_maps_manifest_ids_and_classic_opcodes() {
+        // Kernel-Network selects the protocol family by event Id.
+        assert_eq!(
+            flow_identity(KERNEL_NETWORK, 10, 0, 0),
+            Some((PROTO_TCP, false, true))
+        );
+        assert_eq!(
+            flow_identity(KERNEL_NETWORK, 11, 0, 0),
+            Some((PROTO_TCP, false, false))
+        );
+        assert_eq!(
+            flow_identity(KERNEL_NETWORK, 26, 0, 0),
+            Some((PROTO_TCP, true, true))
+        );
+        assert_eq!(
+            flow_identity(KERNEL_NETWORK, 27, 0, 0),
+            Some((PROTO_TCP, true, false))
+        );
+        assert_eq!(
+            flow_identity(KERNEL_NETWORK, 42, 0, 0),
+            Some((PROTO_UDP, false, true))
+        );
+        assert_eq!(
+            flow_identity(KERNEL_NETWORK, 43, 0, 0),
+            Some((PROTO_UDP, false, false))
+        );
+        assert_eq!(
+            flow_identity(KERNEL_NETWORK, 58, 0, 0),
+            Some((PROTO_UDP, true, true))
+        );
+        assert_eq!(
+            flow_identity(KERNEL_NETWORK, 59, 0, 0),
+            Some((PROTO_UDP, true, false))
+        );
+        assert_eq!(flow_identity(KERNEL_NETWORK, 12, 0, 0), None);
+
+        // Classic providers select by opcode and require layout version 2+.
+        assert_eq!(
+            flow_identity(TCP_IP, 0, 10, 2),
+            Some((PROTO_TCP, false, true))
+        );
+        assert_eq!(
+            flow_identity(TCP_IP, 0, 27, 2),
+            Some((PROTO_TCP, true, false))
+        );
+        assert_eq!(
+            flow_identity(UDP_IP, 0, 43, 2),
+            None,
+            "classic UDP uses opcodes 10/11/26/27, not kernel Ids"
+        );
+        assert_eq!(
+            flow_identity(UDP_IP, 0, 11, 2),
+            Some((PROTO_UDP, false, false))
+        );
+        assert_eq!(flow_identity(TCP_IP, 0, 10, 1), None);
+        assert_eq!(flow_identity(GUID::default(), 10, 10, 2), None);
+    }
+
+    #[test]
+    fn parse_flow_normalizes_ipv4_send_and_receive_to_one_key() {
+        // Outbound packet: source is the local socket.
+        let send = ipv4_payload(42, 512, [8, 8, 8, 8], 443, [192, 168, 1, 10], 50000);
+        let parsed_send = parse_flow(KERNEL_NETWORK, 10, 0, 0, &send).expect("tcpv4 send");
+        assert!(parsed_send.sent);
+        assert_eq!(parsed_send.size, 512);
+        assert_eq!(
+            parsed_send.key,
+            FlowKey::new(
+                PROTO_TCP,
+                IpAddr::V4(Ipv4Addr::new(192, 168, 1, 10)),
+                50000,
+                IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8)),
+                443,
+                42,
+            )
+        );
+
+        // Inbound packet carries the reversed IP header: destination is the
+        // local socket, so swapping endpoints yields the identical key.
+        let recv = ipv4_payload(42, 1024, [192, 168, 1, 10], 50000, [8, 8, 8, 8], 443);
+        let parsed_recv = parse_flow(KERNEL_NETWORK, 11, 0, 0, &recv).expect("tcpv4 recv");
+        assert!(!parsed_recv.sent);
+        assert_eq!(parsed_recv.size, 1024);
+        assert_eq!(parsed_recv.key, parsed_send.key);
+
+        // Classic TCPIP provider carries the same layout behind opcode 10/11.
+        let classic = parse_flow(TCP_IP, 0, 10, 2, &send).expect("classic tcp send");
+        assert_eq!(classic.key, parsed_send.key);
+    }
+
+    #[test]
+    fn parse_flow_decodes_ipv6_44_byte_layout() {
+        let remote = Ipv6Addr::new(0x2001, 0x0db8, 0, 0, 0, 0, 0, 1).octets();
+        let local = Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 1).octets();
+        let send = ipv6_payload(7, 256, remote, 443, local, 50001);
+        assert_eq!(send.len(), 44);
+        let parsed = parse_flow(KERNEL_NETWORK, 26, 0, 0, &send).expect("tcpv6 send");
+        assert_eq!(
+            parsed.key,
+            FlowKey::new(
+                PROTO_TCP,
+                IpAddr::V6(Ipv6Addr::from(local)),
+                50001,
+                IpAddr::V6(Ipv6Addr::from(remote)),
+                443,
+                7,
+            )
+        );
+
+        let recv = ipv6_payload(7, 128, local, 50001, remote, 443);
+        let parsed_recv = parse_flow(KERNEL_NETWORK, 27, 0, 0, &recv).expect("tcpv6 recv");
+        assert_eq!(parsed_recv.key, parsed.key);
+    }
+
+    #[test]
+    fn classic_tcp_receive_uses_source_first_layout() {
+        // Live ETW from the classic TCPIP provider (opcode 11/27, version 2+)
+        // serializes the SOURCE endpoint first in receive payloads: source
+        // address at offset 8 and source port at offset 16.
+        let send = ipv4_payload(42, 512, [8, 8, 8, 8], 443, [192, 168, 1, 10], 50000);
+        let send_parsed = parse_flow(TCP_IP, 0, 10, 2, &send).expect("classic tcp send");
+
+        // Source-first receive bytes: the first endpoint is the remote sender.
+        let recv = ipv4_payload(42, 1024, [8, 8, 8, 8], 443, [192, 168, 1, 10], 50000);
+        let recv_parsed = parse_flow(TCP_IP, 0, 11, 2, &recv).expect("classic tcp recv");
+        assert!(!recv_parsed.sent);
+        assert_eq!(recv_parsed.key, send_parsed.key);
+        assert_eq!(recv_parsed.key.local_port, 50000);
+        assert_eq!(recv_parsed.key.remote_port, 443);
+
+        // IPv6 opcode 27 follows the same source-first receive layout.
+        let remote = Ipv6Addr::new(0x2001, 0x0db8, 0, 0, 0, 0, 0, 1).octets();
+        let local = Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 1).octets();
+        let send6 = ipv6_payload(7, 256, remote, 443, local, 50001);
+        let send6_parsed = parse_flow(TCP_IP, 0, 26, 2, &send6).expect("classic tcpv6 send");
+        let recv6 = ipv6_payload(7, 128, remote, 443, local, 50001);
+        let recv6_parsed = parse_flow(TCP_IP, 0, 27, 2, &recv6).expect("classic tcpv6 recv");
+        assert_eq!(recv6_parsed.key, send6_parsed.key);
+        assert_eq!(recv6_parsed.key.local_port, 50001);
+    }
+
+    #[test]
+    fn classic_udp_receive_keeps_destination_first_layout() {
+        // Unlike TCP, classic UDP receive events share the send layout with
+        // the destination endpoint first (confirmed in live opcode 11 traces).
+        let send = ipv4_payload(42, 69, [8, 8, 8, 8], 443, [192, 168, 1, 10], 50000);
+        let send_parsed = parse_flow(UDP_IP, 0, 10, 2, &send).expect("classic udp send");
+        let recv = ipv4_payload(42, 1221, [192, 168, 1, 10], 50000, [8, 8, 8, 8], 443);
+        let recv_parsed = parse_flow(UDP_IP, 0, 11, 2, &recv).expect("classic udp recv");
+        assert!(!recv_parsed.sent);
+        assert_eq!(recv_parsed.key, send_parsed.key);
+    }
+
+    #[test]
+    fn parse_flow_rejects_short_payloads_and_unknown_identity() {
+        let short = [42u32.to_le_bytes(), 512u32.to_le_bytes()].concat();
+        assert!(parse_flow(KERNEL_NETWORK, 10, 0, 0, &short).is_none(),);
+
+        let truncated_v4 = ipv4_payload(42, 1, [0; 4], 0, [0; 4], 0);
+        assert!(parse_flow(KERNEL_NETWORK, 42, 0, 0, &truncated_v4[..19]).is_none());
+        let truncated_v6 = ipv6_payload(42, 1, [0; 16], 0, [0; 16], 0);
+        assert!(parse_flow(KERNEL_NETWORK, 58, 0, 0, &truncated_v6[..43]).is_none());
+
+        let full = ipv4_payload(42, 1, [8, 8, 8, 8], 443, [192, 168, 1, 10], 50000);
+        assert!(parse_flow(GUID::default(), 10, 10, 2, &full).is_none());
+        assert!(parse_flow(TCP_IP, 0, 10, 1, &full).is_none());
+        assert!(parse_flow(KERNEL_NETWORK, 99, 0, 0, &full).is_none());
+    }
+
+    #[test]
+    fn on_event_feeds_flow_tracker_end_to_end() {
+        let totals: Arc<Totals> = Arc::default();
+        let flows: Arc<Mutex<FlowTracker>> = Arc::default();
+        let ctx = ConsumerContext::new(totals.clone(), flows.clone());
+
+        let send = ipv4_payload(42, 512, [8, 8, 8, 8], 443, [192, 168, 1, 10], 50000);
+        let recv = ipv4_payload(42, 1024, [192, 168, 1, 10], 50000, [8, 8, 8, 8], 443);
+
+        let mut record = EVENT_RECORD {
+            UserContext: (&ctx as *const ConsumerContext).cast_mut().cast(),
+            UserData: send.as_ptr().cast_mut().cast(),
+            UserDataLength: send.len() as u16,
+            ..Default::default()
+        };
+        record.EventHeader.ProviderId = KERNEL_NETWORK;
+        record.EventHeader.EventDescriptor.Id = 10;
+        unsafe { on_event(&mut record) };
+
+        record.UserData = recv.as_ptr().cast_mut().cast();
+        record.UserDataLength = recv.len() as u16;
+        record.EventHeader.EventDescriptor.Id = 11;
+        unsafe { on_event(&mut record) };
+
+        unsafe { ctx.flush_local() };
+
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64;
+        let (records, truncated) = flows.lock().unwrap().snapshot(now_ms);
+        assert!(!truncated);
+        assert_eq!(records.len(), 1, "both directions share one FlowKey");
+        let flow = &records[0];
+        assert_eq!(flow.counters.sent_octets, 512);
+        assert_eq!(flow.counters.recv_octets, 1024);
+        assert_eq!(flow.key.pid, 42);
+        assert_eq!(flow.key.local_port, 50000);
+        assert_eq!(flow.key.remote_port, 443);
+
+        // PID counters remain authoritative and independent of flow decoding.
+        assert_eq!(totals.lock().unwrap().get(&42), Some(&(512, 1024)));
     }
 }

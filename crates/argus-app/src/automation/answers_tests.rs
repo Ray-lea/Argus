@@ -2,13 +2,26 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use argus_core::app_windows::TaskbarWindow;
-use argus_core::hardware::{NicInfo, NicStats};
+use argus_core::apps::InstalledApp;
+use argus_core::cleanup::{CleanupCategory, CleanupRisk};
+use argus_core::device_drivers::DriverPackage;
+use argus_core::devices::{
+    DeviceDetails, DeviceDriver, DeviceEvent, DeviceNode, DevicePower, DeviceState, DeviceTree,
+};
+use argus_core::firewall_center::FirewallProduct;
+use argus_core::hardware::{
+    BatteryInfo, BatteryStats, CpuInfo, MemoryInfo, MemorySlot, NicInfo, NicStats,
+};
+use argus_core::network_analysis::WiresharkInstall;
+use argus_core::network_topology::{FirewallTotals, NetworkDomain, Port, PortKind};
 use argus_core::process::ProcessRow;
 use argus_core::services::ServiceInfo;
 use argus_core::sessions::LogonSession;
 use argus_core::startup::StartupItem;
 use argus_core::{ProcessBirthMs, Snapshot};
 use serde_json::Value;
+
+use crate::tasks_timeline::{TaskProcessSeries, TaskResourceSample, TaskSeriesView};
 
 use super::*;
 
@@ -21,6 +34,14 @@ struct Fake {
     services: Result<Vec<ServiceInfo>, String>,
     startup: Vec<StartupItem>,
     folders: Vec<(String, &'static str)>,
+    devices: Option<DeviceTree>,
+    device_details: Vec<(String, DeviceDetails)>,
+    apps: Option<Vec<InstalledApp>>,
+    cleanup: Option<Vec<CleanupCategory>>,
+    driver_packages: Option<Vec<DriverPackage>>,
+    firewall_products: Option<Vec<FirewallProduct>>,
+    wireshark: Option<WiresharkInstall>,
+    task_series: Option<TaskSeriesView>,
 }
 
 impl Sources for Fake {
@@ -44,6 +65,41 @@ impl Sources for Fake {
 
     fn startup(&self) -> Vec<StartupItem> {
         self.startup.clone()
+    }
+
+    fn devices(&self, _include_hidden: bool) -> Option<DeviceTree> {
+        self.devices.clone()
+    }
+
+    fn device_details(&self, id: &str) -> Option<DeviceDetails> {
+        self.device_details
+            .iter()
+            .find(|(key, _)| key == id)
+            .map(|(_, details)| details.clone())
+    }
+
+    fn installed_apps(&self) -> Option<Vec<InstalledApp>> {
+        self.apps.clone()
+    }
+
+    fn cleanup_categories(&self) -> Option<Vec<CleanupCategory>> {
+        self.cleanup.clone()
+    }
+
+    fn driver_packages(&self) -> Option<Vec<DriverPackage>> {
+        self.driver_packages.clone()
+    }
+
+    fn firewall_products(&self) -> Option<Vec<FirewallProduct>> {
+        self.firewall_products.clone()
+    }
+
+    fn wireshark(&self) -> Option<WiresharkInstall> {
+        self.wireshark.clone()
+    }
+
+    fn task_series(&self, _from: i64, _to: i64) -> Option<TaskSeriesView> {
+        self.task_series.clone()
     }
 
     fn now(&self) -> i64 {
@@ -147,6 +203,14 @@ fn machine() -> Fake {
             (format!(r"{HOME}\AppData\Local"), "LOCALAPPDATA"),
             (HOME.to_owned(), "USERPROFILE"),
         ],
+        devices: None,
+        device_details: Vec::new(),
+        apps: None,
+        cleanup: None,
+        driver_packages: None,
+        firewall_products: None,
+        wireshark: None,
+        task_series: None,
     }
 }
 
@@ -745,4 +809,358 @@ fn an_empty_history_folder_answers_with_nothing_recorded() {
         Refusal::Unavailable
     );
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn hardware_center_answers_readings_without_serials_or_network_addresses() {
+    let mut fake = machine();
+    let mut snapshot = (*fake.snapshot.clone().unwrap()).clone();
+    let mut cpu = CpuInfo::default();
+    cpu.name = "Contoso CPU".into();
+    cpu.cores = 8;
+    cpu.l1 = 512 * 1024;
+    snapshot.hardware.cpu = Arc::new(cpu);
+    let mut memory = MemoryInfo::default();
+    memory.installed = 16 << 30;
+    memory.slots = vec![MemorySlot {
+        populated: true,
+        capacity: Some(8 << 30),
+        speed: Some(5600),
+        ..Default::default()
+    }];
+    snapshot.hardware.memory = Arc::new(memory);
+    let mut sensors = argus_core::hardware::CpuSensors::default();
+    sensors.package_celsius = Some(55.);
+    snapshot.hardware.cpu_sensors = Some(sensors);
+    let mut battery = BatteryStats::default();
+    battery.info = Arc::new(BatteryInfo {
+        id: r"\\.\BATTERY\SECRET-ID".into(),
+        name: "Contoso Battery".into(),
+        serial: "SECRET-SERIAL".into(),
+        manufacturer: "Contoso".into(),
+        chemistry: "LION".into(),
+        designed_capacity: Some(50_000),
+        full_capacity: Some(45_000),
+        ..Default::default()
+    });
+    battery.percent = 80.;
+    snapshot.hardware.batteries = vec![battery];
+    snapshot.hardware.topology = argus_core::network_topology::TopologySnapshot {
+        ts: NOW - 500,
+        ports: vec![Port {
+            id: "secret-port-id".into(),
+            kind: PortKind::Physical,
+            name: "Ethernet".into(),
+            mac: Some("02-00-5E-SECRET".into()),
+            domain: NetworkDomain::External,
+            rx_rate: Some(2048.),
+            tx_rate: Some(1024.),
+            link_speed: Some(1_000_000_000),
+            online: true,
+            interface_guid: Some("secret-guid".into()),
+            ..Default::default()
+        }],
+        firewall: FirewallTotals {
+            admitted_octets: Some(1 << 20),
+            blocked_octets: Some(1 << 10),
+            admitted_hits: Some(5),
+            blocked_hits: Some(2),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    fake.snapshot = Some(Arc::new(snapshot));
+
+    let hardware = ask(&fake, Query::Hardware).unwrap();
+    assert_eq!(hardware["cpu"]["name"], "Contoso CPU");
+    assert_eq!(hardware["cpu"]["l1KiB"], 512);
+    assert_eq!(hardware["sensors"]["packageCelsius"], 55.);
+    assert_eq!(hardware["batteries"][0]["name"], "Contoso Battery");
+    assert_eq!(hardware["networkAdapters"][0]["name"], "Ethernet");
+
+    let topology = ask(&fake, Query::NetworkTopology).unwrap();
+    assert_eq!(topology["ports"][0]["name"], "Ethernet");
+    assert_eq!(topology["physicalPorts"], 1);
+    assert_eq!(topology["firewall"]["admittedEvents"], 5);
+    assert_eq!(topology["firewall"]["blockedEvents"], 2);
+
+    for answer in [&hardware, &topology] {
+        let text = answer.to_string();
+        for secret in [
+            "SECRET-ID",
+            "SECRET-SERIAL",
+            "02-00-5E",
+            "secret-port-id",
+            "secret-guid",
+        ] {
+            assert!(!text.contains(secret), "answer names {secret}: {text}");
+        }
+    }
+}
+
+#[test]
+fn device_manager_answers_filter_and_hide_instance_identifiers() {
+    let mut fake = machine();
+    let id = r"USB\VID_1234&PID_5678\SN-SECRET";
+    let mut node = DeviceNode {
+        id: id.into(),
+        name: "Contoso USB Device".into(),
+        description: "Contoso USB".into(),
+        class_key: "USB".into(),
+        manufacturer: "Contoso".into(),
+        status: DeviceState::Problem,
+        problem_code: 43,
+        present: true,
+        hardware_ids: vec![id.into()],
+        ..Default::default()
+    };
+    node.driver = Some(DeviceDriver {
+        version: "1.2.3".into(),
+        date: "2026-01-02".into(),
+        provider: "Contoso".into(),
+        inf: "oem42.inf".into(),
+        description: "Contoso driver".into(),
+    });
+    let mut details = DeviceDetails {
+        id: id.into(),
+        power: DevicePower {
+            can_wake: Some(true),
+            wake_armed: Some(false),
+            ..Default::default()
+        },
+        events: vec![DeviceEvent {
+            time: "2026-12-20T10:00:00".into(),
+            level: "warning".into(),
+            source: "Kernel-PnP".into(),
+            event_id: 442,
+            message: format!("Device {id} could not start"),
+        }],
+        ..Default::default()
+    };
+    details.resources.interrupts.push(17);
+    fake.devices = Some(DeviceTree {
+        devices: vec![
+            node,
+            DeviceNode {
+                id: r"PCI\VEN_1234\SN-OTHER".into(),
+                name: "Contoso Display".into(),
+                class_key: "Display".into(),
+                status: DeviceState::Started,
+                present: true,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    fake.device_details = vec![(id.to_owned(), details)];
+
+    let listed = ask(
+        &fake,
+        Query::Devices {
+            class: Some("usb".into()),
+            state: Some("problem".into()),
+            name: Some("contoso".into()),
+            include_hidden: false,
+            details: true,
+            limit: 50,
+        },
+    )
+    .unwrap();
+    assert_eq!(listed["matched"], 1);
+    assert_eq!(listed["devices"][0]["name"], "Contoso USB Device");
+    assert_eq!(listed["devices"][0]["driver"]["version"], "1.2.3");
+    assert_eq!(listed["devices"][0]["resources"]["interrupts"][0], 17);
+    assert_eq!(listed["devices"][0]["power"]["canWake"], true);
+    assert!(
+        listed["devices"][0]["events"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("<device>")
+    );
+    let text = listed.to_string();
+    for secret in ["SN-SECRET", "SN-OTHER", "VID_1234", "USB\\VID"] {
+        assert!(
+            !text.contains(secret),
+            "device answer names {secret}: {text}"
+        );
+    }
+}
+
+#[test]
+fn installed_apps_and_cleanup_answers_omit_commands_and_report_sizes() {
+    let mut fake = machine();
+    fake.apps = Some(vec![
+        InstalledApp {
+            id: "HKLM|SECRET-KEY".into(),
+            name: "Contoso Editor".into(),
+            version: "2.0".into(),
+            publisher: "Contoso".into(),
+            size_bytes: 100 << 20,
+            install_date: "2026-01-02".into(),
+            hive: "hklm64".into(),
+            machine_wide: true,
+            uninstall_string: "msiexec /x SECRET".into(),
+            quiet_uninstall_string: String::new(),
+        },
+        InstalledApp {
+            name: "Other Tool".into(),
+            version: "1.0".into(),
+            publisher: "Fabrikam".into(),
+            ..Default::default()
+        },
+    ]);
+    fake.cleanup = Some(vec![CleanupCategory {
+        id: "userTemp".into(),
+        title_key: "hardware.cleanup.category.userTemp".into(),
+        bytes: 5 << 20,
+        item_count: 3,
+        risk: CleanupRisk::Low,
+        needs_admin: false,
+    }]);
+
+    let apps = ask(
+        &fake,
+        Query::InstalledApps {
+            name: Some("contoso".into()),
+            limit: 50,
+        },
+    )
+    .unwrap();
+    assert_eq!(apps["matched"], 1);
+    assert_eq!(apps["apps"][0]["name"], "Contoso Editor");
+    assert_eq!(apps["apps"][0]["sizeMiB"], 100.);
+    let text = apps.to_string();
+    for secret in ["SECRET", "msiexec", "HKLM|"] {
+        assert!(!text.contains(secret), "apps answer names {secret}: {text}");
+    }
+
+    let cleanup = ask(&fake, Query::Cleanup).unwrap();
+    assert_eq!(cleanup["totalItems"], 3);
+    assert_eq!(cleanup["totalMiB"], 5.);
+    assert_eq!(cleanup["categories"][0]["id"], "userTemp");
+}
+
+#[test]
+fn driver_firewall_and_wireshark_answers_are_read_only_summaries() {
+    let mut fake = machine();
+    fake.driver_packages = Some(vec![DriverPackage {
+        inf_name: "oem42.inf".into(),
+        provider: "Contoso".into(),
+        class: "Display".into(),
+        version: "1.2.3".into(),
+        date: "2026-01-02".into(),
+        signer: "Contoso".into(),
+        size_bytes: 2 << 20,
+    }]);
+    fake.firewall_products = Some(vec![FirewallProduct {
+        id: "defender".into(),
+        display_name: "Windows Defender Firewall".into(),
+        installed: true,
+        version: None,
+        exe_path: Some(r"C:\SECRET\firewall.exe".into()),
+        running: true,
+        service_running: true,
+        website: "https://SECRET.example".into(),
+        builtin: true,
+    }]);
+    fake.wireshark = Some(WiresharkInstall {
+        wireshark_exe: Some(format!(r"{HOME}\Wireshark\Wireshark.exe")),
+        tshark_exe: None,
+        version: Some("4.2.0".into()),
+        source: "registry-uninstall".into(),
+    });
+
+    let drivers = ask(&fake, Query::DriverPackages).unwrap();
+    assert_eq!(drivers["count"], 1);
+    assert_eq!(drivers["packages"][0]["infName"], "oem42.inf");
+    assert_eq!(drivers["packages"][0]["signed"], true);
+
+    let products = ask(&fake, Query::FirewallProducts).unwrap();
+    assert_eq!(products["products"][0]["id"], "defender");
+    assert_eq!(products["products"][0]["running"], true);
+    let text = products.to_string();
+    for secret in ["SECRET", "firewall.exe", "https://"] {
+        assert!(
+            !text.contains(secret),
+            "firewall answer names {secret}: {text}"
+        );
+    }
+
+    let topology = ask(&fake, Query::NetworkTopology).unwrap();
+    assert_eq!(topology["wireshark"]["installed"], true);
+    assert_eq!(topology["wireshark"]["guiAvailable"], true);
+    assert_eq!(topology["wireshark"]["version"], "4.2.0");
+    assert_eq!(
+        topology["wireshark"]["wiresharkExe"],
+        r"%USERPROFILE%\Wireshark\Wireshark.exe"
+    );
+    assert!(!topology.to_string().contains("Contoso"));
+}
+
+fn sample(at: i64, cpu: f32) -> TaskResourceSample {
+    TaskResourceSample {
+        at,
+        cpu_percent: Some(cpu),
+        memory_bytes: Some(100 << 20),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn task_series_answers_thin_curves_and_include_processes_on_request() {
+    let mut fake = machine();
+    let mut view = TaskSeriesView::default();
+    view.machine = (0..6).map(|i| sample(NOW + i * 1000, i as f32)).collect();
+    view.tasks.insert(
+        7,
+        (0..4)
+            .map(|i| sample(NOW + i * 1000, 10. + i as f32))
+            .collect(),
+    );
+    view.tasks.insert(8, vec![sample(NOW, 1.)]);
+    view.processes.insert(
+        7,
+        vec![TaskProcessSeries {
+            pid: 42,
+            create_time: NOW - 1000,
+            samples: (0..4)
+                .map(|i| sample(NOW + i * 1000, 5. + i as f32))
+                .collect(),
+        }],
+    );
+    fake.task_series = Some(view);
+
+    let one = ask(
+        &fake,
+        Query::TaskSeries {
+            task_id: Some(7),
+            from: NOW,
+            to: NOW + 10_000,
+            points: 2,
+            include_processes: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(one["machine"].as_array().unwrap().len(), 2);
+    assert_eq!(one["tasks"][0]["taskId"], 7);
+    assert_eq!(one["tasks"][0]["samples"].as_array().unwrap().len(), 2);
+    assert_eq!(one["processes"][0]["pid"], 42);
+    assert_eq!(one["processes"][0]["samples"].as_array().unwrap().len(), 2);
+    assert_eq!(one["processesIncluded"], true);
+
+    let all = ask(
+        &fake,
+        Query::TaskSeries {
+            task_id: None,
+            from: NOW,
+            to: NOW + 10_000,
+            points: 4,
+            include_processes: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(all["machine"].as_array().unwrap().len(), 4);
+    assert_eq!(all["tasks"].as_array().unwrap().len(), 2);
+    assert!(all["processes"].as_array().unwrap().is_empty());
+    assert_eq!(all["processesIncluded"], false);
 }

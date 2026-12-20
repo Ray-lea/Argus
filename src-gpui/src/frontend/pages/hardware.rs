@@ -13,6 +13,7 @@ use argus_view_logic::hardware_scene::{
 };
 use cleanup::CleanupState;
 use devices::{DeviceGuide, DeviceManagerState};
+use gpui_kit::gpui::ScrollHandle;
 use selfcheck::SelfCheckState;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -22,8 +23,28 @@ use widgets::Tone;
 const AUTO_ROTATE_RAD_PER_SEC: f32 = 0.35;
 /// Pointer travel below this many pixels is a click, not a drag.
 const CLICK_SLOP: f32 = 4.;
-/// Height of the 3D scene viewport.
-const SCENE_HEIGHT: f32 = 440.;
+/// Default, minimum and maximum height of the 3D scene viewport.
+pub const HW_SCENE_DEFAULT: f32 = 440.;
+pub const HW_SCENE_MIN: f32 = 240.;
+pub const HW_SCENE_MAX: f32 = 760.;
+/// Default width of the self-check sidebar on the right of the 3D scene.
+pub const HW_SIDEBAR_DEFAULT: f32 = 340.;
+pub const HW_SIDEBAR_MIN: f32 = 220.;
+pub const HW_SIDEBAR_MAX: f32 = 520.;
+/// Default and limit widths of the device details pane beside the device tree.
+pub const DEVICE_DETAIL_DEFAULT: f32 = 330.;
+pub const DEVICE_DETAIL_MIN: f32 = 240.;
+pub const DEVICE_DETAIL_MAX: f32 = 560.;
+/// Gap between the splitter handle and the sidebar body.
+const HW_SPLITTER_GAP: f32 = 8.;
+const HW_SPLITTER_WIDTH: f32 = 12.;
+const HW_GRIP_HEIGHT: f32 = 32.;
+const HW_GRIP_WIDTH: f32 = 2.;
+/// Hit height and grip size of the horizontal splitter under the scene.
+const HW_H_SPLITTER_HEIGHT: f32 = 12.;
+const HW_H_GRIP_WIDTH: f32 = 40.;
+const HW_H_GRIP_HEIGHT: f32 = 3.;
+const KEY_STEP: f32 = 16.;
 
 /// A pointer press on the scene: where it started and where it was last.
 #[derive(Clone, Copy, Debug)]
@@ -53,6 +74,29 @@ pub(in crate::frontend) struct HardwareState {
     devices: DeviceManagerState,
     polled_epoch: Option<u64>,
     status_overrides: Vec<(PartId, PartStatus)>,
+    /// The page's scroll container, so "locate in device manager" can bring
+    /// the device manager section into view.
+    content_scroll: ScrollHandle,
+    /// The imported custom board model, when one is in use.
+    custom_model: Option<argus_view_logic::hardware_scene::custom::CustomBoardModel>,
+    /// Whether the saved custom model was looked up on disk yet.
+    custom_loaded: bool,
+    /// Width of the self-check sidebar on the right of the scene, in px.
+    pub(in crate::frontend) sidebar_width: f32,
+    /// Height of the 3D scene viewport, in px.
+    pub(in crate::frontend) scene_height: f32,
+}
+
+impl HardwareState {
+    /// Width of the device details pane beside the device tree.
+    pub(in crate::frontend) fn device_detail_width(&self) -> f32 {
+        self.devices.detail_width
+    }
+
+    /// Restores the device details pane's saved width.
+    pub(in crate::frontend) fn set_device_detail_width(&mut self, width: f32) {
+        self.devices.detail_width = width;
+    }
 }
 
 impl Default for HardwareState {
@@ -72,7 +116,23 @@ impl Default for HardwareState {
             devices: DeviceManagerState::default(),
             polled_epoch: None,
             status_overrides: Vec::new(),
+            content_scroll: ScrollHandle::new(),
+            custom_model: None,
+            custom_loaded: false,
+            sidebar_width: HW_SIDEBAR_DEFAULT,
+            scene_height: HW_SCENE_DEFAULT,
         }
+    }
+}
+
+/// Formats a rejected custom model into a user-facing message.
+fn board_model_error_text(
+    error: &argus_view_logic::hardware_scene::custom::BoardModelError,
+) -> String {
+    let text = label(error.message_key());
+    match error.part_name() {
+        Some(name) => text.replace("{name}", name),
+        None => text,
     }
 }
 
@@ -80,7 +140,11 @@ impl Desktop {
     /// The hardware center's camera, selection and part states, as read by
     /// the test controls.
     pub(in crate::frontend) fn hardware_test_state(&self) -> Value {
-        let model = scene::scene_model(self.snapshot.as_deref(), &self.hardware.status_overrides);
+        let model = scene::scene_model(
+            self.snapshot.as_deref(),
+            &self.hardware.status_overrides,
+            self.hardware.custom_model.as_ref(),
+        );
         let dm_loaded = self.held.devices.get().is_some();
         let dm_total = self.held.devices.get().map_or(0, |tree| tree.devices.len());
         let dm_visible = {
@@ -111,7 +175,66 @@ impl Desktop {
             .selected
             .as_ref()
             .is_some_and(|id| self.held.device_details.contains_key(id));
-        json!({
+        let audit_json = self.hardware.selfcheck.report.as_ref().map(|_| {
+            let audit = selfcheck::audit_from_desktop(self);
+            let counts = audit.counts();
+            json!({
+                "pass": counts.pass,
+                "warn": counts.warn,
+                "fail": counts.fail,
+                "skipped": counts.skipped,
+                "total": counts.total,
+                "items": audit
+                    .items
+                    .iter()
+                    .map(|item| {
+                        json!({
+                            "id": item.id,
+                            "kind": item.kind.key(),
+                            "status": item.status.key(),
+                            "facts": item.facts.len(),
+                            "tests": item
+                                .tests
+                                .iter()
+                                .map(|test| test.key())
+                                .collect::<Vec<_>>(),
+                            "part": item.related_part.map(PartId::key),
+                        })
+                    })
+                    .collect::<Vec<_>>(),
+            })
+        });
+        let running_test = self
+            .hardware
+            .selfcheck
+            .running
+            .as_ref()
+            .filter(|key| self.awaits(&Answer::HardwareTest((*key).clone())));
+        let test_results: serde_json::Map<String, Value> = self
+            .held
+            .hardware_tests
+            .iter()
+            .map(|(key, result)| {
+                (
+                    key.clone(),
+                    serde_json::to_value(result).unwrap_or(Value::Null),
+                )
+            })
+            .collect();
+        let thermal_tags = scene::thermal_tags(self.snapshot.as_deref(), &model.parts);
+        let annotated = argus_view_logic::hardware_scene::board::annotated_parts(&model.parts);
+        let part_names: std::collections::BTreeMap<String, String> = annotated
+            .iter()
+            .map(|id| (id.key(), scene::part_display_name(*id, &model.parts)))
+            .collect();
+        let part_readings: std::collections::BTreeMap<String, String> = annotated
+            .iter()
+            .filter_map(|id| {
+                scene::part_readings(*id, self.snapshot.as_deref())
+                    .map(|reading| (id.key(), reading))
+            })
+            .collect();
+        let mut state = json!({
             "yaw": self.hardware.camera.yaw,
             "pitch": self.hardware.camera.pitch,
             "distance": self.hardware.camera.distance,
@@ -119,6 +242,8 @@ impl Desktop {
             "selected": self.hardware.selected.map(PartId::key),
             "labels": self.hardware.labels,
             "autoRotate": self.hardware.auto_rotate,
+            "sceneSidebarWidth": self.hardware.sidebar_width,
+            "sceneHeight": self.hardware.scene_height,
             "selfCheckOpen": self.hardware.selfcheck.open,
             "selfCheck": self.hardware.selfcheck.report.as_ref().map(|report| {
                 let counts = report.counts();
@@ -136,10 +261,39 @@ impl Desktop {
                         .collect::<Vec<_>>(),
                 })
             }),
+            "hardwareAudit": audit_json,
+            "expandedAudit": self.hardware.selfcheck.expanded_audit.clone(),
+            "hardwareTests": {
+                "running": running_test,
+                "results": test_results,
+            },
+            "thermal": {
+                "tags": thermal_tags
+                    .iter()
+                    .map(|tag| json!({
+                        "key": tag.key,
+                        "name": tag.name,
+                        "value": tag.value,
+                        "part": tag.part.map(PartId::key),
+                    }))
+                    .collect::<Vec<_>>(),
+            },
+            "serviceBanner": self
+                .held
+                .privilege
+                .get()
+                .is_some_and(|status| !widgets::service_connected(status)),
+            "customModel": self.hardware.custom_model.is_some(),
+            "customModelParts": self
+                .hardware
+                .custom_model
+                .as_ref()
+                .map_or(0, |model| model.parts.len()),
             "deviceManager": {
                 "loaded": dm_loaded,
                 "total": dm_total,
                 "visible": dm_visible,
+                "detailWidth": self.hardware.devices.detail_width,
                 "query": self.hardware.devices.query,
                 "includeHidden": self.hardware.devices.include_hidden,
                 "view": match self.hardware.devices.view {
@@ -261,7 +415,10 @@ impl Desktop {
                     })
                 })
                 .collect::<Vec<_>>(),
-        })
+        });
+        state["partNames"] = serde_json::to_value(&part_names).unwrap_or(Value::Null);
+        state["partReadings"] = serde_json::to_value(&part_readings).unwrap_or(Value::Null);
+        state
     }
 
     /// Asks once per page visit for the privileged service state the
@@ -327,6 +484,148 @@ impl Desktop {
         }
     }
 
+    /// The file the imported custom board model is kept in.
+    fn board_model_path(&self) -> Option<std::path::PathBuf> {
+        self.local_data_dir()
+            .map(|dir| dir.join("board-model.json"))
+    }
+
+    /// Loads the saved custom board model once per page lifetime.
+    fn ensure_custom_board_model(&mut self) {
+        if self.hardware.custom_loaded {
+            return;
+        }
+        self.hardware.custom_loaded = true;
+        if self.options.fixture.is_some() {
+            return;
+        }
+        let Some(path) = self.board_model_path() else {
+            return;
+        };
+        let Ok(source) = std::fs::read_to_string(path) else {
+            return;
+        };
+        match argus_view_logic::hardware_scene::custom::parse_board_model(&source) {
+            Ok(model) => self.hardware.custom_model = Some(model),
+            Err(error) => log::warn!("custom board model ignored: key={}", error.message_key()),
+        }
+    }
+
+    /// Opens a file dialog to import a custom board model; the fixture uses
+    /// the bundled example so tests cover the parse-and-apply path.
+    pub(super) fn import_board_model(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.options.fixture.is_some() {
+            if let Ok(model) = argus_view_logic::hardware_scene::custom::parse_board_model(
+                argus_view_logic::hardware_scene::custom::EXAMPLE_MODEL,
+            ) {
+                self.apply_custom_board_model(model, None, cx);
+            }
+            return;
+        }
+        let dialog = rfd::FileDialog::new()
+            .add_filter(label("hardware.model.filter"), &["json"])
+            .set_title(label("hardware.model.import"));
+        let Some(picker) = self.start_picker(window, cx, "board-model", dialog, false) else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(path) = picker.choose().await else {
+                return;
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.load_board_model_path(&path, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Reads, validates and applies a model file chosen by the user.
+    fn load_board_model_path(
+        &mut self,
+        path: &std::path::Path,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use argus_view_logic::hardware_scene::custom;
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(_) => {
+                self.notify_toast(
+                    widgets::ToastKind::Error,
+                    label("hardware.model.error.json"),
+                );
+                cx.notify();
+                return;
+            }
+        };
+        if bytes.len() > custom::MAX_MODEL_BYTES {
+            self.notify_toast(
+                widgets::ToastKind::Error,
+                label("hardware.model.error.tooLarge"),
+            );
+            cx.notify();
+            return;
+        }
+        let Ok(source) = String::from_utf8(bytes) else {
+            self.notify_toast(
+                widgets::ToastKind::Error,
+                label("hardware.model.error.json"),
+            );
+            cx.notify();
+            return;
+        };
+        match custom::parse_board_model(&source) {
+            Ok(model) => self.apply_custom_board_model(model, Some(&source), cx),
+            Err(error) => {
+                self.notify_toast(widgets::ToastKind::Error, board_model_error_text(&error));
+                cx.notify();
+            }
+        }
+    }
+
+    /// Applies a validated model, saves it for later launches and announces it.
+    fn apply_custom_board_model(
+        &mut self,
+        model: argus_view_logic::hardware_scene::custom::CustomBoardModel,
+        source: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(source) = source
+            && let Some(path) = self.board_model_path()
+        {
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            if let Err(error) = std::fs::write(&path, source) {
+                log::warn!("custom board model not saved: {error}");
+            }
+        }
+        let name = model
+            .name
+            .clone()
+            .unwrap_or_else(|| label("hardware.model.untitled"));
+        self.hardware.custom_model = Some(model);
+        self.hardware.selected = None;
+        self.hardware.hover = None;
+        self.notify_toast(
+            widgets::ToastKind::Info,
+            argus_core::tr!("hardware.model.imported", name = name),
+        );
+        cx.notify();
+    }
+
+    /// Drops the custom model and returns to the built-in board layout.
+    pub(super) fn restore_board_model(&mut self, cx: &mut Context<Self>) {
+        if let Some(path) = self.board_model_path() {
+            let _ = std::fs::remove_file(path);
+        }
+        self.hardware.custom_model = None;
+        self.hardware.selected = None;
+        self.hardware.hover = None;
+        self.notify_toast(widgets::ToastKind::Info, label("hardware.model.restored"));
+        cx.notify();
+    }
+
     pub(in crate::frontend) fn hardware_view(
         &mut self,
         window: &mut Window,
@@ -348,9 +647,11 @@ impl Desktop {
         } else {
             self.hardware.last_rotate = None;
         }
+        self.ensure_custom_board_model();
         let model = Rc::new(scene::scene_model(
             self.snapshot.as_deref(),
             &self.hardware.status_overrides,
+            self.hardware.custom_model.as_ref(),
         ));
         let focus = self.focus_for("hardware-scene", cx);
         let bounds_now = self
@@ -443,13 +744,19 @@ impl Desktop {
             .inset_0()
         };
 
+        let anchors = self.nav.anchors.clone();
+        let is_test = self.options.test;
         // Label cards above the board, one per annotated part.
+        let label_placements: Vec<scene::LabelPlacement> = if self.hardware.labels {
+            bounds_now.map_or_else(Vec::new, |(width, height)| {
+                scene::label_layout(&model.parts, &self.hardware.camera, width, height)
+            })
+        } else {
+            Vec::new()
+        };
         let mut labels: Vec<AnyElement> = Vec::new();
-        if self.hardware.labels
-            && let Some((width, height)) = bounds_now
         {
-            for placement in scene::label_layout(&model.parts, &self.hardware.camera, width, height)
-            {
+            for placement in &label_placements {
                 let part = placement.part;
                 let visual = model
                     .visuals
@@ -457,6 +764,8 @@ impl Desktop {
                     .copied()
                     .unwrap_or_else(PartVisual::unknown);
                 let tint = scene::status_tint(visual.status, &p);
+                let name = scene::part_display_name(part, &model.parts);
+                let reading = scene::part_readings(part, self.snapshot.as_deref());
                 labels.push(
                     div()
                         .id(SharedString::from(format!("hardware-label-{}", part.key())))
@@ -494,9 +803,31 @@ impl Desktop {
                             div()
                                 .min_w_0()
                                 .truncate()
+                                .when(reading.is_none(), |name| name.flex_1())
+                                .when(reading.is_some(), |name| name.flex_shrink_0())
                                 .text_color(p.ink)
-                                .child(label(part.label_key())),
+                                .child(name),
                         )
+                        .when_some(reading, |row, reading| {
+                            let tint = if reading.contains('°') {
+                                p.temperature
+                            } else if reading.chars().all(|c| matches!(c, '—' | ' ' | '·')) {
+                                p.faint
+                            } else {
+                                p.ink
+                            };
+                            row.child(div().w(px(1.)).h(px(10.)).flex_shrink_0().bg(p.stroke))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_color(tint)
+                                        .font_weight(theme::LABEL_WEIGHT)
+                                        .font_features(theme::tabular())
+                                        .child(reading),
+                                )
+                        })
                         .child(div().w(px(1.)).h(px(10.)).flex_shrink_0().bg(p.stroke))
                         .child(
                             div()
@@ -505,6 +836,35 @@ impl Desktop {
                                 .font_weight(theme::LABEL_WEIGHT)
                                 .child(scene::status_label(visual.status)),
                         )
+                        .child({
+                            let check_id = SharedString::from(format!(
+                                "hardware-label-selfcheck-{}",
+                                part.key()
+                            ));
+                            div()
+                                .id(check_id.clone())
+                                .flex()
+                                .flex_shrink_0()
+                                .items_center()
+                                .justify_center()
+                                .size(px(16.))
+                                .rounded(px(4.))
+                                .text_color(p.muted)
+                                .hover(|style| style.bg(p.hover).text_color(p.accent))
+                                .role(Role::Button)
+                                .aria_label(label("hardware.label.selfcheck"))
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.hardware_selfcheck_part(part, window, cx);
+                                }))
+                                .when(is_test, |button| {
+                                    button.child(crate::frontend::layout::anchor_probe(
+                                        check_id,
+                                        anchors.clone(),
+                                    ))
+                                })
+                                .child(icon("ShieldCheckIcon", p.muted).size(px(11.)))
+                        })
                         .child(crate::frontend::layout::anchor_probe(
                             SharedString::from(format!("hardware-label-{}", part.key())),
                             self.nav.anchors.clone(),
@@ -514,9 +874,80 @@ impl Desktop {
             }
         }
 
-        // Toolbar over the top-right corner of the scene.
-        let anchors = self.nav.anchors.clone();
-        let is_test = self.options.test;
+        // Temperature and fan readings pinned beside the parts they belong to.
+        let thermal_tag_nodes: Vec<AnyElement> =
+            bounds_now.map_or_else(Vec::new, |(width, height)| {
+                let tags = scene::thermal_tags(self.snapshot.as_deref(), &model.parts);
+                scene::thermal_tag_layout(
+                    &tags,
+                    &label_placements,
+                    &self.hardware.camera,
+                    width,
+                    height,
+                )
+                .into_iter()
+                .map(|placement| {
+                    let missing = placement.value == "—";
+                    let tint = if missing {
+                        p.faint
+                    } else if placement.key.contains("fan") {
+                        p.ink
+                    } else {
+                        p.temperature
+                    };
+                    let tag_id =
+                        SharedString::from(format!("hardware-thermal-tag-{}", placement.key));
+                    div()
+                        .id(tag_id.clone())
+                        .absolute()
+                        .left(px(placement.x))
+                        .top(px(placement.y))
+                        .h(px(scene::THERMAL_TAG_HEIGHT))
+                        .px(px(6.))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(4.))
+                        .rounded(px(6.))
+                        .bg(p.tip.opacity(0.94))
+                        .border_1()
+                        .border_color(
+                            if self.hardware.selected.is_some()
+                                && self.hardware.selected == placement.part
+                            {
+                                p.accent
+                            } else {
+                                p.stroke
+                            },
+                        )
+                        .text_size(theme::font(10.))
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .text_color(p.faint)
+                                .child(placement.name),
+                        )
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .font_weight(theme::LABEL_WEIGHT)
+                                .text_color(tint)
+                                .font_features(theme::tabular())
+                                .child(placement.value),
+                        )
+                        .when(is_test, |tag| {
+                            tag.child(crate::frontend::layout::anchor_probe(
+                                tag_id,
+                                anchors.clone(),
+                            ))
+                        })
+                        .into_any_element()
+                })
+                .collect()
+            });
+
+        // Toolbar over the top-right corner of the scene: one capsule group
+        // with rounded ends and compact spacing between the icon buttons.
         let toolbar = div()
             .absolute()
             .top(px(10.))
@@ -524,7 +955,12 @@ impl Desktop {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(4.))
+            .gap(px(0.))
+            .p(px(3.))
+            .rounded_full()
+            .border_1()
+            .border_color(p.stroke)
+            .bg(p.layer.opacity(0.94))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 self.btn_small_icon_named(
@@ -534,6 +970,9 @@ impl Desktop {
                     13.,
                     Tone::Ghost,
                 )
+                .rounded_full()
+                .px(px(6.))
+                .tooltip(|window, cx| widgets::tooltip(label("hardware.scene.zoomIn"), window, cx))
                 .when(is_test, |button| {
                     button.child(crate::frontend::layout::anchor_probe(
                         "hardware-scene-zoom-in",
@@ -553,6 +992,9 @@ impl Desktop {
                     13.,
                     Tone::Ghost,
                 )
+                .rounded_full()
+                .px(px(6.))
+                .tooltip(|window, cx| widgets::tooltip(label("hardware.scene.zoomOut"), window, cx))
                 .when(is_test, |button| {
                     button.child(crate::frontend::layout::anchor_probe(
                         "hardware-scene-zoom-out",
@@ -566,12 +1008,43 @@ impl Desktop {
             )
             .child(
                 self.btn_small_icon_named(
-                    "hardware-scene-reset",
-                    label("hardware.scene.reset"),
-                    "ResetIcon",
+                    "hardware-scene-fit",
+                    label("hardware.scene.fit"),
+                    "FitViewIcon",
                     13.,
                     Tone::Ghost,
                 )
+                .rounded_full()
+                .px(px(6.))
+                .tooltip(|window, cx| widgets::tooltip(label("hardware.scene.fit"), window, cx))
+                .when(is_test, |button| {
+                    button.child(crate::frontend::layout::anchor_probe(
+                        "hardware-scene-fit",
+                        anchors.clone(),
+                    ))
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let (width, height) = this
+                        .hardware
+                        .scene_bounds
+                        .borrow()
+                        .map(|bounds| (f32::from(bounds.size.width), f32::from(bounds.size.height)))
+                        .unwrap_or((0., 0.));
+                    this.hardware.camera.fit(width, height);
+                    cx.notify();
+                })),
+            )
+            .child(
+                self.btn_small_icon_named(
+                    "hardware-scene-reset",
+                    label("hardware.scene.reset"),
+                    "ResetViewIcon",
+                    13.,
+                    Tone::Ghost,
+                )
+                .rounded_full()
+                .px(px(6.))
+                .tooltip(|window, cx| widgets::tooltip(label("hardware.scene.reset"), window, cx))
                 .when(is_test, |button| {
                     button.child(crate::frontend::layout::anchor_probe(
                         "hardware-scene-reset",
@@ -595,6 +1068,11 @@ impl Desktop {
                         Tone::Ghost
                     },
                 )
+                .rounded_full()
+                .px(px(6.))
+                .tooltip(|window, cx| {
+                    widgets::tooltip(label("hardware.scene.autoRotate"), window, cx)
+                })
                 .when(is_test, |button| {
                     button.child(crate::frontend::layout::anchor_probe(
                         "hardware-scene-auto-rotate",
@@ -623,6 +1101,9 @@ impl Desktop {
                         Tone::Ghost
                     },
                 )
+                .rounded_full()
+                .px(px(6.))
+                .tooltip(|window, cx| widgets::tooltip(label("hardware.scene.labels"), window, cx))
                 .when(is_test, |button| {
                     button.child(crate::frontend::layout::anchor_probe(
                         "hardware-scene-labels",
@@ -636,12 +1117,63 @@ impl Desktop {
             )
             .child(
                 self.btn_small_icon_named(
+                    "hardware-model-import",
+                    label("hardware.model.import"),
+                    "FolderOpenIcon",
+                    13.,
+                    Tone::Ghost,
+                )
+                .rounded_full()
+                .px(px(6.))
+                .tooltip(|window, cx| widgets::tooltip(label("hardware.model.import"), window, cx))
+                .when(is_test, |button| {
+                    button.child(crate::frontend::layout::anchor_probe(
+                        "hardware-model-import",
+                        anchors.clone(),
+                    ))
+                })
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.import_board_model(window, cx);
+                })),
+            )
+            .when(self.hardware.custom_model.is_some(), |toolbar| {
+                toolbar.child(
+                    self.btn_small_icon_named(
+                        "hardware-model-restore",
+                        label("hardware.model.restore"),
+                        "ResetIcon",
+                        13.,
+                        Tone::Plain,
+                    )
+                    .rounded_full()
+                    .px(px(6.))
+                    .tooltip(|window, cx| {
+                        widgets::tooltip(label("hardware.model.restore"), window, cx)
+                    })
+                    .when(is_test, |button| {
+                        button.child(crate::frontend::layout::anchor_probe(
+                            "hardware-model-restore",
+                            anchors.clone(),
+                        ))
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.restore_board_model(cx);
+                    })),
+                )
+            })
+            .child(
+                self.btn_small_icon_named(
                     "hardware-selfcheck-start",
                     label("hardware.selfcheck.start"),
                     "ShieldCheckIcon",
                     13.,
                     Tone::Accent,
                 )
+                .rounded_full()
+                .px(px(6.))
+                .tooltip(|window, cx| {
+                    widgets::tooltip(label("hardware.selfcheck.start"), window, cx)
+                })
                 .when(is_test, |button| {
                     button.child(crate::frontend::layout::anchor_probe(
                         "hardware-selfcheck-start",
@@ -775,34 +1307,42 @@ impl Desktop {
                                 )
                             })
                             .child(
-                                self.btn_small(
-                                    "hardware-detail-locate",
-                                    label("hardware.detail.locate"),
-                                    Some("SearchIcon"),
-                                    Tone::Plain,
-                                )
-                                .when(is_test, |button| {
-                                    button.child(crate::frontend::layout::anchor_probe(
+                                // Kept compact and left-aligned in a row: as a
+                                // bare column child the button stretched to the
+                                // card's width and read like a search field.
+                                div().flex().flex_row().items_center().child(
+                                    self.btn_small_glyph(
                                         "hardware-detail-locate",
-                                        anchors.clone(),
-                                    ))
-                                })
-                                .on_click(cx.listener(
-                                    move |this, _, window, cx| {
-                                        this.locate_device_for_part(part, window, cx);
-                                        cx.notify();
-                                    },
-                                )),
+                                        label("hardware.detail.locate"),
+                                        "ExternalLinkIcon",
+                                        12.,
+                                        Tone::Plain,
+                                    )
+                                    .text_size(theme::font(11.))
+                                    .when(is_test, |button| {
+                                        button.child(crate::frontend::layout::anchor_probe(
+                                            "hardware-detail-locate",
+                                            anchors.clone(),
+                                        ))
+                                    })
+                                    .on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            this.locate_device_for_part(part, window, cx);
+                                            cx.notify();
+                                        },
+                                    )),
+                                ),
                             ),
                     )
                     .into_any_element()
             });
 
+        let scene_height = self.hardware.scene_height;
         let scene_surface = div()
             .id("hardware-scene-surface")
             .relative()
             .w_full()
-            .h(px(SCENE_HEIGHT))
+            .h(px(scene_height))
             .rounded(px(8.))
             .border_1()
             .border_color(p.stroke)
@@ -893,8 +1433,11 @@ impl Desktop {
                     x: f32::from(event.position.x) - f32::from(bounds.origin.x),
                     y: f32::from(event.position.y) - f32::from(bounds.origin.y),
                 };
-                let model =
-                    scene::scene_model(this.snapshot.as_deref(), &this.hardware.status_overrides);
+                let model = scene::scene_model(
+                    this.snapshot.as_deref(),
+                    &this.hardware.status_overrides,
+                    this.hardware.custom_model.as_ref(),
+                );
                 let hover = pick_at(&model.parts, &this.hardware.camera, width, height, screen)
                     .filter(|part| *part != PartId::Board);
                 if hover != this.hardware.hover {
@@ -922,6 +1465,7 @@ impl Desktop {
                         let model = scene::scene_model(
                             this.snapshot.as_deref(),
                             &this.hardware.status_overrides,
+                            this.hardware.custom_model.as_ref(),
                         );
                         let hit =
                             pick_at(&model.parts, &this.hardware.camera, width, height, screen);
@@ -960,12 +1504,393 @@ impl Desktop {
             .child(scene_canvas)
             .child(leader_canvas)
             .children(labels)
+            .children(thermal_tag_nodes)
             .when_some(detail_card, |surface, card| surface.child(card))
             .child(toolbar)
             .child(bounds_probe);
 
         let selfcheck_body = self.hardware_selfcheck_body(window, cx);
         let devices_body = self.hardware_devices_body(window, cx);
+
+        // The privileged service's state, introduction and install shortcut
+        // sit at the top while it is not connected.
+        let service_banner = {
+            use argus_service::{ManageServiceAction, ServiceState};
+            self.held
+                .privilege
+                .get()
+                .filter(|status| !widgets::service_connected(status))
+                .map(|status| {
+                    let status_text = widgets::service_state(Some(status));
+                    let (service_action, action_key) = match status.state {
+                        ServiceState::NotInstalled => (
+                            Some(ManageServiceAction::Install),
+                            "hardware.deviceActions.installService",
+                        ),
+                        ServiceState::Running if status.incompatible => (
+                            Some(ManageServiceAction::Update),
+                            "hardware.deviceActions.updateService",
+                        ),
+                        ServiceState::Stopped => (
+                            Some(ManageServiceAction::Start),
+                            "hardware.deviceActions.startService",
+                        ),
+                        ServiceState::Broken => (
+                            Some(ManageServiceAction::Repair),
+                            "hardware.deviceActions.repairService",
+                        ),
+                        _ => (None, "hardware.deviceActions.openPrivilegeSettings"),
+                    };
+                    let mut buttons = div()
+                        .flex()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(6.));
+                    if let Some(action) = service_action {
+                        buttons = buttons.child(
+                            self.btn_small(
+                                "hardware-service-install",
+                                label(action_key),
+                                Some("ShieldCheckIcon"),
+                                Tone::Accent,
+                            )
+                            .when(is_test, |button| {
+                                button.child(crate::frontend::layout::anchor_probe(
+                                    "hardware-service-install",
+                                    anchors.clone(),
+                                ))
+                            })
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
+                                    this.manage_service(action, window, cx);
+                                },
+                            )),
+                        );
+                    }
+                    buttons = buttons.child(
+                        self.btn_small(
+                            "hardware-service-settings",
+                            label("hardware.deviceActions.openPrivilegeSettings"),
+                            None,
+                            Tone::Plain,
+                        )
+                        .when(is_test, |button| {
+                            button.child(crate::frontend::layout::anchor_probe(
+                                "hardware-service-settings",
+                                anchors.clone(),
+                            ))
+                        })
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.locate_setting("privilege", "privilegedService", window, cx);
+                        })),
+                    );
+                    div()
+                        .id("hardware-service-banner")
+                        .w_full()
+                        .p(px(10.))
+                        .border_1()
+                        .border_color(p.stroke)
+                        .rounded(px(8.))
+                        .bg(p.layer)
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(icon("ShieldAlertIcon", p.io).size(px(16.)).flex_shrink_0())
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap(px(6.))
+                                        .child(
+                                            div()
+                                                .text_size(theme::font(12.))
+                                                .font_weight(theme::LABEL_WEIGHT)
+                                                .text_color(p.ink)
+                                                .child(label("hardware.check.service")),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(theme::font(10.5))
+                                                .text_color(p.io)
+                                                .child(status_text),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(theme::font(10.5))
+                                        .text_color(p.muted)
+                                        .child(format!(
+                                            "{} {}",
+                                            label("settings.privilege.desc"),
+                                            label("settings.privilege.statusDesc")
+                                        )),
+                                ),
+                        )
+                        .child(buttons)
+                        .when(is_test, |banner| {
+                            banner.child(crate::frontend::layout::anchor_probe(
+                                "hardware-service-banner",
+                                anchors.clone(),
+                            ))
+                        })
+                })
+        };
+
+        let scene_section = section(
+            "hardware-scene",
+            label("hardware.scene.title"),
+            label("hardware.scene.hint"),
+            scene_surface.into_any_element(),
+        );
+        // The hardware self-check lives in the detail column on the right of
+        // the board model, at the same height as the scene card, scrolling
+        // inside when its report is long.
+        let sidebar_width = self.hardware.sidebar_width;
+        let selfcheck_section = div()
+            .id("hardware-selfcheck")
+            .absolute()
+            .top(px(0.))
+            .right(px(0.))
+            .bottom(px(0.))
+            .w(px(sidebar_width))
+            .p(px(14.))
+            .border_1()
+            .border_color(p.stroke)
+            .rounded(px(8.))
+            .bg(p.layer)
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .child(
+                        div()
+                            .text_size(theme::font(12.))
+                            .font_weight(theme::LABEL_WEIGHT)
+                            .text_color(p.muted)
+                            .child(label("hardware.selfcheck.title")),
+                    )
+                    .child(
+                        div()
+                            .text_size(theme::font(11.))
+                            .text_color(p.faint)
+                            .child(label("hardware.selfcheck.hint")),
+                    ),
+            )
+            .child(
+                div()
+                    .id("hardware-selfcheck-body")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .child(selfcheck_body),
+            );
+        let hw_splitter = {
+            let p = self.nav.palette;
+            let is_test = self.options.test;
+            let anchors = self.nav.anchors.clone();
+            let focus = window
+                .use_keyed_state("hw-splitter-focus", cx, |_, cx| {
+                    cx.focus_handle().tab_stop(true)
+                })
+                .read(cx)
+                .clone();
+            let dragging = self
+                .nav
+                .drag
+                .as_ref()
+                .is_some_and(|(kind, _, _)| kind == "hw-sidebar");
+            let shown = dragging || focus.is_focused(window);
+            // The grip stays faintly visible so the divider reads as a handle;
+            // it turns accent while hovered, dragged or focused.
+            let grip = div()
+                .absolute()
+                .top(relative(0.5))
+                .mt(px(-HW_GRIP_HEIGHT / 2.))
+                .left(relative(0.5))
+                .ml(px(-HW_GRIP_WIDTH / 2.))
+                .w(px(HW_GRIP_WIDTH))
+                .h(px(HW_GRIP_HEIGHT))
+                .rounded(px(1.))
+                .bg(if shown { p.accent } else { p.muted })
+                .opacity(if shown { 1. } else { 0.55 })
+                .when(!shown, move |grip| {
+                    grip.group_hover("hw-splitter", move |style| style.bg(p.accent).opacity(1.))
+                });
+            div()
+                .id("hw-splitter")
+                .group("hw-splitter")
+                .absolute()
+                .top_0()
+                .bottom_0()
+                // Centered on the gap between the scene and self-check cards,
+                // overlapping each edge so the border itself is grabbable.
+                .right(px(
+                    sidebar_width - (HW_SPLITTER_WIDTH - HW_SPLITTER_GAP) / 2.
+                ))
+                .w(px(HW_SPLITTER_WIDTH))
+                .cursor_col_resize()
+                .track_focus(&focus)
+                .role(Role::Splitter)
+                .aria_label(label("hardware.scene.resize"))
+                .when(is_test, |splitter| {
+                    splitter.child(crate::frontend::layout::anchor_probe(
+                        "hardware-scene-splitter",
+                        anchors.clone(),
+                    ))
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, event: &MouseDownEvent, _window, cx| {
+                        if event.click_count >= 2 {
+                            this.hardware.sidebar_width = HW_SIDEBAR_DEFAULT;
+                            this.prefs.set("hwSideWidth", HW_SIDEBAR_DEFAULT);
+                            this.nav.drag = None;
+                        } else {
+                            this.nav.drag = Some((
+                                "hw-sidebar".into(),
+                                event.position,
+                                this.hardware.sidebar_width,
+                            ));
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {
+                    // Pane is right of the handle: moving handle left widens it.
+                    let width = match mirror::logical_key(event.keystroke.key.as_str()) {
+                        "left" => this.hardware.sidebar_width + KEY_STEP,
+                        "right" => this.hardware.sidebar_width - KEY_STEP,
+                        "home" => HW_SIDEBAR_MIN,
+                        "end" => HW_SIDEBAR_MAX,
+                        _ => return,
+                    };
+                    this.hardware.sidebar_width = width.clamp(HW_SIDEBAR_MIN, HW_SIDEBAR_MAX);
+                    this.prefs.set("hwSideWidth", this.hardware.sidebar_width);
+                    cx.stop_propagation();
+                    cx.notify();
+                }))
+                .child(grip)
+                .into_any_element()
+        };
+        // The handle along the bottom edge of the scene row: dragged up or
+        // down, it resizes the 3D viewport and the self-check card beside it.
+        let hw_h_splitter = {
+            let p = self.nav.palette;
+            let is_test = self.options.test;
+            let anchors = self.nav.anchors.clone();
+            let focus = window
+                .use_keyed_state("hw-scene-height-focus", cx, |_, cx| {
+                    cx.focus_handle().tab_stop(true)
+                })
+                .read(cx)
+                .clone();
+            let dragging = self
+                .nav
+                .drag
+                .as_ref()
+                .is_some_and(|(kind, _, _)| kind == "hw-scene-height");
+            let shown = dragging || focus.is_focused(window);
+            let grip = div()
+                .absolute()
+                .top(relative(0.5))
+                .mt(px(-HW_H_GRIP_HEIGHT / 2.))
+                .left(relative(0.5))
+                .ml(px(-HW_H_GRIP_WIDTH / 2.))
+                .w(px(HW_H_GRIP_WIDTH))
+                .h(px(HW_H_GRIP_HEIGHT))
+                .rounded_full()
+                .bg(if shown { p.accent } else { p.stroke_strong })
+                .opacity(if shown { 1. } else { 0.75 })
+                .when(!shown, move |grip| {
+                    grip.group_hover("hw-h-splitter", move |style| style.bg(p.accent).opacity(1.))
+                });
+            div()
+                .id("hw-h-splitter")
+                .group("hw-h-splitter")
+                .absolute()
+                .left_0()
+                .right_0()
+                // Centered in the gap under the scene cards, overlapping the
+                // bottom border so the divider itself is grabbable.
+                .bottom(px(-HW_H_SPLITTER_HEIGHT / 2.))
+                .h(px(HW_H_SPLITTER_HEIGHT))
+                .cursor_row_resize()
+                .track_focus(&focus)
+                .role(Role::Splitter)
+                .aria_label(label("hardware.scene.resizeHeight"))
+                .when(is_test, |splitter| {
+                    splitter.child(crate::frontend::layout::anchor_probe(
+                        "hardware-scene-height-splitter",
+                        anchors.clone(),
+                    ))
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, event: &MouseDownEvent, _window, cx| {
+                        if event.click_count >= 2 {
+                            this.hardware.scene_height = HW_SCENE_DEFAULT;
+                            this.prefs.set("hwSceneHeight", HW_SCENE_DEFAULT);
+                            this.nav.drag = None;
+                        } else {
+                            this.nav.drag = Some((
+                                "hw-scene-height".into(),
+                                event.position,
+                                this.hardware.scene_height,
+                            ));
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {
+                    // The scene is above the handle: moving the handle down
+                    // makes it taller.
+                    let height = match mirror::logical_key(event.keystroke.key.as_str()) {
+                        "up" => this.hardware.scene_height - KEY_STEP,
+                        "down" => this.hardware.scene_height + KEY_STEP,
+                        "home" => HW_SCENE_MIN,
+                        "end" => HW_SCENE_MAX,
+                        _ => return,
+                    };
+                    this.hardware.scene_height = height.clamp(HW_SCENE_MIN, HW_SCENE_MAX);
+                    this.prefs.set("hwSceneHeight", this.hardware.scene_height);
+                    cx.stop_propagation();
+                    cx.notify();
+                }))
+                .child(grip)
+                .into_any_element()
+        };
+        let scene_row = div()
+            .relative()
+            .w_full()
+            .child(
+                div()
+                    .w_full()
+                    .pr(px(sidebar_width + HW_SPLITTER_GAP))
+                    .child(scene_section),
+            )
+            .child(selfcheck_section)
+            // Above both cards so the handles' overlap of their borders is
+            // hit first; the vertical handle wins their corner junction.
+            .child(hw_h_splitter)
+            .child(hw_splitter);
 
         div()
             .size_full()
@@ -976,23 +1901,14 @@ impl Desktop {
                     .id("hardware-content")
                     .size_full()
                     .overflow_y_scroll()
+                    .track_scroll(&self.hardware.content_scroll)
                     .flex()
                     .flex_col()
                     .gap(px(12.))
                     .pt(px(4.))
                     .pb(px(32.))
-                    .child(section(
-                        "hardware-scene",
-                        label("hardware.scene.title"),
-                        label("hardware.scene.hint"),
-                        scene_surface.into_any_element(),
-                    ))
-                    .child(section(
-                        "hardware-selfcheck",
-                        label("hardware.selfcheck.title"),
-                        label("hardware.selfcheck.hint"),
-                        selfcheck_body,
-                    ))
+                    .when_some(service_banner, |panel, banner| panel.child(banner))
+                    .child(scene_row)
                     .child(section(
                         "hardware-devices",
                         label("hardware.devices.title"),

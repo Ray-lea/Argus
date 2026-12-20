@@ -335,6 +335,10 @@
     "type": {
       "label": "類型",
       "title": "系統工作管理員的分類：應用程式、背景處理程序或 Windows 處理程序。"
+    },
+    "category": {
+      "label": "類別",
+      "title": "依處理程序的內部類別區分：瀏覽器、WebView2、Node.js、Python、Java 等。"
     }
   },
   "noMatch": "沒有與「{query}」相符的處理程序",
@@ -581,5 +585,23 @@
       "media": "媒體服務",
       "plugin": "外掛程式處理程序"
     }
+  },
+  "subCategory": {
+    "web": "瀏覽器",
+    "webView": "WebView2",
+    "nodeJs": "Node.js",
+    "python": "Python",
+    "java": "Java",
+    "go": "Go",
+    "rust": "Rust",
+    "electron": "Electron",
+    "dotNet": ".NET",
+    "cpp": "C/C++",
+    "runtime": "執行階段",
+    "packaged": "封裝應用程式",
+    "windowsCore": "Windows 核心",
+    "serviceHost": "服務主機",
+    "driver": "驅動程式",
+    "other": "其他"
   }
 }

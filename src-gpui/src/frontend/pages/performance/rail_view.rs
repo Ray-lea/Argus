@@ -1493,7 +1493,7 @@ impl Desktop {
                     .h(px(24.))
                     .rounded(px(1.))
                     .invisible()
-                    .group_hover("perf-splitter", |s| s.visible())
+                    .group_hover("perf-splitter", move |s| s.visible().bg(p.accent))
                     .bg(p.stroke_strong),
             )
             // Where tests take hold of it.

@@ -21,6 +21,13 @@ pub const DRAG_RADIANS_PER_PIXEL: f32 = 0.0085;
 /// How much one zoom step (a wheel notch or a button press) changes the
 /// distance, as a fraction of the current distance.
 pub const ZOOM_STEP: f32 = 0.12;
+/// The board volume `Camera::fit` keeps inside the viewport: the PCB is 24
+/// across and parts rise a few units above it.
+const FIT_XZ: f32 = 12.5;
+const FIT_Y_MIN: f32 = -0.5;
+const FIT_Y_MAX: f32 = 2.5;
+/// The share of each viewport half-size the fitted board may reach.
+const FIT_MARGIN: f32 = 0.92;
 /// Points closer than this to the camera are clipped.
 const NEAR: f32 = 0.5;
 
@@ -111,6 +118,50 @@ impl Camera {
         Some((ScreenPoint { x, y }, depth))
     }
 
+    /// Camera-space depth of a point (larger is farther), without clipping.
+    pub fn depth(&self, point: Vec3) -> f32 {
+        let (_, _, forward) = self.basis();
+        (point - self.eye()).dot(forward)
+    }
+
+    /// Projects a convex 3D polygon into viewport pixels, clipping it at the
+    /// near plane first so a face that crosses the plane keeps the part that
+    /// is still in front of the camera.
+    pub fn project_polygon(&self, points: &[Vec3], width: f32, height: f32) -> Vec<ScreenPoint> {
+        if points.len() < 3 {
+            return Vec::new();
+        }
+        let (right, up, forward) = self.basis();
+        let eye = self.eye();
+        let focal = self.focal(height);
+        let camera = |point: Vec3| {
+            let relative = point - eye;
+            (relative.dot(right), relative.dot(up), relative.dot(forward))
+        };
+        let mut clipped: Vec<(f32, f32, f32)> = Vec::with_capacity(points.len() + 2);
+        let count = points.len();
+        for index in 0..count {
+            let (ax, ay, az) = camera(points[index]);
+            let (bx, by, bz) = camera(points[(index + 1) % count]);
+            let a_in = az > NEAR;
+            let b_in = bz > NEAR;
+            if a_in {
+                clipped.push((ax, ay, az));
+            }
+            if a_in != b_in {
+                let t = (NEAR - az) / (bz - az);
+                clipped.push((ax + (bx - ax) * t, ay + (by - ay) * t, NEAR));
+            }
+        }
+        clipped
+            .into_iter()
+            .map(|(x, y, depth)| ScreenPoint {
+                x: width * 0.5 + x * focal / depth,
+                y: height * 0.5 - y * focal / depth,
+            })
+            .collect()
+    }
+
     /// The ray from the eye through a viewport pixel.
     pub fn ray(&self, screen: ScreenPoint, width: f32, height: f32) -> Ray {
         let (right, up, forward) = self.basis();
@@ -139,6 +190,55 @@ impl Camera {
     pub fn zoom(&mut self, steps: f32) {
         let factor = 1. - steps * ZOOM_STEP;
         self.distance = (self.distance * factor.clamp(0.5, 1.5)).clamp(MIN_DISTANCE, MAX_DISTANCE);
+    }
+
+    /// Resets the orientation and picks the closest distance that keeps the
+    /// whole board inside a `width` x `height` viewport: the adaptive view
+    /// for the window's current aspect ratio.
+    pub fn fit(&mut self, width: f32, height: f32) {
+        self.yaw = DEFAULT_YAW;
+        self.pitch = DEFAULT_PITCH;
+        self.target = Vec3::ZERO;
+        if !(width > 2. && height > 2.) {
+            self.distance = DEFAULT_DISTANCE;
+            return;
+        }
+        let half_w = width * 0.5 * FIT_MARGIN;
+        let half_h = height * 0.5 * FIT_MARGIN;
+        let fits = |distance: f32| {
+            let camera = Camera { distance, ..*self };
+            let corners = [
+                (-FIT_XZ, FIT_Y_MIN, -FIT_XZ),
+                (FIT_XZ, FIT_Y_MIN, -FIT_XZ),
+                (FIT_XZ, FIT_Y_MIN, FIT_XZ),
+                (-FIT_XZ, FIT_Y_MIN, FIT_XZ),
+                (-FIT_XZ, FIT_Y_MAX, -FIT_XZ),
+                (FIT_XZ, FIT_Y_MAX, -FIT_XZ),
+                (FIT_XZ, FIT_Y_MAX, FIT_XZ),
+                (-FIT_XZ, FIT_Y_MAX, FIT_XZ),
+            ];
+            corners.iter().all(|&(x, y, z)| {
+                camera
+                    .project(Vec3::new(x, y, z), width, height)
+                    .is_some_and(|p| {
+                        (p.x - width * 0.5).abs() <= half_w && (p.y - height * 0.5).abs() <= half_h
+                    })
+            })
+        };
+        if !fits(MAX_DISTANCE) {
+            self.distance = MAX_DISTANCE;
+            return;
+        }
+        let (mut low, mut high) = (MIN_DISTANCE, MAX_DISTANCE);
+        for _ in 0..24 {
+            let mid = (low + high) * 0.5;
+            if fits(mid) {
+                high = mid;
+            } else {
+                low = mid;
+            }
+        }
+        self.distance = high.clamp(MIN_DISTANCE, MAX_DISTANCE);
     }
 }
 
@@ -221,6 +321,77 @@ mod tests {
     }
 
     #[test]
+    fn every_box_corner_projects_at_every_angle() {
+        use crate::hardware_scene::board::{BoardCounts, layout};
+        let parts = layout(&BoardCounts {
+            cpus: 2,
+            ram_slots: 4,
+            ram_used: 2,
+            disks: 4,
+            gpus: 2,
+            nics: 2,
+        });
+        let mut failures = 0usize;
+        let mut min_depth = f32::INFINITY;
+        for yi in 0..360 {
+            let yaw = yi as f32 * std::f32::consts::TAU / 360.;
+            for pi in 0..40 {
+                let pitch = MIN_PITCH + (MAX_PITCH - MIN_PITCH) * pi as f32 / 39.;
+                for &distance in &[MIN_DISTANCE, 28., 36., 50., MAX_DISTANCE] {
+                    let camera = Camera {
+                        yaw,
+                        pitch,
+                        distance,
+                        ..Camera::reset()
+                    };
+                    for part in &parts {
+                        for volume in &part.boxes {
+                            for corner in volume.corners() {
+                                match camera.project_depth(corner, 900., 440.) {
+                                    Some((_, depth)) => min_depth = min_depth.min(depth),
+                                    None => failures += 1,
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(failures, 0, "min depth {min_depth}");
+    }
+
+    #[test]
+    fn a_face_crossing_the_near_plane_is_clipped_not_dropped() {
+        // A camera very close to a large face: some corners are behind the
+        // near plane, and the part in front of it still projects to a visible
+        // polygon.
+        let mut camera = Camera::reset();
+        camera.distance = 2.;
+        let face = [
+            Vec3::new(-10., 0., 1.),
+            Vec3::new(10., 0., 1.),
+            Vec3::new(10., 0., -20.),
+            Vec3::new(-10., 0., -20.),
+        ];
+        assert!(camera.project(face[0], 900., 600.).is_none());
+        assert!(camera.project(face[2], 900., 600.).is_some());
+        let polygon = camera.project_polygon(&face, 900., 600.);
+        assert!(polygon.len() >= 3, "clipped polygon vanished: {polygon:?}");
+        assert!(
+            polygon.iter().all(|p| p.x.is_finite() && p.y.is_finite()),
+            "{polygon:?}"
+        );
+        // A face entirely behind the camera has nothing to project.
+        let behind = [
+            Vec3::new(-1., 0., 5.),
+            Vec3::new(1., 0., 5.),
+            Vec3::new(1., 0., 6.),
+            Vec3::new(-1., 0., 6.),
+        ];
+        assert!(camera.project_polygon(&behind, 900., 600.).is_empty());
+    }
+
+    #[test]
     fn a_ray_through_a_projected_point_returns_to_it() {
         let camera = Camera::reset();
         let point = Vec3::new(3., 1.5, -4.);
@@ -234,5 +405,57 @@ mod tests {
         let center = camera.ray(ScreenPoint { x: 450., y: 350. }, 900., 700.);
         let to_center = camera.target - center.origin;
         assert!((to_center.normalized() - center.direction).length() < 1e-3);
+    }
+
+    #[test]
+    fn fitting_keeps_the_whole_board_inside_the_viewport() {
+        for (width, height) in [(1150., 440.), (900., 440.), (400., 440.), (1600., 600.)] {
+            let mut camera = Camera::reset();
+            camera.drag(120., 30.);
+            camera.zoom(3.);
+            camera.fit(width, height);
+            assert_eq!(camera.yaw, super::DEFAULT_YAW);
+            assert_eq!(camera.pitch, super::DEFAULT_PITCH);
+            assert!(camera.distance >= MIN_DISTANCE && camera.distance <= MAX_DISTANCE);
+            for &(x, z) in &[
+                (-super::FIT_XZ, -super::FIT_XZ),
+                (super::FIT_XZ, -super::FIT_XZ),
+                (super::FIT_XZ, super::FIT_XZ),
+                (-super::FIT_XZ, super::FIT_XZ),
+            ] {
+                for &y in &[super::FIT_Y_MIN, super::FIT_Y_MAX] {
+                    let screen = camera
+                        .project(Vec3::new(x, y, z), width, height)
+                        .expect("corner stays in front of the camera");
+                    assert!(
+                        screen.x >= 0. && screen.x <= width && screen.y >= 0. && screen.y <= height,
+                        "{width}x{height}: corner ({x}, {y}, {z}) at ({}, {})",
+                        screen.x,
+                        screen.y
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_narrower_viewport_fits_from_farther_away() {
+        let mut wide = Camera::reset();
+        wide.fit(1200., 900.);
+        let mut narrow = Camera::reset();
+        narrow.fit(300., 900.);
+        assert!(
+            narrow.distance > wide.distance,
+            "narrow {} wide {}",
+            narrow.distance,
+            wide.distance
+        );
+    }
+
+    #[test]
+    fn fitting_a_tiny_viewport_falls_back_to_the_default_distance() {
+        let mut camera = Camera::reset();
+        camera.fit(0., 0.);
+        assert_eq!(camera.distance, super::DEFAULT_DISTANCE);
     }
 }

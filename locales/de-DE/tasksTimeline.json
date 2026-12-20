@@ -73,6 +73,7 @@
   "processAttribution": "Zuordnung über Prozessverwandtschaft; kein bestätigter MCP-Aufruf, keine Computersteuerung oder manuelle Bedienung",
   "noAutomaticSessions": "Noch keine überwachte KI-Anwendung gefunden. Öffnen Sie eine Chat-App oder ein KI-Codierwerkzeug normal, dann erscheinen eigene Sitzungen; weitere Programme können hinzugefügt werden.",
   "trackDirectory": "Apps / Sitzungen / Prozesse",
+  "resizeDirectory": "Breite der Verzeichnisspalte ändern",
   "zoomOut": "Herauszoomen",
   "zoomIn": "Hineinzoomen",
   "zoomFit": "Alle anpassen",
@@ -134,6 +135,8 @@
   "rangeManual": "Manuell",
   "rangeStart": "Startzeit",
   "rangeEnd": "Endzeit",
+  "followLatestOn": "Beim Ziehen an das rechte Ende der neuesten Zeit folgen (ein)",
+  "followLatestOff": "Beim Ziehen an das rechte Ende der neuesten Zeit folgen (aus)",
   "rangeApply": "Übernehmen",
   "rangeHint": "Gesamten überwachten Zeitbereich anzeigen",
   "rangeDragHint": "Endpunkte ziehen oder auf der Skala einen Zeitraum aufziehen",
@@ -147,5 +150,9 @@
   "rangePlusMinute": "+10 Min.",
   "rangePlusHour": "+1 Stunde",
   "rangePlusDay": "+1 Tag",
-  "machineOnly": "Nur Systemsensoren"
+  "machineOnly": "Nur Systemsensoren",
+  "confirmRemoveTask": "Alle aufgezeichneten Aktivitäten der Aufgabe {name} löschen?",
+  "confirmRemoveProgram": "Automatisch überwachtes Programm {rule} entfernen? Neue KI-Aufgaben hängen es nicht mehr an.",
+  "confirmWarning": "Dies kann nicht rückgängig gemacht werden.",
+  "confirmDelete": "Löschen"
 }

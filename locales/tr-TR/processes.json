@@ -358,6 +358,10 @@
     "type": {
       "label": "Tür",
       "title": "Görev Yöneticisi'ndeki sınıf: uygulama, arka plan işlemi veya Windows işlemi."
+    },
+    "category": {
+      "label": "Kategori",
+      "title": "Sürecin ayrıntılı iç kategorisi: tarayıcı, WebView2, Node.js, Python, Java ve diğerleri."
     }
   },
   "noMatch": "“{query}” ile eşleşen işlem yok",
@@ -608,5 +612,23 @@
       "media": "Medya hizmeti",
       "plugin": "Eklenti işlemi"
     }
+  },
+  "subCategory": {
+    "web": "Tarayıcı",
+    "webView": "WebView2",
+    "nodeJs": "Node.js",
+    "python": "Python",
+    "java": "Java",
+    "go": "Go",
+    "rust": "Rust",
+    "electron": "Electron",
+    "dotNet": ".NET",
+    "cpp": "C/C++",
+    "runtime": "Çalışma zamanı",
+    "packaged": "Paketlenmiş uygulama",
+    "windowsCore": "Windows çekirdeği",
+    "serviceHost": "Hizmet ana bilgisayarı",
+    "driver": "Sürücü",
+    "other": "Diğer"
   }
 }

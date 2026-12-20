@@ -14,6 +14,7 @@ use argus_app::commands::{AppInfo, HistoryUsageView};
 use argus_core::details::ProcessDetails;
 use argus_core::filelock::LockReport;
 use argus_core::hardware::disk_details::DiskDetails;
+use argus_core::hardware_test::HardwareTestResult;
 use argus_core::history::{
     HistoryChannel, HistoryEvents, HistoryFrame, HistorySeries, HistoryTable,
 };
@@ -155,6 +156,8 @@ pub(in crate::frontend) struct Held {
     pub(in crate::frontend) inspector: Option<std::sync::Arc<argus_core::inspector::Report>>,
     /// Each disk's details, by its index.
     pub(in crate::frontend) disk_details: HashMap<u64, DiskDetails>,
+    /// Each hardware test's last result, by its item and test kind key.
+    pub(in crate::frontend) hardware_tests: HashMap<String, HardwareTestResult>,
 }
 
 impl Held {
@@ -190,6 +193,7 @@ impl Held {
             history_given: GivenHistory::default(),
             details: HashMap::new(),
             disk_details: HashMap::new(),
+            hardware_tests: HashMap::new(),
         }
     }
 
@@ -319,6 +323,9 @@ impl Held {
             (Answer::DiskDetails(index), AppReply::DiskDetails(told)) => {
                 self.disk_details.insert(*index, (**told).clone());
             }
+            (Answer::HardwareTest(key), AppReply::HardwareTest(told)) => {
+                self.hardware_tests.insert(key.clone(), (**told).clone());
+            }
             _ => return false,
         }
         true
@@ -363,6 +370,9 @@ impl Held {
             Answer::DiskDetails(index) => {
                 self.disk_details.remove(index);
             }
+            Answer::HardwareTest(key) => {
+                self.hardware_tests.remove(key);
+            }
             _ => {}
         }
     }
@@ -406,6 +416,7 @@ impl Held {
             Answer::Details(key) => self.details.contains_key(key),
             Answer::Inspector => self.inspector.is_some(),
             Answer::DiskDetails(index) => self.disk_details.contains_key(index),
+            Answer::HardwareTest(key) => self.hardware_tests.contains_key(key),
             _ => false,
         }
     }

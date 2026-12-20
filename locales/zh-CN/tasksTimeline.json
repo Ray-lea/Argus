@@ -73,6 +73,7 @@
   "processAttribution": "进程父子关系归因，不代表已确认的 MCP、电脑控制或人工操作",
   "noAutomaticSessions": "暂未发现受监控的 AI 程序。正常打开对话客户端或 AI 编程工具后，这里会出现独立会话；也可添加其他需要监控的程序。",
   "trackDirectory": "程序 / 会话 / 进程",
+  "resizeDirectory": "调整目录列宽度",
   "zoomOut": "缩小时间范围",
   "zoomIn": "放大时间范围",
   "zoomFit": "全部记录",
@@ -134,6 +135,8 @@
   "rangeManual": "手动",
   "rangeStart": "起始时间",
   "rangeEnd": "结束时间",
+  "followLatestOn": "拖到最右侧时自动跟随最新时间（已开启）",
+  "followLatestOff": "拖到最右侧时自动跟随最新时间（已关闭）",
   "rangeApply": "应用",
   "rangeHint": "显示全部已监控时间范围",
   "rangeDragHint": "拖动两端手柄调整范围，或在刻度上拖拽框选时间段",
@@ -147,5 +150,9 @@
   "rangePlusMinute": "+10 分钟",
   "rangePlusHour": "+1 小时",
   "rangePlusDay": "+1 天",
-  "machineOnly": "仅整机传感器"
+  "machineOnly": "仅整机传感器",
+  "confirmRemoveTask": "确定要删除任务 {name} 的全部记录吗？",
+  "confirmRemoveProgram": "确定要移除自动监控程序 {rule} 吗？后续新建 AI 任务将不再附加该程序。",
+  "confirmWarning": "此操作不可恢复。",
+  "confirmDelete": "确认删除"
 }

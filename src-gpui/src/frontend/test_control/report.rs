@@ -563,6 +563,10 @@ impl Desktop {
             "cursorFraction": self.tasks.hover_fraction,
             "cursorInRange": self.tasks.hover_in_range,
             "dragging": self.tasks.range_drag.is_some(),
+            "directoryWidth": self.tasks.directory_width,
+            "directoryDragging": self.tasks.directory_drag.is_some(),
+            "followingLatest": self.tasks.follow_now,
+            "followLatestEnabled": self.tasks.range_follow_latest.unwrap_or(true),
         })
     }
 

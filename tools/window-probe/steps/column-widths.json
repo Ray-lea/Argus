@@ -1,12 +1,12 @@
 {
   "about": "检查进程列的自动宽度：宽窗口不出现横向滚动，悬停列边界时显示竖线与提示，拖动列边界后该列保持手动宽度且其他列不变，双击列边界恢复自动宽度，以及“全宽”。`inspectMenu` 核对表头菜单的“自动调整此列宽度”在列未拖动时不可用；`inspect columns` 的 `autoWidth`、`fullWidth` 为文本列多数行与全部行所需的宽度。",
-  "window": [1700, 1000],
+  "window": [1800, 1000],
   "steps": [
     { "note": "Automatic widths: the columns take what their contents need and no more; the long service name is cut short." },
     { "control": { "page": "processes", "pointerOutside": true }, "inspect": "columns", "label": "wide",
-      "expect": { "state.scroll.maxX": 0, "state.visible.1.width": 64, "state.visible.2.width": 64 }, "capture": "wide" },
+      "expect": { "state.scroll.maxX": 0, "state.visible.1.width": 64, "state.visible.2.width": 64, "state.visible.11.width": 136 }, "capture": "wide" },
     { "probe": "size 1100 800", "wait": 1500, "inspect": "columns", "label": "narrow", "capture": "narrow" },
-    { "probe": "size 1700 1000", "wait": 1500 },
+    { "probe": "size 1800 1000", "wait": 1500 },
 
     { "note": "The column menu: auto-fit this column (nothing to restore yet) and full width." },
     { "control": { "pointer": { "at": "header:cpu", "event": "context" } }, "inspect": "menu", "label": "header-menu",

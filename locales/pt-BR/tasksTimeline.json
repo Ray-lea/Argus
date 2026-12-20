@@ -73,6 +73,7 @@
   "processAttribution": "Atribuição por linhagem de processos; não confirma chamada MCP, ação de controle do computador ou operação humana",
   "noAutomaticSessions": "Nenhum aplicativo de IA monitorado encontrado. Abra um aplicativo de conversa ou ferramenta de programação com IA normalmente e sessões separadas aparecerão aqui; outros programas também podem ser adicionados.",
   "trackDirectory": "Aplicativos / sessões / processos",
+  "resizeDirectory": "Redimensionar a coluna de diretório",
   "zoomOut": "Reduzir zoom",
   "zoomIn": "Aumentar zoom",
   "zoomFit": "Ajustar tudo",
@@ -134,6 +135,8 @@
   "rangeManual": "Manual",
   "rangeStart": "Hora de início",
   "rangeEnd": "Hora de término",
+  "followLatestOn": "Acompanhar o horário mais recente ao arrastar até a extremidade direita (ativado)",
+  "followLatestOff": "Acompanhar o horário mais recente ao arrastar até a extremidade direita (desativado)",
   "rangeApply": "Aplicar",
   "rangeHint": "Mostrar todo o intervalo monitorado",
   "rangeDragHint": "Arraste as alças ou selecione um período na escala",
@@ -147,5 +150,9 @@
   "rangePlusMinute": "+10 min",
   "rangePlusHour": "+1 hora",
   "rangePlusDay": "+1 dia",
-  "machineOnly": "Somente sensores do sistema"
+  "machineOnly": "Somente sensores do sistema",
+  "confirmRemoveTask": "Excluir toda a atividade registrada da tarefa {name}?",
+  "confirmRemoveProgram": "Remover o programa monitorado automaticamente {rule}? Novas tarefas de IA não o anexarão mais.",
+  "confirmWarning": "Esta ação não pode ser desfeita.",
+  "confirmDelete": "Excluir"
 }

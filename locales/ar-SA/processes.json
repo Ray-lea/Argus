@@ -366,6 +366,10 @@
     "type": {
       "label": "النوع",
       "title": "تصنيف إدارة المهام: تطبيق أو عملية خلفية أو عملية Windows."
+    },
+    "category": {
+      "label": "الفئة",
+      "title": "الفئة الداخلية التفصيلية للعملية: المتصفح وWebView2 وNode.js وPython وJava وغيرها."
     }
   },
   "noMatch": "لا توجد عمليات تطابق «{query}»",
@@ -644,5 +648,23 @@
       "media": "خدمة الوسائط",
       "plugin": "عملية المكوّن الإضافي"
     }
+  },
+  "subCategory": {
+    "web": "المتصفح",
+    "webView": "WebView2",
+    "nodeJs": "Node.js",
+    "python": "Python",
+    "java": "Java",
+    "go": "Go",
+    "rust": "Rust",
+    "electron": "Electron",
+    "dotNet": ".NET",
+    "cpp": "C/C++",
+    "runtime": "بيئة التشغيل",
+    "packaged": "تطبيق محزوم",
+    "windowsCore": "نواة Windows",
+    "serviceHost": "مضيف الخدمة",
+    "driver": "برنامج التشغيل",
+    "other": "أخرى"
   }
 }

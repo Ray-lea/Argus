@@ -146,6 +146,27 @@ impl NativeTable {
         }
     }
 }
+/// Whether the row at `index` carries the alternating process-list stripe.
+/// Headings and other pages keep their own fills.
+pub(super) fn stripes_row(page: Page, index: usize, heading: bool) -> bool {
+    page == Page::Processes && index % 2 == 1 && !heading
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Page, stripes_row};
+
+    #[test]
+    fn process_rows_stripe_every_other_row_without_headings() {
+        assert!(!stripes_row(Page::Processes, 0, false));
+        assert!(stripes_row(Page::Processes, 1, false));
+        assert!(!stripes_row(Page::Processes, 2, false));
+        assert!(stripes_row(Page::Processes, 3, false));
+        assert!(!stripes_row(Page::Processes, 1, true));
+        assert!(!stripes_row(Page::Services, 1, false));
+    }
+}
+
 impl TableDelegate for NativeTable {
     /// A double-click on a process column's edge: with automatic widths on,
     /// a column dragged to a width follows its contents again; with them
@@ -855,6 +876,11 @@ impl TableDelegate for NativeTable {
                     let delegate = state.delegate_mut();
                     delegate.row_click = Some((index, event.clone(), delegate.pressed_at.take()));
                 }))
+            })
+            // Alternate rows of the process list carry a slightly darker
+            // tone; headings and selection keep their own fills.
+            .when(stripes_row(self.page, index, row.section.is_some()), |d| {
+                d.bg(p.stripe)
             })
             // A group's heading in its colour (`groups`).
             .when_some(tint, |d, tint| d.bg(tint))

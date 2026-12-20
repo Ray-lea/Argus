@@ -5,8 +5,11 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "reset": "Reset view",
+    "fit": "Fit view",
     "autoRotate": "Auto-rotate",
-    "labels": "Part labels"
+    "labels": "Part labels",
+    "resizeHeight": "Resize the board overview height",
+    "resize": "Resize the board overview and self-check panes"
   },
   "selfcheck": {
     "title": "Hardware self-check",
@@ -32,14 +35,19 @@
     "byConnection": "By connection",
     "showHidden": "Show hidden devices",
     "refresh": "Refresh",
-    "filtered": "{count} devices match"
+    "filtered": "{count} devices match",
+    "resize": "Resize the device tree and details pane"
   },
   "part": {
     "board": "Motherboard",
     "cpu": "Processor",
+    "cpuIndexed": "Processor {index}",
     "memory": "Memory",
+    "memoryIndexed": "Memory {index}",
     "disk": "Storage",
+    "diskIndexed": "Storage device {index}",
     "gpu": "Graphics card",
+    "gpuIndexed": "Graphics card {index}",
     "nic": "Network adapter",
     "vrm": "Power delivery",
     "chipset": "Chipset",
@@ -334,5 +342,66 @@
     "searching": "Searching Windows Update for drivers…",
     "unavailable": "Windows Update is unavailable, so drivers cannot be searched online.",
     "noUpdates": "No driver updates are available."
+  },
+  "audit": {
+    "title": "Per-hardware self-check",
+    "hint": "Inspect each device's own readings and status, and run interactive tests",
+    "enabled": "Enabled",
+    "fact": {
+      "temperature": "Temperature",
+      "capacity": "Capacity",
+      "state": "State"
+    },
+    "test": {
+      "cpu": "Run compute benchmark",
+      "memory": "Run bandwidth test",
+      "disk": "Run read/write benchmark",
+      "network": "Run latency test",
+      "diskHealth": "Read health data",
+      "running": "Testing…"
+    },
+    "result": {
+      "cpu": "Single-core {single} Mops/s · Multi-core {multi} Mops/s · {threads} threads · {duration} ms",
+      "memory": "Copy bandwidth {bandwidth} GB/s · {size} MiB · {duration} ms",
+      "disk": "Sequential write {write} MB/s · Sequential read {read} MB/s · {size} MiB · {duration} ms",
+      "network": "Round-trip latency {rtt} ms · {ok}/{total} resolvers responded"
+    },
+    "error": {
+      "failed": "Test did not complete",
+      "io": "Could not read or write the test file",
+      "permission": "Permission denied",
+      "noSpace": "Not enough disk space",
+      "timeout": "Network request timed out",
+      "unreachable": "Could not reach the network",
+      "unsupported": "This test is not supported on this system"
+    }
+  },
+  "thermal": {
+    "title": "Live temperatures and fans",
+    "hint": "Live readings from hardware sensors; unreported items show —",
+    "gpu": "Graphics card {index} temperature",
+    "disk": "Storage {index} temperature",
+    "gpuFan": "Graphics card {index} fan",
+    "fans": "Fan speed"
+  },
+  "label": {
+    "selfcheck": "Self-check"
+  },
+  "model": {
+    "import": "Import model",
+    "restore": "Restore built-in model",
+    "filter": "Argus board model",
+    "imported": "Custom model imported: {name}",
+    "restored": "Built-in board model restored",
+    "untitled": "Custom board",
+    "error": {
+      "tooLarge": "Model file exceeds the size limit",
+      "json": "Model file is not valid JSON",
+      "format": "Not a valid Argus board model file",
+      "version": "Unsupported board model version",
+      "board": "Model must contain a board part",
+      "part": "Model contains an unknown or duplicate part: {name}",
+      "geometry": "Part {name} has invalid geometry or style"
+    }
   }
 }

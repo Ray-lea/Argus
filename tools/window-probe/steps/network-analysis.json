@@ -1,0 +1,39 @@
+{
+  "about": "网络拓扑页的网络分析与 Wireshark 联动卡片：展开检测、载入内置 pcapng 示例、数据包/会话标签切换与窄窗口布局。只验证文件事实解析与确定性过滤器入口，不产生拓扑推断边，也不执行 pktmon 抓包。",
+  "window": [1400, 900],
+  "steps": [
+    { "control": { "page": "performance", "deviceKind": "network", "networkTopology": false, "motion": "off", "pointerOutside": true }, "inspect": "layout", "label": "net", "capture": "network" },
+
+    { "control": { "clickAnchor": "network-page-topology" }, "wait": 400, "inspect": "layout", "label": "topo",
+      "expect": { "performance.networkTopology": true, "performance.topologyNodes": 3 }, "capture": "topology" },
+
+    { "note": "展开网络分析卡片；检测在后台执行，本机是否安装 Wireshark 不作为断言。" },
+    { "control": { "clickAnchor": "network-analysis-toggle" }, "wait": 1400, "inspect": "layout", "label": "expanded",
+      "expect": { "performance.networkAnalysisExpanded": true, "performance.networkAnalysisDetectAttempted": true, "performance.networkAnalysisHasError": false },
+      "capture": "analysis-expanded" },
+
+    { "note": "卡片操作行在折叠线以下，先向下滚动主内容区（合成滚轮向下为负 lines）。" },
+    { "control": { "mouse": { "type": "move", "x": 700, "y": 700 } } },
+    { "control": { "wheel": { "x": 700, "y": 700, "lines": -9 } }, "wait": 250 },
+    { "control": { "wheel": { "x": 700, "y": 700, "lines": -9 } }, "wait": 400, "inspect": "layout", "label": "actions", "capture": "analysis-actions" },
+
+    { "note": "载入内置三帧 pcapng 示例：3 个数据包、2 个归一化会话（TCP 双向合并）。" },
+    { "control": { "clickAnchor": "network-analysis-load-sample" }, "wait": 900, "inspect": "layout", "label": "packets",
+      "expect": { "performance.networkAnalysisPackets": 3, "performance.networkAnalysisConversations": 2, "performance.networkAnalysisTab": "packets", "performance.networkAnalysisHasError": false },
+      "capture": "analysis-sample-packets" },
+
+    { "control": { "wheel": { "x": 700, "y": 700, "lines": -5 } }, "wait": 300 },
+    { "control": { "clickAnchor": "network-analysis-tab-conversations" }, "wait": 350, "inspect": "layout", "label": "conversations",
+      "expect": { "performance.networkAnalysisTab": "conversations", "performance.networkAnalysisPackets": 3, "performance.networkAnalysisConversations": 2 },
+      "capture": "analysis-sample-conversations" },
+
+    { "control": { "clickAnchor": "network-analysis-tab-packets" }, "wait": 300, "inspect": "layout", "label": "back-packets",
+      "expect": { "performance.networkAnalysisTab": "packets" }, "capture": "analysis-back-packets" },
+
+    { "note": "窄窗口核对表格与操作行不溢出。" },
+    { "probe": "size 1024 768" },
+    { "control": { "pointerOutside": true }, "wait": 500, "inspect": "layout", "label": "narrow", "capture": "analysis-narrow" },
+    { "probe": "size 1400 900" },
+    { "wait": 300 }
+  ]
+}

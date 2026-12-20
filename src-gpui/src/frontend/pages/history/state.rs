@@ -19,7 +19,7 @@ pub(super) const SLOW: Duration = Duration::from_millis(250);
 /// How many answers for other windows are kept (`HistoryState::stash`).
 const STASHED: usize = 4;
 /// The narrowest a lane can be dragged, header included.
-pub(super) const MIN_LANE: f32 = 76.;
+pub(super) const MIN_LANE: f32 = 90.;
 /// The lanes as a list arranged by dragging (`reorder`), each by its id.
 pub(super) const LANES: &str = "history-lanes";
 
@@ -737,7 +737,7 @@ impl Default for HistoryState {
             mode: TableMode::Moment,
             hover: None,
             band: true,
-            split: 0.6,
+            split: 0.66,
             drag: None,
             geometry: Rc::default(),
             channels: Vec::new(),

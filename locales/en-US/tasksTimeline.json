@@ -73,6 +73,7 @@
   "processAttribution": "Attributed by process lineage; not a confirmed MCP call, computer-control action or human operation",
   "noAutomaticSessions": "No monitored AI application has been found yet. Open a conversation app or AI coding tool normally and separate sessions will appear here; other programs can be added too.",
   "trackDirectory": "Apps / sessions / processes",
+  "resizeDirectory": "Resize the directory column",
   "zoomOut": "Zoom out",
   "zoomIn": "Zoom in",
   "zoomFit": "Fit all",
@@ -134,6 +135,8 @@
   "rangeManual": "Manual",
   "rangeStart": "Start time",
   "rangeEnd": "End time",
+  "followLatestOn": "Follow the latest time when dragged to the right end (on)",
+  "followLatestOff": "Follow the latest time when dragged to the right end (off)",
   "rangeApply": "Apply",
   "rangeHint": "Show the full monitored time range",
   "rangeDragHint": "Drag the end handles or drag on the scale to select a period",
@@ -147,5 +150,9 @@
   "rangePlusMinute": "+10 min",
   "rangePlusHour": "+1 hour",
   "rangePlusDay": "+1 day",
-  "machineOnly": "Machine sensors only"
+  "machineOnly": "Machine sensors only",
+  "confirmRemoveTask": "Delete all recorded activity for task {name}?",
+  "confirmRemoveProgram": "Remove auto-monitored program {rule}? New AI tasks will no longer attach it.",
+  "confirmWarning": "This cannot be undone.",
+  "confirmDelete": "Delete"
 }

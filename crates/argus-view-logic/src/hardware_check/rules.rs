@@ -153,7 +153,7 @@ fn cpu_temperature(inputs: &CheckInputs) -> CheckItem {
     };
     with_part(
         make_item("cpu.temperature", status, key, params),
-        PartId::Cpu,
+        PartId::Cpu(0),
     )
 }
 
@@ -401,7 +401,7 @@ fn cpu_load(inputs: &CheckInputs) -> CheckItem {
         (CheckStatus::Pass, "hardware.check.detail.cpuLoadNormal")
     };
     let params = vec![("value", percent(value))];
-    with_part(make_item("cpu.load", status, key, params), PartId::Cpu)
+    with_part(make_item("cpu.load", status, key, params), PartId::Cpu(0))
 }
 
 fn cpu_frequency(inputs: &CheckInputs) -> CheckItem {
@@ -425,7 +425,10 @@ fn cpu_frequency(inputs: &CheckInputs) -> CheckItem {
         (CheckStatus::Pass, "hardware.check.detail.frequencyNormal")
     };
     let params = vec![("current", gigahertz(current)), ("base", gigahertz(base))];
-    with_part(make_item("cpu.frequency", status, key, params), PartId::Cpu)
+    with_part(
+        make_item("cpu.frequency", status, key, params),
+        PartId::Cpu(0),
+    )
 }
 
 fn gpu_load(inputs: &CheckInputs) -> CheckItem {
@@ -885,14 +888,14 @@ mod tests {
         assert_eq!(status_of(&report, "cpu.temperature"), CheckStatus::Warn);
         assert_eq!(
             report.part_overrides(),
-            vec![(PartId::Cpu, PartStatus::Warn)]
+            vec![(PartId::Cpu(0), PartStatus::Warn)]
         );
         inputs.cpu.temperature_c = Some(CPU_FAULT_TEMP_C);
         let report = evaluate(&inputs);
         assert_eq!(status_of(&report, "cpu.temperature"), CheckStatus::Fail);
         assert_eq!(
             report.part_overrides(),
-            vec![(PartId::Cpu, PartStatus::Fault)]
+            vec![(PartId::Cpu(0), PartStatus::Fault)]
         );
         assert_eq!(report.worst(), CheckStatus::Fail);
     }

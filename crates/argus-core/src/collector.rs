@@ -641,6 +641,23 @@ where
             .map(|d| d.as_millis() as i64)
             .unwrap_or_default();
         self.leaks.observe(timestamp, &processes);
+        // The ETW tracker owns the bounded five-tuple table; attach its
+        // per-window snapshot to the authoritative topology. When the trace
+        // is unavailable the topology keeps the empty flow list instead of
+        // inferring edges from process byte counters.
+        #[cfg(windows)]
+        if let Some(tracker) = self.network.tracker.as_ref() {
+            let (mut flows, flow_truncated) = tracker.flow_snapshot(timestamp);
+            let process_names: HashMap<u32, &str> =
+                processes.iter().map(|row| (row.pid, &*row.name)).collect();
+            for flow in &mut flows {
+                if let Some(name) = process_names.get(&flow.key.pid) {
+                    flow.process_name = Some((*name).to_owned());
+                }
+            }
+            hardware.topology.flows = flows;
+            hardware.topology.flow_truncated = flow_truncated;
+        }
         SnapshotBuilder(Snapshot {
             seq: self.seq,
             timestamp,

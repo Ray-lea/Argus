@@ -80,6 +80,8 @@ pub(in crate::frontend) enum Answer {
     Inspector,
     /// A disk's details, by its index.
     DiskDetails(u64),
+    /// One hardware test's result, by the item and test kind key.
+    HardwareTest(String),
 }
 
 /// The answers without a parameter, each with its name.
@@ -126,6 +128,7 @@ const NAMED: [(Answer, &str); 37] = [
 const DETAILS: &str = "details:";
 const DEVICE_DETAILS: &str = "deviceDetails.";
 const DISK_DETAILS: &str = "diskDetails.";
+const HARDWARE_TEST: &str = "hardwareTest.";
 const HISTORY_AHEAD: &str = "historyAhead.";
 const HISTORY_CURVE: &str = "historyCurve.";
 
@@ -141,6 +144,9 @@ impl Answer {
         }
         if let Some(index) = name.strip_prefix(DISK_DETAILS) {
             return index.parse().ok().map(Answer::DiskDetails);
+        }
+        if let Some(key) = name.strip_prefix(HARDWARE_TEST) {
+            return (!key.is_empty()).then(|| Answer::HardwareTest(key.to_owned()));
         }
         if let Some(id) = name.strip_prefix(HISTORY_AHEAD) {
             return Some(Answer::HistoryAhead(id.to_owned()));
@@ -171,6 +177,10 @@ mod tests {
                 Answer::Details("9220:1792249516547".into()),
             ),
             ("diskDetails.1", Answer::DiskDetails(1)),
+            (
+                "hardwareTest.cpu:cpuBenchmark",
+                Answer::HardwareTest("cpu:cpuBenchmark".into()),
+            ),
             ("historyAhead.week", Answer::HistoryAhead("week".into())),
             ("historyCurve.cpu", Answer::HistoryCurve("cpu".into())),
         ] {

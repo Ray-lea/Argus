@@ -26,6 +26,9 @@ pub struct Palette {
     pub tip: Hsla,
     pub control: Hsla,
     pub hover: Hsla,
+    /// Alternate row fill of the process list: a slightly darker tone of the
+    /// list surface, in both modes.
+    pub stripe: Hsla,
     pub accent: Hsla,
     pub cpu: Hsla,
     pub cpu_e: Hsla,
@@ -173,6 +176,12 @@ impl Palette {
             tip: token("tip", dark),
             control: colors.secondary,
             hover: colors.list_hover,
+            stripe: Hsla {
+                h: 0.,
+                s: 0.,
+                l: 0.,
+                a: if dark { 0.16 } else { 0.028 },
+            },
             accent: colors.primary,
             cpu: colors.chart_1,
             cpu_e: token("cpu-e", dark),

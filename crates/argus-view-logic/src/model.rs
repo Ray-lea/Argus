@@ -277,6 +277,289 @@ pub(super) fn service_title(p: &ProcessRow, hosted: &HashMap<u64, Vec<String>>) 
     ))
 }
 
+/// Fine-grained internal category inferred from the process identity
+/// (name, description, company, package, webview). Used to order rows and
+/// to group related languages and runtimes next to each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SubCategory {
+    Web,
+    WebView,
+    NodeJs,
+    Python,
+    Java,
+    Go,
+    Rust,
+    Electron,
+    DotNet,
+    Cpp,
+    Runtime,
+    Packaged,
+    WindowsCore,
+    ServiceHost,
+    Driver,
+    Other,
+}
+
+impl SubCategory {
+    /// Every category, in sort order.
+    pub const ALL: [Self; 16] = [
+        Self::WindowsCore,
+        Self::ServiceHost,
+        Self::Driver,
+        Self::WebView,
+        Self::Web,
+        Self::Runtime,
+        Self::Packaged,
+        Self::NodeJs,
+        Self::Python,
+        Self::Java,
+        Self::Go,
+        Self::Rust,
+        Self::DotNet,
+        Self::Cpp,
+        Self::Electron,
+        Self::Other,
+    ];
+
+    /// The locale key suffix under `processes.subCategory`.
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Web => "web",
+            Self::WebView => "webView",
+            Self::NodeJs => "nodeJs",
+            Self::Python => "python",
+            Self::Java => "java",
+            Self::Go => "go",
+            Self::Rust => "rust",
+            Self::Electron => "electron",
+            Self::DotNet => "dotNet",
+            Self::Cpp => "cpp",
+            Self::Runtime => "runtime",
+            Self::Packaged => "packaged",
+            Self::WindowsCore => "windowsCore",
+            Self::ServiceHost => "serviceHost",
+            Self::Driver => "driver",
+            Self::Other => "other",
+        }
+    }
+
+    /// The English name, used in tests and diagnostics.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Web => "Web",
+            Self::WebView => "WebView",
+            Self::NodeJs => "Node.js",
+            Self::Python => "Python",
+            Self::Java => "Java",
+            Self::Go => "Go",
+            Self::Rust => "Rust",
+            Self::Electron => "Electron",
+            Self::DotNet => ".NET",
+            Self::Cpp => "C/C++",
+            Self::Runtime => "Runtime",
+            Self::Packaged => "Packaged",
+            Self::WindowsCore => "Windows Core",
+            Self::ServiceHost => "Service Host",
+            Self::Driver => "Driver",
+            Self::Other => "Other",
+        }
+    }
+
+    /// Stable sort order: Windows Core and Service Host first, then browser
+    /// hosts and apps, runtimes, packaged apps, languages, frameworks, and
+    /// finally Other.
+    pub fn rank(self) -> u8 {
+        match self {
+            Self::WindowsCore => 0,
+            Self::ServiceHost => 1,
+            Self::Driver => 2,
+            Self::WebView => 10,
+            Self::Web => 11,
+            Self::Runtime => 20,
+            Self::Packaged => 21,
+            Self::NodeJs => 30,
+            Self::Python => 31,
+            Self::Java => 32,
+            Self::Go => 33,
+            Self::Rust => 34,
+            Self::DotNet => 35,
+            Self::Cpp => 36,
+            Self::Electron => 40,
+            Self::Other => 99,
+        }
+    }
+}
+
+/// Executable names of Windows' own processes, for snapshots whose
+/// `windows_core` flag is not set (and as a fallback for unusual builds).
+const WINDOWS_CORE_NAMES: &[&str] = &[
+    "system",
+    "idle",
+    "registry",
+    "memory compression",
+    "smss.exe",
+    "csrss.exe",
+    "wininit.exe",
+    "winlogon.exe",
+    "services.exe",
+    "lsass.exe",
+    "fontdrvhost.exe",
+    "dwm.exe",
+    "ctfmon.exe",
+    "conhost.exe",
+    "dllhost.exe",
+    "taskhostw.exe",
+    "runtimebroker.exe",
+    "searchindexer.exe",
+    "searchui.exe",
+    "shellappruntime.exe",
+    "sihost.exe",
+    "startmenuexperiencehost.exe",
+    "textinputhost.exe",
+    "securityhealthservice.exe",
+    "securityhealthsystray.exe",
+    "wmiprvse.exe",
+    "wudfhost.exe",
+    "fontcache.exe",
+    "fontcacheman.exe",
+    "msmpeng.exe",
+    "msmpengsrv.exe",
+    "moobservice.exe",
+];
+
+/// Executables built on Electron, whose own name does not say so.
+const ELECTRON_APPS: &[&str] = &[
+    "electron", "code", "cursor", "vscodium", "slack", "discord", "obsidian", "notion", "postman",
+    "figma", "teams", "ms-teams",
+];
+
+/// Browser executables.
+const BROWSER_APPS: &[&str] = &[
+    "chrome",
+    "msedge",
+    "firefox",
+    "brave",
+    "opera",
+    "vivaldi",
+    "iexplore",
+    "arc",
+    "chromium",
+    "waterfox",
+    "librewolf",
+];
+
+/// Script and shell hosts grouped under Runtime.
+const RUNTIME_HOSTS: &[&str] = &[
+    "wscript",
+    "cscript",
+    "powershell",
+    "pwsh",
+    "cmd",
+    "wsl",
+    "wslhost",
+    "bash",
+    "mshta",
+];
+
+/// Infer the fine-grained category of a process from its name and metadata.
+pub fn sub_category(p: &ProcessRow) -> SubCategory {
+    let lower = p.name.to_ascii_lowercase();
+    let desc = p.description.as_deref().unwrap_or("").to_ascii_lowercase();
+    let company = p.company.as_deref().unwrap_or("").to_ascii_lowercase();
+    let exe = lower.strip_suffix(".exe").unwrap_or(&lower);
+
+    // WebView processes host browser content for another app.
+    if p.web_view.is_some() || exe == "msedgewebview2" {
+        return SubCategory::WebView;
+    }
+    // Service host carrying Windows services.
+    if lower.starts_with("svchost") {
+        return SubCategory::ServiceHost;
+    }
+    // Drivers and kernel helpers.
+    if lower.ends_with(".sys")
+        || matches!(lower.as_str(), "dpc" | "interrupts")
+        || lower.starts_with("driverscan")
+    {
+        return SubCategory::Driver;
+    }
+    // Windows kernel and shell components (apps such as Explorer keep their
+    // own category even though they ship with Windows).
+    if !p.in_apps() && (p.windows_core || WINDOWS_CORE_NAMES.contains(&lower.as_str())) {
+        return SubCategory::WindowsCore;
+    }
+    // A packaged Windows app (UWP / MSIX).
+    if p.package.is_some() {
+        return SubCategory::Packaged;
+    }
+    let has =
+        |needle: &str| lower.contains(needle) || desc.contains(needle) || company.contains(needle);
+
+    if ELECTRON_APPS.contains(&exe) || has("electron") {
+        return SubCategory::Electron;
+    }
+    if BROWSER_APPS.contains(&exe)
+        || desc.contains("google chrome")
+        || desc.contains("mozilla firefox")
+        || desc.contains("microsoft edge")
+    {
+        return SubCategory::Web;
+    }
+    if matches!(exe, "node" | "nodejs" | "npm" | "npx") || has("node.js") || has("nodejs") {
+        return SubCategory::NodeJs;
+    }
+    if exe.starts_with("python") || matches!(exe, "py" | "pyw") || has("python") {
+        return SubCategory::Python;
+    }
+    if exe.starts_with("java")
+        || exe.starts_with("jdk")
+        || exe.starts_with("jre")
+        || has("openjdk")
+        || desc.contains("java(tm)")
+        || desc.contains("java runtime")
+        || desc.contains("java virtual machine")
+    {
+        return SubCategory::Java;
+    }
+    if matches!(exe, "dotnet")
+        || exe.starts_with("dotnet.")
+        || has("dotnet")
+        || desc.contains(".net")
+    {
+        return SubCategory::DotNet;
+    }
+    if matches!(exe, "go" | "gopls" | "gofmt")
+        || has("golang")
+        || company.contains("the go authors")
+        || desc.contains("go language")
+    {
+        return SubCategory::Go;
+    }
+    if exe.starts_with("rust")
+        || exe == "cargo"
+        || exe.starts_with("cargo-")
+        || matches!(exe, "clippy-driver" | "rls")
+        || has("rust-lang")
+        || has("rustup")
+        || desc.contains("rust compiler")
+    {
+        return SubCategory::Rust;
+    }
+    if has("c++")
+        || has("cplusplus")
+        || has("msvc")
+        || has("vcruntime")
+        || has("visual c++")
+        || matches!(exe, "cl" | "link" | "vctip" | "mspdbsrv")
+    {
+        return SubCategory::Cpp;
+    }
+    if RUNTIME_HOSTS.contains(&exe) || has("runtime") {
+        return SubCategory::Runtime;
+    }
+    SubCategory::Other
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SectionKind {
     Apps,
@@ -789,6 +1072,7 @@ impl Row {
                 | ProcessColumn::CreateTime
                 | ProcessColumn::Elevated
                 | ProcessColumn::Type
+                | ProcessColumn::Category
                 | ProcessColumn::Gpu
                 | ProcessColumn::GpuDedicated
                 | ProcessColumn::GpuShared
@@ -856,6 +1140,11 @@ impl Row {
         // if any of its processes is one. A window row has no type.
         if col == ProcessColumn::Type {
             return (self.member_count() > 0).then(|| SectionKind::of(self.members()).key());
+        }
+        // A group's category is its lead process's; a window has none.
+        if col == ProcessColumn::Category {
+            let lead = self.primary_process().or_else(|| self.members().next())?;
+            return Some(sub_category(lead).key());
         }
         let first = col.process_text(self.members().next()?)?;
         self.members()
@@ -2871,5 +3160,92 @@ mod tests {
             normalized_image_path(r"//?/UNC/Server/Share/Tool.EXE"),
             r"\\server\share\tool.exe"
         );
+    }
+
+    #[test]
+    fn every_internal_category_is_recognized_and_has_a_unique_rank_and_key() {
+        use super::{SubCategory, sub_category};
+        let row =
+            |value: serde_json::Value| -> ProcessRow { serde_json::from_value(value).unwrap() };
+        let cases = [
+            (
+                SubCategory::Web,
+                serde_json::json!({"name": "chrome.exe", "description": "Google Chrome", "company": "Google LLC"}),
+            ),
+            (
+                SubCategory::WebView,
+                serde_json::json!({"name": "msedgewebview2.exe", "description": "Microsoft Edge WebView2"}),
+            ),
+            (
+                SubCategory::NodeJs,
+                serde_json::json!({"name": "node.exe", "description": "Node.js JavaScript Runtime", "company": "Node.js"}),
+            ),
+            (
+                SubCategory::Python,
+                serde_json::json!({"name": "python.exe", "description": "Python", "company": "Python Software Foundation"}),
+            ),
+            (
+                SubCategory::Java,
+                serde_json::json!({"name": "javaw.exe", "description": "Java(TM) Platform SE binary"}),
+            ),
+            (
+                SubCategory::Go,
+                serde_json::json!({"name": "mygoapp.exe", "description": "Go build", "company": "The Go Authors"}),
+            ),
+            (
+                SubCategory::Rust,
+                serde_json::json!({"name": "cargo.exe", "description": "Cargo", "company": "The Rust Project"}),
+            ),
+            (
+                SubCategory::Electron,
+                serde_json::json!({"name": "Code.exe", "description": "Visual Studio Code", "company": "Microsoft Corporation"}),
+            ),
+            (
+                SubCategory::DotNet,
+                serde_json::json!({"name": "dotnet.exe", "description": ".NET Runtime"}),
+            ),
+            (
+                SubCategory::Cpp,
+                serde_json::json!({"name": "cl.exe", "description": "Microsoft C/C++ compiler"}),
+            ),
+            (
+                SubCategory::Runtime,
+                serde_json::json!({"name": "wscript.exe", "description": "Windows Script Host"}),
+            ),
+            (
+                SubCategory::Packaged,
+                serde_json::json!({"name": "Calculator.exe", "package": "Microsoft.WindowsCalculator"}),
+            ),
+            (
+                SubCategory::WindowsCore,
+                serde_json::json!({"name": "csrss.exe", "windowsCore": true}),
+            ),
+            (
+                SubCategory::ServiceHost,
+                serde_json::json!({"name": "svchost.exe", "windowsCore": true, "description": "Windows 服务主进程"}),
+            ),
+            (
+                SubCategory::Driver,
+                serde_json::json!({"name": "ntoskrnl.sys"}),
+            ),
+            (
+                SubCategory::Other,
+                serde_json::json!({"name": "custom.exe", "description": "Custom tool"}),
+            ),
+        ];
+        for (expected, value) in cases {
+            assert_eq!(sub_category(&row(value)), expected, "{}", expected.label());
+        }
+        let mut ranks: Vec<u8> = SubCategory::ALL.iter().map(|c| c.rank()).collect();
+        ranks.sort_unstable();
+        ranks.dedup();
+        assert_eq!(ranks.len(), SubCategory::ALL.len());
+        let mut keys: Vec<&str> = SubCategory::ALL.iter().map(|c| c.key()).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), SubCategory::ALL.len());
+        let mut sorted = SubCategory::ALL;
+        sorted.sort_by_key(|c| c.rank());
+        assert_eq!(sorted, SubCategory::ALL);
     }
 }

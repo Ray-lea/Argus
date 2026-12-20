@@ -73,6 +73,7 @@
   "processAttribution": "プロセスの親子関係による帰属。MCP、コンピューター操作、人間の操作の確認ではありません",
   "noAutomaticSessions": "監視対象の AI アプリはまだありません。対話アプリまたは AI コーディングツールを通常どおり開くと個別のセッションが表示されます。他のプログラムも追加できます。",
   "trackDirectory": "アプリ / セッション / プロセス",
+  "resizeDirectory": "ディレクトリ列の幅を変更",
   "zoomOut": "時間範囲を縮小",
   "zoomIn": "時間範囲を拡大",
   "zoomFit": "すべての記録",
@@ -134,6 +135,8 @@
   "rangeManual": "手動",
   "rangeStart": "開始時刻",
   "rangeEnd": "終了時刻",
+  "followLatestOn": "右端までドラッグしたときに最新時刻へ追従（オン）",
+  "followLatestOff": "右端までドラッグしたときに最新時刻へ追従（オフ）",
   "rangeApply": "適用",
   "rangeHint": "監視されているすべての時間範囲を表示",
   "rangeDragHint": "両端のハンドルをドラッグするか、目盛り上で範囲をドラッグ選択",
@@ -147,5 +150,9 @@
   "rangePlusMinute": "+10 分",
   "rangePlusHour": "+1 時間",
   "rangePlusDay": "+1 日",
-  "machineOnly": "本体センサーのみ"
+  "machineOnly": "本体センサーのみ",
+  "confirmRemoveTask": "タスク {name} の記録をすべて削除しますか？",
+  "confirmRemoveProgram": "自動監視プログラム {rule} を削除しますか？新しい AI タスクには添付されなくなります。",
+  "confirmWarning": "この操作は元に戻せません。",
+  "confirmDelete": "削除"
 }

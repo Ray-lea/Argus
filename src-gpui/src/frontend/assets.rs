@@ -29,6 +29,9 @@ product_icons! {
     "PulseIcon" => Activity,
     "ServicesIcon" => Puzzle,
     "PowerIcon" => Power,
+    // Disabling a device: a slashed circle rather than the refresh arrows the
+    // action used to show.
+    "DisableIcon" => CircleSlash,
     "DownloadIcon" | "UpdateIcon" => Download,
     "UploadIcon" => Upload,
     "ArchiveIcon" => Archive,
@@ -71,7 +74,25 @@ product_icons! {
     "DisplayIcon" => MonitorCheck,
     "RefreshIcon" | "RestartIcon" => RotateCw,
     "ResetIcon" => RotateCcw,
+    // 3D scene toolbar: a 3D turn for resetting the pose and a frame for
+    // fitting the board to the viewport.
+    "ResetViewIcon" => Rotate3d,
+    "FitViewIcon" => Scan,
     "KeyboardIcon" => Keyboard,
+    "MouseIcon" => Mouse,
+    "BluetoothIcon" => Bluetooth,
+    "WifiIcon" => Wifi,
+    "EthernetIcon" => EthernetPort,
+    "UsbIcon" => Usb,
+    "HeadphonesIcon" => Headphones,
+    "SpeakerIcon" => Speaker,
+    "MicrophoneIcon" => Mic,
+    "CameraIcon" => Camera,
+    "PrinterIcon" => Printer,
+    "GamepadIcon" => Gamepad2,
+    "RouterIcon" => Router,
+    "MicrochipIcon" => Microchip,
+    "PlugIcon" => Plug,
     "ShieldIcon" => Shield,
     "MotionIcon" | "SparkleIcon" => Sparkles,
     "InfoIcon" => Info,
@@ -103,6 +124,8 @@ product_icons! {
     // Toward the newest reading: the history timeline runs left to right in
     // every language, so `theme::glyph` does not mirror it.
     "LatestIcon" => ArrowRight,
+    // Follow the latest time: a live signal mark for the range handle toggle.
+    "FollowLatestIcon" => Radio,
     "EndIcon" => CircleX,
     "BranchEndIcon" => ListX,
     "GaugeIcon" => Gauge,

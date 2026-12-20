@@ -2364,6 +2364,7 @@ impl Desktop {
         let active = matches!(self.perf.history.drag, Some(state::Drag::Split { .. }));
         div()
             .id("history-splitter")
+            .group("history-splitter")
             .flex_shrink_0()
             .h(px(8.))
             .my(px(-5.))
@@ -2371,11 +2372,16 @@ impl Desktop {
             .items_center()
             .justify_center()
             .cursor_row_resize()
-            .child(div().w(px(36.)).h(px(3.)).rounded_full().bg(if active {
-                p.accent
-            } else {
-                p.stroke_strong
-            }))
+            .child(
+                div()
+                    .w(px(36.))
+                    .h(px(3.))
+                    .rounded_full()
+                    .bg(if active { p.accent } else { p.stroke_strong })
+                    .when(!active, |bar| {
+                        bar.group_hover("history-splitter", move |s| s.bg(p.accent))
+                    }),
+            )
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, _, cx| {

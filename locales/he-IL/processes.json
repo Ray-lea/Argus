@@ -360,6 +360,10 @@
     "type": {
       "label": "סוג",
       "title": "הסיווג במנהל המשימות: אפליקציה, תהליך רקע או תהליך Windows."
+    },
+    "category": {
+      "label": "קטגוריה",
+      "title": "הקטגוריה הפנימית המפורטת של התהליך: דפדפן, WebView2, Node.js, Python, Java ועוד."
     }
   },
   "noMatch": "אין תהליכים התואמים ל-\"{query}\"",
@@ -617,5 +621,23 @@
       "media": "שירות מדיה",
       "plugin": "תהליך תוסף"
     }
+  },
+  "subCategory": {
+    "web": "דפדפן",
+    "webView": "WebView2",
+    "nodeJs": "Node.js",
+    "python": "Python",
+    "java": "Java",
+    "go": "Go",
+    "rust": "Rust",
+    "electron": "Electron",
+    "dotNet": ".NET",
+    "cpp": "C/C++",
+    "runtime": "סביבת ריצה",
+    "packaged": "אפליקציה ארוזה",
+    "windowsCore": "ליבת Windows",
+    "serviceHost": "מארח שירות",
+    "driver": "מנהל התקן",
+    "other": "אחר"
   }
 }

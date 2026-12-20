@@ -16,6 +16,10 @@ use argus_view_logic::fonts::FontRole;
 pub(super) use details::{cpu_time, date_time};
 use gpui_kit::component::ActiveTheme;
 pub(super) use hardware::HardwareState;
+pub(super) use hardware::{
+    DEVICE_DETAIL_DEFAULT, DEVICE_DETAIL_MAX, DEVICE_DETAIL_MIN, HW_SCENE_DEFAULT, HW_SCENE_MAX,
+    HW_SCENE_MIN, HW_SIDEBAR_DEFAULT, HW_SIDEBAR_MAX, HW_SIDEBAR_MIN,
+};
 pub(super) use settings::AdapterListing;
 pub(super) use tasks::TasksState;
 impl Desktop {

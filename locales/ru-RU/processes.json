@@ -362,6 +362,10 @@
     "type": {
       "label": "Тип",
       "title": "Категория в диспетчере задач: приложение, фоновый процесс или процесс Windows."
+    },
+    "category": {
+      "label": "Категория",
+      "title": "Подробная внутренняя категория процесса: браузер, WebView2, Node.js, Python, Java и другие."
     }
   },
   "noMatch": "Нет процессов, соответствующих «{query}»",
@@ -626,5 +630,23 @@
       "media": "Служба мультимедиа",
       "plugin": "Процесс подключаемого модуля"
     }
+  },
+  "subCategory": {
+    "web": "Браузер",
+    "webView": "WebView2",
+    "nodeJs": "Node.js",
+    "python": "Python",
+    "java": "Java",
+    "go": "Go",
+    "rust": "Rust",
+    "electron": "Electron",
+    "dotNet": ".NET",
+    "cpp": "C/C++",
+    "runtime": "Среда выполнения",
+    "packaged": "Упакованное приложение",
+    "windowsCore": "Ядро Windows",
+    "serviceHost": "Узел служб",
+    "driver": "Драйвер",
+    "other": "Другое"
   }
 }

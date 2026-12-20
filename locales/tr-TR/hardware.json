@@ -5,8 +5,11 @@
     "zoomIn": "Yakınlaştır",
     "zoomOut": "Uzaklaştır",
     "reset": "Görünümü sıfırla",
+    "fit": "Görünümü sığdır",
     "autoRotate": "Otomatik döndür",
-    "labels": "Parça etiketleri"
+    "labels": "Parça etiketleri",
+    "resizeHeight": "Kart özeti yüksekliğini değiştir",
+    "resize": "Kart özeti ve otomatik denetim bölmelerinin genişliğini değiştir"
   },
   "selfcheck": {
     "title": "Donanım öz testi",
@@ -32,14 +35,19 @@
     "byConnection": "Bağlantıya göre",
     "showHidden": "Gizli aygıtları göster",
     "refresh": "Yenile",
-    "filtered": "{count} aygıt eşleşiyor"
+    "filtered": "{count} aygıt eşleşiyor",
+    "resize": "Aygıt ağacı ve ayrıntılar bölmesinin genişliğini değiştir"
   },
   "part": {
     "board": "Anakart",
     "cpu": "İşlemci",
+    "cpuIndexed": "İşlemci {index}",
     "memory": "Bellek",
+    "memoryIndexed": "Bellek {index}",
     "disk": "Depolama",
+    "diskIndexed": "Depolama aygıtı {index}",
     "gpu": "Ekran kartı",
+    "gpuIndexed": "Ekran kartı {index}",
     "nic": "Ağ bağdaştırıcısı",
     "vrm": "Güç beslemesi",
     "chipset": "Yonga kümesi",
@@ -334,5 +342,66 @@
     "searching": "Windows Update'te sürücüler aranıyor…",
     "unavailable": "Windows Update kullanılamıyor, bu nedenle çevrimiçi sürücü aranamıyor.",
     "noUpdates": "Kullanılabilir sürücü güncellemesi yok."
+  },
+  "audit": {
+    "title": "Donanım başına otomatik denetim",
+    "hint": "Her aygıtın kendi ölçümlerini ve durumunu inceleyin, etkileşimli testler çalıştırın",
+    "enabled": "Etkin",
+    "fact": {
+      "temperature": "Sıcaklık",
+      "capacity": "Kapasite",
+      "state": "Durum"
+    },
+    "test": {
+      "cpu": "Hesaplama testini çalıştır",
+      "memory": "Bant genişliği testini çalıştır",
+      "disk": "Okuma/yazma testini çalıştır",
+      "network": "Gecikme testini çalıştır",
+      "diskHealth": "Durum bilgilerini oku",
+      "running": "Test ediliyor…"
+    },
+    "result": {
+      "cpu": "Tek çekirdek {single} Mops/s · Çok çekirdek {multi} Mops/s · {threads} iş parçacığı · {duration} ms",
+      "memory": "Kopyalama bant genişliği {bandwidth} GB/s · {size} MiB · {duration} ms",
+      "disk": "Sıralı yazma {write} MB/s · Sıralı okuma {read} MB/s · {size} MiB · {duration} ms",
+      "network": "Gidiş-dönüş gecikmesi {rtt} ms · {ok}/{total} sunucu yanıt verdi"
+    },
+    "error": {
+      "failed": "Test tamamlanamadı",
+      "io": "Test dosyası okunamadı veya yazılamadı",
+      "permission": "İzin reddedildi",
+      "noSpace": "Yeterli disk alanı yok",
+      "timeout": "Ağ isteği zaman aşımına uğradı",
+      "unreachable": "Ağa ulaşılamadı",
+      "unsupported": "Bu test bu sistemde desteklenmiyor"
+    }
+  },
+  "thermal": {
+    "title": "Canlı sıcaklıklar ve fanlar",
+    "hint": "Donanım sensörlerinden canlı okumalar; bildirilmeyen öğeler — gösterir",
+    "gpu": "Ekran kartı {index} sıcaklığı",
+    "disk": "Depolama {index} sıcaklığı",
+    "gpuFan": "Ekran kartı {index} fanı",
+    "fans": "Fan hızı"
+  },
+  "label": {
+    "selfcheck": "Otomatik kontrol"
+  },
+  "model": {
+    "import": "Modeli içe aktar",
+    "restore": "Yerleşik modeli geri yükle",
+    "filter": "Argus kart modeli",
+    "imported": "Özel model içe aktarıldı: {name}",
+    "restored": "Yerleşik kart modeli geri yüklendi",
+    "untitled": "Özel kart",
+    "error": {
+      "tooLarge": "Model dosyası boyut sınırını aşıyor",
+      "json": "Model dosyası geçerli JSON değil",
+      "format": "Geçerli bir Argus kart modeli dosyası değil",
+      "version": "Desteklenmeyen kart modeli sürümü",
+      "board": "Model bir board parçası içermelidir",
+      "part": "Model bilinmeyen veya yinelenen bir parça içeriyor: {name}",
+      "geometry": "{name} parçasının geometrisi veya stili geçersiz"
+    }
   }
 }

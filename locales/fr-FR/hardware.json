@@ -5,8 +5,11 @@
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",
     "reset": "Réinitialiser la vue",
+    "fit": "Ajuster la vue",
     "autoRotate": "Rotation automatique",
-    "labels": "Étiquettes des composants"
+    "labels": "Étiquettes des composants",
+    "resizeHeight": "Redimensionner la hauteur de la vue de la carte",
+    "resize": "Redimensionner la vue de la carte et l’auto-vérification"
   },
   "selfcheck": {
     "title": "Autotest du matériel",
@@ -32,14 +35,19 @@
     "byConnection": "Par connexion",
     "showHidden": "Afficher les appareils masqués",
     "refresh": "Actualiser",
-    "filtered": "{count} appareils correspondent"
+    "filtered": "{count} appareils correspondent",
+    "resize": "Redimensionner l’arborescence des périphériques et les détails"
   },
   "part": {
     "board": "Carte mère",
     "cpu": "Processeur",
+    "cpuIndexed": "Processeur {index}",
     "memory": "Mémoire",
+    "memoryIndexed": "Mémoire {index}",
     "disk": "Stockage",
+    "diskIndexed": "Périphérique de stockage {index}",
     "gpu": "Carte graphique",
+    "gpuIndexed": "Carte graphique {index}",
     "nic": "Carte réseau",
     "vrm": "Alimentation",
     "chipset": "Chipset",
@@ -334,5 +342,66 @@
     "searching": "Recherche de pilotes dans Windows Update…",
     "unavailable": "Windows Update n’est pas disponible ; les pilotes ne peuvent pas être recherchés en ligne.",
     "noUpdates": "Aucune mise à jour de pilote n’est disponible."
+  },
+  "audit": {
+    "title": "Auto-contrôle par matériel",
+    "hint": "Consultez les relevés et l'état de chaque périphérique et lancez des tests interactifs",
+    "enabled": "Activé",
+    "fact": {
+      "temperature": "Température",
+      "capacity": "Capacité",
+      "state": "État"
+    },
+    "test": {
+      "cpu": "Lancer le test de calcul",
+      "memory": "Lancer le test de bande passante",
+      "disk": "Lancer le test de lecture/écriture",
+      "network": "Lancer le test de latence",
+      "diskHealth": "Lire les données de santé",
+      "running": "Test en cours…"
+    },
+    "result": {
+      "cpu": "Mono-cœur {single} Mops/s · Multi-cœur {multi} Mops/s · {threads} threads · {duration} ms",
+      "memory": "Bande passante de copie {bandwidth} GB/s · {size} MiB · {duration} ms",
+      "disk": "Écriture séquentielle {write} MB/s · Lecture séquentielle {read} MB/s · {size} MiB · {duration} ms",
+      "network": "Latence aller-retour {rtt} ms · {ok}/{total} serveurs ont répondu"
+    },
+    "error": {
+      "failed": "Le test ne s'est pas terminé",
+      "io": "Impossible de lire ou d'écrire le fichier de test",
+      "permission": "Autorisation refusée",
+      "noSpace": "Espace disque insuffisant",
+      "timeout": "Délai d'attente réseau dépassé",
+      "unreachable": "Impossible d'atteindre le réseau",
+      "unsupported": "Ce test n'est pas pris en charge sur ce système"
+    }
+  },
+  "thermal": {
+    "title": "Températures et ventilateurs en direct",
+    "hint": "Relevés en direct des capteurs matériels ; les éléments non signalés affichent —",
+    "gpu": "Température de la carte graphique {index}",
+    "disk": "Température du stockage {index}",
+    "gpuFan": "Ventilateur de la carte graphique {index}",
+    "fans": "Vitesse du ventilateur"
+  },
+  "label": {
+    "selfcheck": "Auto-contrôle"
+  },
+  "model": {
+    "import": "Importer un modèle",
+    "restore": "Restaurer le modèle intégré",
+    "filter": "Modèle de carte Argus",
+    "imported": "Modèle personnalisé importé : {name}",
+    "restored": "Modèle de carte intégré restauré",
+    "untitled": "Carte personnalisée",
+    "error": {
+      "tooLarge": "Le fichier de modèle dépasse la taille maximale",
+      "json": "Le fichier de modèle n'est pas un JSON valide",
+      "format": "Ce n'est pas un fichier de modèle de carte Argus valide",
+      "version": "Version de modèle de carte non prise en charge",
+      "board": "Le modèle doit contenir une pièce board",
+      "part": "Le modèle contient une pièce inconnue ou en double : {name}",
+      "geometry": "La pièce {name} a une géométrie ou un style non valide"
+    }
   }
 }

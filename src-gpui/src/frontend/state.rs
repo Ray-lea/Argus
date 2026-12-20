@@ -132,6 +132,10 @@ pub(in crate::frontend) struct PerformanceState {
     pub topology_marquee: Option<TopologyMarquee>,
     pub topology_scroll: ScrollHandle,
     pub topology_series: argus_view_logic::network_topology::RecentTopologySeries,
+    /// Wireshark detection, loaded capture summary and analysis panel tab.
+    pub network_analysis: NetworkAnalysisState,
+    /// Third-party firewall detection and the firewall center card.
+    pub firewall_center: FirewallCenterState,
     /// Whether SMART raw values display in hexadecimal rather than decimal.
     pub disk_raw_hex: bool,
     /// Currently open disk details subpage, if one is open.
@@ -168,6 +172,45 @@ pub(in crate::frontend) struct PerformanceState {
     pub watch_query_at: Option<i64>,
     /// Where the About page left room for the hundred dots (`hundred`).
     pub hundred_place: Rc<RefCell<hundred::Place>>,
+}
+
+/// State of the offline network analysis card: optional Wireshark integration
+/// plus the last parsed capture. Parsing never produces topology edges.
+#[derive(Default)]
+pub(in crate::frontend) struct NetworkAnalysisState {
+    pub expanded: bool,
+    /// Detection runs once per page lifetime unless the user retries.
+    pub detect_attempted: bool,
+    pub detecting: bool,
+    pub install: Option<argus_core::network_analysis::WiresharkInstall>,
+    pub file_path: Option<std::path::PathBuf>,
+    pub file_name: Option<String>,
+    pub summary: Option<argus_core::network_analysis::CaptureSummary>,
+    pub tab: NetworkAnalysisTab,
+    pub loading: bool,
+    /// Technical parse/launch error text; shown verbatim in the card.
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(in crate::frontend) enum NetworkAnalysisTab {
+    #[default]
+    Packets,
+    Conversations,
+}
+
+/// State of the firewall center card: read-only OS-fact detection of the
+/// built-in and registered third-party firewalls. Rule writes stay disabled
+/// until the privileged service channel is implemented.
+#[derive(Default)]
+pub(in crate::frontend) struct FirewallCenterState {
+    pub expanded: bool,
+    /// Detection runs once per page lifetime unless the user refreshes.
+    pub detect_attempted: bool,
+    pub detecting: bool,
+    pub products: Vec<argus_core::firewall_center::FirewallProduct>,
+    /// Launch/open errors only; detection itself degrades to empty inputs.
+    pub error: Option<String>,
 }
 
 #[derive(Clone, Debug)]

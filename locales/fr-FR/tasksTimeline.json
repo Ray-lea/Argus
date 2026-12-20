@@ -73,6 +73,7 @@
   "processAttribution": "Attribution par filiation de processus ; ne confirme pas un appel MCP, une action de contrôle informatique ou une opération humaine",
   "noAutomaticSessions": "Aucune application IA surveillée détectée. Ouvrez normalement une application de conversation ou un outil de codage IA pour voir apparaître des sessions distinctes ; vous pouvez aussi ajouter d’autres programmes.",
   "trackDirectory": "Applications / sessions / processus",
+  "resizeDirectory": "Redimensionner la colonne de répertoire",
   "zoomOut": "Zoom arrière",
   "zoomIn": "Zoom avant",
   "zoomFit": "Tout afficher",
@@ -134,6 +135,8 @@
   "rangeManual": "Manuel",
   "rangeStart": "Heure de début",
   "rangeEnd": "Heure de fin",
+  "followLatestOn": "Suivre l’heure la plus récente en faisant glisser jusqu’à l’extrémité droite (activé)",
+  "followLatestOff": "Suivre l’heure la plus récente en faisant glisser jusqu’à l’extrémité droite (désactivé)",
   "rangeApply": "Appliquer",
   "rangeHint": "Afficher toute la plage surveillée",
   "rangeDragHint": "Faites glisser les poignées ou sélectionnez une période sur l’échelle",
@@ -147,5 +150,9 @@
   "rangePlusMinute": "+10 min",
   "rangePlusHour": "+1 heure",
   "rangePlusDay": "+1 jour",
-  "machineOnly": "Capteurs de la machine uniquement"
+  "machineOnly": "Capteurs de la machine uniquement",
+  "confirmRemoveTask": "Supprimer toute l'activité enregistrée pour la tâche {name} ?",
+  "confirmRemoveProgram": "Retirer le programme surveillé automatiquement {rule} ? Les nouvelles tâches IA ne l'associeront plus.",
+  "confirmWarning": "Cette action est irréversible.",
+  "confirmDelete": "Supprimer"
 }

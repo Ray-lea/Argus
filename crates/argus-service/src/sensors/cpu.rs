@@ -18,7 +18,7 @@ mod telemetry;
 use crate::platform::locks::{Bus, BusLock};
 use crate::util::Handle;
 use argus_core::hardware::{
-    CoreTemperature, CpuMetricKind, CpuSensorSource, CpuSensors, SensorState,
+    CoreTemperature, CpuMetricKind, CpuPackageSensors, CpuSensorSource, CpuSensors, SensorState,
 };
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
@@ -272,6 +272,10 @@ pub(super) struct CpuReader {
     module: Module,
     id: Identity,
     processors: Vec<(u16, u8)>,
+    /// Logical processors of each package (socket), in package order.
+    packages: Vec<Vec<(u16, u8)>>,
+    /// One energy baseline per package for multi-socket package power.
+    package_energy: Vec<counters::EnergyCounter>,
     smn_temperatures: smn::Temperatures,
     energy: counters::EnergyCounter,
     telemetry: telemetry::Telemetry,
@@ -308,8 +312,9 @@ impl CpuReader {
         };
         let info = argus_core::hardware::cpu_info();
         // AMD's SMN module addresses node 0. Do not mislabel a socket as the
-        // whole machine on configurations outside the consumer single socket.
-        if info.sockets != 1 {
+        // whole machine on configurations outside the consumer single socket;
+        // Intel reads each package through its own logical processors.
+        if !id.intel && info.sockets != 1 {
             return Err(SensorState::Unsupported);
         }
         let module = Module::open(blob)?;
@@ -337,15 +342,35 @@ impl CpuReader {
         } else {
             0.0
         };
+        let packages: Vec<Vec<(u16, u8)>> = (0..info.sockets.max(1))
+            .map(|package| {
+                info.threads
+                    .iter()
+                    .filter(|thread| thread.package == package)
+                    .map(|thread| (thread.group, thread.processor))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let packages = if packages.iter().any(|list| !list.is_empty()) {
+            packages
+        } else {
+            vec![processors.clone()]
+        };
+        let package_energy = packages
+            .iter()
+            .map(|_| counters::EnergyCounter::default())
+            .collect();
         let _affinity = Affinity::set(0, 0);
         let telemetry = telemetry::Telemetry::new(&module, id, &info, &processors);
-        let intel_threads = (id.intel && with_cores).then(|| {
+        let intel_threads = (id.intel && with_cores && info.sockets <= 1).then(|| {
             intel_threads::Readers::new(std::sync::Arc::new(info.clone()), id, &processors)
         });
         Ok(Self {
             module,
             id,
             processors,
+            packages,
+            package_energy,
             smn_temperatures: smn::Temperatures::new(id, amd_offset),
             energy: counters::EnergyCounter::default(),
             telemetry,
@@ -359,6 +384,9 @@ impl CpuReader {
     }
 
     pub fn sample(&mut self) -> CpuSensors {
+        if self.packages.len() > 1 {
+            return self.sample_packages();
+        }
         let started = Instant::now();
         let mut frame = CpuSensors::default();
         let Some(_affinity) = Affinity::set(0, 0) else {
@@ -395,11 +423,65 @@ impl CpuReader {
 
     /// Package readings stay responsive even when migration to a busy core stalls.
     pub fn sample_package(&mut self) -> CpuSensors {
+        if self.packages.len() > 1 {
+            return self.sample_packages();
+        }
         let mut frame = CpuSensors::default();
         self.intel(&mut frame, false);
         self.telemetry
             .sample_package(&self.module, self.id, &mut frame);
         self.package_power(&mut frame);
+        finish(frame)
+    }
+
+    /// Multi-socket Intel: each package's own temperature and power, read
+    /// through a logical processor of that package. Single-socket telemetry
+    /// (SMU, iGPU, board sensors, per-thread readers) is package-0 scoped and
+    /// stays off here rather than being shown as the whole machine.
+    fn sample_packages(&mut self) -> CpuSensors {
+        let mut frame = CpuSensors::default();
+        for package in 0..self.packages.len() {
+            let Some(&(group, processor)) = self.packages[package].first() else {
+                continue;
+            };
+            let Some(_affinity) = Affinity::set(group, processor) else {
+                continue;
+            };
+            let target = self.module.msr(0x1a2).map(|v| ((v >> 16) & 255) as u32);
+            let mut celsius = None;
+            if let Some(target) = target
+                && self.id.thermal & 1 != 0
+            {
+                celsius = self
+                    .module
+                    .msr(0x19c)
+                    .and_then(|v| intel_temperature(v, target));
+            }
+            if self.id.thermal & (1 << 6) != 0
+                && let Some(status) = self.module.msr(0x1b1)
+            {
+                celsius = celsius.or(target.and_then(|target| intel_temperature(status, target)));
+            }
+            let unit = self
+                .module
+                .msr(0x606)
+                .map_or(0.0, |unit| energy_unit(self.id, unit as u32));
+            let raw = self.module.msr(0x611);
+            let watts = self.package_energy[package].sample(raw, unit, Instant::now());
+            frame.packages.push(CpuPackageSensors {
+                package: package as u32,
+                state: if celsius.is_some() || watts.is_some() {
+                    SensorState::Ready
+                } else {
+                    SensorState::NoData
+                },
+                package_celsius: celsius,
+                package_watts: watts,
+                ..Default::default()
+            });
+        }
+        frame.package_celsius = frame.packages.first().and_then(|p| p.package_celsius);
+        frame.package_watts = frame.packages.first().and_then(|p| p.package_watts);
         finish(frame)
     }
 
@@ -549,6 +631,10 @@ fn finish(mut frame: CpuSensors) -> CpuSensors {
         || !frame.metrics.is_empty()
         || !frame.board_fans.is_empty()
         || !frame.board_metrics.is_empty()
+        || frame
+            .packages
+            .iter()
+            .any(|package| package.state == SensorState::Ready)
         || frame.cores.iter().any(|core| {
             core.clock_mhz.is_some() || core.effective_mhz.is_some() || core.watts.is_some()
         }) {
@@ -556,6 +642,16 @@ fn finish(mut frame: CpuSensors) -> CpuSensors {
     } else {
         SensorState::NoData
     };
+    if frame.packages.is_empty() && frame.state == SensorState::Ready {
+        frame.packages.push(CpuPackageSensors {
+            package: 0,
+            state: SensorState::Ready,
+            package_celsius: frame.package_celsius,
+            control_celsius: frame.control_celsius,
+            core_temperatures: frame.core_temperatures.clone(),
+            package_watts: frame.package_watts,
+        });
+    }
     frame
 }
 

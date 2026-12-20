@@ -319,6 +319,55 @@ impl Desktop {
             }),
             "topologyCanvasOrigin": canvas_origin,
             "topologyScrollOffset": scroll_offset,
+            "networkAnalysisExpanded": self.perf.network_analysis.expanded,
+            "networkAnalysisDetectAttempted": self.perf.network_analysis.detect_attempted,
+            "networkAnalysisDetecting": self.perf.network_analysis.detecting,
+            "networkAnalysisInstalled": self.perf.network_analysis.install.is_some(),
+            "networkAnalysisGui": self
+                .perf
+                .network_analysis
+                .install
+                .as_ref()
+                .is_some_and(|install| install.gui_available()),
+            "networkAnalysisHasFile": self.perf.network_analysis.file_path.is_some(),
+            "networkAnalysisPackets": self
+                .perf
+                .network_analysis
+                .summary
+                .as_ref()
+                .map(|summary| summary.packets.len())
+                .unwrap_or(0),
+            "networkAnalysisConversations": self
+                .perf
+                .network_analysis
+                .summary
+                .as_ref()
+                .map(|summary| summary.conversations.len())
+                .unwrap_or(0),
+            "networkAnalysisTab": match self.perf.network_analysis.tab {
+                state::NetworkAnalysisTab::Packets => "packets",
+                state::NetworkAnalysisTab::Conversations => "conversations",
+            },
+            "networkAnalysisHasError": self.perf.network_analysis.error.is_some(),
+            "firewallCenterExpanded": self.perf.firewall_center.expanded,
+            "firewallCenterDetectAttempted": self.perf.firewall_center.detect_attempted,
+            "firewallCenterDetecting": self.perf.firewall_center.detecting,
+            "firewallCenterProductCount": self.perf.firewall_center.products.len(),
+            "firewallCenterInstalledCount": self
+                .perf
+                .firewall_center
+                .products
+                .iter()
+                .filter(|product| product.installed)
+                .count(),
+            "firewallCenterRunningCount": self
+                .perf
+                .firewall_center
+                .products
+                .iter()
+                .filter(|product| product.running)
+                .count(),
+            "firewallCenterHasError": self.perf.firewall_center.error.is_some(),
         })
     }
 

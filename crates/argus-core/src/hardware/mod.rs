@@ -44,8 +44,9 @@ pub use gpu::{DirectXInfo, GpuInfo, GpuStats, GpuUtilSource};
 pub use gpu_details::{GpuDetails, GpuPolicy, GpuSlowdown};
 pub use kernel_sensors::{
     BoardMetric, BoardMetricKind, CcdTemperature, CoreTemperature, CpuCoreSensors, CpuFanReading,
-    CpuLimitReason, CpuLimitStatus, CpuMetric, CpuMetricKind, CpuSensorSource, CpuSensors,
-    IntegratedGpuLimit, IntegratedGpuLimitReason, IntegratedGpuSensors, SensorState, SmuState,
+    CpuLimitReason, CpuLimitStatus, CpuMetric, CpuMetricKind, CpuPackageSensors, CpuSensorSource,
+    CpuSensors, IntegratedGpuLimit, IntegratedGpuLimitReason, IntegratedGpuSensors, SensorState,
+    SmuState,
 };
 #[cfg(windows)]
 pub use memory::memory_info;
@@ -202,6 +203,7 @@ pub struct HardwareTracker {
     topology: crate::network_topology::TopologyCollector,
     last_topology: crate::network_topology::TopologySnapshot,
     firewall: crate::network_topology::FirewallTracker,
+    assoc_sources: crate::network_topology::host_sources::HostAssociationSource,
     gpus: gpu::GpuTracker,
     npus: npu::NpuTracker,
     batteries: battery::BatteryTracker,
@@ -249,6 +251,7 @@ impl HardwareTracker {
             topology: crate::network_topology::TopologyCollector::new(),
             last_topology: crate::network_topology::TopologySnapshot::default(),
             firewall: crate::network_topology::FirewallTracker::new(),
+            assoc_sources: crate::network_topology::host_sources::HostAssociationSource::new(),
             gpus: startup_phase("hardware.gpus", || gpu::GpuTracker::new(&npu_luids)),
             npus,
             batteries: startup_phase("hardware.batteries", battery::BatteryTracker::new),
@@ -276,7 +279,7 @@ impl HardwareTracker {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|duration| duration.as_millis() as i64)
                 .unwrap_or_default();
-            let ports = nics
+            let mut ports: Vec<_> = nics
                 .stats
                 .iter()
                 .map(|nic| {
@@ -284,10 +287,24 @@ impl HardwareTracker {
                     nic.topology_port_with_counters(observed_at, rx_octets, tx_octets)
                 })
                 .collect();
+            // Authoritative host rows (HCN networks/endpoints, routes and
+            // neighbors) add synthetic switch nodes and evidenced edges only.
+            // The source is cached and degrades to empty rows on access denial.
+            let assoc_input = self.assoc_sources.sample(observed_at);
+            let associations = crate::network_topology::build_associations(&assoc_input, &ports);
+            ports.extend(associations.extra_ports);
             let firewall = self.firewall.sample();
-            self.last_topology =
-                self.topology
-                    .observe_with_firewall(ports, observed_at, nics.elapsed_ms, firewall);
+            // ETW flow tracking joins in a later step; the snapshot contract
+            // already carries an empty, non-truncated flow list.
+            self.last_topology = self.topology.observe_with_topology(
+                ports,
+                associations.edges,
+                Vec::new(),
+                false,
+                observed_at,
+                nics.elapsed_ms,
+                firewall,
+            );
         } else {
             self.last_topology.stale = true;
         }

@@ -420,10 +420,39 @@ pub struct IntegratedGpuLimit {
     pub occurred: bool,
 }
 
+/// Per-socket readings, so a multi-socket machine shows each processor's own
+/// temperature. Single-socket machines carry one entry for package 0.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CpuPackageSensors {
+    pub package: u32,
+    pub state: SensorState,
+    pub package_celsius: Option<f32>,
+    /// AMD control temperature; do not silently present Tctl as Tdie.
+    pub control_celsius: Option<f32>,
+    pub core_temperatures: Vec<CoreTemperature>,
+    pub package_watts: Option<f32>,
+}
+
+impl CpuPackageSensors {
+    /// Package temperature for display: package sensor first, else the hottest core.
+    pub fn history_celsius(&self) -> Option<f32> {
+        self.package_celsius.filter(|v| v.is_finite()).or_else(|| {
+            self.core_temperatures
+                .iter()
+                .map(|c| c.celsius)
+                .filter(|v| v.is_finite())
+                .reduce(f32::max)
+        })
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct CpuSensors {
     pub state: SensorState,
+    /// One entry per processor package when the service reports them.
+    pub packages: Vec<CpuPackageSensors>,
     /// Older builds sharing this development protocol have no memory operation.
     pub memory_snapshot_available: bool,
     pub package_celsius: Option<f32>,

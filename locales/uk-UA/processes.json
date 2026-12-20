@@ -362,6 +362,10 @@
     "type": {
       "label": "Тип",
       "title": "Категорія в диспетчері завдань: програма, фоновий процес або процес Windows."
+    },
+    "category": {
+      "label": "Категорія",
+      "title": "Докладна внутрішня категорія процесу: браузер, WebView2, Node.js, Python, Java та інші."
     }
   },
   "noMatch": "Немає процесів, що відповідають запиту «{query}»",
@@ -626,5 +630,23 @@
       "media": "Служба мультимедіа",
       "plugin": "Процес плагіна"
     }
+  },
+  "subCategory": {
+    "web": "Браузер",
+    "webView": "WebView2",
+    "nodeJs": "Node.js",
+    "python": "Python",
+    "java": "Java",
+    "go": "Go",
+    "rust": "Rust",
+    "electron": "Electron",
+    "dotNet": ".NET",
+    "cpp": "C/C++",
+    "runtime": "Середовище виконання",
+    "packaged": "Упакований застосунок",
+    "windowsCore": "Ядро Windows",
+    "serviceHost": "Вузол служб",
+    "driver": "Драйвер",
+    "other": "Інше"
   }
 }

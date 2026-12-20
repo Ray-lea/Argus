@@ -420,8 +420,10 @@ impl Desktop {
         let p = self.nav.palette;
         let active =
             matches!(self.perf.history.drag, Some(Drag::Divider { index: i, .. }) if i == index);
+        let group: SharedString = format!("history-divider-{index}").into();
         div()
             .id(("history-divider", index))
+            .group(group.clone())
             .flex_none()
             .h(px(GAP_Y * presence))
             .flex()
@@ -429,11 +431,16 @@ impl Desktop {
             .justify_center()
             .cursor_row_resize()
             .opacity(presence)
-            .child(div().h(px(1.)).flex_1().mx(px(GUTTER)).bg(if active {
-                p.accent
-            } else {
-                p.stroke
-            }))
+            .child(
+                div()
+                    .h(px(1.))
+                    .flex_1()
+                    .mx(px(GUTTER))
+                    .bg(if active { p.accent } else { p.stroke })
+                    .when(!active, |line| {
+                        line.group_hover(group, move |s| s.bg(p.accent))
+                    }),
+            )
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {

@@ -425,6 +425,17 @@ pub(in crate::frontend) fn placeholder(
     right: Pixels,
     p: &Palette,
 ) -> Div {
+    placeholder_sized(text, left, right, p, 13.)
+}
+
+/// [`placeholder`] at a custom font size, for compact text boxes.
+pub(in crate::frontend) fn placeholder_sized(
+    text: SharedString,
+    left: Pixels,
+    right: Pixels,
+    p: &Palette,
+    size: f32,
+) -> Div {
     div()
         .absolute()
         .top_0()
@@ -435,7 +446,7 @@ pub(in crate::frontend) fn placeholder(
         .items_center()
         .overflow_hidden()
         .whitespace_nowrap()
-        .text_size(theme::font(13.))
+        .text_size(theme::font(size))
         .line_height(rems(1.25))
         .text_color(p.faint)
         // The input under it is named by the same text: assistive technology
@@ -861,6 +872,57 @@ impl Desktop {
             .when(focused, |d| d.child(accent_edge(p.accent, px(2.))))
     }
 
+    /// The compact text box for toolbars: 24 px high like [`Self::btn_small`],
+    /// with 8 px padding and a 12 px font so it sits level with small buttons.
+    pub(in crate::frontend) fn text_field_small(
+        &self,
+        state: &Entity<InputState>,
+        input: Input,
+        placeholder_text: SharedString,
+        enabled: bool,
+        window: &Window,
+        cx: &App,
+    ) -> Div {
+        let p = self.nav.palette;
+        let state = state.read(cx);
+        let focused = enabled && state.focus_handle(cx).is_focused(window);
+        let empty = state.value().is_empty();
+        let (height, pad) = (px(24.), px(8.));
+        let face = div()
+            .relative()
+            .size_full()
+            .px(pad)
+            .flex()
+            .items_center()
+            .border_1()
+            .border_color(p.stroke)
+            .rounded(px(4.))
+            .bg(p.control_face)
+            .when(!focused, |d| d.child(control_edge(&p)))
+            .when(empty, |d| {
+                d.child(placeholder_sized(
+                    placeholder_text.clone(),
+                    pad,
+                    pad,
+                    &p,
+                    12.,
+                ))
+            })
+            .child(
+                input
+                    .appearance(false)
+                    .px_0()
+                    .py_0()
+                    .text_size(theme::font(12.))
+                    .aria_label(placeholder_text),
+            );
+        div()
+            .relative()
+            .h(height)
+            .child(face)
+            .when(focused, |d| d.child(accent_edge(p.accent, px(2.))))
+    }
+
     /// A Fluent button: 32 px high, 1 px stroke with a stronger bottom edge,
     /// 4 px radius. Callers add `on_click` and, for disabled, `inert`.
     pub(in crate::frontend) fn btn(
@@ -937,7 +999,7 @@ impl Desktop {
         let p = self.nav.palette;
         let clear = p.background.opacity(0.);
         let (bg, fg, border) = match tone {
-            Tone::Plain => (p.control_face, p.ink, p.stroke),
+            Tone::Plain => (p.face, p.ink, p.stroke),
             Tone::Accent => (p.accent, p.on_accent, clear),
             Tone::Danger => (p.danger, p.on_danger, clear),
             Tone::Ghost => (clear, p.ink, clear),

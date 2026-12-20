@@ -118,21 +118,108 @@ pub struct DeviceDetails {
 pub fn class_presentation(class_key: &str) -> (&'static str, &'static str) {
     match class_key.to_ascii_lowercase().as_str() {
         "display" | "monitor" => ("DisplayIcon", "display"),
-        "net" | "network" | "modem" => ("NetworkIcon", "network"),
-        "usb" => ("ComponentsIcon", "usb"),
-        "bluetooth" => ("NetworkIcon", "bluetooth"),
-        "keyboard" | "mouse" | "hidclass" => ("KeyboardIcon", "input"),
-        "media" | "audioendpoint" | "sound" => ("BellIcon", "audio"),
+        "net" | "network" => ("NetworkIcon", "network"),
+        "modem" => ("RouterIcon", "network"),
+        "usb" => ("UsbIcon", "usb"),
+        "bluetooth" => ("BluetoothIcon", "bluetooth"),
+        "keyboard" => ("KeyboardIcon", "input"),
+        "mouse" => ("MouseIcon", "input"),
+        "hidclass" => ("KeyboardIcon", "input"),
+        "media" | "audioendpoint" | "sound" => ("SpeakerIcon", "audio"),
         "diskdrive" | "scsiadapter" | "hdc" | "volume" | "storagevolume" => ("DiskIcon", "storage"),
         "processor" => ("CpuIcon", "processor"),
-        "system" => ("CpuIcon", "system"),
-        "firmware" | "securitydevices" | "tpm" | "smartcardreader" => {
-            ("ShieldCheckIcon", "security")
-        }
-        "camera" | "image" | "printer" | "printqueue" | "battery" | "batterycharger" | "ports" => {
-            ("ComponentsIcon", "peripheral")
-        }
+        "system" | "acpi" | "pci" | "firmware" => ("MicrochipIcon", "system"),
+        "securitydevices" | "tpm" | "smartcardreader" => ("ShieldCheckIcon", "security"),
+        "camera" | "image" => ("CameraIcon", "peripheral"),
+        "printer" | "printqueue" | "wsdprintdevice" => ("PrinterIcon", "peripheral"),
+        "battery" | "batterycharger" => ("BatteryIcon", "peripheral"),
+        "ports" => ("PlugIcon", "peripheral"),
         _ => ("ComponentsIcon", "other"),
+    }
+}
+
+/// The glyph for one device: its class's icon, refined by the device's name,
+/// description and service where a class covers several kinds of hardware
+/// (USB hubs, cameras, audio and Bluetooth radios; HID keyboards, mice and
+/// gamepads; network adapters for Wi-Fi, Ethernet and Bluetooth).
+pub fn device_glyph(node: &DeviceNode) -> &'static str {
+    let class = node.class_key.to_ascii_lowercase();
+    let hay = format!("{} {} {}", node.name, node.description, node.service).to_ascii_lowercase();
+    let has = |needles: &[&str]| needles.iter().any(|needle| hay.contains(needle));
+    match class.as_str() {
+        "bluetooth" => {
+            if has(&["mouse"]) {
+                "MouseIcon"
+            } else if has(&["keyboard"]) {
+                "KeyboardIcon"
+            } else if has(&["headphone", "headset", "earbud", "buds"]) {
+                "HeadphonesIcon"
+            } else if has(&["gamepad", "controller"]) {
+                "GamepadIcon"
+            } else {
+                "BluetoothIcon"
+            }
+        }
+        "net" | "network" => {
+            if has(&["wi-fi", "wifi", "wlan", "wireless"]) {
+                "WifiIcon"
+            } else if has(&["bluetooth"]) {
+                "BluetoothIcon"
+            } else if has(&["ethernet", "gigabit"]) {
+                "EthernetIcon"
+            } else {
+                "NetworkIcon"
+            }
+        }
+        "usb" => {
+            if has(&["camera", "webcam"]) {
+                "CameraIcon"
+            } else if has(&["bluetooth"]) {
+                "BluetoothIcon"
+            } else if has(&["audio", "speaker", "headphone", "headset"]) {
+                "SpeakerIcon"
+            } else if has(&["keyboard"]) {
+                "KeyboardIcon"
+            } else if has(&["mouse"]) {
+                "MouseIcon"
+            } else if has(&["printer"]) {
+                "PrinterIcon"
+            } else if has(&["storage", "disk", "flash", "ssd"]) {
+                "DiskIcon"
+            } else if has(&["gamepad", "controller"]) {
+                "GamepadIcon"
+            } else {
+                "UsbIcon"
+            }
+        }
+        "hidclass" => {
+            if has(&["mouse"]) {
+                "MouseIcon"
+            } else if has(&["gamepad", "controller"]) {
+                "GamepadIcon"
+            } else {
+                "KeyboardIcon"
+            }
+        }
+        "media" | "audioendpoint" | "sound" => {
+            if has(&["headphone", "headset", "earbud", "buds"]) {
+                "HeadphonesIcon"
+            } else if has(&["microphone"]) {
+                "MicrophoneIcon"
+            } else {
+                "SpeakerIcon"
+            }
+        }
+        "system" => {
+            if has(&["wi-fi", "wifi", "wireless"]) {
+                "WifiIcon"
+            } else if has(&["bluetooth"]) {
+                "BluetoothIcon"
+            } else {
+                "MicrochipIcon"
+            }
+        }
+        _ => class_presentation(&node.class_key).0,
     }
 }
 
@@ -168,10 +255,9 @@ mod native {
     use std::mem::size_of;
 
     use windows::Win32::Devices::DeviceAndDriverInstallation::{
-        CM_Get_DevNode_PropertyW, CM_Get_DevNode_Status, CM_Get_Device_ID_List_SizeW,
-        CM_Get_Device_ID_ListW, CM_Get_Device_IDW, CM_Get_Parent, CM_LOCATE_DEVNODE_NORMAL,
-        CM_LOCATE_DEVNODE_PHANTOM, CM_Locate_DevNodeW, CM_PROB_DISABLED, CR_SUCCESS,
-        DIGCF_ALLCLASSES, DIGCF_PRESENT, DN_STARTED, HDEVINFO, MAX_DEVICE_ID_LEN,
+        CM_Get_DevNode_PropertyW, CM_Get_DevNode_Status, CM_Get_Device_IDW, CM_Get_Parent,
+        CM_LOCATE_DEVNODE_NORMAL, CM_LOCATE_DEVNODE_PHANTOM, CM_Locate_DevNodeW, CM_PROB_DISABLED,
+        CR_SUCCESS, DIGCF_ALLCLASSES, DIGCF_PRESENT, DN_STARTED, HDEVINFO, MAX_DEVICE_ID_LEN,
         SETUP_DI_GET_CLASS_DEVS_FLAGS, SETUP_DI_REGISTRY_PROPERTY, SP_DEVINFO_DATA,
         SPDRP_CAPABILITIES, SPDRP_CLASS, SPDRP_CLASSGUID, SPDRP_DEVICEDESC, SPDRP_FRIENDLYNAME,
         SPDRP_HARDWAREID, SPDRP_LOCATION_INFORMATION, SPDRP_MFG, SPDRP_SERVICE,
@@ -237,25 +323,6 @@ mod native {
             .filter_map(|part| String::from_utf16(part).ok())
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty())
-            .collect()
-    }
-
-    fn device_id_list(flags: u32) -> Vec<String> {
-        let mut size = 0u32;
-        let filter = PCWSTR::null();
-        if unsafe { CM_Get_Device_ID_List_SizeW(&mut size, filter, flags) } != CR_SUCCESS
-            || size == 0
-        {
-            return Vec::new();
-        }
-        let mut buffer = vec![0u16; size as usize];
-        if unsafe { CM_Get_Device_ID_ListW(filter, &mut buffer, flags) } != CR_SUCCESS {
-            return Vec::new();
-        }
-        buffer
-            .split(|word| *word == 0)
-            .take_while(|part| !part.is_empty())
-            .map(String::from_utf16_lossy)
             .collect()
     }
 
@@ -476,9 +543,34 @@ mod native {
         }
     }
 
+    /// Instance IDs of devices that are currently present, enumerated the same
+    /// way Device Manager does. `CM_Get_Device_ID_ListW(PRESENT)` misses some
+    /// adapters (for example a discrete GPU paired with an integrated one), so
+    /// use a present-only SetupDi class set instead.
+    pub(super) fn present_ids() -> std::collections::HashSet<String> {
+        let mut ids = std::collections::HashSet::new();
+        let Some(set) = open_set(true) else {
+            return ids;
+        };
+        let mut index = 0u32;
+        loop {
+            let mut info = SP_DEVINFO_DATA {
+                cbSize: size_of::<SP_DEVINFO_DATA>() as u32,
+                ..Default::default()
+            };
+            if unsafe { SetupDiEnumDeviceInfo(set.0, index, &mut info) }.is_err() {
+                break;
+            }
+            index += 1;
+            if let Some(id) = instance_id(set.0, &info) {
+                ids.insert(id);
+            }
+        }
+        ids
+    }
+
     pub(super) fn enumerate(include_hidden: bool) -> DeviceTree {
-        let present_ids: std::collections::HashSet<String> =
-            device_id_list(0x100).into_iter().collect();
+        let present_ids = present_ids();
         let mut devices = Vec::new();
         let mut truncated = false;
         if let Some(set) = open_set(false) {
@@ -991,7 +1083,56 @@ mod tests {
     fn known_classes_get_an_icon_and_key_and_unknown_ones_fall_back() {
         assert_eq!(class_presentation("Display").0, "DisplayIcon");
         assert_eq!(class_presentation("USB").1, "usb");
+        assert_eq!(class_presentation("Bluetooth").0, "BluetoothIcon");
+        assert_eq!(class_presentation("Mouse").0, "MouseIcon");
         assert_eq!(class_presentation("SomeFutureClass").1, "other");
+    }
+
+    #[test]
+    fn device_glyph_refines_classes_that_span_several_kinds_of_hardware() {
+        let glyph = |class: &str, name: &str, description: &str| {
+            super::device_glyph(&DeviceNode {
+                class_key: class.to_owned(),
+                name: name.to_owned(),
+                description: description.to_owned(),
+                ..DeviceNode::default()
+            })
+        };
+        assert_eq!(
+            glyph("Net", "Contoso Wireless Adapter", "Wi-Fi 6 Adapter"),
+            "WifiIcon"
+        );
+        assert_eq!(
+            glyph("Net", "Contoso Ethernet Adapter", "Gigabit Ethernet"),
+            "EthernetIcon"
+        );
+        assert_eq!(
+            glyph("Bluetooth", "BT5.2 Mouse", "Bluetooth Mouse"),
+            "MouseIcon"
+        );
+        assert_eq!(
+            glyph("Bluetooth", "iFLYBuds EDU", "Bluetooth Earbuds"),
+            "HeadphonesIcon"
+        );
+        assert_eq!(
+            glyph("Bluetooth", "Bluetooth LE Enumerator", ""),
+            "BluetoothIcon"
+        );
+        assert_eq!(
+            glyph("USB", "Contoso USB Hub", "USB Composite Device"),
+            "UsbIcon"
+        );
+        assert_eq!(
+            glyph("USB", "Contoso HD Webcam", "USB Camera"),
+            "CameraIcon"
+        );
+        assert_eq!(glyph("HIDClass", "HID-compliant mouse", ""), "MouseIcon");
+        assert_eq!(
+            glyph("MEDIA", "Contoso Speakers", "High Definition Audio"),
+            "SpeakerIcon"
+        );
+        assert_eq!(glyph("DiskDrive", "Contoso SSD", "Disk drive"), "DiskIcon");
+        assert_eq!(glyph("System", "Contoso Power Button", ""), "MicrochipIcon");
     }
 
     #[cfg(windows)]
@@ -1014,5 +1155,20 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), tree.devices.len());
         assert!(super::device_details("").is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn present_tree_matches_the_present_class_set() {
+        let tree = super::enumerate_devices(false);
+        let actual: std::collections::HashSet<&str> = tree
+            .devices
+            .iter()
+            .map(|device| device.id.as_str())
+            .collect();
+        let expected = super::native::present_ids();
+        let expected: std::collections::HashSet<&str> =
+            expected.iter().map(String::as_str).collect();
+        assert_eq!(actual, expected);
     }
 }
