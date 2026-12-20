@@ -458,7 +458,11 @@ fn info_row(title: String, value: String, palette: &Palette) -> AnyElement {
 impl Desktop {
     /// Asks for a fresh device tree with the current hidden-device setting,
     /// keeping the one shown until the answer arrives.
-    pub(super) fn request_devices(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::frontend) fn request_devices(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.request(
             crate::app_command::AppCommand::ListDevices {
                 include_hidden: self.hardware.devices.include_hidden,

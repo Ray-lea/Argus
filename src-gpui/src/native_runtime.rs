@@ -160,6 +160,9 @@ pub enum HostEvent {
     /// A failure to write the history ended or changed its cause
     /// (`history::write_failures_changed`): what the settings say of it is old.
     HistorySavingChanged,
+    /// The device tree changed (`WM_DEVICECHANGE`): a device arrived or was
+    /// removed, or the nodes changed. The hardware page reads its list again.
+    DevicesChanged,
     TestControl(serde_json::Value),
 }
 
@@ -189,6 +192,7 @@ impl HostEvent {
             Self::SettingsNotSaved { .. } => "argus-settings-not-saved",
             Self::HistoryNotSaved(_) => "argus-history-not-saved",
             Self::HistorySavingChanged => "argus-history-saving-changed",
+            Self::DevicesChanged => "argus-devices-changed",
             Self::TestControl(_) => "test-control",
         }
     }
@@ -204,6 +208,7 @@ impl HostEvent {
                 | (Self::TaskbarAdjust, Self::TaskbarAdjust)
                 | (Self::HistoryNotSaved(_), Self::HistoryNotSaved(_))
                 | (Self::HistorySavingChanged, Self::HistorySavingChanged)
+                | (Self::DevicesChanged, Self::DevicesChanged)
         )
     }
 }

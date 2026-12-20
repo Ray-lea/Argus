@@ -30,6 +30,22 @@ use crate::{
 const CARD_DELAY_MS: u32 = 400;
 /// The main window's timer for the hover card, and where it opens.
 const CARD_TIMER: usize = 0x4152_4344;
+/// The main window's timer that coalesces device changes into one refresh.
+const DEVICE_TIMER: usize = 0x4152_4443;
+/// How long device change reports settle before the device list is read
+/// again: plugging in a USB device reports the node tree several times.
+const DEVICE_CHANGE_DELAY_MS: u32 = 300;
+
+/// Whether a `WM_DEVICECHANGE` event changes the tree the device manager
+/// lists: a device arrived or was removed, or the device nodes changed.
+/// Query and pending removal reports, and system configuration changes,
+/// do not.
+fn device_tree_changed(event: u32) -> bool {
+    matches!(
+        event,
+        DBT_DEVICEARRIVAL | DBT_DEVICEREMOVECOMPLETE | DBT_DEVNODES_CHANGED
+    )
+}
 
 /// The hover card opens beside `anchor` once the pointer has rested a
 /// little longer, unless `cancel_card` comes first.
@@ -455,6 +471,20 @@ pub(super) unsafe extern "system" fn procedure(
             card_due(app, hwnd);
             return LRESULT(0);
         }
+        if message == WM_TIMER && w.0 == DEVICE_TIMER {
+            unsafe {
+                let _ = KillTimer(Some(hwnd), DEVICE_TIMER);
+            }
+            app.emit(HostEvent::DevicesChanged);
+            return LRESULT(0);
+        }
+        if message == WM_DEVICECHANGE && device_tree_changed(w.0 as u32) {
+            // Setting the same timer again restarts its wait, so a burst of
+            // reports becomes one refresh once the devices settle.
+            unsafe {
+                SetTimer(Some(hwnd), DEVICE_TIMER, DEVICE_CHANGE_DELAY_MS, None);
+            }
+        }
         if message == taskbar::MESSAGE {
             if let Some(action) = taskbar::Action::from(w.0) {
                 taskbar_action(app, action);
@@ -538,6 +568,33 @@ mod tray_action_tests {
         // Shown, closed or timed out by itself: nothing to do.
         for event in [NIN_BALLOONSHOW, NIN_BALLOONHIDE, NIN_BALLOONTIMEOUT] {
             assert_eq!(tray_action(event, true), None);
+        }
+    }
+}
+
+#[cfg(test)]
+mod device_change_tests {
+    use super::device_tree_changed;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DBT_CONFIGCHANGED, DBT_DEVICEARRIVAL, DBT_DEVICEQUERYREMOVE, DBT_DEVICEREMOVECOMPLETE,
+        DBT_DEVICEREMOVEPENDING, DBT_DEVNODES_CHANGED,
+    };
+
+    #[test]
+    fn arrivals_removals_and_node_changes_refresh_the_device_tree() {
+        for event in [
+            DBT_DEVICEARRIVAL,
+            DBT_DEVICEREMOVECOMPLETE,
+            DBT_DEVNODES_CHANGED,
+        ] {
+            assert!(device_tree_changed(event));
+        }
+        for event in [
+            DBT_DEVICEQUERYREMOVE,
+            DBT_DEVICEREMOVEPENDING,
+            DBT_CONFIGCHANGED,
+        ] {
+            assert!(!device_tree_changed(event));
         }
     }
 }

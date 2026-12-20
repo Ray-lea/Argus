@@ -553,6 +553,13 @@ impl Desktop {
                     self.history_not_saved(failure, window, cx);
                 }
                 HostEvent::HistorySavingChanged => self.history_saving_changed(window, cx),
+                // A device arrived or was removed: the device manager reads
+                // its tree again while the hardware page is shown.
+                HostEvent::DevicesChanged => {
+                    if self.nav.page == Page::Hardware {
+                        self.request_devices(window, cx);
+                    }
+                }
             }
             super::trace_work(trace_name, what.as_deref(), started);
         }
