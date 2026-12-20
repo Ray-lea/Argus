@@ -6,6 +6,8 @@ For visible windows on a hardware adapter without outputs, `paint_messages.rs` d
 
 `src/window.rs` passes messages to `ui_activity::window_dispatch` (`gpui_renderer_d3d11/src/ui_activity.rs`). Paired `WM_ENTERSIZEMOVE` / `WM_EXITSIZEMOVE` and `WM_ENTERMENULOOP` / `WM_EXITMENULOOP` notifications suspend the enclosing stage while Windows runs a modal loop. Each nested dispatch is timed separately. Restoring the enclosing stage starts a fresh interval.
 
+After creating each window, `src/window.rs` calls `src/window_icon.rs` to set its own large and small icons with `WM_SETICON`: the class icon from `platform.rs` as the large one and the executable's icon loaded at the system small icon size as the small one. Windows 11 26H2 takes taskbar button icons from the window's own icons and no longer falls back to `WNDCLASSW::hIcon`, so Argus showed the default blank icon ([#637](https://github.com/Ray-lea/Argus/issues/637)). Unit tests read both back with `WM_GETICON` on a hidden window.
+
 For initially hidden popups, `src/popup_size.rs` passes an estimate of the requested size to `CreateWindowExW` so the first hidden paint of a desktop monitor or tray flyout can use a small swap chain. The native origin keeps its default. Final client sizing and placement still follow the measured border and display scale.
 
 DirectWrite fallback faces that share a family name with a listed face keep their own font ID. Glyph indices are drawn with the face that produced them, including Hebrew text displayed with a monospace font.
