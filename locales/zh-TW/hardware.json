@@ -36,6 +36,7 @@
     "showHidden": "顯示隱藏裝置",
     "refresh": "重新整理",
     "filtered": "篩選出 {count} 個裝置",
+    "noProblems": "未發現存在問題的裝置",
     "resize": "調整裝置樹與詳細資料欄的寬度"
   },
   "part": {

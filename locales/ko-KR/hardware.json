@@ -36,6 +36,7 @@
     "showHidden": "숨겨진 장치 표시",
     "refresh": "새로 고침",
     "filtered": "일치하는 장치 {count}개",
+    "noProblems": "문제가 있는 장치를 찾을 수 없습니다",
     "resize": "장치 트리 및 세부 정보 창 너비 조정"
   },
   "part": {

@@ -36,6 +36,7 @@
     "showHidden": "非表示のデバイスを表示",
     "refresh": "更新",
     "filtered": "{count} 個のデバイスが一致",
+    "noProblems": "問題のあるデバイスは見つかりませんでした",
     "resize": "デバイス ツリーと詳細ウィンドウの幅を調整"
   },
   "part": {

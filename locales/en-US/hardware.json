@@ -36,6 +36,7 @@
     "showHidden": "Show hidden devices",
     "refresh": "Refresh",
     "filtered": "{count} devices match",
+    "noProblems": "No problem devices found",
     "resize": "Resize the device tree and details pane"
   },
   "part": {

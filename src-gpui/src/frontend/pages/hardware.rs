@@ -38,6 +38,8 @@ pub const DEVICE_DETAIL_MAX: f32 = 560.;
 /// Gap between the splitter handle and the sidebar body.
 const HW_SPLITTER_GAP: f32 = 8.;
 const HW_SPLITTER_WIDTH: f32 = 12.;
+/// Vertical gap between the scene row and the device manager section.
+const HW_CONTENT_GAP: f32 = 12.;
 const HW_GRIP_HEIGHT: f32 = 32.;
 const HW_GRIP_WIDTH: f32 = 2.;
 /// Hit height and grip size of the horizontal splitter under the scene.
@@ -96,6 +98,11 @@ impl HardwareState {
     /// Restores the device details pane's saved width.
     pub(in crate::frontend) fn set_device_detail_width(&mut self, width: f32) {
         self.devices.detail_width = width;
+    }
+
+    /// Whether a locate-problem request is waiting for the device tree.
+    pub(in crate::frontend) fn has_pending_locate_problem(&self) -> bool {
+        self.devices.pending_locate_problem
     }
 }
 
@@ -659,7 +666,38 @@ impl Desktop {
             .scene_bounds
             .borrow()
             .map(|bounds| (f32::from(bounds.size.width), f32::from(bounds.size.height)));
-        let section = |id: &str, title: String, hint: String, body: AnyElement| {
+        let section_title = |title: String| {
+            div()
+                .flex_shrink_0()
+                .text_size(theme::font(12.))
+                .font_weight(theme::LABEL_WEIGHT)
+                .text_color(p.muted)
+                .child(title)
+        };
+        let section_hint = |hint: String| {
+            div()
+                .min_w_0()
+                .text_size(theme::font(11.))
+                .text_color(p.faint)
+                .child(hint)
+        };
+        let section = |id: &str, title: String, hint: String, inline: bool, body: AnyElement| {
+            let header = if inline {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(section_title(title))
+                    .child(section_hint(hint))
+            } else {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .child(section_title(title))
+                    .child(section_hint(hint))
+            };
             div()
                 .id(id.to_owned())
                 .w_full()
@@ -671,25 +709,7 @@ impl Desktop {
                 .flex()
                 .flex_col()
                 .gap(px(8.))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(3.))
-                        .child(
-                            div()
-                                .text_size(theme::font(12.))
-                                .font_weight(theme::LABEL_WEIGHT)
-                                .text_color(p.muted)
-                                .child(title),
-                        )
-                        .child(
-                            div()
-                                .text_size(theme::font(11.))
-                                .text_color(p.faint)
-                                .child(hint),
-                        ),
-                )
+                .child(header)
                 .child(body)
         };
 
@@ -1650,6 +1670,7 @@ impl Desktop {
             "hardware-scene",
             label("hardware.scene.title"),
             label("hardware.scene.hint"),
+            true,
             scene_surface.into_any_element(),
         );
         // The hardware self-check lives in the detail column on the right of
@@ -1716,8 +1737,21 @@ impl Desktop {
                 .as_ref()
                 .is_some_and(|(kind, _, _)| kind == "hw-sidebar");
             let shown = dragging || focus.is_focused(window);
-            // The grip stays faintly visible so the divider reads as a handle;
-            // it turns accent while hovered, dragged or focused.
+            // The grip stays neutral so it remains distinct from the accent
+            // highlight line while hovered, dragged or focused.
+            let line = div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(relative(0.5))
+                .ml(px(-1.))
+                .w(px(2.))
+                .rounded(px(1.))
+                .bg(p.accent)
+                .opacity(if shown { 1. } else { 0. })
+                .when(!shown, move |line| {
+                    line.group_hover("hw-splitter", move |style| style.opacity(1.))
+                });
             let grip = div()
                 .absolute()
                 .top(relative(0.5))
@@ -1727,10 +1761,11 @@ impl Desktop {
                 .w(px(HW_GRIP_WIDTH))
                 .h(px(HW_GRIP_HEIGHT))
                 .rounded(px(1.))
-                .bg(if shown { p.accent } else { p.muted })
-                .opacity(if shown { 1. } else { 0.55 })
+                // Neutral grip so it stays distinct from the accent line.
+                .bg(p.stroke_strong)
+                .opacity(if shown { 1. } else { 0.85 })
                 .when(!shown, move |grip| {
-                    grip.group_hover("hw-splitter", move |style| style.bg(p.accent).opacity(1.))
+                    grip.group_hover("hw-splitter", move |style| style.opacity(1.))
                 });
             div()
                 .id("hw-splitter")
@@ -1786,6 +1821,7 @@ impl Desktop {
                     cx.stop_propagation();
                     cx.notify();
                 }))
+                .child(line)
                 .child(grip)
                 .into_any_element()
         };
@@ -1807,6 +1843,19 @@ impl Desktop {
                 .as_ref()
                 .is_some_and(|(kind, _, _)| kind == "hw-scene-height");
             let shown = dragging || focus.is_focused(window);
+            let line = div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .top(relative(0.5))
+                .mt(px(-1.))
+                .h(px(2.))
+                .rounded(px(1.))
+                .bg(p.accent)
+                .opacity(if shown { 1. } else { 0. })
+                .when(!shown, move |line| {
+                    line.group_hover("hw-h-splitter", move |style| style.opacity(1.))
+                });
             let grip = div()
                 .absolute()
                 .top(relative(0.5))
@@ -1816,20 +1865,19 @@ impl Desktop {
                 .w(px(HW_H_GRIP_WIDTH))
                 .h(px(HW_H_GRIP_HEIGHT))
                 .rounded_full()
-                .bg(if shown { p.accent } else { p.stroke_strong })
-                .opacity(if shown { 1. } else { 0.75 })
-                .when(!shown, move |grip| {
-                    grip.group_hover("hw-h-splitter", move |style| style.bg(p.accent).opacity(1.))
-                });
+                // Keep the thick pill in its neutral color so it stays
+                // distinct from the accent highlight line on hover.
+                .bg(p.stroke_strong)
+                .opacity(if shown { 1. } else { 0.9 });
             div()
                 .id("hw-h-splitter")
                 .group("hw-h-splitter")
                 .absolute()
                 .left_0()
                 .right_0()
-                // Centered in the gap under the scene cards, overlapping the
-                // bottom border so the divider itself is grabbable.
-                .bottom(px(-HW_H_SPLITTER_HEIGHT / 2.))
+                // Centered in the gap between the scene cards and the device
+                // manager, clear of both cards' outer borders.
+                .bottom(px(-(HW_CONTENT_GAP / 2. + HW_H_SPLITTER_HEIGHT / 2.)))
                 .h(px(HW_H_SPLITTER_HEIGHT))
                 .cursor_row_resize()
                 .track_focus(&focus)
@@ -1874,6 +1922,7 @@ impl Desktop {
                     cx.stop_propagation();
                     cx.notify();
                 }))
+                .child(line)
                 .child(grip)
                 .into_any_element()
         };
@@ -1904,7 +1953,7 @@ impl Desktop {
                     .track_scroll(&self.hardware.content_scroll)
                     .flex()
                     .flex_col()
-                    .gap(px(12.))
+                    .gap(px(HW_CONTENT_GAP))
                     .pt(px(4.))
                     .pb(px(32.))
                     .when_some(service_banner, |panel, banner| panel.child(banner))
@@ -1913,6 +1962,7 @@ impl Desktop {
                         "hardware-devices",
                         label("hardware.devices.title"),
                         label("hardware.devices.hint"),
+                        false,
                         devices_body,
                     )),
             )

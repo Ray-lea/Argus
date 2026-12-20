@@ -792,6 +792,18 @@ impl Desktop {
                 div()
                     .absolute()
                     .top(px(8.))
+                    .left_0()
+                    .right_0()
+                    .h(px(2.))
+                    .rounded(px(1.))
+                    .bg(p.accent)
+                    .opacity(0.)
+                    .group_hover("gpu-share", move |s| s.opacity(1.)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(8.))
                     .left(relative(0.5))
                     .ml(px(-20.))
                     .w(px(40.))
@@ -799,7 +811,7 @@ impl Desktop {
                     .rounded(px(1.))
                     .bg(p.stroke_strong)
                     .opacity(0.45)
-                    .group_hover("gpu-share", move |s| s.opacity(1.).bg(p.accent)),
+                    .group_hover("gpu-share", move |s| s.opacity(0.9)),
             )
             .on_drag(ShareDrag, |_, _, _, cx| cx.new(|_| DragGhost))
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {

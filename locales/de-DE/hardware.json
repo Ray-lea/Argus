@@ -36,6 +36,7 @@
     "showHidden": "Ausgeblendete Geräte anzeigen",
     "refresh": "Aktualisieren",
     "filtered": "{count} Geräte entsprechen",
+    "noProblems": "Keine Geräte mit Problemen gefunden",
     "resize": "Breite von Geräteliste und Detailbereich anpassen"
   },
   "part": {

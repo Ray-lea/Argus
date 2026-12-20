@@ -4,7 +4,7 @@
 //! through the privileged service and ask for confirmation first.
 use super::*;
 use crate::frontend::held::Heard;
-use argus_core::devices::{DeviceNode, DeviceState, class_presentation, device_glyph};
+use argus_core::devices::{DeviceNode, DeviceState, DeviceTree, class_presentation, device_glyph};
 use argus_core::tr;
 use gpui_kit::gpui::ScrollHandle;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -139,6 +139,8 @@ pub(super) struct DeviceManagerState {
     pub tree_scroll: ScrollHandle,
     /// Width of the device details pane on the right, in px.
     pub detail_width: f32,
+    /// Whether a locate-problem request is waiting for the device tree.
+    pub pending_locate_problem: bool,
 }
 
 impl Default for DeviceManagerState {
@@ -158,6 +160,7 @@ impl Default for DeviceManagerState {
             updates_requested: false,
             tree_scroll: ScrollHandle::new(),
             detail_width: DEVICE_DETAIL_DEFAULT,
+            pending_locate_problem: false,
         }
     }
 }
@@ -773,7 +776,7 @@ impl Desktop {
             PartId::Nic(_) => "net",
             _ => return,
         };
-        let Some(tree) = self.held.devices.get() else {
+        let Some(tree) = self.held.devices.get().cloned() else {
             self.request_devices(window, cx);
             return;
         };
@@ -785,6 +788,19 @@ impl Desktop {
         let Some(node) = found else {
             return;
         };
+        self.reveal_device_in_tree(&node, &tree, window, cx);
+    }
+
+    /// Selects `node` in the tree, clears the filter, opens the class or
+    /// connection ancestors that hide its row and scrolls the page to the
+    /// device manager.
+    fn reveal_device_in_tree(
+        &mut self,
+        node: &DeviceNode,
+        tree: &DeviceTree,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // Clear the filter so the located device is not hidden by an old query.
         self.hardware.devices.query.clear();
         if let Some(input) = self.overlay.inputs.get("hardwareDeviceSearch").cloned() {
@@ -817,6 +833,11 @@ impl Desktop {
         if let Some(row) = row {
             self.hardware.devices.tree_scroll.scroll_to_item(row);
         }
+        self.scroll_to_device_manager(cx);
+    }
+
+    /// Scrolls the hardware page to the device manager section.
+    fn scroll_to_device_manager(&mut self, cx: &mut Context<Self>) {
         // The device manager is the last child of the page; the service
         // banner above the scene shifts its index when it is shown.
         let devices_index = if self
@@ -835,29 +856,40 @@ impl Desktop {
 
     /// Selects the first device that reports a problem (or is disabled) for
     /// the self-check's "view problem devices" action, clearing the search
-    /// so the device is not filtered out.
-    pub(super) fn locate_problem_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(tree) = self.held.devices.get() else {
+    /// so the device is not filtered out. When no such device exists the
+    /// device manager is still brought into view and a notice is shown.
+    pub(in crate::frontend) fn locate_problem_device(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tree) = self.held.devices.get().cloned() else {
+            self.hardware.devices.pending_locate_problem = true;
             self.request_devices(window, cx);
             return;
         };
+        self.hardware.devices.pending_locate_problem = false;
         let found = tree
             .devices
             .iter()
-            .find(|node| node.present && node.status == DeviceState::Problem)
+            .find(|node| node.present && node.problem_code != 0)
             .or_else(|| {
                 tree.devices
                     .iter()
                     .find(|node| node.present && node.status == DeviceState::Disabled)
             })
-            .map(|node| node.id.clone());
-        if let Some(id) = found {
-            self.hardware.devices.query.clear();
-            if let Some(input) = self.overlay.inputs.get("hardwareDeviceSearch").cloned() {
-                input.update(cx, |state, cx| state.set_value("", window, cx));
-            }
-            self.select_device(id, window, cx);
+            .cloned();
+        if let Some(node) = found {
+            self.reveal_device_in_tree(&node, &tree, window, cx);
+            return;
         }
+        // No problem device: still respond by scrolling to the device
+        // manager and telling the user why nothing was selected.
+        self.scroll_to_device_manager(cx);
+        self.notify_toast(
+            widgets::ToastKind::Info,
+            label("hardware.devices.noProblems"),
+        );
     }
 
     fn device_row(
@@ -2357,6 +2389,19 @@ impl Desktop {
                 .as_ref()
                 .is_some_and(|(kind, _, _)| kind == "device-detail");
             let shown = dragging || focus.is_focused(window);
+            let line = div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(relative(0.5))
+                .ml(px(-1.))
+                .w(px(2.))
+                .rounded(px(1.))
+                .bg(p.accent)
+                .opacity(if shown { 1. } else { 0. })
+                .when(!shown, move |line| {
+                    line.group_hover("hardware-device-splitter", move |style| style.opacity(1.))
+                });
             let grip = div()
                 .absolute()
                 .top(relative(0.5))
@@ -2366,12 +2411,10 @@ impl Desktop {
                 .w(px(HW_GRIP_WIDTH))
                 .h(px(HW_GRIP_HEIGHT))
                 .rounded(px(1.))
-                .bg(if shown { p.accent } else { p.stroke })
+                .bg(p.stroke)
                 .opacity(if shown { 1. } else { 0.8 })
                 .when(!shown, move |grip| {
-                    grip.group_hover("hardware-device-splitter", move |style| {
-                        style.bg(p.accent).opacity(1.)
-                    })
+                    grip.group_hover("hardware-device-splitter", move |style| style.opacity(1.))
                 });
             div()
                 .id("hardware-device-splitter")
@@ -2424,6 +2467,7 @@ impl Desktop {
                     cx.stop_propagation();
                     cx.notify();
                 }))
+                .child(line)
                 .child(grip)
                 .into_any_element()
         };

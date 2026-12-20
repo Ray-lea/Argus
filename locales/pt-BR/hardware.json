@@ -36,6 +36,7 @@
     "showHidden": "Mostrar dispositivos ocultos",
     "refresh": "Atualizar",
     "filtered": "{count} dispositivos correspondem",
+    "noProblems": "Nenhum dispositivo com problemas encontrado",
     "resize": "Redimensionar a árvore de dispositivos e os detalhes"
   },
   "part": {

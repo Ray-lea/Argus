@@ -1476,6 +1476,24 @@ impl Desktop {
         .within_viewport(viewport)
         .into_any_element();
         let anchors = self.nav.anchors.clone();
+        let dragging = self
+            .nav
+            .drag
+            .as_ref()
+            .is_some_and(|(kind, _, _)| kind == "perf-sidebar");
+        let line = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(relative(0.5))
+            .ml(px(-1.))
+            .w(px(2.))
+            .rounded(px(1.))
+            .bg(p.accent)
+            .opacity(if dragging { 1. } else { 0. })
+            .when(!dragging, move |line| {
+                line.group_hover("perf-splitter", move |s| s.opacity(1.))
+            });
         let splitter = div()
             .id("perf-sidebar-splitter")
             .group("perf-splitter")
@@ -1487,14 +1505,17 @@ impl Desktop {
             .items_center()
             .justify_center()
             .cursor_col_resize()
+            .child(line)
             .child(
                 div()
                     .w(px(2.))
                     .h(px(24.))
                     .rounded(px(1.))
-                    .invisible()
-                    .group_hover("perf-splitter", move |s| s.visible().bg(p.accent))
-                    .bg(p.stroke_strong),
+                    .bg(p.stroke_strong)
+                    .when(!dragging, move |grip| {
+                        grip.invisible()
+                            .group_hover("perf-splitter", move |s| s.visible())
+                    }),
             )
             // Where tests take hold of it.
             .when(self.options.test, |d| {

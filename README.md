@@ -6,6 +6,9 @@
 
 **快速、现代、信息丰富的 Windows 任务管理器**
 
+> [!WARNING]
+> 本分支仅供预览与参考，**不可打包供正常用户使用**。部分区域尚未完全调整好，可能不太协调并影响整体观感。最近的反馈基本没有修复，本次仅添加了两个新页面。希望有更多人测试新添加的内容，并在此基础上继续精心修改。
+
 <!-- languages:start · node scripts/lang-bar.mjs -->
 <p align="center">
   <a href="#argus"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/languages/zh-CN-active-dark.svg"><img src="docs/images/languages/zh-CN-active-light.svg" alt="简体中文" height="32"></picture></a>

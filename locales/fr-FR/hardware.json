@@ -36,6 +36,7 @@
     "showHidden": "Afficher les appareils masqués",
     "refresh": "Actualiser",
     "filtered": "{count} appareils correspondent",
+    "noProblems": "Aucun périphérique problématique trouvé",
     "resize": "Redimensionner l’arborescence des périphériques et les détails"
   },
   "part": {

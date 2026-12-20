@@ -2365,6 +2365,7 @@ impl Desktop {
         div()
             .id("history-splitter")
             .group("history-splitter")
+            .relative()
             .flex_shrink_0()
             .h(px(8.))
             .my(px(-5.))
@@ -2374,13 +2375,26 @@ impl Desktop {
             .cursor_row_resize()
             .child(
                 div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .top(relative(0.5))
+                    .mt(px(-1.))
+                    .h(px(2.))
+                    .rounded(px(1.))
+                    .bg(p.accent)
+                    .opacity(if active { 1. } else { 0. })
+                    .when(!active, move |line| {
+                        line.group_hover("history-splitter", move |s| s.opacity(1.))
+                    }),
+            )
+            .child(
+                div()
                     .w(px(36.))
                     .h(px(3.))
                     .rounded_full()
-                    .bg(if active { p.accent } else { p.stroke_strong })
-                    .when(!active, |bar| {
-                        bar.group_hover("history-splitter", move |s| s.bg(p.accent))
-                    }),
+                    .bg(p.stroke_strong)
+                    .opacity(if active { 1. } else { 0.9 }),
             )
             .on_mouse_down(
                 MouseButton::Left,

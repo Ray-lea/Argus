@@ -361,6 +361,14 @@ impl Desktop {
                     || (pending.command.is_setter() && is_settings_reply);
                 if let Some(key) = pending.cache.as_ref() {
                     self.held.keep(key, &reply);
+                    // A locate-problem click made before the tree arrived
+                    // runs once the device list is held.
+                    if matches!(key, Answer::Devices)
+                        && self.hardware.has_pending_locate_problem()
+                        && self.held.devices.get().is_some()
+                    {
+                        self.locate_problem_device(window, cx);
+                    }
                 }
                 if let PendingCommand::WatchProcess { op } = &pending.command {
                     self.perf.watch_error = None;

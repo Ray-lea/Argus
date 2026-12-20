@@ -36,6 +36,7 @@
     "showHidden": "显示隐藏设备",
     "refresh": "刷新",
     "filtered": "筛选出 {count} 个设备",
+    "noProblems": "未发现存在问题的设备",
     "resize": "调整设备树与详情栏的宽度"
   },
   "part": {

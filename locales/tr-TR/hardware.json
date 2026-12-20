@@ -36,6 +36,7 @@
     "showHidden": "Gizli aygıtları göster",
     "refresh": "Yenile",
     "filtered": "{count} aygıt eşleşiyor",
+    "noProblems": "Sorunlu cihaz bulunamadı",
     "resize": "Aygıt ağacı ve ayrıntılar bölmesinin genişliğini değiştir"
   },
   "part": {
