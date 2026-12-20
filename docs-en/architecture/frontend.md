@@ -6,16 +6,19 @@ This page describes the modules and mechanisms of the native frontend. [`src-gpu
 
 UI logic that does not depend on GPUI, OS interfaces, or `argus-app` lives in [`crates/argus-view-logic`](../../crates/argus-view-logic), including:
 
-- `model/` (`core_grid`, `process_rows`, `process_tree`, `sensor_layout`, `timeline`, `user_groups`)
-- `collation`, `gpu_usage`, `prefs`, `units`, `update_notice`, `regional`
+- `model/` (`app_keys`, `core_grid`, `process_rows`, `process_tree`, `sensor_layout`, `timeline`, `user_groups`)
+- `collation`, `fonts`, `gpu_usage`, `prefs`, `units`, `update_notice`, `regional`
 - Column definitions and column preferences in `columns` (`ProcessColumn`)
-- Filtering rules in `visibility` and multi-selection (Ctrl, Shift, and Select All) in `selection`
+- System process filtering rules in `visibility`, featured process matching in `featured`, list search and direct type-ahead in `search_fold` and `type_ahead`, and multi-selection (Ctrl, Shift, and Select All) in `selection`
+- `section_search` (section and item search on the Settings and Components pages) and `inspector` (process inspector tabs and export formatting)
 - `history_series` (history curve bucketing) and `taskbar_layout` (taskbar monitor layout)
+- `rate_scale` (Y-axis ceiling and unit labels for disk and network throughput charts)
 - `disk_health_sheet` (disk health evaluation and multi-table responsive `Sheet` layout solver)
 - `monitor_projection` (shared gauges, curves, device keys, and taskbar labels for the desktop monitor, taskbar monitor, and device list) and `heat` (high/critical severity levels and hold-duration settlement)
-- `value_format` (taskbar monitor number formats: presets, formatted percentages/temperatures/rates, and recent-sample smoothing)
+- `reading_card` (hover reading-card data and top-5 application aggregation) and `sensor_gap` (missing kernel-sensor reasons and guided actions)
+- `value_format` (taskbar monitor number formats: presets, formatted percentages, temperatures, and rates, and recent-sample smoothing)
 - `page` (the nine window pages `Page`: navigation order plus names used for preferences, locale keys, and test controls)
-- `views` (in-page selections: Processes and Connections views, CPU chart mode, device overview/details tabs, and their persisted names)
+- `views` (in-page selections: Processes and Connections views, CPU chart mode, device overview and details subpages, and their persisted names)
 - `catalog::register` for registering the UI string catalog
 
 Platform-specific capabilities plug in through injected ports:
@@ -36,6 +39,8 @@ The active page is the `Page` enum. Code branching on pages matches it exhaustiv
 
 `model/` identifies processes by PID and creation time and references processes in the current snapshot via zero-copy `(Arc<Snapshot>, u32)` indices (`RowKind::Process` and `RowKind::ProcessGroup`), avoiding per-row cloning of raw process data. Table column definitions and sorting use `ProcessColumn`, and each page persists its selection, filter, and sort independently.
 
+`model/` also represents window rows in the By app view via `RowKind::Window`, storing only an index into `Snapshot::windows` and the index of the owning process. Window rows do not represent a process—`members()`, `pid()`, and `primary_process()` all return empty—so process actions, multi-selection (`selection::Picks`), and the Details pane skip them.
+
 Each list's sort column has its own type (`tables/sorting.rs`): Processes uses `ProcessColumn`, while Services, Startup, Connections, and the History process table each define an enum listing only their sortable columns, unified under `SortColumn`. The four list pages store their active sorts in `Sorts` so switching pages needs no save/restore; the History process table's sort is stored in preferences only. Whether a column header is clickable to sort depends on whether it has an entry in that table's sort enum.
 
 `model/timeline.rs` manages curve timelines with strongly typed `SeriesKey`, skipping key construction for empty optional sensors and shrinking high-water buffer capacity after bursts of process exits or slower sampling. `SensorFieldMask` in `model/sensor_layout.rs` records only which sensor fields have been seen rather than their values, keeping card structure stable across transient missing readings. `frontend/leaks.rs` computes an immutable `LeakAnnotations` side table from `Snapshot::leaks` and filter rules, taking a zero-allocation fast path when there are no leaks or detection is off.
@@ -50,11 +55,15 @@ Host replies are named by `Answer` in `answers.rs` and stored in `Held` in `held
 
 History queries tied to the current viewport (curve points, channels, processes at a timestamp, range process table, recorded span) depend on the queried window and are stored alongside that window in `HistoryState`, still using the host's reply types; `Held` stores only the range navigator's hourly data and events. Fixture snapshots have no query round-trip, so their pre-populated entries and windows are placed in `Held::history_given` for the page to consume.
 
-Replies supplied by fixture snapshot files and the `data` test control enter the UI through `fixture.rs`. Each entry is deserialized into the host's reply type and stored through the same `Held::keep` entry point: omitted fields take type defaults, while fields the host never emits or out-of-range values are rejected, ensuring test data cannot represent states the real app cannot produce.
+Fixture snapshot files and the `data` test control decode strongly against the host's reply types via `fixture.rs` and enter the UI through `Held::keep` (for rules, see [Data and commands](../development/gpui/test-controls.md#data-and-commands)).
 
 ### Process Multi-Selection
 
-The primary selected row on the Processes page (`Desktop::selected`) drives keyboard navigation and the Details pane. `selection::Picks` tracks additional selected rows and the Shift-selection anchor; `frontend/picks.rs` feeds click modifiers, Shift+Arrow keys, and Ctrl+A into it and builds batch menus, confirmation dialog arguments, and clipboard text. For user-facing behavior, see [Multi-Select and Batch Actions](../guide/processes.md#multi-select-and-batch-actions).
+The primary selected row on the Processes page (`ProcessPageState::selected`) drives keyboard navigation and process actions. `selection::Picks` tracks additional selected rows and the Shift-selection anchor; `frontend/picks.rs` feeds click modifiers, Shift+Arrow keys, and Ctrl+A into it and builds batch menus, confirmation dialog arguments, and clipboard text. For user-facing behavior, see [Multi-Select and Batch Actions](../guide/processes.md#multi-select-and-batch-actions).
+
+Clicking an already-selected expandable row clears selection immediately in `frontend/row_click.rs`, measuring the double-click interval from the first button-down. If a second press hits the same row in time, selection is restored and releasing expands or collapses the row. `Desktop::details_target` temporarily retains the process identity across the double-click window for the pinned Details pane and for restoring temporary inspection.
+
+Auto-shown and temporary Details panes decide whether to collapse via `Desktop::details_visible_key`. When animations are enabled, the splitter begins moving as soon as selection clears—absorbing short travel in pane padding before sliding out—while `closing_details` retains the previous process content during collapse so a second press can reverse the same transition. When animations are off, the pane waits up to 100 ms to coalesce rapid double-clicks while preserving the system double-click recognition window.
 
 After rows rebuild, only still-visible rows remain selected (`Desktop::follow_picks`), and batch actions deduplicate target processes by PID and creation time before running sequentially. When syncing selection back to the table component, the desktop records row indices in order (`NativeTable::echo`) so subsequent selection events reported by the component are matched and ignored rather than treated as new clicks.
 
@@ -91,14 +100,19 @@ UI preferences take effect in memory immediately, are written to disk on a backg
 | `connections.protocolFilter` | Connection protocol filter |
 | `connectionView` | Connections page view: `list`, or `apps` grouped by application |
 | `openedConnectionApps` | Expanded groups in the by-application view |
+| `processes.featured`, `processes.featuredOnly` | Featured process list, and whether to show only featured processes |
+| `confirmEndProcess` | Whether to confirm before ending a process or process tree (on by default) |
 | `cpuKernelTime` | Whether the Performance CPU chart overlays kernel time (on by default) |
 | `perfHiddenDevices` | Identifiers of hidden devices in the Performance device list |
+| `perfHiddenDeviceNames` | Identifiers of devices whose names are hidden in the Performance device list (empty by default, showing all names) |
+| `perfDeviceOrder`, `perfDiskOrder` | Custom drag order in the Performance device list, and sort order among disks |
+| `memoryEmptySlots` | Whether Memory details shows empty slots (off by default) |
 
 `openedConnectionApps` identifies groups by normalized executable path, falling back to lowercase filename when the path is missing.
 
 ### Hidden Device Identifiers
 
-Identifiers in `perfHiddenDevices` are generated by `monitor_projection::stable_key` in `argus-view-logic` (re-exported by `performance/rail.rs`):
+Identifiers in `perfHiddenDevices` and `perfHiddenDeviceNames` are generated by `monitor_projection::stable_key` in `argus-view-logic` (re-exported by `performance/rail.rs`):
 
 - **Disks**: bus type, model, and capacity.
 - **Network adapters**: adapter model and connection name.
@@ -110,6 +124,10 @@ Devices with identical identifiers append an ordinal by list order. Disk numbers
 The list always shows at least one item: if saved preferences hide every currently present device, the first item is shown.
 
 ## Tables, Scrolling, and Tooltips
+
+The Process Inspector dialog reuses the page bar's `segments`, `tool_face`, and `tool_button`, and its process icon reuses instance verification and icon resolution from the Details pane. `dialogs/inspector/table.rs` feeds read-only inspection results through a lightweight `TableDelegate` into the same `DataTable` component used by primary lists, letting the component provide headers, virtualized rows, column resizing, keyboard selection, and assistive technology support.
+
+Scrolling continues using `scrollbar` and `wheel_glide`; numeric cells use `theme::count` and `theme::tabular`, and long text uses the shared tooltip widget. Inspection data never enters the primary lists' `Page`, `Row`, or sampling models.
 
 `tables` uses `DataTable` from the component library for headers, while Argus virtualizes and paints visible rows itself; see [Row Rendering](#row-rendering). The Processes table pins the Name column on the left and arranges the remaining columns in saved order.
 
@@ -131,7 +149,7 @@ Moving cell content is deferred and clipped to the table viewport rather than it
 
 Automatic widths measure headers and summary values, accounting for the right padding the component reserves for sort icons. Numeric columns such as percentages, memory, and rates (and their summaries) first reserve space for typical format maximums (`tables::widths::envelope`). Digits are measured with tabular glyphs, numeric columns only grow and round to 8 px steps, and `AutoWidths` caches measurements per font-size role for zero-allocation `&str` lookups while performing tabular digit mapping and badge-count formatting on the stack.
 
-Other columns measure the full process list (`tables::WidthRows`): all groups expanded with no search filter, built separately from displayed rows. Each entry keeps only the Name cell structure and column text (`WidthRow`), without retaining process data.
+Other columns measure the full process list (`tables::WidthRows`): all groups expanded, with no search filter and no window rows, built separately from displayed rows. Each entry keeps only the Name cell structure and column text (`WidthRow`), without retaining process data.
 
 This list is built on a background thread at most once every 5 seconds with sampling, or immediately when switching views, name sorting, grouping, selected columns, or language, reusing the previous list until ready. Searching and collapsing change only displayed rows and do not trigger re-measurement; between full rebuilds, only visible rows are measured and only to widen.
 
@@ -187,7 +205,7 @@ Single-line text cells—such as readings, PIDs, paths, descriptions, and catego
 
 `scrollbar` reads range and offset from the scroll handle and draws the thumb along the content edge. Dragging jumps directly, and clicking the track pages by 87.5% of the viewport.
 
-Vertical wheel, horizontal wheel, and Shift+wheel in virtual tables share smooth scrolling, chaining to outer containers once an inner scroll reaches its edge. See [GPUI Patches](../../vendor/gpui-pre/ARGUS-PATCHES.md).
+Vertical wheel, horizontal wheel, and Shift+wheel in virtual tables share smooth scrolling, chaining to outer containers once an inner scroll reaches its edge. See [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md).
 
 ### Hover Tooltips
 
@@ -198,6 +216,8 @@ A standalone view shows the tooltip 500 ms after the pointer enters the region (
 ### Menus
 
 `menus` lays out menus near the pointer, flipping direction near window edges. Arrow keys move focus and open submenus; Esc steps back.
+
+Process priority and CPU cores share a single tabbed submenu. `menus/tabs.rs` positions the panel using the widest and tallest content across all tabs, keeping the tab bar stationary when switching tabs while resizing panel height to match the active tab's options. Single selection, app groups, and multi-selection share options generated by `Desktop::batch_items`.
 
 Menus and submenus vanish immediately on close without an exit animation; while a menu is open, table and control tooltips are suppressed.
 
@@ -243,7 +263,7 @@ Hover, press, release, and tooltip appearance/dismissal repaint only the view co
 
 Tables and the Details pane are marked with `hover_fills_in_place`: elements whose hover style changes only their background fill (list rows, detail items, and buttons) patch the fill directly in the already-presented scene and commit without rebuilding the view.
 
-Two pointer-driven features request their own repaints: cell tooltips via `tips` once the pointer settles, and animated icons via hover styles on `icon_probe`. See [GPUI Patches](../../vendor/gpui-pre/ARGUS-PATCHES.md).
+Two pointer-driven features request their own repaints: cell tooltips via `tips` once the pointer settles, and animated icons via hover styles on `icon_probe`. See [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md).
 
 ### Page Transitions
 
@@ -257,10 +277,10 @@ Pages do not fade in and use an ease-out cubic curve; Fluent's entrance curve co
 
 `frontend/charts/` and `frontend/pages/performance/` are split by responsibility into:
 
-- `frontend/charts/`: geometry (`geometry.rs`), rate scales (`rate.rs`), texture sprites (`sprites.rs`), rasterization (`raster.rs`), and background worker (`worker.rs`).
-- `frontend/pages/performance/`: device subpages (CPU, memory, disk and details, network, GPU engines, battery, and NPU) and shared rail modules (`rail.rs`, `rail_view.rs`, `telemetry.rs`).
+- `frontend/charts/`: geometry (`geometry.rs`), diagonal hatch fills (`hatch.rs`), rate scales (`rate.rs`), texture sprites (`sprites.rs`), rasterization (`raster.rs`), and background worker (`worker.rs`).
+- `frontend/pages/performance/`: device subpages (CPU, memory and details, disk and details, network, GPU engines and details, battery, and NPU), plus shared rail and transition modules (`rail.rs`, `rail_view.rs`, `telemetry.rs`, `cpu_motion.rs`, `kernel_fade.rs`).
 
-`ChartLayer` translates cached curve textures on scrolling frames and re-rasterizes when data or drawing styles change. For layers, GPU memory budgets, and range scaling, see [Curves and Timeline](../design/charts.md).
+`ChartLayer` translates cached curve textures on scrolling frames and re-rasterizes when data or drawing styles change. For layers, GPU memory budgets, and range scaling, see [Charts and timelines](../design/charts.md).
 
 The dot matrix on the About page (`hundred.rs`) is painted by `HundredLayer` above the chart layer; the page merely reserves space and records its bounds and clip rect. Intro animation frames and samples repaint only that layer without re-laying out the page.
 
@@ -282,15 +302,13 @@ Dialogs open centered. On the first frame measuring body and footer height, a pa
 
 From its first visible frame, a dialog scales from 96% to 100% (250 ms, `cubic-bezier(0, 0, 0, 1)`) with a linear fade-in over the first 83 ms. On close, it shrinks from its current scale and opacity toward 96% (167 ms, same curve) and fades out linearly over 100 ms before removal (`dialogs/presence.rs`).
 
-Because components override surface styling with their own opacity and shadow, scale and fade are carried via `Styled::paint_transform` (see [GPUI Patches](../../vendor/gpui-pre/ARGUS-PATCHES.md)) so shadow, fill, border, and content transform together; at rest no transform is attached and text renders on whole pixels.
+Because components override surface styling with their own opacity and shadow, scale and fade are carried via `Styled::paint_transform` (see [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md)) so shadow, fill, border, and content transform together; at rest no transform is attached and text renders on whole pixels.
 
 When **Interface animations** is off, dialogs and backdrops appear and disappear immediately.
 
 ### Backdrop
 
-When the first dialog opens or the last dialog closes, the backdrop fades linearly over 167 ms, reversing smoothly from its current darkness if interrupted. Opening or closing nested dialogs leaves the underlying backdrop at steady brightness.
-
-Mica windows preserve the page, backdrop, and panel compositing order while a panel is visible, letting DirectComposition drive backdrop darkness independently. Solid windows draw the fade directly, and Mica windows where layered compositing is unavailable use fixed darkness. See [Dialog Backdrop](../design/window.md#dialog-backdrop).
+When the first dialog opens or the last dialog closes, the backdrop fades linearly over 167 ms while nested dialogs keep the underlying backdrop at steady brightness; for the layered compositing scheme on Mica and solid windows, see [Dialog backdrop](../design/window.md#dialog-backdrop).
 
 ### Height Changes
 
@@ -318,11 +336,7 @@ Modals, menus, and focused text inputs receive keyboard events first.
 
 ### Narrow Window Layout
 
-The overview band scales large figures and units to fit card width, keeping secondary readings on one line and shrinking font size when tight. The title bar holds only the brand mark, search box, and window buttons, with the search box resizing with the window.
-
-As a window narrows, page toolbars first collapse labeled options into dropdown buttons and then wrap page controls onto a second row. Breakpoints are evaluated from actual measured widths and adapt to language, font size, and font family.
-
-Each page (keyed by font size, font family, language, and navigation position) remembers the width required for each toolbar tier and selects the matching tier immediately on return. When not yet measured, frames where a tier overflows run layout-only without presenting (`Window::defer_presentation_until_layout`), preventing controls from flashing at the end of a row before wrapping.
+The overview band adapts figure font sizes to card width; for the compact tier strategy of the title bar and page bar, see [Title bar and page bar](../design/window.md#title-bar-and-page-bar). Each page caches the width required for each tier keyed by font size, font family, language, and navigation position so returning selects the matching tier immediately; when not yet measured, `Window::defer_presentation_until_layout` runs layout-only without presenting so controls never flash at the end of a row before wrapping.
 
 ### Fonts and Line Height
 
@@ -330,7 +344,9 @@ Each page (keyed by font size, font family, language, and navigation position) r
 
 Tooltips configure their own system tooltip font and line height. Body text defaults to 1.4× line height, wrapping via UAX #14 with ICU Chinese/Japanese tailoring.
 
-Each font list picks the first font installed on the system. The UI font chosen in Settings (`fontFamily`) replaces the primary entry of `sans`, `display`, and `tooltip`, and the monospaced font (`monoFontFamily`) replaces `mono`; both are stored by DirectWrite English family name, with empty meaning the theme default. Characters missing from the chosen font fall back through the rest of that list and then through the UI language's `japanese`, `korean`, `traditionalChinese`, or `fallback` list (`argus_view_logic::fonts::fallbacks`).
+Each font list picks the first font installed on the system. The UI font chosen in Settings (`fontFamily`) replaces the primary entry of `sans`, `display`, and `tooltip`, and the monospaced font (`monoFontFamily`) replaces `mono`; both are stored by DirectWrite English family name, with empty meaning the theme default.
+
+When the chosen font lacks a character, remaining fonts in the same list are tried first, after which `argus_view_logic::fonts::fallbacks` selects the `japanese`, `korean`, `traditionalChinese`, `hebrew`, `arabic`, or `fallback` list according to the UI language.
 
 If a saved font is uninstalled, a symbol font, or lacks Latin characters (`system_fonts`), Argus falls back to the theme font, explains why on the Settings card, and leaves the preference untouched. Because GPUI pins unresolved font names to fallback fonts for the lifetime of the process, installing a missing font with that name takes effect after restarting.
 
@@ -350,13 +366,13 @@ Line ascent and descent come from the requested font's metrics rather than fallb
 
 Text antialiasing uses DirectWrite's luminance-adaptive contrast enhancement: extra boost tapers off between 50% and 75% foreground luminance, leaving brighter text with raw coverage and gamma correction so light text on dark backgrounds does not thicken excessively and Markdown bold/emphasis hierarchy stays faithful. Reference: [DirectWrite blending implementation](https://github.com/microsoft/terminal/blob/1283c0f5b99a2961673249fa77c6b986efb5086c/src/renderer/atlas/dwrite.hlsl).
 
-Mica windows weight DirectWrite subpixel coverage by luminance into a grayscale mask and apply system contrast and gamma during compositing. Full-window solid mode can use RGB ClearType per system settings. For region-level ClearType trade-offs, see [Window Appearance](../design/window.md).
+For grayscale vs. RGB ClearType policies on Mica and solid windows and rules for foreground text over curves, see [Regional ClearType proposal](../design/window.md#regional-cleartype-proposal) and [Static foreground](../design/charts.md#static-foreground).
 
 ### Inline Controls
 
 `inline` embeds buttons and keycaps inside a line of text using equal-width placeholders so controls wrap together with prose. Numbers and units, as well as headings and model names, align on their first-line baseline snapped to device pixels.
 
-Standalone extensions in `vendor/gpui-pre` include pixel-alignment helpers (`argus_layout.rs`), text layout extensions (`argus_text.rs`), and a zero-clone style stack (`text_style_stack.rs`). On the image side, `argus_coverage.rs` adds single-channel coverage and `argus_cached_image.rs` adds read-only decode-cache queries. See [GPUI Patches](../../vendor/gpui-pre/ARGUS-PATCHES.md) and [Windows Platform Layer Patches](../../vendor/gpui-pre-windows/ARGUS-PATCHES.md).
+Standalone extensions in `vendor/gpui` include pixel-alignment helpers (`argus_layout.rs`), text layout extensions (`argus_text.rs`), and a zero-clone style stack (`text_style_stack.rs`). On the image side, `argus_coverage.rs` adds single-channel coverage and `argus_cached_image.rs` adds read-only decode-cache queries. See [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md) and [Windows Platform Layer Patches](../../vendor/gpui_platform_windows/ARGUS-PATCHES.md).
 
 ## Assistive Technology
 
@@ -380,4 +396,4 @@ Special cases:
 
 Frames that replay cached regions do not carry accessibility nodes and therefore do not push a tree update. Assistive technologies keep the previous complete tree while a full repaint is scheduled—immediately once motion pauses, or at most once every 250 ms during continuous animation. Focus changes always trigger a full repaint.
 
-While assistive technology is reading the window, table rows are painted by the component (`NativeTable::draws_rows`) with cells named by their text. See [GPUI Patches](../../vendor/gpui-pre/ARGUS-PATCHES.md).
+While assistive technology is reading the window, table rows are painted by the component (`NativeTable::draws_rows`) with cells named by their text. See [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md).

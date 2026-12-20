@@ -10,96 +10,23 @@
 
 历史记录支持按时间查找最近一帧、统计占用、清除及过期清理。采样空档在曲线上留白。
 
+实时记录、原始日索引和跨日查询共用 `index::gap`，历史页与 MCP 使用相同的判定。先检查停录、重启及睡眠。没有退出标记且前后帧起点相距至多 35 秒时，结合启动时间、清醒时钟与帧边界识别 10 秒或 30 秒的后台采样，容差为一帧。短间隔证据不足时返回 `unknown`。判定不补写样本，不改变帧的覆盖时长。已合并日仍按文件中保存的空档读取。
+
 ### 文件与模块
 
-`history/` 下各文件的职责如下。拆成子目录的模块，父文件放入口与对外接口，子目录下每个文件负责一件事：
+`history/` 按子模块组织，父文件放入口与对外接口：
 
-| 文件 | 职责 |
+| 子模块 | 职责 |
 | --- | --- |
-| `mod.rs` | 说明文件格式 |
-| `options.rs` | 记录选项：保留上限、分钟合并的时机、记录组与进程数，以及缺少样本时的每帧字节估算 |
-| `recorder.rs` | 录制：把采样并入五秒帧、提交帧，写入失败后退避重试 |
-| `recorder/programs.rs` | 每帧按程序名合并进程并计数 |
-| `recorder/recent.rs` | 最近 10 分钟的样本：不经日文件，直接发布给查询 |
-| `catalog.rs` | 读数与通道目录 |
-| `quant.rs` | 量化的入口：按单位显示步长与相对误差界标定的无偏量化与阈值保序 |
-| `quant/tiers.rs` | 二进分档、零附近的线性档与保护码网格 |
-| `quant/varint.rs` | 变长整数、字符串、精确字节差值、位掩码，以及线程数与句柄数的差值 |
-| `quant/magnitudes.rs` | 字节量与字节速率的量级，以及内存阈值附近的微调 |
-| `quant/channel_units.rs` | 通道的单位类别与通道差值编码 |
-| `quant/process.rs` | 进程读数的量化：内存、百分比、功耗、磁盘与网络速率 |
-| `quant/lossless.rs` | 总和与汇总的精确及近精确编码 |
-| `quant/hash.rs` | 查找用哈希与 CRC-32C 校验 |
-| `lz.rs` | 开放块内的追加式因果 LZ77 + 静态哈夫曼编码，以及 Deflate 块压缩与有界解压 |
-| `v5.rs` | v5 原始日文件的包类型与常量 |
-| `v5/packet.rs` | 带 CRC-32C 的包封装 |
-| `v5/dictionary.rs` | 二进制字典：通道、程序名与进程身份 |
-| `v5/predictor.rs` | 块内预测编码，写入与读取逐帧同步推进 |
-| `v5/sys_frame.rs` | 帧时钟与帧的系统部分 |
-| `v5/proc_state.rs` | 量化后的进程状态及其与进程读数的互转 |
-| `v5/proc_frame.rs` | 帧的进程部分，按行写入与读取 |
-| `v5/frame_payload.rs` | 未封块的帧：`.hist` 中的包及其 `.proc` 片段 |
-| `v5/sealed_chunk.rs` | 15 分钟封块包：帧时钟、进程数据长度与压缩的系统帧 |
-| `v5/sealed_sys.rs` | 封块内的系统帧，按通道打包与解包 |
-| `v5/sealed_proc.rs` | 封块内的进程数据，按列打包进 `.proc` 并校验 |
-| `v5/proc_columns.rs` | 按列读取封块的进程数据 |
-| `v5/chunk_read.rs` | 逐帧访问一个块，不必整块展开 |
-| `v5/tail.rs` | 预写帧日志 `.tail`（`ARGT\x01`）的写入与重放 |
-| `v5/tail_incremental.rs` | 增量读取仍在增长的 `.tail` |
-| `v5/checkpoints.rs` | 增量检查点 `.idx`（`ARGI\x01`） |
-| `v5/sys_roll.rs` | 十五分钟系统汇总 |
-| `v5/totals.rs` | `.roll`（`ARGR\x01`）中十五分钟与一小时的无损进程汇总 |
-| `v5/test_support.rs` | 仅供测试的参考编码与检查接口 |
-| `minute.rs` | 读取 0.8 写下的 v4 分钟合并日文件 |
-| `minute/legacy_v4.rs` | 仅供测试：按 0.8 的方式写 v4 分钟合并日文件，核对仍能读出相同结果 |
-| `minute_v6.rs` | v6 分钟合并日文件的格式、类型与入口 |
-| `minute_v6/aggregate.rs` | 合并时把原始帧逐分钟汇总 |
-| `minute_v6/canonical.rs` | 把分钟值舍入为保存的形式，合并写入与解码读出逐位一致 |
-| `minute_v6/merge.rs` | 合并一天，按大小分块写入并在替换原始日文件前校验 |
-| `minute_v6/sys_block.rs` | 五分钟系统块的编码与解码 |
-| `minute_v6/proc_block.rs` | 五分钟进程块的编码与解码 |
-| `minute_v6/roll.rs` | 十五分钟系统汇总，长时间范围读它而不读逐分钟数据 |
-| `encoding.rs` | v3 兼容记录与进程行的编码 |
-| `gpu_shares.rs` | 进程在各显卡上的 GPU 占用：当天记录两块及以上显卡时随进程行、汇总与分钟记录保存，未分显卡的部分记为未知 |
-| `writer.rs` | 写入的入口：日文件与对外的写入接口 |
-| `writer/open.rs` | 打开日文件：新建 v5、修复后续写 v5，或续写 0.8 的 v3 |
-| `writer/day.rs` | 采样线程一侧的日写入状态：封块、汇总与标记交给后台线程，或在没有后台线程时直接写入 |
-| `writer/frame.rs` | 编码一帧，写入 `.tail` 并暂存到开放块 |
-| `writer/staged.rs` | 开放块：在采样线程上暂存、等待封块的帧 |
-| `writer/tail.rs` | `.tail` 的两代轮换与备用文件交接 |
-| `writer/queue.rs` | 后台封块线程（`argus-hist-seal`）的命令队列与线程循环 |
-| `writer/worker.rs` | 后台线程一侧的日写入状态：与采样线程共享的失败标志、日文件句柄与积压写入 |
-| `writer/seal.rs` | 封块写入 `.hist` 与 `.proc` |
-| `writer/roll.rs` | 写入 `.roll`，并按小时合并进程汇总 |
-| `writer/close.rs` | 关闭日文件 |
-| `writer/recovery.rs` | 重开 v5 日文件时的断尾修复、`.tail` 重放与损坏日志的隔离 |
-| `writer/v3.rs` | 续写 0.8 的 v3 日文件 |
-| `writer/diag.rs` | `history` 示例的封块分段计时（特性 `seal-breakdown`） |
-| `writer/hooks.rs` | 仅供测试的注入点：拦住后台线程、注入写入失败、调整上限 |
-| `summaries.rs` | 系统与进程汇总及紧凑内存表示 |
-| `index.rs` | 日索引 |
-| `index/cache.rs` | 日索引的有界最近使用缓存、目录代次与空闲回收 |
-| `index/decoded_sys.rs` | 曲线查询解码过的系统值，在进程级字节预算内随日索引缓存 |
-| `index/load.rs` | 读取日文件建立索引，`.hist` 只追加时增量读取 |
-| `index/scan_legacy.rs` | 扫描 v3 与 v4 日文件 |
-| `index/scan_v5.rs` | 扫描 v5 日文件 |
-| `index/scan_v6.rs` | 扫描 v6 日文件 |
-| `index/tails.rs` | 把 `.tail` 中尚未封块的帧叠加到索引上 |
-| `checkpoints.rs` | v3 兼容检查点 |
-| `reading.rs` | 查询帧：逐日读取原始与合并日文件 |
-| `series.rs` | 查询曲线与空档 |
-| `table.rs` | 查询区间进程表的入口 |
-| `table/query.rs` | 进程表查询：逐日由汇总与帧累计各实例的总量与趋势 |
-| `table/prepared.rs` | 多日查询在辅助线程中预先累计各日，共用一份字节预算 |
-| `table/parallel.rs` | 多日并行累计的调度 |
-| `usage.rs` | 查询占用 |
-| `files.rs` | 日文件的命名、读取与清除 |
-| `maintenance.rs` | 保留与清理 |
-| `directory.rs` | 记录目录 |
-| `migration.rs` | 迁移 |
-| `health.rs` | 记录能否写入记录目录，供界面提示 |
-| `standard_access.rs` | 以管理员身份选定的记录目录，标准权限下能否写入 |
-| `events.rs` | 事件 |
+| `options.rs`、`catalog.rs`、`recorder/` | 记录选项、通道目录、五秒帧录制、按程序名汇总与最近 10 分钟内存快照 |
+| `quant/`、`lz.rs` | 无偏分档量化、变长与位掩码编码、CRC-32C 校验，以及开放块因果 LZ77 与块压缩 |
+| `v5/` | v5 原始日文件格式：包封装、字典、预测编码、15 分钟列式封块、`.tail` 预写日志、`.idx` 检查点与 `.roll` 汇总 |
+| `minute_v6/` | v6 分钟合并日文件：逐分钟汇总、规范化舍入、五分钟系统/进程块与十五分钟汇总 |
+| `encoding.rs`、`minute.rs`、`checkpoints.rs`、`gpu_shares.rs` | 0.8 兼容的 v3/v4 读写、兼容检查点与多显卡进程 GPU 占比编码 |
+| `writer/` | 日文件打开与写入：采样线程暂存、`.tail` 两代轮换、后台 `argus-hist-seal` 封块线程与断尾恢复 |
+| `index/`、`summaries.rs` | 日索引构建、有界 LRU 缓存与空闲回收、解码缓存及 `.tail` 叠加 |
+| `reading.rs`、`series.rs`、`table/`、`events.rs` | 跨日帧/曲线/空档查询、并行区间进程表累计与历史资源事件扫描 |
+| `files.rs`、`maintenance.rs`、`usage.rs`、`directory.rs`、`migration.rs`、`health.rs` | 日文件清理与保留、空间统计、目录迁移、写入健康与跨权限核对（`standard_access.rs`） |
 
 ### 写入与退出
 
@@ -158,23 +85,10 @@ v5 按 15 分钟（至多 180 帧）列式封块。封块前，每提交一个�
 
 `WatchRecorder` 将活动目录登记到 `ArcSwap` 表，并按代次向共享 `RwLock` 发布由 `WatchEntryRing`（已封存的 128 点列式压缩段）与 `ChunkedRing`（最近 10 分钟实时样本）组成的观察快照。`WatchRecorder::query_series` 克隆按块引用计数的快照句柄即可完成只读曲线查询，并按查询时间窗口跳过无关段，不阻塞采样线程；观察未在采样线程打开时回退到只读文件读取。
 
-各文件的职责如下：
+`history/watch/` 按子模块分工如下：
 
-| 文件 | 职责 |
+| 子模块 | 职责 |
 | --- | --- |
-| `history/watch.rs` | 观察的操作（开始、选择实例、翻页、停止与删除）、代次快照发布与返回界面的视图 |
-| `history/watch/chunks.rs` | `CompactPoint` 位掩码紧凑采样点与 `ChunkedRing` 按块引用计数环形容器，保存最近 10 分钟实时样本 |
-| `history/watch/v2.rs` | 第 2 版的常量与观察读数的量化 |
-| `history/watch/v2/wal.rs` | 122 字节定长预写日志槽的编解码与 CRC-32C 校验 |
-| `history/watch/v2/columns.rs` | 段内 14 个读数列的布局校验与列式编解码 |
-| `history/watch/v2/segment.rs` | `WatchSegment`：最多 128 点的不可变压缩段，按需解码单列 |
-| `history/watch/v2/ring.rs` | `WatchEntryRing`：已封存段与未封存尾部的写时复制环，前端部分过期只在内存中跳过 |
-| `history/watch/identity.rs` | 由已校验的进程句柄读取本机映像路径，认定观察的程序 |
-| `history/watch/program.rs` | 观察中的程序：每个运行实例保留一个已校验句柄，仅在尾部小分块更新近期读数 |
-| `history/watch/series.rs` | 按历史页曲线结构在列式压缩段与近期样本上整理一次运行的读数 |
-| `history/watch/store.rs` | 观察文件的打开、落点、淘汰、删除与占用统计，头部的双槽确认块，最多保留 7 天、131,072 个记录点 |
-| `history/watch/store/wal_sync.rs` | 预写日志槽的状态与后台刷盘线程：失败退避重试、刷盘不可用时降级、关闭时限时等待 |
-| `history/watch/store/reclaim.rs` | 按刷盘批次回收被替代的日志槽与段，补写暂存在内存中的数据，写入失败时回滚日志槽 |
-| `history/watch/store/arena.rs` | 段存储区的分配与合并，过期前缀超过 1 小时后的压实，文件上限 32 MiB 前的预留与淘汰 |
-| `history/watch/store/recovery.rs` | 解析第 2 版文件：校验段与日志槽，按序号区间判定恢复，检测并报告序号缺口 |
-| `history/watch/store/legacy.rs` | 读取 0.8.0 的第 1 版文件，并经临时文件原子升级为第 2 版 |
+| `watch.rs`、`identity.rs`、`program.rs`、`chunks.rs`、`series.rs` | 观察操作入口、程序身份认定、运行实例跟踪、`ChunkedRing` 近期样本与曲线视图组装 |
+| `v2/` | 第 2 版格式：122 字节 WAL 槽位编解码、14 列布局与 128 点列式压缩段、`WatchEntryRing` 写时复制环 |
+| `store/` | 观察文件存储（上限 7 天 / 131,072 点 / 32 MiB）、后台刷盘、按批次回收与段压实、断尾恢复及 v1 原子升级 |

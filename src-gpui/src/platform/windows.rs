@@ -9,6 +9,8 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 #[path = "file_drop.rs"]
 mod file_drop;
+#[path = "file_picker.rs"]
+pub(crate) mod file_picker;
 
 fn attach_indicators(host: &Host, test: bool) {
     if !test || crate::shell::test_tray_delay().is_some() {
@@ -158,6 +160,18 @@ pub(crate) fn cancel_window_picker(host: &Host) {
 pub(crate) fn double_click_time() -> std::time::Duration {
     let ms = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() };
     std::time::Duration::from_millis(u64::from(ms))
+}
+/// Device pixels on each side of the first press, as in GPUI's click counter.
+pub(crate) fn double_click_distance() -> (i32, i32) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, SM_CXDOUBLECLK, SM_CYDOUBLECLK,
+    };
+    unsafe {
+        (
+            GetSystemMetrics(SM_CXDOUBLECLK),
+            GetSystemMetrics(SM_CYDOUBLECLK),
+        )
+    }
 }
 pub(crate) const KERNEL_SENSORS_SUPPORTED: bool = argus_service::driver::SUPPORTED;
 pub(crate) const INSTALLER_ARCH: &str = if cfg!(target_arch = "aarch64") {

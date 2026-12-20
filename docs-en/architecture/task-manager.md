@@ -24,6 +24,8 @@ Diagnostic logs record only categories, never raw values:
 
 The launcher and standalone recovery tool are extracted from the Argus release binary and installed into `Argus Privileged`, writable only by Administrators and SYSTEM. After passing the IFEO self-test, the UI executable is copied to `argus-taskmgr-ui.exe` in the same directory. On enable failure, that copy is removed; later maintenance removes only exited copies not referenced by the recovery record. For file locations, see [Protected Directory](privileged-service.md#protected-directory).
 
+At entry, the launcher raises its own process priority to `HIGH_PRIORITY_CLASS` so it responds promptly under high CPU load. When Windows is running in Safe Mode (`GetSystemMetrics(SM_CLEANBOOT) != 0`), the launcher does not invoke Argus and falls back directly to native Task Manager.
+
 The sign-in startup entry continues pointing to the installed `argus.exe`.
 
 ### UI Process Token
@@ -47,7 +49,9 @@ The UI self-test verifies the initiating process by PID, creation time, account,
 
 ### Readiness Handshake and Single-Instance Handoff
 
-UI activation uses an explicit readiness handshake—creating the process does not count as success. The UI confirms once it paints initial data or receives an activation event; the launcher waits 10 seconds, plus 2 seconds for display confirmation. The handshake uses a random name, account ACL, parent creation time, and fixed launcher path; if the parent exits, a late request does not show the window. Single-instance handoff always shows the existing window rather than toggling it hidden, and timeouts never terminate an already running Argus. A UI instance spawned solely for the request that never becomes visible exits after 15 seconds.
+After receiving the first snapshot, the UI verifies the launcher's identity in the background and waits for permission to display. The launcher waits up to 7 seconds for a directly started UI to become ready, or up to 10 seconds for the enable-time self-test and after a handoff process exits cleanly—measured from UI process creation in all cases. After granting display permission, the launcher waits another 2 seconds. The handshake uses a random name, account ACL, parent creation time, and fixed launcher path. If the parent process exits, a late request does not show the window.
+
+On an actual activation, the UI shows the main window opaque immediately, interrupting any in-progress fade transition. The UI confirms display to the launcher only after completing a repaint while the window is visible and not minimized. The self-test verifies only the handshake and keeps the window hidden. On timeout, the launcher attempts to open Windows Task Manager while leaving any existing Argus process running. A UI instance spawned solely for the request that never finishes displaying exits after 15 seconds, forcing termination after another 2 seconds if shutdown blocks.
 
 Single-instance handoff allows a standard-permission process to reach an already running administrator instance: the mutex requests only `SYNCHRONIZE`, and the dedicated message window allows only `WM_COPYDATA` across UIPI while still validating argument length, format, and handshake identity. Once the handoff process exits with 0, the launcher keeps waiting for confirmation from the original window; a non-zero exit reports the exit code immediately, and a handshake process whose handoff fails logs the reason and exits without popping up a dialog that would block the self-test.
 
@@ -92,7 +96,7 @@ Registry access requests only the rights needed for each operation: reading stat
 
 When a call on the self-test or `taskmgr.exe` key fails with `ERROR_ACCESS_DENIED`, the maintenance helper runs a read-only `AccessCheck` against the current token and the exact rights requested; when creating a non-existent key, it checks create-subkey permission on the parent IFEO key.
 
-Passing a DACL check does not prove the denial came from security software: handle rights, token restrictions, integrity level, system policies, and registry filters can all affect the call and must be read alongside the failing API, error code, and related records. Failing the check shows only that the DACL did not grant the tested access—it never speculates about who changed permissions. Argus never modifies registry permissions or bypasses access controls.
+`AccessCheck` provides read-only permission diagnostics only; Argus never modifies registry permissions or bypasses access controls.
 
 ## Native Fallback and Emergency Recovery
 
@@ -202,22 +206,9 @@ The hook detects in-place uninstalls during upgrades and keeps replacement files
 
 Release builds compile the two `argus-taskmgr-*` helper binaries first and embed them into Argus. Replacement entry points are enabled in release builds only.
 
-The service protocol (currently `PROTOCOL = 13`, introduced in version 4) exposes only the parameterless `RestoreTaskManager` action—no generic registry writes, arbitrary commands, or paths. Enabling always goes through the explicitly authorized administrator maintenance helper. If restoration fails, the standalone helper can re-verify and retry; restoration is idempotent against the record.
+The service protocol (currently `PROTOCOL = 14`, introduced in version 4) exposes only the parameterless `RestoreTaskManager` action—no generic registry writes, arbitrary commands, or paths. Enabling always goes through the explicitly authorized administrator maintenance helper. If restoration fails, the standalone helper can re-verify and retry; restoration is idempotent against the record.
 
-Standard tests use an in-memory registry and self-spawned child processes to cover:
-
-- Backup failures, commit-failure rollbacks, interrupted-stage recovery, and repeated recovery
-- Third-party conflicts, filter-key rejections, retaining records on recovery failure, and post-restore third-party values not blocking service maintenance
-- Which states keep replacement enabled and updated during service updates
-- File update order and rollback on failure, including step-aside and swap-back of a running UI copy and migrating recovery records from legacy copy names to fixed names
-- Command-line escaping, plus detaching and running to completion after real debug creation
-- Native-launch handoff events (child locating and signaling the event by parent PID)
-- Token inheritance with an explicit parent process (a Medium-integrity creator specifying a Low-integrity parent yields a Low-integrity child)
-- Treating a token filtered from an elevated token as a standard token: still `TokenElevationTypeFull`, yet the launcher creates the UI directly and shell checks accept it while rejecting elevated tokens (plus verifying a restricted token's linked token under standard permissions, skipped on accounts without split tokens)
-
-Self-test tests cover normal and debug launch failures, checking the launcher without registry write access, temporary file cleanup, and preserving third-party config. The release launcher also verifies both launch modes under standard permissions.
-
-Registry key permission checks are verified on temporary keys under `HKCU` and deleted afterward. None of these tests write real IFEO keys or run Windows Task Manager.
+Regular unit tests use an in-memory registry double, self-spawned child processes, and temporary registry keys under `HKCU`—without touching real IFEO keys or running Windows Task Manager—to cover the recovery state machine, conflicts and rollbacks, binary replacement, debug detaching, native-launch handoff events and token inheritance, and self-test and permission-check logic.
 
 ## Error Recording and Logs
 
@@ -228,6 +219,7 @@ When both the self-test and cleanup fail, both failures' API calls and permissio
 The launcher has no window. It appends the reason to `taskmgr.log` in the current account's log folder (rolling over once the file exceeds 256 KB) whenever:
 
 - It fails to open Argus and falls back to Windows Task Manager
+- Windows is in Safe Mode, so it opens Windows Task Manager directly
 - It hands off an elevated copy of native Task Manager
 - The UI self-test fails during enable
 

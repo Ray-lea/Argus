@@ -109,6 +109,13 @@ struct WorkerQueueState {
     alive: bool,
 }
 
+impl WorkerQueueState {
+    fn publish_size(&self) {
+        use crate::diagnostics::memory::{Estimate, HISTORY_QUEUE};
+        HISTORY_QUEUE.publish(Estimate::new(self.cmds.len(), self.bytes));
+    }
+}
+
 /// Commands from the sampler to the background worker, in order. The sampler appends without
 /// waiting for the disk and the worker drains the queue on its own, so queued commands never
 /// depend on further frames arriving; nothing queued is dropped. The sampler bounds the
@@ -160,6 +167,7 @@ impl Drop for WorkerAliveGuard {
         let cmds = std::mem::take(&mut st.cmds);
         st.bytes = 0;
         st.tail_raw = 0;
+        st.publish_size();
         drop(st);
         drop(cmds);
     }
@@ -204,6 +212,7 @@ impl V5RecorderWorker {
             tail_raw,
         });
         let backlog = (st.bytes, st.tail_raw);
+        st.publish_size();
         drop(st);
         self.queue.cv.notify_all();
         Ok(backlog)
@@ -225,6 +234,7 @@ impl V5RecorderWorker {
             st.bytes = st.bytes.saturating_sub(c.bytes);
             st.tail_raw = st.tail_raw.saturating_sub(c.tail_raw);
         }
+        st.publish_size();
         cmds.into_iter().map(|c| c.cmd).collect()
     }
 
@@ -290,6 +300,7 @@ fn v5_worker_loop(queue: Arc<WorkerQueue>) {
         let mut st = queue.lock();
         st.bytes = st.bytes.saturating_sub(bytes);
         st.tail_raw = st.tail_raw.saturating_sub(tail_raw);
+        st.publish_size();
     }
 }
 

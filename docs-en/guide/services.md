@@ -13,6 +13,10 @@ The **Start**, **Stop**, and **Restart** buttons for the selected service are lo
 <img src="../../docs/images/guide/services-en-light.png" alt="Services page: lists each service's display name, service name, PID, status, startup type, and description, with Start, Stop, and Restart buttons on the right of the page bar and a footer showing 12 running out of 15 services">
 </picture>
 
+### Jumping by First Character
+
+While the list has focus, press a letter or digit key to select the next service whose display name starts with that character. Press it again to advance to the next match, wrapping around to the top at the end of the list, just like Windows Services. Chinese display names match by pinyin initials.
+
 ### Changing Startup Type
 
 The Services page lets you change a service's **Startup type** (**Automatic**, **Automatic (Delayed Start)**, **Manual**, or **Disabled**). When Windows denies changing the startup type of a packaged app service, you can confirm writing the change directly to the registry, except for services protected by Windows launch protection. Services requiring a reboot are labeled in the list.
@@ -32,7 +36,7 @@ The Startup page lists registry Run entries, items in the Startup folder, packag
 <img src="../../docs/images/guide/startup-en-light.png" alt="Startup page: lists startup items such as OneDrive, Snipaste, and Steam with publisher, enabled switch, location, and command; an item whose file no longer exists is flagged, and the footer shows 5 enabled out of 7 items">
 </picture>
 
-Multiple startup tasks from the same app are listed separately. Names prefer the program description or the packaged app's localized name, while script-host tasks keep their task name; the raw entry name or task path remains searchable and appears in the name tooltip. Missing or broken items are flagged.
+Multiple startup tasks from the same app are listed separately. Names prefer the program description or the packaged app's localized name, while script-host tasks keep their task name; the raw entry name or task path remains searchable and appears in the name tooltip. Missing or broken items are flagged. When checking a scheduled task's executable file, Argus strips outer matching quotes from the path; if only a filename is given, Argus looks in the task's **Start in** directory first.
 
 Click the toggle switch or use the context menu to enable or disable startup items and scheduled tasks. Classic startup items and packaged app startup tasks share their state with Windows Task Manager, and scheduled tasks share their state with Task Scheduler.
 
@@ -48,7 +52,7 @@ Columns on the Services and Startup pages size to their content, while the last 
 
 Columns such as **PID**, **Status**, **Startup type**, and **Location** stay compact to fit their content. **Name**, **Service name**, and **Publisher** size to fit most items in the full list, truncating unusually long outliers with an ellipsis (hover to view the full text). Widths are calculated from the full loaded list, so searching and filtering do not shift column widths.
 
-As the window narrows, text columns such as Name shrink first so the last column keeps roughly one-third of the table width. When the window is wide enough that the last column fits completely, text columns expand to show their full content.
+As the window narrows, text columns such as Name shrink first so the last column keeps roughly one-third of the table width. When the window is wide enough that the last column fits completely, text columns expand to show their full content. When every column reaches its minimum width and still cannot fit, a horizontal scrollbar appears at the bottom of the table, just like on the Processes and Connections pages.
 
 Drag a column divider to resize that column; the last column adjusts in tandem. Narrowing a column gives space to the last column; widening a column takes space from the last column and other text columns down to their minimum widths, so the table never scrolls horizontally.
 

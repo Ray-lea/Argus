@@ -1262,7 +1262,7 @@ impl Preferences {
         } else {
             self.selected.retain(|saved| saved != key);
         }
-        self.normalize_order();
+        self.sync_selected_order();
     }
 
     fn normalize_order(&mut self) {
@@ -1281,6 +1281,10 @@ impl Preferences {
                 self.order.push(column.key.into());
             }
         }
+        self.sync_selected_order();
+    }
+
+    fn sync_selected_order(&mut self) {
         let selected: HashSet<_> = self.selected.iter().cloned().collect();
         self.selected = self
             .order
@@ -1319,7 +1323,7 @@ impl Preferences {
             .and_then(|target| self.order.iter().position(|value| value == target))
             .unwrap_or(self.order.len());
         self.order.insert(index, key.into());
-        self.normalize_order();
+        self.sync_selected_order();
         self.order != previous
     }
 }

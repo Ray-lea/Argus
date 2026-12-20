@@ -10,7 +10,7 @@
     "notFound": "找不到该文件或文件夹。",
     "failed": "检查失败：{error}"
   },
-  "none": "本次查询未发现可访问的占用进程。",
+  "none": "未发现占用此路径的进程。",
   "found": "找到 {count} 个进程正在使用这些文件或文件夹。",
   "kind": {
     "service": "服务",
@@ -32,6 +32,5 @@
   "limitReached": "已达到查询限制。",
   "serviceHint": "可在设置中启用特权服务，以检查更多系统进程。",
   "unchecked": "另有 {count} 个文件未能检查。",
-  "truncated": "文件夹中的文件过多，仅检查了前 {count} 个。",
-  "footerHint": "受保护进程的文件占用可能无法显示。"
+  "truncated": "文件夹中的文件过多，仅检查了前 {count} 个。"
 }

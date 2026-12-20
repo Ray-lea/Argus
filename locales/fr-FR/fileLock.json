@@ -10,7 +10,7 @@
     "notFound": "Impossible de trouver le fichier ou le dossier.",
     "failed": "Échec de la vérification : {error}"
   },
-  "none": "Aucun processus accessible utilisant ces fichiers ou dossiers n’a été trouvé lors de cette recherche.",
+  "none": "Aucun processus n’utilise ce chemin.",
   "found": {
     "one": "{count} processus utilise ces fichiers ou dossiers.",
     "many": "{count} processus utilisent ces fichiers ou dossiers.",
@@ -56,6 +56,5 @@
     "many": "{count} autres fichiers n’ont pas pu être vérifiés.",
     "other": "{count} autres fichiers n’ont pas pu être vérifiés."
   },
-  "truncated": "Le dossier contient trop de fichiers ; seuls les premiers {count} ont été vérifiés.",
-  "footerHint": "Les résultats peuvent omettre les fichiers utilisés par des processus protégés."
+  "truncated": "Le dossier contient trop de fichiers ; seuls les premiers {count} ont été vérifiés."
 }

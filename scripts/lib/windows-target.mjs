@@ -1,5 +1,5 @@
 // Windows target architecture resolution and PE machine verification shared by
-// build, installer packaging and SignPath staging scripts.
+// build, installer packaging and Authenticode code-signing staging scripts.
 
 export const WINDOWS_TARGETS = {
   x64: {

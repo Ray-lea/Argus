@@ -1,5 +1,5 @@
 {
-  "about": "在最小窗口（640×480 逻辑像素）中把界面放大到 150%（布局空间 427×320），用 `rowMenu` 打开带已知路径的单进程菜单。用 `state.menuScroll` 检查滚动范围与视口，用 `menuWheel` 滚动到底，再用 `menuClick` 确认鼠标可打开末尾的“复制”子菜单。此步骤只使用模拟进程，不启动外部程序。",
+  "about": "在最小窗口（640×480 逻辑像素）中把界面放大到 150%（布局空间 427×320），用 `rowMenu` 打开带已知路径的单进程菜单。用 `menuClick` 和 `clickAnchor` 展开优先级面板并切到核心页，检查 `state.menuScroll`，用 `menuWheel` 滚动到底，再单击末尾的“复制”子菜单。全程使用模拟进程。",
   "window": [640, 480],
   "steps": [
     {
@@ -33,13 +33,31 @@
       "label": "overflow-menu",
       "expect": {
         "state.open": true,
-        "state.items.13": "打开文件位置",
-        "state.items.14": "复制",
+        "state.items.5": "优先级与核心",
+        "state.items.6": "高级",
+        "state.items.9": "添加到关注",
+        "state.items.11": "打开文件位置",
+        "state.items.12": "复制",
         "state.menuScroll.withinViewport": true
       },
       "expectNot": { "state.menuScroll.maxY": 0 },
       "capture": "overflow-menu"
     },
+    {
+      "control": { "menuClick": { "surface": "menu", "index": 5 } },
+      "inspect": "menu",
+      "label": "priority-in-small-window",
+      "expect": { "state.submenu": 5, "state.focus.in": "tab", "state.focus.index": 0 },
+      "capture": "overflow-priority"
+    },
+    {
+      "control": { "clickAnchor": "menu-tab-3" },
+      "inspect": "menu",
+      "label": "cores-by-mouse",
+      "expect": { "state.focus.item.label": "CPU 核心", "state.submenuItems.2.label": "仅能效核" },
+      "capture": "overflow-cores"
+    },
+    { "control": { "keys": ["escape"], "pointerOutside": true } },
     {
       "control": { "menuWheel": { "surface": "menu", "lines": -100 } },
       "inspect": "menu",
@@ -48,10 +66,10 @@
       "expectNot": { "state.menuScroll.offsetY": 0 }
     },
     {
-      "control": { "menuClick": { "surface": "menu", "index": 14 } },
+      "control": { "menuClick": { "surface": "menu", "index": 12 } },
       "inspect": "menu",
       "label": "bottom-menu-item-reachable-by-mouse",
-      "expect": { "state.open": true, "state.submenu": 14, "state.focus.in": "submenu" },
+      "expect": { "state.open": true, "state.submenu": 12, "state.focus.in": "submenu" },
       "capture": "bottom-menu-item"
     }
   ]

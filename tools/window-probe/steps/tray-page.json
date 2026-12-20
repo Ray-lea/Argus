@@ -33,6 +33,10 @@
     {"control":{"page":"history","preference":{"trayPage":"current"}}},
     {"probe":"hide","wait":250},
     {"probe":"show","wait":500,"inspect":"layout","label":"disabled-immediately","expect":{"page":"history"}},
-    {"control":{"page":"components"},"probe":"size 640 480","wait":500,"capture":"tray-settings-small"}
+    {"control":{"page":"components"},"probe":"size 640 480","wait":500,"capture":"tray-settings-small"},
+    {"control":{"preference":{"notice.trayRate":false}}},
+    {"control":{"restored":{"from":"tray","firstShow":false,"awayMs":12000}},"wait":300,"inspect":"layout","label":"monitor-kept-foreground-rate","expect":{"toasts":[]}},
+    {"control":{"restored":{"from":"tray","firstShow":false,"awayMs":12000,"backgroundIntervalMs":1000}},"wait":300,"inspect":"layout","label":"same-interval-no-notice","expect":{"toasts":[]}},
+    {"control":{"restored":{"from":"tray","firstShow":false,"awayMs":12000,"backgroundIntervalMs":10000}},"wait":400,"inspect":"layout","label":"actual-background-interval","capture":"actual-background-interval","expect":{"toasts.0":"后台常驻期间，刷新间隔由 1 秒放宽至 10 秒，以降低后台开销。"}}
   ]
 }

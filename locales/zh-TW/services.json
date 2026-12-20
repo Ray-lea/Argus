@@ -41,7 +41,7 @@
     "done": "已刪除服務 {name}。",
     "pending": "已將服務 {name} 標記為刪除，待此服務停止且不再被其他程式使用後由 Windows 移除。",
     "error": {
-      "accessDenied": "沒有權限刪除服務 {name}。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的服務仍可能無法刪除。",
+      "accessDenied": "沒有權限刪除服務 {name}。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus。",
       "notFound": "找不到服務 {name}。",
       "refused": "無法刪除服務 {name}。",
       "serviceOutdated": "沒有權限刪除服務 {name}。特殊權限服務版本不相容，請更新服務後重試。",
@@ -82,10 +82,8 @@
     "startType": "無法變更服務 {name} 的啟動類型：{error}"
   },
   "cause": {
-    "accessDenied": "權限不足。可在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus。",
     "notFound": "找不到該服務。",
     "refused": "Argus 不允許對該服務執行此操作。",
-    "serviceOutdated": "存取遭拒。特殊權限服務版本不相容，請更新服務後再試一次。",
     "accessDeniedPrivileged": "Windows 拒絕了此操作。該服務可能受到系統或安全性軟體保護。"
   }
 }

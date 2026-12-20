@@ -8,7 +8,7 @@
 //! taskbar has no room for.
 use super::*;
 use crate::frontend::monitors::MonitorPatch;
-use crate::frontend::widgets::{ButtonExt, Field};
+use crate::frontend::widgets::ButtonExt;
 use crate::settings::{MAX_TASKBAR_OFFSET, TaskbarMonitorPatch, TaskbarPlace};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
@@ -204,7 +204,6 @@ impl Desktop {
                     .text_color(p.muted)
                     .child(wording("unit")),
             ),
-            Field::Boxed,
             wording("pixels").into(),
             true,
             window,

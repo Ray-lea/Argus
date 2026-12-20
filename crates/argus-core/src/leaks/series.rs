@@ -14,6 +14,10 @@ struct Point {
 }
 
 impl Series {
+    pub(super) fn bytes(&self) -> usize {
+        self.points.capacity() * size_of::<Point>()
+    }
+
     pub fn record(&mut self, now: i64, count: u32) {
         let cutoff = now.saturating_sub(RETAIN_MS);
         while self

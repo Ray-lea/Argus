@@ -11,6 +11,8 @@ The **Replace Task Manager** card in the **Permissions** section shows the curre
 
 Enabling requires administrator permission. Argus verifies the launcher, debugger detachment, and UI readiness; once those checks pass, it saves a recovery record and updates the `taskmgr.exe` configuration. If Argus does not respond, the standalone launcher attempts to open Windows Task Manager instead.
 
+When Argus is opened through a Task Manager entry point, the main window appears immediately without a fade-in animation. If a newly launched UI takes too long to become ready or an existing window fails to complete redrawing after activation, the launcher attempts to open Windows Task Manager instead.
+
 If another replacement or path-filter configuration is already present, Argus refuses to enable replacement and does not overwrite it automatically. The card shows "Configured by something else" and lists what was found under the `taskmgr.exe` IFEO key:
 
 - A `Debugger` value that does not match the current Argus configuration

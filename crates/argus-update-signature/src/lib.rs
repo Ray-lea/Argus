@@ -79,19 +79,35 @@ impl Artifact {
     }
 
     /// The artifact a release file holds, by the name the release workflow
-    /// gives it (`Argus_<version>_x64-setup.exe`, `release-notes.json`).
-    /// `scripts/release.mjs` applies the same rule.
+    /// gives it (`Argus_<version>_x64-setup.exe`, `release-notes.json`,
+    /// `release-notes.<locale>.json`). `scripts/lib/update-signature.mjs`
+    /// applies the same rule.
     pub fn of_file_name(name: &str) -> Option<Self> {
         if name.ends_with("_x64-setup.exe") {
             Some(Self::Installer(Arch::X64))
         } else if name.ends_with("_arm64-setup.exe") {
             Some(Self::Installer(Arch::Arm64))
-        } else if name == "release-notes.json" {
+        } else if name == "release-notes.json"
+            || name
+                .strip_prefix("release-notes.")
+                .and_then(|rest| rest.strip_suffix(".json"))
+                .is_some_and(is_locale)
+        {
             Some(Self::ReleaseNotes)
         } else {
             None
         }
     }
+}
+
+/// A language tag as the release names files by it: `de-DE`, `zh-TW`.
+pub fn is_locale(tag: &str) -> bool {
+    tag.split_once('-').is_some_and(|(language, region)| {
+        (2..=3).contains(&language.len())
+            && language.bytes().all(|b| b.is_ascii_lowercase())
+            && region.len() == 2
+            && region.bytes().all(|b| b.is_ascii_uppercase())
+    })
 }
 
 /// Why a signature did not pass, in fixed English words for the log.

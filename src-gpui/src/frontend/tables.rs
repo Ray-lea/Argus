@@ -30,6 +30,7 @@ use std::collections::BTreeMap;
 mod delegate;
 mod display;
 mod filters;
+mod paging;
 mod rows;
 mod schema;
 mod sorting;
@@ -76,6 +77,12 @@ fn process_header_band() -> Pixels {
 /// The process table header: 4 px above the band, its separator the last row.
 pub(super) fn process_header_height() -> Pixels {
     px(4.) + process_header_band()
+}
+/// Where the process list starts below the table's top, as layout puts it:
+/// the header's 4 px and its band, each rounded to the device pixels on its
+/// own (`to_taffy`).
+fn process_list_top(window: &Window) -> Pixels {
+    window.pixel_snap(px(4.)) + window.pixel_snap(process_header_band())
 }
 /// The table's fixed budget for `rows` process lines, header, rail and border.
 pub(super) fn process_table_height(rows: usize) -> Pixels {

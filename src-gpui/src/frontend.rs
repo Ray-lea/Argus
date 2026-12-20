@@ -3,6 +3,7 @@ mod answers;
 mod appearance;
 mod assets;
 mod backend;
+mod bounce;
 mod caption;
 mod charts;
 mod collation;
@@ -11,6 +12,8 @@ mod command_backend;
 mod crop;
 mod diagnostic_summary;
 mod dialogs;
+mod featured;
+mod file_picker;
 mod fixture;
 mod flip;
 mod gpu_usage;
@@ -37,6 +40,7 @@ mod recorder;
 mod regions;
 mod release_notes;
 mod reorder;
+mod row_click;
 mod scrollbar;
 mod sensor_hint;
 use mirror::{PlacedAt, left_to_right, physical};
@@ -172,6 +176,11 @@ pub(in crate::frontend) enum FrontendAction {
     GoToService(String),
     /// Clears the active list search box.
     ClearSearch,
+    /// Adds these executable names to the featured processes, or with false
+    /// removes them (`featured`).
+    Feature(Vec<String>, bool),
+    /// Shows only the featured processes on the process page, or all again.
+    FeaturedOnly(bool),
     /// Reveals a target process payload (`pid`, optional `createTime`/`historyFrame`).
     RevealProcess(Value),
     /// Toggles a saved process rule by id.
@@ -188,7 +197,9 @@ pub(in crate::frontend) enum FrontendAction {
     SettingsSection(String),
     /// Hides or unhides a performance device in the rail.
     SetDeviceHidden(Value),
-    /// Restores all hidden performance devices.
+    /// Shows or leaves out a performance device's name in the rail.
+    SetDeviceNameHidden(Value),
+    /// Restores all hidden performance devices and device names.
     RestoreDevices,
     /// Changes the disk ordering in the performance rail.
     SetDiskOrder(pages::performance::rail::DiskOrder),
@@ -271,6 +282,8 @@ pub(in crate::frontend) struct MenuItem {
     /// A check that toggles in place: the menu stays open for the next one.
     stay: bool,
     separator: bool,
+    /// Children are tab headers, each with its own list of choices.
+    tabbed: bool,
     children: Vec<MenuItem>,
 }
 impl MenuItem {
@@ -287,6 +300,7 @@ impl MenuItem {
             scrollable: false,
             stay: false,
             separator: false,
+            tabbed: false,
             children: Vec::new(),
         }
     }
@@ -396,6 +410,44 @@ struct Desktop {
     overlay: state::OverlayModalState,
 }
 impl Desktop {
+    fn publish_memory(&self, cx: &App) {
+        use argus_core::diagnostics::memory::Estimate;
+        let (count, bytes) = self.charts.timeline.sample_memory();
+        let [cells, shapes] = self.retained_cells(cx);
+        let [sparks, rasters] = charts::retained(cx);
+        let [mut history, mut tables] = self.perf.history.retained();
+        let [parked, rows] = self.perf.history_parked.retained();
+        history += parked;
+        tables += rows;
+        let connections = self.net_lists.connections.as_ref().map(|items| {
+            let mut size = Estimate::vector(items);
+            let strings: usize = items
+                .iter()
+                .take(32)
+                .map(|c| {
+                    c.local_address.capacity()
+                        + c.remote_address.as_ref().map_or(0, String::capacity)
+                })
+                .sum();
+            size.bytes += items.len()
+                * (size_of::<argus_core::connections::Connection>()
+                    + strings / items.len().clamp(1, 32));
+            size
+        });
+        crate::memory_report::publish_ui([
+            ("connections", connections),
+            ("rows", Some(Estimate::vector(&self.process.rows))),
+            ("icons", Some(self.process.icons.borrow().retained())),
+            ("cells", Some(cells)),
+            ("shapes", Some(shapes)),
+            ("timeline", Some(Estimate::new(count, bytes))),
+            ("history", Some(history)),
+            ("tables", Some(tables)),
+            ("sparks", Some(sparks)),
+            ("rasters", Some(rasters)),
+        ]);
+    }
+
     fn process_image(&self, id: u32) -> Option<Arc<Image>> {
         self.process.icons.borrow_mut().get(id)
     }
@@ -440,6 +492,7 @@ impl Desktop {
         } else {
             start_page(&prefs.get("startPage", Value::Null))
         };
+        crate::memory_report::page(page);
         let ui_scale = appearance::SCALE.load(&prefs);
         let font_size = appearance::FONT_SIZE.load(&prefs);
         let filters = tables::saved_filters(&prefs);
@@ -533,8 +586,8 @@ impl Desktop {
                 regular_chrome: Rc::new(Cell::new(None)),
                 selected: HashMap::new(),
                 picks: Default::default(),
-                last_select: None,
-                deselect_due: None,
+                details_hold: None,
+                closing_details: None,
                 details_mode,
                 details_peek: None,
                 details_width,
@@ -680,6 +733,7 @@ impl Desktop {
             .push(cx.observe_in(&search, window, |this, _, window, cx| {
                 this.composition_settled(window, cx)
             }));
+        this.publish_monitor_state();
         this.watch_menu_window(window, cx);
         let owner = cx.weak_entity();
         this.subscriptions
@@ -772,6 +826,7 @@ impl Desktop {
         })
         .detach();
         cx.spawn_in(window, async move |this, cx| {
+            let mut last_memory = None;
             loop {
                 smol::Timer::after(Duration::from_millis(250)).await;
                 if this
@@ -807,6 +862,12 @@ impl Desktop {
                             }
                         } else {
                             this.release_hidden_memory(window, cx);
+                        }
+                        if last_memory
+                            .is_none_or(|t: Instant| t.elapsed() >= Duration::from_secs(15))
+                        {
+                            last_memory = Some(Instant::now());
+                            this.publish_memory(cx);
                         }
                     })
                     .is_err()
@@ -884,7 +945,33 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 ..TitleBar::window_options()
             };
             let owner = host.clone();
-            if let Err(error) = gpui_kit::open_window(opts, cx, move |window, cx| {
+            // GPUI makes the window in a task: the quit handler is in place
+            // before it, so that a quit meanwhile (the end of the Windows
+            // session) still saves. A window that could not be made leaves the
+            // exit code at 1, as no handler ran then.
+            let failed = Rc::new(Cell::new(false));
+            cx.on_app_quit({
+                let owner = owner.clone();
+                let failed = failed.clone();
+                move |_| {
+                    if !failed.get() {
+                        crate::memory_report::finish();
+                        owner.exit(0);
+                        // A quit and the end of the Windows session both come here.
+                        crate::disk_reads::finish();
+                        if !crate::portable_cleanup::data_deleted() {
+                            crate::window_state::flush();
+                            // Preferences are written in the background: finish before exit.
+                            prefs::flush(Duration::from_secs(2));
+                            // So are the settings changed on the interface thread.
+                            crate::flush_settings(&owner);
+                        }
+                    }
+                    async {}
+                }
+            })
+            .detach();
+            let opened = gpui_kit::open_window(opts, cx, move |window, cx| {
                 window.set_window_title(&argus_app::config::app_title());
                 let mut prefs = prefs::Prefs::load(
                     host.path()
@@ -948,26 +1035,18 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                     hundred,
                     scrim,
                 })
-            }) {
-                argus_core::diagnostics::warn(
-                    "native window creation",
-                    argus_core::diagnostics::error_chain(error.as_ref()),
-                );
-                *run_open_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
-                owner.exit(1);
-                cx.quit();
-                return;
-            }
-            cx.on_app_quit(move |_| {
-                owner.exit(0);
-                // A quit and the end of the Windows session both come here.
-                crate::disk_reads::finish();
-                crate::window_state::flush();
-                // Preferences are written in the background: finish before exit.
-                prefs::flush(Duration::from_secs(2));
-                // So are the settings changed on the interface thread.
-                crate::flush_settings(&owner);
-                async {}
+            });
+            cx.spawn(async move |cx| {
+                if let Err(error) = opened.await {
+                    argus_core::diagnostics::warn(
+                        "native window creation",
+                        argus_core::diagnostics::error_chain(error.as_ref()),
+                    );
+                    *run_open_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
+                    failed.set(true);
+                    owner.exit(1);
+                    cx.update(|cx| cx.quit());
+                }
             })
             .detach();
         });
@@ -1080,8 +1159,8 @@ mod tests {
     fn tray_page_is_opt_in_and_uses_the_current_default() {
         let restored = crate::native_runtime::RestoredInfo {
             from: "tray".into(),
-            away_ms: 0,
             first_show: Some(false),
+            ..Default::default()
         };
         for mode in ["", "current", "unknown"] {
             assert_eq!(tray_page(mode, &json!("processes"), &restored), None);
@@ -1100,28 +1179,27 @@ mod tests {
         for restored in [
             crate::native_runtime::RestoredInfo {
                 from: "tray".into(),
-                away_ms: 0,
                 first_show: Some(true),
+                ..Default::default()
             },
             crate::native_runtime::RestoredInfo {
                 from: "minimized".into(),
-                away_ms: 0,
                 first_show: Some(false),
+                ..Default::default()
             },
             crate::native_runtime::RestoredInfo {
                 from: "minimized".into(),
-                away_ms: 0,
                 first_show: Some(true),
+                ..Default::default()
             },
             crate::native_runtime::RestoredInfo {
                 from: "tray".into(),
-                away_ms: 0,
-                first_show: None,
+                ..Default::default()
             },
             crate::native_runtime::RestoredInfo {
                 from: "unknown".into(),
-                away_ms: 0,
                 first_show: Some(false),
+                ..Default::default()
             },
         ] {
             assert_eq!(tray_page("default", &json!("processes"), &restored), None);

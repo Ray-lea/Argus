@@ -364,12 +364,17 @@ impl Desktop {
                     window,
                     cx,
                 );
-                cards.push(self.setting_text(
-                    "confirmEnd",
-                    "EndIcon",
-                    "settings.confirmEnd.title",
-                    "settings.confirmEnd.desc",
-                    vec![confirm_end],
+                let confirm_end_title = label("settings.confirmEnd.title");
+                cards.push(SectionCard::new(
+                    self.setting(
+                        "confirmEnd",
+                        self.glyph("EndIcon"),
+                        confirm_end_title.clone(),
+                        None,
+                        None,
+                        vec![confirm_end],
+                    ),
+                    [confirm_end_title],
                 ));
                 cards.push(self.leak_setting(window, cx));
             }
@@ -382,13 +387,44 @@ impl Desktop {
                     window,
                     cx,
                 );
-                cards.push(self.setting_text(
-                    "autostart",
-                    "PowerIcon",
-                    "settings.startup.autostart.title",
-                    "settings.startup.autostart.desc",
-                    vec![autostart],
-                ));
+                if self.portable() {
+                    let title = label("settings.startup.autostart.title");
+                    let desc = label("settings.startup.autostart.desc");
+                    let note = label("settings.startup.autostart.portableNote");
+                    let p = self.nav.palette;
+                    cards.push(SectionCard::new(
+                        self.setting(
+                            "autostart",
+                            self.glyph("PowerIcon"),
+                            title.clone(),
+                            Some(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(2.))
+                                    .child(desc.clone())
+                                    .child(
+                                        div()
+                                            .text_size(theme::font(12.))
+                                            .text_color(p.muted)
+                                            .child(note.clone()),
+                                    )
+                                    .into_any_element(),
+                            ),
+                            None,
+                            vec![autostart],
+                        ),
+                        [title, desc, note],
+                    ));
+                } else {
+                    cards.push(self.setting_text(
+                        "autostart",
+                        "PowerIcon",
+                        "settings.startup.autostart.title",
+                        "settings.startup.autostart.desc",
+                        vec![autostart],
+                    ));
+                }
                 cards.push(self.start_page_setting(cx));
                 // The tray's settings are on the Components page.
                 cards.push(self.components_link(cx));
@@ -424,12 +460,15 @@ impl Desktop {
                 ));
             }
             "privilege" => {
-                cards.push(self.administrator_card(false, window, cx));
+                cards.push(self.administrator_card(window, cx));
                 cards.push(self.service_card(cx));
                 if self.kernel_sensors_supported() {
                     cards.push(self.sensors_card(window, cx));
                 }
                 cards.push(self.task_manager_card(cx));
+                if self.portable() {
+                    cards.push(self.portable_cleanup_card(cx));
+                }
             }
             "motion" => {
                 let window_motion = self.toggle(

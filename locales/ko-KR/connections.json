@@ -58,9 +58,7 @@
   "close": {
     "failed": "{local} → {remote} 연결을 끊지 못했습니다. {error}",
     "error": {
-      "accessDenied": "액세스가 거부되었습니다. 설정에서 특권 서비스를 켜거나 Argus를 관리자 권한으로 실행하세요.",
-      "accessDeniedPrivileged": "관리자 권한으로 실행해도 Windows에서 이 작업을 거부했습니다.",
-      "serviceOutdated": "액세스가 거부되었습니다. 특권 서비스 버전이 호환되지 않습니다. 서비스를 업데이트한 후 다시 시도하세요."
+      "accessDeniedPrivileged": "관리자 권한으로 실행해도 Windows에서 이 작업을 거부했습니다."
     }
   }
 }

@@ -40,11 +40,11 @@
     "logPath": "Registro de diagnóstico: {path}",
     "logFailed": "No se pudo escribir el registro. Código de error: {code}",
     "locationRisk": "No se puede garantizar que solo los administradores puedan modificar la ubicación de instalación «{path}»:",
-    "locationDrive": "La unidad no conserva permisos de archivo o no es una unidad fija de este equipo (por ejemplo, una unidad USB, una ubicación de red o una partición FAT).",
+    "locationDrive": "La unidad no guarda permisos de archivo o no es un disco local fijo (p. ej., USB, red o FAT).",
     "locationParent": "Otras cuentas pueden cambiar el nombre de la carpeta superior «{path}» o modificar sus permisos.",
     "locationShared": "La carpeta ya contiene otros archivos, y el programa de instalación no modifica sus permisos.",
-    "locationEffect": "La instalación, la actualización y la desinstalación de Argus, así como la instalación del servicio privilegiado, ejecutan programas de esta ubicación como administrador. Otras cuentas podrían reemplazarlos para obtener permisos de administrador.",
-    "locationAdvice": "Se recomienda instalar en la ubicación predeterminada, {default}, o en una carpeta nueva en la raíz de una unidad, como {example}.",
+    "locationEffect": "Las actualizaciones y la configuración del servicio ejecutan archivos de esta carpeta como administrador; otras cuentas podrían sustituirlos.",
+    "locationAdvice": "Recomendado: {default}, o una carpeta nueva en la raíz del disco como {example}.",
     "locationAdviceDefault": "Se recomienda instalar en la ubicación predeterminada, {default}.",
     "locationContinue": "¿Instalar en esta ubicación de todos modos?"
   },
@@ -127,15 +127,6 @@
     "displayNameDev": "Servicio privilegiado de Argus (desarrollo)",
     "description": "Proporciona operaciones de gestión de servicios y procesos Argus a una cuenta local autorizada.",
     "busy": "Hay otra operación del servicio en curso.",
-    "unsafePath": "El propietario, permisos o enlaces de la carpeta protegida no son seguros; la operación fue detenida",
-    "unsafePathWritable": "La carpeta «{path}» permite la escritura o modificación a cuentas que no son de administrador; se ha detenido la operación. Restaure los permisos predeterminados de la carpeta y vuelva a intentarlo",
-    "unsafePathOwner": "El propietario de «{path}» no es SYSTEM, Administrators ni TrustedInstaller; se ha detenido la operación. Restaure el propietario predeterminado de la carpeta y vuelva a intentarlo",
-    "unsafePathLink": "La ruta «{path}» es un enlace simbólico o una unión de directorios; se ha detenido la operación",
-    "unsafePathPermissions": "La carpeta «{path}» carece de una configuración válida de permisos de seguridad; se ha detenido la operación. Solicite a un administrador que restaure los permisos de la carpeta y vuelva a intentarlo",
-    "unsafePathItemWritable": "Un archivo o una subcarpeta de «{path}» permite la escritura o modificación a cuentas que no son de administrador; se ha detenido la operación. Solicite a un administrador que restaure los permisos de esta carpeta y su contenido y vuelva a intentarlo",
-    "unsafePathItemOwner": "El propietario de un archivo o una subcarpeta de «{path}» no es SYSTEM, Administrators ni TrustedInstaller; se ha detenido la operación. Solicite a un administrador que restaure el propietario y vuelva a intentarlo",
-    "unsafePathItemLink": "La carpeta «{path}» contiene un enlace simbólico o una unión de directorios; se ha detenido la operación",
-    "unsafePathItemPermissions": "Un archivo o una subcarpeta de «{path}» carece de una configuración válida de permisos de seguridad; se ha detenido la operación. Solicite a un administrador que restaure los permisos y vuelva a intentarlo",
     "otherOwner": "El servicio privilegiado está autorizado para otra cuenta de Windows; desinstálelo antes de volver a instalarlo",
     "incompatible": "La versión del servicio privilegiado es incompatible; actualice el servicio en Configuración",
     "foreignService": "La configuración del servicio con el mismo nombre no pertenece a Argus; se ha detenido la operación",
@@ -225,7 +216,7 @@
     "registryCallFailed": "{api} falló: {error}",
     "refused": {
       "withCause": "{error}. {cause}",
-      "blocked": "Se ha superado la comprobación de acceso al registro, pero la operación ha sido rechazada. Puede deberse a la protección del registro de un programa de seguridad como 360 o a una directiva del sistema. Revise el registro de bloqueos; si corresponde a la sustitución del Administrador de tareas por Argus, permita el cambio y vuelva a intentarlo. Si no encuentra una entrada correspondiente, facilite el registro de diagnóstico de Argus",
+      "blocked": "La comprobación de acceso al registro se ha superado, pero el cambio ha sido rechazado, posiblemente por la protección del registro del software de seguridad o una directiva del sistema. Permítalo en el registro de bloqueos y vuelva a intentarlo; si no hay una entrada correspondiente, facilite el registro de diagnóstico de Argus",
       "permissions": "Falló la verificación de acceso al registro; al token actual no se le otorgó el acceso requerido por esta llamada"
     },
     "notAllowed": "Esta operación no está permitida en el estado actual; actualice y vuelva a intentarlo",
@@ -277,15 +268,6 @@
     "foreignDriverIdentity": "El archivo de controlador PawnIO existente falló en la validación de la identidad de versión, por lo que el servicio no fue modificado. Los detalles de la versión se encuentran en el registro de diagnóstico; verifique su origen, repare la instalación con el instalador oficial y vuelva a intentarlo.",
     "legacyLayout": "Se ha encontrado una versión anterior de PawnIO, pero su ubicación o información de desinstalación no coincide con la instalación oficial predeterminada. Se ha detenido la migración automática. Desinstale la versión anterior desde la administración de aplicaciones de Windows e instale la nueva desde el sitio oficial de PawnIO.",
     "driverInUse": "PawnIO no puede detenerse en este momento o todavía está en uso por otra aplicación. La actualización se detuvo. Cierre otras aplicaciones que utilicen sensores de hardware y vuelva a intentarlo; si aún falla, reinicie Windows y vuelva a intentarlo.",
-    "unsafeDriverPath": "La ruta del controlador PawnIO falló en la verificación de propiedad, permisos o vínculo. Se detuvo la habilitación. Pídale a un administrador que verifique el archivo del controlador y sus directorios principales.",
-    "unsafeDriverPathWritable": "La carpeta «{path}» de la ruta del controlador PawnIO concede permisos de escritura a cuentas distintas de SYSTEM, Administrators o TrustedInstaller. Se detuvo la habilitación. Restaure los permisos predeterminados de la carpeta y vuelva a intentarlo.",
-    "unsafeDriverPathOwner": "El propietario de «{path}» en la ruta del controlador PawnIO no es SYSTEM, Administrators ni TrustedInstaller. Se detuvo la habilitación. Restaure el propietario predeterminado de la carpeta y vuelva a intentarlo.",
-    "unsafeDriverPathLink": "La ruta «{path}» en la ruta del controlador PawnIO es un enlace simbólico o una unión de directorios. Se detuvo la habilitación.",
-    "unsafeDriverPathPermissions": "La carpeta «{path}» en la ruta del controlador PawnIO carece de una configuración válida de permisos de seguridad. Se detuvo la habilitación. Solicite a un administrador que restaure los permisos de la carpeta y vuelva a intentarlo.",
-    "unsafeDriverPathItemWritable": "Un archivo o una subcarpeta de la carpeta del controlador PawnIO «{path}» concede permisos de escritura a cuentas distintas de SYSTEM, Administrators o TrustedInstaller. Se detuvo la habilitación. Solicite a un administrador que restaure los permisos de esta carpeta y su contenido y vuelva a intentarlo.",
-    "unsafeDriverPathItemOwner": "El propietario de un archivo o una subcarpeta de la carpeta del controlador PawnIO «{path}» no es SYSTEM, Administrators ni TrustedInstaller. Se detuvo la habilitación. Solicite a un administrador que restaure el propietario y vuelva a intentarlo.",
-    "unsafeDriverPathItemLink": "La carpeta del controlador PawnIO «{path}» contiene un enlace simbólico o una unión de directorios. Se detuvo la habilitación.",
-    "unsafeDriverPathItemPermissions": "Un archivo o una subcarpeta de la carpeta del controlador PawnIO «{path}» carece de una configuración válida de permisos de seguridad. Se detuvo la habilitación. Solicite a un administrador que restaure los permisos y vuelva a intentarlo.",
     "writableDriverStore": "El directorio de controladores de Windows DriverStore\\FileRepository permite la escritura a usuarios estándar. No se ha activado PawnIO. Solicite a un administrador que restaure los permisos del directorio y vuelva a intentarlo.",
     "unsafeSetupPath": "El directorio temporal del instalador de PawnIO no superó la comprobación de propietario, permisos o vínculos. La operación se ha detenido. Un administrador debe revisar Program Files\\Argus Privileged\\setup y su directorio superior.",
     "notReady": "PawnIO no se está ejecutando correctamente. Los sensores del kernel permanecen apagados. Verifique el estado del controlador o los mensajes del sistema y vuelva a intentarlo.",
@@ -306,7 +288,24 @@
     "standardAccount": "Esta cuenta no es de administrador, por lo que no puede activar el inicio automático como administrador. El servicio privilegiado puede realizar las operaciones administrativas compatibles.",
     "fallback": "El inicio automático como administrador no se ha completado. Argus se ejecuta con permisos estándar. Utilice «Reparar autorización» en Configuración.",
     "notReady": "La autorización para iniciar como administrador aún no está preparada.",
-    "taskRejected": "El Programador de tareas de Windows no ha podido crear la tarea de inicio como administrador, por lo que este inicio no está activado. Puede deberse a la protección de tareas programadas de un programa de seguridad como 360. Revise el registro de bloqueos; si corresponde a una operación de Argus, permita el cambio y vuelva a intentarlo. Si no encuentra una entrada correspondiente, facilite el registro de diagnóstico de Argus.",
+    "taskRejected": "El Programador de tareas de Windows no pudo crear la tarea de inicio como administrador, posiblemente por el bloqueo del software de seguridad. Permítala en el registro de bloqueos y vuelva a intentarlo; si no hay una entrada correspondiente, facilite el registro de diagnóstico de Argus.",
     "revokedRestartFailed": "Se ha revocado la autorización de inicio como administrador. Este proceso conserva los permisos de administrador; cierre y vuelva a abrir Argus para ejecutarlo con permisos estándar."
+  },
+  "security": {
+    "target": {
+      "service": "Servicio privilegiado",
+      "driver": "Controlador PawnIO"
+    },
+    "unsafePath": {
+      "general": "{target}: el propietario, los permisos o los vínculos de la carpeta protegida no son seguros; operación detenida.",
+      "writable": "{target}: la carpeta «{path}» permite escribir o modificar a cuentas que no son de administrador; operación detenida. Restaure los permisos predeterminados y vuelva a intentarlo.",
+      "owner": "{target}: el propietario de la carpeta «{path}» no es SYSTEM, Administrators ni TrustedInstaller; operación detenida. Restaure el propietario predeterminado y vuelva a intentarlo.",
+      "link": "{target}: la ruta «{path}» es un vínculo simbólico o una unión de directorios; operación detenida.",
+      "permissions": "{target}: la carpeta «{path}» carece de permisos de seguridad válidos; operación detenida. Restaure los permisos como administrador y vuelva a intentarlo.",
+      "itemWritable": "{target}: hay archivos o subcarpetas en «{path}» que permiten escribir o modificar a cuentas que no son de administrador; operación detenida. Restaure los permisos como administrador y vuelva a intentarlo.",
+      "itemOwner": "{target}: hay archivos o subcarpetas en «{path}» cuyo propietario no es SYSTEM, Administrators ni TrustedInstaller; operación detenida. Restaure el propietario como administrador y vuelva a intentarlo.",
+      "itemLink": "{target}: la carpeta «{path}» contiene un vínculo simbólico o una unión de directorios; operación detenida.",
+      "itemPermissions": "{target}: hay archivos o subcarpetas en «{path}» sin permisos de seguridad válidos; operación detenida. Restaure los permisos como administrador y vuelva a intentarlo."
+    }
   }
 }
