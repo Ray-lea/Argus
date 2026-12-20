@@ -57,17 +57,19 @@ const PENDING: &str = "pending.json";
 
 const FIRST_CHECK: Duration = Duration::from_secs(60);
 
-/// A background check runs only after onboarding is finished and the user
-/// left automatic checks on, and only once its time has come. "Check now"
+/// A background check runs only once the user has been through onboarding
+/// at least once (finished or skipped), left automatic checks on, and its
+/// time has come. Any finished onboarding counts, not only the current
+/// version: a later onboarding version must not stop the checks of a user
+/// who stays in the tray and does not open the window to see it. "Check now"
 /// does not use this, so it still runs during onboarding.
 fn background_check_due(
     update_check: bool,
     onboarding_completed: u32,
-    onboarding_required: u32,
     now_ms: i64,
     next_check_ms: i64,
 ) -> bool {
-    update_check && onboarding_completed >= onboarding_required && now_ms >= next_check_ms
+    update_check && onboarding_completed > 0 && now_ms >= next_check_ms
 }
 
 /// Changing the channel looks for an update now only while automatic checks
@@ -76,14 +78,6 @@ pub(crate) fn channel_change_looks_now(update_check: bool) -> bool {
     update_check
 }
 
-/// The onboarding version a first run must finish. The UI owns the numbering
-/// in `resources/desktop.json`; this reads that same file.
-fn onboarding_required() -> u32 {
-    serde_json::from_str::<serde_json::Value>(include_str!("../../resources/desktop.json"))
-        .ok()
-        .and_then(|value| value.get("onboardingVersion")?.as_u64())
-        .unwrap_or(0) as u32
-}
 const TICK: Duration = Duration::from_secs(3600);
 const CHECK_EVERY_MS: i64 = 24 * 3600 * 1000;
 const RETRY_AFTER_MS: i64 = 6 * 3600 * 1000;
@@ -286,7 +280,6 @@ pub fn start(app: &Host) {
                 let due = background_check_due(
                     settings.update_check,
                     settings.onboarding,
-                    onboarding_required(),
                     now_ms(),
                     next_check,
                 );
@@ -1802,11 +1795,18 @@ mod tests {
     /// use this.
     #[test]
     fn automatic_checks_wait_for_onboarding_and_the_users_answer() {
-        assert!(!background_check_due(true, 0, 1, 1_000, 0));
-        assert!(background_check_due(true, 1, 1, 1_000, 0));
-        assert!(!background_check_due(false, 1, 1, 1_000, 0));
-        assert!(!background_check_due(true, 1, 1, 1_000, 2_000));
-        assert!(!background_check_due(true, 1, 2, 1_000, 0));
+        assert!(!background_check_due(true, 0, 1_000, 0));
+        assert!(background_check_due(true, 1, 1_000, 0));
+        assert!(!background_check_due(false, 1, 1_000, 0));
+        assert!(!background_check_due(true, 1, 1_000, 2_000));
+    }
+
+    /// A newer onboarding version does not hold back the checks of someone
+    /// who already went through an earlier one.
+    #[test]
+    fn an_earlier_onboarding_still_allows_automatic_checks() {
+        assert!(background_check_due(true, 1, 1_000, 0));
+        assert!(background_check_due(true, 3, 1_000, 0));
     }
 
     /// Changing the channel looks now only while automatic checks are on.
@@ -1814,11 +1814,6 @@ mod tests {
     fn a_channel_change_looks_only_while_automatic_checks_are_on() {
         assert!(!channel_change_looks_now(false));
         assert!(channel_change_looks_now(true));
-    }
-
-    #[test]
-    fn the_onboarding_version_comes_from_the_desktop_configuration() {
-        assert_eq!(onboarding_required(), 1);
     }
 
     #[test]
