@@ -25,6 +25,10 @@ impl Pch {
     pub fn sample(&mut self, frame: &mut CpuSensors) {
         if !self.attempted {
             self.attempted = true;
+            // Recorded on disk first (`guard`): it reads chipset registers.
+            if !crate::sensors::guard::admit(crate::sensors::guard::Probe::ChipsetThermal) {
+                return;
+            }
             // The module refuses to load without a supported chipset; that is
             // final for this machine, so loading is tried once.
             self.module = Module::open(BLOB)
