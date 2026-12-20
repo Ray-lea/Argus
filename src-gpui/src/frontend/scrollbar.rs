@@ -105,6 +105,8 @@ pub(in crate::frontend) struct Scrollbar {
     /// Tables can scroll a header or a wide list inside a stationary frame.
     /// Keep the track on the frame's edge across the scrolling axis.
     frame_edge: bool,
+    /// The scroller's stretch past an end, left out of its bounds.
+    stretch: Option<bounce::Stretch>,
     dark: bool,
 }
 
@@ -122,6 +124,7 @@ pub(in crate::frontend) fn scrollbar(
         border: px(0.),
         view: None,
         frame_edge: false,
+        stretch: None,
         dark,
     }
 }
@@ -156,6 +159,22 @@ impl Scrollbar {
         self
     }
 
+    /// A scroller that stretches past its ends (`bounce`): the stretch moves
+    /// the scroller's bounds with its content, and the bar stays.
+    pub fn stretch(mut self, stretch: bounce::Stretch) -> Self {
+        self.stretch = Some(stretch);
+        self
+    }
+
+    /// Where the scroller is, without its stretch.
+    fn viewport(&self) -> Bounds<Pixels> {
+        let viewport = self.handle.bounds();
+        match (&self.stretch, self.axis) {
+            (Some(stretch), Axis::Vertical) => stretch.unstretched(viewport),
+            _ => viewport,
+        }
+    }
+
     fn track(
         &self,
         viewport: Bounds<Pixels>,
@@ -187,7 +206,7 @@ impl Scrollbar {
     }
 
     fn geometry(&self, frame: Bounds<Pixels>) -> Option<Geometry> {
-        let viewport = self.handle.bounds();
+        let viewport = self.viewport();
         let max = self.handle.max_offset();
         let offset = self.handle.offset();
         let border = self.border;

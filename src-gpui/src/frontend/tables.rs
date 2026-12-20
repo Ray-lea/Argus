@@ -30,6 +30,7 @@ use std::collections::BTreeMap;
 mod delegate;
 mod display;
 mod filters;
+mod paging;
 mod rows;
 mod schema;
 mod sorting;

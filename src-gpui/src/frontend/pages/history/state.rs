@@ -1183,9 +1183,24 @@ impl HistoryState {
     /// Moves the window by `dt` inside the range; this pauses following.
     pub(super) fn pan(&mut self, dt: i64, duration: Duration) {
         let span = self.span();
-        let from =
-            (self.view.0 + dt).clamp(self.extent.0, (self.extent.1 - span).max(self.extent.0));
+        let from = self.panned(dt);
         self.set_window(from, from + span, duration);
+    }
+
+    /// Where the window starts moved by `dt` inside the range.
+    fn panned(&self, dt: i64) -> i64 {
+        let span = self.span();
+        (self.view.0 + dt).clamp(self.extent.0, (self.extent.1 - span).max(self.extent.0))
+    }
+
+    /// Moves the window by `dt` as `pan` does, but only when it moves: a
+    /// touchpad brushed sideways at the range's end keeps following.
+    pub(super) fn pan_if_moved(&mut self, dt: i64, duration: Duration) -> bool {
+        if self.panned(dt) == self.view.0 {
+            return false;
+        }
+        self.pan(dt, duration);
+        true
     }
 
     /// The whole range again.

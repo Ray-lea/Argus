@@ -16,6 +16,10 @@ use windows::Win32::{
 use crate::frame_clock::FrameDemand;
 use crate::*;
 
+// Argus patch: the fingers lifting into inertia end the scroll stream.
+#[path = "direct_manipulation_lift.rs"]
+mod lift;
+
 /// Default viewport size in pixels. The actual content size doesn't matter
 /// because we're using the viewport only for gesture recognition, not for
 /// visual output.
@@ -255,6 +259,22 @@ impl DirectManipulationEventHandler {
         self.gesture_kind.set(GestureKind::None);
     }
 
+    /// Argus patch: ends a scroll's touch as its inertia begins; the
+    /// inertia's deltas follow as `Moved`, and `end_gesture` ends it again.
+    fn lift(&self) {
+        if self.gesture_kind.get() == GestureKind::Scroll {
+            self.pending_events
+                .borrow_mut()
+                .push(PlatformInput::Scroll(ScrollEvent {
+                    position: self.mouse_position(),
+                    delta: ScrollDelta::Pixels(point(px(0.0), px(0.0))),
+                    modifiers: current_modifiers(),
+                    touch_phase: TouchPhase::Ended,
+                    source: ScrollSource::Pointer,
+                }));
+        }
+    }
+
     fn mouse_position(&self) -> Point<Pixels> {
         let scale_factor = self.scale_factor.get();
         unsafe {
@@ -286,6 +306,11 @@ impl IDirectManipulationViewportEventHandler_Impl for DirectManipulationEventHan
         // A new gesture interrupted inertia, so end the old sequence.
         if current == DIRECTMANIPULATION_RUNNING && previous == DIRECTMANIPULATION_INERTIA {
             self.end_gesture();
+        }
+
+        // Argus patch: the fingers lifted and the content coasts on.
+        if lift::lifts_into_inertia(previous, current) {
+            self.lift();
         }
 
         if current == DIRECTMANIPULATION_READY {

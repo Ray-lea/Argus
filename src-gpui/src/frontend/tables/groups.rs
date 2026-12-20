@@ -347,8 +347,10 @@ impl GroupView {
     }
 
     /// Whether the pointer is over a held heading: the rows under it give no hints.
-    pub(super) fn covers(&self, list: &ScrollHandle, window: &Window) -> bool {
-        let viewport = list.bounds();
+    /// The headings are drawn outside the list, so its stretch leaves them.
+    pub(super) fn covers(&self, list: &ScrollHandle, stretch: Pixels, window: &Window) -> bool {
+        let mut viewport = list.bounds();
+        viewport.origin.y -= stretch;
         let at = window.mouse_position();
         self.overlay.covered > 0.
             && viewport.contains(&at)
@@ -767,7 +769,7 @@ impl Element for Rail {
     ) -> Self::PrepaintState {
         let table = self.table.upgrade()?;
         let fade = name_fade(cx);
-        let (list, groups, rows, opacity) = {
+        let (list, stretch, groups, rows, opacity) = {
             let delegate = table.read(cx).delegate();
             if delegate.page != Page::Processes {
                 return None;
@@ -776,6 +778,7 @@ impl Element for Rail {
             delegate.group_view.rail.set(Some(window.current_view()));
             (
                 delegate.list.clone()?,
+                delegate.stretch.get(),
                 delegate.group_view.groups.clone(),
                 delegate.rows.clone(),
                 delegate.group_view.name_opacity(Instant::now(), fade),
@@ -786,7 +789,9 @@ impl Element for Rail {
         if list.gliding() && table.entity_id() != window.current_view() {
             window.request_isolated_animation_frame();
         }
-        let viewport = list.bounds();
+        // Beside the bar, which a stretch past an end leaves in place.
+        let mut viewport = list.bounds();
+        viewport.origin.y -= stretch;
         let height = f32::from(viewport.size.height);
         let max = f32::from(list.max_offset().y);
         if groups.is_empty() || rows.is_empty() || height <= 0. {

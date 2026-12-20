@@ -414,7 +414,9 @@ impl Interactivity {
     pub fn on_pinch(&mut self, listener: impl Fn(&PinchEvent, &mut Window, &mut App) + 'static) {
         self.pinch_listeners
             .push(Box::new(move |event, phase, hitbox, window, cx| {
-                if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
+                // Argus patch: a pinch goes where a scroll at its point would,
+                // also after a key press and under a bar that lets scrolls by.
+                if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
                     (listener)(event, window, cx);
                 }
             }));
@@ -6279,10 +6281,11 @@ mod tests {
 }
 
 /// Argus patch: wheel scrolling animates the way Chromium (WebView2) animates
-/// it, as the original Argus did. A notch moves the target by
-/// [`smooth_scroll::PIXELS_PER_LINE`] per line; the offset follows cc's
-/// `ScrollOffsetAnimationCurve` (ease-in-out, with a duration that shrinks as
-/// the distance grows: 200 ms up to 120 px, 100 ms from 480 px). A notch during
-/// a glide extends its target and keeps the current velocity. Precise
+/// it. A notch moves the target by [`smooth_scroll::PIXELS_PER_LINE`] per
+/// line; the offset follows one of cc's `ScrollOffsetAnimationCurve` curves
+/// ([`smooth_scroll::WheelCurve`]): the impulse curve by default (most of the
+/// travel first, then a tail, 200 to 500 ms growing with the distance), or
+/// ease-in-out (200 ms up to 120 px, 100 ms from 480 px). A notch during a
+/// glide extends its target and keeps the current velocity. Precise
 /// (touchpad) deltas and programmatic scrolls apply directly and end a glide.
 pub mod smooth_scroll;

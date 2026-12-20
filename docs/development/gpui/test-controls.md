@@ -86,14 +86,17 @@
 | `pointer` | 悬停、按下、按住移动或松开；除悬停外仅模拟快照 |
 | `touch` | 发送原始触摸事件；仅模拟快照 |
 | `mouse` | 在窗口内坐标处发送一次原始鼠标事件 |
-| `wheel` | 在窗口内坐标处滚动若干行；给出 `pages` 时按页滚动，即滚轮设为“一次滚动一个屏幕”时的格数，负值向下 |
+| `wheel` | 在窗口内坐标处滚动若干行；给出 `pages` 时按页滚动，即滚轮设为“一次滚动一个屏幕”时的格数，负值向下；给出 `pixels` 或 `pixelsX` 时发送触控板的精确像素增量 |
+| `pinch` | 在窗口内坐标处发送一次触控板捏合 |
 | `menuWheel` | 在可滚动菜单中央派发滚轮事件，仅模拟快照 |
 | `menuClick` | 单击可滚动菜单中的一项，仅模拟快照 |
 | `hoverChart`、`hoverHeader`（配 `hoverAt`） | 指针移到该图表或该列表头内的相对位置 |
 | `pointerOutside` | `true`：指针移出窗口 |
 | `passive` | `true`：只派发同一控制中的输入，不另行重绘整个窗口 |
 
-`dragAnchor` 为 `[起点, 终点, 比例]`，从一个元素拖到另一个元素高度的该比例处，比例默认 0.5。`hoverChart`、`hoverHeader` 的 `hoverAt` 为 `[fx, fy]`，默认中心。`wheel` 的值为 `{ "x", "y", "lines" | "pages", "linesX"?, "shift"? }`。`menuWheel` 的值为 `{ "surface": "menu" | "submenu", "lines" }`。`menuClick` 的值为 `{ "surface": "menu" | "submenu", "index" }`。
+`dragAnchor` 为 `[起点, 终点, 比例]`，从一个元素拖到另一个元素高度的该比例处，比例默认 0.5。`hoverChart`、`hoverHeader` 的 `hoverAt` 为 `[fx, fy]`，默认中心。`menuWheel` 的值为 `{ "surface": "menu" | "submenu", "lines" }`。`menuClick` 的值为 `{ "surface": "menu" | "submenu", "index" }`。
+
+### 指针与触摸
 
 `pointer` 的值为 `{ "at"?, "fraction"?, "event", "dx"?, "dy"?, "clicks"?, "modifiers"? }`，各字段如下：
 
@@ -111,6 +114,10 @@
 `mouse` 的值为 `{ "type", "x", "y", "button"? }`。`type` 为 `down`、`up` 或 `drag`（按住移动），其他值为移动；`button` 为 `right` 时用右键。
 
 `passive` 与 `mouse`、`wheel`、`hoverChart`、`hoverHeader` 或 `pointerOutside` 一同发送时生效，帧跟踪由此反映真实输入触发的重绘范围。`hoverAnchor`、`pointer` 和 `touch` 总会请求重绘，不适用 `passive`。
+
+### 滚轮与捏合
+
+`wheel` 的值为 `{ "x", "y", "lines" | "pages" | "pixels" | "pixelsX", "linesX"?, "shift"?, "phase"? }`。`phase` 为 `started`、`moved`（默认）或 `ended`，分别表示手指放上、移动与抬起；回弹与触控板手势据此判断一次滑动的起止。`pinch` 的值为 `{ "x", "y", "delta", "phase"? }`，`delta` 为 0.1 表示两指张开一成。
 
 ## 数据与命令
 

@@ -209,6 +209,22 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 虚拟表格的纵向滚轮、横向滚轮和 Shift+滚轮共用平滑滚动，内层到达边缘后再由外层处理。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。
 
+### 滚动手感
+
+滚轮的滑行曲线由 `charts.rs` 的 `apply_motion` 随**界面动画**选择（`smooth_scroll::set_curve`）。开启时用 impulse 曲线，取自 Chromium 120 及以前的 Windows scrolling personality 选项：一格的大部分距离在前四分之一时间走完，用时按距离 200–500 ms。关闭时用缓入缓出曲线，约 200 ms。连续转动时 impulse 的尾段较长：每 16 ms 转一格、连转 10 格，按曲线计算 impulse 约 625 ms 停稳，缓入缓出约 250 ms。
+
+尾段较长也使高速连转期间一直在滑行。`quick` 构建、固定快照、每 16 ms 转 15 行时（`high-speed-scroll.json`），进程页的呈现帧率从 72–76 fps 升到约 100 fps，进程 CPU 时间随之增加三到四成；两种曲线都在持续滑行的服务页上，每帧开销相同。普通速度的滚动（`process-scroll.json`）开销不变。
+
+触控板与触摸滑过两端时，内容被拉出一段后弹回（gpui-base 的 `ScrollBounce`），拉伸量取其触控板默认值：跟随约 7.5% 的滑动距离，最多 36 px。启用的范围与原因如下：
+
+- 各表格：`ScrollBounce` 自行处理纵向滚动；滚轮先经 `scrollbar::wheel_glide` 滑行，不受影响。
+- 设置页、组件页（`section_rail`）与关于页：由 `bounce::bouncing` 包裹，滚动容器自行滚动与滑行，只有滚不动的触控板增量才拉伸。这需要手指抬起时的结束事件，由 Windows 平台补丁在进入惯性时发出（[GPUI 补丁](../../vendor/gpui_platform_windows/ARGUS-PATCHES.md)）。
+- 性能页、历史页进程表与详情窗格含图表层，对话框正文按子元素位置测量高度，均不拉伸。
+
+拉伸平移的是滚动句柄的边界，滚动条与进程页的分组标记据此定位，因此扣除拉伸量（`bounce::Stretch`）：表格在列表布局后记下拉伸距离，滚动条画在后面；页面容器在内容平移前记下未拉伸的顶边，滚动条画在容器内。滚动条与分组标记因此停在原处。
+
+表格的 PageUp、PageDown、Home 与 End 以滚轮的滑行曲线滚到所选行（`tables::paging`），从进行中的滑行的终点算起，连按时依次接续；↑ ↓ 每次一行，直接定位。行数自上次布局后变化时，按原方式直接定位。
+
 ### 悬停提示
 
 `tips` 由每张表统一跟踪指针，只让指针下的行报告名称、读数或说明的位置。指针移到另一行时表格不重建：在该行停留 250 ms 后表格重建一次，由该行报告；快速划过的行不触发重建。

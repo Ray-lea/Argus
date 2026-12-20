@@ -1,20 +1,116 @@
 use crate::{Pixels, Point, Window, point, px};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     rc::{Rc, Weak},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 /// Chromium's pixels per wheel line on Windows (`kScrollbarPixelsPerLine`):
 /// 100 px per notch at the default three lines.
 pub const PIXELS_PER_LINE: f32 = 100. / 3.;
 
+/// How a glide eases toward its target. Both are Chromium's
+/// (`cc::ScrollOffsetAnimationCurve`); a glide keeps the curve it started
+/// with, and the next one takes the curve set then ([`set_curve`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WheelCurve {
+    /// The impulse curve (`kImpulse`, behind Chromium's "Windows scrolling
+    /// personality" up to version 120): most of a notch's travel in its first
+    /// quarter, then a long tail, 1.5 ms per pixel between 200 and 500 ms, so
+    /// that a quickly turned wheel coasts further.
+    #[default]
+    Impulse,
+    /// The ease-in-out curve Chromium uses by default: 100 to 200 ms, shorter
+    /// as the distance grows. Argus keeps it for reduced motion.
+    EaseInOut,
+}
+
+impl WheelCurve {
+    /// Seconds a segment of `distance` px takes (cc's `ImpulseSegmentDuration`
+    /// and its `kInverseDelta` duration).
+    pub fn duration(self, distance: f32) -> f32 {
+        match self {
+            Self::Impulse => {
+                const MS_PER_PIXEL: f32 = 1.5;
+                const MIN_MS: f32 = 200.;
+                const MAX_MS: f32 = 500.;
+                (MS_PER_PIXEL * distance.abs()).clamp(MIN_MS, MAX_MS) / 1000.
+            }
+            Self::EaseInOut => {
+                const RAMP_START: f32 = 120.;
+                const RAMP_END: f32 = 480.;
+                const MIN_FRAMES: f32 = 6.;
+                const MAX_FRAMES: f32 = 12.;
+                let slope = (MIN_FRAMES - MAX_FRAMES) / (RAMP_END - RAMP_START);
+                let frames = (MAX_FRAMES + (distance.abs() - RAMP_START) * slope)
+                    .clamp(MIN_FRAMES, MAX_FRAMES);
+                frames / 60.
+            }
+        }
+    }
+
+    /// The longest a segment of this curve takes.
+    pub fn longest(self) -> Duration {
+        match self {
+            Self::Impulse => Duration::from_millis(500),
+            Self::EaseInOut => Duration::from_millis(200),
+        }
+    }
+
+    /// Progress at fraction `x` of a segment that starts at `slope` (its
+    /// speed relative to the segment's average), and the progress's slope there.
+    pub fn ease(self, slope: f32, x: f32) -> (f32, f32) {
+        let (x1, y1, x2, y2) = self.control_points(slope);
+        bezier(x1, y1, x2, y2, x)
+    }
+
+    /// The timing function's control points for an initial slope (cc's
+    /// `ImpulseCurveWithInitialSlope` and `EaseInOutWithInitialSlope`).
+    fn control_points(self, slope: f32) -> (f32, f32, f32, f32) {
+        match self {
+            Self::Impulse => {
+                // cubic-bezier(0.25, 0.25 * slope, 0, 1), its first point
+                // moved toward the start once it would rise past 1.
+                let slope = slope.clamp(0., MAX_IMPULSE_SLOPE);
+                let (x1, y1) = if 0.25 * slope < 1. {
+                    (0.25, 0.25 * slope)
+                } else {
+                    (1. / slope, 1.)
+                };
+                (x1, y1, 0., 1.)
+            }
+            Self::EaseInOut => {
+                let slope = slope.clamp(0., MAX_EASE_IN_OUT_SLOPE);
+                (0.42, 0.42 * slope, 0.58, 1.)
+            }
+        }
+    }
+}
+
 /// Highest initial slope that keeps `cubic-bezier(0.42, 0.42 * slope, 0.58, 1)`
 /// monotonic (`0.42 * slope <= 1`), preventing overshoot and velocity reversal.
-const MAX_SLOPE: f32 = 1. / 0.42;
+const MAX_EASE_IN_OUT_SLOPE: f32 = 1. / 0.42;
+/// The impulse curve stays monotonic at any slope; this only keeps it finite
+/// (cc clamps the ease-in-out slope to the same bound).
+const MAX_IMPULSE_SLOPE: f32 = 1000.;
+
+thread_local! {
+    static CURVE: Cell<WheelCurve> = const { Cell::new(WheelCurve::Impulse) };
+}
+
+/// The curve of the glides that start from now on.
+pub fn set_curve(curve: WheelCurve) {
+    CURVE.set(curve);
+}
+
+/// The curve new glides take.
+pub fn curve() -> WheelCurve {
+    CURVE.get()
+}
 
 struct Glide {
+    curve: WheelCurve,
     from: Point<Pixels>,
     to: Point<Pixels>,
     start: Instant,
@@ -33,26 +129,14 @@ thread_local! {
     static GLIDES: RefCell<HashMap<usize, Glide>> = RefCell::new(HashMap::new());
 }
 
-/// The segment duration in seconds for a distance (cc's kInverseDelta).
-fn segment(distance: f32) -> f32 {
-    const RAMP_START: f32 = 120.;
-    const RAMP_END: f32 = 480.;
-    const MIN_FRAMES: f32 = 6.;
-    const MAX_FRAMES: f32 = 12.;
-    let slope = (MIN_FRAMES - MAX_FRAMES) / (RAMP_END - RAMP_START);
-    let frames = (MAX_FRAMES + (distance.abs() - RAMP_START) * slope).clamp(MIN_FRAMES, MAX_FRAMES);
-    frames / 60.
-}
-
 /// The larger component of a delta, keeping its sign (cc's MaximumDimension).
 fn major(delta: Point<Pixels>) -> f32 {
     let (x, y) = (f32::from(delta.x), f32::from(delta.y));
     if x.abs() > y.abs() { x } else { y }
 }
 
-/// cubic-bezier(0.42, 0.42 * slope, 0.58, 1): progress at `x`, and its slope.
-fn ease(slope: f32, x: f32) -> (f32, f32) {
-    let (x1, y1, x2, y2) = (0.42f32, 0.42 * slope, 0.58f32, 1f32);
+/// cubic-bezier(x1, y1, x2, y2): progress at `x`, and its slope.
+fn bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> (f32, f32) {
     let (cx, cy) = (3. * x1, 3. * y1);
     let (bx, by) = (3. * (x2 - x1) - cx, 3. * (y2 - y1) - cy);
     let (ax, ay) = (1. - cx - bx, 1. - cy - by);
@@ -91,7 +175,7 @@ impl Glide {
     }
 
     fn value(&self, now: Instant) -> Point<Pixels> {
-        let (y, _) = ease(self.slope, self.progress(now));
+        let (y, _) = self.curve.ease(self.slope, self.progress(now));
         self.from + (self.to - self.from) * y
     }
 
@@ -103,7 +187,7 @@ impl Glide {
                 if x >= 1. {
                     return 0.;
                 }
-                ease(self.slope, x).1 * major(self.to - self.from) / duration
+                self.curve.ease(self.slope, x).1 * major(self.to - self.from) / duration
             }
             _ => self.velocity,
         }
@@ -167,6 +251,7 @@ pub fn glide_to(key: usize, current: Point<Pixels>, to: Point<Pixels>) {
         glides.insert(
             key,
             Glide {
+                curve: CURVE.get(),
                 from,
                 to,
                 start: now,
@@ -216,7 +301,9 @@ pub(super) fn stepping(key: usize) -> bool {
     let now = Instant::now();
     GLIDES.with_borrow(|glides| {
         glides.get(&key).is_some_and(|glide| {
-            let length = glide.duration.unwrap_or_else(|| segment(0.));
+            let length = glide
+                .duration
+                .unwrap_or_else(|| glide.curve.longest().as_secs_f32());
             now.saturating_duration_since(glide.start).as_secs_f32() <= length + 0.1
         })
     })
@@ -287,10 +374,11 @@ pub(super) fn advance(
                 glides.remove(&key);
                 return;
             }
-            let duration = segment(distance);
+            let duration = glide.curve.duration(distance);
             glide.duration = Some(duration);
+            // Each curve clamps the slope to what keeps it monotonic.
             glide.slope = if glide.velocity * distance > 0. {
-                (glide.velocity * duration / distance).clamp(0., MAX_SLOPE)
+                glide.velocity * duration / distance
             } else {
                 0.
             };
@@ -330,46 +418,5 @@ pub(super) fn advance(
     });
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn durations_follow_chromium_inverse_delta() {
-        assert!((segment(100.) - 0.2).abs() < 1e-6);
-        assert!((segment(-120.) - 0.2).abs() < 1e-6);
-        assert!((segment(300.) - 0.15).abs() < 1e-6);
-        assert!((segment(900.) - 0.1).abs() < 1e-6);
-    }
-
-    #[test]
-    fn ease_in_out_matches_css_and_carries_slope() {
-        let (half, slope) = ease(0., 0.5);
-        assert!((half - 0.5).abs() < 1e-4);
-        assert!(slope > 1.5);
-        assert!(ease(0., 0.).1.abs() < 1e-4);
-        assert!((ease(2., 0.).1 - 2.).abs() < 1e-3);
-        assert!((ease(0., 1.).0 - 1.).abs() < 1e-5);
-    }
-
-    #[test]
-    fn clamped_slope_keeps_bezier_strictly_monotonic() {
-        for k in 0..=24 {
-            let slope = MAX_SLOPE * (k as f32 / 24.);
-            let mut prev = 0f32;
-            for step in 0..=100 {
-                let x = step as f32 / 100.;
-                let (y, dy_dx) = ease(slope, x);
-                assert!(
-                    y + 1e-5 >= prev && y <= 1. + 1e-5,
-                    "non-monotonic y={y} after {prev} at x={x}, slope={slope}"
-                );
-                assert!(
-                    dy_dx >= -1e-4,
-                    "negative derivative {dy_dx} at x={x}, slope={slope}"
-                );
-                prev = y;
-            }
-        }
-    }
-}
+// The curves are tested from Argus (`src-gpui/tests/wheel_glide.rs`): GPUI's own
+// tests need its development dependencies, which this workspace leaves out.
