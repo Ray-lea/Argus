@@ -324,7 +324,9 @@ pub(super) fn group_rows(
             || p.description.as_deref().is_some_and(contains)
             || p.company.as_deref().is_some_and(contains)
             || p.path.as_deref().is_some_and(contains)
-            || p.facts.command_line.as_deref().is_some_and(contains)
+            // Digits alone ask for a process ID; command lines are full of
+            // numbers that would match unrelated processes.
+            || p.facts.command_line.as_deref().is_some_and(|line| query.finds_text(line))
             || p.web_view.as_deref().is_some_and(|w| {
                 w.host_name.as_deref().is_some_and(contains)
                     || w.host_description.as_deref().is_some_and(contains)
@@ -1474,7 +1476,7 @@ mod tests {
             ),
             with_line(
                 process(21, 10, 3, "node", 1.),
-                r#""C:\Program Files\nodejs\node.exe" build.js"#,
+                r#""C:\Program Files\nodejs\node.exe" build.js --port 2000"#,
             ),
             process(30, 1, 4, "editor", 0.),
         ]);
@@ -1489,6 +1491,11 @@ mod tests {
         let rows = searched_in(&snapshot, ProcessView::List, "editor");
         assert_eq!(pids(rows), [30]);
         assert!(pids(searched_in(&snapshot, ProcessView::List, "nonexistent")).is_empty());
+        // Digits alone find process IDs, not the numbers in a command line.
+        let rows = searched_in(&snapshot, ProcessView::List, "20");
+        assert_eq!(pids(rows), [20]);
+        let rows = searched_in(&snapshot, ProcessView::List, "port 2000");
+        assert_eq!(pids(rows), [21]);
     }
 
     #[test]
