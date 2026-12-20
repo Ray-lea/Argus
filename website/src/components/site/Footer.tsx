@@ -40,7 +40,6 @@ export function Footer({ lang = "zh" }: { lang?: Language }) {
       title: localize(lang, en ? "Policies" : "政策"),
       links: [
         [localized(lang, "/privacy/"), t.privacy],
-        [localized(lang, "/signing/"), t.signing],
         [localized(lang, "/security/"), t.security],
       ],
     },

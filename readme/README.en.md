@@ -110,7 +110,15 @@ Times are medians on an idle PC, from the mouse click (for a cold start, from la
 
 Get the latest release from [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) or the [official download page](https://argustask.com/en/download/).
 
+<a id="code-signing-policy"></a>
+
 See [Installation and updates](../docs-en/start/install.md) for the differences between the installed and portable versions, verifying downloads, and updating.
+
+## 🔒 Privacy policy
+
+Argus processes data about processes, hardware, network connections and resource use locally. Settings, history and diagnostic logs stay on the device. Argus has no usage telemetry, ad tracking or automatic crash reporting.
+
+For details about updates, driver downloads, third-party services and feedback, see the [privacy policy](../PRIVACY.md#english) ([简体中文](../PRIVACY.md#简体中文)).
 
 ## 💻 System requirements
 
@@ -180,18 +188,6 @@ See the [changelog](../changelog/en-US.md) for released changes and the [roadmap
 
 - [ ] **Expanded hardware sensors**: continuing to broaden consumer hardware sensor coverage through the official PawnIO driver (see [hardware coverage](../docs-en/guide/hardware-data.md))
 - [ ] **Extended keyboard shortcuts**: distinguishing left and right modifiers, and supporting combinations of only modifier keys or of two non-modifier keys
-
-<a id="code-signing-policy"></a>
-
-## 🔐 Code signing policy
-
-Code-signing verification is integrated; official releases currently ship without Windows Authenticode signatures. Once production signing is enabled, it will cover the Argus application (including its runtime privileged service and administrator copies), Task Manager helpers, uninstaller, and installer built from this repository's source by GitHub Actions. Bundled third-party programs retain their original signatures.
-
-- **Committers and reviewers**: [@Ray-lea](https://github.com/Ray-lea), responsible for maintaining the code and reviewing external contributions.
-- **Release signing**: [@Ray-lea](https://github.com/Ray-lea), responsible for production build signing and release publication.
-- **Privacy policy**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Covers update checks enabled by default, proxy fallback, on-demand PawnIO downloads, voluntary feedback, and third-party data handling.
-
-In-app updates use a separate Minisign release key to verify installers and version numbers; Windows Authenticode identifies the signer of an executable.
 
 ## 🙏 Acknowledgements
 

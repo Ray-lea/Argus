@@ -120,6 +120,12 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 
 설치 버전과 포터블 버전의 차이, 다운로드 확인 및 업데이트 방법은 [설치 및 업데이트](../docs-en/start/install.md)(영어)를 참고하세요.
 
+## 🔒 개인정보 처리방침
+
+Argus는 프로세스, 하드웨어, 네트워크 연결 및 리소스 사용량 데이터를 기기에서 처리합니다. 설정, 기록 및 진단 로그도 기기에 저장합니다. 사용 통계를 수집하거나 광고를 추적하거나 충돌 보고서를 자동으로 전송하지 않습니다.
+
+자동 업데이트, 드라이버 다운로드, 외부 서비스 및 피드백과 관련된 데이터 처리 방식은 [개인정보 처리방침](../PRIVACY.md#english)을 참조하세요. ([简体中文](../PRIVACY.md#简体中文))
+
 <a id="system-requirements"></a>
 
 ## 💻 시스템 요구 사항
@@ -202,18 +208,6 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 
 - [ ] **하드웨어 센서 확장**: 공식 PawnIO 드라이버를 바탕으로 일반 소비자용 하드웨어의 센서 지원 범위 확대([현재 지원 범위](../docs-en/guide/hardware-data.md)(영어) 참고)
 - [ ] **바로 가기 키 확장**: 왼쪽·오른쪽 보조 키 구분, 보조 키만으로 이루어진 조합 또는 일반 키 두 개 조합 지원
-
-<a id="code-signing-policy"></a>
-
-## 🔐 코드 서명 정책 (Code signing policy)
-
-코드 서명 검증 워크플로가 연동되어 있으며, 현재 정식 릴리스는 Windows Authenticode 서명 없이 배포됩니다. 정식 서명이 활성화된 뒤에는 이 저장소 소스에서 GitHub Actions로 빌드하는 Argus 기본 프로그램(실행 시 복제되는 특권 서비스 및 관리자 실행 사본 포함), 작업 관리자 보조 프로그램, 제거 프로그램, 설치 프로그램이 서명 대상이 되며, 함께 포함되는 타사 프로그램은 원래 서명을 유지합니다.
-
-- **코드 관리 및 리뷰(Committers and reviewers)**: [@Ray-lea](https://github.com/Ray-lea), 코드 유지 보수와 외부 기여 리뷰를 담당합니다.
-- **서명 및 배포(Release signing)**: [@Ray-lea](https://github.com/Ray-lea), 정식 빌드 서명과 릴리스 배포 관리를 담당합니다.
-- **개인정보 처리방침(Privacy policy)**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). 기본으로 켜져 있는 업데이트 확인, 프록시 대체 연결, 필요 시 PawnIO 다운로드, 사용자 피드백 제출 및 타사 서비스의 데이터 처리를 설명합니다.
-
-앱 내 업데이트는 별도의 Minisign 배포 키로 설치 패키지와 버전 번호를 검증하며, Windows Authenticode는 실행 파일의 서명자를 확인하는 데 사용됩니다.
 
 <a id="acknowledgements"></a>
 

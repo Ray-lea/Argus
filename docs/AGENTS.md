@@ -7,7 +7,7 @@
 - `README.md` 与 `readme/` 对外保持简短：面向用户的内容在前，构建与贡献在后，Star 趋势与认可放许可证之前；不放内部开发细则、实现细节和测量过程，对比摘要数字与 `docs/start/comparison.md` 同步。
 - README 标题的 emoji 不要带变体选择符 U+FE0F（如 🛠️、⌨️、🗺️）：GitHub 生成锚点时会保留它，导致 `#-标题` 链接失效。
 - README 预览图、特性演示、支持者卡片、语言导航与官网磁贴均由对应脚本生成，用法与绘制规则见 `docs/development/README.md#readme-素材`。涉及界面文案、菜单或结构变化后重新生成，并逐语言核对长文案是否截断（`readme-features` 的 AI 问答文案按语言写在 `scripts/lib/feature-demos.mjs` 的 `ASK` 里）。
-- 各语言 README 对应：`README.md` 为简体中文，其余 12 种语言在 `readme/`（`zh-TW`、`en`、`es`、`de`、`ja`、`ko`、`fr`、`ru`、`tr`、`pt-BR`、`uk`、`ar`）。修改公共内容时同步各版；顶部语言导航由 `lang-bar.mjs` 维护，不加前缀、不另设语言说明章节。`README.md` 与 `readme/README.zh-TW.md` 链向 `docs/`，其余链向 `docs-en/`；各版须保留 `code-signing-policy` 锚点、签名状态、责任人与隐私策略入口。
+- 各语言 README 对应：`README.md` 为简体中文，其余 12 种语言在 `readme/`（`zh-TW`、`en`、`es`、`de`、`ja`、`ko`、`fr`、`ru`、`tr`、`pt-BR`、`uk`、`ar`）。修改公共内容时同步各版；顶部语言导航由 `lang-bar.mjs` 维护，不加前缀、不另设语言说明章节。`README.md` 与 `readme/README.zh-TW.md` 链向 `docs/`，其余链向 `docs-en/`。各版在下载之后单列隐私政策，链接到根目录的 `PRIVACY.md`。
 
 ## 英文文档（`docs-en/`）的同步规则
 
