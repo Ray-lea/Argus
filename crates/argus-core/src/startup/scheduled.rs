@@ -1152,9 +1152,6 @@ mod tests {
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers>
     <TimeTrigger>
-      <Repetition>
-        <Interval>PT1H</Interval>
-      </Repetition>
       <StartBoundary>2025-01-01T00:00:00</StartBoundary>
       <Enabled>true</Enabled>
     </TimeTrigger>
@@ -1167,7 +1164,7 @@ mod tests {
     </Principal>
   </Principals>
   <Settings>
-    <Enabled>true</Enabled>
+    <Enabled>false</Enabled>
     <Hidden>true</Hidden>
   </Settings>
   <Actions Context="Author">
@@ -1201,6 +1198,9 @@ mod tests {
         assert_eq!(found.location, "userTask");
         assert_eq!(found.triggers, ["time"]);
         assert!(!found.machine);
-        assert!(found.enabled);
+        // The task is registered disabled, with a one-time trigger in the
+        // past, so it never runs even if the test is killed before cleanup;
+        // only the trigger's own Enabled decides whether it is listed.
+        assert!(!found.enabled);
     }
 }

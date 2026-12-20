@@ -845,6 +845,7 @@ fn startup(sources: &dyn Sources) -> Value {
             "publisher": i.publisher,
             "enabled": i.enabled,
             "location": i.location,
+            "triggers": i.triggers,
             "needsAdmin": i.machine,
             "programExists": i.exists,
             "program": i.path.as_deref().map(|p| path(p, folders)),
