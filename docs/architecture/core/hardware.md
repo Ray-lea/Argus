@@ -194,6 +194,8 @@ NVIDIA 插帧模块可能在 Direct3D 初始化期间终止进程（[#357](https
 
 ### AMD 与 Intel
 
+ADL 枚举时保留标为存在（`iExist`）或已连接显示（`iPresent`）的 AMD 适配器：显示器关闭或经远程桌面连接时，ADL 把一块显卡的全部索引都标为未连接显示，PMLog 仍可读取。同一块显卡有多个索引时，优先取已连接显示的索引。
+
 ADL 按 `ADL2_Adapter_ASICFamilyType_Get` 区分独显与核显，只有确认为独显时才采用板卡或整芯片功耗；查询失败时不记住结果，下次重新查询。Granite Ridge（PCI 设备 ID `13C0`）与 Raphael（`164E`）的 Radeon 610M 核显在空闲时 ADL 图形核心读数仍可达数十瓦且测量范围未确认，采集器跳过其瓦数读数，仅保留 Windows TDP 百分比。
 
 > [!WARNING]
