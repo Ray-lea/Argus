@@ -10,7 +10,7 @@
     "notFound": "No se pudo encontrar el archivo o la carpeta.",
     "failed": "Error al comprobar: {error}"
   },
-  "none": "No se encontró ningún proceso accesible utilizando estos archivos.",
+  "none": "No se encontraron procesos que usen esta ruta.",
   "found": {
     "one": "Se ha encontrado {count} proceso que utiliza estos archivos o carpetas.",
     "many": "Se han encontrado {count} procesos que utilizan estos archivos o carpetas.",
@@ -56,6 +56,5 @@
     "many": "No se pudieron comprobar {count} archivos más.",
     "other": "No se pudieron comprobar {count} archivos más."
   },
-  "truncated": "La carpeta tiene demasiados archivos; solo se comprobaron los primeros {count}.",
-  "footerHint": "Los resultados pueden omitir archivos en uso por procesos protegidos."
+  "truncated": "La carpeta tiene demasiados archivos; solo se comprobaron los primeros {count}."
 }

@@ -49,6 +49,12 @@ pub(in crate::frontend) struct NativeTable {
     pub(super) list: Option<ScrollHandle>,
     /// The list's handle as the rows are scrolled to with (`body`).
     pub(super) vertical: Option<UniformListScrollHandle>,
+    /// How far the rows are stretched past an end (`ScrollBounce`), which
+    /// moves the list's bounds; the bar and the group rail leave it out.
+    pub(super) stretch: Rc<Cell<Pixels>>,
+    /// How many rows the list was last laid out with: a page key glides by
+    /// that layout's rows (`paging`).
+    pub(super) laid_rows: usize,
     /// The view that draws the rows Argus draws (`body::TableBody`).
     pub(super) body: Option<Entity<body::TableBody>>,
     /// Whether Argus draws this frame's rows (`body`), settled by the frame
@@ -102,6 +108,8 @@ impl NativeTable {
             pressed_at: None,
             list: None,
             vertical: None,
+            stretch: Rc::default(),
+            laid_rows: 0,
             body: None,
             own_rows: false,
             selected_row: None,
@@ -224,6 +232,37 @@ impl TableDelegate for NativeTable {
     fn rows_count(&self, _cx: &App) -> usize {
         if self.own_rows { 0 } else { self.rows.len() }
     }
+    /// The text a cell shows, which names it for assistive technology. Only
+    /// the component's rows are read: Argus draws none while assistive
+    /// technology reads the window (`draws_rows`).
+    fn cell_label(&self, row_ix: usize, col_ix: usize, _cx: &App) -> Option<SharedString> {
+        let text = display_cell(self.rows.get(row_ix)?, self.fields.get(col_ix)?, self.bits);
+        (!text.is_empty()).then(|| text.into())
+    }
+    /// The row as a screen reader reads it once selected (GitHub issue 713):
+    /// its first cell, the name, then each other cell after its column's
+    /// name, so that a figure is not read without what it measures. Cells
+    /// with no reading are left out; read one by one, they say so.
+    fn row_label(&self, row_ix: usize, _cx: &App) -> Option<SharedString> {
+        let row = self.rows.get(row_ix)?;
+        let missing = label("format.missing");
+        let parts: Vec<String> = self
+            .fields
+            .iter()
+            .enumerate()
+            .filter_map(|(index, field)| {
+                let text = display_cell(row, field, self.bits);
+                (!text.is_empty() && text != missing).then(|| {
+                    if index == 0 || field.label.is_empty() {
+                        text
+                    } else {
+                        format!("{} {text}", field.label)
+                    }
+                })
+            })
+            .collect();
+        (!parts.is_empty()).then(|| parts.join(", ").into())
+    }
     fn column(&self, index: usize, _cx: &App) -> Column {
         self.columns[index].clone()
     }
@@ -276,9 +315,9 @@ impl TableDelegate for NativeTable {
                 .borrow_mut()
                 .clear();
         }
-        // A search narrows the process list: an accent header with the card's
-        // accent ring (`.workspace.filtered .thead`), rounded into the card's
-        // corner, and the right one too while the details are closed.
+        // When a search filters the process list, tint the header with the
+        // card's accent ring, rounded into the card's top corners (including
+        // the right corner while the details pane is closed).
         let filtered = (self.page == Page::Processes)
             .then(|| self.owner.upgrade())
             .flatten()
@@ -647,8 +686,8 @@ impl TableDelegate for NativeTable {
             .upgrade()
             .map(|owner| owner.read(cx).table_chrome.header_bounds.clone());
         let measured_key = key.clone();
-        // A column the table cannot sort by has a disabled header: no
-        // hover or press fill, and a click does nothing (`.th:disabled`).
+        // Unsortable columns keep a quiet header: no hover or press fill, and
+        // clicking does nothing.
         let sortable = sort_key.is_some();
         // While a column edge is dragged, the headers it passes over stay
         // quiet: no hover fill and no description.
@@ -742,7 +781,7 @@ impl TableDelegate for NativeTable {
                 self.tips
                     .row_under(list, ROW_HEIGHT, self.rows.len(), window)
                     // Under a held heading, the row is out of sight.
-                    .filter(|_| !self.group_view.covers(list, window))
+                    .filter(|_| !self.group_view.covers(list, self.stretch.get(), window))
             });
         }
         let p = Palette::current(cx);
@@ -860,18 +899,7 @@ impl TableDelegate for NativeTable {
             .when_some(tint, |d, tint| d.bg(tint))
             .when(fresh, |d| d.bg(p.network.opacity(0.15)))
             .when_some(picked_fill, |d, fill| d.bg(fill))
-            .when(selected, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(px(8.))
-                        .bottom(px(8.))
-                        .w(px(3.))
-                        .rounded(px(2.))
-                        .bg(p.accent),
-                )
-            })
+            .when(selected, |d| d.child(widgets::selection_mark(p.accent)))
             .when(last_pinned, |d| {
                 d.child(
                     div()

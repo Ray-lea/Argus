@@ -107,12 +107,38 @@ fn check_manifest(
     }
     match (raw.get("argus"), crate::updater::signed_notes(raw)) {
         (_, Some(notes)) => {
-            crate::updater::open_notes(&notes, keys, version)
+            crate::updater::open_notes(&notes, keys, version, None)
                 .map_err(|e| format!("release notes: {e}"))?;
             checked.push("release notes".into());
         }
         (Some(_), None) => return Err("release notes in an unknown form".into()),
         (None, None) => {}
+    }
+    // The manifest from 0.9.0 lists the notes by language, each in a file of
+    // its own that the updater downloads.
+    if let Some(listed) = raw.get("notes") {
+        let locales = listed
+            .as_array()
+            .filter(|locales| !locales.is_empty())
+            .ok_or("notes listed in an unknown form")?;
+        for locale in locales {
+            let locale = locale
+                .as_str()
+                .filter(|locale| argus_update_signature::is_locale(locale))
+                .ok_or("notes listed in an unknown form")?;
+            let name = format!("release-notes.{locale}.json");
+            let data = read(&name)?;
+            if data.len() > crate::updater::MAX_NOTES_FILE_BYTES {
+                return Err(format!("{name} is larger than the updater reads"));
+            }
+            let notes = serde_json::from_slice(&data)
+                .ok()
+                .and_then(crate::updater::signed_notes_in)
+                .ok_or_else(|| format!("{name} is not signed notes"))?;
+            crate::updater::open_notes(&notes, keys, version, Some(locale))
+                .map_err(|e| format!("{name}: {e}"))?;
+            checked.push(format!("release notes ({locale})"));
+        }
     }
     Ok(checked)
 }
@@ -183,5 +209,42 @@ mod tests {
         let mut notes = manifest(None);
         notes["argus"] = json!({ "releaseNotes": "{}", "signature": DATA_SIG });
         assert!(check_manifest(&notes, read, &keys(None, false)).is_err());
+    }
+
+    /// Each language the manifest lists must have its file, signed, beside
+    /// the installers; a list in another form fails the release.
+    #[test]
+    fn listed_notes_files_must_pass() {
+        let reading = |name: &str| -> Result<Vec<u8>, String> {
+            if name.starts_with("release-notes.") {
+                let envelope = json!({ "releaseNotes": "{}", "signature": DATA_SIG });
+                Ok(envelope.to_string().into_bytes())
+            } else {
+                read(name)
+            }
+        };
+        for listed in [
+            json!(["en-US"]),
+            json!([]),
+            json!(["english"]),
+            json!("en-US"),
+        ] {
+            let mut raw = manifest(None);
+            raw["notes"] = listed.clone();
+            assert!(
+                check_manifest(&raw, reading, &keys(None, false)).is_err(),
+                "{listed}"
+            );
+        }
+        let mut missing = manifest(None);
+        missing["notes"] = json!(["en-US"]);
+        let absent = |name: &str| -> Result<Vec<u8>, String> {
+            if name.starts_with("release-notes.") {
+                Err(format!("{name}: not found"))
+            } else {
+                read(name)
+            }
+        };
+        assert!(check_manifest(&missing, absent, &keys(None, false)).is_err());
     }
 }

@@ -18,12 +18,7 @@
 | `--fixture` | 直接使用模拟快照，不启动真实采集器或采集侧的服务客户端 |
 | `--startup-trace` | 在诊断日志中记录启动的固定阶段，用于诊断启动冻结 |
 
-`--fixture` 可用于独立检查图形初始化。
-
-> [!IMPORTANT]
-> 不要在性能测量中使用 `--startup-trace`：该模式会增加启动与首次采样耗时。
-
-`--startup-trace` 在现有诊断日志中记录固定阶段名、适配器／查询编号和原生返回码，并逐条同步到磁盘。重复查询只记录首次调用；诊断写入失败时，实例以退出码 74 停止。
+`--fixture` 可用于独立检查图形初始化。`--startup-trace` 在现有诊断日志中记录固定阶段名、适配器／查询编号和原生返回码并逐条同步到磁盘（会增加启动与首次采样耗时，不用于性能测量）；重复查询只记录首次调用，诊断写入失败时以退出码 74 停止。
 
 追加该参数后，主窗口仍按 `--hidden`、测试标识等参数启动。采集与图形初始化的记录可交错出现，应按阶段、实例和操作编号配对。
 
@@ -37,9 +32,7 @@
 
 ## 界面冒烟检查
 
-`node scripts/ui-smoke.mjs <标签>` 用固定样本检查各页面、主题、语言和窄窗口，覆盖表头排序与窗口命中区域。它还核对性能页各设备的概览：默认尺寸下完整显示，多核视图在 1240×800 的窗口内核对；最小尺寸下纵向滚动。
-
-`--dev` 使用开发构建，`--live --fluid --move` 检查实际呈现节拍与连续移动、隐藏和恢复。结果在 `target/native-validation`。
+`node scripts/ui-smoke.mjs <标签>` 用固定样本检查各页面、主题、语言、窄窗口与性能页概览，输出到 `target/native-validation`。全部参数与绘制路径对照场景见[界面对照场景](../performance/scenarios.md)。
 
 ## 截图与录制
 
@@ -218,7 +211,7 @@ cargo build --release -p argus-window-probe --features capture
 
 ### 运行全部步骤文件
 
-`node scripts/ui-steps.mjs [名称…]` 依次运行 `tools/window-probe/steps` 下的步骤文件，省略名称时运行全部（96 个文件，开发构建约 35 分钟）。每个文件使用独立的测试窗口。
+`node scripts/ui-steps.mjs [名称…]` 依次运行 `tools/window-probe/steps` 下的步骤文件，省略名称时运行全部步骤文件（可用 `--list` 查看完整清单）。每个文件使用独立的测试窗口。
 
 每个文件的输出在 `target/native-validation/steps-<名称>`，运行结束后删去其中的程序副本。各文件的结果与 `findings` 计数汇总在 `target/native-validation/steps/summary.json`，结尾输出各文件 `error`、`allowed`、`note` 的统计及 `*` 豁免条目的过期判断。
 

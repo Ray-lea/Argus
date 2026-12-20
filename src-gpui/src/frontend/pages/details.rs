@@ -106,16 +106,15 @@ const FACT_NAME_SHARE: f32 = 0.4;
 const KEY_STEP: f32 = 16.;
 /// Largest share of the window the pane takes.
 const WINDOW_SHARE: f32 = 0.45;
-/// The overview tips' text (`.overview-tips`).
+/// Overview tip text size and line height.
 const TIP_SIZE: f32 = 12.;
 const TIP_LINE_HEIGHT: f32 = 1.5;
 /// The tips' heading row: 6 px above and below one line of tip text, the
 /// same space the tips keep between themselves.
 const TIP_HEADING_HEIGHT: f32 = 30.;
-/// The toolbar's panel button drawn in a tip (`.overview-key`): its box, the
-/// margin on either side, its glyph, how far below its top its baseline lies
-/// (the bottom of the glyph, centred inside the 1 px border), and how far that
-/// sits below the text's baseline (`vertical-align: -4px`).
+/// Inline panel-button badge drawn inside the overview tip: its box, horizontal
+/// margin, glyph size, baseline offset from top (bottom of the glyph centred
+/// inside the 1 px border), and drop below the surrounding text baseline.
 const KEY_WIDTH: f32 = 20.;
 const KEY_HEIGHT: f32 = 18.;
 const KEY_MARGIN: f32 = 2.;
@@ -588,6 +587,14 @@ impl Desktop {
                 process.name,
                 tr!("details.group.count", count = picked.members.len())
             )
+        } else if let Some(role) = process
+            .subprocess
+            .as_deref()
+            .filter(|s| s.work_units.is_empty())
+            .and_then(|s| s.role)
+            .and_then(model::subprocess_role_text)
+        {
+            format!("{} · {role}", process.name)
         } else {
             process.name.to_string()
         });
@@ -729,6 +736,17 @@ impl Desktop {
             body = body
                 .child(self.details_section_title(tr!("details.services", count = hosted.len())))
                 .child(self.details_services(&hosted, cx));
+        }
+        if !picked.group
+            && let Some(units) = process
+                .subprocess
+                .as_deref()
+                .map(|s| s.work_units.as_slice())
+                .filter(|u| !u.is_empty())
+        {
+            body = body
+                .child(self.details_section_title(tr!("details.tasks", count = units.len())))
+                .child(self.details_tasks(units));
         }
 
         let sheet = self.details_sheet(picked, info);
@@ -1006,6 +1024,25 @@ impl Desktop {
         list.into_any_element()
     }
 
+    fn details_tasks(&self, units: &[argus_core::WorkUnit]) -> AnyElement {
+        let p = self.nav.palette;
+        let mut list = div().flex().flex_col().gap(px(2.));
+        for unit in units {
+            list = list.child(
+                div()
+                    .w_full()
+                    .px(px(8.))
+                    .py(px(3.))
+                    .rounded(px(4.))
+                    .text_size(theme::font(13.))
+                    .line_height(relative(1.4))
+                    .text_color(p.ink)
+                    .child(unit.title.to_string()),
+            );
+        }
+        list.into_any_element()
+    }
+
     /// An app group's processes, busiest first; a click opens one on its own.
     fn details_members(
         &self,
@@ -1031,8 +1068,31 @@ impl Desktop {
         let mut list = div().flex().flex_col().gap(px(2.)).font_features(tabular());
         for member in sorted {
             let pid = member.pid;
-            let tip = tr!("details.group.open", pid = pid);
+            let pid_text = format!("{} {pid}", label("processes.column.pid.label"));
+            let sub = model::subprocess_label(member);
+            let open_tip = tr!("details.group.open", pid = pid);
+            let tip = match &sub {
+                Some(sub) => format!("{sub} · {open_tip}"),
+                None => open_tip,
+            };
             let target = json!({"pid": pid, "createTime": member.create_time.0});
+            let lead = match sub {
+                Some(sub) => div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_baseline()
+                    .gap(px(6.))
+                    .child(div().flex_1().min_w_0().truncate().child(sub))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(theme::font(12.))
+                            .text_color(p.faint)
+                            .child(pid_text),
+                    ),
+                None => div().flex_1().min_w_0().overflow_hidden().child(pid_text),
+            };
             list = list.child(
                 Button::new(SharedString::from(format!(
                     "group-member-{}",
@@ -1049,13 +1109,7 @@ impl Desktop {
                 .hover(move |style| style.bg(p.hover))
                 .accessibility_label(tip.clone())
                 .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .child(format!("{} {pid}", label("processes.column.pid.label"))),
-                )
+                .child(lead)
                 .child(
                     div()
                         .w(px(56.))
@@ -1636,8 +1690,8 @@ impl Desktop {
         body.into_any_element()
     }
 
-    /// The second tip, with the toolbar's panel button set in the sentence
-    /// like the interface's inline `.overview-key`.
+    /// The second tip, with the toolbar's panel button rendered inline inside
+    /// the sentence.
     fn overview_close_tip(&self) -> AnyElement {
         let p = self.nav.palette;
         const MARK: char = '\u{FFFC}';
@@ -1954,7 +2008,7 @@ fn tabular() -> FontFeatures {
     FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
 }
 
-/// The theme's decelerating curve (`--ease-out`).
+/// The theme's decelerating easing curve (`ease-out` token in `theme.json`).
 fn ease_out() -> impl Fn(f32) -> f32 {
     let curve = theme::design()["light"]["ease-out"]
         .as_str()

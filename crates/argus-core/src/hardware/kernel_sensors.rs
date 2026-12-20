@@ -260,6 +260,15 @@ pub enum CpuLimitReason {
     Power,
     Current,
     CrossDomain,
+    // From Intel's core performance limit reasons register.
+    PowerLimit1,
+    PowerLimit2,
+    MaxTurbo,
+    TurboAttenuation,
+    VrThermal,
+    AverageThermal,
+    Residency,
+    Other,
 }
 
 impl CpuLimitReason {
@@ -271,6 +280,14 @@ impl CpuLimitReason {
             Self::Power => "power",
             Self::Current => "current",
             Self::CrossDomain => "crossDomain",
+            Self::PowerLimit1 => "powerLimit1",
+            Self::PowerLimit2 => "powerLimit2",
+            Self::MaxTurbo => "maxTurbo",
+            Self::TurboAttenuation => "turboAttenuation",
+            Self::VrThermal => "vrThermal",
+            Self::AverageThermal => "averageThermal",
+            Self::Residency => "residency",
+            Self::Other => "other",
         }
     }
 }
@@ -324,6 +341,7 @@ pub enum BoardMetricKind {
     BatteryVolts,
     VrmCelsius,
     MotherboardCelsius,
+    ChipsetCelsius,
 }
 
 impl BoardMetricKind {
@@ -337,6 +355,7 @@ impl BoardMetricKind {
             Self::BatteryVolts => "batteryVolts",
             Self::VrmCelsius => "vrmCelsius",
             Self::MotherboardCelsius => "motherboardCelsius",
+            Self::ChipsetCelsius => "chipsetCelsius",
         }
     }
 }
@@ -405,6 +424,8 @@ pub struct IntegratedGpuLimit {
 #[serde(default, rename_all = "camelCase")]
 pub struct CpuSensors {
     pub state: SensorState,
+    /// Older builds sharing this development protocol have no memory operation.
+    pub memory_snapshot_available: bool,
     pub package_celsius: Option<f32>,
     /// AMD control temperature; do not silently present Tctl as Tdie.
     pub control_celsius: Option<f32>,

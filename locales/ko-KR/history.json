@@ -17,7 +17,7 @@
     "start": "프로세스 관찰",
     "stop": "관찰 중지",
     "delete": "관찰 기록 삭제",
-    "note": "같은 경로의 프로그램도 실행할 때마다 따로 기록합니다. 데이터는 최대 7일 동안 보관하며, 저장 용량 한도에 도달하면 오래된 기록부터 삭제합니다. 관찰을 중지해도 데이터는 남습니다. 삭제하면 관찰이 끝나고 기록이 지워집니다. Argus를 다시 시작한 후에는 관찰을 다시 시작하세요.",
+    "note": "기록은 최대 7일간 보관되며, Argus를 다시 시작하면 관찰을 새로 시작해야 합니다.",
     "metric": {
       "memory": "개인 작업 집합",
       "commit": "커밋 크기"
@@ -122,6 +122,7 @@
       "memCompressed": "압축된 메모리",
       "pagedPool": "페이지 풀",
       "nonpagedPool": "비페이지 풀",
+      "memoryTemp": "메모리 온도",
       "batteryRate": "배터리 충전·방전 전력",
       "batteryVoltage": "배터리 전압",
       "batteryTemp": "배터리 온도",
@@ -140,6 +141,7 @@
       "memCompressed": "압축됨",
       "pagedPool": "페이지 풀",
       "nonpagedPool": "비페이지 풀",
+      "memoryTemp": "메모리 온도",
       "batteryRate": "배터리 전력",
       "batteryVoltage": "배터리 전압",
       "batteryTemp": "배터리 온도"
@@ -157,6 +159,8 @@
     "gpuShared": "{name} 공유 GPU 메모리",
     "gpuPower": "{name} 소비 전력",
     "gpuClock": "{name} 클럭",
+    "gpuHotspot": "{name} 핫스팟 온도",
+    "gpuMemoryTemp": "{name} VRAM 온도",
     "gpuFan": "{name} 팬"
   },
   "part": {
@@ -214,6 +218,7 @@
     "frame": "5초 단위 기록",
     "average": "평균",
     "allGpus": "모든 GPU 사용량(GPU별 기록 없음)",
+    "gpuMemoryPeaks": "모든 GPU · 프로세스별 전용 GPU 메모리 최댓값 합계",
     "hint": "클릭: 고정 · 오른쪽 클릭: 최신 기록으로 이동 · Esc: 커서 지우기",
     "otherPrograms": "그 외 프로그램 {count}개"
   },
@@ -375,6 +380,8 @@
     "gpuShared": "공유 GPU 메모리",
     "gpuPower": "소비 전력",
     "gpuClock": "클럭",
+    "gpuHotspot": "핫스팟 온도",
+    "gpuMemoryTemp": "VRAM 온도",
     "gpuFan": "팬"
   },
   "page": {

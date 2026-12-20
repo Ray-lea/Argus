@@ -19,7 +19,9 @@ use argus_core::app_windows::WindowAction;
 #[cfg(windows)]
 use argus_core::connections;
 use argus_core::connections::Connection;
-use argus_core::details::{self, ProcessDetails};
+#[cfg(windows)]
+use argus_core::details;
+use argus_core::details::ProcessDetails;
 #[cfg(windows)]
 use argus_core::filelock;
 use argus_core::filelock::LockReport;
@@ -206,7 +208,6 @@ pub fn process_details_instance(
     #[cfg(not(windows))]
     {
         let _ = (pid, create_time, path);
-        let _ = details::ProcessDetails::default();
         ProcessDetails::default()
     }
 }
@@ -934,7 +935,12 @@ pub fn apply_imported_settings(
 
 /// Restores `previous` settings after a post-settings import step failed.
 pub fn rollback_imported_settings(store: &SettingsStore, previous: Settings) {
-    let _ = store.update(|current| *current = previous);
+    if let Err(error) = store.update(|current| *current = previous) {
+        argus_core::diagnostics::warn(
+            "rollback imported settings",
+            argus_core::diagnostics::io(&error),
+        );
+    }
 }
 
 /// Saves whether AI clients are answered; `apply` opens or closes the pipe.
@@ -1004,9 +1010,7 @@ pub fn set_taskbar_monitor(
     Ok(())
 }
 
-/// The limits that colour the monitors' readings and the tray icon. The
-/// interface colours the monitors from the settings returned; the tray icon
-/// follows with its next sample.
+/// Validates and saves threshold overrides for monitor and tray colour bands.
 pub fn set_thresholds(store: &SettingsStore, patch: ThresholdsPatch) -> Result<(), String> {
     if !patch.valid() {
         return Err(tr!("app.invalidRequest"));
@@ -1406,29 +1410,32 @@ pub fn homepage() -> &'static str {
     manifest()["homepage"].as_str().expect("project homepage")
 }
 
-/// The address of one of the pages the About page's link cards lead to, by
-/// the name the interface gives it; `None` for any other name, so the
-/// interface can only open these.
+/// A project destination named by the interface. Unknown names and arbitrary
+/// URLs are rejected.
 pub fn project_page(
     homepage: &str,
     repository: &str,
     locale: Locale,
     page: &str,
 ) -> Option<String> {
+    let docs = if matches!(locale, Locale::ZhCn | Locale::ZhTw) {
+        "/docs"
+    } else {
+        "/en/docs"
+    };
     Some(match page {
         "download" => website_page(homepage, locale, "/download/"),
         "changelog" => website_page(homepage, locale, "/changelog/"),
-        // The guide is written in Simplified Chinese alone; the website's
-        // own navigation links it from every language.
-        "guide" => format!("{}/docs/guide/", homepage.trim_end_matches('/')),
+        "guide" => format!("{}{docs}/guide/", homepage.trim_end_matches('/')),
         "aiAccess" => format!(
-            "{}/docs/guide/settings/ai-access/",
+            "{}{docs}/guide/settings/ai-access/",
             homepage.trim_end_matches('/')
         ),
         // The issue forms, with the questions forum and the guide among them.
         "issues" => format!("{repository}/issues/new/choose"),
         "discussions" => format!("{repository}/discussions"),
         "releases" => format!("{repository}/releases"),
+        "discord" => manifest()["community"]["discord"].as_str()?.to_owned(),
         _ => return None,
     })
 }
@@ -1438,7 +1445,7 @@ pub fn open_sensor_driver_page(shell: &dyn ShellPort) -> Result<(), String> {
 }
 
 pub fn open_homepage(shell: &dyn ShellPort) -> Result<(), String> {
-    shell.open_url(homepage())
+    shell.open_url(&website_page(homepage(), argus_core::i18n::locale(), "/"))
 }
 
 pub fn open_repository(shell: &dyn ShellPort, repository: &str) -> Result<(), String> {
@@ -2035,10 +2042,18 @@ mod tests {
             website_page("https://argustask.com", Locale::UkUa, "/download/"),
             "https://argustask.com/uk/download/"
         );
+        assert_eq!(
+            website_page("https://argustask.com/", Locale::ZhCn, "/"),
+            "https://argustask.com/"
+        );
+        assert_eq!(
+            website_page("https://argustask.com", Locale::EnUs, "/"),
+            "https://argustask.com/en/"
+        );
     }
 
     #[test]
-    fn the_link_cards_open_only_their_own_pages() {
+    fn project_links_open_only_known_destinations() {
         let repo = "https://github.com/example/argus";
         let page = |locale, name| project_page("https://argustask.com/", repo, locale, name);
         assert_eq!(
@@ -2049,16 +2064,40 @@ mod tests {
             page(Locale::ZhCn, "download").as_deref(),
             Some("https://argustask.com/download/")
         );
-        // The guide has one language: every interface opens the same page.
-        assert_eq!(page(Locale::JaJp, "guide"), page(Locale::ZhCn, "guide"));
-        assert_eq!(
-            page(Locale::ZhCn, "guide").as_deref(),
-            Some("https://argustask.com/docs/guide/")
-        );
+        // Chinese interfaces open the Chinese guide; every other language
+        // opens the English guide.
+        for locale in [Locale::ZhCn, Locale::ZhTw] {
+            assert_eq!(
+                page(locale, "guide").as_deref(),
+                Some("https://argustask.com/docs/guide/")
+            );
+            assert_eq!(
+                page(locale, "aiAccess").as_deref(),
+                Some("https://argustask.com/docs/guide/settings/ai-access/")
+            );
+        }
+        for locale in Locale::ALL
+            .iter()
+            .copied()
+            .filter(|l| !matches!(l, Locale::ZhCn | Locale::ZhTw))
+        {
+            assert_eq!(
+                page(locale, "guide").as_deref(),
+                Some("https://argustask.com/en/docs/guide/")
+            );
+            assert_eq!(
+                page(locale, "aiAccess").as_deref(),
+                Some("https://argustask.com/en/docs/guide/settings/ai-access/")
+            );
+        }
         for name in ["issues", "discussions", "releases"] {
             let address = page(Locale::DeDe, name).expect("repository page");
             assert!(address.starts_with(&format!("{repo}/")), "{address}");
         }
+        let invite = page(Locale::ZhCn, "discord").unwrap();
+        assert!(invite.starts_with("https://discord.gg/"));
+        assert_eq!(invite, manifest()["community"]["discord"]);
+        assert_eq!(page(Locale::EnUs, "discord"), Some(invite));
         // Nothing else, so a request cannot name an address of its own.
         assert_eq!(page(Locale::ZhCn, "https://example.com"), None);
         assert_eq!(page(Locale::ZhCn, ""), None);

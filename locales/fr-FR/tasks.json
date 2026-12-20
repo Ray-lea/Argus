@@ -6,7 +6,6 @@
   "browse": "Parcourir…",
   "administrator": "Exécuter en tant qu’administrateur",
   "administratorHint": "Une autorisation Windows est requise avant le lancement.",
-  "standardHint": "La nouvelle tâche s’exécutera avec des droits standard.",
   "run": "Exécuter",
   "running": "Démarrage…",
   "waiting": "En attente de la fin du démarrage ou de l’autorisation par Windows.",
@@ -54,7 +53,6 @@
   },
   "allPrivileges": "Activer tous les privilèges",
   "allPrivilegesHint": "Active tous les privilèges présents dans le jeton cible (débogage, sauvegarde, restauration, prise de possession, etc.).",
-  "administratorReadyHint": "Démarre directement avec les privilèges d’administrateur actuels.",
   "otherUser": {
     "user": "Nom d’utilisateur",
     "userPlaceholder": "DOMAINE\\Utilisateur ou compte local",
@@ -63,16 +61,12 @@
     "passwordPlaceholder": "Mot de passe du compte (laisser vide s’il n’y en a pas)",
     "showPassword": "Afficher le mot de passe",
     "hidePassword": "Masquer le mot de passe",
-    "hint": "Démarre sur le bureau actuel avec les identifiants fournis.",
     "elevatedHint": "Démarre avec le jeton administrateur du compte cible ; demande d’abord l’autorisation de Windows en mode standard."
   },
   "danger": {
-    "hint": "Privilèges système à haut risque ; une confirmation sera demandée avant l’exécution.",
+    "hint": "Cette identité peut modifier les fichiers système protégés et le registre.",
     "title": "Avertissement de privilèges élevés",
-    "intro": "La tâche s’exécutera avec l’identité et les privilèges sélectionnés. Elle pourra modifier des ressources système protégées. Une commande incorrecte peut endommager Windows ou entraîner une perte de données. Gardez ces principes à l’esprit :",
-    "rule1": "Respectez la vie privée d’autrui.",
-    "rule2": "Vérifiez attentivement la commande et ses arguments avant d’exécuter.",
-    "rule3": "Un grand pouvoir implique de grandes responsabilités.",
+    "intro": "La tâche s’exécutera avec l’identité et les privilèges choisis et pourra modifier les fichiers système protégés et le registre. Une erreur peut endommager Windows ou entraîner une perte de données ; vérifiez la commande et les arguments ci-dessous avant de continuer.",
     "identityWithPrivileges": "{identity} · Tous les privilèges",
     "confirm": "Exécuter malgré tout"
   }

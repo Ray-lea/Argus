@@ -83,8 +83,11 @@ pub fn execute(operation: Operation, context: &Context, client_pid: u32) -> Repl
             return Reply::Handles(crate::handles::scan_local(paths));
         }
         Operation::NetworkSnapshot => return Reply::Network(context.network.snapshot()),
+        Operation::MemorySnapshot {} => return Reply::Memory(context.sensors.memory()),
         Operation::SensorSnapshot {} => {
-            return Reply::Sensors(Box::new(context.sensors.snapshot()));
+            let mut frame = context.sensors.snapshot();
+            frame.memory_snapshot_available = true;
+            return Reply::Sensors(Box::new(frame));
         }
         Operation::DiskSnapshot {} => {
             return match context.disk.snapshot() {

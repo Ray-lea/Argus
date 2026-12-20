@@ -380,6 +380,8 @@ impl Desktop {
                 // The monitors follow their settings wherever those changed,
                 // with changes made meanwhile still shown and sent next.
                 if settings {
+                    self.settings_queue
+                        .apply_monitor_patches(&mut self.held.settings.settings);
                     self.send_queued_monitor_changes(window, cx);
                     self.sync_monitors(Some(window), cx);
                 }
@@ -394,7 +396,36 @@ impl Desktop {
             }
             Err(error) => {
                 if pending.cache == Some(Answer::Settings) {
+                    let mut rejected_thresholds = None;
+                    let restored_monitor = match pending.command.command_name() {
+                        "set_desktop_monitor" => {
+                            self.held.settings.settings.desktop_monitor =
+                                self.host.settings().get().desktop_monitor;
+                            true
+                        }
+                        "set_taskbar_monitor" => {
+                            self.held.settings.settings.taskbar_monitor =
+                                self.host.settings().get().taskbar_monitor;
+                            true
+                        }
+                        "set_thresholds" => {
+                            rejected_thresholds = Some(std::mem::replace(
+                                &mut self.held.settings.settings.thresholds,
+                                self.host.settings().get().thresholds,
+                            ));
+                            true
+                        }
+                        _ => false,
+                    };
+                    self.settings_queue
+                        .apply_monitor_patches(&mut self.held.settings.settings);
                     self.send_queued_monitor_changes(window, cx);
+                    if let Some(previous) = rejected_thresholds {
+                        self.restore_limit_boxes(&previous, window, cx);
+                    }
+                    if restored_monitor {
+                        self.sync_monitors(Some(window), cx);
+                    }
                 }
                 let message = match &error {
                     HostActionError::Message(msg) => msg.clone(),
@@ -1101,15 +1132,13 @@ impl Desktop {
         }
         let kind = error.kind();
         // A cause of Argus's own, worded not to repeat the operation.
-        if let Some(key) = service_failure {
-            let cause = format!("services.cause.{kind}");
-            let text = argus_core::i18n::text(&cause);
-            if text != cause {
-                return argus_core::i18n::format(
-                    key,
-                    &[("name", &service_name(meta)), ("error", &text)],
-                );
-            }
+        if let Some(key) = service_failure
+            && let Some(text) = failure_texts::service_cause(kind)
+        {
+            return argus_core::i18n::format(
+                key,
+                &[("name", &service_name(meta)), ("error", &text)],
+            );
         }
         if let HostActionError::Hotkey(err) = error
             && command.contains("hotkey")
@@ -1135,12 +1164,15 @@ impl Desktop {
             }
         }
         let name = self.process_name(pid, meta);
-        if let Some(action) = failure_texts::own_error_texts(command) {
-            let key = format!("actions.{action}.error.{kind}");
-            let result = argus_core::i18n::format(&key, &[("name", &name)]);
-            if result != key {
-                return result;
-            }
+        if let Some(action) = failure_texts::own_error_texts(command)
+            && let Some(result) = failure_texts::format_action_cause(action, kind, &name)
+        {
+            return result;
+        }
+        if failure_texts::connection_failure(command).is_some()
+            && let Some(result) = failure_texts::connection_cause(kind)
+        {
+            return result;
         }
         let group = if command == "run_task" {
             Some("tasks.error")
@@ -1148,8 +1180,6 @@ impl Desktop {
             Some("startup.toggle.error")
         } else if service {
             Some("services.error")
-        } else if failure_texts::connection_failure(command).is_some() {
-            Some("connections.close.error")
         } else {
             None
         };
@@ -1239,6 +1269,9 @@ impl Desktop {
                     .queries
                     .insert(self.nav.page, self.process.query.clone());
                 self.nav.page = page;
+                if page != Page::Components && self.overlay.color_picker.is_some() {
+                    self.close_color_picker(true, window, cx);
+                }
                 crate::memory_report::page(page);
                 self.table_chrome.table = self
                     .table_chrome
@@ -1702,6 +1735,7 @@ impl Desktop {
                     .unwrap_or(10)
                     .max(1)
             };
+            let glide = matches!(key, "home" | "end" | "pageup" | "pagedown");
             if let Some(row) = navigation_row(&self.process.rows, key, selected, page) {
                 let key = row.key.clone();
                 // Keyboard moves select; they never toggle the selection off.
@@ -1713,8 +1747,9 @@ impl Desktop {
                     FrontendAction::Select(key.clone())
                 };
                 self.act(action, window, cx);
-                // As little as shows the row, as the table's own keys scroll.
-                self.bring_into_view(key, ScrollStrategy::Nearest, cx);
+                // As little as shows the row, as the table's own keys scroll;
+                // a page or an end away it glides there.
+                self.bring_into_view(key, ScrollStrategy::Nearest, glide, cx);
             }
             cx.stop_propagation();
             return;
@@ -1868,7 +1903,7 @@ impl Desktop {
             {
                 let key = self.process.rows[index].key.clone();
                 self.act(FrontendAction::Select(key.clone()), window, cx);
-                self.bring_into_view(key, ScrollStrategy::Nearest, cx);
+                self.bring_into_view(key, ScrollStrategy::Nearest, false, cx);
             }
             cx.stop_propagation();
             return;
@@ -1943,6 +1978,9 @@ impl Desktop {
                 self.history_input_drawn(key)
             }
             "componentsSearch" | "taskbarOffset" => self.nav.page == Page::Components,
+            pages::components::HEX_INPUT_KEY => {
+                self.nav.page == Page::Components && self.overlay.color_picker.is_some()
+            }
             pages::components::NAME_BOX => {
                 self.nav.page == Page::Components && self.monitors.naming.is_some()
             }

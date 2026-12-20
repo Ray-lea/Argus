@@ -17,7 +17,7 @@
     "start": "İşlemi izle",
     "stop": "Kaydı durdur",
     "delete": "Kaydı sil",
-    "note": "Aynı yoldan yapılan her başlatma ayrı kaydedilir. Veriler en fazla 7 gün tutulur. Depolama dolarsa eski veriler daha erken temizlenir. Durdurmak verileri korur. Silmek gözlemi sonlandırır ve kaydı siler. Argus'u yeniden başlattıktan sonra gözlemi yeniden başlatın.",
+    "note": "Kayıtlar en fazla 7 gün saklanır; Argus yeniden başlatıldığında izlemenin yeniden başlatılması gerekir.",
     "metric": {
       "memory": "Özel çalışma kümesi",
       "commit": "Özel kaydetme"
@@ -122,6 +122,7 @@
       "memCompressed": "Sıkıştırılmış bellek",
       "pagedPool": "Disk belleğine alınan havuz",
       "nonpagedPool": "Disk belleğine alınmayan havuz",
+      "memoryTemp": "Bellek sıcaklığı",
       "batteryRate": "Pil şarj ve deşarj gücü",
       "batteryVoltage": "Pil voltajı",
       "batteryTemp": "Pil sıcaklığı",
@@ -140,6 +141,7 @@
       "memCompressed": "Sıkıştırılmış",
       "pagedPool": "Disk bel. havuz",
       "nonpagedPool": "Disk bel. olmayan havuz",
+      "memoryTemp": "Bellek sıc.",
       "batteryRate": "Pil gücü",
       "batteryVoltage": "Pil voltajı",
       "batteryTemp": "Pil sıc."
@@ -157,6 +159,8 @@
     "gpuShared": "{name} paylaşılan GPU belleği",
     "gpuPower": "{name} gücü",
     "gpuClock": "{name} hızı",
+    "gpuHotspot": "{name} sıcak nokta sıcaklığı",
+    "gpuMemoryTemp": "{name} VRAM sıcaklığı",
     "gpuFan": "{name} fanı"
   },
   "part": {
@@ -220,6 +224,7 @@
     "frame": "5 saniyelik kayıt",
     "average": "Ortalama",
     "allGpus": "Tüm GPU'lardaki kullanım (GPU başına kaydedilmez)",
+    "gpuMemoryPeaks": "Tüm GPU’lar · İşlem başına VRAM zirveleri toplamı",
     "hint": "Sabitlemek için tıklayın · En son için sağ tıklayın · Temizlemek için Esc",
     "otherPrograms": {
       "one": "{count} diğer program",
@@ -393,6 +398,8 @@
     "gpuShared": "Paylaşılan GPU belleği",
     "gpuPower": "Güç",
     "gpuClock": "Hız",
+    "gpuHotspot": "Sıcak nokta sıcaklığı",
+    "gpuMemoryTemp": "VRAM sıcaklığı",
     "gpuFan": "Fan"
   },
   "page": {

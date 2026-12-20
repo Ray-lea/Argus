@@ -31,7 +31,7 @@
   "appRunning": "{product} wird ausgeführt. Das Programm schließen und erneut versuchen.",
   "appRunningOkKill": "{product} wird ausgeführt.\nMit OK wird das Programm beendet.",
   "failedToKillApp": "{product} konnte nicht beendet werden. Das Programm schließen und erneut versuchen.",
-  "silentDowngrades": "Eine ältere Version kann mit diesem Installationsprogramm nicht im stillen Modus installiert werden. Die grafische Installation verwenden.\n",
+  "silentDowngrades": "Ein Downgrade wird nicht unterstützt. Um eine ältere Version zu installieren, zuerst die aktuelle Version deinstallieren.\n",
   "ArgusServiceUpdating": "Aktualisierung des privilegierten Dienstes Argus…",
   "ArgusDisableAdmin": "Deaktivieren Sie vor der Deinstallation „Als Administrator ausführen“ in den Argus-Einstellungen.",
   "ArgusRemoveService": "Der privilegierte Argus-Dienst ist installiert. Soll er ebenfalls deinstalliert werden?\n\nDafür sind Administratorrechte erforderlich. Zuerst wird der Windows-Task-Manager wiederhergestellt. Bei Nein bleibt der Dienst installiert und startet weiterhin mit Windows.",

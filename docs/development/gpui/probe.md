@@ -57,13 +57,7 @@
 | `tools/window-probe/steps/backdrop-fallback.json` | 模拟 Windows 11 21H2 的背景能力判定，核对深浅主题的实色回退 |
 | `pnpm test:startup` | 在独立 Windows 桌面运行开发脚本，检查默认启动和 `--hidden` 的窗口可见性 |
 | `pnpm test:hold` | 以隐藏的隔离实例运行开发脚本，检查暂停期间的文件变更不触发重建、解除后只重建一次，以及此后的变更立即重建 |
-| `node scripts/readme-previews.mjs` | 生成 README 的四张预览图 |
-| `node scripts/guide-shots.mjs` | 生成使用指南的深浅主题截图 |
 
-`image_atlas_edges` 在测试图块周围放置高对比度颜色，验证线性采样保持在图块边界内，防止放大的图像边缘混入相邻图标。`display_reentry` 示例保持窗口隐藏，不更改显示器设置。
+`image_atlas_edges` 在测试图块周围放置高对比度颜色，验证线性采样保持在图块边界内，防止放大的图像边缘混入相邻图标。`display_reentry` 示例保持窗口隐藏，不更改显示器设置。`backdrop-fallback.json` 使用 `ARGUS_TEST_BACKDROP_BUILD=22000`（见[环境变量](../environment.md#测试实例)），`inspectLayout` 输出 `systemBackdrop` 与 `backgroundAlpha`。`pnpm test:hold` 在 `vendor/` 下短暂写入一个不参与构建的标记文件。
 
-`backdrop-fallback.json` 自带 `ARGUS_TEST_BACKDROP_BUILD=22000`，开发构建的隔离测试也可自行设置这一变量。变量仅对同时带有 `--test` 和独立测试标识的开发实例生效，保留原有合成渲染路径；`inspectLayout` 输出 `systemBackdrop` 与 `backgroundAlpha`。
-
-`pnpm test:hold` 在 `vendor/` 下短暂写入一个不参与构建的标记文件。
-
-README 的预览图为 1600×1000 像素的无损 PNG。隔离实例使用 125% 界面缩放直接绘制文字和图标，按捕获边框校准客户区尺寸，导出过程保留原生像素。预览展示名称、PID、CPU、内存、磁盘读写、网络和 GPU 列，并检查各列在硬件详情面板旁完整显示，无需横向滚动。
+README 预览图与使用指南截图脚本的用法与生成规则见 [README 素材](../README.md#readme-素材)与[使用指南截图](../README.md#使用指南截图)。

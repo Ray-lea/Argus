@@ -16,7 +16,8 @@ This page describes how to test individual rendering scenarios: the flags of `sc
 | `--software-rendering` | Layer path on the software renderer with **Hardware acceleration** turned off |
 | `--opaque-window` | Opaque solid-color window |
 | `--scroll-copy` | Pixel-for-pixel comparison against a full redraw after stepping through process-list scrolls |
-| `--hover-retained` | Top charts and list column tooltips in light and dark themes |
+| `--hover-retained` | Top charts, list column tooltips, and CPU chart readouts in light and dark themes |
+| `--require-readout-cache` | Paired with `--hover-retained`, verify that readout dots use a dedicated composition layer |
 | `--interactions` | Cross-row hover, column tooltips, process selection, details tooltips, and related interactions |
 | `--snapshots` | Redraw boundaries on sample updates and History page visuals |
 
@@ -88,7 +89,9 @@ Append `--software-rendering` to turn off **Hardware acceleration** in the test 
 
 After each scroll step, the script captures the window, forces a full redraw, and captures again; both must match pixel for pixel, allowing up to 2 channel levels on glyph edges under software rendering. Every case must include frames rendered via scroll copy.
 
-The `gpu-scroll-copy` diagnostic event records moved primitive count, offset, copied and redrawn pixel counts, and clipped draw count for each scroll-copy frame. Set `ARGUS_GPUI_DISABLE_SCROLL_COPY=1` on the same binary to disable scroll copy and compare scrolling and page-switch overhead.
+The `gpu-scroll-copy` diagnostic event records moved primitive count, offset, and clipped draw count for each scroll-copy frame. `copiedPixels` is the pixel count copied to the display buffer during shifting, and `drawnPixels` is the redrawn pixel count. `changePixels` is the area of the changed region in that frame, and `savedPixels` is the pixel count actually written back to the cache; both can be used to verify cache reuse during vertical list scrolling and horizontal page slide-ins.
+
+When regular painting refreshes the scroll cache, `gpu-scroll-refresh` records the full-window area `fullPixels` and the pixel count actually written back `savedPixels`. Under hardware acceleration the two are equal; under software rendering their difference verifies partial write-back. Set `ARGUS_GPUI_DISABLE_SCROLL_COPY=1` to disable scroll copy and compare scrolling and page-switch overhead.
 
 ## Two table-row rendering paths
 
@@ -98,7 +101,11 @@ After changing row or cell structure or styling, run `node scripts/ui-steps.mjs 
 
 ## Hover and pointer interactions
 
-Append `--hover-retained` to compare top charts and list column tooltips in light and dark themes. `gpu-chart-layers.foregroundBytes` records foreground cache bytes, and `foregroundGrouped` identifies the grouped composition path. `gpu-chart-foreground-plan` and rejection events help diagnose draw order and primitive types. Performance scenarios can use the `hover` field to observe stationary hover; see [scenario files](../performance.md#scenario-files).
+Append `--hover-retained` to compare top charts, list column tooltips, and CPU chart readouts in light and dark themes. After completing checks across all positions, the script summarizes pixel differences while preserving per-item tolerances. Combine with `--require-readout-cache` to verify readout dots in both themes, and append `--software-rendering` and `--opaque-window` separately to check software rendering and opaque windows.
+
+`gpu-chart-layers.foregroundBytes` records foreground cache bytes, and `foregroundGrouped` identifies the grouped composition path. `gpu-chart-foreground-plan` and rejection events help diagnose draw order and primitive types, while `ink` in `gpu-chart-foreground-subpixel` reports the bounding rectangle (in client device pixels) of RGB subpixel glyphs that could not remain on the foreground layer.
+
+Performance scenarios can use the `hover` field to observe stationary hover; see [Scenario Files](../performance.md#scenario-files). For readout-dot movement and cross-chart redraw areas, see [Foreground and surface reclamation](frame-trace.md#foreground-and-surface-reclamation).
 
 `scripts/ui-smoke.mjs <tag> --interactions` compares cross-row hover, column tooltips, process selection and deselection, details tooltips, and pointer exit in light and dark themes. It also covers list rows and details items that recolor in place on pointer-only input (including moving the pointer to another item after scrolling the details pane).
 

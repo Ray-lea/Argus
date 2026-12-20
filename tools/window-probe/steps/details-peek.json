@@ -3,12 +3,12 @@
   "window": [1500, 900],
   "steps": [
     {"control":{"page":"processes","view":"list","details":"closed","motion":"off","uiMotion":"off","sort":"name","pointerOutside":true},"wait":1200},
-    {"control":{"pointer":{"at":"row:2","event":"down"}},"wait":50},
+    {"control":{"pointer":{"at":"row:1","event":"down"}},"wait":50},
     {"control":{"pointer":{"event":"up"}},"wait":600,"inspect":"layout","label":"selected-hidden","expect":{"selectedRow":"Argus","details.mode":"closed","details.shown":false}},
     {"control":{"keys":["enter"]},"wait":400,"inspect":"layout","label":"peek","expect":{"selectedRow":"Argus","details.mode":"closed","details.shown":true},"capture":"peek"},
-    {"control":{"pointer":{"at":"row:3","event":"down"}},"wait":50},
-    {"control":{"pointer":{"event":"up"}},"wait":600,"inspect":"layout","label":"moved-on","expect":{"details.mode":"closed","details.shown":false},"expectNot":{"selectedRow":"Argus"}},
     {"control":{"pointer":{"at":"row:2","event":"down"}},"wait":50},
+    {"control":{"pointer":{"event":"up"}},"wait":600,"inspect":"layout","label":"moved-on","expect":{"details.mode":"closed","details.shown":false},"expectNot":{"selectedRow":"Argus"}},
+    {"control":{"pointer":{"at":"row:1","event":"down"}},"wait":50},
     {"control":{"pointer":{"event":"up"}},"wait":600,"inspect":"layout","label":"back-hidden","expect":{"selectedRow":"Argus","details.mode":"closed","details.shown":false}}
   ]
 }

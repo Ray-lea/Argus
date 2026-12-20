@@ -44,6 +44,8 @@ use crate::paths::PathResolver;
 use crate::util::{OwnedHandle, filetime_ticks};
 #[cfg(windows)]
 use crate::webview::{self, Instance};
+#[cfg(windows)]
+use crate::work_units::{self, SubprocessInfo, SubprocessRole, WorkUnitTracker};
 
 /// A process instance's cumulative counters, whose differences between two
 /// samples give its rates. Kept for every process, so the optional columns
@@ -199,6 +201,10 @@ pub(super) struct Tracked {
     memory_priority: Option<super::priority::MemoryPriority>,
     cpu_sets: Option<super::cpu_sets::CpuSets>,
     web_view: Option<Box<webview::State>>,
+    /// Parsed once from `facts.command_line` (`None` until a command line arrives).
+    cmd_role: Option<Option<SubprocessRole>>,
+    /// Cached subprocess info shared across unchanged snapshots.
+    subprocess: Option<Arc<SubprocessInfo>>,
     package: Option<Box<Package>>,
     /// Marked critical (`category::critical`), read on the instance's first
     /// `CRITICAL_READS` samples: a service host marks itself as it starts
@@ -264,6 +270,7 @@ pub struct ProcessTracker {
     pub(super) path_candidates: HashMap<(u32, NtBirthTicks), (Arc<str>, Instant)>,
     meta: Arc<MetaStore>,
     facts: Option<facts::Reader>,
+    work_units: WorkUnitTracker,
     last_instant: Option<Instant>,
     last_aligned: bool,
     last_systime: i64,
@@ -296,6 +303,7 @@ impl ProcessTracker {
             path_candidates: HashMap::new(),
             meta,
             facts: facts::Reader::new(),
+            work_units: WorkUnitTracker::new(),
             last_instant: None,
             last_aligned: false,
             last_systime: 0,
@@ -372,6 +380,9 @@ impl ProcessTracker {
                 ..Default::default()
             }
         });
+        // Keep live titles out of both row caches. Even when the process
+        // query stalls, an expired browser reading must leave the display.
+        self.attach_subprocesses(&mut rows);
         if self.extra != ExtraCounters::Off {
             let now = ticks_to_unix_ms(filetime_ticks(unsafe { GetSystemTimePreciseAsFileTime() }));
             count_lineage(&mut rows, now, unsafe { GetTickCount64() });
@@ -551,6 +562,8 @@ impl ProcessTracker {
                             memory_priority: None,
                             cpu_sets: None,
                             web_view: runtime,
+                            cmd_role: None,
+                            subprocess: None,
                             package,
                             critical: false,
                             critical_reads: 0,
@@ -708,6 +721,7 @@ impl ProcessTracker {
                 facts: entry.facts.clone(),
                 icon: meta.and_then(|m| m.icon),
                 web_view: None,
+                subprocess: None,
                 cpu,
                 cpu_time: (totals.cpu_ticks.max(0) / 10_000) as u64,
                 counters: ProcessCounters::from_snapshot(p),
@@ -893,6 +907,97 @@ impl ProcessTracker {
         memory::CANDIDATES.publish(paths);
         memory::ROWS.publish(Estimate::vector(&self.last_rows));
         rows
+    }
+
+    fn attach_subprocesses(&mut self, rows: &mut [ProcessRow]) {
+        let Some((snapshot, _)) = self.counted else {
+            return;
+        };
+        // Request the next read only after observing process instances.
+        let reading = self.work_units.sample(self.background);
+        let instance = |row: &ProcessRow| {
+            let &created = self.by_pid.get(&row.pid)?;
+            (!row.counters_pending && row.threads > 0 && created.to_birth_ms() == row.create_time)
+                .then_some((row.pid, created))
+        };
+        let mut browser_parents = std::collections::HashSet::new();
+        for row in rows.iter() {
+            let Some(key) = instance(row) else {
+                continue;
+            };
+            let Some(entry) = self.tracked.get_mut(&key) else {
+                continue;
+            };
+            if entry.cmd_role.is_none()
+                && let Some(line) = entry.facts.command_line.as_deref()
+            {
+                entry.cmd_role = Some(work_units::parse_image_role(Some(&entry.name), line));
+            }
+            if entry.cmd_role.flatten().is_some()
+                && row.ppid != 0
+                && row.ppid != row.pid
+                && let Some(&parent_created) = self.by_pid.get(&row.ppid)
+                && parent_created <= key.1
+                && let Some(parent) = self.tracked.get(&(row.ppid, parent_created))
+                && parent.session == row.session_id
+                && parent.name.eq_ignore_ascii_case(&row.name)
+            {
+                browser_parents.insert((row.ppid, parent_created));
+            }
+        }
+        for row in rows {
+            let Some(key) = instance(row) else {
+                continue;
+            };
+            let units = reading
+                .and_then(|reading| {
+                    let host = reading.by_host.get(&row.pid)?;
+                    let entry = self.tracked.get(&key)?;
+                    let held = entry.handle.is_some();
+                    if (!held && row.sample_reused)
+                        || !reading.covers(entry.first_seen, held, snapshot)
+                        || entry
+                            .sequence_number
+                            .zip(row.sequence_number)
+                            .is_some_and(|(a, b)| a != b)
+                    {
+                        return None;
+                    }
+                    if host.owner_pid != 0
+                        && host.owner_pid != row.pid
+                        && let Some(&owner_created) = self.by_pid.get(&host.owner_pid)
+                        && let Some(owner) = self.tracked.get(&(host.owner_pid, owner_created))
+                        && owner.session != entry.session
+                    {
+                        return None;
+                    }
+                    Some(host.units.as_slice())
+                })
+                .unwrap_or_default();
+            let Some(entry) = self.tracked.get_mut(&key) else {
+                continue;
+            };
+            let role = entry.cmd_role.flatten().or_else(|| {
+                browser_parents
+                    .contains(&key)
+                    .then_some(SubprocessRole::Browser)
+            });
+            if units.is_empty() && role.is_none() {
+                entry.subprocess = None;
+                continue;
+            }
+            let unchanged = entry
+                .subprocess
+                .as_deref()
+                .is_some_and(|prev| prev.role == role && prev.work_units.as_slice() == units);
+            if !unchanged {
+                entry.subprocess = Some(Arc::new(SubprocessInfo {
+                    work_units: units.to_vec(),
+                    role,
+                }));
+            }
+            row.subprocess = entry.subprocess.clone();
+        }
     }
 }
 

@@ -4,36 +4,17 @@
 
 ## 模块
 
-服务执行已授权的进程操作、自动规则、服务控制和 IPv4 TCP 断开请求，并按需查询句柄、每进程网络与磁盘计数，以及内核传感器读数。各模块的职责如下：
+服务执行已授权的进程操作、自动规则、服务控制和 IPv4 TCP 断开请求，并按需查询句柄、每进程网络与磁盘计数，以及内核传感器读数。各子模块分工如下：
 
-| 模块 | 职责 |
+| 子模块 | 职责 |
 | --- | --- |
-| `lib.rs` | 服务与安装助手启动分流、宿主调用入口、开发版与发布版隔离、`VerifiedService` 共享实例的接线 |
-| `install.rs`、`install/` | 服务状态与健康检查（`health.rs`）、注册的创建与更改（`scm.rs`）、事务更新（`tx.rs`）与 UAC 助手（`uac.rs`） |
-| `registration.rs` | 服务注册的只读查询：SCM 与服务句柄、注册表键、待删除与被其他程序删除的判定 |
-| `owner.rs` | 授权记录 `owner.sid` 的读取；写入与删除由 `install/` 负责 |
-| `layout.rs` | 受保护目录的位置与布局：各部分路径与固定文件名、受保护文件的创建、0.5 及更早版本的旧名与旧目录、让位替换 |
-| `folder.rs` | 逐级固定真实目录句柄、拒绝重解析点与并发替换的目录访问辅助 |
-| `server.rs` | SCM 入口、运行/停止状态、停止事件和退出清理 |
-| `pipe.rs` | 管道两端共用的传输与客户端：有限长消息、异步 I/O 与取消、对服务端的身份校验、诊断探测 |
-| `pipe_server.rs` | 管道的服务端：监听实例、连接者身份校验、工作线程与逐条请求的处理 |
-| `verified.rs` | `VerifiedService` 缓存已校验的服务 PID 与同步句柄（5 秒 TTL），减少重复 SCM 查询 |
-| `poller.rs`、`poller/` | `HostSnapshotPoller<T>`：网络、磁盘与传感器客户端共用的非阻塞工作线程与双缓冲缓存；`cadence.rs` 为按周期读取的循环 |
-| `snapshot.rs` | 周期快照的合并刷新、有限期缓存与空闲租期；每类数据仅一个冷读取等待者，保留管道处理能力 |
-| `protocol.rs` | 线格式：版本化操作白名单、请求与回复、参数校验；不引用执行操作的模块 |
-| `operations.rs` | 服务端对各操作的执行：请求之间保留的状态与 `argus-core` 调用 |
-| `security.rs` | SID、管道 ACL、调用者令牌、文件及目录权限检查 |
-| `cleanup.rs` | 撤销后的文件清理：固定各级目录并在上一级已固定的目录中按名称打开下一级，拒绝目录链接（包括固定后改成的联接），仅删除已知文件，不授予代码执行权限 |
-| `diagnostics.rs` | 服务内存失败环与提权助手受保护失败报告的读写 |
-| `pe_version.rs`、`uac.rs` | PE 版本资源解析与独立 UAC 助手进程调用封装 |
-| `network.rs` | 服务侧的 ETW 租期、累计字节数、计数来源与代次 |
-| `disk.rs` | 服务侧的完整进程信息磁盘快照（只含 PID、创建时间和累计字节数）；宿主侧经 `HostSnapshotPoller` 异步读取 |
-| `sensors/` | 服务侧 PawnIO 模块、固定 CPU 寄存器配置、温度与功耗换算；宿主异步读取及过期缓存清理 |
-| `driver/` | 驱动探测（`probe.rs`）、执行计划（`plan.rs`）、安装包校验（`package.rs`）、设备核验（`device.rs`）与 2.0 迁移（`legacy.rs`） |
-| `background.rs` | 宿主侧的规则线程和网络读取线程；只把最新结果交给采样线程 |
-| `handles.rs` | 句柄查询辅助进程的启动、Job 管理、超时续扫、部分结果回收与本地降级 |
-| `admin/` | 管理员启动的受保护目录、计划任务、启动票据与旧目录迁移 |
-| `taskmgr/` | 系统任务管理器替换、恢复状态机、独立启动器和界面就绪握手 |
+| `lib.rs`、`server.rs`、`pe_version.rs`、`uac.rs` | 服务/助手入口分流、开发与发布隔离、SCM 生命周期、PE 版本解析与 UAC 助手封装 |
+| `install/`、`registration.rs`、`owner.rs`、`layout.rs`、`folder.rs`、`cleanup.rs` | 服务注册与健康探测、事务替换与让位更新、受保护目录布局、授权记录与防重解析点清理 |
+| `pipe.rs`、`pipe_server.rs`、`verified.rs`、`protocol.rs`、`security.rs` | 本机命名管道异步传输、版本化白名单协议、SID/ACL/令牌校验与 5 秒 TTL 服务 PID 缓存 |
+| `operations.rs`、`poller/`、`snapshot.rs`、`background.rs` | 服务端操作分发、`HostSnapshotPoller<T>` 非阻塞双缓冲轮询、快照合并缓存与宿主规则/网络线程 |
+| `network.rs`、`disk.rs`、`handles.rs`、`diagnostics.rs` | 服务侧 ETW 网络租期、完整进程磁盘快照、隔离句柄扫描辅助进程与失败诊断环 |
+| `sensors/`、`driver/` | PawnIO 固定模块、CPU/核显/内存/主板寄存器读取与驱动探测、安装包校验、2.0 迁移 |
+| `admin/`、`taskmgr/` | 管理员启动受保护目录与计划任务，以及系统任务管理器替换状态机、启动器与就绪握手 |
 
 ## 安装与授权
 
@@ -51,10 +32,7 @@ Program Files 的所有者 TrustedInstaller 使用 Windows Resource Protection �
 
 Program Files 或受保护目录及其内容未通过上述校验时，返回码按目录层级与具体原因编码，界面据此指出对应的顶层目录与恢复方式。
 
-复制的来源是正在提权运行的 `argus.exe` 本身，目标目录的写权限保护在复制后生效。安装版默认位于 Program Files。安装器按实际安装目录及其上层目录的权限，判断能否将写入权限制在管理员和 SYSTEM。无法保护时，安装器在安装前提示，例如上层文件夹允许其他账户重命名或更改权限，或位于 U 盘、网络位置，见[提交与发布](../development/release.md#安装程序)。
-
-> [!CAUTION]
-> 免安装版应放在仅管理员可写的位置，或改用安装版：放在标准用户可写的文件夹时，本机的恶意程序可以在授权前替换它，被替换的程序会以管理员身份运行，并被注册为 SYSTEM 服务。免安装版不校验来源，这是已知且接受的风险，用户文档中有相应的提示。
+复制的来源是正在提权运行的 `argus.exe` 本身，目标目录的写权限保护在复制后生效。安装版默认位于 Program Files，安装器在写入前校验目标与上层目录权限（见[安装程序](../development/release.md#安装程序)）；免安装版不校验来源路径，放在标准用户可写目录时的安全边界见[免安装版的风险](../guide/settings/permissions.md#免安装版的风险)。
 
 ### 授权对象与范围
 
@@ -123,7 +101,7 @@ SCM 的改动立即进入注册表，注册表却延迟写入磁盘：断电或�
 3. 停止并删除服务。
 4. 关闭自己的服务句柄，等待注册消失。
 5. 把删除写入磁盘。
-6. 写盘之后才删除文件：先删授权记录，再删全部服务程序与锁文件，目录为空时删除目录。
+6. 写盘之后才删除文件：先删授权记录，再删全部服务程序、[硬件探测的记录](#硬件探测的记录)与锁文件，目录为空时删除目录。
 
 卸载不递归删除目录。某个文件无法删除时，继续处理其余文件，并报告该错误。
 
@@ -184,6 +162,7 @@ Program Files\Argus Privileged\
 ├─ argus-taskmgr-ui.exe         任务管理器替换打开的界面副本
 ├─ argus-taskmgr-probe.exe      开启替换时的自检程序，自检结束即删除
 ├─ taskmgr-recovery.json、taskmgr-recovery.txt 等替换的记录
+├─ sensor-probes.json           内核传感器的硬件探测记录
 ├─ runtime\<应用标识>\<账户 SID>\   管理员运行
 │    argus-launcher.exe、argus-admin.exe、argus.ico、launch.json、grant.json
 └─ setup\                       PawnIO 安装暂存、安装锁与提权助手的失败报告
@@ -276,16 +255,10 @@ I/O 取消后等待完成，再释放缓冲区。
 
 ### 进程操作的保护
 
-进程操作必须同时提供 PID 与正的启动时间，沿用 `actions::open_verified` 与 `actions::open_with_policy`（`InstancePolicy`）的校验。各类操作另有以下限制：
+进程操作全部沿用 `argus-core` 的 `InstancePolicy`（PID + 启动时间）与关键/冻结进程拦截规则（见[进程操作](core/operations.md#进程操作)）。服务端 IPC 额外执行以下边界约束：
 
-- **结束**：不接受绕过系统关键进程检查的 `force` 参数，不允许客户端结束自身或服务。
-- **暂停与恢复**（`Suspend`）：拒绝 PID 0 与 4、服务自身和发起请求的客户端。暂停时另拒绝系统关键进程、`dwm.exe` 与特权服务的进程；Windows 冻结的进程两个方向都拒绝。恢复只撤销一次暂停，其他工具多次叠加的暂停需要多次恢复。
-- **I/O 优先级**（`IoPriority`）：只接受非常低、低与正常，高与关键由 Windows 保留。
-- **内存优先级**（`MemoryPriority`）：接受 1 到 5 五档。
-- **CPU 集**（`CpuSets`）：接受全部核心、仅性能核与仅能效核，拒绝 PID 0 与 4、服务自身与只读的 `custom`。
-- **服务控制**：不能停止、更改 Argus 特权服务自身。
-
-结束操作在已核对身份的同一进程句柄上调用 `IsProcessCritical`，仅需 `PROCESS_QUERY_LIMITED_INFORMATION`。检查失败返回 `criticalityUnknown`，不执行结束；组操作、进程树及安装清理路径同样跳过无法确认安全性的目标。
+- 拒绝结束、暂停或操作 PID 0/4、服务自身与发起客户端，不接受绕过关键进程检查的 `force` 参数，且不得停止或修改 Argus 特权服务自身。
+- `IoPriority` 仅接受非常低/低/正常，`MemoryPriority` 接受 1–5，`CpuSets` 接受全部/仅性能核/仅能效核（拒绝只读 `custom`）。
 
 旧协议服务在操作前拒绝请求，宿主按已有兼容流程改为本地权限，避免旧检查逻辑绕过新保护。
 
@@ -303,18 +276,7 @@ I/O 取消后等待完成，再释放缓冲区。
 
 ## 磁盘详情
 
-`DiskDetails { index }` 仅接受 0–4095 的物理磁盘编号，由服务拼接 `PhysicalDrive` 路径。请求不接受路径、IOCTL、命令字节或写入数据。服务仅发出以下固定命令：
-
-- ATA IDENTIFY
-- SMART READ DATA、READ THRESHOLDS 与 RETURN STATUS
-- SAT 16 字节与 12 字节只读命令
-- SCSI VPD 80h，以及 LOG SENSE 的健康、温度与错误计数查询
-
-读取保留 SMART 启用状态，不运行自检，不修改介质或固件。
-
-磁盘详情只在打开详情页或手动刷新时读取。单条透传命令超时 2 秒，20 秒预算用尽后停止后续命令；同一服务同时执行一个磁盘详情查询，其他请求立即拒绝。扩展失败保留通用属性与各查询状态。
-
-宿主仅连接已运行的服务，服务缺失或协议过旧时保留普通权限结果并显示原因。接口字段见[磁盘详情的返回项](core/disk-details.md#返回项)。
+`DiskDetails { index }` 仅接受 0–4095 的物理磁盘编号，由服务拼接 `PhysicalDrive` 路径，不接受任意路径、IOCTL 或写入数据。服务仅并发执行一个磁盘详情请求（单命令超时 2 秒、总预算 20 秒），固定执行只读 ATA/SAT/SCSI 补充查询，命令范围、返回结构与宿主回退逻辑见[磁盘详情接口](core/disk-details.md)。
 
 ## 系统任务管理器替换
 
@@ -350,9 +312,7 @@ I/O 取消后等待完成，再释放缓冲区。
 
 每个父进程一次只运行一个句柄扫描。检查与跳过的候选合计最多 200,000 个，最多返回 128 个进程，长名称与路径会截短显示。
 
-扫描拒绝网络、设备、相对路径、数据流和路径穿越。目标只映射到 `\Device\HarddiskVolume…`，并以 `OBJ_DONT_REPARSE` 打开，避免 SYSTEM 被目录联接引到远程共享。链接目标可另行选择；界面仍保留 Restart Manager 的结果和限制说明。
-
-扫描反映查询时的文件引用，也会列出允许共享删除的句柄。保护进程、权限不足、关闭或复用中的句柄，以及仅剩映射的文件，都可能使结果不完整。界面按 PID 与启动时间合并来源，结束进程时继续使用查询时的实例信息。
+扫描拒绝网络、设备、相对路径、数据流和路径穿越。目标只映射到 `\Device\HarddiskVolume…`，并以 `OBJ_DONT_REPARSE` 打开，避免 SYSTEM 被目录联接引到远程共享。界面按 PID 与启动时间合并 Restart Manager 与句柄扫描结果，扫描覆盖范围的已知局限见[已知问题](../known-issues.md)。
 
 ## 自动规则与网络采样
 
@@ -404,15 +364,15 @@ ETW 启动失败或消费者退出时返回不可用。名额用尽时，重试�
 
 ### PawnIO 模块
 
-模块固定为 PawnIO.Modules 0.2.11 的 IntelMSR、IntelMCHBAR、AMDFamily10、AMDFamily17、RyzenSMU 与 LpcIO，编译时嵌入签名二进制。[PawnIO 模块目录](../../crates/argus-service/vendor/pawnio) 包含固定 SHA-256、上游版本、完整对应源码及 LGPL 许可证；许可生成脚本同时检查文件摘要。
+模块固定为 PawnIO.Modules 0.2.12，编译时嵌入 9 个签名二进制。Intel 处理器使用 IntelMSR、IntelMCHBAR 与 IntelPCHThermal；AMD 处理器使用 AMDFamily10、AMDFamily17 与 RyzenSMU。主板与内存使用 LpcIO、SmbusI801 与 SmbusPIIX4。[PawnIO 模块目录](../../crates/argus-service/vendor/pawnio) 包含固定 SHA-256、上游版本、完整对应源码及 LGPL 许可证。许可生成脚本同时检查文件摘要。
 
-CPU 调用仅包含寄存器读取及固定的 SMU 表定位、刷新和读取。SMN 与 SMU 的访问通过 `Global\Access_PCI` 与其他监控工具协调，等待不超过 20 ms。模块本身具有的其他入口不向 IPC 开放。
+CPU 调用仅包含寄存器读取及固定的 SMU 表定位、刷新和读取。IntelMSR 自 0.2.12 起允许写入温度目标、睿频与 Uncore 倍率上限等寄存器，服务只调用其读取入口。IntelPCHThermal 只读且没有输入，由模块按芯片组型号选择寄存器，服务按返回的寄存器类型换算。SMN 与 SMU 的访问通过 `Global\Access_PCI` 与其他监控工具协调，等待不超过 20 ms。模块本身具有的其他入口不向 IPC 开放。
 
 AMD 的 SMN 温度按寄存器保留最近一次有效读数。等待 PCI 锁超时或本次读数无效时，服务可复用该值，满 3 秒即过期。服务从控制温度减去对应型号的偏移量，得到封装温度。
 
 ### Comet Lake 核显的寄存器
 
-IntelMCHBAR 仅在单插槽 Comet Lake S/H（Family 6、Model A5h）使用 Intel 615212-003 定义的布局，固定读取以下寄存器：
+IntelMCHBAR 的核显读取仅在单插槽 Comet Lake S/H（Family 6、Model A5h）使用 Intel 615212-003 定义的布局，固定读取以下寄存器：
 
 | 寄存器 | 内容 |
 | --- | --- |
@@ -444,6 +404,20 @@ GT／媒体活动率不覆盖 Windows 引擎利用率。核显 RAPL 功耗优先
 
 刷新期间复用有效期内的完整快照；无有效快照时返回 Pending，底层采集本身产生的 NoData 和错误状态保持原样。GUI 读取在独立线程进行，采样线程不等待 RPC。
 
+### 内存传感器
+
+第 14 版协议增加无参数的 `MemorySnapshot {}`，沿用账户与进程校验。CPU 快照中的 `memorySnapshotAvailable` 表明服务能处理该请求。缺少此标志的开发服务仍能返回原有数据，内存详情提示更新。内核传感器开启且 CPU 快照就绪后，客户端随常规采样请求内存读数，间隔至少 2 秒。切换页面时继续采集，最小化和进入托盘时遵循相应的后台采样间隔。
+
+客户端独立线程收取结果。每次采样请求的结果在下一次采样时收取，缓存的有效期取 5 秒与三个采样间隔中的较长者；固定为 5 秒时，托盘默认的 5 秒间隔下约一半结果失效。服务端首次请求时创建独立读取线程，1.5 秒内复用快照，15 秒没有请求时释放模块。时序和测温分别返回状态，接口只接受固定请求，模块、控制器、寄存器和读写方向由服务限定。
+
+Intel 时序取自 IntelMCHBAR，AMD 时序取自 AMDFamily17 的 SMN 读取。访问 PCI 配置与 AMD 索引时持有 `Global\Access_PCI`。各代布局及来源见[内存控制器](core/hardware.md#内存控制器)。
+
+SmbusI801 与 SmbusPIIX4 的传输限于 DDR4、DDR5 传感器的身份、配置和温度寄存器。访问前等待 `Global\Access_SMBUS.HTP.Method` 最多 10 毫秒。AMD 仅读取主端口，其他端口跳过。驱动模块自行管理总线控制器的临时访问状态。服务不切换 SPD 页、不启用传感器、不写入内存条。
+
+Intel 服务器与 HEDT 平台（X99、X299、W790 及对应的至强）不扫描内存条传感器：这些平台的内存条挂在处理器内存控制器自己的 SMBus 上，芯片组总线上找不到。
+
+一次发现后只查询已识别地址，60 秒后复查并补充新识别的地址。完整扫描未识别任何传感器时，测温状态为 Unsupported。总线被占用、端口不在主端口或读取失败时，各地址沿用 10 秒内的上次读数；连续失败 10 秒后关闭总线，60 秒后重新发现。
+
 ### 处理器的覆盖范围
 
 两种处理器单次最多读取 256 个逻辑处理器。AMD 的采集线程按处理器组逐个设置并恢复亲和性，循环预算为 500 ms；仅在单插槽配置读取节点 0，未知的 CCD / 电压布局不猜测。
@@ -460,11 +434,31 @@ Intel 封装温度、功耗、功耗限制及 Ring 指标由独立线程固定�
 
 ### SMU 与主板传感器
 
-SMU 只按内嵌精确版本布局解析，字段经有限值和单位范围校验；总线短暂繁忙时最多复用 3 秒内的读数；完整表与物理地址不进入 IPC。布局来源及许可证位于 [CPU 布局目录](../../crates/argus-service/vendor/cpu-layouts)。每核能量按物理核心计数，APERF／MPERF 按逻辑处理器采样后合并；计数重置、单位变化和过长间隔重新建立基线，SMT 共享的功耗不重复相加。
+SMU 只按内嵌的 73 个精确版本布局解析（位于 [CPU 布局目录](../../crates/argus-service/vendor/cpu-layouts)），未知版本不套用相邻版本。字段经有限值与单位范围校验，总线繁忙时最多复用 3 秒内读数，APU 暂态拒绝更新时短暂等待后重试一次。完整表与物理地址不进入 IPC，大型 Threadripper 表仅读取首个 4 KiB 页面。每核能量按物理核心计数，APERF／MPERF 按逻辑处理器采样后合并，SMT 共享功耗不重复相加。
+
+Granite Ridge `0x00620205`（双 CCD 16 槽位）、`0x00620105`（单 CCD 8 槽位）、单 CCD Raphael `0x00540104`（8 槽位）与 6 核 Vermeer `0x00380905` 各自独立映射。`0x00620205` 不套用 `0x00621202` 头部与供电布局，不把 FIT 当实时频率，区分 SoC 设定电压与 SVI3 遥测电压，也不显示未经确认的 EDC/VRM/L3 候选。
+
+含禁用核心的 CCD 通过现有 PawnIO 模块按 [ZenStates-Core 固定寄存器布局](https://github.com/irusanov/ZenStates-Core/blob/869b7e82572337e5a673e92230edc92bddf0e44b/Cpu.cs#L251) 读取禁用位图。服务逐 CCD 校验 CoreId 与槽位并跳过禁用槽位（零电压、100% CC6）；位图缺失或不一致时每核字段保留未知并重试，封装级读数照常显示。
 
 Nuvoton 传感器访问使用 `Global\Access_ISABUS.HTP.Method`，等待不超过 20 ms。芯片 ID、BAR、厂商 ID 和固定寄存器均校验后才读取；只暂时调整配置选择器、银行选择器和监测 I/O 门控，随后恢复原值。接口不提供 PWM、风扇曲线或任意端口写入。
 
+ITE 目前只接入 IT8728F，使用同一个锁。服务先不发送进入序列，直接读取芯片 ID。ITE 芯片此时应答，说明固件让它停在配置模式：服务不向它发送 Nuvoton 或 ITE 的进入序列，读完也不退出配置模式。芯片不应答时，服务才以 ITE 的四字节序列进入配置模式，结束时经寄存器 `02h` 退出。
+
+这一做法与 [Linux it87 驱动](https://github.com/torvalds/linux/blob/master/drivers/hwmon/it87.c)一致。部分主板的第二颗 ITE 芯片（IT8790E、IT8792E／IT8795E 与早期的 IT87952E）由固件置于配置模式，进入或退出配置模式会使整机卡死。
+
+服务仅在环境控制器（逻辑设备 4）已启用时读取其基址，随后恢复原逻辑设备。每次采样先核对厂商寄存器 `58h` 为 `90h`，再读取 5 个 16 位风扇计数，不写入配置或监测寄存器。
+
 风扇按硬件通道编号输出。主板电压和温度仅在主板厂商、型号及芯片 ID 匹配时输出；电压使用对应分压，温度先核对多路复用源，再读取固定备用寄存器。电池监测沿用固件当前的启用状态。
+
+### 硬件探测的记录
+
+Super I/O 芯片检测、内存条传感器扫描与芯片组温度读取都访问共享的硬件总线，在个别主板上可能使整机卡死。卡死时日志来不及写入磁盘，下次登录后 Argus 自动启动，又会重复同一探测。
+
+每个服务进程首次执行其中一类探测前，服务先把探测名称写入受保护目录的 `sensor-probes.json`，写入磁盘后再访问硬件。探测后机器继续运行 3 分钟，或服务正常停止（包括关机），该记录即清除。
+
+服务启动后读到未清除的记录，说明上一个服务进程在探测后不久异常结束。同一版本此后跳过该探测，日志依次记录 `sensor probe preceded an unclean stop` 与 `sensor probe skipped`。探测后 3 分钟内断电或系统崩溃，同样会使该探测被跳过。
+
+更新到其他版本，或卸载后重新安装特权服务，都会重新尝试被跳过的探测。记录无法写入时，探测照常进行。
 
 ## PawnIO 驱动的准备
 
@@ -552,21 +546,26 @@ Windows 默认的卸载项权限可包含 Terminal Server User 写权限。执�
 
 ## 验证
 
-`cargo test -p argus-service` 使用临时命名管道和自己创建的子进程，验证通信、身份与参数校验、进程实例保护、规则执行顺序、大回复、断线和取消。测试还模拟慢执行器与累计计数，验证并发、规则重查、PID 复用和过期缓存。
+服务测试在隔离环境中运行，不改动真实服务注册表。
 
-### 安装步骤的测试
+### 单元测试
 
-安装、更新、修复与卸载的步骤经 `install/{scm,tx,health}.rs` 的 `ScmControl`、`ImageStore` 与 `OwnerStore` 接口执行。测试以内存替身代替 SCM 和服务目录：替身按文件内容建模，保留上次写盘以来出现过的全部注册。每一步之后，测试都断言这些注册引用的文件仍在，因为断电后可能恢复其中任何一个。
-
-测试覆盖从旧名迁到固定名、原地替换、启动失败后换回、换回也失败、写盘失败和注册被其他句柄保留的分支。另有测试让每一步依次失败，核对注册始终指向存在的程序。
-
-让位替换用真实运行的程序在临时目录验证：直接覆盖运行中的程序被拒绝，经硬链接让位后替换成功，旧文件在进程退出后才能删除。残缺安装的分类用临时目录验证，`DeleteFlag` 的读取和 `RegFlushKey` 用 HKCU 下的临时键验证。
+`cargo test -p argus-service` 使用临时命名管道与自有子进程验证通信、身份与参数校验、进程实例保护、规则执行与并发缓存。安装、更新、修复与卸载通过 `install/{scm,tx,health}.rs` 的内存替身验证磁盘注册引用的文件始终有效。让位替换、残缺安装分类、`DeleteFlag` 与 `RegFlushKey` 另在临时目录与 HKCU 临时键中验证。
 
 ### 示例程序
 
 `cargo run -p argus-service --example sampling_bridge --release` 测量真实采样上新增的队列提交与缓存读取开销，不配置规则或安装服务。
 
 `cargo run -p argus-service --example handle_lockers --release -- <绝对路径>` 通过同样的隔离流程打印句柄查询结果，不安装服务或请求提权。回归测试覆盖辅助进程终止、超时续扫、结果保留和按实例合并。
+
+`cargo run -p argus-service --example inspect_process --release` 以普通权限启动查看句柄、文件、模块与线程的辅助进程，查询示例自身并核对结果。
+
+`cargo run -p argus-service --example network_provider --release` 对照各个 ETW 网络来源，记录事件元数据、丢失计数与测试进程的回环字节数，不记录数据内容。
+
+`admin_startup` 是管理员启动传递过程的冒烟测试程序，以 `--release` 构建，会注册计划任务并写入受保护目录。
+
+> [!CAUTION]
+> `admin_startup` 仅在一次性虚拟机中运行，不要在开发机上运行。
 
 ## 诊断传递
 

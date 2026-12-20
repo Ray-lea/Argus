@@ -7,7 +7,7 @@ Argus retrieves new versions from GitHub Releases. The Automatic download source
 This section contains the following settings:
 
 - **Check for updates automatically**: On by default. Checks once about 1 minute after startup, then once a day; retries after 6 hours if a check fails. When off, checks run only when clicking **Check for updates**.
-- **Notify me when an update is available**: On by default. Shows a Windows notification once per version while the window is hidden in the tray or not in front; when off, notices appear only in the bottom-right corner while the window is visible.
+- **Notify me when an update is available**: On by default. Shows a Windows notification once per version while the window is hidden in the tray or not in front; when off, notices appear only in the bottom-right corner while the window is visible. Notifications are sent through the tray icon, so while [Hiding the tray icon](../resident-mode.md#hiding-the-tray-icon) is active, this toggle dims and new versions are announced inside the window once opened.
 - **Show what's new after updating**: On by default. Displays the new version's release notes once when the window first opens after an update; when off, shows only a notice in the bottom-right corner. **See this version's changes** on the same row reopens the current version's release notes anytime.
 - **Update channel**: **Stable** (default) receives stable releases only. **Beta** also receives pre-releases such as `1.2.0-beta.1`. After switching back from Beta to Stable, the next update occurs only once a stable release is newer than the installed version.
 - **Download source**: **Automatic** (default, trying GitHub, the official Argus mirror, and GitHub proxies in order), **GitHub only**, or **GitHub proxy only**.
@@ -25,9 +25,7 @@ The installed version supports in-app updates, including instances opened via ad
 > [!NOTE]
 > Third-party GitHub proxies can see this PC's IP address and the files it requests.
 
-Argus verifies the installer signature and the version number bound to it, installing only packages that pass verification and are newer than the current version. Release notes must also pass signature and version verification before being displayed.
-
-Starting with 0.8.0, installers and release notes carry an ML-DSA-65 post-quantum signature alongside the Minisign (Ed25519) signature. Version 0.8.0 verifies the post-quantum signature and writes the result to the diagnostic log, while installation eligibility still depends on the Minisign signature and version number.
+Argus verifies the installer signature and the version number bound to it, installing only packages that pass verification and are newer than the current version; release notes must also pass verification before being displayed. For signature mechanics and post-quantum signing rollout stages, see [Commits and releases](../../development/release.md).
 
 ## Update notifications
 
@@ -61,13 +59,7 @@ Once a new version is found, the status card in the **Updates** section shows a 
 
 The dialog shows what changed between the current and new versions, the installer size, the signature verification result, and the install action. Entries for each version are grouped by category—such as new features, fixes, performance, and upgrade notes—with distinct colors and counts, and new features presented as cards.
 
-When spanning multiple versions, a summary bar above the list totals each category. The latest version starts expanded while skipped versions can be clicked to expand; **Expand all** and **Collapse all** beside the summary expand or collapse every version at once. In the post-update What's new dialog, every version starts expanded and can be collapsed by clicking.
-
-Sections fade in sequentially when the dialog opens, version heights transition smoothly when expanding or collapsing, and feature cards or list items highlight smoothly on hover; turning off **Interface animations** displays everything directly.
-
-The dialog height grows with the window, showing more content in taller windows and scrolling internally when needed; expand state and scroll position are preserved as download progress updates.
-
-Release notes are shown in the active display language. When a translation is unavailable, Traditional Chinese falls back to Simplified Chinese and other languages fall back to English; if English is also unavailable, Chinese is shown.
+When spanning multiple versions, a summary bar above the list totals each category; the latest version starts expanded while others can be toggled individually or with **Expand all** and **Collapse all**. In the post-update What's new dialog, every version starts expanded. Release notes appear in the active display language, falling back from Traditional Chinese to Simplified Chinese and from other languages to English when a translation is missing.
 
 ## Installing updates
 
@@ -75,15 +67,9 @@ Click **Restart and update** to start installation; administrator permission is 
 
 When the privileged service is installed, the installer updates the service within the same administrator authorization. When Task Manager replacement is enabled, replacement stays active and its UI and launcher are updated to the new version as well. If the installer cannot update the service, Argus asks whether to update it on the first launch after upgrading; see [Permissions](permissions.md).
 
-Installers are cached in `%LOCALAPPDATA%\dev.argus.taskmanager\updates`. On restart, Argus validates the cache so ready updates can be installed directly. The signature is verified again before installation, redownloading if the file was modified or deleted, and the cache is cleared after installation completes.
+Installers are cached in `%LOCALAPPDATA%\dev.argus.taskmanager\updates`, validated on restart, re-verified before installation, and cleaned up once installation completes.
 
-The installer file stays open across signature verification and launch. Setup launches from the installer's real path, so caching through a directory junction (such as after relocating AppData) works normally. If the resolved path contains a link, mount point, or other reparse point, Setup refuses to launch and explains why.
-
-If another program holds the Argus executable open, the installer displays the locking process, error code, and diagnostic log path. Close the blocking program and click **Retry** to continue, or click **Cancel** to exit Setup and keep the older version.
-
-If a game or security software keeps the file locked, exit that program normally or save your work and restart the PC before installing.
-
-The installer diagnostic log is written to the installing account's temporary directory at the path shown in the dialog. Even when elevating with a different administrator account, the original desktop account can still read that installation log.
+If another program holds the Argus executable open, the installer displays the locking process, error code, and diagnostic log path; close the blocking program and click **Retry** to continue, or click **Cancel** to keep the older version.
 
 ## Post-update release notes
 
@@ -93,23 +79,13 @@ To read the notes again anytime, click **See this version's changes**, **What's 
 
 ## Star reminder
 
-The **Star reminder** card appears about 5 seconds after the window is shown and auto-dismisses after about 30 seconds, staying open while the pointer rests on it. The date is checked against local time, and showing the card makes no network requests.
-
-If a dialog is open, the card waits until the dialog closes. The card is skipped for the current run in the following situations:
-
-- The welcome guide opened, or the [portable version notice](../README.md#portable-version-notice) was shown.
-- Argus was launched via Task Manager replacement, such as pressing Ctrl+Shift+Esc; that day's reminder waits for a later normal launch.
-
-Actions on the card:
-
-- **Star on GitHub** opens the Argus repository in the browser and turns off **Star reminder**.
-- **Don't remind me** turns off **Star reminder** and shows a toast in the bottom-right corner noting it can be re-enabled in Settings, with an **Open Settings** button jumping straight to this setting.
-- The close button in the top-right corner dismisses the card for the rest of the day only.
+**Star reminder** is on by default and shows a card in the bottom-right corner of the window at most once a day inviting you to star Argus on GitHub (making no network requests). Click **Star on GitHub** or **Don't remind me** to turn it off; you can re-enable it anytime from the toggle in this section.
 
 ## Upgrading from older versions and data
 
-When upgrading from v0.5.0 and later, app settings, interface preferences, and logs are preserved. History files written by v0.6.0 and later remain viewable.
+When upgrading from v0.5.0 and later, app settings, interface preferences, and logs are preserved, and history files written by v0.6.0 and later remain viewable. History files written by v0.5.0 cannot be viewed; to keep them, exit Argus and back up the history folder before upgrading.
 
-History files written by v0.5.0 cannot be viewed, and continuing to record on the same day after upgrading overwrites that day's older file. To keep those files, exit Argus and back up the history folder before upgrading.
+> [!WARNING]
+> Before downgrading to an older version of Argus, back up `%APPDATA%\dev.argus.taskmanager\settings.json` and the history folder: older versions cannot read newer history and process observation files, and saving settings in an older version drops configuration keys added in newer releases (such as newly added monitor thresholds).
 
-When upgrading from v0.5.0 or earlier, the History page starts with the default last 5 minutes instead of keeping the previously saved time range. For implementation details, see [Native host](../../architecture/host.md).
+For implementation details, see [Native host](../../architecture/host.md).

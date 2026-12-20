@@ -3,7 +3,7 @@
 use super::*;
 use gpui_kit::Axis;
 
-/// The gutter (`--scrollbar-size`).
+/// Scrollbar gutter thickness in logical pixels.
 pub(in crate::frontend) const SIZE: f32 = 10.;
 /// The shortest thumb: Blink gives an auto-sized custom thumb the platform
 /// scrollbar's thickness, 17 px on Windows.
@@ -96,7 +96,7 @@ pub(in crate::frontend) struct Scrollbar {
     id: ElementId,
     handle: ScrollHandle,
     axis: Axis,
-    /// `::-webkit-scrollbar-track { margin }` at the track's start and end.
+    /// Margin inset at the track's start and end.
     margin: (Pixels, Pixels),
     /// The scroller's border, which the bar sits inside.
     border: Pixels,
@@ -105,6 +105,8 @@ pub(in crate::frontend) struct Scrollbar {
     /// Tables can scroll a header or a wide list inside a stationary frame.
     /// Keep the track on the frame's edge across the scrolling axis.
     frame_edge: bool,
+    /// The scroller's stretch past an end, left out of its bounds.
+    stretch: Option<bounce::Stretch>,
     dark: bool,
 }
 
@@ -122,6 +124,7 @@ pub(in crate::frontend) fn scrollbar(
         border: px(0.),
         view: None,
         frame_edge: false,
+        stretch: None,
         dark,
     }
 }
@@ -132,7 +135,7 @@ impl Scrollbar {
         self
     }
 
-    /// Track margin at both ends (`::-webkit-scrollbar-track { margin: N 0 }`).
+    /// Track margin at both ends of the scrollbar.
     pub fn track_margin(mut self, margin: f32) -> Self {
         self.margin = (px(margin), px(margin));
         self
@@ -154,6 +157,22 @@ impl Scrollbar {
     pub fn view(mut self, view: EntityId) -> Self {
         self.view = Some(view);
         self
+    }
+
+    /// A scroller that stretches past its ends (`bounce`): the stretch moves
+    /// the scroller's bounds with its content, and the bar stays.
+    pub fn stretch(mut self, stretch: bounce::Stretch) -> Self {
+        self.stretch = Some(stretch);
+        self
+    }
+
+    /// Where the scroller is, without its stretch.
+    fn viewport(&self) -> Bounds<Pixels> {
+        let viewport = self.handle.bounds();
+        match (&self.stretch, self.axis) {
+            (Some(stretch), Axis::Vertical) => stretch.unstretched(viewport),
+            _ => viewport,
+        }
     }
 
     fn track(
@@ -187,7 +206,7 @@ impl Scrollbar {
     }
 
     fn geometry(&self, frame: Bounds<Pixels>) -> Option<Geometry> {
-        let viewport = self.handle.bounds();
+        let viewport = self.viewport();
         let max = self.handle.max_offset();
         let offset = self.handle.offset();
         let border = self.border;
@@ -371,8 +390,8 @@ impl Element for Scrollbar {
             let state = state.borrow();
             state.hovered || state.grab.is_some()
         };
-        // `border: 3px solid transparent` (2 px when active) with `border-radius:
-        // 10px`, which CSS scales down to half the box's narrower side.
+        // Inset 3 px from the gutter (2 px when active) and round the thumb
+        // as a pill capped at half the narrower side (up to 10 px radius).
         let inset = px(if active { 2. } else { 3. });
         let thumb = geometry.thumb;
         let outer = (thumb.size.width.min(thumb.size.height) / 2.).min(px(10.));

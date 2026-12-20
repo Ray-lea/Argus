@@ -291,7 +291,7 @@ impl Desktop {
                     .border_1()
                     .border_color(p.stroke_strong)
                     .rounded(px(8.))
-                    // No shadow, as the interface's toasts (`.toast`).
+                    // Toasts omit drop shadows and separate via border + opaque surface.
                     .bg(widgets::solid(p.flyout))
                     .text_color(p.ink)
                     .text_size(theme::font(13.))

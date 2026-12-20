@@ -1157,7 +1157,6 @@ impl Desktop {
             .flex_col()
             .gap(px(14.))
             .text_size(theme::font(13.))
-            // `.update-entry-body`
             .line_height(relative(1.6))
             .children(parts)
             .into_any_element()

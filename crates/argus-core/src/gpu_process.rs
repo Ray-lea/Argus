@@ -360,6 +360,10 @@ mod native {
             })
         }
 
+        pub(crate) fn defer_counter_init(&mut self) {
+            self.worker.defer_init();
+        }
+
         pub fn is_stopped(&self) -> bool {
             self.worker.is_stopped()
         }

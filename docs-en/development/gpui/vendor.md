@@ -2,7 +2,7 @@
 
 This page explains how vendored GPUI snapshots and local patches are organized, as well as how to inspect patches, initialize the upstream branch in a fresh clone, and upgrade to a newer upstream version.
 
-[`vendor/gpui-pre`](../../../vendor/gpui-pre) and [`vendor/gpui-pre-windows`](../../../vendor/gpui-pre-windows) are snapshots of the crates.io packages of the same names plus local patches. Local patches are documented in `ARGUS-PATCHES.md` inside [GPUI](../../../vendor/gpui-pre/ARGUS-PATCHES.md) and [the Windows platform layer](../../../vendor/gpui-pre-windows/ARGUS-PATCHES.md).
+[`vendor/gpui`](../../../vendor/gpui), [`vendor/gpui_platform_windows`](../../../vendor/gpui_platform_windows) and [`vendor/gpui_renderer_d3d11`](../../../vendor/gpui_renderer_d3d11) are snapshots of the crates.io packages of the same names plus local patches. Local patches are documented in `ARGUS-PATCHES.md` inside [GPUI](../../../vendor/gpui/ARGUS-PATCHES.md), [the Windows platform layer](../../../vendor/gpui_platform_windows/ARGUS-PATCHES.md) and [the Direct3D 11 renderer](../../../vendor/gpui_renderer_d3d11/ARGUS-PATCHES.md).
 
 Snapshots omit files added by Cargo during packaging: `Cargo.lock`, `Cargo.toml.orig`, and `.cargo_vcs_info.json`. `gpui-pre` also omits standalone examples, their assets, and benchmarks, while keeping the EXIF sample images read by upstream source tests. See `VENDORED` in [`scripts/lib/vendor-patches.mjs`](../../../scripts/lib/vendor-patches.mjs) for the exact rules.
 

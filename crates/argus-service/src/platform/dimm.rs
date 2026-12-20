@@ -1,30 +1,19 @@
-//! JEDEC memory module telemetry decoders: DDR4 TSOD (JC42.4 / TSE2004av),
-//! DDR5 SPD5118 hub thermal sensor (JESD300-5), and DDR5 PMIC5000/5100 rail
-//! power/current registers (JESD301-1).
+//! JEDEC memory module temperature decoders: DDR4 TSOD (JC42.4 / TSE2004av)
+//! and DDR5 SPD5118 hub thermal sensor (JESD300-5).
 //!
-//! All functions are pure decoders of raw SMBus/I2C register values, ready to
-//! pair with open-source SMBus transports such as PawnIO's `SmbusI801` and
-//! `SmbusPIIX4` modules.
+//! All functions are pure decoders of raw SMBus/I2C register values read
+//! through PawnIO's `SmbusI801` and `SmbusPIIX4` modules.
 
 /// Standard 7-bit SMBus base address for DDR4 TSOD sensors (`0x18..=0x1F`).
 pub const DDR4_TSOD_ADDR_BASE: u8 = 0x18;
 /// Standard 7-bit SMBus base address for DDR5 SPD5118 hubs (`0x50..=0x57`).
 pub const DDR5_SPD5118_ADDR_BASE: u8 = 0x50;
-/// Standard 7-bit SMBus base address for DDR5 PMIC5000/5100 (`0x48..=0x4F`).
-pub const DDR5_PMIC_ADDR_BASE: u8 = 0x48;
 
 /// DDR4 JC42.4 ambient temperature register index.
 pub const DDR4_TSOD_REG_TEMP: u8 = 0x05;
 /// DDR5 SPD5118 MR49 (temperature LSB) and MR50 (temperature MSB) registers.
 pub const DDR5_SPD5118_REG_TEMP_LSB: u8 = 0x31;
 pub const DDR5_SPD5118_REG_TEMP_MSB: u8 = 0x32;
-
-/// DDR5 PMIC5000/5100 telemetry register offsets (JESD301-1).
-pub const DDR5_PMIC_REG_SWA_CURRENT: u8 = 0x0C;
-pub const DDR5_PMIC_REG_SWB_CURRENT: u8 = 0x0D;
-pub const DDR5_PMIC_REG_SWC_CURRENT: u8 = 0x0E;
-pub const DDR5_PMIC_REG_TOTAL_POWER: u8 = 0x0C;
-pub const DDR5_PMIC_REG_ADC_VALUE: u8 = 0x31;
 
 /// Decoded DDR4 JC42.4 / TSE2004av temperature reading and thermal trip flags.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,27 +67,6 @@ pub fn decode_ddr5_spd5118_temp(lsb: u8, msb: u8) -> Option<f32> {
     (-40.0..=150.0).contains(&celsius).then_some(celsius)
 }
 
-/// Decodes a JEDEC JESD301-1 DDR5 PMIC5000/5100 rail power or total power
-/// register (`125 mW` per LSB) into watts.
-pub fn decode_ddr5_pmic_power_watts(raw: u8) -> f32 {
-    f32::from(raw) * 0.125
-}
-
-/// Decodes a JEDEC JESD301-1 DDR5 PMIC5000/5100 rail current register
-/// (`125 mA` per LSB) into amperes.
-pub fn decode_ddr5_pmic_current_amps(raw: u8) -> f32 {
-    f32::from(raw) * 0.125
-}
-
-/// Decodes a JEDEC JESD301-1 DDR5 PMIC5000/5100 ADC voltage reading (`R31`).
-///
-/// Standard rail outputs (`SWA`/`SWB`/`SWC` = VDD/VDDQ/VPP) use `15 mV/LSB`,
-/// whereas `VIN_BULK` (`5 V` supply) uses `70 mV/LSB`.
-pub fn decode_ddr5_pmic_adc_volts(raw: u8, vin_bulk: bool) -> f32 {
-    let step_mv = if vin_bulk { 70.0 } else { 15.0 };
-    f32::from(raw) * step_mv / 1000.0
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,14 +99,5 @@ mod tests {
         assert!((cold - (-5.5)).abs() < 1e-6);
 
         assert_eq!(decode_ddr5_spd5118_temp(0xFF, 0xFF), None);
-    }
-
-    #[test]
-    fn ddr5_pmic_decodes_power_current_and_adc_voltages() {
-        assert!((decode_ddr5_pmic_power_watts(24) - 3.0).abs() < 1e-6);
-        assert!((decode_ddr5_pmic_current_amps(16) - 2.0).abs() < 1e-6);
-        // 1.110 V rail = 74 * 15 mV; 5.04 V VIN_BULK = 72 * 70 mV.
-        assert!((decode_ddr5_pmic_adc_volts(74, false) - 1.11).abs() < 1e-6);
-        assert!((decode_ddr5_pmic_adc_volts(72, true) - 5.04).abs() < 1e-6);
     }
 }

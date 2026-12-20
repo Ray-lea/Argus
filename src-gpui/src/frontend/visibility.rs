@@ -5,7 +5,7 @@ use super::*;
 use argus_view_logic::visibility::normalize;
 pub(super) use argus_view_logic::visibility::{RULES, Rules, preference};
 use gpui_kit::component::dialog::Dialog;
-use widgets::{Field, Tone};
+use widgets::Tone;
 
 impl Desktop {
     pub(in crate::frontend) fn visibility_rules(&self, page: Page) -> Option<Rules> {
@@ -48,9 +48,10 @@ impl Desktop {
                         } else {
                             title
                         })
+                        // On: ringed in the accent itself, the tint alone
+                        // being near 1:1 on the light theme.
                         .when(active, |b| {
-                            b.bg(p.accent.opacity(0.14))
-                                .border_color(p.accent.opacity(0.5))
+                            b.bg(p.accent.opacity(0.14)).border_color(p.accent)
                         })
                         .tooltip(move |window, cx| {
                             widgets::wrapping_tooltip(hint.clone().into(), px(320.), window, cx)
@@ -190,7 +191,6 @@ impl Desktop {
                         .child(self.text_field(
                             input,
                             widgets::input(input),
-                            Field::Boxed,
                             label(label_key).into(),
                             true,
                             window,

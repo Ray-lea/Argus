@@ -452,16 +452,31 @@ impl Collector {
     /// Creates a collector and takes a priming sample, so the first real
     /// snapshot already has meaningful rates.
     pub fn new(meta: Arc<MetaStore>) -> Self {
+        Self::with_counter_start(meta, false)
+    }
+
+    /// Keep rate baselines but let optional PDH providers finish opening
+    /// after the task manager's first snapshot if they are not ready yet.
+    pub fn for_task_manager(meta: Arc<MetaStore>) -> Self {
+        Self::with_counter_start(meta, true)
+    }
+
+    fn with_counter_start(meta: Arc<MetaStore>, defer_counters: bool) -> Self {
         let system = WinSystemSource::new();
         let mut processes = startup_phase("collector.processes", || ProcessTracker::new(meta));
         startup_phase("collector.prime-processes", || {
             processes.sample(system.logical_cpus(), system.precise_idle_fraction())
         });
-        let hardware = startup_phase("collector.hardware", HardwareTracker::new);
+        let hardware = startup_phase("collector.hardware", || {
+            HardwareTracker::with_counter_start(defer_counters)
+        });
         // Processes are measured on the adapters the performance page lists.
-        let gpu_processes = startup_phase("collector.gpu-pdh", || {
+        let mut gpu_processes = startup_phase("collector.gpu-pdh", || {
             GpuProcessTracker::new(hardware.gpu_adapters())
         });
+        if defer_counters && let Some(tracker) = &mut gpu_processes {
+            tracker.defer_counter_init();
+        }
         Self::with_sources(system, processes, hardware, gpu_processes)
     }
 

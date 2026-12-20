@@ -48,6 +48,7 @@
     "open": "Show the details of PID {pid}"
   },
   "services": "Running services ({count})",
+  "tasks": "Tasks ({count})",
   "section": {
     "process": "Process",
     "resources": "Resources",
