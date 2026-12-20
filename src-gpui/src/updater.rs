@@ -56,6 +56,28 @@ const UPDATES_DIR: &str = "updates";
 const PENDING: &str = "pending.json";
 
 const FIRST_CHECK: Duration = Duration::from_secs(60);
+
+/// A background check runs only once the user has been through onboarding
+/// at least once (finished or skipped), left automatic checks on, and its
+/// time has come. Any finished onboarding counts, not only the current
+/// version: a later onboarding version must not stop the checks of a user
+/// who stays in the tray and does not open the window to see it. "Check now"
+/// does not use this, so it still runs during onboarding.
+fn background_check_due(
+    update_check: bool,
+    onboarding_completed: u32,
+    now_ms: i64,
+    next_check_ms: i64,
+) -> bool {
+    update_check && onboarding_completed > 0 && now_ms >= next_check_ms
+}
+
+/// Changing the channel looks for an update now only while automatic checks
+/// are on. With them off, the change only drops the old channel's download.
+pub(crate) fn channel_change_looks_now(update_check: bool) -> bool {
+    update_check
+}
+
 const TICK: Duration = Duration::from_secs(3600);
 const CHECK_EVERY_MS: i64 = 24 * 3600 * 1000;
 const RETRY_AFTER_MS: i64 = 6 * 3600 * 1000;
@@ -253,8 +275,14 @@ pub fn start(app: &Host) {
             }
             std::thread::sleep(FIRST_CHECK);
             loop {
-                let due = app.settings().get().update_check
-                    && now_ms() >= app.updates().0.lock().unwrap().next_check;
+                let settings = app.settings().get();
+                let next_check = app.updates().0.lock().unwrap().next_check;
+                let due = background_check_due(
+                    settings.update_check,
+                    settings.onboarding,
+                    now_ms(),
+                    next_check,
+                );
                 if due {
                     crate::async_runtime::block_on(check(&app));
                 }
@@ -1761,6 +1789,32 @@ pub fn open_release_page(version: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The first automatic check waits until onboarding is finished, and a
+    /// user who turned checks off never gets one. A manual check does not
+    /// use this.
+    #[test]
+    fn automatic_checks_wait_for_onboarding_and_the_users_answer() {
+        assert!(!background_check_due(true, 0, 1_000, 0));
+        assert!(background_check_due(true, 1, 1_000, 0));
+        assert!(!background_check_due(false, 1, 1_000, 0));
+        assert!(!background_check_due(true, 1, 1_000, 2_000));
+    }
+
+    /// A newer onboarding version does not hold back the checks of someone
+    /// who already went through an earlier one.
+    #[test]
+    fn an_earlier_onboarding_still_allows_automatic_checks() {
+        assert!(background_check_due(true, 1, 1_000, 0));
+        assert!(background_check_due(true, 3, 1_000, 0));
+    }
+
+    /// Changing the channel looks now only while automatic checks are on.
+    #[test]
+    fn a_channel_change_looks_only_while_automatic_checks_are_on() {
+        assert!(!channel_change_looks_now(false));
+        assert!(channel_change_looks_now(true));
+    }
 
     #[test]
     fn copies_of_the_installation_update_through_the_installer() {
