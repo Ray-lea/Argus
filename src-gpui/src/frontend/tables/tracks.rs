@@ -733,8 +733,11 @@ impl Desktop {
             let delegate = table.read(cx).delegate();
             delegate.group_diagnostics(cx)
         });
+        // The figures above the labels, as the header shows them.
+        let preferences = columns::Preferences::load(&self.prefs);
+        let totals = self.process_column_totals(&preferences);
         json!({"page":page,"listWidths":self.list_widths(page),
-            "preferences":columns::Preferences::load(&self.prefs),"visible":visible,"anchors":anchors,
+            "preferences":preferences,"totals":totals,"visible":visible,"anchors":anchors,
             "scroll":scroll,"sort":{"key":self.sort_report().0,"desc":self.sort_report().1},"groups":groups,
             "popup":self.overlay.popup.is_some(),"modal":self.overlay.modal.as_ref().filter(|modal|modal.kind == dialogs::ModalKind::Columns).map(|modal|&modal.args)})
     }
