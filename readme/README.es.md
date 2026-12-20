@@ -120,6 +120,12 @@ La última versión está disponible en [GitHub Releases](https://github.com/Ray
 
 Las diferencias entre la versión instalada y la versión portátil, la verificación de las descargas y las actualizaciones se describen en [Instalación y actualizaciones](../docs-en/start/install.md), en inglés.
 
+## 🔒 Política de privacidad
+
+Argus procesa localmente los datos de procesos, hardware, conexiones de red y uso de recursos. La configuración, el historial y los registros de diagnóstico se guardan en el equipo. Argus no recopila telemetría de uso, no realiza seguimiento publicitario ni envía informes de fallos automáticamente.
+
+Para conocer el tratamiento de los datos en las actualizaciones, las descargas de controladores, los servicios externos y el envío de comentarios, consulte la [política de privacidad](../PRIVACY.md#english) ([简体中文](../PRIVACY.md#简体中文)).
+
 <a id="system-requirements"></a>
 
 ## 💻 Requisitos del sistema
@@ -202,18 +208,6 @@ Consulte el [registro de cambios](../changelog/es-ES.md) para conocer las noveda
 
 - [ ] **Más sensores de hardware**: ampliar la cobertura de hardware de consumo mediante el controlador oficial PawnIO; consultar el [hardware compatible](../docs-en/guide/hardware-data.md), en inglés.
 - [ ] **Más combinaciones de teclas**: distinguir modificadores izquierdos y derechos, y admitir combinaciones compuestas solo por modificadores o por dos teclas normales.
-
-<a id="code-signing-policy"></a>
-
-## 🔐 Política de firma de código
-
-La verificación de firma de código está integrada. Actualmente, las versiones oficiales se distribuyen sin firmas de Windows Authenticode. Cuando se active la firma de producción, abarcará la aplicación Argus (incluidas sus copias del servicio privilegiado y de ejecución como administrador), los auxiliares del Administrador de tareas, el desinstalador y el instalador compilados desde este repositorio mediante GitHub Actions. Los programas de terceros incluidos conservarán sus firmas originales.
-
-- **Responsable del código y las revisiones**: [@Ray-lea](https://github.com/Ray-lea), encargado de mantener el código y revisar contribuciones externas.
-- **Firma y publicación**: [@Ray-lea](https://github.com/Ray-lea), encargado de la firma de compilaciones y la publicación de versiones oficiales.
-- **Política de privacidad**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Describe la búsqueda de actualizaciones activada de forma predeterminada, el uso alternativo de proxies, las descargas de PawnIO bajo demanda, los comentarios voluntarios y el tratamiento de datos por terceros.
-
-Las actualizaciones integradas utilizan una clave de publicación Minisign independiente para verificar los instaladores y sus números de versión. Windows Authenticode identifica al firmante del ejecutable.
 
 <a id="acknowledgements"></a>
 

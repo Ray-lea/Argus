@@ -6,6 +6,12 @@ import { extname, join, normalize } from "node:path";
 import { workDir } from "./paths.mjs";
 
 const root = join(workDir, "dist", "site");
+// The site's _redirects contains exact local paths, including old policy URLs.
+const redirects = new Map();
+for (const line of (await readFile(join(root, "_redirects"), "utf8")).split(/\r?\n/)) {
+  const [from, to, status] = line.trim().split(/\s+/);
+  if (from.startsWith("/") && to?.startsWith("/") && status === "301") redirects.set(from, to);
+}
 const types = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -38,6 +44,12 @@ async function resolve(pathname) {
 
 createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://localhost");
+  const redirect = redirects.get(url.pathname);
+  if (redirect) {
+    const destination = new URL(redirect, url);
+    response.writeHead(301, { location: destination.pathname + url.search + destination.hash });
+    return response.end();
+  }
   if (!url.pathname.endsWith("/") && !extname(url.pathname) && (await resolve(url.pathname + "/"))) {
     response.writeHead(308, { location: url.pathname + "/" + url.search });
     return response.end();

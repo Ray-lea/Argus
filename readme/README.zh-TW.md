@@ -118,6 +118,12 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 
 安裝版與免安裝版的差異、下載驗證與更新方式見[安裝與更新](../docs/start/install.md)（簡體中文）。
 
+## 🔒 隱私權政策
+
+Argus 在本機處理處理程序、硬體、網路連線與資源使用資料。設定、歷程記錄和診斷記錄都儲存在本機。Argus 不含使用行為遙測、廣告追蹤或自動當機回報。
+
+自動更新、驅動程式下載、外部服務與意見回饋涉及的資料處理方式，請參閱[隱私權政策](../PRIVACY.md#简体中文)（[English](../PRIVACY.md#english)）。
+
 <a id="system-requirements"></a>
 
 ## 💻 系統需求
@@ -196,18 +202,6 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 
 - [ ] **硬體感測器擴充**：透過官方 PawnIO 驅動程式持續擴大消費級硬體的感測器涵蓋範圍；詳見[硬體支援範圍](../docs/guide/hardware-data.md)（簡體中文）。
 - [ ] **快速鍵擴充**：區分左右輔助按鍵，支援僅由輔助按鍵或兩個一般按鍵組成的組合。
-
-<a id="code-signing-policy"></a>
-
-## 🔐 程式碼簽署政策（Code signing policy）
-
-目前已接入程式碼簽署驗證工作流程，正式發行仍使用未經 Windows Authenticode 簽署的檔案。正式簽署啟用後，簽署範圍為本存放庫原始碼經 GitHub Actions 建置的 Argus 主程式（含執行階段複製產生的特權服務與系統管理員執行副本）、工作管理員輔助程式、解除安裝程式與安裝程式；隨附的第三方程式保留原有簽章。
-
-- **程式碼提交與審查（Committers and reviewers）**：[@Ray-lea](https://github.com/Ray-lea)，負責維護程式碼及審查外部貢獻。
-- **簽署與發行（Release signing）**：[@Ray-lea](https://github.com/Ray-lea)，負責正式版本的建置簽署與發行管理。
-- **隱私權政策（Privacy policy）**：[简体中文](../PRIVACY.md#简体中文) · [English](../PRIVACY.md#english)。說明預設開啟的更新檢查、Proxy 後備連線、按需下載 PawnIO、主動意見反應，以及第三方服務的資料處理。
-
-應用程式內更新使用獨立的 Minisign 發行金鑰驗證安裝套件與版本號；Windows Authenticode 用於驗證可執行檔的簽署者。
 
 ## 🙏 致謝
 

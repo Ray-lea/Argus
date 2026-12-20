@@ -5,6 +5,7 @@ use crate::platform::{
     dimm,
     locks::{Bus, BusLock},
 };
+use crate::sensors::guard::Probe;
 use argus_core::hardware::{MemoryInfo, MemoryTemperature, SensorState};
 use std::time::{Duration, Instant};
 
@@ -115,6 +116,19 @@ impl Sensor {
     }
 }
 
+/// Intel processors of the server and HEDT platforms (X99, X299, W790 and
+/// their Xeons): their memory modules hang off the memory controller's own
+/// SMBus in the processor, not the chipset bus read here, so a scan of the
+/// chipset bus finds none and is not made.
+fn server_memory(model: u32) -> bool {
+    matches!(
+        model,
+        // Haswell-E/EP, Broadwell-E/EP, Skylake-X/SP through Cooper Lake,
+        // Xeon Phi, Ice Lake-SP, Sapphire, Emerald and Granite Rapids.
+        0x3f | 0x4f | 0x55 | 0x57 | 0x85 | 0x6a | 0x6c | 0x8f | 0xcf | 0xad | 0xae
+    )
+}
+
 /// Each module's last temperature, by address, and when it was read.
 #[derive(Default)]
 struct Held(Vec<(u8, Instant, f32)>);
@@ -165,6 +179,7 @@ impl Reader {
                 (id.intel, id.family),
                 (true, 6) | (false, 0x17 | 0x19 | 0x1a)
             )
+            || (id.intel && server_memory(id.model))
         {
             return None;
         }
@@ -237,6 +252,12 @@ impl Reader {
 
     fn read(&mut self, now: Instant, out: &mut Vec<MemoryTemperature>) -> Result<(), SensorState> {
         let scan = self.due(now)?;
+        // Opening the bus is recorded on disk (`guard`) before it is taken.
+        if self.bus.is_none() && !crate::sensors::guard::admit(Probe::MemoryBus) {
+            self.next_scan = Some(now + RETRY);
+            self.absent = SensorState::Unsupported;
+            return Err(self.absent);
+        }
         let _bus =
             BusLock::acquire(Bus::Smbus, Duration::from_millis(10)).ok_or(SensorState::NoData)?;
         let bus = match self.bus.take() {
@@ -461,6 +482,29 @@ mod tests {
         assert_eq!(sample(&mut reader, &none, start).0, unsupported);
         let soon = start + Duration::from_secs(5);
         assert_eq!(sample(&mut reader, &none, soon).0, unsupported);
+    }
+
+    #[test]
+    fn server_platforms_are_not_scanned_on_the_chipset_bus() {
+        let info = MemoryInfo {
+            slots_used: 4,
+            form_factor: Some("DIMM".into()),
+            ..Default::default()
+        };
+        let intel = |model| Identity {
+            intel: true,
+            family: 6,
+            model,
+            thermal: 0,
+        };
+        // Broadwell-E (X99), Skylake-X (X299), Sapphire Rapids (W790).
+        for model in [0x4f, 0x55, 0x8f] {
+            assert!(Reader::new(intel(model), Dram::Ddr4, &info).is_none());
+        }
+        // Coffee Lake and Raptor Lake desktops keep their scan.
+        for model in [0x9e, 0xb7] {
+            assert!(Reader::new(intel(model), Dram::Ddr4, &info).is_some());
+        }
     }
 
     #[test]

@@ -6,7 +6,7 @@ use gpui_test::{
     AppContext, Context, InteractiveElement, IntoElement, Modifiers, ParentElement, Render,
     ScrollDelta, ScrollEvent, ScrollHandle, ScrollSource, StatefulInteractiveElement, Styled,
     TestAppContext, TouchPhase, UniformListScrollHandle, VisualTestContext, Window, div, point, px,
-    smooth_scroll::{self, WheelCurve},
+    smooth_scroll::{self, Motion, WheelCurve},
     uniform_list,
 };
 use std::time::{Duration, Instant};
@@ -17,57 +17,104 @@ fn past_longest() -> Duration {
     smooth_scroll::curve().longest() + Duration::from_millis(50)
 }
 
+const REST: Motion = Motion {
+    rate: 0.,
+    accel: 0.,
+};
+
+/// Where `notches` of 100 px each, at their times (seconds), have taken the
+/// spring by `t`, with its velocity: the sum of each notch's own motion.
+fn notches_at(notches: &[f32], t: f32) -> (f32, f32) {
+    notches
+        .iter()
+        .filter(|&&at| at <= t)
+        .map(|&at| WheelCurve::Spring.progress(REST, f32::INFINITY, t - at))
+        .fold((0., 0.), |(p, v), (y, motion)| {
+            (p + 100. * y, v + 100. * motion.rate)
+        })
+}
+
 #[test]
-fn impulse_durations_grow_with_the_distance_from_200_to_500_ms() {
-    let close = |a: f32, b: f32| (a - b).abs() < 1e-6;
-    assert!(close(WheelCurve::Impulse.duration(100.), 0.2));
-    assert!(close(WheelCurve::Impulse.duration(200.), 0.3));
-    assert!(close(WheelCurve::Impulse.duration(-300.), 0.45));
-    assert!(close(WheelCurve::Impulse.duration(1000.), 0.5));
-    assert_eq!(WheelCurve::Impulse.longest(), Duration::from_millis(500));
-    assert_eq!(smooth_scroll::curve(), WheelCurve::Impulse);
+fn spring_glides_settle_in_a_time_that_barely_grows_with_the_distance() {
+    let spring = |distance: f32| WheelCurve::Spring.duration(distance, REST);
+    // A notch: within half a pixel of its end at 170 ms, inside the 200 ms
+    // WebKit gives an animated scroll.
+    assert!((0.16..0.18).contains(&spring(100.)), "{}", spring(100.));
+    assert_eq!(spring(-100.), spring(100.));
+    // Ten times as far takes only a fifth longer.
+    assert!((0.2..0.23).contains(&spring(1000.)), "{}", spring(1000.));
+    assert!(spring(100_000.) < 0.35, "{}", spring(100_000.));
+    // Past anything a scroller holds, the segment still ends.
+    assert_eq!(spring(1e12), 0.4);
+    assert_eq!(WheelCurve::Spring.longest(), Duration::from_millis(400));
+    // Less than the settling distance lands at once.
+    assert_eq!(spring(0.4), 0.);
+    assert_eq!(smooth_scroll::curve(), WheelCurve::Spring);
 }
 
 #[test]
 fn ease_in_out_durations_follow_chromium_inverse_delta() {
     let close = |a: f32, b: f32| (a - b).abs() < 1e-6;
-    assert!(close(WheelCurve::EaseInOut.duration(100.), 0.2));
-    assert!(close(WheelCurve::EaseInOut.duration(-120.), 0.2));
-    assert!(close(WheelCurve::EaseInOut.duration(300.), 0.15));
-    assert!(close(WheelCurve::EaseInOut.duration(900.), 0.1));
+    let ease = |distance: f32| WheelCurve::EaseInOut.duration(distance, REST);
+    assert!(close(ease(100.), 0.2));
+    assert!(close(ease(-120.), 0.2));
+    assert!(close(ease(300.), 0.15));
+    assert!(close(ease(900.), 0.1));
     assert_eq!(WheelCurve::EaseInOut.longest(), Duration::from_millis(200));
 }
 
 #[test]
-fn both_curves_rise_monotonically_from_zero_to_one_at_any_slope() {
-    for (curve, slopes) in [
-        (
-            WheelCurve::Impulse,
-            &[0., 0.5, 1., 2., 3.9, 4., 4.1, 8., 50., 1000., 1e6][..],
-        ),
-        (
-            WheelCurve::EaseInOut,
-            &[0., 0.5, 1., 2., 1. / 0.42, 10.][..],
-        ),
+fn a_notch_starts_at_once_without_a_jolt_and_eases_out() {
+    let at = |t: f32| WheelCurve::Spring.progress(REST, f32::INFINITY, t);
+    // From rest, with neither velocity nor acceleration: no jolt.
+    let (y, start) = at(0.);
+    assert_eq!((y, start.rate, start.accel), (0., 0., 0.));
+    // Yet it moves at once: 6 px of 100 in the first 16 ms, where the
+    // ease-in-out curve has moved one and a half.
+    assert!((0.05..0.07).contains(&at(0.016).0), "{}", at(0.016).0);
+    let ease = WheelCurve::EaseInOut.progress(REST, 0.2, 0.016).0;
+    assert!(ease < 0.02, "{ease}");
+    // Fastest at 2/ω, about 36 ms in, at 1,500 px/s for 100 px.
+    let peak = at(2. / smooth_scroll::SPRING_OMEGA).1.rate;
+    assert!((14.5..15.5).contains(&peak), "{peak}");
+    assert!(at(0.02).1.rate < peak && at(0.06).1.rate < peak);
+    // Then it eases out: half the way at 49 ms, 99 % at 155 ms.
+    assert!((0.47..0.53).contains(&at(0.049).0), "{}", at(0.049).0);
+    assert!(at(0.155).0 > 0.99);
+}
+
+#[test]
+fn both_curves_rise_monotonically_to_their_end_with_the_motion_they_carry() {
+    // The motion a glide has 25 ms into a notch, carried into a segment
+    // toward a second notch's target: velocity and acceleration over the
+    // segment's distance.
+    let (p, v) = notches_at(&[0.], 0.025);
+    let (_, motion) = WheelCurve::Spring.progress(REST, f32::INFINITY, 0.025);
+    let carried = Motion {
+        rate: v / (200. - p),
+        accel: 100. * motion.accel / (200. - p),
+    };
+    let decelerating = Motion {
+        rate: 3.,
+        accel: -200.,
+    };
+    for (curve, motions) in [
+        (WheelCurve::Spring, &[REST, carried, decelerating][..]),
+        (WheelCurve::EaseInOut, &[REST, carried][..]),
     ] {
-        for &slope in slopes {
-            assert!(curve.ease(slope, 0.).0.abs() < 1e-4, "{curve:?} at {slope}");
-            assert!(
-                (curve.ease(slope, 1.).0 - 1.).abs() < 1e-4,
-                "{curve:?} at {slope}"
-            );
+        for &motion in motions {
+            let duration = curve.duration(100., motion);
+            assert_eq!(curve.progress(motion, duration, 0.).0, 0.);
+            assert_eq!(curve.progress(motion, duration, duration).0, 1.);
             let mut prev = 0f32;
-            for step in 0..=200 {
-                let x = step as f32 / 200.;
-                let (y, dy_dx) = curve.ease(slope, x);
+            for step in 0..=400 {
+                let t = duration * step as f32 / 400.;
+                let (y, at) = curve.progress(motion, duration, t);
                 assert!(
-                    y + 1e-4 >= prev && y <= 1. + 1e-4,
-                    "{curve:?} went back or past its end: y={y} after {prev} at x={x}, slope={slope}"
+                    y + 1e-5 >= prev && y <= 1.,
+                    "{curve:?} went back or past its end: {y} after {prev} at {t}, {motion:?}"
                 );
-                assert!(
-                    dy_dx >= -1e-3,
-                    "{curve:?} has a negative slope {dy_dx} at x={x}, slope={slope}"
-                );
+                assert!(at.rate >= -1e-3, "{curve:?} reversed at {t}, {motion:?}");
                 prev = y;
             }
         }
@@ -75,28 +122,69 @@ fn both_curves_rise_monotonically_from_zero_to_one_at_any_slope() {
 }
 
 #[test]
-fn curves_start_at_the_velocity_they_carry() {
-    // A retargeted glide keeps its speed: the curve starts at that slope.
-    for slope in [0., 2., 8.] {
-        let (_, start) = WheelCurve::Impulse.ease(slope, 0.);
-        assert!(
-            (start - slope).abs() < 1e-2,
-            "impulse starts at {start}, not {slope}"
-        );
-    }
-    let (_, start) = WheelCurve::EaseInOut.ease(2., 0.);
-    assert!((start - 2.).abs() < 1e-2);
+fn curves_start_with_the_motion_they_carry() {
+    // A retargeted glide keeps its velocity, and on the spring its
+    // acceleration too: neither jumps.
+    let motion = Motion {
+        rate: 4.,
+        accel: -150.,
+    };
+    let (_, start) = WheelCurve::Spring.progress(motion, 1., 0.);
+    assert!((start.rate - 4.).abs() < 1e-4 && (start.accel + 150.).abs() < 1e-2);
+    let (_, start) = WheelCurve::EaseInOut.progress(
+        Motion {
+            rate: 10.,
+            accel: 0.,
+        },
+        0.2,
+        0.,
+    );
+    assert!((start.rate - 10.).abs() < 0.1, "{}", start.rate);
     // Ease-in-out is CSS's: halfway at half time.
-    assert!((WheelCurve::EaseInOut.ease(0., 0.5).0 - 0.5).abs() < 1e-4);
+    assert!((WheelCurve::EaseInOut.progress(REST, 0.2, 0.1).0 - 0.5).abs() < 1e-4);
 }
 
 #[test]
-fn the_impulse_curve_covers_most_of_a_notch_in_its_first_quarter() {
-    // A notch from rest: more than half of it at a quarter of its time, where
-    // ease-in-out has gone a tenth; most of the rest coasts.
-    assert!(WheelCurve::Impulse.ease(0., 0.25).0 > 0.55);
-    assert!(WheelCurve::EaseInOut.ease(0., 0.25).0 < 0.15);
-    assert!(WheelCurve::Impulse.ease(0., 0.5).0 > 0.85);
+fn a_notch_during_a_glide_adds_its_own_motion_to_it() {
+    // The glide toward the extended target, carrying the glide's motion,
+    // goes where the two notches would each have gone on their own.
+    let turn = 0.03;
+    let (p, v) = notches_at(&[0.], turn);
+    let (_, motion) = WheelCurve::Spring.progress(REST, f32::INFINITY, turn);
+    let distance = 200. - p;
+    let carried = Motion {
+        rate: v / distance,
+        accel: 100. * motion.accel / distance,
+    };
+    let duration = WheelCurve::Spring.duration(distance, carried);
+    for step in 0..=60 {
+        let t = turn + 0.005 * step as f32;
+        let chained = p + distance * WheelCurve::Spring.progress(carried, duration, t - turn).0;
+        let (summed, _) = notches_at(&[0., turn], t);
+        assert!(
+            (chained - summed).abs() < 0.5,
+            "at {t}: the chained glide is at {chained}, the two notches at {summed}"
+        );
+    }
+}
+
+#[test]
+fn a_quickly_turned_wheel_scrolls_at_an_even_speed_and_stops_soon_after() {
+    // Twenty notches 30 ms apart: over the last interval the speed varies
+    // by less than a tenth, where a curve restarted at each notch dips.
+    let notches: Vec<f32> = (0..20).map(|i| 0.03 * i as f32).collect();
+    let last = *notches.last().unwrap();
+    let speeds: Vec<f32> = (0..30)
+        .map(|ms| notches_at(&notches, last - 0.03 + ms as f32 / 1000.).1)
+        .collect();
+    let (low, high) = speeds.iter().fold((f32::MAX, 0f32), |(low, high), &v| {
+        (low.min(v), high.max(v))
+    });
+    assert!(high / low < 1.1, "{low}..{high} px/s");
+    // Within a pixel of the end 0.2 s after the last notch, however long
+    // the wheel turned.
+    let (end, _) = notches_at(&notches, last + 0.2);
+    assert!(2000. - end < 1., "{} px short", 2000. - end);
 }
 
 /// A 50 px box with content specified in device pixels at 1.5x.
@@ -298,10 +386,10 @@ fn a_page_notch_glides_by_most_of_the_scrollers_height() {
     assert_eq!(scroll.offset().y, px(-175.));
 }
 
-/// A notch from rest moves most of its 100 px within a quarter of its
-/// 200 ms, then coasts the rest of the way.
+/// A notch from rest is past half of its 100 px at 50 ms and still easing
+/// out at 120 ms, then lands on its target.
 #[test]
-fn a_notch_moves_most_of_the_way_first_and_coasts_to_its_target() {
+fn a_notch_glides_from_rest_and_eases_out_to_its_target() {
     let mut paging = Paging::new(200., 1.);
     let scroll = paging.scroll.clone();
     let start = Instant::now();
@@ -309,17 +397,18 @@ fn a_notch_moves_most_of_the_way_first_and_coasts_to_its_target() {
     std::thread::sleep(Duration::from_millis(50));
     paging.frame();
     let moved = -f32::from(scroll.offset().y);
-    // Later frames only add to it: at a quarter the curve is at 57.5 px.
-    assert!(moved >= 55., "a quarter into the notch it moved {moved} px");
-    if start.elapsed() < Duration::from_millis(150) {
-        assert!(moved < 100., "the notch ended without a tail");
+    // Later frames only add to it: at 50 ms the spring is at 52 px.
+    assert!(moved >= 45., "50 ms into the notch it moved {moved} px");
+    if start.elapsed() < Duration::from_millis(120) {
+        assert!(moved < 100., "the notch ended without easing out");
     }
     paging.settle();
     assert_eq!(scroll.offset().y, px(-100.));
 }
 
 /// Reduced motion: glides that start after the curve changes take the
-/// ease-in-out curve, which has barely moved a quarter of the way in.
+/// ease-in-out curve, which has barely moved a fifth of the way in, where
+/// the spring is past a fifth of the notch.
 #[test]
 fn glides_take_the_curve_set_when_they_start() {
     smooth_scroll::set_curve(WheelCurve::EaseInOut);
@@ -333,13 +422,13 @@ fn glides_take_the_curve_set_when_they_start() {
     if start.elapsed() < Duration::from_millis(45) {
         let moved = -f32::from(scroll.offset().y);
         assert!(
-            moved < 30.,
+            moved < 15.,
             "ease-in-out moved {moved} px in its first fifth"
         );
     }
     paging.settle();
     assert_eq!(scroll.offset().y, px(-100.));
-    smooth_scroll::set_curve(WheelCurve::Impulse);
+    smooth_scroll::set_curve(WheelCurve::Spring);
 }
 
 /// At 125 % a page of a box 251 device pixels tall (219.625 of them) is cut

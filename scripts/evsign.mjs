@@ -14,6 +14,8 @@ import {
   resolveSignConfig,
   sha256Hex,
   signBatchWithRetry,
+  signedArtifactPrefix,
+  verifyCliHash,
   verifySignedPayload,
 } from "./lib/evsign.mjs";
 import { parseArchFlag, resolveWindowsTarget, verifyPeArchitecture } from "./lib/windows-target.mjs";
@@ -109,8 +111,7 @@ function uninstaller(file) {
 
 async function installCli() {
   const url = String(process.env.EVSIGN_CLI_URL ?? "").trim() || DEFAULT_CLI_URL;
-  const expectedSha256 = String(process.env.EVSIGN_CLI_SHA256 ?? "").trim();
-  const { bytes: binary, sha256 } = await fetchCliBinary({ url, expectedSha256 });
+  const { bytes: binary, sha256 } = await fetchCliBinary({ url });
   mkdirSync(dirname(cliBinaryPath), { recursive: true });
   writeFileSync(cliBinaryPath, binary);
   chmodSync(cliBinaryPath, 0o755);
@@ -193,6 +194,7 @@ async function signPhase(phase) {
       }
     },
     invokeCli: (args) => {
+      verifyCliHash(bytes(cliBinaryPath));
       const proc = spawnSync(cliBinaryPath, args, {
         cwd: signedDir,
         encoding: "utf8",
@@ -215,20 +217,16 @@ async function signPhase(phase) {
 
 function collect(mode) {
   verifyPhasePayloads("installer", [installer]);
-  // Copy the signed installer back to Cargo's NSIS bundle output path so
-  // downstream steps (such as update signing and smoke checks) read the
-  // exact signed installer and signed main executable.
+  // Keep the local NSIS bundle identical to the artifact handed to the release job.
   const bundleOut = join(release, "bundle", "nsis", installer);
   copy(join(stage, "installer-signed", installer), bundleOut);
   if (!bytes(join(release, "argus.exe")).equals(bytes(join(stage, "application-signed", "argus.exe")))) {
     throw new Error("Main executable differs from signed application binary");
   }
 
-  if (mode === "--verification-artifacts") {
+  if (mode !== undefined) {
     const out = directory("artifacts");
-    const commit = process.env.GITHUB_SHA;
-    if (!/^[a-f0-9]{40}$/.test(commit ?? "")) throw new Error("A complete GitHub commit ID is required");
-    const prefix = `Argus_${version}_${commit.slice(0, 7)}_${target.arch}`;
+    const prefix = signedArtifactPrefix(version, target.arch, process.env.GITHUB_SHA, mode);
     // Copy the single signed argus.exe directly to the portable name without
     // re-signing so it remains byte-for-byte identical to the installed image.
     copy(join(stage, "application-signed", "argus.exe"), join(out, `${prefix}.exe`));

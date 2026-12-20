@@ -5,13 +5,21 @@ import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { verifyPeArchitecture } from "./windows-target.mjs";
 
-export const DEFAULT_CLI_URL = "https://mc.evsign.cn/evsign-client-cli-windows-latest";
+export const DEFAULT_CLI_URL = "https://down.evsign.cn/software/evsign_v3.0.0.exe";
+const CLI_SHA256 = "5eb05d25b29474debc93d3b288e9a81431fd3692c08b2ae9e800dc6c476df445";
 export const ALLOWED_CLI_HOSTS = new Set(["mc.evsign.cn", "down.evsign.cn"]);
 const ALLOWED_TIMESTAMPS = new Set(["auto", "cloud", "digicert"]);
 const ALLOWED_NETWORKS = new Set(["direct", "cdn"]);
 
 export function sha256Hex(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
+}
+
+export function signedArtifactPrefix(version, arch, commit, mode) {
+  if (!/^[a-f0-9]{40}$/.test(commit ?? "")) throw new Error("A complete GitHub commit ID is required");
+  if (mode === "--release-artifacts") return `Argus_${version}_${arch}`;
+  if (mode === "--verification-artifacts") return `Argus_${version}_${commit.slice(0, 7)}_${arch}`;
+  throw new Error("Unknown signed artifact mode");
 }
 
 export function peHeaders(data) {
@@ -226,17 +234,25 @@ export function validateCliUrl(rawUrl) {
   return parsed.href;
 }
 
+export function verifyCliHash(bytes, expectedSha256 = CLI_SHA256) {
+  const actualHash = sha256Hex(bytes);
+  if (actualHash !== expectedSha256.toLowerCase()) {
+    throw new Error(`evsign CLI SHA-256 mismatch: expected ${expectedSha256}, got ${actualHash}`);
+  }
+  return actualHash;
+}
+
 export async function fetchCliBinary({
   url = DEFAULT_CLI_URL,
-  expectedSha256 = "",
+  expectedSha256 = CLI_SHA256,
   fetchImpl = globalThis.fetch,
   wait = delay,
   attempts = 3,
 } = {}) {
   const initialUrl = validateCliUrl(url);
   const normalizedHash = String(expectedSha256 ?? "").trim().toLowerCase();
-  if (normalizedHash !== "" && !/^[a-f0-9]{64}$/.test(normalizedHash)) {
-    throw new Error("Invalid EVSIGN_CLI_SHA256 (expected 64-character hex SHA-256)");
+  if (!/^[a-f0-9]{64}$/.test(normalizedHash)) {
+    throw new Error("Invalid evsign client pin (expected 64-character hex SHA-256)");
   }
 
   let lastError;
@@ -268,10 +284,7 @@ export async function fetchCliBinary({
       if (headers.certificateSize === 0) {
         throw new Error("Downloaded evsign CLI binary lacks an embedded Authenticode signature");
       }
-      const actualHash = sha256Hex(bytes);
-      if (normalizedHash !== "" && actualHash !== normalizedHash) {
-        throw new Error(`evsign CLI SHA-256 mismatch: expected ${normalizedHash}, got ${actualHash}`);
-      }
+      const actualHash = verifyCliHash(bytes, normalizedHash);
       return { bytes, sha256: actualHash, finalUrl: current };
     } catch (error) {
       lastError = error;

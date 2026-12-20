@@ -2,6 +2,7 @@
 //! IPC accepts only a snapshot request, never an address, module, or write.
 
 mod cpu;
+pub(crate) mod guard;
 mod memory;
 
 use crate::poller::HostSnapshotPoller;

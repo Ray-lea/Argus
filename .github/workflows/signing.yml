@@ -1,11 +1,17 @@
-# Manual Authenticode code-signing verification for x64 and ARM64 using evsign CLI.
+# Shared Authenticode build for release tags and manual verification on main.
 # Builds from clean source, signs all 5 PE targets in isolated steps, verifies
 # public trust chains and byte-identical runtime copies (service, administrator
 # grant, Task Manager replacement, main executable and uninstaller), and uploads
-# signed artifacts without publishing a release.
+# signed artifacts without access to the updater keys.
 name: Code signing verification
 
 on:
+  workflow_call:
+    secrets:
+      EVSIGN_KEY:
+        required: true
+      EVSIGN_PASSWORD:
+        required: false
   workflow_dispatch:
     inputs:
       arch:
@@ -31,6 +37,9 @@ env:
 jobs:
   sign:
     name: Build, sign and verify (${{ matrix.arch }})
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     strategy:
       fail-fast: false
       matrix:
@@ -79,7 +88,6 @@ jobs:
       - name: Download and verify evsign CLI
         env:
           EVSIGN_CLI_URL: ${{ vars.EVSIGN_CLI_URL }}
-          EVSIGN_CLI_SHA256: ${{ vars.EVSIGN_CLI_SHA256 }}
         run: |
           $ErrorActionPreference = "Stop"
           node scripts/evsign.mjs --arch ${{ matrix.arch }} install-cli
@@ -162,7 +170,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           ./scripts/verify-authenticode.ps1 -Directory "target/evsign/${{ matrix.arch }}/installer-signed" -ReportPath "target/evsign/${{ matrix.arch }}/signatures.json"
-          node scripts/evsign.mjs --arch ${{ matrix.arch }} collect --verification-artifacts
+          node scripts/evsign.mjs --arch ${{ matrix.arch }} collect --${{ github.event_name == 'push' && 'release' || 'verification' }}-artifacts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install, verify all privileged runtime copies and uninstall
@@ -265,7 +273,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Argus-signed-verify-${{ matrix.arch }}-${{ github.sha }}
+          name: Argus-signed-${{ github.event_name == 'push' && 'release' || 'verify' }}-${{ matrix.arch }}-${{ github.sha }}
           path: target/evsign/${{ matrix.arch }}/artifacts/*
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ github.event_name == 'push' && 1 || 14 }}
