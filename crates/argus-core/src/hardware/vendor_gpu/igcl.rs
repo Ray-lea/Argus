@@ -108,6 +108,9 @@ struct Device {
     /// Whether telemetry's GPU-chip energy measures the GPU alone.
     chip_energy: bool,
     previous: Option<(f64, f64)>,
+    bandwidth: telemetry::Bandwidth,
+    /// Whether this enumeration logged the device's telemetry items yet.
+    described: bool,
 }
 #[derive(Default)]
 struct Queries {
@@ -237,7 +240,9 @@ impl Igcl {
                     telemetry_query: Retry::default(),
                     telemetry_version: 1,
                     chip_energy,
+                    described: false,
                     previous: None,
+                    bandwidth: Default::default(),
                 });
             }
             Some(result)
@@ -263,10 +268,24 @@ impl Queries {
                 })
             })
         });
+        if let Some(data) = &telemetry
+            && !std::mem::replace(&mut device.described, true)
+        {
+            log::info!(
+                target: "argus_diagnostics",
+                "igcl telemetry items; bus={}; version={}; supported={}",
+                device.pci.0,
+                device.telemetry_version,
+                data.supported()
+            );
+        }
         let mut reading = if let Some(data) = telemetry {
-            data.reading(device.chip_energy.then_some(&mut device.previous))
+            let mut reading = data.reading(device.chip_energy.then_some(&mut device.previous));
+            reading.details = data.details(&mut device.bandwidth);
+            reading
         } else {
             device.previous = None;
+            device.bandwidth = Default::default();
             Reading::default()
         };
         if let Some(domain) = &mut device.domain {
@@ -367,7 +386,9 @@ mod tests {
             telemetry_query: Retry::default(),
             telemetry_version: 1,
             chip_energy: true,
+            described: false,
             previous: None,
+            bandwidth: Default::default(),
         };
         let now = Instant::now();
         assert_eq!(queries.sample(&mut device, now).watts, None);

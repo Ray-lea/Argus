@@ -234,9 +234,8 @@ fn connection_order(c: &Connection, column: tables::ConnectionSort, owners: &Own
 /// The rows of a service, startup or connection list, in the page's order with
 /// pinned rows first, as the tables show them.
 pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners) -> Vec<Row> {
-    let query = argus_view_logic::search_fold::fold(spec.query.trim());
-    let number_query = query.parse::<u64>().ok();
-    let contains = |value: &str| model::contains_folded(value, &query);
+    let query = argus_view_logic::search_fold::Query::parse(&spec.query);
+    let contains = |value: &str| query.finds(value);
     let column = spec.sort.map(|sort| sort.key);
 
     match source {
@@ -256,7 +255,7 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                     let (note, pinned) = read_mark(&spec.marks, mark_key.as_ref());
                     if !query.is_empty() {
                         let found_note = note.as_deref().is_some_and(contains);
-                        let found = number_query.is_some_and(|n| u64::from(s.pid) == n)
+                        let found = query.finds_number(u64::from(s.pid))
                             || contains(&s.name)
                             || contains(&s.display_name)
                             || s.description.as_deref().is_some_and(contains)
@@ -386,25 +385,26 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                     });
                     let (note, pinned) = read_mark(&spec.marks, mark_key.as_ref());
                     if !query.is_empty() {
-                        let found_note = note.as_deref().is_some_and(contains);
-                        let found = match number_query {
-                            Some(n) => {
+                        // A number finds ports and PIDs; other terms, text.
+                        let found = query.terms().iter().any(|term| match term.parse::<u64>() {
+                            Ok(n) => {
                                 u64::from(c.local_port) == n
                                     || c.remote_port.is_some_and(|p| u64::from(p) == n)
                                     || u64::from(c.pid) == n
                             }
-                            None => {
+                            Err(_) => {
+                                let contains = |value: &str| model::contains_folded(value, term);
                                 contains(&title)
-                                    || c.local_address.contains(&query)
+                                    || c.local_address.contains(term.as_str())
                                     || c.remote_address
                                         .as_deref()
-                                        .is_some_and(|a| a.contains(&query))
+                                        .is_some_and(|a| a.contains(term.as_str()))
                                     || process.is_some_and(|p| {
                                         contains(&p.name) || contains(&p.description)
                                     })
-                                    || found_note
+                                    || note.as_deref().is_some_and(contains)
                             }
-                        };
+                        });
                         if !found {
                             return None;
                         }
@@ -460,7 +460,7 @@ fn app_key<'a>(row: &Row, owners: &'a Owners) -> &'a str {
 /// one connection gets a heading that folds them; it shows them only when
 /// opened (`ListSpec::opened`), or while a search narrows the list.
 fn group_connections(rows: Vec<Row>, spec: &ListSpec, owners: &Owners) -> Vec<Row> {
-    let searching = !spec.query.trim().is_empty();
+    let searching = !argus_view_logic::search_fold::Query::parse(&spec.query).is_empty();
     let mut order = Vec::new();
     let mut groups: HashMap<&str, Vec<Row>> = HashMap::new();
     for row in rows {

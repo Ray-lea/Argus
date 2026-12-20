@@ -467,17 +467,20 @@ impl ConsumerContext {
 
     /// SAFETY: Must only be called on the single `ProcessTrace` consumer thread.
     unsafe fn flush_local(&self) {
+        use crate::diagnostics::memory::{ETW_BATCH, ETW_TOTALS, Estimate};
         let local = unsafe { &mut *self.local.get() };
         if local.is_empty() {
             self.pending_events.set(0);
             return;
         }
         if let Ok(mut shared) = self.shared.lock() {
+            ETW_BATCH.publish(Estimate::map(local));
             for (pid, (sent, recv)) in local.drain() {
                 let entry = shared.entry(pid).or_default();
                 entry.0 = entry.0.saturating_add(sent);
                 entry.1 = entry.1.saturating_add(recv);
             }
+            ETW_TOTALS.publish(Estimate::map(&shared));
         } else {
             local.clear();
         }
@@ -702,6 +705,7 @@ impl NetworkTracker {
     /// Apply a complete network measurement, retaining it between faster UI
     /// samples. Process identity prevents reuse of a previous PID's reading.
     pub fn apply_rates(&mut self, processes: &mut [crate::process::ProcessRow]) {
+        use crate::diagnostics::memory::{ETW_IDS, ETW_RATES, Estimate};
         self.flusher.observe_read();
         self.report_health();
         let totals = &self.totals;
@@ -710,6 +714,8 @@ impl NetworkTracker {
             processes.iter().map(|p| (p.pid, p.create_time)),
             || std::mem::take(&mut *totals.lock().unwrap()),
         );
+        ETW_IDS.publish(Estimate::map(&self.rates.identities));
+        ETW_RATES.publish(Estimate::map(&self.rates.values));
         for process in processes {
             (process.net_sent, process.net_received) =
                 self.rates.value(process.pid, process.create_time);
@@ -784,6 +790,10 @@ impl Drop for NetworkTracker {
         }
         if let Some(consumer) = self.consumer.take() {
             let _ = consumer.join();
+        }
+        use crate::diagnostics::memory::{ETW_BATCH, ETW_IDS, ETW_RATES, ETW_TOTALS};
+        for gauge in [&ETW_BATCH, &ETW_TOTALS, &ETW_IDS, &ETW_RATES] {
+            gauge.clear();
         }
     }
 }

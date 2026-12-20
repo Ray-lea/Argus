@@ -48,7 +48,7 @@ use crate::gpu_process::{GpuAdapters, GpuMemoryLayout, pretty_engine};
 use crate::util::from_wide;
 mod metadata;
 #[cfg(windows)]
-mod power;
+pub(super) mod power;
 pub use metadata::DirectXInfo;
 #[cfg(windows)]
 use power::Access;
@@ -120,6 +120,8 @@ impl NodeCounter {
 #[serde(default, rename_all = "camelCase")]
 pub struct GpuStats {
     pub info: Arc<GpuInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<Arc<super::GpuDetails>>,
     /// Busiest engine, supplemented by process and GPU-core telemetry, 0–100.
     pub util: f32,
     pub util_source: GpuUtilSource,
@@ -162,6 +164,7 @@ pub struct GpuStats {
 #[cfg(windows)]
 #[derive(Clone, Default)]
 struct DriverReadings {
+    details: Option<Arc<super::GpuDetails>>,
     temperature: Option<f32>,
     fan_rpm: Option<u32>,
     power: Option<f32>,
@@ -177,6 +180,7 @@ struct DriverReadings {
 impl DriverReadings {
     fn of(stats: &GpuStats) -> Self {
         Self {
+            details: stats.details.clone(),
             temperature: stats.temperature,
             fan_rpm: stats.fan_rpm,
             power: stats.power,
@@ -190,6 +194,7 @@ impl DriverReadings {
     }
 
     fn apply(&self, stats: &mut GpuStats) {
+        stats.details = self.details.clone();
         stats.temperature = self.temperature;
         stats.fan_rpm = self.fan_rpm;
         stats.power = self.power;
@@ -286,6 +291,7 @@ struct Adapter {
     /// The adapter's device, for its power state; None when PnP names none.
     device: Option<power::Device>,
     gate: power::Gate,
+    throughput: super::nvml::Throughput,
     /// The driver readings of the last sample, shown while the driver is left
     /// alone.
     kept: DriverReadings,
@@ -440,6 +446,8 @@ impl GpuTracker {
             if self.vendor_telemetry {
                 for a in &mut self.adapters {
                     a.vendor.clear(self.empty_check_at);
+                    a.throughput = Default::default();
+                    a.kept.details = None;
                 }
                 self.vendor.refresh();
             }
@@ -478,6 +486,7 @@ impl GpuTracker {
             .map(|a| {
                 let mut stats = GpuStats {
                     info: a.info.clone(),
+                    details: None,
                     util: 0.0,
                     util_source: GpuUtilSource::Windows,
                     engines: vec![0.0; a.info.engines.len()],
@@ -562,6 +571,8 @@ impl GpuTracker {
 
         let mut capabilities = None;
         for (a, (stats, access)) in self.adapters.iter_mut().zip(&mut samples) {
+            // Retire the previous transfer before deciding if the next one is due.
+            a.throughput.poll();
             // Only the fixed DirectX version row needs this capability query.
             // Keep the first snapshot immutable, including its engine labels.
             if a.direct_x.due(*access)
@@ -574,6 +585,7 @@ impl GpuTracker {
             }
             match access {
                 Access::Asleep => {
+                    a.throughput = Default::default();
                     a.kept = DriverReadings::default();
                     a.vendor.clear(now);
                     a.driver_busy = false;
@@ -581,7 +593,17 @@ impl GpuTracker {
                     stats.clock_max_mhz = hold(&mut a.clock_max_mhz, None);
                     continue;
                 }
-                Access::Keep => a.kept.apply(stats),
+                Access::Keep => {
+                    a.kept.apply(stats);
+                    if let Some(values) = &mut stats.details
+                        && !values.power_held
+                        && (values.instant_watts.is_some() || values.average_watts.is_some())
+                    {
+                        // A held clock or link state is useful between idle
+                        // reads, but it must not create new power observations.
+                        Arc::make_mut(values).power_held = true;
+                    }
+                }
                 Access::Read => {
                     if let Some(perf) = a.perf_query.query(now, || {
                         let mut perf = D3DKMT_ADAPTER_PERFDATA::default();
@@ -607,6 +629,16 @@ impl GpuTracker {
                         (stats.board_power, stats.board_power_limit) =
                             nvml.power(bus, device, function);
                         stats.power_source = stats.board_power.map(|_| GpuPowerSource::Nvml);
+                        if a.nvidia {
+                            stats.details = nvml
+                                .details(
+                                    (bus, device, function),
+                                    &mut a.throughput,
+                                    a.device.as_ref(),
+                                    now,
+                                )
+                                .map(Arc::new);
+                        }
                         if let Some(util) = nvml.utilization(bus, device, function) {
                             stats.include_usage(util, GpuUtilSource::Nvml);
                             // Compute work can be missing from the engine
@@ -629,6 +661,9 @@ impl GpuTracker {
                     }
                 }
             }
+            if let Some(details) = stats.details.as_mut() {
+                a.throughput.collect(now, details);
+            }
             // Keep the synchronous and asynchronous sources independently: a
             // pending vendor read must neither erase watts nor keep them forever.
             a.kept = DriverReadings::of(stats);
@@ -640,6 +675,9 @@ impl GpuTracker {
                 .vendor
                 .sample(now, timeout, *access == Access::Read, reply)
             {
+                if stats.details.is_none() {
+                    stats.details = Some(Arc::new(reading.details.clone()));
+                }
                 if reading.watts.is_some() {
                     stats.board_power = reading.watts;
                     stats.board_power_limit = reading.limit;
@@ -988,6 +1026,7 @@ fn describe(
             nvidia: pci.is_some() && vendor.is_none_or(|id| id == 0x10de),
             device: driver.device,
             gate: power::Gate::new(powers_down),
+            throughput: Default::default(),
             kept: DriverReadings::default(),
             vendor: VendorSlot::default(),
             clock_max_mhz: None,
@@ -1428,6 +1467,7 @@ mod tests {
     }
     fn stats() -> GpuStats {
         GpuStats {
+            details: None,
             info: Arc::new(GpuInfo {
                 id: "1".into(),
                 history_id: None,

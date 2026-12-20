@@ -108,35 +108,46 @@ pub(super) struct Runtime<'a> {
     pub swapped: Option<crate::layout::Swapped>,
 }
 
-impl Steps for Runtime<'_> {
-    fn put_image(&mut self) -> Result<()> {
-        let pending = self.dir.join(format!("image-{}.exe", guid()?));
-        let copied = (|| {
-            let mut input = util::file_stage(
-                "administrator copy source read",
-                &self.current,
-                fs::File::open(&self.current).map_err(io),
-            )?;
-            let mut output = crate::layout::new_protected_file(&pending)?;
-            util::file_stage(
-                "administrator copy write",
-                &pending,
-                std::io::copy(&mut input, &mut output)
-                    .and_then(|_| output.sync_all())
-                    .map_err(io),
-            )?;
-            drop(output);
-            let target = self.dir.join(IMAGE);
+fn put_image_with(
+    dir: &Path,
+    current: &Path,
+    create: impl FnOnce(&Path) -> Result<fs::File>,
+    wait: std::time::Duration,
+) -> Result<crate::layout::Swapped> {
+    let pending = dir.join(format!("image-{}.exe", guid()?));
+    let mut input = util::file_stage(
+        "administrator copy source read",
+        current,
+        fs::File::open(current).map_err(io),
+    )?;
+    let mut output = create(&pending)?;
+    let copied = std::io::copy(&mut input, &mut output).and_then(|_| output.sync_all());
+    drop(output);
+    // Re-enabling or repairing from the running copy replaces the very
+    // image we just read. Windows denies the rename while it is open.
+    drop(input);
+    util::file_stage("administrator copy write", &pending, copied.map_err(io))
+        .and_then(|_| {
+            let target = dir.join(IMAGE);
             util::file_stage(
                 "administrator copy replacement",
                 &target,
-                crate::layout::swap_in_within(&pending, &target, STEM, WAIT),
+                crate::layout::swap_in_within(&pending, &target, STEM, wait),
             )
-        })();
-        if copied.is_err() {
+        })
+        .inspect_err(|_| {
             let _ = fs::remove_file(&pending);
-        }
-        self.swapped = Some(copied?);
+        })
+}
+
+impl Steps for Runtime<'_> {
+    fn put_image(&mut self) -> Result<()> {
+        self.swapped = Some(put_image_with(
+            &self.dir,
+            &self.current,
+            crate::layout::new_protected_file,
+            WAIT,
+        )?);
         Ok(())
     }
 
@@ -249,7 +260,50 @@ impl Steps for Runtime<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout::test_files::{Scratch, running};
     use std::collections::{BTreeMap, HashMap};
+
+    fn put_copy(dir: &Path, source: &Path) -> Result<crate::layout::Swapped> {
+        put_image_with(
+            dir,
+            source,
+            |path| fs::File::create_new(path).map_err(io),
+            std::time::Duration::from_millis(250),
+        )
+    }
+
+    #[test]
+    fn a_running_admin_copy_can_replace_itself() {
+        let dir = Scratch::new();
+        let (image, mut child) = running(&dir.0, IMAGE);
+        let result = put_copy(&dir.0, &image);
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let swapped = result.unwrap();
+        let previous = swapped.aside.as_ref().unwrap();
+        assert_eq!(fs::read(&image).unwrap(), fs::read(previous).unwrap());
+        swapped.release();
+        assert_eq!(dir.names(), [IMAGE]);
+    }
+
+    #[test]
+    fn another_reader_blocking_repair_leaves_the_image_and_no_staged_copy() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = Scratch::new();
+        let image = dir.0.join(IMAGE);
+        fs::write(&image, b"original").unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&image)
+            .unwrap();
+        assert!(matches!(put_copy(&dir.0, &image), Err(5 | 32)));
+        assert_eq!(dir.names(), [IMAGE]);
+        assert_eq!(fs::read(&image).unwrap(), b"original");
+        drop(held);
+        put_copy(&dir.0, &image).unwrap().release();
+        assert_eq!(dir.names(), [IMAGE]);
+    }
 
     /// A copy of Argus 0.5 or earlier, in the folder it kept.
     const LEGACY: &str = "legacy/argus-admin-12345678-1234-1234-1234-123456789abc.exe";

@@ -18,6 +18,9 @@ use crate::gpu_process::{GpuAdapters, GpuEngineUsage, ProcessGpu};
 use crate::hardware::Hardware;
 #[cfg(windows)]
 use crate::hardware::{BusyGpuSet, HardwareTracker};
+use crate::identity::NtBirthTicks;
+#[cfg(test)]
+use crate::identity::ProcessBirthMs;
 use crate::leaks::{Leak, LeakTracker};
 #[cfg(windows)]
 use crate::meta::MetaStore;
@@ -51,11 +54,21 @@ pub trait ProcessSource {
     fn sample(&mut self, logical_cpus: u32, precise_idle_fraction: Option<f64>) -> Vec<ProcessRow>;
     fn cycle_usage(&self) -> Option<&CycleUsage>;
     fn taskbar_windows(&self) -> Vec<TaskbarWindow>;
+    /// Raw creation time, whether the PID is held open, and the first
+    /// observation of this instance in the current run of snapshots.
+    fn instance(&self, _pid: u32) -> Option<(NtBirthTicks, bool, Instant)> {
+        None
+    }
 }
 
 /// Source of per-process GPU engine activity and memory residency.
 pub trait GpuSource {
     fn sample(&mut self) -> HashMap<u32, ProcessGpu>;
+    /// Asynchronous sources retain the original start time on repeated reads.
+    /// Synchronous sources use the time immediately before `sample`.
+    fn reading_started(&self) -> Option<Instant> {
+        None
+    }
     fn memory_available(&self) -> [bool; 2];
     fn unknown_adapters(&self) -> &HashSet<u64>;
     fn set_adapters(&mut self, adapters: GpuAdapters);
@@ -157,12 +170,20 @@ impl ProcessSource for ProcessTracker {
     fn taskbar_windows(&self) -> Vec<TaskbarWindow> {
         sample_phase("app-windows", app_windows::windows)
     }
+
+    fn instance(&self, pid: u32) -> Option<(NtBirthTicks, bool, Instant)> {
+        ProcessTracker::instance(self, pid)
+    }
 }
 
 #[cfg(windows)]
 impl GpuSource for GpuProcessTracker {
     fn sample(&mut self) -> HashMap<u32, ProcessGpu> {
         GpuProcessTracker::sample(self)
+    }
+
+    fn reading_started(&self) -> Option<Instant> {
+        GpuProcessTracker::reading_started(self)
     }
 
     fn memory_available(&self) -> [bool; 2] {
@@ -420,6 +441,9 @@ pub struct CollectorWith<S, P, G, H> {
     engine_ids: HashMap<(u64, u32, u32), Arc<str>>,
     gpu_index: Vec<(u64, usize)>,
     gpu_totals: HashMap<(u64, u32, u32), f32>,
+    /// By PID, the instance that had it as the counters were read
+    /// (`ProcessSource::instance`).
+    gpu_owners: HashMap<u32, (NtBirthTicks, bool)>,
     seq: u64,
 }
 
@@ -428,16 +452,31 @@ impl Collector {
     /// Creates a collector and takes a priming sample, so the first real
     /// snapshot already has meaningful rates.
     pub fn new(meta: Arc<MetaStore>) -> Self {
+        Self::with_counter_start(meta, false)
+    }
+
+    /// Keep rate baselines but let optional PDH providers finish opening
+    /// after the task manager's first snapshot if they are not ready yet.
+    pub fn for_task_manager(meta: Arc<MetaStore>) -> Self {
+        Self::with_counter_start(meta, true)
+    }
+
+    fn with_counter_start(meta: Arc<MetaStore>, defer_counters: bool) -> Self {
         let system = WinSystemSource::new();
         let mut processes = startup_phase("collector.processes", || ProcessTracker::new(meta));
         startup_phase("collector.prime-processes", || {
             processes.sample(system.logical_cpus(), system.precise_idle_fraction())
         });
-        let hardware = startup_phase("collector.hardware", HardwareTracker::new);
+        let hardware = startup_phase("collector.hardware", || {
+            HardwareTracker::with_counter_start(defer_counters)
+        });
         // Processes are measured on the adapters the performance page lists.
-        let gpu_processes = startup_phase("collector.gpu-pdh", || {
+        let mut gpu_processes = startup_phase("collector.gpu-pdh", || {
             GpuProcessTracker::new(hardware.gpu_adapters())
         });
+        if defer_counters && let Some(tracker) = &mut gpu_processes {
+            tracker.defer_counter_init();
+        }
         Self::with_sources(system, processes, hardware, gpu_processes)
     }
 
@@ -486,6 +525,7 @@ where
             engine_ids: HashMap::new(),
             gpu_index: Vec::new(),
             gpu_totals: HashMap::new(),
+            gpu_owners: HashMap::new(),
             seq: 0,
         }
     }
@@ -513,15 +553,39 @@ where
     }
 
     pub fn sample_unsealed(&mut self) -> SnapshotBuilder {
-        let mut system = self.system.sample();
-        let logical_cpus = self.system.logical_cpus();
-        let precise_idle = self.system.precise_idle_fraction();
-        self.processes.prefetch(logical_cpus);
+        // The GPU counters name processes by PID alone. They are read first,
+        // so the process snapshot started below shows which instance still
+        // has each PID after the read; `gpu_owners` notes which had it before.
+        let poll_started = Instant::now();
         let gpu_usage = sample_phase("gpu-processes", || {
             self.gpu_processes
                 .as_mut()
                 .map(|tracker| (tracker.sample(), tracker.memory_available()))
         });
+        let gpu_read = Instant::now();
+        self.gpu_owners.clear();
+        if let Some((usage, _)) = &gpu_usage {
+            // A delayed or repeated PDH reading can predate the previous
+            // process snapshot, even when that snapshot holds a handle now.
+            let started = self
+                .gpu_processes
+                .as_ref()
+                .and_then(GpuSource::reading_started)
+                .unwrap_or(poll_started);
+            let processes = &self.processes;
+            self.gpu_owners.extend(usage.keys().filter_map(|&pid| {
+                let (birth, held, first_seen) = processes.instance(pid)?;
+                (first_seen <= started).then_some((pid, (birth, held)))
+            }));
+        }
+        let reserve = self.gpu_owners.len() + 16;
+        if self.gpu_owners.capacity() > reserve * 2 {
+            self.gpu_owners.shrink_to(reserve);
+        }
+        let mut system = self.system.sample();
+        let logical_cpus = self.system.logical_cpus();
+        let precise_idle = self.system.precise_idle_fraction();
+        self.processes.prefetch(logical_cpus);
         let busy_gpus = gpu_usage
             .as_ref()
             .map(|(usage, _)| busy_gpu_luids(usage))
@@ -531,7 +595,19 @@ where
             self.processes.sample(logical_cpus, precise_idle)
         });
         if let Some((usage, available)) = gpu_usage {
-            self.attach_gpu_usage(usage, available, &mut processes, &mut hardware);
+            // A late reply from a query started before the read shows nothing
+            // of who had the PIDs after it.
+            let listed_after_read = self
+                .processes
+                .sample_started()
+                .is_some_and(|started| started >= gpu_read);
+            self.attach_gpu_usage(
+                usage,
+                available,
+                listed_after_read,
+                &mut processes,
+                &mut hardware,
+            );
         }
         self.follow_gpu_changes();
         #[cfg(windows)]
@@ -616,10 +692,13 @@ where
         }
     }
 
+    /// `listed_after_read`: the process snapshot whose rows are not reused
+    /// started after the counters were read.
     fn attach_gpu_usage(
         &mut self,
         mut usage: HashMap<u32, ProcessGpu>,
         available: [bool; 2],
+        listed_after_read: bool,
         processes: &mut [ProcessRow],
         hardware: &mut Hardware,
     ) {
@@ -668,6 +747,23 @@ where
             let Some(g) = usage.remove(&p.pid) else {
                 continue;
             };
+            // The PID may have passed from one process to another around the
+            // read. The row's instance had it throughout when it was held open
+            // from before the read until after it, or listed with it both
+            // before the read and in a snapshot started after it. Any other
+            // row, new or with the PID's previous owner, skips this round.
+            let owned = self.gpu_owners.get(&p.pid).is_some_and(|&(birth, held)| {
+                !p.counters_pending
+                    && birth.to_birth_ms() == p.create_time
+                    && (held || (listed_after_read && !p.sample_reused))
+                    && self
+                        .processes
+                        .instance(p.pid)
+                        .is_some_and(|(after, _, _)| after == birth)
+            });
+            if !owned {
+                continue;
+            }
             p.gpu = g.util;
             p.gpu_dedicated = g.dedicated;
             p.gpu_shared = g.shared;
@@ -1018,6 +1114,13 @@ mod tests {
         extra: crate::ExtraCounters,
         rows: Vec<ProcessRow>,
         windows: Vec<TaskbarWindow>,
+        first_seen: Instant,
+        /// By PID, the instance listed before the sample and whether it is
+        /// held open.
+        instances: HashMap<u32, (ProcessBirthMs, bool)>,
+        /// `prefetch` starts a query, as the tracker's does; otherwise `rows`
+        /// stand for the reply to the query that started at `started`.
+        queries: bool,
     }
 
     impl ProcessSource for FakeProcesses {
@@ -1026,6 +1129,11 @@ mod tests {
         }
         fn set_extra_counters(&mut self, rows: crate::ExtraCounters) {
             self.extra = rows;
+        }
+        fn prefetch(&mut self, _logical_cpus: u32) {
+            if self.queries {
+                self.started = Some(Instant::now());
+            }
         }
         fn sample(&mut self, _logical: u32, _idle: Option<f64>) -> Vec<ProcessRow> {
             self.rows.clone()
@@ -1036,15 +1144,27 @@ mod tests {
         fn taskbar_windows(&self) -> Vec<TaskbarWindow> {
             self.windows.clone()
         }
+        fn instance(&self, pid: u32) -> Option<(NtBirthTicks, bool, Instant)> {
+            let &(birth, held) = self.instances.get(&pid)?;
+            Some((
+                NtBirthTicks(116_444_736_000_000_000 + birth.raw() * 10_000),
+                held,
+                self.first_seen,
+            ))
+        }
     }
 
     struct FakeGpu {
+        started: Option<Instant>,
         usage: HashMap<u32, ProcessGpu>,
         unknown: HashSet<u64>,
         adapters: Option<GpuAdapters>,
     }
 
     impl GpuSource for FakeGpu {
+        fn reading_started(&self) -> Option<Instant> {
+            self.started
+        }
         fn sample(&mut self) -> HashMap<u32, ProcessGpu> {
             self.usage.clone()
         }
@@ -1143,8 +1263,12 @@ mod tests {
                     title: "Downloads".into(),
                 },
             ],
+            first_seen: started,
+            instances: HashMap::from([(100, (ProcessBirthMs::KERNEL_BOOT, false))]),
+            queries: true,
         };
         let gpu = FakeGpu {
+            started: None,
             usage: HashMap::from([(
                 100,
                 ProcessGpu {
@@ -1243,6 +1367,210 @@ mod tests {
         assert_eq!(bg.gpu_shared, None);
         assert_eq!(snap.hardware.gpus[0].util, 37.5);
         assert_eq!(snap.hardware.gpus[0].engines, vec![37.5]);
+    }
+
+    type FakeCollector = CollectorWith<FakeSystem, FakeProcesses, FakeGpu, FakeHardware>;
+
+    fn gpu_reading(util: f32) -> ProcessGpu {
+        ProcessGpu {
+            util,
+            dedicated: Some(4096),
+            shared: None,
+            engine: Some((42, "3D".into())),
+            engines: vec![crate::gpu_process::ProcessGpuEngine {
+                luid: 42,
+                physical: 0,
+                node: 0,
+                name: "3D".into(),
+                util,
+            }],
+        }
+    }
+
+    /// A collector whose GPU counters read `usage` with every sample; its
+    /// process query starts with each `prefetch` and lists no rows yet.
+    fn gpu_collector(usage: HashMap<u32, ProcessGpu>) -> FakeCollector {
+        use crate::gpu_process::GpuMemoryLayout;
+        use crate::hardware::GpuInfo;
+        let processes = FakeProcesses {
+            started: None,
+            extra: crate::ExtraCounters::Off,
+            rows: Vec::new(),
+            windows: Vec::new(),
+            first_seen: Instant::now(),
+            instances: HashMap::new(),
+            queries: true,
+        };
+        let gpu = FakeGpu {
+            started: None,
+            usage,
+            unknown: HashSet::new(),
+            adapters: None,
+        };
+        let hardware = FakeHardware {
+            busy_seen: Vec::new(),
+            refreshed: Vec::new(),
+            adapters: GpuAdapters {
+                listed: HashMap::from([(42, GpuMemoryLayout::Discrete)]),
+                ignored: HashSet::new(),
+            },
+            gpu_info: Arc::new(GpuInfo {
+                id: "42".into(),
+                engines: vec!["3D".into()],
+                ..Default::default()
+            }),
+        };
+        let system = FakeSystem {
+            logical: 8,
+            sessions: Vec::new(),
+            compression: None,
+        };
+        CollectorWith::with_sources(system, processes, hardware, Some(gpu))
+    }
+
+    fn born(pid: u32, birth: i64) -> ProcessRow {
+        ProcessRow {
+            pid,
+            create_time: ProcessBirthMs(birth),
+            ..Default::default()
+        }
+    }
+
+    /// GPU usage, dedicated memory and engines of the row with `pid`.
+    fn gpu_of(snap: &Snapshot, pid: u32) -> (f32, Option<u64>, usize) {
+        let p = snap.processes.iter().find(|p| p.pid == pid).unwrap();
+        (p.gpu, p.gpu_dedicated, p.gpu_engines.len())
+    }
+
+    const NO_GPU: (f32, Option<u64>, usize) = (0.0, Some(0), 0);
+
+    #[test]
+    fn a_row_with_the_same_displayed_birth_time_skips_the_previous_instances_gpu() {
+        let pid = 100;
+        let birth_ms = 1_700_000_000_000;
+        let mut collector = gpu_collector(HashMap::new());
+        collector
+            .processes
+            .instances
+            .insert(pid, (ProcessBirthMs(birth_ms), false));
+        let (after, _, _) = collector.processes.instance(pid).unwrap();
+        collector
+            .gpu_owners
+            .insert(pid, (NtBirthTicks(after.0 + 1), false));
+        let mut rows = [born(pid, birth_ms)];
+        collector.attach_gpu_usage(
+            HashMap::from([(pid, gpu_reading(20.0))]),
+            [true, false],
+            true,
+            &mut rows,
+            &mut Hardware::default(),
+        );
+        assert_eq!(rows[0].gpu_dedicated, Some(0));
+        assert_eq!(rows[0].gpu, 0.0);
+    }
+
+    #[test]
+    fn a_reused_pid_passes_no_gpu_reading_between_its_instances() {
+        // Births as the wall clock gave them: B is the later process, yet
+        // with the clock set back in between, its birth reads earlier.
+        let (a, b) = (1_700_000_000_000, 1_699_999_000_000);
+        let earlier = Instant::now();
+        let mut collector = gpu_collector(HashMap::from([(100, gpu_reading(20.0))]));
+        // A had the PID as the counters were read and has exited since: the
+        // snapshot started after the read lists B with it.
+        collector.processes.instances = HashMap::from([(100, (ProcessBirthMs(a), false))]);
+        collector.processes.rows = vec![born(100, b)];
+        let snap = collector.sample();
+        assert_eq!(gpu_of(&snap, 100), NO_GPU);
+        // The adapter still counts the work read.
+        assert_eq!(snap.hardware.gpus[0].util, 20.0);
+
+        // A was listed with the PID before the read, but B may have had it as
+        // the counters were read. Nothing listed after the read shows A
+        // still had it: its row is reused from an earlier sample...
+        collector.processes.rows = vec![ProcessRow {
+            sample_reused: true,
+            ..born(100, a)
+        }];
+        assert_eq!(gpu_of(&collector.sample(), 100), NO_GPU);
+        // ...or comes from a late reply to a query started before the read.
+        collector.processes.queries = false;
+        collector.processes.started = Some(earlier);
+        collector.processes.rows = vec![born(100, a)];
+        assert_eq!(gpu_of(&collector.sample(), 100), NO_GPU);
+        // Held open from before the read until after it, the PID stayed A's.
+        collector.processes.instances = HashMap::from([(100, (ProcessBirthMs(a), true))]);
+        assert_eq!(gpu_of(&collector.sample(), 100), (20.0, Some(4096), 1));
+    }
+
+    #[test]
+    fn cached_gpu_readings_cannot_follow_a_pid_to_a_newly_observed_instance() {
+        let mut collector = gpu_collector(HashMap::from([(100, gpu_reading(20.0))]));
+        let birth = 1_700_000_000_000;
+        collector.processes.instances = HashMap::from([(100, (ProcessBirthMs(birth), true))]);
+        collector.processes.rows = vec![born(100, birth)];
+        let first_seen = collector.processes.first_seen;
+        collector.gpu_processes.as_mut().unwrap().started =
+            Some(first_seen - Duration::from_millis(100));
+        for _ in 0..2 {
+            let snap = collector.sample();
+            assert_eq!(gpu_of(&snap, 100), NO_GPU);
+            assert_eq!(snap.hardware.gpus[0].util, 20.0);
+        }
+        collector.gpu_processes.as_mut().unwrap().started = Some(first_seen);
+        assert_eq!(gpu_of(&collector.sample(), 100), (20.0, Some(4096), 1));
+    }
+
+    #[test]
+    fn a_confirmed_instance_keeps_its_gpu_readings_after_the_clock_is_set_back() {
+        // Started minutes after the time the clock now shows.
+        let ahead = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64
+            + 5 * 60_000;
+        let mut collector = gpu_collector(HashMap::from([
+            (100, gpu_reading(10.0)),
+            (200, gpu_reading(30.0)),
+        ]));
+        // Both listed before every read and again after it; 200 also held.
+        collector.processes.instances = HashMap::from([
+            (100, (ProcessBirthMs(ahead), false)),
+            (200, (ProcessBirthMs(ahead + 1), true)),
+        ]);
+        collector.processes.rows = vec![born(100, ahead), born(200, ahead + 1)];
+        for _ in 0..3 {
+            let snap = collector.sample();
+            assert_eq!(gpu_of(&snap, 100), (10.0, Some(4096), 1));
+            assert_eq!(gpu_of(&snap, 200), (30.0, Some(4096), 1));
+        }
+    }
+
+    #[test]
+    fn gpu_readings_skip_a_row_not_listed_with_its_pid_before_the_read() {
+        let past = 1_700_000_000_000;
+        let mut collector = gpu_collector(HashMap::from([
+            (100, gpu_reading(10.0)),
+            (200, gpu_reading(20.0)),
+            (300, gpu_reading(30.0)),
+        ]));
+        collector.processes.instances = HashMap::from([
+            (100, (ProcessBirthMs(past), false)),
+            (300, (ProcessBirthMs(past), false)),
+        ]);
+        collector.processes.rows = vec![
+            born(100, past),
+            // First listed after the read.
+            born(200, past),
+            // Listed with a birth not known yet.
+            born(300, ProcessBirthMs::PENDING.raw()),
+        ];
+        let snap = collector.sample();
+        assert_eq!(gpu_of(&snap, 100), (10.0, Some(4096), 1));
+        assert_eq!(gpu_of(&snap, 200), NO_GPU);
+        assert_eq!(gpu_of(&snap, 300), NO_GPU);
+        // The adapter still counts all the work read.
+        assert_eq!(snap.hardware.gpus[0].util, 60.0);
     }
 }
 

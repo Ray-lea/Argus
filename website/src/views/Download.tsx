@@ -22,7 +22,7 @@ export const downloadMetadata = (lang: Language) =>
 const copy = {
   zh: {
     h1: "下载 Argus",
-    lead: "免费开源的 Windows 任务管理器。安装版与免安装版共用设置和历史数据。",
+    lead: "免费开源的 Windows 任务管理器，提供安装版与免安装版。",
     released: "发布",
     system: "Windows 10 / 11 · x64 · ARM64",
     recommended: "推荐",
@@ -30,14 +30,13 @@ const copy = {
     copied: "已复制",
     after: ["安装之后", "从下载到随时呼出，只需几步。"],
     steps: [
-      ["运行安装程序", "安装到 Program Files 并创建开始菜单快捷方式；免安装版直接运行即可。"],
+      ["启动程序", "安装版运行安装程序后打开；免安装版直接双击运行。"],
       ["完成首次引导", "依次设置语言、外观、常驻与快捷键、更新方式，以及可选的特权服务；任何一步都可跳过。"],
       ["随时呼出", "按 Ctrl+Alt+Esc 显示或隐藏窗口；在“设置 → 权限”开启替换后，Ctrl+Shift+Esc 也会打开 Argus。"],
     ],
     notes: "更新内容",
     all: "完整更新日志",
     sums: "SHA256SUMS.txt",
-    checks: "校验与签名：",
     requirements: "系统要求",
     history: ["历史版本", "早期版本可在 GitHub 发布页下载。"],
     withdrawn: "已撤回",
@@ -45,7 +44,7 @@ const copy = {
   },
   en: {
     h1: "Download Argus",
-    lead: "A free, open-source task manager for Windows. The installer and the portable edition share settings and history.",
+    lead: "A free, open-source task manager for Windows, available as an installer or portable executable.",
     released: "Released",
     system: "Windows 10 / 11 · x64 · ARM64",
     recommended: "Recommended",
@@ -53,14 +52,13 @@ const copy = {
     copied: "Copied",
     after: ["After installation", "A few steps from the download to a window that is always one key away."],
     steps: [
-      ["Run the installer", "It installs to Program Files and adds a Start menu shortcut. The portable edition simply runs."],
+      ["Launch Argus", "Run the installer to set up Argus, or launch the portable executable directly."],
       ["Finish the first-run guide", "Language, appearance, tray and shortcut, updates and the optional privileged service; every step can be skipped."],
       ["Open it any time", "Ctrl+Alt+Esc shows or hides the window. With the replacement on in Settings → Permissions, Ctrl+Shift+Esc opens Argus too."],
     ],
     notes: "What's new",
     all: "Full changelog",
     sums: "SHA256SUMS.txt",
-    checks: "Checksums and signing:",
     requirements: "System requirements",
     history: ["Earlier releases", "Earlier versions are available on GitHub."],
     withdrawn: "Withdrawn",
@@ -260,12 +258,8 @@ export function Download({ lang }: { lang: Language }) {
               <h2>{t.requirements}</h2>
               <div dangerouslySetInnerHTML={{ __html: site.translations[lang].requirements }} />
             </section>
-            <p className="dl-fine">
-              {t.checks}
+            <p className="dl-fine" id="checksums">
               <a href={downloadOrigin + "/" + r.tag + "/SHA256SUMS.txt"}>{t.sums}</a>
-              <SiteLink lang={lang} href={localized(lang, "/signing/")}>
-                {text[lang].signing}
-              </SiteLink>
               <a href={repo}>{t.source}</a>
             </p>
           </div>

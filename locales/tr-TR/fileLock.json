@@ -10,7 +10,7 @@
     "notFound": "Dosya veya klasör bulunamadı.",
     "failed": "Denetim başarısız: {error}"
   },
-  "none": "Bu dosyaları kullanan erişilebilir bir işlem bulunamadı.",
+  "none": "Bu yolu kullanan işlem bulunamadı.",
   "found": {
     "one": "Bu dosyaları veya klasörleri kullanan {count} işlem bulundu.",
     "other": "Bu dosyaları veya klasörleri kullanan {count} işlem bulundu."
@@ -50,6 +50,5 @@
     "one": "{count} diğer dosya denetlenemedi.",
     "other": "{count} diğer dosya denetlenemedi."
   },
-  "truncated": "Klasörde çok fazla dosya var; yalnızca ilk {count} tanesi denetlendi.",
-  "footerHint": "Korumalı işlemlerin dosya kullanımı sonuçlarda eksik olabilir."
+  "truncated": "Klasörde çok fazla dosya var; yalnızca ilk {count} tanesi denetlendi."
 }

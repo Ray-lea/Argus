@@ -92,9 +92,8 @@ impl Drop for Window {
 unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe { DefWindowProcW(hwnd, message, w, l) }
 }
-fn window(topmost: bool) -> Window {
+fn register_class(class: PCWSTR) -> HMODULE {
     unsafe {
-        let class = w!("ArgusPressureTestWindow");
         let module = GetModuleHandleW(None).unwrap();
         let definition = WNDCLASSW {
             lpfnWndProc: Some(procedure),
@@ -103,12 +102,15 @@ fn window(topmost: bool) -> Window {
             ..Default::default()
         };
         RegisterClassW(&definition);
+        module
+    }
+}
+
+fn window_of_class(class: PCWSTR, ex_style: WINDOW_EX_STYLE, after: HWND) -> Window {
+    unsafe {
+        let module = register_class(class);
         let hwnd = CreateWindowExW(
-            if topmost {
-                WS_EX_TOPMOST | WS_EX_NOACTIVATE
-            } else {
-                WINDOW_EX_STYLE(0)
-            },
+            ex_style,
             class,
             w!("Owned pressure window"),
             WS_OVERLAPPEDWINDOW,
@@ -124,7 +126,7 @@ fn window(topmost: bool) -> Window {
         .unwrap();
         SetWindowPos(
             hwnd,
-            Some(if topmost { HWND_TOPMOST } else { HWND_BOTTOM }),
+            Some(after),
             0,
             0,
             0,
@@ -134,6 +136,51 @@ fn window(topmost: bool) -> Window {
         .unwrap();
         Window(hwnd)
     }
+}
+
+fn child_of_class(class: PCWSTR, parent: HWND) -> Window {
+    unsafe {
+        let module = register_class(class);
+        let hwnd = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            class,
+            w!("Desktop view"),
+            WS_CHILD | WS_VISIBLE,
+            0,
+            0,
+            1280,
+            820,
+            Some(parent),
+            None,
+            Some(module.into()),
+            None,
+        )
+        .unwrap();
+        Window(hwnd)
+    }
+}
+
+fn is_above(upper: HWND, lower: HWND) -> bool {
+    let mut previous = unsafe { GetWindow(lower, GW_HWNDPREV) }.ok();
+    while let Some(hwnd) = previous {
+        if hwnd == upper {
+            return true;
+        }
+        previous = unsafe { GetWindow(hwnd, GW_HWNDPREV) }.ok();
+    }
+    false
+}
+
+fn window(topmost: bool) -> Window {
+    window_of_class(
+        w!("ArgusPressureTestWindow"),
+        if topmost {
+            WS_EX_TOPMOST | WS_EX_NOACTIVATE
+        } else {
+            WINDOW_EX_STYLE(0)
+        },
+        if topmost { HWND_TOPMOST } else { HWND_BOTTOM },
+    )
 }
 
 #[test]
@@ -285,21 +332,107 @@ fn deactivation_keeps_the_newly_active_normal_window_above_argus() {
                 unsafe { GetWindowLongPtrW(target.0, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0,
                 0
             );
-            let mut previous = unsafe { GetWindow(target.0, GW_HWNDPREV) }.ok();
-            let mut next_is_above = false;
-            while let Some(hwnd) = previous {
-                if hwnd == next.0 {
-                    next_is_above = true;
-                    break;
-                }
-                previous = unsafe { GetWindow(hwnd, GW_HWNDPREV) }.ok();
-            }
             assert!(
-                next_is_above,
+                is_above(next.0, target.0),
                 "deactivation covered the newly active window"
             );
         }
         drop(blocker);
+    });
+}
+
+#[test]
+#[ignore = "creates windows on an inactive desktop"]
+fn deactivation_to_desktop_hosts_keeps_argus_above_the_desktop() {
+    on_desktop(|_| {
+        let target = window(false);
+        activation::install(target.0);
+        let overlay = window_of_class(
+            w!("ArgusPressureTestWindow"),
+            WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT,
+            HWND_TOPMOST,
+        );
+        let other = window(false);
+        let progman = window_of_class(w!("Progman"), WINDOW_EX_STYLE(0), HWND_BOTTOM);
+        let worker = window_of_class(w!("WorkerW"), WINDOW_EX_STYLE(0), HWND_BOTTOM);
+        let def_view = child_of_class(w!("SHELLDLL_DefView"), worker.0);
+        let topmost =
+            || (unsafe { GetWindowLongPtrW(target.0, GWL_EXSTYLE) } as u32) & WS_EX_TOPMOST.0 != 0;
+
+        for (candidate, host) in [
+            (progman.0, progman.0),
+            (worker.0, worker.0),
+            (def_view.0, worker.0),
+        ] {
+            unsafe {
+                SetWindowPos(
+                    host,
+                    Some(HWND_BOTTOM),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+                )
+                .unwrap();
+            }
+            activation::focus(target.0);
+            assert!(
+                topmost(),
+                "click-through topmost overlay did not trigger temporary elevation"
+            );
+            unsafe {
+                SendMessageW(
+                    target.0,
+                    WM_ACTIVATE,
+                    Some(WPARAM(WA_INACTIVE as usize)),
+                    Some(LPARAM(candidate.0 as isize)),
+                );
+            }
+            assert!(!topmost(), "desktop deactivation kept temporary topmost");
+            assert!(unsafe { IsWindowVisible(target.0).as_bool() });
+            assert!(!unsafe { IsIconic(target.0).as_bool() });
+            assert!(
+                is_above(target.0, host),
+                "deactivation placed Argus behind the desktop host"
+            );
+            assert!(
+                is_above(target.0, other.0),
+                "desktop deactivation dropped Argus below another normal window"
+            );
+        }
+
+        // Switching to a real normal window still places that window above Argus (#35).
+        activation::focus(target.0);
+        assert!(topmost());
+        unsafe {
+            SetWindowPos(
+                other.0,
+                Some(HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+            )
+            .unwrap();
+            SendMessageW(
+                target.0,
+                WM_ACTIVATE,
+                Some(WPARAM(WA_INACTIVE as usize)),
+                Some(LPARAM(other.0.0 as isize)),
+            );
+        }
+        assert!(!topmost());
+        assert!(
+            is_above(other.0, target.0),
+            "deactivation to a normal window covered it"
+        );
+        drop(def_view);
+        drop(worker);
+        drop(progman);
+        drop(other);
+        drop(overlay);
     });
 }
 

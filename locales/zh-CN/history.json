@@ -17,7 +17,7 @@
     "start": "观察进程",
     "stop": "停止记录",
     "delete": "删除记录",
-    "note": "同一路径的各次运行分别记录。最多保留 7 天，达到容量上限时提前清理最旧记录。停止后保留数据，删除会结束观察并清除记录。重启 Argus 后需重新开始观察。",
+    "note": "记录最多保留 7 天，重启 Argus 后需重新开始观察。",
     "metric": {
       "memory": "专用工作集",
       "commit": "专用提交量"
@@ -122,6 +122,7 @@
       "memCompressed": "已压缩内存",
       "pagedPool": "分页缓冲池",
       "nonpagedPool": "非分页缓冲池",
+      "memoryTemp": "内存温度",
       "batteryRate": "电池充放电功率",
       "batteryVoltage": "电池电压",
       "batteryTemp": "电池温度",
@@ -140,6 +141,7 @@
       "memCompressed": "已压缩",
       "pagedPool": "分页缓冲池",
       "nonpagedPool": "非分页缓冲池",
+      "memoryTemp": "内存温度",
       "batteryRate": "电池功率",
       "batteryVoltage": "电池电压",
       "batteryTemp": "电池温度"
@@ -157,6 +159,8 @@
     "gpuShared": "{name} 共享 GPU 内存",
     "gpuPower": "{name} 功耗",
     "gpuClock": "{name} 频率",
+    "gpuHotspot": "{name} 热点温度",
+    "gpuMemoryTemp": "{name} 显存温度",
     "gpuFan": "{name} 风扇"
   },
   "part": {
@@ -214,6 +218,7 @@
     "frame": "5 秒记录",
     "average": "平均值",
     "allGpus": "所有 GPU 上的占用（当时未按显卡记录）",
+    "gpuMemoryPeaks": "所有 GPU · 各进程专用显存峰值之和",
     "hint": "单击可固定 · 右键单击回到最新 · Esc 清除",
     "otherPrograms": "其余 {count} 个程序"
   },
@@ -375,6 +380,8 @@
     "gpuShared": "共享 GPU 内存",
     "gpuPower": "功耗",
     "gpuClock": "频率",
+    "gpuHotspot": "热点温度",
+    "gpuMemoryTemp": "显存温度",
     "gpuFan": "风扇"
   },
   "page": {

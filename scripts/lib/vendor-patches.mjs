@@ -16,10 +16,11 @@ const PACKAGING = ["Cargo.lock", "Cargo.toml.orig", ".cargo_vcs_info.json"];
  * package root, a trailing slash for a folder. `keep` overrides `omit`.
  */
 export const VENDORED = [
-  // The standalone examples, their media and the benchmark are omitted; the
+  // The standalone examples, their media and the benchmarks are omitted; the
   // EXIF fixture stays, as the package's own source tests read it.
-  { name: "gpui-pre", omit: [...PACKAGING, "benches/", "examples/"], keep: ["examples/image/exif-orientation-rotate-180.jpg"] },
-  { name: "gpui-pre-windows", omit: PACKAGING },
+  { name: "gpui", omit: [...PACKAGING, "benches/", "examples/"], keep: ["examples/image/exif-orientation-rotate-180.jpg"] },
+  { name: "gpui_platform_windows", omit: PACKAGING },
+  { name: "gpui_renderer_d3d11", omit: PACKAGING },
 ];
 
 /** Whether the vendored snapshot of `spec` keeps `path` (relative to the package root). */

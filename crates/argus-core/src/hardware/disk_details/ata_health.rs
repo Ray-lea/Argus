@@ -370,6 +370,19 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
                 Profile::WdSandisk => {
                     raw(attribute, 2).map(|value| 100u8.saturating_sub((value >> 8) as u8))
                 }
+                // This SU800 firmware leaves normalized A9 at 100. Other SMI
+                // drives may report wear used or a multi-byte counter instead.
+                Profile::SiliconMotion
+                    if attribute.id == 169
+                        && attribute.current == 100
+                        && firmware.trim().eq_ignore_ascii_case("02K0S86D")
+                        && model.trim().eq_ignore_ascii_case("ADATA SU800") =>
+                {
+                    raw(attribute, 6)
+                        .filter(|value| (1..=99).contains(value))
+                        .map(|value| value as u8)
+                        .or_else(|| normalized(attribute))
+                }
                 _ => normalized(attribute),
             }
         });
@@ -462,6 +475,38 @@ mod tests {
             "identity":{"model":model,"bus":"sata","busCode":11,"removable":false},
             "smartHealth":{"source":"ata","predictFailure":false,"attributes":attributes,"counters":[]}
         })).unwrap()
+    }
+
+    #[test]
+    fn su800_uses_only_the_confirmed_firmwares_complete_raw_a9() {
+        for (model, firmware, current, value, expected) in [
+            ("ADATA SU800", "02K0S86D", 100, 77, 77),
+            ("ADATA SU800", "02K0S86D", 86, 14, 86),
+            ("ADATA SU800", "02K0S86D", 100, 0, 100),
+            ("ADATA SU800", "02K0S86D", 100, 100, 100),
+            ("ADATA SU800", "02K0S86D", 100, (1 << 40) | 77, 100),
+            ("ADATA SU800", "", 100, 77, 100),
+            ("ADATA SU800", "OTHER", 100, 77, 100),
+            ("ADATA SU650", "XD0R3C0A", 100, 77, 100),
+            ("ADATA SU900", "02K0S86D", 100, 77, 100),
+        ] {
+            let mut drive = details(
+                model,
+                vec![
+                    attribute(160, 100, 0),
+                    attribute(161, 100, 0),
+                    attribute(231, 100, 55),
+                    attribute(169, current, value),
+                ],
+            );
+            drive.identity.as_mut().unwrap().firmware_revision = Some(firmware.into());
+            assert_eq!(
+                decode(&drive).unwrap().remaining_life_percent,
+                Some(expected)
+            );
+            drive.smart_health.as_mut().unwrap().attributes.pop();
+            assert!(decode(&drive).is_none());
+        }
     }
 
     #[test]

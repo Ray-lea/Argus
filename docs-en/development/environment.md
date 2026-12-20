@@ -14,9 +14,6 @@ Variables set internally by the application or scripts are omitted here—for ex
 
 Variables in this section emit renderer diagnostics or switch rendering paths. For usage and event fields, see [Frame Trace and Resource Counters](performance/frame-trace.md).
 
-> [!IMPORTANT]
-> Rendering toggles are intended only for isolation and same-binary comparisons. Formal cross-version comparisons must record toggle states and use defaults.
-
 | Variable | Value | Purpose |
 | --- | --- | --- |
 | `ARGUS_GPUI_DIAGNOSTICS` | Any value | Emit line-delimited JSON renderer diagnostic events to stdout |
@@ -28,6 +25,7 @@ Variables in this section emit renderer diagnostics or switch rendering paths. F
 | `ARGUS_GPUI_COMPOSED_PRESENT` | Any value | Copy each frame to a DirectComposition bitmap before commit instead of flipping the swap chain; see [Window Appearance](../design/window.md) |
 | `ARGUS_GPUI_USE_DWM_FLUSH` | Any value | Sync display via `DwmFlush` instead of the compositor clock |
 | `ARGUS_GPUI_DEFER_RESIZE_PAINT` | Any value | Skip pre-painting new sizes during resize, painting only after `WM_SIZE` |
+| `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` | Any value | `--test` instances only: use the outputless-adapter window resize path to verify buffer resize timing across large size jumps |
 | `ARGUS_GPUI_DISABLE_CHART_LAYERS` | Any value | Disable chart composition layers and draw curves through the swap chain every frame |
 | `ARGUS_GPUI_DISABLE_CHART_BACKDROP_CACHE` | Any value | Do not hand filled curves to composition layers; composite them inside the window each frame |
 | `ARGUS_GPUI_DISABLE_SCENE_CACHE` | Any value | Disable static scene cache and partial redraw, redrawing every frame in full (also disables scroll copy) |
@@ -38,6 +36,7 @@ Variables in this section emit renderer diagnostics or switch rendering paths. F
 | `ARGUS_GPUI_TEST_DYNAMIC_CHARTS` | Any value | `--test` instances only: force the partial-redraw surface path |
 | `ARGUS_GPUI_TEST_MAX_CHART_BUDGET` | Any value | `--test` instances: use a 256 MiB composition-tree budget to inspect large-budget layer selection on low-VRAM GPUs |
 | `ARGUS_GPUI_TEST_STALL_COMPOSITOR_CLOCK` | Any value | Debug `--test` instances only: simulate compositor-clock wait timeout to verify `DwmFlush` fallback |
+| `ARGUS_GPUI_TEST_FAIL_RENDERER` | `hardware` | Debug `--test` instances only: fail window renderer creation on hardware adapters as device-removed to verify the fallback path |
 | `ARGUS_TABLE_ROWS` | `component` | Draw table rows via the component library for pixel comparison against Argus's custom rows; see [Two table-row rendering paths](performance/scenarios.md#two-table-row-rendering-paths) |
 
 Events emitted by diagnostic variables:
@@ -109,6 +108,9 @@ The application UI language comes from settings, falling back to the Windows dis
 | Variable | Value | Purpose |
 | --- | --- | --- |
 | `ARGUS_BUILD_METADATA` | Dot-separated identifiers, may be empty | Override SemVer build metadata; see [Commits and Releases](release.md) |
+| `ARGUS_CACHE_AUTO` | `0` | Disable local [automatic stale build cache reclamation](build.md#reclaiming-stale-cache) while keeping manual preview and cleanup available |
+| `ARGUS_CACHE_DEBUG_GIB`, `ARGUS_CACHE_CHECK_GIB` | Integer 1 to 8192 | Set cache budgets in GiB for the debug and check target directories respectively |
+| `ARGUS_CACHE_QUICK_GIB`, `ARGUS_CACHE_RELEASE_GIB` | Integer 1 to 8192 | Set cache budgets in GiB for the `quick` and release target directories respectively |
 | `ARGUS_BUILD_ASSETS` | Directory containing `argus-taskmgr-launcher.exe` and `argus-taskmgr-recover.exe` | Directory from which the build script embeds Task Manager helpers into `argus.exe` |
 | `ARGUS_NSIS` | Path to `makensis.exe` | Preferred NSIS compiler |
 | `ARGUS_SIGNING_PRIVATE_KEY`, `ARGUS_SIGNING_PRIVATE_KEY_PASSWORD` | Update signing private key and password | Release workflow only; see [Commits and Releases](release.md) |
@@ -137,6 +139,7 @@ The following variables are read only by `#[ignore]` tests or environment-specif
 | --- | --- | --- | --- |
 | `ARGUS_SERVICE_SOAK_SECONDS` | Integer 5–300 | `argus-service` | `slow_native_reads_leave_the_pipe_responsive_and_keep_recent_snapshots` |
 | `ARGUS_TASKBAR_SAMPLES` | PNG output path | `argus` | `cargo test -p argus --lib taskbar_samples -- --ignored` |
+| `ARGUS_TASKBAR_PARTS` | Positive integer (sample count) | `argus` | `cargo test -p argus --lib read_this_desktops_taskbars -- --ignored` |
 | `ARGUS_TASKS_HOST` | Built `argus.exe` | `argus-app` | `live_shell_helper` |
 | `ARGUS_TEST_LAUNCHER` | Built release launcher | `argus-service` | `release_launcher_runs_normally_and_after_debug_detachment` |
 | `ARGUS_PAWNIO_SAMPLES` | Extracted official installer sample dir | `argus-service` | `official_driver_samples` |
@@ -153,6 +156,7 @@ Purpose of each test variable:
 
 - `ARGUS_SERVICE_SOAK_SECONDS`: Duration of the slow-read phase in seconds.
 - `ARGUS_TASKBAR_SAMPLES`: Renders sample sheets for all taskbar monitor styles plus a 4x zoomed image.
+- `ARGUS_TASKBAR_PARTS`: Reads part positions and query durations across taskbars on the current desktop read-only, without modifying the taskbar.
 - `ARGUS_TASKS_HOST`: Tests launching its helper process through the desktop shell.
 - `ARGUS_VM_ACCOUNT`: `vm_ambiguous_account_principal` requires this account name to match the computer name.
 - `vm_reads_the_other_accounts_loaded_environment`: Runs under standard privileges with the target lab account's profile loaded, user environment variable `ARGUS_VM_PROFILE=loaded`, and a one-time password passed on stdin.

@@ -6,13 +6,13 @@ use std::mem::{offset_of, size_of};
 use serde::{Deserialize, Serialize};
 #[cfg(windows)]
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
-    CM_Get_DevNode_PropertyW, CM_Get_Device_IDW, CM_Get_Parent, CR_SUCCESS, DIGCF_DEVICEINTERFACE,
-    DIGCF_PRESENT, HDEVINFO, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
-    SP_DEVINFO_DATA, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces,
-    SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
+    CM_Get_Child, CM_Get_DevNode_PropertyW, CM_Get_Device_IDW, CM_Get_Parent, CM_Get_Sibling,
+    CR_SUCCESS, DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, HDEVINFO, SP_DEVICE_INTERFACE_DATA,
+    SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA, SetupDiDestroyDeviceInfoList,
+    SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
 };
 #[cfg(windows)]
-use windows::Win32::Devices::Properties::{DEVPROP_TYPE_UINT32, DEVPROPTYPE};
+use windows::Win32::Devices::Properties::{DEVPROP_TYPE_BOOLEAN, DEVPROP_TYPE_UINT32, DEVPROPTYPE};
 #[cfg(windows)]
 use windows::Win32::Foundation::DEVPROPKEY;
 #[cfg(windows)]
@@ -39,7 +39,22 @@ pub struct PcieLink {
     pub current: Option<PcieLinkRate>,
     /// Controller endpoint capability; this is not the motherboard slot maximum.
     pub maximum: Option<PcieLinkRate>,
+    /// Reached through a Thunderbolt or USB4 PCIe tunnel. The link above is
+    /// then the one inside the enclosure, not the cable's.
+    #[serde(default)]
+    pub tunneled: bool,
 }
+
+/// DEVPKEY_PciDevice_IsTunneledDevice (pciprop.h), set by the PCI bus driver.
+#[cfg(windows)]
+const TUNNELED: u32 = 47;
+/// Function drivers of a Thunderbolt or USB4 host interface: Intel's
+/// Thunderbolt driver, older and current, and the Windows USB4 host router.
+#[cfg(any(windows, test))]
+const HOST_INTERFACE_DRIVERS: [&str; 3] = ["nhi", "TbtBusDrv", "Usb4HostRouter"];
+/// PCI class code of a USB4 host interface (serial bus, USB, USB4).
+#[cfg(any(windows, test))]
+const USB4_HOST_CLASS: &str = "&CC_0C0340";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,8 +89,16 @@ pub(super) fn query(index: u32) -> Option<PcieLink> {
             // link would describe another connection in the device tree.
             let current = rate(property(node, 9), property(node, 10));
             let maximum = rate(property(node, 11), property(node, 12));
-            return (current.is_some() || maximum.is_some())
-                .then_some(PcieLink { current, maximum });
+            return (current.is_some() || maximum.is_some()).then(|| PcieLink {
+                current,
+                maximum,
+                tunneled: tunneled(node),
+            });
+        }
+        // A bridge in a USB enclosure may pass NVMe commands through, but the
+        // PCI device further up is the USB host controller.
+        if id.starts_with(&[b'U' as u16, b'S' as u16, b'B' as u16, b'\\' as u16]) {
+            return None;
         }
         let mut parent = 0;
         if unsafe { CM_Get_Parent(&mut parent, node, 0) } != CR_SUCCESS || parent == node {
@@ -84,6 +107,100 @@ pub(super) fn query(index: u32) -> Option<PcieLink> {
         node = parent;
     }
     None
+}
+
+/// Whether a PCI endpoint sits behind a Thunderbolt or USB4 PCIe tunnel.
+/// Current Windows marks the devices below such a controller, under Intel's
+/// Thunderbolt driver as well as its own USB4 connection manager. Where it
+/// does not, the tunnel's port shares a PCIe switch with the controller's
+/// host interface; root ports are skipped, as every internal device shares
+/// the root complex.
+#[cfg(windows)]
+fn tunneled(endpoint: u32) -> bool {
+    let mut node = endpoint;
+    for _ in 0..16 {
+        if boolean(node, TUNNELED) == Some(true) {
+            return true;
+        }
+        let mut parent = 0;
+        if unsafe { CM_Get_Parent(&mut parent, node, 0) } != CR_SUCCESS || parent == node {
+            return false;
+        }
+        if !super::usb::device_id(parent).is_some_and(|id| id.starts_with("PCI\\")) {
+            return false;
+        }
+        if children(parent)
+            .into_iter()
+            .filter(|&branch| branch != node)
+            .any(|branch| {
+                host_interface(branch) || children(branch).into_iter().any(host_interface)
+            })
+        {
+            return true;
+        }
+        node = parent;
+    }
+    false
+}
+
+#[cfg(windows)]
+fn host_interface(node: u32) -> bool {
+    let service = super::super::disk::controller::service(node);
+    let ids = super::usb::string_list(node, &super::usb::HARDWARE_IDS);
+    is_host_interface(service.as_deref(), ids.as_deref().unwrap_or_default())
+}
+
+#[cfg(any(windows, test))]
+fn is_host_interface(service: Option<&str>, hardware_ids: &[String]) -> bool {
+    service.is_some_and(|service| {
+        HOST_INTERFACE_DRIVERS
+            .iter()
+            .any(|driver| driver.eq_ignore_ascii_case(service))
+    }) || hardware_ids
+        .iter()
+        .any(|id| id.to_ascii_uppercase().ends_with(USB4_HOST_CLASS))
+}
+
+/// A node's children, at most 64.
+#[cfg(windows)]
+fn children(node: u32) -> Vec<u32> {
+    let mut found = Vec::new();
+    let mut child = 0;
+    if unsafe { CM_Get_Child(&mut child, node, 0) } != CR_SUCCESS {
+        return found;
+    }
+    while found.len() < 64 {
+        found.push(child);
+        let mut next = 0;
+        if unsafe { CM_Get_Sibling(&mut next, child, 0) } != CR_SUCCESS || next == child {
+            break;
+        }
+        child = next;
+    }
+    found
+}
+
+#[cfg(windows)]
+fn boolean(node: u32, pid: u32) -> Option<bool> {
+    let key = DEVPROPKEY {
+        fmtid: PCI_PROPERTIES,
+        pid,
+    };
+    let mut value = [0u8; 1];
+    let mut size = value.len() as u32;
+    let mut kind = DEVPROPTYPE::default();
+    let status = unsafe {
+        CM_Get_DevNode_PropertyW(
+            node,
+            &key,
+            &mut kind,
+            Some(value.as_mut_ptr()),
+            &mut size,
+            0,
+        )
+    };
+    // DEVPROP_BOOLEAN is one byte, DEVPROP_TRUE being 0xFF.
+    (status == CR_SUCCESS && size == 1 && kind == DEVPROP_TYPE_BOOLEAN).then(|| value[0] != 0)
 }
 
 /// Service name of the driver that serves the disk (see `disk::controller`).
@@ -124,7 +241,7 @@ fn rate(generation: Option<u32>, lanes: Option<u32>) -> Option<PcieLinkRate> {
 }
 
 #[cfg(windows)]
-fn disk_node(index: u32) -> Option<u32> {
+pub(super) fn disk_node(index: u32) -> Option<u32> {
     let set = DeviceSet(unsafe {
         SetupDiGetClassDevsW(
             Some(&DISK_INTERFACE),
@@ -243,5 +360,25 @@ mod tests {
         assert!(rate(Some(4), Some(0)).is_none());
         assert!(rate(Some(4), None).is_none());
         assert!(rate(None, Some(4)).is_none());
+    }
+
+    #[test]
+    fn host_interfaces_are_known_by_driver_or_class() {
+        let ids = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        assert!(is_host_interface(Some("nhi"), &[]));
+        assert!(is_host_interface(Some("USB4HostRouter"), &[]));
+        assert!(is_host_interface(
+            None,
+            &ids(&[r"PCI\VEN_1022&DEV_162E&CC_0C0340", r"PCI\VEN_1022&DEV_162E"])
+        ));
+        // A PCIe switch port and an xHCI controller are not.
+        assert!(!is_host_interface(
+            Some("pci"),
+            &ids(&[r"PCI\VEN_8086&DEV_1136&CC_060400"])
+        ));
+        assert!(!is_host_interface(
+            Some("USBXHCI"),
+            &ids(&[r"PCI\VEN_8086&DEV_1138&CC_0C0330"])
+        ));
     }
 }

@@ -31,7 +31,7 @@
   "ArgusUninstalledText": "Argus 已從本機移除。",
   "appRunningOkKill": "{product} 正在執行。\n按一下「確定」以結束程式。",
   "failedToKillApp": "無法結束 {product}。請關閉後重試。",
-  "silentDowngrades": "此安裝程式已停用降級，無法執行無訊息安裝，請使用圖形介面。\n",
+  "silentDowngrades": "不支援降級安裝。如需安裝舊版本，請先解除安裝目前版本。\n",
   "ArgusServiceUpdating": "正在更新 Argus 特殊權限服務…",
   "ArgusDisableAdmin": "請先在 Argus 設定中關閉以系統管理員身分執行，再解除安裝。",
   "ArgusRemoveService": "偵測到已安裝的 Argus 特殊權限服務。是否一併解除安裝？\n\n解除安裝服務需要系統管理員授權，並會先還原 Windows 工作管理員。選取「否」將保留服務，服務會繼續隨 Windows 啟動。",
