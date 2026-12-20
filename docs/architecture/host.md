@@ -300,7 +300,9 @@ Windows 11 原生任务栏的按钮、小组件与时钟由 XAML 绘制，无独
 
 Windows 11 原生任务栏位置参考 `TaskbarAl`、`TaskbarDa`、组策略 `AllowNewsAndInterests` 与小组件包状态，通过 `RegNotifyChangeKeyValue` 与 `WM_SETTINGCHANGE` 监视变更。
 
-经典任务栏（Windows 10、StartAllBack 等无 XAML 容器）收窄按钮区（`MSTaskSwWClass` / `MSTaskListWClass`）腾出空间，并避开 Windows 10 资讯和兴趣子窗口（`DynamicContent2`）。监控记录自身收窄前后的边界，与 TrafficMonitor 等第三方工具共存时保留对方的收窄（#176）。关闭时若按钮区仍归自身收窄则恢复原边界。
+经典任务栏（Windows 10、StartAllBack 等无 XAML 容器）收窄按钮区（`MSTaskSwWClass` / `MSTaskListWClass`）腾出空间，并避开 Windows 10 资讯和兴趣子窗口（`DynamicContent2`）。按钮区所在条带中排在按钮之后的其他工具栏也会避开，例如停靠于任务栏的语言栏（`CiceroUIWndFrame`）。
+
+语言栏在监控收窄按钮后出现或变宽时，资源管理器重新排列的按钮末端可能恰好接近监控先前收窄到的位置，监控会把它当作自身的收窄而保留旧的原始边界；因此监控所在空间的末端另以这些工具栏的起点为限（#655）。监控记录自身收窄前后的边界，与 TrafficMonitor 等第三方工具共存时保留对方的收窄（#176）。关闭时若按钮区仍归自身收窄则恢复原边界。
 
 ### 跟踪任务栏
 
