@@ -165,7 +165,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "list_startup_items",
-        description: "Programs set to start when the user signs in, whether each is enabled, and whether changing it requires administrator rights (needsAdmin).",
+        description: "Programs set to start at sign-in or boot, and scheduled tasks that run at set times: whether each is enabled, what starts a scheduled task (triggers: boot, logon, time, daily, weekly, monthly), and whether changing it requires administrator rights (needsAdmin).",
         arguments: Vec::new,
         required: &[],
     },

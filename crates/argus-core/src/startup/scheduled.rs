@@ -1,6 +1,6 @@
-//! Non-system scheduled tasks with logon or boot triggers, enumerated through
-//! the Task Scheduler COM API (`ITaskService`) so the Startup page covers
-//! persistence entries like a streamlined Autoruns.
+//! Non-system scheduled tasks with logon, boot, or time triggers, enumerated
+//! through the Task Scheduler COM API (`ITaskService`) so the Startup page
+//! covers persistence entries like a streamlined Autoruns.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -16,8 +16,9 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::TaskScheduler::{
     IActionCollection, IExecAction, ILogonTrigger, IPrincipal, IRegisteredTask, ITaskDefinition,
     ITaskService, ITriggerCollection, TASK_ACTION_EXEC, TASK_ACTION_TYPE, TASK_ENUM_HIDDEN,
-    TASK_RUNLEVEL_HIGHEST, TASK_RUNLEVEL_TYPE, TASK_TRIGGER_BOOT, TASK_TRIGGER_LOGON,
-    TASK_TRIGGER_TYPE2, TaskScheduler,
+    TASK_RUNLEVEL_HIGHEST, TASK_RUNLEVEL_TYPE, TASK_TRIGGER_BOOT, TASK_TRIGGER_DAILY,
+    TASK_TRIGGER_LOGON, TASK_TRIGGER_MONTHLY, TASK_TRIGGER_MONTHLYDOW, TASK_TRIGGER_TIME,
+    TASK_TRIGGER_TYPE2, TASK_TRIGGER_WEEKLY, TaskScheduler,
 };
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::System::Variant::VARIANT;
@@ -74,16 +75,42 @@ enum Subject {
 
 #[derive(Debug, Default, Clone, Copy)]
 struct TriggerSummary {
-    has_boot: bool,
-    has_logon: bool,
+    kinds: u8,
     any_user_logon: bool,
     current_user_logon: bool,
     other_user_logon: bool,
 }
 
 impl TriggerSummary {
+    const BOOT: u8 = 1;
+    const LOGON: u8 = 2;
+    const TIME: u8 = 4;
+    const DAILY: u8 = 8;
+    const WEEKLY: u8 = 16;
+    const MONTHLY: u8 = 32;
+
     fn matches_startup(self) -> bool {
-        self.has_boot || self.has_logon
+        self.kinds != 0
+    }
+
+    fn has_boot(self) -> bool {
+        self.kinds & Self::BOOT != 0
+    }
+
+    /// The kinds in display order.
+    fn kinds(self) -> Vec<&'static str> {
+        [
+            (Self::BOOT, "boot"),
+            (Self::LOGON, "logon"),
+            (Self::TIME, "time"),
+            (Self::DAILY, "daily"),
+            (Self::WEEKLY, "weekly"),
+            (Self::MONTHLY, "monthly"),
+        ]
+        .into_iter()
+        .filter(|&(bit, _)| self.kinds & bit != 0)
+        .map(|(_, name)| name)
+        .collect()
     }
 }
 
@@ -321,6 +348,7 @@ fn inspect_task(
         command,
         path,
         location,
+        triggers: triggers.kinds(),
         machine,
         enabled,
         blocked,
@@ -352,10 +380,23 @@ fn read_triggers(
         if unsafe { trigger.Type(&mut kind) }.is_err() {
             continue;
         }
-        if kind == TASK_TRIGGER_BOOT {
-            summary.has_boot = true;
+        let bit = if kind == TASK_TRIGGER_BOOT {
+            TriggerSummary::BOOT
         } else if kind == TASK_TRIGGER_LOGON {
-            summary.has_logon = true;
+            TriggerSummary::LOGON
+        } else if kind == TASK_TRIGGER_TIME {
+            TriggerSummary::TIME
+        } else if kind == TASK_TRIGGER_DAILY {
+            TriggerSummary::DAILY
+        } else if kind == TASK_TRIGGER_WEEKLY {
+            TriggerSummary::WEEKLY
+        } else if kind == TASK_TRIGGER_MONTHLY || kind == TASK_TRIGGER_MONTHLYDOW {
+            TriggerSummary::MONTHLY
+        } else {
+            0
+        };
+        summary.kinds |= bit;
+        if kind == TASK_TRIGGER_LOGON {
             let mut user_id = BSTR::new();
             if let Ok(logon) = trigger.cast::<ILogonTrigger>() {
                 let _ = unsafe { logon.UserId(&mut user_id) };
@@ -402,7 +443,7 @@ fn read_principal(definition: &ITaskDefinition, current_sid: Option<&str>) -> Pr
 fn classify_scope(triggers: TriggerSummary, principal: PrincipalSummary) -> (&'static str, bool) {
     if principal.subject == Some(Subject::SystemService) {
         ("systemTask", true)
-    } else if triggers.has_boot
+    } else if triggers.has_boot()
         || triggers.any_user_logon
         || principal.subject == Some(Subject::BroadGroup)
     {
@@ -737,7 +778,7 @@ mod tests {
         assert_eq!(
             classify_scope(
                 TriggerSummary {
-                    has_logon: true,
+                    kinds: TriggerSummary::LOGON,
                     current_user_logon: true,
                     ..Default::default()
                 },
@@ -753,7 +794,7 @@ mod tests {
         assert_eq!(
             classify_scope(
                 TriggerSummary {
-                    has_logon: true,
+                    kinds: TriggerSummary::LOGON,
                     current_user_logon: true,
                     ..Default::default()
                 },
@@ -769,7 +810,7 @@ mod tests {
         assert_eq!(
             classify_scope(
                 TriggerSummary {
-                    has_boot: true,
+                    kinds: TriggerSummary::BOOT,
                     ..Default::default()
                 },
                 PrincipalSummary {
@@ -784,7 +825,7 @@ mod tests {
         assert_eq!(
             classify_scope(
                 TriggerSummary {
-                    has_logon: true,
+                    kinds: TriggerSummary::LOGON,
                     any_user_logon: true,
                     ..Default::default()
                 },
@@ -800,7 +841,7 @@ mod tests {
         assert_eq!(
             classify_scope(
                 TriggerSummary {
-                    has_logon: true,
+                    kinds: TriggerSummary::LOGON,
                     other_user_logon: true,
                     ..Default::default()
                 },
@@ -810,6 +851,21 @@ mod tests {
                 },
             ),
             ("otherTask", true)
+        );
+
+        // A time-triggered current-user task -> userTask, standard rights suffice.
+        assert_eq!(
+            classify_scope(
+                TriggerSummary {
+                    kinds: TriggerSummary::TIME,
+                    ..Default::default()
+                },
+                PrincipalSummary {
+                    subject: Some(Subject::CurrentUser),
+                    highest_run_level: false,
+                },
+            ),
+            ("userTask", false)
         );
     }
 
@@ -1035,6 +1091,7 @@ mod tests {
             .find(|item| item.entry == full_path)
             .expect("temporary logon task listed in startup::list");
         assert_eq!(found.location, "userTask");
+        assert_eq!(found.triggers, ["logon"]);
         assert!(!found.machine);
         assert!(!found.enabled);
         assert_eq!(found.name, task_name);
@@ -1056,5 +1113,94 @@ mod tests {
             super::super::delete(&found.id),
             Err(ActionError::NotFound)
         ));
+    }
+
+    #[test]
+    fn current_user_time_triggered_task_is_listed() {
+        use windows::Win32::System::TaskScheduler::{
+            ITaskFolder, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN,
+        };
+
+        let sid = current_user_sid().expect("current user SID");
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let task_name = format!("ArgusStartupTimeTest-{}-{nanos}", std::process::id());
+        let full_path = format!("\\{task_name}");
+
+        let (_apartment, service) = connect().expect("connect TaskScheduler");
+        let root = unsafe { service.GetFolder(&BSTR::from("\\")) }.expect("root folder");
+
+        struct TaskCleanup {
+            folder: ITaskFolder,
+            name: String,
+        }
+        impl Drop for TaskCleanup {
+            fn drop(&mut self) {
+                unsafe {
+                    let _ = self.folder.DeleteTask(&BSTR::from(self.name.as_str()), 0);
+                }
+            }
+        }
+        let _cleanup = TaskCleanup {
+            folder: root.clone(),
+            name: task_name.clone(),
+        };
+
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers>
+    <TimeTrigger>
+      <StartBoundary>2025-01-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{sid}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <Enabled>false</Enabled>
+    <Hidden>true</Hidden>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>C:\Windows\System32\cmd.exe</Command>
+      <Arguments>/c exit</Arguments>
+    </Exec>
+  </Actions>
+</Task>"#
+        );
+
+        unsafe {
+            root.RegisterTask(
+                &BSTR::from(task_name.as_str()),
+                &BSTR::from(xml.as_str()),
+                TASK_CREATE_OR_UPDATE.0,
+                &VARIANT::default(),
+                &VARIANT::default(),
+                TASK_LOGON_INTERACTIVE_TOKEN,
+                &VARIANT::default(),
+            )
+        }
+        .expect("register temporary time-triggered task");
+
+        let meta = MetaStore::new();
+        let items = super::super::list(&meta);
+        let found = items
+            .iter()
+            .find(|item| item.entry == full_path)
+            .expect("time-triggered task listed in startup::list");
+        assert_eq!(found.location, "userTask");
+        assert_eq!(found.triggers, ["time"]);
+        assert!(!found.machine);
+        // The task is registered disabled, with a one-time trigger in the
+        // past, so it never runs even if the test is killed before cleanup;
+        // only the trigger's own Enabled decides whether it is listed.
+        assert!(!found.enabled);
     }
 }

@@ -37,7 +37,8 @@
   "search": "Pesquisar nome, editor ou comando",
   "column": {
     "publisher": "Editor",
-    "location": "Local"
+    "location": "Local",
+    "trigger": "Gatilho"
   },
   "missing": {
     "label": "Arquivo ausente",
@@ -68,5 +69,13 @@
     "folder": "Pasta de inicialização",
     "package": "Pacote de aplicativo",
     "task": "Tarefa agendada"
+  },
+  "trigger": {
+    "boot": "Inicialização",
+    "logon": "Logon",
+    "time": "Agendado",
+    "daily": "Diário",
+    "weekly": "Semanal",
+    "monthly": "Mensal"
   }
 }
