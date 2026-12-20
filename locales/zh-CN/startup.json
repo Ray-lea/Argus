@@ -55,7 +55,6 @@
     }
   },
   "blocked": {
-    "managed": "此应用不允许手动更改该启动任务。",
     "unavailable": "暂时无法读取此启动项的状态，未进行更改。"
   },
   "stateUnavailable": "无法读取",

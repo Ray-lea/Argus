@@ -1099,10 +1099,10 @@ impl NativeTable {
             (Page::Processes, _) if field.kind == CellKind::ProcessText => col
                 .and_then(|c| row.column_text(c))
                 .map(|value| columns::shown(field.key, value).into_owned()),
-            (Page::Startup, "enabled") => row
-                .startup_info()?
-                .blocked
-                .map(|reason| label(&format!("startup.blocked.{reason}"))),
+            (Page::Startup, "enabled") => row.startup_info()?.blocked.map(|reason| match reason {
+                "managed" => label("startup.managed"),
+                _ => label(&format!("startup.blocked.{reason}")),
+            }),
             _ => None,
         }
     }

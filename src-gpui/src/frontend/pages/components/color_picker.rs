@@ -5,7 +5,6 @@ use super::*;
 use crate::frontend::layout::anchor_probe;
 use crate::frontend::monitors::MonitorPatch;
 use crate::frontend::state::{ColorDrag, ColorPickerState, ColorTarget};
-use crate::frontend::widgets::Field;
 use crate::settings::{DesktopMonitorPatch, TaskbarMonitorPatch};
 use argus_core::monitors::parse_hex_color;
 use gpui_kit::gpui::{linear_color_stop, linear_gradient, point, rgb};
@@ -416,11 +415,9 @@ impl Desktop {
         let current_bg = parse_hex_color(&current)
             .map(rgba_from_rgb)
             .unwrap_or(pure_hue);
-        let sv_cursor_x = (picker.sat.clamp(0., 1.) * SV_WIDTH - 6.).clamp(0., SV_WIDTH - 12.);
-        let sv_cursor_y =
-            ((1. - picker.val.clamp(0., 1.)) * SV_HEIGHT - 6.).clamp(0., SV_HEIGHT - 12.);
-        let hue_cursor_x =
-            ((picker.hue / 360.).clamp(0., 1.) * SV_WIDTH - 7.).clamp(0., SV_WIDTH - 14.);
+        let sv_cursor_x = (picker.sat * SV_WIDTH - 6.).clamp(0., SV_WIDTH - 12.);
+        let sv_cursor_y = ((1. - picker.val) * SV_HEIGHT - 6.).clamp(0., SV_HEIGHT - 12.);
+        let hue_cursor_x = ((picker.hue / 360.) * SV_WIDTH - 7.).clamp(0., SV_WIDTH - 14.);
 
         let sv_box = div()
             .id("color-picker-sv-box")
@@ -526,7 +523,6 @@ impl Desktop {
             .child(div().flex_1().child(self.text_field(
                 &input,
                 widgets::input(&input),
-                Field::Boxed,
                 "#RRGGBB".into(),
                 true,
                 window,

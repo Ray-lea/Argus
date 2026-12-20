@@ -443,8 +443,7 @@ impl Desktop {
                 .rounded(px(4.))
                 .px(px(spacing))
                 .text_color(if chosen { p.ink } else { p.muted })
-                // The chosen page keeps its fill while hovered or pressed
-                // (`.nav-item[aria-selected]` follows `:hover` and `:active`).
+                // The chosen page keeps its stronger fill while hovered or pressed.
                 .hover(move |s| {
                     s.bg(if chosen { hover_strong } else { hover })
                         .text_color(p.ink)
@@ -932,14 +931,13 @@ impl Desktop {
                         + px(34. + 12. + 2.);
                     (room <= width).then(|| short.into())
                 };
-                // A Fluent text box (`.process.search input`): the control face with a
-                // stronger bottom edge; focused, a 2 px accent bottom on the raised
-                // layer; while it filters the list, it wears the accent.
+                // Search input: `Palette::control_face` with a stronger bottom
+                // edge; focused, a 2 px accent bottom on `Palette::layer_strong`;
+                // while filtering the list, tinted with `Palette::accent`.
                 let hover = p.control_hover;
                 let (border, background) = if filled {
                     (
                         p.accent.opacity(0.55),
-                        // `color-mix(in srgb, var(--accent) 9%, var(--control))`
                         theme::mix(p.control_face, p.accent, 0.09),
                     )
                 } else if focused {
@@ -964,8 +962,7 @@ impl Desktop {
                     .bg(background)
                     .when(!filled && !focused, |d| d.hover(move |s| s.bg(hover)))
                     .when(edge.is_none(), |d| d.child(widgets::control_edge(&p)))
-                    // The icon 10 px from the edge and the text 34 px inside it
-                    // (`.process.search > svg`, `padding-left: 34px`).
+                    // Icon sits 10 px from the left edge; text starts at 34 px.
                     .when_some(shown.filter(|_| empty), |d, shown| {
                         d.child(widgets::placeholder(
                             shown,
@@ -1269,7 +1266,7 @@ impl Desktop {
             }))
             .child(
                 self.tool_face(PICK_WINDOW, "", Some("CrosshairIcon"), active)
-                    .when(active, |b| b.border_color(p.accent.opacity(0.55)))
+                    .when(active, |b| b.border_color(p.accent))
                     .accessibility_label(title)
                     .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -1463,7 +1460,7 @@ impl Desktop {
             })
     }
 
-    /// Pages with controls of their own in the page bar (`.page-controls`).
+    /// Pages with controls of their own in the page bar.
     fn has_controls(&self, window: &Window) -> bool {
         if self.compact_process_toolbar(window) {
             return false;
@@ -1489,8 +1486,8 @@ impl Desktop {
                     != status.version.as_deref().unwrap_or_default()
             })
     }
-    /// The narrowest the search box gets: its placeholder and the room around
-    /// it (`--fit` in the interface's SearchBox), measured for the current face and size.
+    /// Minimum search box width: placeholder plus icon/padding, measured for
+    /// the current font face and size.
     fn search_fit(&self, window: &Window, cx: &App) -> Pixels {
         let placeholder = label(self.search_placeholder());
         let size = theme::font(13.);
@@ -1780,7 +1777,7 @@ impl Desktop {
         } else {
             badge_color.opacity(0.4)
         };
-        let hint = label(&format!("shell.elevation.{privilege}Hint"));
+        let hint = label(&format!("settings.about.{privilege}"));
         let order_held = self.table_chrome.held_order
             && self.table_chrome.pointer_in_table
             && self.hover_holds_order()
@@ -2203,7 +2200,7 @@ impl Render for Desktop {
             .render_count
             .set(self.nav.render_count.get().wrapping_add(1));
         if std::mem::take(&mut self.nav.page_enter_pending) {
-            // As a CSS animation: it starts when first drawn, after the switch's work.
+            // Start the entrance motion on first paint, after page-switch work finishes.
             self.nav.page_switched = Instant::now();
             self.hold_entrance(window, cx);
         }

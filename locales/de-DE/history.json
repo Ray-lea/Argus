@@ -17,7 +17,7 @@
     "start": "Prozess beobachten",
     "stop": "Aufzeichnung stoppen",
     "delete": "Aufzeichnung löschen",
-    "note": "Jeder Start vom selben Pfad wird separat aufgezeichnet. Die Daten bleiben bis zu 7 Tage erhalten. Bei Erreichen des Speicherlimits werden die ältesten Daten früher gelöscht. Stoppen behält die Daten bei. Löschen beendet die Beobachtung und entfernt die Aufzeichnung. Nach einem Neustart von Argus die Beobachtung erneut starten.",
+    "note": "Aufzeichnungen bleiben bis zu 7 Tage erhalten; nach einem Neustart von Argus muss die Beobachtung neu gestartet werden.",
     "metric": {
       "memory": "Privater Arbeitssatz",
       "commit": "Privat zugesicherter Speicher"
@@ -122,6 +122,7 @@
       "memCompressed": "Komprimierter Speicher",
       "pagedPool": "Ausgelagerter Pool",
       "nonpagedPool": "Nicht ausgelagerter Pool",
+      "memoryTemp": "Speichertemperatur",
       "batteryRate": "Lade- und Entladeleistung des Akkus",
       "batteryVoltage": "Akkuspannung",
       "batteryTemp": "Akkutemperatur",
@@ -140,6 +141,7 @@
       "memCompressed": "Komprimiert",
       "pagedPool": "Ausgel. Pool",
       "nonpagedPool": "Nicht ausgel. Pool",
+      "memoryTemp": "Speichertemp.",
       "batteryRate": "Akkuleistung",
       "batteryVoltage": "Akkuspannung",
       "batteryTemp": "Akkutemp."
@@ -157,6 +159,8 @@
     "gpuShared": "{name} gemeinsamer GPU-Speicher",
     "gpuPower": "{name} Leistung",
     "gpuClock": "{name} Geschwindigkeit",
+    "gpuHotspot": "{name} Hotspot-Temperatur",
+    "gpuMemoryTemp": "{name} VRAM-Temperatur",
     "gpuFan": "{name} Lüfter"
   },
   "part": {
@@ -394,6 +398,8 @@
     "gpuShared": "Gemeinsamer GPU-Speicher",
     "gpuPower": "Leistung",
     "gpuClock": "Geschwindigkeit",
+    "gpuHotspot": "Hotspot-Temperatur",
+    "gpuMemoryTemp": "VRAM-Temperatur",
     "gpuFan": "Lüfter"
   },
   "page": {

@@ -1132,15 +1132,13 @@ impl Desktop {
         }
         let kind = error.kind();
         // A cause of Argus's own, worded not to repeat the operation.
-        if let Some(key) = service_failure {
-            let cause = format!("services.cause.{kind}");
-            let text = argus_core::i18n::text(&cause);
-            if text != cause {
-                return argus_core::i18n::format(
-                    key,
-                    &[("name", &service_name(meta)), ("error", &text)],
-                );
-            }
+        if let Some(key) = service_failure
+            && let Some(text) = failure_texts::service_cause(kind)
+        {
+            return argus_core::i18n::format(
+                key,
+                &[("name", &service_name(meta)), ("error", &text)],
+            );
         }
         if let HostActionError::Hotkey(err) = error
             && command.contains("hotkey")
@@ -1166,12 +1164,15 @@ impl Desktop {
             }
         }
         let name = self.process_name(pid, meta);
-        if let Some(action) = failure_texts::own_error_texts(command) {
-            let key = format!("actions.{action}.error.{kind}");
-            let result = argus_core::i18n::format(&key, &[("name", &name)]);
-            if result != key {
-                return result;
-            }
+        if let Some(action) = failure_texts::own_error_texts(command)
+            && let Some(result) = failure_texts::format_action_cause(action, kind, &name)
+        {
+            return result;
+        }
+        if failure_texts::connection_failure(command).is_some()
+            && let Some(result) = failure_texts::connection_cause(kind)
+        {
+            return result;
         }
         let group = if command == "run_task" {
             Some("tasks.error")
@@ -1179,8 +1180,6 @@ impl Desktop {
             Some("startup.toggle.error")
         } else if service {
             Some("services.error")
-        } else if failure_texts::connection_failure(command).is_some() {
-            Some("connections.close.error")
         } else {
             None
         };
@@ -1736,6 +1735,7 @@ impl Desktop {
                     .unwrap_or(10)
                     .max(1)
             };
+            let glide = matches!(key, "home" | "end" | "pageup" | "pagedown");
             if let Some(row) = navigation_row(&self.process.rows, key, selected, page) {
                 let key = row.key.clone();
                 // Keyboard moves select; they never toggle the selection off.
@@ -1747,8 +1747,9 @@ impl Desktop {
                     FrontendAction::Select(key.clone())
                 };
                 self.act(action, window, cx);
-                // As little as shows the row, as the table's own keys scroll.
-                self.bring_into_view(key, ScrollStrategy::Nearest, cx);
+                // As little as shows the row, as the table's own keys scroll;
+                // a page or an end away it glides there.
+                self.bring_into_view(key, ScrollStrategy::Nearest, glide, cx);
             }
             cx.stop_propagation();
             return;
@@ -1902,7 +1903,7 @@ impl Desktop {
             {
                 let key = self.process.rows[index].key.clone();
                 self.act(FrontendAction::Select(key.clone()), window, cx);
-                self.bring_into_view(key, ScrollStrategy::Nearest, cx);
+                self.bring_into_view(key, ScrollStrategy::Nearest, false, cx);
             }
             cx.stop_propagation();
             return;

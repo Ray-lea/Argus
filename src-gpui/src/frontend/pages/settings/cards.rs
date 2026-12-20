@@ -126,7 +126,7 @@ impl Desktop {
         error.map(|error| self.card_error(id, error, cx))
     }
 
-    /// One setting (`.setting`): icon, title and description, controls on the right.
+    /// One setting row: icon, title and description, controls on the right.
     pub(in crate::frontend) fn setting(
         &self,
         id: &str,
@@ -143,6 +143,29 @@ impl Desktop {
     /// table of options, previews to choose from. The icon stays beside the
     /// title, as on the other cards, rather than in the middle of the card's
     /// height; the part lines up with the title.
+    pub(in crate::frontend) fn setting_with_body_opt(
+        &self,
+        id: &str,
+        glyph: &str,
+        title: &str,
+        desc: Option<&str>,
+        body: AnyElement,
+    ) -> SectionCard {
+        let title = label(title);
+        let desc = desc.map(label);
+        let element = self.setting_card(
+            id,
+            self.glyph(glyph),
+            title.clone(),
+            desc.clone().map(|d| d.into_any_element()),
+            None,
+            Vec::new(),
+            Some(body),
+        );
+        let terms: Vec<String> = std::iter::once(title).chain(desc).collect();
+        SectionCard::new(element, terms)
+    }
+
     pub(in crate::frontend) fn setting_with_body(
         &self,
         id: &str,
@@ -151,18 +174,7 @@ impl Desktop {
         desc: &str,
         body: AnyElement,
     ) -> SectionCard {
-        let title = label(title);
-        let desc = label(desc);
-        let element = self.setting_card(
-            id,
-            self.glyph(glyph),
-            title.clone(),
-            Some(desc.clone().into_any_element()),
-            None,
-            Vec::new(),
-            Some(body),
-        );
-        SectionCard::new(element, [title, desc])
+        self.setting_with_body_opt(id, glyph, title, Some(desc), body)
     }
 
     #[allow(clippy::too_many_arguments)]

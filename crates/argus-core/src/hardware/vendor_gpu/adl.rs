@@ -74,6 +74,8 @@ struct Device {
     pci: Pci,
     index: i32,
     scope: Option<PowerScope>,
+    /// Whether this enumeration logged the adapter's PMLog sensors yet.
+    described: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -99,6 +101,26 @@ fn initial_scope(pnp: &[u8]) -> Option<PowerScope> {
                 .any(|device| part.eq_ignore_ascii_case(device))
         })
         .then_some(PowerScope::Unavailable)
+}
+
+/// The PCI address of an AMD adapter ADL lists as present or existing. With
+/// the display off or over Remote Desktop, ADL reports every index of a GPU
+/// as not present but still existing, and PMLog keeps answering for it
+/// (GitHub issue 681).
+fn listed(adapter: &Adapter) -> Option<Pci> {
+    if (adapter.present == 0 && adapter.exists == 0)
+        || !matches!(adapter.vendor, 1002 | 0x1002)
+        || !(0..=255).contains(&adapter.bus)
+        || !(0..=31).contains(&adapter.device)
+        || !(0..=7).contains(&adapter.function)
+    {
+        return None;
+    }
+    Some((
+        adapter.bus as u32,
+        adapter.device as u32,
+        adapter.function as u32,
+    ))
 }
 
 unsafe extern "C" fn allocate(size: i32) -> *mut c_void {
@@ -157,26 +179,20 @@ impl Adl {
             {
                 return None;
             }
-            for adapter in adapters {
-                if adapter.present == 0
-                    || !matches!(adapter.vendor, 1002 | 0x1002)
-                    || !(0..=255).contains(&adapter.bus)
-                    || !(0..=31).contains(&adapter.device)
-                    || !(0..=7).contains(&adapter.function)
-                {
+            // Present indices first, so a GPU keeps the one that drives a
+            // display when it has both kinds.
+            adapters.sort_by_key(|adapter| adapter.present == 0);
+            for adapter in &adapters {
+                let Some(pci) = listed(adapter) else {
                     continue;
-                }
-                let pci = (
-                    adapter.bus as u32,
-                    adapter.device as u32,
-                    adapter.function as u32,
-                );
+                };
                 // ADL can expose two display indices for the same physical GPU.
                 if !result.adapters.iter().any(|device| device.pci == pci) {
                     result.adapters.push(Device {
                         pci,
                         index: adapter.index,
                         scope: initial_scope(&adapter.pnp).or_else(|| initial_scope(&adapter.udid)),
+                        described: false,
                     });
                 }
             }
@@ -216,6 +232,14 @@ impl Adl {
                     };
                     if unsafe { query(self.context, index, &mut log) } == 0 {
                         reading = decode(&log, scope);
+                        if !std::mem::replace(&mut device.described, true) {
+                            log::info!(
+                                target: "argus_diagnostics",
+                                "adl pmlog sensors; bus={}; scope={scope:?}; supported={}",
+                                device.pci.0,
+                                supported(&log)
+                            );
+                        }
                     }
                 }
                 if scope == PowerScope::Discrete
@@ -288,6 +312,23 @@ fn asic_scope(answer: Option<Option<(i32, i32)>>) -> (PowerScope, bool) {
         ),
         Some(None) => (PowerScope::Graphics, false),
         None => (PowerScope::Graphics, true),
+    }
+}
+
+/// The sensors the driver marks supported, as `id=raw` in ADL_PMLOG_SENSORS
+/// order, for telling which a reading came from on an unfamiliar board.
+fn supported(log: &Log) -> String {
+    let list = log
+        .sensors
+        .iter()
+        .enumerate()
+        .filter(|(_, sensor)| sensor.supported != 0)
+        .map(|(id, sensor)| format!("{id}={}", sensor.value))
+        .collect::<Vec<_>>();
+    if list.is_empty() {
+        "none".into()
+    } else {
+        list.join(" ")
     }
 }
 
@@ -376,6 +417,17 @@ mod tests {
         assert!(matches!(d.policy, Some(crate::hardware::GpuPolicy::Adl(3))));
         log.sensors[27].supported = 0;
         assert_eq!(decode(&log, PowerScope::Discrete).details.hotspot_c, None);
+        assert_eq!(
+            supported(&log),
+            "8=45 9=58 10=64 11=65 15=0 20=101 24=66 35=3"
+        );
+        assert_eq!(
+            supported(&Log {
+                size: 2052,
+                sensors: [Sensor::default(); 256]
+            }),
+            "none"
+        );
     }
     #[test]
     fn distinguishes_board_from_chip_and_missing_from_zero() {
@@ -456,5 +508,20 @@ mod tests {
             assert_eq!(reading.watts, Some(watts as f32));
             assert_eq!(reading.source, Some(GpuPowerSource::AdlGfx));
         }
+    }
+    #[test]
+    fn lists_gpus_that_exist_without_being_present() {
+        let adapter = |vendor, present, exists| {
+            // SAFETY: every field is a plain integer or byte array.
+            let mut adapter: Adapter = unsafe { std::mem::zeroed() };
+            (adapter.vendor, adapter.bus, adapter.device) = (vendor, 45, 0);
+            (adapter.present, adapter.exists) = (present, exists);
+            adapter
+        };
+        assert_eq!(listed(&adapter(0x1002, 1, 1)), Some((45, 0, 0)));
+        assert_eq!(listed(&adapter(0x1002, 0, 1)), Some((45, 0, 0)));
+        assert_eq!(listed(&adapter(1002, 1, 0)), Some((45, 0, 0)));
+        assert_eq!(listed(&adapter(0x1002, 0, 0)), None);
+        assert_eq!(listed(&adapter(0x10DE, 1, 1)), None);
     }
 }

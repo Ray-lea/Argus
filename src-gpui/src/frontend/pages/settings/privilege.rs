@@ -165,10 +165,10 @@ pub(in crate::frontend) fn administrator_view(
         },
     ];
     if status.is_some() && !supported {
-        notes.push("settings.administrator.development");
+        notes.push("admin.development");
     }
     if supported && !eligible {
-        notes.push("settings.administrator.standardAccount");
+        notes.push("admin.standardAccount");
     }
     AdministratorView {
         state,
@@ -366,6 +366,27 @@ impl Desktop {
         )
     }
 
+    /// Secondary button shown in portable-edition warnings to guide users to
+    /// the installer download page.
+    fn portable_installer_alt(&self) -> Option<(String, widgets::Handler)> {
+        self.portable().then(|| {
+            (
+                label("settings.portable.useInstaller"),
+                Rc::new(
+                    |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                        this.request(
+                            crate::app_command::AppCommand::OpenDownloadPage,
+                            None,
+                            crate::app_command::RequestMeta::default(),
+                            window,
+                            cx,
+                        );
+                    },
+                ) as widgets::Handler,
+            )
+        })
+    }
+
     /// Installs, starts, updates, repairs or removes the service. Installing
     /// and removing ask first, and so does a repair: it authorizes this
     /// account anew, which is confirmed with what an installation grants.
@@ -378,7 +399,7 @@ impl Desktop {
         if self.overlay.busy.contains("privilege") {
             return;
         }
-        let (title, body, confirm) = match action {
+        let (title, mut body, confirm) = match action {
             argus_service::ManageServiceAction::Install => (
                 label("settings.privilege.install.title"),
                 label("settings.privilege.install.body"),
@@ -386,18 +407,17 @@ impl Desktop {
             ),
             argus_service::ManageServiceAction::Repair => (
                 label("settings.privilege.repair.title"),
-                format!(
-                    "{}\n\n{}",
-                    label("settings.privilege.repair.body"),
-                    label("settings.privilege.install.body")
-                ),
+                label("settings.privilege.repair.body"),
                 "settings.privilege.repair.confirm",
             ),
             argus_service::ManageServiceAction::Uninstall => (
                 label("settings.privilege.uninstall.title"),
-                label(uninstall_body(
-                    self.held.taskmgr.get().map(|status| status.state),
-                )),
+                tr!(
+                    "settings.privilege.uninstall.body",
+                    lead = label(uninstall_lead(
+                        self.held.taskmgr.get().map(|status| status.state),
+                    ))
+                ),
                 "settings.privilege.uninstall.confirm",
             ),
             argus_service::ManageServiceAction::Update
@@ -406,11 +426,18 @@ impl Desktop {
                 return;
             }
         };
+        let alt = if action == argus_service::ManageServiceAction::Install && self.portable() {
+            body.push_str("\n\n");
+            body.push_str(&label("settings.privilege.install.portableWarning"));
+            self.portable_installer_alt()
+        } else {
+            None
+        };
         let danger = action == argus_service::ManageServiceAction::Uninstall;
         let run = move |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
             this.service_action(action, window, cx)
         };
-        self.ask(title, body, label(confirm), danger, run, window, cx);
+        self.ask_with_alt(title, body, label(confirm), danger, run, alt, window, cx);
     }
 
     /// Says once per run that the service is registered but damaged, with a
@@ -683,6 +710,20 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.portable() && enabled && !self.held.settings.kernel_sensors {
+            let alt = self.portable_installer_alt();
+            self.ask_with_alt(
+                label("settings.sensors.portableConfirm.title"),
+                label("settings.sensors.portableConfirm.body"),
+                label("settings.sensors.portableConfirm.confirm"),
+                false,
+                |this, window, cx| this.request_sensors(true, false, window, cx),
+                alt,
+                window,
+                cx,
+            );
+            return;
+        }
         self.request_sensors(enabled, false, window, cx);
     }
 
@@ -890,12 +931,21 @@ impl Desktop {
             this.task_manager_action(action, window, cx)
         };
         if enable {
-            self.ask(
+            let mut body = label("settings.taskManager.confirm.body");
+            let alt = if self.portable() {
+                body.push_str("\n\n");
+                body.push_str(&label("settings.taskManager.confirm.portableWarning"));
+                self.portable_installer_alt()
+            } else {
+                None
+            };
+            self.ask_with_alt(
                 label("settings.taskManager.confirm.title"),
-                label("settings.taskManager.confirm.body"),
+                body,
                 label("settings.taskManager.enable"),
                 false,
                 run,
+                alt,
                 window,
                 cx,
             );
@@ -929,26 +979,21 @@ impl Desktop {
         );
     }
 
-    /// Running Argus as administrator through the one-time grant
-    ///; the onboarding shows the same
-    /// card and defers the restart to its end.
-    pub(in crate::frontend) fn administrator_card(
+    /// What the administrator setting shows, its error and its controls, under
+    /// `id`: the same on the settings card and in the onboarding.
+    fn administrator_parts(
         &self,
+        id: &'static str,
         onboarding: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> SectionCard {
+    ) -> (AdministratorView, Option<AnyElement>, Vec<AnyElement>) {
         let status = self.held.administrator.get();
         let busy = self.overlay.busy.contains("administrator");
         let loading = (!self.held.administrator.came()
             && !self.overlay.errors.contains_key("administratorStatus"))
             || self.overlay.busy.contains("administratorStatus");
         let view = administrator_view(status, loading, busy, onboarding);
-        let note = div()
-            .flex()
-            .flex_col()
-            .children(view.notes.iter().map(|key| div().child(label(key))))
-            .into_any_element();
         let error = self
             .overlay
             .errors
@@ -965,15 +1010,7 @@ impl Desktop {
                     })
             })
             .or_else(|| self.overlay.errors.get("administratorStatus").cloned());
-        let error = self.card_error_opt(
-            if onboarding {
-                "onboarding-administrator"
-            } else {
-                "administrator"
-            },
-            error,
-            cx,
-        );
+        let error = self.card_error_opt(id, error, cx);
         let mut controls = vec![];
         if view.repair {
             controls.push(
@@ -991,11 +1028,7 @@ impl Desktop {
             );
         }
         controls.push(self.toggle(
-            if onboarding {
-                "onboarding-administrator"
-            } else {
-                "administrator"
-            },
+            id,
             label("settings.administrator.allow"),
             view.checked,
             view.disabled,
@@ -1003,6 +1036,21 @@ impl Desktop {
             window,
             cx,
         ));
+        (view, error, controls)
+    }
+
+    /// Running Argus as administrator through the one-time grant.
+    pub(in crate::frontend) fn administrator_card(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> SectionCard {
+        let (view, error, controls) = self.administrator_parts("administrator", false, window, cx);
+        let note = div()
+            .flex()
+            .flex_col()
+            .children(view.notes.iter().map(|key| div().child(label(key))))
+            .into_any_element();
         self.feature(
             "administrator",
             "ShieldIcon",
@@ -1017,9 +1065,107 @@ impl Desktop {
         )
     }
 
+    /// Compact administrator status row for the onboarding step, avoiding
+    /// repeating the step's heading title and description.
+    pub(in crate::frontend) fn administrator_onboarding(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.nav.palette;
+        let (view, error, controls) =
+            self.administrator_parts("onboarding-administrator", true, window, cx);
+        let state = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .when(view.tone == "busy", |d| {
+                        d.child(self.spinner(14., p.accent))
+                    })
+                    .when(view.tone == "ok", |d| {
+                        d.child(icon("CheckIcon", p.accent).size(px(14.)))
+                    })
+                    .child(div().flex_1().min_w_0().child(label(view.state))),
+            )
+            .child(
+                div()
+                    .mt(px(2.))
+                    .flex()
+                    .flex_col()
+                    .text_size(theme::font(12.))
+                    .text_color(p.muted)
+                    .children(view.notes.iter().map(|key| div().child(label(key)))),
+            );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .flex_shrink_0()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(16.))
+                    .min_h(px(56.))
+                    .px(px(14.))
+                    .py(px(10.))
+                    .border_1()
+                    .border_color(p.stroke)
+                    .rounded(px(6.))
+                    .bg(p.layer)
+                    .child(state)
+                    .child(div().flex().items_center().gap(px(8.)).children(controls)),
+            )
+            .when_some(error, |d, error| {
+                d.child(
+                    div()
+                        .text_size(theme::font(12.))
+                        .text_color(p.danger)
+                        .child(error),
+                )
+            })
+            .into_any_element()
+    }
+
     /// Turns the administrator start on or off, or repairs it. Outside the
     /// onboarding the host restarts Argus at once with the new permissions.
     fn set_administrator(
+        &mut self,
+        enabled: bool,
+        repair: bool,
+        onboarding: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.overlay.busy.contains("administrator") {
+            return;
+        }
+        if self.portable() && enabled && !repair {
+            let alt = self.portable_installer_alt();
+            self.ask_with_alt(
+                label("settings.administrator.portableConfirm.title"),
+                label("settings.administrator.portableConfirm.body"),
+                label("settings.administrator.portableConfirm.confirm"),
+                false,
+                move |this, window, cx| {
+                    this.apply_set_administrator(true, false, onboarding, window, cx);
+                },
+                alt,
+                window,
+                cx,
+            );
+            return;
+        }
+        self.apply_set_administrator(enabled, repair, onboarding, window, cx);
+    }
+
+    fn apply_set_administrator(
         &mut self,
         enabled: bool,
         repair: bool,
@@ -1051,16 +1197,16 @@ impl Desktop {
 /// state the card shows: the removal restores Windows Task Manager only where
 /// Argus's value is in the entry, and keeps another program's configuration
 /// as it is. Unread, it says what is done in either case.
-fn uninstall_body(replacement: Option<TaskmgrState>) -> &'static str {
+fn uninstall_lead(replacement: Option<TaskmgrState>) -> &'static str {
     match replacement {
         Some(TaskmgrState::Enabled | TaskmgrState::RecoveryNeeded) => {
-            "settings.privilege.uninstall.body"
+            "settings.privilege.uninstall.leadRestore"
         }
         Some(TaskmgrState::Disabled | TaskmgrState::Revoked) => {
-            "settings.privilege.uninstall.bodyNative"
+            "settings.privilege.uninstall.leadNative"
         }
-        Some(TaskmgrState::Conflict) => "settings.privilege.uninstall.bodyOther",
-        None => "settings.privilege.uninstall.bodyUnknown",
+        Some(TaskmgrState::Conflict) => "settings.privilege.uninstall.leadOther",
+        None => "settings.privilege.uninstall.leadUnknown",
     }
 }
 
@@ -1093,7 +1239,7 @@ fn stopped(scm: Option<ServiceState>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        AdministratorView, SensorsView, administrator_view, sensors_view, stopped, uninstall_body,
+        AdministratorView, SensorsView, administrator_view, sensors_view, stopped, uninstall_lead,
     };
     use crate::help::Help;
     use argus_core::hardware::SensorState;
@@ -1105,26 +1251,26 @@ mod tests {
         // Argus's value is in the entry: the removal restores it first.
         for state in [Enabled, RecoveryNeeded] {
             assert_eq!(
-                uninstall_body(Some(state)),
-                "settings.privilege.uninstall.body"
+                uninstall_lead(Some(state)),
+                "settings.privilege.uninstall.leadRestore"
             );
         }
         // Windows Task Manager opens already: nothing to restore.
         for state in [Disabled, Revoked] {
             assert_eq!(
-                uninstall_body(Some(state)),
-                "settings.privilege.uninstall.bodyNative"
+                uninstall_lead(Some(state)),
+                "settings.privilege.uninstall.leadNative"
             );
         }
         // Another program's configuration, which the removal keeps.
         assert_eq!(
-            uninstall_body(Some(Conflict)),
-            "settings.privilege.uninstall.bodyOther"
+            uninstall_lead(Some(Conflict)),
+            "settings.privilege.uninstall.leadOther"
         );
         // Not read: what is done in either case.
         assert_eq!(
-            uninstall_body(None),
-            "settings.privilege.uninstall.bodyUnknown"
+            uninstall_lead(None),
+            "settings.privilege.uninstall.leadUnknown"
         );
     }
 
@@ -1263,7 +1409,7 @@ mod tests {
         development.supported = false;
         let view = administrator_view(Some(&development), false, false, false);
         assert!(view.disabled);
-        assert!(view.notes.contains(&"settings.administrator.development"));
+        assert!(view.notes.contains(&"admin.development"));
         // An enabled grant can still be turned off there, but not repaired.
         development.enabled = true;
         let view = administrator_view(Some(&development), false, false, false);
@@ -1273,10 +1419,7 @@ mod tests {
         standard.eligible = false;
         let view = administrator_view(Some(&standard), false, false, false);
         assert!(view.disabled);
-        assert!(
-            view.notes
-                .contains(&"settings.administrator.standardAccount")
-        );
+        assert!(view.notes.contains(&"admin.standardAccount"));
         // A failed read: no status, nothing to explain beyond the two lines.
         let failed = administrator_view(None, false, false, false);
         assert_eq!(

@@ -1,28 +1,10 @@
-// Runs the step files of tools/window-probe/steps one after another, each in
-// its own isolated test window (scripts/ui-shots.mjs), and reports which fail:
-// the regression check for interface changes that the unit tests cannot see.
+// Runs the step files in tools/window-probe/steps/ via scripts/ui-shots.mjs
+// and writes target/native-validation/steps/summary.json. Options, parity
+// runs, and known failures: docs/development/gpui/verification.md#运行全部步骤文件.
 //
 //   node scripts/ui-steps.mjs [NAME…] [--release | --executable PATH] [--probe PATH]
 //     [--language TAG] [--theme dark|light] [--skip-recordings] [--parity-tolerance N]
 //     [--no-audit] [--audit-report-only] [--list]
-//
-// --skip-recordings reports step files that record frames as skipped: where
-// Windows.Graphics.Capture refuses windows (hosted CI runners), stills still
-// come from PrintWindow but nothing can record. --parity-tolerance N lets the
-// parity captures differ by up to N per channel: the software rasterizer of
-// CI runners draws scrolled tables a little differently on every run.
-//
-// NAME is a step file without `.json`; none runs them all. Each run writes
-// target/native-validation/steps-<name>, and the outcome of all of them goes
-// to target/native-validation/steps/summary.json. A step file listed in
-// tools/window-probe/known-failures.json is run and reported, but only an
-// unlisted failure (or a listed file that passes) makes the exit code 1.
-//
-// A step file with `run.parity` is run a second time with those switches set
-// (output in steps-<name>-parity), and every capture of the two runs must be
-// the same pixel for pixel. Captures that differ are taken once more on both
-// sides before the file fails: a run can catch something that varies between
-// runs of the same build.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";

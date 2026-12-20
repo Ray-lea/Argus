@@ -15,7 +15,7 @@
     {"control":{"deviceKind":"gpu","sample":{"set":{"/hardware/gpus":[{
       "info":{"id":"7001","name":"Contoso Graphics N","dedicatedTotal":8589934592,"sharedTotal":17179869184,"engines":["3D","Copy"]},
       "util":14,"engines":[14,4],"temperature":52,"boardPower":26.36,"boardPowerLimit":115,"powerSource":"nvml","clockMhz":1972,"memoryClockMhz":7001,
-      "details":{"policy":{"nvml":1},"generation":4,"lanes":8,"txKbps":22363,"rxKbps":7275,"replays":0,"averageWatts":26.36,"instantWatts":30.1}
+      "details":{"policy":{"nvml":1},"generation":4,"lanes":8,"txKbps":22363,"rxKbps":7275,"replays":0,"averageWatts":26.36,"instantWatts":30.1,"thermalMarginC":44,"slowdown":{"powerCap":1.0,"softwareThermal":12.7,"hardwareThermal":0,"powerBrake":0}}
     }]}}},"capture":"gpu-overview"},
     {"control":{"clickAnchor":"seg:gpuPage:1"},"capture":"nvml"},
     {"control":{"sample":{"set":{"/hardware/gpus/0/info/name":"Contoso Graphics A","/hardware/gpus/0/powerSource":"adlBoard","/hardware/gpus/0/details":{"policy":{"adl":3},"hotspotC":76,"memoryC":58,"coreVrC":62,"memoryVrC":60,"socVrC":51,"fanPercent":0,"memoryActivity":48}}}},"capture":"adl"},

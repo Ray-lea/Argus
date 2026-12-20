@@ -603,8 +603,15 @@ fn curves_group(gauges: &[Gauge], curve: Curve, grouping: DeskGrouping, p: &Pale
             .flex()
             .items_center()
             .gap(px(8.))
-            .h(theme::font(28.))
-            .child(name(first.name.clone(), 13., p).flex_1())
+            .min_h(theme::font(28.))
+            // The value leaves it little room: a long name goes on to a
+            // second line rather than being cut short.
+            .child(
+                name(first.name.clone(), 13., p)
+                    .flex_1()
+                    .whitespace_normal()
+                    .line_clamp(2),
+            )
             .child(reading(first, BIG, p)),
     };
     let text = div()

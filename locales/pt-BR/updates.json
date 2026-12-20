@@ -55,7 +55,7 @@
   "service": {
     "title": "Atualizar o serviço privilegiado?",
     "body": "O serviço privilegiado está na versão {serviceVersion}, que não corresponde ao Argus {version}. Alguns recursos podem não funcionar. A atualização requer permissão de administrador.",
-    "bodyOlder": "O serviço privilegiado está em uma versão mais antiga incompatível com o Argus {version}. Até ser atualizado, ações que exigem privilégios de administrador (finalizar processos de administradores ou de outras contas, gerenciar serviços do sistema, encerrar conexões de rede etc.) não poderão ser concluídas, e dados fornecidos pelo serviço, como tráfego de rede por processo, não serão exibidos. A atualização requer permissão de administrador.",
+    "bodyOlder": "O serviço privilegiado é mais antigo e incompatível com o Argus {version}. Ações e dados fornecidos pelo serviço ficam indisponíveis até a atualização. Requer permissão de administrador.",
     "confirm": "Atualizar serviço"
   },
   "notification": {

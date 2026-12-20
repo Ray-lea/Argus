@@ -10,7 +10,7 @@ use super::series::{DAY, GapReason, HOUR, MINUTE, Part, Points};
 use super::state::Range;
 use super::*;
 use crate::frontend::dialogs::Modal;
-use crate::frontend::widgets::{Field, Tone};
+use crate::frontend::widgets::Tone;
 use argus_core::history::{HistoryEvent, ResourceKind};
 use gpui_kit::component::dialog::Dialog;
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -879,11 +879,18 @@ impl Desktop {
                     .items_center()
                     .h(px(26.))
                     .px(px(10.))
+                    .relative()
                     .rounded(px(5.))
                     .text_size(theme::font(12.5))
                     .cursor_pointer()
+                    // The range in use: the selection mark, as a drop-down's
+                    // chosen option, the fill left to the pointer.
                     .when(on, |d| {
-                        d.bg(p.hover_strong).font_weight(FontWeight::SEMIBOLD)
+                        d.font_weight(FontWeight::SEMIBOLD).child(
+                            widgets::selection_mark(p.accent)
+                                // Level with the text, below the rule over "today".
+                                .when(*key == "today", |mark| mark.top(px(4.))),
+                        )
                     })
                     .hover(move |s| s.bg(p.hover_strong))
                     .child(label(&format!("history.picker.{key}")))
@@ -920,7 +927,6 @@ impl Desktop {
                         .child(div().flex_1().min_w_0().child(this.text_field(
                             &input,
                             widgets::input(&input),
-                            Field::Boxed,
                             format_local(0).into(),
                             enabled,
                             window,

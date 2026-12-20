@@ -4,11 +4,13 @@
 //! metric with limits (`Metric::LIMITED`): its value now, coloured as the
 //! monitors colour it at once, its limits and its hold.
 use super::*;
-use crate::frontend::monitors::{Gauge, Level, MonitorPatch, metric_key, pair_level};
+use crate::frontend::monitors::{
+    Gauge, Level, MonitorPatch, metric_key, offered_anywhere, pair_level,
+};
 use crate::frontend::pages::settings::BODY_INDENT;
-use crate::frontend::widgets::{ButtonExt, Field};
+use crate::frontend::widgets::ButtonExt;
 use crate::settings::{LIMIT_HOLDS, Limit, ThresholdsPatch};
-use argus_view_logic::heat::{HIGH, LOW_BATTERY};
+use argus_view_logic::heat::{GPU_HOT, HIGH, LOW_BATTERY};
 use argus_view_logic::units::{ByteUnit, MEGA};
 use gpui_kit::base::ElementExt;
 
@@ -58,9 +60,11 @@ fn reading_names(metric: Metric) -> (String, String) {
         Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => {
             label("components.metrics.group.cpu")
         }
-        Metric::Memory => label("components.metrics.group.memory"),
+        Metric::Memory | Metric::MemoryTemperature => label("components.metrics.group.memory"),
         Metric::Gpu
         | Metric::GpuTemperature
+        | Metric::GpuHotspot
+        | Metric::GpuMemoryTemperature
         | Metric::GpuMemory
         | Metric::GpuClock
         | Metric::GpuPower
@@ -69,6 +73,7 @@ fn reading_names(metric: Metric) -> (String, String) {
             label("components.metrics.group.disk")
         }
         Metric::Network => label("components.metrics.group.network"),
+        Metric::BoardFan => label("components.metrics.group.board"),
         _ => label("components.metric.battery.name"),
     };
     let option = label(&format!("components.metric.{}.option", metric_key(metric)));
@@ -145,12 +150,15 @@ enum Unit {
 impl Unit {
     fn of(metric: Metric) -> Self {
         match metric {
-            Metric::CpuTemperature | Metric::GpuTemperature | Metric::DiskTemperature => {
-                Unit::Celsius
-            }
+            Metric::CpuTemperature
+            | Metric::MemoryTemperature
+            | Metric::GpuTemperature
+            | Metric::GpuHotspot
+            | Metric::GpuMemoryTemperature
+            | Metric::DiskTemperature => Unit::Celsius,
             Metric::CpuClock | Metric::GpuClock => Unit::Gigahertz,
             Metric::CpuPower | Metric::GpuPower => Unit::Watts,
-            Metric::GpuFan => Unit::Rpm,
+            Metric::GpuFan | Metric::BoardFan => Unit::Rpm,
             Metric::Disk | Metric::Network => Unit::Rate,
             _ => Unit::Percent,
         }
@@ -190,12 +198,14 @@ fn box_key(metric: Metric, edge: Edge) -> String {
 fn built_in(metric: Metric) -> Option<f64> {
     match metric {
         Metric::Battery => Some(LOW_BATTERY),
+        Metric::GpuHotspot | Metric::GpuMemoryTemperature => Some(GPU_HOT),
         Metric::DiskTemperature
         | Metric::CpuClock
         | Metric::CpuPower
         | Metric::GpuClock
         | Metric::GpuPower
         | Metric::GpuFan
+        | Metric::BoardFan
         | Metric::Disk
         | Metric::Network => None,
         _ => Some(HIGH),
@@ -278,7 +288,7 @@ impl Desktop {
             self.refill_limit_boxes(window, cx);
         }
         let body = self.threshold_table(window, cx);
-        let metric_terms = Metric::LIMITED.iter().flat_map(|&metric| {
+        let metric_terms = self.limited_metrics().into_iter().flat_map(|metric| {
             let (device, option) = reading_names(metric);
             [
                 label(&format!("components.metric.{}.name", metric_key(metric))),
@@ -295,6 +305,25 @@ impl Desktop {
             )
             .with_terms(metric_terms),
         ]
+    }
+
+    /// The metrics the table lists: those with limits, but for the readings
+    /// this computer does not report, unless one has limits set or a monitor
+    /// shows it.
+    fn limited_metrics(&self) -> Vec<Metric> {
+        let settings = &self.held.settings;
+        let chosen = |readings: &[Reading], metric: Metric| {
+            readings.iter().any(|reading| reading.metric == metric)
+        };
+        Metric::LIMITED
+            .into_iter()
+            .filter(|&metric| {
+                offered_anywhere(self.snapshot.as_deref(), metric)
+                    || self.set_limit(metric) != Limit::default()
+                    || chosen(&settings.desktop_monitor.metrics, metric)
+                    || chosen(&settings.taskbar_monitor.metrics, metric)
+            })
+            .collect()
     }
 
     /// A metric's limits as set: the default (the built-in ones) when none.
@@ -372,7 +401,7 @@ impl Desktop {
             Metric::GpuClock => 2.2,
             Metric::CpuPower => self.power_limit(metric).map_or(65., |w| (w * 0.8).round()),
             Metric::GpuPower => self.power_limit(metric).map_or(80., |w| (w * 0.8).round()),
-            Metric::GpuFan => 2500.,
+            Metric::GpuFan | Metric::BoardFan => 2500.,
             Metric::Disk => 50. * self.limit_scale(metric),
             Metric::Network => self.offered_rate(),
             _ => built_in(metric).unwrap_or(HIGH),
@@ -396,7 +425,8 @@ impl Desktop {
                 },
                 |w| (w * 0.95).round(),
             ),
-            Metric::GpuFan => 3200.,
+            Metric::GpuFan | Metric::BoardFan => 3200.,
+            Metric::GpuHotspot | Metric::GpuMemoryTemperature => 105.,
             Metric::Disk | Metric::Network => {
                 high.unwrap_or_else(|| self.offered_high(metric)) * 4.
             }
@@ -668,13 +698,15 @@ impl Desktop {
     /// a line of notes with the button that puts back every limit.
     fn threshold_table(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
-        let now = self.preview_gauges(&Metric::LIMITED.map(Reading::from));
+        let metrics = self.limited_metrics();
+        let readings = metrics.iter().copied().map(Reading::from);
+        let now = self.preview_gauges(&readings.collect::<Vec<_>>());
         // Room for the longest name: where it does not fit beside the
         // limits, every row's limits go on a line of their own (in some
         // languages already at the window's default width) rather than the
         // name being cut.
         let font = theme::font(13.);
-        let name_width = Metric::LIMITED.iter().fold(NAME, |width, metric| {
+        let name_width = metrics.iter().fold(NAME, |width, metric| {
             let (device, option) = reading_names(*metric);
             let text = theme::text_width(&device, font, window, cx)
                 + theme::text_width(&option, font, window, cx);
@@ -722,7 +754,7 @@ impl Desktop {
                 ],
                 compact,
             ));
-        let rows = Metric::LIMITED
+        let rows = metrics
             .iter()
             .zip(&now)
             .map(|(metric, gauge)| self.threshold_row(*metric, gauge, name_width, window, cx))
@@ -984,7 +1016,6 @@ impl Desktop {
         let field = self.text_field(
             &input,
             widgets::input(&input).disabled(!enabled),
-            Field::Boxed,
             placeholder.into(),
             enabled,
             window,

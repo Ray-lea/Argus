@@ -26,9 +26,23 @@ pub struct GpuDetails {
     /// Explicit 1 s NVML average, distinct from the generic power API on older GPUs.
     pub average_watts: Option<f32>,
     pub instant_watts: Option<f32>,
+    /// Degrees left before the driver starts slowing the GPU for heat.
+    pub thermal_margin_c: Option<f32>,
+    pub slowdown: Option<GpuSlowdown>,
     /// Display the previous values during idle gating, without extending the curves.
     #[serde(skip)]
     pub power_held: bool,
+}
+
+/// Seconds the driver held the clocks down for each reason since Argus began
+/// sampling the GPU; none where the driver keeps no count.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GpuSlowdown {
+    pub power_cap: Option<f32>,
+    pub software_thermal: Option<f32>,
+    pub hardware_thermal: Option<f32>,
+    pub power_brake: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]

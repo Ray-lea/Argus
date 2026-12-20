@@ -18,7 +18,7 @@ use super::section_rail::{RailEntry, RailSection, SectionCard};
 use super::*;
 use crate::frontend::monitors::{
     Kind, Monitor, PagePreviews, absent_name, arrange, arranged, device_kind, devices,
-    main_gpu_key, metric_color, metric_key, with_kinds, with_metrics,
+    main_gpu_key, metric_color, metric_key, offered, sensor_backed, with_kinds, with_metrics,
 };
 use crate::frontend::reorder::{Flow, Lift, Lifted, Unseen};
 use crate::frontend::shift;
@@ -86,7 +86,8 @@ struct OptionRow {
     /// The device its readings name; none for the default.
     device: Option<String>,
     /// The device's own key, when the row holds the readings without one
-    /// (the main GPU): readings that name it are checked here too.
+    /// (the main GPU, or the only device of its kind): readings that name it
+    /// are checked here too.
     alias: Option<String>,
     metrics: Vec<Metric>,
 }
@@ -263,8 +264,9 @@ impl Desktop {
 
     /// Whether the tray icon shows, its look, its hover card, what a right
     /// click opens, and how Argus stays in the tray. Hiding the icon asks
-    /// first (`hideTray`); while it is hidden the settings that go with it
-    /// fold away.
+    /// first (`hideTray`) only when nothing but starting Argus again would
+    /// open the window; while it is hidden the settings that go with it fold
+    /// away.
     fn tray_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<SectionCard> {
         let settings = &self.held.settings;
         let (visible, look, menu, card, close) = (
@@ -292,8 +294,22 @@ impl Desktop {
                         window,
                         cx,
                     );
-                } else {
+                } else if dialogs::hide_tray::Reopen::of(&this.held.settings).only_relaunch() {
                     this.open_dialog("hideTray", json!({}), window, cx);
+                } else {
+                    this.request(
+                        crate::app_command::AppCommand::SetTray(TrayPatch {
+                            visible: Some(false),
+                            ..TrayPatch::default()
+                        }),
+                        Some(Answer::Settings),
+                        crate::app_command::RequestMeta {
+                            tray_hidden: true,
+                            ..Default::default()
+                        },
+                        window,
+                        cx,
+                    );
                 }
             },
             window,
@@ -456,6 +472,19 @@ impl Desktop {
             alias: None,
             metrics: metrics.to_vec(),
         };
+        // Readings this computer does not report are left out unless chosen
+        // before, and so is a row left without any.
+        let offer = |mut row: OptionRow| {
+            row.metrics.retain(|metric| {
+                offered(snapshot, *metric, row.device.as_deref())
+                    || chosen.iter().any(|reading| {
+                        reading.metric == *metric
+                            && (reading.device == row.device
+                                || reading.device.is_some() && reading.device == row.alias)
+                    })
+            });
+            (!row.metrics.is_empty()).then_some(row)
+        };
         let Some(kind) = metrics.first().and_then(|metric| device_kind(*metric)) else {
             let detail = match group {
                 "cpu" => hardware
@@ -479,7 +508,7 @@ impl Desktop {
                         || chosen.iter().any(|reading| reading.metric == *metric)
                 });
             }
-            return vec![only];
+            return offer(only).into_iter().collect();
         };
         let devices = devices(snapshot, kind);
         let mut rows = match devices.as_slice() {
@@ -494,7 +523,11 @@ impl Desktop {
                         .collect::<Vec<_>>()
                         .join(" · ")
                 };
-                vec![row(group.into(), group_title, detail, None)]
+                // Readings chosen under its key while there were several,
+                // such as a docked GPU's, stay visible and removable here.
+                let mut only_row = row(group.into(), group_title, detail, None);
+                only_row.alias = Some(only.key.clone());
+                vec![only_row]
             }
             many if kind == "gpu" => {
                 // The main GPU's row holds the readings without a device,
@@ -558,7 +591,7 @@ impl Desktop {
                 Some(key.to_owned()),
             ));
         }
-        rows
+        rows.into_iter().filter_map(offer).collect()
     }
 
     /// `metric` of `row`: its reading, whether it is among `chosen`, and
@@ -772,12 +805,26 @@ impl Desktop {
                 .iter_mut()
                 .find(|kind| lift.list == format!("{id}/{}", kind.key))
             {
-                kind.metrics = metrics_named(&lift.order);
+                // Other devices of the kind may have readings the dragged
+                // row does not.
+                let order = with_metrics(order, &metrics_named(&lift.order));
+                if let Some(moved) = arranged(&order).into_iter().find(|of| of.key == kind.key) {
+                    *kind = moved;
+                }
             }
         }
+        // A kind this computer reports nothing of is left out.
+        let kinds = kinds
+            .into_iter()
+            .map(|kind| {
+                let rows = self.option_rows(&kind, chosen);
+                (kind, rows)
+            })
+            .filter(|(_, rows)| !rows.is_empty())
+            .collect::<Vec<_>>();
         let kind_keys = kinds
             .iter()
-            .map(|kind| kind.key.to_owned())
+            .map(|(kind, _)| kind.key.to_owned())
             .collect::<Vec<_>>();
         let desktop = cx.entity().downgrade();
         let animate = !cx.reduce_motion();
@@ -846,17 +893,10 @@ impl Desktop {
         // that choosing one does not move the others.
         let least = kinds
             .iter()
-            .flat_map(|kind| kind.metrics.iter().copied())
+            .flat_map(|(_, rows)| rows.iter().flat_map(|row| row.metrics.iter().copied()))
             .map(|metric| {
                 let name = label(&format!("components.metric.{}.option", metric_key(metric)));
-                let mark = if matches!(
-                    metric,
-                    Metric::CpuTemperature | Metric::CpuPower | Metric::GpuTemperature
-                ) {
-                    8. + 13.
-                } else {
-                    0.
-                };
+                let mark = if sensor_backed(metric) { 8. + 13. } else { 0. };
                 let buttons = match monitor {
                     Monitor::Taskbar if metric.paired() => 8. + names::MORE + 8. + swap::SWAP,
                     Monitor::Taskbar => 8. + names::MORE,
@@ -907,16 +947,14 @@ impl Desktop {
             let name = option_name(metric);
             // A reading that says why it has no value until the kernel
             // sensors are on, or mended, says so where it is chosen.
-            let sensors = matches!(
-                metric,
-                Metric::CpuTemperature | Metric::CpuPower | Metric::GpuTemperature
-            ) && self
-                .preview_gauges(&[Reading {
-                    metric,
-                    device: row.device.clone(),
-                }])
-                .first()
-                .is_some_and(|gauge| self.needs_sensors(gauge));
+            let sensors = sensor_backed(metric)
+                && self
+                    .preview_gauges(&[Reading {
+                        metric,
+                        device: row.device.clone(),
+                    }])
+                    .first()
+                    .is_some_and(|gauge| self.needs_sensors(gauge));
             let anchor_name = format!("{id}-{}-{key}", row.id);
             // A reading the taskbar shows can be named there, and a pair of
             // rates turned the other way up.
@@ -1073,8 +1111,7 @@ impl Desktop {
         let blocks = kinds
             .iter()
             .enumerate()
-            .map(|(index, kind)| {
-                let rows = self.option_rows(kind, chosen);
+            .map(|(index, (kind, rows))| {
                 let lifted = block_lifted.is_some_and(|lift| lift.key == kind.key);
                 let group = SharedString::from(format!("{id}-block-{}", kind.key));
                 let block = div()
@@ -1110,12 +1147,12 @@ impl Desktop {
                                 .bg(widgets::solid(p.flyout))
                                 .cursor_grabbing()
                                 .child(grip(p.muted).left(px(-1.)).top(px(BLOCK_PAD - 1.)))
-                                .child(block_face(&rows)),
+                                .child(block_face(rows)),
                         );
                     }
                     return block
                         .bg(p.accent.opacity(0.08))
-                        .child(block_face(&rows).invisible())
+                        .child(block_face(rows).invisible())
                         .into_any_element();
                 }
                 let keys = kind_keys.clone();
@@ -1173,12 +1210,11 @@ impl Desktop {
             let lift = lift.as_ref().filter(|lift| lift.list != id)?;
             let body = reorder.bounds(id, "", "")?;
             let metric = *metrics_named(std::slice::from_ref(&lift.key)).first()?;
-            let kind = kinds.iter().find(|kind| kind.metrics.contains(&metric))?;
-            let row = self
-                .option_rows(kind, chosen)
-                .into_iter()
-                .find(|row| row.id == lift.part)?;
-            let (_, on, _) = self.toggled(chosen, order, &row, metric);
+            let (_, rows) = kinds
+                .iter()
+                .find(|(kind, _)| kind.metrics.contains(&metric))?;
+            let row = rows.iter().find(|row| row.id == lift.part)?;
+            let (_, on, _) = self.toggled(chosen, order, row, metric);
             let at = lift.origin() - body.origin;
             Some(
                 face(on, option_name(metric))
@@ -1935,13 +1971,18 @@ impl Desktop {
             .folded("taskbarColor", on),
         );
         cards.push(format.folded("taskbarFormat", on));
+        let size_title = label("components.taskbar.size.title");
         let rest = [
-            self.setting_text(
-                "taskbarSize",
-                "FontSizeIcon",
-                "components.taskbar.size.title",
-                "components.taskbar.size.desc",
-                vec![size],
+            SectionCard::new(
+                self.setting(
+                    "taskbarSize",
+                    self.glyph("FontSizeIcon"),
+                    size_title.clone(),
+                    None,
+                    None,
+                    vec![size],
+                ),
+                [size_title],
             ),
             self.taskbar_font_setting(cx),
             self.setting_text(

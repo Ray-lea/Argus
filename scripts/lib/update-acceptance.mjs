@@ -111,6 +111,23 @@ export function hasCheck(version) {
   return false;
 }
 
+/** The last release whose updater reads no notes files by language (latest-v2.json). */
+export const LAST_WITHOUT_SPLIT_NOTES = "0.8.0";
+
+/**
+ * Whether a published build reads the manifest that lists the notes by
+ * language and downloads their files, so it must accept those too; told by
+ * the version as `hasCheck` is. Prereleases of 0.9.0 count as later than
+ * 0.8.0, as their updater may read them.
+ */
+export function readsSplitNotes(version) {
+  const core = (text) => /^(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1, 4).map(Number);
+  const [have, last] = [core(version), core(LAST_WITHOUT_SPLIT_NOTES)];
+  if (!have) return true;
+  for (let i = 0; i < 3; i++) if (have[i] !== last[i]) return have[i] > last[i];
+  return false;
+}
+
 /** The expected SHA-256 of a file in a release's SHA256SUMS.txt. */
 export function checksumOf(sums, name) {
   for (const line of sums.split(/\r?\n/)) {

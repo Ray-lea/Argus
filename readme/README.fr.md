@@ -36,11 +36,17 @@
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
+<!-- sponsors:start · node scripts/sponsors.mjs -->
+<p align="center">
+  <b>Sponsors</b> · <a href="mailto:contact@argustask.com">Devenir sponsor</a>
+  <br>
+  <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/sponsors/zhenapi-en-dark.svg"><img src="../docs/images/sponsors/zhenapi-en-light.svg" width="332" height="84" alt="ZhenAPI — Real official LLM APIs, clear pricing."></picture></a>
+</p>
+<!-- sponsors:end -->
+
 [Fonctionnalités](#features) · [Comparaison](#comparison) · [Téléchargement](#download) · [Documentation](#documentation) · [Communauté](#community)
 
 </div>
-
-<br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/images/screenshot-en-dark.png">
@@ -73,8 +79,8 @@ Les durées sont des médianes sur un PC au repos, du clic (pour un démarrage �
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-fr-dark.svg"><img src="../docs/images/features/processes-fr-light.svg" width="390" alt="La page Processus passe de l’affichage par application à l’arborescence, puis une recherche de code ne garde que Visual Studio Code et ses processus enfants"></picture><br><b>Processus</b> : affichage par application, arborescence ou liste ; rechercher, trier et terminer une arborescence entière. Sélectionnez plusieurs processus pour les arrêter ou modifier leur priorité en une seule opération. Les programmes qui semblent perdre des handles ou des processus sont signalés.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-fr-dark.svg"><img src="../docs/images/features/performance-fr-light.svg" width="390" alt="La page Performances affiche l’utilisation, la vitesse, la température et la puissance du CPU, avec un graphique par cœur P et E"></picture><br><b>Performances</b> : charge par cœur, vitesse, température et puissance du CPU, ainsi que mémoire, disques (avec leur état et les attributs SMART), réseau et GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-fr-dark.svg"><img src="../docs/images/features/processes-fr-light.svg" width="390" alt="La page Processus passe de l’affichage par application à l’arborescence, puis une recherche de code ne garde que Visual Studio Code et ses processus enfants"></picture><br><b>Processus</b> : affichage par application, arborescence ou liste ; rechercher, trier et terminer une arborescence entière. Arrêt ou changement de priorité groupé, choix des cœurs du CPU, inspection du processus (handles, modules, threads) et repérage des fuites de ressources.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-fr-dark.svg"><img src="../docs/images/features/performance-fr-light.svg" width="390" alt="La page Performances affiche l’utilisation, la vitesse, la température et la puissance du CPU, avec un graphique par cœur P et E"></picture><br><b>Performances</b> : charge par cœur, vitesse, température et puissance du CPU, débit réseau, ainsi que détails de la mémoire, des disques (SMART) et du GPU</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-fr-dark.svg"><img src="../docs/images/features/history-fr-light.svg" width="390" alt="Sur la page Historique, la plage 3 jours est choisie dans la liste, puis deux périodes du graphique sont sélectionnées tour à tour ; les processus les plus chargés de chacune s’affichent dessous"></picture><br><b>Historique</b> : après le choix d’une plage, un clic sur un instant du graphique affiche les processus les plus chargés à ce moment-là</td>
@@ -96,7 +102,7 @@ Les durées sont des médianes sur un PC au repos, du clic (pour un démarrage �
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Remplacement du Gestionnaire des tâches</b><br>Peut <a href="../docs-en/architecture/task-manager.md">remplacer le Gestionnaire des tâches Windows</a> —documentation en anglais— et s’ouvrir avec <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> ; lance de nouvelles tâches et redémarre l’Explorateur Windows. « Exécuter une nouvelle tâche » propose cinq options sous « Exécuter en tant que ».</td>
-<td width="50%" valign="top"><b>Aspect et langues</b><br>Arrière-plan Mica, couleur d’accentuation et thème clair ou sombre selon Windows ; 11 langues d’interface</td>
+<td width="50%" valign="top"><b>Aspect et langues</b><br>Arrière-plan Mica, couleur d’accentuation et thème clair ou sombre selon Windows ; 14 langues d’interface</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Mises à jour intégrées</b><br>Canaux Stable et Bêta, téléchargement en arrière-plan et notes de version dans l’application</td>
@@ -104,30 +110,7 @@ Les durées sont des médianes sur un PC au repos, du clic (pour un démarrage �
 </tr>
 </table>
 
-<details>
-<summary><b>Ajouter Argus à un client IA</b></summary>
-
-Activez **Autoriser les clients IA** dans le groupe **Accès IA** des paramètres, puis ajoutez Argus de l’une des façons suivantes :
-
-- **Par le client IA** : cliquez sur **Copier l’instruction** dans la carte **Configuration par le client IA** et envoyez l’instruction à un client IA capable d’exécuter des commandes ou de modifier des fichiers, par exemple un assistant de programmation ; le client ajoute Argus à sa propre configuration MCP.
-- **À la main** : cliquez sur **Copier la configuration** dans la carte **Configuration du client** et fusionnez-la avec le fichier de configuration MCP du client IA. Elle ressemble à l’exemple ci-dessous ; le chemin du programme est celui qu’affiche la carte.
-
-```json
-{
-  "mcpServers": {
-    "argus": {
-      "command": "C:\\Program Files\\Argus\\argus.exe",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
-Les clients IA peuvent seulement lire les données : ils ne peuvent ni arrêter de processus ni modifier les paramètres, et ne reçoivent ni lignes de commande, ni titres de fenêtre, ni noms de compte, ni connexions réseau ou adresses. Un client IA peut transmettre les résultats des requêtes au service de modèles qu’il utilise ; vérifiez ses règles de confidentialité avant d’activer cette option. Voir [Accès IA](../docs-en/guide/settings/ai-access.md), en anglais.
-
-</details>
-
-<sub>En raison des contraintes de place et de format d’image d’un README, les démonstrations ci-dessus sont des reproductions simplifiées de l’interface d’Argus, avec des processus et des données d’exemple. Elles sont fournies à titre indicatif ; l’application elle-même fait foi. Essayez l’interface interactive et la présentation des fonctions dans le navigateur sur le [site officiel](https://argustask.com/fr/), sans installer l’application.</sub>
+<sub>Les démonstrations ci-dessus sont des animations illustratives ; essayez l’interface interactive sur le [site officiel](https://argustask.com/fr/).</sub>
 
 <a id="download"></a>
 
@@ -136,6 +119,12 @@ Les clients IA peuvent seulement lire les données : ils ne peuvent ni arrêter 
 La dernière version est disponible sur [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) ou sur la [page officielle de téléchargement](https://argustask.com/fr/download/).
 
 Les différences entre la version installée et la version portable, la vérification des téléchargements et les mises à jour sont décrites dans [Installation et mises à jour](../docs-en/start/install.md), en anglais.
+
+## 🔒 Politique de confidentialité
+
+Argus traite localement les données sur les processus, le matériel, les connexions réseau et les ressources utilisées. Les paramètres, l’historique et les journaux de diagnostic restent sur l’appareil. Argus ne collecte aucune télémétrie d’utilisation, ne pratique pas de suivi publicitaire et n’envoie pas automatiquement de rapports de plantage.
+
+Le traitement des données lors des mises à jour, du téléchargement de pilotes, de l’utilisation de services externes et de l’envoi de commentaires est décrit dans la [politique de confidentialité](../PRIVACY.md#english) ([简体中文](../PRIVACY.md#简体中文)).
 
 <a id="system-requirements"></a>
 
@@ -154,7 +143,7 @@ Les versions de Windows vérifiées, les différences fonctionnelles et les auto
 | --- | --- |
 | Changer de page | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | Page suivante / précédente | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| Rechercher des processus | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Rechercher dans la page actuelle | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Suspendre temporairement l’actualisation | Maintenir <kbd>Ctrl</kbd>, puis relâcher pour reprendre, sur les pages Processus et Performances |
 | Ouvrir les détails | <kbd>Enter</kbd> |
 | Terminer une tâche | <kbd>Alt</kbd>+<kbd>E</kbd> ou <kbd>Delete</kbd> ; <kbd>Shift</kbd>+<kbd>Delete</kbd> ignore la confirmation |
@@ -182,9 +171,9 @@ La documentation détaillée est en anglais. La [documentation en ligne](https:/
 
 ## 💬 Communauté
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Groupe QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Chaîne Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Serveur Discord officiel](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![Groupe QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Chaîne Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
-Les questions d’utilisation peuvent être posées dans [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). Le groupe QQ, de langue chinoise, permet de signaler des problèmes, de proposer des fonctions et d’échanger avec d’autres utilisateurs. La chaîne Telegram publie les nouvelles versions et l’actualité du projet. Les deux sont également accessibles depuis **À propos → Rejoindre le groupe QQ** et **À propos → Rejoindre la chaîne** dans Argus.
+Les questions d’utilisation peuvent être posées dans [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). Le [serveur Discord officiel](https://discord.gg/DUJzvrTNDq) et le groupe QQ (de langue chinoise) permettent de signaler des problèmes, de proposer des fonctions et d’échanger avec d’autres utilisateurs. La chaîne Telegram publie les nouvelles versions et l’actualité du projet. Ces trois liens sont également accessibles dans Argus depuis **À propos** (**Rejoindre le serveur**, **Rejoindre le groupe QQ** et **Rejoindre la chaîne**).
 
 <a id="build-from-source"></a>
 
@@ -219,22 +208,6 @@ Les changements publiés figurent dans le [journal des modifications](../changel
 
 - [ ] **Davantage de capteurs matériels** : élargir la prise en charge du matériel grand public à l’aide du pilote officiel PawnIO ; voir le [matériel pris en charge](../docs-en/guide/hardware-data.md), en anglais.
 - [ ] **Raccourcis étendus** : distinguer les modificateurs gauches et droits et accepter les combinaisons composées uniquement de modificateurs ou de deux touches ordinaires.
-
-<a id="code-signing-policy"></a>
-
-## 🔐 Politique de signature du code
-
-Le service gratuit de signature du code est fourni par [SignPath.io](https://about.signpath.io/) et le certificat par [SignPath Foundation](https://signpath.org/).
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-La signature de test est intégrée. Les versions officielles sont actuellement distribuées sans signature Windows Authenticode. Lorsque la signature de production sera activée, elle couvrira l’application Argus, les auxiliaires du Gestionnaire des tâches, le désinstallateur et l’installateur compilés depuis ce dépôt par GitHub Actions. Les programmes tiers inclus conserveront leurs signatures d’origine.
-
-- **Maintenance du code et revue** : [@Ray-lea](https://github.com/Ray-lea), responsable de la maintenance du code et de la revue des contributions externes.
-- **Approbation** : [@Ray-lea](https://github.com/Ray-lea), responsable de l’approbation manuelle de chaque demande de signature de production.
-- **Politique de confidentialité** : [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Elle décrit les vérifications de mises à jour activées par défaut, le recours aux proxys, les téléchargements de PawnIO à la demande, les retours volontaires et le traitement des données par des tiers.
-
-Les mises à jour intégrées utilisent une clé de publication Minisign distincte pour vérifier les installateurs et les numéros de version. Windows Authenticode identifie le signataire d’un exécutable.
 
 <a id="acknowledgements"></a>
 

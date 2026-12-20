@@ -1154,14 +1154,22 @@ impl Desktop {
         let list_scroll = self.perf.history.table_scroll.clone();
         let base_scroll = list_scroll.0.borrow().base_handle.clone();
         let has_rows = !prepared.rows.is_empty();
+        let focus = self
+            .perf
+            .history
+            .table_focus
+            .get_or_insert_with(|| cx.focus_handle())
+            .clone();
+        let list_name = self.history_table_title();
         let list = has_rows.then(|| {
             let desktop = cx.entity().downgrade();
             let curve = self.perf.history.curve.clone();
             let selected_row = self.perf.history.selected.clone();
             let table_data = prepared.clone();
+            let count = table_data.rows.len();
             uniform_list(
                 "history-processes-list",
-                table_data.rows.len(),
+                count,
                 move |visible: std::ops::Range<usize>, _window: &mut Window, cx: &mut App| {
                     let render_cell = |c: &PreparedCell, width: f32| {
                         div()
@@ -1189,6 +1197,14 @@ impl Desktop {
                             .flex()
                             .items_center()
                             .px(px(ROW_INSET));
+                        // Each row is an item of the list, where assistive
+                        // technology reads its place.
+                        let item = |row: Stateful<Div>, name: SharedString| {
+                            row.role(Role::ListItem)
+                                .aria_label(name)
+                                .aria_position_in_set(index + 1)
+                                .aria_size_of_set(count)
+                        };
                         match entry {
                             PreparedRow::Heading {
                                 section,
@@ -1204,6 +1220,10 @@ impl Desktop {
                                 };
                                 let mut line = row
                                     .id(SharedString::from(format!("history-section-{key}")))
+                                    .map(|row| {
+                                        item(row, label(&format!("processes.section.{key}")).into())
+                                    })
+                                    .aria_expanded(*open)
                                     .bg(tone.opacity(tables::HEADING_TINT))
                                     .when(!searching, |d| d.cursor_pointer())
                                     .child(
@@ -1307,11 +1327,11 @@ impl Desktop {
                                 publisher,
                                 count_badge,
                                 single_pid_badge,
-                                single_pid,
                                 pids,
                                 target,
                                 trend,
                                 cells,
+                                ..
                             } => {
                                 let selected = selected_row.as_deref() == Some(name.as_str());
                                 let icon_el = desktop
@@ -1336,9 +1356,20 @@ impl Desktop {
                                     );
                                 let expand_owner = desktop.clone();
                                 let toggle_key = name.clone();
+                                // Selected: the accent's tint and the selection
+                                // mark, the row that assistive technology
+                                // follows while the table holds the focus.
                                 let mut line = row
                                     .id(SharedString::from(format!("history-row-{name}")))
-                                    .when(selected, |d| d.bg(p.control))
+                                    .map(|row| item(row, name.clone().into()))
+                                    .relative()
+                                    .aria_selected(selected)
+                                    .when(*expandable, |d| d.aria_expanded(*expanded))
+                                    .when(selected, |d| {
+                                        d.bg(p.accent.opacity(widgets::SELECTED_TINT))
+                                            .aria_active_descendant()
+                                            .child(widgets::selection_mark(p.accent))
+                                    })
                                     .when(!selected, |d| d.hover(move |s| s.bg(p.hover)))
                                     .child(
                                         div()
@@ -1440,16 +1471,9 @@ impl Desktop {
                                 for (c, width) in cells.iter().zip(widths.iter()) {
                                     line = line.child(render_cell(c, *width));
                                 }
-                                let expandable = *expandable;
-                                let running = target.is_some();
-                                let reveal = FrontendAction::RevealProcess(
-                                    target.clone().unwrap_or(Value::Null),
-                                );
                                 let menu =
                                     build_row_menu(curve.as_deref(), name, pids, target.clone());
                                 let select_key = name.clone();
-                                let dbl_key = name.clone();
-                                let single_pid = single_pid.clone();
                                 let click_owner = desktop.clone();
                                 let menu_owner = desktop.clone();
                                 out.push(
@@ -1457,27 +1481,7 @@ impl Desktop {
                                         let _ = click_owner.update(cx, |this, cx| {
                                             this.perf.history.selected = Some(select_key.clone());
                                             if event.click_count() >= 2 {
-                                                if expandable {
-                                                    if !this.perf.history.expanded.remove(&dbl_key)
-                                                    {
-                                                        this.perf
-                                                            .history
-                                                            .expanded
-                                                            .insert(dbl_key.clone());
-                                                    }
-                                                } else if running {
-                                                    this.act(reveal.clone(), window, cx);
-                                                } else {
-                                                    let exited = tr!(
-                                                        "history.instanceUnavailable",
-                                                        name = dbl_key.clone(),
-                                                        pid = single_pid.clone()
-                                                    );
-                                                    this.notify_toast(
-                                                        widgets::ToastKind::Info,
-                                                        exited,
-                                                    );
-                                                }
+                                                this.history_open_group(&select_key, window, cx);
                                             }
                                             this.history_table_redraw(window, cx);
                                         });
@@ -1502,8 +1506,16 @@ impl Desktop {
                                 trend,
                                 cells,
                             } => {
-                                let mut line =
-                                    row.text_color(p.muted).hover(move |s| s.bg(p.hover)).child(
+                                let mut line = row
+                                    .id(SharedString::from(format!(
+                                        "history-instance-{group_name}-{pid}"
+                                    )))
+                                    .map(|row| {
+                                        item(row, format!("{group_name}, {pid_label}").into())
+                                    })
+                                    .text_color(p.muted)
+                                    .hover(move |s| s.bg(p.hover))
+                                    .child(
                                         div()
                                             .flex_1()
                                             .min_w(px(NAME_MIN))
@@ -1539,15 +1551,19 @@ impl Desktop {
                                 );
                             }
                             PreparedRow::Rest { label, cells } => {
-                                let mut line = row.text_color(p.faint).child(
-                                    div()
-                                        .flex_1()
-                                        .min_w(px(NAME_MIN))
-                                        .pl(px(56.))
-                                        .pr(px(8.))
-                                        .truncate()
-                                        .child(label.clone()),
-                                );
+                                let mut line = row
+                                    .id(("history-rest", index))
+                                    .map(|row| item(row, label.clone()))
+                                    .text_color(p.faint)
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w(px(NAME_MIN))
+                                            .pl(px(56.))
+                                            .pr(px(8.))
+                                            .truncate()
+                                            .child(label.clone()),
+                                    );
                                 if has_trend {
                                     line = line.child(div().w(px(TREND_WIDTH)).flex_shrink_0());
                                 }
@@ -1602,7 +1618,21 @@ impl Desktop {
                     .flex()
                     .flex_col()
                     .child(head)
-                    .children(list),
+                    .children(list.map(|list| {
+                        // The rows as a list that takes the keyboard focus
+                        // when clicked or when Up and Down move the selection.
+                        div()
+                            .id("history-processes-rows")
+                            .role(Role::List)
+                            .aria_label(list_name)
+                            .track_focus(&focus)
+                            .flex_1()
+                            .min_h_0()
+                            .min_w(min_width)
+                            .flex()
+                            .flex_col()
+                            .child(list)
+                    })),
             )
             .when(has_rows, |d| {
                 d.child(
@@ -1724,7 +1754,6 @@ impl Desktop {
             .child(div().w(px(200.)).child(self.text_field(
                 &search_input,
                 widgets::input(&search_input),
-                widgets::Field::Boxed,
                 label("history.table.search").into(),
                 true,
                 window,
@@ -1904,6 +1933,127 @@ impl Desktop {
             .inputs
             .insert("historySearch".into(), input.clone());
         input
+    }
+
+    /// Up and Down on the page: the selection moves to the process row above
+    /// or below, passing over headings and a group's own processes (from the
+    /// first when none is selected), stays in view, and the table takes the
+    /// keyboard focus so that assistive technology follows the selection.
+    /// False while no process rows are listed.
+    pub(super) fn history_table_step(
+        &mut self,
+        direction: isize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !matches!(self.perf.history.source, super::state::Source::System) {
+            return false;
+        }
+        let Some(table) = self
+            .perf
+            .history
+            .table_cache
+            .as_ref()
+            .map(|c| c.data.clone())
+        else {
+            return false;
+        };
+        let groups: Vec<(usize, &str)> = table
+            .rows
+            .iter()
+            .enumerate()
+            .filter_map(|(index, row)| match row {
+                PreparedRow::Group { name, .. } => Some((index, name.as_str())),
+                _ => None,
+            })
+            .collect();
+        let Some(last) = groups.len().checked_sub(1) else {
+            return false;
+        };
+        let at = self
+            .perf
+            .history
+            .selected
+            .as_deref()
+            .and_then(|selected| groups.iter().position(|(_, name)| *name == selected));
+        let next = at.map_or(0, |at| at.saturating_add_signed(direction).min(last));
+        let (index, name) = groups[next];
+        self.perf.history.selected = Some(name.to_owned());
+        self.perf
+            .history
+            .table_scroll
+            .scroll_to_item(index, ScrollStrategy::Nearest);
+        if let Some(focus) = &self.perf.history.table_focus {
+            window.focus(focus, cx);
+        }
+        self.history_table_redraw(window, cx);
+        true
+    }
+
+    /// Enter on the page: what a double-click on the selected process row
+    /// does (`history_open_group`). False without a selected row in the table.
+    pub(super) fn history_table_enter(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(name) = self.perf.history.selected.clone() else {
+            return false;
+        };
+        if !matches!(self.perf.history.source, super::state::Source::System)
+            || !self.history_open_group(&name, window, cx)
+        {
+            return false;
+        }
+        self.history_table_redraw(window, cx);
+        true
+    }
+
+    /// A double-click or Enter on a process row: a group opens or closes, a
+    /// single process still running is shown on the Processes page, and one
+    /// that has exited says so. False when the table does not list `name`.
+    pub(super) fn history_open_group(
+        &mut self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(table) = self
+            .perf
+            .history
+            .table_cache
+            .as_ref()
+            .map(|c| c.data.clone())
+        else {
+            return false;
+        };
+        let Some((expandable, target, single_pid)) = table.rows.iter().find_map(|row| match row {
+            PreparedRow::Group {
+                name: listed,
+                expandable,
+                target,
+                single_pid,
+                ..
+            } if listed == name => Some((*expandable, target.clone(), single_pid.clone())),
+            _ => None,
+        }) else {
+            return false;
+        };
+        if expandable {
+            if !self.perf.history.expanded.remove(name) {
+                self.perf.history.expanded.insert(name.to_owned());
+            }
+        } else if let Some(target) = target {
+            self.act(FrontendAction::RevealProcess(target), window, cx);
+        } else {
+            let exited = tr!(
+                "history.instanceUnavailable",
+                name = name.to_owned(),
+                pid = single_pid
+            );
+            self.notify_toast(widgets::ToastKind::Info, exited);
+        }
+        true
     }
 
     /// Whether the table's search box has the keyboard (the page's keys leave it alone).

@@ -6,7 +6,6 @@
   "browse": "Procurar…",
   "administrator": "Executar como administrador",
   "administratorHint": "A autorização do Windows é necessária antes da execução.",
-  "standardHint": "A nova tarefa será executada com permissões padrão.",
   "run": "Executar",
   "running": "Iniciando…",
   "waiting": "Aguardando o Windows concluir a inicialização ou solicitar autorização.",
@@ -54,7 +53,6 @@
   },
   "allPrivileges": "Ativar todos os privilégios",
   "allPrivilegesHint": "Ativa todos os privilégios presentes no token de destino (depuração, backup, restauração, apropriação, entre outros).",
-  "administratorReadyHint": "Inicia diretamente com os privilégios de administrador atuais.",
   "otherUser": {
     "user": "Nome de usuário",
     "userPlaceholder": "DOMAIN\\User ou conta local",
@@ -63,16 +61,12 @@
     "passwordPlaceholder": "Senha da conta (deixe em branco se não houver)",
     "showPassword": "Mostrar senha",
     "hidePassword": "Ocultar senha",
-    "hint": "Inicia na área de trabalho atual com as credenciais fornecidas.",
     "elevatedHint": "Inicia com o token de administrador da conta de destino; solicita autorização do Windows primeiro quando executado com permissões padrão."
   },
   "danger": {
-    "hint": "Privilégios de sistema de alto risco; a execução solicita confirmação antes de prosseguir.",
+    "hint": "Esta identidade pode modificar arquivos protegidos do sistema e o registro.",
     "title": "Aviso de privilégios elevados",
-    "intro": "Esta tarefa será executada com a identidade e os privilégios selecionados e poderá alterar recursos protegidos do sistema. Um comando incorreto pode danificar o Windows ou causar perda de dados. Mantenha estas diretrizes em mente:",
-    "rule1": "Respeite a privacidade dos outros.",
-    "rule2": "Verifique cuidadosamente o comando e os argumentos antes de executar.",
-    "rule3": "Com grandes poderes vêm grandes responsabilidades.",
+    "intro": "A tarefa será executada com a identidade e os privilégios selecionados e poderá modificar arquivos protegidos do sistema e o registro. Erros podem danificar o Windows ou causar perda de dados; verifique o comando e os argumentos abaixo antes de continuar.",
     "identityWithPrivileges": "{identity} · Todos os privilégios",
     "confirm": "Executar mesmo assim"
   }

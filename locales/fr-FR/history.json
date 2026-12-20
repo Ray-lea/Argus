@@ -17,7 +17,7 @@
     "start": "Observer le processus",
     "stop": "Arrêter l’enregistrement",
     "delete": "Supprimer l’enregistrement",
-    "note": "Chaque lancement depuis le même chemin est enregistré séparément. Les données sont conservées jusqu’à 7 jours. Les plus anciennes sont effacées plus tôt si le stockage est plein. L’arrêt conserve les données. La suppression met fin à l’observation et efface l’enregistrement. Après un redémarrage d’Argus, relancez l’observation.",
+    "note": "Les enregistrements sont conservés jusqu’à 7 jours ; la surveillance doit être relancée après un redémarrage d’Argus.",
     "metric": {
       "memory": "Jeu de travail privé",
       "commit": "Mémoire privée engagée"
@@ -122,6 +122,7 @@
       "memCompressed": "Mémoire compressée",
       "pagedPool": "Pool paginé",
       "nonpagedPool": "Pool non paginé",
+      "memoryTemp": "Température de la mémoire",
       "batteryRate": "Puissance de charge et de décharge",
       "batteryVoltage": "Tension de la batterie",
       "batteryTemp": "Température de la batterie",
@@ -140,6 +141,7 @@
       "memCompressed": "Compressée",
       "pagedPool": "Pool paginé",
       "nonpagedPool": "Pool non paginé",
+      "memoryTemp": "Temp. mémoire",
       "batteryRate": "Puissance batterie",
       "batteryVoltage": "Tension batterie",
       "batteryTemp": "Temp. batterie"
@@ -157,6 +159,8 @@
     "gpuShared": "Mémoire GPU partagée de {name}",
     "gpuPower": "Puissance de {name}",
     "gpuClock": "Vitesse de {name}",
+    "gpuHotspot": "Température du point chaud de {name}",
+    "gpuMemoryTemp": "Température VRAM de {name}",
     "gpuFan": "Ventilateur de {name}"
   },
   "part": {
@@ -400,6 +404,8 @@
     "gpuShared": "Mémoire GPU partagée",
     "gpuPower": "Puissance",
     "gpuClock": "Vitesse",
+    "gpuHotspot": "Température du point chaud",
+    "gpuMemoryTemp": "Température VRAM",
     "gpuFan": "Ventilateur"
   },
   "page": {

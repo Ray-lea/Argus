@@ -17,7 +17,7 @@
     "start": "Watch process",
     "stop": "Stop recording",
     "delete": "Delete recording",
-    "note": "Each launch from the same path is recorded separately. Data is kept for up to 7 days. Older data is cleared sooner if storage fills up. Stopping keeps the data. Deleting ends observation and erases the recording. Start observation again after restarting Argus.",
+    "note": "Records are kept for up to 7 days; watching must be restarted after Argus restarts.",
     "metric": {
       "memory": "Private working set",
       "commit": "Private commit"
@@ -122,6 +122,7 @@
       "memCompressed": "Compressed memory",
       "pagedPool": "Paged pool",
       "nonpagedPool": "Non-paged pool",
+      "memoryTemp": "Memory temperature",
       "batteryRate": "Battery charge and discharge power",
       "batteryVoltage": "Battery voltage",
       "batteryTemp": "Battery temperature",
@@ -140,6 +141,7 @@
       "memCompressed": "Compressed",
       "pagedPool": "Paged pool",
       "nonpagedPool": "Non-paged pool",
+      "memoryTemp": "Memory temp",
       "batteryRate": "Battery power",
       "batteryVoltage": "Battery voltage",
       "batteryTemp": "Battery temp"
@@ -157,6 +159,8 @@
     "gpuShared": "{name} shared GPU memory",
     "gpuPower": "{name} power",
     "gpuClock": "{name} speed",
+    "gpuHotspot": "{name} hotspot temperature",
+    "gpuMemoryTemp": "{name} VRAM temperature",
     "gpuFan": "{name} fan"
   },
   "part": {
@@ -394,6 +398,8 @@
     "gpuShared": "Shared GPU memory",
     "gpuPower": "Power",
     "gpuClock": "Speed",
+    "gpuHotspot": "Hotspot temperature",
+    "gpuMemoryTemp": "VRAM temperature",
     "gpuFan": "Fan"
   },
   "page": {

@@ -17,7 +17,7 @@
     "start": "プロセスを観測",
     "stop": "記録を停止",
     "delete": "記録を削除",
-    "note": "同じパスからの起動を個別に記録します。最長 7 日間保存し、容量の上限に達すると古い記録から削除します。停止後もデータは残ります。削除すると監視が終了し、記録が消去されます。Argus の再起動後は改めて監視を開始してください。",
+    "note": "記録は最大 7 日間保存されます。Argus の再起動後は観察を再開する必要があります。",
     "metric": {
       "memory": "プライベートワーキングセット",
       "commit": "プライベートコミット"
@@ -122,6 +122,7 @@
       "memCompressed": "圧縮メモリ",
       "pagedPool": "ページ プール",
       "nonpagedPool": "非ページ プール",
+      "memoryTemp": "メモリ温度",
       "batteryRate": "バッテリーの充放電電力",
       "batteryVoltage": "バッテリー電圧",
       "batteryTemp": "バッテリー温度",
@@ -140,6 +141,7 @@
       "memCompressed": "圧縮",
       "pagedPool": "ページ プール",
       "nonpagedPool": "非ページ プール",
+      "memoryTemp": "メモリ温度",
       "batteryRate": "バッテリー電力",
       "batteryVoltage": "バッテリー電圧",
       "batteryTemp": "バッテリー温度"
@@ -157,6 +159,8 @@
     "gpuShared": "{name} の共有 GPU メモリ",
     "gpuPower": "{name} の消費電力",
     "gpuClock": "{name} の速度",
+    "gpuHotspot": "{name} のホットスポット温度",
+    "gpuMemoryTemp": "{name} の VRAM 温度",
     "gpuFan": "{name} のファン"
   },
   "part": {
@@ -376,6 +380,8 @@
     "gpuShared": "共有 GPU メモリ",
     "gpuPower": "消費電力",
     "gpuClock": "速度",
+    "gpuHotspot": "ホットスポット温度",
+    "gpuMemoryTemp": "VRAM 温度",
     "gpuFan": "ファン"
   },
   "page": {

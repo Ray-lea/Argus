@@ -3,13 +3,15 @@
 //! scrolls under it, and a map of the groups on the scrollbar with the
 //! group's name beside the thumb while the list scrolls.
 //!
-//! All three are drawn by the table's frame (`TableFrame`), over the list
-//! and under the scrollbar the page draws: outside the list, so the list's
-//! stretch past its ends (`ScrollBounce`) leaves them in place. The frame
-//! renders again whenever the list does, so they follow every scrolled frame.
-//! A wheel glide moves the list's offset on in the list's own prepaint, after
-//! the frame has rendered: what follows the offset takes its place again in
-//! its prepaint (`Follow`), or it would trail the rows by a frame.
+//! All three are drawn outside the list, so the list's stretch past its ends
+//! (`ScrollBounce`) leaves them in place. The held headings are drawn over
+//! the list by the view its rows are in (`TableBody`, or `TableFrame` while
+//! the component draws the rows), which renders again whenever the list
+//! does. The map and the name are drawn by the page with the scrollbar
+//! (`Rail`), at the edge the list shows while the details pane slides. A
+//! wheel glide moves the list's offset on in the list's own prepaint, after
+//! the views have rendered: what follows the offset takes its place in its
+//! prepaint (`Follow`, `Rail`), or it would trail the rows by a frame.
 use super::*;
 
 /// The name's height.
@@ -204,6 +206,45 @@ fn scrolled(list: &ScrollHandle) -> f32 {
     f32::from(-list.offset().y).max(0.)
 }
 
+/// The name's opacity `since` the list last moved: whole for `NAME_HOLD`,
+/// then fading out over `fade`.
+fn name_opacity(since: Duration, fade: Duration) -> f32 {
+    if since < NAME_HOLD {
+        1.
+    } else if since < NAME_HOLD + fade {
+        1. - (since - NAME_HOLD).as_secs_f32() / fade.as_secs_f32()
+    } else {
+        0.
+    }
+}
+
+/// How long the name takes to fade: at once while the system asks for less motion.
+fn name_fade(cx: &App) -> Duration {
+    if cx.reduce_motion() {
+        Duration::ZERO
+    } else {
+        NAME_FADE
+    }
+}
+
+/// The innermost of `groups` that row `index` is in.
+fn innermost(groups: &[Group], index: usize) -> Option<Group> {
+    groups
+        .iter()
+        .rev()
+        .find(|group| group.heading <= index && index < group.end)
+        .copied()
+}
+
+/// The group the name beside the scrollbar names in a list of `count` rows
+/// scrolled `scroll` down, and the row it is at: the first row below the
+/// headings at the top (`reach`).
+fn named(groups: &[Group], count: usize, scroll: f32) -> Option<(Group, usize)> {
+    let last = count.checked_sub(1)?;
+    let row = (((scroll + reach(groups, count, scroll)) / ROW_HEIGHT).floor() as usize).min(last);
+    innermost(groups, row).map(|group| (group, row))
+}
+
 /// `child`, moved down by what `shift` says as it prepaints: after the list
 /// has moved its offset on for this frame, where the render saw the last one.
 struct Follow<F> {
@@ -262,7 +303,7 @@ impl<F: Fn() -> f32 + 'static> Element for Follow<F> {
     }
 }
 
-/// What the frame draws over the list this frame.
+/// What the rows' view draws over the list this frame.
 #[derive(Default)]
 pub(super) struct Overlay {
     /// Headings held at the top, the user's before the category's, and how
@@ -270,15 +311,8 @@ pub(super) struct Overlay {
     bands: HeldBands,
     /// How far down the held headings reach.
     covered: f32,
-    /// How far down the headings at the top keep the name (`reach`).
-    reach: f32,
-    scroll: f32,
+    /// The list's height.
     height: f32,
-    max: f32,
-    /// The group the name beside the scrollbar names, and the row it is at.
-    named: Option<(Group, usize)>,
-    /// The name's opacity, while it shows.
-    name: f32,
 }
 
 /// The process list's groups and what scrolling shows of them.
@@ -287,9 +321,13 @@ pub(super) struct GroupView {
     pub(super) groups: Rc<Vec<Group>>,
     overlay: Overlay,
     last_scroll: Option<f32>,
+    /// When the list last moved: the name beside the scrollbar shows until
+    /// `NAME_HOLD` after, then fades.
     scrolled: Option<Instant>,
-    /// Hides the name once scrolling has stopped long enough.
+    /// Tells the view that draws the name when its hold is over.
     timer: Option<Task<()>>,
+    /// The view that draws the map and the name beside the scrollbar (`Rail`).
+    rail: Cell<Option<EntityId>>,
 }
 
 impl GroupView {
@@ -301,26 +339,31 @@ impl GroupView {
             .map(|at| self.groups[at].tone)
     }
 
-    /// The innermost group row `index` is in.
-    fn group_of(&self, index: usize) -> Option<Group> {
-        self.groups
-            .iter()
-            .rev()
-            .find(|group| group.heading <= index && index < group.end)
-            .copied()
+    /// The name's opacity at `now`.
+    fn name_opacity(&self, now: Instant, fade: Duration) -> f32 {
+        self.scrolled.map_or(0., |at| {
+            name_opacity(now.saturating_duration_since(at), fade)
+        })
     }
 
     /// Whether the pointer is over a held heading: the rows under it give no hints.
-    pub(super) fn covers(&self, list: &ScrollHandle, window: &Window) -> bool {
-        let viewport = list.bounds();
+    /// The headings are drawn outside the list, so its stretch leaves them.
+    pub(super) fn covers(&self, list: &ScrollHandle, stretch: Pixels, window: &Window) -> bool {
+        let mut viewport = list.bounds();
+        viewport.origin.y -= stretch;
         let at = window.mouse_position();
         self.overlay.covered > 0.
             && viewport.contains(&at)
             && at.y < viewport.top() + px(self.overlay.covered)
     }
 
-    pub(super) fn diagnostics(&self, rows: &[Row]) -> Value {
+    /// The groups, the headings held at the top and the name beside the
+    /// scrollbar of `rows`, scrolled as `list` is now.
+    fn diagnostics(&self, rows: &[Row], list: Option<&ScrollHandle>, fade: Duration) -> Value {
         let key = |index: usize| rows.get(index).map(|row| row.key.clone());
+        let name = list
+            .filter(|_| self.name_opacity(Instant::now(), fade) > 0.)
+            .and_then(|list| named(&self.groups, rows.len(), scrolled(list)));
         json!({
             "groups": self.groups.iter().map(|group| json!({
                 "key": key(group.heading),
@@ -328,7 +371,7 @@ impl GroupView {
                 "rows": group.end - group.heading - 1,
             })).collect::<Vec<_>>(),
             "held": self.overlay.bands.iter().map(|(index, y)| json!({"key": key(*index), "y": y})).collect::<Vec<_>>(),
-            "name": self.overlay.named.filter(|_| self.overlay.name > 0.).map(|(group, row)| json!({
+            "name": name.map(|(group, row)| json!({
                 "key": key(group.heading),
                 "index": row.saturating_sub(group.heading).max(1),
                 "count": group.end - group.heading - 1,
@@ -338,8 +381,9 @@ impl GroupView {
 }
 
 impl NativeTable {
-    /// Works out this frame's overlay from where the list is scrolled to.
-    /// Called by the frame, before the table renders.
+    /// Works out this frame's held headings from where the list is scrolled
+    /// to, and notes when it moved for the name beside the scrollbar. Called
+    /// by the view the rows are in, before the table renders.
     pub(super) fn plan_groups(&mut self, window: &mut Window, cx: &mut Context<TableState<Self>>) {
         let view = &mut self.group_view;
         view.overlay = Overlay::default();
@@ -358,60 +402,61 @@ impl NativeTable {
         let scroll = scrolled(list);
         let count = self.rows.len();
         let (bands, covered) = held(&view.groups, count, scroll);
-        let mut overlay = Overlay {
+        view.overlay = Overlay {
             bands,
             covered,
-            reach: reach(&view.groups, count, scroll),
-            scroll,
             height,
-            max: f32::from(list.max_offset().y),
-            ..Default::default()
         };
-        // The name beside the scrollbar, from the first moved frame until a
-        // second after the last.
-        let now = Instant::now();
+        // The name beside the scrollbar shows from the first moved frame
+        // until a second after the last. The page draws it (`Rail`), and
+        // draws it again for this frame; once the hold is over, the page is
+        // told to fade it.
         if view.last_scroll.is_some_and(|last| {
             crate::frontend::state::measurement_changed(px(last), px(scroll), window.scale_factor())
         }) {
-            view.scrolled = Some(now);
-        }
-        view.last_scroll = Some(scroll);
-        if let Some(scrolled) = view.scrolled {
-            let since = now.saturating_duration_since(scrolled);
-            let fade = if cx.reduce_motion() {
-                Duration::ZERO
-            } else {
-                NAME_FADE
-            };
-            overlay.name = if since < NAME_HOLD {
-                1.
-            } else if since < NAME_HOLD + fade {
-                window.request_animation_frame();
-                1. - (since - NAME_HOLD).as_secs_f32() / fade.as_secs_f32()
-            } else {
-                view.scrolled = None;
-                0.
-            };
-            if since < NAME_HOLD && view.timer.is_none() {
-                let wait = NAME_HOLD - since + Duration::from_millis(5);
+            view.scrolled = Some(Instant::now());
+            if view.timer.is_none() {
                 view.timer = Some(cx.spawn(async move |table, cx| {
-                    cx.background_executor().timer(wait).await;
+                    // Each move begins the hold again.
+                    loop {
+                        let Ok(left) = table.read_with(cx, |table, _| {
+                            table
+                                .delegate()
+                                .group_view
+                                .scrolled
+                                .map_or(Duration::ZERO, |at| NAME_HOLD.saturating_sub(at.elapsed()))
+                        }) else {
+                            return;
+                        };
+                        if left.is_zero() {
+                            break;
+                        }
+                        cx.background_executor()
+                            .timer(left + Duration::from_millis(5))
+                            .await;
+                    }
                     let _ = table.update(cx, |table, cx| {
-                        table.delegate_mut().group_view.timer = None;
-                        cx.notify();
+                        let view = &mut table.delegate_mut().group_view;
+                        if let Some(rail) = view.rail.get() {
+                            App::notify(cx, rail);
+                        }
+                        view.timer = None;
                     });
                 }));
             }
         }
-        if overlay.name > 0. {
-            let row = (((scroll + overlay.reach) / ROW_HEIGHT).floor() as usize).min(count - 1);
-            overlay.named = view.group_of(row).map(|group| (group, row));
-        }
-        view.overlay = overlay;
+        view.last_scroll = Some(scroll);
     }
 
-    /// What the frame draws over the list, `top` down from the frame's top:
-    /// the held headings, the groups on the scrollbar and the name beside it.
+    /// The groups, the headings held at the top and the name beside the
+    /// scrollbar (`inspect columns`).
+    pub(super) fn group_diagnostics(&self, cx: &App) -> Value {
+        self.group_view
+            .diagnostics(&self.rows, self.list.as_ref(), name_fade(cx))
+    }
+
+    /// What the rows' view draws over the list, `top` down from the frame's
+    /// top, where the list starts (`process_list_top`): the held headings.
     pub(super) fn group_overlay(
         &mut self,
         top: Pixels,
@@ -420,8 +465,8 @@ impl NativeTable {
     ) -> Option<AnyElement> {
         let p = Palette::current(cx);
         let overlay = &self.group_view.overlay;
-        let (scroll, height, max) = (overlay.scroll, overlay.height, overlay.max);
-        if height <= 0. || (overlay.bands.is_empty() && max < 0.5 && overlay.name <= 0.) {
+        let height = overlay.height;
+        if height <= 0. || overlay.bands.is_empty() {
             return None;
         }
         let bands = overlay.bands;
@@ -457,14 +502,6 @@ impl NativeTable {
                     .map_or(-y - 2. * ROW_HEIGHT, |(_, now)| now - y)
             };
             layer = layer.child(Follow { child: band, shift });
-        }
-        // Over the held headings: they reach across the scrollbar's track,
-        // where the first group's mark is, often shorter than a heading.
-        if max >= 0.5 {
-            layer = layer.child(self.group_marks(&p, scroll, height, max));
-        }
-        if let Some(name) = self.group_name(&p, scroll, height, max) {
-            layer = layer.child(name);
         }
         Some(layer.into_any_element())
     }
@@ -557,127 +594,269 @@ impl NativeTable {
             })
             .into_any_element()
     }
+}
 
-    /// The groups along the scrollbar's track: each a line in its colour at
-    /// the track's outer edge, clear of the thumb (3 px in from both sides,
-    /// 2 px under the pointer), and fainter than it so the thumb stays the
-    /// thing to find; the group at the top of the list stronger than the rest.
-    fn group_marks(&self, p: &Palette, scroll: f32, height: f32, max: f32) -> AnyElement {
-        let view = &self.group_view;
-        let total = height + max;
-        let current = view
-            .group_of(((scroll + view.overlay.reach) / ROW_HEIGHT).floor() as usize)
-            .map(|group| group.heading);
-        // The innermost groups: groups are strictly nested in ascending heading
-        // order, so a group contains an inner group iff the next heading lies
-        // before its end.
-        let leaves = view.groups.iter().enumerate().filter_map(|(i, group)| {
-            let has_inner = view
-                .groups
-                .get(i + 1)
-                .is_some_and(|next| next.heading > group.heading && next.heading < group.end);
-            (!has_inner).then_some(group)
-        });
-        let mut track = div()
-            .absolute()
-            .top_0()
-            .right_0()
-            .w(px(scrollbar::SIZE))
-            .h(px(height));
-        for group in leaves {
-            let top = group.heading as f32 * ROW_HEIGHT / total * height;
-            let bottom = group.end as f32 * ROW_HEIGHT / total * height;
-            let color = group.tone.color(p);
-            track = track.child(
-                div()
-                    .absolute()
-                    .right_0()
-                    .w(px(2.))
-                    .top(px(top + 1.))
-                    .h(px((bottom - top - 2.).max(2.)))
-                    .rounded(px(1.))
-                    .bg(color.opacity(if Some(group.heading) == current {
-                        0.75
-                    } else {
-                        0.3
-                    })),
-            );
-        }
-        track.into_any_element()
-    }
-
-    /// The group at the top of the list and the row the list is at in it,
-    /// beside the scrollbar's thumb while the list scrolls.
-    fn group_name(&self, p: &Palette, scroll: f32, height: f32, max: f32) -> Option<AnyElement> {
-        let overlay = &self.group_view.overlay;
-        let (group, row) = overlay.named.filter(|_| overlay.name > 0.)?;
-        let title = &self.rows.get(group.heading)?.title;
-        // A category in a user's group names the user too.
-        let user = group
-            .category
-            .then(|| {
-                self.group_view.groups.iter().find(|outer| {
-                    !outer.category && outer.heading < group.heading && group.heading < outer.end
-                })
-            })
-            .flatten()
-            .and_then(|outer| self.rows.get(outer.heading));
-        let name = match user {
-            Some(user) => tr!(
-                "processes.groupIn",
-                user = user.title.clone(),
-                group = title.clone()
-            ),
-            None => title.clone(),
-        };
-        let place = tr!(
-            "processes.groupPlace",
-            index = row.saturating_sub(group.heading).max(1),
-            total = group.end - group.heading - 1
-        );
-        let top = name_top(scroll, height, max, overlay.reach);
-        let (list, groups, count) = (
-            self.list.clone(),
-            self.group_view.groups.clone(),
-            self.rows.len(),
-        );
-        let shift = move || {
-            list.as_ref().map_or(0., |list| {
-                let scroll = scrolled(list);
-                name_top(scroll, height, max, reach(&groups, count, scroll)) - top
-            })
-        };
+/// The groups along the scrollbar's track: each a line in its colour at the
+/// track's outer edge, clear of the thumb (3 px in from both sides, 2 px
+/// under the pointer), and fainter than it so the thumb stays the thing to
+/// find; the group at the top of the list (headed by `current`) stronger
+/// than the rest. `height` is the list's, `max` how far it scrolls.
+fn marks(
+    groups: &[Group],
+    current: Option<usize>,
+    p: &Palette,
+    height: f32,
+    max: f32,
+) -> AnyElement {
+    let total = height + max;
+    // The innermost groups: groups are strictly nested in ascending heading
+    // order, so a group contains an inner group iff the next heading lies
+    // before its end.
+    let leaves = groups.iter().enumerate().filter_map(|(i, group)| {
+        let has_inner = groups
+            .get(i + 1)
+            .is_some_and(|next| next.heading > group.heading && next.heading < group.end);
+        (!has_inner).then_some(group)
+    });
+    let mut track = div()
+        .absolute()
+        .top_0()
+        .right_0()
+        .w(px(scrollbar::SIZE))
+        .h(px(height));
+    for group in leaves {
+        let top = group.heading as f32 * ROW_HEIGHT / total * height;
+        let bottom = group.end as f32 * ROW_HEIGHT / total * height;
         let color = group.tone.color(p);
-        Some(
+        track = track.child(
             div()
                 .absolute()
-                .right(px(scrollbar::SIZE + 6.))
-                .top(px(top))
-                .h(px(NAME_HEIGHT))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded_full()
-                .bg(p.raised)
-                .border_1()
-                .border_color(p.stroke_strong)
-                .text_size(theme::font(12.))
-                .text_color(p.ink)
-                .whitespace_nowrap()
-                .opacity(overlay.name)
-                .child(div().size(px(8.)).rounded(px(2.)).flex_shrink_0().bg(color))
-                .child(name)
-                .child(div().text_color(p.faint).child(place))
-                .into_any_element(),
-        )
-        .map(|child| Follow { child, shift }.into_any_element())
+                .right_0()
+                .w(px(2.))
+                .top(px(top + 1.))
+                .h(px((bottom - top - 2.).max(2.)))
+                .rounded(px(1.))
+                .bg(color.opacity(if Some(group.heading) == current {
+                    0.75
+                } else {
+                    0.3
+                })),
+        );
+    }
+    track.into_any_element()
+}
+
+/// What the name beside the scrollbar says for row `row` of `group`: the
+/// group's title, and the row's place in it.
+fn name_text(rows: &[Row], groups: &[Group], group: Group, row: usize) -> Option<(String, String)> {
+    let title = &rows.get(group.heading)?.title;
+    // A category in a user's group names the user too.
+    let user = group
+        .category
+        .then(|| {
+            groups.iter().find(|outer| {
+                !outer.category && outer.heading < group.heading && group.heading < outer.end
+            })
+        })
+        .flatten()
+        .and_then(|outer| rows.get(outer.heading));
+    let name = match user {
+        Some(user) => tr!(
+            "processes.groupIn",
+            user = user.title.clone(),
+            group = title.clone()
+        ),
+        None => title.clone(),
+    };
+    let place = tr!(
+        "processes.groupPlace",
+        index = row.saturating_sub(group.heading).max(1),
+        total = group.end - group.heading - 1
+    );
+    Some((name, place))
+}
+
+/// The name beside the scrollbar's thumb, `top` down from the list's top.
+fn name_tag(
+    (name, place): (String, String),
+    color: Hsla,
+    top: f32,
+    opacity: f32,
+    p: &Palette,
+) -> AnyElement {
+    div()
+        .absolute()
+        .right(px(scrollbar::SIZE + 6.))
+        .top(px(top))
+        .h(px(NAME_HEIGHT))
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .rounded_full()
+        .bg(p.raised)
+        .border_1()
+        .border_color(p.stroke_strong)
+        .text_size(theme::font(12.))
+        .text_color(p.ink)
+        .whitespace_nowrap()
+        .opacity(opacity)
+        .child(div().size(px(8.)).rounded(px(2.)).flex_shrink_0().bg(color))
+        .child(name)
+        .child(div().text_color(p.faint).child(place))
+        .into_any_element()
+}
+
+/// The process list's groups along its scrollbar, and while it scrolls the
+/// name of the group at the top beside the thumb. The page draws it under
+/// the bar (`Desktop::table_group_rail`), and like the bar it stays at the
+/// edge the list shows while the details pane slides, where the table only
+/// replays its last paint under a narrower clip. It reads the list as it
+/// prepaints, after the list has laid out its rows and moved its offset on
+/// for this frame: a fold or a step of a glide shows in the frame it
+/// happens in, as the bar's thumb does.
+pub(super) struct Rail {
+    table: WeakEntity<TableState<NativeTable>>,
+}
+
+impl Rail {
+    pub(super) fn new(table: &Entity<TableState<NativeTable>>) -> Self {
+        Self {
+            table: table.downgrade(),
+        }
+    }
+}
+
+impl Element for Rail {
+    type RequestLayoutState = ();
+    type PrepaintState = Option<AnyElement>;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        // No room taken: it is placed over the list as it prepaints.
+        let mut style = Style {
+            position: Position::Absolute,
+            ..Default::default()
+        };
+        style.inset.top = px(0.).into();
+        style.inset.left = px(0.).into();
+        style.size.width = px(0.).into();
+        style.size.height = px(0.).into();
+        (window.request_layout(style, None, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let table = self.table.upgrade()?;
+        let fade = name_fade(cx);
+        let (list, stretch, groups, rows, opacity) = {
+            let delegate = table.read(cx).delegate();
+            if delegate.page != Page::Processes {
+                return None;
+            }
+            // The view drawing the rail is told when the name is to fade.
+            delegate.group_view.rail.set(Some(window.current_view()));
+            (
+                delegate.list.clone()?,
+                delegate.stretch.get(),
+                delegate.group_view.groups.clone(),
+                delegate.rows.clone(),
+                delegate.group_view.name_opacity(Instant::now(), fade),
+            )
+        };
+        // A glide draws only the view around the list, which this is not:
+        // meanwhile it asks for its own frames, as the bar does.
+        if list.gliding() && table.entity_id() != window.current_view() {
+            window.request_isolated_animation_frame();
+        }
+        // Beside the bar, which a stretch past an end leaves in place.
+        let mut viewport = list.bounds();
+        viewport.origin.y -= stretch;
+        let height = f32::from(viewport.size.height);
+        let max = f32::from(list.max_offset().y);
+        if groups.is_empty() || rows.is_empty() || height <= 0. {
+            return None;
+        }
+        let scroll = scrolled(&list);
+        let count = rows.len();
+        let at = named(&groups, count, scroll);
+        let p = Palette::current(cx);
+        let mut layer = div()
+            .relative()
+            .w(viewport.size.width)
+            .h(viewport.size.height);
+        if max >= 0.5 {
+            layer = layer.child(marks(
+                &groups,
+                at.map(|(group, _)| group.heading),
+                &p,
+                height,
+                max,
+            ));
+        }
+        if opacity > 0. {
+            if opacity < 1. {
+                window.request_animation_frame();
+            }
+            if let Some((group, row)) = at
+                && let Some(text) = name_text(&rows, &groups, group, row)
+            {
+                let top = name_top(scroll, height, max, reach(&groups, count, scroll));
+                layer = layer.child(name_tag(text, group.tone.color(&p), top, opacity, &p));
+            }
+        }
+        let mut element = layer.into_any_element();
+        element.layout_as_root(
+            size(
+                AvailableSpace::Definite(viewport.size.width),
+                AvailableSpace::Definite(viewport.size.height),
+            ),
+            window,
+            cx,
+        );
+        element.prepaint_at(viewport.origin, window, cx);
+        Some(element)
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        element: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if let Some(element) = element {
+            element.paint(window, cx);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Group, ROW_HEIGHT, Tone, groups, held, reach};
+    use super::{Group, NAME_HOLD, ROW_HEIGHT, Tone, groups, held, name_opacity, named, reach};
     use crate::frontend::model::{Row, UserHeading};
     use std::sync::Arc;
 
@@ -792,5 +971,35 @@ mod tests {
                 "at {scroll}"
             );
         }
+    }
+
+    #[test]
+    fn the_name_names_the_first_row_below_the_headings_at_the_top() {
+        let mut rows = Vec::new();
+        for section in ["apps", "background"] {
+            rows.push(heading(section, None));
+            rows.extend((0..3).map(|_| process()));
+        }
+        let categories = groups(&rows);
+        let count = rows.len();
+        // Unscrolled, the apps heading stands where it is held: its first row.
+        let (group, row) = named(&categories, count, 0.).expect("named");
+        assert_eq!((group.heading, row), (0, 1));
+        // Past the end, the last row: a list shorter than its view.
+        let (group, row) = named(&categories, count, 1000.).expect("named");
+        assert_eq!((group.heading, row), (4, count - 1));
+        assert_eq!(named(&[], 0, 0.), None);
+    }
+
+    #[test]
+    fn the_name_holds_after_the_last_move_then_fades() {
+        let ms = std::time::Duration::from_millis;
+        let fade = ms(180);
+        assert_eq!(name_opacity(ms(0), fade), 1.);
+        assert_eq!(name_opacity(NAME_HOLD - ms(1), fade), 1.);
+        assert!((name_opacity(NAME_HOLD + ms(90), fade) - 0.5).abs() < 1e-3);
+        assert_eq!(name_opacity(NAME_HOLD + fade, fade), 0.);
+        // With less motion it goes at once.
+        assert_eq!(name_opacity(NAME_HOLD, ms(0)), 0.);
     }
 }

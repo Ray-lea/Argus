@@ -173,6 +173,10 @@ sc.exe stop ArgusPrivileged
 sc.exe delete ArgusPrivileged
 ```
 
+## Slow Task Manager startup or unresponsive window
+
+If Argus starts slowly, fails to show its window, or stops responding after appearing, note the trigger time and how it was opened, locate `argus.log` in the [diagnostic logs](README.md#logs), and attach `taskmgr.log` from the same folder (if present) to your bug report. For the meaning of startup and stall diagnostic fields in the log, see [Native host](../architecture/host.md).
+
 ## Errors covered on other pages
 
 Fixes for the following errors are documented on their respective feature pages:
@@ -180,5 +184,5 @@ Fixes for the following errors are documented on their respective feature pages:
 - Service stopped, or Windows refuses to start the service: see [Service stopped or unable to start](settings/permissions.md#service-stopped-or-unable-to-start).
 - Service shows "Damaged": see [Damaged service](settings/permissions.md#damaged-service).
 - Incompatible service version: see [Starting and updating the service](settings/permissions.md#starting-and-updating-the-service).
-- PawnIO device disabled, pending restart, or missing driver file: see [Troubleshooting the driver and device](settings/kernel-sensors.md#troubleshooting-the-driver-and-device).
+- PawnIO device disabled, pending restart, failing to load, missing files in the driver package, or conflicting with installation records: see [Troubleshooting the driver and device](settings/kernel-sensors.md#troubleshooting-the-driver-and-device).
 - Task Manager replacement conflict, registry operation denied, or program file in use: see [Replace Task Manager](settings/task-manager.md#enabling-replacement) and [Antivirus interference](settings/task-manager.md#antivirus-interference).

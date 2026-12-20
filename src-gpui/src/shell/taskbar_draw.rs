@@ -3,7 +3,7 @@
 //! taskbar or down a vertical one, is laid out in
 //! `argus_view_logic::taskbar_layout` (no GPUI), re-exported here.
 //!
-//! The text is set as the interface sets its own (`gpui-pre-windows`
+//! The text is set as the interface sets its own (`gpui_platform_windows`
 //! `direct_write.rs`): DirectWrite lays it out in the interface's face, with
 //! tabular figures and the interface language's fallback for other scripts;
 //! each glyph is sampled three times per pixel across, the samples averaged
@@ -499,8 +499,6 @@ pub(crate) struct Painter {
     /// The display's alpha correction, as the interface applies it.
     gamma: [f32; 4],
     contrast: f32,
-    /// How the three samples of a pixel make one coverage.
-    weights: [u16; 3],
     /// The labels' size it was made for.
     pub font: i32,
     /// The family it was asked for (`TaskbarMonitor::font`), whether or not
@@ -517,11 +515,6 @@ impl Painter {
             let factory: IDWriteFactory3 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).ok()?;
             let params: IDWriteRenderingParams1 =
                 factory.CreateRenderingParams().ok()?.cast().ok()?;
-            let weights = match params.GetPixelGeometry() {
-                DWRITE_PIXEL_GEOMETRY_RGB => [54, 183, 19],
-                DWRITE_PIXEL_GEOMETRY_BGR => [19, 183, 54],
-                _ => [37, 182, 37],
-            };
             let chosen = argus_core::monitors::font_family(chosen);
             let read = |fresh: bool| {
                 let mut collection = None;
@@ -585,7 +578,6 @@ impl Painter {
                 font_weight,
                 gamma: gpui_kit::gpui::get_gamma_correction_ratios(params.GetGamma()),
                 contrast: params.GetGrayscaleEnhancedContrast(),
-                weights,
                 factory,
                 font,
                 chosen: chosen.unwrap_or_default(),
@@ -898,8 +890,8 @@ pub(super) fn blend(pixel: &mut [f32; 4], color: Rgb, a: f32) {
     pixel[3] = a + pixel[3] * (1. - a);
 }
 
-// The interface's alpha correction (`gpui-pre-windows` `direct_write.rs`,
-// after `alpha_correction.hlsl`): grey-scale coverage looks right only once
+// The interface's alpha correction (`gpui_platform_windows` `direct_write.rs`,
+// after `gpui_renderer_d3d11` `shaders.hlsl`): grey-scale coverage looks right only once
 // corrected for the display's gamma and, for dark text, its contrast.
 
 fn color_brightness([red, green, blue]: Rgb) -> f32 {
@@ -931,8 +923,8 @@ struct Target<'a> {
 }
 
 impl Target<'_> {
-    /// Rasterizes a run of glyphs as the interface does: sampled three
-    /// times per pixel across, averaged into one coverage, and corrected.
+    /// Rasterizes a run of glyphs as the interface does on a translucent
+    /// window: DirectWrite's grayscale coverage, corrected when painted.
     fn glyphs(&mut self, run: &DWRITE_GLYPH_RUN, x: f32) -> windows::core::Result<()> {
         let Some(face) = run.fontFace.as_ref() else {
             return Ok(());
@@ -960,19 +952,6 @@ impl Target<'_> {
         if mode == DWRITE_RENDERING_MODE1_OUTLINE {
             mode = DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC;
         }
-        let (antialias, texture, stride) = if mode == DWRITE_RENDERING_MODE1_ALIASED {
-            (
-                DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
-                DWRITE_TEXTURE_ALIASED_1x1,
-                1,
-            )
-        } else {
-            (
-                DWRITE_TEXT_ANTIALIAS_MODE_CLEARTYPE,
-                DWRITE_TEXTURE_CLEARTYPE_3x1,
-                3,
-            )
-        };
         let analysis = unsafe {
             self.painter.factory.CreateGlyphRunAnalysis(
                 run,
@@ -980,21 +959,20 @@ impl Target<'_> {
                 mode,
                 DWRITE_MEASURING_MODE_NATURAL,
                 grid,
-                antialias,
+                DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
                 x,
                 self.baseline,
             )?
         };
-        let bounds = unsafe { analysis.GetAlphaTextureBounds(texture)? };
+        let bounds = unsafe { analysis.GetAlphaTextureBounds(DWRITE_TEXTURE_ALIASED_1x1)? };
         let (columns, rows) = (bounds.right - bounds.left, bounds.bottom - bounds.top);
         if columns <= 0 || rows <= 0 {
             return Ok(());
         }
         self.samples.clear();
-        self.samples.resize((columns * rows) as usize * stride, 0);
-        unsafe { analysis.CreateAlphaTexture(texture, &bounds, self.samples)? };
-        self.mask
-            .record(bounds, self.samples, stride, self.painter.weights);
+        self.samples.resize((columns * rows) as usize, 0);
+        unsafe { analysis.CreateAlphaTexture(DWRITE_TEXTURE_ALIASED_1x1, &bounds, self.samples)? };
+        self.mask.record(bounds, self.samples);
         Ok(())
     }
 }

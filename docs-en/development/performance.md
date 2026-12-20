@@ -1,10 +1,10 @@
 # Performance Measurement
 
-This page explains the conditions and methodology for performance measurements: using the window probe and A/B comparison scripts, and the measured differences between `quick` builds and release builds. VM interaction comparisons, resource and stress tests, frame-trace fields, and UI comparison scenarios are covered in subpages.
+This page explains the conditions and methodology for performance measurements: using the window probe and A/B comparison scripts, and the measured differences between `quick` builds and release builds. Interaction latency comparisons, resource and stress tests, frame-trace fields, and UI comparison scenarios are covered in subpages.
 
 ## Measurement Conditions
 
-Measurements use release builds, isolated application identifiers, and identical data sources, recording the client area's physical size, DPI, refresh interval, chart animation mode, selected device, theme, and actual presentation FPS. CPU and GPU comparisons must keep the rendered frame and cadence identical, using the actual FPS measured by window capture as ground truth.
+Measurements use release builds, isolated application identifiers, and identical data sources, recording the client area's physical size, DPI, refresh interval, chart animation mode, selected device, theme, and actual presentation FPS. CPU and GPU comparisons must keep the rendered frame and cadence identical, using the actual FPS measured by window capture as ground truth. Formal cross-version comparisons use default settings with diagnostic tracing and rendering debug toggles disabled.
 
 ### Cross-Machine and Driver Comparisons
 
@@ -16,21 +16,17 @@ Record GPU clock, busiest-engine utilization, and actual FPS together, and run s
 
 `tools/window-probe` tracks the test process via a Windows Job object, sampling cumulative CPU time, memory, and GPU engine time. Target window presentation intervals are observed via Windows.Graphics.Capture. DWM cost reflects the entire desktop compositor and is recorded separately.
 
-The application launches with `--hidden --test --identifier <isolated-id>`. The probe shows the window with `HWND_BOTTOM` and `NOACTIVATE` and polls the foreground window every 50 ms. Screenshots and frame statistics come from capturing that window; hidden-state resource cost is measured separately.
-
-The instance exits when the test ends. Measurement and UI check scripts remove the isolated identifier's data directory after confirming the probe has exited.
+The application launches as an isolated test instance and counts presented frames via window capture; see [UI Verification](gpui/verification.md) for launch details. Hidden-state resource cost is measured separately, and the test identifier's data directory is cleaned up when the run finishes.
 
 ### Power Throttling and Machine Load
 
 Because a test window shown with `HWND_BOTTOM` and `NOACTIVATE` is not in the foreground, Windows may apply EcoQoS (power throttling) to its process, moving threads onto efficiency cores and lowering scheduling priority on hybrid CPUs. The probe explicitly disables power throttling on its spawned test process via `SetProcessInformation` (`ProcessPowerThrottling`) and reads it back to confirm, aborting the run if this fails.
 
-When the machine is busy (for example, during parallel compilation), UI thread durations can still fluctuate significantly; alternate measurements and note concurrent load. Process utilization numbers on a busy dev machine require multiple alternating rounds and stability checks.
-
 ### Hybrid-Core Scheduling
 
 To pin hybrid-core scheduling, set `ARGUS_PROBE_PERFORMANCE_CORES=1`. The probe selects the highest efficiency-class cores from system topology, restricts affinity only for the test process, and reads back and logs the mask. This option is limited to a single processor group and does not alter machine settings.
 
-Results also record overall machine busyness and readable logical-processor effective clocks. Comparisons must match clock, load, actual FPS, and scheduling conditions, supplemented by default-scheduling results; samples with mismatched conditions are reported separately.
+Results also record overall machine busyness and logical-processor effective clocks. Comparisons must match clock, load, actual FPS, and scheduling conditions; samples with mismatched conditions are reported separately.
 
 ### Choosing What to Compare by Change Type
 
@@ -174,10 +170,11 @@ The summary reports per-phase medians for both sides, median and range of per-pa
 - Process CPU cycles per presented frame and per second
 - Process and UI thread CPU time
 - Busiest GPU engine utilization
-- Private commit
+- Private commit and private working set at the end of each phase
+- Local and non-local GPU memory usage at the end of each phase (summed across adapters for processes in the test Job; shown as `-` when unavailable)
 - Presentation FPS and P95 frame interval
 
-Cycle counts come from process cycle counters in probe marks; thread times accumulate on scheduler ticks and cannot resolve small idle-UI costs. Pairs whose FPS differs by more than 10% are excluded from per-frame metrics and noted in the output. When `ARGUS_GPUI_FRAME_TRACE=1` is set, median and P90 UI-thread paint durations (from `frame-phases`; see [Frame Trace Records](performance/frame-trace.md#frame-trace-records)) are also compared.
+Cycle counts come from process cycle counters in probe marks; thread times accumulate on scheduler ticks and cannot resolve small idle-UI costs. Pairs whose FPS differs by more than 10% are excluded from per-frame metrics and noted in the output. When `ARGUS_GPUI_FRAME_TRACE=1` is set, median and P90 UI-thread paint durations (from `frame-phases`; see [Frame trace records](performance/frame-trace.md#frame-trace-records)) are also compared.
 
 ### Interpreting Comparison Results
 
@@ -193,14 +190,4 @@ Absolute baselines, differences under 10%, and final conclusions must still be m
 
 ### Differences Between Quick and Release Builds
 
-`quick` builds reliably indicate the direction of a change and the approximate magnitude of clear differences. This is backed by same-source comparisons on an i5-13500HX with RTX 4060 Laptop at 1240×800 using a fixed snapshot pinned to performance cores.
-
-Comparison ran in two rounds:
-
-- **Round 1**: 3 pairs per group under 15%–40% background system load, measuring Processes scrolling and per-second sampling.
-- **Round 2**: 5 pairs per group under 25%–100% background system load, repeating the Processes scrolling comparison under heavier load.
-
-Measured results:
-
-- For a known difference (component-library table rows vs. Argus custom-drawn rows): across both rounds, median paint duration increased by 95%–105% on `quick` builds and 87%–128% on release builds, with 100% directional agreement across all pairs on both profiles.
-- Direct `quick` vs. release comparison: during Processes scrolling, median paint duration differed by under 10% across both rounds with mixed pair directions; during per-second sampling on Processes and Performance (round 1 only), `quick` was 5%–19% higher while cycles per second stayed within 7%.
+In same-source comparisons on an i5-13500HX with RTX 4060 Laptop (1240×800, fixed snapshot, pinned to performance cores), `quick` builds reliably reflect change direction and the approximate magnitude of clear differences. For the known regression of switching table rows to component-library rendering, median paint duration increased by 95%–105% on `quick` builds and 87%–128% on release builds, with 100% directional agreement across all pairs. When comparing the two profiles directly, scroll paint duration differed by under 10% (mixed directions), while under per-second sampling `quick` ran 5%–19% higher with cycles per second within 7%.

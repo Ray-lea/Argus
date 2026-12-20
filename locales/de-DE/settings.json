@@ -60,11 +60,11 @@
     "autostart": {
       "title": "Bei Windows-Anmeldung starten",
       "desc": "Startet im Infobereich.",
+      "portableNote": "Die portable Version trägt den Pfad dieser Datei in den Autostart ein; vor dem Verschieben oder Löschen zuerst deaktivieren.",
       "error": "Die Starteinstellung konnte nicht geändert werden: {error}"
     },
     "startPage": {
-      "title": "Standardseite",
-      "desc": "Die Seite, die angezeigt wird, wenn das Fenster nach dem Start von Argus zum ersten Mal geöffnet wird."
+      "title": "Standardseite"
     },
     "trayPage": {
       "title": "Aus dem Infobereich öffnen",
@@ -152,7 +152,6 @@
   },
   "hotkey": {
     "title": "Argus ein- oder ausblenden",
-    "desc": "Funktioniert in den meisten Programmen.",
     "help": "Drücken Sie eine Tastenkombination und lassen Sie sie wieder los, um sie zu speichern. Esc bricht ab; Mit der Rücktaste wird die Tastenkombination deaktiviert.",
     "recording": "Drücken Sie eine neue Tastenkombination…",
     "change": "Ändern",
@@ -217,17 +216,19 @@
     "incompatible": "Klicken Sie auf „Dienst aktualisieren“, um die zu Argus passende Version zu installieren und die Verbindung herzustellen.",
     "install": {
       "title": "Privilegierten Dienst aktivieren?",
-      "body": "Nach der Installation kann das aktuelle Windows-Konto über den Hintergrunddienst ohne erneute Freigabe:\n· Prozesse beliebiger Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse, sowie Priorität, I/O-Priorität, Speicherpriorität, CPU-Kerne und Effizienzmodus festlegen;\n· beliebige Windows-Dienste starten, beenden und löschen und ihren Starttyp ändern, einschließlich Diensten von Sicherheitssoftware und Windows Update;\n· beliebige IPv4 TCP-Verbindungen schließen und Dateisperren, Netzwerkverkehr sowie Datenträger-Lese- und Schreibzugriffe aller Prozesse abfragen;\n· Datenträgeridentität, SMART-Attribute und Zustandsprotokolle über fest vorgegebene, ausschließlich lesende Befehle abfragen;\n· bei installiertem PawnIO CPU-Sensordaten und Mainboard-Lüfterdrehzahlen über fest vorgegebene Module auslesen.\n\nAndere Programme, die unter diesem Konto mit Standardrechten laufen, können diese Vorgänge ebenfalls aufrufen. Das Konto erhält damit einen Teil der Administratorrechte. Installieren Sie den Dienst nur für ein selbst genutztes Konto. Er startet mit Windows. Die Installation erfordert eine Administratorfreigabe; der Dienst kann später in den Einstellungen deinstalliert werden.",
+      "body": "Der Hintergrunddienst startet mit Windows. Das aktuelle Windows-Konto kann damit ohne erneute Freigabe:\n· Prozesse beliebiger Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse, und deren Priorität, CPU-Kerne und Effizienzmodus ändern;\n· beliebige Windows-Dienste starten, beenden und löschen und ihren Starttyp ändern, einschließlich Diensten von Sicherheitssoftware und Windows Update;\n· beliebige IPv4 TCP-Verbindungen schließen und Dateisperren, Netzwerkverkehr sowie Datenträger-Lese- und Schreibzugriffe aller Prozesse abfragen;\n· SMART-Daten der Datenträger und Kernelsensoren ausschließlich lesend abfragen.\n\nAndere Programme dieses Kontos können den Dienst ebenfalls nutzen, was teilweisen Administratorrechten entspricht. Installieren Sie ihn nur auf einem persönlichen Konto. Die Installation erfordert Administratorrechte und lässt sich jederzeit in den Einstellungen entfernen.",
+      "portableWarning": "Sie nutzen die portable Version ohne Windows-Deinstallationseintrag. Die Installation registriert einen Autostart-Dienst unter Program Files\\Argus Privileged; deinstallieren Sie den Dienst oder nutzen Sie „Systemkomponenten bereinigen“ in den Einstellungen, bevor Sie diese Datei löschen. Für den Alltag wird die installierte Version empfohlen.",
       "action": "Installieren und aktivieren"
     },
     "uninstall": {
       "title": "Privilegierten Dienst deinstallieren?",
-      "body": "Zuerst wird der Windows-Task-Manager wiederhergestellt, dann wird der Hintergrunddienst beendet und entfernt. Aktionen für Systemprozesse und Dienste unterliegen danach wieder den aktuellen Berechtigungen. Die Deinstallation erfordert eine Administratorfreigabe.",
-      "bodyNative": "Der Hintergrunddienst wird beendet und entfernt. Aktionen für Systemprozesse und Dienste unterliegen danach wieder den aktuellen Berechtigungen. Die Deinstallation erfordert eine Administratorfreigabe.",
-      "bodyOther": "Der Hintergrunddienst wird beendet und entfernt. Die Einrichtung der Task-Manager-Aufrufe durch ein anderes Programm bleibt unverändert. Aktionen für Systemprozesse und Dienste unterliegen danach wieder den aktuellen Berechtigungen. Die Deinstallation erfordert eine Administratorfreigabe.",
-      "bodyUnknown": "Ist der Task-Manager durch Argus ersetzt, wird zuerst der Windows-Task-Manager wiederhergestellt, dann wird der Hintergrunddienst beendet und entfernt. Aktionen für Systemprozesse und Dienste unterliegen danach wieder den aktuellen Berechtigungen. Die Deinstallation erfordert eine Administratorfreigabe.",
+      "body": "{lead} Aktionen für Systemprozesse und Dienste unterliegen danach wieder den aktuellen Berechtigungen. Die Deinstallation erfordert eine Administratorfreigabe.",
       "confirm": "Dienst deinstallieren",
-      "action": "Deinstallieren"
+      "action": "Deinstallieren",
+      "leadRestore": "Zuerst wird der Windows-Task-Manager wiederhergestellt, dann wird der Hintergrunddienst beendet und entfernt.",
+      "leadNative": "Der Hintergrunddienst wird beendet und entfernt.",
+      "leadOther": "Der Hintergrunddienst wird beendet und entfernt; die Task-Manager-Konfiguration eines anderen Programms bleibt unverändert.",
+      "leadUnknown": "Ist der Task-Manager durch Argus ersetzt, wird zuerst der Windows-Task-Manager wiederhergestellt, dann wird der Hintergrunddienst beendet und entfernt."
     },
     "start": "Dienst starten",
     "update": "Dienst aktualisieren",
@@ -243,7 +244,7 @@
     "deletePending": "Der Dienst wurde deinstalliert. Windows schließt das Entfernen ab, sobald Programme geschlossen sind, die den Dienst anzeigen, etwa die Konsole „Dienste“; aktualisieren Sie den Status zur Kontrolle. Ein Neustart von Windows schließt es ebenfalls ab.",
     "repair": {
       "title": "Privilegierten Dienst reparieren?",
-      "body": "Der Autorisierungseintrag ist verloren gegangen; das Konto, für das der Dienst autorisiert war, kann nicht bestätigt werden. Die Reparatur installiert die Dienstdateien neu und autorisiert den Dienst für das aktuelle Windows-Konto; ein aktivierter Task-Manager-Ersatz wird zuvor auf den Windows-Task-Manager zurückgesetzt.",
+      "body": "Der Berechtigungsnachweis fehlt, sodass das ursprünglich autorisierte Konto nicht geprüft werden kann. Die Reparatur installiert die Dienstdateien neu und autorisiert das aktuelle Windows-Konto (andere Programme dieses Kontos können den Dienst ebenfalls nutzen; nur auf einem persönlichen Konto ausführen). Eine aktive Task-Manager-Ersetzung wird zuvor zurückgesetzt. Administratorrechte erforderlich.",
       "confirm": "Reparieren und aktivieren",
       "action": "Dienst reparieren"
     }
@@ -253,7 +254,8 @@
     "desc": "Strg+Umschalt+Esc und andere Task-Manager-Aufrufe öffnen dann Argus.",
     "confirm": {
       "title": "Task-Manager ersetzen?",
-      "body": "Strg+Umschalt+Esc und andere Task-Manager-Aufrufe öffnen Argus. Die Änderung gilt für den gesamten PC; andere Konten öffnen weiterhin den Windows-Task-Manager. Die Aktivierung erfordert eine Administratorfreigabe. Schlägt der Start fehl, wird versucht, den Windows-Task-Manager zu öffnen. Bewahren Sie das unabhängige Wiederherstellungsprogramm auf, damit die Wiederherstellung auch ohne Oberfläche oder Dienst möglich bleibt."
+      "body": "Strg+Umschalt+Esc und andere Task-Manager-Aufrufe öffnen Argus. Die Änderung gilt für den gesamten PC; andere Konten öffnen weiterhin den Windows-Task-Manager. Die Aktivierung erfordert eine Administratorfreigabe. Schlägt der Start fehl, wird versucht, den Windows-Task-Manager zu öffnen. Bewahren Sie das unabhängige Wiederherstellungsprogramm auf, damit die Wiederherstellung auch ohne Oberfläche oder Dienst möglich bleibt.",
+      "portableWarning": "Sie nutzen die portable Version ohne Windows-Deinstallationseintrag. Löschen Sie diese Datei oder den Ordner Argus Privileged nicht bei aktiver Ersetzung, sonst schlagen Task-Manager-Verknüpfungen fehl; stellen Sie zuerst den Windows Task-Manager wieder her oder nutzen Sie „Systemkomponenten bereinigen“."
     },
     "enable": "Ersetzung aktivieren",
     "restore": "Windows-Task-Manager wiederherstellen",
@@ -311,15 +313,15 @@
   "data": {
     "intervalDesc": "Kürzere Intervalle ergeben feinere Diagramme, führen aber dazu, dass Argus selbst mehr Ressourcen verbraucht.",
     "minimized": {
-      "title": "Intervall bei minimiertem Fenster",
-      "desc": "Längere Intervalle verringern den Hintergrundaufwand, verzögern die Anwendung von Regeln auf neue Programme aber um bis zu ein Intervall. Über 5 Sekunden wird auch der Verlauf seltener aufgezeichnet. Solange die Desktop- oder Taskleistenanzeige zu sehen ist, gilt das Aktualisierungsintervall."
+      "title": "Intervall bei minimiertem Fenster"
     },
     "tray": {
-      "title": "Intervall im Infobereich",
-      "desc": "Längere Intervalle verringern den Hintergrundaufwand, verzögern die Anwendung von Regeln auf neue Programme aber um bis zu ein Intervall. Über 5 Sekunden wird auch der Verlauf seltener aufgezeichnet. Solange die Desktop- oder Taskleistenanzeige zu sehen ist, gilt das Aktualisierungsintervall."
+      "title": "Intervall im Infobereich"
     },
     "background": {
-      "error": "Das Aktualisierungsintervall konnte nicht gespeichert werden: {error}"
+      "error": "Das Aktualisierungsintervall konnte nicht gespeichert werden: {error}",
+      "desc": "Ein längeres Intervall senkt die Hintergrundlast, verzögert aber Regeln für neue Prozesse und die Verlaufsaufzeichnung entsprechend.",
+      "fastHint": "Intervalle unter 5 Sekunden erhöhen CPU-Auslastung und Stromverbrauch im Hintergrund."
     },
     "releaseHidden": {
       "title": "Speicher bei ausgeblendetem Fenster freigeben",
@@ -430,6 +432,7 @@
         "default": "(Standard)",
         "open": "Öffnen",
         "change": "Ändern…",
+        "pick": "Wählen Sie einen Ordner für den Verlauf aus",
         "reset": "Standard wiederherstellen",
         "new": "Neuer Speicherort",
         "records": "Vorhandene Aufzeichnungen ({size}) mitverschieben; sonst beginnt die Aufzeichnung am neuen Ort neu",
@@ -485,8 +488,8 @@
         "other": "Auf {count} Prozesse angewendet"
       },
       "denied": {
-        "one": "Zugriff auf {count} Prozess verweigert. Den privilegierten Dienst aktivieren; geschützte Prozesse können weiterhin eingeschränkt sein",
-        "other": "Zugriff auf {count} Prozesse verweigert. Den privilegierten Dienst aktivieren; geschützte Prozesse können weiterhin eingeschränkt sein"
+        "one": "Zugriff auf {count} Prozess verweigert; privilegierten Dienst aktivieren",
+        "other": "Zugriff auf {count} Prozesse verweigert; privilegierten Dienst aktivieren"
       },
       "failed": {
         "one": "Anwendung auf {count} Prozess fehlgeschlagen. Den privilegierten Dienst prüfen und die Regeln erneut speichern",
@@ -514,7 +517,6 @@
     "current": "Aktuelle Version {version} · {build}",
     "detail": {
       "ready": "Für die Installation ist eine Administratorberechtigung erforderlich. Argus wird währenddessen beendet und danach neu gestartet.",
-      "portable": "Die portable Version wird nicht automatisch aktualisiert. Laden Sie die neue Version von der Release-Seite herunter.",
       "downloaded": "{received} von {source} heruntergeladen.",
       "downloadedOf": "{received} von {total} von {source} heruntergeladen.",
       "checked": "Zuletzt überprüft: {time}.",
@@ -597,6 +599,7 @@
     },
     "community": {
       "title": "Feedback und Community",
+      "groupTitle": "QQ-Gruppe (Chinesisch)",
       "desc": "Treten Sie der QQ-Gruppe {group} bei, um Probleme zu melden, Funktionen vorzuschlagen oder Erfahrungen auszutauschen (auf Chinesisch).",
       "join": "QQ-Gruppe beitreten",
       "copy": "Gruppennummer kopieren",
@@ -616,7 +619,6 @@
     },
     "notices": {
       "title": "Komponenten von Drittanbietern",
-      "desc": "In Argus enthaltene Open-Source-Komponenten mit ihren Lizenzen und Urheberrechtshinweisen.",
       "view": "Hinweise anzeigen",
       "dialog": "Hinweise Dritter"
     },
@@ -651,11 +653,16 @@
       "paused": "Abtastung pausiert",
       "sensorReadings": "Sensorstatus in der Momentaufnahme",
       "row": "{name}: {value}"
+    },
+    "discord": {
+      "title": "Offizieller Discord-Server",
+      "join": "Server beitreten",
+      "link": "Discord-Einladungslink"
     }
   },
   "sensors": {
     "title": "Kernelsensoren",
-    "desc": "Liest CPU-Temperatur, Takt und Spannung je Kern, Leistungsgrenzen und Lüfterdrehzahlen des Mainboards. Aktivieren Sie zuerst den privilegierten Dienst. Für die Installation, Aktualisierung oder den Start des PawnIO-Treibers ist eine Administratorfreigabe erforderlich. Beim Ausschalten beendet Argus die Erfassung der Kernelsensoren; der Treiber bleibt installiert.",
+    "desc": "Liest CPU-Temperatur, Takt und Spannung je Kern, Leistungsgrenzen und Mainboard-Lüfter aus (erfordert den PawnIO-Treiber; beim Deaktivieren bleibt der Treiber erhalten).",
     "off": "Aus; Windows-Sensoren bleiben verfügbar.",
     "resume": "Die Installation von PawnIO ist unvollständig. Auch anderen Apps können Sensorwerte fehlen. Nach dem Neustart von Windows die Kernelsensoren erneut aktivieren.",
     "driver": "PawnIO-Website",
@@ -663,10 +670,14 @@
     "preparing": "Der Treiber wird vorbereitet. Bestätigen Sie eine gegebenenfalls angezeigte Administratorfreigabe. Bei der ersten Installation müssen Dateien heruntergeladen werden.",
     "needService": "Installieren Sie zuerst den privilegierten Dienst und aktivieren Sie dann diese Option.",
     "driverUnavailable": "PawnIO-Treiber nicht verfügbar oder nicht zugänglich. Klicken Sie auf „Treiber reparieren“, um ihn erneut zu prüfen, neu zu installieren oder zu starten.",
-    "moduleRejected": "PawnIO hat das Sensormodul abgelehnt. Klicken Sie auf „Treiber reparieren“, um den offiziellen Treiber zu prüfen oder zu aktualisieren."
+    "moduleRejected": "PawnIO hat das Sensormodul abgelehnt. Klicken Sie auf „Treiber reparieren“, um den offiziellen Treiber zu prüfen oder zu aktualisieren.",
+    "portableConfirm": {
+      "title": "Kernel-Sensoren in der portablen Version aktivieren?",
+      "body": "Beim Aktivieren wird bei Bedarf der gemeinsam genutzte Systemtreiber PawnIO installiert. Da auch andere Hardware-Tools ihn nutzen können, wird PawnIO beim Deaktivieren oder Löschen der portablen Datei nicht entfernt; deinstallieren Sie ihn bei Bedarf separat unter Windows-Einstellungen → Apps.",
+      "confirm": "Fortfahren"
+    }
   },
   "administrator": {
-    "development": "Die dauerhafte Administratorautorisierung ist beim Hot-Reload der Entwicklung nicht verfügbar. Verwenden Sie einen Release-Build.",
     "title": "Als Administrator ausführen",
     "allow": "Ausführung als Administrator zulassen",
     "desc": "Einmal autorisieren, um Argus als Administrator über die Anmeldung, Verknüpfungen und Task-Manager-Einstiegspunkte auszuführen.",
@@ -678,7 +689,11 @@
     "currentStandard": "Aktueller Prozess: Standardberechtigungen",
     "restart": "Argus startet nach dem Wechsel neu und behält Einstellungen und Verlauf bei.",
     "afterOnboarding": "Setzen Sie die Einrichtung nach der Autorisierung fort. Argus startet mit den ausgewählten Berechtigungen neu, wenn das Setup abgeschlossen ist.",
-    "standardAccount": "Dieses Konto hat keine Administratoridentität, daher ist der automatische Administratorstart nicht verfügbar. Der privilegierte Dienst kann unterstützte Verwaltungsaktionen ausführen."
+    "portableConfirm": {
+      "title": "Als Administrator ausführen in der portablen Version aktivieren?",
+      "body": "Dadurch wird eine dauerhafte Aufgabe in der Aufgabenplanung registriert und eine geschützte Kopie unter Program Files\\Argus Privileged abgelegt. Die portable Version hat keinen Deinstallationseintrag; deaktivieren Sie dies oder nutzen Sie „Systemkomponenten bereinigen“, bevor Sie die Datei verschieben oder löschen. Für den Alltag wird die installierte Version empfohlen.",
+      "confirm": "Trotzdem aktivieren"
+    }
   },
   "appearance": {
     "scaleTitle": "Oberflächenskalierung",
@@ -740,9 +755,7 @@
     }
   },
   "fonts": {
-    "interfaceDesc": "Wählen Sie die Schriftart für Oberflächentexte. Sie gilt, sobald Sie auf „Übernehmen“ klicken.",
     "monoDesc": "Wählen Sie die Schriftart für Pfade, Befehlszeilen und Netzwerkadressen. Es werden nur nichtproportionale Schriftarten aufgeführt.",
-    "taskbarDesc": "Wählen Sie die Schriftart für die Texte der Taskleistenanzeige. Sie gilt, sobald Sie auf „Übernehmen“ klicken.",
     "search": "Schriftarten suchen",
     "loading": "Installierte Schriftarten werden gelesen …",
     "noMatch": "Keine passenden Schriftarten",
@@ -764,7 +777,7 @@
   "transfer": {
     "title": "Konfigurationsdatei",
     "desc": "Einstellungen und Oberflächeneinstellungen in eine Datei exportieren, um sie auf einem anderen Computer oder nach einer Neuinstallation zu importieren. Argus wird nach dem Import neu gestartet.",
-    "excluded": "Nicht enthalten sind aufgezeichneter Verlauf, Autostart bei der Anmeldung, Ausführung als Administrator, Kernelsensoren, KI-Zugriff, der Verlaufsordner, Hardwarebeschleunigung und Grafikkartenauswahl sowie die Bildschirmpositionen von Fenster und Desktop-Monitor.",
+    "excluded": "Ohne Verlauf und gerätespezifische Einstellungen (Autostart bei der Anmeldung, Berechtigungen, KI-Zugriff, GPU, Ordner und Fensterpositionen).",
     "export": "Exportieren…",
     "import": "Importieren…",
     "filter": "Argus-Konfiguration",
@@ -787,7 +800,39 @@
     }
   },
   "confirmEnd": {
-    "title": "Vor dem Beenden eines Tasks bestätigen",
-    "desc": "Wenn deaktiviert, werden Tasks und Prozessstrukturen ohne Rückfrage sofort beendet."
+    "title": "Vor dem Beenden eines Tasks bestätigen"
+  },
+  "portable": {
+    "useInstaller": "Installationsversion laden"
+  },
+  "portableCleanup": {
+    "title": "Portable Version entfernen",
+    "desc": "Stellen Sie vor dem Löschen der Programmdatei den Task-Manager wieder her, deinstallieren Sie den privilegierten Dienst und entfernen Sie geplante Aufgabe sowie Autostart in einem Schritt.",
+    "activeSummary": "Derzeit aktiv: {items}. Bereinigen Sie diese vor dem Löschen, um Dienst-Reste oder fehlerhafte Task-Manager-Verknüpfungen zu vermeiden.",
+    "cleanSummary": "Keine Systemkomponenten aktiv. Sie können Argus beenden und die Datei direkt löschen.",
+    "open": "Systemkomponenten bereinigen",
+    "dialogTitle": "Systemkomponenten der portablen Version bereinigen",
+    "dialogLead": "Aktive Systemelemente werden in sicherer Reihenfolge wiederhergestellt und entfernt (bei Bedarf mit einer Administratorabfrage):",
+    "statusWillRestore": "Stellt den Windows Task-Manager wieder her",
+    "statusWillUninstall": "Stoppt und entfernt Dienst sowie geschützte Dateien",
+    "statusWillRemove": "Wird entfernt",
+    "statusDeletePending": "Wartet auf Abschluss durch Windows",
+    "statusNotEnabled": "Nicht aktiviert",
+    "statusChecking": "Wird geprüft…",
+    "pawnioNote": "Der gemeinsam genutzte Treiber PawnIO wird hier nicht entfernt; deinstallieren Sie ihn bei Bedarf separat unter Windows-Einstellungen → Apps.",
+    "openApps": "App-Einstellungen öffnen",
+    "deleteData": "Auch Einstellungen, Verlauf und Diagnoseprotokolle löschen",
+    "deleteDataHint": "Löscht die Konfigurations- und Verlaufsordner dieses Kontos unwiderruflich.",
+    "run": "Bereinigen",
+    "running": "Systemkomponenten werden bereinigt; bestätigen Sie ggf. die Administratorabfrage…",
+    "doneTitle": "Systemkomponenten bereinigt",
+    "doneBody": "Sie können Argus jetzt beenden und die portable Datei löschen.",
+    "doneDeletePending": "Der privilegierte Dienst ist zum Entfernen vorgemerkt und wird nach dem Schließen zugehöriger Programme oder einem Neustart vollständig entfernt. Sie können Argus jetzt beenden und die Datei löschen.",
+    "doneCopyLocked": "Dienst, geplante Aufgabe und Task-Manager-Ersetzung wurden entfernt; die laufende geschützte Kopie wird beim nächsten Windows-Neustart gelöscht. Sie können Argus jetzt beenden und die portable Datei löschen.",
+    "doneDataLeft": "Einige Dateien in diesen Ordnern sind noch belegt und können nach dem Beenden manuell gelöscht werden: {paths}",
+    "nothingToClean": "Keine Systemkomponenten zu bereinigen. Sie können Argus beenden und die Datei direkt löschen.",
+    "revealAndQuit": "Datei anzeigen & beenden",
+    "quitOnly": "Argus beenden",
+    "failed": "Bereinigung fehlgeschlagen: {error}"
   }
 }

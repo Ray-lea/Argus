@@ -106,16 +106,15 @@ const FACT_NAME_SHARE: f32 = 0.4;
 const KEY_STEP: f32 = 16.;
 /// Largest share of the window the pane takes.
 const WINDOW_SHARE: f32 = 0.45;
-/// The overview tips' text (`.overview-tips`).
+/// Overview tip text size and line height.
 const TIP_SIZE: f32 = 12.;
 const TIP_LINE_HEIGHT: f32 = 1.5;
 /// The tips' heading row: 6 px above and below one line of tip text, the
 /// same space the tips keep between themselves.
 const TIP_HEADING_HEIGHT: f32 = 30.;
-/// The toolbar's panel button drawn in a tip (`.overview-key`): its box, the
-/// margin on either side, its glyph, how far below its top its baseline lies
-/// (the bottom of the glyph, centred inside the 1 px border), and how far that
-/// sits below the text's baseline (`vertical-align: -4px`).
+/// Inline panel-button badge drawn inside the overview tip: its box, horizontal
+/// margin, glyph size, baseline offset from top (bottom of the glyph centred
+/// inside the 1 px border), and drop below the surrounding text baseline.
 const KEY_WIDTH: f32 = 20.;
 const KEY_HEIGHT: f32 = 18.;
 const KEY_MARGIN: f32 = 2.;
@@ -1691,8 +1690,8 @@ impl Desktop {
         body.into_any_element()
     }
 
-    /// The second tip, with the toolbar's panel button set in the sentence
-    /// like the interface's inline `.overview-key`.
+    /// The second tip, with the toolbar's panel button rendered inline inside
+    /// the sentence.
     fn overview_close_tip(&self) -> AnyElement {
         let p = self.nav.palette;
         const MARK: char = '\u{FFFC}';
@@ -2009,7 +2008,7 @@ fn tabular() -> FontFeatures {
     FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
 }
 
-/// The theme's decelerating curve (`--ease-out`).
+/// The theme's decelerating easing curve (`ease-out` token in `theme.json`).
 fn ease_out() -> impl Fn(f32) -> f32 {
     let curve = theme::design()["light"]["ease-out"]
         .as_str()

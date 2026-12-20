@@ -6,7 +6,6 @@
   "browse": "Gözat…",
   "administrator": "Yönetici olarak çalıştır",
   "administratorHint": "Başlatmadan önce Windows yetkilendirmesi gerekir.",
-  "standardHint": "Yeni görev standart izinlerle çalışacak.",
   "run": "Çalıştır",
   "running": "Başlatılıyor…",
   "waiting": "Windows'un görevi başlatmayı bitirmesi veya yetki istemesi bekleniyor.",
@@ -54,7 +53,6 @@
   },
   "allPrivileges": "Tüm ayrıcalıkları etkinleştir",
   "allPrivilegesHint": "Hedef belirteçte bulunan tüm ayrıcalıkları etkinleştirir (hata ayıklama, yedekleme, geri yükleme, sahipliği alma ve diğerleri).",
-  "administratorReadyHint": "Geçerli yönetici ayrıcalıklarıyla doğrudan başlar.",
   "otherUser": {
     "user": "Kullanıcı adı",
     "userPlaceholder": "ETKİALANI\\Kullanıcı veya yerel hesap",
@@ -63,16 +61,12 @@
     "passwordPlaceholder": "Hesap parolası (yoksa boş bırakın)",
     "showPassword": "Parolayı göster",
     "hidePassword": "Parolayı gizle",
-    "hint": "Verilen kimlik bilgileriyle geçerli masaüstünde başlar.",
     "elevatedHint": "Hedef hesabın yönetici belirteciyle başlar; standart haklarla çalışırken önce Windows'tan izin ister."
   },
   "danger": {
-    "hint": "Yüksek riskli sistem ayrıcalıkları; çalıştırmadan önce onay istenir.",
+    "hint": "Bu kimlik korumalı sistem dosyalarını ve kayıt defterini değiştirebilir.",
     "title": "Yüksek ayrıcalık uyarısı",
-    "intro": "Bu görev seçilen kimlik ve ayrıcalıklarla çalışacak. Korumalı sistem kaynaklarını değiştirebilir. Hatalı bir komut Windows'a zarar verebilir veya veri kaybına yol açabilir. Klasik kuralları aklınızda tutun:",
-    "rule1": "Başkalarının gizliliğine saygı gösterin.",
-    "rule2": "Çalıştırmadan önce düşünün; komutu ve bağımsız değişkenleri doğrulayın.",
-    "rule3": "Büyük güç, büyük sorumluluk getirir.",
+    "intro": "Görev seçilen kimlik ve ayrıcalıklarla çalışır ve korumalı sistem dosyaları ile kayıt defterini değiştirebilir. Hatalı bir işlem Windows'a zarar verebilir veya veri kaybına yol açabilir; devam etmeden önce aşağıdaki komutu ve parametreleri doğrulayın.",
     "identityWithPrivileges": "{identity} · Tüm ayrıcalıklar",
     "confirm": "Yine de çalıştır"
   }

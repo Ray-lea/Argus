@@ -223,7 +223,7 @@ impl Desktop {
                 "skippedRequest":self.trace.skipped_request,
                 "performance":self.performance_test_state(),
                 "star":self.star_test_state(),
-                "history":self.history_inspect(cx),
+                "history":self.history_inspect(window, cx),
                 "sequence":self.sequence,"timestamp":self.snapshot.as_deref().map(|s| s.timestamp),"processIcons":self.process.icons.borrow().len(),
                 "allocationHeadroomBytes":crate::memory_pressure::available_memory(),
                 "nativeWindow":native_window,

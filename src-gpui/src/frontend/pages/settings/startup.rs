@@ -27,12 +27,17 @@ impl Desktop {
             },
             cx,
         );
-        self.setting_text(
-            "startPage",
-            glyph,
-            "settings.startup.startPage.title",
-            "settings.startup.startPage.desc",
-            vec![select],
+        let title = label("settings.startup.startPage.title");
+        SectionCard::new(
+            self.setting(
+                "startPage",
+                self.glyph(glyph),
+                title.clone(),
+                None,
+                None,
+                vec![select],
+            ),
+            [title],
         )
     }
 

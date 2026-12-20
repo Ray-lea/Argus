@@ -1,5 +1,5 @@
 {
-  "about": "检查功能关闭时收起其从属设置：设置页的 AI 访问（状态、指令、客户端配置）、历史记录（记录内容；保留上限、较早记录的精度与保存位置在关闭记录后仍作用于已有记录，照常显示）与硬件加速（渲染 GPU），组件页的托盘图标（样式、悬停卡片、右键单击）、桌面监控与任务栏监控（开关以外的全部卡片，标签样式独有的两张卡片随样式收起）。收起的卡片见 `inspectLayout.sections.folded`；以 `data` 切换设置，录制展开与收起的动画并拼成图，核对高度、淡入与位移的过渡；开启任务栏监控时，托盘分组的刷新间隔说明在视野上方展开，页面保持任务栏监控分组的位置（`inspectLayout.sections.atTop`）；搜索时收起的卡片照常列出。",
+  "about": "检查功能关闭时收起其从属设置：设置页的 AI 访问（状态、指令、客户端配置）、历史记录（记录内容；保留上限、较早记录的精度与保存位置在关闭记录后仍作用于已有记录，照常显示）与硬件加速（渲染 GPU），组件页的托盘图标（样式、悬停卡片、右键单击）、桌面监控与任务栏监控（开关以外的全部卡片，标签样式独有的行数卡片随样式收起，标签与数值颜色适用于全部样式，照常显示）。收起的卡片见 `inspectLayout.sections.folded`；以 `data` 切换设置，录制展开与收起的动画并拼成图，核对高度、淡入与位移的过渡；开启任务栏监控时，托盘分组的刷新间隔说明在视野上方展开，页面保持任务栏监控分组的位置（`inspectLayout.sections.atTop`）；搜索时收起的卡片照常列出。",
   "window": [1100, 760],
   "steps": [
     {"control": {"page": "settings", "settingsSection": "ai", "pointerOutside": true, "data": {
@@ -31,8 +31,8 @@
     {"control": {"formValues": {"settingsSearch": ""}, "pointerOutside": true}, "wait": 300},
     {"note": "Components: both monitors are off by default, so only their switches show."},
     {"control": {"page": "components", "pointerOutside": true, "data": {"settings": {}}}, "wait": 500, "inspect": "layout", "label": "monitors-off",
-      "expect": {"sections.folded.components": ["desktopMetrics", "desktopLayout", "desktopStyle", "desktopGrouping", "desktopTopmost", "desktopLocked", "desktopClickThrough", "desktopOpacity",
-        "taskbarMetrics", "taskbarStyle", "taskbarRows", "taskbarColor", "taskbarFormat", "taskbarSize", "taskbarFont", "taskbarOpacity", "taskbarPlace", "taskbarDisplay"]},
+      "expect": {"sections.folded.components": ["desktopMetrics", "desktopLayout", "desktopStyle", "desktopGrouping", "desktopColor", "desktopTopmost", "desktopLocked", "desktopClickThrough", "desktopOpacity",
+        "taskbarMetrics", "taskbarStyle", "taskbarRows", "taskbarLabelColor", "taskbarColor", "taskbarFormat", "taskbarSize", "taskbarFont", "taskbarFontWeight", "taskbarOpacity", "taskbarPlace", "taskbarDisplay"]},
       "capture": "monitors-off-dark"},
     {"control": {"clickAnchor": "components-nav-taskbar", "pointerOutside": true}, "wait": 700, "inspect": "layout", "label": "taskbar-top",
       "expect": {"sections.atTop.components.key": "taskbar", "sections.atTop.components.above": 0}},
@@ -42,16 +42,16 @@
     {"inspect": "layout", "label": "taskbar-on", "capture": "taskbar-on-dark",
       "expect": {"sections.atTop.components.key": "taskbar", "sections.atTop.components.above": 0}},
     {"sheet": {"name": "taskbar-unfold-sheet", "from": "taskbar-unfold", "region": [300, 100, 1030, 840], "columns": 4, "every": 5, "scale": 1, "limit": 12}},
-    {"note": "Another style than labels folds its two cards away."},
+    {"note": "Another style than labels folds its rows card away; the label and value colours apply to every style and stay."},
     {"record": {"name": "taskbar-style", "ms": 1600}, "wait": 700, "settle": false},
     {"control": {"pointerOutside": true, "data": {"settings": {"taskbarMonitor": {"enabled": true, "style": "curves"}}}}, "wait": 700},
-    {"inspect": "layout", "label": "taskbar-curves", "expect": {"sections.folded.components": ["desktopMetrics", "desktopLayout", "desktopStyle", "desktopGrouping", "desktopTopmost", "desktopLocked", "desktopClickThrough", "desktopOpacity", "taskbarRows", "taskbarColor"]}},
+    {"inspect": "layout", "label": "taskbar-curves", "expect": {"sections.folded.components": ["desktopMetrics", "desktopLayout", "desktopStyle", "desktopGrouping", "desktopColor", "desktopTopmost", "desktopLocked", "desktopClickThrough", "desktopOpacity", "taskbarRows"]}},
     {"sheet": {"name": "taskbar-style-sheet", "from": "taskbar-style", "region": [300, 100, 1030, 840], "columns": 4, "every": 3, "scale": 1, "limit": 12}},
     {"note": "The tray icon hidden takes its look, hover card and right click with it."},
     {"control": {"pointerOutside": true, "data": {"settings": {"trayVisible": false}}}, "wait": 700},
     {"control": {"clickAnchor": "components-nav-tray", "pointerOutside": true}, "wait": 600, "inspect": "layout", "label": "tray-hidden",
-      "expect": {"sections.folded.components": ["trayIcon", "trayCard", "trayMenu", "desktopMetrics", "desktopLayout", "desktopStyle", "desktopGrouping", "desktopTopmost", "desktopLocked", "desktopClickThrough", "desktopOpacity",
-        "taskbarMetrics", "taskbarStyle", "taskbarRows", "taskbarColor", "taskbarFormat", "taskbarSize", "taskbarFont", "taskbarOpacity", "taskbarPlace", "taskbarDisplay"]},
+      "expect": {"sections.folded.components": ["trayIcon", "trayCard", "trayMenu", "desktopMetrics", "desktopLayout", "desktopStyle", "desktopGrouping", "desktopColor", "desktopTopmost", "desktopLocked", "desktopClickThrough", "desktopOpacity",
+        "taskbarMetrics", "taskbarStyle", "taskbarRows", "taskbarLabelColor", "taskbarColor", "taskbarFormat", "taskbarSize", "taskbarFont", "taskbarFontWeight", "taskbarOpacity", "taskbarPlace", "taskbarDisplay"]},
       "capture": "tray-hidden-dark"},
     {"control": {"theme": "light", "pointerOutside": true}, "wait": 700, "capture": "tray-hidden-light"},
     {"control": {"page": "settings", "settingsSection": "data", "pointerOutside": true, "data": {"settings": {"history": false}}}, "wait": 700, "capture": "history-off-light"}

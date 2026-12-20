@@ -254,7 +254,7 @@
     "limitHistory": "Günlüğe alınan",
     "limitLogged": "Kaydedildi",
     "limitNever": "Kaydedilmedi",
-    "limitHistoryHint": "Olaylar bu Argus oturumundan önceye ait olabilir.",
+    "limitHistoryHint": "Argus başlamadan önceki tetiklemeleri içerebilir.",
     "columnCoreType": "Tür",
     "pCore": "P çekirdeği",
     "eCore": "E çekirdeği",
@@ -267,7 +267,15 @@
       "criticalTemperature": "Kritik sıcaklık",
       "power": "Güç sınırı",
       "current": "Akım sınırı",
-      "crossDomain": "Alanlar arası sınır"
+      "crossDomain": "Alanlar arası sınır",
+      "powerLimit1": "Uzun süreli güç sınırı (PL1)",
+      "powerLimit2": "Kısa süreli güç sınırı (PL2)",
+      "maxTurbo": "Turbo çarpan sınırı",
+      "turboAttenuation": "Turbo geçiş zayıflatması",
+      "vrThermal": "Voltaj regülatörü sıcaklık uyarısı",
+      "averageThermal": "Ortalama sıcaklık sınırı",
+      "residency": "Durum düzenlemesi",
+      "other": "Diğer sınır"
     },
     "idlePerCore": "Çekirdek başına boşta durumları",
     "boardMetrics": {
@@ -278,7 +286,8 @@
       "standby3v3Volts": "+3,3 V bekleme",
       "batteryVolts": "CMOS pili",
       "vrmCelsius": "VRM sıcaklığı",
-      "motherboardCelsius": "Anakart sıcaklığı"
+      "motherboardCelsius": "Anakart sıcaklığı",
+      "chipsetCelsius": "Yonga seti sıcaklığı"
     }
   },
   "memory": {
@@ -422,6 +431,11 @@
       "other": "Diğer"
     },
     "transfer": "Aktarım modu",
+    "usbLink": "USB bağlantısı",
+    "usbSlower": "Cihaz USB 3’ü destekliyor ancak daha düşük hızda bağlı. Bir USB 3 bağlantı noktası veya kablosu deneyin.",
+    "usbSlowerPlus": "Cihaz 10 Gbps veya üzeri USB 3'ü destekliyor ancak 5 Gbps ile bağlı. 10 Gbps destekli bir bağlantı noktası veya kablo deneyin.",
+    "tunnel": "Harici bağlantı",
+    "tunnelHint": "Aktarım modu, kutunun içindeki PCIe bağlantısıdır. Gerçek bant genişliğini Thunderbolt veya USB4 bağlantısı sınırlar.",
     "linkMaximum": "{current} (en fazla {maximum})",
     "standard": "Standart",
     "sectors": "Sektör boyutu",
@@ -435,6 +449,7 @@
     },
     "smart": "SMART öznitelikleri",
     "smartSource": "NVMe sağlık günlüğü",
+    "smartSourceBridge": "NVMe sağlık günlüğü (USB köprüsü üzerinden)",
     "rawDecimal": "Ondalık",
     "rawHex": "Onaltılık",
     "group": {
@@ -553,7 +568,7 @@
     }
   },
   "gpu": {
-    "utilizationHint": "Genel kullanım, en yoğun altyapıya dayanır ve işlem ile sürücü değerleriyle tamamlanır. Kaynaklar farklı etkinlikleri ve aralıkları kapsayabilir.",
+    "utilizationHint": "En yoğun motoru, işlem ve sürücü okumalarıyla birlikte temel alır.",
     "utilSource": {
       "windows": "Windows altyapıları",
       "process": "İşlem altyapıları",
@@ -575,13 +590,13 @@
     "coreVid": "Çekirdek VID",
     "vidHint": "Tümleşik GPU'nun istediği hedef besleme voltajı (VID).",
     "unsliceClock": "Un-slice saat hızı",
-    "unsliceClockHint": "Tümleşik GPU'nun paylaşılan mantığının (unslice) saat hızı; grafik dilimlerinden bağımsız olarak kapatılabilir.",
-    "clockHint": "Çekirdek değerleri, saat oranından ve nominal adım boyutundan türetilir. Uyuyan veya kapatılmış bir çekirdek 0 MHz gösterebilir. En düşük çalışma frekansı bir donanım özelliğidir.",
+    "unsliceClockHint": "Tümleşik GPU'nun Unslice bölümünün saat frekansı.",
+    "clockHint": "Çarpan ve nominal adımdan hesaplanan çekirdek okuması; uykuda 0 MHz gösterebilir.",
     "sharedMemoryClock": "Paylaşılan bellek saat hızı",
-    "sharedMemoryClockHint": "Çekirdek değerleri, bellek denetleyicisi yapılandırmasından ve nominal referans saatinden türetilir. DDR aktarım hızı bu frekansın yaklaşık iki katıdır.",
+    "sharedMemoryClockHint": "Bellek denetleyicisi ayarlarından hesaplanır; DDR aktarım hızı bunun yaklaşık iki katıdır.",
     "gtActivity": "GT etkinliği",
     "mediaActivity": "Medya etkinliği",
-    "activityHint": "Donanım etkinliği ve Windows altyapı kullanımı farklı etkinlikleri ölçer.",
+    "activityHint": "Windows motor kullanımından farklı bir kapsamla ölçülür.",
     "minCoreClock": "En düşük çalışma saat hızı",
     "referenceClock": "Referans saat hızı",
     "performanceLimits": "Performans sınırları",
@@ -654,6 +669,7 @@
     "coreVr": "GPU VR sıcaklığı",
     "memoryVr": "VRAM VR sıcaklığı",
     "socVr": "SoC VR sıcaklığı",
+    "thermalMargin": "Sıcaklık sınırına kalan",
     "fanRatio": "Fan hızı oranı",
     "activity": "VRAM etkinliği",
     "effective": "Etkin frekans",
@@ -667,7 +683,12 @@
     "pcieWindow": "20 ms ortalama hızlar",
     "noSensors": "GPU sensör verisi yok.",
     "sensors": "GPU sensörleri",
-    "average": "Ortalama güç (1 sn)"
+    "average": "Ortalama güç (1 sn)",
+    "slowdownTime": "Saat düşürme süresi",
+    "sinceStart": "Argus başlatıldığından beri",
+    "powerCapTime": "Güç sınırı",
+    "driverThermalTime": "Sıcaklık sınırı (sürücü)",
+    "hardwareThermalTime": "Sıcaklık sınırı (donanım)"
   },
   "npu": {
     "utilizationChart": "% Kullanım",

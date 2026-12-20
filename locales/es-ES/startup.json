@@ -55,7 +55,6 @@
     }
   },
   "blocked": {
-    "managed": "Esta aplicación no permite cambios manuales en esta tarea de inicio.",
     "unavailable": "No se pudo leer el estado de esta tarea de inicio. No se realizaron cambios."
   },
   "stateUnavailable": "No disponible",

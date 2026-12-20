@@ -255,7 +255,15 @@
       "criticalTemperature": "临界温度",
       "power": "功耗限制",
       "current": "电流限制",
-      "crossDomain": "跨域限制"
+      "crossDomain": "跨域限制",
+      "powerLimit1": "长时功耗限制（PL1）",
+      "powerLimit2": "短时功耗限制（PL2）",
+      "maxTurbo": "睿频倍率上限",
+      "turboAttenuation": "睿频切换衰减",
+      "vrThermal": "供电温度告警",
+      "averageThermal": "平均温度限制",
+      "residency": "驻留状态调节",
+      "other": "其他限制"
     },
     "idlePerCore": "每核空闲状态",
     "boardMetrics": {
@@ -266,7 +274,8 @@
       "standby3v3Volts": "+3.3 V 待机",
       "batteryVolts": "CMOS 电池",
       "vrmCelsius": "供电温度",
-      "motherboardCelsius": "主板温度"
+      "motherboardCelsius": "主板温度",
+      "chipsetCelsius": "芯片组温度"
     }
   },
   "memory": {
@@ -410,6 +419,11 @@
       "other": "其他"
     },
     "transfer": "传输模式",
+    "usbLink": "USB 连接",
+    "usbSlower": "设备支持 USB 3，当前以较低速率连接。可换用 USB 3 接口或线缆。",
+    "usbSlowerPlus": "设备支持 10 Gbps 及以上的 USB 3，当前以 5 Gbps 连接。可换用支持 10 Gbps 的接口或线缆。",
+    "tunnel": "外部连接",
+    "tunnelHint": "传输模式为硬盘盒内的 PCIe 链路，实际带宽受 Thunderbolt 或 USB4 链路限制。",
     "linkMaximum": "{current}（最高 {maximum}）",
     "standard": "标准",
     "sectors": "扇区大小",
@@ -423,6 +437,7 @@
     },
     "smart": "SMART 属性",
     "smartSource": "NVMe 健康日志",
+    "smartSourceBridge": "NVMe 健康日志（经 USB 桥接）",
     "rawDecimal": "十进制",
     "rawHex": "十六进制",
     "group": {
@@ -541,7 +556,7 @@
     }
   },
   "gpu": {
-    "utilizationHint": "整体占用取最忙引擎，并参考进程和驱动读数。各来源的统计范围和时段可能不同。",
+    "utilizationHint": "取最忙引擎并结合进程与驱动读数。",
     "utilSource": {
       "windows": "Windows 引擎",
       "process": "进程引擎计数",
@@ -563,13 +578,13 @@
     "coreVid": "核心 VID",
     "vidHint": "核显请求的目标供电电压（VID）。",
     "unsliceClock": "共享逻辑频率",
-    "unsliceClockHint": "核显非切片部分（Unslice）的时钟，与图形计算切片可分别停钟。",
-    "clockHint": "内核读数按倍率和标称步进换算。核心休眠或关闭时可显示 0 MHz。最低工作频率为硬件规格。",
+    "unsliceClockHint": "核显非切片部分（Unslice）的时钟频率。",
+    "clockHint": "内核读数按倍率和标称步进换算，核心休眠时可显示 0 MHz。",
     "sharedMemoryClock": "共享内存频率",
-    "sharedMemoryClockHint": "内核读数按内存控制器配置和标称基准时钟换算。DDR 传输率约为此频率的两倍。",
+    "sharedMemoryClockHint": "按内存控制器配置换算的频率，DDR 传输率约为其两倍。",
     "gtActivity": "GT 活动率",
     "mediaActivity": "媒体活动率",
-    "activityHint": "硬件活动率与 Windows 引擎利用率的统计范围不同。",
+    "activityHint": "统计口径与 Windows 引擎利用率不同。",
     "minCoreClock": "最低工作频率",
     "referenceClock": "基准时钟",
     "performanceLimits": "性能限制",
@@ -639,6 +654,7 @@
     "coreVr": "GPU 供电温度",
     "memoryVr": "显存供电温度",
     "socVr": "SoC 供电温度",
+    "thermalMargin": "距温度上限",
     "fanRatio": "风扇转速比例",
     "activity": "显存活动率",
     "effective": "有效频率",
@@ -652,7 +668,12 @@
     "pcieWindow": "收发速率为 20 ms 均值",
     "noSensors": "暂无可用的 GPU 传感器读数。",
     "sensors": "显卡传感器",
-    "average": "1 秒平均功耗"
+    "average": "1 秒平均功耗",
+    "slowdownTime": "限频时长",
+    "sinceStart": "本次运行期间",
+    "powerCapTime": "功耗上限",
+    "driverThermalTime": "温度限制（驱动）",
+    "hardwareThermalTime": "温度限制（硬件）"
   },
   "npu": {
     "utilizationChart": "利用率 %",

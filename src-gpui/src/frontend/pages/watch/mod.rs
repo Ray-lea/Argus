@@ -440,22 +440,13 @@ impl Desktop {
                     .text_size(theme::font(13.))
                     .font_features(theme::tabular())
                     .text_color(p.ink)
-                    .when(selected, |d| d.bg(p.accent.opacity(0.12)))
+                    .when(selected, |d| d.bg(p.accent.opacity(widgets::SELECTED_TINT)))
                     .when(!selected, |d| {
                         d.cursor_pointer().hover(move |s| s.bg(p.hover))
                     })
-                    // The run drawn: an accent bar at the row's start.
+                    // The run drawn: the selection mark at the row's start.
                     .when(selected, |d| {
-                        d.child(
-                            div()
-                                .absolute()
-                                .left(px(4.))
-                                .top(px(7.))
-                                .bottom(px(7.))
-                                .w(px(3.))
-                                .rounded_full()
-                                .bg(p.accent),
-                        )
+                        d.child(widgets::selection_mark(p.accent).left(px(4.)))
                     })
                     .child(
                         div()

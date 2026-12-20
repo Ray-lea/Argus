@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Tray icon",
-      "desc": "Trend shows the latest CPU samples as columns, Share lights a grid of dots for the current usage, and Number shows the percentage; all three turn amber or red at the CPU usage thresholds, amber from 80% by default. Runner moves the cat at a pace set by CPU usage and colors it by memory use: amber from 70%, red from 90%.",
+      "desc": "Every style except App icon shows live CPU usage. Trend, Share and Number change color by the CPU usage row in Thresholds; Runner's color shows memory use: amber from 70%, red from 90%.",
       "logo": "App icon",
       "load": "Trend",
       "share": "Share",
@@ -38,55 +38,31 @@
     },
     "hide": {
       "title": "Hide the tray icon?",
-      "intro": "Argus keeps running in the background; sampling, history and rules carry on as usual.",
-      "lost": "Unavailable while hidden",
-      "icon": {
-        "title": "Tray icon",
-        "desc": "Argus no longer appears in the notification area, so the window cannot be shown or hidden by clicking the icon."
-      },
-      "card": {
-        "title": "Hover card",
-        "desc": "The live readings shown while the pointer rests on the icon."
-      },
-      "panel": {
-        "title": "Quick panel",
-        "desc": "Live readings, the busiest processes and common actions, opened by right-clicking the icon."
-      },
-      "menu": {
-        "title": "Tray menu",
-        "desc": "Common actions, opened by right-clicking the icon."
-      },
-      "notify": {
-        "title": "New version notifications",
-        "desc": "No Windows notification is sent; the window shows the notice once opened."
-      },
-      "ways": "The window still opens by",
-      "way": {
-        "taskbar": "Clicking the taskbar monitor",
-        "desktop": "Double-clicking the desktop monitor",
-        "relaunch": "Starting Argus again"
-      },
-      "later": "The tray icon can be shown again on the Components page at any time.",
-      "confirm": "Hide icon"
+      "confirm": "Hide icon",
+      "body": "Once hidden, reopen the window by launching Argus again. Background sampling and rules continue running as usual.",
+      "toast": "Tray icon hidden. You can show it again anytime on the Components page."
     }
   },
   "metrics": {
     "title": "Readings shown",
     "desc": "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.",
-    "taskbarDesc": "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device. To rename a chosen reading on the taskbar, point to it and click ⋯ beside it. For disk and network rates, ⇅ swaps which of the two is on top.",
+    "taskbarDesc": "Drag categories or readings to reorder; hover a selected reading to rename it or swap read/write positions.",
     "group": {
       "cpu": "CPU",
       "memory": "Memory",
       "gpu": "GPU",
       "disk": "Disk",
       "network": "Network",
+      "board": "Motherboard",
       "other": "Other"
     },
     "all": {
       "disk": "Smart disk display",
       "diskDetail": "Total speed, max activity & temp",
       "network": "All network adapters",
-      "networkDetail": "Total rate"
+      "networkDetail": "Total rate",
+      "board": "All motherboard fans",
+      "boardDetail": "Highest speed"
     },
     "gpuMemory": "{memory} dedicated",
     "gpuMain": "{memory} · Default GPU",
@@ -201,14 +177,37 @@
     },
     "read": "R",
     "write": "W",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "GPU hotspot temperature",
+      "short": "Hotspot",
+      "option": "Hotspot",
+      "tag": "Hotspot"
+    },
+    "gpuMemoryTemperature": {
+      "name": "VRAM temperature",
+      "short": "VRAM",
+      "option": "VRAM temperature",
+      "tag": "VRAM temp"
+    },
+    "memoryTemperature": {
+      "name": "Memory temperature",
+      "short": "RAM",
+      "option": "Temperature"
+    },
+    "boardFan": {
+      "name": "Motherboard fan",
+      "numbered": "Fan {index}",
+      "short": "Fan",
+      "option": "Fan"
+    }
   },
   "desktop": {
     "title": "Desktop monitor",
     "desc": "Shows the chosen readings in a small window on the desktop. Double-click it to open Argus, or right-click it to open the menu.",
     "color": {
       "title": "Value color",
-      "desc": "Color for normal values; high values turn amber and critical ones red.",
+      "desc": "Value color in normal state; changes by thresholds when exceeded.",
       "default": "Monochrome",
       "custom": "Custom",
       "pick": "Color"
@@ -296,7 +295,7 @@
     },
     "color": {
       "title": "Value color",
-      "desc": "Color for normal values; high values turn amber and critical ones red.",
+      "desc": "Value color in normal state; changes by thresholds when exceeded.",
       "ink": "Monochrome",
       "tone": "Colored",
       "custom": "Custom",
@@ -312,7 +311,6 @@
     },
     "size": {
       "title": "Text size",
-      "desc": "Size of text, curve tiles and capsules on the taskbar, across all four styles.",
       "small": "Small",
       "medium": "Medium",
       "large": "Large"
@@ -323,7 +321,6 @@
     },
     "format": {
       "title": "Number format",
-      "desc": "How the taskbar monitor writes its values; the desktop monitor is not affected.",
       "standard": {
         "title": "Standard",
         "desc": "As on the desktop monitor"
@@ -357,7 +354,6 @@
       },
       "percent": {
         "title": "Percent sign",
-        "desc": "When hidden, percents show as numbers alone.",
         "show": "Show",
         "hide": "Hide"
       },
@@ -432,7 +428,6 @@
     },
     "font": {
       "title": "Font",
-      "desc": "Font for the taskbar monitor's text, set apart from the interface font, across all four styles. Characters the font lacks use the system fonts.",
       "unsuitable": "The font {name} cannot show the readings. The default font is in use."
     },
     "fontWeight": {
@@ -443,20 +438,20 @@
     },
     "offset": {
       "title": "Offset",
-      "trayDesc": "The space between the monitor and the tray, to make room for widgets other apps place on the taskbar; measured at 100% scale.",
-      "startDesc": "The space between the monitor and the left edge of the taskbar, to make room for widgets other apps place on the taskbar; measured at 100% scale.",
-      "topDesc": "The space between the monitor and the top of the taskbar, to make room for widgets other apps place on the taskbar; measured at 100% scale.",
+      "trayDesc": "Gap from the tray (at 100% scale) to leave room for other taskbar widgets.",
+      "startDesc": "Gap from the left edge of the taskbar (at 100% scale) to leave room for other widgets.",
+      "topDesc": "Gap from the top edge of the taskbar (at 100% scale) to leave room for other widgets.",
       "unit": "px",
       "pixels": "Pixels",
       "reset": "Restore default",
-      "roomLeft": "{count} px more to the left still shows every reading; the tick marks the farthest point.",
-      "roomRight": "{count} px more to the right still shows every reading; the tick marks the farthest point.",
-      "roomUp": "{count} px further up still shows every reading; the tick marks the farthest point.",
-      "roomDown": "{count} px further down still shows every reading; the tick marks the farthest point.",
+      "roomLeft": "{count} px left before readings hide (tick marks the farthest full position).",
+      "roomRight": "{count} px right before readings hide (tick marks the farthest full position).",
+      "roomUp": "{count} px up before readings hide (tick marks the farthest full position).",
+      "roomDown": "{count} px down before readings hide (tick marks the farthest full position).",
       "farthest": "At the farthest point that still shows every reading.",
       "cut": {
-        "one": "Not enough room: {count} reading is not shown and appears as +{count} on the taskbar.",
-        "other": "Not enough room: {count} readings are not shown and appear as +{count} on the taskbar."
+        "one": "Not enough room: {count} reading hidden (+{count}).",
+        "other": "Not enough room: {count} readings hidden (+{count})."
       },
       "unknown": "Once the taskbar monitor shows, the farthest point that still shows every reading is marked here."
     },
@@ -494,7 +489,7 @@
   },
   "thresholds": {
     "title": "High and critical",
-    "desc": "Values turn amber at High and red at Critical, on the desktop and taskbar monitors alike; the tray icon follows the CPU usage row. Hold: a value changes color only after staying past a threshold this long, and changes back once a little inside it again.",
+    "desc": "Shared by the desktop and taskbar monitors; the tray icon follows the CPU usage row, except Runner. Values turn amber at High and red at Critical; Hold sets how long a value must stay past the threshold first.",
     "reading": "Reading",
     "now": "Now",
     "high": "High",
@@ -505,6 +500,6 @@
     "reported": "Auto",
     "reset": "Restore defaults",
     "resetAll": "Restore all defaults",
-    "note": "Disk temperature follows the warning temperature the disk reports, or 70 °C without one; battery charge counts only on battery power; network rates have no threshold unless one is set."
+    "note": "Disk temperature defaults to the drive's warning temperature (or 70 °C); battery applies only on battery power."
   }
 }

@@ -55,7 +55,6 @@
     }
   },
   "blocked": {
-    "managed": "Diese App erlaubt keine manuellen Änderungen an dieser Startaufgabe.",
     "unavailable": "Der Status dieses Autostarteintrags konnte vorübergehend nicht gelesen werden. Es wurden keine Änderungen vorgenommen."
   },
   "stateUnavailable": "Nicht verfügbar",

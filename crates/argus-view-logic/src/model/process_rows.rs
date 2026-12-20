@@ -32,7 +32,8 @@ pub fn summarize_services(names: &[String]) -> String {
 /// The Name column prefers the application/file description in every view.
 /// Expanded app members retain their executable identities below the app row.
 pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Vec<Row> {
-    let keys = (options.mode == ProcessView::Apps).then(|| AppKeys::of(&snapshot.processes));
+    let keys = (options.mode == ProcessView::Apps)
+        .then(|| AppKeys::of_shown(&snapshot.processes, |p| super::shown_process(&options, p)));
     // The widths measured with every row open leave the windows out: a
     // long title would widen the Name column for every row.
     let windows =
@@ -390,7 +391,7 @@ pub(super) fn group_rows(
             let keys = match keys {
                 Some(keys) => keys,
                 None => {
-                    computed = AppKeys::of(processes);
+                    computed = AppKeys::of_shown(processes, |p| super::shown_process(options, p));
                     &computed
                 }
             };
@@ -734,6 +735,10 @@ fn append_groups(
                 ) => windows.rows(snapshot, visible.as_deref().unwrap_or(indices)),
                 _ => Vec::new(),
             };
+            let webview_group = row
+                .primary_process()
+                .is_some_and(|lead| lead.web_view.is_some());
+            let group_title = row.title.as_str();
             let mut children: Vec<_> = match &row.kind {
                 RowKind::ProcessGroup {
                     indices, visible, ..
@@ -749,7 +754,7 @@ fn append_groups(
                             subprocess_label(p)
                         };
                         let (label, detail) = if let Some(sub) = sub {
-                            let detail = if p.web_view.is_some() {
+                            let detail = if p.web_view.is_some() && webview_group {
                                 title(p)
                             } else {
                                 p.name.as_ref().to_owned()
@@ -758,9 +763,15 @@ fn append_groups(
                         } else {
                             let label = web_role(p).unwrap_or_else(|| p.name.as_ref().to_owned());
                             let detail = if p.web_view.is_none() {
-                                String::new()
-                            } else {
+                                p.description
+                                    .as_deref()
+                                    .filter(|d| !d.is_empty() && *d != group_title && *d != label)
+                                    .unwrap_or("")
+                                    .to_owned()
+                            } else if webview_group {
                                 title(p)
+                            } else {
+                                p.name.as_ref().to_owned()
                             };
                             (label, detail)
                         };
@@ -1523,12 +1534,23 @@ mod tests {
                     }
                 }),
             ),
+            with(
+                process(31, 999, 7, "msedgewebview2", 0.),
+                json!({
+                    "webView": {"browserPid": 31, "hostName": "Orphan", "role": "renderer"},
+                    "subprocess": {
+                        "workUnits": [{"kind": 1005, "title": "Orphaned document"}]
+                    }
+                }),
+            ),
         ]);
 
         // Apps view: group header stays the browser name; expanded children show tasks/roles.
         let group_key = app_key(&snapshot.processes, &snapshot.processes[0]);
         let chrome_key = app_key(&snapshot.processes, &snapshot.processes[3]);
-        let expanded: HashSet<String> = [group_key.clone(), chrome_key.clone()].into();
+        let launcher_key = app_key(&snapshot.processes, &snapshot.processes[5]);
+        let expanded: HashSet<String> =
+            [group_key.clone(), chrome_key.clone(), launcher_key].into();
         let rows = listed(&snapshot, ProcessView::Apps, ProcessColumn::Pid, &expanded);
         let by_pid = |pid: u32| {
             rows.iter()
@@ -1545,7 +1567,10 @@ mod tests {
         assert_eq!(by_pid(12).detail, "msedge.exe");
         assert_ne!(by_pid(21).title, "chrome.exe");
         assert_eq!(by_pid(21).detail, "chrome.exe");
-        assert!(by_pid(30).detail.contains("Embedded document"));
+        // Hosted WebView2 unfolds under its launcher; orphaned WebView2 stays a lone row.
+        assert_eq!(by_pid(30).title, "Embedded document");
+        assert_eq!(by_pid(30).detail, "msedgewebview2.exe");
+        assert!(by_pid(31).detail.contains("Orphaned document"));
 
         // Both kinds of host keep the app name under a launcher.
         let tree_expanded: HashSet<String> = ["1:1".into(), "10:1".into(), "20:4".into()].into();

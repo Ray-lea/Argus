@@ -8,7 +8,7 @@ use super::layout::anchor_probe;
 use super::*;
 use argus_view_logic::featured::{Featured, ONLY, PREFERENCE};
 use gpui_kit::component::dialog::Dialog;
-use widgets::{Field, Tone};
+use widgets::Tone;
 
 /// The star button's anchor; tests reach it there (`clickAnchor`).
 pub(in crate::frontend) const FEATURED: &str = "toolbar-featured";
@@ -124,9 +124,9 @@ impl Desktop {
                     cx,
                 )
                 .selected(active)
+                // On: ringed in the accent itself, as the other switches.
                 .when(active, |b| {
-                    b.bg(p.accent.opacity(0.14))
-                        .border_color(p.accent.opacity(0.5))
+                    b.bg(p.accent.opacity(0.14)).border_color(p.accent)
                 })
                 .accessibility_label(title)
                 .tooltip(move |window, cx| {
@@ -260,7 +260,6 @@ impl Desktop {
                 .child(div().flex_1().min_w_0().child(self.text_field(
                     input,
                     widgets::input(input),
-                    Field::Boxed,
                     label("processes.featured.entryHint").into(),
                     true,
                     window,
