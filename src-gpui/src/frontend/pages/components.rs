@@ -2014,7 +2014,7 @@ impl Desktop {
                     gpui_kit::component::slider::Slider::new(&bg_opacity_slider)
                         .bg(self.nav.palette.accent)
                         .text_color(self.nav.palette.accent)
-                        .accessibility_label(bg_opacity_title),
+                        .accessibility_label(bg_opacity_title.clone()),
                 ),
             ))
             .child(
@@ -2026,6 +2026,106 @@ impl Desktop {
                     .child(format!("{bg_opacity_value}%")),
             )
             .into_any_element();
+        let bg_title = label("components.taskbar.background.title");
+        let bg_desc = label("components.taskbar.background.desc");
+        let bg_color_title = label("components.taskbar.background.color.title");
+        let bg_color_desc = label("components.taskbar.background.color.desc");
+        let bg_opacity_desc = label("components.taskbar.background.opacity.desc");
+        let stroke = self.nav.palette.stroke;
+        let muted = self.nav.palette.muted;
+        let bg_body = bg_on.then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .pt(px(12.))
+                .border_t_1()
+                .border_color(stroke)
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(12.))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .min_w(px(180.))
+                                .flex_1()
+                                .child(
+                                    div()
+                                        .text_size(theme::font(14.))
+                                        .child(bg_color_title.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(theme::font(12.))
+                                        .text_color(muted)
+                                        .child(bg_color_desc.clone()),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .children(bg_color_pick)
+                                .child(bg_color_mode),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(12.))
+                        .pt(px(12.))
+                        .border_t_1()
+                        .border_color(stroke)
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .min_w(px(180.))
+                                .flex_1()
+                                .child(
+                                    div()
+                                        .text_size(theme::font(14.))
+                                        .child(bg_opacity_title.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(theme::font(12.))
+                                        .text_color(muted)
+                                        .child(bg_opacity_desc.clone()),
+                                ),
+                        )
+                        .child(bg_opacity_control),
+                )
+                .into_any_element()
+        });
+        let bg_card = SectionCard::new(
+            self.setting_card(
+                "taskbarBackground",
+                self.glyph("ThemeIcon"),
+                bg_title.clone(),
+                Some(bg_desc.clone().into_any_element()),
+                None,
+                vec![bg_switch],
+                bg_body,
+            ),
+            [
+                bg_title,
+                bg_desc,
+                bg_color_title,
+                bg_color_desc,
+                bg_opacity_title,
+                bg_opacity_desc,
+            ],
+        );
         let choices = display_choices(&monitor.display, true);
         let chosen = choices.iter().position(|(key, _)| *key == monitor.display);
         let keys = choices
@@ -2132,30 +2232,7 @@ impl Desktop {
                 "components.taskbar.opacity.desc",
                 vec![opacity],
             ),
-            self.setting_text(
-                "taskbarBackground",
-                "ThemeIcon",
-                "components.taskbar.background.title",
-                "components.taskbar.background.desc",
-                vec![bg_switch],
-            ),
-            self.setting_text(
-                "taskbarBackgroundColor",
-                "ThemeIcon",
-                "components.taskbar.background.color.title",
-                "components.taskbar.background.color.desc",
-                bg_color_pick
-                    .into_iter()
-                    .chain(std::iter::once(bg_color_mode))
-                    .collect(),
-            ),
-            self.setting_text(
-                "taskbarBackgroundOpacity",
-                "EyeIcon",
-                "components.taskbar.background.opacity.title",
-                "components.taskbar.background.opacity.desc",
-                vec![bg_opacity_control],
-            ),
+            bg_card,
             self.taskbar_place_card(place, window, cx),
             self.setting_text(
                 "taskbarDisplay",
@@ -2171,18 +2248,14 @@ impl Desktop {
             "taskbarFontWeight",
             "taskbarOpacity",
             "taskbarBackground",
-            "taskbarBackgroundColor",
-            "taskbarBackgroundOpacity",
             "taskbarPlace",
             "taskbarDisplay",
         ];
-        cards.extend(rest.into_iter().zip(keys).map(|(card, key)| {
-            let show = match key {
-                "taskbarBackgroundColor" | "taskbarBackgroundOpacity" => on && bg_on,
-                _ => on,
-            };
-            card.folded(key, show)
-        }));
+        cards.extend(
+            rest.into_iter()
+                .zip(keys)
+                .map(|(card, key)| card.folded(key, on)),
+        );
         (cards, overlays)
     }
 
