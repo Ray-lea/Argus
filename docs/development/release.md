@@ -135,7 +135,9 @@ node scripts/live-tests.mjs [组名…]   # --list 列出各组
 
 ### comment-guard
 
-[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) 检查外部账号在他人 issue、拉取请求或讨论下发表/编辑的评论（排除成员、贡献者、机器人与作者本人）。脚本识别伪装成排查建议的“下载并直接执行”恶意命令（如 `irm … | iex`，排除引用行、安全提示及 Scoop/uv/Chocolatey 官方命令）。命中后折叠评论并在该处发一次双语警告，误判可手动 **Unhide**。匹配规则见 `scripts/lib/comment-guard.mjs`，本地验证运行 `node scripts/comment-guard.mjs <文件>`。
+[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) 检查外部账号在他人 issue、拉取请求或讨论下发表/编辑的评论（排除成员、贡献者、机器人与作者本人）。脚本识别伪装成排查建议的“下载并直接执行”恶意命令（如 `irm … | iex`，排除引用行、安全提示及 Scoop/uv/Chocolatey 官方命令）。命中后折叠评论并在该处发一次双语警告，误判可手动 **Unhide**。
+
+脚本在匹配命令前解码 HTML 数字字符引用，遇到空字符、代理码点或越界值时用 `U+FFFD` 替换并继续检查。匹配规则见 `scripts/lib/comment-guard.mjs`，本地验证运行 `node scripts/comment-guard.mjs <文件>`。
 
 ### issue-triage
 
