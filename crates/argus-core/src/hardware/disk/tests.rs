@@ -1,5 +1,6 @@
 use super::*;
 use crate::util::wide;
+use std::cell::RefCell;
 use windows::core::PCWSTR;
 
 pub(super) struct FileFixture {
@@ -53,6 +54,7 @@ fn disk(index: u32) -> Disk {
         temperature_supported: true,
         temperature_refusals: Some(0),
         temperature_transfers: None,
+        thermometer: Thermometer::Property,
     }
 }
 pub(super) fn counters(second: i64, bytes: i64) -> DISK_PERFORMANCE {
@@ -326,7 +328,7 @@ fn a_disk_behind_a_vendor_storage_driver_is_never_asked_for_its_temperature() {
             info,
             controller.map(String::from),
         );
-        let never = |_: HANDLE| -> Option<(f32, Option<f32>)> {
+        let never = |_: HANDLE, _: &mut Thermometer| -> Reading {
             panic!("temperature query sent to a vendor storage driver")
         };
         assert!(
@@ -382,64 +384,224 @@ fn a_declining_nvme_disk_is_asked_again_only_after_a_rescan_or_reopen() {
         (*disk(0).info).clone(),
         Some("stornvme".into()),
     );
-    let mut asked = 0;
-    d.sample_with_queries(
-        |_| Ok(counters(1, 100)),
-        |_| {
-            asked += 1;
-            None
-        },
-    );
+    let asked = RefCell::new(String::new());
+    let declined = || replies(&asked, Err(Some(1117)), Err(None));
+    d.sample_with_queries(|_| Ok(counters(1, 100)), declined());
     d.temperature_at = None;
-    d.sample_with_queries(
-        |_| Ok(counters(2, 300)),
-        |_| {
-            asked += 1;
-            None
-        },
-    );
-    assert_eq!(asked, 1);
+    d.sample_with_queries(|_| Ok(counters(2, 300)), declined());
+    // Declined by both, and not asked again before the rescan.
+    assert_eq!(*asked.borrow(), "PL");
+    // The log has not answered: the property is asked first again.
     d.arm_temperature();
     d.temperature_at = None;
     d.sample_with_queries(
         |_| Ok(counters(3, 500)),
-        |_| {
-            asked += 1;
-            Some((41., Some(70.)))
-        },
+        replies(&asked, Err(Some(1117)), Ok((41., Some(70.)))),
     );
-    assert_eq!(asked, 2);
+    assert_eq!(*asked.borrow(), "PLPL");
     assert_eq!(d.temperature, Some((41., Some(70.))));
     {
         let handle = d.handle.as_ref().unwrap();
         handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
         handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED);
     }
+    // A reopened handle starts with the property again.
     d.sample_with_queries(
         |_| Ok(counters(4, 700)),
-        |_| {
-            asked += 1;
-            Some((42., None))
-        },
+        replies(&asked, Ok((42., None)), Err(None)),
     );
-    assert_eq!(asked, 3);
+    assert_eq!(*asked.borrow(), "PLPLP");
     assert_eq!(d.temperature, Some((42., None)));
 }
 
-/// Samples `d` once, with its temperature query armed and due, answered with
-/// `answer`; returns whether it was sent.
-fn ask_again(d: &mut Disk, second: i64, answer: Option<f32>) -> bool {
-    let mut sent = false;
+/// A test thermometer: the property answers `property` and the health log
+/// `log`; `asked` notes each query, `P` for the property and `L` for the log.
+fn replies(
+    asked: &RefCell<String>,
+    property: Reading,
+    log: Reading,
+) -> impl FnMut(HANDLE, &mut Thermometer) -> Reading + '_ {
+    move |_, source| match source {
+        Thermometer::Property => {
+            asked.borrow_mut().push('P');
+            property
+        }
+        Thermometer::HealthLog(health_log) => {
+            asked.borrow_mut().push('L');
+            if log.is_ok() {
+                health_log.answer();
+            }
+            log
+        }
+    }
+}
+
+#[test]
+fn an_nvme_disk_that_declines_the_property_is_read_from_its_health_log() {
+    use windows::Win32::Devices::DeviceAndDriverInstallation::{
+        CM_NOTIFY_ACTION_DEVICEQUERYREMOVE, CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED,
+    };
+    let file = FileFixture::new();
+    let mut d = Disk::new(
+        Some(DeviceHandle::fixture(&file.path)),
+        (*disk(0).info).clone(),
+        Some("stornvme".into()),
+    );
+    let asked = RefCell::new(String::new());
+    // What a Kingston KC3000 answers: ERROR_IO_DEVICE for the property, its
+    // composite temperature and WCTEMP in the log.
+    let kc3000 = || replies(&asked, Err(Some(1117)), Ok((46., Some(84.))));
+    d.sample_with_queries(|_| Ok(counters(1, 100)), kc3000());
+    assert_eq!(*asked.borrow(), "PL");
+    assert_eq!(d.temperature, Some((46., Some(84.))));
+    assert!(d.temperature_supported && d.temperature_refusals.is_none());
+    // Each later reading is one log read: no more declined property queries
+    // for the drive's error log.
+    for second in 2..=10 {
+        d.temperature_at = None;
+        d.sample_with_queries(|_| Ok(counters(second, second * 100)), kc3000());
+    }
+    assert_eq!(*asked.borrow(), format!("P{}", "L".repeat(10)));
+    // The periodic re-arm keeps to the log.
     d.arm_temperature();
     d.temperature_at = None;
+    d.sample_with_queries(|_| Ok(counters(11, 1100)), kc3000());
+    assert!(asked.borrow().ends_with("LL") && asked.borrow().matches('P').count() == 1);
+    // A log that has answered stays the source when it declines.
+    d.temperature_at = None;
     d.sample_with_queries(
-        |_| Ok(counters(second, second * 100)),
-        |_| {
-            sent = true;
-            answer.map(|celsius| (celsius, None))
-        },
+        |_| Ok(counters(12, 1200)),
+        replies(&asked, Ok((99., None)), Err(Some(1117))),
     );
-    sent
+    assert_eq!(d.temperature, None);
+    d.arm_temperature();
+    d.temperature_at = None;
+    d.sample_with_queries(|_| Ok(counters(13, 1300)), kc3000());
+    assert_eq!(asked.borrow().matches('P').count(), 1);
+    assert_eq!(d.temperature, Some((46., Some(84.))));
+    // A reopened handle asks the property once more.
+    {
+        let handle = d.handle.as_ref().unwrap();
+        handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
+        handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED);
+    }
+    asked.borrow_mut().clear();
+    d.sample_with_queries(|_| Ok(counters(14, 1400)), kc3000());
+    assert_eq!(*asked.borrow(), "PL");
+    assert_eq!(d.temperature, Some((46., Some(84.))));
+}
+
+#[test]
+fn a_powered_down_nvme_disk_is_not_asked_for_its_health_log_either() {
+    let file = FileFixture::new();
+    let mut d = Disk::new(
+        Some(DeviceHandle::fixture(&file.path)),
+        (*disk(0).info).clone(),
+        Some("stornvme".into()),
+    );
+    let asked = RefCell::new(String::new());
+    let kc3000 = || replies(&asked, Err(Some(1117)), Ok((46., None)));
+    d.sample_with_power(|_| Ok(counters(1, 100)), kc3000(), |_| true);
+    for second in 2..=4 {
+        d.temperature_at = None;
+        d.sample_with_power(|_| Ok(counters(second, 100)), kc3000(), |_| false);
+        assert_eq!(d.temperature, None);
+    }
+    assert_eq!(*asked.borrow(), "PL");
+    d.temperature_at = None;
+    d.sample_with_power(|_| Ok(counters(5, 100)), kc3000(), |_| true);
+    assert_eq!(*asked.borrow(), "PLL");
+    assert_eq!(d.temperature, Some((46., None)));
+}
+
+#[test]
+fn only_an_nvme_disk_on_microsofts_nvme_driver_falls_back_to_its_health_log() {
+    for (bus, controller, health_log) in [
+        ("nvme", "stornvme", true),
+        ("nvme", "StorNVMe", true),
+        ("sata", "storahci", false),
+        ("ata", "atapi", false),
+        // Not asked at all; listed so a change to either list shows here.
+        ("nvme", "iaStorVD", false),
+        ("nvme", "secnvme", false),
+        ("usb", "UASPStor", false),
+    ] {
+        assert_eq!(
+            health_log_allowed(bus, Some(controller)),
+            health_log,
+            "{bus} behind {controller}"
+        );
+    }
+    assert!(!health_log_allowed("nvme", None));
+    // A SATA disk that declines is asked for the property alone, and stops
+    // after the same number of refusals.
+    let file = FileFixture::new();
+    let mut d = sata_disk(&file, true);
+    let asked = RefCell::new(String::new());
+    for second in 1..=10 {
+        d.arm_temperature();
+        d.temperature_at = None;
+        d.sample_with_queries(
+            |_| Ok(counters(second, second * 100)),
+            replies(&asked, Err(Some(1117)), Ok((46., None))),
+        );
+    }
+    assert_eq!(
+        *asked.borrow(),
+        "P".repeat(usize::from(TEMPERATURE_REFUSALS))
+    );
+    assert_eq!(d.temperature, None);
+}
+
+#[test]
+fn readings_out_of_range_count_as_declined() {
+    assert_eq!(plausible(46, Some(84)), Ok((46., Some(84.))));
+    assert_eq!(plausible(46, Some(0)), Ok((46., None)));
+    assert_eq!(plausible(46, Some(-273)), Ok((46., None)));
+    assert_eq!(plausible(119, None), Ok((119., None)));
+    for celsius in [0, -273, 120, 65_262] {
+        assert_eq!(plausible(celsius, Some(84)), Err(None), "{celsius}");
+    }
+}
+
+/// Reads each disk's temperature property and NVMe health log once, with
+/// the sampler's zero-access handle, where the sampler may send them.
+#[test]
+#[ignore = "read-only temperature property and NVMe health log of this machine's disks"]
+fn live_temperature_sources() {
+    for (index, found) in discovery::disks() {
+        let (info, _) = found
+            .handle
+            .read(|raw, _| Ok(describe(raw, index, Vec::new(), &mut Default::default())))
+            .unwrap();
+        let controller = found.controller.as_deref();
+        if !temperature_query_allowed(info.bus, controller) {
+            println!("disk {index}: bus={}; not asked", info.bus);
+            continue;
+        }
+        let report = found.handle.read(|raw, _| {
+            let started = Instant::now();
+            let property = temperature(raw);
+            let property_us = started.elapsed().as_micros();
+            let log = health_log_allowed(info.bus, controller).then(|| {
+                let mut log = super::super::disk_details::HealthLog::default();
+                let started = Instant::now();
+                let first = log.read(raw);
+                let first_us = started.elapsed().as_micros();
+                let started = Instant::now();
+                let second = log.read(raw);
+                (first, first_us, second, started.elapsed().as_micros())
+            });
+            Ok(format!(
+                "disk {index}: bus={}; property {property:?} in {property_us} us; health log {log:?}",
+                info.bus
+            ))
+        });
+        println!(
+            "{}",
+            report.unwrap_or_else(|code| format!("disk {index}: {code}"))
+        );
+    }
 }
 
 #[test]
@@ -453,22 +615,41 @@ fn a_disk_that_never_answers_stops_being_asked_until_it_is_reopened() {
         (*disk(0).info).clone(),
         Some("stornvme".into()),
     );
-    let asked = (1..=20)
-        .filter(|second| ask_again(&mut d, *second, None))
-        .count();
-    assert_eq!(asked, usize::from(TEMPERATURE_REFUSALS));
+    let asked = RefCell::new(String::new());
+    // Samples once with the query armed and due.
+    let ask_again = |d: &mut Disk, second: i64, property: Reading, log: Reading| {
+        d.arm_temperature();
+        d.temperature_at = None;
+        d.sample_with_queries(
+            |_| Ok(counters(second, second * 100)),
+            replies(&asked, property, log),
+        );
+        d.temperature
+    };
+    for second in 1..=20 {
+        ask_again(&mut d, second, Err(Some(1117)), Err(Some(1117)));
+    }
+    // The property and then the health log, as often as the property alone
+    // was asked before there was a log to fall back to.
+    assert_eq!(
+        *asked.borrow(),
+        "PL".repeat(usize::from(TEMPERATURE_REFUSALS))
+    );
     {
         let handle = d.handle.as_ref().unwrap();
         handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
         handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED);
     }
-    assert!(ask_again(&mut d, 21, Some(40.)));
-    assert_eq!(d.temperature, Some((40., None)));
+    asked.borrow_mut().clear();
+    assert_eq!(
+        ask_again(&mut d, 21, Ok((40., None)), Err(None)),
+        Some((40., None))
+    );
     // Having answered once, it is asked again however often it declines.
-    let asked = (22..=41)
-        .filter(|second| ask_again(&mut d, *second, None))
-        .count();
-    assert_eq!(asked, 20);
+    for second in 22..=41 {
+        ask_again(&mut d, second, Err(None), Err(None));
+    }
+    assert_eq!(*asked.borrow(), format!("P{}", "PL".repeat(20)));
 }
 
 /// A disk on the inbox AHCI driver; `ssd` false makes it a hard disk.
@@ -512,9 +693,9 @@ fn sample_power(
     d.temperature_at = None;
     d.sample_with_power(
         |_| read,
-        |_| {
+        |_, _| {
             asked.set(asked.get() + 1);
-            Some((30. + asked.get() as f32, None))
+            Ok((30. + asked.get() as f32, None))
         },
         |_| working,
     );

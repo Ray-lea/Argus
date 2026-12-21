@@ -1,4 +1,5 @@
-//! On-demand, read-only disk information. Keep device queries off the sampler.
+//! On-demand, read-only disk information. Keep device queries off the sampler:
+//! only `HealthLog` is read periodically, on a disk's own worker thread.
 
 mod ata;
 mod ata_health;
@@ -15,6 +16,9 @@ mod usb_bridge;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize, Serializer};
+
+#[cfg(windows)]
+pub(super) use io::HealthLog;
 
 pub use ata::{AtaAttribute, AtaIdentity};
 pub use ata_health::{AtaHealth, AtaMetric, AtaMetricSource};
