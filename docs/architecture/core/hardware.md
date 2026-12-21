@@ -172,6 +172,8 @@ DDR4 的 TSE2004 类器件按大端温度字和 1/16 °C 步长解码。DDR5 SPD
 
 NVIDIA 插帧模块可能在 Direct3D 初始化期间终止进程（[#357](https://github.com/Ray-lea/Argus/issues/357)）。首次遇到 NVIDIA 适配器时，`smooth_motion.rs` 通过 [NVAPI 驱动配置接口](https://docs.nvidia.com/nvapi/group__drsapi.html)按当前可执行文件的完整路径查找应用配置，应用没有单独配置时读取当前全局配置。
 
+找到应用配置时，诊断日志记一行 `NVIDIA application profile`：驱动预置的配置记下名称，用户自建的配置不记名称；另记匹配规则写的是完整路径还是只有文件名。驱动预置的“GOM - Optical Measuring Techniques”只按文件名匹配 `argus.exe`，NVIDIA App 因此把 Argus 视为游戏（[#572](https://github.com/Ray-lea/Argus/issues/572)），这一行可据此确认。
+
 窗口与采集线程共用本次进程的查询结果。检测到 Smooth Motion 对 Direct3D 11 或 12 生效时，采集线程跳过 NVIDIA 适配器的两项能力查询，即使窗口已使用软件渲染也如此。其他显卡与周期采样保持原有行为。
 
 ## 显卡的电源状态

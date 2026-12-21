@@ -186,6 +186,8 @@ NVIDIA 显示驱动预置的应用配置“GOM - Optical Measuring Techniques”
 
 这条配置只匹配主程序 `argus.exe`。经任务管理器替换打开的 `argus-taskmgr-ui.exe` 与管理员运行的 `argus-admin.exe` 不受影响，因此同一台电脑上的录制可能随打开方式出现或消失。
 
+使用 NVIDIA 显卡时，[诊断日志](README.md#日志)中的 `argus.log` 在启动时记下驱动为 Argus 选用的应用配置，以 `NVIDIA application profile` 开头。其中出现“GOM - Optical Measuring Techniques”时，即属本节的情况。
+
 ### 停止自动录制
 
 以下操作在 NVIDIA App 中进行，需由用户自行完成，Argus 不修改驱动配置。在 NVIDIA App 的叠加层（默认快捷键 Alt+Z）中关闭**即时回放**后，显示 Argus 窗口不再启动录制；需要录制游戏时再开启。
