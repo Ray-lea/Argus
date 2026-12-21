@@ -373,6 +373,14 @@ impl SectionRail {
         if self.picked || container.size.height <= px(0.) {
             return;
         }
+        // The sections shown changed in this frame (a search began, changed
+        // or ended): their bounds and the scroll range are still the last
+        // layout's, so the mark is placed in the next frame. Folding cards
+        // draw more frames anyway; under reduced motion nothing else would.
+        if self.relaid {
+            window.request_animation_frame();
+            return;
+        }
         let h = f32::from(container.size.height);
         let y = -f32::from(handle.offset().y);
         let max = f32::from(handle.max_offset().y);
