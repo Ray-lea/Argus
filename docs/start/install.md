@@ -65,7 +65,7 @@ Get-FileHash .\Argus_<版本>_arm64-setup.exe -Algorithm SHA256
 
 更新的设置与下载线路见[更新](../guide/settings/updates.md)，从 0.x 版本升级时的数据处理见[旧版升级与数据](../guide/settings/updates.md#旧版升级与数据)。
 
-免安装版不能应用内更新，需要从官网或 GitHub 下载新版本，替换原来的程序文件。
+免安装版不能应用内更新，需要从官网或 GitHub 下载新版本，替换原来的程序文件。本机未安装 Argus 时，经任务管理器替换入口打开的是免安装版的副本，同样只提供下载入口。免安装版开启过任务管理器替换时，替换程序文件后直接运行一次新版本并更新特权服务，替换入口才改为打开新版本，见[任务管理器替换的更新与卸载](../guide/settings/task-manager.md#更新与卸载)。
 
 ## 卸载
 
