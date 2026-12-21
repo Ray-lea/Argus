@@ -14,6 +14,17 @@ const MAX_AGE: Duration = Duration::from_secs(5);
 // Allow for transport jitter between two polls. At expiry wait for the new
 // sample on the dedicated client thread, not for another polling interval.
 const CACHE: Duration = Duration::from_millis(1500);
+/// The reader keeps its modules, the sensors found on the bus and the scan
+/// and retry backoffs for as long as the CPU readers do:
+/// one missed request at the slowest host cadence, plus jitter
+/// (`COUNTER_GAP`). A 15 s lease lapsed between two requests at the 30 s
+/// background cadence, so each one reopened the modules and scanned the bus
+/// from cold.
+const POLICY: Policy = Policy {
+    period: CACHE,
+    max_age: CACHE,
+    idle: super::COUNTER_GAP,
+};
 
 impl SensorMonitor {
     #[cfg(test)]
@@ -24,7 +35,7 @@ impl SensorMonitor {
             Policy {
                 period: PERIOD,
                 max_age: MAX_AGE,
-                idle: Duration::from_secs(15),
+                ..POLICY
             },
             move || crate::snapshot::tests::Callback(read),
         )));
@@ -33,15 +44,7 @@ impl SensorMonitor {
 
     pub(crate) fn memory(&self) -> Option<MemorySensors> {
         let reader = self.memory.as_ref()?.get_or_init(|| {
-            Reader::spawn(
-                "argus-memory-sensors",
-                Policy {
-                    period: CACHE,
-                    max_age: CACHE,
-                    idle: Duration::from_secs(15),
-                },
-                cpu::memory::Source::default,
-            )
+            Reader::spawn("argus-memory-sensors", POLICY, cpu::memory::Source::default)
         });
         reader.snapshot().as_deref().cloned()
     }
@@ -120,6 +123,17 @@ mod tests {
         let response = Reply::Memory(Some(MemorySensors::default()));
         assert!(serde_json::from_slice::<Reply>(&serde_json::to_vec(&response).unwrap()).is_ok());
     }
+
+    #[test]
+    fn the_lease_outlasts_a_missed_request_at_the_slowest_host_cadence() {
+        use crate::sensors::MAX_SENSOR_POLL;
+        // Requests come up to `MAX_SENSOR_POLL` apart, each up to its
+        // two-second call late. The reader survives one missed request, as
+        // the CPU readers do, and is released once nobody asks.
+        assert!(POLICY.idle > MAX_SENSOR_POLL * 2 + Duration::from_secs(2));
+        assert!(POLICY.idle < MAX_SENSOR_POLL * 3);
+    }
+
     #[test]
     fn ordinary_snapshots_refresh_memory_only_with_enabled_supported_sensors() {
         use super::super::{SensorClient, tests::empty_snapshot};
