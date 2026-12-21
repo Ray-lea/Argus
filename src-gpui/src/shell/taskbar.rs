@@ -2933,12 +2933,20 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
             after.start.max(last + gap)
         };
     }
+    // The widgets button before the buttons bounds the taskbar's start, one
+    // past them the room by the tray. Read among them, it is no bound of its
+    // own: a tool keeping it beside the start button at the taskbar's start
+    // (#656) leaves it within the buttons read from the start button on
+    // when they were not read apart (`Parts::kept`).
     if let Some((at, end)) = widgets_at {
-        if buttons.is_none_or(|(first, _)| end <= first) {
-            before.start = lead.max(end) + gap;
-        } else {
-            before.start = lead + gap;
-            after.end = after.end.min(at - gap);
+        match buttons {
+            Some((first, last)) if end > first => {
+                before.start = lead + gap;
+                if at >= last {
+                    after.end = after.end.min(at - gap);
+                }
+            }
+            _ => before.start = lead.max(end) + gap,
         }
     }
     if place == TaskbarPlace::Start {
@@ -3847,6 +3855,31 @@ mod tests {
             ..kept
         };
         assert_eq!(rooms(&from_start, TaskbarPlace::Tray)[0], by_tray);
+        // The widgets button kept beside the start button, read among them
+        // (the weather shown, as Windows 11 shows it by default): no bound
+        // of the room by the tray.
+        let with_widgets = Geometry {
+            widgets: true,
+            parts: Some(Parts {
+                widgets: Some(row((58, 102))),
+                ..from_start.parts.unwrap()
+            }),
+            ..from_start
+        };
+        assert_eq!(rooms(&with_widgets, TaskbarPlace::Tray)[0], by_tray);
+        assert_eq!(
+            place(&with_widgets, 200, TaskbarPlace::Start),
+            Some(2043 - 200)
+        );
+        // Read past the buttons, it still ends the room by the tray.
+        let past = Geometry {
+            parts: Some(Parts {
+                widgets: Some(row((1700, 1744))),
+                ..with_widgets.parts.unwrap()
+            }),
+            ..with_widgets
+        };
+        assert_eq!(rooms(&past, TaskbarPlace::Tray)[0].end, 1700 - 4);
     }
 
     #[test]
