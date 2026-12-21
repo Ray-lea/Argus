@@ -598,6 +598,7 @@ impl TableDelegate for NativeTable {
                     })
                     .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
             });
+            let room = theme::font(15.) * FIGURES_ROOM;
             cell = cell.child(
                 div()
                     .flex()
@@ -610,6 +611,8 @@ impl TableDelegate for NativeTable {
                     .whitespace_nowrap()
                     .max_w_full()
                     .overflow_hidden()
+                    .py(room)
+                    .my(-room)
                     .when(field.key == "name" && app.process.searching(), |d| {
                         let tip = label("processes.filtered");
                         d.child(
@@ -928,6 +931,12 @@ impl TableDelegate for NativeTable {
 /// the baseline as they do around lowercase text, and hang under the
 /// figures and the Chinese text between them. Raised, they centre on both.
 const BRACKET_RAISE: f32 = 0.08;
+/// Room above and below a process header's figures, in em, inside the box
+/// that cuts a long count short at its end: raised, the brackets' line
+/// reaches above the 1.25 em line box (by two pixels at 100% scale), which
+/// would cut them off too. Padding inside equal negative margins: nothing
+/// moves.
+const FIGURES_ROOM: f32 = 0.2;
 /// `text` set in `size` with its brackets raised (`BRACKET_RAISE`).
 fn raised_brackets(text: String, size: Pixels) -> AnyElement {
     if !text.contains(['(', ')']) {
