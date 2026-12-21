@@ -1486,12 +1486,14 @@ impl Worker {
         };
         let noted = format!(
             "taskbar={taskbar}; vertical={}; centred={}; widgets={}; start_button={}; \
-             tray={}{tray_from}; feeds={}; read={read}; place={asked}; placed={side}{bounds}",
+             tray={}{tray_from}; clock={}; feeds={}; read={read}; place={asked}; \
+             placed={side}{bounds}",
             vertical,
             geometry.centred,
             geometry.widgets,
             geometry.start.is_some(),
             geometry.tray.is_some(),
+            geometry.clock.is_some(),
             geometry.feeds.is_some(),
         );
         if self.noted.as_deref() != Some(noted.as_str()) {
@@ -2420,6 +2422,9 @@ pub(crate) struct Geometry {
     pub bar: [i32; 4],
     /// The notification area, screen pixels.
     pub tray: Option<[i32; 4]>,
+    /// Without one, as on another display's classic taskbar, the clock's
+    /// window it ends in (`ClockButton`), screen pixels, while it shows.
+    pub clock: Option<[i32; 4]>,
     /// Windows 10's news and interests button before the tray, screen
     /// pixels, while it shows.
     pub feeds: Option<[i32; 4]>,
@@ -2470,6 +2475,21 @@ impl Geometry {
                 .filter(|rect| rect[axis] >= bar[axis] && rect[axis] < bar[axis + 2])
         };
         let tray = child(w!("TrayNotifyWnd")).filter(|tray| tray[axis] > bar[axis]);
+        // Another display's classic taskbar (Windows 10) has no notification
+        // area: it ends in a clock of its own window, unless turned off.
+        // Shown by its own style, as `leading` reads the taskbar's windows.
+        let clock = tray
+            .is_none()
+            .then(|| unsafe { FindWindowExW(Some(host), None, w!("ClockButton"), PCWSTR::null()) })
+            .and_then(Result::ok)
+            .filter(|window| {
+                let style = unsafe { GetWindowLongW(*window, GWL_STYLE) } as u32;
+                style & WS_VISIBLE.0 != 0
+            })
+            .and_then(rect_of)
+            .filter(|rect| {
+                rect[axis] > bar[axis] && rect[axis] < bar[axis + 2] && rect[axis + 2] > rect[axis]
+            });
         // A window of the taskbar's own (`DynamicContent2`, build 19045),
         // laid out after the task buttons' strip. When it comes or widens,
         // the shell may leave the strip reaching under it.
@@ -2512,6 +2532,7 @@ impl Geometry {
         Self {
             bar,
             tray,
+            clock,
             feeds,
             next_band,
             classic_buttons,
@@ -2531,11 +2552,12 @@ impl Geometry {
         self.bar[3] - self.bar[1] > self.bar[2] - self.bar[0]
     }
 
-    /// Window and first tray button, in screen pixels along the taskbar.
-    /// At sign-in the XAML tray can grow ahead of its window. Check the
-    /// button against the current bar and the task buttons read with it.
+    /// Window (the tray's, or the clock's that stands for it) and first
+    /// tray button, in screen pixels along the taskbar. At sign-in the XAML
+    /// tray can grow ahead of its window. Check the button against the
+    /// current bar and the task buttons read with it.
     fn tray_edges(&self, axis: usize) -> (Option<i32>, Option<i32>) {
-        let window = self.tray.map(|rect| rect[axis]);
+        let window = self.tray.or(self.clock).map(|rect| rect[axis]);
         let uia = self.parts.and_then(|parts| {
             let rect = parts.tray?;
             let inside = (0..2).all(|i| {
@@ -2698,9 +2720,9 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
     // Where the room by the tray ends: a gap before it (or before the news
     // and interests button, or a band of a classic taskbar's strip such as
     // the language bar, that comes first), or, on another display's
-    // taskbar, before the clock as read, else as long as it may be (with a
-    // few icons beside it along a horizontal taskbar, its two lines and the
-    // desktop button down a vertical one).
+    // taskbar, before the clock as read or its window, else as long as it
+    // may be (with a few icons beside it along a horizontal taskbar, its two
+    // lines and the desktop button down a vertical one).
     let (window, uia) = geometry.tray_edges(axis);
     let tray = window.into_iter().chain(uia).min().map_or_else(
         || length - if vertical { px(72.) } else { px(160.) },
@@ -3036,6 +3058,7 @@ mod tests {
         Geometry {
             bar: [0, 1392, 2560, 1440],
             tray: Some([2047, 1392, 2560, 1440]),
+            clock: None,
             feeds: None,
             next_band: None,
             classic_buttons: None,
@@ -3256,6 +3279,40 @@ mod tests {
             rooms(&off, TaskbarPlace::Tray),
             [Room {
                 end: 831,
+                ..by_tray
+            }]
+        );
+    }
+
+    #[test]
+    fn another_displays_classic_taskbar_ends_before_its_clock_window() {
+        // Windows 10 on a 1366 px display right of the primary one, at
+        // 100 % (#672): no tray, the clock's window at the taskbar's end.
+        let classic = HWND(std::ptr::dangling_mut());
+        let row = |from: i32, to: i32| [2560 + from, 728, 2560 + to, 768];
+        let g = Geometry {
+            bar: row(0, 1366),
+            tray: None,
+            clock: Some(row(1291, 1366)),
+            windows11: false,
+            centred: false,
+            classic_buttons: Some((classic, classic)),
+            start: Some(row(0, 48)),
+            ..geometry()
+        };
+        let by_tray = Room {
+            start: 52,
+            end: 1291 - 4,
+            at_end: true,
+            narrows: true,
+        };
+        assert_eq!(rooms(&g, TaskbarPlace::Tray), [by_tray]);
+        // The clock turned off or not found: as long as it may be.
+        let unseen = Geometry { clock: None, ..g };
+        assert_eq!(
+            rooms(&unseen, TaskbarPlace::Tray),
+            [Room {
+                end: 1366 - 160,
                 ..by_tray
             }]
         );

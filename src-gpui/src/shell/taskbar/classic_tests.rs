@@ -466,6 +466,59 @@ fn classic_bar_follows_the_tray_and_restores_within_the_strip() {
 }
 
 #[test]
+fn classic_bar_without_a_tray_ends_by_the_clock_while_it_shows() {
+    use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNA, ShowWindow};
+    // Another display's classic taskbar: no notification area, only the
+    // clock's window after the buttons' strip, unless it is turned off.
+    for shown in [false, true] {
+        let mut bar = Fixture::new(false);
+        let scale = unsafe { GetDpiForWindow(bar.host) }.max(96) as f32 / 96.;
+        let length = {
+            let host = rect_of(bar.host).unwrap();
+            host[2] - host[0]
+        };
+        let reserve = (160. * scale).round() as i32;
+        let clock_at = length - (75. * scale).round() as i32;
+        register(w!("ClockButton"), Some(stand_in_procedure), None);
+        let clock = window(
+            w!("ClockButton"),
+            Some(bar.host),
+            [clock_at, 0, length - clock_at, 48],
+        );
+        if shown {
+            unsafe {
+                let _ = ShowWindow(clock, SW_SHOWNA);
+            }
+        }
+        let strip = unsafe { GetParent(bar.buttons) }.unwrap();
+        unsafe {
+            SetWindowPos(
+                strip,
+                None,
+                0,
+                0,
+                clock_at,
+                48,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+            .unwrap();
+        }
+        let start = bar.span().0;
+        bar.lay((start, clock_at));
+        bar.refresh();
+        let monitor = bar.monitor();
+        if shown {
+            assert_eq!(monitor.1, clock_at - bar.gap());
+        } else {
+            assert!(monitor.1 <= length - reserve);
+        }
+        assert!(bar.span().1 < monitor.0);
+        bar.worker.detach();
+        assert_eq!(bar.span(), (start, clock_at));
+    }
+}
+
+#[test]
 fn classic_bar_keeps_the_offset_from_the_tray_and_stops_where_the_room_ends() {
     let mut bar = Fixture::with_readings(false);
     let length = bar.button_length();
