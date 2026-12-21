@@ -1,11 +1,11 @@
 //! Static board details: non-interactive geometry that gives the built-in
-//! motherboard the look of real hardware — cylindrical capacitors and
-//! battery, inductors and MOSFETs around the VRM, connectors with pin grids,
-//! slot clips, traces, silkscreen and screws. Details never change the part
-//! ids that readings, labels and self-checks bind to.
+//! ProArt Z790 board the look of the real hardware — cylindrical capacitors
+//! and battery, inductors and MOSFETs, connectors with pin grids, slot
+//! clips, gold accents, traces, silkscreen and screws. Details never change
+//! the part ids that readings, labels and self-checks bind to.
 use super::board::{
-    BoardCounts, Box3, CHIPSET_CENTER, CHIPSET_SIZE, DeviceForm, GPU_SLOT_LENGTH, GPU_SLOT_X,
-    GPU_SLOT_Z, M2_BAYS, M2_CENTERS, MAX_RAM_SLOTS, RAM_Z, cpu_sockets, ram_x,
+    BoardCounts, Box3, DeviceForm, GPU_SLOT_LENGTH, GPU_SLOT_X, GPU_SLOT_Z, MAX_RAM_SLOTS, RAM_Z,
+    cpu_sockets, ram_x,
 };
 use super::math::Vec3;
 
@@ -190,77 +190,11 @@ pub fn details_for(form: DeviceForm, counts: &BoardCounts) -> Vec<BoardDetail> {
     }
 }
 
-/// The desktop board's capacitors, inductors, connectors, traces and
-/// silkscreen, laid out around the interactive parts.
+/// The ProArt Z790 board's capacitors, inductors, connectors, gold accents,
+/// traces and silkscreen, laid out around the interactive parts.
 fn board_details(counts: &BoardCounts) -> Vec<BoardDetail> {
     let mut details = Vec::new();
     let dual = cpu_sockets(counts.cpus).len() > 1;
-
-    // VRM power stage: rows of inductors, MOSFETs and capacitors around the
-    // processor sockets.
-    if dual {
-        for index in 0..13 {
-            let x = -8.4 + index as f32 * 0.84;
-            choke(&mut details, x, -7.2, 0.72);
-            detail_box(
-                &mut details,
-                Vec3::new(x, 0.1, -6.75),
-                Vec3::new(0.5, 0.2, 0.2),
-                DetailColor::Chip,
-            );
-        }
-        for index in 0..13 {
-            let x = -8.2 + index as f32 * 0.8;
-            detail_cylinder(
-                &mut details,
-                Vec3::new(x, 0.0, -7.85),
-                0.26,
-                0.68,
-                DetailColor::Capacitor,
-            );
-        }
-    } else {
-        for index in 0..8 {
-            let z = -6.9 + index as f32 * 0.9;
-            choke(&mut details, -6.55, z, 0.75);
-            detail_box(
-                &mut details,
-                Vec3::new(-5.95, 0.1, z),
-                Vec3::new(0.28, 0.2, 0.5),
-                DetailColor::Chip,
-            );
-        }
-        for index in 0..9 {
-            let z = -7.1 + index as f32 * 0.84;
-            detail_cylinder(
-                &mut details,
-                Vec3::new(-7.3, 0.0, z),
-                0.27,
-                0.7,
-                DetailColor::Capacitor,
-            );
-        }
-        for index in 0..6 {
-            let x = -5.1 + index as f32 * 0.84;
-            choke(&mut details, x, -6.88, 0.72);
-            detail_box(
-                &mut details,
-                Vec3::new(x, 0.1, -6.48),
-                Vec3::new(0.5, 0.2, 0.2),
-                DetailColor::Chip,
-            );
-        }
-        for index in 0..6 {
-            let x = -5.2 + index as f32 * 0.8;
-            detail_cylinder(
-                &mut details,
-                Vec3::new(x, 0.0, -7.65),
-                0.26,
-                0.68,
-                DetailColor::Capacitor,
-            );
-        }
-    }
 
     // Processor socket retention frames (ILM) with load levers.
     for &(x, z, socket, _) in &cpu_sockets(counts.cpus) {
@@ -307,75 +241,57 @@ fn board_details(counts: &BoardCounts) -> Vec<BoardDetail> {
         );
     }
 
-    // Bulk capacitors beside the 24-pin power connector.
-    for z in [-4.8, -3.4, -2.0, -0.6] {
-        detail_cylinder(
-            &mut details,
-            Vec3::new(9.5, 0.0, z),
-            0.34,
-            0.85,
-            DetailColor::Capacitor,
-        );
-    }
-    // Decoupling capacitors beside the memory slots, chipset, M.2 bays and
-    // PCIe slots.
-    for z in [-7.2, -5.8, -4.4, -3.0] {
-        detail_cylinder(
-            &mut details,
-            Vec3::new(3.7, 0.0, z),
-            0.3,
-            0.75,
-            DetailColor::Capacitor,
-        );
-    }
-    for z in [0.5, 1.9, 3.3] {
-        detail_cylinder(
-            &mut details,
-            Vec3::new(-0.1, 0.0, z),
-            0.27,
-            0.7,
-            DetailColor::Capacitor,
-        );
-    }
-    for x in [1.2, 2.8] {
-        detail_cylinder(
-            &mut details,
-            Vec3::new(x, 0.0, 0.4),
-            0.27,
-            0.7,
-            DetailColor::Capacitor,
-        );
-    }
-    for z in [5.9, 7.4, 8.9, 10.4] {
-        detail_cylinder(
-            &mut details,
-            Vec3::new(-9.3, 0.0, z),
-            0.28,
-            0.72,
-            DetailColor::Capacitor,
-        );
-    }
-    for z in [5.9, 8.9] {
-        detail_cylinder(
-            &mut details,
-            Vec3::new(2.5, 0.0, z),
-            0.28,
-            0.72,
-            DetailColor::Capacitor,
-        );
-    }
-    for bay in 0..M2_BAYS {
-        let (_, z) = M2_CENTERS[bay as usize];
-        detail_cylinder(
-            &mut details,
-            Vec3::new(-1.3, 0.0, z),
-            0.26,
-            0.65,
-            DetailColor::Capacitor,
-        );
+    // VRM power stage: rows of black capacitors, inductors and MOSFETs
+    // around the processor socket.
+    if dual {
+        for index in 0..12 {
+            let x = -4.6 + index as f32 * 0.6;
+            detail_cylinder(
+                &mut details,
+                Vec3::new(x, 0.0, -6.05),
+                0.2,
+                0.6,
+                DetailColor::Capacitor,
+            );
+        }
+        for index in 0..10 {
+            let x = -4.6 + index as f32 * 0.7;
+            choke(&mut details, x, -1.5, 0.6);
+        }
+    } else {
+        for index in 0..9 {
+            let z = -6.1 + index as f32 * 0.6;
+            detail_cylinder(
+                &mut details,
+                Vec3::new(-4.55, 0.0, z),
+                0.22,
+                0.62,
+                DetailColor::Capacitor,
+            );
+        }
+        for index in 0..8 {
+            let x = -3.9 + index as f32 * 0.65;
+            detail_cylinder(
+                &mut details,
+                Vec3::new(x, 0.0, -7.05),
+                0.22,
+                0.62,
+                DetailColor::Capacitor,
+            );
+        }
+        for index in 0..7 {
+            let x = -3.9 + index as f32 * 0.8;
+            choke(&mut details, x, -0.35, 0.66);
+            detail_box(
+                &mut details,
+                Vec3::new(x, 0.1, -0.82),
+                Vec3::new(0.5, 0.2, 0.2),
+                DetailColor::Chip,
+            );
+        }
     }
 
-    // Retention clips at both ends of every memory slot.
+    // Memory slot clips at both ends.
     let slots = counts.ram_slots.clamp(1, MAX_RAM_SLOTS);
     for index in 0..slots {
         let x = ram_x(index);
@@ -384,71 +300,76 @@ fn board_details(counts: &BoardCounts) -> Vec<BoardDetail> {
                 &mut details,
                 Vec3::new(x, 0.36, z),
                 Vec3::new(0.8, 0.58, 0.42),
-                DetailColor::MetalLight,
+                DetailColor::MetalDark,
             );
         }
     }
 
     // Screws holding the PCIe slot area.
-    for (x, z) in [(-9.2, 5.9), (-9.2, 8.9)] {
+    for (x, z) in [(-9.4, 3.6), (-9.4, 7.1)] {
         detail_cylinder(
             &mut details,
             Vec3::new(x, 0.0, z),
-            0.26,
+            0.24,
             0.14,
             DetailColor::Metal,
         );
     }
 
-    // PCIe slot retention latches and two short x1 slots at the front edge.
+    // PCIe retention latches and the short PCIe 4.0 x4 slot at the front.
     for z in GPU_SLOT_Z {
         detail_box(
             &mut details,
             Vec3::new(GPU_SLOT_X + GPU_SLOT_LENGTH * 0.5 + 0.18, 0.3, z),
-            Vec3::new(0.34, 0.6, 0.95),
+            Vec3::new(0.34, 0.6, 0.9),
             DetailColor::MetalDark,
         );
     }
-    for (x, length) in [(-4.6, 3.2), (-0.2, 1.6)] {
-        detail_box(
-            &mut details,
-            Vec3::new(x, 0.18, 10.55),
-            Vec3::new(length, 0.36, 0.7),
-            DetailColor::Slot,
-        );
-        detail_box(
-            &mut details,
-            Vec3::new(x, 0.37, 10.55),
-            Vec3::new(length - 0.3, 0.03, 0.22),
-            DetailColor::Dark,
-        );
-        detail_box(
-            &mut details,
-            Vec3::new(x + length * 0.5 + 0.12, 0.24, 10.55),
-            Vec3::new(0.24, 0.48, 0.78),
-            DetailColor::MetalDark,
-        );
-    }
-
-    // Coloured audio jacks on the rear I/O audio block.
-    for (x, color) in [
-        (-10.6, DetailColor::Green),
-        (-9.9, DetailColor::Pink),
-        (-9.2, DetailColor::Blue),
-    ] {
-        detail_cylinder(&mut details, Vec3::new(x, 1.1, -11.0), 0.3, 0.12, color);
-    }
-
-    // 24-pin ATX and 8-pin EPS power connectors with their pin grids.
     detail_box(
         &mut details,
-        Vec3::new(10.6, 0.5, -3.0),
+        Vec3::new(-5.5, 0.18, 10.45),
+        Vec3::new(4.2, 0.36, 0.7),
+        DetailColor::Slot,
+    );
+    detail_box(
+        &mut details,
+        Vec3::new(-5.5, 0.37, 10.45),
+        Vec3::new(3.9, 0.03, 0.22),
+        DetailColor::Dark,
+    );
+    detail_box(
+        &mut details,
+        Vec3::new(-3.28, 0.24, 10.45),
+        Vec3::new(0.24, 0.48, 0.78),
+        DetailColor::MetalDark,
+    );
+
+    // Third M.2 armour bar below the second PCIe slot, with gold edges.
+    detail_box(
+        &mut details,
+        Vec3::new(-3.5, 0.45, 8.7),
+        Vec3::new(11.0, 0.9, 1.0),
+        DetailColor::Plastic,
+    );
+    for z in [8.32, 9.08] {
+        detail_box(
+            &mut details,
+            Vec3::new(-3.5, 0.915, z),
+            Vec3::new(10.2, 0.02, 0.05),
+            DetailColor::Gold,
+        );
+    }
+
+    // 24-pin ATX and dual 8-pin EPS power connectors with their pin grids.
+    detail_box(
+        &mut details,
+        Vec3::new(9.8, 0.5, -4.0),
         Vec3::new(1.2, 1.0, 5.2),
         DetailColor::Plastic,
     );
     detail_pin_grid(
         &mut details,
-        Vec3::new(10.6, 1.01, -3.0),
+        Vec3::new(9.8, 1.01, -4.0),
         2,
         12,
         0.5,
@@ -456,41 +377,48 @@ fn board_details(counts: &BoardCounts) -> Vec<BoardDetail> {
         0.24,
         DetailColor::Pin,
     );
-    detail_box(
-        &mut details,
-        Vec3::new(-10.6, 0.55, -9.2),
-        Vec3::new(1.4, 1.1, 1.8),
-        DetailColor::Plastic,
-    );
-    detail_pin_grid(
-        &mut details,
-        Vec3::new(-10.6, 1.11, -9.2),
-        2,
-        4,
-        0.55,
-        0.4,
-        0.24,
-        DetailColor::Pin,
-    );
-
-    // Four right-angle SATA ports on the right edge.
-    for z in [3.4, 4.8, 6.2, 7.6] {
+    for x in [-4.0, -2.6] {
         detail_box(
             &mut details,
-            Vec3::new(10.6, 0.45, z),
-            Vec3::new(1.5, 0.9, 1.0),
+            Vec3::new(x, 0.55, -11.0),
+            Vec3::new(1.2, 1.1, 1.4),
             DetailColor::Plastic,
         );
-        detail_box(
+        detail_pin_grid(
             &mut details,
-            Vec3::new(10.6, 0.91, z),
-            Vec3::new(0.9, 0.04, 0.5),
-            DetailColor::Dark,
+            Vec3::new(x, 1.11, -11.0),
+            2,
+            4,
+            0.45,
+            0.3,
+            0.2,
+            DetailColor::Pin,
         );
     }
 
-    // Fan headers and the front panel / USB 3.0 headers.
-    for (x, z) in [(-10.6, 8.6), (1.2, 10.9), (-1.2, -9.8), (10.6, -9.6)] {
+    // Right-angle SATA ports along the right edge.
+    detail_box(
+        &mut details,
+        Vec3::new(10.4, 0.45, 8.9),
+        Vec3::new(1.5, 0.9, 1.6),
+        DetailColor::Plastic,
+    );
+    detail_box(
+        &mut details,
+        Vec3::new(10.4, 0.91, 8.9),
+        Vec3::new(0.9, 0.04, 1.0),
+        DetailColor::Dark,
+    );
+
+    // Fan headers, front panel header, USB 3 header and USB-C ports.
+    for (x, z) in [
+        (-10.6, 3.6),
+        (2.8, -11.3),
+        (4.4, -11.3),
+        (6.0, -11.3),
+        (-2.8, 11.3),
+        (9.8, -11.3),
+    ] {
         detail_box(
             &mut details,
             Vec3::new(x, 0.2, z),
@@ -510,13 +438,13 @@ fn board_details(counts: &BoardCounts) -> Vec<BoardDetail> {
     }
     detail_box(
         &mut details,
-        Vec3::new(5.6, 0.25, 10.9),
+        Vec3::new(1.2, 0.25, 11.3),
         Vec3::new(2.2, 0.5, 0.5),
         DetailColor::Plastic,
     );
     detail_pin_grid(
         &mut details,
-        Vec3::new(5.6, 0.51, 10.9),
+        Vec3::new(1.2, 0.51, 11.3),
         10,
         2,
         0.2,
@@ -526,13 +454,13 @@ fn board_details(counts: &BoardCounts) -> Vec<BoardDetail> {
     );
     detail_box(
         &mut details,
-        Vec3::new(3.0, 0.3, 10.9),
+        Vec3::new(3.8, 0.3, 11.3),
         Vec3::new(1.6, 0.6, 0.55),
         DetailColor::Plastic,
     );
     detail_pin_grid(
         &mut details,
-        Vec3::new(3.0, 0.61, 10.9),
+        Vec3::new(3.8, 0.61, 11.3),
         9,
         2,
         0.16,
@@ -540,44 +468,88 @@ fn board_details(counts: &BoardCounts) -> Vec<BoardDetail> {
         0.09,
         DetailColor::Pin,
     );
+    for x in [8.5, 9.5] {
+        detail_box(
+            &mut details,
+            Vec3::new(x, 0.35, 11.45),
+            Vec3::new(0.85, 0.45, 0.5),
+            DetailColor::MetalDark,
+        );
+        detail_box(
+            &mut details,
+            Vec3::new(x, 0.59, 11.45),
+            Vec3::new(0.55, 0.04, 0.25),
+            DetailColor::Dark,
+        );
+    }
 
     // CMOS battery at the front-right corner.
     detail_cylinder(
         &mut details,
-        Vec3::new(8.0, 0.0, 10.6),
-        0.8,
-        0.32,
+        Vec3::new(8.6, 0.0, 10.2),
+        0.7,
+        0.3,
         DetailColor::Battery,
     );
     detail_cylinder(
         &mut details,
-        Vec3::new(8.0, 0.32, 10.6),
-        0.45,
+        Vec3::new(8.6, 0.3, 10.2),
+        0.4,
         0.05,
         DetailColor::MetalDark,
     );
 
+    // Gold audio capacitors and the Crystal Sound badge at the lower left.
+    for z in [9.9, 10.8] {
+        for x in [-9.4, -8.5] {
+            detail_cylinder(
+                &mut details,
+                Vec3::new(x, 0.0, z),
+                0.38,
+                0.7,
+                DetailColor::Gold,
+            );
+        }
+        detail_cylinder(
+            &mut details,
+            Vec3::new(-7.5, 0.0, z),
+            0.24,
+            0.55,
+            DetailColor::MetalLight,
+        );
+    }
+    for (from, to) in [
+        (Vec3::new(-10.65, 0., 7.75), Vec3::new(-9.55, 0., 7.75)),
+        (Vec3::new(-9.55, 0., 7.75), Vec3::new(-9.55, 0., 8.95)),
+        (Vec3::new(-9.55, 0., 8.95), Vec3::new(-10.65, 0., 8.95)),
+        (Vec3::new(-10.65, 0., 8.95), Vec3::new(-10.65, 0., 7.75)),
+        (Vec3::new(-10.45, 0., 8.2), Vec3::new(-9.75, 0., 8.2)),
+        (Vec3::new(-10.45, 0., 8.5), Vec3::new(-9.95, 0., 8.5)),
+    ] {
+        detail_line(&mut details, from, to, 0.06, DetailColor::Gold);
+    }
+
     // Small surface-mount passives in rows around the larger chips.
-    for index in 0..4 {
+    for index in 0..12 {
         detail_box(
             &mut details,
-            Vec3::new(-1.4 + index as f32 * 0.26, 0.06, 4.4),
+            Vec3::new(-8.0 + index as f32 * 0.8, 0.06, 2.75),
+            Vec3::new(0.3, 0.12, 0.16),
+            DetailColor::Chip,
+        );
+    }
+    for index in 0..9 {
+        detail_box(
+            &mut details,
+            Vec3::new(8.3, 0.06, 2.8 + index as f32 * 0.5),
             Vec3::new(0.16, 0.12, 0.3),
             DetailColor::Chip,
         );
     }
-    for index in 0..4 {
+    for index in 0..13 {
         detail_box(
             &mut details,
-            Vec3::new(-9.6 + index as f32 * 0.25, 0.06, -9.7),
-            Vec3::new(0.16, 0.12, 0.3),
-            DetailColor::Chip,
-        );
-    }
-    for index in 0..8 {
-        detail_box(
-            &mut details,
-            Vec3::new(4.6 + index as f32 * 0.5, 0.06, 3.15),
+            Vec3::new(-4.8 + index as f32 * 0.8, 0.06, 9.8),
             Vec3::new(0.28, 0.12, 0.16),
             DetailColor::Chip,
         );
@@ -585,74 +557,59 @@ fn board_details(counts: &BoardCounts) -> Vec<BoardDetail> {
     for index in 0..10 {
         detail_box(
             &mut details,
-            Vec3::new(-8.0 + index as f32 * 0.8, 0.06, 4.7),
+            Vec3::new(2.4 + index as f32 * 0.6, 0.06, -10.2),
             Vec3::new(0.3, 0.12, 0.16),
             DetailColor::Chip,
         );
     }
-    for index in 0..7 {
-        detail_box(
-            &mut details,
-            Vec3::new(0.5 + index as f32 * 0.4, 0.06, 4.55),
-            Vec3::new(0.16, 0.12, 0.24),
-            DetailColor::Chip,
-        );
-    }
 
-    // Copper traces: the processor-to-memory bus, processor-to-PCIe lanes,
-    // chipset links, rear I/O links and power delivery stubs.
+    // Copper traces: processor-to-memory bus, processor-to-PCIe lanes and
+    // chipset links.
     let trace_y = 0.012;
     for index in 0..6 {
-        let z = -5.6 + index as f32 * 1.1;
+        let z = -5.6 + index as f32 * 1.0;
         detail_line(
             &mut details,
-            Vec3::new(-0.2, trace_y, z),
-            Vec3::new(4.3, trace_y, z),
+            Vec3::new(1.4, trace_y, z),
+            Vec3::new(3.1, trace_y, z),
             0.06,
             DetailColor::Trace,
         );
     }
-    for index in 0..6 {
-        let x = -5.0 + index as f32 * 0.7;
+    for index in 0..10 {
+        let x = -4.6 + index as f32 * 0.6;
         detail_line(
             &mut details,
-            Vec3::new(x, trace_y, 0.0),
-            Vec3::new(x, trace_y, 5.3),
+            Vec3::new(x, trace_y, -0.6),
+            Vec3::new(x, trace_y, 3.0),
             0.06,
             DetailColor::Trace,
         );
     }
     for (from, to) in [
-        (Vec3::new(-0.3, trace_y, -1.0), Vec3::new(0.9, trace_y, 0.6)),
-        (Vec3::new(-0.3, trace_y, -1.6), Vec3::new(1.4, trace_y, 0.6)),
-        (Vec3::new(-0.3, trace_y, -2.2), Vec3::new(1.9, trace_y, 0.6)),
-        (
-            Vec3::new(-4.6, trace_y, -8.9),
-            Vec3::new(-4.6, trace_y, -10.2),
-        ),
-        (
-            Vec3::new(-3.6, trace_y, -8.9),
-            Vec3::new(-3.6, trace_y, -10.2),
-        ),
-        (
-            Vec3::new(-2.6, trace_y, -8.9),
-            Vec3::new(-2.6, trace_y, -10.2),
-        ),
+        (Vec3::new(1.4, trace_y, -0.6), Vec3::new(2.6, trace_y, 2.2)),
+        (Vec3::new(1.4, trace_y, -1.2), Vec3::new(3.0, trace_y, 2.2)),
+        (Vec3::new(1.4, trace_y, -1.8), Vec3::new(3.4, trace_y, 2.2)),
+        (Vec3::new(7.6, trace_y, 2.6), Vec3::new(9.4, trace_y, 2.6)),
+        (Vec3::new(7.6, trace_y, 6.8), Vec3::new(9.4, trace_y, 6.8)),
     ] {
         detail_line(&mut details, from, to, 0.06, DetailColor::Trace);
     }
-    for z in [-4.8, -3.4, -2.0, -0.6] {
-        detail_line(
-            &mut details,
-            Vec3::new(9.8, trace_y, z),
-            Vec3::new(10.0, trace_y, z),
-            0.08,
-            DetailColor::Trace,
-        );
+
+    // Gold accent lines around the chipset and along the left edge.
+    let gold_y = 0.018;
+    for (from, to) in [
+        (Vec3::new(2.2, gold_y, 2.3), Vec3::new(7.8, gold_y, 2.3)),
+        (Vec3::new(7.8, gold_y, 2.3), Vec3::new(7.8, gold_y, 7.7)),
+        (Vec3::new(7.8, gold_y, 7.7), Vec3::new(2.2, gold_y, 7.7)),
+        (Vec3::new(2.2, gold_y, 7.7), Vec3::new(2.2, gold_y, 2.3)),
+        (Vec3::new(-9.3, gold_y, 3.2), Vec3::new(-9.3, gold_y, 8.0)),
+    ] {
+        detail_line(&mut details, from, to, 0.06, DetailColor::Gold);
     }
 
-    // Silkscreen outlines around the processor socket, PCIe slots, M.2 bays
-    // and chipset, plus connector labels.
+    // Silkscreen outlines around the processor socket, PCIe slots and
+    // connector marks.
     let silk_y = 0.016;
     let silk = |details: &mut Vec<BoardDetail>, a: Vec3, b: Vec3| {
         detail_line(
@@ -711,43 +668,20 @@ fn board_details(counts: &BoardCounts) -> Vec<BoardDetail> {
             Vec3::new(x0, 0., z - hz),
         );
     }
-    for (x, z) in M2_CENTERS {
-        silk(
-            &mut details,
-            Vec3::new(x - 4.15, 0., z - 0.9),
-            Vec3::new(x + 4.15, 0., z - 0.9),
-        );
-        silk(
-            &mut details,
-            Vec3::new(x - 4.15, 0., z + 0.9),
-            Vec3::new(x + 4.15, 0., z + 0.9),
-        );
-    }
-    let (cx, cz) = CHIPSET_CENTER;
-    let corner = CHIPSET_SIZE * 0.5 + 0.2;
-    for (dx, dz) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
-        let x = cx + dx * corner;
-        let z = cz + dz * corner;
-        silk(
-            &mut details,
-            Vec3::new(x - dx * 0.3, 0., z),
-            Vec3::new(x, 0., z),
-        );
-        silk(
-            &mut details,
-            Vec3::new(x, 0., z),
-            Vec3::new(x, 0., z - dz * 0.3),
-        );
-    }
     silk(
         &mut details,
-        Vec3::new(10.0, 0., -5.9),
-        Vec3::new(11.2, 0., -5.9),
+        Vec3::new(9.2, 0., -6.9),
+        Vec3::new(10.4, 0., -6.9),
     );
     silk(
         &mut details,
-        Vec3::new(10.0, 0., -0.1),
-        Vec3::new(11.2, 0., -0.1),
+        Vec3::new(9.2, 0., -1.1),
+        Vec3::new(10.4, 0., -1.1),
+    );
+    silk(
+        &mut details,
+        Vec3::new(3.0, 0., -8.55),
+        Vec3::new(8.1, 0., -8.55),
     );
 
     details
@@ -771,9 +705,9 @@ mod tests {
         let boxes = count(&|shape| matches!(shape, DetailShape::Box(_)));
         let lines = count(&|shape| matches!(shape, DetailShape::Line { .. }));
         let pin_grids = count(&|shape| matches!(shape, DetailShape::PinGrid { .. }));
-        assert!(cylinders >= 30, "capacitors and battery: {cylinders}");
-        assert!(boxes >= 60, "inductors, connectors and passives: {boxes}");
-        assert!(lines >= 40, "traces and silkscreen: {lines}");
+        assert!(cylinders >= 25, "capacitors and battery: {cylinders}");
+        assert!(boxes >= 50, "inductors, connectors and passives: {boxes}");
+        assert!(lines >= 30, "traces and silkscreen: {lines}");
         assert!(pin_grids >= 4, "connector pin grids: {pin_grids}");
         assert!(
             details
@@ -783,7 +717,7 @@ mod tests {
         assert!(
             details
                 .iter()
-                .any(|detail| detail.color == DetailColor::Silk)
+                .any(|detail| detail.color == DetailColor::Gold)
         );
     }
 
@@ -796,7 +730,7 @@ mod tests {
                 ..BoardCounts::default()
             },
         );
-        assert!(details.len() > 80);
+        assert!(details.len() > 70);
         assert!(details.iter().any(|detail| {
             matches!(detail.shape, DetailShape::Box(volume) if volume.center.z < -6.5)
         }));

@@ -375,6 +375,7 @@ impl Desktop {
     ) {
         self.hardware.selected = None;
         self.hardware.selected_zone = Some(zone.id);
+        self.hardware.selected_region = None;
         self.hardware.selfcheck.open = true;
         if let Some(part) = zone.id.audit_part() {
             self.hardware_selfcheck_part(part, window, cx);

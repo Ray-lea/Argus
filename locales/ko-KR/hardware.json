@@ -396,7 +396,7 @@
   "model": {
     "import": "모델 가져오기",
     "restore": "기본 모델 복원",
-    "filter": "Argus 보드 모델",
+    "filter": "3D 모델 (*.json, *.obj, *.stl)",
     "imported": "사용자 모델을 가져왔습니다: {name}",
     "restored": "기본 보드 모델을 복원했습니다",
     "untitled": "사용자 보드",
@@ -421,5 +421,28 @@
     "io": "후면 I/O 회로",
     "power": "메인 전원 커넥터",
     "selfcheck": "이 블록 자가 점검"
+  },
+  "mesh": {
+    "imported": "3D 모델을 가져왔습니다: {name}({regions}개 영역)",
+    "region": "3D 영역",
+    "error": {
+      "tooLarge": "3D 모델 파일이 너무 큽니다",
+      "format": "OBJ 및 STL 형식의 3D 모델만 지원합니다",
+      "empty": "3D 모델에 표시할 수 있는 형상이 없습니다",
+      "triangles": "3D 모델의 삼각형 수가 상한(6000개)을 초과했습니다",
+      "regions": "3D 모델의 영역 수가 상한(64개)을 초과했습니다",
+      "invalid": "3D 모델 파일의 내용이 잘못되었거나 손상되었습니다"
+    }
+  },
+  "appearance": {
+    "title": "색상 및 스타일",
+    "reset": "초기화",
+    "style": {
+      "matte": "매트",
+      "metal": "메탈",
+      "glass": "유리",
+      "emissive": "발광",
+      "wireframe": "와이어프레임"
+    }
   }
 }

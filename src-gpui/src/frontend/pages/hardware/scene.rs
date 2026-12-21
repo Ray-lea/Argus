@@ -7,10 +7,11 @@ use argus_core::tr;
 use argus_view_logic::hardware_scene::binding::{board_counts, part_visuals};
 use argus_view_logic::hardware_scene::board::annotated_parts;
 use argus_view_logic::hardware_scene::{
-    BoardDetail, Box3, Camera, CircuitZone, ColorRole, CpuReading, Cylinder3, DetailColor,
-    DetailShape, DeviceForm, DiskReading, GpuReading, MAX_CPU_SOCKETS, MemoryReading, NicReading,
-    PartDeco, PartId, PartShape, PartStatus, PartVisual, RenderEntry, SceneReadings, ScreenPoint,
-    Vec3, ZoneId, details_for, layout_for, sorted_entries, zones_for,
+    Appearance, BoardDetail, Box3, Camera, CircuitZone, ColorRole, CpuReading, Cylinder3,
+    DetailColor, DetailShape, DeviceForm, DiskReading, GpuReading, MAX_CPU_SOCKETS, MemoryReading,
+    MeshModel, MeshTriangle, NicReading, PartDeco, PartId, PartShape, PartStatus, PartVisual,
+    RegionLook, RenderEntry, SceneReadings, ScreenPoint, SurfaceStyle, Vec3, ZoneId, details_for,
+    layout_for, sorted_entries, zones_for,
 };
 use gpui_kit::gpui::{Hsla, PathBuilder, Point, point, rgb};
 use std::collections::BTreeMap;
@@ -244,25 +245,31 @@ fn expanded(points: &[ScreenPoint], factor: f32) -> Vec<ScreenPoint> {
 /// still recolour a part and glow rings stay theme-driven.
 fn role_color(role: ColorRole, palette: &Palette, empty: bool) -> Hsla {
     if empty {
-        return rgb(0x1a1d21).into();
+        return rgb(0x15181c).into();
     }
     match role {
-        ColorRole::Board => rgb(0x2b3037).into(),
+        ColorRole::Board => rgb(0x1a1d21).into(),
         ColorRole::Chassis => rgb(0xaeb6c2).into(),
-        ColorRole::Socket => rgb(0x24282e).into(),
-        ColorRole::Chip => rgb(0x3a4049).into(),
-        ColorRole::Memory => rgb(0x2a3342).into(),
-        ColorRole::MemorySlot => rgb(0x14171b).into(),
-        ColorRole::Storage => rgb(0x2d3a44).into(),
-        ColorRole::StorageEmpty => rgb(0x181b1f).into(),
-        ColorRole::Gpu => rgb(0x2d333c).into(),
-        ColorRole::GpuEmpty => rgb(0x16181c).into(),
-        ColorRole::Nic => rgb(0x9aa1ab).into(),
-        ColorRole::Heatsink => rgb(0x8d949e).into(),
-        ColorRole::Metal => rgb(0xa7aeb8).into(),
+        ColorRole::Socket => rgb(0x1b1e23).into(),
+        ColorRole::Chip => rgb(0x2e333b).into(),
+        ColorRole::Memory => rgb(0x20262f).into(),
+        ColorRole::MemorySlot => rgb(0x0f1114).into(),
+        ColorRole::Storage => rgb(0x262b32).into(),
+        ColorRole::StorageEmpty => rgb(0x14171b).into(),
+        ColorRole::Gpu => rgb(0x252a31).into(),
+        ColorRole::GpuEmpty => rgb(0x121417).into(),
+        ColorRole::Nic => rgb(0x8b929c).into(),
+        ColorRole::Heatsink => rgb(0x24272c).into(),
+        ColorRole::Metal => rgb(0x9ba2ac).into(),
         ColorRole::Button => palette.accent,
-        ColorRole::Connector => rgb(0x7d848e).into(),
+        ColorRole::Connector => rgb(0x6f767f).into(),
     }
+}
+
+/// Converts an appearance colour to a theme colour.
+fn look_color(color: [u8; 3]) -> Hsla {
+    let packed = (u32::from(color[0]) << 16) | (u32::from(color[1]) << 8) | u32::from(color[2]);
+    rgb(packed).into()
 }
 
 /// Darkens (or lightens) a colour's lightness for shaded faces.
@@ -276,16 +283,16 @@ fn shade(color: Hsla, factor: f32) -> Hsla {
 /// The realistic colour of a static board detail.
 fn detail_color(color: DetailColor) -> Hsla {
     match color {
-        DetailColor::Trace => rgb(0x414851).opacity(0.9).into(),
-        DetailColor::Silk => rgb(0xd9dee5).opacity(0.55).into(),
+        DetailColor::Trace => rgb(0x333941).opacity(0.85).into(),
+        DetailColor::Silk => rgb(0xd9dee5).opacity(0.5).into(),
         DetailColor::Metal => rgb(0xa8afb9).into(),
         DetailColor::MetalDark => rgb(0x6d747e).into(),
         DetailColor::MetalLight => rgb(0xd2d8e0).into(),
-        DetailColor::Heatsink => rgb(0x8d949e).into(),
-        DetailColor::Inductor => rgb(0x393d44).into(),
-        DetailColor::Capacitor => rgb(0x8b929c).into(),
+        DetailColor::Heatsink => rgb(0x24272c).into(),
+        DetailColor::Inductor => rgb(0x30343a).into(),
+        DetailColor::Capacitor => rgb(0x7d848e).into(),
         DetailColor::Chip => rgb(0x1c1f24).into(),
-        DetailColor::Plastic => rgb(0x15171b).into(),
+        DetailColor::Plastic => rgb(0x131518).into(),
         DetailColor::Slot => rgb(0x0e1013).into(),
         DetailColor::Pin => rgb(0xc9ced6).into(),
         DetailColor::Gold => rgb(0xc7a24a).into(),
@@ -294,7 +301,7 @@ fn detail_color(color: DetailColor) -> Hsla {
         DetailColor::Blue => rgb(0x3d8bd9).into(),
         DetailColor::Pink => rgb(0xd97fa3).into(),
         DetailColor::Yellow => rgb(0xd9b23d).into(),
-        DetailColor::Battery => rgb(0xc3c9d1).into(),
+        DetailColor::Battery => rgb(0xb9c0c9).into(),
         DetailColor::Dark => rgb(0x0d0f12).into(),
     }
 }
@@ -673,6 +680,146 @@ fn paint_deco(
             );
             let line = [bilinear(top, 0.3, 0.5), bilinear(top, 0.75, 0.5)];
             stroke_polygon(window, origin, &line, 0.9, palette.ink.opacity(0.2), false);
+        }
+        PartDeco::ProArtVrm => {
+            let gold = detail_color(DetailColor::Gold);
+            let silver = detail_color(DetailColor::MetalLight);
+            let inset = [
+                bilinear(top, 0.08, 0.08),
+                bilinear(top, 0.92, 0.08),
+                bilinear(top, 0.92, 0.92),
+                bilinear(top, 0.08, 0.92),
+            ];
+            stroke_polygon(window, origin, &inset, 1.1, gold.opacity(0.75), true);
+            for (a, b) in [
+                ((0.12, 0.86), (0.56, 0.14)),
+                ((0.26, 0.9), (0.7, 0.18)),
+                ((0.62, 0.86), (0.88, 0.5)),
+            ] {
+                stroke_polygon(
+                    window,
+                    origin,
+                    &[bilinear(top, a.0, a.1), bilinear(top, b.0, b.1)],
+                    1.1,
+                    gold.opacity(0.7),
+                    false,
+                );
+            }
+            for t in [0.36, 0.5, 0.64] {
+                stroke_polygon(
+                    window,
+                    origin,
+                    &[bilinear(top, 0.14, t), bilinear(top, 0.86, t)],
+                    0.7,
+                    silver.opacity(0.28),
+                    false,
+                );
+            }
+            let logo = [
+                bilinear(top, 0.42, 0.52),
+                bilinear(top, 0.5, 0.42),
+                bilinear(top, 0.58, 0.52),
+            ];
+            stroke_polygon(window, origin, &logo, 1.2, silver.opacity(0.75), false);
+        }
+        PartDeco::ProArtBar => {
+            let gold = detail_color(DetailColor::Gold);
+            let silver = detail_color(DetailColor::MetalLight);
+            stroke_polygon(
+                window,
+                origin,
+                &[bilinear(top, 0.05, 0.74), bilinear(top, 0.95, 0.74)],
+                1.1,
+                gold.opacity(0.8),
+                false,
+            );
+            for index in 0..9 {
+                let u = 0.08 + index as f32 * 0.095;
+                let line = [bilinear(top, u, 0.34), bilinear(top, u + 0.055, 0.34)];
+                stroke_polygon(window, origin, &line, 1.5, silver.opacity(0.55), false);
+            }
+        }
+        PartDeco::ProArtArmor => {
+            let gold = detail_color(DetailColor::Gold);
+            let silver = detail_color(DetailColor::MetalLight);
+            let inset = [
+                bilinear(top, 0.04, 0.14),
+                bilinear(top, 0.96, 0.14),
+                bilinear(top, 0.96, 0.86),
+                bilinear(top, 0.04, 0.86),
+            ];
+            stroke_polygon(window, origin, &inset, 1.1, gold.opacity(0.7), true);
+            for (a, b) in [
+                ((0.04, 0.14), (0.1, 0.86)),
+                ((0.96, 0.14), (0.9, 0.86)),
+                ((0.1, 0.5), (0.22, 0.5)),
+                ((0.78, 0.5), (0.9, 0.5)),
+            ] {
+                stroke_polygon(
+                    window,
+                    origin,
+                    &[bilinear(top, a.0, a.1), bilinear(top, b.0, b.1)],
+                    1.,
+                    gold.opacity(0.65),
+                    false,
+                );
+            }
+            let logo = [
+                bilinear(top, 0.46, 0.66),
+                bilinear(top, 0.5, 0.34),
+                bilinear(top, 0.54, 0.66),
+            ];
+            stroke_polygon(window, origin, &logo, 1.2, silver.opacity(0.7), true);
+        }
+        PartDeco::ProArtChipset => {
+            let gold = detail_color(DetailColor::Gold);
+            let silver = detail_color(DetailColor::MetalLight);
+            let inset = [
+                bilinear(top, 0.1, 0.1),
+                bilinear(top, 0.9, 0.1),
+                bilinear(top, 0.9, 0.9),
+                bilinear(top, 0.1, 0.9),
+            ];
+            fill_polygon(window, origin, &inset, rgb(0x2d3137).into());
+            stroke_polygon(window, origin, &inset, 1.5, gold.opacity(0.85), true);
+            // Diagonal silver stripes.
+            for offset in [0.0, 0.18, 0.36] {
+                let stripe = [
+                    bilinear(top, 0.14 + offset, 0.82),
+                    bilinear(top, 0.56 + offset, 0.18),
+                    bilinear(top, 0.7 + offset, 0.18),
+                    bilinear(top, 0.28 + offset, 0.82),
+                ];
+                fill_polygon(window, origin, &stripe, silver.opacity(0.24));
+            }
+            // Gold corner triangle and logo chevron.
+            let corner = [
+                bilinear(top, 0.16, 0.16),
+                bilinear(top, 0.3, 0.16),
+                bilinear(top, 0.16, 0.3),
+            ];
+            fill_polygon(window, origin, &corner, gold.opacity(0.9));
+            let center = bilinear(top, 0.5, 0.5);
+            let edge = bilinear(top, 0.5, 0.0);
+            let radius = (((center.x - edge.x).powi(2) + (center.y - edge.y).powi(2)).sqrt() * 0.2)
+                .clamp(3., 16.);
+            let ring = regular_polygon(center, radius, 18, 0.);
+            stroke_polygon(window, origin, &ring, 1.4, gold.opacity(0.85), true);
+            let chevron = [
+                ScreenPoint {
+                    x: center.x - radius * 0.5,
+                    y: center.y + radius * 0.25,
+                },
+                ScreenPoint {
+                    x: center.x,
+                    y: center.y - radius * 0.4,
+                },
+                ScreenPoint {
+                    x: center.x + radius * 0.5,
+                    y: center.y + radius * 0.25,
+                },
+            ];
+            stroke_polygon(window, origin, &chevron, 1.3, gold.opacity(0.9), false);
         }
         // Portable shells are painted by `paint_portable_box` on every box.
         PartDeco::Laptop | PartDeco::Tablet => {}
@@ -1251,7 +1398,193 @@ fn paint_zone_highlight(
     stroke_polygon(window, origin, &points, 1.6, color.opacity(0.92), true);
 }
 
-/// Paints the whole board inside `bounds`.
+/// Default hardware tones assigned to mesh regions without an explicit
+/// colour, chosen from a stable hash of the region name.
+fn mesh_tone(index: usize, name: &str) -> Hsla {
+    const TONES: [[u8; 3]; 8] = [
+        [0x8b, 0x93, 0x9e],
+        [0x4f, 0x6d, 0x8f],
+        [0xb5, 0x92, 0x4a],
+        [0x4a, 0x8a, 0x6b],
+        [0x9a, 0x5b, 0x5b],
+        [0x6c, 0x63, 0xa8],
+        [0x5d, 0x8f, 0x9e],
+        [0xa8, 0x8f, 0x77],
+    ];
+    let mut hash = index.wrapping_mul(31);
+    for byte in name.bytes() {
+        hash = hash.wrapping_mul(131).wrapping_add(usize::from(byte));
+    }
+    look_color(TONES[hash % TONES.len()])
+}
+
+/// The resolved colour and surface style of one imported mesh region.
+fn mesh_region_look(
+    mesh: &MeshModel,
+    index: usize,
+    appearance: &Appearance,
+) -> (Hsla, SurfaceStyle) {
+    let Some(region) = mesh.regions.get(index) else {
+        return (look_color([0x8b, 0x93, 0x9e]), SurfaceStyle::Matte);
+    };
+    let look = appearance.region(&region.name).copied().unwrap_or_default();
+    let color = look
+        .color
+        .map(look_color)
+        .or_else(|| region.color.map(look_color))
+        .unwrap_or_else(|| mesh_tone(index, &region.name));
+    let style = look.style.unwrap_or(SurfaceStyle::Matte);
+    (color, style)
+}
+
+/// Paints an imported 3D mesh as depth-sorted, shaded vector triangles with
+/// per-region colour and surface style effects (metal sheen, glass, emissive
+/// glow and wireframe).
+#[allow(clippy::too_many_arguments)]
+fn paint_mesh(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    mesh: &MeshModel,
+    appearance: &Appearance,
+    hover_region: Option<usize>,
+    selected_region: Option<usize>,
+    palette: &Palette,
+) {
+    struct Face<'a> {
+        region: usize,
+        tri: &'a MeshTriangle,
+        depth: f32,
+        points: [ScreenPoint; 3],
+    }
+    let light = Vec3::new(-0.35, 0.82, 0.45).normalized();
+    let mut faces: Vec<Face> = Vec::with_capacity(mesh.triangle_count());
+    for (index, region) in mesh.regions.iter().enumerate() {
+        for tri in &region.triangles {
+            let (Some(a), Some(b), Some(c)) = (
+                camera.project_depth(tri.a, width, height),
+                camera.project_depth(tri.b, width, height),
+                camera.project_depth(tri.c, width, height),
+            ) else {
+                continue;
+            };
+            faces.push(Face {
+                region: index,
+                tri,
+                depth: (a.1 + b.1 + c.1) / 3.,
+                points: [a.0, b.0, c.0],
+            });
+        }
+    }
+    faces.sort_by(|a, b| b.depth.total_cmp(&a.depth));
+    let looks: Vec<(Hsla, SurfaceStyle)> = (0..mesh.regions.len())
+        .map(|index| mesh_region_look(mesh, index, appearance))
+        .collect();
+    let highlight = detail_color(DetailColor::MetalLight);
+    for face in &faces {
+        let (base, style) = looks[face.region];
+        let facing = face.tri.normal.dot(light).abs().clamp(0., 1.);
+        let brightness = match style {
+            SurfaceStyle::Metal => 0.42 + 0.95 * facing,
+            SurfaceStyle::Emissive => 1.05,
+            SurfaceStyle::Glass => 0.72 + 0.35 * facing,
+            SurfaceStyle::Matte | SurfaceStyle::Wireframe => 0.55 + 0.5 * facing,
+        };
+        let mut color = shade(base, brightness);
+        if style == SurfaceStyle::Emissive {
+            color = Hsla {
+                l: (color.l + 0.12).min(1.),
+                ..color
+            };
+        }
+        match style {
+            SurfaceStyle::Glass => fill_polygon(window, origin, &face.points, color.opacity(0.5)),
+            SurfaceStyle::Wireframe => {
+                fill_polygon(window, origin, &face.points, color.opacity(0.12))
+            }
+            SurfaceStyle::Emissive => {
+                fill_polygon(
+                    window,
+                    origin,
+                    &expanded(&face.points, 1.35),
+                    base.opacity(0.22),
+                );
+                fill_polygon(window, origin, &face.points, color.opacity(0.92));
+            }
+            SurfaceStyle::Matte | SurfaceStyle::Metal => {
+                fill_polygon(window, origin, &face.points, color)
+            }
+        }
+        let stroke = match style {
+            SurfaceStyle::Wireframe => Some((1.3, color.opacity(0.95))),
+            SurfaceStyle::Emissive => Some((1.0, color.opacity(0.85))),
+            SurfaceStyle::Glass => Some((0.9, highlight.opacity(0.55))),
+            SurfaceStyle::Metal => Some((0.8, highlight.opacity(0.32))),
+            SurfaceStyle::Matte => Some((0.5, palette.stroke_strong.opacity(0.18))),
+        };
+        if let Some((stroke_width, stroke_color)) = stroke {
+            stroke_polygon(
+                window,
+                origin,
+                &face.points,
+                stroke_width,
+                stroke_color,
+                true,
+            );
+        }
+        if hover_region == Some(face.region) {
+            fill_polygon(window, origin, &face.points, palette.ink.opacity(0.14));
+            stroke_polygon(
+                window,
+                origin,
+                &face.points,
+                1.2,
+                palette.ink.opacity(0.75),
+                true,
+            );
+        }
+        if selected_region == Some(face.region) {
+            fill_polygon(window, origin, &face.points, palette.accent.opacity(0.16));
+            stroke_polygon(
+                window,
+                origin,
+                &face.points,
+                1.4,
+                palette.accent.opacity(0.95),
+                true,
+            );
+        }
+    }
+    // A marker ring on the hovered or selected region's anchor.
+    for (region, color, radius) in [
+        (hover_region, palette.ink.opacity(0.8), 7.),
+        (selected_region, palette.accent, 10.),
+    ] {
+        let Some(index) = region else {
+            continue;
+        };
+        let Some(region) = mesh.regions.get(index) else {
+            continue;
+        };
+        if let Some(center) = camera.project(region.anchor, width, height) {
+            stroke_polygon(
+                window,
+                origin,
+                &regular_polygon(center, radius, 20, 0.),
+                1.6,
+                color,
+                true,
+            );
+            fill_polygon(window, origin, &regular_polygon(center, 2.5, 10, 0.), color);
+        }
+    }
+}
+
+/// Paints the whole board inside `bounds`. When an imported 3D model is
+/// present it replaces the built-in board and is painted as a shaded vector
+/// mesh with the chosen surface styles.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn paint_scene(
     window: &mut Window,
@@ -1262,6 +1595,10 @@ pub(super) fn paint_scene(
     selected: Option<PartId>,
     hover_zone: Option<ZoneId>,
     selected_zone: Option<ZoneId>,
+    mesh: Option<&MeshModel>,
+    appearance: &Appearance,
+    hover_region: Option<usize>,
+    selected_region: Option<usize>,
     palette: &Palette,
 ) {
     let width = f32::from(bounds.size.width);
@@ -1270,6 +1607,21 @@ pub(super) fn paint_scene(
         return;
     }
     let origin = bounds.origin;
+    if let Some(mesh) = mesh {
+        paint_mesh(
+            window,
+            origin,
+            camera,
+            width,
+            height,
+            mesh,
+            appearance,
+            hover_region,
+            selected_region,
+            palette,
+        );
+        return;
+    }
     let eye = camera.eye();
     let role_of = |part: PartId| {
         model
@@ -1278,12 +1630,16 @@ pub(super) fn paint_scene(
             .find(|shape| shape.id == part)
             .map(|shape| (shape.role, shape.empty, shape.deco))
     };
-    // The PCB first, as an opaque graphite slab: the two sides facing the
+    // The PCB first, as an opaque ProArt-black slab: the two sides facing the
     // camera, then the top face with mounting holes and the static traces
     // and silkscreen before any 3D part.
-    let pcb_top: Hsla = rgb(0x2c3138).into();
-    let pcb_side_x: Hsla = rgb(0x1a1d22).into();
-    let pcb_side_z: Hsla = rgb(0x22262c).into();
+    let board_look = appearance.part("board").copied();
+    let pcb_top: Hsla = board_look
+        .and_then(|look| look.color)
+        .map(look_color)
+        .unwrap_or_else(|| rgb(0x1a1d21).into());
+    let pcb_side_x: Hsla = shade(pcb_top, 0.55);
+    let pcb_side_z: Hsla = shade(pcb_top, 0.72);
     let pcb_edge: Hsla = rgb(0xffffff).into();
     let pcb_edge = Hsla {
         a: 0.22,
@@ -1333,7 +1689,16 @@ pub(super) fn paint_scene(
             fill_polygon(window, origin, &top, pcb_top);
             stroke_polygon(window, origin, &top, 1.25, pcb_edge, true);
             // Mounting holes with silver rings and dark centres.
-            for (x, z) in [(-11.0, -11.0), (11.0, -11.0), (11.0, 11.0), (-11.0, 11.0)] {
+            for (x, z) in [
+                (-10.8, -10.8),
+                (10.8, -10.8),
+                (10.8, 10.8),
+                (-10.8, 10.8),
+                (-10.8, 2.4),
+                (10.8, 1.5),
+                (-6.0, 11.0),
+                (5.2, 10.9),
+            ] {
                 if let Some(center) = camera.project(Vec3::new(x, 0.02, z), width, height) {
                     let ring = regular_polygon(center, 4.4, 16, 0.);
                     fill_polygon(window, origin, &ring, pcb_ring);
@@ -1418,12 +1783,17 @@ pub(super) fn paint_scene(
                     .get(&part)
                     .copied()
                     .unwrap_or_else(PartVisual::unknown);
-                let base = role_color(role, palette, empty);
+                let look: Option<RegionLook> = appearance.part(&part.key()).copied();
+                let base = match look.and_then(|look| look.color) {
+                    Some(custom) => look_color(custom),
+                    None => role_color(role, palette, empty),
+                };
                 let color = if role == ColorRole::Chassis {
                     base
                 } else {
                     status_color(base, visual.status, palette)
                 };
+                let style = look.and_then(|look| look.style);
                 let center = volume.center;
                 let top = face_polygon(camera, &corners, [4, 5, 6, 7], width, height);
                 let top_quad = project_quad(camera, &corners, width, height);
@@ -1432,21 +1802,42 @@ pub(super) fn paint_scene(
                     let alpha = (0.08 + 0.24 * visual.intensity).min(0.36);
                     fill_polygon(window, origin, &expanded(&top, 1.12), glow.opacity(alpha));
                 }
+                if style == Some(SurfaceStyle::Emissive) {
+                    fill_polygon(window, origin, &expanded(&top, 1.2), color.opacity(0.22));
+                    fill_polygon(window, origin, &expanded(&top, 1.08), color.opacity(0.16));
+                }
                 let chassis = role == ColorRole::Chassis;
-                let side_x_color = if chassis {
+                let mut side_x_color = if chassis {
                     shade(color, 0.82)
                 } else if eye.x > center.x {
                     shade(color, 0.58)
                 } else {
                     shade(color, 0.72)
                 };
-                let side_z_color = if chassis {
+                let mut side_z_color = if chassis {
                     shade(color, 0.76)
                 } else if eye.z > center.z {
                     shade(color, 0.7)
                 } else {
                     shade(color, 0.56)
                 };
+                match style {
+                    Some(SurfaceStyle::Glass) => {
+                        side_x_color = Hsla {
+                            a: 0.42,
+                            ..side_x_color
+                        };
+                        side_z_color = Hsla {
+                            a: 0.42,
+                            ..side_z_color
+                        };
+                    }
+                    Some(SurfaceStyle::Wireframe) => {
+                        side_x_color = color.opacity(0.06);
+                        side_z_color = color.opacity(0.06);
+                    }
+                    _ => {}
+                }
                 // Side faces: the two facing the camera.
                 if eye.x > center.x {
                     fill_polygon(
@@ -1478,32 +1869,38 @@ pub(super) fn paint_scene(
                         side_z_color,
                     );
                 }
-                fill_polygon(
-                    window,
-                    origin,
-                    &top,
-                    if chassis || visual.status != PartStatus::Unknown {
-                        color
-                    } else {
-                        color.opacity(0.9)
-                    },
-                );
+                let top_color = match style {
+                    Some(SurfaceStyle::Glass) => color.opacity(0.55),
+                    Some(SurfaceStyle::Wireframe) => color.opacity(0.12),
+                    Some(SurfaceStyle::Emissive) => color.opacity(0.96),
+                    _ if chassis || visual.status != PartStatus::Unknown => color,
+                    _ => color.opacity(0.9),
+                };
+                fill_polygon(window, origin, &top, top_color);
                 // A thin outline keeps a part readable on a light theme and
                 // when a thin board is seen at a low pitch.
-                stroke_polygon(
-                    window,
-                    origin,
-                    &top,
-                    1.,
-                    palette.stroke_strong.opacity(0.3),
-                    true,
-                );
+                let outline_color = match style {
+                    Some(SurfaceStyle::Metal) => {
+                        detail_color(DetailColor::MetalLight).opacity(0.45)
+                    }
+                    Some(SurfaceStyle::Glass) => {
+                        detail_color(DetailColor::MetalLight).opacity(0.65)
+                    }
+                    Some(SurfaceStyle::Wireframe) => color.opacity(0.95),
+                    Some(SurfaceStyle::Emissive) => color.opacity(0.95),
+                    _ => palette.stroke_strong.opacity(0.3),
+                };
+                let outline_width = match style {
+                    Some(SurfaceStyle::Wireframe) | Some(SurfaceStyle::Emissive) => 1.5,
+                    _ => 1.,
+                };
+                stroke_polygon(window, origin, &top, outline_width, outline_color, true);
                 if model.form != DeviceForm::Board
                     && matches!(deco, PartDeco::Laptop | PartDeco::Tablet)
                 {
                     paint_portable_box(window, origin, camera, width, height, &volume, eye, deco);
                 } else if let Some(quad) = top_quad
-                    && (matches!(deco, PartDeco::Fins { .. })
+                    && (matches!(deco, PartDeco::Fins { .. } | PartDeco::ProArtVrm)
                         || top_boxes.get(&part) == Some(&volume))
                 {
                     paint_deco(window, origin, &quad, &volume, deco, palette, &visual);

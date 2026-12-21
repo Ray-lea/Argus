@@ -396,7 +396,7 @@
   "model": {
     "import": "モデルをインポート",
     "restore": "内蔵モデルに戻す",
-    "filter": "Argus ボードモデル",
+    "filter": "3D モデル (*.json, *.obj, *.stl)",
     "imported": "カスタムモデルをインポートしました：{name}",
     "restored": "内蔵ボードモデルに戻しました",
     "untitled": "カスタムボード",
@@ -421,5 +421,28 @@
     "io": "背面I/O回路",
     "power": "メイン電源コネクタ",
     "selfcheck": "このブロックをセルフチェック"
+  },
+  "mesh": {
+    "imported": "3D モデルをインポートしました：{name}（{regions} 個の領域）",
+    "region": "3D 領域",
+    "error": {
+      "tooLarge": "3D モデルファイルが大きすぎます",
+      "format": "OBJ と STL 形式の 3D モデルのみ対応しています",
+      "empty": "3D モデルに表示できるジオメトリがありません",
+      "triangles": "3D モデルの三角形数が上限（6000）を超えています",
+      "regions": "3D モデルの領域数が上限（64）を超えています",
+      "invalid": "3D モデルファイルの内容が無効または破損しています"
+    }
+  },
+  "appearance": {
+    "title": "色とスタイル",
+    "reset": "リセット",
+    "style": {
+      "matte": "マット",
+      "metal": "メタル",
+      "glass": "ガラス",
+      "emissive": "発光",
+      "wireframe": "ワイヤーフレーム"
+    }
   }
 }

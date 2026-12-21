@@ -396,7 +396,7 @@
   "model": {
     "import": "Modeli içe aktar",
     "restore": "Yerleşik modeli geri yükle",
-    "filter": "Argus kart modeli",
+    "filter": "3D modeller (*.json, *.obj, *.stl)",
     "imported": "Özel model içe aktarıldı: {name}",
     "restored": "Yerleşik kart modeli geri yüklendi",
     "untitled": "Özel kart",
@@ -421,5 +421,28 @@
     "io": "Arka G/Ç devresi",
     "power": "Ana güç bağlantısı",
     "selfcheck": "Bu bloğu kendi kendine test et"
+  },
+  "mesh": {
+    "imported": "3D model içe aktarıldı: {name} ({regions} bölge)",
+    "region": "3D bölgesi",
+    "error": {
+      "tooLarge": "3D model dosyası çok büyük",
+      "format": "Yalnızca OBJ ve STL biçimindeki 3D modeller desteklenir",
+      "empty": "3D model gösterilebilir geometri içermiyor",
+      "triangles": "3D model üçgen sınırını aşıyor (en fazla 6000)",
+      "regions": "3D model bölge sınırını aşıyor (en fazla 64)",
+      "invalid": "3D model dosyası geçersiz veya bozuk"
+    }
+  },
+  "appearance": {
+    "title": "Renk ve stil",
+    "reset": "Sıfırla",
+    "style": {
+      "matte": "Mat",
+      "metal": "Metal",
+      "glass": "Cam",
+      "emissive": "Işımalı",
+      "wireframe": "Tel kafes"
+    }
   }
 }

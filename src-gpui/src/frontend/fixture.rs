@@ -87,6 +87,8 @@ enum Entry {
     /// The firmware identity the hardware center reads its model form and
     /// full model name from.
     SystemIdentity(argus_core::hardware::SystemIdentity),
+    /// Which bundled sample the hardware center's model import uses.
+    BoardModelSample(String),
     /// Kept among the host's answers as the reply the command would have
     /// given.
     Reply(Answer, Box<AppReply>),
@@ -335,6 +337,10 @@ fn entry(name: &str, given: &Value) -> Result<Entry, Refused> {
         "historyMoveRecords" => Entry::HistoryMoveRecords(switch(given)?),
         "systemIdentity" => read::<argus_core::hardware::SystemIdentity>(given)
             .map(|(identity, _)| Entry::SystemIdentity(identity))?,
+        "boardModelSample" => match given {
+            Value::String(sample) => Entry::BoardModelSample(sample.clone()),
+            _ => return Err(Refused::Value("not a sample name".into())),
+        },
         _ => return answer(Answer::named(name).ok_or(Refused::Name)?, given),
     })
 }
@@ -358,6 +364,7 @@ impl Desktop {
             }
             Entry::Info(info) => self.held.info = info,
             Entry::SystemIdentity(identity) => self.set_system_identity(identity),
+            Entry::BoardModelSample(sample) => self.set_board_model_sample(sample),
             Entry::Reply(answer, reply) => {
                 let kept = self.held.keep(&answer, &reply);
                 debug_assert!(kept, "{answer:?} is read as the reply it is kept in");

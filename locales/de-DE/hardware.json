@@ -396,7 +396,7 @@
   "model": {
     "import": "Modell importieren",
     "restore": "Eingebautes Modell wiederherstellen",
-    "filter": "Argus-Platinenmodell",
+    "filter": "3D-Modelle (*.json, *.obj, *.stl)",
     "imported": "Benutzerdefiniertes Modell importiert: {name}",
     "restored": "Eingebautes Platinenmodell wiederhergestellt",
     "untitled": "Benutzerdefinierte Platine",
@@ -421,5 +421,28 @@
     "io": "Rückseitige I/O-Schaltung",
     "power": "Hauptstromanschluss",
     "selfcheck": "Diesen Block selbst prüfen"
+  },
+  "mesh": {
+    "imported": "3D-Modell importiert: {name} ({regions} Bereiche)",
+    "region": "3D-Bereich",
+    "error": {
+      "tooLarge": "Die 3D-Modelldatei ist zu groß",
+      "format": "Nur 3D-Modelle im OBJ- und STL-Format werden unterstützt",
+      "empty": "Das 3D-Modell enthält keine darstellbare Geometrie",
+      "triangles": "Das 3D-Modell überschreitet das Dreieckslimit (max. 6000)",
+      "regions": "Das 3D-Modell überschreitet das Bereichslimit (max. 64)",
+      "invalid": "Die 3D-Modelldatei ist ungültig oder beschädigt"
+    }
+  },
+  "appearance": {
+    "title": "Farbe und Stil",
+    "reset": "Zurücksetzen",
+    "style": {
+      "matte": "Matt",
+      "metal": "Metall",
+      "glass": "Glas",
+      "emissive": "Leuchtend",
+      "wireframe": "Drahtgitter"
+    }
   }
 }

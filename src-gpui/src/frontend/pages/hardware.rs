@@ -9,7 +9,9 @@ mod selfcheck;
 use super::*;
 use apps::AppsState;
 use argus_view_logic::hardware_scene::{
-    Camera, CircuitZone, DeviceForm, PartId, PartStatus, PartVisual, ScreenPoint, ZoneId, pick_at,
+    Appearance, COLOR_PRESETS, Camera, CircuitZone, DeviceForm, MAX_MESH_BYTES, MeshModel, PartId,
+    PartStatus, PartVisual, RegionLook, ScreenPoint, SurfaceStyle, ZoneId, parse_mesh, pick_at,
+    pick_mesh_region,
 };
 use cleanup::CleanupState;
 use devices::{DeviceGuide, DeviceManagerState};
@@ -52,6 +54,19 @@ struct SceneDrag {
     last_x: f32,
     last_y: f32,
     moved: bool,
+}
+
+/// Which model region an appearance editor changes: a built-in part or an
+/// imported mesh region.
+#[derive(Clone, Debug)]
+enum AppearanceTarget {
+    Part(String),
+    Region(String),
+}
+
+/// Packs an RGB triple into the `0xRRGGBB` form `rgb()` takes.
+fn packed_rgb(color: [u8; 3]) -> u32 {
+    (u32::from(color[0]) << 16) | (u32::from(color[1]) << 8) | u32::from(color[2])
 }
 
 /// The circuit zone whose vector badge is under a viewport pixel.
@@ -111,8 +126,17 @@ pub(in crate::frontend) struct HardwareState {
     form_manual: bool,
     /// The imported custom board model, when one is in use.
     custom_model: Option<argus_view_logic::hardware_scene::custom::CustomBoardModel>,
+    /// The imported 3D mesh model (OBJ or STL), when one is in use.
+    mesh_model: Option<Rc<MeshModel>>,
+    /// The mesh region under the pointer and the selected region.
+    hover_region: Option<usize>,
+    selected_region: Option<usize>,
+    /// Per-part and per-region colour and surface style overrides.
+    appearance: Appearance,
     /// Whether the saved custom model was looked up on disk yet.
     custom_loaded: bool,
+    /// The fixture's 3D import sample: `obj`, `stl` or the default JSON.
+    fixture_sample: Option<String>,
     /// Width of the self-check sidebar on the right of the scene, in px.
     pub(in crate::frontend) sidebar_width: f32,
     /// Height of the 3D scene viewport, in px.
@@ -204,7 +228,12 @@ impl Default for HardwareState {
             form,
             form_manual: false,
             custom_model: None,
+            mesh_model: None,
+            hover_region: None,
+            selected_region: None,
+            appearance: Appearance::default(),
             custom_loaded: false,
+            fixture_sample: None,
             sidebar_width: HW_SIDEBAR_DEFAULT,
             scene_height: HW_SCENE_DEFAULT,
         }
@@ -222,7 +251,18 @@ fn board_model_error_text(
     }
 }
 
+/// Formats a rejected 3D mesh file into a user-facing message.
+fn board_mesh_error_text(error: &argus_view_logic::hardware_scene::MeshError) -> String {
+    label(error.message_key())
+}
+
 impl Desktop {
+    /// Chooses which bundled sample the fixture imports through the model
+    /// button: `obj`, `stl` or the default JSON custom model.
+    pub(in crate::frontend) fn set_board_model_sample(&mut self, sample: String) {
+        self.hardware.fixture_sample = Some(sample);
+    }
+
     /// Takes the firmware identity a fixture gives for the hardware center:
     /// it names the machine at the bottom of the scene and lets the automatic
     /// form detection run again.
@@ -234,6 +274,8 @@ impl Desktop {
         self.hardware.form_manual = false;
         self.hardware.selected_zone = None;
         self.hardware.hover_zone = None;
+        self.hardware.selected_region = None;
+        self.hardware.hover_region = None;
         self.hardware.sync_form(self.snapshot.as_deref());
     }
 
@@ -404,6 +446,41 @@ impl Desktop {
                 .custom_model
                 .as_ref()
                 .map_or(0, |model| model.parts.len()),
+            "meshModel": self.hardware.mesh_model.is_some(),
+            "meshFormat": self.hardware.mesh_model.as_ref().map(|model| model.format.key()),
+            "meshRegions": self
+                .hardware
+                .mesh_model
+                .as_ref()
+                .map_or(0, |model| model.regions.len()),
+            "meshTriangles": self
+                .hardware
+                .mesh_model
+                .as_ref()
+                .map_or(0, |model| model.triangle_count()),
+            "meshRegionNames": self.hardware.mesh_model.as_ref().map(|model| {
+                model
+                    .regions
+                    .iter()
+                    .map(|region| region.name.clone())
+                    .collect::<Vec<_>>()
+            }),
+            "hoverRegion": self.hardware.hover_region.and_then(|index| {
+                self.hardware
+                    .mesh_model
+                    .as_ref()
+                    .and_then(|model| model.regions.get(index))
+                    .map(|region| region.name.clone())
+            }),
+            "selectedRegion": self.hardware.selected_region.and_then(|index| {
+                self.hardware
+                    .mesh_model
+                    .as_ref()
+                    .and_then(|model| model.regions.get(index))
+                    .map(|region| region.name.clone())
+            }),
+            "appearance": serde_json::from_str::<Value>(&self.hardware.appearance.to_json())
+                .unwrap_or(Value::Null),
             "deviceManager": {
                 "loaded": dm_loaded,
                 "total": dm_total,
@@ -605,7 +682,20 @@ impl Desktop {
             .map(|dir| dir.join("board-model.json"))
     }
 
-    /// Loads the saved custom board model once per page lifetime.
+    /// The file a saved 3D mesh model of `ext` is kept in.
+    fn board_mesh_path(&self, ext: &str) -> Option<std::path::PathBuf> {
+        self.local_data_dir()
+            .map(|dir| dir.join(format!("board-mesh.{ext}")))
+    }
+
+    /// The file the appearance overrides are kept in.
+    fn board_appearance_path(&self) -> Option<std::path::PathBuf> {
+        self.local_data_dir()
+            .map(|dir| dir.join("board-appearance.json"))
+    }
+
+    /// Loads the saved appearance overrides and custom model once per page
+    /// lifetime. Fixtures skip disk state so tests stay deterministic.
     fn ensure_custom_board_model(&mut self) {
         if self.hardware.custom_loaded {
             return;
@@ -614,31 +704,72 @@ impl Desktop {
         if self.options.fixture.is_some() {
             return;
         }
-        let Some(path) = self.board_model_path() else {
-            return;
-        };
-        let Ok(source) = std::fs::read_to_string(path) else {
-            return;
-        };
-        match argus_view_logic::hardware_scene::custom::parse_board_model(&source) {
-            Ok(model) => self.hardware.custom_model = Some(model),
-            Err(error) => log::warn!("custom board model ignored: key={}", error.message_key()),
+        if let Some(path) = self.board_appearance_path()
+            && let Ok(source) = std::fs::read_to_string(path)
+            && let Some(appearance) = Appearance::parse(&source)
+        {
+            self.hardware.appearance = appearance;
+        }
+        if let Some(path) = self.board_model_path()
+            && let Ok(source) = std::fs::read_to_string(path)
+        {
+            match argus_view_logic::hardware_scene::custom::parse_board_model(&source) {
+                Ok(model) => self.hardware.custom_model = Some(model),
+                Err(error) => log::warn!("custom board model ignored: key={}", error.message_key()),
+            }
+        }
+        if self.hardware.custom_model.is_none() {
+            for ext in ["obj", "stl"] {
+                let Some(path) = self.board_mesh_path(ext) else {
+                    continue;
+                };
+                let Ok(bytes) = std::fs::read(&path) else {
+                    continue;
+                };
+                let name = path.file_name().and_then(|name| name.to_str());
+                match parse_mesh(&bytes, name) {
+                    Ok(model) => {
+                        self.hardware.mesh_model = Some(Rc::new(model));
+                        break;
+                    }
+                    Err(error) => {
+                        log::warn!("saved board mesh ignored: key={}", error.message_key())
+                    }
+                }
+            }
         }
     }
 
-    /// Opens a file dialog to import a custom board model; the fixture uses
-    /// the bundled example so tests cover the parse-and-apply path.
+    /// Opens a file dialog to import a custom board model or a 3D mesh
+    /// (OBJ / STL); the fixture uses bundled samples so tests cover the
+    /// parse-and-apply path.
     pub(super) fn import_board_model(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.options.fixture.is_some() {
-            if let Ok(model) = argus_view_logic::hardware_scene::custom::parse_board_model(
-                argus_view_logic::hardware_scene::custom::EXAMPLE_MODEL,
-            ) {
-                self.apply_custom_board_model(model, None, cx);
+            match self.hardware.fixture_sample.as_deref() {
+                Some("obj") => {
+                    let source = argus_view_logic::hardware_scene::example_mesh_obj();
+                    if let Ok(model) = parse_mesh(source.as_bytes(), Some("example.obj")) {
+                        self.apply_mesh_model(model, Some(source.into_bytes()), "obj", cx);
+                    }
+                }
+                Some("stl") => {
+                    let source = argus_view_logic::hardware_scene::example_mesh_stl();
+                    if let Ok(model) = parse_mesh(source.as_bytes(), Some("example.stl")) {
+                        self.apply_mesh_model(model, Some(source.into_bytes()), "stl", cx);
+                    }
+                }
+                _ => {
+                    if let Ok(model) = argus_view_logic::hardware_scene::custom::parse_board_model(
+                        argus_view_logic::hardware_scene::custom::EXAMPLE_MODEL,
+                    ) {
+                        self.apply_custom_board_model(model, None, cx);
+                    }
+                }
             }
             return;
         }
         let dialog = rfd::FileDialog::new()
-            .add_filter(label("hardware.model.filter"), &["json"])
+            .add_filter(label("hardware.model.filter"), &["json", "obj", "stl"])
             .set_title(label("hardware.model.import"));
         let Some(picker) = self.start_picker(
             window,
@@ -660,7 +791,8 @@ impl Desktop {
         .detach();
     }
 
-    /// Reads, validates and applies a model file chosen by the user.
+    /// Reads, validates and applies a model file chosen by the user. OBJ and
+    /// STL files become vector meshes; JSON files use the custom part model.
     fn load_board_model_path(
         &mut self,
         path: &std::path::Path,
@@ -679,6 +811,38 @@ impl Desktop {
                 return;
             }
         };
+        let ext = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if ext == "obj" || ext == "stl" {
+            if bytes.len() > MAX_MESH_BYTES {
+                self.notify_toast(
+                    widgets::ToastKind::Error,
+                    label("hardware.mesh.error.tooLarge"),
+                );
+                cx.notify();
+                return;
+            }
+            let file_name = path.file_name().and_then(|name| name.to_str());
+            match parse_mesh(&bytes, file_name) {
+                Ok(model) => self.apply_mesh_model(model, Some(bytes), &ext, cx),
+                Err(error) => {
+                    self.notify_toast(widgets::ToastKind::Error, board_mesh_error_text(&error));
+                    cx.notify();
+                }
+            }
+            return;
+        }
+        if !ext.is_empty() && ext != "json" {
+            self.notify_toast(
+                widgets::ToastKind::Error,
+                label("hardware.mesh.error.format"),
+            );
+            cx.notify();
+            return;
+        }
         if bytes.len() > custom::MAX_MODEL_BYTES {
             self.notify_toast(
                 widgets::ToastKind::Error,
@@ -720,19 +884,78 @@ impl Desktop {
             if let Err(error) = std::fs::write(&path, source) {
                 log::warn!("custom board model not saved: {error}");
             }
+            if self.options.fixture.is_none() {
+                for ext in ["obj", "stl"] {
+                    if let Some(mesh_path) = self.board_mesh_path(ext) {
+                        let _ = std::fs::remove_file(mesh_path);
+                    }
+                }
+            }
         }
         let name = model
             .name
             .clone()
             .unwrap_or_else(|| label("hardware.model.untitled"));
         self.hardware.custom_model = Some(model);
+        self.hardware.mesh_model = None;
         self.hardware.selected = None;
         self.hardware.hover = None;
         self.hardware.selected_zone = None;
         self.hardware.hover_zone = None;
+        self.hardware.selected_region = None;
+        self.hardware.hover_region = None;
         self.notify_toast(
             widgets::ToastKind::Info,
             argus_core::tr!("hardware.model.imported", name = name),
+        );
+        cx.notify();
+    }
+
+    /// Applies a validated 3D mesh model, saves it for later launches and
+    /// announces it.
+    fn apply_mesh_model(
+        &mut self,
+        model: MeshModel,
+        bytes: Option<Vec<u8>>,
+        ext: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(bytes) = bytes
+            && self.options.fixture.is_none()
+        {
+            for other in ["obj", "stl"] {
+                if let Some(path) = self.board_mesh_path(other) {
+                    let _ = std::fs::remove_file(path);
+                }
+            }
+            if let Some(path) = self.board_mesh_path(ext) {
+                if let Some(dir) = path.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                if let Err(error) = std::fs::write(&path, bytes) {
+                    log::warn!("board mesh not saved: {error}");
+                }
+            }
+            if let Some(path) = self.board_model_path() {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+        let name = model
+            .name
+            .clone()
+            .unwrap_or_else(|| label("hardware.model.untitled"));
+        let regions = model.regions.len();
+        self.hardware.mesh_model = Some(Rc::new(model));
+        self.hardware.custom_model = None;
+        self.hardware.selected = None;
+        self.hardware.hover = None;
+        self.hardware.selected_zone = None;
+        self.hardware.hover_zone = None;
+        self.hardware.selected_region = None;
+        self.hardware.hover_region = None;
+        self.notify_toast(
+            widgets::ToastKind::Info,
+            argus_core::tr!("hardware.mesh.imported", name = name, regions = regions),
         );
         cx.notify();
     }
@@ -742,13 +965,194 @@ impl Desktop {
         if let Some(path) = self.board_model_path() {
             let _ = std::fs::remove_file(path);
         }
+        for ext in ["obj", "stl"] {
+            if let Some(path) = self.board_mesh_path(ext) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
         self.hardware.custom_model = None;
+        self.hardware.mesh_model = None;
         self.hardware.selected = None;
         self.hardware.hover = None;
         self.hardware.selected_zone = None;
         self.hardware.hover_zone = None;
+        self.hardware.selected_region = None;
+        self.hardware.hover_region = None;
         self.notify_toast(widgets::ToastKind::Info, label("hardware.model.restored"));
         cx.notify();
+    }
+
+    /// The current appearance override for an editor target.
+    fn look_for(&self, target: &AppearanceTarget) -> RegionLook {
+        match target {
+            AppearanceTarget::Part(key) => self
+                .hardware
+                .appearance
+                .part(key)
+                .cloned()
+                .unwrap_or_default(),
+            AppearanceTarget::Region(name) => self
+                .hardware
+                .appearance
+                .region(name)
+                .cloned()
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Stores an appearance override and saves it for later launches.
+    fn apply_look(&mut self, target: AppearanceTarget, look: RegionLook) {
+        match target {
+            AppearanceTarget::Part(key) => self.hardware.appearance.set_part(&key, look),
+            AppearanceTarget::Region(name) => self.hardware.appearance.set_region(&name, look),
+        }
+        if self.options.fixture.is_none()
+            && let Some(path) = self.board_appearance_path()
+        {
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            if let Err(error) = std::fs::write(&path, self.hardware.appearance.to_json()) {
+                log::warn!("board appearance not saved: {error}");
+            }
+        }
+    }
+
+    /// The colour and surface style editor shown in part, zone and mesh
+    /// region cards.
+    fn appearance_editor(
+        &self,
+        target: AppearanceTarget,
+        look: RegionLook,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.nav.palette;
+        let anchors = self.nav.anchors.clone();
+        let is_test = self.options.test;
+        let mut color_row = div()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.));
+        for (index, preset) in COLOR_PRESETS.iter().enumerate() {
+            let preset = *preset;
+            let target_click = target.clone();
+            let selected = look.color == Some(preset);
+            let id = SharedString::from(format!("hardware-appearance-color-{index}"));
+            let swatch: Hsla = rgb(packed_rgb(preset)).into();
+            color_row = color_row.child(
+                div()
+                    .id(id.clone())
+                    .size(px(16.))
+                    .rounded(px(4.))
+                    .bg(swatch)
+                    .border_1()
+                    .border_color(if selected { p.accent } else { p.stroke })
+                    .cursor_pointer()
+                    .hover(|style| style.border_color(p.accent))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let mut next = this.look_for(&target_click);
+                        next.color = if next.color == Some(preset) {
+                            None
+                        } else {
+                            Some(preset)
+                        };
+                        this.apply_look(target_click.clone(), next);
+                        cx.notify();
+                    }))
+                    .when(is_test, |chip| {
+                        chip.child(crate::frontend::layout::anchor_probe(
+                            id.clone(),
+                            anchors.clone(),
+                        ))
+                    }),
+            );
+        }
+        let mut style_row = div().flex().flex_row().flex_wrap().gap(px(4.));
+        for style in SurfaceStyle::ALL {
+            let target_click = target.clone();
+            let selected = look.style == Some(style);
+            let id = SharedString::from(format!("hardware-appearance-style-{}", style.key()));
+            style_row = style_row.child(
+                div()
+                    .id(id.clone())
+                    .px(px(6.))
+                    .py(px(2.))
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(if selected { p.accent } else { p.stroke })
+                    .bg(if selected {
+                        p.accent.opacity(0.16)
+                    } else {
+                        p.layer
+                    })
+                    .cursor_pointer()
+                    .text_size(theme::font(10.))
+                    .text_color(if selected { p.accent } else { p.muted })
+                    .hover(|style| style.border_color(p.accent))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let mut next = this.look_for(&target_click);
+                        next.style = if next.style == Some(style) {
+                            None
+                        } else {
+                            Some(style)
+                        };
+                        this.apply_look(target_click.clone(), next);
+                        cx.notify();
+                    }))
+                    .when(is_test, |chip| {
+                        chip.child(crate::frontend::layout::anchor_probe(
+                            id.clone(),
+                            anchors.clone(),
+                        ))
+                    })
+                    .child(label(style.label_key())),
+            );
+        }
+        let reset_target = target.clone();
+        let reset = div()
+            .id("hardware-appearance-reset")
+            .px(px(6.))
+            .py(px(2.))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(p.stroke)
+            .cursor_pointer()
+            .text_size(theme::font(10.))
+            .text_color(p.muted)
+            .hover(|style| style.border_color(p.accent))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.apply_look(reset_target.clone(), RegionLook::default());
+                cx.notify();
+            }))
+            .when(is_test, |button| {
+                button.child(crate::frontend::layout::anchor_probe(
+                    "hardware-appearance-reset",
+                    anchors.clone(),
+                ))
+            })
+            .child(label("hardware.appearance.reset"));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(5.))
+            .pt(px(5.))
+            .border_t_1()
+            .border_color(p.stroke)
+            .child(
+                div()
+                    .text_size(theme::font(10.))
+                    .text_color(p.faint)
+                    .child(label("hardware.appearance.title")),
+            )
+            .child(color_row)
+            .child(style_row)
+            .child(div().flex().flex_row().items_center().child(reset))
+            .into_any_element()
     }
 
     pub(in crate::frontend) fn hardware_view(
@@ -833,7 +1237,8 @@ impl Desktop {
                 .child(body)
         };
 
-        // The 3D scene canvas: paints the board and handles the pointer.
+        // The 3D scene canvas: paints the board or imported mesh and handles
+        // the pointer.
         let scene_canvas = {
             let model = model.clone();
             let camera = self.hardware.camera;
@@ -841,6 +1246,10 @@ impl Desktop {
             let selected = self.hardware.selected;
             let hover_zone = self.hardware.hover_zone;
             let selected_zone = self.hardware.selected_zone;
+            let mesh = self.hardware.mesh_model.clone();
+            let appearance = Rc::new(self.hardware.appearance.clone());
+            let hover_region = self.hardware.hover_region;
+            let selected_region = self.hardware.selected_region;
             canvas(
                 |bounds, _, _| bounds,
                 move |bounds, _, window, _| {
@@ -853,6 +1262,10 @@ impl Desktop {
                         selected,
                         hover_zone,
                         selected_zone,
+                        mesh.as_deref(),
+                        &appearance,
+                        hover_region,
+                        selected_region,
                         &p,
                     );
                 },
@@ -863,7 +1276,7 @@ impl Desktop {
         let leader_canvas = {
             let model = model.clone();
             let camera = self.hardware.camera;
-            let labels_on = self.hardware.labels;
+            let labels_on = self.hardware.labels && self.hardware.mesh_model.is_none();
             canvas(
                 |bounds, _, _| bounds,
                 move |bounds, _, window, _| {
@@ -899,13 +1312,14 @@ impl Desktop {
         let anchors = self.nav.anchors.clone();
         let is_test = self.options.test;
         // Label cards above the board, one per annotated part.
-        let label_placements: Vec<scene::LabelPlacement> = if self.hardware.labels {
-            bounds_now.map_or_else(Vec::new, |(width, height)| {
-                scene::label_layout(&model.parts, &self.hardware.camera, width, height)
-            })
-        } else {
-            Vec::new()
-        };
+        let label_placements: Vec<scene::LabelPlacement> =
+            if self.hardware.labels && self.hardware.mesh_model.is_none() {
+                bounds_now.map_or_else(Vec::new, |(width, height)| {
+                    scene::label_layout(&model.parts, &self.hardware.camera, width, height)
+                })
+            } else {
+                Vec::new()
+            };
         let mut labels: Vec<AnyElement> = Vec::new();
         {
             for placement in &label_placements {
@@ -1030,6 +1444,9 @@ impl Desktop {
         // Temperature and fan readings pinned beside the parts they belong to.
         let thermal_tag_nodes: Vec<AnyElement> =
             bounds_now.map_or_else(Vec::new, |(width, height)| {
+                if self.hardware.mesh_model.is_some() {
+                    return Vec::new();
+                }
                 let tags = scene::thermal_tags(self.snapshot.as_deref(), &model.parts);
                 scene::thermal_tag_layout(
                     &tags,
@@ -1101,7 +1518,9 @@ impl Desktop {
 
         // Vector UI badges floating over the board's circuit blocks; clicking
         // one runs the self-check for that block.
-        let zone_badges: Vec<AnyElement> = if self.hardware.zones_visible && !model.zones.is_empty()
+        let zone_badges: Vec<AnyElement> = if self.hardware.zones_visible
+            && self.hardware.mesh_model.is_none()
+            && !model.zones.is_empty()
         {
             bounds_now.map_or_else(Vec::new, |(width, height)| {
                 let mut badges = Vec::new();
@@ -1393,6 +1812,8 @@ impl Desktop {
                     this.hardware.hover = None;
                     this.hardware.selected_zone = None;
                     this.hardware.hover_zone = None;
+                    this.hardware.selected_region = None;
+                    this.hardware.hover_region = None;
                     cx.notify();
                 }))
             })
@@ -1417,31 +1838,34 @@ impl Desktop {
                     this.import_board_model(window, cx);
                 })),
             )
-            .when(self.hardware.custom_model.is_some(), |toolbar| {
-                toolbar.child(
-                    self.btn_small_icon_named(
-                        "hardware-model-restore",
-                        label("hardware.model.restore"),
-                        "ResetIcon",
-                        13.,
-                        Tone::Plain,
-                    )
-                    .rounded_full()
-                    .px(px(6.))
-                    .tooltip(|window, cx| {
-                        widgets::tooltip(label("hardware.model.restore"), window, cx)
-                    })
-                    .when(is_test, |button| {
-                        button.child(crate::frontend::layout::anchor_probe(
+            .when(
+                self.hardware.custom_model.is_some() || self.hardware.mesh_model.is_some(),
+                |toolbar| {
+                    toolbar.child(
+                        self.btn_small_icon_named(
                             "hardware-model-restore",
-                            anchors.clone(),
-                        ))
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.restore_board_model(cx);
-                    })),
-                )
-            })
+                            label("hardware.model.restore"),
+                            "ResetIcon",
+                            13.,
+                            Tone::Plain,
+                        )
+                        .rounded_full()
+                        .px(px(6.))
+                        .tooltip(|window, cx| {
+                            widgets::tooltip(label("hardware.model.restore"), window, cx)
+                        })
+                        .when(is_test, |button| {
+                            button.child(crate::frontend::layout::anchor_probe(
+                                "hardware-model-restore",
+                                anchors.clone(),
+                            ))
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.restore_board_model(cx);
+                        })),
+                    )
+                },
+            )
             .child(
                 self.btn_small_icon_named(
                     "hardware-selfcheck-start",
@@ -1485,6 +1909,8 @@ impl Desktop {
                     .part()
                     .and_then(|part| scene::part_readings(part, self.snapshot.as_deref()))
                     .unwrap_or_default();
+                let target = AppearanceTarget::Part(zone.id.part().unwrap_or(PartId::Board).key());
+                let look = self.look_for(&target);
                 div()
                     .absolute()
                     .top(px(40.))
@@ -1561,6 +1987,7 @@ impl Desktop {
                                         .child(reading),
                                 )
                             })
+                            .child(self.appearance_editor(target, look, cx))
                             .child(
                                 self.btn_small(
                                     "hardware-zone-selfcheck",
@@ -1584,6 +2011,98 @@ impl Desktop {
                     .into_any_element()
             });
 
+        // The selected imported-mesh region's detail card with its appearance
+        // editor.
+        let mesh_region_card = self.hardware.mesh_model.clone().and_then(|mesh| {
+            let index = self.hardware.selected_region?;
+            let region = mesh.regions.get(index)?;
+            let target = AppearanceTarget::Region(region.name.clone());
+            let look = self.look_for(&target);
+            let title = if region.name.is_empty() {
+                label("hardware.mesh.region")
+            } else {
+                region.name.clone()
+            };
+            Some(
+                div()
+                    .absolute()
+                    .top(px(40.))
+                    .left(px(0.))
+                    .right(px(0.))
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .id("hardware-mesh-region-detail")
+                            .w(px(256.))
+                            .p(px(10.))
+                            .rounded(px(8.))
+                            .bg(p.tip.opacity(0.96))
+                            .border_1()
+                            .border_color(p.stroke)
+                            .flex()
+                            .flex_col()
+                            .gap(px(5.))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_size(theme::font(12.))
+                                            .font_weight(theme::LABEL_WEIGHT)
+                                            .text_color(p.ink)
+                                            .child(title),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_shrink_0()
+                                            .text_size(theme::font(10.))
+                                            .text_color(p.faint)
+                                            .child(label("hardware.mesh.region")),
+                                    )
+                                    .child(
+                                        self.btn_small_icon_named(
+                                            "hardware-mesh-region-close",
+                                            label("hardware.detail.close"),
+                                            "CloseIcon",
+                                            12.,
+                                            Tone::Ghost,
+                                        )
+                                        .when(is_test, |button| {
+                                            button.child(crate::frontend::layout::anchor_probe(
+                                                "hardware-mesh-region-close",
+                                                anchors.clone(),
+                                            ))
+                                        })
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.hardware.selected_region = None;
+                                                cx.notify();
+                                            }),
+                                        ),
+                                    ),
+                            )
+                            .when_some(region.part, |card, part| {
+                                card.child(
+                                    div()
+                                        .text_size(theme::font(10.5))
+                                        .text_color(p.muted)
+                                        .child(label(part.label_key())),
+                                )
+                            })
+                            .child(self.appearance_editor(target, look, cx)),
+                    )
+                    .into_any_element(),
+            )
+        });
+
         // The selected part's detail card, on the right of the scene.
         let detail_card = self
             .hardware
@@ -1597,6 +2116,8 @@ impl Desktop {
                     .unwrap_or_else(PartVisual::unknown);
                 let (spec, live) = scene::part_detail(part, self.snapshot.as_deref(), &visual);
                 let tint = scene::status_tint(visual.status, &p);
+                let target = AppearanceTarget::Part(part.key());
+                let look = self.look_for(&target);
                 div()
                     .absolute()
                     .top(px(40.))
@@ -1704,6 +2225,7 @@ impl Desktop {
                                         ),
                                 )
                             })
+                            .child(self.appearance_editor(target, look, cx))
                             .child(
                                 // Kept compact and left-aligned in a row: as a
                                 // bare column child the button stretched to the
@@ -1734,7 +2256,8 @@ impl Desktop {
                     )
                     .into_any_element()
             })
-            .or(zone_card);
+            .or(zone_card)
+            .or(mesh_region_card);
 
         let scene_height = self.hardware.scene_height;
         let model_name = self.hardware.display_model();
@@ -1769,6 +2292,8 @@ impl Desktop {
                         this.hardware.selected = None;
                         this.hardware.selected_zone = None;
                         this.hardware.hover_zone = None;
+                        this.hardware.selected_region = None;
+                        this.hardware.hover_region = None;
                         this.hardware.selfcheck.open = false;
                     }
                     _ => handled = false,
@@ -1835,6 +2360,21 @@ impl Desktop {
                     x: f32::from(event.position.x) - f32::from(bounds.origin.x),
                     y: f32::from(event.position.y) - f32::from(bounds.origin.y),
                 };
+                let mesh = this.hardware.mesh_model.clone();
+                if let Some(mesh) = mesh {
+                    let hover_region =
+                        pick_mesh_region(&mesh, &this.hardware.camera, width, height, screen);
+                    if hover_region != this.hardware.hover_region
+                        || this.hardware.hover.is_some()
+                        || this.hardware.hover_zone.is_some()
+                    {
+                        this.hardware.hover_region = hover_region;
+                        this.hardware.hover = None;
+                        this.hardware.hover_zone = None;
+                        cx.notify();
+                    }
+                    return;
+                }
                 let model = scene::scene_model(
                     this.snapshot.as_deref(),
                     &this.hardware.status_overrides,
@@ -1872,6 +2412,22 @@ impl Desktop {
                             x: drag.last_x - f32::from(bounds.origin.x),
                             y: drag.last_y - f32::from(bounds.origin.y),
                         };
+                        let mesh = this.hardware.mesh_model.clone();
+                        if let Some(mesh) = mesh {
+                            let region = pick_mesh_region(
+                                &mesh,
+                                &this.hardware.camera,
+                                width,
+                                height,
+                                screen,
+                            );
+                            this.hardware.selected_region = region;
+                            this.hardware.hover_region = region;
+                            this.hardware.selected = None;
+                            this.hardware.selected_zone = None;
+                            cx.notify();
+                            return;
+                        }
                         let model = scene::scene_model(
                             this.snapshot.as_deref(),
                             &this.hardware.status_overrides,
@@ -1896,6 +2452,7 @@ impl Desktop {
                             }
                             this.hardware.selected = hit;
                             this.hardware.selected_zone = None;
+                            this.hardware.selected_region = None;
                         }
                     }
                     cx.notify();

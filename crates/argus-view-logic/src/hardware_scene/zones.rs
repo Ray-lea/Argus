@@ -127,27 +127,27 @@ pub fn zones_for(form: DeviceForm, counts: &BoardCounts) -> Vec<CircuitZone> {
     let cpu = if dual {
         CircuitZone {
             id: ZoneId::Cpu,
-            anchor: Vec3::new(-3.6, 2.5, -4.4),
-            bounds: [-9.3, -6.8, 2.1, -2.0],
+            anchor: Vec3::new(-1.2, 2.5, -3.8),
+            bounds: [-5.4, -6.2, 3.0, -1.4],
         }
     } else {
         CircuitZone {
             id: ZoneId::Cpu,
-            anchor: Vec3::new(-3.0, 2.5, -3.6),
-            bounds: [-5.9, -6.5, -0.1, -0.7],
+            anchor: Vec3::new(-1.5, 2.5, -3.8),
+            bounds: [-4.3, -6.6, 1.3, -1.0],
         }
     };
     let vrm = if dual {
         CircuitZone {
             id: ZoneId::Vrm,
-            anchor: Vec3::new(-3.4, 3.0, -8.2),
-            bounds: [-11.5, -9.3, 2.2, -6.7],
+            anchor: Vec3::new(-7.6, 3.0, -5.6),
+            bounds: [-11.4, -11.2, -5.8, -0.2],
         }
     } else {
         CircuitZone {
             id: ZoneId::Vrm,
-            anchor: Vec3::new(-8.7, 3.0, -4.0),
-            bounds: [-9.9, -8.9, -5.6, -0.2],
+            anchor: Vec3::new(-8.0, 3.0, -5.6),
+            bounds: [-11.4, -11.2, -4.6, -0.2],
         }
     };
     vec![
@@ -155,38 +155,38 @@ pub fn zones_for(form: DeviceForm, counts: &BoardCounts) -> Vec<CircuitZone> {
         vrm,
         CircuitZone {
             id: ZoneId::Memory,
-            anchor: Vec3::new(6.7, 3.4, -2.8),
-            bounds: [4.2, -8.6, 9.2, 3.0],
+            anchor: Vec3::new(5.5, 3.4, -2.9),
+            bounds: [3.0, -8.6, 8.2, 2.8],
         },
         CircuitZone {
             id: ZoneId::Storage,
-            anchor: Vec3::new(-6.0, 2.2, 1.5),
-            bounds: [-10.1, -0.1, -1.9, 3.1],
+            anchor: Vec3::new(-0.5, 2.0, 1.4),
+            bounds: [-9.6, 0.4, 8.6, 2.4],
         },
         CircuitZone {
             id: ZoneId::Pcie,
-            anchor: Vec3::new(-3.4, 3.4, 7.4),
-            bounds: [-8.9, 5.2, 2.1, 9.6],
+            anchor: Vec3::new(-3.6, 3.2, 5.4),
+            bounds: [-8.8, 2.4, 1.6, 8.4],
         },
         CircuitZone {
             id: ZoneId::Chipset,
-            anchor: Vec3::new(2.0, 2.5, 2.4),
-            bounds: [0.1, 0.5, 3.9, 4.3],
+            anchor: Vec3::new(5.0, 2.4, 5.0),
+            bounds: [2.2, 2.3, 7.8, 7.7],
         },
         CircuitZone {
             id: ZoneId::Network,
-            anchor: Vec3::new(-6.15, 2.8, -10.5),
-            bounds: [-8.5, -11.7, -3.7, -9.6],
+            anchor: Vec3::new(-10.9, 2.4, -5.2),
+            bounds: [-11.6, -7.2, -9.8, -3.2],
         },
         CircuitZone {
             id: ZoneId::Io,
-            anchor: Vec3::new(-0.6, 3.2, -11.0),
-            bounds: [-3.9, -11.9, 2.7, -10.2],
+            anchor: Vec3::new(-11.0, 2.8, -2.0),
+            bounds: [-11.7, -10.8, -10.4, 1.2],
         },
         CircuitZone {
             id: ZoneId::Power,
-            anchor: Vec3::new(10.6, 2.5, -3.0),
-            bounds: [9.9, -5.7, 11.3, -0.3],
+            anchor: Vec3::new(9.8, 2.5, -4.0),
+            bounds: [9.1, -6.8, 10.5, -1.2],
         },
     ]
 }

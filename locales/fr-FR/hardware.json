@@ -396,7 +396,7 @@
   "model": {
     "import": "Importer un modèle",
     "restore": "Restaurer le modèle intégré",
-    "filter": "Modèle de carte Argus",
+    "filter": "Modèles 3D (*.json, *.obj, *.stl)",
     "imported": "Modèle personnalisé importé : {name}",
     "restored": "Modèle de carte intégré restauré",
     "untitled": "Carte personnalisée",
@@ -421,5 +421,28 @@
     "io": "Circuit I/O arrière",
     "power": "Connecteur d'alimentation principal",
     "selfcheck": "Auto-tester ce bloc"
+  },
+  "mesh": {
+    "imported": "Modèle 3D importé : {name} ({regions} régions)",
+    "region": "Région 3D",
+    "error": {
+      "tooLarge": "Le fichier de modèle 3D est trop volumineux",
+      "format": "Seuls les modèles 3D aux formats OBJ et STL sont pris en charge",
+      "empty": "Le modèle 3D ne contient aucune géométrie affichable",
+      "triangles": "Le modèle 3D dépasse la limite de triangles (6000 max.)",
+      "regions": "Le modèle 3D dépasse la limite de régions (64 max.)",
+      "invalid": "Le fichier de modèle 3D est invalide ou endommagé"
+    }
+  },
+  "appearance": {
+    "title": "Couleur et style",
+    "reset": "Réinitialiser",
+    "style": {
+      "matte": "Mat",
+      "metal": "Métal",
+      "glass": "Verre",
+      "emissive": "Lumineux",
+      "wireframe": "Fil de fer"
+    }
   }
 }

@@ -396,7 +396,7 @@
   "model": {
     "import": "Import model",
     "restore": "Restore built-in model",
-    "filter": "Argus board model",
+    "filter": "3D models (*.json, *.obj, *.stl)",
     "imported": "Custom model imported: {name}",
     "restored": "Built-in board model restored",
     "untitled": "Custom board",
@@ -421,5 +421,28 @@
     "io": "Rear I/O circuit",
     "power": "Main power connector",
     "selfcheck": "Self-check this block"
+  },
+  "mesh": {
+    "imported": "Imported 3D model: {name} ({regions} regions)",
+    "region": "3D region",
+    "error": {
+      "tooLarge": "The 3D model file is too large",
+      "format": "Only OBJ and STL 3D models are supported",
+      "empty": "The 3D model contains no displayable geometry",
+      "triangles": "The 3D model exceeds the triangle limit (6000 max)",
+      "regions": "The 3D model exceeds the region limit (64 max)",
+      "invalid": "The 3D model file is invalid or corrupted"
+    }
+  },
+  "appearance": {
+    "title": "Color and style",
+    "reset": "Reset",
+    "style": {
+      "matte": "Matte",
+      "metal": "Metal",
+      "glass": "Glass",
+      "emissive": "Emissive",
+      "wireframe": "Wireframe"
+    }
   }
 }

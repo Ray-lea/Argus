@@ -396,7 +396,7 @@
   "model": {
     "import": "导入模型",
     "restore": "恢复内置模型",
-    "filter": "Argus 主板模型",
+    "filter": "3D 模型 (*.json, *.obj, *.stl)",
     "imported": "已导入自定义模型：{name}",
     "restored": "已恢复内置主板模型",
     "untitled": "自定义主板",
@@ -421,5 +421,28 @@
     "io": "输入输出接口",
     "power": "主板供电接口",
     "selfcheck": "自检此区域"
+  },
+  "mesh": {
+    "imported": "已导入 3D 模型：{name}（{regions} 个区域）",
+    "region": "3D 区域",
+    "error": {
+      "tooLarge": "3D 模型文件超出大小限制",
+      "format": "仅支持 OBJ 与 STL 格式的 3D 模型",
+      "empty": "3D 模型中没有可显示的几何体",
+      "triangles": "3D 模型的三角形数量超出上限（最多 6000 个）",
+      "regions": "3D 模型的区域数量超出上限（最多 64 个）",
+      "invalid": "3D 模型文件内容无效或已损坏"
+    }
+  },
+  "appearance": {
+    "title": "颜色与样式",
+    "reset": "重置",
+    "style": {
+      "matte": "哑光",
+      "metal": "金属",
+      "glass": "玻璃",
+      "emissive": "发光",
+      "wireframe": "线框"
+    }
   }
 }

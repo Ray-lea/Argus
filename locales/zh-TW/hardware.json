@@ -396,7 +396,7 @@
   "model": {
     "import": "匯入模型",
     "restore": "恢復內建模型",
-    "filter": "Argus 主機板模型",
+    "filter": "3D 模型 (*.json, *.obj, *.stl)",
     "imported": "已匯入自訂模型：{name}",
     "restored": "已恢復內建主機板模型",
     "untitled": "自訂主機板",
@@ -421,5 +421,28 @@
     "io": "輸入輸出介面",
     "power": "主機板供電介面",
     "selfcheck": "自檢此區域"
+  },
+  "mesh": {
+    "imported": "已匯入 3D 模型：{name}（{regions} 個區域）",
+    "region": "3D 區域",
+    "error": {
+      "tooLarge": "3D 模型檔案超出大小限制",
+      "format": "僅支援 OBJ 與 STL 格式的 3D 模型",
+      "empty": "3D 模型中沒有可顯示的幾何體",
+      "triangles": "3D 模型的三角形數量超出上限（最多 6000 個）",
+      "regions": "3D 模型的區域數量超出上限（最多 64 個）",
+      "invalid": "3D 模型檔案內容無效或已損壞"
+    }
+  },
+  "appearance": {
+    "title": "顏色與樣式",
+    "reset": "重設",
+    "style": {
+      "matte": "霧面",
+      "metal": "金屬",
+      "glass": "玻璃",
+      "emissive": "發光",
+      "wireframe": "線框"
+    }
   }
 }

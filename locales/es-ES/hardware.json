@@ -396,7 +396,7 @@
   "model": {
     "import": "Importar modelo",
     "restore": "Restaurar modelo integrado",
-    "filter": "Modelo de placa Argus",
+    "filter": "Modelos 3D (*.json, *.obj, *.stl)",
     "imported": "Modelo personalizado importado: {name}",
     "restored": "Modelo de placa integrado restaurado",
     "untitled": "Placa personalizada",
@@ -421,5 +421,28 @@
     "io": "Circuito de I/O traseras",
     "power": "Conector de alimentación principal",
     "selfcheck": "Autocomprobar este bloque"
+  },
+  "mesh": {
+    "imported": "Modelo 3D importado: {name} ({regions} regiones)",
+    "region": "Región 3D",
+    "error": {
+      "tooLarge": "El archivo de modelo 3D es demasiado grande",
+      "format": "Solo se admiten modelos 3D en formato OBJ y STL",
+      "empty": "El modelo 3D no contiene geometría que se pueda mostrar",
+      "triangles": "El modelo 3D supera el límite de triángulos (máx. 6000)",
+      "regions": "El modelo 3D supera el límite de regiones (máx. 64)",
+      "invalid": "El archivo de modelo 3D no es válido o está dañado"
+    }
+  },
+  "appearance": {
+    "title": "Color y estilo",
+    "reset": "Restablecer",
+    "style": {
+      "matte": "Mate",
+      "metal": "Metálico",
+      "glass": "Cristal",
+      "emissive": "Luminoso",
+      "wireframe": "Malla"
+    }
   }
 }
