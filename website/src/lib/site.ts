@@ -2,6 +2,7 @@ import data from "../../content/site.json";
 import { downloadOrigin, origin, repo } from "../../scripts/release.mjs";
 import { languages, localized, notesLanguage, languageInfo, type Language } from "./languages";
 import { withLanguages } from "./site-i18n";
+import type { Figures } from "./repository";
 
 export { downloadOrigin, origin, repo };
 
@@ -112,6 +113,9 @@ export const site = {
   changelog: Object.fromEntries(languages.map(({ id }) => [id, snapshot.changelog[changelogLanguage(id)]])) as Record<Language, ReleaseNote[]>,
   translations: Object.fromEntries(languages.map(({ id }) => [id, snapshot.translations[id] ?? snapshot.translations[notesLanguage(id)]])) as Snapshot["translations"],
 };
+// The stars and forks the build fetched, which pages show until the browser has newer ones.
+export const builtFigures = (): Figures | null =>
+  site.repository && { stars: site.repository.stars, forks: site.repository.forks, checked: site.repository.checked };
 export const [stable, development] = site.editions;
 export const [stableEn, developmentEn] = site.editionsEn ?? site.editions;
 export const docsEditionsFor = (lang: Language) =>
