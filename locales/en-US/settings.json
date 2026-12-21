@@ -73,8 +73,9 @@
       "default": "Open default page"
     },
     "closeToTray": {
-      "title": "Keep in the system tray when closed",
-      "desc": "While hidden, history and rules keep working.",
+      "title": "Keep running in the background when closed",
+      "desc": "Closing the window leaves Argus in the background; the taskbar monitor, desktop monitor, history and rules keep working.",
+      "off": "Closing the window exits Argus; the taskbar monitor, desktop monitor, history and rules stop with it.",
       "error": "Couldn't save the setting: {error}"
     }
   },
@@ -317,10 +318,12 @@
   "data": {
     "intervalDesc": "Shorter intervals give finer charts but make Argus itself use more resources.",
     "minimized": {
-      "title": "Refresh rate while minimized"
+      "title": "Refresh rate while minimized",
+      "desc": "Applies while the window is minimized to the taskbar. Longer intervals reduce background overhead, while rules for new processes and history sampling slow down accordingly."
     },
     "tray": {
-      "title": "Refresh rate in the tray"
+      "title": "Refresh rate in the tray",
+      "desc": "Applies while Argus runs in the background with the window closed or hidden in the tray, not while the window is minimized. Longer intervals reduce background overhead, while rules for new processes and history sampling slow down accordingly."
     },
     "background": {
       "error": "Couldn't save the refresh rate: {error}",

@@ -34,6 +34,7 @@
     "show": {
       "title": "Show tray icon",
       "desc": "When off, Argus keeps running in the background; sampling, history and rules carry on.",
+      "exits": "Hiding the icon doesn't affect sampling, history or rules. Closing the window exits Argus instead of leaving it in the background.",
       "onlyRelaunch": "The global shortcut, the taskbar monitor and the desktop monitor are all off: once the window is closed, only starting Argus again opens it."
     },
     "hide": {

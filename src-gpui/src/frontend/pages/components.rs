@@ -260,13 +260,14 @@ impl Desktop {
     }
 
     /// Whether the tray icon shows, its look, its hover card, what a right
-    /// click opens, and how Argus stays in the tray. Hiding the icon asks
-    /// first (`hideTray`) only when nothing but starting Argus again would
-    /// open the window; while it is hidden the settings that go with it fold
-    /// away.
+    /// click opens, and whether closing the window keeps Argus running in
+    /// the background. Hiding the icon asks first (`hideTray`) only when
+    /// nothing but starting Argus again would open the window; while it is
+    /// hidden the settings that go with it fold away. The descriptions of
+    /// the icon and of closing the window say what closing does as set.
     fn tray_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<SectionCard> {
         let settings = &self.held.settings;
-        let (visible, look, menu, card, close) = (
+        let (visible, look, menu, card, resident) = (
             settings.tray_visible,
             settings.tray_icon,
             settings.tray_menu,
@@ -376,7 +377,7 @@ impl Desktop {
         let close = self.setting_toggle(
             "closeToTray",
             "settings.startup.closeToTray.title",
-            close,
+            resident,
             |enabled| crate::app_command::AppCommand::SetCloseToTray { enabled },
             window,
             cx,
@@ -393,7 +394,13 @@ impl Desktop {
             .iter()
             .map(|(name, _)| label(&format!("components.tray.icon.{name}")));
         let shown_title = label("components.tray.show.title");
-        let shown_desc = label("components.tray.show.desc");
+        // Argus runs on without the icon, though in the background only
+        // while closing the window keeps it running.
+        let shown_desc = label(if resident {
+            "components.tray.show.desc"
+        } else {
+            "components.tray.show.exits"
+        });
         let shown = SectionCard::new(
             self.setting(
                 "trayVisible",
@@ -439,11 +446,16 @@ impl Desktop {
                 vec![menu],
             )
             .folded("trayMenu", visible),
+            // What closing the window does, as it is set: off, it exits.
             self.setting_text(
                 "closeToTray",
                 "CloseIcon",
                 "settings.startup.closeToTray.title",
-                "settings.startup.closeToTray.desc",
+                if resident {
+                    "settings.startup.closeToTray.desc"
+                } else {
+                    "settings.startup.closeToTray.off"
+                },
                 vec![close],
             ),
             self.tray_page_setting(cx),

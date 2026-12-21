@@ -73,8 +73,9 @@
       "default": "Standardseite öffnen"
     },
     "closeToTray": {
-      "title": "Beim Schließen im Infobereich behalten",
-      "desc": "Im ausgeblendeten Zustand bleiben Verlauf und Regeln aktiv.",
+      "title": "Nach dem Schließen im Hintergrund weiterlaufen",
+      "desc": "Nach dem Schließen des Fensters bleibt Argus im Hintergrund; Taskleistenanzeige, Desktopanzeige, Verlauf und Regeln bleiben aktiv.",
+      "off": "Das Schließen des Fensters beendet Argus; Taskleistenanzeige, Desktopanzeige, Verlauf und Regeln stoppen damit ebenfalls.",
       "error": "Die Einstellung konnte nicht gespeichert werden: {error}"
     }
   },
@@ -317,10 +318,12 @@
   "data": {
     "intervalDesc": "Kürzere Intervalle ergeben feinere Diagramme, führen aber dazu, dass Argus selbst mehr Ressourcen verbraucht.",
     "minimized": {
-      "title": "Intervall bei minimiertem Fenster"
+      "title": "Intervall bei minimiertem Fenster",
+      "desc": "Gilt, solange das Fenster in die Taskleiste minimiert ist. Ein längeres Intervall senkt die Hintergrundlast, verzögert aber Regeln für neue Prozesse und die Verlaufsaufzeichnung entsprechend."
     },
     "tray": {
-      "title": "Intervall im Infobereich"
+      "title": "Intervall im Infobereich",
+      "desc": "Gilt, solange Argus bei geschlossenem Fenster im Hintergrund läuft oder das Fenster im Infobereich verborgen ist, nicht bei minimiertem Fenster. Ein längeres Intervall senkt die Hintergrundlast, verzögert aber Regeln für neue Prozesse und die Verlaufsaufzeichnung entsprechend."
     },
     "background": {
       "error": "Das Aktualisierungsintervall konnte nicht gespeichert werden: {error}",

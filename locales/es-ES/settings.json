@@ -73,8 +73,9 @@
       "default": "Abrir página predeterminada"
     },
     "closeToTray": {
-      "title": "Mantener en la bandeja al cerrar",
-      "desc": "Mientras está oculto, sigue registrando el historial y aplicando las reglas.",
+      "title": "Seguir en segundo plano al cerrar la ventana",
+      "desc": "Al cerrar la ventana, Argus sigue en segundo plano; el monitor en la barra de tareas, el monitor de escritorio, el historial y las reglas siguen funcionando.",
+      "off": "Al cerrar la ventana, Argus se cierra; el monitor en la barra de tareas, el monitor de escritorio, el historial y las reglas se detienen con él.",
       "error": "No se pudo guardar la configuración: {error}"
     }
   },
@@ -317,10 +318,12 @@
   "data": {
     "intervalDesc": "Los intervalos más cortos proporcionan gráficos más finos pero hacen que el propio Argus utilice más recursos.",
     "minimized": {
-      "title": "Actualización al minimizar"
+      "title": "Actualización al minimizar",
+      "desc": "Se aplica mientras la ventana está minimizada en la barra de tareas. Un intervalo más largo reduce la carga en segundo plano, pero retrasa las reglas para nuevos procesos y el muestreo del historial."
     },
     "tray": {
-      "title": "Actualización en la bandeja"
+      "title": "Actualización en la bandeja",
+      "desc": "Se aplica mientras Argus sigue en segundo plano con la ventana cerrada o la ventana está oculta en la bandeja, no al minimizarla. Un intervalo más largo reduce la carga en segundo plano, pero retrasa las reglas para nuevos procesos y el muestreo del historial."
     },
     "background": {
       "error": "No se pudo guardar la frecuencia de actualización: {error}",

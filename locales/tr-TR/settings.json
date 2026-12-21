@@ -73,8 +73,9 @@
       "default": "Varsayılan sayfayı aç"
     },
     "closeToTray": {
-      "title": "Kapatıldığında sistem tepsisinde tut",
-      "desc": "Gizliyken geçmiş ve kurallar çalışmaya devam eder.",
+      "title": "Pencere kapatıldığında arka planda çalışmaya devam et",
+      "desc": "Pencere kapatıldığında Argus arka planda kalır; görev çubuğu izleyicisi, masaüstü izleyicisi, geçmiş ve kurallar çalışmaya devam eder.",
+      "off": "Pencere kapatıldığında Argus kapanır; görev çubuğu izleyicisi, masaüstü izleyicisi, geçmiş ve kurallar da durur.",
       "error": "Ayar kaydedilemedi: {error}"
     }
   },
@@ -317,10 +318,12 @@
   "data": {
     "intervalDesc": "Kısa aralıklar daha ayrıntılı grafikler verir ancak Argus'un kendisinin daha fazla kaynak kullanmasına neden olur.",
     "minimized": {
-      "title": "Simge durumundayken yenileme hızı"
+      "title": "Simge durumundayken yenileme hızı",
+      "desc": "Pencere görev çubuğuna simge durumuna küçültüldüğünde geçerlidir. Daha uzun aralıklar arka plan yükünü azaltır; ancak yeni işlemler için kurallar ve geçmiş kaydı buna bağlı olarak gecikir."
     },
     "tray": {
-      "title": "Sistem tepsisindeyken yenileme hızı"
+      "title": "Sistem tepsisindeyken yenileme hızı",
+      "desc": "Pencere kapatılıp Argus arka planda çalışırken veya pencere sistem tepsisine gizlendiğinde geçerlidir; simge durumundayken geçerli değildir. Daha uzun aralıklar arka plan yükünü azaltır; ancak yeni işlemler için kurallar ve geçmiş kaydı buna bağlı olarak gecikir."
     },
     "background": {
       "error": "Yenileme hızı kaydedilemedi: {error}",

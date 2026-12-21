@@ -73,8 +73,9 @@
       "default": "Ouvrir la page par défaut"
     },
     "closeToTray": {
-      "title": "Conserver dans la zone de notification à la fermeture",
-      "desc": "Lorsqu’il est masqué, Argus continue d’enregistrer l’historique et d’appliquer les règles.",
+      "title": "Continuer en arrière-plan après la fermeture",
+      "desc": "À la fermeture de la fenêtre, Argus reste en arrière-plan ; le moniteur de barre des tâches, le moniteur de bureau, l’historique et les règles continuent de fonctionner.",
+      "off": "La fermeture de la fenêtre quitte Argus ; le moniteur de barre des tâches, le moniteur de bureau, l’historique et les règles s’arrêtent avec lui.",
       "error": "Impossible d’enregistrer le paramètre : {error}"
     }
   },
@@ -317,10 +318,12 @@
   "data": {
     "intervalDesc": "Des intervalles plus courts donnent des graphiques plus fins mais font que Argus lui-même utilise plus de ressources.",
     "minimized": {
-      "title": "Actualisation lorsque la fenêtre est réduite"
+      "title": "Actualisation lorsque la fenêtre est réduite",
+      "desc": "S’applique lorsque la fenêtre est réduite dans la barre des tâches. Un intervalle plus long réduit la charge en arrière-plan, mais retarde les règles pour les nouveaux processus et l’échantillonnage de l’historique."
     },
     "tray": {
-      "title": "Actualisation dans la zone de notification"
+      "title": "Actualisation dans la zone de notification",
+      "desc": "S’applique lorsqu’Argus tourne en arrière-plan fenêtre fermée ou que la fenêtre est masquée dans la zone de notification, pas lorsqu’elle est réduite. Un intervalle plus long réduit la charge en arrière-plan, mais retarde les règles pour les nouveaux processus et l’échantillonnage de l’historique."
     },
     "background": {
       "error": "Impossible d’enregistrer le taux de rafraîchissement : {error}",

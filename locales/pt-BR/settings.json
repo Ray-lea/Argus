@@ -73,8 +73,9 @@
       "default": "Abrir a página padrão"
     },
     "closeToTray": {
-      "title": "Manter na bandeja do sistema ao fechar",
-      "desc": "Enquanto oculto, o histórico e as regras continuam funcionando.",
+      "title": "Continuar em segundo plano ao fechar a janela",
+      "desc": "Ao fechar a janela, o Argus continua em segundo plano; o monitor da barra de tarefas, o monitor da área de trabalho, o histórico e as regras continuam funcionando.",
+      "off": "Fechar a janela encerra o Argus; o monitor da barra de tarefas, o monitor da área de trabalho, o histórico e as regras param junto.",
       "error": "Não foi possível salvar a configuração: {error}"
     }
   },
@@ -317,10 +318,12 @@
   "data": {
     "intervalDesc": "Intervalos mais curtos produzem gráficos mais detalhados, mas fazem o próprio Argus consumir mais recursos.",
     "minimized": {
-      "title": "Taxa de atualização quando minimizado"
+      "title": "Taxa de atualização quando minimizado",
+      "desc": "Vale enquanto a janela está minimizada na barra de tarefas. Intervalos maiores reduzem o uso em segundo plano, mas atrasam regras para novos processos e a amostragem do histórico."
     },
     "tray": {
-      "title": "Taxa de atualização na bandeja do sistema"
+      "title": "Taxa de atualização na bandeja do sistema",
+      "desc": "Vale enquanto o Argus roda em segundo plano com a janela fechada ou a janela está oculta na bandeja do sistema, não quando minimizada. Intervalos maiores reduzem o uso em segundo plano, mas atrasam regras para novos processos e a amostragem do histórico."
     },
     "background": {
       "error": "Não foi possível salvar a taxa de atualização: {error}",

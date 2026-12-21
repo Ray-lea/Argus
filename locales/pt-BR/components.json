@@ -34,6 +34,7 @@
     "show": {
       "title": "Mostrar o ícone da bandeja",
       "desc": "Quando desativado, o Argus continua em execução em segundo plano; a amostragem, o histórico e as regras continuam funcionando.",
+      "exits": "Ocultar o ícone não afeta a amostragem, o histórico nem as regras. Fechar a janela encerra o Argus em vez de mantê-lo em segundo plano.",
       "onlyRelaunch": "O atalho global, o monitor da barra de tarefas e o monitor da área de trabalho estão desativados: depois de fechar a janela, só será possível abri-la iniciando o Argus novamente."
     },
     "hide": {
