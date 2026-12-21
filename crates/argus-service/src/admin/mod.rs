@@ -172,6 +172,11 @@ fn records(dir: &Path) -> bool {
 fn located(id: &str, sid: &str) -> Result<PathBuf> {
     Ok(located_in(directory(id, sid)?, legacy_directory(id, sid)?))
 }
+/// Both folders that may hold the account's administrator startup: the
+/// protected folder's and the one Argus 0.5 or earlier made.
+pub(crate) fn account_folders(id: &str, sid: &str) -> Result<[PathBuf; 2]> {
+    Ok([directory(id, sid)?, legacy_directory(id, sid)?])
+}
 fn located_in(dir: PathBuf, legacy: PathBuf) -> PathBuf {
     let granted = |dir: &Path| dir.join("grant.json").exists();
     // A grant the move has not committed yet (cut short after the launch
@@ -241,9 +246,11 @@ fn copy_name(name: &str) -> bool {
 /// Whether `path` is an administrator copy of this account's, in its folder
 /// or the one Argus 0.5 or earlier kept.
 pub fn is_copy(path: &Path, id: &str) -> bool {
-    let Ok(sid) = security::current_sid() else {
-        return false;
-    };
+    security::current_sid().is_ok_and(|sid| is_account_copy(path, id, &sid))
+}
+/// Whether `path` is an administrator copy of the account `sid`, in its
+/// folder or the one Argus 0.5 or earlier kept.
+pub fn is_account_copy(path: &Path, id: &str, sid: &str) -> bool {
     let within = |dir: Result<PathBuf>| {
         dir.is_ok_and(|dir| {
             path.parent().is_some_and(|p| {
@@ -252,7 +259,7 @@ pub fn is_copy(path: &Path, id: &str) -> bool {
             })
         })
     };
-    (within(directory(id, &sid)) || within(legacy_directory(id, &sid)))
+    (within(directory(id, sid)) || within(legacy_directory(id, sid)))
         && path
             .file_name()
             .and_then(|s| s.to_str())
@@ -1089,22 +1096,25 @@ fn remove_runtime(id: &str) -> Result<()> {
     result
 }
 
-/// Removes every administrator startup scheduled task and runtime file for `id`
-/// during portable cleanup. If a copy is still mapped by the running process,
-/// schedules that locked copy (and its ancestor folders up to the protected
-/// root) for deletion on the next restart and returns `Ok(true)`.
-pub(crate) fn remove_for_cleanup(id: &str) -> Result<bool> {
+/// For portable cleanup: the administrator startup of one account, `sid`,
+/// its scheduled task and its files, in the protected folder and where Argus
+/// 0.5 and earlier kept them. Every other account's grant stays; only the
+/// uninstaller removes all of them (`refresh`). A copy still running is
+/// scheduled for deletion on the next restart, and `Ok(true)` says so only
+/// once Windows has taken that request.
+pub(crate) fn remove_for_cleanup(id: &str, sid: &str) -> Result<bool> {
     if !argus_core::privilege::is_elevated() {
         return Err(5);
     }
     if !valid_id(id) {
         return Err(87);
     }
-    task::Scheduler::new()?.remove_all(id)?;
+    security::validate_sid(sid)?;
+    task::Scheduler::new()?.remove(id, sid)?;
     let mut locked = false;
     let mut first_err: Option<u32> = None;
     for root in [root(id)?, legacy_root(id)?] {
-        match remove_runtime_in_cleanup(&root) {
+        match remove_account_in_cleanup(&root, sid, schedule_delete_on_reboot) {
             Ok(root_locked) => locked |= root_locked,
             Err(code) => {
                 first_err.get_or_insert(code);
@@ -1114,10 +1124,11 @@ pub(crate) fn remove_for_cleanup(id: &str) -> Result<bool> {
     }
     if let Ok(base) = crate::layout::root()
         && let Ok(Some(base_dir)) = crate::cleanup::Directory::open(&base)
-        && base_dir.remove_empty().is_err()
-        && locked
     {
-        schedule_delete_on_reboot(&base);
+        let _ = base_dir.remove_empty();
+        if locked {
+            schedule_folder_on_reboot(&base, schedule_delete_on_reboot);
+        }
     }
     match first_err {
         Some(code) => Err(code),
@@ -1125,36 +1136,40 @@ pub(crate) fn remove_for_cleanup(id: &str) -> Result<bool> {
     }
 }
 
-fn remove_runtime_in_cleanup(root: &Path) -> Result<bool> {
-    let Some(guard) = crate::cleanup::Directory::open(root)? else {
+/// The files of `sid`'s folder in `root` (`<runtime>\<id>`), and the folder;
+/// the other accounts' folders beside it are never opened. True when a
+/// running copy waits for the next restart, as `schedule` arranged. The
+/// folders holding it are scheduled after it, to go once they are empty.
+fn remove_account_in_cleanup(
+    root: &Path,
+    sid: &str,
+    schedule: impl Fn(&Path) -> Result<()>,
+) -> Result<bool> {
+    security::validate_sid(sid)?;
+    let dir = root.join(sid);
+    let Some(pin) = crate::cleanup::Directory::open(&dir)? else {
         return Ok(false);
     };
-    let mut locked = false;
-    for entry in fs::read_dir(root).map_err(io)? {
-        let entry = entry.map_err(io)?;
-        let sid = entry.file_name().to_string_lossy().into_owned();
-        if security::validate_sid(&sid).is_err() {
-            continue;
-        }
-        let dir = root.join(&sid);
-        if let Some(pin) = crate::cleanup::Directory::open(&dir)? {
-            let dir_locked = remove_runtime_files_cleanup(&dir)?;
-            locked |= dir_locked;
-            if pin.remove_empty().is_err() && dir_locked {
-                schedule_delete_on_reboot(&dir);
-            }
-        }
-    }
-    if guard.remove_empty().is_err() && locked {
-        schedule_delete_on_reboot(root);
-        if let Some(parent) = root.parent() {
-            schedule_delete_on_reboot(parent);
+    let locked = remove_runtime_files_cleanup(&dir, &schedule)?;
+    let _ = pin.remove_empty();
+    if locked {
+        for folder in [Some(dir.as_path()), Some(root), root.parent()]
+            .into_iter()
+            .flatten()
+        {
+            schedule_folder_on_reboot(folder, &schedule);
         }
     }
     Ok(locked)
 }
 
-fn remove_runtime_files_cleanup(dir: &Path) -> Result<bool> {
+/// Deletes the runtime files in `dir`. A copy still running is left to
+/// `schedule`; when that fails too, the copy's own error is returned, as
+/// nothing will delete it.
+fn remove_runtime_files_cleanup(
+    dir: &Path,
+    schedule: impl Fn(&Path) -> Result<()>,
+) -> Result<bool> {
     let Some(directory) = crate::cleanup::Directory::open(dir)? else {
         return Ok(false);
     };
@@ -1170,8 +1185,19 @@ fn remove_runtime_files_cleanup(dir: &Path) -> Result<bool> {
         }
         match remove_retrying(&directory, name_str) {
             Ok(()) => {}
-            Err(5 | 32) if copy_name(name_str) => {
-                schedule_delete_on_reboot(&dir.join(name_str));
+            Err(code @ (5 | 32)) if copy_name(name_str) => {
+                let path = dir.join(name_str);
+                if let Err(scheduled) = schedule(&path) {
+                    argus_core::diagnostics::warn(
+                        "administrator copy reboot deletion",
+                        format!(
+                            "{}; path={}",
+                            argus_core::diagnostics::code(scheduled),
+                            util::log_path(&path)
+                        ),
+                    );
+                    return Err(code);
+                }
                 locked = true;
             }
             Err(code) => return Err(code),
@@ -1180,16 +1206,34 @@ fn remove_runtime_files_cleanup(dir: &Path) -> Result<bool> {
     Ok(locked)
 }
 
-fn schedule_delete_on_reboot(path: &Path) {
+/// Asks Windows to delete `path` on the next restart.
+fn schedule_delete_on_reboot(path: &Path) -> Result<()> {
     use windows::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
     let wide_path = wide(&path.to_string_lossy());
-    let _ = unsafe {
+    unsafe {
         MoveFileExW(
             PCWSTR(wide_path.as_ptr()),
             None,
             MOVEFILE_DELAY_UNTIL_REBOOT,
         )
-    };
+    }
+    .map_err(win)
+}
+
+/// A folder left only by a copy waiting for the next restart: Windows
+/// deletes it then if nothing else is in it. A refusal leaves an empty
+/// folder at most, and is only logged.
+fn schedule_folder_on_reboot(path: &Path, schedule: impl Fn(&Path) -> Result<()>) {
+    if let Err(code) = schedule(path) {
+        argus_core::diagnostics::warn(
+            "administrator folder reboot deletion",
+            format!(
+                "{}; path={}",
+                argus_core::diagnostics::code(code),
+                util::log_path(path)
+            ),
+        );
+    }
 }
 
 fn remove_runtime_in(root: &Path) -> Result<()> {
@@ -1481,6 +1525,58 @@ mod tests {
         assert_eq!(retire(&legacy, true), Ok(()));
         assert!(legacy.join("launch.json").exists());
         fs::remove_dir_all(base).unwrap();
+    }
+    #[test]
+    fn portable_cleanup_removes_only_the_asking_accounts_folder() {
+        let root = std::env::temp_dir().join(format!("argus-accounts-{}", guid().unwrap()));
+        let (mine, theirs) = ("S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002");
+        for sid in [mine, theirs] {
+            fs::create_dir_all(root.join(sid)).unwrap();
+            for name in ["grant.json", "launch.json", IMAGE, LAUNCHER, ICON] {
+                fs::write(root.join(sid).join(name), b"x").unwrap();
+            }
+        }
+        let never = |_: &Path| -> Result<()> { panic!("nothing is running") };
+        assert_eq!(remove_account_in_cleanup(&root, mine, never), Ok(false));
+        assert!(!root.join(mine).exists());
+        let mut left: Vec<_> = fs::read_dir(root.join(theirs))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, [IMAGE, LAUNCHER, ICON, "grant.json", "launch.json"]);
+        // An account without a folder here has nothing to remove.
+        assert_eq!(remove_account_in_cleanup(&root, mine, never), Ok(false));
+        // Only an account's own folder is ever named.
+        assert!(remove_account_in_cleanup(&root, "..", never).is_err());
+        assert!(root.join(theirs).join(IMAGE).exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
+    #[test]
+    fn a_running_copy_counts_as_scheduled_only_once_windows_takes_it() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("argus-reboot-{}", guid().unwrap()));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join(IMAGE), b"running").unwrap();
+        fs::write(dir.join("grant.json"), b"{}").unwrap();
+        let running = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(dir.join(IMAGE))
+            .unwrap();
+        let refused = |_: &Path| -> Result<()> { Err(5) };
+        assert_eq!(remove_runtime_files_cleanup(&dir, refused), Err(32));
+        assert!(dir.join(IMAGE).exists());
+        let taken = std::cell::RefCell::new(Vec::new());
+        let take = |path: &Path| -> Result<()> {
+            taken.borrow_mut().push(path.to_path_buf());
+            Ok(())
+        };
+        assert_eq!(remove_runtime_files_cleanup(&dir, take), Ok(true));
+        assert_eq!(*taken.borrow(), [dir.join(IMAGE)]);
+        assert!(!dir.join("grant.json").exists());
+        drop(running);
+        fs::remove_dir_all(&dir).unwrap();
     }
     #[test]
     fn interrupted_runtime_cleanup_can_be_retried_after_a_file_is_released() {
