@@ -164,7 +164,11 @@ impl Partition {
         let part: Self = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
         if part.utc != utc
             || part.rows.len() > 3
-            || part.rows.iter().any(|r| r.day.abs_diff(utc) > 1)
+            // A local date may span UTC files, but each file holds one
+            // cumulative row per date. Duplicates are not additive.
+            || part.rows.iter().enumerate().any(|(i, r)| {
+                r.day.abs_diff(utc) > 1 || part.rows[..i].iter().any(|old| old.day == r.day)
+            })
         {
             return Err(invalid());
         }
@@ -217,7 +221,41 @@ impl Partition {
 
 #[cfg(windows)]
 fn local_ms(ts: i64) -> i64 {
-    use windows::Win32::{Foundation::FILETIME, Storage::FileSystem::FileTimeToLocalFileTime};
+    historical_local_ms(ts, None)
+}
+
+#[cfg(windows)]
+fn historical_local_ms(
+    ts: i64,
+    zone: Option<&windows::Win32::System::Time::DYNAMIC_TIME_ZONE_INFORMATION>,
+) -> i64 {
+    use windows::Win32::{
+        Foundation::SYSTEMTIME,
+        System::Time::{
+            FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTimeEx,
+        },
+    };
+    // Historical buckets need the offset at the observation, not today's bias.
+    convert_time(ts, |utc, local| {
+        let mut source = SYSTEMTIME::default();
+        let mut target = SYSTEMTIME::default();
+        unsafe {
+            FileTimeToSystemTime(utc, &mut source)?;
+            SystemTimeToTzSpecificLocalTimeEx(zone.map(std::ptr::from_ref), &source, &mut target)?;
+            SystemTimeToFileTime(&target, local)
+        }
+    })
+}
+
+#[cfg(windows)]
+fn convert_time(
+    ts: i64,
+    convert: impl FnOnce(
+        &windows::Win32::Foundation::FILETIME,
+        &mut windows::Win32::Foundation::FILETIME,
+    ) -> windows::core::Result<()>,
+) -> i64 {
+    use windows::Win32::Foundation::FILETIME;
     const EPOCH_MS: i64 = 11_644_473_600_000;
     let ticks = (ts + EPOCH_MS) * 10_000;
     let utc = FILETIME {
@@ -225,7 +263,7 @@ fn local_ms(ts: i64) -> i64 {
         dwHighDateTime: (ticks >> 32) as u32,
     };
     let mut local = FILETIME::default();
-    if unsafe { FileTimeToLocalFileTime(&utc, &mut local) }.is_ok() {
+    if convert(&utc, &mut local).is_ok() {
         crate::util::filetime_ticks(local) / 10_000 - EPOCH_MS
     } else {
         ts
@@ -252,7 +290,14 @@ impl Ledger {
     }
 
     pub(super) fn record(&mut self, dir: &Path, ts: i64, nics: &[NicStats], detail: bool) {
-        self.sample(dir, ts, local_ms(ts), nics, detail);
+        // Live samples already use the current offset.
+        #[cfg(windows)]
+        let local = convert_time(ts, |utc, local| unsafe {
+            windows::Win32::Storage::FileSystem::FileTimeToLocalFileTime(utc, local)
+        });
+        #[cfg(not(windows))]
+        let local = local_ms(ts);
+        self.sample(dir, ts, local, nics, detail);
     }
 
     fn sample(&mut self, dir: &Path, ts: i64, local: i64, nics: &[NicStats], detail: bool) {
@@ -643,6 +688,33 @@ mod tests {
         nic
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn historical_midnight_uses_the_offset_on_the_observation_date() {
+        use windows::Win32::System::Time::{
+            DYNAMIC_TIME_ZONE_INFORMATION, EnumDynamicTimeZoneInformation,
+        };
+        let mut zone = DYNAMIC_TIME_ZONE_INFORMATION::default();
+        for index in 0.. {
+            assert_eq!(
+                unsafe { EnumDynamicTimeZoneInformation(index, &mut zone) },
+                0
+            );
+            let key = zone.TimeZoneKeyName.split(|c| *c == 0).next().unwrap();
+            if key
+                .iter()
+                .copied()
+                .eq("Pacific Standard Time".encode_utf16())
+            {
+                break;
+            }
+        }
+        // 07:30 UTC is 23:30 the previous day in January, 00:30 in July.
+        for (ts, hours) in [(1_705_303_800_000, 8), (1_721_028_600_000, 7)] {
+            assert_eq!(historical_local_ms(ts, Some(&zone)), ts - hours * 3_600_000);
+        }
+    }
+
     #[test]
     fn local_midnight_splits_once_and_utc_rollover_joins_the_same_local_date() {
         let dir = temp_dir("daily-midnight");
@@ -938,6 +1010,34 @@ mod tests {
         assert_eq!((rows[0].received, rows[0].sent), (140, 58));
         assert_eq!(rows[0].breakdown[0].received, 140);
         assert_eq!(rows[0].since_ms, Some(1));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn repeated_date_in_one_partition_is_not_an_extra_delta() {
+        let dir = temp_dir("traffic-duplicate-day");
+        let hist = day_path(&dir, 0);
+        fs::File::create(&hist).unwrap();
+        let mut part = Partition::load(&dir, 0).unwrap();
+        let day = local_ms(0).div_euclid(DAY_MS);
+        part.row(day, 0).record(100, 20, "LAN", "abc");
+        part.rows.push(part.rows[0].clone());
+        part.save(&dir).unwrap();
+        let path = hist.with_extension("traffic");
+        let original = fs::read(&path).unwrap();
+        let rows = daily_traffic(&dir, day, day).unwrap();
+        assert!(rows[0].unavailable, "received {}", rows[0].received);
+        let mut ledger = Ledger::default();
+        for ts in [100, 1100] {
+            ledger.sample(&dir, ts, local_ms(ts), &[nic("LAN", Some((5, 2)))], true);
+        }
+        assert!(!ledger.flush(&dir));
+        assert_eq!(fs::read(&path).unwrap(), original);
+        part.rows.pop();
+        part.save(&dir).unwrap();
+        assert!(ledger.flush(&dir));
+        let rows = daily_traffic(&dir, day, day).unwrap();
+        assert_eq!((rows[0].received, rows[0].sent), (105, 22));
         fs::remove_dir_all(dir).unwrap();
     }
 

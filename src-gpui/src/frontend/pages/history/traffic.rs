@@ -21,6 +21,29 @@ pub(super) struct View {
 }
 
 impl View {
+    fn selected_row<'a>(
+        &self,
+        rows: impl Iterator<Item = &'a TrafficDay>,
+    ) -> Option<&'a TrafficDay> {
+        rows.filter(|row| !row.unavailable)
+            .max_by_key(|row| (Some(row.day) == self.selected, row.day))
+    }
+
+    // A prepaint callback runs on the next frame, possibly after a month reply.
+    fn still_showing(&self, day: time::Date, today: time::Date, rows: &[TrafficDay]) -> bool {
+        let month = self.month.unwrap_or((today.year(), today.month().into()));
+        if month != (day.year(), day.month().into()) {
+            return false;
+        }
+        let Some((first, count)) = picker::month_days(month.0, month.1) else {
+            return false;
+        };
+        let from = calendar_day(first);
+        let range = from..from + i64::from(count);
+        self.selected_row(rows.iter().filter(|r| range.contains(&r.day)))
+            .is_some_and(|row| row.day == calendar_day(day))
+    }
+
     pub(super) fn invalidate(&mut self) {
         *self = Self {
             month: self.month,
@@ -56,11 +79,30 @@ impl View {
             }
         }
         TrafficDay::include_history(&mut rows, &self.estimates);
+        // Rows are newest first. Keep the selected identity across months,
+        // but use the same label as the picker after a rename.
+        if let Some((id, name)) = &mut self.adapter
+            && let Some(adapter) = rows
+                .iter()
+                .flat_map(|row| &row.breakdown)
+                .find(|a| a.id == *id)
+        {
+            name.clone_from(&adapter.name);
+        }
         if self
             .selected
             .is_some_and(|day| !rows.iter().any(|r| r.day == day && !r.unavailable))
         {
             self.selected = None;
+            self.apps = None;
+        } else if self.scroll.offset().y >= px(0.)
+            && self
+                .apps
+                .as_ref()
+                .is_some_and(|apps| apps.live && !matches!(apps.rows, Heard::NotYet))
+        {
+            // Leave a visible ranking in place. Returning from the calendar
+            // after a refresh should fetch today's ranking on demand.
             self.apps = None;
         }
         rows
@@ -88,22 +130,8 @@ enum Popup {
 
 pub(super) struct Apps {
     pub(super) generation: u64,
+    live: bool,
     pub(super) rows: Heard<Vec<(String, u64)>>,
-}
-
-pub(super) fn app_totals(table: &argus_core::history::HistoryTable) -> Vec<(String, u64)> {
-    let mut totals = std::collections::BTreeMap::new();
-    for process in &table.processes {
-        if let Some(bytes) = process.net.filter(|n| *n > 0) {
-            let (_, total) = totals
-                .entry(process.name.to_lowercase())
-                .or_insert_with(|| (process.name.clone(), 0u64));
-            *total = total.saturating_add(bytes);
-        }
-    }
-    let mut rows: Vec<_> = totals.into_values().collect();
-    rows.sort_by_key(|(_, bytes)| std::cmp::Reverse(*bytes));
-    rows
 }
 
 fn calendar_day(date: time::Date) -> i64 {
@@ -116,13 +144,18 @@ fn total(row: &TrafficDay) -> u64 {
 
 impl Desktop {
     fn load_traffic_apps(&mut self, day: time::Date, window: &mut Window, cx: &mut Context<Self>) {
+        let today = self.traffic_today();
         let Some(view) = &mut self.perf.history.traffic else {
             return;
         };
         if view.apps.is_some()
             || view.adapter.is_some()
             || view.scroll.offset().y >= px(0.)
-            || view.selected.is_some_and(|d| d != calendar_day(day))
+            || !self
+                .held
+                .history_traffic
+                .get()
+                .is_some_and(|rows| view.still_showing(day, today, rows))
         {
             return;
         }
@@ -140,14 +173,18 @@ impl Desktop {
                     .table
                     .as_ref()
                     .filter(|given| given.from >= from && given.to <= to)
-                    .map(|given| app_totals(&given.table))
+                    .map(|given| given.table.app_totals())
                     .unwrap_or_default(),
             )
         } else {
             Heard::NotYet
         };
         view.selected = Some(calendar_day(day));
-        view.apps = Some(Apps { generation, rows });
+        view.apps = Some(Apps {
+            generation,
+            live: day == today,
+            rows,
+        });
         if !fixture {
             self.request(
                 AppCommand::HistoryTrafficApps { from, to },
@@ -726,11 +763,7 @@ impl Desktop {
         } else {
             all_rows.clone()
         };
-        let available = rows.iter().copied().filter(|r| !r.unavailable);
-        let selected = available
-            .clone()
-            .find(|r| Some(r.day) == view.selected)
-            .or_else(|| available.max_by_key(|r| r.day));
+        let selected = view.selected_row(rows.iter().copied());
         let names = label("format.monthNames");
         let name = names
             .split_whitespace()
@@ -1108,7 +1141,79 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{Apps, Heard, Instant, TrafficDay, View};
+    use super::{Apps, Heard, Instant, TrafficDay, View, point, px};
+
+    #[test]
+    fn deferred_app_load_rechecks_the_day_after_a_refresh_or_month_switch() {
+        let today = time::Date::from_calendar_date(2026, time::Month::March, 2).unwrap();
+        let yesterday = today.previous_day().unwrap();
+        let mut view = View::default();
+        let mut rows = [yesterday, today].map(|date| TrafficDay {
+            day: super::calendar_day(date),
+            ..Default::default()
+        });
+        assert!(view.still_showing(today, today, &rows));
+        rows[1].unavailable = true;
+        assert!(!view.still_showing(today, today, &rows));
+        assert!(view.still_showing(yesterday, today, &rows));
+        view.month = Some((2026, 2));
+        assert!(!view.still_showing(yesterday, today, &rows));
+    }
+
+    #[test]
+    fn adapter_selection_follows_the_latest_name_for_the_same_id() {
+        let mut view = View {
+            adapter: Some(("abc".into(), "Old".into())),
+            ..Default::default()
+        };
+        let mut latest = TrafficDay {
+            day: 42,
+            ..Default::default()
+        };
+        latest.breakdown = serde_json::from_str(
+            r#"[{"id":"other","name":"Old","received":1,"sent":0},{"id":"abc","name":"New","received":2,"sent":0}]"#,
+        ).unwrap();
+        let mut earlier = latest.clone();
+        earlier.day = 41;
+        earlier.breakdown[1].name = "Old".into();
+        view.accept_month(&[earlier, latest]);
+        assert_eq!(view.adapter, Some(("abc".into(), "New".into())));
+        view.accept_month(&[]);
+        assert_eq!(view.adapter, Some(("abc".into(), "New".into())));
+    }
+
+    #[test]
+    fn refresh_only_expires_a_completed_live_ranking_back_at_the_top() {
+        let rows = [TrafficDay {
+            day: 42,
+            ..Default::default()
+        }];
+        let mut view = View {
+            selected: Some(42),
+            apps: Some(Apps {
+                generation: 1,
+                live: true,
+                rows: Heard::NotYet,
+            }),
+            ..Default::default()
+        };
+        view.accept_month(&rows);
+        view.apps.as_mut().unwrap().rows = Heard::Told(vec![]);
+        view.scroll.set_offset(point(px(0.), px(-120.)));
+        view.accept_month(&rows);
+        assert!(view.apps.is_some());
+        view.scroll.set_offset(point(px(0.), px(0.)));
+        view.accept_month(&rows);
+        assert!(view.apps.is_none());
+        assert_eq!(view.selected, Some(42));
+        view.apps = Some(Apps {
+            generation: 2,
+            live: false,
+            rows: Heard::Told(vec![]),
+        });
+        view.accept_month(&rows);
+        assert!(view.apps.is_some());
+    }
 
     #[test]
     fn rollover_drops_app_selection_and_clear_invalidates_replies() {
@@ -1117,6 +1222,7 @@ mod tests {
             selected: Some(11),
             apps: Some(Apps {
                 generation: 2,
+                live: false,
                 rows: Heard::NotYet,
             }),
             generation: Some(3),
@@ -1176,6 +1282,7 @@ mod tests {
         view.selected = Some(42);
         view.apps = Some(Apps {
             generation: 7,
+            live: false,
             rows: Heard::NotYet,
         });
         let bad = TrafficDay {

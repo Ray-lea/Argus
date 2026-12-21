@@ -1627,7 +1627,7 @@ impl Desktop {
                 && Some(apps.generation) == meta.generation
             {
                 apps.rows = match result {
-                    Ok(AppReply::HistoryTable(table)) => Heard::Told(traffic::app_totals(table)),
+                    Ok(AppReply::HistoryTrafficApps(rows)) => Heard::Told(rows.clone()),
                     _ => Heard::Nothing,
                 };
                 self.history_redraw(window, cx);

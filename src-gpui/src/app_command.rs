@@ -934,6 +934,7 @@ pub enum AppReply {
     HistoryEvents(history::HistoryEvents),
     HistoryChannels(Vec<history::HistoryChannel>),
     HistoryTraffic(Vec<history::TrafficDay>),
+    HistoryTrafficApps(Vec<(String, u64)>),
     HistoryFrame(Option<history::HistoryFrame>),
     HistoryTable(history::HistoryTable),
     HistoryUsage(argus_app::commands::HistoryUsageView),
@@ -987,6 +988,9 @@ impl AppReply {
                 serde_json::to_value(v).expect("serializable history channels")
             }
             Self::HistoryTraffic(v) => serde_json::to_value(v).expect("serializable daily traffic"),
+            Self::HistoryTrafficApps(v) => {
+                serde_json::to_value(v).expect("serializable app traffic")
+            }
             Self::HistoryFrame(v) => serde_json::to_value(v).expect("serializable history frame"),
             Self::HistoryTable(v) => serde_json::to_value(v).expect("serializable history table"),
             Self::HistoryUsage(v) => serde_json::to_value(v).expect("serializable history usage"),
@@ -1108,7 +1112,15 @@ impl AppReply {
             "history_frame" => serde_json::from_value(value)
                 .map(Self::HistoryFrame)
                 .map_err(|_| decode_err()),
-            "history_table" | "history_traffic_apps" => serde_json::from_value(value)
+            "history_traffic_apps" if value.is_object() => {
+                serde_json::from_value::<history::HistoryTable>(value)
+                    .map(|table| Self::HistoryTrafficApps(table.app_totals()))
+                    .map_err(|_| decode_err())
+            }
+            "history_traffic_apps" => serde_json::from_value(value)
+                .map(Self::HistoryTrafficApps)
+                .map_err(|_| decode_err()),
+            "history_table" => serde_json::from_value(value)
                 .map(Self::HistoryTable)
                 .map_err(|_| decode_err()),
             "watch_process" => serde_json::from_value(value)
@@ -2029,6 +2041,15 @@ mod tests {
             AppReply::from_resolve("history_range", Value::Null),
             Ok(AppReply::HistoryRange(None))
         ));
+        for value in [
+            json!([["app.exe", 42]]),
+            json!({"processes": [{"name": "app.exe", "net": 42}]}),
+        ] {
+            assert!(matches!(
+                AppReply::from_resolve("history_traffic_apps", value),
+                Ok(AppReply::HistoryTrafficApps(rows)) if rows == [("app.exe".into(), 42)]
+            ));
+        }
         assert!(matches!(
             AppReply::from_resolve("history_channels", json!([])),
             Ok(AppReply::HistoryChannels(channels)) if channels.is_empty()

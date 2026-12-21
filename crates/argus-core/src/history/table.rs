@@ -88,19 +88,18 @@ fn day_entry(dir: &Path, day: i64) -> Vec<DayEntry> {
     }]
 }
 
-pub fn table_sorted(
+fn read_table<'a>(
     dir: &Path,
     from: i64,
     to: i64,
-    trend_key: &str,
+    trend_key: &'a str,
     trend_points: usize,
-    sort: TableSort,
-) -> HistoryTable {
+) -> Option<TableQuery<'a>> {
     let _read = maintenance::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
     if from >= to || trend_points > MAX_POINTS {
-        return HistoryTable::default();
+        return None;
     }
     let mut q = TableQuery::new(from, to, trend_key, trend_points);
     // Days are loaded one after another, or a few ahead for longer ranges,
@@ -113,7 +112,7 @@ pub fn table_sorted(
     };
     if entries.len() >= 4 {
         if !parallel::fold_days(&mut q, &entries, trend_key) {
-            return HistoryTable::default();
+            return None;
         }
     } else {
         for e in &entries {
@@ -122,10 +121,61 @@ pub fn table_sorted(
             };
             q.day(&e.path, e.day, idx);
             if q.exhausted {
-                return HistoryTable::default();
+                return None;
             }
         }
     }
+    Some(q)
+}
+
+fn rank_apps<'a>(instances: impl Iterator<Item = (&'a str, u64)>) -> Vec<(String, u64)> {
+    let mut totals = std::collections::BTreeMap::new();
+    for (name, bytes) in instances.filter(|(_, bytes)| *bytes > 0) {
+        let (_, total) = totals.entry(name.to_lowercase()).or_insert((name, 0u64));
+        *total = total.saturating_add(bytes);
+    }
+    let mut rows: Vec<_> = totals.into_values().collect();
+    rows.sort_by_key(|(_, bytes)| std::cmp::Reverse(*bytes));
+    rows.into_iter()
+        .take(500)
+        .map(|(name, bytes)| (name.to_owned(), bytes))
+        .collect()
+}
+
+impl HistoryTable {
+    pub fn app_totals(&self) -> Vec<(String, u64)> {
+        rank_apps(
+            self.processes
+                .iter()
+                .filter_map(|p| Some((p.name.as_str(), p.net?))),
+        )
+    }
+}
+
+/// Rank applications across all recorded instances before applying the display limit.
+pub fn traffic_apps(dir: &Path, from: i64, to: i64) -> Vec<(String, u64)> {
+    let Some(q) = read_table(dir, from, to, "net", 0) else {
+        return Vec::new();
+    };
+    rank_apps(q.rows.iter().filter_map(|(id, row)| {
+        Some((
+            id.name.as_ref(),
+            (finite(row.totals.net)? / 1000.).round() as u64,
+        ))
+    }))
+}
+
+pub fn table_sorted(
+    dir: &Path,
+    from: i64,
+    to: i64,
+    trend_key: &str,
+    trend_points: usize,
+    sort: TableSort,
+) -> HistoryTable {
+    let Some(q) = read_table(dir, from, to, trend_key, trend_points) else {
+        return HistoryTable::default();
+    };
     let adapters: Vec<Option<&str>> = q.adapters.iter().map(|id| Some(id.as_str())).collect();
     let bytes = |v: f64| (v / 1000.).round() as u64;
     let disk_bytes =
@@ -199,6 +249,45 @@ pub fn table_sorted(
 mod tests {
     use super::*;
     use crate::history::tests::{proc, snapshot, temp_dir};
+
+    #[test]
+    fn traffic_ranks_apps_before_limiting_the_process_table() {
+        let dir = temp_dir("traffic-many-instances");
+        let base = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        for frame in 0..102 {
+            let processes = (0..5)
+                .map(|i| {
+                    let pid = 10 + frame * 5 + i;
+                    let name = match frame {
+                        100 => "Browser.exe",
+                        101 => "browser.exe",
+                        _ => "Worker.exe",
+                    };
+                    let mut p = proc(pid, name, 1., 8192);
+                    p.net_sent = if frame >= 100 { 60 } else { 100 };
+                    p
+                })
+                .collect();
+            rec.record(&snapshot(base + i64::from(frame) * 5000, 1., processes));
+        }
+        drop(rec);
+        let end = base + 102 * 5000;
+        let table = table_sorted(&dir, base, end, "net", 0, TableSort::Network);
+        assert_eq!(table.processes.len(), 500);
+        assert_eq!(table.app_totals().len(), 1);
+        let apps = traffic_apps(&dir, base, end);
+        assert_eq!(apps.len(), 2);
+        assert_eq!(apps[0], table.app_totals()[0]);
+        assert!(apps[1].0.eq_ignore_ascii_case("browser.exe"));
+        let tail = table_sorted(&dir, base + 100 * 5000, end, "net", 0, TableSort::Network);
+        assert_eq!(tail.processes.len(), 10);
+        assert_eq!(
+            apps[1].1,
+            tail.processes.iter().filter_map(|p| p.net).sum::<u64>()
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn table_clips_spans_and_agrees_with_saved_rollups() {
