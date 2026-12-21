@@ -408,7 +408,13 @@ mod native {
                 .chain(std::iter::once(cmd))
                 .peekable();
             let first = *candidates.peek()?;
+            // When no candidate exists, the shortest one that names a program still
+            // shows the whole path of a missing file instead of its first word.
+            let mut named = None;
             for candidate in candidates {
+                if named.is_none() && names_program(candidate) {
+                    named = Some(candidate);
+                }
                 if Path::new(candidate).is_file() {
                     return Some(candidate.to_owned());
                 }
@@ -419,11 +425,25 @@ mod native {
                     return Some(with_exe);
                 }
             }
-            first
+            if let Some(found) = find_executable(first, None, search_path) {
+                return Some(found);
+            }
+            return Some(named.unwrap_or(first).to_owned());
         };
         // Unquoted candidates have already been tried in the current directory.
         let current = quoted.map(|_| Path::new(""));
         Some(find_executable(first, current, search_path).unwrap_or_else(|| first.to_owned()))
+    }
+
+    fn names_program(candidate: &str) -> bool {
+        Path::new(candidate)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| {
+                ["exe", "com", "bat", "cmd"]
+                    .iter()
+                    .any(|known| ext.eq_ignore_ascii_case(known))
+            })
     }
 
     pub(super) fn find_executable(
@@ -751,6 +771,50 @@ mod tests {
         assert_eq!(
             exe_from_command_with_path("ContosoMissing.exe\t/arg", None).as_deref(),
             Some("ContosoMissing.exe")
+        );
+    }
+
+    #[test]
+    fn missing_unquoted_paths_with_spaces_keep_the_whole_executable() {
+        let dir = std::env::temp_dir().join(unique("argus missing "));
+        let exe = dir.join("Contoso Tool.exe");
+        let exe = exe.to_str().unwrap();
+        for command in [
+            exe.to_owned(),
+            format!("{exe} /arg"),
+            format!("{exe}\t/arg"),
+        ] {
+            assert_eq!(
+                exe_from_command_with_path(&command, None).as_deref(),
+                Some(exe),
+                "{command}"
+            );
+        }
+        let script = dir.join("Contoso Setup.cmd");
+        let script = script.to_str().unwrap();
+        assert_eq!(
+            exe_from_command_with_path(&format!("{script} --quiet"), None).as_deref(),
+            Some(script)
+        );
+        let first = dir.join("app.exe");
+        let first = first.to_str().unwrap();
+        assert_eq!(
+            exe_from_command_with_path(&format!(r"{first} C:\Other Dir\data.exe"), None).as_deref(),
+            Some(first)
+        );
+        let system = std::path::Path::new(
+            &std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()),
+        )
+        .join(r"System32\cmd.exe");
+        assert_eq!(
+            exe_from_command_with_path(&format!(r"cmd /c {}", script), None)
+                .map(std::path::PathBuf::from),
+            Some(system)
+        );
+        let no_extension = format!("{} --flag", dir.join("Contoso").display());
+        assert_eq!(
+            exe_from_command_with_path(&no_extension, None).as_deref(),
+            no_extension.split(' ').next()
         );
     }
 
