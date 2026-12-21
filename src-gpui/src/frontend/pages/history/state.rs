@@ -553,15 +553,55 @@ impl Section {
 /// in the preferences (`history.kinds`), so that programs no longer running
 /// sort the same; a name never seen counts as a background process.
 ///
-/// Names that ran as 32-bit programs when last seen are kept the same way,
-/// for the mark after the name (`name_marks`).
+/// What the marks after a name say of its program (`name_marks`) is kept the
+/// same way, as it was when last seen.
 #[derive(Default)]
 pub(super) struct Kinds {
     apps: std::collections::HashSet<String>,
     windows: std::collections::HashSet<String>,
     x86: std::collections::HashSet<String>,
+    /// Their signature did not verify.
+    invalid: std::collections::HashSet<String>,
+    /// They were not signed.
+    unsigned: std::collections::HashSet<String>,
     pub(super) loaded: bool,
     pub(super) version: u64,
+}
+
+/// What the running instances of a name tell of its program: whether any is
+/// so, None when that was not read of one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Told {
+    pub x86: Option<bool>,
+    pub invalid: Option<bool>,
+    pub unsigned: Option<bool>,
+}
+
+impl Told {
+    pub(super) fn add(&mut self, process: &argus_core::ProcessRow) {
+        use argus_core::signatures::State;
+        use argus_view_logic::name_marks;
+        let any = |told: &mut Option<bool>, now: bool| *told = Some(*told == Some(true) || now);
+        if process.facts.architecture.is_some() {
+            any(&mut self.x86, name_marks::x86(process));
+        }
+        if process
+            .signature
+            .as_deref()
+            .is_some_and(|signature| signature.state != State::Unknown)
+        {
+            any(&mut self.invalid, name_marks::invalid(process));
+            any(&mut self.unsigned, name_marks::unsigned(process));
+        }
+    }
+}
+
+/// The marks of a name as last seen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Marked {
+    pub x86: bool,
+    pub invalid: bool,
+    pub unsigned: bool,
 }
 
 impl Kinds {
@@ -583,6 +623,8 @@ impl Kinds {
             apps: names("apps"),
             windows: names("windows"),
             x86: names("x86"),
+            invalid: names("invalid"),
+            unsigned: names("unsigned"),
             loaded: true,
             version: 1,
         }
@@ -598,6 +640,8 @@ impl Kinds {
             "apps": sorted(&self.apps),
             "windows": sorted(&self.windows),
             "x86": sorted(&self.x86),
+            "invalid": sorted(&self.invalid),
+            "unsigned": sorted(&self.unsigned),
         })
     }
 
@@ -640,35 +684,49 @@ impl Kinds {
         )
     }
 
-    /// Notes whether an instance of `name` running now is a 32-bit program;
-    /// None when none of their architectures was read, which keeps what was
-    /// noted before. True when that changed what the name is.
-    pub(super) fn note_x86(&mut self, name: &str, x86: Option<bool>) -> bool {
+    /// Notes what the instances of `name` running now tell of its program;
+    /// what was read of none of them stays as noted before. True when that
+    /// changed what the name is.
+    pub(super) fn note_marks(&mut self, name: &str, told: Told) -> bool {
         let name = Self::folded_name(name);
-        let changed = match x86 {
-            None => false,
-            Some(true) => {
-                !self.x86.contains(name.as_ref())
-                    && self.x86.len() < Self::MOST
-                    && self.x86.insert(name.into_owned())
-            }
-            Some(false) => self.x86.remove(name.as_ref()),
-        };
+        let mut changed = false;
+        for (names, told) in [
+            (&mut self.x86, told.x86),
+            (&mut self.invalid, told.invalid),
+            (&mut self.unsigned, told.unsigned),
+        ] {
+            changed |= match told {
+                None => false,
+                Some(true) => {
+                    !names.contains(name.as_ref())
+                        && names.len() < Self::MOST
+                        && names.insert(name.clone().into_owned())
+                }
+                Some(false) => names.remove(name.as_ref()),
+            };
+        }
         if changed {
             self.version = self.version.wrapping_add(1);
         }
         changed
     }
 
-    /// Whether `name` ran as a 32-bit program when last seen.
-    pub(super) fn x86(&self, name: &str) -> bool {
-        self.x86.contains(Self::folded_name(name).as_ref())
+    /// What the marks after `name` say of it, as last seen.
+    pub(super) fn marked(&self, name: &str) -> Marked {
+        let name = Self::folded_name(name);
+        Marked {
+            x86: self.x86.contains(name.as_ref()),
+            invalid: self.invalid.contains(name.as_ref()),
+            unsigned: self.unsigned.contains(name.as_ref()),
+        }
     }
 
     pub(super) fn clear(&mut self) {
         self.apps.clear();
         self.windows.clear();
         self.x86.clear();
+        self.invalid.clear();
+        self.unsigned.clear();
         self.version = self.version.wrapping_add(1);
     }
 }
@@ -1473,7 +1531,7 @@ impl HistoryState {
 
 #[cfg(test)]
 mod tests {
-    use super::{HistoryState, Kinds, Range, Section, TableMode};
+    use super::{HistoryState, Kinds, Marked, Range, Section, TableMode, Told};
     use crate::frontend::pages::history::series::{HOUR, MINUTE, SECOND};
     use std::time::Duration;
 
@@ -1615,25 +1673,69 @@ mod tests {
     }
 
     #[test]
-    fn a_name_is_32_bit_as_last_seen_and_unread_keeps_it() {
+    fn a_name_is_marked_as_last_seen_and_unread_keeps_it() {
+        let x86 = |is| Told {
+            x86: Some(is),
+            ..Told::default()
+        };
         let mut kinds = Kinds::default();
-        assert!(kinds.note_x86("Setup.exe", Some(true)));
-        assert!(!kinds.note_x86("setup.exe", Some(true)));
-        assert!(kinds.x86("SETUP.EXE"));
-        assert!(!kinds.note_x86("setup.exe", None), "unread keeps the name");
-        assert!(kinds.x86("setup.exe"));
-        let restored = Kinds::from_saved(&kinds.saved());
-        assert!(restored.x86("setup.exe"));
-        // A 64-bit build seen since takes the mark away.
-        assert!(kinds.note_x86("setup.exe", Some(false)));
-        assert!(!kinds.x86("setup.exe"));
-        assert!(!kinds.note_x86("never-32.exe", Some(false)));
-        // Saved before the names were kept: none is 32-bit.
+        assert!(kinds.note_marks("Setup.exe", x86(true)));
+        assert!(!kinds.note_marks("setup.exe", x86(true)));
+        assert!(kinds.marked("SETUP.EXE").x86);
+        assert!(
+            !kinds.note_marks("setup.exe", Told::default()),
+            "unread keeps the name"
+        );
+        assert!(kinds.marked("setup.exe").x86);
+        assert!(kinds.note_marks(
+            "setup.exe",
+            Told {
+                invalid: Some(false),
+                unsigned: Some(true),
+                ..Told::default()
+            }
+        ));
+        let both = Marked {
+            x86: true,
+            invalid: false,
+            unsigned: true,
+        };
+        assert_eq!(kinds.marked("setup.exe"), both);
+        assert_eq!(Kinds::from_saved(&kinds.saved()).marked("setup.exe"), both);
+        // A signed 64-bit build seen since takes the marks away.
+        assert!(kinds.note_marks(
+            "setup.exe",
+            Told {
+                x86: Some(false),
+                invalid: Some(false),
+                unsigned: Some(false),
+            }
+        ));
+        assert_eq!(kinds.marked("setup.exe"), Marked::default());
+        assert!(!kinds.note_marks("never-32.exe", x86(false)));
+        // Saved before the names were kept: none is marked.
         let older = Kinds::from_saved(&serde_json::json!({"apps": ["code.exe"], "windows": []}));
-        assert!(!older.x86("code.exe"));
-        kinds.note_x86("setup.exe", Some(true));
+        assert_eq!(older.marked("code.exe"), Marked::default());
+        kinds.note_marks("setup.exe", x86(true));
         kinds.clear();
-        assert!(!kinds.x86("setup.exe"));
+        assert_eq!(kinds.marked("setup.exe"), Marked::default());
+    }
+
+    #[test]
+    fn instances_tell_what_was_read_of_any_of_them() {
+        use argus_core::signatures::{Signature, State};
+        let with = |state: Option<State>| argus_core::ProcessRow {
+            signature: state.map(|state| std::sync::Arc::new(Signature::unnamed(state))),
+            ..Default::default()
+        };
+        let mut told = Told::default();
+        told.add(&with(None));
+        told.add(&with(Some(State::Unknown)));
+        assert_eq!(told, Told::default(), "nothing was read");
+        told.add(&with(Some(State::Unsigned)));
+        told.add(&with(Some(State::Embedded)));
+        assert_eq!((told.unsigned, told.invalid), (Some(true), Some(false)));
+        assert_eq!(told.x86, None);
     }
 
     #[test]

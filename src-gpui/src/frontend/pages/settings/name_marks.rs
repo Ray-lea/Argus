@@ -5,11 +5,16 @@ use argus_view_logic::name_marks;
 
 /// Each mark's preference, its title and what it covers, in the order the
 /// marks follow a name.
-const MARKS: [(&str, &str, Option<&str>); 3] = [
+const MARKS: [(&str, &str, Option<&str>); 4] = [
     (
         name_marks::HUNG,
         "settings.nameMarks.hung",
         Some("settings.nameMarks.hungDesc"),
+    ),
+    (
+        name_marks::SIGNATURE,
+        "settings.nameMarks.signature",
+        Some("settings.nameMarks.signatureDesc"),
     ),
     (
         name_marks::ELEVATED,
@@ -36,6 +41,7 @@ impl Desktop {
         for (key, title, desc) in MARKS {
             let on = match key {
                 name_marks::HUNG => shown.hung,
+                name_marks::SIGNATURE => shown.signature,
                 name_marks::X86 => shown.x86,
                 _ => shown.elevated,
             };

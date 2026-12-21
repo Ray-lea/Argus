@@ -3,7 +3,7 @@
 //! executable's file description "Windows Terminal Host". The name comes from
 //! the shell in the Windows display language, like Task Manager's.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use windows::Data::Xml::Dom::{IXmlNode, XmlDocument, XmlLoadSettings};
@@ -257,8 +257,8 @@ struct Application {
     listed: bool,
 }
 
-/// The installed package's `AppxManifest.xml`.
-fn manifest(full_name: &str) -> Option<String> {
+/// The folder a package is installed in, as Windows has it.
+fn folder(full_name: &str) -> Option<PathBuf> {
     let name = wide(full_name);
     let mut path = vec![0u16; 512];
     let mut length = path.len() as u32;
@@ -275,7 +275,61 @@ fn manifest(full_name: &str) -> Option<String> {
     if status != 0 {
         return None;
     }
-    std::fs::read_to_string(Path::new(&from_wide(&path)).join("AppxManifest.xml")).ok()
+    Some(from_wide(&path).into())
+}
+
+/// The installed package's `AppxManifest.xml`.
+fn manifest(full_name: &str) -> Option<String> {
+    std::fs::read_to_string(folder(full_name)?.join("AppxManifest.xml")).ok()
+}
+
+/// A package that was signed when Windows installed it.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Signed {
+    /// The publisher's name for display, when the manifest gives it as text.
+    pub publisher: Option<Arc<str>>,
+}
+
+/// The signed package the file at `path` belongs to. Windows keeps the
+/// signature it verified in the package's folder; a package registered from
+/// a developer's folder has none.
+pub(crate) fn signed(path: &str) -> Option<Signed> {
+    let folder = folder(installed_in(path)?)?;
+    // A folder that only looks like a package's holds none of its files.
+    // Packages on other drives are reached through links.
+    let within = within(Path::new(path), &folder)
+        || std::fs::canonicalize(path)
+            .ok()
+            .zip(std::fs::canonicalize(&folder).ok())
+            .is_some_and(|(path, folder)| within(&path, &folder));
+    if !within || !folder.join("AppxSignature.p7x").is_file() {
+        return None;
+    }
+    let publisher = std::fs::read_to_string(folder.join("AppxManifest.xml"))
+        .ok()
+        .and_then(|xml| publisher(&xml));
+    Some(Signed { publisher })
+}
+
+fn within(path: &Path, folder: &Path) -> bool {
+    let lower = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
+    lower(path).starts_with(lower(folder))
+}
+
+/// The `PublisherDisplayName` of the manifest `xml`, unless it names a
+/// resource. Read as text: the parser `application` uses needs an apartment,
+/// and files are looked at on any thread.
+fn publisher(xml: &str) -> Option<Arc<str>> {
+    let (_, rest) = xml.split_once("<PublisherDisplayName>")?;
+    let (name, _) = rest.split_once("</PublisherDisplayName>")?;
+    let name = name
+        .trim()
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&");
+    (!name.is_empty() && !name.starts_with("ms-resource:")).then(|| name.into())
 }
 
 /// The app `app` in the manifest `xml`.
@@ -382,6 +436,34 @@ mod tests {
             installed(r"C:\Program Files\WindowsApps\Contoso_1.0.0_x64__8wekyb3d8bbwe\a.exe"),
             None
         );
+    }
+
+    #[test]
+    fn the_manifest_names_the_publisher() {
+        let named = |name: &str| {
+            publisher(&format!(
+                "<Properties>\n<PublisherDisplayName>{name}</PublisherDisplayName></Properties>"
+            ))
+        };
+        assert_eq!(named("Contoso Ltd.").as_deref(), Some("Contoso Ltd."));
+        assert_eq!(
+            named(" Fabrikam &amp; Co ").as_deref(),
+            Some("Fabrikam & Co")
+        );
+        assert_eq!(named("&amp;lt;").as_deref(), Some("&lt;"));
+        assert_eq!(named("ms-resource:Publisher"), None);
+        assert_eq!(named(""), None);
+        assert_eq!(publisher("<Properties />"), None);
+    }
+
+    #[test]
+    fn a_folder_named_like_a_package_is_not_one() {
+        let path = r"C:\Program Files\WindowsApps\Contoso.Notes_1.2.30.0_x64__8wekyb3d8bbwe\a.exe";
+        assert!(installed_in(path).is_some());
+        assert_eq!(signed(path), None);
+        let folder = Path::new(r"C:\Apps\Contoso");
+        assert!(within(Path::new(r"c:\apps\contoso\bin\a.exe"), folder));
+        assert!(!within(Path::new(r"C:\Apps\Contoso.Other\a.exe"), folder));
     }
 
     #[test]

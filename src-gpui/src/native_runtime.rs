@@ -280,6 +280,8 @@ impl HostServices {
             elevated: false,
             task_manager_start: false,
             meta: argus_core::meta::MetaStore::inactive(),
+            signatures: argus_core::SignatureStore::inactive(),
+            signature_checks: false,
             services: argus_core::services::ServiceCatalog::default(),
             rules: Arc::new(argus_service::RuleRunner::inactive()),
         };

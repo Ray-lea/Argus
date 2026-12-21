@@ -849,6 +849,8 @@
     "hungDesc": "When a window of the process stops responding. Suspended processes are left out.",
     "x86": "32-bit programs",
     "elevated": "Running as administrator",
-    "elevatedDesc": "Only processes in a user's session that are not system processes."
+    "elevatedDesc": "Only processes in a user's session that are not system processes.",
+    "signature": "Digital signature",
+    "signatureDesc": "Marks programs that are unsigned or whose signature is invalid. When this is off, signatures are checked only while the Digital signature column is shown or details are open."
   }
 }

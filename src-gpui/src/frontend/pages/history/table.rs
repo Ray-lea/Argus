@@ -6,6 +6,7 @@
 use super::state::{Section, TableMode};
 use super::*;
 use argus_core::history::{FrameProcess, GpuAdapterUse, HistoryFrame, HistoryTable, TableProcess};
+use argus_view_logic::name_marks;
 use widgets::Tone;
 
 /// Points in each process's trend.
@@ -24,6 +25,43 @@ const LIVE_GROUPS: usize = 40;
 fn columns_min_width(widths: &[f32], has_trend: bool) -> Pixels {
     let trend = if has_trend { TREND_WIDTH } else { 0. };
     px(ROW_INSET * 2. + NAME_MIN + trend + widths.iter().sum::<f32>())
+}
+
+/// The marks after a program's name, as the process list shows them
+/// (`tables::cells`): an outlined tag for an alert, a quiet chip for what
+/// the program is.
+fn mark_elements(marks: &MarkHints, name: &str, p: Palette) -> Vec<gpui_kit::gpui::Stateful<Div>> {
+    let mark = |key: &str, hint: &SharedString| {
+        let hint = hint.clone();
+        div()
+            .id(SharedString::from(format!("history-{key}-{name}")))
+            .flex_shrink_0()
+            .text_size(theme::font(11.))
+            .child(label(&format!("processes.marks.{key}")))
+            .tooltip(move |window, cx| widgets::tooltip(hint.clone(), window, cx))
+    };
+    let chip = |key: &str, hint: &SharedString| {
+        mark(key, hint)
+            .px(px(5.))
+            .rounded(px(4.))
+            .bg(p.hover_strong)
+            .line_height(px(18.))
+            .text_color(p.muted)
+    };
+    let invalid = marks.invalid.as_ref().map(|hint| {
+        mark("invalid", hint)
+            .px(px(6.))
+            .border_1()
+            .border_color(p.io.opacity(0.55))
+            .rounded_full()
+            .line_height(px(16.))
+            .text_color(p.io)
+    });
+    invalid
+        .into_iter()
+        .chain(marks.x86.as_ref().map(|hint| chip("x86", hint)))
+        .chain(marks.unsigned.as_ref().map(|hint| chip("unsigned", hint)))
+        .collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -390,9 +428,7 @@ enum PreparedRow {
         publisher: Option<SharedString>,
         count_badge: Option<SharedString>,
         single_pid_badge: Option<SharedString>,
-        /// The 32-bit mark's hint, for a program running as one now or when
-        /// last seen (`Kinds::x86`); None without the mark.
-        x86: Option<SharedString>,
+        marks: MarkHints,
         single_pid: String,
         pids: Rc<[String]>,
         target: Option<Value>,
@@ -480,8 +516,65 @@ struct TableCacheKey {
     folded: Vec<String>,
     expanded: Vec<String>,
     kinds_version: u64,
-    /// The 32-bit mark after the names is shown (`name_marks`).
-    x86_marks: bool,
+    /// The marks shown after the names.
+    marks: name_marks::Shown,
+}
+
+/// The hints of the marks after a name, for what its program is now or was
+/// when last seen (`Kinds::marked`); None without the mark.
+#[derive(Clone, Default)]
+struct MarkHints {
+    invalid: Option<SharedString>,
+    x86: Option<SharedString>,
+    unsigned: Option<SharedString>,
+}
+
+impl MarkHints {
+    /// The marks of the instances running now.
+    fn live<'a>(
+        processes: impl Iterator<Item = &'a argus_core::ProcessRow>,
+        shown: name_marks::Shown,
+    ) -> Self {
+        let mut hints = Self::default();
+        for process in processes {
+            if shown.x86 && name_marks::x86(process) && hints.x86.is_none() {
+                hints.x86 = Some(label("processes.marks.x86Hint").into());
+            }
+            if !shown.signature {
+                continue;
+            }
+            if hints.unsigned.is_none() && name_marks::unsigned(process) {
+                hints.unsigned = Some(label("processes.marks.unsignedHint").into());
+            }
+            if hints.invalid.is_none()
+                && let Some(reason) = process
+                    .signature
+                    .as_deref()
+                    .and_then(|s| argus_view_logic::signatures::reason(s.state))
+            {
+                hints.invalid = Some(tr!("processes.marks.invalidReason", reason = reason).into());
+            }
+        }
+        hints
+    }
+
+    /// The marks of a name as last seen, which their hints say.
+    fn last_seen(marked: super::state::Marked, shown: name_marks::Shown) -> Self {
+        let hint = |on: bool, mark: &str| {
+            on.then(|| tr!("history.table.lastSeen", mark = label(mark)).into())
+        };
+        Self {
+            invalid: hint(
+                shown.signature && marked.invalid,
+                "processes.marks.invalidHint",
+            ),
+            x86: hint(shown.x86 && marked.x86, "processes.marks.x86Hint"),
+            unsigned: hint(
+                shown.signature && marked.unsigned,
+                "processes.marks.unsignedHint",
+            ),
+        }
+    }
 }
 
 impl PartialEq for TableCacheKey {
@@ -518,7 +611,7 @@ impl PartialEq for TableCacheKey {
             && self.folded == other.folded
             && self.expanded == other.expanded
             && self.kinds_version == other.kinds_version
-            && self.x86_marks == other.x86_marks
+            && self.marks == other.marks
     }
 }
 
@@ -745,7 +838,7 @@ impl Desktop {
             folded: folded_vec,
             expanded: expanded_vec,
             kinds_version: self.perf.history.kinds.version,
-            x86_marks: argus_view_logic::name_marks::Shown::load(&self.prefs).x86,
+            marks: name_marks::Shown::load(&self.prefs),
         };
         let prepared = if let Some(cached) = self
             .perf
@@ -1024,25 +1117,17 @@ impl Desktop {
                         let count_badge = expandable
                             .then(|| SharedString::from(format!("×{}", group.instances.len())));
                         // The instances running now, or the name as last seen.
-                        let x86 = if !cache_key.x86_marks {
-                            None
-                        } else if live {
-                            group
-                                .instances
-                                .iter()
-                                .any(|p| match p {
-                                    ProcRef::Live(p) => argus_view_logic::name_marks::x86(p),
-                                    ProcRef::Recorded(_) => false,
-                                })
-                                .then(|| label("processes.marks.x86Hint").into())
+                        let marks = if live {
+                            let running = group.instances.iter().filter_map(|p| match p {
+                                ProcRef::Live(p) => Some(&**p),
+                                ProcRef::Recorded(_) => None,
+                            });
+                            MarkHints::live(running, cache_key.marks)
                         } else {
-                            self.perf.history.kinds.x86(&group.name).then(|| {
-                                tr!(
-                                    "history.table.lastSeen",
-                                    mark = label("processes.marks.x86Hint")
-                                )
-                                .into()
-                            })
+                            MarkHints::last_seen(
+                                self.perf.history.kinds.marked(&group.name),
+                                cache_key.marks,
+                            )
                         };
                         let pids: Rc<[String]> = group
                             .instances
@@ -1059,7 +1144,7 @@ impl Desktop {
                             publisher,
                             count_badge,
                             single_pid_badge,
-                            x86,
+                            marks,
                             single_pid,
                             pids,
                             target,
@@ -1356,7 +1441,7 @@ impl Desktop {
                                 publisher,
                                 count_badge,
                                 single_pid_badge,
-                                x86,
+                                marks,
                                 pids,
                                 target,
                                 trend,
@@ -1494,31 +1579,7 @@ impl Desktop {
                                                         .child(publisher),
                                                 )
                                             })
-                                            // As the process list marks it
-                                            // (`tables::cells::mark_chip`).
-                                            .when_some(x86.clone(), |d, hint| {
-                                                d.child(
-                                                    div()
-                                                        .id(SharedString::from(format!(
-                                                            "history-x86-{name}"
-                                                        )))
-                                                        .flex_shrink_0()
-                                                        .px(px(5.))
-                                                        .rounded(px(4.))
-                                                        .bg(p.hover_strong)
-                                                        .text_size(theme::font(11.))
-                                                        .line_height(px(18.))
-                                                        .text_color(p.muted)
-                                                        .child(label("processes.marks.x86"))
-                                                        .tooltip(move |window, cx| {
-                                                            widgets::tooltip(
-                                                                hint.clone(),
-                                                                window,
-                                                                cx,
-                                                            )
-                                                        }),
-                                                )
-                                            }),
+                                            .children(mark_elements(marks, name, p)),
                                     );
                                 if has_trend {
                                     line = line.child(sparkline(trend.clone(), trend_color));

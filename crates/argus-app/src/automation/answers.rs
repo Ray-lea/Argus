@@ -523,6 +523,8 @@ fn process(sources: &dyn Sources, pid: u32) -> Result<Value, Refused> {
         "session": if p.session_id == 0 { "services" } else { "user" },
         "architecture": p.facts.architecture,
         "elevated": p.facts.elevated,
+        "signature": p.signature.as_deref().map(|s| s.state),
+        "signer": p.signature.as_deref().filter(|s| s.state.verified()).and_then(|s| s.signer.as_deref()),
         "ownsWindow": p.app_window,
         "windows": windows,
         "windowsComponent": p.windows_process,

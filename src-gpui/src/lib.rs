@@ -50,7 +50,7 @@ mod window_state;
 
 include!(concat!(env!("OUT_DIR"), "/taskmgr-assets.rs"));
 
-use argus_core::{Collector, MetaStore, Snapshot, services::ServiceCatalog};
+use argus_core::{Collector, MetaStore, SignatureStore, Snapshot, services::ServiceCatalog};
 use argus_service::RuleRunner;
 use native_runtime::{Channel, Host, HostEvent};
 use sampler::{Control, Sampler};
@@ -88,6 +88,10 @@ pub struct AppState {
     elevated: bool,
     task_manager_start: bool,
     meta: Arc<MetaStore>,
+    signatures: Arc<SignatureStore>,
+    /// Whether signatures may be checked in the background: not in a test
+    /// instance, which would read the desktop's programs beside every check.
+    signature_checks: bool,
     services: ServiceCatalog,
     rules: Arc<RuleRunner>,
 }
@@ -294,6 +298,14 @@ pub fn run() -> anyhow::Result<()> {
         argus_core::privilege::enable_debug_privilege();
     }
     let meta = argus_core::diagnostics::startup_phase("host.metadata", MetaStore::new);
+    // A fixture's programs are made up: there is nothing to check.
+    let signatures = if options.fixture.is_some() {
+        SignatureStore::inactive()
+    } else {
+        SignatureStore::new(Some(local_data.join("signatures.json")))
+    };
+    let signature_checks =
+        !options.test || std::env::var_os("ARGUS_TEST_SIGNATURES").is_some_and(|v| v == "1");
     let rules = Arc::new(RuleRunner::spawn(elevated));
     let sampler = if options.fixture.is_some() {
         log::info!(target: "argus_startup", "phase=host.sampler; fixture=true; native_collection=false");
@@ -302,6 +314,7 @@ pub fn run() -> anyhow::Result<()> {
         Sampler::spawn(
             {
                 let meta = meta.clone();
+                let signatures = signatures.clone();
                 let test = options.test;
                 move || {
                     let mut collector =
@@ -312,6 +325,7 @@ pub fn run() -> anyhow::Result<()> {
                                 Collector::new(meta)
                             }
                         });
+                    collector.set_signatures(signatures);
                     startup_timeline::mark(Step::CollectorBuilt);
                     if !test {
                         collector.defer_process_network(
@@ -336,6 +350,8 @@ pub fn run() -> anyhow::Result<()> {
         elevated,
         task_manager_start,
         meta,
+        signatures,
+        signature_checks,
         services: ServiceCatalog::default(),
         rules,
     };

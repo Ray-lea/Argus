@@ -360,6 +360,10 @@
     "type": {
       "label": "Type",
       "title": "Classement du Gestionnaire des tâches : application, processus en arrière-plan ou processus Windows."
+    },
+    "signature": {
+      "label": "Signature numérique",
+      "title": "Signataire du fichier du programme, ou mention d’un fichier non signé ou d’une signature non valide."
     }
   },
   "noMatch": "Aucun processus ne correspond à « {query} »",
@@ -639,6 +643,21 @@
       "one": "{count} processus exécuté en tant qu’administrateur",
       "many": "{count} processus exécutés en tant qu’administrateur",
       "other": "{count} processus exécutés en tant qu’administrateur"
+    },
+    "invalid": "Signature non valide",
+    "invalidHint": "La signature numérique n’a pas passé la vérification",
+    "invalidReason": "La signature numérique n’a pas passé la vérification : {reason}",
+    "invalidCount": {
+      "one": "{count} processus dont la signature numérique n’a pas passé la vérification",
+      "many": "{count} processus dont la signature numérique n’a pas passé la vérification",
+      "other": "{count} processus dont la signature numérique n’a pas passé la vérification"
+    },
+    "unsigned": "Non signé",
+    "unsignedHint": "Le fichier du programme n’a pas de signature numérique : l’éditeur ne peut pas être confirmé",
+    "unsignedCount": {
+      "one": "{count} processus dont le fichier du programme n’a pas de signature numérique",
+      "many": "{count} processus dont le fichier du programme n’a pas de signature numérique",
+      "other": "{count} processus dont le fichier du programme n’a pas de signature numérique"
     }
   }
 }

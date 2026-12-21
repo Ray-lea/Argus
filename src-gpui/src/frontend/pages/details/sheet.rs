@@ -11,6 +11,8 @@ pub(super) enum Look {
     Selectable(&'static str),
     /// Quiet text, such as a reading Argus cannot take.
     Faint,
+    /// Text in the alerts' amber.
+    Alert,
     /// Text with a hint, by its element's id.
     Hinted(String, String),
     /// A link that selects the process row with this key.
@@ -121,6 +123,7 @@ impl Desktop {
     /// The row's facts, with the details asked for it when they have come.
     pub(super) fn details_sheet(
         &self,
+        key: &str,
         picked: &Picked<'_>,
         info: Option<&ProcessDetails>,
     ) -> Sheet {
@@ -196,6 +199,9 @@ impl Desktop {
                 file_version.to_owned(),
             ));
         }
+        if !picked.group {
+            version.extend(self.signature_fact(key, process));
+        }
         Sheet {
             process: process_facts,
             resources,
@@ -204,6 +210,34 @@ impl Desktop {
             command_line,
             version,
         }
+    }
+
+    /// The signature of the process's program: as the samples tell it, else
+    /// as it was checked for the pane. None for a process without a file.
+    fn signature_fact(&self, key: &str, process: &argus_core::ProcessRow) -> Option<Fact> {
+        process.path.as_ref()?;
+        let name = column("signature");
+        let known = process
+            .signature
+            .as_deref()
+            .or_else(|| self.held.signatures.get(key));
+        let Some(signature) = known else {
+            let text = if self.awaits(&Answer::Signature(key.to_owned())) {
+                "details.signature.checking"
+            } else {
+                "format.missing"
+            };
+            return Some(Fact::new(name, label(text), Look::Faint));
+        };
+        let Some(told) = argus_view_logic::signatures::describe(signature) else {
+            return Some(Fact::plain(name, label("format.missing")));
+        };
+        let look = match told.hint {
+            _ if signature.state.invalid() => Look::Alert,
+            Some(hint) => Look::Hinted("details-signature".into(), hint),
+            None => Look::Plain,
+        };
+        Some(Fact::new(name, told.text, look).quiet(told.note))
     }
 
     fn details_process_fact_list(
@@ -726,7 +760,7 @@ impl Desktop {
     fn picked_text(&self, key: &str, picked: Picked<'_>) -> Option<String> {
         let process = picked.process?;
         let info = self.held.details.get(key);
-        let sheet = self.details_sheet(&picked, info);
+        let sheet = self.details_sheet(key, &picked, info);
         let missing = label("format.missing");
         let lines = |facts: &[Fact]| {
             facts

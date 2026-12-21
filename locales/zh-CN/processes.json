@@ -352,6 +352,10 @@
     "type": {
       "label": "类型",
       "title": "系统任务管理器的分类：应用、后台进程或 Windows 进程。"
+    },
+    "signature": {
+      "label": "数字签名",
+      "title": "程序文件的签名者；未签名或签名未通过验证时标明。"
     }
   },
   "noMatch": "没有与“{query}”匹配的进程",
@@ -591,6 +595,13 @@
     "x86Hint": "32 位程序",
     "x86Count": "{count} 个进程为 32 位程序",
     "elevated": "以管理员身份运行",
-    "elevatedCount": "{count} 个进程以管理员身份运行"
+    "elevatedCount": "{count} 个进程以管理员身份运行",
+    "invalid": "签名无效",
+    "invalidHint": "数字签名未通过验证",
+    "invalidReason": "数字签名未通过验证：{reason}",
+    "invalidCount": "{count} 个进程的数字签名未通过验证",
+    "unsigned": "未签名",
+    "unsignedHint": "程序文件没有数字签名，无法确认发布者",
+    "unsignedCount": "{count} 个进程的程序文件没有数字签名"
   }
 }

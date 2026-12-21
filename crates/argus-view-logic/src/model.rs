@@ -1129,6 +1129,41 @@ mod tests {
     }
 
     #[test]
+    fn signatures_sort_what_deserves_a_look_before_the_signers() {
+        let signed = |pid: u32, state: &str, signer: Option<&str>| {
+            proc_from(
+                json!({"pid":pid,"createTime":pid,"name":format!("p{pid}.exe"),
+                "signature":{"state":state,"signer":signer}}),
+            )
+        };
+        let processes = [
+            signed(1, "embedded", Some("Fabrikam, Inc.")),
+            signed(2, "unsigned", None),
+            signed(3, "package", Some("Contoso Ltd.")),
+            // Whom a broken signature names is not shown, nor sorted by.
+            signed(4, "modified", Some("Adatum")),
+            proc_from(json!({"pid":5,"createTime":5,"name":"p5.exe"})),
+            signed(6, "unknown", None),
+        ];
+        let pids = |descending| {
+            rows_of(
+                &processes,
+                "list",
+                "",
+                "signature",
+                descending,
+                &HashMap::new(),
+            )
+            .iter()
+            .map(|row| row.pid().unwrap())
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(pids(false), [4, 2, 3, 1, 5, 6]);
+        // Not known (yet) comes last either way.
+        assert_eq!(pids(true), [1, 3, 2, 4, 5, 6]);
+    }
+
+    #[test]
     fn architecture_sorts_by_the_label_it_shows() {
         let processes = ["x86", "arm64", "x64", "arm"]
             .iter()

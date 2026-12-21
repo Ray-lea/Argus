@@ -813,24 +813,24 @@ impl Desktop {
         }
         // Per name: whether one instance is an app, whether all are ones
         // Task Manager lists as Windows' (`model::SectionKind::of`), and
-        // whether one is a 32-bit program, if any's architecture was read.
-        let mut by_name: HashMap<&str, (bool, bool, Option<bool>)> = HashMap::new();
+        // what they tell of the program for the marks after the name.
+        let mut by_name: HashMap<&str, (bool, bool, state::Told)> = HashMap::new();
         for process in self.snapshot.as_ref().map_or(&[][..], |s| &s.processes) {
             let name = process.name.as_ref();
             if name.is_empty() {
                 continue;
             }
-            let entry = by_name.entry(name).or_insert((false, true, None));
+            let entry = by_name
+                .entry(name)
+                .or_insert((false, true, state::Told::default()));
             entry.0 |= process.in_apps();
             entry.1 &= process.windows_core;
-            if process.facts.architecture.is_some() {
-                entry.2 = Some(entry.2 == Some(true) || argus_view_logic::name_marks::x86(process));
-            }
+            entry.2.add(process);
         }
         let mut changed = false;
-        for (name, (app, windows, x86)) in by_name {
+        for (name, (app, windows, told)) in by_name {
             changed |= self.perf.history.kinds.note(name, app, windows);
-            changed |= self.perf.history.kinds.note_x86(name, x86);
+            changed |= self.perf.history.kinds.note_marks(name, told);
         }
         if changed {
             self.prefs

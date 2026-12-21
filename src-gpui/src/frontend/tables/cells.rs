@@ -949,6 +949,30 @@ fn elevated_hint(group: bool, count: usize) -> String {
     }
 }
 
+/// The hint of the tag for a signature that does not verify: why, or in a
+/// group how many of its processes run such a program.
+fn invalid_hint(row: &Row, count: usize) -> String {
+    if row.member_count() > 1 {
+        return tr!("processes.marks.invalidCount", count = count);
+    }
+    row.members()
+        .filter_map(|process| process.signature.as_deref())
+        .find_map(|signature| argus_view_logic::signatures::reason(signature.state))
+        .map_or_else(
+            || label("processes.marks.invalidHint"),
+            |reason| tr!("processes.marks.invalidReason", reason = reason),
+        )
+}
+
+/// The unsigned chip's hint, as `x86_hint`.
+fn unsigned_hint(group: bool, count: usize) -> String {
+    if group {
+        tr!("processes.marks.unsignedCount", count = count)
+    } else {
+        label("processes.marks.unsignedHint")
+    }
+}
+
 /// The "not responding" tag's hint: for how long, and in a group whose
 /// process, or how many of them and the longest wait.
 fn hung_hint(row: &Row, marks: name_marks::Counts) -> String {
@@ -1232,6 +1256,9 @@ impl NativeTable {
         if marks.hung > 0 {
             parts.push(hung_hint(row, marks));
         }
+        if marks.invalid > 0 {
+            parts.push(invalid_hint(row, marks.invalid));
+        }
         if let Some(kind) = self.cell_values.leaks.row_kind(row) {
             parts.push(crate::frontend::leaks::tag_label(kind));
         }
@@ -1251,6 +1278,9 @@ impl NativeTable {
         }
         if marks.x86 > 0 {
             parts.push(x86_hint(group, marks.x86));
+        }
+        if marks.unsigned > 0 {
+            parts.push(unsigned_hint(group, marks.unsigned));
         }
         (!parts.is_empty()).then(|| parts.join(&label("common.listSeparator")))
     }
@@ -1570,10 +1600,10 @@ impl NativeTable {
                 .text_color(p.faint),
             );
         }
-        // Alerts first (not responding, a leak), then states (efficiency
-        // mode, suspended), then what the program is (administrator, 32-bit):
-        // a mark never shrinks, so a narrow column cuts the least pressing
-        // from the end.
+        // Alerts first (not responding, a broken signature, a leak), then
+        // states (efficiency mode, suspended), then what the program is
+        // (administrator, 32-bit, unsigned): a mark never shrinks, so a
+        // narrow column cuts the least pressing from the end.
         if processes {
             let marks = facts.marks.shown(self.cell_values.shown_marks);
             // A window that stopped responding: in amber like a leak, for how
@@ -1581,6 +1611,12 @@ impl NativeTable {
             if marks.hung > 0 {
                 let mark = tag(label("processes.marks.hung"), p.io.opacity(0.55), p.io);
                 element = element.child(hint(mark, "hung", near.then(|| hung_hint(row, marks))));
+            }
+            // A signature that does not verify, and why under the pointer.
+            if marks.invalid > 0 {
+                let mark = tag(label("processes.marks.invalid"), p.io.opacity(0.55), p.io);
+                let why = near.then(|| invalid_hint(row, marks.invalid));
+                element = element.child(hint(mark, "invalid", why));
             }
             // A leak alert: the kind in amber, what it rests on under the pointer.
             if let Some(kind) = facts.leak {
@@ -1635,6 +1671,11 @@ impl NativeTable {
                 let chip = mark_chip(label("processes.marks.x86"), p);
                 element =
                     element.child(hint(chip, "x86", near.then(|| x86_hint(group, marks.x86))));
+            }
+            if marks.unsigned > 0 {
+                let chip = mark_chip(label("processes.marks.unsigned"), p);
+                let why = near.then(|| unsigned_hint(group, marks.unsigned));
+                element = element.child(hint(chip, "unsigned", why));
             }
         }
         if self.page == Page::Startup && facts.startup_missing {

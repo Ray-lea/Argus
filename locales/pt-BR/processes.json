@@ -360,6 +360,10 @@
     "type": {
       "label": "Tipo",
       "title": "Classificação do Gerenciador de Tarefas: aplicativo, processo em segundo plano ou processo do Windows."
+    },
+    "signature": {
+      "label": "Assinatura digital",
+      "title": "Quem assinou o arquivo do programa, ou se ele não está assinado ou a assinatura é inválida."
     }
   },
   "noMatch": "Nenhum processo corresponde a “{query}”",
@@ -639,6 +643,21 @@
       "one": "{count} processo executado como administrador",
       "many": "{count} processos executados como administrador",
       "other": "{count} processos executados como administrador"
+    },
+    "invalid": "Assinatura inválida",
+    "invalidHint": "A assinatura digital não passou na verificação",
+    "invalidReason": "A assinatura digital não passou na verificação: {reason}",
+    "invalidCount": {
+      "one": "{count} processo cuja assinatura digital não passou na verificação",
+      "many": "{count} processos cuja assinatura digital não passou na verificação",
+      "other": "{count} processos cuja assinatura digital não passou na verificação"
+    },
+    "unsigned": "Não assinado",
+    "unsignedHint": "O arquivo do programa não tem assinatura digital, então não é possível confirmar o editor",
+    "unsignedCount": {
+      "one": "{count} processo cujo arquivo de programa não tem assinatura digital",
+      "many": "{count} processos cujos arquivos de programa não têm assinatura digital",
+      "other": "{count} processos cujos arquivos de programa não têm assinatura digital"
     }
   }
 }

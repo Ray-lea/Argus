@@ -57,7 +57,7 @@
     "totals": "Acumulados",
     "location": "Ubicación del archivo",
     "commandLine": "Línea de comandos",
-    "version": "Versión del archivo"
+    "version": "Versión y firma"
   },
   "parent": "Proceso padre",
   "parentLink": "{name} ({pid})",
@@ -134,5 +134,22 @@
     "wait": "Código de espera",
     "cpu": "Tiempo CPU (ms)",
     "switches": "Cambios de contexto"
+  },
+  "signature": {
+    "verified": "Comprobada",
+    "signed": "Comprobada · {signer}",
+    "catalog": " (firma de catálogo de Windows)",
+    "package": "Paquete de aplicación",
+    "packageOf": "Paquete de aplicación · {signer}",
+    "installed": " (comprobado por Windows al instalarlo)",
+    "offline": "La firma coincide con el archivo y este equipo confía en el certificado. La comprobación se hace en este equipo y no consulta en línea si el certificado se ha revocado.",
+    "invalid": "No válida: {reason}",
+    "modified": "el archivo se modificó después de firmarlo",
+    "untrusted": "este equipo no confía en el certificado",
+    "expired": "el certificado ha caducado",
+    "damaged": "los datos de la firma o el certificado no cumplen los requisitos",
+    "unconfirmed": "No se puede confirmar",
+    "unconfirmedHint": "El archivo tiene firma digital, pero a este equipo le faltan los certificados emisores necesarios para confirmarla. Argus no los obtiene en línea.",
+    "checking": "Comprobando…"
   }
 }

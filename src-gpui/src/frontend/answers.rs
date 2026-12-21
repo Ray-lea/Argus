@@ -55,6 +55,9 @@ pub(in crate::frontend) enum Answer {
     HistoryCurve(String),
     /// A process's details, by the key of its row.
     Details(String),
+    /// The signature of a process's program file, by the key of its row:
+    /// asked for when the samples have not told it.
+    Signature(String),
     Inspector,
     /// A disk's details, by its index.
     DiskDetails(u64),
@@ -92,6 +95,7 @@ const NAMED: [(Answer, &str); 27] = [
 ];
 
 const DETAILS: &str = "details:";
+const SIGNATURE: &str = "signature:";
 const DISK_DETAILS: &str = "diskDetails.";
 const HISTORY_AHEAD: &str = "historyAhead.";
 const HISTORY_CURVE: &str = "historyCurve.";
@@ -102,6 +106,9 @@ impl Answer {
     pub(in crate::frontend) fn named(name: &str) -> Option<Answer> {
         if let Some(key) = name.strip_prefix(DETAILS) {
             return Some(Answer::Details(key.to_owned()));
+        }
+        if let Some(key) = name.strip_prefix(SIGNATURE) {
+            return Some(Answer::Signature(key.to_owned()));
         }
         if let Some(index) = name.strip_prefix(DISK_DETAILS) {
             return index.parse().ok().map(Answer::DiskDetails);
@@ -133,6 +140,10 @@ mod tests {
             (
                 "details:9220:1792249516547",
                 Answer::Details("9220:1792249516547".into()),
+            ),
+            (
+                "signature:9220:1792249516547",
+                Answer::Signature("9220:1792249516547".into()),
             ),
             ("diskDetails.1", Answer::DiskDetails(1)),
             ("historyAhead.week", Answer::HistoryAhead("week".into())),

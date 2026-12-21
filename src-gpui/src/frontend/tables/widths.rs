@@ -730,6 +730,11 @@ impl AutoWidths {
             width +=
                 GAP + self.measure(&label("processes.marks.hung"), Role::Badge, system, cx) + 14.;
         }
+        if marks.invalid > 0 {
+            width += GAP
+                + self.measure(&label("processes.marks.invalid"), Role::Badge, system, cx)
+                + 14.;
+        }
         if efficiency {
             width += GAP + 12.;
         }
@@ -746,13 +751,18 @@ impl AutoWidths {
                     cx,
                 ) + 14.;
         }
-        // The administrator's shield, then the 32-bit chip (`mark_chip`).
+        // The administrator's shield, then the chips (`mark_chip`).
         if marks.elevated > 0 {
             width += GAP + 12.;
         }
         if marks.x86 > 0 {
             width +=
                 GAP + self.measure(&label("processes.marks.x86"), Role::Badge, system, cx) + 10.;
+        }
+        if marks.unsigned > 0 {
+            width += GAP
+                + self.measure(&label("processes.marks.unsigned"), Role::Badge, system, cx)
+                + 10.;
         }
         if name.pinned {
             width += GAP + 16.;

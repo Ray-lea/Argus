@@ -335,6 +335,10 @@
     "type": {
       "label": "類型",
       "title": "系統工作管理員的分類：應用程式、背景處理程序或 Windows 處理程序。"
+    },
+    "signature": {
+      "label": "數位簽章",
+      "title": "程式檔案的簽署者；未簽署或簽章未通過驗證時標明。"
     }
   },
   "noMatch": "沒有與「{query}」相符的處理程序",
@@ -591,6 +595,13 @@
     "x86Hint": "32 位元程式",
     "x86Count": "{count} 個處理程序為 32 位元程式",
     "elevated": "以系統管理員身分執行",
-    "elevatedCount": "{count} 個處理程序以系統管理員身分執行"
+    "elevatedCount": "{count} 個處理程序以系統管理員身分執行",
+    "invalid": "簽章無效",
+    "invalidHint": "數位簽章未通過驗證",
+    "invalidReason": "數位簽章未通過驗證：{reason}",
+    "invalidCount": "{count} 個處理程序的數位簽章未通過驗證",
+    "unsigned": "未簽署",
+    "unsignedHint": "程式檔案沒有數位簽章，無法確認發行者",
+    "unsignedCount": "{count} 個處理程序的程式檔案沒有數位簽章"
   }
 }

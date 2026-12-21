@@ -482,6 +482,11 @@ impl Collector {
         Self::with_sources(system, processes, hardware, gpu_processes)
     }
 
+    /// Has the rows tell their files' signatures, as `store` checks them.
+    pub fn set_signatures(&mut self, store: Arc<crate::signatures::SignatureStore>) {
+        self.processes.set_signatures(store);
+    }
+
     /// Standalone probes start the reader immediately.
     pub fn enable_process_network(&mut self, session_name: &str) -> bool {
         if self.network.tracker.is_some() {

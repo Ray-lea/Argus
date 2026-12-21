@@ -358,6 +358,10 @@
     "type": {
       "label": "Typ",
       "title": "Einordnung im Task-Manager: App, Hintergrundprozess oder Windows-Prozess."
+    },
+    "signature": {
+      "label": "Digitale Signatur",
+      "title": "Wer die Programmdatei signiert hat, oder dass sie nicht signiert ist oder die Signatur die Prüfung nicht bestanden hat."
     }
   },
   "noMatch": "Keine Prozesse stimmen mit „{query}“ überein.",
@@ -627,6 +631,19 @@
     "elevatedCount": {
       "one": "{count} Prozess als Administrator ausgeführt",
       "other": "{count} Prozesse als Administrator ausgeführt"
+    },
+    "invalid": "Signatur ungültig",
+    "invalidHint": "Die digitale Signatur hat die Prüfung nicht bestanden",
+    "invalidReason": "Die digitale Signatur hat die Prüfung nicht bestanden: {reason}",
+    "invalidCount": {
+      "one": "{count} Prozess, dessen digitale Signatur die Prüfung nicht bestanden hat",
+      "other": "{count} Prozesse, deren digitale Signatur die Prüfung nicht bestanden hat"
+    },
+    "unsigned": "Nicht signiert",
+    "unsignedHint": "Die Programmdatei hat keine digitale Signatur, der Herausgeber lässt sich nicht bestätigen",
+    "unsignedCount": {
+      "one": "{count} Prozess, dessen Programmdatei keine digitale Signatur hat",
+      "other": "{count} Prozesse, deren Programmdateien keine digitale Signatur haben"
     }
   }
 }

@@ -559,9 +559,12 @@ impl Desktop {
             // The marks after the names: the rows and their widths are laid
             // out again; the history table reads them as it is drawn.
             argus_view_logic::name_marks::HUNG
+            | argus_view_logic::name_marks::SIGNATURE
             | argus_view_logic::name_marks::X86
             | argus_view_logic::name_marks::ELEVATED => {
                 self.prefs.set(key, value.as_bool().unwrap_or(true));
+                // Programs are checked while their mark is shown.
+                self.sync_extra_counters(false);
                 self.rebuild_rows(false, cx);
                 cx.notify();
                 return;

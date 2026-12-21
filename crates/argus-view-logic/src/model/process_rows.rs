@@ -13,6 +13,7 @@ use super::{
 use crate::collation::{self, SortKey};
 use crate::columns::{self, Format, ProcessColumn};
 use crate::gpu_usage::{self, GpuUsage};
+use crate::signatures;
 use crate::views::ProcessView;
 
 /// "DNS Client, DHCP Client and 3 more services": at most two names.
@@ -164,6 +165,9 @@ pub(super) fn compare_rows(a: &Row, b: &Row, sort: ProcessColumn, descending: bo
         col if col.format() == Format::Text => match (a.column_text(col), b.column_text(col)) {
             (Some(a), Some(b)) => direct(match (col.rank(a), col.rank(b)) {
                 (Some(a), Some(b)) => a.cmp(&b),
+                _ if col == ProcessColumn::Signature => signatures::column_place(a)
+                    .cmp(&signatures::column_place(b))
+                    .then_with(|| collation::compare(&col.shown(a), &col.shown(b))),
                 _ => collation::compare(&col.shown(a), &col.shown(b)),
             }),
             (None, None) => Ordering::Equal,

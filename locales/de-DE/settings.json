@@ -849,6 +849,8 @@
     "hungDesc": "Wenn ein Fenster des Prozesses nicht mehr reagiert. Angehaltene Prozesse sind ausgenommen.",
     "x86": "32-Bit-Programme",
     "elevated": "Als Administrator ausgeführt",
-    "elevatedDesc": "Nur Prozesse in Benutzersitzungen, die keine Systemprozesse sind."
+    "elevatedDesc": "Nur Prozesse in Benutzersitzungen, die keine Systemprozesse sind.",
+    "signature": "Digitale Signatur",
+    "signatureDesc": "Kennzeichnet Programme ohne oder mit ungültiger Signatur. Ist dies ausgeschaltet, werden Signaturen nur geprüft, solange die Spalte „Digitale Signatur“ angezeigt wird oder Details geöffnet sind."
   }
 }

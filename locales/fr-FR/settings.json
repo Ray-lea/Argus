@@ -857,6 +857,8 @@
     "hungDesc": "Lorsqu’une fenêtre du processus cesse de répondre. Les processus suspendus sont exclus.",
     "x86": "Programmes 32 bits",
     "elevated": "Exécutés en tant qu’administrateur",
-    "elevatedDesc": "Uniquement les processus des sessions utilisateur qui ne sont pas des processus système."
+    "elevatedDesc": "Uniquement les processus des sessions utilisateur qui ne sont pas des processus système.",
+    "signature": "Signature numérique",
+    "signatureDesc": "Signale les programmes non signés ou dont la signature n’est pas valide. Si cette option est désactivée, les signatures ne sont vérifiées que lorsque la colonne « Signature numérique » est affichée ou que les détails sont ouverts."
   }
 }

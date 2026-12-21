@@ -358,6 +358,10 @@
     "type": {
       "label": "Type",
       "title": "Task Manager's classification: app, background process or Windows process."
+    },
+    "signature": {
+      "label": "Digital signature",
+      "title": "Who signed the program file, or that it is unsigned or its signature failed verification."
     }
   },
   "noMatch": "No processes match “{query}”",
@@ -627,6 +631,19 @@
     "elevatedCount": {
       "one": "{count} process running as administrator",
       "other": "{count} processes running as administrator"
+    },
+    "invalid": "Invalid signature",
+    "invalidHint": "The digital signature failed verification",
+    "invalidReason": "The digital signature failed verification: {reason}",
+    "invalidCount": {
+      "one": "{count} process whose digital signature failed verification",
+      "other": "{count} processes whose digital signature failed verification"
+    },
+    "unsigned": "Unsigned",
+    "unsignedHint": "The program file has no digital signature, so its publisher can’t be confirmed",
+    "unsignedCount": {
+      "one": "{count} process whose program file has no digital signature",
+      "other": "{count} processes whose program files have no digital signature"
     }
   }
 }

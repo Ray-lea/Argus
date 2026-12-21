@@ -1,7 +1,8 @@
 //! The marks after a process's name: what its name does not say, such as a
-//! window that stopped responding, a 32-bit program or one run as
-//! administrator. The process page marks the processes running now; the
-//! history page marks a program by what Argus last saw of it, learned by name.
+//! window that stopped responding, a program without a valid signature, a
+//! 32-bit program or one run as administrator. The process page marks the
+//! processes running now; the history page marks a program by what Argus last
+//! saw of it, learned by name.
 //!
 //! Each mark can be turned off in the settings, and all are on by default.
 //! A process is marked only from what was read of it: one whose facts are
@@ -9,6 +10,7 @@
 
 use crate::model::Row;
 use crate::prefs::Prefs;
+use argus_core::signatures::State;
 use argus_core::{ProcessRow, Snapshot};
 
 /// The preference that marks processes whose window stopped responding
@@ -22,10 +24,16 @@ pub const X86: &str = "nameMarks.x86";
 /// default).
 pub const ELEVATED: &str = "nameMarks.elevated";
 
+/// The preference that marks programs that are not signed or whose signature
+/// does not verify (`bool`, on by default). It also has the programs checked
+/// in the background.
+pub const SIGNATURE: &str = "nameMarks.signature";
+
 /// The marks shown, as the settings choose them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shown {
     pub hung: bool,
+    pub signature: bool,
     pub x86: bool,
     pub elevated: bool,
 }
@@ -34,6 +42,7 @@ impl Default for Shown {
     fn default() -> Self {
         Self {
             hung: true,
+            signature: true,
             x86: true,
             elevated: true,
         }
@@ -46,6 +55,7 @@ impl Shown {
         let all = Self::default();
         Self {
             hung: prefs.get(HUNG, all.hung),
+            signature: prefs.get(SIGNATURE, all.signature),
             x86: prefs.get(X86, all.x86),
             elevated: prefs.get(ELEVATED, all.elevated),
         }
@@ -100,6 +110,23 @@ pub fn elevated(process: &ProcessRow) -> bool {
     process.facts.elevated == Some(true) && process.session_id != 0 && !process.windows_process
 }
 
+/// Runs a program whose file carries a signature that does not verify.
+pub fn invalid(process: &ProcessRow) -> bool {
+    process
+        .signature
+        .as_deref()
+        .is_some_and(|signature| signature.state.invalid())
+}
+
+/// Runs a program whose file has no signature. Unknown while it is being
+/// checked, and when it could not be.
+pub fn unsigned(process: &ProcessRow) -> bool {
+    process
+        .signature
+        .as_deref()
+        .is_some_and(|signature| signature.state == State::Unsigned)
+}
+
 /// How many of a row's processes carry each mark: a group is marked when
 /// one of them is, its hint says how many.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -108,8 +135,12 @@ pub struct Counts {
     pub hung: usize,
     /// How long the longest of those windows has not responded, in ms.
     pub hung_ms: u64,
+    /// Processes whose program's signature does not verify.
+    pub invalid: usize,
     pub x86: usize,
     pub elevated: usize,
+    /// Processes whose program is not signed.
+    pub unsigned: usize,
 }
 
 impl Counts {
@@ -118,6 +149,8 @@ impl Counts {
     pub fn of<'a>(members: impl IntoIterator<Item = &'a ProcessRow>) -> Self {
         let mut counts = Self::default();
         for process in members {
+            counts.invalid += usize::from(invalid(process));
+            counts.unsigned += usize::from(unsigned(process));
             counts.x86 += usize::from(x86(process));
             counts.elevated += usize::from(elevated(process));
         }
@@ -150,6 +183,8 @@ impl Counts {
         Self {
             hung: if shown.hung { self.hung } else { 0 },
             hung_ms: if shown.hung { self.hung_ms } else { 0 },
+            invalid: if shown.signature { self.invalid } else { 0 },
+            unsigned: if shown.signature { self.unsigned } else { 0 },
             x86: if shown.x86 { self.x86 } else { 0 },
             elevated: if shown.elevated { self.elevated } else { 0 },
         }
@@ -162,9 +197,10 @@ impl Counts {
 
 #[cfg(test)]
 mod tests {
-    use super::{Counts, Shown, elevated, hung_for, longest_hung, x86};
+    use super::{Counts, Shown, elevated, hung_for, invalid, longest_hung, unsigned, x86};
     use crate::model::{GroupKind, Row};
     use argus_core::app_windows::TaskbarWindow;
+    use argus_core::signatures::{Signature, State};
     use argus_core::{ProcessRow, Snapshot};
     use std::sync::Arc;
 
@@ -236,13 +272,42 @@ mod tests {
         assert!(
             counts
                 .shown(Shown {
-                    hung: true,
                     x86: false,
-                    elevated: false
+                    elevated: false,
+                    ..Shown::default()
                 })
                 .is_empty()
         );
         assert!(Counts::of(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_signature_marks_go_by_what_the_check_told() {
+        let signed = |state| ProcessRow {
+            signature: Some(Arc::new(Signature::unnamed(state))),
+            ..Default::default()
+        };
+        let members = [
+            signed(State::Unsigned),
+            signed(State::Unsigned),
+            signed(State::Modified),
+            signed(State::Expired),
+            signed(State::Embedded),
+            signed(State::Package),
+            // Neither known to hold nor known not to, and not checked yet.
+            signed(State::Unconfirmed),
+            signed(State::Unknown),
+            ProcessRow::default(),
+        ];
+        assert!(unsigned(&members[0]) && !invalid(&members[0]));
+        assert!(invalid(&members[2]) && !unsigned(&members[2]));
+        let counts = Counts::of(&members);
+        assert_eq!((counts.unsigned, counts.invalid), (2, 2));
+        let off = counts.shown(Shown {
+            signature: false,
+            ..Shown::default()
+        });
+        assert!(off.is_empty(), "one switch for both");
     }
 
     #[test]
@@ -251,6 +316,7 @@ mod tests {
             Shown::default(),
             Shown {
                 hung: true,
+                signature: true,
                 x86: true,
                 elevated: true
             }

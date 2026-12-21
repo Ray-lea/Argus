@@ -27,7 +27,6 @@ pub use history::{
     history_points, history_range, history_reset_dir, history_table, history_usage,
     set_history_enabled, set_history_options, watch_points, watch_process,
 };
-pub(crate) use process::set_extra_counters;
 pub use process::{
     app_info, control_process_window, create_dump, debug_process, desktop_shell, disk_details,
     kill_process, kill_process_tree, manage_task_manager, open_native_task_manager,
@@ -36,6 +35,7 @@ pub use process::{
     set_memory_priority, set_paused, set_priority, set_suspended, sign_out_user,
     task_manager_status,
 };
+pub(crate) use process::{check_signature, set_extra_counters, set_signature_checks};
 pub use services::{
     close_connection, control_service, delete_service, delete_startup_item, find_lockers,
     list_connections, list_services, list_startup, open_services_console, set_service_start_type,
@@ -540,6 +540,8 @@ mod tests {
                 sampler,
                 elevated: false,
                 task_manager_start: false,
+                signatures: argus_core::SignatureStore::inactive(),
+                signature_checks: false,
                 services: Default::default(),
             },
         );
@@ -844,6 +846,8 @@ mod tests {
                     elevated: false,
                     task_manager_start: false,
                     meta: argus_core::meta::MetaStore::inactive(),
+                    signatures: argus_core::SignatureStore::inactive(),
+                    signature_checks: false,
                     services: argus_core::services::ServiceCatalog::default(),
                     rules: std::sync::Arc::new(argus_service::RuleRunner::inactive()),
                 },

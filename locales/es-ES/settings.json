@@ -857,6 +857,8 @@
     "hungDesc": "Cuando una ventana del proceso deja de responder. No incluye procesos suspendidos.",
     "x86": "Programas de 32 bits",
     "elevated": "Ejecutados como administrador",
-    "elevatedDesc": "Solo procesos de sesiones de usuario que no son procesos del sistema."
+    "elevatedDesc": "Solo procesos de sesiones de usuario que no son procesos del sistema.",
+    "signature": "Firma digital",
+    "signatureDesc": "Marca los programas sin firma o con una firma no válida. Si se desactiva, las firmas solo se comprueban mientras se muestra la columna «Firma digital» o al ver los detalles."
   }
 }

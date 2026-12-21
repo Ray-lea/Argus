@@ -1,7 +1,7 @@
 //! Process column catalog and validated preferences. The header menu and
 //! the selection dialog are in the interface (`frontend/columns/dialog.rs`).
 
-use crate::prefs;
+use crate::{prefs, signatures};
 use argus_core::i18n::text as label;
 use argus_core::{ProcessRow, Snapshot};
 use serde::{Deserialize, Serialize};
@@ -46,6 +46,7 @@ pub enum ProcessColumn {
     Description,
     Company,
     Version,
+    Signature,
     Architecture,
     Elevated,
     CommandLine,
@@ -147,6 +148,7 @@ impl ProcessColumn {
             "description" => Some(Self::Description),
             "company" => Some(Self::Company),
             "version" => Some(Self::Version),
+            "signature" => Some(Self::Signature),
             "architecture" => Some(Self::Architecture),
             "elevated" => Some(Self::Elevated),
             "commandLine" => Some(Self::CommandLine),
@@ -306,6 +308,7 @@ impl ProcessColumn {
         match self {
             Self::Architecture => label(&format!("details.arch.{value}")).into(),
             Self::Type => label(&format!("processes.type.{value}")).into(),
+            Self::Signature => signatures::column_text(value).map_or(value.into(), Cow::from),
             Self::IoPriority | Self::MemoryPriority => {
                 label(&format!("processes.{}.{value}", self.key())).into()
             }
@@ -324,6 +327,7 @@ impl ProcessColumn {
                 | Self::Description
                 | Self::Company
                 | Self::Version
+                | Self::Signature
                 | Self::Architecture
                 | Self::CommandLine
                 | Self::MemoryPriority
@@ -440,6 +444,7 @@ impl ProcessColumn {
             | Self::Description
             | Self::Company
             | Self::Version
+            | Self::Signature
             | Self::Architecture
             | Self::CommandLine
             | Self::MemoryPriority
@@ -465,6 +470,7 @@ impl ProcessColumn {
             Self::Description => p.description.as_deref(),
             Self::Company => p.company.as_deref(),
             Self::Version => p.version.as_deref(),
+            Self::Signature => p.signature.as_deref().and_then(signatures::column_value),
             Self::Architecture => p.facts.architecture,
             Self::CommandLine => p.facts.command_line.as_deref(),
             Self::GpuEngine => p.gpu_engine.as_deref(),
@@ -552,6 +558,14 @@ pub const DEFINITIONS: &[Definition] = &[
         "general",
         Text,
         130.,
+        false,
+    ),
+    column(
+        ProcessColumn::Signature,
+        "signature",
+        "general",
+        Text,
+        180.,
         false,
     ),
     column(
@@ -1242,6 +1256,13 @@ impl Preferences {
             .any(ProcessColumn::is_extra)
     }
 
+    /// Whether the signatures of all the programs are shown in a column.
+    pub fn shows_signatures(&self) -> bool {
+        self.selected
+            .iter()
+            .any(|key| ProcessColumn::from_key(key) == Some(ProcessColumn::Signature))
+    }
+
     pub fn visible(&self, sources: Sources) -> Vec<&'static Definition> {
         self.ordered_selected()
             .into_iter()
@@ -1533,6 +1554,9 @@ mod tests {
         assert!(prefs.needs_extra_counters());
         prefs.set_selected("diskReadOps", false);
         assert!(!prefs.needs_extra_counters());
+        assert!(!prefs.shows_signatures());
+        prefs.set_selected("signature", true);
+        assert!(prefs.shows_signatures());
     }
 
     #[test]

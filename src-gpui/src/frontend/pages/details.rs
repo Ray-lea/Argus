@@ -293,13 +293,22 @@ impl Desktop {
         })
     }
 
-    /// Tells the sampler which process rows need the counters only some
+    /// Tells the sampler what the lists and this pane need beyond the usual
+    /// readings: the programs' signatures, and the counters only some
     /// optional columns and this pane show: every row's for such a column,
     /// else those of the processes the pane shows. With `fill`, rows that
     /// join are sampled at once; not for the pane while paused, as that
     /// would move the list held still.
     pub(in crate::frontend) fn sync_extra_counters(&self, fill: bool) {
-        let rows = if columns::Preferences::load(&self.prefs).needs_extra_counters() {
+        let shown = columns::Preferences::load(&self.prefs);
+        // Every program is checked while the lists show what that tells; the
+        // pane has the selected one checked itself (`details_track`).
+        crate::commands::set_signature_checks(
+            self.host.app(),
+            shown.shows_signatures()
+                || argus_view_logic::name_marks::Shown::load(&self.prefs).signature,
+        );
+        let rows = if shown.needs_extra_counters() {
             ExtraCounters::All
         } else if self.nav.page == Page::Processes && self.details_shown() {
             let pids = |members: &mut dyn Iterator<Item = &argus_core::ProcessRow>| {
@@ -339,11 +348,24 @@ impl Desktop {
         let target = self
             .details_pick(key)
             .and_then(|picked| picked.process)
-            .map(|p| (p.pid, p.create_time.0, p.path.as_deref().map(str::to_owned)));
-        if let Some((pid, create_time, path)) = target {
+            .map(|p| {
+                let path = p.path.as_deref().map(str::to_owned);
+                (p.pid, p.create_time.0, path, p.signature.is_none())
+            });
+        if let Some((pid, create_time, path, unchecked)) = target {
             // Past the latest few, only this row's details stay.
             if self.held.details.len() > 8 {
                 self.held.details.retain(|held, _| held == key);
+                self.held.signatures.retain(|held, _| held == key);
+            }
+            if unchecked && let Some(path) = path.clone() {
+                self.request(
+                    crate::app_command::AppCommand::CheckSignature { path },
+                    Some(Answer::Signature(key.to_owned())),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
             }
             self.request(
                 crate::app_command::AppCommand::ProcessDetails {
@@ -754,7 +776,7 @@ impl Desktop {
                 .child(self.details_tasks(units));
         }
 
-        let sheet = self.details_sheet(picked, info);
+        let sheet = self.details_sheet(key, picked, info);
         // One name width for every section, so the readings line up.
         let names = self.fact_name_width(
             [
@@ -896,6 +918,7 @@ impl Desktop {
                         .text_color(p.faint)
                         .child(fact.text)
                         .into_any_element(),
+                    Look::Alert => div().text_color(p.io).child(fact.text).into_any_element(),
                     Look::Hinted(id, tip) => div()
                         .id(SharedString::from(id))
                         .child(fact.text)

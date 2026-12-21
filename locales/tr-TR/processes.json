@@ -358,6 +358,10 @@
     "type": {
       "label": "Tür",
       "title": "Görev Yöneticisi'ndeki sınıf: uygulama, arka plan işlemi veya Windows işlemi."
+    },
+    "signature": {
+      "label": "Dijital imza",
+      "title": "Program dosyasını imzalayan; dosya imzasızsa veya imza doğrulanamadıysa bunu belirtir."
     }
   },
   "noMatch": "“{query}” ile eşleşen işlem yok",
@@ -627,6 +631,19 @@
     "elevatedCount": {
       "one": "Yönetici olarak çalışan {count} işlem",
       "other": "Yönetici olarak çalışan {count} işlem"
+    },
+    "invalid": "Geçersiz imza",
+    "invalidHint": "Dijital imza doğrulanamadı",
+    "invalidReason": "Dijital imza doğrulanamadı: {reason}",
+    "invalidCount": {
+      "one": "Dijital imzası doğrulanamayan {count} işlem",
+      "other": "Dijital imzası doğrulanamayan {count} işlem"
+    },
+    "unsigned": "İmzasız",
+    "unsignedHint": "Program dosyasının dijital imzası yok, bu nedenle yayımcısı doğrulanamıyor",
+    "unsignedCount": {
+      "one": "Program dosyasında dijital imza olmayan {count} işlem",
+      "other": "Program dosyasında dijital imza olmayan {count} işlem"
     }
   }
 }
