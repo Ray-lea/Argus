@@ -1,7 +1,6 @@
 {
   "treemap": {
     "unattributed": "Non attribué (noyau / cache / partagé)",
-    "legend": "Attribué",
     "idle": "Inactif",
     "mode": {
       "cpu": "CPU",
@@ -10,7 +9,6 @@
       "stacked": "Empilés"
     },
     "other": "Autres",
-    "card": "{name}   {value}   {count} processus",
     "filtered": "Non concordant"
   },
   "visibility": {

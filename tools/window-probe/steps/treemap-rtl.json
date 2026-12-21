@@ -1,63 +1,11 @@
 {
-  "about": "分布视图 RTL 验证：在阿拉伯语界面（run.settings.language = ar-SA）下截取分布视图、悬停并点击一个块，用 inspectLayout 的 selectedRow 核对命中的是所点的那个进程。",
-  "window": [
-    1000,
-    700
-  ],
+  "about": "从右到左的界面（ar-SA）中的分布视图：块的颜色、文字与点击范围一同镜像，点击一块选中它对应的行，悬停卡片贴着所指的块。",
+  "window": [1000, 700],
+  "run": { "settings": { "language": "ar-SA" } },
   "steps": [
-    {
-      "control": {
-        "page": "processes",
-        "view": "treemap",
-        "treemapMode": "memory",
-        "details": "closed",
-        "theme": "dark"
-      },
-      "wait": 1400,
-      "capture": "rtl-base"
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:memory:0"
-      },
-      "wait": 500,
-      "capture": "rtl-hover-0"
-    },
-    {
-      "control": {
-        "clickAnchor": "treemap-tile:memory:0"
-      },
-      "wait": 500,
-      "inspect": "layout",
-      "label": "rtl-click-0",
-      "capture": "rtl-clicked-0",
-      "expect": {
-        "selectedRow": "Visual Studio Code"
-      }
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:memory:1"
-      },
-      "wait": 500,
-      "capture": "rtl-hover-1"
-    },
-    {
-      "control": {
-        "clickAnchor": "treemap-tile:memory:1"
-      },
-      "wait": 500,
-      "inspect": "layout",
-      "label": "rtl-click-1",
-      "capture": "rtl-clicked-1",
-      "expect": {
-        "selectedRow": "Google Chrome"
-      }
-    }
-  ],
-  "run": {
-    "settings": {
-      "language": "ar-SA"
-    }
-  }
+    { "control": { "page": "processes", "view": "treemap", "treemapMode": "memory", "details": "closed", "theme": "dark" }, "capture": "base" },
+    { "control": { "clickAnchor": "treemap-tile:memory:0" }, "inspect": "layout", "label": "click-0", "expect": { "selectedRow": "Visual Studio Code" }, "capture": "clicked-0" },
+    { "control": { "hoverAnchor": "treemap-tile:memory:1" }, "inspect": "layout", "label": "hover-1", "expect": { "treemap.card": "Google Chrome" }, "capture": "hover-1" },
+    { "control": { "clickAnchor": "treemap-tile:memory:1" }, "inspect": "layout", "label": "click-1", "expect": { "selectedRow": "Google Chrome" }, "capture": "clicked-1" }
+  ]
 }

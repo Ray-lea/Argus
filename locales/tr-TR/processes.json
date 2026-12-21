@@ -1,7 +1,6 @@
 {
   "treemap": {
     "unattributed": "Atfedilmemiş (çekirdek / önbellek / paylaşılan)",
-    "legend": "Atfedilen",
     "idle": "Boşta",
     "mode": {
       "cpu": "CPU",
@@ -10,7 +9,6 @@
       "stacked": "Alt alta"
     },
     "other": "Diğer",
-    "card": "{name}   {value}   {count} süreç",
     "filtered": "Eşleşmeyen"
   },
   "visibility": {

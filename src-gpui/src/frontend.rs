@@ -573,8 +573,8 @@ impl Desktop {
             process: state::ProcessPageState {
                 view,
                 treemap_mode,
-                treemap_size: Rc::new(Cell::new(None)),
-                treemap_hovered: Rc::new(RefCell::new(None)),
+                treemap_area: Rc::default(),
+                treemap_hovered: Rc::default(),
                 sorts,
                 query: String::new(),
                 queries: HashMap::new(),

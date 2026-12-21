@@ -1,7 +1,6 @@
 {
   "treemap": {
     "unattributed": "미귀속(커널 / 캐시 / 공유)",
-    "legend": "귀속됨",
     "idle": "유휴",
     "mode": {
       "cpu": "CPU",
@@ -10,7 +9,6 @@
       "stacked": "위아래"
     },
     "other": "기타",
-    "card": "{name}   {value}   {count}개 프로세스",
     "filtered": "일치하지 않음"
   },
   "visibility": {

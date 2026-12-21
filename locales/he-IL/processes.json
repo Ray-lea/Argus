@@ -1,7 +1,6 @@
 {
   "treemap": {
     "unattributed": "לא מיוחס (ליבה / מטמון / משותף)",
-    "legend": "מיוחס",
     "idle": "סרק",
     "mode": {
       "cpu": "CPU",
@@ -10,7 +9,6 @@
       "stacked": "מוערם"
     },
     "other": "אחר",
-    "card": "{name}   {value}   {count} תהליכים",
     "filtered": "לא תואם"
   },
   "visibility": {

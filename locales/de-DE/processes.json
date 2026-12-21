@@ -1,7 +1,6 @@
 {
   "treemap": {
     "unattributed": "Nicht zugeordnet (Kernel / Cache / gemeinsam)",
-    "legend": "Zugeordnet",
     "idle": "Leerlauf",
     "mode": {
       "cpu": "CPU",
@@ -10,7 +9,6 @@
       "stacked": "Untereinander"
     },
     "other": "Sonstige",
-    "card": "{name}   {value}   {count} Prozesse",
     "filtered": "Nicht passend"
   },
   "visibility": {

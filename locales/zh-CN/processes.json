@@ -1,7 +1,6 @@
 {
   "treemap": {
     "unattributed": "未归属",
-    "legend": "已归属",
     "idle": "空闲",
     "mode": {
       "cpu": "CPU",
@@ -10,7 +9,6 @@
       "stacked": "上下"
     },
     "other": "其他",
-    "card": "{name}   {value}   {count} 个进程",
     "filtered": "未匹配"
   },
   "visibility": {

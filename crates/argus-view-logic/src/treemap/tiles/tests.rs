@@ -1,248 +1,289 @@
-//! What a block is made of: the list row it stands for, and nothing else.
+//! The blocks add up to the machine, and each program's block is its row.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 
-use argus_core::ProcessRow;
+use argus_core::sessions::LogonSession;
+use argus_core::{ProcessBirthMs, ProcessRow, Snapshot, SystemStats};
 
-use super::{Metric, tiles, tiles_filtered};
+use super::{Block, Metric, Share, blocks};
+use crate::columns::ProcessColumn;
+use crate::model::{ProcessOptions, Row, UserGroups, identity, process_rows, scoped_key};
+use crate::views::ProcessView;
 
-/// A distinct pid per process: row keys are worked out by pid, so sharing one
-/// would make unrelated programs look like a single row.
-fn process(name: &str, cpu: f32, private_ws: u64) -> ProcessRow {
-    static NEXT: AtomicU32 = AtomicU32::new(100);
+fn process(pid: u32, ppid: u32, name: &str, cpu: f32, private_ws: u64) -> ProcessRow {
     ProcessRow {
-        pid: NEXT.fetch_add(1, Ordering::Relaxed),
-        name: Arc::from(name),
-        path: Some(Arc::<str>::from(format!("C:\\Apps\\{name}"))),
+        pid,
+        ppid,
+        create_time: ProcessBirthMs(i64::from(pid)),
+        name: name.into(),
+        path: Some(format!("C:\\Apps\\{name}").into()),
         cpu,
         private_ws,
-        ..ProcessRow::default()
+        ..Default::default()
     }
 }
 
-fn instance(mut p: ProcessRow, pid: u32, ppid: u32) -> ProcessRow {
-    p.pid = pid;
-    p.ppid = ppid;
-    p
+/// A machine with 1000 bytes of memory, 400 of them available.
+fn snapshot(processes: Vec<ProcessRow>) -> Arc<Snapshot> {
+    Arc::new(Snapshot {
+        processes,
+        system: SystemStats {
+            mem_total: 1000,
+            mem_available: 400,
+            ..Default::default()
+        },
+        ..Default::default()
+    })
 }
 
-#[test]
-fn no_processes_no_blocks() {
-    assert!(tiles(&[], Metric::Cpu).is_empty());
+#[derive(Default)]
+struct View<'a> {
+    query: &'a str,
+    hide_system: bool,
+    users: Option<&'a UserGroups>,
+    folded: &'a [&'a str],
 }
 
-#[test]
-fn a_lone_process_is_one_block_named_without_the_extension() {
-    let blocks = tiles(&[process("notepad.exe", 2.0, 40)], Metric::Cpu);
-    assert_eq!(blocks.len(), 1);
-    assert_eq!(blocks[0].title, "notepad");
-    assert_eq!(blocks[0].members, 1);
-    assert_eq!(blocks[0].value, 2.0);
+fn listed(snapshot: &Arc<Snapshot>, mode: ProcessView, view: &View<'_>) -> Vec<Row> {
+    let none = HashSet::new();
+    let folded: HashSet<String> = view.folded.iter().map(|id| (*id).to_owned()).collect();
+    let rules = crate::visibility::Rules::default();
+    process_rows(
+        snapshot,
+        ProcessOptions {
+            mode,
+            query: view.query,
+            sort: ProcessColumn::Name,
+            descending: false,
+            expanded: &none,
+            tree_expanded: &none,
+            sections: &folded,
+            hosted: &HashMap::new(),
+            visibility: view.hide_system.then_some(&rules),
+            featured: None,
+            users: view.users,
+            user_folds: &folded,
+            open: false,
+        },
+    )
 }
 
-#[test]
-fn a_programs_own_tree_shares_one_block() {
-    // Same executable, the child's parent still running: one row, one block.
-    let parent = instance(process("brave.exe", 1.0, 100), 10, 4);
-    let child = instance(process("brave.exe", 2.0, 300), 11, 10);
-
-    let blocks = tiles(&[parent, child], Metric::Cpu);
-    assert_eq!(blocks.len(), 1);
-    assert_eq!(blocks[0].members, 2);
-    assert_eq!(blocks[0].value, 3.0);
+/// The program blocks as row keys with their weights, and the neutral ones.
+fn drawn(
+    snapshot: &Arc<Snapshot>,
+    metric: Metric,
+    view: &View<'_>,
+) -> (Vec<(String, f64)>, Vec<Block>) {
+    let rows = listed(snapshot, ProcessView::Treemap, view);
+    let (programs, neutral): (Vec<Block>, Vec<Block>) = blocks(&rows, snapshot, metric)
+        .into_iter()
+        .partition(|block| matches!(block.share, Share::Program(_)));
+    let programs = programs
+        .into_iter()
+        .map(|block| match block.share {
+            Share::Program(index) => (rows[index].key.clone(), block.weight),
+            _ => unreachable!(),
+        })
+        .collect();
+    (programs, neutral)
 }
 
-#[test]
-fn instances_started_apart_are_separate_blocks() {
-    // Neither is the other's parent: two instances started apart, two rows.
-    let first = instance(process("brave.exe", 1.0, 100), 10, 4);
-    let second = instance(process("brave.exe", 2.0, 300), 11, 4);
-
-    let blocks = tiles(&[first, second], Metric::Cpu);
-    assert_eq!(blocks.len(), 2);
-}
-
-#[test]
-fn blocks_run_from_the_heaviest_down() {
-    let list = [
-        process("small.exe", 1.0, 10),
-        process("big.exe", 9.0, 90),
-        process("middle.exe", 5.0, 50),
-    ];
-    let blocks = tiles(&list, Metric::Cpu);
-    let titles: Vec<&str> = blocks.iter().map(|b| b.title.as_str()).collect();
-    assert_eq!(titles, ["big", "middle", "small"]);
-}
-
-#[test]
-fn a_block_is_titled_after_its_heaviest_member() {
-    let mut light = instance(process("a.exe", 1.0, 10), 20, 4);
-    let mut heavy = instance(process("a.exe", 8.0, 10), 21, 20);
-    light.description = Some(Arc::from("Light"));
-    heavy.description = Some(Arc::from("Heavy"));
-
-    let blocks = tiles(&[light, heavy], Metric::Cpu);
-    assert_eq!(blocks.len(), 1);
-    assert_eq!(blocks[0].members, 2);
-    // The block keeps the name of the program, not of one process.
-    assert_eq!(blocks[0].title, "a");
-}
-
-#[test]
-fn zero_and_nan_weigh_nothing() {
-    let list = [
-        process("idle.exe", 0.0, 0),
-        process("broken.exe", f32::NAN, 0),
-        process("real.exe", 1.0, 10),
-    ];
-    let blocks = tiles(&list, Metric::Cpu);
-    assert_eq!(blocks.len(), 1);
-    assert_eq!(blocks[0].title, "real");
-}
-
-#[test]
-fn memory_weighs_the_private_working_set() {
-    let list = [process("a.exe", 9.0, 1_000), process("b.exe", 1.0, 5_000)];
-    let blocks = tiles(&list, Metric::Memory);
-    assert_eq!(blocks[0].title, "b");
-    assert_eq!(blocks[0].value, 5_000.0);
-}
-
-#[test]
-fn a_search_does_not_turn_a_group_into_a_singleton() {
-    // A two-process group matched by one member: the list still uses the
-    // group key (it counts before search), so the block must too.
-    let parent = instance(process("brave.exe", 1.0, 100), 10, 4);
-    let child = instance(process("brave.exe", 2.0, 300), 11, 10);
-    let all = tiles(&[parent.clone(), child.clone()], Metric::Cpu);
-    let group_key = all[0].row_key.clone();
-    let matched = tiles_filtered(
-        &[parent, child],
-        Metric::Cpu,
-        |_| true,
-        |p| p.pid == 11,
-        None,
-    );
-    assert_eq!(matched.len(), 1);
-    assert_eq!(matched[0].row_key, group_key);
-}
-
-#[test]
-fn a_hidden_member_does_not_count_as_a_group_member() {
-    // Hiding the child leaves the parent alone: the list makes it a singleton
-    // row keyed by its identity, and the block must use the same key.
-    let parent = instance(process("brave.exe", 1.0, 100), 10, 4);
-    let child = instance(process("brave.exe", 2.0, 300), 11, 10);
-    let blocks = tiles_filtered(
-        &[parent.clone(), child],
-        Metric::Cpu,
-        |p| p.pid != 11,
-        |_| true,
-        None,
-    );
-    assert_eq!(blocks.len(), 1);
-    assert_eq!(blocks[0].row_key, crate::model::identity(&parent));
-}
-
-#[test]
-fn search_keeps_only_the_matching_blocks() {
-    let list = [process("alpha.exe", 2.0, 20), process("beta.exe", 3.0, 30)];
-    let blocks = tiles_filtered(
-        &list,
-        Metric::Cpu,
-        |_| true,
-        |p| p.name.contains("alpha"),
-        None,
-    );
-    assert_eq!(blocks.len(), 1);
-    assert_eq!(blocks[0].title, "alpha");
-}
-
-#[test]
-fn a_block_remembers_its_row() {
-    let p = instance(process("app.exe", 1.0, 10), 42, 4);
-    let blocks = tiles(std::slice::from_ref(&p), Metric::Cpu);
-    // A lone process is its own instance row, the same key the list labels it with.
-    assert_eq!(blocks[0].row_key, crate::model::identity(&p));
-    assert_eq!(blocks[0].instance_key, crate::model::identity(&p));
-}
-
-#[test]
-fn grouping_by_user_gives_each_users_app_its_own_block() {
-    // Group processes by user on: an app shared by two users is one row per
-    // user, and each block must stand for one of those rows.
-    let session = |id, user: &str, current| argus_core::sessions::LogonSession {
-        id,
-        user: user.into(),
-        domain: "PC".into(),
-        current,
-        disconnected: false,
-    };
-    let users =
-        crate::model::UserGroups::new(&[session(1, "alice", true), session(2, "bob", false)]);
-    // Alice's two are a parent-and-child pair (one app group); Bob's is
-    // another instance of the same executable, started on its own.
-    let mut a1 = instance(process("app.exe", 1.0, 100), 10, 4);
-    a1.session_id = 1;
-    let mut a2 = instance(process("app.exe", 2.0, 50), 11, 10);
-    a2.session_id = 1;
-    let mut b1 = instance(process("app.exe", 3.0, 70), 12, 4);
-    b1.session_id = 2;
-    let list = [a1, a2, b1];
-    let blocks = tiles_filtered(&list, Metric::Cpu, |_| true, |_| true, Some(&users));
-    assert_eq!(blocks.len(), 2);
-    let keys = crate::model::AppKeys::of(&list);
-    // Alice's two processes are one group row, scoped to her.
-    let alice = blocks
+fn weight(blocks: &[Block], share: Share) -> Option<f64> {
+    blocks
         .iter()
-        .find(|b| b.members == 2)
-        .expect("alice's group");
-    assert_eq!(
-        alice.row_key,
-        crate::model::scoped_key(keys.get(0), "user:pc\\alice")
-    );
-    assert_eq!(alice.key, alice.row_key);
-    // Bob's one process is a singleton row, keyed by its own identity.
-    let bob = blocks.iter().find(|b| b.members == 1).expect("bob's block");
-    assert_eq!(bob.row_key, crate::model::identity(&list[2]));
+        .find(|block| block.share == share)
+        .map(|block| block.weight)
 }
 
-#[test]
-fn two_users_sharing_an_app_key_get_a_block_each() {
-    // A packaged app's key is shared by every user: Alice and Bob each
-    // run two processes of the same app_id, so AppKeys gives all four the
-    // same key. Grouped by user, the list has one row per user, and the
-    // blocks must follow.
-    let session = |id, user: &str, current| argus_core::sessions::LogonSession {
+fn sum(programs: &[(String, f64)], neutral: &[Block]) -> f64 {
+    programs.iter().map(|program| program.1).sum::<f64>()
+        + neutral.iter().map(|block| block.weight).sum::<f64>()
+}
+
+fn session(id: u32, user: &str) -> LogonSession {
+    LogonSession {
         id,
         user: user.into(),
         domain: "PC".into(),
-        current,
+        current: id == 1,
         disconnected: false,
-    };
-    let users =
-        crate::model::UserGroups::new(&[session(1, "alice", true), session(2, "bob", false)]);
-    let mut list = Vec::new();
-    for (pid, session_id, cpu) in [(10, 1, 1.0), (11, 1, 2.0), (12, 2, 3.0), (13, 2, 4.0)] {
-        let mut p = process("app.exe", cpu, 100);
-        p.pid = pid;
-        p.app_id = Some("Contoso.App".into());
-        p.session_id = session_id;
-        list.push(p);
     }
-    // Before grouping by user, all four are one app: one block.
-    assert_eq!(tiles(&list, Metric::Cpu).len(), 1);
-    let blocks = tiles_filtered(&list, Metric::Cpu, |_| true, |_| true, Some(&users));
-    assert_eq!(blocks.len(), 2);
-    let keys: Vec<String> = blocks.iter().map(|b| b.row_key.clone()).collect();
-    assert!(keys.contains(&crate::model::scoped_key(
-        "g:app:contoso.app",
-        "user:pc\\alice"
-    )));
-    assert!(keys.contains(&crate::model::scoped_key(
-        "g:app:contoso.app",
-        "user:pc\\bob"
-    )));
-    assert!(blocks.iter().all(|b| b.members == 2));
+}
+
+#[test]
+fn an_idle_machine_is_one_idle_block() {
+    let (programs, neutral) = drawn(&snapshot(vec![]), Metric::Cpu, &View::default());
+    assert!(programs.is_empty());
+    assert_eq!(weight(&neutral, Share::Idle), Some(100.));
+    assert_eq!(neutral.len(), 1);
+}
+
+#[test]
+fn programs_run_from_the_heaviest_down_and_areas_add_up() {
+    let machine = snapshot(vec![
+        process(10, 4, "editor.exe", 1., 100),
+        process(11, 10, "helper.exe", 9., 50),
+        process(12, 4, "player.exe", 5., 200),
+        process(13, 4, "asleep.exe", 0., 0),
+    ]);
+    let (programs, neutral) = drawn(&machine, Metric::Cpu, &View::default());
+    // A helper goes with the program that started it.
+    assert_eq!(programs.iter().map(|p| p.1).collect::<Vec<_>>(), [10., 5.]);
+    assert_eq!(sum(&programs, &neutral), 100.);
+
+    let (programs, neutral) = drawn(&machine, Metric::Memory, &View::default());
+    assert_eq!(
+        programs.iter().map(|p| p.1).collect::<Vec<_>>(),
+        [200., 150.]
+    );
+    assert_eq!(weight(&neutral, Share::Unattributed), Some(250.));
+    assert_eq!(weight(&neutral, Share::Idle), Some(400.));
+    assert_eq!(sum(&programs, &neutral), 1000.);
+}
+
+#[test]
+fn each_block_is_a_row_of_the_apps_view() {
+    let sessions = [session(1, "alice"), session(2, "bob")];
+    let users = UserGroups::new(&sessions);
+    let packaged = |pid, session_id| ProcessRow {
+        app_id: Some("Contoso.App".into()),
+        session_id,
+        ..process(pid, 4, "app.exe", 5., 50)
+    };
+    let machine = snapshot(vec![
+        packaged(10, 1),
+        packaged(11, 1),
+        packaged(12, 2),
+        packaged(13, 2),
+        process(20, 4, "tool.exe", 2., 20),
+    ]);
+    for view in [
+        View::default(),
+        View {
+            users: Some(&users),
+            ..Default::default()
+        },
+        View {
+            query: "app",
+            ..Default::default()
+        },
+    ] {
+        let mut keys: Vec<String> = drawn(&machine, Metric::Cpu, &view)
+            .0
+            .into_iter()
+            .map(|program| program.0)
+            .collect();
+        let mut rows: Vec<String> = listed(&machine, ProcessView::Apps, &view)
+            .into_iter()
+            .filter(|row| row.section.is_none() && row.depth == 0)
+            .map(|row| row.key)
+            .collect();
+        keys.sort();
+        rows.sort();
+        assert_eq!(keys, rows);
+    }
+    // A packaged app two users run is a block for each of them.
+    let view = View {
+        users: Some(&users),
+        ..Default::default()
+    };
+    let (programs, _) = drawn(&machine, Metric::Cpu, &view);
+    for user in ["user:pc\\alice", "user:pc\\bob"] {
+        let key = scoped_key("g:app:contoso.app", user);
+        assert!(programs.contains(&(key, 10.)));
+    }
+}
+
+#[test]
+fn a_search_leaves_the_rest_in_a_block_of_its_own() {
+    let machine = snapshot(vec![
+        process(10, 4, "editor.exe", 10., 100),
+        process(11, 10, "helper.exe", 5., 50),
+        process(12, 4, "player.exe", 25., 200),
+    ]);
+    // Found by its helper, the editor keeps its row's key and total.
+    let view = View {
+        query: "helper",
+        ..Default::default()
+    };
+    let (all, _) = drawn(&machine, Metric::Cpu, &View::default());
+    let (programs, neutral) = drawn(&machine, Metric::Cpu, &view);
+    assert_eq!(programs, [all[1].clone()]);
+    assert_eq!(programs[0].1, 15.);
+    assert_eq!(weight(&neutral, Share::Filtered), Some(25.));
+    assert_eq!(weight(&neutral, Share::Idle), Some(60.));
+}
+
+#[test]
+fn hidden_processes_are_filtered_not_idle() {
+    let system = ProcessRow {
+        windows_process: true,
+        ..process(11, 10, "helper.exe", 5., 50)
+    };
+    let machine = snapshot(vec![process(10, 4, "editor.exe", 10., 100), system]);
+    let view = View {
+        hide_system: true,
+        ..Default::default()
+    };
+    let (programs, neutral) = drawn(&machine, Metric::Cpu, &view);
+    // The only member left stands for itself, as in the list.
+    assert_eq!(programs, [(identity(&machine.processes[0]), 10.)]);
+    assert_eq!(weight(&neutral, Share::Filtered), Some(5.));
+    assert_eq!(weight(&neutral, Share::Idle), Some(85.));
+}
+
+#[test]
+fn folded_headings_take_nothing_off_the_map() {
+    let sessions = [session(1, "alice"), session(2, "bob")];
+    let users = UserGroups::new(&sessions);
+    let of = |pid, session_id| ProcessRow {
+        session_id,
+        ..process(pid, 4, "app.exe", 5., 50)
+    };
+    let machine = snapshot(vec![of(10, 1), of(12, 2)]);
+    let view = View {
+        users: Some(&users),
+        folded: &["user:pc\\alice", "background", "apps", "windows"],
+        ..Default::default()
+    };
+    let (programs, neutral) = drawn(&machine, Metric::Cpu, &view);
+    assert_eq!(programs.len(), 2);
+    assert_eq!(weight(&neutral, Share::Filtered), None);
+}
+
+#[test]
+fn shares_beyond_the_machine_shrink_alike() {
+    let machine = snapshot(vec![
+        process(10, 4, "a.exe", 90., 900),
+        process(11, 4, "b.exe", 60., 300),
+    ]);
+    let (programs, neutral) = drawn(&machine, Metric::Cpu, &View::default());
+    assert_eq!(
+        programs.iter().map(|p| p.1.round()).collect::<Vec<_>>(),
+        [60., 40.]
+    );
+    assert!(neutral.is_empty());
+    let (programs, neutral) = drawn(&machine, Metric::Memory, &View::default());
+    assert_eq!(
+        programs.iter().map(|p| p.1.round()).collect::<Vec<_>>(),
+        [450., 150.]
+    );
+    assert_eq!(weight(&neutral, Share::Unattributed), None);
+    assert_eq!(weight(&neutral, Share::Idle), Some(400.));
+}
+
+#[test]
+fn light_blocks_are_gathered_and_unreadable_ones_weigh_nothing() {
+    let machine = snapshot(vec![
+        process(10, 4, "heavy.exe", 50., 0),
+        process(11, 4, "light.exe", 0.1, 0),
+        process(12, 4, "lighter.exe", 0.05, 0),
+        process(13, 4, "broken.exe", f32::NAN, 0),
+    ]);
+    let (programs, neutral) = drawn(&machine, Metric::Cpu, &View::default());
+    assert_eq!(programs.len(), 1);
+    let gathered = weight(&neutral, Share::Other(2)).unwrap();
+    assert!((gathered - 0.15).abs() < 1e-6);
+    assert!((sum(&programs, &neutral) - 100.).abs() < 1e-6);
 }

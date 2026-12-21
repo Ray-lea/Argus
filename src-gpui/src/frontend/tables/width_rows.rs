@@ -100,7 +100,7 @@ impl Desktop {
     /// while the process page sizes its columns automatically, and no build
     /// is under way.
     pub(in crate::frontend) fn width_source(&self, older: Option<Duration>) -> Option<WidthSource> {
-        if self.nav.page != Page::Processes || self.process.width_pending {
+        if self.nav.page != Page::Processes || self.process.width_pending || self.shows_treemap() {
             return None;
         }
         let columns = columns::Preferences::load(&self.prefs);

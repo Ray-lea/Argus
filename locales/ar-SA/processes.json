@@ -1,7 +1,6 @@
 {
   "treemap": {
     "unattributed": "غير منسوب (النواة / الذاكرة المؤقتة / المشتركة)",
-    "legend": "منسوب",
     "idle": "خامل",
     "mode": {
       "cpu": "CPU",
@@ -10,7 +9,6 @@
       "stacked": "مكدّس"
     },
     "other": "أخرى",
-    "card": "{name}   {value}   {count} عمليات",
     "filtered": "غير مطابق"
   },
   "visibility": {

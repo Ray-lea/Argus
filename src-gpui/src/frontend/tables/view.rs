@@ -240,10 +240,7 @@ impl Desktop {
     /// the details pane opens or closes.
     pub(in crate::frontend) fn table_scrollbar(&self, cx: &App) -> Option<scrollbar::Scrollbar> {
         // The distribution view draws no rows, so it has nothing to scroll.
-        if self.nav.page == Page::Processes && self.process.view == ProcessView::Treemap {
-            return None;
-        }
-        if self.process.rows.is_empty() {
+        if self.process.rows.is_empty() || self.shows_treemap() {
             return None;
         }
         let table = self.table_chrome.table.as_ref()?;
@@ -258,7 +255,7 @@ impl Desktop {
     /// The process list's groups beside its scrollbar (`groups::Rail`), for
     /// the page to draw under the bar, where it draws the bar.
     pub(in crate::frontend) fn table_group_rail(&self) -> Option<AnyElement> {
-        if self.process.rows.is_empty() {
+        if self.process.rows.is_empty() || self.shows_treemap() {
             return None;
         }
         let table = self.table_chrome.table.as_ref()?;
@@ -324,13 +321,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // The treemap draws no rows: it stands in for the table entirely.
-        // Only on the process page — the services, startup and network pages
-        // share this renderer and keep their own tables.
-        if self.nav.page == Page::Processes && self.process.view == ProcessView::Treemap {
+        if self.shows_treemap() {
             return self.treemap_view(window, cx);
         }
-        // The treemap draws no rows: it replaces the table rather than
         if self.table_chrome.table.is_none() {
             let owner = cx.entity().downgrade();
             let tips = self.table_chrome.tips.clone();

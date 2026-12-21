@@ -1,117 +1,14 @@
 {
-  "about": "分布视图悬停卡的边缘校验：窄窗口 1000×700、内存口径，以及左右分屏模式，悬停右/下边缘的块（treemap-tile:...:24..27），检查悬停卡是否完整留在面板内。",
-  "window": [
-    1000,
-    700
-  ],
+  "about": "分布视图的悬停卡片：指针停在面板右下边缘的小块上时，卡片写明该块且完整留在面板内；块显示名称与数值时，卡片位于文字下方；切换度量或移开指针后不留下卡片。",
+  "window": [1000, 700],
   "steps": [
-    {
-      "control": {
-        "page": "processes",
-        "view": "treemap",
-        "treemapMode": "memory",
-        "details": "closed",
-        "theme": "dark"
-      },
-      "wait": 1400,
-      "capture": "memory-narrow-base"
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:memory:24"
-      },
-      "wait": 350,
-      "capture": "memory-hover-24"
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:memory:25"
-      },
-      "wait": 350,
-      "capture": "memory-hover-25"
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:memory:26"
-      },
-      "wait": 350,
-      "capture": "memory-hover-26"
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:memory:27"
-      },
-      "wait": 350,
-      "capture": "memory-hover-27"
-    },
-    {
-      "control": {
-        "pointerOutside": true
-      },
-      "wait": 200
-    },
-    {
-      "control": {
-        "treemapMode": "sideBySide"
-      },
-      "wait": 2400,
-      "capture": "side-base"
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:memory:24"
-      },
-      "wait": 350,
-      "capture": "side-hover-memory-24"
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:memory:25"
-      },
-      "wait": 350,
-      "capture": "side-hover-memory-25"
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:memory:26"
-      },
-      "wait": 350,
-      "capture": "side-hover-memory-26"
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:memory:27"
-      },
-      "wait": 350,
-      "capture": "side-hover-memory-27"
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:cpu:24"
-      },
-      "wait": 350,
-      "capture": "side-hover-cpu-24"
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:cpu:25"
-      },
-      "wait": 350,
-      "capture": "side-hover-cpu-25"
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:cpu:26"
-      },
-      "wait": 350,
-      "capture": "side-hover-cpu-26"
-    },
-    {
-      "control": {
-        "hoverAnchor": "treemap-tile:cpu:27"
-      },
-      "wait": 350,
-      "capture": "side-hover-cpu-27"
-    }
+    { "control": { "page": "processes", "view": "treemap", "treemapMode": "memory", "details": "closed", "theme": "dark" } },
+    { "control": { "hoverAnchor": "treemap-tile:memory:17" }, "inspect": "layout", "label": "small", "expect": { "treemap.card": "计算器" }, "capture": "memory-small" },
+    { "control": { "hoverAnchor": "treemap-tile:memory:20" }, "inspect": "layout", "label": "corner", "expect": { "treemap.card": "Windows 服务主进程" }, "capture": "memory-corner" },
+    { "control": { "hoverAnchor": "treemap-tile:memory:0" }, "inspect": "layout", "label": "named", "expect": { "treemap.card": "Visual Studio Code" }, "capture": "memory-named" },
+    { "control": { "treemapMode": "sideBySide", "pointerOutside": true }, "inspect": "layout", "label": "switched", "expect": { "treemap.card": null } },
+    { "control": { "hoverAnchor": "treemap-tile:memory:20" }, "inspect": "layout", "label": "side-memory", "expect": { "treemap.card": "Windows 服务主进程" }, "capture": "side-memory" },
+    { "control": { "hoverAnchor": "treemap-tile:cpu:13" }, "inspect": "layout", "label": "side-cpu", "expect": { "treemap.card": "QQ" }, "capture": "side-cpu" },
+    { "control": { "pointerOutside": true }, "inspect": "layout", "label": "left", "expect": { "treemap.card": null } }
   ]
 }

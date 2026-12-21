@@ -1167,50 +1167,23 @@ impl Desktop {
                         )
                     })
                     .collect();
-                let row = row.child(self.segments("process-view", views, cx));
-                let row = if self.process.view == ProcessView::Treemap {
-                    // The metric is one slot with a menu, not four buttons.
-                    let metric = self.process.treemap_mode;
-                    row.child(
-                        div()
-                            .relative()
-                            .flex_shrink_0()
-                            .child(
-                                self.tool_face(
-                                    TREEMAP_METRIC,
-                                    label(&format!("processes.treemap.mode.{}", metric.as_str())),
-                                    None,
-                                    false,
-                                )
-                                // Fluent's chevron: the button opens a menu.
-                                // A box of its own keeps it centred on the text
-                                // whatever the glyph's own padding is.
-                                .child(
-                                    div()
-                                        .h(px(16.))
-                                        .w(px(14.))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .flex_shrink_0()
-                                        .child(
-                                            theme::glyph("ChevronDown")
-                                                .size(px(12.))
-                                                .text_color(self.nav.palette.ink.opacity(0.78)),
-                                        ),
-                                )
-                                .on_click(cx.listener(
-                                    |this, _, window, cx| this.open_metric_menu(window, cx),
-                                )),
-                            )
-                            .child(anchor_probe(TREEMAP_METRIC, self.nav.anchors.clone())),
-                    )
+                // The metric chooser comes and goes with its view, at the end
+                // of the controls that is free, so that choosing a view moves
+                // no button: they end at the bar's far side, and start at the
+                // near side of a row of their own.
+                let metric =
+                    (self.process.view == ProcessView::Treemap).then(|| self.metric_button(cx));
+                let (before, after) = if level < OWN_ROW {
+                    (metric, None)
                 } else {
-                    row
+                    (None, metric)
                 };
-                row.child(self.featured_button(cx))
+                row.children(before)
+                    .child(self.segments("process-view", views, cx))
+                    .child(self.featured_button(cx))
                     .child(self.visibility_controls(cx))
                     .child(self.details_button(cx))
+                    .children(after)
             }
             Page::Services => row.child(self.service_actions(cx)),
             Page::Performance => row.child(self.compact_device_controls(cx)),
@@ -1341,19 +1314,40 @@ impl Desktop {
             .child(anchor_probe(MORE, self.nav.anchors.clone()))
             .into_any_element()
     }
-    /// The distribution view's metric: one button, the four choices in its menu.
+    /// The distribution view's metric: one button, the choices in its menu.
+    fn metric_button(&self, cx: &Context<Self>) -> Div {
+        let mode = self.process.treemap_mode;
+        div()
+            .relative()
+            .flex_shrink_0()
+            .child(
+                self.tool_face(
+                    TREEMAP_METRIC,
+                    label(&format!("processes.treemap.mode.{mode}")),
+                    None,
+                    false,
+                )
+                .child(
+                    theme::glyph("ChevronDown")
+                        .size(px(12.))
+                        .text_color(self.nav.palette.ink.opacity(0.78)),
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.open_metric_menu(window, cx))),
+            )
+            .child(anchor_probe(TREEMAP_METRIC, self.nav.anchors.clone()))
+    }
     fn open_metric_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let items: Vec<MenuItem> = TreemapMode::ALL
             .iter()
             .map(|&mode| {
                 MenuItem::new(
-                    label(&format!("processes.treemap.mode.{}", mode.as_str())),
+                    label(&format!("processes.treemap.mode.{mode}")),
                     FrontendAction::TreemapMode(mode),
                 )
                 .checked(self.process.treemap_mode == mode)
             })
             .collect();
-        self.open_anchored(items, TREEMAP_METRIC, Side::Below, window, cx);
+        self.open_anchored(items, TREEMAP_METRIC, Side::Under, window, cx);
     }
 
     fn open_more_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1593,17 +1587,13 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> u8 {
         let navigation_at_top = self.navigation_at_top(window);
-        // The process page's bar carries the metric chooser only in the
-        // distribution view, and its width follows the chosen metric: a bar
-        // with different controls is a different fit to measure.
-        let metric_control =
-            if self.nav.page == Page::Processes && self.process.view == ProcessView::Treemap {
-                self.process.treemap_mode.as_str()
-            } else {
-                ""
-            };
+        // The metric chooser shows in the distribution view alone, as wide as
+        // the metric's name.
+        let metric = self
+            .shows_treemap()
+            .then(|| self.process.treemap_mode.as_str());
         let key = format!(
-            "{}|{}|{}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}|{}",
             self.nav.page,
             self.nav.font_size,
             theme::font_epoch(),
@@ -1611,8 +1601,7 @@ impl Desktop {
             argus_core::i18n::locale() as u8,
             // The history page's live button names what a click does.
             self.nav.page == Page::History && self.history_follows(),
-            self.process.view,
-            metric_control
+            metric.unwrap_or_default()
         );
         let regions = *self.nav.bar_regions.borrow();
         let room = self.page_bar_width(window);

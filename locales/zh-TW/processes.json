@@ -1,8 +1,7 @@
 {
   "treemap": {
-    "unattributed": "未归属",
-    "legend": "已归属",
-    "idle": "空闲",
+    "unattributed": "未歸屬",
+    "idle": "閒置",
     "mode": {
       "cpu": "CPU",
       "memory": "記憶體",
@@ -10,7 +9,6 @@
       "stacked": "上下"
     },
     "other": "其他",
-    "card": "{name}   {value}   {count} 個行程",
     "filtered": "未匹配"
   },
   "identityPending": "正在確認處理程序身分，請稍後重試。",

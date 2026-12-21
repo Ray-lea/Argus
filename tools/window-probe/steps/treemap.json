@@ -1,100 +1,22 @@
 {
-  "about": "检查分布视图在深浅主题、三种度量、窄窗口与切换时的画面：内存、CPU 与左右分栏各截一张，切换口径时录制一段，核对窄窗口下度量选择移入「更多 → 进程」菜单后视图仍可用。步骤用模拟快照，界面尺寸为逻辑像素。",
-  "window": [
-    1600,
-    1000
-  ],
+  "about": "分布视图：块取自按应用视图的行，名称与成员数一致；切换度量或改变窗口尺寸后，不等下一次采样即按新的尺寸排版（named）；切换视图时视图按钮不移位（pageBar.viewsLeft），宽窗口与控件独占一行时均如此；折叠的分类不从图上消失；搜索隐藏的进程归入“未匹配”；从连接页按 Enter 定位进程时，选中其所属程序的块。",
+  "window": [1600, 1000],
   "steps": [
-    {
-      "control": {
-        "page": "processes",
-        "view": "treemap",
-        "treemapMode": "memory",
-        "details": "closed",
-        "theme": "dark"
-      },
-      "wait": 1400,
-      "capture": "bar-chooser"
-    },
-    {
-      "control": {
-        "clickAnchor": "toolbar-treemap-metric"
-      },
-      "wait": 800,
-      "capture": "menu-open"
-    },
-    {
-      "control": {
-        "clickAnchor": "toolbar-treemap-metric"
-      },
-      "wait": 400
-    },
-    {
-      "control": {
-        "page": "processes",
-        "view": "treemap",
-        "treemapMode": "memory",
-        "details": "closed",
-        "theme": "dark"
-      },
-      "wait": 1500,
-      "capture": "dark-memory"
-    },
-    {
-      "control": {
-        "treemapMode": "cpu"
-      },
-      "wait": 1000,
-      "capture": "dark-cpu"
-    },
-    {
-      "control": {
-        "treemapMode": "sideBySide"
-      },
-      "wait": 1000,
-      "capture": "dark-side"
-    },
-    {
-      "record": {
-        "name": "metric-switch",
-        "ms": 2600
-      },
-      "control": {
-        "treemapMode": "memory"
-      }
-    },
-    {
-      "control": {
-        "theme": "light",
-        "treemapMode": "memory"
-      },
-      "wait": 1200,
-      "capture": "light-memory"
-    },
-    {
-      "control": {
-        "treemapMode": "sideBySide"
-      },
-      "wait": 1000,
-      "capture": "light-side"
-    },
-    {
-      "probe": "size 1000 700",
-      "wait": 1000,
-      "capture": "light-narrow"
-    },
-    {
-      "probe": "size 640 480",
-      "wait": 1000,
-      "capture": "light-minimum"
-    },
-    {
-      "control": {
-        "theme": "dark"
-      },
-      "probe": "size 640 480",
-      "wait": 900,
-      "capture": "dark-minimum"
-    }
+    { "control": { "page": "processes", "view": "apps", "details": "closed", "theme": "dark" }, "inspect": "layout", "label": "wide-apps", "expect": { "treemap": null } },
+    { "control": { "view": "treemap", "treemapMode": "memory" }, "inspect": "layout", "label": "wide-memory", "expectSame": { "pageBar.viewsLeft": "wide-apps" }, "expect": { "treemap.mode": "memory", "treemap.blocks.memory.0.title": "Visual Studio Code", "treemap.blocks.memory.0.named": true }, "capture": "dark-memory" },
+    { "control": { "clickAnchor": "toolbar-treemap-metric" }, "capture": "metric-menu" },
+    { "control": { "dismiss": true } },
+    { "control": { "treemapMode": "cpu" }, "inspect": "layout", "label": "wide-cpu", "expect": { "treemap.mode": "cpu", "treemap.blocks.cpu.0.title": "Visual Studio Code" }, "capture": "dark-cpu" },
+    { "control": { "treemapMode": "sideBySide" }, "inspect": "layout", "label": "wide-side", "expect": { "treemap.blocks.cpu.0.named": true, "treemap.blocks.memory.0.named": true }, "capture": "dark-side" },
+    { "control": { "treemapMode": "stacked", "theme": "light" }, "capture": "light-stacked" },
+    { "control": { "treemapMode": "memory" }, "capture": "light-memory" },
+    { "control": { "query": "chrome" }, "inspect": "layout", "label": "searched", "expect": { "treemap.blocks.memory.length": 4, "treemap.blocks.memory.0.title": "Google Chrome", "treemap.blocks.memory.1.title": "未匹配" }, "capture": "light-search" },
+    { "control": { "query": "" }, "probe": "size 700 700", "inspect": "layout", "label": "narrow-memory", "expect": { "treemap.blocks.memory.0.named": true }, "capture": "light-narrow" },
+    { "control": { "view": "apps" }, "inspect": "layout", "label": "narrow-apps", "expectSame": { "pageBar.viewsLeft": "narrow-memory" } },
+    { "control": { "view": "treemap", "theme": "dark" }, "probe": "size 640 480", "capture": "dark-minimum" },
+    { "control": { "page": "network", "connectionView": "list" }, "probe": "size 1600 1000" },
+    { "control": { "query": "chrome" } },
+    { "control": { "selectRow": 0 } },
+    { "control": { "keys": ["enter"] }, "inspect": "layout", "label": "revealed", "expect": { "page": "processes", "selectedRow": "Google Chrome" }, "capture": "revealed" }
   ]
 }

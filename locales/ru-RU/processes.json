@@ -1,7 +1,6 @@
 {
   "treemap": {
     "unattributed": "Не отнесено (ядро / кэш / общее)",
-    "legend": "Отнесено",
     "idle": "Простой",
     "mode": {
       "cpu": "CPU",
@@ -10,7 +9,6 @@
       "stacked": "Стопкой"
     },
     "other": "Прочее",
-    "card": "{name}   {value}   {count} процессов",
     "filtered": "Не совпало"
   },
   "visibility": {
