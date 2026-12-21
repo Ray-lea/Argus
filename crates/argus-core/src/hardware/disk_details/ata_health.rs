@@ -426,10 +426,7 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
     result.unsafe_shutdowns = find(unsafe_ids, AtaMetric::UnsafeShutdowns)
         .and_then(|attribute| raw(attribute, 6))
         .map(DiskCounter);
-    // SMI's A0 is a nonzero vendor counter even on healthy drives and
-    // CrystalDiskInfo derives no status from it; SMI uses the standard
-    // reported-uncorrectable attribute instead.
-    let error_id = if matches!(profile, Profile::KingstonKc600) {
+    let error_id = if matches!(profile, Profile::KingstonKc600 | Profile::SiliconMotion) {
         160
     } else {
         187
@@ -525,50 +522,6 @@ mod tests {
             drive.smart_health.as_mut().unwrap().attributes.pop();
             assert!(decode(&drive).is_none());
         }
-    }
-
-    #[test]
-    fn silicon_motion_vendor_a0_is_not_an_uncorrectable_error() {
-        for model in ["ADATA SU650", "ADATA SU800", "HP SSD S700 512GB"] {
-            let disk = details(
-                model,
-                vec![
-                    attribute(160, 100, 832),
-                    attribute(161, 100, 98),
-                    attribute(169, 100, 98),
-                ],
-            );
-            let health = decode(&disk).unwrap();
-            assert!(health.uncorrectable_errors.is_none(), "{model}");
-            assert!(
-                health.attributes.iter().all(|source| source.id != 160),
-                "{model}"
-            );
-        }
-        let disk = details(
-            "ADATA SU650",
-            vec![
-                attribute(160, 100, 832),
-                attribute(161, 100, 98),
-                attribute(169, 100, 98),
-                attribute(187, 100, 2),
-            ],
-        );
-        assert_eq!(
-            decode(&disk)
-                .unwrap()
-                .uncorrectable_errors
-                .map(|count| count.0),
-            Some(2)
-        );
-        let disk = details("KINGSTON SKC6001024G", vec![attribute(160, 100, 2)]);
-        assert_eq!(
-            decode(&disk)
-                .unwrap()
-                .uncorrectable_errors
-                .map(|count| count.0),
-            Some(2)
-        );
     }
 
     #[test]

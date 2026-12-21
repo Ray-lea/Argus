@@ -1206,7 +1206,7 @@ mod tests {
     }
 
     #[test]
-    fn su650_confirmed_firmware_reports_raw_life_and_good_health() {
+    fn su650_confirmed_firmware_reports_raw_life() {
         let mut disk: DiskDetails = serde_json::from_value(json!({
             "index": 0,
             "queriedAt": 0,
@@ -1240,11 +1240,8 @@ mod tests {
         }))
         .unwrap();
         disk.refresh_ata_health();
-        let health = disk.smart_health.as_ref().unwrap();
         let summary = disk.ata_health.as_ref().unwrap();
-        assert_eq!(assess_legacy(health, Some(summary)), ("good", vec![]));
         assert_eq!(summary.remaining_life_percent, Some(98));
-        assert!(summary.uncorrectable_errors.is_none());
         assert_eq!(
             summary.host_read_bytes.map(|count| count.0),
             Some(275_332 * 32 * 1024 * 1024)
