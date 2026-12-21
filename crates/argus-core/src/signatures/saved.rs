@@ -6,7 +6,7 @@
 //! stays in the local data folder and goes with the history when the user
 //! clears that (`SignatureStore::forget`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -99,6 +99,11 @@ pub(super) fn read(path: &Path, now: i64) -> Vec<Entry> {
     }
 }
 
+/// Where `write` puts the new file before it replaces the one at `path`.
+pub(super) fn staged(path: &Path) -> PathBuf {
+    path.with_extension("json.tmp")
+}
+
 /// Replaces the file with `files`, the latest checked first and no more than
 /// `MOST` of them.
 pub(super) fn write(path: &Path, mut files: Vec<Entry>) -> std::io::Result<()> {
@@ -109,7 +114,7 @@ pub(super) fn write(path: &Path, mut files: Vec<Entry>) -> std::io::Result<()> {
         files,
     })?;
     // One process has this profile, and the store writes one file at a time.
-    let staged = path.with_extension("json.tmp");
+    let staged = staged(path);
     std::fs::write(&staged, bytes)
         .and_then(|()| std::fs::rename(&staged, path))
         .inspect_err(|_| {

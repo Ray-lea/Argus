@@ -177,6 +177,9 @@ struct Files {
     closed: bool,
     /// `known` has results the cache file does not.
     unsaved: bool,
+    /// Counts `forget`: a look begun before one tells whoever asked, and is
+    /// not kept.
+    era: u64,
 }
 
 struct Shared {
@@ -298,20 +301,41 @@ impl SignatureStore {
             .expect("a whole read tells what the file is")
     }
 
-    /// Forgets the programs seen, in the cache file as well.
-    pub fn forget(&self) {
+    /// Forgets the programs seen, in the cache file as well: what is being
+    /// looked at or waits for it is dropped, and the processes that wait for
+    /// an answer ask again. An error when the file, or a copy of it being
+    /// written, could not be deleted.
+    pub fn forget(&self) -> std::io::Result<()> {
         let _disk = self.shared.disk.lock().unwrap_or_else(|e| e.into_inner());
+        // The file is not read after this: one being read is taken first.
+        self.shared.loaded.call_once(|| {});
         {
             let mut files = self.shared.lock();
             files.known.clear();
+            files.waiting.clear();
+            files.quick.clear();
+            files.whole.clear();
             files.unsaved = false;
+            files.era = files.era.wrapping_add(1);
         }
-        if let Some(path) = &self.shared.cache
-            && let Err(error) = std::fs::remove_file(path)
-            && error.kind() != std::io::ErrorKind::NotFound
-        {
-            crate::diagnostics::file_failure("delete signature cache", path, &error);
+        self.shared.told.fetch_add(1, Ordering::Release);
+        let Some(path) = &self.shared.cache else {
+            return Ok(());
+        };
+        let mut result = Ok(());
+        for path in [saved::staged(path), path.clone()] {
+            if let Err(error) = std::fs::remove_file(&path)
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                crate::diagnostics::file_failure("delete signature cache", &path, &error);
+                result = result.and(Err(error));
+            }
         }
+        if result.is_err() {
+            // Written over with what is checked from now on, if it can be.
+            self.shared.lock().unsaved = true;
+        }
+        result
     }
 }
 
@@ -359,20 +383,25 @@ impl Shared {
     fn look(&self, path: &str, whole: bool, aside: bool) -> Option<Arc<Signature>> {
         let key: Box<str> = path.to_lowercase().into();
         let now = unix_ms();
-        let held = self
-            .lock()
-            .known
-            .get(&key)
-            .filter(|known| saved::stands(known.checked, now))
-            .and_then(|known| known.stamp);
+        let (held, era) = {
+            let files = self.lock();
+            let held = files
+                .known
+                .get(&key)
+                .filter(|known| saved::stands(known.checked, now))
+                .and_then(|known| known.stamp);
+            (held, files.era)
+        };
         let started = Instant::now();
         let look = || (self.looks)(path, held, whole);
         let told = if aside { in_background(look) } else { look() };
         let mut files = self.lock();
+        // Forgotten meanwhile (`forget`): what was asked for then is not kept.
+        let forgotten = files.era != era;
         let (stamp, signature) = match told {
             Look::Unchanged => {
-                let Some(known) = files.known.get_mut(&key) else {
-                    // Forgotten meanwhile (`forget`): looked at as a new file.
+                let Some(known) = files.known.get_mut(&key).filter(|_| !forgotten) else {
+                    // Looked at as a new file.
                     drop(files);
                     return self.look(path, whole, aside);
                 };
@@ -382,7 +411,7 @@ impl Shared {
                 return Some(signature);
             }
             Look::Whole(size) => {
-                if files.enabled && files.waiting.contains(&key) {
+                if !forgotten && files.enabled && files.waiting.contains(&key) {
                     files.whole.insert((size, path.into()));
                 }
                 return None;
@@ -390,8 +419,13 @@ impl Shared {
             Look::Checked(stamp, signature) => (Some(stamp), signature),
             Look::Unreadable => (None, Signature::unnamed(State::Unknown)),
         };
-        files.unsaved |= signature.state.lasting();
         let signature = Arc::new(signature);
+        if forgotten {
+            // Told to whoever checks it now; a process that waits for it
+            // asks again (`forget`).
+            return Some(signature);
+        }
+        files.unsaved |= signature.state.lasting();
         files.known.insert(
             key.clone(),
             Known {
@@ -761,10 +795,126 @@ mod tests {
         assert_eq!(next.check("own.exe").state, State::Untrusted);
         assert_eq!(disk.reads.load(Ordering::Relaxed), 3);
 
-        next.forget();
+        next.forget().unwrap();
         assert!(!cache.exists());
         next.check("app.exe");
         assert_eq!(disk.reads.load(Ordering::Relaxed), 4);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("argus-signatures-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_look_begun_before_forgetting_is_not_kept() {
+        let dir = scratch("forget-race");
+        let cache = dir.join("signatures.json");
+        let stamp = Stamp {
+            size: 20,
+            written: 1,
+            changed: 1,
+        };
+        // Each look waits until the test lets it finish.
+        let (entered, looking) = std::sync::mpsc::channel();
+        let (finish, finishing) = std::sync::mpsc::channel::<()>();
+        let (entered, finishing) = (Mutex::new(entered), Mutex::new(finishing));
+        let store = SignatureStore::with(
+            Box::new(move |_, _, _| {
+                entered.lock().unwrap().send(()).unwrap();
+                finishing.lock().unwrap().recv().unwrap();
+                Look::Checked(stamp, Signature::unnamed(State::Embedded))
+            }),
+            false,
+            Some(cache.clone()),
+        );
+        {
+            let mut files = store.shared.lock();
+            files.waiting.insert("queued.exe".into());
+            files.quick.push_back("queued.exe".into());
+            files.whole.insert((30, "large.exe".into()));
+        }
+        // A program that has exited is being read through.
+        let reading = {
+            let store = store.clone();
+            std::thread::spawn(move || store.shared.look("Gone.exe", true, false))
+        };
+        looking.recv().unwrap();
+        let before = store.told();
+        store.forget().unwrap();
+        assert!(store.told() > before, "the processes running ask again");
+        finish.send(()).unwrap();
+        // Told to whoever asked, but neither kept nor written.
+        let told = reading.join().unwrap().unwrap();
+        assert_eq!(told.state, State::Embedded);
+        {
+            let files = store.shared.lock();
+            assert!(files.known.is_empty() && !files.unsaved);
+            assert!(files.waiting.is_empty() && files.quick.is_empty() && files.whole.is_empty());
+        }
+        store.shared.save();
+        assert!(!cache.exists());
+
+        // What is looked at afterwards is kept.
+        finish.send(()).unwrap();
+        assert_eq!(store.check("Gone.exe").state, State::Embedded);
+        assert!(store.shared.lock().known.contains_key("gone.exe"));
+        store.shared.save();
+        assert!(cache.exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn forgetting_deletes_a_copy_being_written_and_tells_a_failure() {
+        let dir = scratch("forget-files");
+        let cache = dir.join("signatures.json");
+        let staged = saved::staged(&cache);
+        std::fs::write(&cache, b"{}").unwrap();
+        std::fs::write(&staged, b"{").unwrap();
+        let disk = Arc::new(Disk::default());
+        disk.store(Some(cache.clone())).forget().unwrap();
+        assert!(!cache.exists() && !staged.exists());
+
+        // Something that cannot be deleted in its place.
+        std::fs::create_dir(&cache).unwrap();
+        let store = disk.store(Some(cache.clone()));
+        assert!(store.forget().is_err());
+        assert!(store.shared.lock().unsaved, "written over when it can be");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A cache file that could not be deleted is not read in the same run:
+    /// its programs are looked at anew.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_could_not_be_forgotten_is_not_read_again() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = scratch("forget-held");
+        let cache = dir.join("signatures.json");
+        let disk = Arc::new(Disk::default());
+        disk.put("app.exe", 20, State::Embedded);
+        let first = disk.store(Some(cache.clone()));
+        first.check("app.exe");
+        first.shared.save();
+        assert_eq!(disk.reads.load(Ordering::Relaxed), 1);
+
+        // Held open without leave to delete it, as another program may.
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1) // FILE_SHARE_READ
+            .open(&cache)
+            .unwrap();
+        let next = disk.store(Some(cache.clone()));
+        assert!(next.forget().is_err());
+        next.check("app.exe");
+        assert_eq!(disk.reads.load(Ordering::Relaxed), 2, "not taken from it");
+        drop(held);
+        next.forget().unwrap();
+        assert!(!cache.exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
