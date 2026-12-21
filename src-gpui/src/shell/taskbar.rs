@@ -2707,7 +2707,9 @@ impl Room {
 /// read (`Geometry::parts`), the rooms keep clear of where they truly lie:
 /// the start button rather than the shell's `Start` window, the task
 /// buttons, however far their labels take them, the widgets button only
-/// where it shows, and the clock of another display's taskbar.
+/// where it shows, and the clock of another display's taskbar. Read with
+/// the start button, the buttons alone bound the room after them, wherever
+/// the start button lies.
 pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
     let px = |logical: f32| (logical * geometry.scale).round() as i32;
     let vertical = geometry.vertical();
@@ -2746,11 +2748,10 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
     // The start button as read where it shows within the taskbar: the
     // shell's `Start` window may lie at the taskbar's start for a while,
     // which leaves a centred taskbar no room on either side.
-    let start = parts
-        .and_then(|parts| parts.start)
-        .filter(|start| {
-            (0..2).all(|i| geometry.bar[i] <= start[i] && start[i + 2] <= geometry.bar[i + 2])
-        })
+    let start_read = parts.and_then(|parts| parts.start).filter(|start| {
+        (0..2).all(|i| geometry.bar[i] <= start[i] && start[i + 2] <= geometry.bar[i + 2])
+    });
+    let start = start_read
         .or(geometry.start)
         .map(|start| (start[axis] - from, start[axis + 2] - from));
     // Read, the buttons' true ends, and the widgets button where it shows
@@ -2810,11 +2811,19 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
         at_end: true,
         narrows: false,
     };
-    // The mirror above follows the start button sooner than the buttons
-    // come and go; labelled, they reach further.
+    // The mirror above follows the shell's `Start` window sooner than the
+    // buttons as read come and go; labelled, they reach further. The start
+    // button read with them is no sooner, and need not lead buttons centred
+    // about the taskbar's middle (a tool such as Windhawk's "Start button
+    // always on the left" keeps it at the taskbar's start, #656): there the
+    // buttons alone bound the room by the tray.
     if let Some((first, last)) = buttons {
         before.end = before.end.min(first - gap);
-        after.start = after.start.max(last + gap);
+        after.start = if start_read.is_some() {
+            last + gap
+        } else {
+            after.start.max(last + gap)
+        };
     }
     if let Some((at, end)) = widgets_at {
         if buttons.is_none_or(|(first, _)| end <= first) {
@@ -3668,6 +3677,47 @@ mod tests {
             ..stale
         };
         assert_eq!(place(&outside, 200, TaskbarPlace::Start), None);
+    }
+
+    #[test]
+    fn a_start_button_kept_at_the_taskbars_start_leaves_the_room_by_the_tray() {
+        // Buttons centred, the start button kept at the taskbar's start by
+        // Windhawk's "Start button always on the left" (#656): read there,
+        // the other buttons about the middle, split from the group that
+        // holds the tray (the start button lies outside it).
+        let row = |(from, to): (i32, i32)| [from, 1392, to, 1440];
+        let kept = Geometry {
+            start: Some(row((1076, 1124))),
+            parts: Some(Parts {
+                buttons: Some(row((1124, 1460))),
+                start: Some(row((0, 48))),
+                widgets: None,
+                tray: Some(row((2047, 2560))),
+            }),
+            ..geometry()
+        };
+        let by_tray = Room {
+            start: 1460 + 4,
+            end: 2047 - 4,
+            at_end: true,
+            narrows: false,
+        };
+        assert_eq!(rooms(&kept, TaskbarPlace::Tray)[0], by_tray);
+        assert_eq!(place(&kept, 200, TaskbarPlace::Tray), Some(2043 - 200));
+        // No room before the start button: "the taskbar's start" goes by the
+        // tray too.
+        assert_eq!(place(&kept, 200, TaskbarPlace::Start), Some(2043 - 200));
+        // The buttons read from the start button on, as where the widgets
+        // button shares their group; the `Start` window not found.
+        let from_start = Geometry {
+            start: None,
+            parts: Some(Parts {
+                buttons: Some(row((0, 1460))),
+                ..kept.parts.unwrap()
+            }),
+            ..kept
+        };
+        assert_eq!(rooms(&from_start, TaskbarPlace::Tray)[0], by_tray);
     }
 
     #[test]
