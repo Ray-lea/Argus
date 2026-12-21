@@ -182,6 +182,9 @@ pub(in crate::frontend) struct DialogFrame {
     from: Pixels,
     to: Pixels,
     since: Instant,
+    /// How long the height eased as last drawn: none under reduced motion,
+    /// nor while a release folds (`dialog_follow`).
+    length: Duration,
     /// What the body is held to so that it cannot scroll: the room the drawn
     /// height leaves it. `None` once its content is taller than the dialog
     /// can grow and the height has settled; then the body scrolls.
@@ -206,6 +209,12 @@ impl DialogFrame {
         } else {
             self.from + (self.to - self.from) * theme::ease_move(t)
         }
+    }
+
+    /// Whether the height has come to `to`, easing as it was last drawn: at
+    /// once under reduced motion (test only, `dialog.settled`).
+    fn settled(&self, now: Instant) -> bool {
+        self.height(now, self.length) == self.to
     }
 
     fn place(
@@ -241,6 +250,7 @@ impl DialogFrame {
             self.to = target;
             self.since = now;
         }
+        self.length = length;
         let height = self.height(now, length);
         if centered {
             self.top = ((viewport - height) / 2.).max(edge);
@@ -652,7 +662,7 @@ impl Desktop {
             "allPrivileges":modal.args.get("allPrivileges"),
             "identitySummary":modal.args.get("identitySummary"),
             "failureKind":modal.args["failure"].get("kind"),
-            "settled":frame.is_some_and(|frame| frame.height(Instant::now(), theme::motion_duration()) == frame.to),
+            "settled":frame.is_some_and(|frame| frame.settled(Instant::now())),
             "centered":frame.is_some_and(|frame| (f32::from(frame.top+frame.to/2.-frame.viewport/2.)).abs()<0.5),
             "top":frame.map(|frame|f32::from(frame.top)),"height":frame.map(|frame|f32::from(frame.to)),
             "scrollY":frame.map(|frame|f32::from(frame.scroll.offset().y).abs())})
@@ -714,6 +724,7 @@ impl Desktop {
                     from: natural,
                     to: natural,
                     since: now,
+                    length,
                     clip: None,
                     scroll: ScrollHandle::new(),
                 });
@@ -1039,9 +1050,32 @@ mod frame_tests {
             from: px(0.),
             to: px(0.),
             since: now,
+            length: Duration::ZERO,
             clip: None,
             scroll: ScrollHandle::new(),
         }
+    }
+
+    #[test]
+    fn a_height_drawn_without_easing_is_settled_at_once() {
+        let now = Instant::now();
+        let motion = Duration::from_millis(167);
+        let layout = DialogLayout {
+            viewport: px(900.),
+            edge: px(32.),
+            limit: px(868.),
+            centered: false,
+        };
+        let mut frame = frame(now);
+        frame.place(px(240.), layout, now, Duration::ZERO);
+        // Under reduced motion the new height is drawn at once.
+        let (height, _) = frame.place(px(300.), layout, now, Duration::ZERO);
+        assert_eq!(height, px(300.));
+        assert!(frame.settled(now));
+        // Eased, it settles once the easing has run.
+        frame.place(px(360.), layout, now, motion);
+        assert!(!frame.settled(now + Duration::from_millis(100)));
+        assert!(frame.settled(now + motion));
     }
 
     #[test]
