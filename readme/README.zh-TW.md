@@ -77,7 +77,7 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-zh-TW-dark.svg"><img src="../docs/images/features/processes-zh-TW-light.svg" width="390" alt="處理程序頁從依應用程式檢視切換到處理程序樹，再搜尋 code，篩選出 Visual Studio Code 及其子處理程序"></picture><br><b>處理程序</b>：依應用程式、處理程序樹或清單檢視，支援搜尋、排序與結束處理程序樹；可多選批次結束或調整優先順序與 CPU 核心，支援處理程序檢查（控制代碼、模組、執行緒）並標出疑似資源洩漏。</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-zh-TW-dark.svg"><img src="../docs/images/features/processes-zh-TW-light.svg" width="390" alt="處理程序頁從依應用程式檢視切換到處理程序樹，再搜尋 code，篩選出 Visual Studio Code 及其子處理程序"></picture><br><b>處理程序</b>：依應用程式、處理程序樹、清單或分佈檢視，支援搜尋、排序與結束處理程序樹；可多選批次結束或調整優先順序與 CPU 核心，支援處理程序檢查（控制代碼、模組、執行緒），並在名稱旁標出 32 位元、未簽署、沒有回應與疑似資源洩漏的程式。</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-zh-TW-dark.svg"><img src="../docs/images/features/performance-zh-TW-light.svg" width="390" alt="效能頁顯示 CPU 使用率、速度、溫度與功耗，以及每個效能核心與效率核心的折線"></picture><br><b>效能</b>：CPU 各核心、時脈、溫度與功耗，網路速率，以及記憶體、磁碟（SMART）與顯示卡詳細資料</td>
 </tr>
 <tr>
