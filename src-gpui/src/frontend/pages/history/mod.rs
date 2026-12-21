@@ -11,6 +11,7 @@ mod axes;
 mod bar;
 mod chooser;
 mod lanes;
+mod marks;
 mod navigator;
 mod picker;
 mod readings;

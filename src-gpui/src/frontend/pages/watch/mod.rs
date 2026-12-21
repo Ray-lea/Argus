@@ -318,6 +318,7 @@ impl Desktop {
                             .text_color(p.ink)
                             .child(watch.name.clone()),
                     )
+                    .children(self.watched_marks(watch))
                     .child(self.watch_status_pill(state, waiting))
                     .when(live_runs > 1, |d| {
                         d.child(
