@@ -1777,7 +1777,11 @@ impl Desktop {
             inactive_frame_interval: None,
             ..Default::default()
         };
+        // Made while Argus starts to the tray, the flyout may be the first
+        // window to create a swap chain and, once shown, to present.
+        let creating = crate::graphics_startup::hold();
         let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+            crate::graphics_startup::opened(creating, window);
             cx.new(|cx| Flyout::new(desktop, desktop_window, host, activate, test, window, cx))
         });
         self.tray.opening = true;

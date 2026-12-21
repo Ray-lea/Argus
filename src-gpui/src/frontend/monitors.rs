@@ -894,7 +894,11 @@ impl Desktop {
             ..Default::default()
         };
         let opened_with = settings.clone();
+        // While Argus starts to the tray, the monitor may be the first
+        // window to present.
+        let creating = crate::graphics_startup::hold();
         let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+            crate::graphics_startup::opened(creating, window);
             let view = cx.new(|cx| DeskMonitor::new(settings, gauges, curves, window, cx));
             // Laid out off screen first; it shows at its place once its
             // height is known. This runs before the first frame, which
