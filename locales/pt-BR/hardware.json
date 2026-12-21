@@ -1,6 +1,6 @@
 {
   "scene": {
-    "title": "Visão geral da placa-mãe",
+    "title": "Visão geral do dispositivo",
     "hint": "Arraste para girar · Role para ampliar · Clique em um componente para inspecionar",
     "zoomIn": "Ampliar",
     "zoomOut": "Reduzir",
@@ -8,8 +8,12 @@
     "fit": "Ajustar visualização",
     "autoRotate": "Rotação automática",
     "labels": "Rótulos dos componentes",
-    "resizeHeight": "Redimensionar a altura da visão da placa",
-    "resize": "Redimensionar a visão da placa e a autoverificação"
+    "resizeHeight": "Redimensionar a altura da visão do dispositivo",
+    "resize": "Redimensionar a visão do dispositivo e a autoverificação",
+    "form": "Modelo do dispositivo",
+    "formBoard": "Placa-mãe do PC",
+    "formLaptop": "Notebook Apple",
+    "formTablet": "Surface Pro"
   },
   "selfcheck": {
     "title": "Autoteste de hardware",

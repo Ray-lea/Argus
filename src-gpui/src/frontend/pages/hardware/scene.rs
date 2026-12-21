@@ -7,9 +7,9 @@ use argus_core::tr;
 use argus_view_logic::hardware_scene::binding::{board_counts, part_visuals};
 use argus_view_logic::hardware_scene::board::annotated_parts;
 use argus_view_logic::hardware_scene::{
-    Box3, Camera, ColorRole, CpuReading, DiskReading, GpuReading, MAX_CPU_SOCKETS, MemoryReading,
-    NicReading, PartDeco, PartId, PartShape, PartStatus, PartVisual, SceneReadings, ScreenPoint,
-    Vec3, layout, sorted_boxes,
+    Box3, Camera, ColorRole, CpuReading, DeviceForm, DiskReading, GpuReading, MAX_CPU_SOCKETS,
+    MemoryReading, NicReading, PartDeco, PartId, PartShape, PartStatus, PartVisual, SceneReadings,
+    ScreenPoint, Vec3, layout_for, sorted_boxes,
 };
 use gpui_kit::gpui::{Hsla, PathBuilder, Point, point, rgb};
 use std::collections::BTreeMap;
@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 pub(super) struct SceneModel {
     pub parts: Vec<PartShape>,
     pub visuals: BTreeMap<PartId, PartVisual>,
+    pub form: DeviceForm,
 }
 
 /// Reads the live hardware snapshot into the scene's plain readings.
@@ -125,13 +126,18 @@ pub(super) fn scene_model(
     snapshot: Option<&argus_core::Snapshot>,
     overrides: &[(PartId, PartStatus)],
     custom: Option<&argus_view_logic::hardware_scene::custom::CustomBoardModel>,
+    form: DeviceForm,
 ) -> SceneModel {
     let readings = snapshot.map(readings_from_snapshot).unwrap_or_default();
     let counts = board_counts(&readings);
-    let parts = custom.map_or_else(|| layout(&counts), |model| model.parts.clone());
+    let parts = custom.map_or_else(|| layout_for(form, &counts), |model| model.parts.clone());
     let mut visuals = part_visuals(&readings, &parts);
     argus_view_logic::hardware_scene::binding::apply_overrides(&mut visuals, overrides);
-    SceneModel { parts, visuals }
+    SceneModel {
+        parts,
+        visuals,
+        form,
+    }
 }
 
 fn screen_point(origin: Point<Pixels>, screen: ScreenPoint) -> Point<Pixels> {
@@ -231,6 +237,7 @@ fn role_color(role: ColorRole, palette: &Palette, empty: bool) -> Hsla {
         // `chart_surface` would turn it near-white and lose the solid board
         // look against the pale scene.
         ColorRole::Board => rgb(0x1e3a2e).into(),
+        ColorRole::Chassis => rgb(0xaeb6c2).into(),
         // The processor is drawn in its chart colour so it stays legible on
         // both themes; the control surface alone is near-white in light mode.
         ColorRole::Socket => palette.cpu.opacity(0.9),
@@ -416,7 +423,308 @@ fn paint_deco(
             );
         }
         PartDeco::Capacitors { .. } => {}
+        // Portable shells are painted by `paint_portable_box` on every box.
+        PartDeco::Laptop | PartDeco::Tablet => {}
     }
+}
+
+fn project_points(
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    points: &[Vec3],
+) -> Option<Vec<ScreenPoint>> {
+    points
+        .iter()
+        .map(|point| camera.project(*point, width, height))
+        .collect()
+}
+
+fn fill_projected(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    points: &[Vec3],
+    color: Hsla,
+    stroke: Option<(f32, Hsla)>,
+) {
+    let Some(projected) = project_points(camera, width, height, points) else {
+        return;
+    };
+    fill_polygon(window, origin, &projected, color);
+    if let Some((stroke_width, stroke_color)) = stroke {
+        stroke_polygon(window, origin, &projected, stroke_width, stroke_color, true);
+    }
+}
+
+fn stroke_projected(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    points: &[Vec3],
+    stroke_width: f32,
+    color: Hsla,
+    close: bool,
+) {
+    let Some(projected) = project_points(camera, width, height, points) else {
+        return;
+    };
+    stroke_polygon(window, origin, &projected, stroke_width, color, close);
+}
+
+/// Paints the display, keyboard deck or kickstand details on a portable
+/// shell box. The shell boxes are ordinary `Chassis` boxes; these details
+/// sit just in front of their faces.
+fn paint_portable_box(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    volume: &Box3,
+    eye: Vec3,
+    deco: PartDeco,
+) {
+    let size = volume.size;
+    if size.y > 10.0 && size.z < 1.5 && size.x > 10.0 {
+        paint_display(window, origin, camera, width, height, volume, eye, deco);
+    } else if size.y < 1.0 && size.x > 15.0 && size.z > 4.0 {
+        paint_keyboard_deck(window, origin, camera, width, height, volume);
+    } else if size.y > 5.0 && size.z < 1.0 {
+        paint_kickstand(window, origin, camera, width, height, volume);
+    }
+}
+
+/// Paints the screen (or the back of the lid) on an upright display box.
+fn paint_display(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    volume: &Box3,
+    eye: Vec3,
+    deco: PartDeco,
+) {
+    let (min, max) = (volume.min(), volume.max());
+    let front = eye.z > volume.center.z;
+    let z = if front { max.z + 0.03 } else { min.z - 0.03 };
+    let inset_x = (max.x - min.x) * 0.04;
+    let inset_y = (max.y - min.y) * 0.05;
+    let (x0, x1) = (min.x + inset_x, max.x - inset_x);
+    let (y0, y1) = (min.y + inset_y, max.y - inset_y);
+    if x1 <= x0 || y1 <= y0 {
+        return;
+    }
+    let center_3d = Vec3::new((x0 + x1) * 0.5, (y0 + y1) * 0.5, z);
+    let Some(center) = camera.project(center_3d, width, height) else {
+        return;
+    };
+    let half_width = match (
+        camera.project(Vec3::new(x0, (y0 + y1) * 0.5, z), width, height),
+        camera.project(Vec3::new(x1, (y0 + y1) * 0.5, z), width, height),
+    ) {
+        (Some(left), Some(right)) => {
+            ((right.x - left.x).powi(2) + (right.y - left.y).powi(2)).sqrt() * 0.5
+        }
+        _ => 0.,
+    };
+    let white: Hsla = rgb(0xffffff).into();
+    if front {
+        let panel = [
+            Vec3::new(x0, y0, z),
+            Vec3::new(x1, y0, z),
+            Vec3::new(x1, y1, z),
+            Vec3::new(x0, y1, z),
+        ];
+        let screen: Hsla = rgb(0x0d1722).into();
+        fill_projected(
+            window,
+            origin,
+            camera,
+            width,
+            height,
+            &panel,
+            screen,
+            Some((1., white.opacity(0.18))),
+        );
+        // A soft glare across the upper-left of the panel.
+        let glare = [
+            Vec3::new(x0 + (x1 - x0) * 0.06, y0 + (y1 - y0) * 0.5, z + 0.01),
+            Vec3::new(x0 + (x1 - x0) * 0.38, y1 - (y1 - y0) * 0.08, z + 0.01),
+            Vec3::new(x0 + (x1 - x0) * 0.52, y1 - (y1 - y0) * 0.08, z + 0.01),
+            Vec3::new(x0 + (x1 - x0) * 0.2, y0 + (y1 - y0) * 0.5, z + 0.01),
+        ];
+        fill_projected(
+            window,
+            origin,
+            camera,
+            width,
+            height,
+            &glare,
+            white.opacity(0.06),
+            None,
+        );
+        match deco {
+            PartDeco::Laptop => {
+                let radius = (half_width * 0.085).max(2.);
+                let body = regular_polygon(center, radius, 24, 0.);
+                fill_polygon(window, origin, &body, white.opacity(0.78));
+                let leaf_center = ScreenPoint {
+                    x: center.x + radius * 0.28,
+                    y: center.y - radius * 1.12,
+                };
+                let leaf = regular_polygon(leaf_center, radius * 0.36, 12, 0.6);
+                fill_polygon(window, origin, &leaf, white.opacity(0.78));
+            }
+            PartDeco::Tablet => {
+                let pane = (half_width * 0.11).max(2.5);
+                let offset = pane * 0.62;
+                let panes: Hsla = rgb(0x3b9cff).into();
+                let panes = panes.opacity(0.92);
+                for (dx, dy) in [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)] {
+                    let x = center.x + dx * offset;
+                    let y = center.y + dy * offset;
+                    let quad = [
+                        ScreenPoint {
+                            x: x - pane * 0.5,
+                            y: y - pane * 0.5,
+                        },
+                        ScreenPoint {
+                            x: x + pane * 0.5,
+                            y: y - pane * 0.5,
+                        },
+                        ScreenPoint {
+                            x: x + pane * 0.5,
+                            y: y + pane * 0.5,
+                        },
+                        ScreenPoint {
+                            x: x - pane * 0.5,
+                            y: y + pane * 0.5,
+                        },
+                    ];
+                    fill_polygon(window, origin, &quad, panes);
+                }
+            }
+            _ => {}
+        }
+    } else {
+        // The back of the lid: a faint logo and the camera dot near the top.
+        let radius = (half_width * 0.07).max(2.);
+        let ring = regular_polygon(center, radius, 20, 0.);
+        stroke_polygon(window, origin, &ring, 1.5, white.opacity(0.38), true);
+        if let Some(camera_dot) = camera.project(
+            Vec3::new((x0 + x1) * 0.5, y1 - (y1 - y0) * 0.06, z),
+            width,
+            height,
+        ) {
+            let dark: Hsla = rgb(0x1a1f26).into();
+            let dot = regular_polygon(camera_dot, 1.8, 10, 0.);
+            fill_polygon(window, origin, &dot, dark.opacity(0.7));
+        }
+    }
+}
+
+/// Paints the keyboard grid and touchpad on a flat deck or keyboard cover.
+fn paint_keyboard_deck(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    volume: &Box3,
+) {
+    let (min, max) = (volume.min(), volume.max());
+    let y = max.y + 0.03;
+    let x0 = min.x + 0.9;
+    let x1 = max.x - 0.9;
+    let z0 = volume.center.z + 0.5;
+    let z1 = max.z - 0.5;
+    if x1 <= x0 || z1 <= z0 {
+        return;
+    }
+    let span = z1 - z0;
+    let key_z1 = z0 + span * 0.62;
+    let rows: usize = if span > 5.5 { 4 } else { 3 };
+    let cols = 12;
+    let gap = 0.08;
+    let dark: Hsla = rgb(0x1a1f26).into();
+    let key_color = dark.opacity(0.72);
+    for row in 0..rows {
+        let kz0 = z0 + (key_z1 - z0) * (row as f32 / rows as f32) + gap * 0.5;
+        let kz1 = z0 + (key_z1 - z0) * ((row + 1) as f32 / rows as f32) - gap * 0.5;
+        for col in 0..cols {
+            let kx0 = x0 + (x1 - x0) * (col as f32 / cols as f32) + gap * 0.5;
+            let kx1 = x0 + (x1 - x0) * ((col + 1) as f32 / cols as f32) - gap * 0.5;
+            let key = [
+                Vec3::new(kx0, y, kz0),
+                Vec3::new(kx1, y, kz0),
+                Vec3::new(kx1, y, kz1),
+                Vec3::new(kx0, y, kz1),
+            ];
+            fill_projected(window, origin, camera, width, height, &key, key_color, None);
+        }
+    }
+    let pad_x0 = volume.center.x - (x1 - x0) * 0.22;
+    let pad_x1 = volume.center.x + (x1 - x0) * 0.22;
+    let pad_z0 = key_z1 + span * 0.08;
+    let pad_z1 = z1;
+    if pad_z1 > pad_z0 && pad_x1 > pad_x0 {
+        let white: Hsla = rgb(0xffffff).into();
+        let black: Hsla = rgb(0x000000).into();
+        let pad = [
+            Vec3::new(pad_x0, y, pad_z0),
+            Vec3::new(pad_x1, y, pad_z0),
+            Vec3::new(pad_x1, y, pad_z1),
+            Vec3::new(pad_x0, y, pad_z1),
+        ];
+        fill_projected(
+            window,
+            origin,
+            camera,
+            width,
+            height,
+            &pad,
+            black.opacity(0.16),
+            Some((1., white.opacity(0.28))),
+        );
+    }
+}
+
+/// Paints a thin frame on the visible face of a kickstand.
+fn paint_kickstand(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    volume: &Box3,
+) {
+    let (min, max) = (volume.min(), volume.max());
+    let z = max.z + 0.03;
+    let inset = 0.5;
+    let frame = [
+        Vec3::new(min.x + inset, min.y + inset, z),
+        Vec3::new(max.x - inset, min.y + inset, z),
+        Vec3::new(max.x - inset, max.y - inset, z),
+        Vec3::new(min.x + inset, max.y - inset, z),
+    ];
+    let white: Hsla = rgb(0xffffff).into();
+    stroke_projected(
+        window,
+        origin,
+        camera,
+        width,
+        height,
+        &frame,
+        1.,
+        white.opacity(0.22),
+        true,
+    );
 }
 
 /// Paints the whole board inside `bounds`.
@@ -453,7 +761,11 @@ pub(super) fn paint_scene(
     let pcb_ink: Hsla = rgb(0xffffff).into();
     let pcb_trace = pcb_ink.opacity(0.10);
     let pcb_edge = pcb_ink.opacity(0.26);
-    for shape in model.parts.iter().filter(|shape| shape.id == PartId::Board) {
+    for shape in model
+        .parts
+        .iter()
+        .filter(|shape| shape.id == PartId::Board && shape.role == ColorRole::Board)
+    {
         for volume in &shape.boxes {
             let corners = volume.corners();
             let center = volume.center;
@@ -528,12 +840,14 @@ pub(super) fn paint_scene(
         }
     }
     for render in sorted_boxes(&model.parts, camera, width, height) {
-        if render.part == PartId::Board {
-            continue;
-        }
         let Some((role, empty, deco)) = role_of(render.part) else {
             continue;
         };
+        // The desktop board's PCB is painted above as a closed slab; a
+        // portable shell uses the ordinary box pass.
+        if render.part == PartId::Board && role == ColorRole::Board {
+            continue;
+        }
         let volume = render.volume;
         let corners = volume.corners();
         let visual = model
@@ -542,7 +856,11 @@ pub(super) fn paint_scene(
             .copied()
             .unwrap_or_else(PartVisual::unknown);
         let base = role_color(role, palette, empty);
-        let color = status_color(base, visual.status, palette);
+        let color = if role == ColorRole::Chassis {
+            base
+        } else {
+            status_color(base, visual.status, palette)
+        };
         let center = volume.center;
         let top = face_polygon(camera, &corners, [4, 5, 6, 7], width, height);
         let top_quad = project_quad(camera, &corners, width, height);
@@ -551,20 +869,35 @@ pub(super) fn paint_scene(
             let alpha = (0.08 + 0.24 * visual.intensity).min(0.36);
             fill_polygon(window, origin, &expanded(&top, 1.12), glow.opacity(alpha));
         }
+        let chassis = role == ColorRole::Chassis;
+        let side_x_alpha = if chassis {
+            0.88
+        } else if eye.x > center.x {
+            0.58
+        } else {
+            0.46
+        };
+        let side_z_alpha = if chassis {
+            0.8
+        } else if eye.z > center.z {
+            0.46
+        } else {
+            0.58
+        };
         // Side faces: the two facing the camera.
         if eye.x > center.x {
             fill_polygon(
                 window,
                 origin,
                 &face_polygon(camera, &corners, [1, 2, 6, 5], width, height),
-                color.opacity(0.58),
+                color.opacity(side_x_alpha),
             );
         } else {
             fill_polygon(
                 window,
                 origin,
                 &face_polygon(camera, &corners, [0, 4, 7, 3], width, height),
-                color.opacity(0.46),
+                color.opacity(side_x_alpha),
             );
         }
         if eye.z > center.z {
@@ -572,21 +905,23 @@ pub(super) fn paint_scene(
                 window,
                 origin,
                 &face_polygon(camera, &corners, [3, 7, 6, 2], width, height),
-                color.opacity(0.46),
+                color.opacity(side_z_alpha),
             );
         } else {
             fill_polygon(
                 window,
                 origin,
                 &face_polygon(camera, &corners, [0, 1, 5, 4], width, height),
-                color.opacity(0.58),
+                color.opacity(side_z_alpha),
             );
         }
         fill_polygon(
             window,
             origin,
             &top,
-            color.opacity(if visual.status == PartStatus::Unknown {
+            color.opacity(if chassis {
+                1.
+            } else if visual.status == PartStatus::Unknown {
                 0.6
             } else {
                 0.95
@@ -602,7 +937,9 @@ pub(super) fn paint_scene(
             palette.stroke_strong.opacity(0.32),
             true,
         );
-        if let Some(quad) = top_quad
+        if model.form != DeviceForm::Board && matches!(deco, PartDeco::Laptop | PartDeco::Tablet) {
+            paint_portable_box(window, origin, camera, width, height, &volume, eye, deco);
+        } else if let Some(quad) = top_quad
             && top_boxes.get(&render.part) == Some(&volume)
         {
             paint_deco(window, origin, &quad, deco, palette, &visual);

@@ -1,6 +1,6 @@
 {
   "scene": {
-    "title": "마더보드 개요",
+    "title": "장치 개요",
     "hint": "드래그하여 회전 · 스크롤하여 확대/축소 · 클릭하여 부품 확인",
     "zoomIn": "확대",
     "zoomOut": "축소",
@@ -8,8 +8,12 @@
     "fit": "화면에 맞추기",
     "autoRotate": "자동 회전",
     "labels": "부품 레이블",
-    "resizeHeight": "보드 개요 높이 조정",
-    "resize": "보드 개요 및 자체 검사 창 너비 조정"
+    "resizeHeight": "장치 개요 높이 조정",
+    "resize": "장치 개요 및 자체 검사 창 너비 조정",
+    "form": "장치 모델",
+    "formBoard": "PC 마더보드",
+    "formLaptop": "Apple 노트북",
+    "formTablet": "Surface Pro"
   },
   "selfcheck": {
     "title": "하드웨어 자가 진단",

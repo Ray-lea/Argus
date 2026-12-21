@@ -1,6 +1,6 @@
 {
   "scene": {
-    "title": "Hauptplatinen-Übersicht",
+    "title": "Geräteübersicht",
     "hint": "Ziehen zum Drehen · Scrollen zum Zoomen · Klicken auf ein Bauteil zum Prüfen",
     "zoomIn": "Vergrößern",
     "zoomOut": "Verkleinern",
@@ -8,8 +8,12 @@
     "fit": "Ansicht anpassen",
     "autoRotate": "Automatisch drehen",
     "labels": "Bauteilbeschriftungen",
-    "resizeHeight": "Höhe der Board-Übersicht anpassen",
-    "resize": "Breite von Board-Übersicht und Selbstprüfung anpassen"
+    "resizeHeight": "Höhe der Geräteübersicht anpassen",
+    "resize": "Breite von Geräteübersicht und Selbstprüfung anpassen",
+    "form": "Gerätemodell",
+    "formBoard": "PC-Mainboard",
+    "formLaptop": "Apple-Notebook",
+    "formTablet": "Surface Pro"
   },
   "selfcheck": {
     "title": "Hardware-Selbsttest",

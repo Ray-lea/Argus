@@ -1,6 +1,6 @@
 {
   "scene": {
-    "title": "Aperçu de la carte mère",
+    "title": "Aperçu de l’appareil",
     "hint": "Faire glisser pour pivoter · Molette pour zoomer · Cliquer sur un composant pour l'inspecter",
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",
@@ -8,8 +8,12 @@
     "fit": "Ajuster la vue",
     "autoRotate": "Rotation automatique",
     "labels": "Étiquettes des composants",
-    "resizeHeight": "Redimensionner la hauteur de la vue de la carte",
-    "resize": "Redimensionner la vue de la carte et l’auto-vérification"
+    "resizeHeight": "Redimensionner la hauteur de la vue de l’appareil",
+    "resize": "Redimensionner la vue de l’appareil et l’auto-vérification",
+    "form": "Modèle d’appareil",
+    "formBoard": "Carte mère du PC",
+    "formLaptop": "Ordinateur portable Apple",
+    "formTablet": "Surface Pro"
   },
   "selfcheck": {
     "title": "Autotest du matériel",

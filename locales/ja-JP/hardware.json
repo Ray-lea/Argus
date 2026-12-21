@@ -1,6 +1,6 @@
 {
   "scene": {
-    "title": "マザーボード概要",
+    "title": "デバイス概要",
     "hint": "ドラッグで回転 · ホイールでズーム · クリックで部品を表示",
     "zoomIn": "拡大",
     "zoomOut": "縮小",
@@ -8,8 +8,12 @@
     "fit": "ビューに合わせる",
     "autoRotate": "自動回転",
     "labels": "パーツラベル",
-    "resizeHeight": "ボード概要の高さを調整",
-    "resize": "ボード概要とセルフチェック パネルの幅を調整"
+    "resizeHeight": "デバイス概要の高さを調整",
+    "resize": "デバイス概要とセルフチェック パネルの幅を調整",
+    "form": "デバイスモデル",
+    "formBoard": "PC マザーボード",
+    "formLaptop": "Apple ノートPC",
+    "formTablet": "Surface Pro"
   },
   "selfcheck": {
     "title": "ハードウェア自己診断",

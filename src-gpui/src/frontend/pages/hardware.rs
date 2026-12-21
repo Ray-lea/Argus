@@ -9,7 +9,7 @@ mod selfcheck;
 use super::*;
 use apps::AppsState;
 use argus_view_logic::hardware_scene::{
-    Camera, PartId, PartStatus, PartVisual, ScreenPoint, pick_at,
+    Camera, DeviceForm, PartId, PartStatus, PartVisual, ScreenPoint, pick_at,
 };
 use cleanup::CleanupState;
 use devices::{DeviceGuide, DeviceManagerState};
@@ -75,6 +75,10 @@ pub(in crate::frontend) struct HardwareState {
     /// The page's scroll container, so "locate in device manager" can bring
     /// the device manager section into view.
     content_scroll: ScrollHandle,
+    /// The device model drawn in the scene: the desktop board or a portable
+    /// form, auto-detected from the firmware identity and cycleable in the
+    /// scene toolbar.
+    form: DeviceForm,
     /// The imported custom board model, when one is in use.
     custom_model: Option<argus_view_logic::hardware_scene::custom::CustomBoardModel>,
     /// Whether the saved custom model was looked up on disk yet.
@@ -125,6 +129,10 @@ impl Default for HardwareState {
             polled_epoch: None,
             status_overrides: Vec::new(),
             content_scroll: ScrollHandle::new(),
+            form: {
+                let identity = argus_core::hardware::system_identity();
+                DeviceForm::detect(&identity.manufacturer, &identity.product, &identity.family)
+            },
             custom_model: None,
             custom_loaded: false,
             sidebar_width: HW_SIDEBAR_DEFAULT,
@@ -152,6 +160,7 @@ impl Desktop {
             self.snapshot.as_deref(),
             &self.hardware.status_overrides,
             self.hardware.custom_model.as_ref(),
+            self.hardware.form,
         );
         let dm_loaded = self.held.devices.get().is_some();
         let dm_total = self.held.devices.get().map_or(0, |tree| tree.devices.len());
@@ -243,6 +252,7 @@ impl Desktop {
             })
             .collect();
         let mut state = json!({
+            "form": self.hardware.form.key(),
             "yaw": self.hardware.camera.yaw,
             "pitch": self.hardware.camera.pitch,
             "distance": self.hardware.camera.distance,
@@ -666,6 +676,7 @@ impl Desktop {
             self.snapshot.as_deref(),
             &self.hardware.status_overrides,
             self.hardware.custom_model.as_ref(),
+            self.hardware.form,
         ));
         let focus = self.focus_for("hardware-scene", cx);
         let bounds_now = self
@@ -1142,6 +1153,30 @@ impl Desktop {
                     cx.notify();
                 })),
             )
+            .child({
+                self.btn_small_icon_named(
+                    "hardware-scene-form",
+                    label("hardware.scene.form"),
+                    "ComputerIcon",
+                    13.,
+                    Tone::Ghost,
+                )
+                .rounded_full()
+                .px(px(6.))
+                .tooltip(|window, cx| widgets::tooltip(label("hardware.scene.form"), window, cx))
+                .when(is_test, |button| {
+                    button.child(crate::frontend::layout::anchor_probe(
+                        "hardware-scene-form",
+                        anchors.clone(),
+                    ))
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.hardware.form = this.hardware.form.next();
+                    this.hardware.selected = None;
+                    this.hardware.hover = None;
+                    cx.notify();
+                }))
+            })
             .child(
                 self.btn_small_icon_named(
                     "hardware-model-import",
@@ -1464,6 +1499,7 @@ impl Desktop {
                     this.snapshot.as_deref(),
                     &this.hardware.status_overrides,
                     this.hardware.custom_model.as_ref(),
+                    this.hardware.form,
                 );
                 let hover = pick_at(&model.parts, &this.hardware.camera, width, height, screen)
                     .filter(|part| *part != PartId::Board);
@@ -1493,6 +1529,7 @@ impl Desktop {
                             this.snapshot.as_deref(),
                             &this.hardware.status_overrides,
                             this.hardware.custom_model.as_ref(),
+                            this.hardware.form,
                         );
                         let hit =
                             pick_at(&model.parts, &this.hardware.camera, width, height, screen);

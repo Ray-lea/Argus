@@ -70,6 +70,41 @@ pub fn gpu_adapters() -> GpuAdapters {
         .adapters()
 }
 
+/// The machine's firmware identity (manufacturer, product and board names),
+/// read once for choosing the hardware center's device model. Fields are
+/// empty when the firmware keys are unavailable.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SystemIdentity {
+    pub manufacturer: String,
+    pub product: String,
+    pub family: String,
+    pub board_manufacturer: String,
+    pub board_product: String,
+}
+
+/// Reads the machine's firmware identity from the ordinary BIOS registry
+/// keys. No privileged access is needed.
+#[cfg(windows)]
+pub fn system_identity() -> SystemIdentity {
+    use windows::core::{PCWSTR, w};
+    const BIOS_KEY: PCWSTR = w!(r"HARDWARE\DESCRIPTION\System\BIOS");
+    let read = |name: PCWSTR| registry::reg_string(BIOS_KEY, name).unwrap_or_default();
+    SystemIdentity {
+        manufacturer: read(w!("SystemManufacturer")),
+        product: read(w!("SystemProductName")),
+        family: read(w!("SystemFamily")),
+        board_manufacturer: read(w!("BaseBoardManufacturer")),
+        board_product: read(w!("BaseBoardProduct")),
+    }
+}
+
+/// No firmware identity is available off Windows.
+#[cfg(not(windows))]
+pub fn system_identity() -> SystemIdentity {
+    SystemIdentity::default()
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Hardware {

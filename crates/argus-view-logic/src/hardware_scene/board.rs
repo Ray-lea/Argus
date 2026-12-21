@@ -115,6 +115,8 @@ pub enum ColorRole {
     Metal,
     Button,
     Connector,
+    /// The aluminium shell of a portable device.
+    Chassis,
 }
 
 /// A box in board space.
@@ -187,6 +189,12 @@ pub enum PartDeco {
     Capacitors {
         count: u8,
     },
+    /// A laptop shell: the screen and the keyboard deck are painted on its
+    /// boxes instead of a circuit board.
+    Laptop,
+    /// A tablet shell: the display, kickstand and keyboard cover are painted
+    /// on its boxes.
+    Tablet,
 }
 
 /// A drawable part: its boxes, the colour family, the label anchor and its
@@ -240,6 +248,72 @@ fn gpu_z(index: u8) -> f32 {
 /// Network port center along x, in port order.
 fn nic_x(index: u8) -> f32 {
     -10.2 + index as f32 * 3.2
+}
+
+/// The machine form the hardware center draws: a desktop motherboard or a
+/// portable device.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DeviceForm {
+    /// A desktop motherboard.
+    #[default]
+    Board,
+    /// An Apple laptop (MacBook style).
+    Laptop,
+    /// A Surface Pro tablet.
+    Tablet,
+}
+
+impl DeviceForm {
+    /// The stable name used by test controls and state maps.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Board => "board",
+            Self::Laptop => "laptop",
+            Self::Tablet => "tablet",
+        }
+    }
+
+    /// The locale key of the model's name in the scene toolbar.
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::Board => "hardware.scene.formBoard",
+            Self::Laptop => "hardware.scene.formLaptop",
+            Self::Tablet => "hardware.scene.formTablet",
+        }
+    }
+
+    /// The next model in the scene toolbar's cycle.
+    pub fn next(self) -> Self {
+        match self {
+            Self::Board => Self::Laptop,
+            Self::Laptop => Self::Tablet,
+            Self::Tablet => Self::Board,
+        }
+    }
+
+    /// Detects a portable model from the firmware identity strings. Anything
+    /// else keeps the desktop motherboard.
+    pub fn detect(manufacturer: &str, product: &str, family: &str) -> Self {
+        let identity = [manufacturer, product, family]
+            .join(" ")
+            .to_ascii_lowercase();
+        if identity.contains("surface") {
+            return Self::Tablet;
+        }
+        if identity.contains("apple") || identity.contains("macbook") {
+            return Self::Laptop;
+        }
+        Self::Board
+    }
+}
+
+/// Builds the parts for the given machine form and hardware counts.
+pub fn layout_for(form: DeviceForm, counts: &BoardCounts) -> Vec<PartShape> {
+    match form {
+        DeviceForm::Board => layout(counts),
+        DeviceForm::Laptop => layout_laptop(counts),
+        DeviceForm::Tablet => layout_tablet(counts),
+    }
 }
 
 /// Builds the board's parts for the given hardware counts.
@@ -483,6 +557,378 @@ pub fn layout(counts: &BoardCounts) -> Vec<PartShape> {
     parts
 }
 
+/// An open Apple laptop: an aluminium deck with the rear hardware exposed,
+/// an upright display lid and the internal parts laid out like the board.
+fn layout_laptop(counts: &BoardCounts) -> Vec<PartShape> {
+    let mut parts = Vec::new();
+
+    // Aluminium deck and upright display lid.
+    parts.push(PartShape {
+        id: PartId::Board,
+        role: ColorRole::Chassis,
+        boxes: vec![
+            Box3::new(Vec3::new(0., 0.4, 0.), Vec3::new(22., 0.8, 15.)),
+            Box3::new(Vec3::new(0., 6.8, -7.0), Vec3::new(21., 12., 0.7)),
+        ],
+        anchor: Vec3::new(0., 2.0, 0.),
+        deco: PartDeco::Laptop,
+        empty: false,
+    });
+
+    // Processor, VRM heatsink and memory along the rear of the deck.
+    parts.push(PartShape {
+        id: PartId::Cpu(0),
+        role: ColorRole::Socket,
+        boxes: vec![
+            Box3::new(Vec3::new(-5.8, 0.95, -4.6), Vec3::new(3.0, 0.25, 3.0)),
+            Box3::new(Vec3::new(-5.8, 1.2, -4.6), Vec3::new(1.9, 0.35, 1.9)),
+        ],
+        anchor: Vec3::new(-5.8, 1.9, -4.6),
+        deco: PartDeco::Pins {
+            columns: 6,
+            rows: 6,
+        },
+        empty: false,
+    });
+    parts.push(PartShape {
+        id: PartId::Vrm,
+        role: ColorRole::Heatsink,
+        boxes: vec![
+            Box3::new(Vec3::new(-8.9, 0.95, -4.6), Vec3::new(1.6, 0.6, 5.0)),
+            Box3::new(Vec3::new(-8.0, 0.85, -4.6), Vec3::new(0.6, 0.4, 4.2)),
+        ],
+        anchor: Vec3::new(-8.9, 1.9, -4.6),
+        deco: PartDeco::Fins { count: 8 },
+        empty: false,
+    });
+    let slots = counts.ram_slots.clamp(1, MAX_RAM_SLOTS);
+    for index in 0..slots {
+        let x = -1.9 + index as f32 * 1.05;
+        let used = index < counts.ram_used.min(slots);
+        let mut boxes = vec![Box3::new(
+            Vec3::new(x, 0.95, -4.6),
+            Vec3::new(0.5, 0.3, 5.2),
+        )];
+        if used {
+            boxes.push(Box3::new(
+                Vec3::new(x, 1.25, -4.6),
+                Vec3::new(0.4, 0.85, 4.6),
+            ));
+        }
+        parts.push(PartShape {
+            id: PartId::Ram(index),
+            role: if used {
+                ColorRole::Memory
+            } else {
+                ColorRole::MemorySlot
+            },
+            boxes,
+            anchor: Vec3::new(x, if used { 1.9 } else { 1.4 }, -4.6),
+            deco: PartDeco::None,
+            empty: !used,
+        });
+    }
+    let mut disks_left = counts.disks;
+    for bay in 0..M2_BAYS {
+        let used = disks_left > 0;
+        if used {
+            disks_left -= 1;
+        }
+        let z = -5.8 + bay as f32 * 1.9;
+        let mut boxes = vec![Box3::new(
+            Vec3::new(4.0, 0.95, z),
+            Vec3::new(3.8, 0.25, 1.4),
+        )];
+        if used {
+            boxes.push(Box3::new(
+                Vec3::new(4.0, 1.25, z),
+                Vec3::new(3.3, 0.35, 1.0),
+            ));
+        }
+        parts.push(PartShape {
+            id: PartId::M2(bay),
+            role: if used {
+                ColorRole::Storage
+            } else {
+                ColorRole::StorageEmpty
+            },
+            boxes,
+            anchor: Vec3::new(4.0, if used { 1.8 } else { 1.4 }, z),
+            deco: PartDeco::None,
+            empty: !used,
+        });
+    }
+    for bay in 0..SATA_BAYS {
+        let used = disks_left > 0;
+        if used {
+            disks_left -= 1;
+        }
+        let z = -5.7 + bay as f32 * 2.4;
+        let mut boxes = vec![Box3::new(Vec3::new(8.0, 0.95, z), Vec3::new(3.2, 0.4, 1.8))];
+        if used {
+            boxes.push(Box3::new(Vec3::new(8.0, 1.25, z), Vec3::new(2.7, 0.3, 1.4)));
+        }
+        parts.push(PartShape {
+            id: PartId::Sata(bay),
+            role: if used {
+                ColorRole::Storage
+            } else {
+                ColorRole::StorageEmpty
+            },
+            boxes,
+            anchor: Vec3::new(8.0, if used { 1.8 } else { 1.4 }, z),
+            deco: PartDeco::None,
+            empty: !used,
+        });
+    }
+    if counts.gpus > 0 {
+        parts.push(PartShape {
+            id: PartId::Gpu(0),
+            role: ColorRole::Gpu,
+            boxes: vec![Box3::new(
+                Vec3::new(7.4, 0.95, 2.8),
+                Vec3::new(4.4, 0.5, 3.4),
+            )],
+            anchor: Vec3::new(7.4, 1.8, 2.8),
+            deco: PartDeco::Fan { radius: 0.9 },
+            empty: false,
+        });
+    }
+    parts.push(PartShape {
+        id: PartId::Chipset,
+        role: ColorRole::Heatsink,
+        boxes: vec![Box3::new(
+            Vec3::new(8.8, 0.95, 5.8),
+            Vec3::new(2.0, 0.5, 1.8),
+        )],
+        anchor: Vec3::new(8.8, 1.7, 5.8),
+        deco: PartDeco::Fins { count: 5 },
+        empty: false,
+    });
+    let nics = counts.nics.clamp(1, NIC_PORTS);
+    for index in 0..nics {
+        let z = -2.6 + index as f32 * 2.0;
+        parts.push(PartShape {
+            id: PartId::Nic(index),
+            role: ColorRole::Nic,
+            boxes: vec![Box3::new(
+                Vec3::new(-10.5, 0.95, z),
+                Vec3::new(1.2, 0.5, 1.2),
+            )],
+            anchor: Vec3::new(-10.5, 1.6, z),
+            deco: PartDeco::Socket,
+            empty: index >= counts.nics.min(NIC_PORTS),
+        });
+    }
+    let mut io_boxes = vec![Box3::new(
+        Vec3::new(-10.6, 0.95, 2.2),
+        Vec3::new(0.5, 0.45, 4.2),
+    )];
+    for port in 0..4 {
+        io_boxes.push(Box3::new(
+            Vec3::new(-10.2, 0.95, 0.8 + port as f32 * 1.0),
+            Vec3::new(0.5, 0.35, 0.6),
+        ));
+    }
+    parts.push(PartShape {
+        id: PartId::Io,
+        role: ColorRole::Connector,
+        boxes: io_boxes,
+        anchor: Vec3::new(-10.6, 1.7, 2.2),
+        deco: PartDeco::None,
+        empty: false,
+    });
+    parts.push(PartShape {
+        id: PartId::SelfCheck,
+        role: ColorRole::Button,
+        boxes: vec![
+            Box3::new(Vec3::new(3.6, 0.95, 0.6), Vec3::new(1.0, 0.4, 1.0)),
+            Box3::new(Vec3::new(3.6, 1.15, 0.6), Vec3::new(0.6, 0.25, 0.6)),
+        ],
+        anchor: Vec3::new(3.6, 1.8, 0.6),
+        deco: PartDeco::Button,
+        empty: false,
+    });
+
+    parts
+}
+
+/// A Surface Pro style tablet with its kickstand and keyboard cover, the
+/// internal hardware exposed along the lower bezel.
+fn layout_tablet(counts: &BoardCounts) -> Vec<PartShape> {
+    let mut parts = Vec::new();
+
+    // Tablet, kickstand, keyboard cover and the pen along the top edge.
+    parts.push(PartShape {
+        id: PartId::Board,
+        role: ColorRole::Chassis,
+        boxes: vec![
+            Box3::new(Vec3::new(0., 6.6, -2.5), Vec3::new(19., 12., 0.8)),
+            Box3::new(Vec3::new(0., 4.0, -3.3), Vec3::new(12., 7.5, 0.35)),
+            Box3::new(Vec3::new(0., 0.125, -1.0), Vec3::new(10., 0.25, 4.5)),
+            Box3::new(Vec3::new(0., 0.125, 4.2), Vec3::new(18.5, 0.25, 7.0)),
+            Box3::new(Vec3::new(6.8, 12.9, -2.5), Vec3::new(4.4, 0.3, 0.3)),
+        ],
+        anchor: Vec3::new(0., 2.0, -2.0),
+        deco: PartDeco::Tablet,
+        empty: false,
+    });
+
+    // Processor, VRM and memory along the lower bezel.
+    parts.push(PartShape {
+        id: PartId::Cpu(0),
+        role: ColorRole::Socket,
+        boxes: vec![
+            Box3::new(Vec3::new(-6.6, 1.35, -1.9), Vec3::new(2.4, 0.5, 0.9)),
+            Box3::new(Vec3::new(-6.6, 1.7, -1.9), Vec3::new(1.6, 0.3, 0.6)),
+        ],
+        anchor: Vec3::new(-6.6, 2.4, -1.9),
+        deco: PartDeco::Pins {
+            columns: 5,
+            rows: 2,
+        },
+        empty: false,
+    });
+    parts.push(PartShape {
+        id: PartId::Vrm,
+        role: ColorRole::Heatsink,
+        boxes: vec![Box3::new(
+            Vec3::new(-8.7, 1.35, -1.9),
+            Vec3::new(1.2, 0.5, 1.1),
+        )],
+        anchor: Vec3::new(-8.7, 2.3, -1.9),
+        deco: PartDeco::Fins { count: 5 },
+        empty: false,
+    });
+    let slots = counts.ram_slots.clamp(1, MAX_RAM_SLOTS);
+    for index in 0..slots {
+        let x = -3.6 + index as f32 * 0.95;
+        let used = index < counts.ram_used.min(slots);
+        let mut boxes = vec![Box3::new(
+            Vec3::new(x, 1.35, -1.9),
+            Vec3::new(0.5, 0.45, 0.9),
+        )];
+        if used {
+            boxes.push(Box3::new(
+                Vec3::new(x, 1.75, -1.9),
+                Vec3::new(0.4, 0.35, 0.8),
+            ));
+        }
+        parts.push(PartShape {
+            id: PartId::Ram(index),
+            role: if used {
+                ColorRole::Memory
+            } else {
+                ColorRole::MemorySlot
+            },
+            boxes,
+            anchor: Vec3::new(x, 2.4, -1.9),
+            deco: PartDeco::None,
+            empty: !used,
+        });
+    }
+    let mut disks_left = counts.disks;
+    for bay in 0..M2_BAYS {
+        let used = disks_left > 0;
+        if used {
+            disks_left -= 1;
+        }
+        let x = 0.6 + bay as f32 * 2.1;
+        let mut boxes = vec![Box3::new(
+            Vec3::new(x, 1.35, -1.9),
+            Vec3::new(1.8, 0.45, 0.9),
+        )];
+        if used {
+            boxes.push(Box3::new(
+                Vec3::new(x, 1.75, -1.9),
+                Vec3::new(1.5, 0.35, 0.8),
+            ));
+        }
+        parts.push(PartShape {
+            id: PartId::M2(bay),
+            role: if used {
+                ColorRole::Storage
+            } else {
+                ColorRole::StorageEmpty
+            },
+            boxes,
+            anchor: Vec3::new(x, 2.4, -1.9),
+            deco: PartDeco::None,
+            empty: !used,
+        });
+    }
+    if counts.gpus > 0 {
+        parts.push(PartShape {
+            id: PartId::Gpu(0),
+            role: ColorRole::Gpu,
+            boxes: vec![Box3::new(
+                Vec3::new(5.2, 1.4, -1.9),
+                Vec3::new(2.6, 0.5, 0.9),
+            )],
+            anchor: Vec3::new(5.2, 2.4, -1.9),
+            deco: PartDeco::Fan { radius: 0.5 },
+            empty: false,
+        });
+    }
+    parts.push(PartShape {
+        id: PartId::Chipset,
+        role: ColorRole::Heatsink,
+        boxes: vec![Box3::new(
+            Vec3::new(8.2, 1.4, -1.9),
+            Vec3::new(1.4, 0.5, 0.9),
+        )],
+        anchor: Vec3::new(8.2, 2.4, -1.9),
+        deco: PartDeco::Fins { count: 4 },
+        empty: false,
+    });
+    let nics = counts.nics.clamp(1, NIC_PORTS);
+    for index in 0..nics {
+        let y = 4.2 + index as f32 * 1.6;
+        parts.push(PartShape {
+            id: PartId::Nic(index),
+            role: ColorRole::Nic,
+            boxes: vec![Box3::new(
+                Vec3::new(-9.6, y, -2.5),
+                Vec3::new(0.5, 0.9, 0.8),
+            )],
+            anchor: Vec3::new(-9.6, y + 0.8, -2.5),
+            deco: PartDeco::Socket,
+            empty: index >= counts.nics.min(NIC_PORTS),
+        });
+    }
+    let mut io_boxes = vec![Box3::new(
+        Vec3::new(9.6, 2.2, -2.5),
+        Vec3::new(0.4, 2.6, 0.8),
+    )];
+    for port in 0..3 {
+        io_boxes.push(Box3::new(
+            Vec3::new(9.6, 1.2 + port as f32 * 0.9, -2.5),
+            Vec3::new(0.4, 0.45, 0.6),
+        ));
+    }
+    parts.push(PartShape {
+        id: PartId::Io,
+        role: ColorRole::Connector,
+        boxes: io_boxes,
+        anchor: Vec3::new(9.6, 3.8, -2.5),
+        deco: PartDeco::None,
+        empty: false,
+    });
+    parts.push(PartShape {
+        id: PartId::SelfCheck,
+        role: ColorRole::Button,
+        boxes: vec![
+            Box3::new(Vec3::new(8.4, 12.0, -1.9), Vec3::new(1.0, 0.45, 0.5)),
+            Box3::new(Vec3::new(8.4, 12.25, -1.9), Vec3::new(0.6, 0.25, 0.4)),
+        ],
+        anchor: Vec3::new(8.4, 13.0, -1.9),
+        deco: PartDeco::Button,
+        empty: false,
+    });
+
+    parts
+}
+
 /// The parts that should be labelled on the board (slots without hardware
 /// are left out; the first network port is always labelled).
 pub fn annotated_parts(parts: &[PartShape]) -> Vec<PartId> {
@@ -495,7 +941,9 @@ pub fn annotated_parts(parts: &[PartShape]) -> Vec<PartId> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BoardCounts, MAX_RAM_SLOTS, PartId, layout};
+    use super::{
+        BoardCounts, ColorRole, DeviceForm, MAX_RAM_SLOTS, PartDeco, PartId, layout, layout_for,
+    };
 
     #[test]
     fn the_layout_adapts_to_the_hardware_present() {
@@ -621,5 +1069,69 @@ mod tests {
         assert_eq!(PartId::M2(1).key(), "m2_1");
         assert_eq!(PartId::Gpu(0).key(), "gpu0");
         assert_eq!(PartId::Nic(1).key(), "nic1");
+    }
+
+    #[test]
+    fn device_forms_detect_portable_models_from_firmware() {
+        assert_eq!(
+            DeviceForm::detect("Microsoft Corporation", "Surface Pro 9", ""),
+            DeviceForm::Tablet
+        );
+        assert_eq!(
+            DeviceForm::detect("Apple Inc.", "MacBookPro16,1", ""),
+            DeviceForm::Laptop
+        );
+        assert_eq!(
+            DeviceForm::detect("ASUSTeK COMPUTER INC.", "ROG STRIX", ""),
+            DeviceForm::Board
+        );
+        assert_eq!(DeviceForm::Board.next(), DeviceForm::Laptop);
+        assert_eq!(DeviceForm::Laptop.next(), DeviceForm::Tablet);
+        assert_eq!(DeviceForm::Tablet.next(), DeviceForm::Board);
+    }
+
+    #[test]
+    fn portable_models_have_a_shell_and_the_hardware_parts() {
+        let counts = BoardCounts {
+            cpus: 1,
+            ram_slots: 2,
+            ram_used: 2,
+            disks: 1,
+            gpus: 1,
+            nics: 1,
+        };
+        for (form, deco) in [
+            (DeviceForm::Laptop, PartDeco::Laptop),
+            (DeviceForm::Tablet, PartDeco::Tablet),
+        ] {
+            let parts = layout_for(form, &counts);
+            let board = parts.iter().find(|part| part.id == PartId::Board).unwrap();
+            assert_eq!(board.role, ColorRole::Chassis);
+            assert_eq!(board.deco, deco);
+            assert!(
+                board.boxes.len() >= 2,
+                "{form:?} needs a shell and a screen"
+            );
+            for expected in [
+                PartId::Cpu(0),
+                PartId::Ram(0),
+                PartId::Ram(1),
+                PartId::M2(0),
+                PartId::Gpu(0),
+                PartId::Nic(0),
+                PartId::SelfCheck,
+            ] {
+                assert!(
+                    parts.iter().any(|part| part.id == expected),
+                    "{form:?} missing {expected:?}"
+                );
+            }
+            assert!(
+                parts
+                    .iter()
+                    .find(|part| part.id == PartId::Ram(0))
+                    .is_some_and(|part| !part.empty)
+            );
+        }
     }
 }

@@ -1,6 +1,6 @@
 {
   "scene": {
-    "title": "主機板概覽",
+    "title": "裝置概覽",
     "hint": "拖曳旋轉 · 滾輪縮放 · 按一下檢視元件",
     "zoomIn": "放大",
     "zoomOut": "縮小",
@@ -8,8 +8,12 @@
     "fit": "自適應視角",
     "autoRotate": "自動旋轉",
     "labels": "元件標註",
-    "resizeHeight": "調整主機板概覽的高度",
-    "resize": "調整主機板概覽與自我檢查面板的寬度"
+    "resizeHeight": "調整裝置概覽的高度",
+    "resize": "調整裝置概覽與自我檢查面板的寬度",
+    "form": "裝置模型",
+    "formBoard": "PC 主機板",
+    "formLaptop": "蘋果筆記型電腦",
+    "formTablet": "Surface Pro"
   },
   "selfcheck": {
     "title": "硬體自我檢查",

@@ -1,6 +1,6 @@
 {
   "scene": {
-    "title": "Anakart genel bakışı",
+    "title": "Cihaz genel bakışı",
     "hint": "Döndürmek için sürükleyin · Yakınlaştırmak için kaydırın · Bileşeni incelemek için tıklayın",
     "zoomIn": "Yakınlaştır",
     "zoomOut": "Uzaklaştır",
@@ -8,8 +8,12 @@
     "fit": "Görünümü sığdır",
     "autoRotate": "Otomatik döndür",
     "labels": "Parça etiketleri",
-    "resizeHeight": "Kart özeti yüksekliğini değiştir",
-    "resize": "Kart özeti ve otomatik denetim bölmelerinin genişliğini değiştir"
+    "resizeHeight": "Cihaz özeti yüksekliğini değiştir",
+    "resize": "Cihaz özeti ve otomatik denetim bölmelerinin genişliğini değiştir",
+    "form": "Cihaz modeli",
+    "formBoard": "PC anakartı",
+    "formLaptop": "Apple dizüstü",
+    "formTablet": "Surface Pro"
   },
   "selfcheck": {
     "title": "Donanım öz testi",

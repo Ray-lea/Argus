@@ -1,6 +1,6 @@
 {
   "scene": {
-    "title": "Motherboard overview",
+    "title": "Device overview",
     "hint": "Drag to rotate · Scroll to zoom · Click a part to inspect",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
@@ -8,8 +8,12 @@
     "fit": "Fit view",
     "autoRotate": "Auto-rotate",
     "labels": "Part labels",
-    "resizeHeight": "Resize the board overview height",
-    "resize": "Resize the board overview and self-check panes"
+    "resizeHeight": "Resize the device overview height",
+    "resize": "Resize the device overview and self-check panes",
+    "form": "Device model",
+    "formBoard": "PC board",
+    "formLaptop": "Apple laptop",
+    "formTablet": "Surface Pro"
   },
   "selfcheck": {
     "title": "Hardware self-check",

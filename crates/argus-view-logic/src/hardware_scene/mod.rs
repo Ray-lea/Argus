@@ -14,7 +14,8 @@ pub use binding::{
     SceneReadings,
 };
 pub use board::{
-    BoardCounts, Box3, ColorRole, MAX_CPU_SOCKETS, PartDeco, PartId, PartKind, PartShape, layout,
+    BoardCounts, Box3, ColorRole, DeviceForm, MAX_CPU_SOCKETS, PartDeco, PartId, PartKind,
+    PartShape, layout, layout_for,
 };
 pub use camera::{Camera, Ray, ScreenPoint};
 pub use custom::{

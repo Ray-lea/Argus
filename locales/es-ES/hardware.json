@@ -1,6 +1,6 @@
 {
   "scene": {
-    "title": "Vista general de la placa base",
+    "title": "Vista general del dispositivo",
     "hint": "Arrastre para girar · Rueda para ampliar · Haga clic en un componente para inspeccionarlo",
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
@@ -8,8 +8,12 @@
     "fit": "Ajustar vista",
     "autoRotate": "Rotación automática",
     "labels": "Etiquetas de componentes",
-    "resizeHeight": "Cambiar la altura de la vista de la placa",
-    "resize": "Cambiar el ancho de la vista de la placa y la autocomprobación"
+    "resizeHeight": "Cambiar la altura de la vista del dispositivo",
+    "resize": "Cambiar el ancho de la vista del dispositivo y la autocomprobación",
+    "form": "Modelo de dispositivo",
+    "formBoard": "Placa base del PC",
+    "formLaptop": "Portátil Apple",
+    "formTablet": "Surface Pro"
   },
   "selfcheck": {
     "title": "Autocomprobación de hardware",
