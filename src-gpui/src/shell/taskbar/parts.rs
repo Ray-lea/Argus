@@ -185,7 +185,10 @@ fn run(inner: &Inner) {
         if ask.quit {
             break;
         }
-        let Some(automation) = automation.as_ref().filter(|_| ask.content != 0) else {
+        let Some(automation) = automation
+            .as_ref()
+            .filter(|_| ask.content != 0 && argus_core::standby::active().is_some())
+        else {
             found = None;
             *inner.read.lock().unwrap() = None;
             ask = inner.asked.wait(ask).unwrap();

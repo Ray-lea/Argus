@@ -659,6 +659,10 @@ where
     /// hot-plug), when an existing adapter stops answering (eGPU unplug / TDR),
     /// or periodically when starting with zero hardware GPUs; at most every 10s.
     fn follow_gpu_changes(&mut self) {
+        #[cfg(windows)]
+        if crate::standby::active().is_none() {
+            return;
+        }
         const INTERVAL: Duration = Duration::from_secs(10);
         let unknown = self
             .gpu_processes

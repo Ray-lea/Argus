@@ -45,6 +45,7 @@ pub(super) struct Notification {
 
 struct State {
     update: Update,
+    standby: bool,
     revision: u64,
     runner_epoch: u64,
     /// True once `write` accepted `revision` without a newer change queued.
@@ -76,6 +77,7 @@ impl Worker {
         let shared = Arc::new((
             Mutex::new(State {
                 update: initial,
+                standby: argus_core::standby::active().is_none(),
                 revision: 1,
                 runner_epoch: 1,
                 synced: false,
@@ -93,7 +95,14 @@ impl Worker {
                 let mut last_step = Instant::now();
                 loop {
                     let mut state = worker.0.lock().unwrap();
-                    while !state.update.closed && state.revision == applied {
+                    while !state.update.closed {
+                        if state.standby {
+                            state = worker.1.wait(state).unwrap();
+                            continue;
+                        }
+                        if state.revision != applied {
+                            break;
+                        }
                         let Some(interval) = frame_interval(&state.update) else {
                             state = worker.1.wait(state).unwrap();
                             continue;
@@ -284,6 +293,19 @@ impl Worker {
         });
     }
 
+    /// Keep the latest readings and Explorer restarts queued. On wake, retry
+    /// even an unchanged icon and start a fresh animation interval.
+    pub fn set_standby(&self, paused: bool) {
+        let mut state = self.shared.0.lock().unwrap();
+        if state.standby != paused {
+            state.standby = paused;
+            state.runner_epoch = state.runner_epoch.wrapping_add(1);
+            state.revision = state.revision.wrapping_add(1);
+            state.synced = false;
+            self.shared.1.notify_one();
+        }
+    }
+
     fn update(&self, update: impl FnOnce(&mut Update, &mut u64, bool) -> bool) {
         let mut state = self.shared.0.lock().unwrap();
         if state.update.closed {
@@ -340,6 +362,28 @@ mod tests {
             title: "initial".into(),
             ..Update::default()
         }
+    }
+
+    #[test]
+    fn standby_holds_animation_and_recreation_but_allows_shutdown() {
+        let (tx, rx) = mpsc::channel();
+        let worker = Worker::spawn(initial(), move |update| tx.send(update).is_ok()).unwrap();
+        let wait = Duration::from_secs(2);
+        let first = rx.recv_timeout(wait).unwrap();
+        worker.set_standby(true);
+        worker.style(true, TrayIcon::Runner, true);
+        worker.reading("latest", 100, 1, 50);
+        worker.recreate();
+        assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+        worker.style(true, TrayIcon::Number, true);
+        worker.set_standby(false);
+        let resumed = rx.recv_timeout(wait).unwrap();
+        assert_ne!(resumed.generation, first.generation);
+        assert_eq!(resumed.load, Some(100));
+        assert_eq!(resumed.look, TrayIcon::Number);
+        worker.set_standby(true);
+        worker.shutdown(wait);
+        assert!(rx.recv_timeout(wait).unwrap().closed);
     }
 
     #[test]

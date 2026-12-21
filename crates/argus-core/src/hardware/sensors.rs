@@ -10,8 +10,6 @@ mod energy;
 mod hybrid;
 #[cfg(windows)]
 mod worker;
-#[cfg(windows)]
-pub use energy::set_energy_meter_paused;
 
 use serde::{Deserialize, Serialize};
 #[cfg(windows)]

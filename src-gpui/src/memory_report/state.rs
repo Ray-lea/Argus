@@ -1,4 +1,4 @@
-//! Main-window notifications. No work is posted to the UI or sampler.
+//! Main-window notifications. Report power transitions even without diagnostics.
 use super::{Event, notify};
 use argus_app::sampler::WindowState;
 use argus_view_logic::page::Page;
@@ -37,25 +37,22 @@ static DISPLAY: AtomicU8 = AtomicU8::new(0);
 static POWER: AtomicU8 = AtomicU8::new(0);
 static MONITORS: AtomicU8 = AtomicU8::new(0);
 
-fn pause_meter(suspended: bool, display: u8, modern_standby: bool) -> bool {
+fn pause_sampling(suspended: bool, display: u8, modern_standby: bool) -> bool {
     suspended || (modern_standby && display == 1)
 }
 
 // Use the same power broadcasts even when diagnostic reporting is inactive.
 // Display off precedes low power on Modern Standby machines. Conventional
 // desktops can continue recording power with the monitor off.
-fn sync_energy_meter() {
+fn sync_sampling() -> Option<bool> {
     use windows::Win32::System::Power::{GetPwrCapabilities, SYSTEM_POWER_CAPABILITIES};
     static MODERN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let modern = MODERN.get_or_init(|| {
         let mut caps = SYSTEM_POWER_CAPABILITIES::default();
         unsafe { GetPwrCapabilities(&mut caps) != 0 && caps.AoAc != 0 }
     });
-    argus_core::hardware::set_energy_meter_paused(pause_meter(
-        POWER.load(Relaxed) != 0,
-        DISPLAY.load(Relaxed),
-        *modern,
-    ));
+    let paused = pause_sampling(POWER.load(Relaxed) != 0, DISPLAY.load(Relaxed), *modern);
+    argus_core::standby::set_paused(paused).then_some(paused)
 }
 
 thread_local! {
@@ -154,7 +151,8 @@ fn screen(l: LPARAM) -> Option<u8> {
         .then(|| data.state as u8 + 1)
 }
 
-pub(crate) fn message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
+pub(crate) fn message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> Option<bool> {
+    let mut transition = None;
     let event = match (msg, w.0 as u32) {
         (WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK) => {
             LOCK.store(1, Relaxed);
@@ -181,12 +179,12 @@ pub(crate) fn message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
             Event::RemoteDisconnect
         }
         (WM_POWERBROADCAST, PBT_POWERSETTINGCHANGE) => {
-            let Some(value) = screen(l) else { return };
+            let value = screen(l)?;
             let old = DISPLAY.swap(value, Relaxed);
-            sync_energy_meter();
+            transition = sync_sampling();
             // The registration itself sends the initial state.
             if old == 0 || old == value {
-                return;
+                return transition;
             }
             match value {
                 1 => Event::ScreenOff,
@@ -196,12 +194,12 @@ pub(crate) fn message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
         }
         (WM_POWERBROADCAST, PBT_APMSUSPEND) => {
             POWER.store(1, Relaxed);
-            sync_energy_meter();
+            transition = sync_sampling();
             Event::Sleep
         }
-        (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC) => {
+        (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND) => {
             POWER.store(0, Relaxed);
-            sync_energy_meter();
+            transition = sync_sampling();
             Event::Resume
         }
         (WM_DISPLAYCHANGE, _) => Event::Displays,
@@ -221,12 +219,12 @@ pub(crate) fn message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
             LOCK.store(0, Relaxed);
             DISPLAY.store(0, Relaxed);
             POWER.store(0, Relaxed);
-            argus_core::hardware::set_energy_meter_paused(false);
-            return;
+            return argus_core::standby::set_paused(false).then_some(false);
         }
-        _ => return,
+        _ => return None,
     };
     notify(event);
+    transition
 }
 
 #[derive(Clone, Copy)]
@@ -322,12 +320,12 @@ mod tests {
     use super::{DisplayChange, GUID_CONSOLE_DISPLAY_STATE, LPARAM, screen};
 
     #[test]
-    fn meter_waits_for_resume_and_on_modern_standby_for_display_return() {
+    fn sampling_waits_for_resume_and_on_modern_standby_for_display_return() {
         for display in 0..=3 {
-            assert!(super::pause_meter(true, display, false));
-            assert!(super::pause_meter(true, display, true));
-            assert!(!super::pause_meter(false, display, false));
-            assert_eq!(super::pause_meter(false, display, true), display == 1);
+            assert!(super::pause_sampling(true, display, false));
+            assert!(super::pause_sampling(true, display, true));
+            assert!(!super::pause_sampling(false, display, false));
+            assert_eq!(super::pause_sampling(false, display, true), display == 1);
         }
     }
 

@@ -439,8 +439,17 @@ pub(super) unsafe extern "system" fn procedure(
     _data: usize,
 ) -> LRESULT {
     let _work = gpui_windows::ui_activity::subclass_dispatch(message);
-    crate::memory_report::message(hwnd, message, w, l);
+    let transition = crate::memory_report::message(hwnd, message, w, l);
     if let Some(app) = RUNTIME.host.get() {
+        if let Some(paused) = transition {
+            app.app().sampler.send(Control::Standby(paused));
+            if let Some(worker) = RUNTIME.tray.lock().unwrap().as_ref() {
+                worker.set_standby(paused);
+            }
+            if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
+                monitor.power_changed();
+            }
+        }
         if message != 0
             && message == taskbar_created_message()
             && let Some(worker) = RUNTIME.tray.lock().unwrap().clone()

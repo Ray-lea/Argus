@@ -90,6 +90,7 @@ const TEST_HOVER: u32 = WM_APP + 3;
 /// The interface asked something of the monitor being moved
 /// (`Monitor::adjust`).
 const ADJUST: u32 = WM_APP + 4;
+const POWER_CHANGED: u32 = WM_APP + 5;
 /// How often the taskbar's geometry and the shell's window are checked.
 const CHECK: Duration = Duration::from_millis(500);
 const TIMER: usize = 1;
@@ -380,6 +381,10 @@ impl Monitor {
         self.shared.post(CHANGED);
     }
 
+    pub fn power_changed(&self) {
+        self.shared.post(POWER_CHANGED);
+    }
+
     /// Asks something of the monitor being moved along the taskbar: to
     /// begin, move or end (`Adjust`).
     pub fn adjust(&self, ask: Adjust) {
@@ -646,13 +651,12 @@ fn run(shared: Arc<Shared>, main: HWND, test: bool) {
         ] {
             let _ = ChangeWindowMessageFilterEx(control, message, MSGFLT_ALLOW, None);
         }
-        SetTimer(Some(control), TIMER, CHECK.as_millis() as u32, None);
     }
     shared.control.store(control.0 as isize, Ordering::Release);
     WORKER.with(|worker| *worker.borrow_mut() = Some(Worker::new(shared.clone(), main, test)));
     // Closed before the control window existed to hear it.
     if !shared.state.lock().unwrap().closed {
-        with_worker(|worker| worker.refresh(Wake::Changed));
+        with_worker(|worker| worker.power_changed(control));
         let mut message = MSG::default();
         while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
             unsafe {
@@ -691,6 +695,10 @@ unsafe extern "system" fn control_procedure(
     l: LPARAM,
 ) -> LRESULT {
     match message {
+        POWER_CHANGED => {
+            with_worker(|worker| worker.power_changed(hwnd));
+            LRESULT(0)
+        }
         CHANGED => {
             with_worker(|worker| worker.refresh(Wake::Changed));
             LRESULT(0)
@@ -715,25 +723,17 @@ unsafe extern "system" fn control_procedure(
             if message == WM_DISPLAYCHANGE {
                 super::displays::forget();
             }
-            with_worker(|worker| {
-                worker.shell_flags.forget();
-                worker.parts.refresh();
-                worker.classic.settings_changed();
-                worker.applied_revision = None;
-                worker.last_geometry = None;
-                worker.light = super::taskbar_light();
-                worker.image.clear();
-                // A display came or went: the taskbar chosen may have too.
-                worker.refresh(Wake::Shell);
-            });
+            with_worker(Worker::shell_changed);
             LRESULT(0)
         }
         _ if message != 0 && message == super::taskbar_created_message() => {
             // The shell restarted: its taskbar is a new window.
-            with_worker(|worker| {
-                worker.detach();
-                worker.refresh(Wake::Shell);
-            });
+            if argus_core::standby::active().is_some() {
+                with_worker(|worker| {
+                    worker.detach();
+                    worker.refresh(Wake::Shell);
+                });
+            }
             LRESULT(0)
         }
         _ => unsafe { DefWindowProcW(hwnd, message, w, l) },
@@ -1515,9 +1515,41 @@ impl Worker {
         }
     }
 
+    fn power_changed(&mut self, control: HWND) {
+        if argus_core::standby::active().is_none() {
+            unsafe {
+                let _ = KillTimer(Some(control), TIMER);
+            }
+            self.parts.rest();
+        } else {
+            unsafe {
+                SetTimer(Some(control), TIMER, CHECK.as_millis() as u32, None);
+            }
+            self.shell_changed();
+        }
+    }
+
+    fn shell_changed(&mut self) {
+        if argus_core::standby::active().is_none() {
+            return;
+        }
+        self.shell_flags.forget();
+        self.parts.refresh();
+        self.classic.settings_changed();
+        self.applied_revision = None;
+        self.last_geometry = None;
+        self.light = super::taskbar_light();
+        self.image.clear();
+        // A display came or went: the taskbar chosen may have too.
+        self.refresh(Wake::Shell);
+    }
+
     /// Lays the monitor out, places it and draws it as the state, the
     /// taskbar and the pointer now are.
     fn refresh(&mut self, wake: Wake) {
+        if argus_core::standby::active().is_none() {
+            return;
+        }
         let now = Instant::now();
         let locale_tag = argus_core::i18n::locale().tag();
         self.sought.woken(wake, &self.shared);

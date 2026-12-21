@@ -503,11 +503,14 @@ impl DiskSlot {
                             let ready = || {
                                 let _ = sink.send(wrap(id, WorkerMessage::PrimingTemperature));
                             };
-                            let mut output = ops.sample(
-                                fallback_volumes.as_deref(),
-                                arm_temperature,
-                                priming.then_some(&ready as &dyn Fn()),
-                            );
+                            let mut output = crate::standby::read(|| {
+                                ops.sample(
+                                    fallback_volumes.as_deref(),
+                                    arm_temperature,
+                                    priming.then_some(&ready as &dyn Fn()),
+                                )
+                            })
+                            .unwrap_or_default();
                             let observed = Instant::now();
                             let elapsed = observed.saturating_duration_since(started);
                             // A stalled read must never compute rates across a long
