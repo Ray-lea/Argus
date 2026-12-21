@@ -486,6 +486,7 @@ impl Desktop {
                 HostEvent::UpdateStatus(status) => {
                     changed |= self.held.updates.get() != Some(&status);
                     self.held.updates = held::Heard::Told(status);
+                    self.follow_update_check(window, cx);
                     self.refresh_tray(cx);
                 }
                 HostEvent::ThemeChanged { dark } => {

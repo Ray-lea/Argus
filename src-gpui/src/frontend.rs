@@ -711,6 +711,7 @@ impl Desktop {
                 located: None,
                 focus_rule: None,
                 about_epoch: None,
+                update_check: Default::default(),
                 settings_epoch: None,
             },
             overlay: state::OverlayModalState::default(),

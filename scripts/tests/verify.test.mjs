@@ -109,7 +109,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/something_new.rs"), ["localization"]);
   // Every file of a page split into a folder runs that page's step files.
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/settings/hotkey.rs"), ["section-rail", "setting-folds", "service-damaged", "hardware-acceleration", "history-settings"]);
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/welcome/update_reader.rs"), ["update-reader"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/welcome/update_reader.rs"), ["update-reader", "about-update-check"]);
   // Its notes under a failed step link to the guide as the settings cards do.
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/welcome/onboarding.rs"), ["error-help", "portable-notice", "onboarding-steps"]);
   // The onboarding's steps and texts run the walk through every step.

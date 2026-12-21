@@ -46,6 +46,7 @@
     "hint": "L’installation nécessite l’autorisation de l’administrateur. Argus se ferme brièvement et rouvre sur la même page une fois l’installation terminée.",
     "portable": "La version portable ne se met pas à jour automatiquement. Téléchargez la nouvelle version depuis la page de publication.",
     "github": "Voir sur GitHub",
+    "website": "Voir toutes les modifications sur le site Web",
     "install": "Redémarrer et mettre à jour",
     "starting": "Démarrage…",
     "download": "Télécharger",

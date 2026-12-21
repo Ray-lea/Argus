@@ -1,0 +1,32 @@
+{
+  "about": "检查关于页“更新内容”旁的“检查更新”：模拟快照下用 data.updates 依次给出检查中、已是最新、检查失败与发现新版本，核对按钮的转圈、通知与自动打开的更新对话框；已有新版本时单击直接打开更新对话框。再核对更新对话框与更新内容对话框末尾的“前往官网查看全部更新日志”，用 skippedRequest 核对打开的项目页面。开发构建不检查更新，按钮隐藏，因此先在关于页读完实际的更新状态，再给出模拟状态。",
+  "window": [1240, 900],
+  "steps": [
+    {"control": {"page": "about"}, "wait": 600},
+    {"control": {"data": {"updates": {"state": "idle"}}}, "capture": "idle"},
+    {"control": {"clickAnchor": "about-check-update"}, "inspect": "layout", "label": "check-sent", "expect": {"skippedRequest.command": "check_update", "dialog": null}},
+    {"control": {"data": {"updates": {"state": "checking"}}}, "settle": false, "wait": 400, "capture": "checking"},
+    {"control": {"data": {"updates": {"state": "upToDate", "checkedAt": 1767225600000, "source": "GitHub"}}}, "inspect": "layout", "label": "up-to-date", "expect": {"toasts": ["已是最新版本"], "dialog": null}, "capture": "up-to-date"},
+    {"note": "the notice stays three seconds", "wait": 3500, "inspect": "layout", "label": "up-to-date-gone", "expect": {"toasts": []}},
+    {"note": "a state from before the check is not its outcome", "control": {"clickAnchor": "about-check-update"}},
+    {"control": {"data": {"updates": {"state": "upToDate"}}}, "inspect": "layout", "label": "stale-state", "expect": {"toasts": []}},
+    {"control": {"data": {"updates": {"state": "checking"}}}, "settle": false, "wait": 200},
+    {"control": {"data": {"updates": {"state": "error", "error": "GitHub：连接超时。"}}}, "inspect": "layout", "label": "failed", "expect": {"toasts": ["GitHub：连接超时。"]}, "capture": "failed"},
+    {"wait": 8500, "inspect": "layout", "label": "failed-gone", "expect": {"toasts": []}},
+    {"control": {"clickAnchor": "about-check-update"}},
+    {"control": {"data": {"updates": {"state": "checking"}}}, "settle": false, "wait": 200},
+    {"control": {"data": {"updates": {"state": "available", "version": "9.9.9", "portable": true, "releases": [{"version": "9.9.9", "date": "2026-01-01", "notes": "### 新功能\n\n- **关于页**：新增检查更新按钮。\n\n### 修复\n\n- **更新对话框**：末尾提供官网更新日志的入口。"}]}}}, "inspect": "layout", "label": "found", "expect": {"dialog.kind": "update", "dialog.ready": true, "toasts": []}, "capture": "found"},
+    {"control": {"clickAnchor": "release-website"}, "inspect": "layout", "label": "website-from-offer", "expect": {"skippedRequest.command": "open_project_page", "skippedRequest.args.page": "changelog"}},
+    {"control": {"keys": ["escape"]}, "inspect": "layout", "label": "found-closed", "expect": {"dialog": null}},
+    {"note": "with a release offered, the button opens its dialog without checking again", "control": {"data": {"skippedRequest": null}}},
+    {"control": {"clickAnchor": "about-check-update"}, "inspect": "layout", "label": "offered-opens-dialog", "expect": {"dialog.kind": "update", "skippedRequest": null}},
+    {"control": {"keys": ["escape"]}, "inspect": "layout", "label": "offered-closed", "expect": {"dialog": null}},
+    {"control": {"dialog": "whatsnew"}, "inspect": "layout", "label": "notes-open", "expect": {"dialog.kind": "whatsnew", "dialog.ready": true}},
+    {"control": {"wheel": {"x": 620, "y": 450, "lines": -200}}, "capture": "notes-end"},
+    {"control": {"clickAnchor": "release-website"}, "inspect": "layout", "label": "website-from-notes", "expect": {"skippedRequest.command": "open_project_page", "skippedRequest.args.page": "changelog"}},
+    {"control": {"keys": ["escape"]}, "inspect": "layout", "label": "notes-closed", "expect": {"dialog": null}},
+    {"control": {"data": {"updates": {"state": "idle"}}}, "probe": "size 640 600", "wait": 800, "capture": "narrow"},
+    {"control": {"theme": "dark", "preference": {"fontSize": 20}}, "probe": "size 1000 700", "wait": 900, "capture": "dark-large"},
+    {"control": {"preference": {"uiScale": 150}}, "probe": "size 640 480", "wait": 900, "capture": "minimum-large"}
+  ]
+}

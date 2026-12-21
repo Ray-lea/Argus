@@ -282,6 +282,9 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub focus_rule: Option<(String, Instant)>,
     /// Page epoch when the About page last polled privileged service status.
     pub about_epoch: Option<u64>,
+    /// A check for updates asked for on the About page, followed until its
+    /// outcome is told.
+    pub update_check: pages::UpdateCheck,
     /// Page epoch when Settings last polled history usage and taskmgr status.
     pub settings_epoch: Option<u64>,
 }
