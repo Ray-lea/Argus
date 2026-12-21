@@ -93,9 +93,9 @@ Where each hint appears:
 
 ## Hardware probes skipped after a system hang
 
-A few motherboards may hang the whole system while Argus detects motherboard sensors, scans DIMM temperature sensors, or reads chipset temperature. To avoid hanging again after the next sign-in, the privileged service records the probe in progress on disk before running each of these probes for the first time after it starts.
+A few motherboards may hang the whole system while Argus detects motherboard sensors, scans DIMM temperature sensors, or reads chipset temperature. To avoid hanging again after the next sign-in, the privileged service records the probe in progress on disk before running each of these probes for the first time after it starts. If the record cannot be written, the probe is not run this time until the service restarts (memory temperature retries on the next scan), and other readings are unaffected.
 
-If the service is interrupted within 3 minutes after a probe without stopping normally, such as a forced restart after a hang, a power loss, or a system crash, the same version of Argus skips that probe from then on. While skipped, motherboard fans and chipset temperature are no longer shown and memory temperature shows "Unsupported"; other readings are unaffected.
+If the service is interrupted within 3 minutes after a probe starts without stopping normally, such as a forced restart after a hang, a power loss, or a system crash, the same version of Argus skips that probe from then on. When other monitoring software holds the hardware bus, the probe starts only once it acquires the bus, and the 3 minutes count from then. While skipped, motherboard fans and chipset temperature are no longer shown and memory temperature shows "Unsupported"; other readings are unaffected.
 
 Updating Argus retries skipped probes. To retry immediately, click **Uninstall** on the **Privileged service** card under **Settings → Permissions**, then click **Install and enable**. For the mechanism, see [Hardware probe records](../../architecture/privileged-service.md#hardware-probe-records).
 

@@ -454,11 +454,13 @@ Fans are reported by hardware channel index. Motherboard voltages and temperatur
 
 Super I/O chip detection, DIMM sensor scanning, and chipset temperature reads all access shared hardware buses and can freeze the whole machine on a few motherboards. When that happens, the log has no time to reach disk, and after the next sign-in Argus starts automatically and repeats the same probe.
 
-Before each service process runs one of these probes for the first time, the service writes the probe name to `sensor-probes.json` in the protected directory and accesses the hardware only after the write reaches disk. The record is cleared once the machine keeps running for 3 minutes after the probe, or the service stops normally (including at shutdown).
+Before each service process runs one of these probes for the first time, the service writes the probe name to `sensor-probes.json` in the protected directory (writing and flushing `sensor-probes.new` first, then replacing the original file), and waits for the bus lock and accesses the hardware only after the write reaches disk; the file is never written while holding the bus lock. If creating, writing, or replacing fails, the probe is not run this time: motherboard Super I/O detection and chipset temperature are not tried again in this service process, DIMM sensor scanning tries again after writing the record anew on the next scan, and other sensors are read as usual.
 
-If the service finds an uncleared record at startup, the previous service process ended abnormally shortly after the probe. The same version then skips that probe, and the log records `sensor probe preceded an unclean stop` followed by `sensor probe skipped`. A power loss or system crash within 3 minutes of the probe likewise causes the probe to be skipped.
+The 3 minutes count from when the bus lock is acquired and probing actually starts. While waiting for the bus lock, each sample requests it again and the record is kept; a record no longer requested for a full 3 minutes is cleared, and the record must be written again before probing once the bus lock is acquired later. The record is cleared once the machine keeps running for 3 minutes after probing starts, or the service stops normally (including at shutdown).
 
-Updating to another version, or uninstalling and reinstalling the privileged service, retries skipped probes. If the record cannot be written, probing proceeds as usual.
+If the service finds an uncleared record at startup, the previous service process ended abnormally shortly after the probe. The same version then skips that probe, and the log records `sensor probe preceded an unclean stop` followed by `sensor probe skipped`. A power loss or system crash while waiting for the bus lock or within 3 minutes after probing starts likewise causes the probe to be skipped.
+
+Updating to another version, or uninstalling and reinstalling the privileged service, retries skipped probes. If the record cannot be written, the log records `sensor probe record` and `sensor probe not recorded`.
 
 ## Preparing the PawnIO Driver
 

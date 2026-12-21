@@ -67,6 +67,8 @@ Auto-shown and temporary Details panes decide whether to collapse via `Desktop::
 
 After rows rebuild, only still-visible rows remain selected (`Desktop::follow_picks`), and batch actions deduplicate target processes by PID and creation time before running sequentially. When syncing selection back to the table component, the desktop records row indices in order (`NativeTable::echo`) so subsequent selection events reported by the component are matched and ignored rather than treated as new clicks.
 
+Rows in the Distribution view also include rows without their own tile on the chart, such as programs with zero usage or merged into "Other", and child processes expanded by search. Therefore `ProcessView::picks_together` is false for this view, `Desktop::picking` is always false, and batch actions apply only to the selected row. Switching to this view keeps only the selected row; within it, `Desktop::pick` and Ctrl+A no longer multi-select, and Shift with an arrow key behaves the same as the arrow key alone.
+
 ### Services, Startup, and Connections Rows
 
 `lists` builds table rows for Services, Startup, and Connections. Connection data is read every two seconds, with process names and icons taken from sampling.

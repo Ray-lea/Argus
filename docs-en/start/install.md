@@ -69,10 +69,14 @@ The portable version does not support in-app updates; download the new version f
 
 ## Uninstalling
 
-Uninstall the installed version through the Windows apps list. The uninstaller's confirmation page offers an option to also delete application data.
+Uninstall the installed version through the Windows apps list. The uninstaller's confirmation page offers an option to also delete application data. The portable version has no Windows uninstall entry: clean up system components in Argus first, then delete the executable.
 
 > [!CAUTION]
 > Deleted application data cannot be recovered. Back up the history folder first if you want to keep your usage history.
+
+Turning off kernel sensors or uninstalling Argus does not uninstall the shared PawnIO driver; if no other software uses it, uninstall it separately from the Windows apps list. When the PawnIO driver is installed on the computer, the installed version's uninstaller completion page also notes this. Data folders not chosen for automatic deletion remain in the locations listed below and can be deleted manually.
+
+### Uninstalling the installed version
 
 Follow these steps to uninstall:
 
@@ -81,13 +85,20 @@ Follow these steps to uninstall:
 
 If the privileged service is installed, the uninstaller also asks whether to remove it; removing the service restores Windows Task Manager first.
 
-The portable version has no Windows uninstall entry.
+### Removing the portable version
+
+How to remove the portable version depends on which system components were turned on:
 
 - If the privileged service, running as administrator, Task Manager replacement, and starting at sign-in are all off, exit Argus and delete the executable.
 - If any of them is on, do not delete the executable or `C:\Program Files\Argus Privileged` directly. First click **Clean up system components** under **Settings → Permissions** or on the **About** page of the portable version and follow the prompts to restore Task Manager, uninstall the privileged service, and remove the administrator scheduled task and sign-in startup in one go (optionally also deleting application data), then exit and delete the executable.
 - If you already deleted the executable after turning on Task Manager replacement, run `C:\Program Files\Argus Privileged\argus-taskmgr-recover.exe` to restore Windows Task Manager, or download the portable version again and clean up from Settings.
 
-Turning off kernel sensors or uninstalling Argus does not uninstall the shared PawnIO driver; if no other software uses it, uninstall it separately from the Windows apps list. When the PawnIO driver is installed on the computer, the installed version's uninstaller completion page also notes this. Data folders not chosen for automatic deletion remain in the locations listed below and can be deleted manually.
+**Clean up system components** covers the following:
+
+- Task Manager replacement and the privileged service apply to the whole computer, so they are removed even if another account or the installed version turned them on.
+- Running as administrator and starting at sign-in are cleaned up only for the current account; other accounts' running as administrator stays unchanged.
+- When you choose to delete application data, the current account's settings, diagnostic logs, and history are deleted. If history is stored in another location, only the files Argus wrote to that folder are deleted; any other files in the folder, and the folder itself, are kept.
+- Until every item's status has been checked, the wizard does not say the executable can be deleted directly; if some status cannot be read, starting the cleanup checks again and removes the items still turned on.
 
 ## Data locations
 

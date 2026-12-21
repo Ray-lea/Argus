@@ -65,7 +65,7 @@ Click any row in the list to select it, and click it again to clear selection. D
 
 ## Multi-Select and Batch Actions
 
-You can select multiple apps or processes at once to end them, change their priority, or copy their information in one step. Multi-select works in the Apps, Tree, and List views; category headers and window rows are excluded from selection. The Distribution view supports single selection only.
+You can select multiple apps or processes at once to end them, change their priority, or copy their information in one step. Multi-select works in the Apps, Tree, and List views; category headers and window rows are excluded from selection. The Distribution view supports single selection only; switching to it from another view keeps only the currently selected item.
 
 ### Selecting Multiple Items
 
@@ -139,7 +139,7 @@ In **Settings → Language and appearance → Marks beside names**, click **Expa
 
 Argus verifies the program files of running processes one by one in the background; on first use, larger files may take a few minutes to get a result. Results are saved on this computer, and files that have not changed are not read again.
 
-Verification runs only on this computer without going online, so it does not check whether a certificate has been revoked; when this computer lacks the issuing certificates needed to decide, the Details pane shows "Can’t be confirmed" and no mark appears after the name. Programs that come with Windows are signed by system catalogs, and app packages are verified by Windows at installation, so both count as signed. A signature only shows where a file came from and that it is intact; it does not mean the program is safe.
+Verification runs only on this computer without going online, so it does not check whether a certificate has been revoked; when this computer lacks the issuing certificates needed to decide, the Details pane shows "Can’t be confirmed" and no mark appears after the name. Programs without an embedded signature are also looked up in system catalog signatures; programs larger than 16 MiB outside the Windows folder are not looked up, and a lookup error also leaves the result undetermined, so these programs are not marked "Unsigned". Programs that come with Windows are signed by system catalogs, and app packages are verified by Windows at installation, so both count as signed. A signature only shows where a file came from and that it is intact; it does not mean the program is safe.
 
 ### Collapsing and Navigating Groups
 
