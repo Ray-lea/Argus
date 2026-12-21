@@ -287,6 +287,12 @@ impl Desktop {
                     .errors
                     .insert("privilegeStatus".into(), failure());
             }
+            // As the service's: the card and the portable cleanup stop
+            // waiting, and show the state as unknown.
+            "task_manager_status" => {
+                self.held.taskmgr = crate::frontend::held::Heard::Nothing;
+                self.notify_toast(ToastKind::Error, message.to_owned());
+            }
             "open_native_task_manager" => {
                 self.overlay.busy.remove("nativeTaskmgr");
                 self.overlay.errors.insert(
