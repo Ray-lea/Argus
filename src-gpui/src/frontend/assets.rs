@@ -129,6 +129,8 @@ product_icons! {
     "HandleLeakIcon" => TrendingUp,
     "ChildLeakIcon" => GitFork,
     "OrphanIcon" => Ghost,
+    // The setting of the marks after process names (`name_marks`).
+    "NameMarksIcon" => Tag,
     "CheckIcon" => Check,
     "PointerIcon" => MousePointer2,
     "ColumnsIcon" => Columns3,

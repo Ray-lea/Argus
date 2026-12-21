@@ -841,5 +841,12 @@
     "revealAndQuit": "Show file & quit",
     "quitOnly": "Quit Argus",
     "failed": "Cleanup failed: {error}"
+  },
+  "nameMarks": {
+    "title": "Marks beside names",
+    "desc": "Marks what a program is after its name on the Processes and History pages.",
+    "x86": "32-bit programs",
+    "elevated": "Running as administrator",
+    "elevatedDesc": "Only processes in a user's session that are not system processes."
   }
 }

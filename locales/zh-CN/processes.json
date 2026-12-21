@@ -581,5 +581,12 @@
       "media": "媒体服务",
       "plugin": "插件进程"
     }
+  },
+  "marks": {
+    "x86": "32 位",
+    "x86Hint": "32 位程序",
+    "x86Count": "{count} 个进程为 32 位程序",
+    "elevated": "以管理员身份运行",
+    "elevatedCount": "{count} 个进程以管理员身份运行"
   }
 }

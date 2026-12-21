@@ -849,5 +849,12 @@
     "revealAndQuit": "Mostrar arquivo e sair",
     "quitOnly": "Sair do Argus",
     "failed": "Falha na limpeza: {error}"
+  },
+  "nameMarks": {
+    "title": "Marcas ao lado dos nomes",
+    "desc": "Marca nas páginas Processos e Histórico, após o nome, o tipo de programa.",
+    "x86": "Programas de 32 bits",
+    "elevated": "Executados como administrador",
+    "elevatedDesc": "Somente processos em sessões de usuário que não são processos do sistema."
   }
 }

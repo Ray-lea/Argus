@@ -232,6 +232,7 @@
     "moment": "{time} 的进程",
     "range": "{range} 的进程",
     "pid": "PID {pid}",
+    "lastSeen": "Argus 上次见到该程序运行时：{mark}",
     "loading": "正在读取…",
     "modeMoment": "此刻",
     "modeRange": "区间",

@@ -617,5 +617,20 @@
       "media": "Servicio de medios",
       "plugin": "Proceso de complemento"
     }
+  },
+  "marks": {
+    "x86": "32 bits",
+    "x86Hint": "Programa de 32 bits",
+    "x86Count": {
+      "one": "{count} proceso de 32 bits",
+      "many": "{count} procesos de 32 bits",
+      "other": "{count} procesos de 32 bits"
+    },
+    "elevated": "Se ejecuta como administrador",
+    "elevatedCount": {
+      "one": "{count} proceso ejecutado como administrador",
+      "many": "{count} procesos ejecutados como administrador",
+      "other": "{count} procesos ejecutados como administrador"
+    }
   }
 }

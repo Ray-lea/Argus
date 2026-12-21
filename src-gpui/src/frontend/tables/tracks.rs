@@ -22,6 +22,8 @@ pub(super) struct TableLayout<'a> {
     pub(super) measured: Option<Arc<Vec<WidthRow>>>,
     /// Active leak annotations for rows not yet covered by `WidthRows`.
     pub(super) leaks: &'a Arc<crate::frontend::leaks::LeakAnnotations>,
+    /// The marks after process names that the settings show.
+    pub(super) marks: name_marks::Shown,
     /// A service or startup list as loaded, which its column widths
     /// measure, and the widths its columns were dragged to (`fills`).
     pub(super) entries: Option<ListEntries<'a>>,
@@ -139,6 +141,7 @@ impl NativeTable {
             scope,
             measured,
             leaks,
+            marks,
             entries,
             list_widths,
         } = layout;
@@ -152,7 +155,8 @@ impl NativeTable {
         let totals_changed = self.totals != totals;
         let locale = argus_core::i18n::locale();
         let byte_unit = ByteUnit::current();
-        self.cell_values.configure(&rows, page, bits, leaks, cx);
+        self.cell_values
+            .configure(&rows, page, bits, leaks, marks, cx);
         if rows_changed || self.page != page {
             self.group_view.groups = Rc::new(if page == Page::Processes {
                 groups::groups(&rows)

@@ -390,6 +390,9 @@ enum PreparedRow {
         publisher: Option<SharedString>,
         count_badge: Option<SharedString>,
         single_pid_badge: Option<SharedString>,
+        /// The 32-bit mark's hint, for a program running as one now or when
+        /// last seen (`Kinds::x86`); None without the mark.
+        x86: Option<SharedString>,
         single_pid: String,
         pids: Rc<[String]>,
         target: Option<Value>,
@@ -477,6 +480,8 @@ struct TableCacheKey {
     folded: Vec<String>,
     expanded: Vec<String>,
     kinds_version: u64,
+    /// The 32-bit mark after the names is shown (`name_marks`).
+    x86_marks: bool,
 }
 
 impl PartialEq for TableCacheKey {
@@ -513,6 +518,7 @@ impl PartialEq for TableCacheKey {
             && self.folded == other.folded
             && self.expanded == other.expanded
             && self.kinds_version == other.kinds_version
+            && self.x86_marks == other.x86_marks
     }
 }
 
@@ -739,6 +745,7 @@ impl Desktop {
             folded: folded_vec,
             expanded: expanded_vec,
             kinds_version: self.perf.history.kinds.version,
+            x86_marks: argus_view_logic::name_marks::Shown::load(&self.prefs).x86,
         };
         let prepared = if let Some(cached) = self
             .perf
@@ -1016,6 +1023,27 @@ impl Desktop {
                         });
                         let count_badge = expandable
                             .then(|| SharedString::from(format!("×{}", group.instances.len())));
+                        // The instances running now, or the name as last seen.
+                        let x86 = if !cache_key.x86_marks {
+                            None
+                        } else if live {
+                            group
+                                .instances
+                                .iter()
+                                .any(|p| match p {
+                                    ProcRef::Live(p) => argus_view_logic::name_marks::x86(p),
+                                    ProcRef::Recorded(_) => false,
+                                })
+                                .then(|| label("processes.marks.x86Hint").into())
+                        } else {
+                            self.perf.history.kinds.x86(&group.name).then(|| {
+                                tr!(
+                                    "history.table.lastSeen",
+                                    mark = label("processes.marks.x86Hint")
+                                )
+                                .into()
+                            })
+                        };
                         let pids: Rc<[String]> = group
                             .instances
                             .iter()
@@ -1031,6 +1059,7 @@ impl Desktop {
                             publisher,
                             count_badge,
                             single_pid_badge,
+                            x86,
                             single_pid,
                             pids,
                             target,
@@ -1327,6 +1356,7 @@ impl Desktop {
                                 publisher,
                                 count_badge,
                                 single_pid_badge,
+                                x86,
                                 pids,
                                 target,
                                 trend,
@@ -1462,6 +1492,31 @@ impl Desktop {
                                                         .text_size(theme::font(11.))
                                                         .text_color(p.faint)
                                                         .child(publisher),
+                                                )
+                                            })
+                                            // As the process list marks it
+                                            // (`tables::cells::mark_chip`).
+                                            .when_some(x86.clone(), |d, hint| {
+                                                d.child(
+                                                    div()
+                                                        .id(SharedString::from(format!(
+                                                            "history-x86-{name}"
+                                                        )))
+                                                        .flex_shrink_0()
+                                                        .px(px(5.))
+                                                        .rounded(px(4.))
+                                                        .bg(p.hover_strong)
+                                                        .text_size(theme::font(11.))
+                                                        .line_height(px(18.))
+                                                        .text_color(p.muted)
+                                                        .child(label("processes.marks.x86"))
+                                                        .tooltip(move |window, cx| {
+                                                            widgets::tooltip(
+                                                                hint.clone(),
+                                                                window,
+                                                                cx,
+                                                            )
+                                                        }),
                                                 )
                                             }),
                                     );

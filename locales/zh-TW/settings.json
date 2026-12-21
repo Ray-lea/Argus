@@ -817,5 +817,12 @@
     "revealAndQuit": "開啟程式位置並結束",
     "quitOnly": "僅結束 Argus",
     "failed": "未能完成清理：{error}"
+  },
+  "nameMarks": {
+    "title": "名稱旁的標記",
+    "desc": "在處理程序頁與歷程記錄頁的名稱後標出程式的特徵。",
+    "x86": "32 位元程式",
+    "elevated": "以系統管理員身分執行",
+    "elevatedDesc": "只標出使用者工作階段中的非系統處理程序。"
   }
 }

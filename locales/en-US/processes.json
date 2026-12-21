@@ -608,5 +608,18 @@
       "media": "Media service",
       "plugin": "Plugin process"
     }
+  },
+  "marks": {
+    "x86": "32-bit",
+    "x86Hint": "32-bit program",
+    "x86Count": {
+      "one": "{count} 32-bit process",
+      "other": "{count} 32-bit processes"
+    },
+    "elevated": "Running as administrator",
+    "elevatedCount": {
+      "one": "{count} process running as administrator",
+      "other": "{count} processes running as administrator"
+    }
   }
 }

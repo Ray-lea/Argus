@@ -841,5 +841,12 @@
     "revealAndQuit": "Dosyayı göster ve çık",
     "quitOnly": "Argus'tan çık",
     "failed": "Temizleme başarısız oldu: {error}"
+  },
+  "nameMarks": {
+    "title": "Adların yanındaki işaretler",
+    "desc": "İşlemler ve Geçmiş sayfalarında adın ardından programın özelliklerini işaretler.",
+    "x86": "32 bit programlar",
+    "elevated": "Yönetici olarak çalışanlar",
+    "elevatedDesc": "Yalnızca kullanıcı oturumlarındaki sistem dışı işlemler."
   }
 }

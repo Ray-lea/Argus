@@ -552,10 +552,14 @@ impl Section {
 /// were all Windows' own when last seen. Learned from the samples and kept
 /// in the preferences (`history.kinds`), so that programs no longer running
 /// sort the same; a name never seen counts as a background process.
+///
+/// Names that ran as 32-bit programs when last seen are kept the same way,
+/// for the mark after the name (`name_marks`).
 #[derive(Default)]
 pub(super) struct Kinds {
     apps: std::collections::HashSet<String>,
     windows: std::collections::HashSet<String>,
+    x86: std::collections::HashSet<String>,
     pub(super) loaded: bool,
     pub(super) version: u64,
 }
@@ -578,6 +582,7 @@ impl Kinds {
         Self {
             apps: names("apps"),
             windows: names("windows"),
+            x86: names("x86"),
             loaded: true,
             version: 1,
         }
@@ -589,7 +594,11 @@ impl Kinds {
             names.sort();
             names
         };
-        json!({"apps": sorted(&self.apps), "windows": sorted(&self.windows)})
+        json!({
+            "apps": sorted(&self.apps),
+            "windows": sorted(&self.windows),
+            "x86": sorted(&self.x86),
+        })
     }
 
     fn folded_name(name: &str) -> std::borrow::Cow<'_, str> {
@@ -631,9 +640,35 @@ impl Kinds {
         )
     }
 
+    /// Notes whether an instance of `name` running now is a 32-bit program;
+    /// None when none of their architectures was read, which keeps what was
+    /// noted before. True when that changed what the name is.
+    pub(super) fn note_x86(&mut self, name: &str, x86: Option<bool>) -> bool {
+        let name = Self::folded_name(name);
+        let changed = match x86 {
+            None => false,
+            Some(true) => {
+                !self.x86.contains(name.as_ref())
+                    && self.x86.len() < Self::MOST
+                    && self.x86.insert(name.into_owned())
+            }
+            Some(false) => self.x86.remove(name.as_ref()),
+        };
+        if changed {
+            self.version = self.version.wrapping_add(1);
+        }
+        changed
+    }
+
+    /// Whether `name` ran as a 32-bit program when last seen.
+    pub(super) fn x86(&self, name: &str) -> bool {
+        self.x86.contains(Self::folded_name(name).as_ref())
+    }
+
     pub(super) fn clear(&mut self) {
         self.apps.clear();
         self.windows.clear();
+        self.x86.clear();
         self.version = self.version.wrapping_add(1);
     }
 }
@@ -1577,6 +1612,28 @@ mod tests {
         let restored = Kinds::from_saved(&kinds.saved());
         assert_eq!(restored.section("code.exe"), Section::Apps);
         assert!(restored.loaded);
+    }
+
+    #[test]
+    fn a_name_is_32_bit_as_last_seen_and_unread_keeps_it() {
+        let mut kinds = Kinds::default();
+        assert!(kinds.note_x86("Setup.exe", Some(true)));
+        assert!(!kinds.note_x86("setup.exe", Some(true)));
+        assert!(kinds.x86("SETUP.EXE"));
+        assert!(!kinds.note_x86("setup.exe", None), "unread keeps the name");
+        assert!(kinds.x86("setup.exe"));
+        let restored = Kinds::from_saved(&kinds.saved());
+        assert!(restored.x86("setup.exe"));
+        // A 64-bit build seen since takes the mark away.
+        assert!(kinds.note_x86("setup.exe", Some(false)));
+        assert!(!kinds.x86("setup.exe"));
+        assert!(!kinds.note_x86("never-32.exe", Some(false)));
+        // Saved before the names were kept: none is 32-bit.
+        let older = Kinds::from_saved(&serde_json::json!({"apps": ["code.exe"], "windows": []}));
+        assert!(!older.x86("code.exe"));
+        kinds.note_x86("setup.exe", Some(true));
+        kinds.clear();
+        assert!(!kinds.x86("setup.exe"));
     }
 
     #[test]

@@ -608,5 +608,18 @@
       "media": "Mediendienst",
       "plugin": "Plugin-Prozess"
     }
+  },
+  "marks": {
+    "x86": "32-Bit",
+    "x86Hint": "32-Bit-Programm",
+    "x86Count": {
+      "one": "{count} 32-Bit-Prozess",
+      "other": "{count} 32-Bit-Prozesse"
+    },
+    "elevated": "Als Administrator ausgeführt",
+    "elevatedCount": {
+      "one": "{count} Prozess als Administrator ausgeführt",
+      "other": "{count} Prozesse als Administrator ausgeführt"
+    }
   }
 }

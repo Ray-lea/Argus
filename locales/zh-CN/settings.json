@@ -817,5 +817,12 @@
     "revealAndQuit": "打开程序位置并退出",
     "quitOnly": "仅退出 Argus",
     "failed": "未能完成清理：{error}"
+  },
+  "nameMarks": {
+    "title": "名称旁的标识",
+    "desc": "在进程页与历史页的名称后标出程序的特征。",
+    "x86": "32 位程序",
+    "elevated": "以管理员身份运行",
+    "elevatedDesc": "只标出用户会话中的非系统进程。"
   }
 }

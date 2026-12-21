@@ -849,5 +849,12 @@
     "revealAndQuit": "Mostrar archivo y salir",
     "quitOnly": "Salir de Argus",
     "failed": "No se pudo completar la limpieza: {error}"
+  },
+  "nameMarks": {
+    "title": "Marcas junto a los nombres",
+    "desc": "Marca en las páginas Procesos e Historial, tras el nombre, de qué tipo de programa se trata.",
+    "x86": "Programas de 32 bits",
+    "elevated": "Ejecutados como administrador",
+    "elevatedDesc": "Solo procesos de sesiones de usuario que no son procesos del sistema."
   }
 }

@@ -608,5 +608,18 @@
       "media": "Medya hizmeti",
       "plugin": "Eklenti işlemi"
     }
+  },
+  "marks": {
+    "x86": "32 bit",
+    "x86Hint": "32 bit program",
+    "x86Count": {
+      "one": "{count} adet 32 bit işlem",
+      "other": "{count} adet 32 bit işlem"
+    },
+    "elevated": "Yönetici olarak çalışıyor",
+    "elevatedCount": {
+      "one": "Yönetici olarak çalışan {count} işlem",
+      "other": "Yönetici olarak çalışan {count} işlem"
+    }
   }
 }

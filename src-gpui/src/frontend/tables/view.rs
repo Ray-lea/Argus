@@ -185,6 +185,7 @@ impl Desktop {
                 .as_ref()
                 .map(|built| built.rows.clone());
             let leaks = self.process.leaks.clone();
+            let marks = name_marks::Shown::load(&self.prefs);
             let entries = self.list_entries(page);
             let list_widths = self.list_widths(page);
             let selected = self
@@ -213,6 +214,7 @@ impl Desktop {
                         scope,
                         measured,
                         leaks: &leaks,
+                        marks,
                         entries,
                         list_widths,
                     },
@@ -606,6 +608,7 @@ impl Desktop {
                         scope,
                         measured,
                         leaks: &leaks,
+                        marks: name_marks::Shown::load(&self.prefs),
                         entries,
                         list_widths,
                     },

@@ -849,5 +849,12 @@
     "revealAndQuit": "Afficher le fichier et quitter",
     "quitOnly": "Quitter Argus",
     "failed": "Échec du nettoyage : {error}"
+  },
+  "nameMarks": {
+    "title": "Indicateurs à côté des noms",
+    "desc": "Indique après le nom, sur les pages Processus et Historique, la nature du programme.",
+    "x86": "Programmes 32 bits",
+    "elevated": "Exécutés en tant qu’administrateur",
+    "elevatedDesc": "Uniquement les processus des sessions utilisateur qui ne sont pas des processus système."
   }
 }

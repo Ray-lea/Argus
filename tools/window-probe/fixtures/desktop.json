@@ -4157,7 +4157,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": true,
-        "windowsProcess": false
+        "windowsProcess": false,
+        "architecture": "x86"
       },
       {
         "pid": 15782,
@@ -4700,7 +4701,9 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": false
+        "windowsProcess": false,
+        "architecture": "x64",
+        "elevated": true
       },
       {
         "pid": 18283,

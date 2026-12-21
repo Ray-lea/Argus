@@ -253,6 +253,7 @@
     "moment": "العمليات في {time}",
     "range": "العمليات من {range}",
     "pid": "PID {pid}",
+    "lastSeen": "آخر مرة رآه فيها Argus قيد التشغيل: {mark}",
     "loading": "جارٍ القراءة…",
     "modeMoment": "لحظة",
     "modeRange": "نطاق",

@@ -617,5 +617,20 @@
       "media": "Service multimédia",
       "plugin": "Processus de module complémentaire"
     }
+  },
+  "marks": {
+    "x86": "32 bits",
+    "x86Hint": "Programme 32 bits",
+    "x86Count": {
+      "one": "{count} processus 32 bits",
+      "many": "{count} processus 32 bits",
+      "other": "{count} processus 32 bits"
+    },
+    "elevated": "S’exécute en tant qu’administrateur",
+    "elevatedCount": {
+      "one": "{count} processus exécuté en tant qu’administrateur",
+      "many": "{count} processus exécutés en tant qu’administrateur",
+      "other": "{count} processus exécutés en tant qu’administrateur"
+    }
   }
 }
