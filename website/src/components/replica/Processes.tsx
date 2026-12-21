@@ -1,6 +1,8 @@
 /** @jsxImportSource @/components/replica/i18n */
 "use client";
 import { store, useShared } from "./store";
+import { Alerts, nameMarks, Traits, type Marks } from "./NameMarks";
+import type { MarkPrefs } from "./store";
 import { dateLocale } from "@/lib/languages";
 import {
   memo,
@@ -22,6 +24,8 @@ import {
   cellOf,
   columnDef,
   company,
+  commandLine,
+  signatureOf,
   MISSING,
   NAME_MIN,
   POWER_LEVELS,
@@ -102,12 +106,13 @@ import { scaleOf, slideIn, useIsoLayoutEffect } from "./widgets";
 /** The memory card's and the column's scope (processes.memoryScope). */
 const MEMORY_SCOPE = "整机已用物理内存为总量减去可用内存，包括使用中和已修改的内存。";
 
-export type View = "apps" | "tree" | "list";
+export type View = "apps" | "tree" | "list" | "treemap";
 /** A process column's key (Columns.tsx). */
 export type SortKey = string;
 export type Device = "cpu" | "memory" | "disk" | "disk1" | "wifi" | "wsl" | "gpu" | "gpu1" | "npu" | "battery";
 
 export interface Row {
+  marks?: Marks;
   key: string;
   /** A category heading, a user's heading (grouped by user), or a process or app. */
   kind: "group" | "user" | "unit";
@@ -168,11 +173,38 @@ function matches(proc: Process, query: string) {
     translate(proc.name).toLowerCase().includes(q) ||
     proc.exe.toLowerCase().includes(q) ||
     proc.path.toLowerCase().includes(q) ||
+    commandLine(proc).toLowerCase().includes(q) ||
     hostedServices(proc.pid).some((s) => s.toLowerCase().includes(q))
   );
 }
 
+// The fixture's parent processes precede their helpers. An independent
+// application window and Windows core hosts start a new group (app_keys.rs).
+const applications = new WeakMap<Process[], Process[][]>();
+function appGroups(list: Process[]) {
+  const cached = applications.get(list);
+  if (cached) return cached;
+  const roots = new Map<number, Process[]>();
+  const groups: Process[][] = [];
+  const core = (p: Process) => p.group === "windows" || p.exe === "explorer.exe";
+  const parents = new Map<number, Process>();
+  for (const p of list) {
+    const parent = parents.get(p.ppid);
+    const window = p.group === "app" && p.exe !== "msedgewebview2.exe";
+    const owner = parent && !core(parent) && !core(p) && (parent.exe === p.exe || !window)
+      ? roots.get(p.ppid) : undefined;
+    const members = owner ?? [];
+    if (!owner) groups.push(members);
+    members.push(p);
+    parents.set(p.pid, p);
+    roots.set(p.pid, members);
+  }
+  applications.set(list, groups);
+  return groups;
+}
+
 interface BuildOptions {
+  marks: MarkPrefs;
   view: View;
   sort: SortKey;
   descending: boolean;
@@ -274,6 +306,7 @@ export function buildRows(o: BuildOptions): Row[] {
     return {
       key,
       kind: "unit",
+      marks: nameMarks(pids.map(pid => byPid.get(pid)!), o.marks),
       depth,
       label,
       detail,
@@ -328,27 +361,21 @@ export function buildRows(o: BuildOptions): Row[] {
     return out;
   }
   let units: Row[];
-  if (o.view === "apps") {
-    const byApp = new Map<string, Process[]>();
-    for (const proc of o.list) {
-      const key = proc.group + "/" + proc.exe + "/" + (proc.exe === "svchost.exe" ? proc.pid : "");
-      const list = byApp.get(key);
-      if (list) list.push(proc);
-      else byApp.set(key, [proc]);
-    }
+  if (o.view === "apps" || o.view === "treemap") {
     units = [];
-    for (const members of byApp.values()) {
-      const root = members.find((m) => !members.some((n) => n.pid === m.ppid)) ?? members[0];
+    for (const members of appGroups(o.list)) {
+      const root = members[0];
       const q = o.query.trim().toLowerCase();
       // A search that names the app shows all of it; otherwise only the matches.
-      const named = !q || root.name.toLowerCase().includes(q) || root.exe.toLowerCase().includes(q);
+      const named = !q || (!/^\d+$/.test(q) && (root.name.toLowerCase().includes(q) ||
+        translate(root.name).toLowerCase().includes(q) || root.exe.toLowerCase().includes(q)));
       const shown = named ? members : members.filter((m) => matches(m, o.query));
       if (!shown.length) continue;
-      const pids = [root.pid, ...members.filter((m) => m !== root).map((m) => m.pid)];
+      const pids = members.map(m => m.pid);
       const row = unit("a:" + root.exe + ":" + root.pid, pids, 0, root.name, root.name !== root.exe ? root.exe : undefined);
       row.expandable = pids.length > 1;
-      row.expanded = row.expandable && (o.openAll || o.open.has(row.key) || shown.length < members.length);
-      (row as Row & { shown?: number[] }).shown = shown.map((m) => m.pid);
+      row.expanded = o.view !== "treemap" && row.expandable && (o.openAll || o.open.has(row.key) || shown.length < members.length);
+      if (row.expanded) (row as Row & { shown?: number[] }).shown = shown.map((m) => m.pid);
       units.push(row);
     }
   } else {
@@ -1090,6 +1117,8 @@ export function ProcessTable(t: TableProps) {
                 </span>
                 {row.count > 1 && <span className="a-count">{row.count}</span>}
                 {row.detail && <span className="a-exe">{row.detail}</span>}
+                {row.marks && <Alerts marks={row.marks} />}
+                {leaking(row) && <span className="a-tag is-warn" title={LEAK.describe}>句柄泄漏</span>}
                 {efficient(row) > 0 && (
                   <span
                     title={row.count > 1 ? `${efficient(row)} 个进程处于效率模式` : "效率模式"}
@@ -1099,12 +1128,7 @@ export function ProcessTable(t: TableProps) {
                   </span>
                 )}
                 {row.suspended && <span className="a-tag">已暂停</span>}
-                {/* A leak alert: the kind in amber, what it rests on under the pointer. */}
-                {leaking(row) && (
-                  <span className="a-tag is-warn" title={LEAK.describe}>
-                    句柄泄漏
-                  </span>
-                )}
+                {row.marks && <Traits marks={row.marks} />}
               </span>
               {others.map((c) => {
                 const cell = cellOf(c, row, ctx);
@@ -1186,6 +1210,10 @@ function totalText(column: string, tick: number, list: Process[], total: number,
       return Math.round(s.gpu) + "%";
     case "net":
       return rate(s.rx + s.tx);
+    case "netReceived":
+      return s.rx < 1 ? "0" : rate(s.rx);
+    case "netSent":
+      return s.tx < 1 ? "0" : rate(s.tx);
     case "threads":
       return thousands(listSums(list).threads);
     case "handles":
@@ -1539,6 +1567,16 @@ function detailsSheet(row: Row, proc: Process, ctx: SheetContext): Sheet {
     { name: "其他 I/O", value: cell("ioOtherTotal"), quiet: operations("ioOtherOpsTotal") },
   ];
   const version = versionInfo(proc);
+  const signer = signatureOf(proc);
+  const packaged = proc.path.includes("\\WindowsApps\\");
+  const signature = !signer ? [] : [{
+    name: "数字签名",
+    value: proc.signature === "invalid" ? "签名无效：文件在签名后被修改"
+      : proc.signature === "unsigned" ? "未签名"
+      : packaged ? `应用包 · ${signer}` : `已验证 · ${signer}`,
+    quiet: packaged ? "（由 Windows 安装时验证）" : undefined,
+    hint: proc.signature || packaged ? undefined : "签名与文件内容相符，证书受此计算机信任。校验在本机进行，不联网查询证书是否已被吊销。",
+  }];
   return {
     process,
     resources,
@@ -1549,8 +1587,9 @@ function detailsSheet(row: Row, proc: Process, ctx: SheetContext): Sheet {
       ? [
           { name: "产品", value: version[0] },
           { name: "版本", value: version[1] },
+          ...signature,
         ]
-      : [],
+      : signature,
   };
 }
 /** The row's details as text, as the pane lists them ("Copy details", Ctrl+Shift+C). */
@@ -1586,7 +1625,7 @@ export function detailsText(row: Row, ctx: SheetContext) {
       : []),
     ["文件位置", sheet.paths],
     ["命令行", sheet.command ? [sheet.command] : []],
-    ["文件版本", lines(sheet.version)],
+    ["版本与签名", lines(sheet.version)],
   ];
   const head = [translate(row.label), [translate(group ? `${proc.exe} · ${row.count} 个进程` : proc.exe), company(proc)].filter(Boolean).join(" · ")];
   return [
@@ -1869,7 +1908,7 @@ function ProcessDetails(d: DetailsProps & { row: Row; proc: Process }) {
         )}
         {sheet.version.length > 0 && (
           <>
-            <h4>文件版本</h4>
+            <h4>版本与签名</h4>
             <Facts facts={sheet.version} />
           </>
         )}

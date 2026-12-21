@@ -3,6 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { store, useShared } from "./store";
+import { HistoryMarks } from "./NameMarks";
 import { Button, Segments, Select } from "./widgets";
 import { Icon, ProcessIcon } from "./icons";
 import { memory, processes, readings, heat, percent, type Process } from "./model";
@@ -37,7 +38,7 @@ function WatchChart({ series, start, end }: { series: { color: string; values: n
   );
 }
 export function WatchPanel({ tick, alive }: { tick: number; alive: Process[] }) {
-  const { watch } = useShared();
+  const { watch, marks } = useShared();
   const [run, setRun] = useState<number | null>(null);
   if (!watch) return null;
   const first = processes.find((p) => p.pid === watch.pid)!;
@@ -58,6 +59,7 @@ export function WatchPanel({ tick, alive }: { tick: number; alive: Process[] }) 
     <div className="h-watch">
       <header>
         <b>{`观察 ${p.exe}（PID ${p.pid}）`}</b>
+        <HistoryMarks members={[p]} prefs={marks} />
         <small>{watch.stop === null && !runs.some((r) => alive.some((v) => v.pid === r.pid)) ? "等待后续运行" : state(p)}</small>
         <Button small disabled={!active} onClick={() => store.set({ watch: { ...watch, stop: tick } })}>
           停止记录
@@ -127,7 +129,7 @@ function frameAt(t: number) {
 // for the rest. Rows are all one height (`.a-busy-card .a-tr`).
 const ROW = 28,
   SPARE = 8;
-type Line = { draw: () => ReactNode };
+type Line = { name?: string; activate?: () => void; draw: () => ReactNode };
 function useRowWindow() {
   const body = useRef<HTMLDivElement>(null);
   const [port, setPort] = useState({ first: 0, count: 24 });
@@ -285,7 +287,7 @@ export function HistoryTable({
   clearable: boolean;
   onClear: () => void;
 }) {
-  const { recording } = useShared();
+  const { recording, marks } = useShared();
   const [body, port] = useRowWindow();
   const [query, setQuery] = useState(""),
     [sort, setSort] = useState("cpu"),
@@ -483,19 +485,25 @@ export function HistoryTable({
     let instances = g.rows;
     if (expanded && sortKey !== "name") instances = [...g.rows].sort((a, b) => b.values[sortKey] - a.values[sortKey]);
     const rest = instances.slice(4);
+    const activate = () => {
+      if (expandable) toggle(g.name);
+      else if (single && canOpen(single.pid)) onOpen(single.pid);
+      else if (single) setToast(`进程 ${g.name}（PID ${single.pid}）的记录实例已结束，或无法确认其身份。`);
+    };
     const lines: Line[] = [
       {
+        name: g.name,
+        activate,
         draw: () => (
           <div
             key={"g:" + g.name}
+            id={"h-program-" + g.rows[0].p.pid}
+            role="option"
+            aria-selected={selected === g.name}
             className={"a-tr" + (selected === g.name ? " is-selected" : "")}
-            onClick={() => setSelected(g.name)}
+            onClick={() => { setSelected(g.name); body.current?.focus({ preventScroll: true }); }}
             onContextMenu={(e) => rowMenu(e, g.name, g.rows.map((r) => r.p.pid))}
-            onDoubleClick={() => {
-              if (expandable) toggle(g.name);
-              else if (single && canOpen(single.pid)) onOpen(single.pid);
-              else if (single) setToast(`进程 ${g.name}（PID ${single.pid}）的记录实例已结束，或无法确认其身份。`);
-            }}
+            onDoubleClick={activate}
           >
             <div className="a-td h-name">
               {expandable ? (
@@ -507,6 +515,7 @@ export function HistoryTable({
               )}
               <ProcessIcon glyph={g.rows[0].p.glyph} />
               <span className="h-label">{g.name}</span>
+              <HistoryMarks members={g.rows.map(r => r.p)} prefs={marks} />
               <small>{expandable ? "×" + g.rows.length : `PID ${single!.pid}`}</small>
               {company(g.rows[0].p) && <small className="h-publisher">{company(g.rows[0].p)}</small>}
             </div>
@@ -579,6 +588,8 @@ export function HistoryTable({
   const first = Math.max(0, Math.min(port.first, lines.length - port.count + 1)),
     from = Math.max(0, first - SPARE),
     to = Math.min(lines.length, first + port.count + SPARE);
+  const selectedIndex = selected === null ? -1 : lines.findIndex(line => line.name === selected);
+  const activePid = selectedIndex >= from && selectedIndex < to ? sorted.find(g => g.name === selected)?.rows[0].p.pid : undefined;
   return (
     <div className="a-busy-card">
       <div className="a-busy-head">
@@ -626,7 +637,24 @@ export function HistoryTable({
             </button>
           ))}
         </div>
-        <div className="a-tbody a-scroll" ref={body}>
+        <div className="a-tbody a-scroll" ref={body} tabIndex={0} role="listbox" aria-label="进程"
+          aria-activedescendant={activePid ? "h-program-" + activePid : undefined}
+          onKeyDown={event => {
+            if (event.target !== event.currentTarget) return;
+            const el = event.currentTarget;
+            const index = lines.flatMap((line, i) => line.name ? [i] : []);
+            if (!index.length) return;
+            const at = index.indexOf(selectedIndex);
+            const page = Math.max(1, Math.floor(el.clientHeight / ROW) - 1);
+            const moves: Record<string, number> = { ArrowUp: at - 1, ArrowDown: at + 1, PageUp: at - page, PageDown: at + page, Home: 0, End: index.length - 1 };
+            if (!(event.key in moves) && event.key !== "Enter") return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.key === "Enter") return lines[selectedIndex]?.activate?.();
+            const next = index[Math.max(0, Math.min(index.length - 1, moves[event.key]))];
+            setSelected(lines[next].name!);
+            el.scrollTop = Math.max((next + 1) * ROW - el.clientHeight, Math.min(el.scrollTop, next * ROW));
+          }}>
           {!sorted.length && <p className="a-empty">{mode === "range" ? "此范围内暂无进程记录" : "该时刻无记录"}</p>}
           {from > 0 && <div style={{ height: from * ROW }} />}
           {lines.slice(from, to).map((line) => line.draw())}

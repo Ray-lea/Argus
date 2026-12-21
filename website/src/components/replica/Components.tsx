@@ -1,6 +1,8 @@
 /** @jsxImportSource @/components/replica/i18n */
 "use client";
 import SectionPage from "./SectionPage";
+import Thresholds from "./Thresholds";
+import { translate } from "./i18n";
 import { useState, type ReactNode } from "react";
 import { Segments, Select, Switch } from "./widgets";
 import { Icon, type UiIcon } from "./icons";
@@ -11,6 +13,7 @@ const sections: [string, string, UiIcon][] = [
   ["托盘", "托盘", "tray"],
   ["桌面监控", "桌面监控", "computer"],
   ["任务栏监控", "任务栏监控", "gauge"],
+  ["阈值", "阈值", "pulse"],
   ["更多组件", "更多组件", "blocks"],
 ];
 const rowIcons: Record<string, UiIcon> = {
@@ -79,7 +82,7 @@ function Row({
     </div>
   );
 }
-export default function Components() {
+export default function Components({ tick }: { tick: number }) {
   const { widgets: w, request } = useShared(),
     { section } = w;
   const opts = (list: string[]) => list.map((value) => ({ value, label: value }));
@@ -99,10 +102,10 @@ export default function Components() {
           <section
             key={key}
             data-component-section={
-              key === "桌面监控" ? "desktop" : key === "任务栏监控" ? "taskbar" : key === "托盘" ? "tray" : "planned"
+              key === "桌面监控" ? "desktop" : key === "任务栏监控" ? "taskbar" : key === "托盘" ? "tray" : key === "阈值" ? "thresholds" : "planned"
             }
           >
-            <h2>{section}</h2>
+            <h2>{section === "阈值" ? translate(section, "limit") : section}</h2>
             {section === "托盘" ? (
               <>
                 <Row
@@ -166,6 +169,8 @@ export default function Components() {
                   />
                 </Row>
               </>
+            ) : section === "阈值" ? (
+              <Thresholds tick={tick} />
             ) : section === "更多组件" ? (
               <Row title="瞭望台" desc="在屏幕顶部以胶囊形式显示实时读数与通知。">
                 <span className="a-pill">规划中</span>
