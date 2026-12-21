@@ -7,7 +7,7 @@ This section contains the following settings:
 | Setting | Values | Effect |
 | --- | --- | --- |
 | Refresh rate | Every 0.5, 1 (default), 2, or 5 s | Foreground sampling interval |
-| Refresh rate while minimized | Every 0.5, 1, 2, 5 (default), 10, or 30 s | Sampling interval while the window is minimized |
+| Refresh rate while minimized | Every 0.5, 1, 2, 5 (default), 10, or 30 s | Sampling interval while the window is minimized to the taskbar |
 | Free memory when hidden | After 1, 10 (default), or 30 min, or Never | Releases UI caches and returns unused memory after the window stays hidden |
 | Byte units | Traditional (default), Binary IEC, Decimal SI | Unit system used for byte-based values |
 | Network speed unit | Bytes per second (default), bits per second | Unit used for network rates |
@@ -21,9 +21,13 @@ This section contains the following settings:
 
 A shorter **Refresh rate** updates readings more frequently at higher sampling cost. The refresh control in the status bar can switch intervals or pause UI updates; while paused, history and rules continue sampling every 5 seconds.
 
-**Refresh rate while minimized** applies when the window is minimized. While minimized, the interface stops drawing and only sampling continues. Longer intervals reduce background cost, though rules can take up to one interval to apply to newly started programs, and intervals above 5 seconds record history more sparsely.
+**Refresh rate while minimized** applies when the window is minimized to the taskbar. While minimized, the interface stops drawing and only sampling continues. Longer intervals reduce background cost, though rules can take up to one interval to apply to newly started programs, and intervals above 5 seconds record history more sparsely.
+
+Once the window is closed to the background or hidden in the tray, sampling follows **Refresh rate in the tray** on the Components page instead; see [Closing the window and background refresh rate](../resident-mode.md#closing-the-window-and-background-refresh-rate). The description of each option states which window state it applies to.
 
 While the desktop monitor or taskbar monitor is shown, sampling follows **Refresh rate**, and **Refresh rate while minimized** does not apply. When either monitor is active and this interval differs from **Refresh rate**, the dropdown appears dimmed (still selectable, taking effect once the monitors are turned off), and an expanded line beneath the description states which monitor is active and the actual sampling interval.
+
+While the system is suspended, Argus pauses sampling, tray icon updates, and the Taskbar monitor. On Modern Standby PCs, the pause starts when the display turns off; sampling continues at the usual interval while the display is dimmed or the screen is locked. History stays empty during the pause, and process rules resume checking new processes once sampling resumes.
 
 ### Intervals shorter than 5 seconds
 
@@ -92,4 +96,4 @@ When using a custom location, **Restore default** moves back to the default fold
 
 If history persistently fails to write to the configured location (for example, due to access denied or a full disk), a toast in the bottom-right corner warns that history is not being saved with a **Change location** button jumping here; this card also states the reason until writing recovers.
 
-**Saved history** displays the space used by history, the date of the earliest record, and the breakdown across System readings, Processes, and Observations. **Clear** deletes all history records after confirmation.
+**Saved history** displays the space used by history, the date of the earliest record, and the breakdown across System readings, Processes, and Observations. **Clear** deletes all history records after confirmation and also clears saved [digital signature verification results](../processes.md#digital-signature-verification).

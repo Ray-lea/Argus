@@ -38,7 +38,21 @@ On every process sample and whenever CPU sets are changed, the cache is checked 
 
 When the thread count in a full snapshot reaches zero, the handle is released immediately; a zero-thread record seen for the first time does not create a cached handle either. This ensures references held by the collector do not keep exited processes resident. The final slice of CPU and I/O counters before exit is still computed from that snapshot. Suspended processes retain their threads and query handles.
 
-The command line, architecture, and elevation status needed by optional columns are read on a separate thread in `process/facts.rs` by reopening the instance by `(pid, NtBirthTicks)`, keeping the sampling thread unblocked. Incomplete reads are retried up to twice, results are cached per instance, and queue capacity shrinks automatically after spikes.
+The command line, architecture, and elevation status needed by optional columns and the marks beside names (`argus_view_logic::name_marks`) are read on a separate thread in `process/facts.rs` by reopening the instance by `(pid, NtBirthTicks)`, keeping the sampling thread unblocked. Incomplete reads are retried up to twice, results are cached per instance, and queue capacity shrinks automatically after spikes.
+
+### Program file digital signatures
+
+`argus_core::signatures` determines by image path whether a program file is signed, for the marks beside names, the **Digital signature** column, and the details panel. `ProcessTracker` only looks up existing results and registers paths not yet verified; verification runs on a separate low-priority thread, `argus-signatures`. When the mark is off and the column is not shown, only the program selected in the details panel is verified.
+
+Verification proceeds in this order:
+
+- When the image is inside a registered app package, the publisher comes from the manifest without reading the file; Windows already verified the whole package at installation.
+- The certificate table in the PE header is read. Files with a signature are verified offline by `WinVerifyTrust`, without checking revocation status or downloading missing issuer certificates.
+- Files without an embedded signature are looked up in system catalog signatures by SHA-256 and then SHA-1 digest. Files larger than 16 MiB outside the Windows folder are treated as unsigned directly rather than reading the whole file.
+
+Verification that must read a whole file starts 15 seconds after startup and proceeds from smaller files to larger ones, pausing for as long as each check took after it; when processor usage exceeds 75%, it is deferred by up to 30 seconds. While reading, the thread is in Windows background mode, which lowers its disk and memory priority.
+
+Results are judged still valid by the file's size, modification time, and creation time, and are stored in `%LOCALAPPDATA%\<identifier>\signatures.json` with at most 4,096 entries, re-verified after 30 days; clearing history also deletes them. Expired, untrusted, and unconfirmed certificate results depend on this computer's certificates and clock and are not written to the file. At most 1,024 paths wait for verification.
 
 ### New processes
 
@@ -165,7 +179,7 @@ For processes that the current account cannot open (protected or access-denied) 
 
 ### File descriptions and icons
 
-`meta.rs` resolves file descriptions, company names, and icons (PNG) on a background thread and caches them by path, avoiding repeated file reads on the sampling thread. Regular paths use shell icons; extended paths such as `GLOBALROOT` extract resources from the executable via `SHDefExtractIconW`. Windows components are identified by combining system component directories with version resources.
+`meta.rs` resolves display names, company names, and icons (PNG) on a background thread and caches them by path, avoiding repeated file reads on the sampling thread. For local unpackaged programs, it first looks up the Start menu display name in `shell:AppsFolder` through the known-folder mapping (including `Microsoft.Windows.Explorer` for `explorer.exe`), falling back to the executable's `FileDescription` when there is no match. Regular paths use shell icons; extended paths such as `GLOBALROOT` extract resources from the executable via `SHDefExtractIconW`. Windows components are identified by combining system component directories with version resources.
 
 The cache checks for idle entries once a minute, reclaiming paths and package versions unused for more than 10 minutes along with their exclusive icons. Icons with identical content share a single PNG. Displayed snapshots hold references to their PNGs, so original icons remain visible while paused or hidden. Reclaimed icon IDs are never reused.
 
@@ -183,7 +197,7 @@ Packaged app names are resolved on a separate background thread in `meta.rs`, ca
 
 `webview.rs` identifies WebView2 processes launched by other apps, grouping them by parent process, creation time, session, and runtime path, with results cached per instance. Failed launch-argument reads are retried up to three times. Snapshots carry only the host name, icon, and process role. WebView2 processes reuse the command line already read during resolution.
 
-Matching Windows Task Manager, the By app view displays WebView2 processes sharing a runtime instance as their own row rather than merging them into the host program that launched them. WebView2 processes hosted by a packaged app inherit the host's AUMID and merge under that package.
+In the By app view, while the host is still running and is not `windows_core`, embedded WebView2 processes merge into the host app along the parent process chain, and when expanded, the child rows keep their page titles and role labels. When the host has exited or was launched by a core system host such as `explorer.exe`, WebView2 processes sharing a runtime instance are grouped into their own row. WebView2 processes hosted by a packaged app inherit the host's AUMID and merge under that package.
 
 ### Browser subprocesses
 
@@ -218,6 +232,14 @@ The process handle opened during verification is held until after the window is 
 
 The crosshair picker (`app_windows::pick_at`) likewise enumerates top-level windows in Z-order, skipping invisible, minimized, DWM-cloaked, and click-through layered overlay windows. Hit testing prefers `DWMWA_EXTENDED_FRAME_BOUNDS` and any custom window clip region, and resolves hung ghost windows (`HungWindowFromGhostWindow`) and `ApplicationFrameWindow` hosts to the actual owning process instance.
 
+### Unresponsive windows
+
+When enumerating taskbar windows, Argus calls `IsHungAppWindow` on each window to determine whether it has stopped responding, querying the core window for packaged apps. The function only reads the state recorded by the system and sends no messages to the window.
+
+A window counts as not responding once its owning thread has not retrieved messages for more than 5 seconds, so on first detection the start time is recorded as 5 seconds earlier and stored in `TaskbarWindow::hung_since`. The collector's `HungWindows` keeps the earliest start time by PID and handle, removing the entry once the window recovers or closes.
+
+The system may replace a window that stopped responding with a ghost window (class name `Ghost`). Enumeration uses `HungWindowFromGhostWindow` to record it as the original window it replaces and that window's process, recording it only once when both are listed. The app therefore stays in the **Apps** section.
+
 ### Classification
 
 When sorting by name, the three-section grouping follows Windows Task Manager's rules (verified on Windows 11 26300 using the list from `Taskmgr.exe`). Each process row carries two Windows flags:
@@ -229,7 +251,9 @@ The fixed system-program list includes `explorer.exe` under the Windows director
 
 The critical flag is read via the cached query handle (~0.3 µs per call). Because service hosts mark themselves critical only once they start their service, each instance is re-checked across its first 10 samples and cached once observed. Processes that the current account cannot open are classified solely by path and kernel pseudo-process status.
 
-Row merging in the By app view (`model::AppKeys`) likewise follows Windows Task Manager's rules. Packaged processes merge by AUMID or package full name, and WebView2 processes merge by runtime instance. Any other process whose parent has the same executable name (case-insensitive, ignoring path) and started earlier merges into its parent's row, chaining up to the root ancestor—or into the packaged app if the chain's root is a packaged process. Whenever processes start or exit, the UI timeline recomputes row membership across all processes.
+Row merging in the By app view (`model::AppKeys`) follows the priority rules of Windows Task Manager's `SemanticAggregationManager`. A `windows_core` process neither merges into its parent nor absorbs child processes (except one carrying its own package AUMID); packaged processes merge by AUMID or by the full name of a package running a single app.
+
+Any other process whose visible parent is not `windows_core` and started earlier merges along the parent chain to the root ancestor when the parent and child have the same executable name, or when the child itself does not belong to Apps (`!ProcessRow::in_apps`). A child with a different name that owns its own taskbar window splits into its own row, and when the top of the chain is an orphaned WebView2 process, it merges by runtime instance. Whenever processes start or exit, or their path, package identity, window, or core flag changes, the UI timeline recomputes row membership across all processes.
 
 The UI determines section placement from all members of a row (`model::SectionKind::of`). If any member owns a taskbar window or is a frozen Start-menu app main process (`ProcessRow::in_apps`), the entire row is placed in **Apps**. If all non-WebView2 members are `windows_core`, it is placed in **Windows processes**; all remaining rows go into **Background processes**. Live classification on the **History** page uses the same flags. The process table's **Type** column (`Row::column_text`) and the app indicator beneath the icon (`Row::app_mark`) evaluate each row by the same rule independently of the sort column and section headers.
 

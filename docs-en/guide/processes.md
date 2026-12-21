@@ -9,9 +9,9 @@ For how each column's readings are calculated, see [Metrics](metrics.md).
 <img src="../../docs/images/guide/processes-en-light.png" alt="Processes page in Tree view: expanded Windows Explorer lists child processes including Paint, Calculator, and Microsoft Edge; with Microsoft Edge selected, the Details pane on the right displays its CPU and memory curves, PID, parent process, user, integrity level, and priority">
 </picture>
 
-## Three Views
+## Four Views
 
-The Processes page provides three views switched from the page bar: **Apps** merges multiple processes of the same program into one row, **Tree** arranges processes by parent-child hierarchy, and **List** shows a flat list of all processes. Columns such as CPU, Memory, I/O, and GPU are sortable, and search works in all three views.
+The Processes page provides four views switched from the page bar: **Apps** merges multiple processes of the same program into one row, **Tree** arranges processes by parent-child hierarchy, **List** shows a flat list of all processes, and **Distribution** compares each program's usage by area. Columns such as CPU, Memory, I/O, and GPU are sortable in the first three views, and search works in all four views.
 
 Even when the overview band is set to **Always show**, the Processes page reserves space for the table header, a group header, and at least one process row. If remaining height is insufficient, the overview band temporarily collapses and restores automatically when the window grows.
 
@@ -21,15 +21,31 @@ Whenever the regular page bar would leave less than one row of height for the ta
 
 The **Apps** view merges processes using the same rules as Windows Task Manager:
 
-- Packaged apps (MSIX) merge by app: helper processes running under that app identity (such as Terminal's console host or in-app WebView2 processes) join the same row, while distinct apps within the same package appear separately. A package's Runtime Broker and packaged Windows services join the app when only one app from that package is running.
-- WebView2 child processes launched by other apps appear on their own row per runtime instance; expand a row to inspect renderer, GPU, network, and other roles, or search by host name.
-- Other programs merge by launch hierarchy: processes started by a parent with the same executable name join the starter's row regardless of install folder (such as browser renderer and GPU processes); separately launched instances and processes whose starter has exited each get their own row. Same-named processes started by a packaged app also join that app even when running without package identity.
+- Core system hosts (`explorer.exe`, `svchost.exe`, `services.exe`, `conhost.exe`, `WerFault.exe`, and critical system processes) neither merge into their parent nor merge the child processes they start.
+- Packaged apps (MSIX) merge by app: helper processes running under that app identity (such as Terminal's console host or in-app WebView2 processes) join the same row, while distinct apps within the same package appear separately. A package's Runtime Broker and its own Windows services join the app when only one app from that package is running.
+- Other programs merge by launch hierarchy: while the parent is still running, same-named child processes and helper processes without their own taskbar window (including embedded WebView2, renderer processes, language servers, and multi-process background services) join the starter's row; apps started by another program that own their own taskbar window get their own row.
+- WebView2 processes whose host has exited, or that were started directly by a core system host such as `explorer.exe`, are grouped into one row per runtime instance. Expand a host or WebView2 row to see page titles and renderer, GPU, network, and other roles.
 
 Service hosts (`svchost.exe`) display the services they host. For other processes whose host is not recognized, check parent-child relationships in **Tree** view.
 
 Apps that own taskbar windows can be expanded to show window rows—including single-process apps; multi-process app groups list window rows first, followed by child processes. Each window row shows only the app icon and window title (falling back to the app name when untitled), leaves numeric columns such as CPU, Memory, and PID blank, and always sorts alphabetically by title regardless of the active table sort column. A single-process app's expanded state persists while that process runs and clears when it exits.
 
 Search also matches window titles: matching apps appear expanded to reveal the matching window, and multi-process app groups list only the member process that owns that window alongside it. Window rows do not represent processes, so selecting one shows **This PC** in the Details pane; **Tree** view, **List** view, and the History page omit window rows. For window row actions, see [Window rows](#window-rows).
+
+### Distribution
+
+The **Distribution** view draws each program as a rectangle whose area is its share of usage, showing what is using the processor or memory. Each block corresponds to a row in the **Apps** view, with the same grouping, name, and selection; search, **Show only featured processes**, **Hide system processes**, and grouping by user apply as well. Categories and users collapsed in the list still appear on the chart.
+
+The drop-down button to the left of the view buttons in the page bar (at the end of that row of buttons in narrow windows) chooses the metric: **CPU**, **Memory**, or both at once arranged **Side by side** or **Stacked**. When the window is short and the page bar hides these buttons, the metric is in the **More actions → Processes** menu.
+
+Besides programs, the chart may include the following blocks so that all areas together add up to the whole computer:
+
+- **Idle**: processor time not in use on the CPU chart, and available memory on the memory chart.
+- **Unattributed**: only on the memory chart; memory in use that does not belong to any program's private working set, such as the kernel, cache, and shared pages.
+- **Not matched**: processes hidden by search or filters.
+- **Other**: blocks smaller than 0.4% of the largest block, merged together.
+
+A block shows text only when the full name and value fit; otherwise it shows only the icon. When the pointer rests on a block, a card shows the name, value, and process count. Click a block to select the corresponding row; you can also move to the block with Tab and press Enter or Space to select it.
 
 ### Tree
 
@@ -49,7 +65,7 @@ Click any row in the list to select it, and click it again to clear selection. D
 
 ## Multi-Select and Batch Actions
 
-You can select multiple apps or processes at once to end them, change their priority, or copy their information in one step. Multi-select works in all three views; category headers and window rows are excluded from selection.
+You can select multiple apps or processes at once to end them, change their priority, or copy their information in one step. Multi-select works in the Apps, Tree, and List views; category headers and window rows are excluded from selection. The Distribution view supports single selection only.
 
 ### Selecting Multiple Items
 
@@ -81,7 +97,7 @@ Right-clicking an unselected item selects only that item and opens its context m
 
 In all three views, the **Name** column prefers the app name or file description with the executable filename as secondary text, while the **Image name** column always shows the executable filename. When an app group is expanded, child processes keep their executable filenames so members are easy to distinguish.
 
-Packaged apps (MSIX) display their app name in the Windows display language just like Windows Task Manager (for example, "Terminal"). Helper processes started by packaged apps (such as Console Host or background task hosts) keep their own descriptions. App groups take the name of the app's own process—even if a packaged service or Runtime Broker started before the app—while other groups take the name of their earliest-started process.
+Packaged apps (MSIX) and desktop programs registered with a path identifier in the Start menu (such as "File Explorer") prefer the Windows shell's app name, in the Windows display language; other programs show their file description. Helper processes started by packaged apps (such as Console Host or background task hosts) keep their own descriptions. App groups are preferably named after the app process that owns a window—even if a packaged service or Runtime Broker started before the app—while other groups take the name of their earliest-started non-WebView2 process.
 
 Child processes of browsers and multi-process apps also display their tab titles, extensions, Service Workers, or process roles (such as GPU, network, or audio service) in the **Name** column. Microsoft Edge and WebView2 show live page and task titles, while other Chromium- and Firefox-based programs identify roles from startup arguments. These descriptions appear on expanded child rows in **Apps**, child nodes in **Tree**, and rows in **List**; the main browser process in **Tree** keeps its application name.
 
@@ -105,13 +121,33 @@ Each category header shows its item count and resource totals; click the header 
 
 Sorting by numeric columns such as CPU or Memory uses a global sort across all processes so the heaviest consumers always appear at the top.
 
+### Marks Beside Names
+
+The following marks appear after the name and executable filename, in this order: first the amber alerts, namely "Not responding", "Invalid signature", and [resource leak](#resource-leak-alerts) badges; then states, namely the [efficiency mode](#priority-and-efficiency-mode) leaf and ["Suspended"](#suspending-and-resuming-processes); and last the program's traits:
+
+- **Not responding**: the process's taskbar window has stopped responding, judged the same way as when Windows shows "Not responding" in the title bar. Hover to see roughly how long it has lasted. Suspended processes and processes frozen by Windows are not marked.
+- **Invalid signature**: the program file has a digital signature that failed verification, for example because the file was modified after signing, or the certificate has expired or is not trusted by this computer. Hover to see the reason.
+- **Shield**: the process runs as administrator. Only non-system processes in a user's session are marked; services and system processes already run with high privileges and are not marked.
+- **32-bit**: the process runs as a 32-bit program, including x86 programs emulated on Arm devices.
+- **Unsigned**: the program file has no digital signature, so its publisher cannot be confirmed. Many open-source tools and self-compiled programs are unsigned; being unsigned does not mean a program is harmful.
+
+In the **Apps** view, a mark shows on the whole row when any process in the group qualifies, and hovering shows how many processes qualify; for "Not responding", the tooltip names the process when only one in the group qualifies, or gives the process count and the longest duration among them when several do. Window rows and user group headers show no marks; when an app group is expanded, "Not responding" appears on the process that owns the window. Processes whose architecture or privileges have not been read yet, or whose signature check has not finished, are not marked. When the Name column is narrow, the executable filename is shortened first and then the name; marks do not shrink, and those beyond the column width are clipped from the end. Hovering over the name lists all of the row's marks in the last line of the tooltip.
+
+In **Settings → Language and appearance → Marks beside names**, click **Expand** to turn off each mark individually; "Invalid signature" and "Unsigned" share the **Digital signature** switch. The **Architecture**, **Elevated**, and **Digital signature** columns and the Details pane still show this information.
+
+### Digital Signature Verification
+
+Argus verifies the program files of running processes one by one in the background; on first use, larger files may take a few minutes to get a result. Results are saved on this computer, and files that have not changed are not read again.
+
+Verification runs only on this computer without going online, so it does not check whether a certificate has been revoked; when this computer lacks the issuing certificates needed to decide, the Details pane shows "Can’t be confirmed" and no mark appears after the name. Programs that come with Windows are signed by system catalogs, and app packages are verified by Windows at installation, so both count as signed. A signature only shows where a file came from and that it is intact; it does not mean the program is safe.
+
 ### Collapsing and Navigating Groups
 
 Category collapse states are preserved across restarts, and pressing ← on a top-level item moves focus to its category header. While scrolling, the current category header stays pinned below the table header and can still be clicked to collapse that group. During search, all matching items are shown and collapsing is paused until the search is cleared; jumping to a process from Services or Connections automatically expands its category.
 
 ## Sorting Rules
 
-When sorting by Name, Chinese locales sort Chinese characters by pinyin before Latin letters, while English locales sort Latin letters first; embedded numbers compare numerically, ignoring case and diacritics. Text columns on the Services, Startup, and Connections pages follow the same rules.
+Sorting by Name follows the Windows NLS rules used by Windows Task Manager and File Explorer: punctuation and digits come first (digits compare numerically), Latin letters sort before Chinese characters, Chinese characters sort by pinyin in the Simplified Chinese UI, and case and diacritics are ignored. Text columns on the Services, Startup, and Connections pages follow the same rules.
 
 Clearing the active sort column returns the process list to ascending Name order.
 
@@ -129,7 +165,7 @@ When the process list, a button, or empty space on the Processes page has focus,
 
 With an IME (such as Chinese input), composition starts on the first keystroke and filters the list once text is committed; Enter, arrow keys, and Esc during composition are handled by the IME.
 
-Separate multiple keywords in the search box with `|` to match any of them—for example, `argus|claude` lists processes for both. Leading/trailing spaces and empty segments are ignored, and all-digit keywords also match PID prefixes. Search on the Processes page matches executable filenames, window titles, and browser subprocess page titles and task roles. Search boxes on the Services, Startup, Connections, and History process tables support `|` multi-keyword queries as well.
+Separate multiple keywords in the search box with `|` to match any of them—for example, `argus|claude` lists processes for both. Leading/trailing spaces and empty segments are ignored, and all-digit keywords also match PID prefixes. Search on the Processes page matches executable filenames, window titles, full command lines, and browser subprocess page titles and task roles; all-digit keywords do not match command lines. Search boxes on the Services, Startup, Connections, and History process tables support `|` multi-keyword queries as well.
 
 While the list is filtered, the table border, header, and search box highlight in the accent color, and a funnel icon appears before the process count in the Name column header with a tooltip. Starting a filter triggers a single border glow pulse, respecting **Interface animations**.
 
@@ -139,7 +175,7 @@ Featured processes is a saved watchlist of programs independent of the search bo
 
 - **Manage list**: Choose **More actions → Featured Processes…** to open the **Featured processes** dialog. Enter an executable filename or substring and click **Add** (or press Enter); separate multiple entries with `|` to add several at once. Each entry shows how many running processes currently match (or "Not running"), and clicking the delete button on the right removes it immediately.
 - **Add from a process**: Right-click a process and choose **Add to featured** to add its executable filename (or every executable in an app group). If already listed, the menu item changes to **Remove from featured**.
-- **Show only featured processes**: Click the star button in the page bar to filter the list to featured processes (highlighted in the accent color); click again to show all processes. It works across all three views and combines with temporary search queries; if the list is empty, clicking the star opens the dialog.
+- **Show only featured processes**: Click the star button in the page bar to filter the list to featured processes (highlighted in the accent color); click again to show all processes. It works across all four views and combines with temporary search queries; if the list is empty, clicking the star opens the dialog.
 
 A process matches whenever its executable filename contains an entry (case-insensitive)—for example, `argus` matches both `argus.exe` and `argus-helper.exe`, whereas `argus.exe` matches only that executable. Up to 100 entries are saved alongside the toggle in interface preferences across restarts. When no featured processes are running, an empty-state prompt offers **Show all processes** to turn off the filter. Navigating to a non-featured process from Services or Connections—or removing the last entry—turns off the filter automatically. When the page bar collapses, the toggle moves into the **Processes** submenu under **More actions**.
 
@@ -220,7 +256,7 @@ Drag any header column divider to resize manually: while **Automatic widths** is
 
 The **Select columns** dialog organizes optional columns by category:
 
-- **General**: Parent PID, Image name and path, Type, Description, Company, File version, Architecture, Elevated, Command line, Session ID, Start time, Running time, Child processes, Suspended, Efficiency mode, Power usage and Power usage trend, Peak threads.
+- **General**: Parent PID, Image name and path, Type, Description, Company, File version, Digital signature, Architecture, Elevated, Command line, Session ID, Start time, Running time, Child processes, Suspended, Efficiency mode, Power usage and Power usage trend, Peak threads.
 - **CPU**: CPU time, Kernel CPU and User CPU usage, Context switches, Base priority.
 - **Memory**: Working set and peak, Shared working set, Commit size and peak, Virtual address space and peak, Paged pool and Non-paged pool, Page faults and Hard faults, Memory priority.
 - **Disk and I/O**: Total disk read/write bytes and request counts, Total I/O read/write/other bytes and operation counts, I/O priority.
@@ -265,7 +301,7 @@ The chosen mode is preserved across restarts. Drag the pane's left edge to resiz
 
 When no process is selected, the pane shows **This PC**: processor, memory, storage, network, graphics, and battery. Click any hardware item to jump to that device on the **Performance** page.
 
-The show/hide toggle beside the **This PC** heading hides only the hardware list while keeping the tips section and remembering its state; it does not affect viewing process details when a process is selected. Click the **Tips** heading to collapse or expand tips (also preserved across restarts).
+The show/hide toggle beside the **This PC** heading hides only the hardware list while keeping the tips section and remembering its state; it does not affect viewing process details when a process is selected. After you click the close button at the top right of the tips, they no longer appear.
 
 Click **Copy PC specifications as text** to copy the current hardware specifications even when the list is hidden. When submitting a GitHub inaccurate-reading report, paste this into **Related hardware** (or **References & notes** in feature requests).
 
@@ -277,7 +313,7 @@ Selecting a single process first lists **Running services** (when hosted) and br
 - **Resources**: Kernel and user CPU portions, context switches/s, private working set, working set, shared working set, commit size, virtual address space, paged and non-paged pool, page faults/s and hard faults/s; followed by disk read/write rates and ops/s, I/O total/read/write/other rates and ops/s, GPU and GPU memory, network, power usage and trend, threads, and handles. Working set, commit size, virtual address space, and threads include their peaks.
 - **Totals**: CPU time (user and kernel), context switches, page faults and hard faults, and cumulative bytes and counts for disk read/write and I/O read/write/other.
 
-The final three sections are **File location**, **Command line**, and **File version**. All readings match the optional process columns described in **Select columns**; when disk readings are temporarily unavailable, hover to see the reason.
+The final three sections are **File location**, **Command line**, and **Version and signature**. The digital signature row shows the signer or why verification failed; if the selected program has not been verified yet, verification starts right away. All readings match the optional process columns described in **Select columns**; when disk readings are temporarily unavailable, hover to see the reason.
 
 User name, integrity, and product name are queried on demand when a process is selected (including via right-click).
 

@@ -19,7 +19,7 @@ The **Permissions** section provides the **Kernel sensors** switch, off by defau
 - If installed and up to date, Argus starts the driver.
 - If a newer compatible version is already running, Argus reuses it directly.
 
-Argus requests installation or administrator permission only when the switch is turned on manually, and verifies both the SHA-256 hash and the Windows signature of the official installer. If canceled, if verification fails, or if system policy blocks the driver, Argus displays the reason and leaves the switch off. You can switch pages while setup is in progress and return to check its status.
+Argus requests installation or administrator permission only when the switch is turned on manually, and verifies both the SHA-256 hash and the Windows signature of the official installer. If canceled, if verification fails, or if system policy blocks the driver, Argus displays the reason and leaves the switch off. You can switch pages while setup is in progress and return to check its status, or click **PawnIO website**; **Repair driver** is unavailable until setup finishes.
 
 If the installer requires a reboot, restart Windows and turn the switch on again. You can also install it manually via **PawnIO website**. If a driver upgrade was interrupted, Argus shows a one-time recovery reminder on the next normal launch without installing the driver automatically.
 
@@ -74,23 +74,33 @@ Once enabled, the CPU, Memory, Motherboard, and supported integrated GPU views o
 
 ## Hints When Readings Are Missing
 
-When a reading provided exclusively by kernel sensors cannot be obtained, Argus displays a status word instead of a bare "—". These readings include CPU temperature, temperature on select Intel integrated GPUs, and CPU power when Windows provides no energy meter:
+When a reading provided exclusively by kernel sensors cannot be obtained, Argus displays a status word instead of a bare "—". These readings include CPU temperature, memory temperature, motherboard fans, temperature on select Intel integrated GPUs, and CPU power when Windows provides no energy meter:
 
 - **Off**: The switch is turned off.
 - **Unavailable**: The switch is on, but the privileged service is disconnected, the driver is unavailable, the module was rejected, or no valid reading has arrived yet.
 - **Unsupported**: The processor is not supported, so no action button is shown.
 
+While kernel sensors are reading normally, memory temperature reflects the state of the DIMM temperature sensors. It shows "Unsupported" when no temperature sensor is found or the privileged service is too old, and "—" when a reading has not arrived yet or a read fails temporarily.
+
 Where each hint appears:
 
 - The Taskbar monitor, Desktop monitor, and Detail cards display the status word in place of the value (with a dashed empty bar in the Desktop monitor's List style), while Detail cards explain the reason beneath the three stats and offer **Turn on** (or **Fix** when reading fails).
-- **Temperature** on the Performance page's CPU view shows the status word with a hover explanation and jumps to Settings on click. A dismissible banner below explains what turning it on adds; once dismissed, it stays hidden for the same cause and reappears only if the cause changes (such as from Off to a read failure).
+- **Temperature** on the Performance page's CPU view shows the status word with a hover explanation and jumps to Settings on click. In **Overall utilization** view, a dismissible banner at the bottom of the page also explains what turning it on adds; once dismissed, it stays hidden for the same cause and reappears only if the cause changes (such as from Off to a read failure). **Logical processors** view shows no banner, leaving the height to the per-processor mini-charts.
 - Under **Readings shown** for the Taskbar and Desktop monitors on the Components page, readings requiring kernel sensors carry the switch icon, and a note at the top of the card explains how they display until enabled.
 - Unrecorded kernel-sensor lanes on the History page likewise offer **Turn on** or **Fix**.
 
 **Turn on** opens the **Permissions** section in Settings and highlights the **Kernel sensors** card; when the privileged service is disconnected, **Fix** highlights the **Privileged service** card instead. If the privileged service is not installed, the **Kernel sensors** card prompts you to install it first with **Install and enable**; if the switch is on while the driver is unavailable or a module is rejected, the card displays an explanation alongside **Repair driver** and **How to fix**.
 
+## Hardware probes skipped after a system hang
+
+A few motherboards may hang the whole system while Argus detects motherboard sensors, scans DIMM temperature sensors, or reads chipset temperature. To avoid hanging again after the next sign-in, the privileged service records the probe in progress on disk before running each of these probes for the first time after it starts.
+
+If the service is interrupted within 3 minutes after a probe without stopping normally, such as a forced restart after a hang, a power loss, or a system crash, the same version of Argus skips that probe from then on. While skipped, motherboard fans and chipset temperature are no longer shown and memory temperature shows "Unsupported"; other readings are unaffected.
+
+Updating Argus retries skipped probes. To retry immediately, click **Uninstall** on the **Privileged service** card under **Settings → Permissions**, then click **Install and enable**. For the mechanism, see [Hardware probe records](../../architecture/privileged-service.md#hardware-probe-records).
+
 ## Turning off and uninstalling
 
 Turning the switch off stops Argus from requesting kernel readings while built-in Windows collection continues; the service releases the module after 65 seconds without reads.
 
-Turning off the switch or uninstalling Argus does not uninstall the shared PawnIO driver. It can be uninstalled separately through Windows Apps settings.
+Turning off the switch or uninstalling Argus does not uninstall the shared PawnIO driver. It can be uninstalled separately through Windows Apps settings. When the PawnIO driver is installed on the computer, the installed version's uninstaller completion page notes that the driver was kept and where to uninstall it separately.

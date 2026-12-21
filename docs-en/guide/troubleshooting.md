@@ -1,6 +1,6 @@
 # Common errors
 
-This page summarizes common errors and fixes when enabling the privileged service, running as administrator, kernel sensors, or Task Manager replacement. Clicking **How to fix** below an error on the Settings page or in the welcome guide opens the corresponding section.
+This page summarizes common errors and fixes when enabling the privileged service, running as administrator, kernel sensors, or Task Manager replacement, plus recording and startup problems caused by NVIDIA driver profiles. Clicking **How to fix** below an error on the Settings page or in the welcome guide opens the corresponding section.
 
 ## Folder permissions
 
@@ -176,6 +176,29 @@ sc.exe delete ArgusPrivileged
 ## Slow Task Manager startup or unresponsive window
 
 If Argus starts slowly, fails to show its window, or stops responding after appearing, note the trigger time and how it was opened, locate `argus.log` in the [diagnostic logs](README.md#logs), and attach `taskmgr.log` from the same folder (if present) to your bug report. For the meaning of startup and stall diagnostic fields in the log, see [Native host](../architecture/host.md).
+
+## NVIDIA Instant Replay records automatically or Argus crashes on launch
+
+The NVIDIA display driver ships an application profile, "GOM - Optical Measuring Techniques", that identifies GOM's measurement software of the same name only by the file name `argus.exe` without checking its folder, so the Argus main program is treated as that software wherever it is. NVIDIA App then treats Argus as a game, which may cause the following:
+
+- With **Instant Replay** on, an Instant Replay indicator appears in a corner of the screen once the Argus window gets focus, and saved replays go to a folder named "GOM - Optical Measuring Techniques". Recording stops when `argus.exe` exits.
+- Versions before 0.9.0 exit immediately after launch; the Application Error entry in Windows Event Viewer lists `NvPresent64.dll` as the faulting module with exception code `0x80000003`.
+
+This profile matches only the main program `argus.exe`. `argus-taskmgr-ui.exe`, opened through Task Manager replacement, and `argus-admin.exe`, used when running as administrator, are unaffected, so recording on the same computer may appear or disappear depending on how Argus was opened.
+
+With an NVIDIA GPU, `argus.log` in the [diagnostic logs](README.md#logs) records at startup the application profile the driver chose for Argus, on a line beginning with `NVIDIA application profile`. If it names "GOM - Optical Measuring Techniques", this section applies.
+
+### Stopping automatic recording
+
+The following steps take place in NVIDIA App and must be done by you; Argus does not change driver profiles. After turning off **Instant Replay** in the NVIDIA App overlay (Alt+Z by default), showing the Argus window no longer starts recording; turn it back on when you want to record games.
+
+Do not work around this by renaming `argus.exe`: the installer and in-app updates replace only `argus.exe`, so a renamed program no longer updates with them, and Start menu shortcuts still point to the original file.
+
+### Crashing on launch
+
+The same crash record has also appeared when NVIDIA Smooth Motion (AI frame generation) took effect for Argus, and turning off Smooth Motion resolved it. Version 0.9.0 and later, on detecting that Smooth Motion is in effect, first test the GPU's rendering in a separate process and temporarily switch to another GPU or CPU rendering if the test fails; see [Hardware acceleration](settings/animation.md#hardware-acceleration).
+
+If you still use a version before 0.9.0, update to the latest version. If you cannot update for now, turn off Smooth Motion in NVIDIA App before launching Argus. If the same crash still occurs after updating, note the time of the crash and submit a bug report with `argus.log` from the [diagnostic logs](README.md#logs).
 
 ## Errors covered on other pages
 

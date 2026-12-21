@@ -65,7 +65,7 @@ The installed version upgrades through in-app updates:
 
 See [Updates](../guide/settings/updates.md) for update settings and download sources, and [Upgrading from older versions and data](../guide/settings/updates.md#upgrading-from-older-versions-and-data) for data handling when upgrading from 0.x releases.
 
-The portable version does not support in-app updates; download the new version from the website or GitHub and replace the existing executable.
+The portable version does not support in-app updates; download the new version from the website or GitHub and replace the existing executable. When Argus is not installed on the computer, the Task Manager replacement entry point opens a copy of the portable version, which likewise offers only a download link. If Task Manager replacement was turned on in the portable version, after replacing the executable, run the new version directly once and update the privileged service so the replacement entry point opens the new version; see [Task Manager replacement: Updates and uninstallation](../guide/settings/task-manager.md#updates-and-uninstallation).
 
 ## Uninstalling
 
@@ -81,7 +81,13 @@ Follow these steps to uninstall:
 
 If the privileged service is installed, the uninstaller also asks whether to remove it; removing the service restores Windows Task Manager first.
 
-The portable version has no uninstall entry — simply delete the executable. Settings and history data remain in the locations listed below and can be deleted manually.
+The portable version has no Windows uninstall entry.
+
+- If the privileged service, running as administrator, Task Manager replacement, and starting at sign-in are all off, exit Argus and delete the executable.
+- If any of them is on, do not delete the executable or `C:\Program Files\Argus Privileged` directly. First click **Clean up system components** under **Settings → Permissions** or on the **About** page of the portable version and follow the prompts to restore Task Manager, uninstall the privileged service, and remove the administrator scheduled task and sign-in startup in one go (optionally also deleting application data), then exit and delete the executable.
+- If you already deleted the executable after turning on Task Manager replacement, run `C:\Program Files\Argus Privileged\argus-taskmgr-recover.exe` to restore Windows Task Manager, or download the portable version again and clean up from Settings.
+
+Turning off kernel sensors or uninstalling Argus does not uninstall the shared PawnIO driver; if no other software uses it, uninstall it separately from the Windows apps list. When the PawnIO driver is installed on the computer, the installed version's uninstaller completion page also notes this. Data folders not chosen for automatic deletion remain in the locations listed below and can be deleted manually.
 
 ## Data locations
 
@@ -91,6 +97,7 @@ Both the installed and portable versions store their data in the same folders:
 | --- | --- |
 | Settings and UI preferences | `%APPDATA%\dev.argus.taskmanager` |
 | History records | `%LOCALAPPDATA%\dev.argus.taskmanager\history` (changeable in Settings) |
+| Digital signature verification results | `%LOCALAPPDATA%\dev.argus.taskmanager\signatures.json` |
 | Diagnostic logs | `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics` |
 
 You can open the diagnostic logs folder from the **About** page and attach the relevant logs when reporting an issue.

@@ -45,9 +45,9 @@ Each list's sort column has its own type (`tables/sorting.rs`): Processes uses `
 
 `model/timeline.rs` manages curve timelines with strongly typed `SeriesKey`, skipping key construction for empty optional sensors and shrinking high-water buffer capacity after bursts of process exits or slower sampling. `SensorFieldMask` in `model/sensor_layout.rs` records only which sensor fields have been seen rather than their values, keeping card structure stable across transient missing readings. `frontend/leaks.rs` computes an immutable `LeakAnnotations` side table from `Snapshot::leaks` and filter rules, taking a zero-allocation fast path when there are no leaks or detection is off.
 
-`collation` calls Windows ICU through `CollationProvider` to generate and cache locale-aware sort keys with numeric comparison and case-/accent-insensitive letters; list search provides zero-allocation ASCII case-folding matching and stack-based PID prefix matching.
+`collation` calls Win32 NLS (`LCMapStringEx`) on Windows through `CollationProvider` to generate and cache sort keys for the UI language: digits compare numerically, Latin letters sort before Chinese characters, and case and accents are ignored. List search provides zero-allocation ASCII case-folding matching and stack-based PID prefix matching.
 
-While sorting is paused, row positions stay fixed as values keep updating; expanding or collapsing also preserves positions, placing newly revealed rows beneath their parent item (`Desktop::holds_order`). Newly appeared processes insert only within their own level without entering another item's subtree (`Row::keep_places`). Opening a context menu or dialog at the pointer ends table hover without counting as leaving the list: whether the pointer subsequently leaves is tracked by mouse movement outside the table or leaving the window (`Desktop::leave_watch`), keeping row positions held if the pointer is still over the list when the menu closes.
+While sorting is paused, row positions stay fixed as values keep updating; expanding or collapsing also preserves positions, placing newly revealed rows beneath their parent item (`Desktop::holds_order`). Newly appeared processes insert only within their own level without entering another item's subtree (`Row::keep_places`). Opening a context menu or dialog at the pointer ends table hover without counting as leaving the list: whether the pointer subsequently leaves is tracked by mouse movement outside the table or leaving the window (`Desktop::leave_watch`), keeping row positions held if the pointer is still over the list when the menu closes. When the pointer leaves the window directly, a platform patch sends the missing movement outside the window.
 
 ### Host Replies
 
@@ -98,6 +98,8 @@ UI preferences take effect in memory immediately, are written to disk on a backg
 | `services.filter` | Service status filter |
 | `connections.filter` | Connection state filter |
 | `connections.protocolFilter` | Connection protocol filter |
+| `view` | Processes page view: `apps`, `tree`, `list`, or `treemap` |
+| `treemapMode` | Distribution view metric: `cpu`, `memory`, `sideBySide`, or `stacked` |
 | `connectionView` | Connections page view: `list`, or `apps` grouped by application |
 | `openedConnectionApps` | Expanded groups in the by-application view |
 | `processes.featured`, `processes.featuredOnly` | Featured process list, and whether to show only featured processes |
@@ -135,7 +137,9 @@ Scrolling continues using `scrollbar` and `wheel_glide`; numeric cells use `them
 
 `tables::groups` derives row ranges and colors (`Tone`, backed by theme `group-*` tokens) for user and category groups from process rows. Layered above the list and below the page-drawn scrollbar, it paints sticky group headers at the top alongside group markers and labels next to the scrollbar.
 
-These elements are painted outside the list by the row-owning view so they do not reflow with rows (`TableBody`, or `TableFrame` when the component paints rows). Smooth wheel scrolling advances the offset during the list's prepaint phase, and sticky headers and group labels reposition in their own prepaint phase (`Follow`) so they align with rows on the exact same frame.
+These elements are painted outside the list so they do not reflow with rows. Sticky headers are painted by the row-owning view (`TableBody`, or `TableFrame` when the component paints rows); they sit below the header with the same pixel rounding as rows (`process_list_top`), aligned with the list's top edge. Group markers and labels are painted by the page together with the scrollbar (`Rail`), and when the Details pane slides, they stop with the scrollbar at the exposed edge of the list.
+
+Smooth wheel scrolling advances the offset during the list's prepaint phase, and sticky headers reposition in their own prepaint phase from the advanced offset (`Follow`). `Rail` prepaints after the list and lays out from the current row count, offset, and scrollable range, so it matches the rows and the scrollbar thumb on the same frame as expanding, collapsing, and sliding. Group labels stay for one second after the last scroll and then fade out, notifying the view that paints them when the timer ends.
 
 Sticky headers paint an opaque fill over rows beneath them, blocking hover and clicks while letting wheel scrolling pass through.
 
@@ -207,6 +211,26 @@ Single-line text cells—such as readings, PIDs, paths, descriptions, and catego
 
 Vertical wheel, horizontal wheel, and Shift+wheel in virtual tables share smooth scrolling, chaining to outer containers once an inner scroll reaches its edge. See [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md).
 
+### Scroll Feel
+
+The wheel's glide curve is chosen by `apply_motion` in `charts.rs` according to **Interface animations** (`smooth_scroll::set_curve`). When on, it uses a third-order critically damped curve (`WheelCurve::Spring`), modeled on the physics-based animation of Apple's interfaces: the point the content heads to approaches the wheel target exponentially, following UIKit's deceleration, and the content follows that point with a critically damped spring at the same rate. When off, there is no glide (`WheelCurve::Immediate`), and both wheel and page scrolling arrive on the next frame.
+
+A 100 px notch starts from rest, with velocity and acceleration both starting at zero, yet moves immediately: 6 px in the first 16 ms, fastest at about 36 ms (about 1500 px/s), and settled within half a pixel in 170 ms. WebKit's animated scrolling lasts at most 200 ms, and the curve's settling time falls within that.
+
+The curve is linear: another notch during a glide adds its motion to the glide in progress, with no jump in velocity or acceleration. By the curve's calculation, with one notch every 20–40 ms, velocity fluctuates within 2%–16%, and about 160 ms after the last notch the content settles within 1 px, regardless of how fast the wheel turns. The parameter trade-offs are described with `SPRING_OMEGA` in `smooth_scroll.rs`.
+
+During fast continuous scrolling the curve is always gliding. With a `quick` build, a fixed snapshot, and 15 lines every 16 ms (`high-speed-scroll.json`), the previous impulse curve raised the Processes page's presented frame rate from 72–76 fps with the ease-in-out curve to about 100 fps, increasing process CPU time by 30%–40%. The third-order curve likewise glides throughout, at about 93 fps, with per-frame cost within 10% of the impulse curve. Scrolling at normal speed (`process-scroll.json`) costs the same as before.
+
+When a touchpad or touch swipe passes either end, the content is pulled out a distance and springs back (gpui-base `ScrollBounce`), with the stretch taken from its touchpad defaults: following about 7.5% of the swipe distance, up to 36 px. Where it is enabled, and why:
+
+- All tables: `ScrollBounce` handles vertical scrolling itself; the wheel first glides through `scrollbar::wheel_glide` and is unaffected.
+- The Settings page, the components page (`section_rail`), and the About page: wrapped by `bounce::bouncing`, where the scroll container scrolls and glides itself and only touchpad deltas that cannot scroll further stretch. This needs an end event when the finger lifts, which the Windows platform patch sends on entering inertia ([GPUI Patches](../../vendor/gpui_platform_windows/ARGUS-PATCHES.md)).
+- The Performance page, the History page process table, and the Details pane contain chart layers, and dialog bodies measure height from child element positions, so none of them stretch.
+
+Stretching translates the scroll handle's bounds, from which the scrollbar and the Processes page's group markers are positioned, so they subtract the stretch amount (`bounce::Stretch`): tables record the stretch distance after list layout, with the scrollbar painted afterward; page containers record the unstretched top edge before the content is translated, with the scrollbar painted inside the container. The scrollbar and group markers therefore stay in place.
+
+In tables, PageUp, PageDown, Home, and End scroll to the selected row with the wheel's glide curve (`tables::paging`), counting from the end point of any glide in progress and chaining on repeated presses; with interface animations off, they jump directly. ↑ and ↓ move one row at a time and jump directly. When the row count has changed since the last layout, they jump directly as before.
+
 ### Hover Tooltips
 
 `tips` tracks the pointer centrally per table, asking only the hovered row to report bounds for names, readings, or descriptions. Moving to another row does not rebuild the table immediately: after resting on a row for 250 ms, the table rebuilds once so that row reports its regions; briskly passing over rows triggers no rebuilds.
@@ -235,17 +259,19 @@ Regions replayed as part of the full desktop can still be replayed individually 
 
 The **History** page process table renders inside its own `HistoryTable` region using `uniform_list` and `isolate_glides` with viewport virtualization, omitting elastic overscroll transforms so vertical wheel scrolling stays aligned to whole device pixels. The table reads live `ProcessRow` and historical `FrameProcess` or `TableProcess` entries uniformly via `ProcRef`, and reuses the cached region (`CachedHistoryTable`) directly when panning or zooming while paused without changing the selected sample time.
 
+The rows are wrapped in a list that holds keyboard focus (`Role::List`); each row is a list item with a position and name, and the selected row reports its selected state and, while the list holds focus, serves as the active descendant that assistive technology follows. ↑, ↓, and Enter are passed by `history_key` to `history_table_step` and `history_table_enter`, which move the selection among rows of same-named processes using the cached rows and scroll it into view.
+
 ### Repaints During Table Scrolling
 
-Frames of smooth vertical table scrolling rebuild only the row-owning view: rows, sticky group headers, group labels, and—on non-Processes tables—the vertical scrollbar. Headers, the page region, and the desktop replay their previous frame while rows repaint in place. Horizontal scrolling rebuilds the whole table.
+Frames of smooth vertical table scrolling rebuild only the row-owning view: rows, sticky group headers, and—on non-Processes tables—the vertical scrollbar. Headers, the page region, and the desktop replay their previous frame while rows repaint in place. Horizontal scrolling rebuilds the whole table.
 
 This is requested by `isolate_glides` on the table's two scroll handles (`Window::request_isolated_animation_frame`). Vertical glides repaint only `TableBody` (or `TableFrame` when the component paints rows), and horizontal glides repaint `TableFrame`, composited back into place by the outer layer.
 
-Sticky group headers, group labels, and non-Processes vertical scrollbars are therefore painted inside `TableBody`. `TableBody` caches with `following`, renders with the table, and holds no state of its own.
+Sticky group headers and non-Processes vertical scrollbars are therefore painted inside `TableBody`. `TableBody` caches with `following`, renders with the table, and holds no state of its own.
 
 Any element outside these views that paints from a scroll offset (such as `scrollbar::Scrollbar` painted by another view) must request isolated frames during glides or it will freeze at the scroll's starting offset.
 
-The frame on which each wheel notch arrives still performs a full rebuild. Because the Processes page's vertical scrollbar is painted by the page region, the page region rebuilds per frame during vertical glides on Processes.
+The frame on which each wheel notch arrives still performs a full rebuild. Because the Processes page's vertical scrollbar, along with the group markers and labels beside it, is painted by the page region, the page region rebuilds per frame during vertical glides on Processes.
 
 ### Rebuild Scope After Sampling
 
@@ -302,7 +328,7 @@ Dialogs open centered. On the first frame measuring body and footer height, a pa
 
 From its first visible frame, a dialog scales from 96% to 100% (250 ms, `cubic-bezier(0, 0, 0, 1)`) with a linear fade-in over the first 83 ms. On close, it shrinks from its current scale and opacity toward 96% (167 ms, same curve) and fades out linearly over 100 ms before removal (`dialogs/presence.rs`).
 
-Because components override surface styling with their own opacity and shadow, scale and fade are carried via `Styled::paint_transform` (see [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md)) so shadow, fill, border, and content transform together; at rest no transform is attached and text renders on whole pixels.
+Because components override surface styling with their own opacity, while the shadow uses the flyout shadow set by Argus (`widgets::flyout_shadow`), scale and fade are carried via `Styled::paint_transform` (see [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md)) so shadow, fill, border, and content transform together; at rest no transform is attached and text renders on whole pixels.
 
 When **Interface animations** is off, dialogs and backdrops appear and disappear immediately.
 
@@ -364,15 +390,17 @@ Glyphs are rasterized with the rendering mode DirectWrite recommends for each fo
 
 Line ascent and descent come from the requested font's metrics rather than fallback fonts so pure CJK, pure Latin, and mixed lines share the same baseline at a given line height.
 
+Main-window text takes RGB subpixel coverage per system settings; because each pixel of a Mica window has only one alpha, stroke edges are precomposited against the theme's window background color. When the system is set to grayscale antialiasing, or text sits above curves, DirectWrite grayscale coverage is used (4 samples per pixel both horizontally and vertically), giving stroke edges the same transition width as Direct2D grayscale text. Taskbar monitor text likewise uses grayscale coverage.
+
 Text antialiasing uses DirectWrite's luminance-adaptive contrast enhancement: extra boost tapers off between 50% and 75% foreground luminance, leaving brighter text with raw coverage and gamma correction so light text on dark backgrounds does not thicken excessively and Markdown bold/emphasis hierarchy stays faithful. Reference: [DirectWrite blending implementation](https://github.com/microsoft/terminal/blob/1283c0f5b99a2961673249fa77c6b986efb5086c/src/renderer/atlas/dwrite.hlsl).
 
-For grayscale vs. RGB ClearType policies on Mica and solid windows and rules for foreground text over curves, see [Regional ClearType proposal](../design/window.md#regional-cleartype-proposal) and [Static foreground](../design/charts.md#static-foreground).
+For how Mica windows use RGB subpixel antialiasing and the rules for foreground text over curves, see [ClearType on Mica windows](../design/window.md#cleartype-on-mica-windows) and [Static foreground](../design/charts.md#static-foreground); the regional approach evaluated earlier is described in [Regional ClearType proposal](../design/window.md#regional-cleartype-proposal).
 
 ### Inline Controls
 
 `inline` embeds buttons and keycaps inside a line of text using equal-width placeholders so controls wrap together with prose. Numbers and units, as well as headings and model names, align on their first-line baseline snapped to device pixels.
 
-Standalone extensions in `vendor/gpui` include pixel-alignment helpers (`argus_layout.rs`), text layout extensions (`argus_text.rs`), and a zero-clone style stack (`text_style_stack.rs`). On the image side, `argus_coverage.rs` adds single-channel coverage and `argus_cached_image.rs` adds read-only decode-cache queries. See [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md) and [Windows Platform Layer Patches](../../vendor/gpui_platform_windows/ARGUS-PATCHES.md).
+Standalone extensions in `vendor/gpui` include pixel-alignment helpers (`argus_layout.rs`), text layout extensions (`argus_text.rs`), and a zero-clone style stack (`text_style_stack.rs`). On the image side, `argus_coverage.rs` adds single-channel coverage and `argus_cached_image.rs` adds read-only decode-cache queries. See [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md), [Windows Platform Layer Patches](../../vendor/gpui_platform_windows/ARGUS-PATCHES.md), and [Windows Renderer Patches](../../vendor/gpui_renderer_d3d11/ARGUS-PATCHES.md).
 
 ## Assistive Technology
 
@@ -396,4 +424,4 @@ Special cases:
 
 Frames that replay cached regions do not carry accessibility nodes and therefore do not push a tree update. Assistive technologies keep the previous complete tree while a full repaint is scheduled—immediately once motion pauses, or at most once every 250 ms during continuous animation. Focus changes always trigger a full repaint.
 
-While assistive technology is reading the window, table rows are painted by the component (`NativeTable::draws_rows`) with cells named by their text. See [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md).
+While assistive technology is reading the window, table rows are painted by the component (`NativeTable::draws_rows`) with cells named by their displayed text (`cell_label`). A row's name starts with the Name column's text, followed by the column names and readings of the remaining columns, omitting missing readings (`row_label`); while the table holds focus, the selected row serves as the active descendant. See [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md).

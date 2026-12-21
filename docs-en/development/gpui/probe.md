@@ -18,7 +18,7 @@ The `probe` key of a step sends one command line to the probe; see [Step keys](v
 | `move <dx> <dy>` | Move the window by up to 32 pixels in each direction |
 | `hide` | Hide the window |
 | `show` | Show the window at the bottom of the z-order without activating it, emitting `restoring` |
-| `close` | Send `WM_CLOSE` as if clicking the close button |
+| `close` | Send `WM_CLOSE` as if clicking the close button; when a monitor is showing and closing is set to exit, a confirmation appears instead of exiting (see below) |
 | `minimize` | Minimize the window without activating another window |
 | `begin-move`, `end-move` | Send `WM_ENTERSIZEMOVE` and `WM_EXITSIZEMOVE` to simulate starting and ending a window drag |
 | `preview-active`, `preview-inactive` | Send `WM_NCACTIVATE` on a Mica window to toggle border appearance without moving input focus, emitting an event of the same name |
@@ -33,7 +33,7 @@ The `probe` key of a step sends one command line to the probe; see [Step keys](v
 
 Older probe binaries interpret `size` as physical pixels and omit `logicalSize` from `started`. Scripts such as `ui-shots.mjs` and `perf-native.mjs` require rebuilding when they encounter such a probe. When a worktree lacks its own probe, scripts borrow the main checkout's probe (`scripts/lib/window-probe.mjs`), which must likewise be rebuilt if outdated.
 
-`record` and `stop` are sent by the scripts themselves and are not accepted by a step's `probe` key. The recording command is `record [--from-first-frame] <dir> <ms> [left top width height]`. Starting a new recording writes the previous one out in the background.
+`record` and `stop` are sent by the scripts themselves and are not accepted by a step's `probe` key. `stop` closes the instance via `WM_CLOSE`, which shows a confirmation when a monitor is showing (as with `close`), so `ui-shots.mjs` sends the `exit` test control first. The recording command is `record [--from-first-frame] <dir> <ms> [left top width height]`. Starting a new recording writes the previous one out in the background.
 
 Screenshot and image commands (`capture`, `capture-flyout`, `capture-window`, `capture-preview`, `compare`, `crop`, `sheet`, `frame-contrast`, `track-chart`) can be run standalone as subcommands. Process inspection commands (`inspect`, `startup`, and `latency`) can also be run standalone as subcommands.
 
