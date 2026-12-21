@@ -54,14 +54,12 @@ impl NameFacts {
         let mut efficiency_count = 0usize;
         let mut all_suspended = true;
         let mut proc_count = 0usize;
-        let mut marks = name_marks::Counts::default();
         for member in row.members() {
             proc_count += 1;
             efficiency_count += usize::from(member.efficiency);
             all_suspended &= member.suspended;
-            marks.x86 += usize::from(name_marks::x86(member));
-            marks.elevated += usize::from(name_marks::elevated(member));
         }
+        let marks = name_marks::Counts::of_row(row);
         let members = match &row.kind {
             model::RowKind::ConnectionGroup { count, .. } => *count,
             _ => proc_count,
@@ -951,6 +949,25 @@ fn elevated_hint(group: bool, count: usize) -> String {
     }
 }
 
+/// The "not responding" tag's hint: for how long, and in a group whose
+/// process, or how many of them and the longest wait.
+fn hung_hint(row: &Row, marks: name_marks::Counts) -> String {
+    let span = crate::frontend::pages::history::duration_label(marks.hung_ms as i64);
+    if row.member_count() <= 1 {
+        tr!("processes.marks.hungFor", span = span)
+    } else if marks.hung == 1
+        && let Some((process, _)) = name_marks::longest_hung(row)
+    {
+        tr!(
+            "processes.marks.hungMember",
+            name = &*process.name,
+            span = span
+        )
+    } else {
+        tr!("processes.marks.hungCount", count = marks.hung, span = span)
+    }
+}
+
 impl NativeTable {
     /// The box of a cell that is not one line of text: the cell's padding and
     /// text, its marks in a row. Plain boxes: nothing in a cell listens but
@@ -1211,6 +1228,10 @@ impl NativeTable {
     fn name_marks_line(&self, row: &Row) -> Option<String> {
         let group = row.member_count() > 1;
         let mut parts = Vec::new();
+        let marks = name_marks::Counts::of_row(row).shown(self.cell_values.shown_marks);
+        if marks.hung > 0 {
+            parts.push(hung_hint(row, marks));
+        }
         if let Some(kind) = self.cell_values.leaks.row_kind(row) {
             parts.push(crate::frontend::leaks::tag_label(kind));
         }
@@ -1225,7 +1246,6 @@ impl NativeTable {
         if row.window().is_none() && row.members().all(|p| p.suspended) {
             parts.push(label("processes.suspended"));
         }
-        let marks = name_marks::Counts::of(row.members()).shown(self.cell_values.shown_marks);
         if marks.elevated > 0 {
             parts.push(elevated_hint(group, marks.elevated));
         }
@@ -1550,10 +1570,18 @@ impl NativeTable {
                 .text_color(p.faint),
             );
         }
-        // Alerts first (a leak), then states (efficiency mode, suspended),
-        // then what the program is (administrator, 32-bit): a mark never
-        // shrinks, so a narrow column cuts the least pressing from the end.
+        // Alerts first (not responding, a leak), then states (efficiency
+        // mode, suspended), then what the program is (administrator, 32-bit):
+        // a mark never shrinks, so a narrow column cuts the least pressing
+        // from the end.
         if processes {
+            let marks = facts.marks.shown(self.cell_values.shown_marks);
+            // A window that stopped responding: in amber like a leak, for how
+            // long under the pointer.
+            if marks.hung > 0 {
+                let mark = tag(label("processes.marks.hung"), p.io.opacity(0.55), p.io);
+                element = element.child(hint(mark, "hung", near.then(|| hung_hint(row, marks))));
+            }
             // A leak alert: the kind in amber, what it rests on under the pointer.
             if let Some(kind) = facts.leak {
                 let mark = tag(
@@ -1591,7 +1619,6 @@ impl NativeTable {
                 element =
                     element.child(tag(label("processes.suspended"), p.stroke_strong, p.muted));
             }
-            let marks = facts.marks.shown(self.cell_values.shown_marks);
             if marks.elevated > 0 {
                 let shield = icon("ShieldIcon", p.muted).size(px(12.)).flex_shrink_0();
                 element = if near {

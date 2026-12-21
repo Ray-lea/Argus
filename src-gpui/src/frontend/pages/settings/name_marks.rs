@@ -3,14 +3,20 @@
 use super::*;
 use argus_view_logic::name_marks;
 
-/// Each mark's preference, its title and what it covers.
-const MARKS: [(&str, &str, Option<&str>); 2] = [
-    (name_marks::X86, "settings.nameMarks.x86", None),
+/// Each mark's preference, its title and what it covers, in the order the
+/// marks follow a name.
+const MARKS: [(&str, &str, Option<&str>); 3] = [
+    (
+        name_marks::HUNG,
+        "settings.nameMarks.hung",
+        Some("settings.nameMarks.hungDesc"),
+    ),
     (
         name_marks::ELEVATED,
         "settings.nameMarks.elevated",
         Some("settings.nameMarks.elevatedDesc"),
     ),
+    (name_marks::X86, "settings.nameMarks.x86", None),
 ];
 
 impl Desktop {
@@ -29,6 +35,7 @@ impl Desktop {
         let mut body = div().flex().flex_col().gap(px(10.));
         for (key, title, desc) in MARKS {
             let on = match key {
+                name_marks::HUNG => shown.hung,
                 name_marks::X86 => shown.x86,
                 _ => shown.elevated,
             };

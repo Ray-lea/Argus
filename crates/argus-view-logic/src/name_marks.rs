@@ -1,14 +1,19 @@
-//! The marks after a process's name: what a program is that its name does
-//! not say, such as a 32-bit program or one run as administrator. The process
-//! page marks the processes running now; the history page marks a program by
-//! what Argus last saw of it, learned by name.
+//! The marks after a process's name: what its name does not say, such as a
+//! window that stopped responding, a 32-bit program or one run as
+//! administrator. The process page marks the processes running now; the
+//! history page marks a program by what Argus last saw of it, learned by name.
 //!
 //! Each mark can be turned off in the settings, and all are on by default.
 //! A process is marked only from what was read of it: one whose facts are
 //! not known (yet) carries no mark.
 
+use crate::model::Row;
 use crate::prefs::Prefs;
-use argus_core::ProcessRow;
+use argus_core::{ProcessRow, Snapshot};
+
+/// The preference that marks processes whose window stopped responding
+/// (`bool`, on by default).
+pub const HUNG: &str = "nameMarks.hung";
 
 /// The preference that marks 32-bit programs (`bool`, on by default).
 pub const X86: &str = "nameMarks.x86";
@@ -20,6 +25,7 @@ pub const ELEVATED: &str = "nameMarks.elevated";
 /// The marks shown, as the settings choose them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shown {
+    pub hung: bool,
     pub x86: bool,
     pub elevated: bool,
 }
@@ -27,6 +33,7 @@ pub struct Shown {
 impl Default for Shown {
     fn default() -> Self {
         Self {
+            hung: true,
             x86: true,
             elevated: true,
         }
@@ -38,10 +45,45 @@ impl Shown {
     pub fn load(prefs: &Prefs) -> Self {
         let all = Self::default();
         Self {
+            hung: prefs.get(HUNG, all.hung),
             x86: prefs.get(X86, all.x86),
             elevated: prefs.get(ELEVATED, all.elevated),
         }
     }
+}
+
+/// How long the longest-stopped of `process`'s taskbar windows has not
+/// responded as of `snapshot`'s sample, in ms; None while they all respond
+/// or it has none. A suspended process is passed by: its windows stopped
+/// because it was, as its own tag says.
+pub fn hung_for(process: &ProcessRow, snapshot: &Snapshot) -> Option<u64> {
+    if process.suspended || process.frozen {
+        return None;
+    }
+    let since = snapshot
+        .windows
+        .iter()
+        .filter(|window| window.pid == process.pid)
+        .filter_map(|window| window.hung_since)
+        .min()?;
+    Some(snapshot.timestamp.saturating_sub(since).max(0) as u64)
+}
+
+/// The process of `row` whose window has not responded for longest, and
+/// for how long (`hung_for`). None for a window's row: the process it
+/// belongs to carries the mark.
+pub fn longest_hung(row: &Row) -> Option<(&ProcessRow, u64)> {
+    let snapshot = row.snapshot()?;
+    if snapshot
+        .windows
+        .iter()
+        .all(|window| window.hung_since.is_none())
+    {
+        return None;
+    }
+    row.members()
+        .filter_map(|process| Some((process, hung_for(process, snapshot)?)))
+        .max_by_key(|&(_, ms)| ms)
 }
 
 /// Runs as a 32-bit program: x86 code, emulated on an Arm device too, or
@@ -62,12 +104,17 @@ pub fn elevated(process: &ProcessRow) -> bool {
 /// one of them is, its hint says how many.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
+    /// Processes with a window that stopped responding (`hung_for`).
+    pub hung: usize,
+    /// How long the longest of those windows has not responded, in ms.
+    pub hung_ms: u64,
     pub x86: usize,
     pub elevated: usize,
 }
 
 impl Counts {
-    /// The marks over `members`, each process once.
+    /// The marks over `members` that the processes alone tell, each process
+    /// once: all but the windows that stopped responding (`of_row`).
     pub fn of<'a>(members: impl IntoIterator<Item = &'a ProcessRow>) -> Self {
         let mut counts = Self::default();
         for process in members {
@@ -77,9 +124,32 @@ impl Counts {
         counts
     }
 
+    /// The marks of `row`'s processes, with the windows of the snapshot they
+    /// come from. A window's row has none.
+    pub fn of_row(row: &Row) -> Self {
+        let mut counts = Self::of(row.members());
+        if let Some(snapshot) = row.snapshot()
+            && snapshot
+                .windows
+                .iter()
+                .any(|window| window.hung_since.is_some())
+        {
+            for ms in row
+                .members()
+                .filter_map(|process| hung_for(process, snapshot))
+            {
+                counts.hung += 1;
+                counts.hung_ms = counts.hung_ms.max(ms);
+            }
+        }
+        counts
+    }
+
     /// The counts of the marks `shown`, the others none.
     pub fn shown(self, shown: Shown) -> Self {
         Self {
+            hung: if shown.hung { self.hung } else { 0 },
+            hung_ms: if shown.hung { self.hung_ms } else { 0 },
             x86: if shown.x86 { self.x86 } else { 0 },
             elevated: if shown.elevated { self.elevated } else { 0 },
         }
@@ -92,8 +162,11 @@ impl Counts {
 
 #[cfg(test)]
 mod tests {
-    use super::{Counts, Shown, elevated, x86};
-    use argus_core::ProcessRow;
+    use super::{Counts, Shown, elevated, hung_for, longest_hung, x86};
+    use crate::model::{GroupKind, Row};
+    use argus_core::app_windows::TaskbarWindow;
+    use argus_core::{ProcessRow, Snapshot};
+    use std::sync::Arc;
 
     fn process(architecture: Option<&'static str>, elevated: Option<bool>) -> ProcessRow {
         let mut process = ProcessRow {
@@ -144,24 +217,26 @@ mod tests {
             counts,
             Counts {
                 x86: 2,
-                elevated: 2
+                elevated: 2,
+                ..Counts::default()
             }
         );
         assert!(!counts.is_empty());
         let hidden = counts.shown(Shown {
             x86: false,
-            elevated: true,
+            ..Shown::default()
         });
         assert_eq!(
             hidden,
             Counts {
-                x86: 0,
-                elevated: 2
+                elevated: 2,
+                ..Counts::default()
             }
         );
         assert!(
             counts
                 .shown(Shown {
+                    hung: true,
                     x86: false,
                     elevated: false
                 })
@@ -175,9 +250,77 @@ mod tests {
         assert_eq!(
             Shown::default(),
             Shown {
+                hung: true,
                 x86: true,
                 elevated: true
             }
         );
+    }
+
+    fn window(pid: u32, handle: isize, hung_since: Option<i64>) -> TaskbarWindow {
+        TaskbarWindow {
+            pid,
+            handle,
+            title: "".into(),
+            hung_since,
+        }
+    }
+
+    /// Processes 10, 11 (suspended) and 12, with windows of 10 hung since 40
+    /// and 25 s before the sample, one of 11 hung, and one of 12 answering.
+    fn hung_snapshot() -> Arc<Snapshot> {
+        let at = |pid, suspended| ProcessRow {
+            pid,
+            suspended,
+            session_id: 1,
+            ..Default::default()
+        };
+        Arc::new(Snapshot {
+            timestamp: 100_000,
+            processes: vec![at(10, false), at(11, true), at(12, false)],
+            windows: vec![
+                window(10, 1, Some(75_000)),
+                window(10, 2, Some(60_000)),
+                window(11, 3, Some(50_000)),
+                window(12, 4, None),
+            ],
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn a_process_is_hung_for_as_long_as_its_longest_stopped_window_unless_suspended() {
+        let snapshot = hung_snapshot();
+        assert_eq!(hung_for(&snapshot.processes[0], &snapshot), Some(40_000));
+        assert_eq!(hung_for(&snapshot.processes[1], &snapshot), None);
+        assert_eq!(hung_for(&snapshot.processes[2], &snapshot), None);
+    }
+
+    #[test]
+    fn a_group_counts_its_hung_processes_and_the_longest_wait() {
+        let snapshot = hung_snapshot();
+        let group = Row::process_group(
+            &snapshot,
+            vec![0, 1, 2],
+            GroupKind::App,
+            "app".into(),
+            "App".into(),
+            String::new(),
+        );
+        let counts = Counts::of_row(&group);
+        assert_eq!((counts.hung, counts.hung_ms), (1, 40_000));
+        let (longest, ms) = longest_hung(&group).unwrap();
+        assert_eq!((longest.pid, ms), (10, 40_000));
+        assert_eq!(
+            counts.shown(Shown {
+                hung: false,
+                ..Shown::default()
+            }),
+            Counts::default()
+        );
+
+        let answering = Row::process_row(Arc::clone(&snapshot), 2, 0);
+        assert_eq!(Counts::of_row(&answering).hung, 0);
+        assert!(longest_hung(&answering).is_none());
     }
 }

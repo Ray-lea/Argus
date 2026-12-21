@@ -844,7 +844,9 @@
   },
   "nameMarks": {
     "title": "Marks beside names",
-    "desc": "Marks what a program is after its name on the Processes and History pages.",
+    "desc": "Marks the state of a program and what it is after its name on the Processes and History pages.",
+    "hung": "Programs not responding",
+    "hungDesc": "When a window of the process stops responding. Suspended processes are left out.",
     "x86": "32-bit programs",
     "elevated": "Running as administrator",
     "elevatedDesc": "Only processes in a user's session that are not system processes."

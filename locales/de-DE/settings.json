@@ -844,7 +844,9 @@
   },
   "nameMarks": {
     "title": "Kennzeichen neben Namen",
-    "desc": "Kennzeichnet auf den Seiten „Prozesse“ und „Verlauf“ hinter dem Namen, was für ein Programm es ist.",
+    "desc": "Kennzeichnet auf den Seiten „Prozesse“ und „Verlauf“ hinter dem Namen, in welchem Zustand und was für ein Programm es ist.",
+    "hung": "Programme, die nicht reagieren",
+    "hungDesc": "Wenn ein Fenster des Prozesses nicht mehr reagiert. Angehaltene Prozesse sind ausgenommen.",
     "x86": "32-Bit-Programme",
     "elevated": "Als Administrator ausgeführt",
     "elevatedDesc": "Nur Prozesse in Benutzersitzungen, die keine Systemprozesse sind."

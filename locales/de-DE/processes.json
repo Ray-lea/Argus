@@ -610,6 +610,13 @@
     }
   },
   "marks": {
+    "hung": "Reagiert nicht",
+    "hungFor": "Fenster reagiert seit etwa {span} nicht",
+    "hungMember": "Ein Fenster von {name} reagiert seit etwa {span} nicht",
+    "hungCount": {
+      "one": "{count} Prozess mit einem Fenster, das nicht reagiert, am längsten seit etwa {span}",
+      "other": "{count} Prozesse mit Fenstern, die nicht reagieren, am längsten seit etwa {span}"
+    },
     "x86": "32-Bit",
     "x86Hint": "32-Bit-Programm",
     "x86Count": {

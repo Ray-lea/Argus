@@ -387,26 +387,31 @@ fn a_process_lists_its_non_empty_taskbar_window_titles_in_order() {
             pid: 100,
             handle: 1,
             title: "First Tab".into(),
+            hung_since: None,
         },
         TaskbarWindow {
             pid: 200,
             handle: 2,
             title: "Editor Notes".into(),
+            hung_since: None,
         },
         TaskbarWindow {
             pid: 100,
             handle: 3,
             title: "".into(),
+            hung_since: None,
         },
         TaskbarWindow {
             pid: 100,
             handle: 4,
             title: "Second Tab".into(),
+            hung_since: None,
         },
         TaskbarWindow {
             pid: 101,
             handle: 5,
             title: "".into(),
+            hung_since: None,
         },
     ];
 

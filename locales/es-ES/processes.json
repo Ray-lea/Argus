@@ -619,6 +619,14 @@
     }
   },
   "marks": {
+    "hung": "No responde",
+    "hungFor": "La ventana no responde desde hace unos {span}",
+    "hungMember": "Una ventana de {name} no responde desde hace unos {span}",
+    "hungCount": {
+      "one": "{count} proceso con una ventana que no responde, la que más desde hace unos {span}",
+      "many": "{count} procesos con ventanas que no responden, la que más desde hace unos {span}",
+      "other": "{count} procesos con ventanas que no responden, la que más desde hace unos {span}"
+    },
     "x86": "32 bits",
     "x86Hint": "Programa de 32 bits",
     "x86Count": {

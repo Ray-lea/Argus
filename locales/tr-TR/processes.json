@@ -610,6 +610,13 @@
     }
   },
   "marks": {
+    "hung": "Yanıt vermiyor",
+    "hungFor": "Pencere yaklaşık {span} süredir yanıt vermiyor",
+    "hungMember": "{name} penceresi yaklaşık {span} süredir yanıt vermiyor",
+    "hungCount": {
+      "one": "Penceresi yanıt vermeyen {count} işlem, en uzun yaklaşık {span}",
+      "other": "Penceresi yanıt vermeyen {count} işlem, en uzun yaklaşık {span}"
+    },
     "x86": "32 bit",
     "x86Hint": "32 bit program",
     "x86Count": {

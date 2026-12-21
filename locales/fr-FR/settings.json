@@ -852,7 +852,9 @@
   },
   "nameMarks": {
     "title": "Indicateurs à côté des noms",
-    "desc": "Indique après le nom, sur les pages Processus et Historique, la nature du programme.",
+    "desc": "Indique après le nom, sur les pages Processus et Historique, l’état et la nature du programme.",
+    "hung": "Programmes qui ne répondent pas",
+    "hungDesc": "Lorsqu’une fenêtre du processus cesse de répondre. Les processus suspendus sont exclus.",
     "x86": "Programmes 32 bits",
     "elevated": "Exécutés en tant qu’administrateur",
     "elevatedDesc": "Uniquement les processus des sessions utilisateur qui ne sont pas des processus système."

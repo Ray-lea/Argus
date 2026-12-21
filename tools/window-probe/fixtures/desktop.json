@@ -4795,7 +4795,7 @@
       { "pid": 14869, "handle": 524550, "title": "微信" },
       { "pid": 15612, "handle": 590086, "title": "Steam" },
       { "pid": 16071, "handle": 655622, "title": "Argus" },
-      { "pid": 17962, "handle": 721158, "title": "Spotify" }
+      { "pid": 17962, "handle": 721158, "title": "Spotify", "hungSince": 1792731823090 }
     ]
   },
   "settings": {

@@ -583,6 +583,10 @@
     }
   },
   "marks": {
+    "hung": "未响应",
+    "hungFor": "窗口未响应，已持续约 {span}",
+    "hungMember": "{name} 的窗口未响应，已持续约 {span}",
+    "hungCount": "{count} 个进程的窗口未响应，最长已持续约 {span}",
     "x86": "32 位",
     "x86Hint": "32 位程序",
     "x86Count": "{count} 个进程为 32 位程序",

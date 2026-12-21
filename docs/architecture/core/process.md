@@ -218,6 +218,14 @@
 
 准星拾取使用的 `app_windows::pick_at` 同样按 Z 序枚举顶层窗口，跳过不可见、最小化、被 DWM 隐藏以及鼠标穿透的分层叠层窗口。命中范围优先取 `DWMWA_EXTENDED_FRAME_BOUNDS` 与窗口自定义裁剪区，并将停止响应的替代窗口（`HungWindowFromGhostWindow`）及 `ApplicationFrameWindow` 解析到实际所属进程实例。
 
+### 停止响应的窗口
+
+枚举任务栏窗口时，对每个窗口调用 `IsHungAppWindow` 判断是否停止响应，打包应用查询其核心窗口。该函数只读取系统记录的状态，不向窗口发送消息。
+
+窗口所属线程超过 5 秒未取消息即视为停止响应，因此首次发现时把开始时刻记为 5 秒之前，存入 `TaskbarWindow::hung_since`。采集器的 `HungWindows` 按 PID 与句柄保留最早的开始时刻，窗口恢复或关闭即移除。
+
+系统可能用替代窗口（类名 `Ghost`）顶替停止响应的窗口。枚举经 `HungWindowFromGhostWindow` 把它记为所代替的原窗口及其进程，两者同时列出时只记一次。应用因此仍留在**应用**分组中。
+
 ### 分类
 
 按名称排序时的三类分组沿用系统任务管理器的规则（Windows 11 26300 上实测，名单取自 `Taskmgr.exe`）。进程行带两个 Windows 标记：

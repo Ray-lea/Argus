@@ -610,6 +610,13 @@
     }
   },
   "marks": {
+    "hung": "Not responding",
+    "hungFor": "Window not responding for about {span}",
+    "hungMember": "A window of {name} not responding for about {span}",
+    "hungCount": {
+      "one": "{count} process with a window not responding, the longest for about {span}",
+      "other": "{count} processes with a window not responding, the longest for about {span}"
+    },
     "x86": "32-bit",
     "x86Hint": "32-bit program",
     "x86Count": {

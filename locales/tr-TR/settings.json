@@ -844,7 +844,9 @@
   },
   "nameMarks": {
     "title": "Adların yanındaki işaretler",
-    "desc": "İşlemler ve Geçmiş sayfalarında adın ardından programın özelliklerini işaretler.",
+    "desc": "İşlemler ve Geçmiş sayfalarında adın ardından programın durumunu ve özelliklerini işaretler.",
+    "hung": "Yanıt vermeyen programlar",
+    "hungDesc": "İşlemin bir penceresi yanıt vermeyi bıraktığında. Askıdaki işlemler işaretlenmez.",
     "x86": "32 bit programlar",
     "elevated": "Yönetici olarak çalışanlar",
     "elevatedDesc": "Yalnızca kullanıcı oturumlarındaki sistem dışı işlemler."

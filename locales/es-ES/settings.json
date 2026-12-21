@@ -852,7 +852,9 @@
   },
   "nameMarks": {
     "title": "Marcas junto a los nombres",
-    "desc": "Marca en las páginas Procesos e Historial, tras el nombre, de qué tipo de programa se trata.",
+    "desc": "Marca en las páginas Procesos e Historial, tras el nombre, el estado del programa y de qué tipo de programa se trata.",
+    "hung": "Programas que no responden",
+    "hungDesc": "Cuando una ventana del proceso deja de responder. No incluye procesos suspendidos.",
     "x86": "Programas de 32 bits",
     "elevated": "Ejecutados como administrador",
     "elevatedDesc": "Solo procesos de sesiones de usuario que no son procesos del sistema."

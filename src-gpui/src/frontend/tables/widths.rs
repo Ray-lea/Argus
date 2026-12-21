@@ -213,7 +213,7 @@ impl<'a> Name<'a> {
                 efficiency: has_efficiency,
                 suspended: count > 0 && all_suspended,
                 leak: leaks.row_kind(row),
-                marks: name_marks::Counts::of(row.members()).shown(shown),
+                marks: name_marks::Counts::of_row(row).shown(shown),
             }
         };
         Self {
@@ -725,6 +725,10 @@ impl AutoWidths {
         }
         if !name.detail.is_empty() {
             width += GAP + self.measure(name.detail, Role::Cell, system, cx);
+        }
+        if marks.hung > 0 {
+            width +=
+                GAP + self.measure(&label("processes.marks.hung"), Role::Badge, system, cx) + 14.;
         }
         if efficiency {
             width += GAP + 12.;

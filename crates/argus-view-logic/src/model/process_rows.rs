@@ -1216,6 +1216,7 @@ mod tests {
                     pid,
                     handle,
                     title: title.into(),
+                    hung_since: None,
                 },
             )
             .collect();

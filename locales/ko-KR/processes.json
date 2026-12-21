@@ -583,6 +583,10 @@
     }
   },
   "marks": {
+    "hung": "응답 없음",
+    "hungFor": "창이 약 {span} 동안 응답하지 않음",
+    "hungMember": "{name}의 창이 약 {span} 동안 응답하지 않음",
+    "hungCount": "창이 응답하지 않는 프로세스 {count}개(최장 약 {span})",
     "x86": "32비트",
     "x86Hint": "32비트 프로그램",
     "x86Count": "32비트 프로그램인 프로세스 {count}개",
