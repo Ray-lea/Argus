@@ -2033,7 +2033,11 @@ impl Desktop {
         let bg_opacity_desc = label("components.taskbar.background.opacity.desc");
         let stroke = self.nav.palette.stroke;
         let muted = self.nav.palette.muted;
-        let bg_body = bg_on.then(|| {
+        let searching = !self
+            .section_search_query("components", cx)
+            .trim()
+            .is_empty();
+        let bg_body = (bg_on || searching).then(|| {
             div()
                 .flex()
                 .flex_col()

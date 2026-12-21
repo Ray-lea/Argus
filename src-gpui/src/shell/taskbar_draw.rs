@@ -179,6 +179,25 @@ fn background_rgb(background: &Background, light: bool) -> (Rgb, bool) {
     (rgb, card_is_light)
 }
 
+/// Resolves the foreground light/dark palette from the composited surface
+/// luminance of the optional background card over the underlying taskbar
+/// ground (`gdi_icon::taskbar_color`). Zero-opacity or disabled cards keep
+/// the taskbar's own theme.
+fn effective_light(background: Option<&Background>, light: bool) -> bool {
+    let Some(bg) = background.filter(|bg| bg.opacity > 0) else {
+        return light;
+    };
+    let alpha = f32::from(bg.opacity.min(100)) / 100.;
+    let (card_rgb, _) = background_rgb(bg, light);
+    let base_rgb = hex(if light { 0xf3f3f3 } else { 0x202020 });
+    let composited = [
+        card_rgb[0] * alpha + base_rgb[0] * (1. - alpha),
+        card_rgb[1] * alpha + base_rgb[1] * (1. - alpha),
+        card_rgb[2] * alpha + base_rgb[2] * (1. - alpha),
+    ];
+    color_brightness(composited) >= 0.55
+}
+
 /// Draws a rounded card fill and a subtle 1 px inner border so the card
 /// keeps crisp edges against transparent taskbars and bright wallpapers.
 fn fill_background_card(
@@ -815,11 +834,7 @@ impl Painter {
         if width <= 0 || height <= 0 {
             return false;
         }
-        let effective_light = layout
-            .background
-            .filter(|bg| bg.opacity > 0)
-            .map_or(light, |bg| background_rgb(&bg, light).1);
-        let colors = colors(effective_light);
+        let colors = colors(effective_light(layout.background.as_ref(), light));
         let len = (width * height) as usize;
         scratch.pixels.clear();
         scratch.pixels.resize(len, [0f32; 4]);
@@ -1839,5 +1854,55 @@ mod tests {
         );
         let clear_img = painter.paint(&clear_card, false, None, 1.).unwrap();
         assert!(brightest_in_run(&clear_img, clear_card.width, &clear_card.runs[1]) > 200);
+
+        // Low-opacity opposite-theme cards follow the composited surface
+        // luminance rather than flipping text against a faint tint.
+        let faint_dark_card = lay_out(
+            &groups,
+            48,
+            1.,
+            Look {
+                label_color_mode: argus_core::monitors::ColorMode::Monochrome,
+                value_color_mode: argus_core::monitors::ColorMode::Monochrome,
+                background_enabled: true,
+                background_color_mode: argus_core::monitors::TaskbarBackgroundColorMode::Dark,
+                background_opacity: 15,
+                ..look(Style::Labels)
+            },
+            &painter,
+            None,
+        );
+        let faint_dark_img = painter.paint(&faint_dark_card, true, None, 1.).unwrap();
+        assert!(
+            darkest_in_run(
+                &faint_dark_img,
+                faint_dark_card.width,
+                &faint_dark_card.runs[1]
+            ) < 80
+        );
+
+        let faint_light_card = lay_out(
+            &groups,
+            48,
+            1.,
+            Look {
+                label_color_mode: argus_core::monitors::ColorMode::Monochrome,
+                value_color_mode: argus_core::monitors::ColorMode::Monochrome,
+                background_enabled: true,
+                background_color_mode: argus_core::monitors::TaskbarBackgroundColorMode::Light,
+                background_opacity: 15,
+                ..look(Style::Labels)
+            },
+            &painter,
+            None,
+        );
+        let faint_light_img = painter.paint(&faint_light_card, false, None, 1.).unwrap();
+        assert!(
+            brightest_in_run(
+                &faint_light_img,
+                faint_light_card.width,
+                &faint_light_card.runs[1]
+            ) > 180
+        );
     }
 }
