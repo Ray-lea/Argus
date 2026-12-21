@@ -11,8 +11,7 @@
     "selectTip": "Ayrıntılarını görmek için bir uygulama veya işlem seçin. Seçimi kaldırmak için yeniden seçin.",
     "closeTip": "Bölmeyi daraltmak için sayfa araç çubuğundaki {icon} simgesini kullanın.",
     "tips": "İpuçları",
-    "tipsCollapse": "İpuçlarını daralt",
-    "tipsExpand": "İpuçlarını genişlet",
+    "tipsDismiss": "İpuçlarını bir daha gösterme",
     "cpu": "İşlemci",
     "cores": {
       "one": "{count} çekirdek",

@@ -11,8 +11,7 @@
     "selectTip": "Seleccione una aplicación o un proceso para ver sus detalles. Vuelva a seleccionarlo para quitar la selección.",
     "closeTip": "Use {icon} en la barra de la página para contraer el panel.",
     "tips": "Sugerencias",
-    "tipsCollapse": "Contraer sugerencias",
-    "tipsExpand": "Expandir sugerencias",
+    "tipsDismiss": "No volver a mostrar sugerencias",
     "cpu": "Procesador",
     "cores": {
       "one": "{count} núcleo",

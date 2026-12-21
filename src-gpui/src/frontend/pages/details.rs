@@ -112,6 +112,11 @@ const TIP_LINE_HEIGHT: f32 = 1.5;
 /// The tips' heading row: 6 px above and below one line of tip text, the
 /// same space the tips keep between themselves.
 const TIP_HEADING_HEIGHT: f32 = 30.;
+/// Space right of the tips' 24 px close button, which puts its 14 px glyph
+/// 12 px in from the box, as far as the tips' own icons sit from the left.
+const TIP_CLOSE_INSET: f32 = 7.;
+/// Preference set once the tips are closed: they do not show again.
+const TIPS_DISMISSED: &str = "overviewTipsDismissed";
 /// Inline panel-button badge drawn inside the overview tip: its box, horizontal
 /// margin, glyph size, baseline offset from top (bottom of the glyph centred
 /// inside the 1 px border), and drop below the surrounding text baseline.
@@ -1550,84 +1555,96 @@ impl Desktop {
                 )
                 .child(div().flex_1().min_w_0().child(content))
         };
-        // The tips fold under their own heading, which stays as one line;
-        // the choice is kept like the hardware list's.
-        let expanded = self.prefs.get("overviewTipsExpanded", true);
-        let toggle = SharedString::from("overview-tips");
-        let heading = Button::new(toggle.clone())
-            .relative()
-            .w_full()
-            .h(px(TIP_HEADING_HEIGHT))
-            .line_height(relative(TIP_LINE_HEIGHT))
-            .px(px(12.))
-            .gap(px(8.))
-            .justify_start()
-            // Inside the box's 1 px border.
-            .rounded(px(5.))
-            .hover(move |style| style.bg(p.hover))
-            .active(move |style| style.bg(p.press))
-            .accessibility_label(label(if expanded {
-                "details.overview.tipsCollapse"
-            } else {
-                "details.overview.tipsExpand"
-            }))
-            .child(
-                div()
-                    .w(px(14.))
-                    .flex_shrink_0()
-                    .child(icon("TipIcon", accent).w(px(14.)).h(px(14.))),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(theme::LABEL_WEIGHT)
-                    .child(label("details.overview.tips")),
-            )
-            .child(self.moving_icon(
-                &toggle,
-                if expanded { "ChevronUp" } else { "ChevronDown" },
-                Some(p.muted),
-                Some(px(14.)),
-            ))
-            .child(self.icon_probe(&toggle))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.act(
-                    FrontendAction::Preference("overviewTipsExpanded".into(), json!(!expanded)),
-                    window,
-                    cx,
-                )
-            }))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
-        let tips = div()
-            .mt(px(16.))
-            .flex()
-            .flex_col()
-            .border_1()
-            .border_dashed()
-            .border_color(design_color("stroke-strong", cx))
-            .rounded(px(6.))
-            .text_color(p.muted)
-            .text_size(theme::font(TIP_SIZE))
-            .line_height(relative(TIP_LINE_HEIGHT))
-            .child(heading)
-            .when(expanded, |tips| {
-                tips.child(
+        let mut body = div().flex().flex_col().child(head);
+        // The tips show until closed, then stay away for good.
+        if !self.prefs.get(TIPS_DISMISSED, false) {
+            let name = label("details.overview.tipsDismiss");
+            let tip_name = name.clone();
+            let close = SharedString::from("overview-tips-close");
+            let anchors = self.nav.anchors.clone();
+            let anchor = close.clone();
+            let heading = div()
+                .flex()
+                .items_center()
+                .h(px(TIP_HEADING_HEIGHT))
+                .pl(px(12.))
+                .pr(px(TIP_CLOSE_INSET))
+                .gap(px(8.))
+                .child(
                     div()
-                        .px(px(12.))
-                        .pb(px(10.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .child(tip(
-                            "PointerIcon",
-                            label("details.overview.selectTip").into_any_element(),
-                        ))
-                        .child(tip("PanelIcon", self.overview_close_tip())),
+                        .w(px(14.))
+                        .flex_shrink_0()
+                        .child(icon("TipIcon", accent).w(px(14.)).h(px(14.))),
                 )
-            });
-        let mut body = div().flex().flex_col().child(head).child(tips);
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .font_weight(theme::LABEL_WEIGHT)
+                        .child(label("details.overview.tips")),
+                )
+                .child(
+                    Button::new(close)
+                        .relative()
+                        .size(px(24.))
+                        .flex_shrink_0()
+                        .rounded(px(4.))
+                        .hover(move |style| style.bg(p.hover))
+                        .active(move |style| style.bg(p.press))
+                        .accessibility_label(name)
+                        .tooltip(move |window, cx| widgets::tooltip(tip_name.clone(), window, cx))
+                        .child(icon("DismissIcon", p.muted).w(px(14.)).h(px(14.)))
+                        // Where tests press it (`clickAnchor`).
+                        .when(self.options.test, |button| {
+                            button.child(
+                                canvas(
+                                    move |bounds, _, _| {
+                                        anchors.borrow_mut().insert(anchor.clone(), bounds);
+                                    },
+                                    |_, _, _, _| {},
+                                )
+                                .absolute()
+                                .inset_0(),
+                            )
+                        })
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.act(
+                                FrontendAction::Preference(TIPS_DISMISSED.into(), json!(true)),
+                                window,
+                                cx,
+                            )
+                        }))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+                );
+            body = body.child(
+                div()
+                    .mt(px(16.))
+                    .flex()
+                    .flex_col()
+                    .border_1()
+                    .border_dashed()
+                    .border_color(design_color("stroke-strong", cx))
+                    .rounded(px(6.))
+                    .text_color(p.muted)
+                    .text_size(theme::font(TIP_SIZE))
+                    .line_height(relative(TIP_LINE_HEIGHT))
+                    .child(heading)
+                    .child(
+                        div()
+                            .px(px(12.))
+                            .pb(px(10.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .child(tip(
+                                "PointerIcon",
+                                label("details.overview.selectTip").into_any_element(),
+                            ))
+                            .child(tip("PanelIcon", self.overview_close_tip())),
+                    ),
+            );
+        }
         if visible {
             let ink = p.ink;
             let mut list = div().mt(px(16.)).flex().flex_col().gap(px(4.));

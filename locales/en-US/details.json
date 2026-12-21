@@ -11,8 +11,7 @@
     "selectTip": "Select an app or process to see its details. Select it again to clear the selection.",
     "closeTip": "Use {icon} in the page toolbar to collapse the pane.",
     "tips": "Tips",
-    "tipsCollapse": "Collapse tips",
-    "tipsExpand": "Expand tips",
+    "tipsDismiss": "Don't show tips again",
     "cpu": "Processor",
     "cores": {
       "one": "{count} core",

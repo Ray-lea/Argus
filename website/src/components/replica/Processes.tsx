@@ -1953,9 +1953,12 @@ const parts: { device: Device; icon: UiIcon; color: string; kind: string; name: 
   })),
   { device: "battery", icon: "battery", color: "var(--a-bat)", kind: "电池", name: "Contoso CT-4410", detail: "设计容量 80 Wh · 健康度 90%" },
 ];
+// The tips show until closed, as the app's do; closed, they stay away while
+// the page stays open, the overview shown again or not.
+let tipsDismissed = false;
 function Overview({ onDevice, onCopy }: { onDevice: (device: Device) => void; onCopy: (text: string, what: string) => void }) {
   const [visible, setVisible] = useState(true);
-  const [tipsOpen, setTipsOpen] = useState(true);
+  const [tipsShown, setTipsShown] = useState(() => !tipsDismissed);
   const text = ["本机配置", ...parts.map((p) => `${p.kind}：${p.name}\n${p.detail}`)].join("\n\n");
   return (
     <div className="a-details-body" ref={settle}>
@@ -1983,19 +1986,24 @@ function Overview({ onDevice, onCopy }: { onDevice: (device: Device) => void; on
             </button>
           </div>
         </header>
-        <div className="a-tips">
-          <button
-            type="button"
-            className="a-tips-head"
-            aria-label={tipsOpen ? "收起操作提示" : "展开操作提示"}
-            aria-expanded={tipsOpen}
-            onClick={() => setTipsOpen(!tipsOpen)}
-          >
-            <Icon name="tip" size={14} />
-            <span>操作提示</span>
-            <Icon name={tipsOpen ? "chevronUp" : "chevronDown"} size={14} />
-          </button>
-          {tipsOpen && (
+        {tipsShown && (
+          <div className="a-tips">
+            <div className="a-tips-head">
+              <Icon name="tip" size={14} />
+              <span>操作提示</span>
+              <button
+                type="button"
+                className="a-icon-btn"
+                title="不再显示操作提示"
+                aria-label="不再显示操作提示"
+                onClick={() => {
+                  tipsDismissed = true;
+                  setTipsShown(false);
+                }}
+              >
+                <Icon name="dismiss" size={14} />
+              </button>
+            </div>
             <div className="a-tips-body">
               <p>
                 <Icon name="pointer" size={14} />
@@ -2012,8 +2020,8 @@ function Overview({ onDevice, onCopy }: { onDevice: (device: Device) => void; on
                 </span>
               </p>
             </div>
-          )}
-        </div>
+          </div>
+        )}
         {visible && (
           <ul className="a-hardware">
             {parts.map((part) => (

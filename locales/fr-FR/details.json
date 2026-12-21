@@ -11,8 +11,7 @@
     "selectTip": "Cliquez sur une application ou un processus pour afficher ses détails. Un second clic annule la sélection.",
     "closeTip": "Utilisez {icon} dans la barre d’outils de la page pour replier le volet.",
     "tips": "Astuces",
-    "tipsCollapse": "Réduire les astuces",
-    "tipsExpand": "Développer les astuces",
+    "tipsDismiss": "Ne plus afficher les astuces",
     "cpu": "Processeur",
     "cores": {
       "one": "{count} cœur",

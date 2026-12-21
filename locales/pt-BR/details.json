@@ -11,8 +11,7 @@
     "selectTip": "Selecione um aplicativo ou processo para ver seus detalhes. Selecione novamente para limpar a seleção.",
     "closeTip": "Use {icon} na barra de ferramentas da página para recolher o painel.",
     "tips": "Dicas",
-    "tipsCollapse": "Recolher dicas",
-    "tipsExpand": "Expandir dicas",
+    "tipsDismiss": "Não mostrar dicas novamente",
     "cpu": "Processador",
     "cores": {
       "one": "{count} núcleo",
