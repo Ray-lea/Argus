@@ -716,6 +716,7 @@ impl Desktop {
                 system_motion: None,
                 ticks: 0,
                 located: None,
+                name_marks_open: false,
                 focus_rule: None,
                 about_epoch: None,
                 update_check: Default::default(),

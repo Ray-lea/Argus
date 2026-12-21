@@ -859,6 +859,7 @@
     "elevated": "Executados como administrador",
     "elevatedDesc": "Somente processos em sessões de usuário que não são processos do sistema.",
     "signature": "Assinatura digital",
-    "signatureDesc": "Marca programas não assinados ou com assinatura inválida. Quando desativado, as assinaturas só são verificadas enquanto a coluna “Assinatura digital” é exibida ou os detalhes estão abertos."
+    "signatureDesc": "Marca programas não assinados ou com assinatura inválida. Quando desativado, as assinaturas só são verificadas enquanto a coluna “Assinatura digital” é exibida ou os detalhes estão abertos.",
+    "summary": "{on} de {total} ativadas"
   }
 }

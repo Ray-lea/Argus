@@ -859,6 +859,7 @@
     "elevated": "Exécutés en tant qu’administrateur",
     "elevatedDesc": "Uniquement les processus des sessions utilisateur qui ne sont pas des processus système.",
     "signature": "Signature numérique",
-    "signatureDesc": "Signale les programmes non signés ou dont la signature n’est pas valide. Si cette option est désactivée, les signatures ne sont vérifiées que lorsque la colonne « Signature numérique » est affichée ou que les détails sont ouverts."
+    "signatureDesc": "Signale les programmes non signés ou dont la signature n’est pas valide. Si cette option est désactivée, les signatures ne sont vérifiées que lorsque la colonne « Signature numérique » est affichée ou que les détails sont ouverts.",
+    "summary": "{on} sur {total} activés"
   }
 }

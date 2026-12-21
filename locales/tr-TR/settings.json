@@ -851,6 +851,7 @@
     "elevated": "Yönetici olarak çalışanlar",
     "elevatedDesc": "Yalnızca kullanıcı oturumlarındaki sistem dışı işlemler.",
     "signature": "Dijital imza",
-    "signatureDesc": "İmzasız veya imzası geçersiz programları işaretler. Kapalıyken imzalar yalnızca “Dijital imza” sütunu gösterilirken veya ayrıntılar açıkken denetlenir."
+    "signatureDesc": "İmzasız veya imzası geçersiz programları işaretler. Kapalıyken imzalar yalnızca “Dijital imza” sütunu gösterilirken veya ayrıntılar açıkken denetlenir.",
+    "summary": "{on}/{total} açık"
   }
 }

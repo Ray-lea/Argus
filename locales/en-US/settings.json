@@ -851,6 +851,7 @@
     "elevated": "Running as administrator",
     "elevatedDesc": "Only processes in a user's session that are not system processes.",
     "signature": "Digital signature",
-    "signatureDesc": "Marks programs that are unsigned or whose signature is invalid. When this is off, signatures are checked only while the Digital signature column is shown or details are open."
+    "signatureDesc": "Marks programs that are unsigned or whose signature is invalid. When this is off, signatures are checked only while the Digital signature column is shown or details are open.",
+    "summary": "{on} of {total} on"
   }
 }

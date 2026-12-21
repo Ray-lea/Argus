@@ -851,6 +851,7 @@
     "elevated": "Als Administrator ausgeführt",
     "elevatedDesc": "Nur Prozesse in Benutzersitzungen, die keine Systemprozesse sind.",
     "signature": "Digitale Signatur",
-    "signatureDesc": "Kennzeichnet Programme ohne oder mit ungültiger Signatur. Ist dies ausgeschaltet, werden Signaturen nur geprüft, solange die Spalte „Digitale Signatur“ angezeigt wird oder Details geöffnet sind."
+    "signatureDesc": "Kennzeichnet Programme ohne oder mit ungültiger Signatur. Ist dies ausgeschaltet, werden Signaturen nur geprüft, solange die Spalte „Digitale Signatur“ angezeigt wird oder Details geöffnet sind.",
+    "summary": "{on} von {total} ein"
   }
 }

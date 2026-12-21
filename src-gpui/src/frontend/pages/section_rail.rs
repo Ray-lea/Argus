@@ -473,6 +473,21 @@ impl Desktop {
         input
     }
 
+    /// Whether the search on `page` finds `terms`, by themselves: a card whose
+    /// parts are folded away shows them when the search is for one of them.
+    pub(in crate::frontend) fn section_search_finds(
+        &self,
+        page: &'static str,
+        terms: &[String],
+        cx: &App,
+    ) -> bool {
+        let Some(input) = self.overlay.inputs.get(section_search_key(page).as_str()) else {
+            return false;
+        };
+        let tokens = section_search::parse_query(&input.read(cx).value());
+        !tokens.is_empty() && section_search::card_matches(&tokens, "", terms)
+    }
+
     /// Whether the active page's section search box currently has keyboard focus.
     pub(in crate::frontend) fn section_searching(&self, window: &Window, cx: &App) -> bool {
         let Some(page) = self.section_search_page() else {
