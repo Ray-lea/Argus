@@ -1,0 +1,18 @@
+{
+  "about": "分布视图只做单选（模拟快照，按名称排序）。按应用视图中 Ctrl+A 全选后切换到分布视图，只保留选中的一行（pickedRows 为空，selectedRow 不变），Delete 与 Alt+E 只打开结束该行的确认框；分布视图中 Ctrl+A 不选择多项，Shift+↓ 与单独按 ↓ 相同。切回按应用视图后不恢复先前的多选，Shift+↓ 照常从选中的行起连续选择。",
+  "window": [1500, 900],
+  "steps": [
+    {"control":{"page":"processes","view":"apps","details":"open","motion":"off","uiMotion":"off","sort":"name","pointerOutside":true}},
+    {"control":{"selectRow":1}},
+    {"control":{"keys":["ctrl-a"]},"inspect":"layout","label":"apps-all","expect":{"selectedRow":"Argus"},"expectNot":{"pickedRows":[]}},
+    {"control":{"view":"treemap"},"inspect":"layout","label":"treemap-entered","expect":{"selectedRow":"Argus","pickedRows":[]},"capture":"treemap-entered"},
+    {"control":{"keys":["delete"]},"inspect":"layout","label":"treemap-delete","expect":{"dialog.kind":"end","dialog.title":"结束 Argus？"}},
+    {"control":{"keys":["escape"]}},
+    {"control":{"keys":["alt-e"]},"inspect":"layout","label":"treemap-alt-e","expect":{"dialog.kind":"end","dialog.title":"结束 Argus？"}},
+    {"control":{"keys":["escape"]}},
+    {"control":{"keys":["ctrl-a"]},"inspect":"layout","label":"treemap-ctrl-a","expect":{"selectedRow":"Argus","pickedRows":[],"dialog":null}},
+    {"control":{"keys":["shift-down","shift-down"]},"inspect":"layout","label":"treemap-shift-down","expect":{"selectedRow":"QQ","pickedRows":[]}},
+    {"control":{"view":"apps"},"inspect":"layout","label":"apps-again","expect":{"selectedRow":"QQ","pickedRows":[]}},
+    {"control":{"keys":["shift-down"]},"inspect":"layout","label":"apps-shift-down","expect":{"selectedRow":"Spotify","pickedRows":["QQ","Spotify"]}}
+  ]
+}
