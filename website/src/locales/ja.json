@@ -463,7 +463,7 @@
   "Report a vulnerability privately to the Argus maintainers.": "Argus のメンテナーに脆弱性を非公開で報告します。",
   "Send the affected Argus and Windows versions, reproduction steps and expected impact to the maintainers.": "影響を受ける Argus と Windows のバージョン、再現手順、想定される影響をお知らせください。",
   "GitHub private vulnerability report": "GitHub で非公開の脆弱性報告",
-  "Argus processes information about processes, hardware, network connections, and resource usage locally. Settings, history (kept for 30 days by default), and diagnostic logs stay on the device. Argus includes no usage telemetry, advertising trackers, or automatic crash reporting, and does not automatically upload process lists, command lines, account names, file contents, or history.": "Argus はプロセス、ハードウェア、ネットワーク接続、リソース使用量を端末内で処理します。設定、履歴（既定で 30 日間保存）、診断ログは端末に保存されます。使用状況のテレメトリ、広告追跡、自動クラッシュ報告は含まず、プロセス一覧、コマンドライン、アカウント名、ファイル内容、履歴を自動送信しません。",
+  "Argus processes information about processes, hardware, network connections, and resource usage locally. Settings, history (kept for 30 days by default), the results of checking program files' digital signatures, and diagnostic logs stay on the device. Argus includes no usage telemetry, advertising trackers, or automatic crash reporting, and does not automatically upload process lists, command lines, account names, file contents, or history.": "Argus はプロセス、ハードウェア、ネットワーク接続、リソース使用量を端末内で処理します。設定、履歴（既定で 30 日間保存）、プログラムファイルのデジタル署名の検証結果、診断ログは端末に保存されます。使用状況のテレメトリ、広告追跡、自動クラッシュ報告は含まず、プロセス一覧、コマンドライン、アカウント名、ファイル内容、履歴を自動送信しません。",
   "Network features and controls": "ネットワーク機能と制御",
   "Feature": "機能",
   "When it connects, recipients, and data sent": "接続のタイミング、送信先、送信データ",

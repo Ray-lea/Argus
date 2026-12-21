@@ -463,7 +463,7 @@
   "Report a vulnerability privately to the Argus maintainers.": "向 Argus 維護者私下回報安全漏洞。",
   "Send the affected Argus and Windows versions, reproduction steps and expected impact to the maintainers.": "請提供受影響的 Argus 與 Windows 版本、重現步驟及可能影響。",
   "GitHub private vulnerability report": "GitHub 私密漏洞回報",
-  "Argus processes information about processes, hardware, network connections, and resource usage locally. Settings, history (kept for 30 days by default), and diagnostic logs stay on the device. Argus includes no usage telemetry, advertising trackers, or automatic crash reporting, and does not automatically upload process lists, command lines, account names, file contents, or history.": "Argus 在本機處理處理程序、硬體、網路連線與資源使用資訊。設定、歷程記錄（預設保留 30 天）及診斷記錄均保留於裝置上。Argus 未內建使用遙測、廣告追蹤或自動當機回報，也不會自動上傳處理程序清單、命令列、帳戶名稱、檔案內容或歷程記錄。",
+  "Argus processes information about processes, hardware, network connections, and resource usage locally. Settings, history (kept for 30 days by default), the results of checking program files' digital signatures, and diagnostic logs stay on the device. Argus includes no usage telemetry, advertising trackers, or automatic crash reporting, and does not automatically upload process lists, command lines, account names, file contents, or history.": "Argus 在本機處理處理程序、硬體、網路連線與資源使用資訊。設定、歷程記錄（預設保留 30 天）、程式檔案的數位簽章驗證結果及診斷記錄均保留於裝置上。Argus 未內建使用遙測、廣告追蹤或自動當機回報，也不會自動上傳處理程序清單、命令列、帳戶名稱、檔案內容或歷程記錄。",
   "Network features and controls": "網路功能與控制",
   "Feature": "功能",
   "When it connects, recipients, and data sent": "連線時機、接收方與傳送資料",
