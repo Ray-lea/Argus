@@ -1,5 +1,5 @@
 {
-  "about": "分布视图 RTL 验证：阿拉伯语界面（--language ar-SA）下，截取分布视图、悬停与点击一个块，并用 inspectLayout 的 selectedRow 核对命中的是所点的那个进程。",
+  "about": "分布视图 RTL 验证：在阿拉伯语界面（run.settings.language = ar-SA）下截取分布视图、悬停并点击一个块，用 inspectLayout 的 selectedRow 核对命中的是所点的那个进程。",
   "window": [
     1000,
     700
@@ -32,7 +32,7 @@
       "label": "rtl-click-0",
       "capture": "rtl-clicked-0",
       "expect": {
-        "selectedRow": "Google Chrome"
+        "selectedRow": "Visual Studio Code"
       }
     },
     {
@@ -51,8 +51,13 @@
       "label": "rtl-click-1",
       "capture": "rtl-clicked-1",
       "expect": {
-        "selectedRow": "Visual Studio Code"
+        "selectedRow": "Google Chrome"
       }
     }
-  ]
+  ],
+  "run": {
+    "settings": {
+      "language": "ar-SA"
+    }
+  }
 }
