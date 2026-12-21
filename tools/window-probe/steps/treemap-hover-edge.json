@@ -1,0 +1,14 @@
+{
+  "about": "分布视图的悬停卡片：指针停在面板右下边缘的小块上时，卡片写明该块且完整留在面板内；块显示名称与数值时，卡片位于文字下方；切换度量或移开指针后不留下卡片。",
+  "window": [1000, 700],
+  "steps": [
+    { "control": { "page": "processes", "view": "treemap", "treemapMode": "memory", "details": "closed", "theme": "dark" } },
+    { "control": { "hoverAnchor": "treemap-tile:memory:17" }, "inspect": "layout", "label": "small", "expect": { "treemap.card": "计算器" }, "capture": "memory-small" },
+    { "control": { "hoverAnchor": "treemap-tile:memory:20" }, "inspect": "layout", "label": "corner", "expect": { "treemap.card": "Windows 服务主进程" }, "capture": "memory-corner" },
+    { "control": { "hoverAnchor": "treemap-tile:memory:0" }, "inspect": "layout", "label": "named", "expect": { "treemap.card": "Visual Studio Code" }, "capture": "memory-named" },
+    { "control": { "treemapMode": "sideBySide", "pointerOutside": true }, "inspect": "layout", "label": "switched", "expect": { "treemap.card": null } },
+    { "control": { "hoverAnchor": "treemap-tile:memory:20" }, "inspect": "layout", "label": "side-memory", "expect": { "treemap.card": "Windows 服务主进程" }, "capture": "side-memory" },
+    { "control": { "hoverAnchor": "treemap-tile:cpu:13" }, "inspect": "layout", "label": "side-cpu", "expect": { "treemap.card": "QQ" }, "capture": "side-cpu" },
+    { "control": { "pointerOutside": true }, "inspect": "layout", "label": "left", "expect": { "treemap.card": null } }
+  ]
+}

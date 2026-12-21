@@ -1,4 +1,16 @@
 {
+  "treemap": {
+    "unattributed": "未割り当て（カーネル / キャッシュ / 共有）",
+    "idle": "アイドル",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "メモリ",
+      "sideBySide": "左右",
+      "stacked": "上下"
+    },
+    "other": "その他",
+    "filtered": "一致しないもの"
+  },
   "visibility": {
     "toggle": "システム プロセスを非表示",
     "show": "システム プロセスを表示",

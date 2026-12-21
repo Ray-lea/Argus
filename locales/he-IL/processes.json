@@ -1,4 +1,16 @@
 {
+  "treemap": {
+    "unattributed": "לא מיוחס (ליבה / מטמון / משותף)",
+    "idle": "סרק",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "זיכרון",
+      "sideBySide": "זה לצד זה",
+      "stacked": "מוערם"
+    },
+    "other": "אחר",
+    "filtered": "לא תואם"
+  },
   "visibility": {
     "toggle": "הסתר תהליכי מערכת",
     "show": "הצג תהליכי מערכת",

@@ -1,4 +1,16 @@
 {
+  "treemap": {
+    "unattributed": "Non attribué (noyau / cache / partagé)",
+    "idle": "Inactif",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Mémoire",
+      "sideBySide": "Côte à côte",
+      "stacked": "Empilés"
+    },
+    "other": "Autres",
+    "filtered": "Non concordant"
+  },
   "visibility": {
     "toggle": "Masquer les processus système",
     "show": "Afficher les processus système",
