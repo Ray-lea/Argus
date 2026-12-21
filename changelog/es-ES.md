@@ -4,7 +4,7 @@
 
 Cambios visibles para el usuario en cada versión de Argus. La numeración sigue el [versionado semántico](https://semver.org/lang/es/). Este archivo es una traducción del [registro de cambios en chino simplificado](zh-CN.md), con correspondencia entrada por entrada.
 
-## [0.9.2] - 2026-12-21
+## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
 
 La versión v0.9.2 añade marcas junto a los nombres de los procesos, la comprobación de firmas digitales, la vista «Distribución» en Procesos y el estilo «Curvas en dos filas» del monitor en la barra de tareas, y mejora el desplazamiento con la rueda del ratón y el panel táctil. Esta versión también reduce el riesgo de que el equipo se bloquee por completo al activar los sensores del kernel en algunas placas base, y corrige la posición del monitor en la barra de tareas en varias disposiciones de la barra. Si utiliza el servicio privilegiado o el acceso de IA, lea primero «Notas de actualización».
 

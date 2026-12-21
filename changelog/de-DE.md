@@ -4,7 +4,7 @@
 
 Für Benutzer sichtbare Änderungen der einzelnen Argus-Versionen. Die Versionsnummern folgen der [semantischen Versionierung](https://semver.org/lang/de/). Diese Datei ist eine Übersetzung des [vereinfachten chinesischen Änderungsprotokolls](zh-CN.md) und entspricht ihm Eintrag für Eintrag.
 
-## [0.9.2] - 2026-12-21
+## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
 
 Version v0.9.2 ergänzt Kennzeichen neben Prozessnamen, die Prüfung digitaler Signaturen, die Ansicht „Verteilung“ auf der Prozessseite und den Stil „Zweizeilige Kurven“ für die Taskleistenanzeige und verbessert das Scrollgefühl mit Mausrad und Touchpad. Außerdem senkt diese Version auf einigen Motherboards das Risiko, dass der gesamte Rechner nach dem Einschalten der Kernelsensoren einfriert, und korrigiert die Position der Taskleistenanzeige bei verschiedenen Taskleisten-Layouts. Wenn Sie den privilegierten Dienst oder den KI-Zugriff verwenden, lesen Sie zuerst „Hinweise zur Aktualisierung“.
 

@@ -4,7 +4,7 @@
 
 User-visible changes in each Argus release. Versions follow [Semantic Versioning](https://semver.org/). This file is translated from the [Simplified Chinese changelog](zh-CN.md), entry for entry.
 
-## [0.9.2] - 2026-12-21
+## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
 
 v0.9.2 adds marks beside process names, digital signature verification, the “Distribution” view on Processes and the “Two-row curves” style for the taskbar monitor, and makes mouse wheel and touchpad scrolling feel better. This release also lowers the risk of a full system freeze after turning on kernel sensors on some motherboards, and fixes the taskbar monitor's position on several taskbar layouts. If you use the privileged service or AI access, read “Upgrading” first.
 

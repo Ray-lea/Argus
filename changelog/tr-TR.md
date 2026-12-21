@@ -4,7 +4,7 @@
 
 Her Argus sürümündeki kullanıcının görebileceği değişiklikler. Sürümler [Anlamsal Sürümleme](https://semver.org/) kurallarına uyar. Bu dosya, [Basitleştirilmiş Çince değişiklik günlüğünden](zh-CN.md) madde madde çevrilmiştir.
 
-## [0.9.2] - 2026-12-21
+## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
 
 v0.9.2, işlem adlarının yanına işaretler, dijital imza doğrulaması, İşlemler sayfasına “Dağılım” görünümü ve görev çubuğu izleyicisine “İki satır eğri” stilini ekler; fare tekerleği ve dokunmatik yüzeyle kaydırma hissini de iyileştirir. Bu sürüm ayrıca bazı anakartlarda çekirdek sensörleri açıldıktan sonra tüm sistemin donma riskini azaltır ve çeşitli görev çubuğu düzenlerinde görev çubuğu izleyicisinin konumunu düzeltir. Ayrıcalıklı hizmeti veya yapay zekâ erişimini kullanıyorsanız önce “Yükseltme notları”nı okuyun.
 
