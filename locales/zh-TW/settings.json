@@ -305,7 +305,6 @@
     },
     "background": {
       "error": "無法儲存重新整理間隔：{error}",
-      "desc": "間隔越長，背景負荷越低，但新處理程序規則與歷史取樣也會相應延後。",
       "fastHint": "短於 5 秒會增加背景 CPU 使用率與耗電。"
     },
     "releaseHidden": {
