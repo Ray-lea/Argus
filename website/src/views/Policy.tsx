@@ -28,7 +28,7 @@ export function Policy({ lang, policy }: { lang: Language; policy: PolicyName })
     title = text[lang][policy];
   return (
     <SiteFrame lang={lang} path={"/" + policy + "/"} title={title}>
-      <div className="site-wrap">
+      <div className="site-wrap policy">
         <header className="page-head">
           <h1 data-rise="">{title}</h1>
           <p data-rise="2">{summary(lang, policy)}</p>

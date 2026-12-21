@@ -1053,6 +1053,10 @@
 .site-prose th {
   font-weight: 600;
 }
+/* Policies read in a narrower column whose panel the text and the privacy
+   table fill, instead of a 72ch measure inside a site-wide panel. */
+.policy { --max: 960px; }
+.policy .site-prose { max-width: none; }
 .privacy-content table { table-layout: fixed; }
 .privacy-content th:first-child { width: 20%; }
 .privacy-content th:nth-child(2) { width: 45%; }
