@@ -29,6 +29,7 @@
   "ArgusUninstalling": "Desinstalando o Argus…",
   "ArgusUninstalled": "Argus desinstalado",
   "ArgusUninstalledText": "O Argus foi removido deste PC.",
+  "ArgusPawnIOKept": "O driver compartilhado PawnIO continua instalado, pois outros programas podem usá-lo. Se não for mais necessário, desinstale-o separadamente em Configurações do Windows → Aplicativos.",
   "appRunningOkKill": "{product} está em execução.\nClique em OK para encerrá-lo.",
   "failedToKillApp": "Não foi possível encerrar {product}. Feche-o e tente novamente.",
   "silentDowngrades": "O downgrade não é suportado. Para instalar uma versão anterior, desinstale a versão atual primeiro.\n",
