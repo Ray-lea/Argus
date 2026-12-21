@@ -578,6 +578,7 @@
     "notify": {
       "title": "Notificar las nuevas versiones",
       "desc": "Mientras la ventana está oculta en la bandeja o no está en primer plano, una notificación de Windows avisa de las nuevas versiones. Haga clic en ella para ver las novedades. Si se desactiva, solo la ventana muestra el aviso.",
+      "manual": "La búsqueda automática de actualizaciones está desactivada: las nuevas versiones solo se anuncian tras hacer clic en «Buscar actualizaciones».",
       "trayHidden": "El icono de la bandeja está oculto: las nuevas versiones se anuncian en la ventana al abrirla."
     }
   },

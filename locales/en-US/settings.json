@@ -571,6 +571,7 @@
     "notify": {
       "title": "Notify me when an update is available",
       "desc": "While the window is hidden in the system tray or not in front, a Windows notification announces new versions. Click it to see what's new. When off, only the window shows the notice.",
+      "manual": "Automatic update checks are off: new versions are announced only after Check for updates is clicked.",
       "trayHidden": "The tray icon is hidden: new versions are announced in the window once it opens."
     }
   },
