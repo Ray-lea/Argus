@@ -195,6 +195,17 @@ pub enum PartDeco {
     /// A tablet shell: the display, kickstand and keyboard cover are painted
     /// on its boxes.
     Tablet,
+    /// A processor package: the integrated heat spreader with its corner
+    /// marks and inner die outline.
+    CpuSocket,
+    /// A memory module: heat spreader grooves and a label sticker.
+    Memory,
+    /// An M.2 module: label sticker and mounting screw.
+    M2,
+    /// A chipset heatsink: inner plate, diagonal accent and logo circle.
+    Chipset,
+    /// A SATA drive tray: connector notch and status LED.
+    Sata,
 }
 
 /// A drawable part: its boxes, the colour family, the label anchor and its
@@ -235,19 +246,55 @@ impl Default for BoardCounts {
     }
 }
 
-/// RAM slot center along x, in slot order.
-fn ram_x(index: u8) -> f32 {
-    1.9 + index as f32 * 1.5
+/// Shared coordinates of the built-in desktop board, used by both the
+/// interactive parts and the static board details so the two never drift
+/// apart.
+pub(super) const CPU_SINGLE_CENTER: (f32, f32) = (-3.0, -3.6);
+pub(super) const CPU_SINGLE_SOCKET: f32 = 5.4;
+pub(super) const CPU_SINGLE_CHIP: f32 = 3.2;
+pub(super) const CPU_DUAL_CENTERS: [(f32, f32); 2] = [(-6.9, -4.4), (-0.3, -4.4)];
+pub(super) const CPU_DUAL_SOCKET: f32 = 4.4;
+pub(super) const CPU_DUAL_CHIP: f32 = 2.6;
+pub(super) const RAM_FIRST_X: f32 = 4.7;
+pub(super) const RAM_PITCH: f32 = 1.35;
+pub(super) const RAM_Z: f32 = -2.8;
+pub(super) const RAM_SLOT_LENGTH: f32 = 10.6;
+pub(super) const GPU_SLOT_X: f32 = -3.4;
+pub(super) const GPU_SLOT_Z: [f32; 2] = [5.9, 8.9];
+pub(super) const GPU_SLOT_LENGTH: f32 = 10.6;
+pub(super) const CHIPSET_CENTER: (f32, f32) = (2.0, 2.4);
+pub(super) const CHIPSET_SIZE: f32 = 3.4;
+pub(super) const M2_CENTERS: [(f32, f32); 2] = [(-6.0, 0.7), (-6.0, 2.3)];
+pub(super) const SATA_CENTERS: [(f32, f32); 2] = [(6.0, 5.0), (6.0, 8.2)];
+pub(super) const NIC_FIRST_X: f32 = -7.4;
+pub(super) const NIC_PITCH: f32 = 2.5;
+
+/// The processor socket layouts for a single or dual socket board:
+/// `(x, z, socket size, chip size)`.
+pub(super) fn cpu_sockets(cpus: u8) -> Vec<(f32, f32, f32, f32)> {
+    if cpus.clamp(1, MAX_CPU_SOCKETS) == 1 {
+        vec![(
+            CPU_SINGLE_CENTER.0,
+            CPU_SINGLE_CENTER.1,
+            CPU_SINGLE_SOCKET,
+            CPU_SINGLE_CHIP,
+        )]
+    } else {
+        CPU_DUAL_CENTERS
+            .iter()
+            .map(|&(x, z)| (x, z, CPU_DUAL_SOCKET, CPU_DUAL_CHIP))
+            .collect()
+    }
 }
 
-/// PCIe slot center along z, in slot order.
-fn gpu_z(index: u8) -> f32 {
-    6.6 + index as f32 * 3.3
+/// RAM slot center along x, in slot order.
+pub(super) fn ram_x(index: u8) -> f32 {
+    RAM_FIRST_X + index as f32 * RAM_PITCH
 }
 
 /// Network port center along x, in port order.
-fn nic_x(index: u8) -> f32 {
-    -10.2 + index as f32 * 3.2
+pub(super) fn nic_x(index: u8) -> f32 {
+    NIC_FIRST_X + index as f32 * NIC_PITCH
 }
 
 /// The machine form the hardware center draws: a desktop motherboard or a
@@ -362,59 +409,64 @@ pub fn layout(counts: &BoardCounts) -> Vec<PartShape> {
         empty: false,
     });
 
-    // CPU sockets and chip packages: the single socket keeps its full size,
-    // a dual-socket board stacks two smaller sockets above the M.2 bays.
-    let cpus = counts.cpus.clamp(1, MAX_CPU_SOCKETS);
-    for index in 0..cpus {
-        let (z, socket, chip, pins) = if cpus == 1 {
-            (-4.6, 5.4, 3.3, 7)
-        } else if index == 0 {
-            (-8.0, 4.4, 2.8, 6)
-        } else {
-            (-3.0, 4.4, 2.8, 6)
-        };
+    // CPU sockets and chip packages: a single socket sits in the middle of
+    // the board, a dual-socket board places two smaller sockets side by side.
+    let sockets = cpu_sockets(counts.cpus);
+    for (index, &(x, z, socket, chip)) in sockets.iter().enumerate() {
         parts.push(PartShape {
-            id: PartId::Cpu(index),
+            id: PartId::Cpu(index as u8),
             role: ColorRole::Socket,
             boxes: vec![
-                Box3::new(Vec3::new(-3.6, 0.12, z), Vec3::new(socket, 0.24, socket)),
-                Box3::new(Vec3::new(-3.6, 0.42, z), Vec3::new(chip, 0.36, chip)),
+                Box3::new(Vec3::new(x, 0.14, z), Vec3::new(socket, 0.28, socket)),
+                Box3::new(Vec3::new(x, 0.54, z), Vec3::new(chip, 0.5, chip)),
             ],
-            anchor: Vec3::new(-3.6, 1.1, z),
-            deco: PartDeco::Pins {
-                columns: pins,
-                rows: pins,
-            },
+            anchor: Vec3::new(x, 1.2, z),
+            deco: PartDeco::CpuSocket,
             empty: false,
         });
     }
 
-    // VRM heatsink to the left of the CPU, with capacitors between them.
+    // VRM heatsinks beside and above the processor sockets.
+    let (vrm_boxes, vrm_anchor) = if sockets.len() == 1 {
+        (
+            vec![
+                Box3::new(Vec3::new(-8.7, 0.85, -3.8), Vec3::new(2.0, 1.7, 7.2)),
+                Box3::new(Vec3::new(-3.0, 0.65, -8.45), Vec3::new(5.2, 1.3, 0.9)),
+            ],
+            Vec3::new(-8.7, 2.3, -3.8),
+        )
+    } else {
+        (
+            vec![
+                Box3::new(Vec3::new(-10.6, 0.85, -4.4), Vec3::new(1.5, 1.7, 6.4)),
+                Box3::new(Vec3::new(-3.4, 0.65, -8.7), Vec3::new(10.8, 1.3, 1.0)),
+            ],
+            Vec3::new(-10.6, 2.3, -4.4),
+        )
+    };
     parts.push(PartShape {
         id: PartId::Vrm,
         role: ColorRole::Heatsink,
-        boxes: vec![
-            Box3::new(Vec3::new(-8.7, 0.9, -4.6), Vec3::new(2.2, 1.8, 7.4)),
-            Box3::new(Vec3::new(-6.9, 0.35, -4.6), Vec3::new(0.8, 0.7, 6.2)),
-        ],
-        anchor: Vec3::new(-8.7, 2.3, -4.6),
-        deco: PartDeco::Fins { count: 12 },
+        boxes: vrm_boxes,
+        anchor: vrm_anchor,
+        deco: PartDeco::Fins { count: 14 },
         empty: false,
     });
 
-    // RAM slots: one part per slot so each stick can carry its own state.
+    // RAM slots: four long vertical slots on the right side, one part per
+    // slot so each stick can carry its own state.
     let slots = counts.ram_slots.clamp(1, MAX_RAM_SLOTS);
     for index in 0..slots {
         let x = ram_x(index);
         let used = index < counts.ram_used.min(slots);
         let mut boxes = vec![Box3::new(
-            Vec3::new(x, 0.16, -2.8),
-            Vec3::new(0.62, 0.32, 11.4),
+            Vec3::new(x, 0.16, RAM_Z),
+            Vec3::new(0.62, 0.32, RAM_SLOT_LENGTH),
         )];
         if used {
             boxes.push(Box3::new(
-                Vec3::new(x, 1.0, -2.8),
-                Vec3::new(0.5, 1.45, 10.4),
+                Vec3::new(x, 1.02, RAM_Z),
+                Vec3::new(0.52, 1.5, RAM_SLOT_LENGTH - 1.0),
             ));
         }
         parts.push(PartShape {
@@ -425,29 +477,28 @@ pub fn layout(counts: &BoardCounts) -> Vec<PartShape> {
                 ColorRole::MemorySlot
             },
             boxes,
-            anchor: Vec3::new(x, if used { 2.1 } else { 0.6 }, -2.8),
-            deco: PartDeco::None,
+            anchor: Vec3::new(x, if used { 2.15 } else { 0.65 }, RAM_Z),
+            deco: if used {
+                PartDeco::Memory
+            } else {
+                PartDeco::None
+            },
             empty: !used,
         });
     }
 
-    // M.2 bays below the CPU, then SATA trays at the right edge.
+    // M.2 bays between the processor and the chipset, then SATA trays on the
+    // right-front side of the board.
     let mut disks_left = counts.disks;
     for bay in 0..M2_BAYS {
         let used = disks_left > 0;
         if used {
             disks_left -= 1;
         }
-        let z = 0.2 + bay as f32 * 3.0;
-        let mut boxes = vec![Box3::new(
-            Vec3::new(-4.6, 0.14, z),
-            Vec3::new(9.4, 0.28, 1.9),
-        )];
+        let (x, z) = M2_CENTERS[bay as usize];
+        let mut boxes = vec![Box3::new(Vec3::new(x, 0.14, z), Vec3::new(8.0, 0.28, 1.5))];
         if used {
-            boxes.push(Box3::new(
-                Vec3::new(-4.6, 0.5, z),
-                Vec3::new(8.6, 0.42, 1.45),
-            ));
+            boxes.push(Box3::new(Vec3::new(x, 0.45, z), Vec3::new(7.2, 0.34, 1.1)));
         }
         parts.push(PartShape {
             id: PartId::M2(bay),
@@ -457,8 +508,8 @@ pub fn layout(counts: &BoardCounts) -> Vec<PartShape> {
                 ColorRole::StorageEmpty
             },
             boxes,
-            anchor: Vec3::new(-4.6, if used { 1.2 } else { 0.6 }, z),
-            deco: PartDeco::None,
+            anchor: Vec3::new(x, if used { 1.05 } else { 0.55 }, z),
+            deco: if used { PartDeco::M2 } else { PartDeco::None },
             empty: !used,
         });
     }
@@ -467,10 +518,10 @@ pub fn layout(counts: &BoardCounts) -> Vec<PartShape> {
         if used {
             disks_left -= 1;
         }
-        let z = 7.2 + bay as f32 * 3.4;
-        let mut boxes = vec![Box3::new(Vec3::new(4.6, 0.5, z), Vec3::new(5.4, 0.95, 2.8))];
+        let (x, z) = SATA_CENTERS[bay as usize];
+        let mut boxes = vec![Box3::new(Vec3::new(x, 0.42, z), Vec3::new(3.6, 0.84, 2.4))];
         if used {
-            boxes.push(Box3::new(Vec3::new(4.6, 1.1, z), Vec3::new(4.6, 0.35, 2.2)));
+            boxes.push(Box3::new(Vec3::new(x, 0.98, z), Vec3::new(3.0, 0.4, 1.9)));
         }
         parts.push(PartShape {
             id: PartId::Sata(bay),
@@ -480,8 +531,8 @@ pub fn layout(counts: &BoardCounts) -> Vec<PartShape> {
                 ColorRole::StorageEmpty
             },
             boxes,
-            anchor: Vec3::new(4.6, if used { 1.9 } else { 1.2 }, z),
-            deco: PartDeco::None,
+            anchor: Vec3::new(x, if used { 1.75 } else { 1.15 }, z),
+            deco: PartDeco::Sata,
             empty: !used,
         });
     }
@@ -489,16 +540,16 @@ pub fn layout(counts: &BoardCounts) -> Vec<PartShape> {
     // PCIe slots and graphics cards along the front half of the board.
     let gpus = counts.gpus.min(GPU_SLOTS);
     for index in 0..GPU_SLOTS {
-        let z = gpu_z(index);
+        let z = GPU_SLOT_Z[index as usize];
         let used = index < gpus;
         let mut boxes = vec![Box3::new(
-            Vec3::new(-4.4, 0.18, z),
-            Vec3::new(12.4, 0.36, 0.9),
+            Vec3::new(GPU_SLOT_X, 0.19, z),
+            Vec3::new(GPU_SLOT_LENGTH, 0.38, 0.85),
         )];
         if used {
             boxes.push(Box3::new(
-                Vec3::new(-4.4, 1.05, z),
-                Vec3::new(11.6, 1.4, 3.0),
+                Vec3::new(GPU_SLOT_X, 1.15, z),
+                Vec3::new(GPU_SLOT_LENGTH - 0.8, 1.5, 2.6),
             ));
         }
         parts.push(PartShape {
@@ -509,7 +560,7 @@ pub fn layout(counts: &BoardCounts) -> Vec<PartShape> {
                 ColorRole::GpuEmpty
             },
             boxes,
-            anchor: Vec3::new(-4.4, if used { 2.4 } else { 0.9 }, z),
+            anchor: Vec3::new(GPU_SLOT_X, if used { 2.4 } else { 0.9 }, z),
             deco: if used {
                 PartDeco::Fan { radius: 1.05 }
             } else {
@@ -519,20 +570,20 @@ pub fn layout(counts: &BoardCounts) -> Vec<PartShape> {
         });
     }
 
-    // Chipset heatsink.
+    // Chipset heatsink in the middle of the lower half.
     parts.push(PartShape {
         id: PartId::Chipset,
         role: ColorRole::Heatsink,
         boxes: vec![Box3::new(
-            Vec3::new(8.3, 0.55, 3.0),
-            Vec3::new(3.2, 1.1, 3.2),
+            Vec3::new(CHIPSET_CENTER.0, 0.5, CHIPSET_CENTER.1),
+            Vec3::new(CHIPSET_SIZE, 1.0, CHIPSET_SIZE),
         )],
-        anchor: Vec3::new(8.3, 1.5, 3.0),
-        deco: PartDeco::Fins { count: 6 },
+        anchor: Vec3::new(CHIPSET_CENTER.0, 1.55, CHIPSET_CENTER.1),
+        deco: PartDeco::Chipset,
         empty: false,
     });
 
-    // Network chips and sockets along the back edge.
+    // Network chips and shielded RJ45 sockets along the back edge.
     let nics = counts.nics.clamp(1, NIC_PORTS);
     for index in 0..nics {
         let x = nic_x(index);
@@ -541,44 +592,43 @@ pub fn layout(counts: &BoardCounts) -> Vec<PartShape> {
             id: PartId::Nic(index),
             role: ColorRole::Nic,
             boxes: vec![
-                Box3::new(Vec3::new(x + 0.6, 0.35, -9.8), Vec3::new(2.2, 0.7, 2.2)),
-                Box3::new(Vec3::new(x, 0.8, -11.3), Vec3::new(1.9, 1.6, 1.1)),
+                Box3::new(Vec3::new(x, 0.72, -10.9), Vec3::new(1.95, 1.44, 1.6)),
+                Box3::new(Vec3::new(x, 0.62, -10.05), Vec3::new(1.4, 1.0, 0.5)),
             ],
-            anchor: Vec3::new(x, 1.9, -11.3),
+            anchor: Vec3::new(x, 1.8, -10.4),
             deco: PartDeco::Socket,
             empty: !present,
         });
     }
 
-    // Rear I/O shield with ports.
-    let mut io_boxes = vec![Box3::new(
-        Vec3::new(2.6, 1.2, -11.75),
-        Vec3::new(13.4, 1.7, 0.8),
-    )];
-    for port in 0..5 {
-        io_boxes.push(Box3::new(
-            Vec3::new(-2.2 + port as f32 * 2.3, 1.15, -11.25),
-            Vec3::new(1.5, 0.95, 0.5),
-        ));
-    }
+    // Rear I/O audio block, shield plate and USB / video ports.
+    let io_boxes = vec![
+        Box3::new(Vec3::new(-9.9, 0.55, -11.0), Vec3::new(2.8, 1.1, 1.6)),
+        Box3::new(Vec3::new(-0.6, 1.0, -11.55), Vec3::new(6.2, 2.0, 0.5)),
+        Box3::new(Vec3::new(-3.0, 0.95, -10.95), Vec3::new(1.4, 1.3, 0.65)),
+        Box3::new(Vec3::new(-1.5, 0.95, -10.95), Vec3::new(1.4, 1.3, 0.65)),
+        Box3::new(Vec3::new(-0.55, 0.9, -10.95), Vec3::new(0.5, 0.5, 0.55)),
+        Box3::new(Vec3::new(0.55, 0.85, -10.95), Vec3::new(1.1, 0.6, 0.55)),
+        Box3::new(Vec3::new(1.75, 0.85, -10.95), Vec3::new(1.2, 0.6, 0.55)),
+    ];
     parts.push(PartShape {
         id: PartId::Io,
         role: ColorRole::Connector,
         boxes: io_boxes,
-        anchor: Vec3::new(2.6, 2.5, -11.75),
+        anchor: Vec3::new(-0.6, 2.5, -11.55),
         deco: PartDeco::None,
         empty: false,
     });
 
-    // Self-check button at the front edge.
+    // Self-check button at the front-right corner.
     parts.push(PartShape {
         id: PartId::SelfCheck,
         role: ColorRole::Button,
         boxes: vec![
-            Box3::new(Vec3::new(9.6, 0.35, 9.6), Vec3::new(2.6, 0.7, 2.6)),
-            Box3::new(Vec3::new(9.6, 0.85, 9.6), Vec3::new(1.4, 0.35, 1.4)),
+            Box3::new(Vec3::new(9.8, 0.25, 9.8), Vec3::new(1.8, 0.5, 1.8)),
+            Box3::new(Vec3::new(9.8, 0.65, 9.8), Vec3::new(0.9, 0.3, 0.9)),
         ],
-        anchor: Vec3::new(9.6, 1.6, 9.6),
+        anchor: Vec3::new(9.8, 1.35, 9.8),
         deco: PartDeco::Button,
         empty: false,
     });
@@ -1082,7 +1132,7 @@ mod tests {
         assert_eq!(cpus[0].id, PartId::Cpu(0));
         assert_eq!(cpus[1].id, PartId::Cpu(1));
         assert!(cpus.iter().all(|part| !part.empty));
-        assert!(cpus[0].anchor.z < cpus[1].anchor.z);
+        assert!(cpus[0].anchor.x < cpus[1].anchor.x);
     }
 
     #[test]

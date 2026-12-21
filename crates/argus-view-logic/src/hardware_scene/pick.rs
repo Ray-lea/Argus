@@ -3,6 +3,7 @@
 //! the painter's algorithm.
 use super::board::{Box3, PartId, PartShape};
 use super::camera::{Camera, Ray, ScreenPoint};
+use super::decor::BoardDetail;
 use super::math::Vec3;
 
 /// Where a ray first meets an axis-aligned box, as a distance along the ray;
@@ -71,6 +72,44 @@ pub struct RenderBox {
     pub part: PartId,
     pub volume: Box3,
     pub depth: f32,
+}
+
+/// One drawable entry of the scene: a part's box or a static board detail.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RenderEntry<'a> {
+    Part { part: PartId, volume: Box3 },
+    Detail(&'a BoardDetail),
+}
+
+/// The part boxes and the static details together, sorted far to near so
+/// painting them in order gives correct overlap without a depth buffer.
+pub fn sorted_entries<'a>(
+    parts: &[PartShape],
+    details: &'a [BoardDetail],
+    camera: &Camera,
+) -> Vec<RenderEntry<'a>> {
+    let mut entries: Vec<(f32, RenderEntry<'a>)> = Vec::with_capacity(
+        parts.iter().map(|part| part.boxes.len()).sum::<usize>() + details.len(),
+    );
+    for part in parts {
+        for volume in &part.boxes {
+            entries.push((
+                camera.depth(volume.center),
+                RenderEntry::Part {
+                    part: part.id,
+                    volume: *volume,
+                },
+            ));
+        }
+    }
+    for detail in details {
+        entries.push((
+            camera.depth(detail.shape.center()),
+            RenderEntry::Detail(detail),
+        ));
+    }
+    entries.sort_by(|a, b| b.0.total_cmp(&a.0));
+    entries.into_iter().map(|(_, entry)| entry).collect()
 }
 
 /// Every box of every part, sorted far to near so painting them in order

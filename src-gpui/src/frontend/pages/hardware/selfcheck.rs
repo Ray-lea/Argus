@@ -6,13 +6,15 @@ use super::*;
 use crate::app_command::{AppCommand, RequestMeta};
 use argus_core::hardware_test::{HardwareTestError, HardwareTestKind, HardwareTestResult};
 use argus_core::tr;
-use argus_view_logic::hardware_audit::{HardwareAuditReport, ServiceAudit, build as build_audit};
+use argus_view_logic::hardware_audit::{
+    HardwareAuditKind, HardwareAuditReport, ServiceAudit, build as build_audit,
+};
 use argus_view_logic::hardware_check::{
     CheckGroup, CheckInputs, CheckReport, CheckStatus, CleanupCheckInput, CpuCheckInput,
     DeviceCheckInput, DiskCheckInput, GpuCheckInput, MemoryCheckInput, NicCheckInput,
     SensorCheckInput, ServiceCheckInput, StartupCheckInput, StartupEntryFacts, VolumeSpace,
 };
-use argus_view_logic::hardware_scene::{PartId, PartStatus};
+use argus_view_logic::hardware_scene::{CircuitZone, PartId, PartStatus};
 
 /// The self-check panel's state: whether it is open, which groups are
 /// enabled, the last report, and which rule or hardware entry is expanded.
@@ -356,6 +358,38 @@ impl Desktop {
                         cx,
                     );
                 }
+            }
+        }
+        cx.notify();
+    }
+
+    /// Runs the self-check for one circuit zone from its vector UI badge:
+    /// selects the zone, opens the panel and expands the audit entry for the
+    /// hardware the block contains (or the board entry for board-level
+    /// blocks), starting its interactive test when one exists.
+    pub(super) fn hardware_selfcheck_zone(
+        &mut self,
+        zone: CircuitZone,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.hardware.selected = None;
+        self.hardware.selected_zone = Some(zone.id);
+        self.hardware.selfcheck.open = true;
+        if let Some(part) = zone.id.audit_part() {
+            self.hardware_selfcheck_part(part, window, cx);
+        } else {
+            let inputs = inputs_from_desktop(self);
+            let mut overrides = self.hardware.selfcheck.run(&inputs);
+            let audit = audit_from_desktop(self);
+            overrides.extend(audit.part_overrides());
+            self.hardware.status_overrides = overrides;
+            if let Some(item) = audit
+                .items
+                .iter()
+                .find(|item| item.kind == HardwareAuditKind::Board)
+            {
+                self.hardware.selfcheck.expanded_audit = Some(item.id.clone());
             }
         }
         cx.notify();

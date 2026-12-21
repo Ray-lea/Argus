@@ -8,6 +8,7 @@
     "fit": "Ansicht anpassen",
     "autoRotate": "Automatisch drehen",
     "labels": "Bauteilbeschriftungen",
+    "zones": "Schaltungsprüfzonen",
     "resizeHeight": "Höhe der Geräteübersicht anpassen",
     "resize": "Breite von Geräteübersicht und Selbstprüfung anpassen",
     "form": "Gerätemodell",
@@ -408,5 +409,17 @@
       "part": "Modell enthält ein unbekanntes oder doppeltes Teil: {name}",
       "geometry": "Teil {name} hat ungültige Geometrie oder Darstellung"
     }
+  },
+  "zone": {
+    "cpu": "CPU-Sockel-Schaltung",
+    "vrm": "VRM-Spannungsversorgung",
+    "memory": "Speicherschaltung",
+    "storage": "Speicher-Schaltung",
+    "pcie": "PCIe-Steckplatz-Schaltung",
+    "chipset": "Chipsatz-Schaltung",
+    "network": "Netzwerk-Schaltung",
+    "io": "Rückseitige I/O-Schaltung",
+    "power": "Hauptstromanschluss",
+    "selfcheck": "Diesen Block selbst prüfen"
   }
 }

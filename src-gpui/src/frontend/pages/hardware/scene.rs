@@ -7,16 +7,20 @@ use argus_core::tr;
 use argus_view_logic::hardware_scene::binding::{board_counts, part_visuals};
 use argus_view_logic::hardware_scene::board::annotated_parts;
 use argus_view_logic::hardware_scene::{
-    Box3, Camera, ColorRole, CpuReading, DeviceForm, DiskReading, GpuReading, MAX_CPU_SOCKETS,
-    MemoryReading, NicReading, PartDeco, PartId, PartShape, PartStatus, PartVisual, SceneReadings,
-    ScreenPoint, Vec3, layout_for, sorted_boxes,
+    BoardDetail, Box3, Camera, CircuitZone, ColorRole, CpuReading, Cylinder3, DetailColor,
+    DetailShape, DeviceForm, DiskReading, GpuReading, MAX_CPU_SOCKETS, MemoryReading, NicReading,
+    PartDeco, PartId, PartShape, PartStatus, PartVisual, RenderEntry, SceneReadings, ScreenPoint,
+    Vec3, ZoneId, details_for, layout_for, sorted_entries, zones_for,
 };
 use gpui_kit::gpui::{Hsla, PathBuilder, Point, point, rgb};
 use std::collections::BTreeMap;
 
-/// A part's painted geometry and visual state for one frame.
+/// A part's painted geometry and visual state for one frame, plus the
+/// static board details and the clickable circuit zones.
 pub(super) struct SceneModel {
     pub parts: Vec<PartShape>,
+    pub details: Vec<BoardDetail>,
+    pub zones: Vec<CircuitZone>,
     pub visuals: BTreeMap<PartId, PartVisual>,
     pub form: DeviceForm,
 }
@@ -131,10 +135,17 @@ pub(super) fn scene_model(
     let readings = snapshot.map(readings_from_snapshot).unwrap_or_default();
     let counts = board_counts(&readings);
     let parts = custom.map_or_else(|| layout_for(form, &counts), |model| model.parts.clone());
+    let (details, zones) = if custom.is_some() {
+        (Vec::new(), Vec::new())
+    } else {
+        (details_for(form, &counts), zones_for(form, &counts))
+    };
     let mut visuals = part_visuals(&readings, &parts);
     argus_view_logic::hardware_scene::binding::apply_overrides(&mut visuals, overrides);
     SceneModel {
         parts,
+        details,
+        zones,
         visuals,
         form,
     }
@@ -228,37 +239,69 @@ fn expanded(points: &[ScreenPoint], factor: f32) -> Vec<ScreenPoint> {
         .collect()
 }
 
+/// A hardware-realistic colour: the board stays dark graphite and the parts
+/// keep their metal, plastic and slot tones in both themes. Status problems
+/// still recolour a part and glow rings stay theme-driven.
 fn role_color(role: ColorRole, palette: &Palette, empty: bool) -> Hsla {
     if empty {
-        return palette.faint.opacity(0.32);
+        return rgb(0x1a1d21).into();
     }
     match role {
-        // The PCB stays a dark board in both themes; a light-theme
-        // `chart_surface` would turn it near-white and lose the solid board
-        // look against the pale scene.
-        ColorRole::Board => rgb(0x1e3a2e).into(),
+        ColorRole::Board => rgb(0x2b3037).into(),
         ColorRole::Chassis => rgb(0xaeb6c2).into(),
-        // The processor is drawn in its chart colour so it stays legible on
-        // both themes; the control surface alone is near-white in light mode.
-        ColorRole::Socket => palette.cpu.opacity(0.9),
-        ColorRole::Chip => palette.cpu,
-        ColorRole::Memory => palette.memory,
-        ColorRole::MemorySlot => palette.faint.opacity(0.45),
-        ColorRole::Storage => palette.io,
-        ColorRole::StorageEmpty => palette.faint.opacity(0.4),
-        ColorRole::Gpu => palette.gpu,
-        ColorRole::GpuEmpty => palette.faint.opacity(0.4),
-        ColorRole::Nic => palette.network,
-        ColorRole::Heatsink => palette.muted.opacity(0.82),
-        ColorRole::Metal => palette.muted.opacity(0.65),
+        ColorRole::Socket => rgb(0x24282e).into(),
+        ColorRole::Chip => rgb(0x3a4049).into(),
+        ColorRole::Memory => rgb(0x2a3342).into(),
+        ColorRole::MemorySlot => rgb(0x14171b).into(),
+        ColorRole::Storage => rgb(0x2d3a44).into(),
+        ColorRole::StorageEmpty => rgb(0x181b1f).into(),
+        ColorRole::Gpu => rgb(0x2d333c).into(),
+        ColorRole::GpuEmpty => rgb(0x16181c).into(),
+        ColorRole::Nic => rgb(0x9aa1ab).into(),
+        ColorRole::Heatsink => rgb(0x8d949e).into(),
+        ColorRole::Metal => rgb(0xa7aeb8).into(),
         ColorRole::Button => palette.accent,
-        ColorRole::Connector => palette.muted.opacity(0.6),
+        ColorRole::Connector => rgb(0x7d848e).into(),
+    }
+}
+
+/// Darkens (or lightens) a colour's lightness for shaded faces.
+fn shade(color: Hsla, factor: f32) -> Hsla {
+    Hsla {
+        l: (color.l * factor).clamp(0., 1.),
+        ..color
+    }
+}
+
+/// The realistic colour of a static board detail.
+fn detail_color(color: DetailColor) -> Hsla {
+    match color {
+        DetailColor::Trace => rgb(0x414851).opacity(0.9).into(),
+        DetailColor::Silk => rgb(0xd9dee5).opacity(0.55).into(),
+        DetailColor::Metal => rgb(0xa8afb9).into(),
+        DetailColor::MetalDark => rgb(0x6d747e).into(),
+        DetailColor::MetalLight => rgb(0xd2d8e0).into(),
+        DetailColor::Heatsink => rgb(0x8d949e).into(),
+        DetailColor::Inductor => rgb(0x393d44).into(),
+        DetailColor::Capacitor => rgb(0x8b929c).into(),
+        DetailColor::Chip => rgb(0x1c1f24).into(),
+        DetailColor::Plastic => rgb(0x15171b).into(),
+        DetailColor::Slot => rgb(0x0e1013).into(),
+        DetailColor::Pin => rgb(0xc9ced6).into(),
+        DetailColor::Gold => rgb(0xc7a24a).into(),
+        DetailColor::Red => rgb(0xd9534f).into(),
+        DetailColor::Green => rgb(0x4caf6a).into(),
+        DetailColor::Blue => rgb(0x3d8bd9).into(),
+        DetailColor::Pink => rgb(0xd97fa3).into(),
+        DetailColor::Yellow => rgb(0xd9b23d).into(),
+        DetailColor::Battery => rgb(0xc3c9d1).into(),
+        DetailColor::Dark => rgb(0x0d0f12).into(),
     }
 }
 
 fn status_color(base: Hsla, status: PartStatus, palette: &Palette) -> Hsla {
     match status {
-        PartStatus::Unknown => base.opacity(0.72),
+        PartStatus::Unknown => base.opacity(0.88),
         PartStatus::Healthy | PartStatus::Busy => base,
         PartStatus::Warn => palette.io,
         PartStatus::Fault => palette.danger,
@@ -307,10 +350,71 @@ fn regular_polygon(
         .collect()
 }
 
+fn top_radius(top: &[ScreenPoint; 4]) -> f32 {
+    let center = bilinear(top, 0.5, 0.5);
+    let edge = bilinear(top, 0.5, 0.0);
+    ((center.x - edge.x).powi(2) + (center.y - edge.y).powi(2))
+        .sqrt()
+        .max(2.)
+        * 0.55
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_fan(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    top: &[ScreenPoint; 4],
+    u: f32,
+    v: f32,
+    scale: f32,
+    palette: &Palette,
+    visual: &PartVisual,
+) {
+    let center = bilinear(top, u, v);
+    let edge = bilinear(top, u, 0.0);
+    let screen_radius = (((center.x - edge.x).powi(2) + (center.y - edge.y).powi(2))
+        .sqrt()
+        .max(2.)
+        * 0.62
+        * scale)
+        .clamp(3., 42.);
+    fill_polygon(
+        window,
+        origin,
+        &regular_polygon(center, screen_radius, 18, 0.),
+        palette.background.opacity(0.55),
+    );
+    let ring = regular_polygon(center, screen_radius, 18, 0.);
+    stroke_polygon(window, origin, &ring, 1.25, palette.ink.opacity(0.5), true);
+    let rotation = if visual.active { 0.4 } else { 0. };
+    for blade in 0..7 {
+        let angle = rotation + std::f32::consts::TAU * blade as f32 / 7.;
+        let tip = ScreenPoint {
+            x: center.x + screen_radius * 0.82 * angle.cos(),
+            y: center.y + screen_radius * 0.82 * angle.sin(),
+        };
+        stroke_polygon(
+            window,
+            origin,
+            &[center, tip],
+            1.,
+            palette.ink.opacity(0.35),
+            false,
+        );
+    }
+    fill_polygon(
+        window,
+        origin,
+        &regular_polygon(center, (screen_radius * 0.22).max(2.), 10, 0.),
+        palette.ink.opacity(0.65),
+    );
+}
+
 fn paint_deco(
     window: &mut Window,
     origin: Point<Pixels>,
     top: &[ScreenPoint; 4],
+    volume: &Box3,
     deco: PartDeco,
     palette: &Palette,
     visual: &PartVisual,
@@ -347,49 +451,31 @@ fn paint_deco(
             }
         }
         PartDeco::Fins { count } => {
-            let color = palette.background.opacity(0.42);
-            for index in 0..count.max(1) {
-                let u = 0.08 + 0.84 * index as f32 / (count.max(1) - 1).max(1) as f32;
-                let line = [bilinear(top, u, 0.1), bilinear(top, u, 0.9)];
+            let color = rgb(0x1c2025).into();
+            let color = Hsla { a: 0.5, ..color };
+            let count = count.max(1);
+            for index in 0..count {
+                let t = 0.08 + 0.84 * index as f32 / (count - 1).max(1) as f32;
+                let line = if volume.size.x >= volume.size.z {
+                    [bilinear(top, t, 0.1), bilinear(top, t, 0.9)]
+                } else {
+                    [bilinear(top, 0.1, t), bilinear(top, 0.9, t)]
+                };
                 stroke_polygon(window, origin, &line, 1., color, false);
             }
         }
         PartDeco::Fan { radius } => {
-            let center = bilinear(top, 0.5, 0.5);
-            let edge = bilinear(top, 0.5, 0.0);
-            let screen_radius = ((center.x - edge.x).powi(2) + (center.y - edge.y).powi(2))
-                .sqrt()
-                .max(2.)
-                * 0.55;
-            let ring = regular_polygon(center, screen_radius.min(radius * 9.), 18, 0.);
-            stroke_polygon(window, origin, &ring, 1.25, palette.ink.opacity(0.5), true);
-            let rotation = if visual.active { 0.4 } else { 0. };
-            for blade in 0..3 {
-                let angle = rotation + std::f32::consts::TAU * blade as f32 / 3.;
-                let hub = regular_polygon(center, screen_radius * 0.82, 4, angle);
-                stroke_polygon(
-                    window,
-                    origin,
-                    &[center, hub[0]],
-                    1.,
-                    palette.ink.opacity(0.4),
-                    false,
-                );
+            let scale = (radius / 1.05).clamp(0.5, 1.4);
+            if volume.size.x > 6.0 {
+                paint_fan(window, origin, top, 0.28, 0.5, scale, palette, visual);
+                paint_fan(window, origin, top, 0.72, 0.5, scale, palette, visual);
+            } else {
+                paint_fan(window, origin, top, 0.5, 0.5, scale, palette, visual);
             }
-            fill_polygon(
-                window,
-                origin,
-                &regular_polygon(center, 2.2, 8, 0.),
-                palette.ink.opacity(0.6),
-            );
         }
         PartDeco::Button => {
             let center = bilinear(top, 0.5, 0.5);
-            let edge = bilinear(top, 0.5, 0.0);
-            let screen_radius = ((center.x - edge.x).powi(2) + (center.y - edge.y).powi(2))
-                .sqrt()
-                .max(2.)
-                * 0.55;
+            let screen_radius = top_radius(top);
             let ring = regular_polygon(center, screen_radius.min(12.), 16, 0.);
             stroke_polygon(
                 window,
@@ -423,6 +509,171 @@ fn paint_deco(
             );
         }
         PartDeco::Capacitors { .. } => {}
+        PartDeco::CpuSocket => {
+            let inner = [
+                bilinear(top, 0.3, 0.3),
+                bilinear(top, 0.7, 0.3),
+                bilinear(top, 0.7, 0.7),
+                bilinear(top, 0.3, 0.7),
+            ];
+            fill_polygon(window, origin, &inner, palette.background.opacity(0.28));
+            stroke_polygon(window, origin, &inner, 0.9, palette.ink.opacity(0.22), true);
+            for (u, v, du, dv) in [
+                (0.14, 0.14, 0.08, 0.08),
+                (0.86, 0.14, -0.08, 0.08),
+                (0.86, 0.86, -0.08, -0.08),
+                (0.14, 0.86, 0.08, -0.08),
+            ] {
+                let corner = bilinear(top, u, v);
+                let arm_u = bilinear(top, u + du, v);
+                let arm_v = bilinear(top, u, v + dv);
+                stroke_polygon(
+                    window,
+                    origin,
+                    &[arm_u, corner, arm_v],
+                    1.1,
+                    palette.ink.opacity(0.42),
+                    false,
+                );
+            }
+            let p = bilinear(top, 0.14, 0.14);
+            let tri = [
+                p,
+                ScreenPoint {
+                    x: p.x + 4.,
+                    y: p.y,
+                },
+                ScreenPoint {
+                    x: p.x,
+                    y: p.y + 4.,
+                },
+            ];
+            fill_polygon(
+                window,
+                origin,
+                &tri,
+                detail_color(DetailColor::Gold).opacity(0.85),
+            );
+        }
+        PartDeco::Memory => {
+            for u in [0.28, 0.5, 0.72] {
+                let line = [bilinear(top, u, 0.06), bilinear(top, u, 0.94)];
+                stroke_polygon(window, origin, &line, 0.9, palette.ink.opacity(0.16), false);
+            }
+            let sticker = [
+                bilinear(top, 0.12, 0.32),
+                bilinear(top, 0.88, 0.32),
+                bilinear(top, 0.88, 0.52),
+                bilinear(top, 0.12, 0.52),
+            ];
+            fill_polygon(
+                window,
+                origin,
+                &sticker,
+                detail_color(DetailColor::MetalLight).opacity(0.85),
+            );
+            let stripe = [
+                bilinear(top, 0.12, 0.39),
+                bilinear(top, 0.88, 0.39),
+                bilinear(top, 0.88, 0.45),
+                bilinear(top, 0.12, 0.45),
+            ];
+            fill_polygon(window, origin, &stripe, palette.accent.opacity(0.65));
+        }
+        PartDeco::M2 => {
+            let sticker = [
+                bilinear(top, 0.28, 0.18),
+                bilinear(top, 0.62, 0.18),
+                bilinear(top, 0.62, 0.82),
+                bilinear(top, 0.28, 0.82),
+            ];
+            fill_polygon(
+                window,
+                origin,
+                &sticker,
+                detail_color(DetailColor::MetalLight).opacity(0.75),
+            );
+            let stripe = [
+                bilinear(top, 0.34, 0.3),
+                bilinear(top, 0.56, 0.3),
+                bilinear(top, 0.56, 0.5),
+                bilinear(top, 0.34, 0.5),
+            ];
+            fill_polygon(window, origin, &stripe, palette.accent.opacity(0.55));
+            let center = bilinear(top, 0.92, 0.5);
+            let edge = bilinear(top, 0.92, 0.0);
+            let radius = (((center.x - edge.x).powi(2) + (center.y - edge.y).powi(2)).sqrt()
+                * 0.25)
+                .clamp(2., 6.);
+            fill_polygon(
+                window,
+                origin,
+                &regular_polygon(center, radius, 10, 0.),
+                detail_color(DetailColor::MetalDark),
+            );
+            stroke_polygon(
+                window,
+                origin,
+                &regular_polygon(center, radius, 10, 0.),
+                0.8,
+                palette.ink.opacity(0.4),
+                true,
+            );
+        }
+        PartDeco::Chipset => {
+            let inset = [
+                bilinear(top, 0.12, 0.12),
+                bilinear(top, 0.88, 0.12),
+                bilinear(top, 0.88, 0.88),
+                bilinear(top, 0.12, 0.88),
+            ];
+            fill_polygon(window, origin, &inset, rgb(0x3b414a).into());
+            stroke_polygon(window, origin, &inset, 1., palette.ink.opacity(0.3), true);
+            let stripe = [
+                bilinear(top, 0.12, 0.62),
+                bilinear(top, 0.62, 0.12),
+                bilinear(top, 0.88, 0.12),
+                bilinear(top, 0.38, 0.88),
+                bilinear(top, 0.12, 0.88),
+            ];
+            fill_polygon(window, origin, &stripe, rgb(0x2a2f36).into());
+            let center = bilinear(top, 0.55, 0.5);
+            let edge = bilinear(top, 0.55, 0.0);
+            let radius = (((center.x - edge.x).powi(2) + (center.y - edge.y).powi(2)).sqrt()
+                * 0.32)
+                .clamp(3., 18.);
+            let ring = regular_polygon(center, radius, 20, 0.);
+            stroke_polygon(window, origin, &ring, 1.4, palette.ink.opacity(0.45), true);
+            fill_polygon(
+                window,
+                origin,
+                &regular_polygon(center, radius * 0.35, 12, 0.),
+                palette.ink.opacity(0.35),
+            );
+        }
+        PartDeco::Sata => {
+            let notch = [
+                bilinear(top, 0.08, 0.3),
+                bilinear(top, 0.24, 0.3),
+                bilinear(top, 0.24, 0.7),
+                bilinear(top, 0.08, 0.7),
+            ];
+            fill_polygon(
+                window,
+                origin,
+                &notch,
+                detail_color(DetailColor::Dark).opacity(0.85),
+            );
+            let led = bilinear(top, 0.86, 0.3);
+            fill_polygon(
+                window,
+                origin,
+                &regular_polygon(led, 2.2, 8, 0.),
+                detail_color(DetailColor::Green),
+            );
+            let line = [bilinear(top, 0.3, 0.5), bilinear(top, 0.75, 0.5)];
+            stroke_polygon(window, origin, &line, 0.9, palette.ink.opacity(0.2), false);
+        }
         // Portable shells are painted by `paint_portable_box` on every box.
         PartDeco::Laptop | PartDeco::Tablet => {}
     }
@@ -727,7 +978,281 @@ fn paint_kickstand(
     );
 }
 
+/// The convex hull of a set of screen points, in order.
+fn convex_hull(points: &[ScreenPoint]) -> Vec<ScreenPoint> {
+    let mut sorted: Vec<ScreenPoint> = points.to_vec();
+    sorted.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    if sorted.len() <= 2 {
+        return sorted;
+    }
+    let cross = |o: ScreenPoint, a: ScreenPoint, b: ScreenPoint| {
+        (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+    };
+    let mut lower: Vec<ScreenPoint> = Vec::new();
+    for &p in &sorted {
+        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0. {
+            lower.pop();
+        }
+        lower.push(p);
+    }
+    let mut upper: Vec<ScreenPoint> = Vec::new();
+    for &p in sorted.iter().rev() {
+        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], p) <= 0. {
+            upper.pop();
+        }
+        upper.push(p);
+    }
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
+}
+
+/// Paints a solid box: the two side faces facing the camera, then the top.
+#[allow(clippy::too_many_arguments)]
+fn paint_solid_box(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    volume: &Box3,
+    color: Hsla,
+    eye: Vec3,
+) {
+    let corners = volume.corners();
+    let center = volume.center;
+    if eye.x > center.x {
+        fill_polygon(
+            window,
+            origin,
+            &face_polygon(camera, &corners, [1, 2, 6, 5], width, height),
+            shade(color, 0.58),
+        );
+    } else {
+        fill_polygon(
+            window,
+            origin,
+            &face_polygon(camera, &corners, [0, 4, 7, 3], width, height),
+            shade(color, 0.58),
+        );
+    }
+    if eye.z > center.z {
+        fill_polygon(
+            window,
+            origin,
+            &face_polygon(camera, &corners, [3, 7, 6, 2], width, height),
+            shade(color, 0.7),
+        );
+    } else {
+        fill_polygon(
+            window,
+            origin,
+            &face_polygon(camera, &corners, [0, 1, 5, 4], width, height),
+            shade(color, 0.7),
+        );
+    }
+    let top = face_polygon(camera, &corners, [4, 5, 6, 7], width, height);
+    fill_polygon(window, origin, &top, color);
+    stroke_polygon(
+        window,
+        origin,
+        &top,
+        0.75,
+        shade(color, 0.35).opacity(0.55),
+        true,
+    );
+}
+
+/// Paints a vertical cylinder: its silhouette in a shaded side tone, then
+/// the visible top cap.
+fn paint_cylinder(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    cylinder: &Cylinder3,
+    color: Hsla,
+) {
+    let segments = 14usize;
+    let mut top_ring = Vec::with_capacity(segments);
+    let mut silhouette = Vec::with_capacity(segments * 2);
+    for index in 0..segments {
+        let angle = std::f32::consts::TAU * index as f32 / segments as f32;
+        let x = cylinder.center.x + cylinder.radius * angle.cos();
+        let z = cylinder.center.z + cylinder.radius * angle.sin();
+        let top = Vec3::new(x, cylinder.center.y + cylinder.height, z);
+        let bottom = Vec3::new(x, cylinder.center.y, z);
+        if let (Some(top_point), Some(bottom_point)) = (
+            camera.project(top, width, height),
+            camera.project(bottom, width, height),
+        ) {
+            top_ring.push(top_point);
+            silhouette.push(top_point);
+            silhouette.push(bottom_point);
+        }
+    }
+    if top_ring.len() < 3 {
+        return;
+    }
+    let hull = convex_hull(&silhouette);
+    fill_polygon(window, origin, &hull, shade(color, 0.58));
+    fill_polygon(window, origin, &top_ring, color);
+    stroke_polygon(
+        window,
+        origin,
+        &top_ring,
+        0.8,
+        shade(color, 0.38).opacity(0.75),
+        true,
+    );
+    // A recessed ring on the top cap makes capacitors and the battery read
+    // as metal cans instead of flat discs.
+    let top_y = cylinder.center.y + cylinder.height;
+    if let (Some(center), Some(edge)) = (
+        camera.project(
+            Vec3::new(cylinder.center.x, top_y, cylinder.center.z),
+            width,
+            height,
+        ),
+        camera.project(
+            Vec3::new(
+                cylinder.center.x + cylinder.radius,
+                top_y,
+                cylinder.center.z,
+            ),
+            width,
+            height,
+        ),
+    ) {
+        let radius = ((center.x - edge.x).powi(2) + (center.y - edge.y).powi(2)).sqrt();
+        if radius > 2. {
+            let ring = regular_polygon(center, radius * 0.55, 12, 0.);
+            stroke_polygon(
+                window,
+                origin,
+                &ring,
+                0.7,
+                shade(color, 0.35).opacity(0.5),
+                true,
+            );
+        }
+    }
+}
+
+/// Paints a connector's pin grid as small projected squares in one path.
+#[allow(clippy::too_many_arguments)]
+fn paint_pin_grid(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    center: Vec3,
+    columns: u8,
+    rows: u8,
+    pitch_x: f32,
+    pitch_z: f32,
+    pin: f32,
+    color: Hsla,
+) {
+    let columns = columns.max(1);
+    let rows = rows.max(1);
+    let half = pin * 0.5;
+    let mut path = PathBuilder::fill();
+    let mut any = false;
+    for row in 0..rows {
+        for column in 0..columns {
+            let x = center.x + (column as f32 - (columns as f32 - 1.) * 0.5) * pitch_x;
+            let z = center.z + (row as f32 - (rows as f32 - 1.) * 0.5) * pitch_z;
+            let corners = [
+                Vec3::new(x - half, center.y, z - half),
+                Vec3::new(x + half, center.y, z - half),
+                Vec3::new(x + half, center.y, z + half),
+                Vec3::new(x - half, center.y, z + half),
+            ];
+            let projected: Option<Vec<ScreenPoint>> = corners
+                .iter()
+                .map(|corner| camera.project(*corner, width, height))
+                .collect();
+            let Some(points) = projected else {
+                continue;
+            };
+            path.move_to(screen_point(origin, points[0]));
+            for point in &points[1..] {
+                path.line_to(screen_point(origin, *point));
+            }
+            path.close();
+            any = true;
+        }
+    }
+    if any && let Ok(path) = path.build() {
+        window.paint_path(path, color);
+    }
+}
+
+/// Paints the copper traces and silkscreen lines flat on the board, batched
+/// into one stroke path per colour.
+fn paint_detail_lines(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    details: &[BoardDetail],
+) {
+    for (detail_color_kind, stroke_width) in [(DetailColor::Trace, 1.1), (DetailColor::Silk, 0.9)] {
+        let mut path = PathBuilder::stroke(px(stroke_width));
+        let mut any = false;
+        for detail in details
+            .iter()
+            .filter(|detail| detail.color == detail_color_kind)
+        {
+            if let DetailShape::Line { from, to, .. } = detail.shape
+                && let (Some(a), Some(b)) = (
+                    camera.project(from, width, height),
+                    camera.project(to, width, height),
+                )
+            {
+                path.move_to(screen_point(origin, a));
+                path.line_to(screen_point(origin, b));
+                any = true;
+            }
+        }
+        if any && let Ok(path) = path.build() {
+            window.paint_path(path, detail_color(detail_color_kind));
+        }
+    }
+}
+
+/// Paints a circuit zone's highlight plate and outline on the board plane.
+fn paint_zone_highlight(
+    window: &mut Window,
+    origin: Point<Pixels>,
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    zone: &CircuitZone,
+    color: Hsla,
+) {
+    let [x0, z0, x1, z1] = zone.bounds;
+    let y = 0.035;
+    let corners = [
+        Vec3::new(x0, y, z0),
+        Vec3::new(x1, y, z0),
+        Vec3::new(x1, y, z1),
+        Vec3::new(x0, y, z1),
+    ];
+    let Some(points) = project_points(camera, width, height, &corners) else {
+        return;
+    };
+    fill_polygon(window, origin, &points, color.opacity(0.12));
+    stroke_polygon(window, origin, &points, 1.6, color.opacity(0.92), true);
+}
+
 /// Paints the whole board inside `bounds`.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn paint_scene(
     window: &mut Window,
     bounds: Bounds<Pixels>,
@@ -735,6 +1260,8 @@ pub(super) fn paint_scene(
     camera: &Camera,
     hover: Option<PartId>,
     selected: Option<PartId>,
+    hover_zone: Option<ZoneId>,
+    selected_zone: Option<ZoneId>,
     palette: &Palette,
 ) {
     let width = f32::from(bounds.size.width);
@@ -751,16 +1278,19 @@ pub(super) fn paint_scene(
             .find(|shape| shape.id == part)
             .map(|shape| (shape.role, shape.empty, shape.deco))
     };
-    // The PCB first so the parts above it always draw over it. It is drawn
-    // as a closed solid: the two side faces facing the camera, then the top
-    // face, all opaque so the board reads as a slab from every angle.
-    let pcb_top: Hsla = rgb(0x1e3a2e).into();
-    let pcb_side_x: Hsla = rgb(0x152a22).into();
-    let pcb_side_z: Hsla = rgb(0x102019).into();
-    let pcb_hole: Hsla = rgb(0x0b1613).into();
-    let pcb_ink: Hsla = rgb(0xffffff).into();
-    let pcb_trace = pcb_ink.opacity(0.10);
-    let pcb_edge = pcb_ink.opacity(0.26);
+    // The PCB first, as an opaque graphite slab: the two sides facing the
+    // camera, then the top face with mounting holes and the static traces
+    // and silkscreen before any 3D part.
+    let pcb_top: Hsla = rgb(0x2c3138).into();
+    let pcb_side_x: Hsla = rgb(0x1a1d22).into();
+    let pcb_side_z: Hsla = rgb(0x22262c).into();
+    let pcb_edge: Hsla = rgb(0xffffff).into();
+    let pcb_edge = Hsla {
+        a: 0.22,
+        ..pcb_edge
+    };
+    let pcb_ring: Hsla = rgb(0x8f96a0).into();
+    let pcb_hole: Hsla = rgb(0x0b0d10).into();
     for shape in model
         .parts
         .iter()
@@ -769,8 +1299,6 @@ pub(super) fn paint_scene(
         for volume in &shape.boxes {
             let corners = volume.corners();
             let center = volume.center;
-            // Only the two sides facing the camera are drawn, so the board
-            // never shows a back face or a missing corner from any angle.
             if eye.x > center.x {
                 fill_polygon(
                     window,
@@ -804,31 +1332,22 @@ pub(super) fn paint_scene(
             let top = face_polygon(camera, &corners, [4, 5, 6, 7], width, height);
             fill_polygon(window, origin, &top, pcb_top);
             stroke_polygon(window, origin, &top, 1.25, pcb_edge, true);
-            // Traces across the board surface.
-            for step in -5..=5 {
-                let offset = step as f32 * 2.1;
-                let a = camera.project(Vec3::new(-11.4, 0.02, offset), width, height);
-                let b = camera.project(Vec3::new(11.4, 0.02, offset), width, height);
-                if let (Some(a), Some(b)) = (a, b) {
-                    stroke_polygon(window, origin, &[a, b], 1., pcb_trace, false);
-                }
-                let a = camera.project(Vec3::new(offset, 0.02, -11.4), width, height);
-                let b = camera.project(Vec3::new(offset, 0.02, 11.4), width, height);
-                if let (Some(a), Some(b)) = (a, b) {
-                    stroke_polygon(window, origin, &[a, b], 1., pcb_trace, false);
-                }
-            }
-            // Mounting holes at the corners.
-            for (x, z) in [(-11.1, -11.1), (11.1, -11.1), (11.1, 11.1), (-11.1, 11.1)] {
+            // Mounting holes with silver rings and dark centres.
+            for (x, z) in [(-11.0, -11.0), (11.0, -11.0), (11.0, 11.0), (-11.0, 11.0)] {
                 if let Some(center) = camera.project(Vec3::new(x, 0.02, z), width, height) {
-                    let hole = regular_polygon(center, 3., 10, 0.);
+                    let ring = regular_polygon(center, 4.4, 16, 0.);
+                    fill_polygon(window, origin, &ring, pcb_ring);
+                    let hole = regular_polygon(center, 2.6, 14, 0.);
                     fill_polygon(window, origin, &hole, pcb_hole);
-                    stroke_polygon(window, origin, &hole, 1., pcb_edge, true);
+                    stroke_polygon(window, origin, &ring, 0.8, pcb_edge, true);
                 }
             }
         }
     }
-    // The topmost box of each part carries its decoration.
+    paint_detail_lines(window, origin, camera, width, height, &model.details);
+
+    // The topmost box of each part carries its decoration; heatsink fins
+    // paint on every box of the heatsink.
     let mut top_boxes: BTreeMap<PartId, Box3> = BTreeMap::new();
     for shape in &model.parts {
         if let Some(top) = shape
@@ -839,140 +1358,200 @@ pub(super) fn paint_scene(
             top_boxes.insert(shape.id, *top);
         }
     }
-    for render in sorted_boxes(&model.parts, camera, width, height) {
-        let Some((role, empty, deco)) = role_of(render.part) else {
+    for entry in sorted_entries(&model.parts, &model.details, camera) {
+        match entry {
+            RenderEntry::Detail(detail) => match detail.shape {
+                DetailShape::Box(volume) => paint_solid_box(
+                    window,
+                    origin,
+                    camera,
+                    width,
+                    height,
+                    &volume,
+                    detail_color(detail.color),
+                    eye,
+                ),
+                DetailShape::Cylinder(cylinder) => paint_cylinder(
+                    window,
+                    origin,
+                    camera,
+                    width,
+                    height,
+                    &cylinder,
+                    detail_color(detail.color),
+                ),
+                DetailShape::PinGrid {
+                    center,
+                    columns,
+                    rows,
+                    pitch_x,
+                    pitch_z,
+                    pin,
+                } => paint_pin_grid(
+                    window,
+                    origin,
+                    camera,
+                    width,
+                    height,
+                    center,
+                    columns,
+                    rows,
+                    pitch_x,
+                    pitch_z,
+                    pin,
+                    detail_color(detail.color),
+                ),
+                DetailShape::Line { .. } => {}
+            },
+            RenderEntry::Part { part, volume } => {
+                let Some((role, empty, deco)) = role_of(part) else {
+                    continue;
+                };
+                // The desktop board's PCB is painted above as a closed slab;
+                // a portable shell uses the ordinary box pass.
+                if part == PartId::Board && role == ColorRole::Board {
+                    continue;
+                }
+                let corners = volume.corners();
+                let visual = model
+                    .visuals
+                    .get(&part)
+                    .copied()
+                    .unwrap_or_else(PartVisual::unknown);
+                let base = role_color(role, palette, empty);
+                let color = if role == ColorRole::Chassis {
+                    base
+                } else {
+                    status_color(base, visual.status, palette)
+                };
+                let center = volume.center;
+                let top = face_polygon(camera, &corners, [4, 5, 6, 7], width, height);
+                let top_quad = project_quad(camera, &corners, width, height);
+                // Glow behind the part when it is busy or has a problem.
+                if let Some(glow) = glow_color(visual.status, palette) {
+                    let alpha = (0.08 + 0.24 * visual.intensity).min(0.36);
+                    fill_polygon(window, origin, &expanded(&top, 1.12), glow.opacity(alpha));
+                }
+                let chassis = role == ColorRole::Chassis;
+                let side_x_color = if chassis {
+                    shade(color, 0.82)
+                } else if eye.x > center.x {
+                    shade(color, 0.58)
+                } else {
+                    shade(color, 0.72)
+                };
+                let side_z_color = if chassis {
+                    shade(color, 0.76)
+                } else if eye.z > center.z {
+                    shade(color, 0.7)
+                } else {
+                    shade(color, 0.56)
+                };
+                // Side faces: the two facing the camera.
+                if eye.x > center.x {
+                    fill_polygon(
+                        window,
+                        origin,
+                        &face_polygon(camera, &corners, [1, 2, 6, 5], width, height),
+                        side_x_color,
+                    );
+                } else {
+                    fill_polygon(
+                        window,
+                        origin,
+                        &face_polygon(camera, &corners, [0, 4, 7, 3], width, height),
+                        side_x_color,
+                    );
+                }
+                if eye.z > center.z {
+                    fill_polygon(
+                        window,
+                        origin,
+                        &face_polygon(camera, &corners, [3, 7, 6, 2], width, height),
+                        side_z_color,
+                    );
+                } else {
+                    fill_polygon(
+                        window,
+                        origin,
+                        &face_polygon(camera, &corners, [0, 1, 5, 4], width, height),
+                        side_z_color,
+                    );
+                }
+                fill_polygon(
+                    window,
+                    origin,
+                    &top,
+                    if chassis || visual.status != PartStatus::Unknown {
+                        color
+                    } else {
+                        color.opacity(0.9)
+                    },
+                );
+                // A thin outline keeps a part readable on a light theme and
+                // when a thin board is seen at a low pitch.
+                stroke_polygon(
+                    window,
+                    origin,
+                    &top,
+                    1.,
+                    palette.stroke_strong.opacity(0.3),
+                    true,
+                );
+                if model.form != DeviceForm::Board
+                    && matches!(deco, PartDeco::Laptop | PartDeco::Tablet)
+                {
+                    paint_portable_box(window, origin, camera, width, height, &volume, eye, deco);
+                } else if let Some(quad) = top_quad
+                    && (matches!(deco, PartDeco::Fins { .. })
+                        || top_boxes.get(&part) == Some(&volume))
+                {
+                    paint_deco(window, origin, &quad, &volume, deco, palette, &visual);
+                }
+                let outline: &[ScreenPoint] = top_quad
+                    .as_ref()
+                    .map(|quad| quad.as_slice())
+                    .unwrap_or(&top);
+                // Status outline: a glow for busy/problem parts, plus hover
+                // and selection rings.
+                if let Some(glow) = glow_color(visual.status, palette) {
+                    stroke_polygon(
+                        window,
+                        origin,
+                        outline,
+                        1.5,
+                        glow.opacity(0.55 + 0.35 * visual.intensity),
+                        true,
+                    );
+                }
+                if hover == Some(part) {
+                    stroke_polygon(
+                        window,
+                        origin,
+                        outline,
+                        1.5,
+                        palette.ink.opacity(0.65),
+                        true,
+                    );
+                }
+                if selected == Some(part) {
+                    stroke_polygon(window, origin, outline, 2., palette.accent, true);
+                }
+            }
+        }
+    }
+    // Circuit zone highlights on the board plane, under the vector badges.
+    for (zone_id, color) in [
+        (hover_zone, palette.ink.opacity(0.65)),
+        (selected_zone, palette.accent),
+    ] {
+        let Some(zone_id) = zone_id else {
             continue;
         };
-        // The desktop board's PCB is painted above as a closed slab; a
-        // portable shell uses the ordinary box pass.
-        if render.part == PartId::Board && role == ColorRole::Board {
+        let Some(zone) = model.zones.iter().find(|zone| zone.id == zone_id) else {
             continue;
-        }
-        let volume = render.volume;
-        let corners = volume.corners();
-        let visual = model
-            .visuals
-            .get(&render.part)
-            .copied()
-            .unwrap_or_else(PartVisual::unknown);
-        let base = role_color(role, palette, empty);
-        let color = if role == ColorRole::Chassis {
-            base
-        } else {
-            status_color(base, visual.status, palette)
         };
-        let center = volume.center;
-        let top = face_polygon(camera, &corners, [4, 5, 6, 7], width, height);
-        let top_quad = project_quad(camera, &corners, width, height);
-        // Glow behind the part when it is busy or has a problem.
-        if let Some(glow) = glow_color(visual.status, palette) {
-            let alpha = (0.08 + 0.24 * visual.intensity).min(0.36);
-            fill_polygon(window, origin, &expanded(&top, 1.12), glow.opacity(alpha));
-        }
-        let chassis = role == ColorRole::Chassis;
-        let side_x_alpha = if chassis {
-            0.88
-        } else if eye.x > center.x {
-            0.58
-        } else {
-            0.46
-        };
-        let side_z_alpha = if chassis {
-            0.8
-        } else if eye.z > center.z {
-            0.46
-        } else {
-            0.58
-        };
-        // Side faces: the two facing the camera.
-        if eye.x > center.x {
-            fill_polygon(
-                window,
-                origin,
-                &face_polygon(camera, &corners, [1, 2, 6, 5], width, height),
-                color.opacity(side_x_alpha),
-            );
-        } else {
-            fill_polygon(
-                window,
-                origin,
-                &face_polygon(camera, &corners, [0, 4, 7, 3], width, height),
-                color.opacity(side_x_alpha),
-            );
-        }
-        if eye.z > center.z {
-            fill_polygon(
-                window,
-                origin,
-                &face_polygon(camera, &corners, [3, 7, 6, 2], width, height),
-                color.opacity(side_z_alpha),
-            );
-        } else {
-            fill_polygon(
-                window,
-                origin,
-                &face_polygon(camera, &corners, [0, 1, 5, 4], width, height),
-                color.opacity(side_z_alpha),
-            );
-        }
-        fill_polygon(
-            window,
-            origin,
-            &top,
-            color.opacity(if chassis {
-                1.
-            } else if visual.status == PartStatus::Unknown {
-                0.6
-            } else {
-                0.95
-            }),
-        );
-        // A thin outline keeps a part readable on a light theme and when a
-        // thin board is seen at a low pitch.
-        stroke_polygon(
-            window,
-            origin,
-            &top,
-            1.,
-            palette.stroke_strong.opacity(0.32),
-            true,
-        );
-        if model.form != DeviceForm::Board && matches!(deco, PartDeco::Laptop | PartDeco::Tablet) {
-            paint_portable_box(window, origin, camera, width, height, &volume, eye, deco);
-        } else if let Some(quad) = top_quad
-            && top_boxes.get(&render.part) == Some(&volume)
-        {
-            paint_deco(window, origin, &quad, deco, palette, &visual);
-        }
-        let outline: &[ScreenPoint] = top_quad
-            .as_ref()
-            .map(|quad| quad.as_slice())
-            .unwrap_or(&top);
-        // Status outline: a glow for busy/problem parts, plus hover and
-        // selection rings.
-        if let Some(glow) = glow_color(visual.status, palette) {
-            stroke_polygon(
-                window,
-                origin,
-                outline,
-                1.5,
-                glow.opacity(0.55 + 0.35 * visual.intensity),
-                true,
-            );
-        }
-        if hover == Some(render.part) {
-            stroke_polygon(
-                window,
-                origin,
-                outline,
-                1.5,
-                palette.ink.opacity(0.65),
-                true,
-            );
-        }
-        if selected == Some(render.part) {
-            stroke_polygon(window, origin, outline, 2., palette.accent, true);
-        }
+        paint_zone_highlight(window, origin, camera, width, height, zone, color);
     }
 }
 

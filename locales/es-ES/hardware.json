@@ -8,6 +8,7 @@
     "fit": "Ajustar vista",
     "autoRotate": "Rotación automática",
     "labels": "Etiquetas de componentes",
+    "zones": "Zonas de comprobación de circuitos",
     "resizeHeight": "Cambiar la altura de la vista del dispositivo",
     "resize": "Cambiar el ancho de la vista del dispositivo y la autocomprobación",
     "form": "Modelo de dispositivo",
@@ -408,5 +409,17 @@
       "part": "El modelo contiene una pieza desconocida o duplicada: {name}",
       "geometry": "La pieza {name} tiene geometría o estilo no válidos"
     }
+  },
+  "zone": {
+    "cpu": "Circuito del zócalo de CPU",
+    "vrm": "Circuito de alimentación VRM",
+    "memory": "Circuito de memoria",
+    "storage": "Circuito de almacenamiento",
+    "pcie": "Circuito de ranura PCIe",
+    "chipset": "Circuito del chipset",
+    "network": "Circuito de red",
+    "io": "Circuito de I/O traseras",
+    "power": "Conector de alimentación principal",
+    "selfcheck": "Autocomprobar este bloque"
   }
 }

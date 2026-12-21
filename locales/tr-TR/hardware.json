@@ -8,6 +8,7 @@
     "fit": "Görünümü sığdır",
     "autoRotate": "Otomatik döndür",
     "labels": "Parça etiketleri",
+    "zones": "Devre kontrol bölgeleri",
     "resizeHeight": "Cihaz özeti yüksekliğini değiştir",
     "resize": "Cihaz özeti ve otomatik denetim bölmelerinin genişliğini değiştir",
     "form": "Cihaz modeli",
@@ -408,5 +409,17 @@
       "part": "Model bilinmeyen veya yinelenen bir parça içeriyor: {name}",
       "geometry": "{name} parçasının geometrisi veya stili geçersiz"
     }
+  },
+  "zone": {
+    "cpu": "CPU soketi devresi",
+    "vrm": "VRM güç devresi",
+    "memory": "Bellek devresi",
+    "storage": "Depolama devresi",
+    "pcie": "PCIe yuvası devresi",
+    "chipset": "Yonga seti devresi",
+    "network": "Ağ devresi",
+    "io": "Arka G/Ç devresi",
+    "power": "Ana güç bağlantısı",
+    "selfcheck": "Bu bloğu kendi kendine test et"
   }
 }

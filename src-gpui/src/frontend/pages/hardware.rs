@@ -9,7 +9,7 @@ mod selfcheck;
 use super::*;
 use apps::AppsState;
 use argus_view_logic::hardware_scene::{
-    Camera, DeviceForm, PartId, PartStatus, PartVisual, ScreenPoint, pick_at,
+    Camera, CircuitZone, DeviceForm, PartId, PartStatus, PartVisual, ScreenPoint, ZoneId, pick_at,
 };
 use cleanup::CleanupState;
 use devices::{DeviceGuide, DeviceManagerState};
@@ -54,6 +54,27 @@ struct SceneDrag {
     moved: bool,
 }
 
+/// The circuit zone whose vector badge is under a viewport pixel.
+fn zone_at(
+    zones: &[CircuitZone],
+    camera: &Camera,
+    width: f32,
+    height: f32,
+    screen: ScreenPoint,
+) -> Option<ZoneId> {
+    let mut best: Option<(f32, ZoneId)> = None;
+    for zone in zones {
+        let Some(anchor) = camera.project(zone.anchor, width, height) else {
+            continue;
+        };
+        let distance = ((anchor.x - screen.x).powi(2) + (anchor.y - screen.y).powi(2)).sqrt();
+        if distance <= 15. && best.is_none_or(|(best_distance, _)| distance < best_distance) {
+            best = Some((distance, zone.id));
+        }
+    }
+    best.map(|(_, id)| id)
+}
+
 /// The hardware center's view state: the orbit camera, pointer and selection
 /// state, the label and auto-rotate toggles, the self-check panel, and the
 /// part statuses the last self-check reported.
@@ -62,6 +83,9 @@ pub(in crate::frontend) struct HardwareState {
     drag: Option<SceneDrag>,
     hover: Option<PartId>,
     selected: Option<PartId>,
+    hover_zone: Option<ZoneId>,
+    selected_zone: Option<ZoneId>,
+    zones_visible: bool,
     labels: bool,
     auto_rotate: bool,
     last_rotate: Option<Instant>,
@@ -162,6 +186,9 @@ impl Default for HardwareState {
             drag: None,
             hover: None,
             selected: None,
+            hover_zone: None,
+            selected_zone: None,
+            zones_visible: true,
             labels: true,
             auto_rotate: false,
             last_rotate: None,
@@ -205,6 +232,8 @@ impl Desktop {
     ) {
         self.hardware.identity = identity;
         self.hardware.form_manual = false;
+        self.hardware.selected_zone = None;
+        self.hardware.hover_zone = None;
         self.hardware.sync_form(self.snapshot.as_deref());
     }
 
@@ -315,6 +344,17 @@ impl Desktop {
             "distance": self.hardware.camera.distance,
             "hover": self.hardware.hover.map(PartId::key),
             "selected": self.hardware.selected.map(PartId::key),
+            "hoverZone": self.hardware.hover_zone.map(ZoneId::key),
+            "selectedZone": self.hardware.selected_zone.map(ZoneId::key),
+            "zonesVisible": self.hardware.zones_visible,
+            "zones": model
+                .zones
+                .iter()
+                .map(|zone| json!({
+                    "id": zone.id.key(),
+                    "part": zone.id.part().map(PartId::key),
+                }))
+                .collect::<Vec<_>>(),
             "labels": self.hardware.labels,
             "autoRotate": self.hardware.auto_rotate,
             "sceneSidebarWidth": self.hardware.sidebar_width,
@@ -688,6 +728,8 @@ impl Desktop {
         self.hardware.custom_model = Some(model);
         self.hardware.selected = None;
         self.hardware.hover = None;
+        self.hardware.selected_zone = None;
+        self.hardware.hover_zone = None;
         self.notify_toast(
             widgets::ToastKind::Info,
             argus_core::tr!("hardware.model.imported", name = name),
@@ -703,6 +745,8 @@ impl Desktop {
         self.hardware.custom_model = None;
         self.hardware.selected = None;
         self.hardware.hover = None;
+        self.hardware.selected_zone = None;
+        self.hardware.hover_zone = None;
         self.notify_toast(widgets::ToastKind::Info, label("hardware.model.restored"));
         cx.notify();
     }
@@ -795,10 +839,22 @@ impl Desktop {
             let camera = self.hardware.camera;
             let hover = self.hardware.hover;
             let selected = self.hardware.selected;
+            let hover_zone = self.hardware.hover_zone;
+            let selected_zone = self.hardware.selected_zone;
             canvas(
                 |bounds, _, _| bounds,
                 move |bounds, _, window, _| {
-                    scene::paint_scene(window, bounds, &model, &camera, hover, selected, &p);
+                    scene::paint_scene(
+                        window,
+                        bounds,
+                        &model,
+                        &camera,
+                        hover,
+                        selected,
+                        hover_zone,
+                        selected_zone,
+                        &p,
+                    );
                 },
             )
             .absolute()
@@ -891,6 +947,7 @@ impl Desktop {
                                     this.hardware.selfcheck.open = true;
                                 }
                                 this.hardware.selected = Some(part);
+                                this.hardware.selected_zone = None;
                                 cx.stop_propagation();
                                 cx.notify();
                             }),
@@ -1041,6 +1098,76 @@ impl Desktop {
                 })
                 .collect()
             });
+
+        // Vector UI badges floating over the board's circuit blocks; clicking
+        // one runs the self-check for that block.
+        let zone_badges: Vec<AnyElement> = if self.hardware.zones_visible && !model.zones.is_empty()
+        {
+            bounds_now.map_or_else(Vec::new, |(width, height)| {
+                let mut badges = Vec::new();
+                for &zone in &model.zones {
+                    let Some(anchor) = self.hardware.camera.project(zone.anchor, width, height)
+                    else {
+                        continue;
+                    };
+                    if anchor.x < 0. || anchor.x > width || anchor.y < 0. || anchor.y > height {
+                        continue;
+                    }
+                    let visual = zone
+                        .id
+                        .part()
+                        .and_then(|part| model.visuals.get(&part).copied())
+                        .unwrap_or_else(PartVisual::unknown);
+                    let tint = scene::status_tint(visual.status, &p);
+                    let selected = self.hardware.selected_zone == Some(zone.id);
+                    let problem = matches!(visual.status, PartStatus::Warn | PartStatus::Fault);
+                    let zone_tooltip = label(zone.id.label_key());
+                    let badge_id = SharedString::from(format!("hardware-zone-{}", zone.id.key()));
+                    badges.push(
+                        div()
+                            .id(badge_id.clone())
+                            .absolute()
+                            .left(px(anchor.x - 11.))
+                            .top(px(anchor.y - 11.))
+                            .size(px(22.))
+                            .rounded_full()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_center()
+                            .bg(p.tip.opacity(0.92))
+                            .border_1()
+                            .border_color(if selected {
+                                p.accent
+                            } else if problem {
+                                tint
+                            } else {
+                                p.stroke
+                            })
+                            .cursor_pointer()
+                            .hover(|style| style.bg(p.hover).border_color(p.accent))
+                            .tooltip(move |window, cx| {
+                                widgets::tooltip(zone_tooltip.clone(), window, cx)
+                            })
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.hardware_selfcheck_zone(zone, window, cx);
+                            }))
+                            .when(is_test, |badge| {
+                                badge.child(crate::frontend::layout::anchor_probe(
+                                    badge_id,
+                                    anchors.clone(),
+                                ))
+                            })
+                            .child(icon(zone.id.icon_name(), tint).size(px(11.)))
+                            .into_any_element(),
+                    );
+                }
+                badges
+            })
+        } else {
+            Vec::new()
+        };
 
         // Toolbar over the top-right corner of the scene: one capsule group
         // with rounded ends and compact spacing between the icon buttons.
@@ -1211,6 +1338,36 @@ impl Desktop {
                     cx.notify();
                 })),
             )
+            .child(
+                self.btn_small_icon_named(
+                    "hardware-scene-zones",
+                    label("hardware.scene.zones"),
+                    "ShieldIcon",
+                    13.,
+                    if self.hardware.zones_visible {
+                        Tone::Accent
+                    } else {
+                        Tone::Ghost
+                    },
+                )
+                .rounded_full()
+                .px(px(6.))
+                .tooltip(|window, cx| widgets::tooltip(label("hardware.scene.zones"), window, cx))
+                .when(is_test, |button| {
+                    button.child(crate::frontend::layout::anchor_probe(
+                        "hardware-scene-zones",
+                        anchors.clone(),
+                    ))
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.hardware.zones_visible = !this.hardware.zones_visible;
+                    if !this.hardware.zones_visible {
+                        this.hardware.selected_zone = None;
+                        this.hardware.hover_zone = None;
+                    }
+                    cx.notify();
+                })),
+            )
             .child({
                 self.btn_small_icon_named(
                     "hardware-scene-form",
@@ -1234,6 +1391,8 @@ impl Desktop {
                     this.hardware.form_manual = true;
                     this.hardware.selected = None;
                     this.hardware.hover = None;
+                    this.hardware.selected_zone = None;
+                    this.hardware.hover_zone = None;
                     cx.notify();
                 }))
             })
@@ -1307,6 +1466,123 @@ impl Desktop {
                     cx.notify();
                 })),
             );
+
+        // The selected circuit zone's detail card, with its status and a
+        // one-click self-check for that block.
+        let zone_card = self
+            .hardware
+            .selected_zone
+            .and_then(|id| model.zones.iter().find(|zone| zone.id == id).copied())
+            .map(|zone| {
+                let visual = zone
+                    .id
+                    .part()
+                    .and_then(|part| model.visuals.get(&part).copied())
+                    .unwrap_or_else(PartVisual::unknown);
+                let tint = scene::status_tint(visual.status, &p);
+                let reading = zone
+                    .id
+                    .part()
+                    .and_then(|part| scene::part_readings(part, self.snapshot.as_deref()))
+                    .unwrap_or_default();
+                div()
+                    .absolute()
+                    .top(px(40.))
+                    .left(px(0.))
+                    .right(px(0.))
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .id("hardware-zone-detail")
+                            .w(px(256.))
+                            .p(px(10.))
+                            .rounded(px(8.))
+                            .bg(p.tip.opacity(0.96))
+                            .border_1()
+                            .border_color(p.stroke)
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .child(icon(zone.id.icon_name(), tint).size(px(13.)))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_size(theme::font(12.))
+                                            .font_weight(theme::LABEL_WEIGHT)
+                                            .text_color(p.ink)
+                                            .child(label(zone.id.label_key())),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_shrink_0()
+                                            .text_size(theme::font(10.5))
+                                            .font_weight(theme::LABEL_WEIGHT)
+                                            .text_color(tint)
+                                            .child(scene::status_label(visual.status)),
+                                    )
+                                    .child(
+                                        self.btn_small_icon_named(
+                                            "hardware-zone-close",
+                                            label("hardware.detail.close"),
+                                            "CloseIcon",
+                                            12.,
+                                            Tone::Ghost,
+                                        )
+                                        .when(is_test, |button| {
+                                            button.child(crate::frontend::layout::anchor_probe(
+                                                "hardware-zone-close",
+                                                anchors.clone(),
+                                            ))
+                                        })
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.hardware.selected_zone = None;
+                                                cx.notify();
+                                            }),
+                                        ),
+                                    ),
+                            )
+                            .when(!reading.is_empty(), |card| {
+                                card.child(
+                                    div()
+                                        .text_size(theme::font(11.))
+                                        .text_color(p.ink)
+                                        .font_features(theme::tabular())
+                                        .child(reading),
+                                )
+                            })
+                            .child(
+                                self.btn_small(
+                                    "hardware-zone-selfcheck",
+                                    label("hardware.zone.selfcheck"),
+                                    Some("ShieldCheckIcon"),
+                                    Tone::Accent,
+                                )
+                                .when(is_test, |button| {
+                                    button.child(crate::frontend::layout::anchor_probe(
+                                        "hardware-zone-selfcheck",
+                                        anchors.clone(),
+                                    ))
+                                })
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        this.hardware_selfcheck_zone(zone, window, cx);
+                                    },
+                                )),
+                            ),
+                    )
+                    .into_any_element()
+            });
 
         // The selected part's detail card, on the right of the scene.
         let detail_card = self
@@ -1457,7 +1733,8 @@ impl Desktop {
                             ),
                     )
                     .into_any_element()
-            });
+            })
+            .or(zone_card);
 
         let scene_height = self.hardware.scene_height;
         let model_name = self.hardware.display_model();
@@ -1490,6 +1767,8 @@ impl Desktop {
                     },
                     "escape" => {
                         this.hardware.selected = None;
+                        this.hardware.selected_zone = None;
+                        this.hardware.hover_zone = None;
                         this.hardware.selfcheck.open = false;
                     }
                     _ => handled = false,
@@ -1564,14 +1843,20 @@ impl Desktop {
                 );
                 let hover = pick_at(&model.parts, &this.hardware.camera, width, height, screen)
                     .filter(|part| *part != PartId::Board);
-                if hover != this.hardware.hover {
+                let hover_zone = if this.hardware.zones_visible {
+                    zone_at(&model.zones, &this.hardware.camera, width, height, screen)
+                } else {
+                    None
+                };
+                if hover != this.hardware.hover || hover_zone != this.hardware.hover_zone {
                     this.hardware.hover = hover;
+                    this.hardware.hover_zone = hover_zone;
                     cx.notify();
                 }
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
+                cx.listener(|this, _, window, cx| {
                     let Some(drag) = this.hardware.drag.take() else {
                         return;
                     };
@@ -1579,7 +1864,8 @@ impl Desktop {
                         cx.notify();
                         return;
                     }
-                    if let Some(bounds) = *this.hardware.scene_bounds.borrow() {
+                    let bounds = *this.hardware.scene_bounds.borrow();
+                    if let Some(bounds) = bounds {
                         let width = f32::from(bounds.size.width);
                         let height = f32::from(bounds.size.height);
                         let screen = ScreenPoint {
@@ -1592,12 +1878,25 @@ impl Desktop {
                             this.hardware.custom_model.as_ref(),
                             this.hardware.effective_form(this.snapshot.as_deref()),
                         );
-                        let hit =
-                            pick_at(&model.parts, &this.hardware.camera, width, height, screen);
-                        if hit == Some(PartId::SelfCheck) {
-                            this.hardware.selfcheck.open = true;
+                        let zone = if this.hardware.zones_visible {
+                            zone_at(&model.zones, &this.hardware.camera, width, height, screen)
+                                .and_then(|id| {
+                                    model.zones.iter().find(|zone| zone.id == id).copied()
+                                })
+                        } else {
+                            None
+                        };
+                        if let Some(zone) = zone {
+                            this.hardware_selfcheck_zone(zone, window, cx);
+                        } else {
+                            let hit =
+                                pick_at(&model.parts, &this.hardware.camera, width, height, screen);
+                            if hit == Some(PartId::SelfCheck) {
+                                this.hardware.selfcheck.open = true;
+                            }
+                            this.hardware.selected = hit;
+                            this.hardware.selected_zone = None;
                         }
-                        this.hardware.selected = hit;
                     }
                     cx.notify();
                 }),
@@ -1628,6 +1927,7 @@ impl Desktop {
             ))
             .child(scene_canvas)
             .child(leader_canvas)
+            .children(zone_badges)
             .children(labels)
             .children(thermal_tag_nodes)
             .when_some(detail_card, |surface, card| surface.child(card))

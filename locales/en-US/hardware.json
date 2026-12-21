@@ -8,6 +8,7 @@
     "fit": "Fit view",
     "autoRotate": "Auto-rotate",
     "labels": "Part labels",
+    "zones": "Circuit check zones",
     "resizeHeight": "Resize the device overview height",
     "resize": "Resize the device overview and self-check panes",
     "form": "Device model",
@@ -408,5 +409,17 @@
       "part": "Model contains an unknown or duplicate part: {name}",
       "geometry": "Part {name} has invalid geometry or style"
     }
+  },
+  "zone": {
+    "cpu": "CPU socket circuit",
+    "vrm": "VRM power circuit",
+    "memory": "Memory circuit",
+    "storage": "Storage circuit",
+    "pcie": "PCIe slot circuit",
+    "chipset": "Chipset circuit",
+    "network": "Network circuit",
+    "io": "Rear I/O circuit",
+    "power": "Main power connector",
+    "selfcheck": "Self-check this block"
   }
 }

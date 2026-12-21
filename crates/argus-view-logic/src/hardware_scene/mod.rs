@@ -6,8 +6,10 @@ pub mod binding;
 pub mod board;
 pub mod camera;
 pub mod custom;
+pub mod decor;
 pub mod math;
 pub mod pick;
+pub mod zones;
 
 pub use binding::{
     CpuReading, DiskReading, GpuReading, MemoryReading, NicReading, PartStatus, PartVisual,
@@ -21,5 +23,7 @@ pub use camera::{Camera, Ray, ScreenPoint};
 pub use custom::{
     BoardModelError, CustomBoardModel, EXAMPLE_MODEL, parse_board_model, parse_part_id,
 };
+pub use decor::{BoardDetail, Cylinder3, DetailColor, DetailShape, details_for};
 pub use math::Vec3;
-pub use pick::{RenderBox, pick_at, ray_box, sorted_boxes};
+pub use pick::{RenderBox, RenderEntry, pick_at, ray_box, sorted_boxes, sorted_entries};
+pub use zones::{CircuitZone, ZoneId, zones_for};
