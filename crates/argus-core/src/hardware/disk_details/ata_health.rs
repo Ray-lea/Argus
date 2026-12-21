@@ -288,11 +288,11 @@ fn normalized(attribute: &AtaAttribute) -> Option<u8> {
 /// ADATA firmwares that leave normalized A9 at 100 while raw byte 0 keeps the
 /// remaining-life percentage.
 fn raw_a9_firmware(model: &str, firmware: &str) -> bool {
+    let model = model.split_whitespace().collect::<Vec<_>>().join(" ");
     [("ADATA SU800", "02K0S86D"), ("ADATA SU650", "XD0R024F")]
         .iter()
         .any(|(name, revision)| {
-            model.trim().eq_ignore_ascii_case(name)
-                && firmware.trim().eq_ignore_ascii_case(revision)
+            model.eq_ignore_ascii_case(name) && firmware.trim().eq_ignore_ascii_case(revision)
         })
 }
 
@@ -522,6 +522,21 @@ mod tests {
             drive.smart_health.as_mut().unwrap().attributes.pop();
             assert!(decode(&drive).is_none());
         }
+    }
+
+    #[test]
+    fn raw_a9_life_handles_extra_model_whitespace() {
+        let mut drive = details(
+            "ADATA  SU650",
+            vec![
+                attribute(160, 100, 0),
+                attribute(161, 100, 0),
+                attribute(231, 100, 55),
+                attribute(169, 100, 98),
+            ],
+        );
+        drive.identity.as_mut().unwrap().firmware_revision = Some("XD0R024F".into());
+        assert_eq!(decode(&drive).unwrap().remaining_life_percent, Some(98));
     }
 
     #[test]
