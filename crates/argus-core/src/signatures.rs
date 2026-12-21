@@ -48,7 +48,9 @@ pub enum State {
     /// computer, and are not fetched: neither trusted nor known not to be.
     Unconfirmed,
     /// Not a file that can be told about: it could not be read, it is on
-    /// another computer, or it is not a program.
+    /// another computer, or it is not a program. Also one without a
+    /// signature of its own that the catalogs could not be searched for, or
+    /// were not, being too large to hash for them.
     Unknown,
 }
 
