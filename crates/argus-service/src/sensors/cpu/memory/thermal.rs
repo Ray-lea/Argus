@@ -252,7 +252,8 @@ impl Reader {
 
     fn read(&mut self, now: Instant, out: &mut Vec<MemoryTemperature>) -> Result<(), SensorState> {
         let scan = self.due(now)?;
-        // Opening the bus is recorded on disk (`guard`) before it is taken.
+        // Opening the bus is recorded on disk (`guard`) before it is waited
+        // for; without the record it is tried again at the next scan.
         if self.bus.is_none() && !crate::sensors::guard::admit(Probe::MemoryBus) {
             self.next_scan = Some(now + RETRY);
             self.absent = SensorState::Unsupported;
@@ -265,6 +266,11 @@ impl Reader {
             None => {
                 // A busy PCI lock only puts the opening off to the next sample.
                 let _pci = super::PciGuard::acquire().ok_or(SensorState::NoData)?;
+                // The record was cleared if the bus was waited for too long:
+                // recorded again with the next sample.
+                if !crate::sensors::guard::begin(Probe::MemoryBus) {
+                    return Err(SensorState::NoData);
+                }
                 self.next_scan = Some(now + RETRY);
                 self.open().inspect_err(|&state| self.absent = state)?
             }
