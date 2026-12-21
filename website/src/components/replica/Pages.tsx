@@ -1682,7 +1682,7 @@ export function Settings({
           <Setting
             icon="minimize"
             title="最小化时的刷新间隔"
-            desc="间隔越长，后台开销越低，但新进程规则与历史采样会相应延后。"
+            desc="窗口最小化到任务栏时生效。间隔越长，后台开销越低，但新进程规则与历史采样会相应延后。"
           >
             <Select label="最小化时的刷新间隔" value={values.minimized} onChange={minimized} options={slow} />
           </Setting>
