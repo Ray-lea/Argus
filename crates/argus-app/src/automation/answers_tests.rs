@@ -24,6 +24,10 @@ struct Fake {
 }
 
 impl Sources for Fake {
+    fn windows_version(&self) -> Option<&str> {
+        Some("Windows 11 24H2 (build 26100.1234)")
+    }
+
     fn snapshot(&self) -> Option<Arc<Snapshot>> {
         self.snapshot.clone()
     }
@@ -154,6 +158,9 @@ fn ask(fake: &Fake, query: Query) -> Result<Value, Refused> {
     answer(&query, fake)
 }
 
+#[path = "hardware_tests.rs"]
+mod hardware_tests;
+
 fn recorded_answer(
     tag: &str,
     query: Query,
@@ -198,6 +205,7 @@ fn no_answer_names_the_account_its_folders_addresses_or_command_lines() {
     let fake = machine();
     let queries = [
         Query::Overview,
+        hardware_tests::hardware_query("all"),
         Query::Processes {
             sort: ProcessSort::Cpu,
             limit: 100,

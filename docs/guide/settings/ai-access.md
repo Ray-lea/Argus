@@ -48,6 +48,7 @@ AI 客户端可调用以下工具：
 | 工具 | 内容 |
 | --- | --- |
 | `get_overview` | CPU、内存、磁盘、网络适配器、GPU 与电池的当前读数，进程数量、疑似泄漏，以及历史记录的时间范围 |
+| `get_hardware` | Windows 版本、处理器规格与各核心的温度、主板风扇转速、内存插槽与时序、GPU 与 NPU 读数、磁盘温度、网卡收发链路速率和电池容量等 |
 | `list_processes` | 按 CPU、内存、磁盘、网络或 GPU 占用排序的进程，可按名称筛选，或按程序合并 |
 | `get_process` | 单个进程的路径、发布者、版本与数字签名、父进程与子进程、任务栏窗口标题、资源占用，以及是否以管理员身份运行、已暂停或处于效率模式 |
 | `list_history_metrics` | 一段时间内记录了哪些读数 |
@@ -58,13 +59,25 @@ AI 客户端可调用以下工具：
 | `list_services` | Windows 服务的状态、启动类型与进程 ID，可按状态或名称筛选 |
 | `list_startup_items` | 启动项的名称、发布者、位置、是否启用、更改时是否需要管理员权限及程序路径 |
 
+Argus 以管理员身份运行时，回答包含 Argus 以该身份读取到的数据，例如普通权限下不可见的计划任务。
+
+### 查询硬件详情
+
+要查看处理器温度，可向 `get_hardware` 传入 `{"section":"cpu"}`。结果分别列出封装、核心和各 CCD 的温度，以及 AMD 处理器的控制温度。限制原因中的 `active` 表示当前生效，`occurred` 表示硬件曾记录过该限制。主板风扇转速也在这一组中。
+
+`section` 还可指定 `system`（系统）、`memory`（内存）、`graphics`（GPU 与 NPU）、`disks`（磁盘）、`network`（网络）或 `batteries`（电池）。省略该参数或传入 `all` 可一次查询全部分组。内存温度按传感器列出，顺序与插槽顺序不一定一致。
+
+硬件读数来自最近一次采样，`sampleAgeSeconds` 表示距采样已过的秒数。查询不会开启传感器或提高权限。处理器的 `sensorState` 为 `disabled` 表示采样时未启用[内核传感器](kernel-sensors.md)，`driverUnavailable` 表示驱动不可用，`unsupported` 表示不支持。未测得的数值为 `null`，没有相应设备时列表为空。
+
+`get_overview` 和 `get_hardware` 均用 GPU 的 `watts` 表示实测功耗。仅有功耗预算占比时，`watts` 为 `null`，百分比见 `powerBudgetPercent`。
+
+### 查询历史记录
+
 历史工具读取[数据与历史](data.md)中保存的记录。关闭**记录历史**后，仍可查询已保存的记录。
 
 要查看一张网卡的接收与发送速率，可向 `get_history_series` 传入 `{"adapter":"Wi-Fi"}`。名称须与 `list_history_metrics` 在同一时段列出的 `label` 完全一致。结果包含网卡名称与两项速率，单位为字节每秒。
 
 多张网卡同名，或所选时段只记录了接收和发送中的一项时，改用 `keys` 指定所需读数的键，不传 `adapter`。网卡改名后，读数的键保持不变。一次最多查询 8 个键。
-
-Argus 以管理员身份运行时，回答包含 Argus 以该身份读取到的数据，例如普通权限下不可见的计划任务。
 
 ## 不提供的数据
 

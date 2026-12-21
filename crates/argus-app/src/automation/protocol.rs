@@ -35,6 +35,9 @@ pub struct Request {
 )]
 pub enum Query {
     Overview,
+    Hardware {
+        section: HardwareSection,
+    },
     Processes {
         sort: ProcessSort,
         limit: usize,
@@ -78,6 +81,19 @@ pub enum Query {
         limit: usize,
     },
     Startup,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HardwareSection {
+    All,
+    System,
+    Cpu,
+    Memory,
+    Graphics,
+    Disks,
+    Network,
+    Batteries,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
