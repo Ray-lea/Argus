@@ -40,12 +40,13 @@ pub fn set_update_settings(
             s.update_proxy = proxy;
         })
         .map_err(|e| argus_core::os_message::io_error(&e))?;
-    // A downloaded update belongs to the old channel. Look at the new one
-    // now only while automatic checks are on; "Check now" is the request
-    // when they are off.
+    // A downloaded update, and what a check under way finds, belong to the
+    // old channel. Look at the new one now only where checks unasked for
+    // may run (automatic checks on, onboarding behind); otherwise "Check
+    // now" is the request.
     if previous != channel {
         updater::reset(app);
-        if updater::channel_change_looks_now(check) {
+        if updater::unasked_checks_allowed(check, store.get().onboarding) {
             let handle = app.clone();
             crate::async_runtime::spawn(async move { updater::check(&handle).await });
         }
