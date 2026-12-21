@@ -282,6 +282,15 @@ impl DeviceForm {
         }
     }
 
+    /// The product icon name shown on the scene toolbar's model button.
+    pub fn icon_name(self) -> &'static str {
+        match self {
+            Self::Board => "ComputerIcon",
+            Self::Laptop => "LaptopIcon",
+            Self::Tablet => "TabletIcon",
+        }
+    }
+
     /// The next model in the scene toolbar's cycle.
     pub fn next(self) -> Self {
         match self {
@@ -291,19 +300,39 @@ impl DeviceForm {
         }
     }
 
-    /// Detects a portable model from the firmware identity strings. Anything
-    /// else keeps the desktop motherboard.
-    pub fn detect(manufacturer: &str, product: &str, family: &str) -> Self {
+    /// Detects the machine form from the firmware identity strings and
+    /// whether a battery is present. Tablets are named Surface, tablet or
+    /// slate; laptops are Apple, MacBook, laptop or notebook models and any
+    /// battery-backed machine that is not named as a desktop; desktops are
+    /// named desktop, workstation or tower models, or machines without a
+    /// battery.
+    pub fn detect(manufacturer: &str, product: &str, family: &str, has_battery: bool) -> Self {
         let identity = [manufacturer, product, family]
             .join(" ")
             .to_ascii_lowercase();
-        if identity.contains("surface") {
+        if identity.contains("surface") || identity.contains("tablet") || identity.contains("slate")
+        {
             return Self::Tablet;
         }
-        if identity.contains("apple") || identity.contains("macbook") {
+        if identity.contains("apple")
+            || identity.contains("macbook")
+            || identity.contains("laptop")
+            || identity.contains("notebook")
+        {
             return Self::Laptop;
         }
-        Self::Board
+        if identity.contains("desktop")
+            || identity.contains("workstation")
+            || identity.contains("tower")
+            || identity.contains("all-in-one")
+        {
+            return Self::Board;
+        }
+        if has_battery {
+            Self::Laptop
+        } else {
+            Self::Board
+        }
     }
 }
 
@@ -1074,16 +1103,28 @@ mod tests {
     #[test]
     fn device_forms_detect_portable_models_from_firmware() {
         assert_eq!(
-            DeviceForm::detect("Microsoft Corporation", "Surface Pro 9", ""),
+            DeviceForm::detect("Microsoft Corporation", "Surface Pro 9", "", false),
             DeviceForm::Tablet
         );
         assert_eq!(
-            DeviceForm::detect("Apple Inc.", "MacBookPro16,1", ""),
+            DeviceForm::detect("Apple Inc.", "MacBookPro16,1", "", false),
             DeviceForm::Laptop
         );
         assert_eq!(
-            DeviceForm::detect("ASUSTeK COMPUTER INC.", "ROG STRIX", ""),
+            DeviceForm::detect("ASUSTeK COMPUTER INC.", "ROG STRIX", "", false),
             DeviceForm::Board
+        );
+        assert_eq!(
+            DeviceForm::detect("Contoso", "Contoso Workstation 9000", "Desktop", true),
+            DeviceForm::Board
+        );
+        assert_eq!(
+            DeviceForm::detect("Contoso", "Contoso Book 14", "", true),
+            DeviceForm::Laptop
+        );
+        assert_eq!(
+            DeviceForm::detect("Contoso", "Contoso Slate Pro", "", true),
+            DeviceForm::Tablet
         );
         assert_eq!(DeviceForm::Board.next(), DeviceForm::Laptop);
         assert_eq!(DeviceForm::Laptop.next(), DeviceForm::Tablet);

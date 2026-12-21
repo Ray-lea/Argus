@@ -75,10 +75,16 @@ pub(in crate::frontend) struct HardwareState {
     /// The page's scroll container, so "locate in device manager" can bring
     /// the device manager section into view.
     content_scroll: ScrollHandle,
+    /// The machine's firmware identity: used to detect the model form and to
+    /// show the full model name at the bottom of the scene.
+    identity: argus_core::hardware::SystemIdentity,
     /// The device model drawn in the scene: the desktop board or a portable
     /// form, auto-detected from the firmware identity and cycleable in the
     /// scene toolbar.
     form: DeviceForm,
+    /// Whether the scene toolbar's model button chose the form by hand, so
+    /// the automatic detection leaves it alone.
+    form_manual: bool,
     /// The imported custom board model, when one is in use.
     custom_model: Option<argus_view_logic::hardware_scene::custom::CustomBoardModel>,
     /// Whether the saved custom model was looked up on disk yet.
@@ -109,10 +115,48 @@ impl HardwareState {
     pub(in crate::frontend) fn cancel_pending_locate_problem(&mut self) {
         self.devices.pending_locate_problem = false;
     }
+
+    /// The form the firmware identity and snapshot imply, unless the toolbar
+    /// button chose one by hand.
+    fn effective_form(&self, snapshot: Option<&argus_core::Snapshot>) -> DeviceForm {
+        if self.form_manual {
+            return self.form;
+        }
+        let has_battery = snapshot.is_some_and(|snapshot| !snapshot.hardware.batteries.is_empty());
+        DeviceForm::detect(
+            &self.identity.manufacturer,
+            &self.identity.product,
+            &self.identity.family,
+            has_battery,
+        )
+    }
+
+    /// Refreshes the automatic form choice before drawing the scene.
+    fn sync_form(&mut self, snapshot: Option<&argus_core::Snapshot>) {
+        if !self.form_manual {
+            self.form = self.effective_form(snapshot);
+        }
+    }
+
+    /// The full model name shown at the bottom of the 3D scene.
+    fn display_model(&self) -> String {
+        let product = self.identity.product.trim();
+        if !product.is_empty() {
+            return product.to_owned();
+        }
+        self.identity.board_product.trim().to_owned()
+    }
 }
 
 impl Default for HardwareState {
     fn default() -> HardwareState {
+        let identity = argus_core::hardware::system_identity();
+        let form = DeviceForm::detect(
+            &identity.manufacturer,
+            &identity.product,
+            &identity.family,
+            false,
+        );
         HardwareState {
             camera: Camera::reset(),
             drag: None,
@@ -129,10 +173,9 @@ impl Default for HardwareState {
             polled_epoch: None,
             status_overrides: Vec::new(),
             content_scroll: ScrollHandle::new(),
-            form: {
-                let identity = argus_core::hardware::system_identity();
-                DeviceForm::detect(&identity.manufacturer, &identity.product, &identity.family)
-            },
+            identity,
+            form,
+            form_manual: false,
             custom_model: None,
             custom_loaded: false,
             sidebar_width: HW_SIDEBAR_DEFAULT,
@@ -153,14 +196,27 @@ fn board_model_error_text(
 }
 
 impl Desktop {
+    /// Takes the firmware identity a fixture gives for the hardware center:
+    /// it names the machine at the bottom of the scene and lets the automatic
+    /// form detection run again.
+    pub(in crate::frontend) fn set_system_identity(
+        &mut self,
+        identity: argus_core::hardware::SystemIdentity,
+    ) {
+        self.hardware.identity = identity;
+        self.hardware.form_manual = false;
+        self.hardware.sync_form(self.snapshot.as_deref());
+    }
+
     /// The hardware center's camera, selection and part states, as read by
     /// the test controls.
     pub(in crate::frontend) fn hardware_test_state(&self) -> Value {
+        let form = self.hardware.effective_form(self.snapshot.as_deref());
         let model = scene::scene_model(
             self.snapshot.as_deref(),
             &self.hardware.status_overrides,
             self.hardware.custom_model.as_ref(),
-            self.hardware.form,
+            form,
         );
         let dm_loaded = self.held.devices.get().is_some();
         let dm_total = self.held.devices.get().map_or(0, |tree| tree.devices.len());
@@ -252,7 +308,8 @@ impl Desktop {
             })
             .collect();
         let mut state = json!({
-            "form": self.hardware.form.key(),
+            "form": form.key(),
+            "deviceModel": self.hardware.display_model(),
             "yaw": self.hardware.camera.yaw,
             "pitch": self.hardware.camera.pitch,
             "distance": self.hardware.camera.distance,
@@ -656,6 +713,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
+        self.hardware.sync_form(self.snapshot.as_deref());
         if self.hardware.auto_rotate && !cx.reduce_motion() {
             let now = Instant::now();
             let elapsed = self
@@ -1157,7 +1215,7 @@ impl Desktop {
                 self.btn_small_icon_named(
                     "hardware-scene-form",
                     label("hardware.scene.form"),
-                    "ComputerIcon",
+                    self.hardware.form.icon_name(),
                     13.,
                     Tone::Ghost,
                 )
@@ -1171,7 +1229,9 @@ impl Desktop {
                     ))
                 })
                 .on_click(cx.listener(|this, _, _, cx| {
+                    this.hardware.sync_form(this.snapshot.as_deref());
                     this.hardware.form = this.hardware.form.next();
+                    this.hardware.form_manual = true;
                     this.hardware.selected = None;
                     this.hardware.hover = None;
                     cx.notify();
@@ -1400,6 +1460,7 @@ impl Desktop {
             });
 
         let scene_height = self.hardware.scene_height;
+        let model_name = self.hardware.display_model();
         let scene_surface = div()
             .id("hardware-scene-surface")
             .relative()
@@ -1499,7 +1560,7 @@ impl Desktop {
                     this.snapshot.as_deref(),
                     &this.hardware.status_overrides,
                     this.hardware.custom_model.as_ref(),
-                    this.hardware.form,
+                    this.hardware.effective_form(this.snapshot.as_deref()),
                 );
                 let hover = pick_at(&model.parts, &this.hardware.camera, width, height, screen)
                     .filter(|part| *part != PartId::Board);
@@ -1529,7 +1590,7 @@ impl Desktop {
                             this.snapshot.as_deref(),
                             &this.hardware.status_overrides,
                             this.hardware.custom_model.as_ref(),
-                            this.hardware.form,
+                            this.hardware.effective_form(this.snapshot.as_deref()),
                         );
                         let hit =
                             pick_at(&model.parts, &this.hardware.camera, width, height, screen);
@@ -1571,6 +1632,32 @@ impl Desktop {
             .children(thermal_tag_nodes)
             .when_some(detail_card, |surface, card| surface.child(card))
             .child(toolbar)
+            .when(!model_name.is_empty(), |surface| {
+                surface.child(
+                    div()
+                        .id("hardware-scene-model")
+                        .absolute()
+                        .bottom(px(10.))
+                        .left(px(12.))
+                        .right(px(12.))
+                        .flex()
+                        .justify_center()
+                        .child(
+                            div()
+                                .max_w_full()
+                                .px(px(10.))
+                                .py(px(3.))
+                                .rounded(px(10.))
+                                .bg(p.tip.opacity(0.82))
+                                .border_1()
+                                .border_color(p.stroke.opacity(0.6))
+                                .text_size(theme::font(11.))
+                                .text_color(p.ink)
+                                .text_center()
+                                .child(SharedString::from(model_name)),
+                        ),
+                )
+            })
             .child(bounds_probe);
 
         let selfcheck_body = self.hardware_selfcheck_body(window, cx);

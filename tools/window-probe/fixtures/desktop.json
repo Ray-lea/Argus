@@ -1,4 +1,11 @@
 {
+  "systemIdentity": {
+    "manufacturer": "Contoso",
+    "product": "Contoso Workstation 9000",
+    "family": "Desktop",
+    "boardManufacturer": "Contoso",
+    "boardProduct": "Contoso Board X9000"
+  },
   "snapshot": {
     "seq": 60,
     "timestamp": 1792731865090,

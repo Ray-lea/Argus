@@ -84,6 +84,9 @@ enum Entry {
     Connections(Vec<Connection>),
     /// What the application is, which no command answers.
     Info(AppInfo),
+    /// The firmware identity the hardware center reads its model form and
+    /// full model name from.
+    SystemIdentity(argus_core::hardware::SystemIdentity),
     /// Kept among the host's answers as the reply the command would have
     /// given.
     Reply(Answer, Box<AppReply>),
@@ -330,6 +333,8 @@ fn entry(name: &str, given: &Value) -> Result<Entry, Refused> {
             _ => return Err(Refused::Value("neither a folder nor null".into())),
         }),
         "historyMoveRecords" => Entry::HistoryMoveRecords(switch(given)?),
+        "systemIdentity" => read::<argus_core::hardware::SystemIdentity>(given)
+            .map(|(identity, _)| Entry::SystemIdentity(identity))?,
         _ => return answer(Answer::named(name).ok_or(Refused::Name)?, given),
     })
 }
@@ -352,6 +357,7 @@ impl Desktop {
                 self.set_connections(list.into_iter().map(Arc::new).collect());
             }
             Entry::Info(info) => self.held.info = info,
+            Entry::SystemIdentity(identity) => self.set_system_identity(identity),
             Entry::Reply(answer, reply) => {
                 let kept = self.held.keep(&answer, &reply);
                 debug_assert!(kept, "{answer:?} is read as the reply it is kept in");

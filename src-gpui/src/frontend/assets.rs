@@ -71,6 +71,8 @@ product_icons! {
     "NetworkIcon" => Network,
     "BatteryIcon" => BatteryMedium,
     "ComputerIcon" => Monitor,
+    "LaptopIcon" => Laptop,
+    "TabletIcon" => Tablet,
     "DisplayIcon" => MonitorCheck,
     "RefreshIcon" | "RestartIcon" => RotateCw,
     "ResetIcon" => RotateCcw,
