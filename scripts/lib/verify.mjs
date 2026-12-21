@@ -99,6 +99,8 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/(scrollbar|shift)\.rs$/, ["scale-scroll", "about-scroll"]],
   // The wheel's glide and how reduced motion turns it off.
   [/^vendor\/gpui\/src\/elements\/div\/(smooth_scroll|argus_glide)\.rs$|^src-gpui\/src\/frontend\/(charts|tables\/paging)\.rs$/, ["reduced-motion-scroll"]],
+  // Where the pointer goes when it leaves the window.
+  [/^vendor\/gpui_platform_windows\/src\/(events|pointer_leave)\.rs$/, ["process-order-held"]],
   [/^src-gpui\/src\/frontend\/(reorder|flip)\.rs$/, ["device-order", "device-drag-scroll", "monitor-order", "column-drag"]],
   [/^src-gpui\/src\/frontend\/(tips|icon_motion)\.rs$/, ["column-widths", "caption-buttons", "about-links"]],
   [/^src-gpui\/src\/frontend\/motion\.rs$|^src-gpui\/src\/window_motion/, ["window-motion", "vitals-visibility", "tray-reopen"]],

@@ -45,6 +45,8 @@ mod paint_tests;
 #[path = "paint_messages.rs"]
 mod paint_messages;
 use paint_messages::acknowledge_hidden_paint;
+#[path = "pointer_leave.rs"]
+mod pointer_leave;
 #[path = "pointer_messages.rs"]
 mod pointer_messages;
 use pointer_messages::ignored_pointer_result;
@@ -485,6 +487,8 @@ impl WindowsWindowInner {
                 .hovered_status_change
                 .set(Some(callback));
         }
+        // Argus patch: nothing stays hovered once the pointer left (`pointer_leave.rs`).
+        self.dispatch_pointer_left();
 
         Some(0)
     }
