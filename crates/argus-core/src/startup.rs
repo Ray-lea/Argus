@@ -412,7 +412,7 @@ mod native {
             // shows the whole path of a missing file instead of its first word.
             let mut named = None;
             for candidate in candidates {
-                if named.is_none() && names_program(candidate) {
+                if named.is_none() && names_program(candidate) && !holds_argument(candidate) {
                     named = Some(candidate);
                 }
                 if Path::new(candidate).is_file() {
@@ -444,6 +444,17 @@ mod native {
                     .iter()
                     .any(|known| ext.eq_ignore_ascii_case(known))
             })
+    }
+
+    /// Whether a later word of an unquoted candidate reads as an argument (a switch,
+    /// a drive or a UNC path) rather than as the rest of a path with spaces.
+    fn holds_argument(candidate: &str) -> bool {
+        candidate.split([' ', '\t']).skip(1).any(|word| {
+            let bytes = word.as_bytes();
+            word.starts_with(['-', '/', '"'])
+                || word.starts_with(r"\\")
+                || (bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
+        })
     }
 
     pub(super) fn find_executable(
@@ -811,6 +822,21 @@ mod tests {
                 .map(std::path::PathBuf::from),
             Some(system)
         );
+        for arguments in [
+            r"--x C:\Other Dir\data.exe",
+            "--x data.exe",
+            r"--x \\srv\share\data.exe",
+            r"\\srv\share\data.exe",
+            r"C:\Other Dir\data.exe",
+            "/arg data.exe",
+        ] {
+            let command = format!(r"C:\ArgusMissingTools\run {arguments}");
+            assert_eq!(
+                exe_from_command_with_path(&command, None).as_deref(),
+                Some(r"C:\ArgusMissingTools\run"),
+                "{command}"
+            );
+        }
         let no_extension = format!("{} --flag", dir.join("Contoso").display());
         assert_eq!(
             exe_from_command_with_path(&no_extension, None).as_deref(),
