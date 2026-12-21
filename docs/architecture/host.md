@@ -316,6 +316,10 @@ Windows 11 原生任务栏位置参考 `TaskbarAl`、`TaskbarDa`、组策略 `Al
 
 监控记录自身收窄前后的边界，与 TrafficMonitor 等第三方工具共存时保留对方的收窄（#176）。关闭时若按钮区仍归自身收窄则恢复原边界，并连同最近一次看到的对方收窄的部分一并归还（以条带及其后的工具栏为限）。TrafficMonitor 每当按钮区长度变化就从当时的长度再减去自身宽度，而原边界已不含它的部分；只恢复到原边界会让它再减一次，每开关一次监控，按钮区与监控都左移一段（#708）。
 
+Windows 11 原生任务栏也保留经典任务栏的按钮区窗口：条带（`ReBarWindow32`）位于任务栏中部且标为显示，绘制按钮的 `MSTaskListWClass` 则隐藏。因此在 Windows 11 上，只有 `MSTaskListWClass` 显示时才按经典任务栏处理；找不到 XAML 容器而它隐藏时（如 build 28000），按原生任务栏处理，以 `Start` 与 `TrayNotifyWnd` 窗口定位。
+
+否则监控会排在中部条带的末端，与托盘之间留出大段空白，且无法往托盘方向调整（#673）。Windows 11 上找不到 XAML 容器时，布局日志另记 `content=none` 与任务栏各子窗口的类名。
+
 ### 跟踪任务栏
 
 线程每 500 ms 核对任务栏与 `TrayNotifyWnd` 位置、DPI 与子窗口层次，Windows 11 原生任务栏另结合每秒 UIA 读数校正边界；读数、几何与预留宽度不变时跳过重绘并复用 `LayeredSurface`。管理员实例通过 `ChangeWindowMessageFilterEx` 放行 `TaskbarCreated` 等广播以响应 Explorer 重启；放置方式或边界偏差变化时写入限频诊断日志。关闭监控时释放定时器、预览纹理与 DirectWrite 绘制器。

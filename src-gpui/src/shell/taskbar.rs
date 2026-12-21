@@ -1397,11 +1397,24 @@ impl Worker {
     /// Logs where the monitor lies on what kind of taskbar, when that
     /// changed (`side`: the room's end it lies at, or none without room),
     /// so that a report of a misplaced monitor says which layout it took.
-    fn note_place(&mut self, geometry: &Geometry, place: TaskbarPlace, side: Option<bool>) {
+    fn note_place(
+        &mut self,
+        host: HWND,
+        geometry: &Geometry,
+        place: TaskbarPlace,
+        side: Option<bool>,
+    ) {
         let taskbar = match (geometry.classic_buttons.is_some(), geometry.windows11) {
             (true, _) => "classic",
             (false, true) => "windows11",
             (false, false) => "unrecognised",
+        };
+        // Windows 11 without its taskbar's content window known: the
+        // taskbar's windows, so that a report names the window to look for.
+        let content = if geometry.content_missing {
+            format!("; content=none; children={}", child_classes(host))
+        } else {
+            String::new()
         };
         let asked = match place {
             TaskbarPlace::Tray => "tray",
@@ -1485,7 +1498,7 @@ impl Worker {
             )
         };
         let noted = format!(
-            "taskbar={taskbar}; vertical={}; centred={}; widgets={}; start_button={}; \
+            "taskbar={taskbar}{content}; vertical={}; centred={}; widgets={}; start_button={}; \
              tray={}{tray_from}; clock={}; feeds={}; read={read}; place={asked}; \
              placed={side}{bounds}",
             vertical,
@@ -1726,10 +1739,10 @@ impl Worker {
                 .collect::<Vec<_>>();
             self.set_cut(&all);
             self.hide();
-            self.note_place(&geometry, state.place, None);
+            self.note_place(host, &geometry, state.place, None);
             return;
         };
-        self.note_place(&geometry, state.place, Some(at_end));
+        self.note_place(host, &geometry, state.place, Some(at_end));
         self.set_cut(&layout.cut);
         let Some(window) = self.attach(host) else {
             self.classic.restore();
@@ -2451,6 +2464,11 @@ pub(crate) struct Geometry {
     /// The content window of a native Windows 11 taskbar, which draws its
     /// buttons, the tray's and the clock.
     content: Option<HWND>,
+    /// On Windows 11, no such content window was found: a classic taskbar
+    /// restored by a tool, or the system's own taskbar in a window this
+    /// does not know (`laid_out_classic`), whose windows the layout log
+    /// names.
+    pub content_missing: bool,
     /// Where those lie, once read (`parts`).
     pub parts: Option<parts::Parts>,
 }
@@ -2518,7 +2536,9 @@ impl Geometry {
         let classic_buttons = if stand_in || native_content {
             None
         } else {
-            classic_task_buttons(host, primary)
+            classic_task_buttons(host, primary).filter(|&(_, buttons)| {
+                laid_out_classic(on_windows11, classic_list_shown(buttons, primary))
+            })
         };
         // The stand-in is a Windows 11 taskbar with centred buttons and no
         // widgets, whatever the system.
@@ -2543,6 +2563,7 @@ impl Geometry {
             leading,
             scale,
             content,
+            content_missing: on_windows11 && !native_content,
             parts: None,
         }
     }
@@ -2640,6 +2661,49 @@ fn leading(host: HWND, bar: [i32; 4], axis: usize, before: i32) -> Option<[i32; 
         }
     }
     last
+}
+
+/// Whether a taskbar whose classic task button windows were found is laid
+/// out as a classic one. Windows 11's own taskbar keeps those windows, the
+/// strip shown about the middle and the list of buttons hidden, and draws
+/// its buttons in its content window; where that window goes unfound (build
+/// 28000, #673), taken for a classic taskbar's, the strip would put the
+/// monitor far from the tray and keep it from going nearer. A classic
+/// taskbar on Windows 11 (StartAllBack, ExplorerPatcher) shows the list.
+fn laid_out_classic(on_windows11: bool, list_shown: bool) -> bool {
+    !on_windows11 || list_shown
+}
+
+/// Whether the list that draws a classic taskbar's buttons shows, by its
+/// own style: within `MSTaskSwWClass` on the primary display's taskbar,
+/// `buttons` itself on another display's.
+fn classic_list_shown(buttons: HWND, primary: bool) -> bool {
+    let list = if primary {
+        unsafe { FindWindowExW(Some(buttons), None, w!("MSTaskListWClass"), PCWSTR::null()) }.ok()
+    } else {
+        Some(buttons)
+    };
+    list.is_some_and(|list| {
+        let style = unsafe { GetWindowLongW(list, GWL_STYLE) } as u32;
+        style & WS_VISIBLE.0 != 0
+    })
+}
+
+/// The classes of the taskbar's own windows, in their order: on Windows 11
+/// without a content window known (`Geometry::content_missing`), what the
+/// layout log names in its place.
+fn child_classes(host: HWND) -> String {
+    let mut classes = Vec::new();
+    let mut next = unsafe { GetWindow(host, GW_CHILD) }.ok();
+    while let Some(window) = next.filter(|_| classes.len() < 16) {
+        next = unsafe { GetWindow(window, GW_HWNDNEXT) }.ok();
+        let mut name = [0u16; 96];
+        let len = unsafe { GetClassNameW(window, &mut name) };
+        if len > 0 {
+            classes.push(String::from_utf16_lossy(&name[..len as usize]));
+        }
+    }
+    classes.join(",")
 }
 
 fn classic_task_buttons(host: HWND, primary: bool) -> Option<(HWND, HWND)> {
@@ -3078,8 +3142,24 @@ mod tests {
             leading: None,
             scale: 1.,
             content: None,
+            content_missing: false,
             parts: None,
         }
+    }
+
+    /// Issue 673: Windows 11's own taskbar keeps classic task button windows
+    /// about the middle, their list hidden. Where its content window goes
+    /// unfound (build 28000), those are not a classic taskbar's: the monitor
+    /// would lie at their end, far from the tray. A classic taskbar shows
+    /// the list, on Windows 10 and restored on Windows 11 alike.
+    #[test]
+    fn only_a_shown_button_list_makes_a_classic_taskbar_on_windows_11() {
+        use super::laid_out_classic;
+        assert!(!laid_out_classic(true, false));
+        assert!(laid_out_classic(true, true));
+        assert!(laid_out_classic(false, true));
+        // Windows 10 keeps its own rule, whatever the list's style says.
+        assert!(laid_out_classic(false, false));
     }
 
     /// Where a monitor `length` long goes along the taskbar: in the first

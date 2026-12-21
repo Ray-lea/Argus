@@ -95,6 +95,10 @@ impl Fixture {
         let end = length - (clock * scale).round() as i32;
         let strip = window(strip, Some(host), along(0, end));
         let buttons = window(buttons, Some(strip), along(end - 196, 196));
+        // A classic taskbar shows the list that draws its buttons, as
+        // Windows 11's own taskbar does not (`laid_out_classic`). The hidden
+        // root keeps it off the screen.
+        let _ = unsafe { ShowWindow(buttons, SW_SHOWNA) };
         let groups = (0..6)
             .map(|i| Group {
                 cells: vec![Cell {
