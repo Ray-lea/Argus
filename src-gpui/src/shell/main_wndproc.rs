@@ -471,10 +471,16 @@ pub(super) unsafe extern "system" fn procedure(
             return LRESULT(0);
         }
         if message == WM_CLOSE {
-            if app.settings().get().close_to_tray {
+            let settings = app.settings().get();
+            let takes = settings.closing_takes();
+            if settings.close_to_tray {
                 if let Some(window) = app.get_window("main") {
                     hide_main(&window);
                 }
+            } else if takes.any() {
+                // The monitors would go with Argus: the interface asks
+                // whether to keep it running instead.
+                app.emit(HostEvent::CloseQuits(takes));
             } else {
                 app.exit(0);
             }

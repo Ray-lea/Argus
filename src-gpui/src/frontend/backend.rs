@@ -503,6 +503,7 @@ impl Desktop {
                 HostEvent::Restored(info) => self.restored(&info, window, cx),
                 HostEvent::HotkeyChanged => self.hotkey_changed(window, cx),
                 HostEvent::ShowUpdate => self.open_dialog("update", json!({}), window, cx),
+                HostEvent::CloseQuits(monitors) => self.close_quits(monitors, window, cx),
                 HostEvent::TrayPanel(anchor) => {
                     self.tray_flyout(super::tray::Kind::Panel, anchor, window, cx)
                 }

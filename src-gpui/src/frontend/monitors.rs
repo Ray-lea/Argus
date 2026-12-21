@@ -822,7 +822,7 @@ impl Desktop {
 
     fn update_desk_monitor(&mut self, cx: &mut Context<Self>) {
         let desktop = self.held.settings.desktop_monitor.clone();
-        let wanted = desktop.enabled && !desktop.metrics.is_empty();
+        let wanted = desktop.shown();
         if !wanted {
             if let Some(Open { window, .. }) = self.monitors.desk.take() {
                 crate::shell::set_desktop_monitor_shown(false);

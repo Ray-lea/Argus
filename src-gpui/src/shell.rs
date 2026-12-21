@@ -37,7 +37,7 @@ use crate::{
 use crate::tray_anchor;
 pub(crate) use argus_view_logic::taskbar_layout::Target as TaskbarTarget;
 pub use foreground::{
-    dismiss_on_foreground, follow_visibility, open_url, resync_visibility, show_main,
+    dismiss_on_foreground, follow_visibility, hide_main, open_url, resync_visibility, show_main,
     started_hidden, toggle_main, window_state,
 };
 pub(crate) use foreground::{ignored_pointer, ignores_pointer, show_task_manager};

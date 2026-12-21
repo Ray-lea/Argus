@@ -42,6 +42,17 @@
       "confirm": "Simgeyi gizle",
       "body": "Gizlendikten sonra pencereyi açmak için Argus'u yeniden başlatmanız gerekir. Arka plan örneklemesi ve kurallar normal şekilde sürer.",
       "toast": "Tepsi simgesi gizlendi. Bileşenler sayfasından istediğiniz zaman yeniden gösterebilirsiniz."
+    },
+    "closeQuit": {
+      "title": "Argus'tan çıkılsın mı?",
+      "body": {
+        "both": "Görev çubuğu izleyicisi ve masaüstü izleyicisi Argus ile birlikte kapanır. “Çalışmaya devam et”, “Pencere kapatıldığında arka planda çalışmaya devam et” ayarını açar.",
+        "taskbar": "Görev çubuğu izleyicisi Argus ile birlikte kapanır. “Çalışmaya devam et”, “Pencere kapatıldığında arka planda çalışmaya devam et” ayarını açar.",
+        "desktop": "Masaüstü izleyicisi Argus ile birlikte kapanır. “Çalışmaya devam et”, “Pencere kapatıldığında arka planda çalışmaya devam et” ayarını açar."
+      },
+      "keep": "Çalışmaya devam et",
+      "quit": "Yine de çık",
+      "dontAsk": "Bir daha sorma"
     }
   },
   "metrics": {

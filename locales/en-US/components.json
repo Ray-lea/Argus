@@ -42,6 +42,17 @@
       "confirm": "Hide icon",
       "body": "Once hidden, reopen the window by launching Argus again. Background sampling and rules continue running as usual.",
       "toast": "Tray icon hidden. You can show it again anytime on the Components page."
+    },
+    "closeQuit": {
+      "title": "Exit Argus?",
+      "body": {
+        "both": "The taskbar monitor and desktop monitor will close with Argus. Keep running turns on “Keep running in the background when closed”.",
+        "taskbar": "The taskbar monitor will close with Argus. Keep running turns on “Keep running in the background when closed”.",
+        "desktop": "The desktop monitor will close with Argus. Keep running turns on “Keep running in the background when closed”."
+      },
+      "keep": "Keep running",
+      "quit": "Exit anyway",
+      "dontAsk": "Don't ask again"
     }
   },
   "metrics": {

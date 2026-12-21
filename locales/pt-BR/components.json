@@ -42,6 +42,17 @@
       "confirm": "Ocultar ícone",
       "body": "Ao ocultar, abra a janela iniciando o Argus novamente. A amostragem e as regras continuam rodando em segundo plano.",
       "toast": "Ícone da bandeja oculto. Você pode exibi-lo novamente a qualquer momento na página Componentes."
+    },
+    "closeQuit": {
+      "title": "Sair do Argus?",
+      "body": {
+        "both": "O monitor da barra de tarefas e o monitor da área de trabalho serão fechados com o Argus. “Continuar executando” ativa “Continuar em segundo plano ao fechar a janela”.",
+        "taskbar": "O monitor da barra de tarefas será fechado com o Argus. “Continuar executando” ativa “Continuar em segundo plano ao fechar a janela”.",
+        "desktop": "O monitor da área de trabalho será fechado com o Argus. “Continuar executando” ativa “Continuar em segundo plano ao fechar a janela”."
+      },
+      "keep": "Continuar executando",
+      "quit": "Sair mesmo assim",
+      "dontAsk": "Não perguntar novamente"
     }
   },
   "metrics": {

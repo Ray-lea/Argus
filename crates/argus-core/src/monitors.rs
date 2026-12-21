@@ -473,6 +473,13 @@ impl Default for DesktopMonitor {
     }
 }
 
+impl DesktopMonitor {
+    /// Whether it is on the desktop: turned on, and with something to show.
+    pub fn shown(&self) -> bool {
+        self.enabled && !self.metrics.is_empty()
+    }
+}
+
 /// Where on the taskbar the taskbar monitor sits. Stored as its name; one
 /// this version does not know reads as the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

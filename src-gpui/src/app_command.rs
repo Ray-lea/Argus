@@ -322,6 +322,9 @@ pub struct RequestMeta {
     /// Hides the tray icon without asking first: a notice says so once the
     /// change is saved.
     pub tray_hidden: bool,
+    /// Turns on running in the background after the window closes, asked
+    /// as the window closed: the window goes once the change is made.
+    pub keep_running: bool,
     pub generation: Option<u64>,
     pub inspector_opening: Option<u64>,
     pub history_tip: Option<(i64, i64)>,
@@ -382,6 +385,7 @@ impl RequestMeta {
             // Read from a startup request's ID (`startup`), not its arguments.
             scheduled_task: false,
             tray_hidden: false,
+            keep_running: false,
             generation: args.get("generation").and_then(Value::as_u64),
             inspector_opening: args.get("inspectorOpening").and_then(Value::as_u64),
             history_tip: args
