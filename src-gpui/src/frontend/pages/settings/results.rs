@@ -209,6 +209,9 @@ impl Desktop {
                     self.overlay.import_prefs_backup = None;
                     return;
                 };
+                // What the history page learned of the programs run here stays.
+                let prefs =
+                    argus_app::settings::transfer::merge_preferences(&prefs, self.prefs.values());
                 let prefs_write = self.prefs.replace(prefs);
                 self.request(
                     AppCommand::FinishConfigImport {

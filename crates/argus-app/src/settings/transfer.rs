@@ -4,7 +4,8 @@
 //! governed by one shared rule ([`keep_local`]): exporting resets them to
 //! defaults before sparse serialization so they never enter the file, and
 //! importing copies the local machine's current values back over whatever the
-//! file contained.
+//! file contained. Preferences learned from what ran on this computer follow
+//! the same rule ([`keep_local_preferences`]).
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -49,6 +50,35 @@ pub fn keep_local(target: &mut Settings, local: &Settings) {
 pub fn merge_settings(imported: &Settings, local: &Settings) -> Settings {
     let mut merged = imported.clone();
     keep_local(&mut merged, local);
+    merged
+}
+
+/// The preference in which the history page keeps what the programs seen
+/// running were: which sort as apps or as Windows' own, and the marks after
+/// their names (32-bit, signature invalid, unsigned). It names the programs
+/// that ran here, so it goes with the history and not with the
+/// configuration.
+pub const HISTORY_KINDS: &str = "history.kinds";
+
+/// Preferences learned from what ran on this computer rather than chosen.
+const LOCAL_PREFERENCES: [&str; 1] = [HISTORY_KINDS];
+
+/// Copies the preferences learned on this computer from `local` onto
+/// `target`, removing those `local` does not have. Export passes no
+/// preferences as `local`, import the running ones.
+pub fn keep_local_preferences(target: &mut Preferences, local: &Preferences) {
+    for key in LOCAL_PREFERENCES {
+        match local.get(key) {
+            Some(value) => target.insert(key.to_owned(), value.clone()),
+            None => target.remove(key),
+        };
+    }
+}
+
+/// Combines imported preferences with those learned on this computer.
+pub fn merge_preferences(imported: &Preferences, local: &Preferences) -> Preferences {
+    let mut merged = imported.clone();
+    keep_local_preferences(&mut merged, local);
     merged
 }
 
@@ -141,7 +171,7 @@ pub fn format_exported_at(now: OffsetDateTime) -> String {
 
 /// Serializes in-memory `settings` and `preferences` into a pretty-printed
 /// UTF-8 JSON configuration bundle, omitting default settings and local-only
-/// fields.
+/// fields and preferences.
 pub fn export(
     settings: &Settings,
     preferences: &Preferences,
@@ -151,11 +181,12 @@ pub fn export(
     let mut clean = settings.clone();
     keep_local(&mut clean, &Settings::default());
     let settings_value = saved_value(&clean)?;
-    let clean_prefs: Preferences = preferences
+    let mut clean_prefs: Preferences = preferences
         .iter()
         .filter(|(key, _)| FilePreferenceStore::valid_key(key))
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
+    keep_local_preferences(&mut clean_prefs, &Preferences::new());
     let payload = ExportedFile {
         argus_config: FORMAT_VERSION,
         app_version,
@@ -491,6 +522,44 @@ mod tests {
             merged.desktop_monitor.position,
             local.desktop_monitor.position
         );
+    }
+
+    #[test]
+    fn programs_learned_from_history_stay_on_this_computer() {
+        let learned = json!({
+            "apps": ["contoso.exe"],
+            "windows": [],
+            "x86": ["legacy.exe"],
+            "invalid": ["tampered.exe"],
+            "unsigned": ["homebrew.exe"],
+        });
+        let prefs = BTreeMap::from([
+            ("navPosition".into(), json!("top")),
+            (HISTORY_KINDS.into(), learned.clone()),
+        ]);
+        let bytes = export(&Settings::default(), &prefs, "0.9.2", sample_time()).unwrap();
+        let raw: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(raw["preferences"]["navPosition"], "top");
+        assert!(raw["preferences"].get(HISTORY_KINDS).is_none());
+        for name in ["contoso", "legacy", "tampered", "homebrew"] {
+            assert!(!String::from_utf8_lossy(&bytes).contains(name), "{name}");
+        }
+
+        // A file that carries them anyway (another build, or edited) does
+        // not replace what this computer learned, nor fills it in.
+        let other = json!({"apps": ["fabrikam.exe"], "unsigned": ["fabrikam.exe"]});
+        let file = json!({
+            "argusConfig": 1,
+            "settings": {},
+            "preferences": { "navPosition": "left", HISTORY_KINDS: other },
+        });
+        let imported = parse(&serde_json::to_vec(&file).unwrap()).unwrap();
+        let merged = merge_preferences(&imported.preferences, &prefs);
+        assert_eq!(merged["navPosition"], "left");
+        assert_eq!(merged[HISTORY_KINDS], learned);
+        let merged = merge_preferences(&imported.preferences, &BTreeMap::new());
+        assert!(!merged.contains_key(HISTORY_KINDS));
+        assert_eq!(merged["navPosition"], "left");
     }
 
     #[test]
