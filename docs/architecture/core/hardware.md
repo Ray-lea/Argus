@@ -11,7 +11,7 @@
 | `memory.rs`、`battery.rs`、`net.rs` | SMBIOS 内存条参数、电池 IOCTL 与 `GetIfTable2`/`GetAdaptersAddresses` 网络接口 | [内存控制器](#内存控制器) |
 | `disk.rs`、`disk/` | 零 I/O 磁盘发现、单盘后台工作线程、PnP 移除通知、卷层计数与控制器驱动白名单 | [磁盘的计数与温度](#磁盘的计数与温度)、[存储驱动的限定](#存储驱动的限定) |
 | `disk_details.rs`、`disk_details/` | 按物理磁盘编号的单次只读详情与 SMART/NVMe/SCSI 健康解析 | [磁盘详情接口](disk-details.md) |
-| `gpu.rs`、`gpu/`、`smooth_motion.rs`、`npu.rs` | D3DKMT 显卡/NPU 节点计时与显存、PnP 元数据、D3 电源门控与 Smooth Motion 探测 | [显卡](#显卡)、[显卡的电源状态](#显卡的电源状态)、[NPU](#npu) |
+| `gpu.rs`、`gpu/`、`smooth_motion.rs`、`npu.rs` | 显卡与 NPU 利用率、显存、PnP 元数据、D3 电源门控与 Smooth Motion 探测 | [显卡](#显卡)、[显卡的电源状态](#显卡的电源状态)、[NPU](#npu) |
 | `vendor_gpu/`、`nvml/`、`gpu_details.rs` | AMD ADL2、Intel IGCL 与 NVIDIA NVML 厂商遥测、电源域与设备详情 | [显卡厂商库](#显卡厂商库) |
 
 ## CPU 拓扑与虚拟化
@@ -225,4 +225,4 @@ NVML 的初始化会唤醒全部 NVIDIA 适配器，因此推迟到首个 NVIDIA
 
 `npu.rs` 从 System32 加载 `dxcore.dll`，按 `DXCORE_HARDWARE_TYPE_ATTRIBUTE_NPU` 枚举硬件 NPU 适配器。枚举排除软件与 GPU 适配器，并从 `gpu.rs` 的显卡列表中扣除同一 LUID 的设备。
 
-利用率取最忙的节点，通过 D3DKMT 的节点运行时间计算。适配器列表失效时重新枚举，并保留仍存在设备的计时基线。
+利用率取最忙的引擎。优先通过 DXCore 查询每个物理适配器上各引擎的累计运行时间（微秒），不支持或查询失败时回退到 D3DKMT 节点计时（100 纳秒），5 秒后重试 DXCore。两条路径均按无符号累计值计算增量，再除以单调时钟测得的采样间隔，结果最高为 100%。切换来源、计数器回退或采样间隔超过 35 秒时重新建立基线。适配器列表失效时重新枚举，并保留仍存在设备的计时基线。

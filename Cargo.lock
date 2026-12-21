@@ -372,6 +372,7 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+ "tracing",
  "windows 0.101.0",
 ]
 

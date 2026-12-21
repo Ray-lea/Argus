@@ -1,4 +1,4 @@
-//! NPUs via DXCore hardware-type attributes and D3DKMT scheduler node statistics.
+//! NPUs via DXCore engine timing with a D3DKMT scheduler fallback.
 
 #[cfg(windows)]
 use std::{collections::HashSet, ffi::c_void, time::Instant};
@@ -15,7 +15,7 @@ use windows::Win32::Graphics::DXCore::{
 use windows::core::{GUID, HRESULT, Interface, s, w};
 
 #[cfg(windows)]
-use super::gpu::{NodeCounter, adapter_statistics, luid_key, node_running_time, reconcile};
+use super::gpu::{adapter_statistics, luid_key, node_running_time, reconcile};
 #[cfg(windows)]
 use super::query::Retry;
 #[cfg(windows)]
@@ -54,8 +54,7 @@ struct Adapter {
     luid: LUID,
     id: String,
     name: String,
-    prev_running: Vec<NodeCounter>,
-    nodes_query: Retry,
+    timing: timing::Timing,
 }
 
 #[cfg(windows)]
@@ -167,6 +166,11 @@ impl NpuTracker {
 }
 
 #[cfg(windows)]
+mod dxcore;
+#[cfg(windows)]
+mod timing;
+
+#[cfg(windows)]
 mod ops {
     use super::*;
 
@@ -224,43 +228,17 @@ mod ops {
                 return None;
             }
             let name = description(&dxcore).unwrap_or_else(|| "NPU".into());
-            let mut nodes_query = Retry::default();
-            let nodes = nodes_query
-                .query(Instant::now(), || adapter_node_count(luid))
-                .unwrap_or(0);
-            log::info!(target: "argus_startup", "phase=npu.describe; instance={key}; nodes={nodes}");
             Some(Self {
                 dxcore,
                 luid,
                 id: key.to_string(),
                 name,
-                prev_running: (0..nodes).map(|_| NodeCounter::default()).collect(),
-                nodes_query,
+                timing: timing::Timing::default(),
             })
         }
 
         pub(super) fn sample(&mut self, now: Instant) -> NpuStats {
-            if self.prev_running.is_empty()
-                && let Some(nodes) = self
-                    .nodes_query
-                    .query(now, || adapter_node_count(self.luid))
-            {
-                self.prev_running.resize_with(nodes, NodeCounter::default);
-            }
-            let mut any_ok = false;
-            let util = self
-                .prev_running
-                .iter_mut()
-                .enumerate()
-                .filter_map(|(node, prev)| {
-                    let running = node_running_time("npu.node-statistics", self.luid, node as u32);
-                    any_ok |= running.is_some();
-                    prev.sample(running, Instant::now())
-                })
-                .reduce(f32::max);
-            if !any_ok {
-                self.prev_running.clear();
-            }
+            let util = self.timing.sample(now, &self.dxcore, self.luid);
             NpuStats {
                 id: self.id.clone(),
                 name: self.name.clone(),
@@ -288,11 +266,6 @@ mod ops {
         unsafe { adapter.GetProperty(DriverDescription, bytes.len(), bytes.as_mut_ptr().cast()) }
             .ok()?;
         Some(adapter_name(&bytes))
-    }
-
-    fn adapter_node_count(luid: LUID) -> Option<usize> {
-        let (nodes, _) = adapter_statistics("npu.adapter-statistics", luid)?;
-        (nodes > 0).then_some(nodes.min(MAX_NODES) as usize)
     }
 }
 

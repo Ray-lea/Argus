@@ -23,6 +23,7 @@ serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = "1.0.154"
 
 [target.'cfg(windows)'.dependencies]
+tracing = { version = "0.1.44", default-features = false, features = ["log"] }
 png = "0.18.1"
 windows = { workspace = true }
 
