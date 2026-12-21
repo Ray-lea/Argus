@@ -494,6 +494,30 @@ impl Desktop {
                     "settings.motion.window.desc",
                     vec![window_motion],
                 ));
+                // The Task Manager entries fade in only with the window fades on;
+                // the choice is kept while they are off.
+                use crate::frontend::backend::TASK_MANAGER_FADE;
+                let task_manager_fade = self.toggle(
+                    "task-manager-fade",
+                    label("settings.motion.taskManager.title"),
+                    self.prefs.get::<bool>(TASK_MANAGER_FADE, false),
+                    false,
+                    |this, on, window, cx| {
+                        this.preference(TASK_MANAGER_FADE, json!(on), window, cx);
+                    },
+                    window,
+                    cx,
+                );
+                cards.push(
+                    self.setting_text(
+                        "taskManagerFade",
+                        "KeyboardIcon",
+                        "settings.motion.taskManager.title",
+                        "settings.motion.taskManager.desc",
+                        vec![task_manager_fade],
+                    )
+                    .folded("taskManagerFade", crate::window_motion::enabled()),
+                );
                 let motion = self.motion_toggle("ui-motion", window, cx);
                 cards.push(self.setting_text(
                     "uiMotion",

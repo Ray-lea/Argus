@@ -286,6 +286,10 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name}（無法使用）",
       "error": "無法切換轉譯 GPU：{error}"
+    },
+    "taskManager": {
+      "title": "工作管理員入口淡入",
+      "desc": "從 Ctrl+Shift+Esc、工作列右鍵選單等入口開啟 Argus 時同樣淡入。關閉時視窗直接顯示，系統卡頓時也能盡快看到。"
     }
   },
   "data": {

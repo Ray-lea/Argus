@@ -308,6 +308,10 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (indisponível)",
       "error": "Não foi possível alterar a GPU de renderização: {error}"
+    },
+    "taskManager": {
+      "title": "Esmaecer ao abrir pelo Gerenciador de Tarefas",
+      "desc": "Esmaece a janela ao abrir o Argus por Ctrl+Shift+Esc, pelo menu da barra de tarefas ou por outro atalho do Gerenciador de Tarefas. Desativado, a janela aparece na hora, mesmo com o sistema sobrecarregado."
     }
   },
   "data": {

@@ -308,6 +308,10 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (unavailable)",
       "error": "Couldn't change the rendering GPU: {error}"
+    },
+    "taskManager": {
+      "title": "Fade in from Task Manager shortcuts",
+      "desc": "Fade the window in when Ctrl+Shift+Esc, the taskbar menu or another Task Manager shortcut opens Argus. When off, the window appears at once, even while the system is slow."
     }
   },
   "data": {

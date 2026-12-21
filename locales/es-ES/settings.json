@@ -308,6 +308,10 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (no disponible)",
       "error": "No se pudo cambiar la GPU de renderizado: {error}"
+    },
+    "taskManager": {
+      "title": "Fundido desde los accesos al Administrador de tareas",
+      "desc": "Muestra la ventana con un fundido cuando Ctrl+Shift+Esc, el menú de la barra de tareas u otro acceso al Administrador de tareas abre Argus. Desactivado, la ventana aparece al instante, incluso con el sistema sobrecargado."
     }
   },
   "data": {

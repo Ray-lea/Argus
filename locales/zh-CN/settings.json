@@ -308,6 +308,10 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name}（不可用）",
       "error": "无法切换渲染 GPU：{error}"
+    },
+    "taskManager": {
+      "title": "任务管理器入口淡入",
+      "desc": "从 Ctrl+Shift+Esc、任务栏右键菜单等入口打开 Argus 时同样淡入。关闭时窗口直接显示，系统卡顿时也能尽快看到。"
     }
   },
   "data": {

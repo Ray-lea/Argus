@@ -308,6 +308,10 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (kullanılamıyor)",
       "error": "İşleme GPU'su değiştirilemedi: {error}"
+    },
+    "taskManager": {
+      "title": "Görev Yöneticisi kısayollarıyla açarken yavaşça göster",
+      "desc": "Argus, Ctrl+Shift+Esc, görev çubuğu menüsü veya başka bir Görev Yöneticisi kısayoluyla açıldığında pencere yavaşça belirir. Kapalıyken pencere, sistem yavaşladığında bile hemen görünür."
     }
   },
   "data": {

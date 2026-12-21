@@ -308,6 +308,10 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (indisponible)",
       "error": "Impossible de changer le GPU de rendu : {error}"
+    },
+    "taskManager": {
+      "title": "Fondu depuis les accès au Gestionnaire des tâches",
+      "desc": "Affiche la fenêtre en fondu lorsque Ctrl+Shift+Esc, le menu de la barre des tâches ou un autre accès au Gestionnaire des tâches ouvre Argus. Désactivé, la fenêtre apparaît immédiatement, même si le système est surchargé."
     }
   },
   "data": {

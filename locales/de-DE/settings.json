@@ -308,6 +308,10 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (nicht verfügbar)",
       "error": "Die Render-GPU konnte nicht geändert werden: {error}"
+    },
+    "taskManager": {
+      "title": "Einblenden bei Task-Manager-Aufrufen",
+      "desc": "Blendet das Fenster sanft ein, wenn Strg+Umschalt+Esc, das Taskleistenmenü oder ein anderer Task-Manager-Aufruf Argus öffnet. Ausgeschaltet erscheint das Fenster sofort, auch wenn das System ausgelastet ist."
     }
   },
   "data": {

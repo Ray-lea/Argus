@@ -11,7 +11,7 @@ mod failure_texts;
 pub(in crate::frontend) mod settings_edit;
 mod settings_reply;
 mod task_manager;
-pub(super) use task_manager::TaskManagerActivation;
+pub(super) use task_manager::{TASK_MANAGER_FADE, TaskManagerActivation};
 
 use admission::Admission;
 use settings_edit::{Quit, SettingsEdit};

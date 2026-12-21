@@ -308,6 +308,10 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name}（利用不可）",
       "error": "描画 GPU を切り替えられませんでした：{error}"
+    },
+    "taskManager": {
+      "title": "タスク マネージャーの起動操作でフェードイン",
+      "desc": "Ctrl+Shift+Esc やタスク バーのメニューなど、タスク マネージャーの起動操作で Argus を開いたときもウィンドウをフェードインします。オフにすると、システムが重いときでもすぐに表示されます。"
     }
   },
   "data": {

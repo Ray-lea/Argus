@@ -308,6 +308,10 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name}(사용 불가)",
       "error": "렌더링 GPU 설정을 변경하지 못했습니다: {error}"
+    },
+    "taskManager": {
+      "title": "작업 관리자 바로 가기로 열 때 서서히 표시",
+      "desc": "Ctrl+Shift+Esc, 작업 표시줄 메뉴 등 작업 관리자를 여는 바로 가기로 Argus를 열 때도 창이 서서히 나타납니다. 끄면 시스템이 느릴 때도 창이 바로 표시됩니다."
     }
   },
   "data": {

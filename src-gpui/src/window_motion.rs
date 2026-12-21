@@ -17,17 +17,22 @@ use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindo
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, LWA_ALPHA,
-    PostMessageW, SC_MINIMIZE, SC_RESTORE, STYLESTRUCT, SW_HIDE, SW_MINIMIZE, SW_RESTORE,
-    SW_SHOWNA, SendMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW, ShowWindow, WM_APP,
-    WM_NCDESTROY, WM_STYLECHANGED, WM_STYLECHANGING, WM_SYSCOMMAND, WM_WINDOWPOSCHANGED,
-    WS_EX_LAYERED,
+    GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, KillTimer,
+    LWA_ALPHA, PostMessageW, SC_MINIMIZE, SC_RESTORE, STYLESTRUCT, SW_HIDE, SW_MINIMIZE,
+    SW_RESTORE, SW_SHOWNA, SendMessageW, SetLayeredWindowAttributes, SetTimer, SetWindowLongPtrW,
+    ShowWindow, WM_APP, WM_NCDESTROY, WM_STYLECHANGED, WM_STYLECHANGING, WM_SYSCOMMAND, WM_TIMER,
+    WM_WINDOWPOSCHANGED, WS_EX_LAYERED,
 };
 
 const SUBCLASS: usize = 0x46414445;
 const FRAME: u32 = WM_APP + 0x46;
 /// A request from another thread, carried out on the window's own.
 const REQUEST: u32 = WM_APP + 0x47;
+/// The window timer that ends a guarded fade in (`show_guarded`).
+const GUARD: usize = SUBCLASS;
+/// How long a guarded fade in may run: well past the fade itself, so only
+/// a starved clock reaches it.
+const GUARD_MS: u32 = 500;
 static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
 static LEAVING: AtomicBool = AtomicBool::new(false);
 static CHANGING: AtomicUsize = AtomicUsize::new(0);
@@ -433,6 +438,26 @@ pub(crate) fn show_immediately(hwnd: HWND) {
     }
 }
 
+/// Like [`show`], for the launcher when the fade is wanted there: a fade in
+/// the clock does not carry through in time ends opaque at once, as
+/// [`show_immediately`] would. The window thread's own timer ends it, which
+/// needs no other thread to be scheduled. Called only on the window thread
+/// after authenticating the request.
+pub(crate) fn show_guarded(hwnd: HWND) {
+    debug_assert_eq!(unsafe { GetWindowThreadProcessId(hwnd, None) }, unsafe {
+        GetCurrentThreadId()
+    });
+    let Some(data) = crate::subclass::data(hwnd, Some(procedure), SUBCLASS) else {
+        apply(hwnd, Target::Shown);
+        return;
+    };
+    let motion = unsafe { &*(data as *const Motion) };
+    motion.request(hwnd, Target::Shown);
+    if motion.fade.get().is_some() {
+        unsafe { SetTimer(Some(hwnd), GUARD, GUARD_MS, None) };
+    }
+}
+
 pub fn hide(hwnd: HWND) {
     dispatch(hwnd, Op::Go(Target::Hidden));
 }
@@ -475,6 +500,20 @@ unsafe extern "system" fn procedure(
             if done || !motion.alpha(hwnd, alpha) {
                 motion.finish(hwnd, fade.target);
             }
+        }
+        return LRESULT(0);
+    }
+    if msg == WM_TIMER && wparam.0 == GUARD {
+        unsafe {
+            let _ = KillTimer(Some(hwnd), GUARD);
+        }
+        // A fade out begun since then is left to run.
+        if motion
+            .fade
+            .get()
+            .is_some_and(|fade| fade.target == Target::Shown)
+        {
+            motion.finish(hwnd, Target::Shown);
         }
         return LRESULT(0);
     }
