@@ -391,6 +391,7 @@ fn drawn<'a>(
         curves,
         style: look.style,
         grouping: look.grouping,
+        value_mode: look.value_color_mode,
         value_color: (look.value_color_mode == crate::settings::ColorMode::Custom)
             .then(|| crate::settings::parse_hex_color(&look.value_color))
             .flatten(),

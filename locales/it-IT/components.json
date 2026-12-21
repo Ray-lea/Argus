@@ -219,6 +219,8 @@
       "title": "Colore valori",
       "desc": "Colore dei valori in stato normale; cambia in base alle soglie quando vengono superate.",
       "default": "Monocromatico",
+      "device": "Per dispositivo",
+      "level": "Per livello",
       "custom": "Personalizzato",
       "pick": "Colore"
     },

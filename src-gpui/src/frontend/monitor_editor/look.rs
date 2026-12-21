@@ -278,6 +278,8 @@ impl Desktop {
             "setting-desktopColor",
             [
                 (ColorMode::Monochrome, "default"),
+                (ColorMode::Colored, "device"),
+                (ColorMode::Level, "level"),
                 (ColorMode::Custom, "custom"),
             ]
             .into_iter()

@@ -219,6 +219,8 @@
       "title": "Wertfarbe",
       "desc": "Farbe der Werte im Normalzustand; bei Überschreitung gelten die Schwellenwerte.",
       "default": "Einfarbig",
+      "device": "Nach Gerät",
+      "level": "Nach Stufe",
       "custom": "Benutzerdefiniert",
       "pick": "Farbe"
     },

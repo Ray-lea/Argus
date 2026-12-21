@@ -25,6 +25,9 @@ pub(in crate::frontend) struct Inks {
     faint: Hsla,
     /// A value while no limit is past: the text's, or one's own.
     value: Hsla,
+    /// How a normal value is colored, and the palette its modes ask of.
+    mode: ColorMode,
+    palette: Palette,
     high: Hsla,
     critical: Hsla,
     /// Behind the text once little lies under it: dark under light text.
@@ -85,9 +88,22 @@ impl Inks {
             muted: if bare { p.ink.opacity(0.86) } else { p.muted },
             faint: if bare { p.ink.opacity(0.74) } else { p.faint },
             value: own.unwrap_or(p.ink),
+            mode: look.value_color_mode,
+            palette: *p,
             high: p.heat,
             critical: p.danger,
             halo: halo(background, p),
+        }
+    }
+
+    /// A normal value of `metric`: its device's under **by device**, a
+    /// calm green under **by level**, the chosen colour under **custom**,
+    /// the text's otherwise.
+    pub fn normal(&self, metric: Metric) -> Hsla {
+        match self.mode {
+            ColorMode::Colored => metric_color(metric, self.palette),
+            ColorMode::Level => self.palette.ok,
+            ColorMode::Monochrome | ColorMode::Custom => self.value,
         }
     }
 
@@ -176,7 +192,7 @@ pub(super) fn written(text: &str, value: &Value, size: Face, weight: FontWeight,
     let figure = if value.quiet {
         i.faint
     } else {
-        level.unwrap_or(i.value)
+        level.unwrap_or_else(|| i.normal(value.metric))
     };
     let unit = level.unwrap_or(i.muted);
     let display = (size.display && !value.quiet).then(theme::display_font);
