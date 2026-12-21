@@ -310,7 +310,7 @@ fn spawn_worker(
 }
 
 pub fn status(app: &Host) -> UpdateStatus {
-    app.updates().0.lock().unwrap().status.clone()
+    app.updates().0.lock().unwrap().told()
 }
 
 fn publish(app: &Host, status: &UpdateStatus) {
@@ -327,7 +327,7 @@ fn update_status(app: &Host, f: impl FnOnce(&mut Inner)) {
     let status = {
         let mut inner = updates.0.lock().unwrap();
         f(&mut inner);
-        inner.status.clone()
+        inner.told()
     };
     publish(app, &status);
 }
@@ -342,7 +342,7 @@ fn update_found(app: &Host, generation: u64, f: impl FnOnce(&mut Inner)) -> bool
             return false;
         }
         f(&mut inner);
-        inner.status.clone()
+        inner.told()
     };
     publish(app, &status);
     true
@@ -939,7 +939,7 @@ pub async fn check(app: &Host) {
         let begun = inner.begin_check();
         // Behind a check of the channel before, which looks again once it
         // ends: the state says checking.
-        let queued = (inner.status.state != before).then(|| inner.status.clone());
+        let queued = (inner.status.state != before).then(|| inner.told());
         (begun, queued)
     };
     if let Some(status) = queued {
@@ -950,7 +950,10 @@ pub async fn check(app: &Host) {
     };
     loop {
         check_once(app, generation).await;
-        let again = app.updates().0.lock().unwrap().end_check(generation);
+        // Told even when nothing else changed: a check asked for knows by
+        // the count that it has ended (`UpdateStatus::checks_ended`).
+        let mut again = None;
+        update_status(app, |inner| again = inner.end_check(generation));
         match again {
             Some(next) => generation = next,
             None => break,
@@ -1477,7 +1480,7 @@ pub fn install(app: &Host) -> Result<(), InstallError> {
         let ready = inner
             .start_install()
             .ok_or_else(|| InstallError::failed(tr!("updater.nothingReady")))?;
-        let status = inner.status.clone();
+        let status = inner.told();
         drop(inner);
         publish(app, &status);
         ready

@@ -76,6 +76,11 @@ pub struct UpdateStatus {
     pub source: Option<String>,
     /// Not an installation (the standalone exe): updates are downloaded by hand.
     pub portable: bool,
+    /// Checks ended since Argus started, whatever they came to: a check
+    /// asked for has ended once this passes its value at the request, even
+    /// when the states in between were merged away. Set as the status is
+    /// told (`Inner::told`).
+    pub checks_ended: u64,
 }
 
 /// The verified installer of `version`, on disk.
@@ -100,6 +105,8 @@ pub(crate) struct Inner {
     /// Bumped by `reset`: what a running check finds after that belongs to
     /// the channel before, so it drops it.
     pub(crate) generation: u64,
+    /// Checks ended so far (`UpdateStatus::checks_ended`).
+    ended: u64,
 }
 
 impl Inner {
@@ -111,6 +118,15 @@ impl Inner {
             checking: None,
             again: false,
             generation: 0,
+            ended: 0,
+        }
+    }
+
+    /// The status as it is told: with the checks ended so far.
+    pub(crate) fn told(&self) -> UpdateStatus {
+        UpdateStatus {
+            checks_ended: self.ended,
+            ..self.status.clone()
         }
     }
 
@@ -161,8 +177,10 @@ impl Inner {
     /// Ends a check of `generation`, or returns the generation to check again
     /// for when a check was asked for after a reset (`begin_check`). Under
     /// the same lock as `reset` and `begin_check`, so a request either
-    /// reaches this check or finds none running and starts one.
+    /// reaches this check or finds none running and starts one. Either way
+    /// the check is counted as ended (`told`).
     pub(crate) fn end_check(&mut self, generation: u64) -> Option<u64> {
+        self.ended += 1;
         if self.again && self.generation != generation {
             self.again = false;
             self.checking = Some(self.generation);
