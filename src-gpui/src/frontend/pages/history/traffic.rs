@@ -32,7 +32,21 @@ impl View {
         if !self.backfilled {
             self.estimates.clear();
         }
-        self.backfilled = !parts.iter().any(|r| r.unavailable);
+        let changed_baseline = self.backfilled
+            && parts.iter().any(|row| {
+                !row.unavailable
+                    && row.since_ms.is_some()
+                    && self
+                        .estimates
+                        .iter()
+                        .any(|prior| prior.day == row.day && prior.since_ms != row.since_ms)
+            });
+        if changed_baseline {
+            // A ledger-only refresh can introduce the first direct sample.
+            // Requery the prefix immediately, without adding overlapping bytes.
+            self.asked = None;
+        }
+        self.backfilled = !changed_baseline && !parts.iter().any(|r| r.unavailable);
         let mut rows = Vec::new();
         for part in parts {
             if part.estimated {
@@ -1115,6 +1129,40 @@ mod tests {
         view.invalidate();
         assert!(view.asked.is_none() && view.generation.is_none());
         assert!(view.estimates.is_empty() && !view.backfilled);
+    }
+
+    #[test]
+    fn first_direct_sample_rechecks_the_cached_full_day_estimate() {
+        let mut view = View::default();
+        let estimate = TrafficDay {
+            day: 42,
+            estimated: true,
+            received: 100,
+            ..Default::default()
+        };
+        view.accept_month(std::slice::from_ref(&estimate));
+        view.asked = Some((31, Instant::now()));
+        let direct = TrafficDay {
+            day: 42,
+            since_ms: Some(123),
+            received: 7,
+            ..Default::default()
+        };
+        let rows = view.accept_month(std::slice::from_ref(&direct));
+        assert_eq!(rows[0].received, 7);
+        assert!(!view.backfilled && view.asked.is_none());
+
+        let prior = TrafficDay {
+            since_ms: direct.since_ms,
+            received: 90,
+            ..estimate
+        };
+        view.asked = Some((31, Instant::now()));
+        let rows = view.accept_month(&[direct.clone(), prior]);
+        assert_eq!(rows[0].received, 97);
+        let rows = view.accept_month(&[direct]);
+        assert_eq!(rows[0].received, 97);
+        assert!(view.backfilled && view.asked.is_some());
     }
 
     #[test]
