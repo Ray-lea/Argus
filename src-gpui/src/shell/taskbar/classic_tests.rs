@@ -849,6 +849,42 @@ impl Other {
 }
 
 #[test]
+fn classic_bar_turned_off_and_on_beside_another_program_comes_back_where_it_was() {
+    let mut bar = Fixture::new(false);
+    Arc::make_mut(&mut bar.worker.shared.state.lock().unwrap().groups).truncate(1);
+    let natural = bar.span();
+    let mut other = Other {
+        at_end: true,
+        own: (natural.1 - natural.0) / 6,
+        set: None,
+    };
+    assert!(other.own > 2 * bar.gap());
+    // The other program there first, as when Argus starts after it.
+    other.check(&bar);
+    let alone = bar.span();
+    assert_eq!(alone, (natural.0, natural.1 - other.own));
+    let settle = |bar: &mut Fixture, other: &mut Other| {
+        for _ in 0..3 {
+            bar.refresh();
+            other.check(bar);
+        }
+        bar.monitor()
+    };
+    let first = settle(&mut bar, &mut other);
+    assert!(first.1 <= alone.1);
+    // Each time it goes, the monitor gives back the other program's share
+    // too: taking it again, the other program leaves the buttons as it did
+    // alone, not its share shorter each time, nor the monitor further from
+    // the tray each time it comes back (#708).
+    for _ in 0..3 {
+        bar.worker.detach();
+        other.check(&bar);
+        assert_eq!(bar.span(), alone);
+        assert_eq!(settle(&mut bar, &mut other), first);
+    }
+}
+
+#[test]
 fn classic_bar_at_the_start_shares_the_buttons_with_another_program_narrowing_them() {
     for at_end in [true, false] {
         let mut bar = Fixture::new(false);
