@@ -52,15 +52,21 @@ fn spring_glides_settle_in_a_time_that_barely_grows_with_the_distance() {
     assert_eq!(smooth_scroll::curve(), WheelCurve::Spring);
 }
 
+/// Issue 582: with reduced motion a segment takes no time at all, whatever
+/// its distance or the motion it would carry.
 #[test]
-fn ease_in_out_durations_follow_chromium_inverse_delta() {
-    let close = |a: f32, b: f32| (a - b).abs() < 1e-6;
-    let ease = |distance: f32| WheelCurve::EaseInOut.duration(distance, REST);
-    assert!(close(ease(100.), 0.2));
-    assert!(close(ease(-120.), 0.2));
-    assert!(close(ease(300.), 0.15));
-    assert!(close(ease(900.), 0.1));
-    assert_eq!(WheelCurve::EaseInOut.longest(), Duration::from_millis(200));
+fn immediate_segments_end_where_they_start() {
+    for distance in [0.4, 100., -100., 1e6] {
+        assert_eq!(WheelCurve::Immediate.duration(distance, REST), 0.);
+    }
+    let moving = Motion {
+        rate: 12.,
+        accel: -300.,
+    };
+    assert_eq!(WheelCurve::Immediate.duration(100., moving), 0.);
+    assert_eq!(WheelCurve::Immediate.longest(), Duration::ZERO);
+    let (y, end) = WheelCurve::Immediate.progress(moving, 0., 0.);
+    assert_eq!((y, end), (1., REST));
 }
 
 #[test]
@@ -69,11 +75,8 @@ fn a_notch_starts_at_once_without_a_jolt_and_eases_out() {
     // From rest, with neither velocity nor acceleration: no jolt.
     let (y, start) = at(0.);
     assert_eq!((y, start.rate, start.accel), (0., 0., 0.));
-    // Yet it moves at once: 6 px of 100 in the first 16 ms, where the
-    // ease-in-out curve has moved one and a half.
+    // Yet it moves at once: 6 px of 100 in the first 16 ms.
     assert!((0.05..0.07).contains(&at(0.016).0), "{}", at(0.016).0);
-    let ease = WheelCurve::EaseInOut.progress(REST, 0.2, 0.016).0;
-    assert!(ease < 0.02, "{ease}");
     // Fastest at 2/ω, about 36 ms in, at 1,500 px/s for 100 px.
     let peak = at(2. / smooth_scroll::SPRING_OMEGA).1.rate;
     assert!((14.5..15.5).contains(&peak), "{peak}");
@@ -84,7 +87,7 @@ fn a_notch_starts_at_once_without_a_jolt_and_eases_out() {
 }
 
 #[test]
-fn both_curves_rise_monotonically_to_their_end_with_the_motion_they_carry() {
+fn the_spring_rises_monotonically_to_its_end_with_the_motion_it_carries() {
     // The motion a glide has 25 ms into a notch, carried into a segment
     // toward a second notch's target: velocity and acceleration over the
     // segment's distance.
@@ -98,50 +101,35 @@ fn both_curves_rise_monotonically_to_their_end_with_the_motion_they_carry() {
         rate: 3.,
         accel: -200.,
     };
-    for (curve, motions) in [
-        (WheelCurve::Spring, &[REST, carried, decelerating][..]),
-        (WheelCurve::EaseInOut, &[REST, carried][..]),
-    ] {
-        for &motion in motions {
-            let duration = curve.duration(100., motion);
-            assert_eq!(curve.progress(motion, duration, 0.).0, 0.);
-            assert_eq!(curve.progress(motion, duration, duration).0, 1.);
-            let mut prev = 0f32;
-            for step in 0..=400 {
-                let t = duration * step as f32 / 400.;
-                let (y, at) = curve.progress(motion, duration, t);
-                assert!(
-                    y + 1e-5 >= prev && y <= 1.,
-                    "{curve:?} went back or past its end: {y} after {prev} at {t}, {motion:?}"
-                );
-                assert!(at.rate >= -1e-3, "{curve:?} reversed at {t}, {motion:?}");
-                prev = y;
-            }
+    let curve = WheelCurve::Spring;
+    for motion in [REST, carried, decelerating] {
+        let duration = curve.duration(100., motion);
+        assert_eq!(curve.progress(motion, duration, 0.).0, 0.);
+        assert_eq!(curve.progress(motion, duration, duration).0, 1.);
+        let mut prev = 0f32;
+        for step in 0..=400 {
+            let t = duration * step as f32 / 400.;
+            let (y, at) = curve.progress(motion, duration, t);
+            assert!(
+                y + 1e-5 >= prev && y <= 1.,
+                "the spring went back or past its end: {y} after {prev} at {t}, {motion:?}"
+            );
+            assert!(at.rate >= -1e-3, "the spring reversed at {t}, {motion:?}");
+            prev = y;
         }
     }
 }
 
 #[test]
-fn curves_start_with_the_motion_they_carry() {
-    // A retargeted glide keeps its velocity, and on the spring its
-    // acceleration too: neither jumps.
+fn the_spring_starts_with_the_motion_it_carries() {
+    // A retargeted glide keeps its velocity and its acceleration: neither
+    // jumps.
     let motion = Motion {
         rate: 4.,
         accel: -150.,
     };
     let (_, start) = WheelCurve::Spring.progress(motion, 1., 0.);
     assert!((start.rate - 4.).abs() < 1e-4 && (start.accel + 150.).abs() < 1e-2);
-    let (_, start) = WheelCurve::EaseInOut.progress(
-        Motion {
-            rate: 10.,
-            accel: 0.,
-        },
-        0.2,
-        0.,
-    );
-    assert!((start.rate - 10.).abs() < 0.1, "{}", start.rate);
-    // Ease-in-out is CSS's: halfway at half time.
-    assert!((WheelCurve::EaseInOut.progress(REST, 0.2, 0.1).0 - 0.5).abs() < 1e-4);
 }
 
 #[test]
@@ -351,6 +339,19 @@ impl Paging {
             .unwrap();
     }
 
+    /// A notch of `lines` through the scroller's own wheel listener. The
+    /// simulated event draws the frame that starts the glide.
+    fn wheel(&mut self, lines: f32) {
+        let mut visual = VisualTestContext::from_window(self.window.into(), &self.cx);
+        visual.simulate_event(ScrollEvent {
+            position: point(px(50.), px(50.)),
+            delta: ScrollDelta::Lines(point(0., lines)),
+            modifiers: Modifiers::default(),
+            touch_phase: TouchPhase::Moved,
+            source: ScrollSource::Pointer,
+        });
+    }
+
     fn notch(&mut self, pages: f32) -> f32 {
         let mut visual = VisualTestContext::from_window(self.window.into(), &self.cx);
         visual.simulate_event(ScrollEvent {
@@ -406,29 +407,121 @@ fn a_notch_glides_from_rest_and_eases_out_to_its_target() {
     assert_eq!(scroll.offset().y, px(-100.));
 }
 
-/// Reduced motion: glides that start after the curve changes take the
-/// ease-in-out curve, which has barely moved a fifth of the way in, where
-/// the spring is past a fifth of the notch.
+/// Reduced motion for the length of a test, put back even when it fails.
+struct ReducedMotion;
+impl ReducedMotion {
+    fn new() -> Self {
+        smooth_scroll::set_curve(WheelCurve::Immediate);
+        Self
+    }
+}
+impl Drop for ReducedMotion {
+    fn drop(&mut self) {
+        smooth_scroll::set_curve(WheelCurve::Spring);
+    }
+}
+
+/// A glide keeps the curve it started with: one running when motion is
+/// reduced goes on gliding, and the next notch lands in the next frame.
 #[test]
 fn glides_take_the_curve_set_when_they_start() {
-    smooth_scroll::set_curve(WheelCurve::EaseInOut);
+    let mut paging = Paging::new(200., 1.);
+    let scroll = paging.scroll.clone();
+    let start = Instant::now();
+    assert!(scroll.scroll_by_lines(point(0., -3.)));
+    paging.frame();
+    let _reduced = ReducedMotion::new();
+    paging.frame();
+    if start.elapsed() < Duration::from_millis(100) {
+        assert!(
+            scroll.gliding(),
+            "the spring's glide stopped with the curve"
+        );
+        assert!(scroll.offset().y > px(-100.), "the spring's glide jumped");
+    }
+    assert!(scroll.scroll_by_lines(point(0., -3.)));
+    paging.frame();
+    assert_eq!(scroll.offset().y, px(-200.));
+    assert!(!scroll.gliding());
+}
+
+/// Issue 582: with reduced motion a notch, through the scroller's own
+/// listener or its handle (the tables), a page and a glide to an offset
+/// (the tables' page keys) each land in the next frame, where the scroller
+/// stops gliding.
+#[test]
+fn with_reduced_motion_scrolling_lands_in_the_next_frame() {
+    let _reduced = ReducedMotion::new();
+    let mut paging = Paging::new(200., 1.);
+    let scroll = paging.scroll.clone();
+    paging.wheel(-3.);
+    paging.frame();
+    assert_eq!(scroll.offset().y, px(-100.));
+    assert!(!scroll.gliding());
+    assert!(scroll.scroll_by_lines(point(0., -3.)));
+    paging.frame();
+    assert_eq!(scroll.offset().y, px(-200.));
+    paging
+        .cx
+        .update_window(paging.window.into(), |_, window, _| {
+            assert!(scroll.scroll_by_pages(point(0., -1.), window.scale_factor()));
+        })
+        .unwrap();
+    paging.frame();
+    assert_eq!(scroll.offset().y, px(-375.));
+    assert!(scroll.glide_to(point(px(0.), px(-1000.))));
+    paging.frame();
+    assert_eq!(scroll.offset().y, px(-1000.));
+    assert!(!scroll.gliding());
+}
+
+/// Notches that come before the next frame add up. One turned back starts
+/// from where the content shows, as it does during a glide. (A simulated
+/// wheel event draws a frame of its own; the handle does not.)
+#[test]
+fn with_reduced_motion_notches_before_a_frame_add_up() {
+    let _reduced = ReducedMotion::new();
     let mut paging = Paging::new(200., 1.);
     let scroll = paging.scroll.clone();
     assert!(scroll.scroll_by_lines(point(0., -3.)));
+    assert!(scroll.scroll_by_lines(point(0., -3.)));
+    assert_eq!(scroll.offset().y, px(0.));
+    assert_eq!(scroll.wheel_target().y, px(-200.));
     paging.frame();
-    let start = Instant::now();
-    std::thread::sleep(Duration::from_millis(30));
+    assert_eq!(scroll.offset().y, px(-200.));
+    assert!(scroll.scroll_by_lines(point(0., -3.)));
+    assert!(scroll.scroll_by_lines(point(0., 3.)));
     paging.frame();
-    if start.elapsed() < Duration::from_millis(45) {
-        let moved = -f32::from(scroll.offset().y);
-        assert!(
-            moved < 15.,
-            "ease-in-out moved {moved} px in its first fifth"
-        );
-    }
-    paging.settle();
     assert_eq!(scroll.offset().y, px(-100.));
-    smooth_scroll::set_curve(WheelCurve::Spring);
+}
+
+/// At 150 % the far edge lies between device pixels: reduced motion lands on
+/// it exactly, so that the next notch goes on to the scroller around.
+#[test]
+fn with_reduced_motion_a_notch_lands_exactly_on_an_edge_between_device_pixels() {
+    let _reduced = ReducedMotion::new();
+    let mut cx = TestAppContext::single();
+    let scroll = ScrollHandle::new();
+    let window = cx.add_window({
+        let scroll = scroll.clone();
+        |_, _| Tall {
+            scroll,
+            content_pixels: 253.,
+        }
+    });
+    cx.update_window(window.into(), |_, window, cx| {
+        window.set_scale_factor(1.5);
+        window.refresh();
+        window.draw(cx).clear(cx);
+        let end = -scroll.max_offset().y;
+        assert!(window.pixel_snap(end) > end);
+        assert!(scroll.scroll_by_lines(point(0., -30.)));
+        window.refresh();
+        window.draw(cx).clear(cx);
+        assert_eq!(scroll.offset().y, end);
+        assert!(!scroll.scroll_by_lines(point(0., -3.)));
+    })
+    .unwrap();
 }
 
 /// At 125 % a page of a box 251 device pixels tall (219.625 of them) is cut

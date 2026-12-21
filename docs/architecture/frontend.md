@@ -211,7 +211,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 滚动手感
 
-滚轮的滑行曲线由 `charts.rs` 的 `apply_motion` 随**界面动画**选择（`smooth_scroll::set_curve`）。开启时用三阶临界阻尼曲线（`WheelCurve::Spring`），参照 Apple 界面的物理动画：内容前往的点按 UIKit 的减速方式指数地趋近滚轮目标，内容再以同一速率的临界阻尼弹簧跟随该点。关闭时用缓入缓出曲线，约 200 ms。
+滚轮的滑行曲线由 `charts.rs` 的 `apply_motion` 随**界面动画**选择（`smooth_scroll::set_curve`）。开启时用三阶临界阻尼曲线（`WheelCurve::Spring`），参照 Apple 界面的物理动画：内容前往的点按 UIKit 的减速方式指数地趋近滚轮目标，内容再以同一速率的临界阻尼弹簧跟随该点。关闭时不滑行（`WheelCurve::Immediate`），滚轮与按页滚动都在下一帧到位。
 
 一格 100 px 从静止起步，速度与加速度都从零开始，但立即移动：最初 16 ms 移动 6 px，约 36 ms 时最快（约 1500 px/s），170 ms 内停在半像素以内。WebKit 的动画滚动最长 200 ms，曲线的停稳时间落在其中。
 
@@ -227,7 +227,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 拉伸平移的是滚动句柄的边界，滚动条与进程页的分组标记据此定位，因此扣除拉伸量（`bounce::Stretch`）：表格在列表布局后记下拉伸距离，滚动条画在后面；页面容器在内容平移前记下未拉伸的顶边，滚动条画在容器内。滚动条与分组标记因此停在原处。
 
-表格的 PageUp、PageDown、Home 与 End 以滚轮的滑行曲线滚到所选行（`tables::paging`），从进行中的滑行的终点算起，连按时依次接续；↑ ↓ 每次一行，直接定位。行数自上次布局后变化时，按原方式直接定位。
+表格的 PageUp、PageDown、Home 与 End 以滚轮的滑行曲线滚到所选行（`tables::paging`），从进行中的滑行的终点算起，连按时依次接续，关闭界面动画时直接定位；↑ ↓ 每次一行，直接定位。行数自上次布局后变化时，按原方式直接定位。
 
 ### 悬停提示
 
