@@ -302,7 +302,12 @@ impl Desktop {
                 "tabIcons": tab_icons,
                 "pickingWindow": self.process.picking_window,
                 "pickWindowLeftOfMore": pick_left_of_more,
+                "viewsLeft": anchors
+                    .get("seg:process-view")
+                    .filter(|_| self.nav.page == Page::Processes)
+                    .map(|views| f32::from(views.left())),
             });
+            layout["treemap"] = self.treemap_state(window, cx);
             let rect = |b: Bounds<Pixels>| {
                 [
                     f32::from(b.left()),

@@ -1,4 +1,16 @@
 {
+  "treemap": {
+    "unattributed": "Unattributed (kernel / cache / shared)",
+    "idle": "Idle",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Memory",
+      "sideBySide": "Side by side",
+      "stacked": "Stacked"
+    },
+    "other": "Other",
+    "filtered": "Not matched"
+  },
   "visibility": {
     "toggle": "Hide system processes",
     "show": "Show system processes",

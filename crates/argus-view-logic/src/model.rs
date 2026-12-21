@@ -2391,6 +2391,8 @@ mod tests {
                 ProcessView::List => [&[20, 21, 22], &[30, 31], &[4, 10, 40, 41]],
                 ProcessView::Apps => [&[20, 22], &[30], &[4, 10, 40, 41]],
                 ProcessView::Tree => [&[20, 22], &[30], &[4, 40, 41]],
+                // The treemap draws the rows of the apps view.
+                ProcessView::Treemap => [&[20, 22], &[30], &[4, 10, 40, 41]],
             };
             for (group, expected) in groups.iter().zip(expected) {
                 assert_eq!(group.1, expected, "{mode} {}", group.0);
@@ -2659,9 +2661,15 @@ mod tests {
                 },
             );
             assert_eq!(rows[0].key, "u:user:pc\\alice", "{mode}");
-            assert!(rows[0].expandable && !rows[0].expanded);
             assert_eq!(rows[0].member_count(), 3);
             assert_eq!(rows[0].metric(col("cpu")), Some(35.));
+            // The treemap draws no headings to unfold: every program shows.
+            if mode == ProcessView::Treemap {
+                assert!(rows[0].expanded);
+                assert_eq!(by_user(&rows)[0].1.len(), 2);
+                continue;
+            }
+            assert!(rows[0].expandable && !rows[0].expanded);
             assert_eq!(rows[1].key, "u:user:pc\\bob", "{mode}");
             assert!(rows[1].expanded);
         }

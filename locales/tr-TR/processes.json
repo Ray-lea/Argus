@@ -1,4 +1,16 @@
 {
+  "treemap": {
+    "unattributed": "Atfedilmemiş (çekirdek / önbellek / paylaşılan)",
+    "idle": "Boşta",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Bellek",
+      "sideBySide": "Yan yana",
+      "stacked": "Alt alta"
+    },
+    "other": "Diğer",
+    "filtered": "Eşleşmeyen"
+  },
   "visibility": {
     "toggle": "Sistem işlemlerini gizle",
     "show": "Sistem işlemlerini göster",

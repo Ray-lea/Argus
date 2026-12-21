@@ -1249,6 +1249,7 @@ impl Desktop {
             }
             FrontendAction::Page(page) => {
                 self.process.details_hold = None;
+                self.process.treemap_hovered.take();
                 if self.nav.page != page {
                     self.nav.page_epoch = self.nav.page_epoch.wrapping_add(1);
                     self.nav.page_direction =
@@ -1310,9 +1311,16 @@ impl Desktop {
             }
             FrontendAction::View(view) => {
                 self.release_details(cx);
+                self.process.treemap_hovered.take();
                 self.process.view = view;
                 self.prefs.set("view", view);
                 self.rebuild_rows(false, cx);
+            }
+            FrontendAction::TreemapMode(mode) => {
+                self.process.treemap_hovered.take();
+                self.process.treemap_mode = mode;
+                self.prefs.set("treemapMode", mode);
+                cx.notify();
             }
             FrontendAction::ConnectionView(view) => {
                 self.net_lists.connection_view = view;

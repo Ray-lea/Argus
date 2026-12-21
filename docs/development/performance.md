@@ -105,10 +105,11 @@ cargo build --release -p argus-window-probe --features capture
 
 ### 测量场景
 
-`tools/window-probe/scenarios` 提供七个预设场景文件。以下四个场景配合 `--fixture tools/window-probe/fixtures/desktop.json --stream-fixture` 使用：
+`tools/window-probe/scenarios` 提供八个预设场景文件。以下五个场景配合 `--fixture tools/window-probe/fixtures/desktop.json --stream-fixture` 使用：
 
 - `process-scroll.json`：在进程页的应用视图与列表视图中，用滚轮连续上下滚动并在半程推进采样。
 - `sampling.json`：在进程页、CPU 总览和多核视图中，每秒推进一次采样。
+- `treemap.json`：在进程页的应用视图、列表视图与分布视图的各种度量中停留，每秒推进一次采样。
 - `stationary-pages.json`：在进程页、性能页各设备、历史页、服务页与设置页停留，每秒推进一次采样。
 - `high-speed-scroll.json`：在进程页两种视图与注入 240 行合成数据的服务页高速纵向滚动，并在历史页横向平移曲线与纵向滚动进程表。
 
