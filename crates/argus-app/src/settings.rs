@@ -1327,6 +1327,7 @@ mod tests {
             high: Some(85.),
             critical: Some(95.),
             hold: 5,
+            ..Default::default()
         };
         let mut patch = ThresholdsPatch {
             limits: [("cpuTemperature".to_owned(), Some(hot))].into(),
@@ -1423,6 +1424,7 @@ mod tests {
                 high: Some(90.),
                 critical: None,
                 hold: 0,
+                ..Default::default()
             }
         );
         assert!(!loaded.close_to_tray);
