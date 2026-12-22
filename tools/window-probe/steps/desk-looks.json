@@ -36,6 +36,8 @@
     {"control":{"desktopMonitor":{"metrics":["cpu","cpuTemperature","memory","memoryUsed","gpu","gpuTemperature","gpuMemory","disk","diskActive","network"],"style":"curves"}},"wait":2500,"captureWindow":{"name":"curves-light","class":"Zed::Window","title":"桌面监控"}},
     {"control":{"desktopMonitor":{"style":"gauges"}},"wait":1200,"captureWindow":{"name":"gauges-light","class":"Zed::Window","title":"桌面监控"}},
     {"control":{"desktopMonitor":{"layout":"strip"}},"wait":1500,"captureWindow":{"name":"strip-light","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"desktopMonitor":{"valueColorMode":"colored"}},"wait":1000,"captureWindow":{"name":"strip-colored-light","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"desktopMonitor":{"valueColorMode":"level"}},"wait":1000,"captureWindow":{"name":"strip-level-light","class":"Zed::Window","title":"桌面监控"}},
     {"control":{"desktopMonitor":{"enabled":false}},"wait":900},
     {"control":{"desktopMonitor":{"enabled":true,"layout":"panel","style":"list","position":[2500,1400]}},"wait":1800},
     {"inspect":"layout","label":"kept-inside","expect":{"monitors.desktop.visible":true,"monitors.desktop.onScreen":true}},

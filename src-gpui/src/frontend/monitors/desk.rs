@@ -1064,13 +1064,16 @@ pub(in crate::frontend) fn strip(
                                 HALO.get(),
                             );
                             cell(
+                                // The group's own cell carries its device's colour in
+                                // every layout, paired rates included; the secondary
+                                // label keeps the muted tone.
                                 div()
                                     .flex()
                                     .gap(px(4.))
                                     .text_size(theme::font(12.))
                                     .text_color(p.muted)
-                                    .when(which == 0, |label| {
-                                        label.child(haloed(div(), title.clone().into(), HALO.get()))
+                                    .when(which == 0, |row| {
+                                        row.child(group_name(title.clone(), 12., gauge, p))
                                     })
                                     .child(mark),
                                 leveled(&part.text, gauge, pair_level(gauge, which), TALL, p),
