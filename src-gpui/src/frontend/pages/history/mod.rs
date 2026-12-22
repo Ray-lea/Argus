@@ -2260,6 +2260,7 @@ impl Desktop {
             "pin": h.pin,
             "selection": h.selection.map(|(a, b)| [a, b]),
             "tableSelected": h.selected,
+            "tableGroups": self.history_table_groups(),
             "tableFocused": h.table_focus.as_ref().is_some_and(|focus| focus.is_focused(window)),
             "mode": if h.mode == TableMode::Range { "range" } else { "moment" },
             "lanes": h.live_lanes().map(|l| json!({"id": l.id, "reading": l.reading, "overlay": l.overlay, "weight": l.weight})).collect::<Vec<_>>(),

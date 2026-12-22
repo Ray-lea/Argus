@@ -711,7 +711,10 @@ impl Desktop {
     /// menu or dialog has covered the pointer, the hover has ended already,
     /// and the pointer can then move off the list, or out of the window,
     /// with nothing said.
-    fn leave_watch(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(in crate::frontend) fn leave_watch(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let owner = cx.entity().downgrade();
         canvas(
             |_, _, _| {},

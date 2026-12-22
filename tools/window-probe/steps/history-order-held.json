@@ -1,0 +1,40 @@
+{
+  "about": "检查指针悬停时历史页进程表的排序暂停：实时列出运行中的进程时，指针停在列表上，用 `sample` 改变 CPU 读数，行序保持不变，已退出的进程消失，新出现的进程排在最后；在行上右键打开菜单及按 Esc 关闭后仍保持；指针移出列表后恢复排序；关闭 `holdOrderOnHover` 偏好后悬停不再保持行序；重新开启后，指针仍在列表上时改按内存升序排列，立即按新的顺序显示。`inspectLayout.history` 的 `tableGroups` 为各行的进程名。",
+  "window": [1100, 760],
+  "steps": [
+    { "control": { "motion": "off", "uiMotion": "off", "pointerOutside": true, "page": "history" } },
+    { "control": { "sample": { "set": { "/system/processCount": 4, "/processes": [
+      { "pid": 100, "ppid": 0, "createTime": 1, "name": "alpha.exe", "path": "C:/Examples/alpha.exe", "cpu": 8, "privateWs": 104857600 },
+      { "pid": 200, "ppid": 0, "createTime": 1, "name": "beta.exe", "path": "C:/Examples/beta.exe", "cpu": 6, "privateWs": 83886080 },
+      { "pid": 300, "ppid": 0, "createTime": 1, "name": "gamma.exe", "path": "C:/Examples/gamma.exe", "cpu": 4, "privateWs": 52428800 },
+      { "pid": 400, "ppid": 0, "createTime": 1, "name": "delta.exe", "path": "C:/Examples/delta.exe", "cpu": 2, "privateWs": 10485760 }
+    ] } } }, "wait": 300, "inspect": "layout", "label": "sorted", "capture": "sorted",
+      "expect": { "history.tableGroups": ["alpha.exe", "beta.exe", "gamma.exe", "delta.exe"] } },
+    { "control": { "mouse": { "type": "move", "x": 300, "y": 647 } }, "wait": 100 },
+    { "control": { "sample": { "set": { "/system/processCount": 4, "/processes": [
+      { "pid": 100, "ppid": 0, "createTime": 1, "name": "alpha.exe", "path": "C:/Examples/alpha.exe", "cpu": 1, "privateWs": 104857600 },
+      { "pid": 300, "ppid": 0, "createTime": 1, "name": "gamma.exe", "path": "C:/Examples/gamma.exe", "cpu": 5, "privateWs": 52428800 },
+      { "pid": 400, "ppid": 0, "createTime": 1, "name": "delta.exe", "path": "C:/Examples/delta.exe", "cpu": 20, "privateWs": 10485760 },
+      { "pid": 500, "ppid": 0, "createTime": 2, "name": "epsilon.exe", "path": "C:/Examples/epsilon.exe", "cpu": 30, "privateWs": 10485760 }
+    ] } } }, "wait": 300, "inspect": "layout", "label": "held", "capture": "held",
+      "expect": { "history.tableGroups": ["alpha.exe", "gamma.exe", "delta.exe", "epsilon.exe"] } },
+    { "control": { "mouse": { "type": "down", "button": "right", "x": 300, "y": 647 } }, "wait": 60 },
+    { "control": { "mouse": { "type": "up", "button": "right", "x": 300, "y": 647 } }, "wait": 200, "inspect": "layout", "label": "menu-held",
+      "expect": { "history.tableGroups": ["alpha.exe", "gamma.exe", "delta.exe", "epsilon.exe"] } },
+    { "control": { "keys": ["escape"] }, "wait": 200, "inspect": "layout", "label": "menu-closed-held",
+      "expect": { "history.tableGroups": ["alpha.exe", "gamma.exe", "delta.exe", "epsilon.exe"] } },
+    { "control": { "mouse": { "type": "move", "x": 700, "y": 10 } }, "wait": 300, "inspect": "layout", "label": "released", "capture": "released",
+      "expect": { "history.tableGroups": ["epsilon.exe", "delta.exe", "gamma.exe", "alpha.exe"] } },
+    { "control": { "preference": { "holdOrderOnHover": false } } },
+    { "control": { "mouse": { "type": "move", "x": 300, "y": 647 } }, "wait": 100 },
+    { "control": { "sample": { "set": { "/system/processCount": 3, "/processes": [
+      { "pid": 100, "ppid": 0, "createTime": 1, "name": "alpha.exe", "path": "C:/Examples/alpha.exe", "cpu": 40, "privateWs": 104857600 },
+      { "pid": 300, "ppid": 0, "createTime": 1, "name": "gamma.exe", "path": "C:/Examples/gamma.exe", "cpu": 5, "privateWs": 52428800 },
+      { "pid": 400, "ppid": 0, "createTime": 1, "name": "delta.exe", "path": "C:/Examples/delta.exe", "cpu": 20, "privateWs": 10485760 }
+    ] } } }, "wait": 300, "inspect": "layout", "label": "hover-off",
+      "expect": { "history.tableGroups": ["alpha.exe", "delta.exe", "gamma.exe"] } },
+    { "control": { "preference": { "holdOrderOnHover": true } }, "wait": 100 },
+    { "control": { "preference": { "tableSort.history": { "id": "mem", "desc": false } } }, "wait": 300, "inspect": "layout", "label": "sorted-anew",
+      "expect": { "history.tableGroups": ["delta.exe", "gamma.exe", "alpha.exe"] } }
+  ]
+}
