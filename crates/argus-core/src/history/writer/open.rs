@@ -183,6 +183,7 @@ fn open_v5(
         hist_buf: Vec::with_capacity(512),
         proc_buf: Vec::with_capacity(1024),
         frame_payload_buf: Vec::with_capacity(256),
+        chunk_body_start: 0,
         shared: shared.clone(),
         _handles_guard: WorkerHandlesGuard(handles_dropped_tx),
     });

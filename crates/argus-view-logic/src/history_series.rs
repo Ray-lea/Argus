@@ -161,6 +161,9 @@ pub struct Points {
     pub columns: HashMap<String, Column>,
     /// The recorded gaps, by when they begin.
     pub gaps: Vec<Gap>,
+    /// UTC `[from, to)` spans whose sealed chunk failed signature
+    /// verification. The renderer dims the curve over these intervals.
+    pub untrusted: Vec<(i64, i64)>,
     /// Points before this time are final; later ones may still change.
     pub settled: i64,
     /// The latest end among the gaps up to each one (`gaps_across`), made
@@ -232,6 +235,8 @@ impl Points {
             })
             .collect();
         gaps.sort_by_key(|gap| gap.from);
+        let mut untrusted = answer.untrusted;
+        untrusted.sort_by_key(|&(from, _)| from);
         Self {
             bucket,
             origin,
@@ -246,6 +251,7 @@ impl Points {
             peak,
             columns,
             gaps,
+            untrusted,
             reach: Default::default(),
         }
     }
@@ -365,6 +371,13 @@ impl Points {
             .cloned()
             .collect();
         gaps.sort_by_key(|gap| gap.from);
+        let mut untrusted: Vec<(i64, i64)> = coarse
+            .untrusted
+            .iter()
+            .chain(&fine.untrusted)
+            .copied()
+            .collect();
+        untrusted.sort_by_key(|&(from, _)| from);
         Points {
             bucket: coarse.bucket,
             origin: coarse.origin,
@@ -384,6 +397,7 @@ impl Points {
                 .collect(),
             columns,
             gaps,
+            untrusted,
             settled: if fine.to >= coarse.to {
                 fine.settled
             } else {

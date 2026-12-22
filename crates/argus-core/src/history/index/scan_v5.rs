@@ -134,6 +134,9 @@ impl Index {
     ) -> usize {
         let start_len = bytes.len();
         let limit = checkpoint_end.unwrap_or(MAX_FILE_BYTES);
+        // The full `.hist` slice, kept unadvanced: chunk descriptors store
+        // absolute offsets, so signature verification indexes into this.
+        let full_bytes = bytes;
         let mut scratch = Vec::new();
         // Offsets of the `V5_PROGRAM` / `V5_INSTANCE` checkpoint records read
         // since the last record of another kind.
@@ -159,7 +162,7 @@ impl Index {
             };
             if end > limit
                 || self
-                    .record_v5(at, end, tag, p, proc_limit, &mut scratch)
+                    .record_v5(at, end, tag, p, proc_limit, &mut scratch, full_bytes)
                     .is_none()
             {
                 break;
@@ -295,6 +298,7 @@ impl Index {
         p: &[u8],
         proc_limit: u64,
         scratch: &mut Vec<u8>,
+        hist_bytes: &[u8],
     ) -> Option<()> {
         let total = end - at;
         match tag {
@@ -371,12 +375,35 @@ impl Index {
                     first_ms,
                     count: clocks.len() as u16,
                     custom_ms,
+                    attestation: signing::ChunkAttestation::Legacy,
                 });
             }
             // The per-chunk signature packet (tag 12) attests the chunk right
-            // before it; the index ignores its contents but must advance past
-            // it rather than stop on the unknown tag.
-            signing::V5_CHUNK_SIGNATURE => {}
+            // before it. Its body is every byte from the chunk's first packet
+            // up to (but not including) this signature packet — the writer
+            // signed exactly that span of `hist_buf`. Verify it and record
+            // the result on the chunk descriptor; a missing packet (older
+            // build) leaves the chunk `Legacy`.
+            signing::V5_CHUNK_SIGNATURE => {
+                if let Some(chunk) = self.v5_chunks.last_mut() {
+                    // `hist_offset` / `at` are absolute file offsets (the scanner
+                    // seeds `valid` past the 5-byte `ARGH\x05` header), but
+                    // `hist_bytes` is the packet slice the caller handed us
+                    // (already past that header). Convert the absolute offsets to
+                    // slice indices by subtracting the header size; the body is the
+                    // `at - hist_offset` bytes right before this signature packet.
+                    // Out-of-range falls back to Legacy rather than panicking.
+                    let head = v5::V5_MAGIC.len();
+                    let start = chunk.hist_offset as usize;
+                    let body_start = start.saturating_sub(head);
+                    let body_end = at.saturating_sub(head);
+                    let attestation = hist_bytes
+                        .get(body_start..body_end)
+                        .map(|body| signing::verify_chunk(body, p))
+                        .unwrap_or(signing::ChunkAttestation::Legacy);
+                    chunk.attestation = attestation;
+                }
+            }
             v5::V5_KEYFRAME => {
                 if self.v5_frame_count as usize >= MAX_FRAMES || self.v5_chunks.len() >= MAX_FRAMES
                 {
@@ -409,6 +436,7 @@ impl Index {
                     first_ms: ms,
                     count: 1,
                     custom_ms: (span != FRAME_MS).then(|| vec![ms]),
+                    attestation: signing::ChunkAttestation::Legacy,
                 });
                 self.v5_frame_count += 1;
             }

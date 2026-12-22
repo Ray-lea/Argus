@@ -24,6 +24,10 @@ pub(in crate::history) struct V5ChunkRef {
     /// When `None`, frame `k` is at `first_ms + k * 5000`.
     /// Otherwise holds exact `day_ms` for each of the `count` frames (`O(1)` push during scan).
     pub(in crate::history) custom_ms: Option<Vec<u32>>,
+    /// Whether the chunk's trailing signature packet verified against its
+    /// body bytes. `Legacy` chunks (older builds, no signature) render
+    /// normally; `Untrusted` chunks are flagged on the timeline.
+    pub(in crate::history) attestation: super::signing::ChunkAttestation,
 }
 
 impl V5ChunkRef {
@@ -169,6 +173,7 @@ impl V5Checkpoints {
             first_ms: ms,
             count: 1,
             custom_ms: (span != FRAME_MS).then(|| vec![ms]),
+            attestation: super::signing::ChunkAttestation::Legacy,
         };
         let clocks = vec![(ts, awake, span)];
         self.open_chunk = Some((chunk, is_cont, proc_len as u64, clocks, Vec::new()));
@@ -311,6 +316,7 @@ impl V5Checkpoints {
                         first_ms,
                         count: clocks.len() as u16,
                         custom_ms,
+                        attestation: super::signing::ChunkAttestation::Legacy,
                     };
                     let body =
                         Self::encode_chunk_descriptor(&c, false, proc_blob_len as u64, &clocks);
@@ -511,6 +517,7 @@ pub(in crate::history) fn decode_v5_idx_chunk(
             first_ms,
             count,
             custom_ms,
+            attestation: super::signing::ChunkAttestation::Legacy,
         },
         is_cont,
         pbytes,

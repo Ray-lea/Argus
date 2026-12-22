@@ -34,6 +34,12 @@ pub struct HistorySeries {
     pub series: BTreeMap<String, Column>,
     pub peak: Vec<i64>,
     pub gaps: Vec<Gap>,
+    /// UTC `[from, to)` spans whose sealed chunk failed signature verification.
+    /// The renderer dims the curve over these intervals without dropping the
+    /// data, signalling that the segment may have been tampered with.
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub untrusted: Vec<(i64, i64)>,
     pub settled: i64,
 }
 #[derive(Clone, Copy)]
@@ -460,6 +466,10 @@ pub fn series(
             if sealed {
                 out.merged_days.push(day * DAY_MS);
             }
+            // Collect any chunks on this day whose signature did not verify;
+            // the renderer dims those spans. Legacy chunks carry no signature
+            // and are left untouched.
+            out.untrusted.extend(idx.untrusted_ranges(day));
             let ids = indices(&idx.catalog);
             let peak = idx
                 .catalog

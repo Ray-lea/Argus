@@ -219,6 +219,22 @@ impl Index {
         (local < usize::from(c.count)).then_some((c_idx, local))
     }
 
+    /// UTC `[from, to)` ranges of chunks whose trailing signature failed to
+    /// verify. The timeline renderer dims these spans while still drawing
+    /// their data; `day` converts the chunk's day-local ms into absolute ms.
+    pub(super) fn untrusted_ranges(&self, day: i64) -> Vec<(i64, i64)> {
+        let day_ms = day * (DAY_MS as i64);
+        self.v5_chunks
+            .iter()
+            .filter(|c| c.attestation == signing::ChunkAttestation::Untrusted)
+            .map(|c| {
+                let from = day_ms + i64::from(c.first_ms);
+                let to = day_ms + i64::from(c.last_ms()) + (FRAME_MS as i64);
+                (from, to)
+            })
+            .collect()
+    }
+
     /// The block and the minute within it of minute `i` on a v6 day.
     #[inline]
     pub(super) fn v6_minute(&self, i: usize) -> Option<(usize, usize)> {

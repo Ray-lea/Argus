@@ -112,13 +112,22 @@ impl V5DayWorkerState {
         }
         self.hist_buf.extend_from_slice(post_hist_pkt);
 
-        // Sign the chunk we just built. The bytes from `hist_start` onward are
-        // this chunk's `.hist` packets; we append a signature packet right
-        // after them so the reader can attest the chunk. If the key cannot be
-        // loaded (first run races, DPAPI failure) we skip signing rather than
-        // block the high-frequency write path — the chunk is still CRC-checked.
-        if let Ok(packet) = self.sign_recent_chunk(hist_start) {
-            v5::write_v5_packet(&mut self.hist_buf, signing::V5_CHUNK_SIGNATURE, &packet);
+        // Sign the sealed chunk we just built. The index records each chunk from
+        // its `V5_SEALED_CHUNK` packet, so the signature covers exactly that span
+        // — the same bytes the reader indexes — and not the channel/meta packets
+        // written ahead of it. `chunk_body_start` was captured right before the
+        // sealed chunk packet was appended during frame packing; `proc_written_
+        // early` is non-zero only on the sealed branch (unsealed frame batches
+        // have no `V5_SEALED_CHUNK` packet to attest).
+        if proc_written_early != 0 {
+            // Split the chunk body out of `hist_buf` before signing so the
+            // immutable borrow of the buffer ends; signing_key below needs a
+            // mutable borrow of `self`.
+            let body_start = self.chunk_body_start;
+            let body: Vec<u8> = self.hist_buf[body_start..].to_vec();
+            if let Ok(packet) = self.sign_recent_chunk(&body) {
+                v5::write_v5_packet(&mut self.hist_buf, signing::V5_CHUNK_SIGNATURE, &packet);
+            }
         }
 
         let tw0 = DiagClock::start();
@@ -219,6 +228,9 @@ impl V5DayWorkerState {
             drop(sys_arena);
             drop(sys_offs);
             let s_pack_ns = tsp.ns();
+            // The signature covers exactly the bytes from this sealed chunk
+            // packet onward — the same span the index records per chunk.
+            self.chunk_body_start = self.hist_buf.len();
             let s_comp_ns = v5::write_v5_sealed_chunk_packet(
                 &mut self.hist_buf,
                 &chunk.clocks,

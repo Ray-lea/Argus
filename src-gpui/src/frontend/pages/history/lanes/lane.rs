@@ -212,6 +212,23 @@ impl Desktop {
                 ));
             }
         }
+        // Untrusted spans: chunks whose signature did not verify. The curve
+        // itself is still drawn; we lay a faint neutral wash over the span so
+        // the eye reads it as "may have been edited" without losing the data.
+        if let Some(points) = points {
+            for &(u_from, u_to) in &points.untrusted {
+                let a = ((u_from as f64 - from) / span).clamp(0., 1.) as f32;
+                let b = ((u_to as f64 - from) / span).clamp(0., 1.) as f32;
+                if b - a <= 0. {
+                    continue;
+                }
+                plot = plot.child(band(
+                    div().absolute().top_0().bottom_0().bg(p.faint.opacity(0.18)),
+                    a,
+                    b,
+                ));
+            }
+        }
         // The names drawn into the texture, for assistive technology.
         if !named.is_empty() {
             plot = plot.child(

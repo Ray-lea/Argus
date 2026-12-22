@@ -24,12 +24,10 @@ use sha2::{Digest, Sha256};
 pub(super) const V5_CHUNK_SIGNATURE: u8 = 12;
 
 /// Result of checking a chunk's signature packet against its body bytes.
-///
-/// The read-side use (flagging an `Untrusted` chunk on the timeline) lands in
-/// a follow-up; the variants are exercised by the signing tests now.
-#[allow(dead_code)]
+/// Indexed into `V5ChunkRef` while scanning; the timeline renderer flags an
+/// `Untrusted` span without dropping its data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ChunkAttestation {
+pub(crate) enum ChunkAttestation {
     /// No signature packet present: an older build wrote this chunk.
     Legacy,
     /// Signature verifies under the embedded public key.

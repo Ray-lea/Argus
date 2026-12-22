@@ -150,6 +150,10 @@ pub(super) struct V5DayWorkerState {
     pub(super) hist_buf: Vec<u8>,
     pub(super) proc_buf: Vec<u8>,
     pub(super) frame_payload_buf: Vec<u8>,
+    /// Offset into `hist_buf` where the current chunk's `V5_SEALED_CHUNK`
+    /// packet begins; the signature covers exactly this span so it matches
+    /// what the index records for the chunk. Set in `pack_chunk_frames`.
+    pub(super) chunk_body_start: usize,
     pub(super) shared: Arc<V5WorkerShared>,
     /// Must remain the last field so all `File` handles above close before signalling `clear()`.
     pub(super) _handles_guard: WorkerHandlesGuard,
@@ -269,12 +273,12 @@ impl V5DayWorkerState {
         }
     }
 
-    /// Signs the `.hist` bytes of the chunk just staged in `hist_buf` (the
-    /// whole buffer, since it was cleared before this chunk) and returns the
+    /// Signs the given chunk body bytes (the span from the chunk's
+    /// `V5_SEALED_CHUNK` packet to the signature packet) and returns the
     /// signature packet payload. The key is unsealed from `history.key` beside
     /// the history folder on each call; failures are non-fatal so the
     /// high-frequency write path is never blocked by a key-store problem.
-    pub(super) fn sign_recent_chunk(&mut self, _hist_start: u64) -> io::Result<Vec<u8>> {
+    pub(super) fn sign_recent_chunk(&mut self, body: &[u8]) -> io::Result<Vec<u8>> {
         use crate::history::signing;
         // The key lives next to the history folder, sealed to this user.
         let key_path = self
@@ -283,7 +287,7 @@ impl V5DayWorkerState {
             .map(|parent| parent.join("history.key"))
             .unwrap_or_else(|| std::path::PathBuf::from("history.key"));
         let key = signing::signing_key(&key_path)?;
-        Ok(signing::sign_chunk(&self.hist_buf, &[], &key))
+        Ok(signing::sign_chunk(body, &[], &key))
     }
 
     /// Writes `proc_buf`, then `hist_buf`; a failure cuts both files back to
