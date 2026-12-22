@@ -1572,6 +1572,7 @@ mod tests {
             }],
             tone,
             history,
+            pair: Vec::new(),
         };
         let groups = vec![
             reading("CPU", "41%", "100%", Tone::Cpu, wave(0.38, 0.22, 0.4)),

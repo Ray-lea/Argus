@@ -406,7 +406,9 @@ pub fn taskbar_preview(
         let height = (48. * scale).round() as i32;
         let layout = taskbar_draw::lay_out(groups, height, scale, look, painter, None);
         let pixels = painter.paint(&layout, light, None, scale)?;
-        let trim = if look.size == crate::settings::TaskbarSize::Large {
+        let trim = if look.size == crate::settings::TaskbarSize::Large
+            || (layout.background.is_some() && !layout.tiles.is_empty())
+        {
             2.
         } else {
             4.

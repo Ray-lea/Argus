@@ -1174,7 +1174,7 @@ pub(super) fn attach_background(layout: &mut Layout, look: Look, bar_scale: f32,
         layout.background = None;
         return;
     }
-    let (inset_x, inset_y) = if layout.vertical {
+    let (inset_x, mut inset_y) = if layout.vertical {
         (
             (2. * bar_scale).round().max(1.) as i32,
             (2. * bar_scale).round().max(1.) as i32,
@@ -1202,6 +1202,17 @@ pub(super) fn attach_background(layout: &mut Layout, look: Look, bar_scale: f32,
             (2. * bar_scale).round().max(1.) as i32,
         )
     };
+    if !layout.vertical {
+        // Ensure curve tiles (e.g. Large on a 40 px taskbar) stay fully inside the card.
+        if let (Some(tile_top), Some(tile_bottom)) = (
+            layout.tiles.iter().map(|t| t.rect[1]).min(),
+            layout.tiles.iter().map(|t| t.rect[3]).max(),
+        ) {
+            inset_y = inset_y
+                .min(tile_top.max(0))
+                .min((layout.height - tile_bottom).max(0));
+        }
+    }
     let rect = [
         inset_x,
         inset_y,
@@ -3170,11 +3181,51 @@ mod tests {
             assert!(bg.rect[2] > bg.rect[0] && bg.rect[3] > bg.rect[1]);
         }
 
-        // Truncated (+N) layout keeps background card fitted to the trimmed width.
-        let cut = lay_out_within(&groups, 48, 1., base, &Even, None, 130);
-        if cut.width > 0 {
-            let bg = cut.background.expect("truncated background enabled");
-            assert!(bg.rect[2] <= cut.width && bg.rect[3] <= cut.height);
+        // Large Curves on a 40 px horizontal taskbar keeps its tile fully inside the card.
+        let large_curves_40 = lay_out(
+            &groups,
+            40,
+            1.,
+            Look {
+                style: Style::Curves,
+                size: TaskbarSize::Large,
+                ..base
+            },
+            &Even,
+            None,
+        );
+        let bg40 = large_curves_40
+            .background
+            .expect("40 px Large Curves background enabled");
+        for tile in &large_curves_40.tiles {
+            assert!(
+                bg40.rect[1] <= tile.rect[1] && bg40.rect[3] >= tile.rect[3],
+                "card {:?} must contain tile {:?}",
+                bg40.rect,
+                tile.rect
+            );
         }
+
+        // Truncated (+N) layout keeps background card fitted to the trimmed width.
+        let many_groups = [
+            groups[0].clone(),
+            groups[1].clone(),
+            single("GPU", "63%"),
+            single("NET", "12M"),
+        ];
+        let full_many = lay_out(&many_groups, 48, 1., base, &Even, None);
+        let cut = lay_out_within(
+            &many_groups,
+            48,
+            1.,
+            base,
+            &Even,
+            None,
+            full_many.width - 10,
+        );
+        assert!(!cut.cut.is_empty(), "expected readings to be truncated");
+        assert!(cut.more.is_some(), "expected +N mark in truncated layout");
+        let bg = cut.background.expect("truncated background enabled");
+        assert!(bg.rect[2] <= cut.width && bg.rect[3] <= cut.height);
     }
 }
