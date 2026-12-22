@@ -22,6 +22,7 @@
   <a href="README.pt-BR.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/pt-BR-inactive-dark.svg"><img src="../docs/images/languages/pt-BR-inactive-light.svg" alt="Português (Brasil)" height="32"></picture></a>
   <a href="README.uk.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/uk-inactive-dark.svg"><img src="../docs/images/languages/uk-inactive-light.svg" alt="Українська" height="32"></picture></a>
   <a href="#argus"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/ar-active-dark.svg"><img src="../docs/images/languages/ar-active-light.svg" alt="العربية" height="32"></picture></a>
+  <a href="README.fa.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/fa-inactive-dark.svg"><img src="../docs/images/languages/fa-inactive-light.svg" alt="فارسی" height="32"></picture></a>
 </p>
 <!-- languages:end -->
 

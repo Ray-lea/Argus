@@ -41,6 +41,7 @@ const LABELS = {
   "pt-BR": { heading: "Patrocinadores", become: "Torne-se um patrocinador" },
   uk: { heading: "Спонсори", become: "Стати спонсором" },
   ar: { heading: "الرعاة", become: "كن راعيًا" },
+  fa: { heading: "حامیان", become: "حامی شوید" },
 };
 
 export const readmes = readmeList.map((r) => ({

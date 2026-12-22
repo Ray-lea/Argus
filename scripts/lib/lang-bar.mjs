@@ -32,6 +32,7 @@ const names = {
   "pt-BR": "Português (Brasil)",
   uk: "Українська",
   ar: "العربية",
+  fa: "فارسی",
 };
 
 export const readmes = supporterReadmes.map(({ lang, file, cjk }) => ({
