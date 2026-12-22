@@ -298,6 +298,9 @@ async function local() {
     /^User-agent: \*\nContent-Signal: ai-train=(?:yes|no), search=(?:yes|no), ai-input=(?:yes|no)\n/.test(robots) &&
       robots.includes("\nDisallow: /*index.md$\n"),
     "Invalid robots.txt",
+  );  assert(
+    /User-agent: ClaudeBot\n(?:User-agent: [^\n]+\n)*Disallow: \/\n/.test(robots),
+    "Missing the Anthropic crawler group",
   );
   const security = await readFile(join(dir, ".well-known/security.txt"), "utf8");
   assert(
