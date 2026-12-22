@@ -78,12 +78,12 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 
 主板风扇转速取自以下芯片，按硬件通道编号显示：
 
-| 芯片 | 风扇通道 |
-| --- | --- |
-| Nuvoton NCT6779D | 5 |
-| Nuvoton NCT6791D、NCT6792D、NCT6792DA、NCT6793D、NCT6795D、NCT6796D | 6 |
-| Nuvoton NCT6796DR、NCT6797D、NCT6798D、NCT6799D | 7 |
-| ITE IT8728F | 5 |
+| 厂商 | 风扇通道 | 芯片 |
+| --- | --- | --- |
+| Nuvoton | 5 | NCT6779D |
+| Nuvoton | 6 | NCT6791D、NCT6792D、NCT6792DA、NCT6793D、NCT6795D、NCT6796D |
+| Nuvoton | 7 | NCT6796DR、NCT6797D、NCT6798D、NCT6799D |
+| ITE | 5 | IT8728F |
 
 主板的电压与温度按型号适配，目前仅支持 ASUS ROG STRIX X670E-A GAMING WIFI。Intel 平台另显示芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
 
