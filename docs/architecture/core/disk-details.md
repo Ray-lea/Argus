@@ -146,11 +146,25 @@ USB 硬盘盒中的 NVMe 硬盘经 USB→PCIe 桥接芯片连接。Windows 的 U
 
 ### 适配范围与换算原则
 
-`ata_health.rs` 与 `ata_health/hdd.rs` 按厂商大类与已确认的属性布局解析读数，未识别型号保留原始属性、不猜测单位：
+`ata_health.rs` 及 `ata_health/` 下的 `hdd.rs`、`oem.rs` 按厂商大类与已确认的属性布局解析读数，未识别型号保留原始属性、不猜测单位：
 
 - **固态硬盘大类**：覆盖 Samsung、Crucial/Micron、Intel/Solidigm、Kingston、WD/SanDisk、SMI 主控、Plextor、东芝/铠侠、Seagate 与 SK hynix（仅解析寿命）。采用 SMI 映射（ADATA、HP 与部分 Crucial）须同时报告 160、161 与 169 号属性，防止同名换主控误判。
+- **共用主控的品牌**：`oem.rs` 覆盖联芸（Maxio）与群联（Phison）主控的多品牌型号，规则见[共用主控的品牌](#共用主控的品牌)。
 - **主机读写单位与寿命**：主机读写按厂商/主控大类分别以 512 字节、32 MiB 或 GiB 换算；寿命按已确认属性的归一化值或原始字节解析，零寿命保留为 0%，缺失或无效保持 `null`。具体型号与固件例外映射见 `crates/argus-core/src/hardware/disk_details/ata_health.rs`。
 - **机械硬盘大类**：覆盖 Seagate ST、WD/HGST/Ultrastar、东芝及部分旧式 Samsung/Maxtor/Fujitsu/Hitachi ATA 系列，显示运行与扇区计数。存在重映射、待映射或离线不可校正扇区时显示“注意”；特定旧型号的时间、温度与扇区换算见 `ata_health/hdd.rs`。
+
+### 共用主控的品牌
+
+致态、梵想、SPCC、PNY 等品牌的部分型号使用相同的主控，同一型号名也可能先后使用不同主控。`oem.rs` 要求型号与主控特有的属性编号同时相符，名称过于笼统的型号另须固件版本相符，如“SPCC Solid State Disk”。含有 SMI 主控的 160 或 161 号属性时不采用。
+
+| 主控 | 剩余寿命 | 主机读写的单位 |
+| --- | --- | --- |
+| 联芸，致态 SC001 | 231 号的归一化值 | 512 字节 |
+| 联芸 MAS0902、MAS1102 的多数型号 | 231 号的归一化值 | GiB |
+| 联芸，Lexar NS100 | 不提供 | 32 MiB |
+| 群联 S10、S11 | 231 号的原始值 | GiB |
+
+smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未知，例如固件以 `S9` 开头的群联型号。SMI 主控的其他贴牌型号在两份资料中的单位与寿命含义不一致，暂不解析。
 
 ### 映射依据
 

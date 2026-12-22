@@ -134,9 +134,9 @@ node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"
 
 特征码 `disk:` 后为型号，空格等字符改为连字符。型号与 SMART 属性的对应关系在 `crates/argus-core/src/hardware/disk_details/ata_health.rs` 的 `profile` 中，已适配的型号与单位见[ATA 健康数据](../architecture/core/disk-details.md#ata-健康数据)。
 
-1. 查找该型号所属的产品系列与主控。厂商文档或 smartmontools 的 `drivedb.h` 有说明时，以其为依据。
+1. 查找该型号所属的产品系列与主控。厂商文档或 smartmontools 的 `drivedb.h` 有说明时，以其为依据，后者可用[核对脚本](#核对-smartmontools-数据库)查询。
 2. 用报告中 `smart` 的原始值，与厂商工具显示的剩余寿命和累计读写核对，确定属性编号与单位。
-3. 同名型号可能使用不同主控。仅凭型号无法区分时，另以固件版本或特有的属性编号限定范围。
+3. 同名型号可能使用不同主控。仅凭型号无法区分时，另以固件版本或特有的属性编号限定范围。多个品牌共用主控的型号写在 `ata_health/oem.rs` 中，同时核对型号、固件与属性编号。
 4. 用报告中的属性值增加测试，不写入报告者的其他信息。
 
 无法确认单位的属性不解析，界面仍显示原始属性表。
