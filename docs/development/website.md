@@ -122,7 +122,9 @@ GitHub Actions 使用 Secret `CLOUDFLARE_API_TOKEN` 和变量 `CLOUDFLARE_ACCOUN
 
 中英文各文档的 Markdown 副本（`/llms.mdx/docs/…/content.md` 与 `/llms.mdx/en/docs/…/content.md`）供工具读取，响应头 `X-Robots-Tag: noindex` 使副本不出现在搜索结果中。
 
-`robots.txt` 允许抓取全部页面，排除三类：Next.js 的导航数据文件、下文的 `index.md`，以及按名称拒绝的 Anthropic 爬虫（`ClaudeBot`、`Claude-Web`、`Claude-User`、`Claude-SearchBot`、`anthropic-ai` 返回 `Disallow: /`）。它按 [Content Signals](https://contentsignals.org/) 声明 `ai-train=yes, search=yes, ai-input=yes`：内容可用于搜索、AI 回答和 AI 训练，与提供 `/llms.txt` 的用意一致；该信号对上述被点名客户端以外的所有 `User-agent` 生效。
+`robots.txt` 允许抓取全部页面，排除三类：Next.js 的导航数据文件、下文的 `index.md`，以及按名称拒绝的 Anthropic 爬虫。`ClaudeBot`、`Claude-Web`、`Claude-User`、`Claude-SearchBot` 与 `anthropic-ai` 收到 `Disallow: /`。
+
+`robots.txt` 还按 [Content Signals](https://contentsignals.org/) 声明 `ai-train=yes, search=yes, ai-input=yes`：内容可用于搜索、AI 回答和 AI 训练，与提供 `/llms.txt` 的用意一致。该信号对上述被点名客户端以外的所有 `User-agent` 生效。
 
 ### Markdown 协商
 
