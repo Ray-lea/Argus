@@ -403,15 +403,17 @@ fn pending_processes_contribute_identity_but_no_counter_readings() {
         assert_eq!(details.get(key), Some(&Value::Null), "{key}");
     }
     let list = processes(&fake, ProcessSort::Cpu, 3, None, false).unwrap();
-    assert!(list["processes"][0]["cpuPercent"].is_null());
-    assert!(list["processes"][0]["memoryMiB"].is_null());
     let groups = processes(&fake, ProcessSort::Memory, 2, None, true).unwrap();
     let mixed = &groups["programs"][0];
     assert_eq!(mixed["processes"], 2);
     assert_eq!(mixed["cpuPercent"], 0.);
     assert_eq!(mixed["memoryMiB"], 20.);
-    assert!(groups["programs"][1]["cpuPercent"].is_null());
-    assert!(groups["programs"][1]["memoryMiB"].is_null());
+    // Indexing a missing row or key also yields null, so look the keys up.
+    for key in ["cpuPercent", "memoryMiB"] {
+        let unmeasured = Some(&Value::Null);
+        assert_eq!(list["processes"][0].get(key), unmeasured, "{key}");
+        assert_eq!(groups["programs"][1].get(key), unmeasured, "{key}");
+    }
 }
 
 #[test]
