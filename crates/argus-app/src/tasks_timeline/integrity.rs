@@ -118,13 +118,13 @@ fn load_or_create_key(key_path: &Path) -> io::Result<SigningKey> {
 
     if key_path.exists() {
         let sealed = std::fs::read(key_path)?;
-        let mut input = blob(&sealed);
+        let input = blob(&sealed);
         let mut output = CRYPT_INTEGER_BLOB::default();
         // SAFETY: input points to our owned buffer; output bytes are copied
         // into an owned Vec before the function returns.
         unsafe {
             CryptUnprotectData(
-                &mut input,
+                &input,
                 None,
                 None,
                 None,
@@ -147,11 +147,11 @@ fn load_or_create_key(key_path: &Path) -> io::Result<SigningKey> {
     // First run: generate, seal to the current user, persist the blob.
     let key = SigningKey::generate(&mut OsRng);
     let secret = key.to_bytes();
-    let mut input = blob(&secret);
+    let input = blob(&secret);
     let mut output = CRYPT_INTEGER_BLOB::default();
     unsafe {
         CryptProtectData(
-            &mut input,
+            &input,
             None,
             None,
             None,

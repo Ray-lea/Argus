@@ -303,6 +303,7 @@ impl Index {
         });
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn record_v5(
         &mut self,
         at: usize,

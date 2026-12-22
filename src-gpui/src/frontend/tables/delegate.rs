@@ -160,21 +160,6 @@ pub(super) fn stripes_row(page: Page, index: usize, heading: bool) -> bool {
     page == Page::Processes && index % 2 == 1 && !heading
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{Page, stripes_row};
-
-    #[test]
-    fn process_rows_stripe_every_other_row_without_headings() {
-        assert!(!stripes_row(Page::Processes, 0, false));
-        assert!(stripes_row(Page::Processes, 1, false));
-        assert!(!stripes_row(Page::Processes, 2, false));
-        assert!(stripes_row(Page::Processes, 3, false));
-        assert!(!stripes_row(Page::Processes, 1, true));
-        assert!(!stripes_row(Page::Services, 1, false));
-    }
-}
-
 impl TableDelegate for NativeTable {
     /// A double-click on a process column's edge: with automatic widths on,
     /// a column dragged to a width follows its contents again; with them
@@ -986,4 +971,19 @@ fn raised_brackets(text: String, size: Pixels) -> AnyElement {
         row = row.child(text[start..].to_owned());
     }
     row.into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Page, stripes_row};
+
+    #[test]
+    fn process_rows_stripe_every_other_row_without_headings() {
+        assert!(!stripes_row(Page::Processes, 0, false));
+        assert!(stripes_row(Page::Processes, 1, false));
+        assert!(!stripes_row(Page::Processes, 2, false));
+        assert!(stripes_row(Page::Processes, 3, false));
+        assert!(!stripes_row(Page::Processes, 1, true));
+        assert!(!stripes_row(Page::Services, 1, false));
+    }
 }

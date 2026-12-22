@@ -231,13 +231,13 @@ impl Index {
         if self.version == MINUTE_VERSION {
             return self.untrusted.clone();
         }
-        let day_ms = day * (DAY_MS as i64);
+        let day_ms = day * DAY_MS;
         self.v5_chunks
             .iter()
             .filter(|c| c.attestation == signing::ChunkAttestation::Untrusted)
             .map(|c| {
                 let from = day_ms + i64::from(c.first_ms);
-                let to = day_ms + i64::from(c.last_ms()) + (FRAME_MS as i64);
+                let to = day_ms + i64::from(c.last_ms()) + FRAME_MS;
                 (from, to)
             })
             .collect()
