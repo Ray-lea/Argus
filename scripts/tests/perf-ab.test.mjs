@@ -33,6 +33,24 @@ test("figures come from the marks and the phase summary", () => {
   assert.equal(traced.figures.drawP90Ms, 2.5);
 });
 
+test("a missing cycle counter at either mark excludes only the cycle figures", () => {
+  const base = phaseFigures(result(1e9, 100));
+  for (const index of [0, 1]) {
+    const run = result(1e9, 100);
+    run.events[index].processes[1].cpuCycles = null;
+    const fresh = phaseFigures(run);
+    assert.equal(fresh[0].figures.mcyclesPerFrame, null);
+    assert.equal(fresh[0].figures.mcyclesPerSecond, null);
+    const [phase] = compare([{ base, new: fresh }]);
+    assert.equal(phase.rows.find((row) => row.key === "mcyclesPerSecond").pairs, 0);
+    assert.equal(phase.rows.find((row) => row.key === "cpuMsPerSecond").pairs, 1);
+  }
+
+  const idle = result(0, 100);
+  for (const mark of idle.events.slice(0, 2)) mark.processes[1].cpuCycles = 0;
+  assert.equal(phaseFigures(idle)[0].figures.mcyclesPerSecond, 0);
+});
+
 test("end-of-phase memory covers the job across adapters and preserves missing readings", () => {
   const run = result(100, 10, { privateWorkingSetMiB: 32 });
   const mark = run.events[1];

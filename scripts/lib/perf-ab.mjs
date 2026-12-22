@@ -42,7 +42,17 @@ export function sides(pair) {
 }
 
 const finite = (value) => (Number.isFinite(value) ? value : null);
-const cycles = (mark) => mark.processes.reduce((total, process) => total + (process.cpuCycles ?? 0), 0);
+
+// QueryProcessCycleTime can fail even when the other process counters are available.
+function cycles(mark) {
+  if (!mark?.processes.length) return null;
+  let total = 0;
+  for (const { cpuCycles } of mark.processes) {
+    if (!Number.isFinite(cpuCycles)) return null;
+    total += cpuCycles;
+  }
+  return total;
+}
 
 // PDH reports one instance per process and adapter. A missing counter or
 // failed read must stay distinct from a valid zero on a software device.
@@ -77,7 +87,9 @@ export function phaseFigures(result) {
   return result.summaries.map((summary) => {
     const before = marks.get(`${summary.tag}-begin`);
     const after = marks.get(`${summary.tag}-end`);
-    const spent = before && after ? cycles(after) - cycles(before) : null;
+    const start = cycles(before);
+    const end = cycles(after);
+    const spent = start !== null && end !== null ? end - start : null;
     const frames = summary.observedFrames;
     const drawn = before && after ? draws.filter((event) => event.atQpc >= before.qpc100ns && event.atQpc <= after.qpc100ns).map((event) => event.totalUs / 1000).sort((a, b) => a - b) : [];
     return {
