@@ -134,6 +134,10 @@ impl Index {
     ) -> usize {
         let start_len = bytes.len();
         let limit = checkpoint_end.unwrap_or(MAX_FILE_BYTES);
+        // Absolute file offset of `bytes[0]`: chunk descriptors and `at` store
+        // absolute offsets, so signature verification subtracts this to index
+        // into the slice (which may start mid-file after a checkpoint prefix).
+        let slice_base = self.valid;
         // The full `.hist` slice, kept unadvanced: chunk descriptors store
         // absolute offsets, so signature verification indexes into this.
         let full_bytes = bytes;
@@ -162,7 +166,16 @@ impl Index {
             };
             if end > limit
                 || self
-                    .record_v5(at, end, tag, p, proc_limit, &mut scratch, full_bytes)
+                    .record_v5(
+                        at,
+                        end,
+                        tag,
+                        p,
+                        proc_limit,
+                        &mut scratch,
+                        full_bytes,
+                        slice_base,
+                    )
                     .is_none()
             {
                 break;
@@ -299,6 +312,7 @@ impl Index {
         proc_limit: u64,
         scratch: &mut Vec<u8>,
         hist_bytes: &[u8],
+        slice_base: usize,
     ) -> Option<()> {
         let total = end - at;
         match tag {
@@ -386,17 +400,16 @@ impl Index {
             // build) leaves the chunk `Legacy`.
             signing::V5_CHUNK_SIGNATURE => {
                 if let Some(chunk) = self.v5_chunks.last_mut() {
-                    // `hist_offset` / `at` are absolute file offsets (the scanner
-                    // seeds `valid` past the 5-byte `ARGH\x05` header), but
-                    // `hist_bytes` is the packet slice the caller handed us
-                    // (already past that header). Convert the absolute offsets to
-                    // slice indices by subtracting the header size; the body is the
-                    // `at - hist_offset` bytes right before this signature packet.
-                    // Out-of-range falls back to Legacy rather than panicking.
-                    let head = v5::V5_MAGIC.len();
+                    // `hist_offset` / `at` are absolute file offsets, but
+                    // `hist_bytes` is the packet slice the caller handed us (it
+                    // may start past the file header or after a checkpoint
+                    // prefix). Convert by subtracting `slice_base`; the body is
+                    // the `at - hist_offset` bytes right before this signature
+                    // packet. Out-of-range falls back to Legacy rather than
+                    // panicking.
                     let start = chunk.hist_offset as usize;
-                    let body_start = start.saturating_sub(head);
-                    let body_end = at.saturating_sub(head);
+                    let body_start = start.saturating_sub(slice_base);
+                    let body_end = at.saturating_sub(slice_base);
                     let attestation = hist_bytes
                         .get(body_start..body_end)
                         .map(|body| signing::verify_chunk(body, p))
@@ -508,6 +521,10 @@ impl Index {
         let mut valid_idx_bytes = 5usize;
         let mut bad = false;
         let mut inner_dict_chunks = Vec::new();
+        // Chunks rebuilt from `.idx` descriptors carry no attestation status;
+        // `verify_checkpointed_chunks` checks the ones added below against
+        // their trailing signature packets in `.hist`.
+        let first_new = self.v5_chunks.len();
         while let Some((tag, p, total)) = v5::next_v5_packet(slice) {
             let Some((header, body)) = p.split_first_chunk::<8>() else {
                 break;
@@ -566,6 +583,61 @@ impl Index {
             };
             return 0;
         }
+        self.verify_checkpointed_chunks(path, first_new);
         valid_idx_bytes
+    }
+
+    /// Verifies the trailing signature packets of the chunks rebuilt from `.idx`
+    /// checkpoints against their `.hist` bodies. A checkpoint descriptor stores
+    /// only offsets, so without this a chunk edited in place would read as
+    /// `Legacy` (never flagged) whenever a valid `.idx` exists.
+    fn verify_checkpointed_chunks(&mut self, path: &Path, first_new: usize) {
+        if first_new >= self.v5_chunks.len() {
+            return;
+        }
+        let Ok(mut f) = File::open(path) else {
+            return;
+        };
+        let mut buf = Vec::new();
+        for i in first_new..self.v5_chunks.len() {
+            let (start, hist_end) = (
+                self.v5_chunks[i].hist_offset as usize,
+                self.v5_chunks[i].hist_end as usize,
+            );
+            // Bound the scan by the next chunk's start, or by the `.hist`
+            // prefix the checkpoints cover for the last chunk.
+            let end = if i + 1 < self.v5_chunks.len() {
+                self.v5_chunks[i + 1].hist_offset as usize
+            } else {
+                self.valid
+            };
+            if end <= start || end <= hist_end {
+                continue;
+            }
+            buf.resize(end - start, 0);
+            if f.seek(SeekFrom::Start(start as u64)).is_err() || f.read_exact(&mut buf).is_err() {
+                continue;
+            }
+            // Packets after the chunk's own packets may be `sys_roll`, `post`
+            // and trailing dictionaries; the signature packet follows them.
+            let mut pos = hist_end - start;
+            let mut attestation = signing::ChunkAttestation::Legacy;
+            while let Some((tag, p, total)) = v5::next_v5_packet(&buf[pos..]) {
+                if tag == signing::V5_CHUNK_SIGNATURE {
+                    attestation = signing::verify_chunk(&buf[..pos], p);
+                    break;
+                }
+                // A new chunk (or a frame of a degraded chunk) starts here
+                // without a signature packet: this chunk has none.
+                if matches!(
+                    tag,
+                    v5::V5_SEALED_CHUNK | v5::V5_KEYFRAME | v5::V5_DELTA_FRAME | v5::V5_STD_DELTA
+                ) {
+                    break;
+                }
+                pos += total;
+            }
+            self.v5_chunks[i].attestation = attestation;
+        }
     }
 }

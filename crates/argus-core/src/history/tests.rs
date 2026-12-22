@@ -16,6 +16,7 @@ mod reader_robustness;
 mod reader_shortcuts;
 mod recorded_frames;
 mod retention;
+mod signing;
 mod size_limits;
 mod storage;
 mod streamed_compression;

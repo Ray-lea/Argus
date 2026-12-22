@@ -79,7 +79,8 @@ fn assert_checkpoint_matches_full_scan(path: &Path, day: i64) {
                 ca.first_frame,
                 ca.first_ms,
                 ca.count,
-                &ca.custom_ms
+                &ca.custom_ms,
+                ca.attestation,
             ),
             (
                 cb.hist_offset,
@@ -89,7 +90,8 @@ fn assert_checkpoint_matches_full_scan(path: &Path, day: i64) {
                 cb.first_frame,
                 cb.first_ms,
                 cb.count,
-                &cb.custom_ms
+                &cb.custom_ms,
+                cb.attestation,
             )
         );
     }

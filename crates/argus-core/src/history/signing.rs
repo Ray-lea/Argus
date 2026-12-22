@@ -69,7 +69,7 @@ fn load_or_create(key_path: &Path) -> std::io::Result<SigningKey> {
 
     if key_path.exists() {
         let sealed = std::fs::read(key_path)?;
-        let mut input = blob(&sealed);
+        let input = blob(&sealed);
         let mut output = CRYPT_INTEGER_BLOB::default();
         // SAFETY: input is an owned buffer; output is copied into a Vec.
         unsafe {
