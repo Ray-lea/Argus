@@ -339,6 +339,11 @@ fn value_colors(gauge: &Gauge, level: Level, p: &Palette) -> (Hsla, Hsla) {
 
 /// A value at `level` in `gauge`'s device's colour.
 fn leveled(text: &str, gauge: &Gauge, level: Level, size: Face, p: &Palette) -> Div {
+    // A reading with no sample shows the dash whatever the mode: it is not
+    // a normal value, so it keeps the muted tone instead of the mode's.
+    if text == argus_core::i18n::text("format.missing") {
+        return value(text, size, p.muted, p.muted);
+    }
     let (color, unit) = value_colors(gauge, level, p);
     value(text, size, color, unit)
 }
