@@ -395,10 +395,14 @@ fn pending_processes_contribute_identity_but_no_counter_readings() {
     assert_eq!(details["gpuPercent"], 5.);
     for key in [
         "cpuPercent",
+        "cpuTimeSeconds",
         "privateMemoryMiB",
+        "workingSetMiB",
+        "commitMiB",
         "ioReadKiBps",
-        "handles",
+        "ioWriteKiBps",
         "threads",
+        "handles",
     ] {
         assert_eq!(details.get(key), Some(&Value::Null), "{key}");
     }
