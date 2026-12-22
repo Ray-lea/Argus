@@ -24,7 +24,8 @@ use crate::util::{from_wide, wide};
 /// Up to this size a file without a signature is hashed at once and looked
 /// up in the catalogs. A larger one is only when it is one of Windows' own:
 /// next to none of the others are in a catalog, and hashing hundreds of
-/// megabytes to say so takes seconds.
+/// megabytes to say so takes seconds. Not looked up, the others are not
+/// known to be unsigned (`State::Unknown`).
 const QUICK_HASH: u64 = 16 * 1024 * 1024;
 
 pub(super) fn look(path: &str, held: Option<Stamp>, whole: bool) -> Look {
@@ -67,13 +68,28 @@ pub(super) fn look(path: &str, held: Option<Stamp>, whole: bool) -> Look {
     } else {
         Signature::unnamed(State::Unsigned)
     };
+    if signature.state.verified() {
+        return Look::Checked(stamp, signature);
+    }
+    if !own && !windows && stamp.size > QUICK_HASH {
+        // Not looked up: no telling whether a catalog lists it, so it is not
+        // said to be unsigned.
+        return Look::Checked(stamp, Signature::unnamed(State::Unknown));
+    }
     // A signature that does not verify may still be of a file Windows lists.
-    if !signature.state.verified()
-        && (own || windows || stamp.size <= QUICK_HASH)
-        && let Some(listed) = listed(path, &file)
-        && (listed.state.verified() || signature.state == State::Unsigned)
-    {
-        signature = listed;
+    match listed(path, &file) {
+        Ok(Some(listed)) if listed.state.verified() || signature.state == State::Unsigned => {
+            signature = listed;
+        }
+        Ok(_) => {}
+        Err(code) => {
+            crate::diagnostics::warn("signature catalog lookup", crate::diagnostics::code(code));
+            // Not known to be unsigned; looked at again when another
+            // process runs it, and in the next run.
+            if signature.state == State::Unsigned {
+                return Look::Unreadable;
+            }
+        }
     }
     Look::Checked(stamp, signature)
 }
@@ -163,11 +179,24 @@ fn embedded(path: &str, file: &File) -> Signature {
 }
 
 /// The file as the installed catalogs list it; None when none does. Newer
-/// catalogs list SHA-256 hashes, older ones SHA-1.
-fn listed(path: &str, file: &File) -> Option<Signature> {
-    [w!("SHA256"), w!("SHA1")]
-        .into_iter()
-        .find_map(|algorithm| listed_by(algorithm, path, file))
+/// catalogs list SHA-256 hashes, older ones SHA-1. An error code when they
+/// could not be searched through, so that whether one lists it is not known.
+fn listed(path: &str, file: &File) -> Result<Option<Signature>, u32> {
+    let mut failed = None;
+    for algorithm in [w!("SHA256"), w!("SHA1")] {
+        match listed_by(algorithm, path, file) {
+            Ok(Some(signature)) => return Ok(Some(signature)),
+            Ok(None) => {}
+            Err(code) => {
+                failed.get_or_insert(code);
+            }
+        }
+    }
+    failed.map_or(Ok(None), Err)
+}
+
+fn failure(error: windows::core::Error) -> u32 {
+    error.code().0 as u32
 }
 
 struct Catalogs(isize);
@@ -178,10 +207,11 @@ impl Drop for Catalogs {
     }
 }
 
-fn listed_by(algorithm: PCWSTR, path: &str, file: &File) -> Option<Signature> {
+fn listed_by(algorithm: PCWSTR, path: &str, file: &File) -> Result<Option<Signature>, u32> {
     let handle = HANDLE(file.as_raw_handle());
     let mut catalogs = Catalogs(0);
-    unsafe { CryptCATAdminAcquireContext2(&mut catalogs.0, None, algorithm, None, None) }.ok()?;
+    unsafe { CryptCATAdminAcquireContext2(&mut catalogs.0, None, algorithm, None, None) }
+        .map_err(failure)?;
     let mut hash = [0u8; 64];
     let mut length = hash.len() as u32;
     unsafe {
@@ -193,24 +223,37 @@ fn listed_by(algorithm: PCWSTR, path: &str, file: &File) -> Option<Signature> {
             None,
         )
     }
-    .ok()?;
-    let hash = hash.get_mut(..length as usize)?;
+    .map_err(failure)?;
+    let hash = hash
+        .get_mut(..length as usize)
+        .ok_or(ERROR_INSUFFICIENT_BUFFER.0)?;
     let tag: String = hash.iter().map(|byte| format!("{byte:02X}")).collect();
     let (path, tag) = (wide(path), wide(&tag));
     let mut found = None;
+    let mut failed = None;
     let mut catalog = 0;
     loop {
         // Each one is released by asking for the one after it.
         catalog =
             unsafe { CryptCATAdminEnumCatalogFromHash(catalogs.0, hash, None, Some(&mut catalog)) };
         if catalog == 0 {
-            return found;
+            // No more list it, or none does; anything else is a failure.
+            let error = unsafe { GetLastError() };
+            if error != ERROR_NOT_FOUND {
+                failed.get_or_insert(error.0);
+            }
+            // A catalog that could not be read may have verified it.
+            return match failed {
+                Some(code) => Err(code),
+                None => Ok(found),
+            };
         }
         let mut info = CATALOG_INFO {
             cbStruct: size_of::<CATALOG_INFO>() as u32,
             ..Default::default()
         };
-        if unsafe { CryptCATCatalogInfoFromContext(catalog, &mut info, 0) }.is_err() {
+        if let Err(error) = unsafe { CryptCATCatalogInfoFromContext(catalog, &mut info, 0) } {
+            failed.get_or_insert(failure(error));
             continue;
         }
         let mut subject = WINTRUST_CATALOG_INFO {
@@ -233,7 +276,7 @@ fn listed_by(algorithm: PCWSTR, path: &str, file: &File) -> Option<Signature> {
         );
         if signature.state.verified() {
             let _ = unsafe { CryptCATAdminReleaseCatalogContext(catalogs.0, catalog, 0) };
-            return Some(signature);
+            return Ok(Some(signature));
         }
         found.get_or_insert(signature);
     }
@@ -448,14 +491,57 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// What looking at a program file tells at once, without reading it
+    /// through.
+    fn told(path: &Path) -> (Stamp, Signature) {
+        match look(path.to_str().unwrap(), None, false) {
+            Look::Checked(stamp, signature) => (stamp, signature),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn only_a_file_no_catalog_lists_is_unsigned() {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let file = File::open(&manifest).unwrap();
+        assert_eq!(listed(manifest.to_str().unwrap(), &file), Ok(None));
+
+        let dir =
+            std::env::temp_dir().join(format!("argus-verify-unlisted-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // A small program without a signature, looked up and not listed.
+        let small = dir.join("small.exe");
+        std::fs::write(&small, program(0x80, 0x20b, 16, [0, 0])).unwrap();
+        assert_eq!(told(&small).1, Signature::unnamed(State::Unsigned));
+
+        // One too large to hash for the catalogs outside Windows' folder:
+        // not looked up, so not known to be unsigned.
+        let large = dir.join("large.exe");
+        std::fs::copy(std::env::current_exe().unwrap(), &large).unwrap();
+        let file = OpenOptions::new().write(true).open(&large).unwrap();
+        let size = file.metadata().unwrap().len().max(QUICK_HASH + 1);
+        file.set_len(size).unwrap();
+        drop(file);
+        assert_eq!(told(&large).1, Signature::unnamed(State::Unknown));
+        let Look::Checked(_, read) = look(large.to_str().unwrap(), None, true) else {
+            panic!("not read through either");
+        };
+        assert_eq!(read.state, State::Unknown);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn a_program_just_built_is_unsigned_and_other_files_tell_nothing() {
         let own = std::env::current_exe().unwrap();
         let text = own.to_str().unwrap();
-        let Look::Checked(stamp, signature) = look(text, None, false) else {
-            panic!("an unsigned file is not read through");
+        let (stamp, signature) = told(&own);
+        // A test build may be too large to look up in the catalogs.
+        let state = if stamp.size > QUICK_HASH {
+            State::Unknown
+        } else {
+            State::Unsigned
         };
-        assert_eq!(signature, Signature::unnamed(State::Unsigned));
+        assert_eq!(signature, Signature::unnamed(state));
         assert!(matches!(look(text, Some(stamp), false), Look::Unchanged));
         let missing = own.with_file_name("missing.exe");
         for path in [

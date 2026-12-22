@@ -79,7 +79,7 @@ Argus は Rust から Windows のネイティブ API を直接呼び出し、GPU
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ja-dark.svg"><img src="../docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧で表示。検索、並べ替え、ツリー全体の終了、複数プロセスの一括終了や優先度変更、CPU コアの選択、プロセス検査（ハンドル・モジュール・スレッド）、リソース リークの検出に対応。</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ja-dark.svg"><img src="../docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧、分布で表示。検索、並べ替え、ツリー全体の終了、複数プロセスの一括終了や優先度変更、CPU コアの選択、プロセス検査（ハンドル・モジュール・スレッド）に対応。32 ビット、署名なし、応答なしのプログラムとリソース リークの疑いを名前の横に表示。</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ja-dark.svg"><img src="../docs/images/features/performance-ja-light.svg" width="390" alt="パフォーマンス ページに CPU の使用率、速度、温度、消費電力と、P コア・E コアごとのグラフが表示される"></picture><br><b>パフォーマンス</b>：CPU のコア別負荷、速度、温度、消費電力、ネットワーク通信量に加え、メモリ、ディスク（SMART）、GPU の詳細</td>
 </tr>
 <tr>

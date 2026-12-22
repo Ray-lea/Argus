@@ -101,7 +101,7 @@ Uninstallation proceeds in this order:
 3. Stop and delete the service.
 4. Close the helper's service handle and wait for registration to disappear.
 5. Flush the deletion to disk.
-6. Only after flushing, delete files: remove the authorization record first, then all service binaries and lock files, and remove the directory if empty.
+6. Only after flushing, delete files: remove the authorization record first, then all service binaries, [hardware probe records](#hardware-probe-records), and lock files, and remove the directory if empty.
 
 Uninstallation never deletes directories recursively. If a file cannot be deleted, cleanup continues with the remaining files and reports the error.
 
@@ -162,6 +162,7 @@ Program Files\Argus Privileged\
 ├─ argus-taskmgr-ui.exe         UI copy launched by Task Manager replacement
 ├─ argus-taskmgr-probe.exe      Self-test binary during enable; deleted afterward
 ├─ taskmgr-recovery.json, taskmgr-recovery.txt, and other replacement records
+├─ sensor-probes.json           Hardware probe records for kernel sensors
 ├─ runtime\<AppID>\<Account SID>\   Run as administrator
 │    argus-launcher.exe, argus-admin.exe, argus.ico, launch.json, grant.json
 └─ setup\                       PawnIO install staging, install lock, and elevation helper failure reports
@@ -367,7 +368,7 @@ Modules are pinned to PawnIO.Modules 0.2.12, embedding 9 signed binaries at comp
 
 CPU calls are limited to register reads and fixed SMU table locate, refresh, and read operations. Although `IntelMSR` since 0.2.12 permits writes to registers such as temperature targets and turbo/uncore ratio caps, the service invokes only its read entry points. `IntelPCHThermal` is read-only with no inputs—the module selects registers by chipset model, and the service converts readings by the returned register type. SMN and SMU accesses coordinate with other monitoring tools via `Global\Access_PCI`, waiting at most 20 ms. Other entry points exposed by the modules are never opened over IPC.
 
-AMD SMN temperatures retain the last valid reading per register. If waiting on the PCI lock times out or a read is invalid, the service may reuse that reading for up to 3 seconds. Package temperature is computed by subtracting the model's offset from control temperature.
+AMD SMN temperatures retain the last valid reading per register. If waiting on the PCI lock times out or a read is invalid, the service may reuse that reading: readings younger than 3 seconds are reused as usual; once 3 seconds old, a reading is reused only on the first consecutive failed read and only while it is younger than the counter baseline validity window (`COUNTER_GAP`, 65 seconds). In the tray or when minimized, the host requests sensors every 5 seconds by default and at most every 30 seconds, so the previous reading is usually already 3 seconds old; a single bus contention with another monitoring tool still shows the previous reading. Package temperature is computed by subtracting the model's offset from control temperature.
 
 ### Comet Lake Integrated GPU Registers
 
@@ -407,11 +408,15 @@ During refreshes, a still-valid full snapshot is reused; without one, `Pending` 
 
 Protocol version 14 adds parameterless `MemorySnapshot {}`, reusing the same account and process verification. `memorySnapshotAvailable` in the CPU snapshot indicates that the service handles this request; development services lacking the flag continue returning existing data while Memory details prompts to update. Once kernel sensors are enabled and the CPU snapshot is ready, the client requests memory readings alongside regular sampling at least 2 seconds apart, continuing across page switches and following background sampling intervals when minimized or in the tray.
 
-A dedicated client thread collects replies, expiring cached results after 5 seconds. On the server, the first request spawns a dedicated reader thread that reuses snapshots within 1.5 seconds and releases modules after 15 seconds without requests. Timings and temperatures report independent statuses; the endpoint accepts only fixed requests, with modules, controllers, registers, and read/write direction fixed server-side.
+A dedicated client thread collects replies. The result of each sampling request is collected on the next sample, and cached results stay valid for 5 seconds or three sampling intervals, whichever is longer; with a fixed 5 seconds, about half the results would expire at the tray's default 5-second interval. On the server, the first request spawns a dedicated reader thread that reuses snapshots within 1.5 seconds and releases modules only after 65 seconds without requests, the same as CPU sensors. At the 30-second background interval, the service therefore keeps the opened modules, the sensors already found, and the retry intervals, without reopening modules and rescanning the bus on every request. Timings and temperatures report independent statuses; the endpoint accepts only fixed requests, with modules, controllers, registers, and read/write direction fixed server-side.
 
 Intel timings come from `IntelMCHBAR` and AMD timings from SMN reads via `AMDFamily17`, holding `Global\Access_PCI` during PCI configuration and AMD index accesses. For per-generation layouts and references, see [Memory controller](core/hardware.md#memory-controller).
 
-`SmbusI801` and `SmbusPIIX4` transfers are restricted to identity, configuration, and temperature registers on DDR4 and DDR5 sensors, waiting at most 10 ms on `Global\Access_SMBUS.HTP.Method` before access. On AMD systems only the primary port is read, skipping secondary ports. After an initial discovery pass, only recognized addresses are polled, re-probing every 60 seconds. The driver modules manage temporary bus-controller access state internally; the service never switches SPD pages, enables sensors, or writes to DIMMs.
+`SmbusI801` and `SmbusPIIX4` transfers are restricted to identity, configuration, and temperature registers on DDR4 and DDR5 sensors, waiting at most 10 ms on `Global\Access_SMBUS.HTP.Method` before access. On AMD systems only the primary port is read, skipping secondary ports. The driver modules manage temporary bus-controller access state internally; the service never switches SPD pages, enables sensors, or writes to DIMMs.
+
+Intel server and HEDT platforms (X99, X299, W790, and the corresponding Xeons) do not scan for DIMM sensors: on these platforms the DIMMs sit on the processor memory controller's own SMBus and cannot be found on the chipset bus.
+
+After an initial discovery pass, only recognized addresses are polled, re-probing every 60 seconds and adding newly recognized addresses. When a full scan recognizes no sensors, the temperature status is Unsupported. When the bus is busy, the port is not the primary port, or a read fails, each address keeps its last reading from within 10 seconds; after 10 seconds of consecutive failures the bus is closed and rediscovered 60 seconds later.
 
 ### Processor Coverage
 
@@ -437,9 +442,25 @@ CCDs with disabled cores read the disable bitmap through existing PawnIO modules
 
 Nuvoton sensor access coordinates via `Global\Access_ISABUS.HTP.Method`, waiting at most 20 ms. Chip ID, BAR, vendor ID, and fixed registers are verified before reading; only configuration selectors, bank selectors, and monitoring I/O gates are temporarily adjusted and then restored. No PWM, fan-curve, or arbitrary port writes are exposed.
 
-ITE support currently covers IT8728F only, sharing the same lock. The service enters configuration mode with ITE's four-byte sequence, reads the base address of the Environment Controller (logical device 4) only if already enabled, and then restores the logical device and exits via register `02h`. Each sample verifies vendor register `58h` equals `90h` before reading five 16-bit fan tachometer counts without writing configuration or monitoring registers.
+ITE support currently covers IT8728F only, sharing the same lock. The service first reads the chip ID without sending an entry sequence. If an ITE chip answers at this point, the firmware has left it in configuration mode: the service sends it neither the Nuvoton nor the ITE entry sequence, and does not exit configuration mode after reading. Only when the chip does not answer does the service enter configuration mode with ITE's four-byte sequence, exiting via register `02h` when done.
+
+This matches the [Linux it87 driver](https://github.com/torvalds/linux/blob/master/drivers/hwmon/it87.c). On some motherboards, the second ITE chip (IT8790E, IT8792E/IT8795E, and early IT87952E) is placed in configuration mode by the firmware, and entering or exiting configuration mode freezes the whole machine.
+
+The service reads the base address of the Environment Controller (logical device 4) only if already enabled, and then restores the original logical device. Each sample verifies vendor register `58h` equals `90h` before reading five 16-bit fan tachometer counts without writing configuration or monitoring registers.
 
 Fans are reported by hardware channel index. Motherboard voltages and temperatures are reported only when board vendor, model, and chip ID match: voltages apply their divider ratios, and temperatures verify multiplexer sources before reading fixed fallback registers. Battery monitoring leaves firmware's existing enablement state untouched.
+
+### Hardware Probe Records
+
+Super I/O chip detection, DIMM sensor scanning, and chipset temperature reads all access shared hardware buses and can freeze the whole machine on a few motherboards. When that happens, the log has no time to reach disk, and after the next sign-in Argus starts automatically and repeats the same probe.
+
+Before each service process runs one of these probes for the first time, the service writes the probe name to `sensor-probes.json` in the protected directory (writing and flushing `sensor-probes.new` first, then replacing the original file), and waits for the bus lock and accesses the hardware only after the write reaches disk; the file is never written while holding the bus lock. If creating, writing, or replacing fails, the probe is not run this time: motherboard Super I/O detection and chipset temperature are not tried again in this service process, DIMM sensor scanning tries again after writing the record anew on the next scan, and other sensors are read as usual.
+
+The 3 minutes count from when the bus lock is acquired and probing actually starts. While waiting for the bus lock, each sample requests it again and the record is kept; a record no longer requested for a full 3 minutes is cleared, and the record must be written again before probing once the bus lock is acquired later. The record is cleared once the machine keeps running for 3 minutes after probing starts, or the service stops normally (including at shutdown).
+
+If the service finds an uncleared record at startup, the previous service process ended abnormally shortly after the probe. The same version then skips that probe, and the log records `sensor probe preceded an unclean stop` followed by `sensor probe skipped`. A power loss or system crash while waiting for the bus lock or within 3 minutes after probing starts likewise causes the probe to be skipped.
+
+Updating to another version, or uninstalling and reinstalling the privileged service, retries skipped probes. If the record cannot be written, the log records `sensor probe record` and `sensor probe not recorded`.
 
 ## Preparing the PawnIO Driver
 

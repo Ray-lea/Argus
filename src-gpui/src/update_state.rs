@@ -76,6 +76,11 @@ pub struct UpdateStatus {
     pub source: Option<String>,
     /// Not an installation (the standalone exe): updates are downloaded by hand.
     pub portable: bool,
+    /// Checks ended since Argus started, whatever they came to: a check
+    /// asked for has ended once this passes its value at the request, even
+    /// when the states in between were merged away. Set as the status is
+    /// told (`Inner::told`).
+    pub checks_ended: u64,
 }
 
 /// The verified installer of `version`, on disk.
@@ -91,11 +96,17 @@ pub(crate) struct Inner {
     pub(crate) status: UpdateStatus,
     pub(crate) ready: Option<Ready>,
     pub(crate) next_check: i64,
-    /// A check is running (`check`); there is never more than one.
-    checking: bool,
+    /// The generation the running check (`check`) looks for; there is never
+    /// more than one.
+    checking: Option<u64>,
+    /// A check was asked for while the running one looked for a generation
+    /// before: it looks again once it ends (`begin_check`).
+    again: bool,
     /// Bumped by `reset`: what a running check finds after that belongs to
-    /// the channel before, so it drops it and looks again.
+    /// the channel before, so it drops it.
     pub(crate) generation: u64,
+    /// Checks ended so far (`UpdateStatus::checks_ended`).
+    ended: u64,
 }
 
 impl Inner {
@@ -104,14 +115,25 @@ impl Inner {
             status,
             ready: None,
             next_check: 0,
-            checking: false,
+            checking: None,
+            again: false,
             generation: 0,
+            ended: 0,
+        }
+    }
+
+    /// The status as it is told: with the checks ended so far.
+    pub(crate) fn told(&self) -> UpdateStatus {
+        UpdateStatus {
+            checks_ended: self.ended,
+            ..self.status.clone()
         }
     }
 
     /// Forgets the downloaded update (another channel), unless an installer
-    /// is starting. A check under way looks again once it ends, so meanwhile
-    /// the state says checking. Returns whether it forgot.
+    /// is starting. A check under way drops what it finds and, unless a
+    /// check is asked for after this (`begin_check`), looks no further: the
+    /// state says idle. Returns whether it forgot.
     pub(crate) fn reset(&mut self) -> bool {
         if matches!(
             self.status.state,
@@ -120,38 +142,52 @@ impl Inner {
             return false;
         }
         self.generation += 1;
+        self.again = false;
         self.ready = None;
         self.next_check = 0;
         self.status = UpdateStatus {
-            state: if self.checking {
-                UpdatePhase::Checking
-            } else {
-                UpdatePhase::Idle
-            },
+            state: UpdatePhase::Idle,
             portable: self.status.portable,
             ..Default::default()
         };
         true
     }
 
-    /// Starts a check unless one is running: its generation.
+    /// Starts a check unless one is running: its generation. One running
+    /// for a generation before (a reset since) looks again once it ends,
+    /// and meanwhile the state says checking; one running for this
+    /// generation answers this request too.
     pub(crate) fn begin_check(&mut self) -> Option<u64> {
-        if self.checking {
-            return None;
+        let Some(running) = self.checking else {
+            self.checking = Some(self.generation);
+            return Some(self.generation);
+        };
+        if running != self.generation
+            && !matches!(
+                self.status.state,
+                UpdatePhase::Disabled | UpdatePhase::Installing
+            )
+        {
+            self.again = true;
+            self.status.state = UpdatePhase::Checking;
         }
-        self.checking = true;
-        Some(self.generation)
+        None
     }
 
     /// Ends a check of `generation`, or returns the generation to check again
-    /// for when a reset came meanwhile. Under the same lock as `reset`, so a
-    /// reset either reaches this check or finds none running and the caller
-    /// starts one.
+    /// for when a check was asked for after a reset (`begin_check`). Under
+    /// the same lock as `reset` and `begin_check`, so a request either
+    /// reaches this check or finds none running and starts one. Either way
+    /// the check is counted as ended (`told`).
     pub(crate) fn end_check(&mut self, generation: u64) -> Option<u64> {
-        if self.generation != generation {
+        self.ended += 1;
+        if self.again && self.generation != generation {
+            self.again = false;
+            self.checking = Some(self.generation);
             return Some(self.generation);
         }
-        self.checking = false;
+        self.again = false;
+        self.checking = None;
         None
     }
 

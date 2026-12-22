@@ -209,6 +209,9 @@ impl Desktop {
                     self.overlay.import_prefs_backup = None;
                     return;
                 };
+                // What the history page learned of the programs run here stays.
+                let prefs =
+                    argus_app::settings::transfer::merge_preferences(&prefs, self.prefs.values());
                 let prefs_write = self.prefs.replace(prefs);
                 self.request(
                     AppCommand::FinishConfigImport {
@@ -283,6 +286,12 @@ impl Desktop {
                 self.overlay
                     .errors
                     .insert("privilegeStatus".into(), failure());
+            }
+            // As the service's: the card and the portable cleanup stop
+            // waiting, and show the state as unknown.
+            "task_manager_status" => {
+                self.held.taskmgr = crate::frontend::held::Heard::Nothing;
+                self.notify_toast(ToastKind::Error, message.to_owned());
             }
             "open_native_task_manager" => {
                 self.overlay.busy.remove("nativeTaskmgr");

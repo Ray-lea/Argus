@@ -240,6 +240,7 @@ const docIconNames = new Set<string>([
   "ChartLine",
   "ChartSpline",
   "CircleHelp",
+  "CircleSlash",
   "Code",
   "Command",
   "Compass",

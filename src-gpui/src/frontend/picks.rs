@@ -71,9 +71,12 @@ impl Desktop {
             .filter(|key| !key.is_empty())
     }
 
-    /// Whether two or more process rows are picked together.
+    /// Whether two or more process rows are picked together. Never in the
+    /// distribution view (`ProcessView::picks_together`): there what acts on
+    /// the picks (Delete, the details pane, the copies) acts on the selected
+    /// row alone, should any picks be left.
     pub(super) fn picking(&self) -> bool {
-        self.process.picks.holds(self.process_focus())
+        self.process.view.picks_together() && self.process.picks.holds(self.process_focus())
     }
 
     /// Whether the row `key` is one of several picked together.
@@ -120,9 +123,10 @@ impl Desktop {
     }
 
     /// Picks process rows as `pick` says, and selects the row it leaves
-    /// selected.
+    /// selected. The distribution view picks nothing together: its rows
+    /// include programs it draws no block for.
     pub(super) fn pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
-        if self.nav.page != Page::Processes {
+        if self.nav.page != Page::Processes || !self.process.view.picks_together() {
             return;
         }
         let order = pickable(&self.process.rows);

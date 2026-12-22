@@ -6,6 +6,7 @@ import type { Glyph } from "./model";
 // the shapes are the app's own; lucide-react is a later release and differs.
 // 24-unit grid, stroked in the text colour. GitHub is that catalog's solid mark.
 const ui = {
+  treemap: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M11 3v18m0-10h10m-5 0v10"/>',
   accounts: '<path d="M10 15H6a4 4 0 0 0-4 4v2"/><path d="m14.305 16.53.923-.382"/><path d="m15.228 13.852-.923-.383"/><path d="m16.852 12.228-.383-.923"/><path d="m16.852 17.772-.383.924"/><path d="m19.148 12.228.383-.923"/><path d="m19.53 18.696-.382-.924"/><path d="m20.772 13.852.924-.383"/><path d="m20.772 16.148.924.383"/><circle cx="18" cy="15" r="3"/><circle cx="9" cy="7" r="4"/>',
   apps: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   arrowRight: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',

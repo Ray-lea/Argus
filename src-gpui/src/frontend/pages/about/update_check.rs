@@ -10,16 +10,18 @@ use crate::updater::UpdatePhase;
 /// How long the notice of a failed check stays: long enough to read why.
 const FAILED_MS: u64 = 8000;
 
-/// How far a check asked for on the About page has come.
+/// Whether a check asked for on the About page waits for its outcome.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::frontend) enum UpdateCheck {
     /// None asked for, or its outcome told.
     #[default]
     Idle,
-    /// Asked for; the updater has not said yet that it checks.
-    Sent,
-    /// The updater checks.
-    Checking,
+    /// Asked for when the updater had ended `ended` checks: the first to end
+    /// after that answers it, whether it began for this request or was
+    /// running already. The updater's states are merged while the window
+    /// has not taken them yet, so a check may end before the window hears
+    /// that it checks.
+    Asked { ended: u64 },
 }
 
 /// What a check asked for on the About page came to.
@@ -30,28 +32,30 @@ enum Outcome {
     Found,
 }
 
-/// Where a check that had come to `asked` is once the updater says it is
-/// in `state`, and the outcome to tell when that ends it.
-fn follow(asked: UpdateCheck, state: UpdatePhase) -> (UpdateCheck, Option<Outcome>) {
-    match (asked, state) {
-        (UpdateCheck::Idle, _) => (UpdateCheck::Idle, None),
-        (_, UpdatePhase::Checking) => (UpdateCheck::Checking, None),
-        // Until the updater says it checks, what it says is from before.
-        (UpdateCheck::Sent, _) => (UpdateCheck::Sent, None),
-        (UpdateCheck::Checking, UpdatePhase::UpToDate) => {
-            (UpdateCheck::Idle, Some(Outcome::UpToDate))
+/// Where a check `asked` for is once the updater says it is in `state`,
+/// having ended `ended` checks, and the outcome to tell when that ends it.
+fn follow(asked: UpdateCheck, state: UpdatePhase, ended: u64) -> (UpdateCheck, Option<Outcome>) {
+    let UpdateCheck::Asked { ended: before } = asked else {
+        return (UpdateCheck::Idle, None);
+    };
+    match state {
+        // None was offered when it was asked for (`offers`): a check that
+        // answers it found this one, which is told as soon as it is found,
+        // not once it is downloaded.
+        UpdatePhase::Available | UpdatePhase::Downloading | UpdatePhase::Ready => {
+            (UpdateCheck::Idle, Some(Outcome::Found))
         }
-        (UpdateCheck::Checking, UpdatePhase::Error) => (UpdateCheck::Idle, Some(Outcome::Failed)),
-        (
-            UpdateCheck::Checking,
-            UpdatePhase::Available | UpdatePhase::Downloading | UpdatePhase::Ready,
-        ) => (UpdateCheck::Idle, Some(Outcome::Found)),
-        // Cut short (the settings changed, or an install began): nothing
-        // to tell.
-        (
-            UpdateCheck::Checking,
-            UpdatePhase::Disabled | UpdatePhase::Idle | UpdatePhase::Installing,
-        ) => (UpdateCheck::Idle, None),
+        UpdatePhase::Checking => (asked, None),
+        // No check has ended since it was asked for: what the updater says
+        // is from before.
+        _ if ended <= before => (asked, None),
+        UpdatePhase::UpToDate => (UpdateCheck::Idle, Some(Outcome::UpToDate)),
+        UpdatePhase::Error => (UpdateCheck::Idle, Some(Outcome::Failed)),
+        // Cut short (the channel changed, or an install began): nothing to
+        // tell.
+        UpdatePhase::Disabled | UpdatePhase::Idle | UpdatePhase::Installing => {
+            (UpdateCheck::Idle, None)
+        }
     }
 }
 
@@ -80,7 +84,13 @@ impl Desktop {
             self.open_dialog("update", json!({}), window, cx);
             return;
         }
-        self.nav.update_check = UpdateCheck::Sent;
+        // The button waits until the updater's state is known.
+        let ended = self
+            .held
+            .updates
+            .get()
+            .map_or(0, |status| status.checks_ended);
+        self.nav.update_check = UpdateCheck::Asked { ended };
         self.request(
             AppCommand::CheckUpdate,
             None,
@@ -101,7 +111,7 @@ impl Desktop {
             return;
         };
         let error = status.error.clone().filter(|error| !error.is_empty());
-        let (asked, outcome) = follow(self.nav.update_check, status.state);
+        let (asked, outcome) = follow(self.nav.update_check, status.state, status.checks_ended);
         self.nav.update_check = asked;
         match outcome {
             Some(Outcome::UpToDate) => self.notify_toast(
@@ -142,14 +152,19 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::{Outcome, UpdateCheck, follow};
+    use crate::update_state::{Inner, UpdateStatus};
     use crate::updater::UpdatePhase;
 
-    /// The steps a check asked for goes through, from the click.
-    fn walk(states: &[UpdatePhase]) -> (UpdateCheck, Vec<Outcome>) {
-        let mut asked = UpdateCheck::Sent;
+    /// Asked for when the updater had ended three checks.
+    const ASKED: UpdateCheck = UpdateCheck::Asked { ended: 3 };
+
+    /// The states the window hears after the click, each with the checks
+    /// ended by then.
+    fn walk(states: &[(UpdatePhase, u64)]) -> (UpdateCheck, Vec<Outcome>) {
+        let mut asked = ASKED;
         let mut told = Vec::new();
-        for &state in states {
-            let (next, outcome) = follow(asked, state);
+        for &(state, ended) in states {
+            let (next, outcome) = follow(asked, state, ended);
             asked = next;
             told.extend(outcome);
         }
@@ -159,33 +174,83 @@ mod tests {
     #[test]
     fn a_check_ends_in_one_outcome() {
         use UpdatePhase::*;
+        // The outcome, then the check counted as ended.
         assert_eq!(
-            walk(&[Checking, UpToDate]),
+            walk(&[(Checking, 3), (UpToDate, 3), (UpToDate, 4)]),
             (UpdateCheck::Idle, vec![Outcome::UpToDate])
         );
         assert_eq!(
-            walk(&[Checking, Error]),
+            walk(&[(Checking, 3), (Error, 3), (Error, 4)]),
             (UpdateCheck::Idle, vec![Outcome::Failed])
         );
-        // Downloading and then ready: the dialog opens once.
+        // Downloading and then ready: the dialog opens once, as soon as the
+        // release is found.
         assert_eq!(
-            walk(&[Checking, Downloading, Ready]),
+            walk(&[(Checking, 3), (Downloading, 3), (Ready, 3), (Ready, 4)]),
             (UpdateCheck::Idle, vec![Outcome::Found])
         );
         assert_eq!(
-            walk(&[Checking, Available]),
+            walk(&[(Checking, 3), (Available, 4)]),
             (UpdateCheck::Idle, vec![Outcome::Found])
         );
-        assert_eq!(walk(&[Checking, Idle]), (UpdateCheck::Idle, vec![]));
+        // Cut short by a channel change: nothing to tell, nor anything left
+        // to wait for, so a later check is not taken for this one.
+        assert_eq!(
+            walk(&[(Checking, 3), (Idle, 4)]),
+            (UpdateCheck::Idle, vec![])
+        );
+        assert_eq!(
+            walk(&[(Idle, 4), (UpToDate, 5)]),
+            (UpdateCheck::Idle, vec![])
+        );
+    }
+
+    /// The updater's states merge while the window has not taken them, so
+    /// the window may never hear that it checks.
+    #[test]
+    fn an_outcome_is_told_without_the_checking_state_before_it() {
+        use UpdatePhase::*;
+        assert_eq!(
+            walk(&[(UpToDate, 4)]),
+            (UpdateCheck::Idle, vec![Outcome::UpToDate])
+        );
+        assert_eq!(
+            walk(&[(Error, 4)]),
+            (UpdateCheck::Idle, vec![Outcome::Failed])
+        );
+        assert_eq!(
+            walk(&[(Available, 3)]),
+            (UpdateCheck::Idle, vec![Outcome::Found])
+        );
     }
 
     #[test]
     fn what_comes_before_the_check_is_not_its_outcome() {
         use UpdatePhase::*;
-        // A state from before the click, then the check itself.
-        assert_eq!(walk(&[UpToDate, Error]), (UpdateCheck::Sent, vec![]));
+        // States from before the click, heard late: no check has ended since.
         assert_eq!(
-            walk(&[Error, Checking, UpToDate]),
+            walk(&[(UpToDate, 3), (Error, 3), (Idle, 3), (Error, 2)]),
+            (ASKED, vec![])
+        );
+        // Then the check itself.
+        assert_eq!(
+            walk(&[(Error, 3), (Checking, 3), (UpToDate, 4)]),
+            (UpdateCheck::Idle, vec![Outcome::UpToDate])
+        );
+        // Before any check: idle is no outcome either.
+        assert_eq!(
+            follow(UpdateCheck::Asked { ended: 0 }, Idle, 0),
+            (UpdateCheck::Asked { ended: 0 }, None)
+        );
+    }
+
+    /// A check of the channel before ended with what it found dropped, and
+    /// looks again for the new one: that ends the request.
+    #[test]
+    fn a_check_looking_again_is_followed_to_its_end() {
+        use UpdatePhase::*;
+        assert_eq!(
+            walk(&[(Checking, 4), (UpToDate, 4), (UpToDate, 5)]),
             (UpdateCheck::Idle, vec![Outcome::UpToDate])
         );
     }
@@ -198,7 +263,59 @@ mod tests {
             UpdatePhase::Error,
             UpdatePhase::Ready,
         ] {
-            assert_eq!(follow(UpdateCheck::Idle, state), (UpdateCheck::Idle, None));
+            assert_eq!(
+                follow(UpdateCheck::Idle, state, 9),
+                (UpdateCheck::Idle, None)
+            );
         }
+    }
+
+    /// The updater and the window together: a check that fails or finds
+    /// nothing before the window takes any of its states is told from the
+    /// last state alone, the one the merged events leave.
+    #[test]
+    fn a_check_is_told_from_the_last_state_alone() {
+        for (end, outcome) in [
+            (UpdatePhase::UpToDate, Outcome::UpToDate),
+            (UpdatePhase::Error, Outcome::Failed),
+        ] {
+            let mut inner = Inner::new(UpdateStatus::default());
+            // An earlier check, ended the same way.
+            let earlier = inner.begin_check().unwrap();
+            inner.status.state = end;
+            assert_eq!(inner.end_check(earlier), None);
+            let held = inner.told();
+            let asked = UpdateCheck::Asked {
+                ended: held.checks_ended,
+            };
+            let generation = inner.begin_check().unwrap();
+            inner.status.state = UpdatePhase::Checking;
+            inner.status.state = end;
+            // Its outcome, not yet counted: the same as the state before.
+            let told = inner.told();
+            assert_eq!(follow(asked, told.state, told.checks_ended), (asked, None));
+            assert_eq!(inner.end_check(generation), None);
+            let told = inner.told();
+            assert_eq!(
+                follow(asked, told.state, told.checks_ended),
+                (UpdateCheck::Idle, Some(outcome))
+            );
+        }
+
+        // The channel changed during the check, with nothing asked for
+        // since: it ends with nothing to tell.
+        let mut inner = Inner::new(UpdateStatus::default());
+        let asked = UpdateCheck::Asked {
+            ended: inner.told().checks_ended,
+        };
+        let generation = inner.begin_check().unwrap();
+        inner.status.state = UpdatePhase::Checking;
+        assert!(inner.reset());
+        assert_eq!(inner.end_check(generation), None);
+        let told = inner.told();
+        assert_eq!(
+            follow(asked, told.state, told.checks_ended),
+            (UpdateCheck::Idle, None)
+        );
     }
 }

@@ -8,7 +8,7 @@ import {
   ViewOptionsPopover,
 } from "fumadocs-ui/layouts/spacious/page";
 import defaultMdxComponents from "fumadocs-ui/mdx";
-import { BookOpen, Code, Compass, Layers, Map, Palette, TriangleAlert } from "lucide-react";
+import { BookOpen, CircleSlash, Code, Compass, Layers, Map, Palette, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Children, type ComponentProps, type FC, type ReactNode } from "react";
@@ -43,7 +43,7 @@ const chapters: Record<string, { icon: FC; text: string }> = {
   架构: { icon: Layers, text: "采集层、宿主、特权服务与前端等模块的职责和边界。" },
   设计: { icon: Palette, text: "设计原则，以及曲线、窗口和全局快捷键的取舍。" },
 };
-const others: Record<string, FC> = { 路线图: Map, 已知问题: TriangleAlert };
+const others: Record<string, FC> = { 路线图: Map, 不在计划内的需求: CircleSlash, 已知问题: TriangleAlert };
 const Link = defaultMdxComponents.a;
 
 // Headings, code blocks, tables, images and links are Fumadocs' own, as on

@@ -141,6 +141,9 @@
 .w-unit + .w-fig {
   margin-left: 2px;
 }
+.w-value[data-high="critical"] {
+  --w-high: var(--a-danger, #ff6a5c);
+}
 .w-value[data-high] :is(.w-fig, .w-unit) {
   color: var(--w-high);
 }

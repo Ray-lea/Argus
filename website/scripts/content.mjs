@@ -99,6 +99,7 @@ const pageIcons = {
   "docs/design/window.md": "PanelTop",
   "docs/design/hotkey.md": "Command",
   "docs/roadmap.md": "Map",
+  "docs/not-planned.md": "CircleSlash",
   "docs/known-issues.md": "TriangleAlert",
 };
 

@@ -198,6 +198,9 @@ pub fn clear_history(app: &Host) -> Result<(), String> {
     let dir = app.history_dir();
     app_commands::clear_history(app.settings(), &app.app().sampler, &history_location(dir))
         .map_err(history_error_message)?;
-    app.app().signatures.forget();
-    Ok(())
+    // The programs' signatures go with the records; clearing again retries.
+    app.app()
+        .signatures
+        .forget()
+        .map_err(|_| history_error_message(app_commands::HistoryCommandError::Clear))
 }

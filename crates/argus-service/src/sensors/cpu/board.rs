@@ -207,7 +207,8 @@ pub(super) struct Board {
 }
 impl Board {
     pub fn sample(&mut self, frame: &mut CpuSensors) {
-        // Detection is recorded on disk (`guard`) before the bus is taken.
+        // Detection is recorded on disk (`guard`) before the bus is waited
+        // for; without the record it is not tried in this process.
         if !self.attempted && !crate::sensors::guard::admit(Probe::SuperIo) {
             self.attempted = true;
         }
@@ -215,6 +216,11 @@ impl Board {
             return;
         };
         if self.chip.is_none() && !self.attempted {
+            // The record was cleared if the bus was waited for too long:
+            // recorded again with the next sample.
+            if !crate::sensors::guard::begin(Probe::SuperIo) {
+                return;
+            }
             self.attempted = true;
             self.chip = detect();
         }

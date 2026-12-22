@@ -4,7 +4,7 @@ Argus signs its own Windows executables with Authenticode on GitHub Actions. Thi
 
 ## Configuration
 
-The workflow downloads the Windows `evsign` client from the versioned URL in [the signing library](../../scripts/lib/evsign.mjs). To upgrade the client, verify the new binary and update its URL and SHA-256 together. Downloads and redirects are restricted to HTTPS on `mc.evsign.cn` and `down.evsign.cn`. The build checks the client hash on download and before each invocation. It also verifies the client's Authenticode signature before use.
+The workflow downloads the Windows `evsign` client from the versioned URL in [the signing library](../../scripts/lib/evsign.mjs). To upgrade the client, verify the new binary and update its URL and SHA-256 together. Downloads and redirects are restricted to HTTPS on `mc.evsign.cn` and `down.evsign.cn`. The build checks the client hash on download and before each invocation. It also verifies the client's Authenticode signature before use. Only the client's own signature may omit a timestamp; every file Argus signs must still carry one.
 
 Configure the following repository secrets and variables.
 

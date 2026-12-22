@@ -32,7 +32,7 @@ For the project overview and download links, see the [English README](../readme/
   - [AI access](guide/settings/ai-access.md): read-only queries from AI clients via MCP, client configuration, available data, and exclusions
   - [Rules](guide/settings/rules.md): automatically applying priority or efficiency mode when programs start
   - [Updates](guide/settings/updates.md): checking and installing updates, release notifications, star reminder, and upgrading from older versions
-- [Common errors](guide/troubleshooting.md): errors and fixes for folder permissions, the privileged service, and running as administrator
+- [Common errors](guide/troubleshooting.md): errors and fixes for folder permissions, the privileged service, and running as administrator, plus recording and startup problems caused by NVIDIA driver profiles
 - [Metric definitions](guide/metrics.md): how memory, GPU, disk counters, and power usage are measured
 - [Hardware data sources and limits](guide/hardware-data.md): sensor sources, OS compatibility, and hardware coverage
 
