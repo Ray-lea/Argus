@@ -37,6 +37,36 @@ fn hardware_reads_package_and_core_sensors_without_mixing_control_temperature() 
 }
 
 #[test]
+fn missing_topology_is_distinct_from_a_cpu_without_efficiency_cores() {
+    let mut fake = machine();
+    for query in [Query::Overview, hardware_query("cpu")] {
+        let answer = ask(&fake, query).unwrap();
+        assert_eq!(answer["cpu"].get("cores"), Some(&Value::Null));
+        assert_eq!(answer["cpu"].get("logicalProcessors"), Some(&Value::Null));
+    }
+    let missing = ask(&fake, hardware_query("cpu")).unwrap();
+    for key in [
+        "sockets",
+        "performanceCores",
+        "efficiencyCores",
+        "lowPowerCores",
+    ] {
+        assert_eq!(missing["cpu"].get(key), Some(&Value::Null));
+    }
+
+    let sample = Arc::make_mut(fake.snapshot.as_mut().unwrap());
+    sample.system.logical_cpus = 8;
+    let info = Arc::make_mut(&mut sample.hardware.cpu);
+    info.cores = 4;
+    info.sockets = 1;
+    let answer = ask(&fake, hardware_query("cpu")).unwrap();
+    assert_eq!(answer["cpu"]["sockets"], 1);
+    assert_eq!(answer["cpu"]["cores"], 4);
+    assert_eq!(answer["cpu"]["logicalProcessors"], 8);
+    assert_eq!(answer["cpu"]["efficiencyCores"], 0);
+}
+
+#[test]
 fn hardware_never_reports_gpu_budget_percent_as_watts() {
     use argus_core::hardware::GpuStats;
 

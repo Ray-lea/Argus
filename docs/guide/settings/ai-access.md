@@ -67,7 +67,9 @@ Argus 以管理员身份运行时，回答包含 Argus 以该身份读取到的�
 
 `section` 还可指定 `system`（系统）、`memory`（内存）、`graphics`（GPU 与 NPU）、`disks`（磁盘）、`network`（网络）或 `batteries`（电池）。省略该参数或传入 `all` 可一次查询全部分组。内存温度按传感器列出，顺序与插槽顺序不一定一致。
 
-硬件读数来自最近一次采样，`sampleAgeSeconds` 表示距采样已过的秒数。查询不会开启传感器或提高权限。处理器的 `sensorState` 为 `disabled` 表示采样时未启用[内核传感器](kernel-sensors.md)，`driverUnavailable` 表示驱动不可用，`unsupported` 表示不支持。未测得的数值为 `null`，没有相应设备时列表为空。
+硬件读数来自最近一次采样，`sampleAgeSeconds` 表示距采样已过的秒数。查询不会开启传感器或提高权限。处理器的 `sensorState` 为 `disabled` 表示采样时未启用[内核传感器](kernel-sensors.md)，`pending` 表示正在等待读数，`driverUnavailable` 表示驱动不可用，`unsupported` 表示不支持。
+
+没有相应设备时列表为空。`null` 表示读数不可用。缺少完整的采样间隔时，网卡收发速率和 GPU 使用率可能为 0。电池的 `rateMilliwatts` 为负数时表示正在放电。
 
 `get_overview` 和 `get_hardware` 均用 GPU 的 `watts` 表示实测功耗。仅有功耗预算占比时，`watts` 为 `null`，百分比见 `powerBudgetPercent`。
 

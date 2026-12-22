@@ -107,6 +107,8 @@ fn cpu(sample: &Snapshot) -> Value {
             })
         })
         .collect();
+    // A class of cores can be absent even when the topology is known.
+    let has_cores = info.cores != 0;
     let mut result = json!({
         "name": info.name,
         "vendor": info.vendor,
@@ -115,12 +117,12 @@ fn cpu(sample: &Snapshot) -> Value {
         "stepping": info.stepping,
         "microcode": info.microcode,
         "instructions": info.instructions,
-        "sockets": info.sockets,
-        "cores": info.cores,
-        "performanceCores": info.performance_cores,
-        "efficiencyCores": info.efficiency_cores,
-        "lowPowerCores": info.low_power_cores,
-        "logicalProcessors": system.logical_cpus,
+        "sockets": (info.sockets != 0).then_some(info.sockets),
+        "cores": has_cores.then_some(info.cores),
+        "performanceCores": has_cores.then_some(info.performance_cores),
+        "efficiencyCores": has_cores.then_some(info.efficiency_cores),
+        "lowPowerCores": has_cores.then_some(info.low_power_cores),
+        "logicalProcessors": (system.logical_cpus != 0).then_some(system.logical_cpus),
         "threads": threads,
         "virtualizationEnabled": info.virtualization,
         "l1CacheKiB": (info.l1 != 0).then_some(info.l1 / 1024),

@@ -10,7 +10,7 @@
 //! which files every process holds.
 //!
 //! Quantities carry their unit in their name (`memoryMiB`, `readKiBps`);
-//! what is not known is null, never 0.
+//! missing readings are null when the sampler distinguishes them from zero.
 
 use std::ops::Range;
 use std::path::Path;
@@ -303,8 +303,8 @@ fn overview(sources: &dyn Sources) -> Result<Value, Refused> {
         "uptimeHours": round1(system.uptime_ms as f64 / 3_600_000.),
         "cpu": {
             "name": hardware.cpu.name,
-            "cores": hardware.cpu.cores,
-            "logicalProcessors": system.logical_cpus,
+            "cores": (hardware.cpu.cores != 0).then_some(hardware.cpu.cores),
+            "logicalProcessors": (system.logical_cpus != 0).then_some(system.logical_cpus),
             "usagePercent": hardware::aggregate(system.cpu, &system.cores),
             "kernelPercent": hardware::aggregate(system.cpu_kernel, &system.core_kernel),
             "busiestLogicalProcessorPercent": busiest,

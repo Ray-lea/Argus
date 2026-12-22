@@ -66,7 +66,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_hardware",
-        description: "Hardware specifications and detailed sensor readings from Argus's latest sample. Use cpu for package, core and CCD temperatures, clocks, power limits, throttling and motherboard fans, memory for slots and timings, graphics for GPUs and NPUs, or system for Windows version and uptime. Null means unavailable. CPU sensorState disabled means kernel sensors were off for this sample. The call does not start sensors or query disk health.",
+        description: "Hardware specifications and readings from Argus's latest sample. Use cpu for package, core and CCD temperatures, clocks, power limits, throttling and fans, memory for slots and timings, graphics for GPUs and NPUs, or system for Windows version and uptime. Null means unavailable. Network rates and GPU usage can be zero before a full sampling interval. A negative battery rateMilliwatts means discharging. CPU sensorState disabled means kernel sensors were off. This call does not start sensors or query disk health.",
         arguments: || {
             vec![(
                 "section",
