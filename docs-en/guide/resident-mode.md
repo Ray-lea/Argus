@@ -56,7 +56,7 @@ Turn off **Show tray icon** on the Components page to hide the tray icon while A
 
 When at least one of the global shortcut, Taskbar monitor, or Desktop monitor is available, the icon hides immediately with a confirmation toast in the bottom-right corner. When all three are off, closing the window leaves relaunching Argus as the only way to reopen it: Argus asks for confirmation before hiding and shows an amber note on the Components page afterward.
 
-While the icon is hidden, icon-dependent settings in the System tray section (**Tray icon**, **Hover card**, **Right-clicking the tray icon**) collapse and expand again once shown. New versions are announced inside the window when opened instead; see [Updates](settings/updates.md).
+While the icon is hidden, icon-dependent settings in the System tray section (**Tray icon**, **Hover card**, **Hover card hints**, **Right-clicking the tray icon**) collapse and expand again once shown. New versions are announced inside the window when opened instead; see [Updates](settings/updates.md).
 
 Turning **Show tray icon** back on takes effect immediately without confirmation using the current style and live reading; notifications skipped while hidden are not replayed.
 
@@ -68,7 +68,7 @@ While the hover card or quick panel is open, sampling switches to the foreground
 
 Resting the pointer over the tray icon opens the hover card (waiting 0.4 s after Windows registers hover so passing over the icon does not trigger it). It shows live CPU, memory, and GPU usage, network receive/send rates, and click / right-click hints.
 
-Turning off **Hover card** falls back to the standard system tooltip showing CPU and memory usage.
+Turning off **Hover card hints** hides the click and right-click hints at the bottom of the card while keeping its readings; it is on by default. Turning off **Hover card** falls back to the standard system tooltip showing CPU and memory usage.
 
 ### Quick Panel
 
@@ -330,6 +330,7 @@ Settings in the System tray section:
 | Show tray icon | On (default), Off | When off, only the icon is hidden and Argus keeps running; see [Hiding the tray icon](#hiding-the-tray-icon) |
 | Tray icon | App icon (default), Trend, Share, Number, Runner | Visual style of the tray icon; see [Tray icon](#tray-icon) |
 | Hover card | On (default), Off | See [Hover card and quick panel](#hover-card-and-quick-panel) |
+| Hover card hints | On (default), Off | Whether the click and right-click hints show at the bottom of the hover card; collapses when Hover card is off |
 | Right-clicking the tray icon | Quick panel (default), Menu | Action when right-clicking the tray icon |
 | Keep running in the background when closed | On (default), Off | When off, closing the window exits Argus |
 | Reopen from tray | Keep current page (default), Open default page | Which page appears when reopening from the tray |

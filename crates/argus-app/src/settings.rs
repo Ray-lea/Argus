@@ -182,6 +182,7 @@ pub struct TrayPatch {
     pub visible: Option<bool>,
     pub icon: Option<TrayIcon>,
     pub card: Option<bool>,
+    pub card_hints: Option<bool>,
     pub menu: Option<TrayMenu>,
 }
 
@@ -242,6 +243,8 @@ pub struct Settings {
     /// Hovering the tray icon shows a card of live readings; off, the
     /// system tooltip shows them.
     pub tray_card: bool,
+    /// Show the click and right-click hints at the bottom of the hover card.
+    pub tray_card_hints: bool,
     /// What a right click on the tray icon opens.
     pub tray_menu: TrayMenu,
     /// How often to sample while the window is minimized, ms; one of
@@ -316,6 +319,7 @@ impl Default for Settings {
             tray_visible: true,
             tray_icon: TrayIcon::default(),
             tray_card: true,
+            tray_card_hints: true,
             tray_menu: TrayMenu::default(),
             minimized_interval: DEFAULT_BACKGROUND_INTERVAL,
             tray_interval: DEFAULT_BACKGROUND_INTERVAL,
@@ -640,6 +644,7 @@ mod tests {
         assert!(settings.tray_visible);
         assert_eq!(settings.tray_icon, TrayIcon::Logo);
         assert!(settings.tray_card);
+        assert!(settings.tray_card_hints);
         assert_eq!(settings.tray_menu, TrayMenu::Panel);
         let hidden = Settings {
             tray_visible: false,
@@ -667,14 +672,20 @@ mod tests {
                 let saved = Settings {
                     tray_icon: icon,
                     tray_card: false,
+                    tray_card_hints: false,
                     tray_menu: menu,
                     ..Settings::default()
                 };
                 let read: Settings =
                     serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
                 assert_eq!(
-                    (read.tray_icon, read.tray_card, read.tray_menu),
-                    (icon, false, menu)
+                    (
+                        read.tray_icon,
+                        read.tray_card,
+                        read.tray_card_hints,
+                        read.tray_menu
+                    ),
+                    (icon, false, false, menu)
                 );
             }
         }

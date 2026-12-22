@@ -93,6 +93,7 @@ export const initialWidgets = {
   // The app icon, as in the app since 0.7.0 (settings.rs `TrayIcon` default).
   icon: "应用图标",
   card: true,
+  cardHints: true,
   trayMenu: "快捷面板",
   closeToTray: true,
   restore: "保留当前页面",

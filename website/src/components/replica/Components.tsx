@@ -19,6 +19,7 @@ const sections: [string, string, UiIcon][] = [
 const rowIcons: Record<string, UiIcon> = {
   托盘图标: "tray",
   悬停卡片: "pointer",
+  悬停卡片提示: "pointer",
   右键单击托盘图标: "dashboard",
   显示方式: "panel",
   分组: "apps",
@@ -43,6 +44,7 @@ const rowIcons: Record<string, UiIcon> = {
 const descriptions: Record<string, string> = {
   托盘图标: "除应用图标外，各样式均实时反映 CPU 占用。走势、占比与数字按“阈值”中的 CPU 利用率变色；奔跑的颜色表示内存占用，70% 起琥珀色，90% 起红色。",
   悬停卡片: "指针停留在托盘图标上时显示 CPU、内存、GPU 与网络的实时读数；关闭后显示系统提示。",
+  悬停卡片提示: "在悬停卡片底部显示单击与右键单击的作用。",
   右键单击托盘图标: "快捷面板显示实时读数、占用最高的进程与常用操作；菜单仅列出常用操作。",
   显示方式: "面板按设备分组竖排；横条横向排列，宽度不足时在组之间换行。",
   分组: "列表与曲线样式中区分各设备读数的方式。",
@@ -124,6 +126,12 @@ export default function Components({ tick }: { tick: number }) {
                   desc="指针停留在托盘图标上时显示 CPU、内存、GPU 与网络的实时读数；关闭后显示系统提示。"
                 >
                   <Switch state label="悬停卡片" checked={w.card} onChange={(card) => setWidgets({ card })} />
+                </Row>
+                <Row
+                  title="悬停卡片提示"
+                  desc="在悬停卡片底部显示单击与右键单击的作用。"
+                >
+                  <Switch state label="悬停卡片提示" checked={w.cardHints} onChange={(cardHints) => setWidgets({ cardHints })} />
                 </Row>
                 <Row title="右键单击托盘图标">
                   <Segments

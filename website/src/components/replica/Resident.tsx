@@ -162,11 +162,13 @@ export function TrayPanel({ tick, card, close }: { tick: number; card: boolean; 
             </div>
           ))}
         </div>
-        <footer>
-          单击：显示或隐藏窗口
-          <br />
-          {w.trayMenu === "快捷面板" ? "右键单击：打开快捷面板" : "右键单击：打开菜单"}
-        </footer>
+        {w.cardHints && (
+          <footer>
+            单击：显示或隐藏窗口
+            <br />
+            {w.trayMenu === "快捷面板" ? "右键单击：打开快捷面板" : "右键单击：打开菜单"}
+          </footer>
+        )}
       </div>
     );
   if (w.trayMenu === "菜单")

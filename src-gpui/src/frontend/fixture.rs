@@ -391,6 +391,8 @@ mod tests {
         assert_eq!(settings["closeToTray"], false);
         let fresh = serde_json::to_value(crate::settings::SettingsView::default()).unwrap();
         assert_eq!(settings["trayCard"], fresh["trayCard"]);
+        assert_eq!(settings["trayCardHints"], true);
+        assert_eq!(settings["trayCardHints"], fresh["trayCardHints"]);
         assert_eq!(settings["desktopMonitor"], fresh["desktopMonitor"]);
     }
 

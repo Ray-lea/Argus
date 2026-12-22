@@ -51,7 +51,7 @@
     {"note": "The tray icon hidden takes its look, hover card and right click with it."},
     {"control": {"pointerOutside": true, "data": {"settings": {"trayVisible": false}}}, "wait": 700},
     {"control": {"clickAnchor": "components-nav-tray", "pointerOutside": true}, "wait": 600, "inspect": "layout", "label": "tray-hidden",
-      "expect": {"sections.folded.components": ["trayIcon", "trayCard", "trayMenu", "desktopMetrics", "desktopLayout", "desktopStyle", "desktopGrouping", "desktopColor", "desktopTopmost", "desktopLocked", "desktopClickThrough", "desktopOpacity",
+      "expect": {"sections.folded.components": ["trayIcon", "trayCard", "trayCardHints", "trayMenu", "desktopMetrics", "desktopLayout", "desktopStyle", "desktopGrouping", "desktopColor", "desktopTopmost", "desktopLocked", "desktopClickThrough", "desktopOpacity",
         "taskbarMetrics", "taskbarStyle", "taskbarRows", "taskbarLabelColor", "taskbarColor", "taskbarFormat", "taskbarSize", "taskbarFont", "taskbarFontWeight", "taskbarOpacity", "taskbarPlace", "taskbarDisplay"]},
       "capture": "tray-hidden-dark"},
     {"control": {"theme": "light", "pointerOutside": true}, "wait": 700, "capture": "tray-hidden-light"},

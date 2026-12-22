@@ -354,7 +354,7 @@
 | `aboutScroll` | 关于页的滚动范围、当前偏移、能否滚动与是否已到底 |
 | `diagnosticCopy` | 仅模拟快照：**复制诊断信息**复制的文字 |
 | `diagnosticCopyReady` | 仅模拟快照：是否已复制诊断信息 |
-| `tray` | 托盘的悬停卡片、快捷面板、任务栏监控的面板与卡片的状态，以及采样器是否视主窗口为显示状态 |
+| `tray` | 托盘的悬停卡片、快捷面板、任务栏监控的面板与卡片的状态（`hints` 为悬停卡片是否显示提示），以及采样器是否视主窗口为显示状态 |
 | `monitors` | 桌面监控与任务栏监控的窗口状态、设置、所在显示器与面板内容，桌面监控各行读数的数值与颜色等级（`level`），以及组件页设置的阈值（`thresholds`） |
 | `nativeWindow` | 主窗口是否可见、最大化、置顶，客户区的物理尺寸及其是否与视口一致 |
 | `width`、`height` | 视口的宽度与高度 |
@@ -394,7 +394,7 @@
 | 组 | 主要字段 |
 | --- | --- |
 | `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称弹窗与 `desktop.spots` |
-| `tray` | 浮层状态（`adjust`/`cut`/`detail`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
+| `tray` | 浮层状态（`adjust`/`cut`/`detail`、`hints`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
 | `history.pickerState` | 自定义范围对话框状态：`range`、`column`、`picking` 与 `overview` |
 
 `monitors.taskbarReach` 按 100% 缩放像素报告监控位置，首次读取会触发监控此后 5 秒内计算，经一次刷新后为当前值。`monitors.taskbarLit` 报告物理像素高亮区；名称框输入在 `formValues` 中为 `taskbarName`，恢复默认锚点为 `taskbarName-reset`。

@@ -259,19 +259,21 @@ impl Desktop {
         cx.notify();
     }
 
-    /// Whether the tray icon shows, its look, its hover card, what a right
-    /// click opens, and whether closing the window keeps Argus running in
-    /// the background. Hiding the icon asks first (`hideTray`) only when
-    /// nothing but starting Argus again would open the window; while it is
-    /// hidden the settings that go with it fold away. The descriptions of
+    /// Whether the tray icon shows, its look, its hover card and hints,
+    /// what a right click opens, and whether closing the window keeps Argus
+    /// running in the background. Hiding the icon asks first (`hideTray`)
+    /// only when nothing but starting Argus again would open the window;
+    /// while it is hidden the settings that go with it fold away. The
+    /// hover card's hints fold away while it is off. The descriptions of
     /// the icon and of closing the window say what closing does as set.
     fn tray_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<SectionCard> {
         let settings = &self.held.settings;
-        let (visible, look, menu, card, resident) = (
+        let (visible, look, menu, card_on, hints, resident) = (
             settings.tray_visible,
             settings.tray_icon,
             settings.tray_menu,
             settings.tray_card,
+            settings.tray_card_hints,
             settings.close_to_tray,
         );
         let hidden = !visible;
@@ -364,10 +366,23 @@ impl Desktop {
         let card = self.setting_toggle(
             "trayCard",
             "components.tray.card.title",
-            card,
+            card_on,
             |card| {
                 crate::app_command::AppCommand::SetTray(TrayPatch {
                     card: Some(card),
+                    ..TrayPatch::default()
+                })
+            },
+            window,
+            cx,
+        );
+        let hints = self.setting_toggle(
+            "trayCardHints",
+            "components.tray.card.hints.title",
+            hints,
+            |hints| {
+                crate::app_command::AppCommand::SetTray(TrayPatch {
+                    card_hints: Some(hints),
                     ..TrayPatch::default()
                 })
             },
@@ -438,6 +453,14 @@ impl Desktop {
                 vec![card],
             )
             .folded("trayCard", visible),
+            self.setting_text(
+                "trayCardHints",
+                "PointerIcon",
+                "components.tray.card.hints.title",
+                "components.tray.card.hints.desc",
+                vec![hints],
+            )
+            .folded("trayCardHints", visible && card_on),
             self.setting_text(
                 "trayMenu",
                 "DashboardIcon",
