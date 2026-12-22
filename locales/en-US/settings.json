@@ -869,6 +869,7 @@
     "table": "The extended sensors of this processor are not supported yet ({version}). Power limits, supply rails and memory clocks are missing; other readings are not affected.",
     "tableModel": "The extended sensors ({version}) were checked on other processor models only; this model is not supported yet. Power limits, supply rails and memory clocks are missing; other readings are not affected.",
     "vendor": "Processors from this vendor are not supported yet. Readings such as temperature and voltage are unavailable.",
+    "module": "Readings such as temperature and voltage are unavailable on Hygon processors: the PawnIO driver module they need currently supports AMD processors only.",
     "family": "This processor family is not supported yet. Readings such as temperature and voltage are unavailable.",
     "sockets": "Systems with more than one processor are not supported yet. Readings such as temperature and voltage are unavailable.",
     "boardChip": "The sensor chip of this motherboard is not supported yet ({id}). Motherboard fan speeds are missing; other readings are not affected.",

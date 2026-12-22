@@ -124,6 +124,8 @@ node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"
 
 处理器的支持范围由 `crates/argus-service/src/sensors/cpu.rs` 的 `module_for` 决定。新系列需要已签名的 PawnIO 模块支持，并确认温度与能量寄存器的含义。Argus 只读取模块开放的寄存器，不自行编写或签名驱动模块。
 
+海光处理器（`HygonGenuine`）沿用 AMD 的架构，但 PawnIO 的 `AMDFamily17` 模块只接受厂商为 AMD 的处理器。支持海光需要上游先放开这一限制并重新签名，提交适配数据没有帮助，因此界面只说明原因，不提供提交入口（`SupportGap::reportable`）。
+
 ## 增加内存控制器
 
 特征码 `memory:` 后为处理器的厂商、家族与型号，以及内存类型。支持范围由 `crates/argus-service/src/sensors/cpu/memory/` 下的 `intel.rs` 与 `amd.rs` 按这三项共同决定。

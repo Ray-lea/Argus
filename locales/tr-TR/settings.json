@@ -869,6 +869,7 @@
     "table": "Bu işlemcinin genişletilmiş sensörleri henüz desteklenmiyor ({version}). Güç sınırları, besleme ve bellek saat hızları eksik; diğer okumalar etkilenmez.",
     "tableModel": "Genişletilmiş sensörler ({version}) yalnızca başka işlemci modellerinde doğrulandı; bu model henüz desteklenmiyor. Güç sınırları, besleme ve bellek saat hızları eksik; diğer okumalar etkilenmez.",
     "vendor": "Bu üreticinin işlemcileri henüz desteklenmiyor. Sıcaklık ve voltaj gibi okumalar kullanılamıyor.",
+    "module": "Hygon işlemcilerde sıcaklık ve voltaj gibi okumalar kullanılamıyor: Gereken PawnIO sürücü modülü şu anda yalnızca AMD işlemcileri destekliyor.",
     "family": "Bu işlemci ailesi henüz desteklenmiyor. Sıcaklık ve voltaj gibi okumalar kullanılamıyor.",
     "sockets": "Birden fazla işlemcili sistemler henüz desteklenmiyor. Sıcaklık ve voltaj gibi okumalar kullanılamıyor.",
     "boardChip": "Bu anakartın sensör yongası henüz desteklenmiyor ({id}). Anakart fan hızları eksik; diğer okumalar etkilenmez.",

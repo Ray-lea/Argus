@@ -877,6 +877,7 @@
     "table": "Los sensores extendidos de este procesador aún no son compatibles ({version}). Faltan los límites de potencia, la alimentación y las frecuencias de memoria; las demás lecturas no se ven afectadas.",
     "tableModel": "Los sensores extendidos ({version}) solo se han comprobado en otros modelos de procesador; este modelo aún no es compatible. Faltan los límites de potencia, la alimentación y las frecuencias de memoria; las demás lecturas no se ven afectadas.",
     "vendor": "Los procesadores de este fabricante aún no son compatibles. Las lecturas como la temperatura y el voltaje no están disponibles.",
+    "module": "Las lecturas como la temperatura y el voltaje no están disponibles en los procesadores Hygon: el módulo del controlador PawnIO necesario solo admite por ahora procesadores AMD.",
     "family": "Esta familia de procesadores aún no es compatible. Las lecturas como la temperatura y el voltaje no están disponibles.",
     "sockets": "Los sistemas con más de un procesador aún no son compatibles. Las lecturas como la temperatura y el voltaje no están disponibles.",
     "boardChip": "El chip de sensores de esta placa base aún no es compatible ({id}). Faltan las velocidades de los ventiladores de la placa; las demás lecturas no se ven afectadas.",

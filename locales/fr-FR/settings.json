@@ -877,6 +877,7 @@
     "table": "Les capteurs étendus de ce processeur ne sont pas encore pris en charge ({version}). Les limites de puissance, l’alimentation et les fréquences mémoire sont absentes ; les autres mesures ne sont pas affectées.",
     "tableModel": "Les capteurs étendus ({version}) n’ont été vérifiés que sur d’autres modèles de processeur ; ce modèle n’est pas encore pris en charge. Les limites de puissance, l’alimentation et les fréquences mémoire sont absentes ; les autres mesures ne sont pas affectées.",
     "vendor": "Les processeurs de ce fabricant ne sont pas encore pris en charge. Les mesures telles que la température et la tension sont indisponibles.",
+    "module": "Les mesures telles que la température et la tension ne sont pas disponibles sur les processeurs Hygon : le module de pilote PawnIO nécessaire ne prend actuellement en charge que les processeurs AMD.",
     "family": "Cette famille de processeurs n’est pas encore prise en charge. Les mesures telles que la température et la tension sont indisponibles.",
     "sockets": "Les systèmes à plusieurs processeurs ne sont pas encore pris en charge. Les mesures telles que la température et la tension sont indisponibles.",
     "boardChip": "La puce de capteurs de cette carte mère n’est pas encore prise en charge ({id}). Les vitesses des ventilateurs de la carte mère sont absentes ; les autres mesures ne sont pas affectées.",

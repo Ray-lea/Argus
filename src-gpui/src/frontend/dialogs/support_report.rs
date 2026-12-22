@@ -105,7 +105,7 @@ impl Desktop {
         let p = self.nav.palette;
         let id = modal.id;
         let scope = SupportScope::of(&modal.args);
-        let gaps = self.support_gaps(scope);
+        let gaps = self.reportable_gaps(scope);
         let table = gaps
             .iter()
             .any(|gap| matches!(gap, SupportGap::SmuTable { .. }));

@@ -420,6 +420,7 @@
       "serviceOutdated": "Para ver más datos SMART, actualice el servicio privilegiado en Configuración → Permisos.",
       "smartDisabled": "SMART está deshabilitado en este dispositivo."
     },
+    "vendorDriver": "Este disco funciona con el controlador de almacenamiento del fabricante ({driver}). Las consultas de estado pueden hacer que algunos de estos controladores desestabilicen Windows, por lo que Argus solo lee el estado y la temperatura a través del controlador NVMe incluido en Windows.",
     "device": "Información del dispositivo",
     "model": "Modelo",
     "firmware": "Firmware",

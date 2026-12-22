@@ -266,6 +266,10 @@ pub struct DiskInfo {
     pub removable: bool,
     /// Drive letters on this disk, e.g. `["C:", "D:"]`.
     pub volumes: Vec<String>,
+    /// Service name of the storage driver that serves the disk, in the
+    /// characters of a driver name; None when PnP does not name it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub driver: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -278,6 +282,7 @@ struct DiskInfoWire {
     ssd: Option<bool>,
     removable: bool,
     volumes: Vec<String>,
+    driver: Option<String>,
 }
 
 impl<'de> serde::Deserialize<'de> for DiskInfo {
@@ -296,6 +301,7 @@ impl<'de> serde::Deserialize<'de> for DiskInfo {
             ssd: w.ssd,
             removable: w.removable,
             volumes: w.volumes,
+            driver: w.driver,
         })
     }
 }
@@ -1149,6 +1155,7 @@ impl DiskTracker {
                 ssd: None,
                 removable: false,
                 volumes: vols.clone(),
+                driver: None,
             });
             by_index.insert(index, (false, worker::empty_stats(info)));
         }
@@ -1285,6 +1292,7 @@ fn unknown_disk(index: u32, volumes: Vec<String>) -> DiskInfo {
         ssd: None,
         removable: false,
         volumes,
+        driver: None,
     }
 }
 
@@ -1448,6 +1456,7 @@ mod ops {
             ssd: None,
             removable: false,
             volumes,
+            driver: None,
         };
 
         if let Ok((buf, returned)) = query_property(handle, StorageDeviceProperty)

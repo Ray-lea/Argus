@@ -416,6 +416,7 @@
       "serviceOutdated": "Für weitere SMART-Daten den privilegierten Dienst unter Einstellungen → Berechtigungen aktualisieren.",
       "smartDisabled": "SMART ist auf diesem Gerät deaktiviert."
     },
+    "vendorDriver": "Dieser Datenträger wird vom Speichertreiber des Herstellers ({driver}) verwaltet. Zustandsabfragen können bei manchen Herstellertreibern die Stabilität von Windows beeinträchtigen. Daher liest Argus Zustand und Temperatur nur über den in Windows enthaltenen NVMe-Treiber.",
     "device": "Geräteinformationen",
     "model": "Modell",
     "firmware": "Firmware",

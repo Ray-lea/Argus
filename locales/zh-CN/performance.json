@@ -404,6 +404,7 @@
       "serviceOutdated": "在“设置 → 权限”中更新特权服务，可查看更多 SMART 信息。",
       "smartDisabled": "设备的 SMART 功能已停用。"
     },
+    "vendorDriver": "此磁盘由厂商的存储驱动（{driver}）管理。部分厂商驱动处理健康查询时会影响系统稳定，因此 Argus 只向 Windows 自带的 NVMe 驱动查询健康信息与温度。",
     "device": "设备信息",
     "model": "型号",
     "firmware": "固件版本",

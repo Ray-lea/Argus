@@ -13,6 +13,9 @@ use widgets::Tone;
 /// What is missing for `gap`, in the interface's language.
 pub(in crate::frontend) fn gap_text(gap: &SupportGap) -> String {
     match gap {
+        SupportGap::Processor { .. } if !gap.reportable() => {
+            label("settings.hardwareSupport.module")
+        }
         SupportGap::Processor { reason, .. } => label(match reason {
             UnsupportedCpu::Vendor => "settings.hardwareSupport.vendor",
             UnsupportedCpu::Family => "settings.hardwareSupport.family",
@@ -161,6 +164,13 @@ impl Desktop {
         gaps
     }
 
+    /// Those that a report can help with: what the way to the project offers.
+    pub(in crate::frontend) fn reportable_gaps(&self, scope: SupportScope) -> Vec<SupportGap> {
+        let mut gaps = self.support_gaps(scope);
+        gaps.retain(SupportGap::reportable);
+        gaps
+    }
+
     /// The present disks that a gap is known of, by their number: those whose
     /// details page has been opened. Nothing else reads them.
     fn unsupported_disks(&self, scope: SupportScope) -> Vec<&DiskDetails> {
@@ -227,7 +237,7 @@ impl Desktop {
                 windows: info.windows.as_deref(),
                 board: &info.board,
                 hardware: &self.snapshot.as_deref()?.hardware,
-                gaps: &self.support_gaps(scope),
+                gaps: &self.reportable_gaps(scope),
                 disks: &self.unsupported_disks(scope),
                 samples: if scope.samples() {
                     &self.held.smu_samples
@@ -246,12 +256,13 @@ impl Desktop {
     ) -> Option<(String, String)> {
         hardware_report::issue(
             &self.snapshot.as_deref()?.hardware,
-            &self.support_gaps(scope),
+            &self.reportable_gaps(scope),
         )
     }
 
     /// The lines on a page that say which readings are missing and why, with
-    /// the way to the report under them. None where nothing is missing.
+    /// the way to the report under them where one can help. None where
+    /// nothing is missing.
     pub(in crate::frontend) fn support_hint(
         &self,
         scope: SupportScope,
@@ -261,8 +272,8 @@ impl Desktop {
         if gaps.is_empty() {
             return None;
         }
-        let link = self
-            .btn_small(
+        let link = gaps.iter().any(SupportGap::reportable).then(|| {
+            self.btn_small(
                 "support-report",
                 label("settings.hardwareSupport.submit"),
                 Some("DocumentIcon"),
@@ -270,7 +281,8 @@ impl Desktop {
             )
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.open_support_report(scope, window, cx);
-            }));
+            }))
+        });
         Some(
             div()
                 .flex()
@@ -279,7 +291,7 @@ impl Desktop {
                 .text_size(theme::font(12.))
                 .text_color(self.nav.palette.muted)
                 .children(gaps.iter().map(|gap| div().child(gap_text(gap))))
-                .child(
+                .children(link.map(|link| {
                     // Pulled left by its padding, so that its icon starts
                     // where the text above it does.
                     div().flex().ml(px(-8.)).child(
@@ -287,8 +299,8 @@ impl Desktop {
                             .relative()
                             .child(link)
                             .child(anchor_probe("support-report", self.nav.anchors.clone())),
-                    ),
-                )
+                    )
+                }))
                 .into_any_element(),
         )
     }
@@ -303,11 +315,16 @@ impl Desktop {
                 .and_then(|snapshot| snapshot.hardware.cpu_sensors.as_ref())
                 .is_some_and(|sensors| sensors.state == argus_core::hardware::SensorState::Ready);
         let desc = if !gaps.is_empty() {
-            let codes: Vec<_> = gaps.iter().map(SupportGap::code).collect();
-            vec![tr!(
-                "settings.hardwareSupport.found",
-                items = codes.join(" / ")
-            )]
+            // "Not supported yet" is for what a report can change; the rest
+            // says why instead.
+            let (open, closed): (Vec<_>, Vec<_>) = gaps.iter().partition(|gap| gap.reportable());
+            let codes: Vec<_> = open.iter().map(|gap| gap.code()).collect();
+            let found = (!codes.is_empty())
+                .then(|| tr!("settings.hardwareSupport.found", items = codes.join(" / ")));
+            found
+                .into_iter()
+                .chain(closed.into_iter().map(gap_text))
+                .collect()
         } else {
             vec![
                 label(if connected {
@@ -319,7 +336,7 @@ impl Desktop {
             ]
         };
         let title = label("settings.hardwareSupport.title");
-        let view = (!gaps.is_empty()).then(|| {
+        let view = gaps.iter().any(SupportGap::reportable).then(|| {
             div()
                 .relative()
                 .child(

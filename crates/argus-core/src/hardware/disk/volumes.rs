@@ -279,6 +279,7 @@ mod tests {
             ssd: Some(true),
             removable: false,
             volumes: vec![letter.into()],
+            driver: None,
         };
         let disks = [disk(0, "E:"), disk(1, "E:"), disk(2, "F:")];
         let paths = exclusive_paths(disks.iter());

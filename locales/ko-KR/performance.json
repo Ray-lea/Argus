@@ -404,6 +404,7 @@
       "serviceOutdated": "더 많은 SMART 정보를 보려면 ‘설정 → 권한’에서 특권 서비스를 업데이트하세요.",
       "smartDisabled": "이 장치의 SMART 기능이 꺼져 있습니다."
     },
+    "vendorDriver": "이 디스크는 제조업체의 저장소 드라이버({driver})로 관리됩니다. 일부 제조업체 드라이버는 상태 조회 시 시스템을 불안정하게 만들 수 있으므로, Argus는 Windows에 포함된 NVMe 드라이버를 통해서만 상태 정보와 온도를 읽습니다.",
     "device": "장치 정보",
     "model": "모델",
     "firmware": "펌웨어 버전",

@@ -65,6 +65,9 @@ pub struct DiskDetails {
     pub usb_link: Option<UsbLink>,
     /// The USB device (bridge chip) a USB disk sits on.
     pub usb_device: Option<UsbDevice>,
+    /// Service name of the storage driver that serves the disk; None when PnP
+    /// does not name it, or in the reply of an older service.
+    pub driver: Option<String>,
     pub nvme_identity: Option<NvmeIdentity>,
     pub nvme_health: Option<NvmeHealth>,
     pub ata_identity: Option<AtaIdentity>,
@@ -221,6 +224,7 @@ impl DiskDetails {
             pcie_link: None,
             usb_link: None,
             usb_device: None,
+            driver: None,
             nvme_identity: None,
             nvme_health: None,
             ata_identity: None,
@@ -320,6 +324,20 @@ impl DiskDetails {
         (fixed && refused && unlisted).then_some(UnsupportedDisk::UsbBridge)
     }
 
+    /// The vendor's driver that keeps this disk's health from being read:
+    /// only Windows' own NVMe driver is asked for it (see `io::probe_nvme`).
+    /// RAID is what such drivers often call the bus of the NVMe disks they
+    /// serve. None where the health came from elsewhere.
+    pub fn unasked_driver(&self) -> Option<&str> {
+        const WINDOWS: [&str; 5] = ["stornvme", "storahci", "atapi", "storvsc", "spaceport"];
+        let bus = self.identity.as_ref()?.bus.as_str();
+        (self.nvme_health.is_none()
+            && self.smart_health.is_none()
+            && matches!(bus, "nvme" | "raid"))
+        .then_some(self.driver.as_deref())?
+        .filter(|driver| !WINDOWS.iter().any(|own| own.eq_ignore_ascii_case(driver)))
+    }
+
     pub fn needs_smart_supplement(&self) -> bool {
         self.nvme_identity.is_none()
             && self.nvme_health.is_none()
@@ -347,5 +365,44 @@ mod tests {
                 .0,
             u128::MAX
         );
+    }
+
+    #[test]
+    fn a_vendor_driver_explains_only_health_that_nothing_else_told() {
+        let disk = |bus: &str, driver: Option<&str>| -> DiskDetails {
+            serde_json::from_value(serde_json::json!({
+                "identity": {"model": "Contoso SSD", "bus": bus},
+                "driver": driver,
+            }))
+            .unwrap()
+        };
+        for (bus, driver, unasked) in [
+            ("nvme", Some("secnvme"), true),
+            ("nvme", Some("iaStorVD"), true),
+            ("raid", Some("iaStorAC"), true),
+            ("nvme", Some("StorNVMe"), false),
+            ("raid", Some("storahci"), false),
+            ("nvme", None, false),
+            // These answer the queries for SATA and USB disks, or decline them.
+            ("sata", Some("iaStorAC"), false),
+            ("usb", Some("RTSPER"), false),
+        ] {
+            let details = disk(bus, driver);
+            assert_eq!(
+                details.unasked_driver(),
+                driver.filter(|_| unasked),
+                "{bus} {driver:?}"
+            );
+            assert!(details.unsupported().is_none());
+        }
+        let mut answered = disk("nvme", Some("secnvme"));
+        answered.smart_health = Some(
+            serde_json::from_value(serde_json::json!({
+                "source": "ata", "predictFailure": false, "attributes": [], "counters": [],
+            }))
+            .unwrap(),
+        );
+        assert_eq!(answered.unasked_driver(), None);
+        assert_eq!(DiskDetails::default().unasked_driver(), None);
     }
 }

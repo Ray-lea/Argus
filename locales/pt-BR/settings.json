@@ -877,6 +877,7 @@
     "table": "Os sensores estendidos deste processador ainda não têm suporte ({version}). Faltam limites de energia, alimentação e frequências de memória; as outras leituras não são afetadas.",
     "tableModel": "Os sensores estendidos ({version}) foram verificados apenas em outros modelos de processador; este modelo ainda não tem suporte. Faltam limites de energia, alimentação e frequências de memória; as outras leituras não são afetadas.",
     "vendor": "Os processadores deste fabricante ainda não têm suporte. Leituras como temperatura e tensão não estão disponíveis.",
+    "module": "Leituras como temperatura e tensão não estão disponíveis em processadores Hygon: o módulo de driver PawnIO necessário atualmente só dá suporte a processadores AMD.",
     "family": "Esta família de processadores ainda não tem suporte. Leituras como temperatura e tensão não estão disponíveis.",
     "sockets": "Sistemas com mais de um processador ainda não têm suporte. Leituras como temperatura e tensão não estão disponíveis.",
     "boardChip": "O chip de sensores desta placa-mãe ainda não tem suporte ({id}). Faltam as velocidades das ventoinhas da placa-mãe; as outras leituras não são afetadas.",

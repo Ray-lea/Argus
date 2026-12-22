@@ -121,6 +121,14 @@ impl SupportGap {
         }
     }
 
+    /// Whether data from this computer could bring support. Hygon's processors
+    /// follow AMD's, but the signed PawnIO module that would read them refuses
+    /// any vendor other than AMD: nothing a user sends can change that.
+    pub fn reportable(&self) -> bool {
+        !matches!(self, Self::Processor { reason: UnsupportedCpu::Vendor, code }
+            if code.starts_with("cpu:HygonGenuine:"))
+    }
+
     /// The reason in fixed English words, for the report and the log.
     pub const fn reason(&self) -> &'static str {
         match self {
@@ -377,6 +385,10 @@ mod tests {
             codes(&cpu("HygonGenuine", 0x18, 1, 1), &sensors),
             ["cpu:HygonGenuine:18-01"]
         );
+        for (vendor, reportable) in [("HygonGenuine", false), ("CentaurHauls", true)] {
+            let found = gaps(&cpu(vendor, 7, 0x3b, 1), &sensors, true);
+            assert_eq!(found[0].reportable(), reportable, "{vendor}");
+        }
         assert_eq!(
             codes(&cpu(" \n`x` ", 0, 0, 1), &sensors),
             ["cpu:x:00-00"],

@@ -235,14 +235,17 @@ fn summary(held: &Held, snapshot: Option<&argus_core::Snapshot>, view: &ViewStat
         );
     }
     for disk in hardware.map_or(&[][..], |h| &h.disks).iter().take(32) {
-        // Disk model and bus are useful for compatibility reports; omit serials,
+        // Disk model, bus and storage driver are useful for compatibility
+        // reports: the driver decides what the disk is asked. Omit serials,
         // volume labels, drive letters and device paths.
+        let driver = disk.info.driver.as_deref();
         row(
             "common.resource.disk",
             format!(
-                "{} ({})",
+                "{} ({}{})",
                 string_opt(Some(&disk.info.model)),
-                string_opt(Some(disk.info.bus))
+                string_opt(Some(disk.info.bus)),
+                driver.map_or_else(String::new, |driver| format!(", {driver}"))
             ),
         );
     }
@@ -376,7 +379,7 @@ mod tests {
                 "cpu": {"name": "Example CPU", "cores": 14, "logical": 20, "family": 25, "model": 116, "stepping": 1},
                 "cpuSensors": {"state": "ready", "smuState": "unsupportedTable", "smuTableVersion": 4980743},
                 "gpus": [{"info": {"name": "Example GPU", "driverVersion": "610.88", "id": "private-id"}}],
-                "disks": [{"info": {"model": "Example SSD", "bus": "nvme", "serial": "private-serial", "volumes": ["private-volume"]}}],
+                "disks": [{"info": {"model": "Example SSD", "bus": "nvme", "driver": "secnvme", "serial": "private-serial", "volumes": ["private-volume"]}}],
                 "nics": [{"name": "private-network"}]
             },
             "processes": [{"name": "private-process", "commandLine": "private-command"}],
@@ -394,7 +397,7 @@ mod tests {
             "Example CPU",
             "Example GPU",
             "610.88",
-            "Example SSD",
+            "Example SSD (nvme, secnvme)",
             "Contoso / Example Board / 1.23",
             "0x19 / 0x74 / 1",
             "amd-smu:004C0007",

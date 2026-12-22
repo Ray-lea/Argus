@@ -416,6 +416,7 @@
       "serviceOutdated": "Daha fazla SMART verisi için Ayarlar → İzinler'den ayrıcalıklı hizmeti güncelleyin.",
       "smartDisabled": "Bu cihazda SMART devre dışı."
     },
+    "vendorDriver": "Bu disk, üreticinin depolama sürücüsü ({driver}) tarafından yönetiliyor. Durum sorguları bazı üretici sürücülerinde Windows’un kararlılığını bozabildiğinden Argus, durum bilgisini ve sıcaklığı yalnızca Windows ile gelen NVMe sürücüsünden okur.",
     "device": "Cihaz bilgileri",
     "model": "Model",
     "firmware": "Ürün yazılımı",

@@ -282,14 +282,18 @@ impl Desktop {
                 .ata_identity
                 .as_ref()
                 .and_then(|identity| identity.smart_enabled);
-            let message = label(&format!(
-                "performance.disk.healthMissing.{}",
-                match status {
-                    _ if smart_enabled == Some(false) => "smartDisabled",
-                    Some(status) => status.state.as_str(),
-                    None => "unsupported",
+            let state = match status {
+                _ if smart_enabled == Some(false) => "smartDisabled",
+                Some(status) => status.state.as_str(),
+                None => "unsupported",
+            };
+            // Nothing about the disk is at fault where its driver is not asked.
+            let message = match details.unasked_driver() {
+                Some(driver) if state == "unsupported" => {
+                    tr!("performance.disk.vendorDriver", driver = driver)
                 }
-            ));
+                _ => label(&format!("performance.disk.healthMissing.{state}")),
+            };
             cards.push(self.card(
                 label("performance.disk.health"),
                 None,
