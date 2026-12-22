@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 /// The longest request the instance reads.
 pub const MAX_REQUEST: usize = 64 * 1024;
 /// The longest reply the bridge reads.
@@ -244,6 +244,15 @@ mod tests {
             serde_json::to_vec(&json!({"protocol": 99, "query": {"kind": "teleport"}})).unwrap();
         let Err(Reply::Refused { reason, .. }) = read_request(&bytes) else {
             panic!("accepted");
+        };
+        assert_eq!(reason, Refusal::Protocol);
+    }
+
+    #[test]
+    fn the_v0_9_2_bridge_cannot_read_the_changed_overview() {
+        let bytes = br#"{"protocol":2,"query":{"kind":"overview"}}"#;
+        let Err(Reply::Refused { reason, .. }) = read_request(bytes) else {
+            panic!("accepted the v0.9.2 bridge");
         };
         assert_eq!(reason, Refusal::Protocol);
     }
