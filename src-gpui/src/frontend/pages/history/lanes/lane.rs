@@ -223,7 +223,11 @@ impl Desktop {
                     continue;
                 }
                 plot = plot.child(band(
-                    div().absolute().top_0().bottom_0().bg(p.faint.opacity(0.18)),
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .bg(p.faint.opacity(0.18)),
                     a,
                     b,
                 ));
