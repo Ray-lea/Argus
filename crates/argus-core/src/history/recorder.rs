@@ -192,6 +192,7 @@ pub struct HistoryRecorder {
     window: Window,
     pub(super) catalog: Catalog,
     live: Live,
+    traffic: traffic::Ledger,
     shared: SharedLive,
     boot: Option<i64>,
     clock_is_live: bool,
@@ -304,6 +305,7 @@ impl HistoryRecorder {
         Self {
             shared,
             live: Live::default(),
+            traffic: traffic::Ledger::default(),
             catalog: Catalog::default(),
             boot: None,
             clock_is_live: false,
@@ -331,6 +333,7 @@ impl HistoryRecorder {
         }
         self.window = Window::default();
         self.boot = None;
+        self.traffic = traffic::Ledger::default();
         self.live = Live::default();
         self.catalog = Catalog::default();
         self.shared.store(Arc::default());
@@ -416,6 +419,16 @@ impl HistoryRecorder {
             .is_some_and(|p| p.ts.div_euclid(DAY_MS) != slot.div_euclid(DAY_MS))
         {
             self.catalog = Catalog::default();
+        }
+        if self.file.is_some() {
+            self.traffic.record(
+                &self.dir,
+                s.timestamp,
+                &s.hardware.nics,
+                self.recording.groups.nics,
+            );
+            self.live.traffic = self.traffic.current();
+            self.live.pending_traffic.clone_from(&self.traffic.pending);
         }
         let values = readings(&mut self.catalog, s, self.recording.groups);
         self.tell_adapters(s);
@@ -671,11 +684,21 @@ impl HistoryRecorder {
         self.note_io_failure(error);
         crate::diagnostics::file_failure("history frame write", &err_path, error);
     }
+    /// Keep the recorder alive if the directory cannot be handed off safely.
+    pub fn flush_traffic(&mut self) -> io::Result<()> {
+        if self.traffic.flush(&self.dir) {
+            Ok(())
+        } else {
+            Err(io::Error::other("traffic save failed"))
+        }
+    }
+
     pub fn stop(&mut self, disabled: bool) {
         if self.stopped {
             return;
         }
         self.stopped = true;
+        self.traffic.flush(&self.dir);
         let ts = if self.clock_is_live {
             unix_ms()
         } else {

@@ -18327,6 +18327,15 @@
       }
     ]
   },
+  "historyTraffic": [
+    { "day": 20749, "received": 2165309440, "sent": 314572800, "adapters": ["WLAN", "Ethernet"], "breakdown": [
+      { "id": "wifi", "name": "WLAN", "received": 1073741824, "sent": 104857600 },
+      { "id": "lan", "name": "Ethernet", "received": 1091567616, "sent": 209715200 }
+    ] },
+    { "day": 20748, "received": 5368709120, "sent": 1073741824, "adapters": ["Ethernet"] },
+    { "day": 20747, "received": 536870912, "sent": 268435456, "adapters": ["WLAN"] },
+    { "day": 20746, "received": 3019898880, "sent": 1006632960, "adapters": ["WLAN"] }
+  ],
   "historyRange": [
     1792141465090,
     1792731865090

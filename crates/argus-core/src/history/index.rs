@@ -154,6 +154,7 @@ pub(super) struct Index {
     pub(super) day: i64,
     pub(super) version: u8,
     pub(super) valid: usize,
+    pub(super) incomplete_hist: bool,
     pub(super) limited: bool,
     pub(super) disordered: bool,
     pub(super) catalog: Catalog,

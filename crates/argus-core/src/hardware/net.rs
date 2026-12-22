@@ -112,6 +112,16 @@ pub struct NicStats {
     pub rx: u64,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub tx: u64,
+    /// Unrounded received/sent bytes since the previous interface sample.
+    /// Absent for software interfaces and discontinuous counters.
+    #[serde(skip)]
+    pub physical_delta: Option<(u64, u64)>,
+}
+
+#[cfg(any(windows, test))]
+fn byte_delta(previous: Option<(u64, u64)>, current: (u64, u64)) -> Option<(u64, u64)> {
+    let (rx, tx) = previous?;
+    Some((current.0.saturating_sub(rx), current.1.saturating_sub(tx)))
 }
 
 #[cfg(windows)]
@@ -155,6 +165,7 @@ impl NicTracker {
 
         let mut table: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
         if unsafe { GetIfTable2(&mut table) }.is_err() || table.is_null() {
+            self.prev.clear();
             return Vec::new();
         }
         let rows = unsafe {
@@ -181,15 +192,19 @@ impl NicTracker {
                     info
                 }
             };
-            let (rx, tx) = match (self.prev.get(&luid), secs) {
-                (Some(&(pin, pout)), Some(s)) if s > 0.0 => (
-                    (row.InOctets.saturating_sub(pin) as f64 / s) as u64,
-                    (row.OutOctets.saturating_sub(pout) as f64 / s) as u64,
-                ),
-                _ => (0, 0),
-            };
-            next_prev.insert(luid, (row.InOctets, row.OutOctets));
-            out.push(NicStats { info, rx, tx });
+            let counters = (row.InOctets, row.OutOctets);
+            let delta = byte_delta(self.prev.get(&luid).copied(), counters);
+            let (rx, tx) = delta.zip(secs).map_or((0, 0), |((rx, tx), s)| {
+                ((rx as f64 / s) as u64, (tx as f64 / s) as u64)
+            });
+            next_prev.insert(luid, counters);
+            let physical_delta = delta.filter(|_| info.kind != "virtual");
+            out.push(NicStats {
+                info,
+                rx,
+                tx,
+                physical_delta,
+            });
         }
         unsafe { FreeMibTable(table.cast()) };
         self.prev = next_prev;
@@ -361,6 +376,15 @@ use ops::{adapter_addresses_with_query, known_speed};
 #[cfg(test)]
 mod wire_tests {
     use super::NicInfo;
+
+    #[test]
+    fn traffic_starts_with_a_baseline_and_never_wraps_on_reset() {
+        use super::byte_delta;
+        assert_eq!(byte_delta(None, (990, 510)), None);
+        assert_eq!(byte_delta(Some((990, 510)), (1001, 555)), Some((11, 45)));
+        assert_eq!(byte_delta(Some((1001, 555)), (0, 559)), Some((0, 4)));
+        assert_eq!(byte_delta(Some((0, 559)), (15, 0)), Some((15, 0)));
+    }
 
     #[test]
     fn each_direction_keeps_its_own_link_speed() {

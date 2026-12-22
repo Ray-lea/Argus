@@ -266,6 +266,11 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
             AppReply::DiskDetails(Box::new(details))
         }),
         Answer::HistoryDays => answered::<HistorySeries>(answer, given, AppReply::Series),
+        Answer::HistoryTraffic => answered::<Vec<argus_core::history::TrafficDay>>(
+            answer,
+            given,
+            AppReply::HistoryTraffic,
+        ),
         Answer::HistoryEvents => answered::<HistoryEvents>(answer, given, AppReply::HistoryEvents),
         Answer::HistoryPoints => read::<PointsGiven>(given).map(|(read, _)| {
             Entry::HistoryPoints(GivenPoints {

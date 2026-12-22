@@ -1,0 +1,28 @@
+{
+  "about": "从网络曲线打开每日流量，选日、切换网卡、跳转年月，查看空月和浅色主题，关闭后保留网络曲线。",
+  "window": [1024, 768],
+  "steps": [
+    { "control": { "preference": { "history.lanes": [{ "reading": "network" }] }, "page": "history", "pointerOutside": true }, "inspect": "layout", "label": "network", "expect": { "history.lanes.0.reading": "network" }, "capture": "network" },
+    { "control": { "clickAnchor": "history-traffic" }, "capture": "calendar" },
+    { "control": { "wheel": { "x": 420, "y": 300, "lines": -12 } }, "wait": 450, "capture": "apps" },
+    { "control": { "wheel": { "x": 420, "y": 300, "lines": 30 } }, "wait": 350, "capture": "back" },
+    { "control": { "clickAnchor": "traffic-day-20" }, "capture": "selected" },
+    { "control": { "clickAnchor": "traffic-adapters" }, "capture": "adapters" },
+    { "control": { "clickAnchor": "traffic-option-1" }, "capture": "single" },
+    { "control": { "clickAnchor": "traffic-adapters" } },
+    { "control": { "clickAnchor": "traffic-option-0" }, "capture": "restored" },
+    { "control": { "clickAnchor": "traffic-jump" }, "capture": "jump" },
+    { "control": { "clickAnchor": "traffic-years" }, "capture": "years" },
+    { "control": { "clickAnchor": "traffic-year-2026" } },
+    { "control": { "clickAnchor": "traffic-year-prev" }, "capture": "year" },
+    { "control": { "clickAnchor": "traffic-month-3" }, "capture": "march" },
+    { "control": { "clickAnchor": "traffic-jump" } },
+    { "control": { "clickAnchor": "traffic-last-year" }, "capture": "last-year" },
+    { "control": { "clickAnchor": "traffic-jump" } },
+    { "control": { "clickAnchor": "traffic-today" }, "capture": "today" },
+    { "control": { "clickAnchor": "traffic-previous" }, "capture": "empty" },
+    { "control": { "clickAnchor": "traffic-next" } },
+    { "control": { "theme": "light", "pointerOutside": true }, "wait": 600, "capture": "light" },
+    { "control": { "clickAnchor": "traffic-close" }, "inspect": "layout", "label": "returned", "expect": { "history.lanes.0.reading": "network" }, "capture": "returned" }
+  ]
+}

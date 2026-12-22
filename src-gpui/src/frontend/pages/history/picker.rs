@@ -239,7 +239,7 @@ fn date_of(ts: i64) -> Option<time::Date> {
 }
 
 /// The first instant of a local date. Some time zones skip or repeat midnight.
-fn midnight(date: time::Date) -> i64 {
+pub(super) fn midnight(date: time::Date) -> i64 {
     midnight_with(date, local)
 }
 
@@ -272,13 +272,13 @@ pub(super) fn day_start(ts: i64) -> i64 {
 }
 
 /// The first of a month and the number of its days.
-fn month_days(year: i32, month: u8) -> Option<(time::Date, u8)> {
+pub(super) fn month_days(year: i32, month: u8) -> Option<(time::Date, u8)> {
     let month = time::Month::try_from(month).ok()?;
     let first = time::Date::from_calendar_date(year, month, 1).ok()?;
     Some((first, month.length(year)))
 }
 
-fn shift_month((year, month): (i32, u8), by: i32) -> (i32, u8) {
+pub(super) fn shift_month((year, month): (i32, u8), by: i32) -> (i32, u8) {
     let index = year * 12 + i32::from(month) - 1 + by;
     (index.div_euclid(12), (index.rem_euclid(12) + 1) as u8)
 }

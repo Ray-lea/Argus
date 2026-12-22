@@ -40,10 +40,7 @@ impl Desktop {
         // One line however narrow the window: the tabs that do not fit scroll
         // sideways (the wheel scrolls them there), "More readings" stays at
         // its end.
-        let tabs_scroll = window
-            .use_keyed_state("history-tabs-scroll", cx, |_, _| ScrollHandle::new())
-            .read(cx)
-            .clone();
+        let tabs_scroll = self.perf.history.tabs_scroll.clone();
         let mut row = div().flex().flex_none().items_center().gap(px(4.));
         let ids = self.history_tab_ids();
         let tabs_shown = ids
@@ -266,6 +263,25 @@ impl Desktop {
                     this.history_open_readings(menu, Command::Show, "history-tab-more", window, cx);
                 })),
         );
-        row.child(self.history_add_lane(cx)).into_any_element()
+        row.when(
+            self.perf.history.source == Source::System && active == "network",
+            |row| {
+                row.child(
+                    self.btn(
+                        "history-traffic",
+                        label("history.traffic.title"),
+                        None,
+                        widgets::Tone::Plain,
+                    )
+                    .child(layout::anchor_probe(
+                        "history-traffic",
+                        self.nav.anchors.clone(),
+                    ))
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_traffic(window, cx))),
+                )
+            },
+        )
+        .child(self.history_add_lane(cx))
+        .into_any_element()
     }
 }

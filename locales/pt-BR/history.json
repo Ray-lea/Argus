@@ -417,5 +417,23 @@
     "full": "O histórico não está sendo salvo: a unidade da pasta do histórico está cheia.",
     "other": "O histórico não está sendo salvo: falha ao gravar na pasta do histórico. Consulte o log de diagnóstico para mais detalhes.",
     "locate": "Alterar local"
+  },
+  "traffic": {
+    "title": "Tráfego diário",
+    "date": "Data",
+    "upload": "Envio",
+    "download": "Recebimento",
+    "total": "Total",
+    "error": "Não foi possível ler o tráfego diário.",
+    "lastYear": "Há um ano",
+    "all": "Adaptadores físicos",
+    "legacy": "Registros antigos só têm totais. O detalhamento por adaptador começa nesta versão.",
+    "thisMonth": "Este mês",
+    "year": "{year}",
+    "month": "{month}",
+    "noApps": "Nenhum tráfego de aplicativos registrado neste dia",
+    "appUsage": "Tráfego por aplicativo",
+    "allCards": "Todos os adaptadores",
+    "historical": "Com base nas taxas anteriores, pode incluir adaptadores virtuais"
   }
 }

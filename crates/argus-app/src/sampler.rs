@@ -164,7 +164,10 @@ pub enum Control {
     SetHistoryDir(Option<PathBuf>),
     SetHistoryOptions(PathBuf, history::HistoryOptions),
     /// Close both writers and acknowledge after maintenance has quiesced.
-    PauseHistory(Sender<()>),
+    PauseHistory {
+        reply: Sender<io::Result<()>>,
+        clearing: bool,
+    },
     ResumeWatch {
         dir: PathBuf,
         keep_observation: bool,
@@ -185,7 +188,7 @@ fn maintenance_due(previous: Option<(i64, Instant)>, day: i64, now: Instant) -> 
 #[cfg(any(windows, test))]
 enum MaintenanceJob {
     Run(PathBuf, history::HistoryOptions, i64, i64, u64),
-    Barrier(Sender<()>),
+    Barrier(Sender<io::Result<()>>),
 }
 #[cfg(any(windows, test))]
 struct Maintenance {
@@ -234,7 +237,7 @@ impl Maintenance {
                             }
                         }
                         MaintenanceJob::Barrier(reply) => {
-                            let _ = reply.send(());
+                            let _ = reply.send(Ok(()));
                         }
                     }
                 }
@@ -277,7 +280,7 @@ impl Maintenance {
             generation,
         ));
     }
-    fn barrier(&self, reply: Sender<()>) {
+    fn barrier(&self, reply: Sender<io::Result<()>>) {
         self.generation
             .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         if self
@@ -285,7 +288,7 @@ impl Maintenance {
             .send(MaintenanceJob::Barrier(reply.clone()))
             .is_err()
         {
-            let _ = reply.send(());
+            let _ = reply.send(Ok(()));
         }
     }
 }
@@ -627,7 +630,14 @@ impl Sampler {
                             maintenance.tick(options, ts, Instant::now(), history.as_ref());
                             continue;
                         }
-                        Ok(Control::PauseHistory(reply)) => {
+                        Ok(Control::PauseHistory { reply, clearing }) => {
+                            if !clearing
+                                && let Some(recorder) = history.as_mut()
+                                && let Err(error) = recorder.flush_traffic()
+                            {
+                                let _ = reply.send(Err(error));
+                                continue;
+                            }
                             drop(history.take());
                             watch.pause();
                             maintenance.dir = None;
@@ -822,10 +832,32 @@ impl StorageController {
         history_enabled: bool,
         options: history::HistoryOptions,
     ) -> Result<(), ClearHistoryError> {
+        Self::pause(
+            sampler,
+            dir,
+            recording_allowed,
+            history_enabled,
+            options,
+            false,
+        )
+    }
+
+    fn pause(
+        sampler: &Sampler,
+        dir: &std::path::Path,
+        recording_allowed: bool,
+        history_enabled: bool,
+        options: history::HistoryOptions,
+        clearing: bool,
+    ) -> Result<(), ClearHistoryError> {
         let (tx, rx) = mpsc::channel();
-        sampler.send(Control::PauseHistory(tx));
+        sampler.send(Control::PauseHistory {
+            reply: tx,
+            clearing,
+        });
         match rx.recv_timeout(Duration::from_secs(30)) {
-            Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => Ok(()),
+            Ok(result) => result.map_err(ClearHistoryError::Io),
+            Err(mpsc::RecvTimeoutError::Disconnected) => Ok(()),
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 // FIFO order restores recording even if the stalled sampler handles the pause later.
                 Self::resume_history(
@@ -848,7 +880,14 @@ impl StorageController {
         history_enabled: bool,
         options: history::HistoryOptions,
     ) -> Result<(), ClearHistoryError> {
-        Self::pause_history(sampler, dir, recording_allowed, history_enabled, options)?;
+        Self::pause(
+            sampler,
+            dir,
+            recording_allowed,
+            history_enabled,
+            options,
+            true,
+        )?;
         let result = history::clear(dir).and_then(|()| {
             WatchRecorder::delete_saved(dir)
                 .map_err(|_| io::Error::other("observation cleanup failed"))
@@ -936,6 +975,30 @@ mod tests {
     }
 
     #[test]
+    fn traffic_save_failure_rejects_directory_handoff() {
+        let (tx, rx) = mpsc::channel();
+        let sampler = Sampler { tx };
+        let worker = std::thread::spawn(move || {
+            let Control::PauseHistory { reply, clearing } = rx.recv().unwrap() else {
+                panic!("unexpected sampler control");
+            };
+            assert!(!clearing);
+            reply
+                .send(Err(io::Error::other("test write failure")))
+                .unwrap();
+        });
+        let result = StorageController::pause_history(
+            &sampler,
+            std::path::Path::new("."),
+            true,
+            true,
+            Default::default(),
+        );
+        worker.join().unwrap();
+        assert!(matches!(result, Err(ClearHistoryError::Io(_))));
+    }
+
+    #[test]
     fn shutdown_returns_while_a_worker_still_holds_the_request() {
         let (tx, rx) = mpsc::channel();
         let (done, result) = mpsc::channel();
@@ -1012,7 +1075,7 @@ mod tests {
             m.tick(options, ts, start, None);
             let (tx, rx) = mpsc::channel();
             m.tx.send(MaintenanceJob::Barrier(tx)).unwrap();
-            rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
             assert_eq!(past.exists(), exists);
         }
         std::fs::remove_dir_all(dir).unwrap();

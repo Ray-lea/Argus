@@ -123,7 +123,7 @@ impl Bucket {
             }
         }
     }
-    fn emit(self, out: &mut HistorySeries) {
+    fn emit(self, out: &mut HistorySeries, integrate: bool) {
         // Raw samples and clock changes can produce more timestamps than aligned bins.
         if out.ts.len() >= MAX_BUCKETS || (out.ts.len() + 1) * self.bands.len() > MAX_QUERY_CELLS {
             return;
@@ -137,7 +137,18 @@ impl Bucket {
         out.frame.push(self.frame);
         out.peak.push(self.peak);
         for (b, col) in self.bands.into_iter().zip(out.series.values_mut()) {
-            col.mean.push((b.n > 0).then(|| b.sum / f64::from(b.n)));
+            col.mean.push((b.n > 0).then(|| {
+                if integrate {
+                    // Raw observations are weighted by their coverage below.
+                    // Sealed minutes only retain the sum of observed rates.
+                    b.sum * (FRAME_MS as f64 / 1000.)
+                } else {
+                    b.sum / f64::from(b.n)
+                }
+            }));
+            if integrate {
+                continue;
+            }
             if out.bucket >= 10_000 || self.span >= MINUTE_MS || !col.low.is_empty() {
                 if col.low.len() + 1 < col.mean.len() {
                     col.low.resize(col.mean.len() - 1, None);
@@ -167,6 +178,7 @@ impl Bucket {
 /// Buckets of `bucket` ms aligned to `origin`, of `bands` channels.
 #[derive(Clone, Copy)]
 struct Grid {
+    integrate: bool,
     bucket: i64,
     origin: i64,
     bands: usize,
@@ -182,10 +194,10 @@ impl Grid {
         resolution: i64,
     ) -> &'a mut Bucket {
         if self.bucket < resolution {
-            bucket_at(acc, out, ts, resolution, self.bands)
+            bucket_at(acc, out, ts, resolution, self.bands, self.integrate)
         } else {
             let ts = align(ts, self.origin, self.bucket);
-            bucket_at(acc, out, ts, self.bucket, self.bands)
+            bucket_at(acc, out, ts, self.bucket, self.bands, self.integrate)
         }
     }
 }
@@ -196,11 +208,12 @@ fn bucket_at<'a>(
     ts: i64,
     span: i64,
     n: usize,
+    integrate: bool,
 ) -> &'a mut Bucket {
     if acc.as_ref().is_some_and(|b| b.ts != ts)
         && let Some(b) = acc.take()
     {
-        b.emit(out);
+        b.emit(out, integrate);
     }
     acc.get_or_insert_with(|| Bucket::new(ts, span, n))
 }
@@ -362,6 +375,29 @@ pub fn series(
     origin: i64,
     keys: &[String],
 ) -> HistorySeries {
+    read_series(dir, from, to, bucket, origin, keys, None)
+}
+
+pub(super) fn recorded_bytes(
+    dir: &Path,
+    from: i64,
+    to: i64,
+    keys: &[String],
+    failed: &mut Vec<i64>,
+) -> HistorySeries {
+    read_series(dir, from, to, 900_000, 0, keys, Some(failed))
+}
+
+fn read_series(
+    dir: &Path,
+    from: i64,
+    to: i64,
+    bucket: i64,
+    origin: i64,
+    keys: &[String],
+    mut failed: Option<&mut Vec<i64>>,
+) -> HistorySeries {
+    let integrate = failed.is_some();
     let _read = maintenance::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
@@ -391,21 +427,24 @@ pub fn series(
         return out;
     }
     let live = live(dir);
-    let cut = live
-        .samples
-        .front()
-        .map(|s| {
-            if !live.evicted && bucket <= FRAME_MS {
-                return s.ts;
-            }
-            let width = if bucket == 2_000 {
-                10_000
-            } else {
-                bucket.max(FRAME_MS)
-            };
-            align(s.ts.saturating_add(width - 1), origin, width)
-        })
-        .unwrap_or(i64::MAX);
+    let cut = if integrate {
+        i64::MAX
+    } else {
+        live.samples
+            .front()
+            .map(|s| {
+                if !live.evicted && bucket <= FRAME_MS {
+                    return s.ts;
+                }
+                let width = if bucket == 2_000 {
+                    10_000
+                } else {
+                    bucket.max(FRAME_MS)
+                };
+                align(s.ts.saturating_add(width - 1), origin, width)
+            })
+            .unwrap_or(i64::MAX)
+    };
     let need_gaps = !live.samples.front().is_some_and(|s| s.ts < from);
     // Windows of up to two days (an hour, a day) load those days by name:
     // the folder, with up to months of days, is listed only when the gaps
@@ -431,8 +470,20 @@ pub fn series(
         Vec::new()
     };
 
+    if let Some(days) = failed.as_mut() {
+        // Batched index loading omits failed entries. A missing day is
+        // normal, but an existing or inaccessible file needs a retry.
+        for day in from.div_euclid(DAY_MS)..=to.div_euclid(DAY_MS) {
+            if !range_days.iter().any(|(d, _, _)| *d == day)
+                && !matches!(day_path(dir, day).try_exists(), Ok(false))
+            {
+                days.push(day);
+            }
+        }
+    }
     let keys: Vec<_> = out.series.keys().cloned().collect();
     let grid = Grid {
+        integrate,
         bucket,
         origin,
         bands: keys.len(),
@@ -447,11 +498,24 @@ pub fn series(
         let limit = to.min(cut.saturating_sub(1));
         for (day, path, idx) in &range_days {
             let day = *day;
+            if idx.incomplete_hist
+                && let Some(days) = failed.as_mut()
+            {
+                days.push(day);
+                continue;
+            }
             let sealed = idx.is_sealed();
             let first_ts = if sealed && bucket < MINUTE_MS {
                 align(first, 0, MINUTE_MS)
             } else {
                 first
+            };
+            // A sealed minute crossing a ledger baseline cannot be split
+            // reliably. Leave that minute out rather than count it twice.
+            let limit = if integrate && sealed {
+                limit + 1 - (limit + 1).rem_euclid(MINUTE_MS) - 1
+            } else {
+                limit
             };
             let range = idx.range(day, first_ts, limit);
             if range.is_empty() {
@@ -469,11 +533,12 @@ pub fn series(
                 .unwrap_or(usize::MAX);
             // Raw frames' values come in this order: the keys, then the peak.
             let want: Vec<usize> = ids.iter().copied().chain([peak]).collect();
-            let raw_frames = |range: std::ops::Range<usize>,
-                              acc: &mut Option<Bucket>,
-                              out: &mut HistorySeries| {
+            let mut raw_frames = |range: std::ops::Range<usize>,
+                                  acc: &mut Option<Bucket>,
+                                  out: &mut HistorySeries| {
                 let read = || DayRead::by_frames(path, idx.clone(), range.clone(), false);
-                if idx.version == VERSION {
+                // The projected system cache omits frame durations.
+                if idx.version == VERSION && !integrate {
                     let mut visit = |ts, values: &[f64]| {
                         if bucket < FRAME_MS && ts < from {
                             return;
@@ -490,7 +555,9 @@ pub fn series(
                     return;
                 }
                 if idx.version == MINUTE_VERSION {
+                    let mut visited = 0;
                     let mut visit = |ts, bands: &[Band]| {
+                        visited += 1;
                         let pk = bands.get(peak).map_or(f64::NEG_INFINITY, Band::value);
                         grid.bin(acc, out, ts, MINUTE_MS)
                             .add_minute(ts, pk, bands, &ids);
@@ -500,14 +567,29 @@ pub fn series(
                     {
                         d.visit_v6_system_minutes(visit);
                     }
+                    if let Some(days) = failed.as_mut()
+                        && visited != range.len()
+                    {
+                        days.push(day);
+                    }
                     return;
                 }
                 let Some(d) = read() else {
+                    if let Some(days) = failed.as_mut() {
+                        days.push(day);
+                    }
                     return;
                 };
                 let resolution = if sealed { MINUTE_MS } else { FRAME_MS };
                 for i in d.range.clone() {
-                    let Some(r) = d.row(i) else { continue };
+                    let Some(r) = d.row(i) else {
+                        if let Some(days) = failed.as_mut()
+                            && days.last() != Some(&day)
+                        {
+                            days.push(day);
+                        }
+                        continue;
+                    };
                     let ts = r.ts();
                     if bucket < resolution && ts < from && !sealed {
                         continue;
@@ -515,13 +597,16 @@ pub fn series(
                     let bin = grid.bin(acc, out, ts, resolution);
                     if let Reading::Minute(_, bands) = &r {
                         bin.add_minute(ts, r.get(peak), bands, &ids);
+                    } else if integrate {
+                        let weight = r.span() as f64 / FRAME_MS as f64;
+                        bin.update(ts, r.get(peak), ids.iter().map(|&j| r.get(j) * weight));
                     } else {
                         bin.update(ts, r.get(peak), ids.iter().map(|&j| r.get(j)));
                     }
                 }
             };
             let mut cursor = range.start;
-            if bucket >= ROLL_MS {
+            if bucket >= ROLL_MS && (!integrate || sealed) {
                 for summary in &idx.summaries {
                     if summary.first < cursor || summary.last > range.end {
                         continue;
@@ -531,7 +616,8 @@ pub fn series(
                         continue;
                     }
                     raw_frames(cursor..summary.first, &mut acc, &mut out);
-                    bucket_at(&mut acc, &mut out, ts, bucket, keys.len()).fold_roll(summary, &ids);
+                    bucket_at(&mut acc, &mut out, ts, bucket, keys.len(), integrate)
+                        .fold_roll(summary, &ids);
                     cursor = summary.last;
                 }
             }
@@ -577,12 +663,16 @@ pub fn series(
             },
             if raw { s.span } else { bucket },
             keys.len(),
+            integrate,
         );
         bin.sample = raw;
         bin.update(frame, get(peak), ids.iter().map(|&j| get(j)));
     }
     if let Some(b) = acc {
-        b.emit(&mut out);
+        b.emit(&mut out, integrate);
+    }
+    if integrate {
+        return out;
     }
     if need_gaps {
         visit_gaps_loaded(dir, &lazy_entries, &range_days, from, to, |g| {

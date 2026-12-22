@@ -2784,11 +2784,13 @@ mod tests {
                 nics: vec![
                     NicStats {
                         info: nic_info("", "WLAN", "Intel Wi-Fi 6E AX211"),
+                        physical_delta: None,
                         rx: 4096,
                         tx: 1024,
                     },
                     NicStats {
                         info: nic_info("", "vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter"),
+                        physical_delta: None,
                         rx: 2048,
                         tx: 0,
                     },
@@ -3215,6 +3217,7 @@ mod tests {
             hardware: Hardware {
                 nics: vec![NicStats {
                     info: nic_info("1", "WLAN", ""),
+                    physical_delta: None,
                     rx,
                     tx,
                 }],
