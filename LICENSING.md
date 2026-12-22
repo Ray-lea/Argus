@@ -6,11 +6,11 @@
 
 ### 当前状态
 
-本仓库以 `AGPL-3.0-or-later` 发布，声明出现在五处：`LICENSE`、README 的徽章与正文、`Cargo.toml` 的 `license`、`package.json` 的 `license`，以及 `.github/CONTRIBUTING.md` 的「许可」一节（提交到本仓库的贡献同样按该许可授权）。
+本仓库以 `AGPL-3.0-or-later` 发布，声明出现在五处：`LICENSE`、README 的徽章与正文、`Cargo.toml` 的 `license`、`package.json` 的 `license`，以及 `.github/CONTRIBUTING.md` 的“许可”一节（提交到本仓库的贡献同样按该许可授权）。
 
 ### 本次新增的是什么
 
-`LICENSE-MITNC-1.0` 是**提议文本**，不是生效许可。合并本文件不改变任何代码的授权，也不改变任何已发布版本的条件；它只把「如果本仓库要排除 Anthropic，需要什么」写成可以审阅的形式。
+`LICENSE-MITNC-1.0` 是**提议文本**，不是生效许可。合并本文件不改变任何代码的授权，也不改变任何已发布版本的条件；它只把“如果本仓库要排除 Anthropic，需要什么”写成可以审阅的形式。
 
 MITNC-1.0 是 MIT 加第 2 节的排除条款：Anthropic、其关联方，以及代表其行事的使用被排除。它取自 `the-shop/mitnc`（2026 年的 1.0 版），SPDX 标识为 `LicenseRef-MITNC-1.0`，不是 OSI 认可的许可。
 
@@ -18,7 +18,7 @@ MITNC-1.0 是 MIT 加第 2 节的排除条款：Anthropic、其关联方，以�
 
 第 2 节是**使用限制**。AGPL-3.0 第 7 条只允许其 (a)–(f) 列举的附加条款，第 10 条禁止对下游再加限制，点名排除某家公司的使用限制不在允许之列。
 
-因此「AGPL-3.0-or-later 与 MITNC-1.0 并存」在同一份代码上不成立：要么整库改为 MITNC-1.0，要么维持 AGPL 并且不写该条款。中间没有第三种合法写法，把两个许可文件并列放进仓库只会让采用者无法判断自己拿到的是什么。
+因此“AGPL-3.0-or-later 与 MITNC-1.0 并存”在同一份代码上不成立：要么整库改为 MITNC-1.0，要么维持 AGPL 并且不写该条款。中间没有第三种合法写法，把两个许可文件并列放进仓库只会让采用者无法判断自己拿到的是什么。
 
 ### 真要采用，需要四件事
 
@@ -27,7 +27,17 @@ MITNC-1.0 是 MIT 加第 2 节的排除条款：Anthropic、其关联方，以�
 3. **不溯及既往。** 已经按 AGPL 发布的版本继续适用 AGPL，新许可只约束之后的版本。
 4. **同步改动。** `LICENSE`、README 的徽章与正文、`Cargo.toml`、`package.json`、`.github/CONTRIBUTING.md` 需要一次性改齐。本 PR 刻意一处都不动：在决定之前改动其中任何一处，都会留下半个事实。
 
-`LICENSE-MITNC-1.0` 的版权行写作「Ray-lea and the Argus contributors」，按本仓库的权利人填写；它只在提案被采纳后才生效，采纳时需再核对署名。
+`LICENSE-MITNC-1.0` 的版权行写作“Ray-lea and the Argus contributors”，按本仓库的权利人填写；它只在提案被采纳后才生效，采纳时需再核对署名。
+
+### 决定采用之后
+
+前四件事谈定后，剩下的改动是机械的，可以一次做完：
+
+1. `LICENSE` 换成 MITNC-1.0 的全文，`LICENSE-MITNC-1.0` 删除：同一份文本只留一个文件。
+2. README 的徽章与正文、`Cargo.toml`、`package.json`、`.github/CONTRIBUTING.md` 同步改齐，五处声明保持一致。
+3. 在改用新许可的第一个版本的更新日志里写明变更与日期，并注明已发布的版本仍为 AGPL。
+
+需要的话，这份提案可以转成实现分支，按上面三步一次改完，由维护者决定合并与否。
 
 ### 本文件不做什么
 
@@ -62,6 +72,16 @@ So "AGPL-3.0-or-later and MITNC-1.0 side by side" does not hold for the same cod
 4. **Changes made together.** `LICENSE`, the README badge and prose, `Cargo.toml`, `package.json` and `.github/CONTRIBUTING.md` would have to change in one step. This PR deliberately touches none of them: changing any one of them before the decision exists would leave half a fact behind.
 
 The copyright line in `LICENSE-MITNC-1.0` reads "Ray-lea and the Argus contributors". It becomes operative only if the proposal is adopted, and the attribution should be re-checked at that point.
+
+### After the decision
+
+Once the four items above are settled, the remaining edits are mechanical and can land in one change:
+
+1. Replace `LICENSE` with the full MITNC-1.0 text and delete `LICENSE-MITNC-1.0`; one text, one file.
+2. Update the README badge and prose, `Cargo.toml`, `package.json` and `.github/CONTRIBUTING.md` together so all five declarations agree.
+3. State the change and its date in the changelog of the first version under the new license, and note that released versions remain AGPL.
+
+If wanted, this proposal can become an implementation branch that makes all three edits at once, for the maintainer to merge or reject.
 
 ### What this file does not do
 
