@@ -23,9 +23,13 @@ use argus_core::Snapshot;
 use serde::{Deserialize, Serialize};
 
 mod detect;
+mod integrity;
+
+use integrity::{IntegrityBlock, IntegrityStatus};
 
 /// Current independent task-store layout. This is not the v5/v6 history format.
-const TASK_STORE_VERSION: u32 = 1;
+/// v2 adds the signed integrity block; v1 files are read and upgraded on next save.
+const TASK_STORE_VERSION: u32 = 2;
 /// A long gap, including sleep or a stalled sampler, contributes no counters.
 const MAX_INTERVAL_MS: i64 = 35_000;
 /// Completed tasks are retained for 30 days and bounded in count.
@@ -434,6 +438,11 @@ struct TaskStore {
     machine_samples: Vec<TaskResourceSample>,
     #[serde(default)]
     automation: AutomationSettings,
+    /// Signed integrity block. It is excluded from the bytes it signs (see
+    /// `seal`): the block is computed over the store with this field blank,
+    /// then filled in and written. `#[serde(default)]` keeps v1 files valid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    integrity: Option<IntegrityBlock>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -480,6 +489,7 @@ impl Default for TaskTimeline {
                 machine_energy: MachineEnergy::default(),
                 machine_samples: Vec::new(),
                 automation: AutomationSettings::default(),
+                integrity: None,
             },
             path: None,
             previous: HashMap::new(),
@@ -504,9 +514,75 @@ impl TaskTimeline {
         };
         match fs_read(&path) {
             Ok(bytes) => match serde_json::from_slice::<TaskStore>(&bytes) {
-                Ok(mut store) if store.version == TASK_STORE_VERSION => {
+                // Accept both v2 (signed) and v1 (legacy, no integrity block)
+                // so existing user data upgrades in place on next save.
+                Ok(mut store) if store.version == TASK_STORE_VERSION || store.version == 1 => {
+                    // Verify the integrity block. We must reproduce the exact
+                    // bytes that were signed at save time: the store pretty-
+                    // printed with the block field blank. Using the same
+                    // serializer (`to_vec_pretty`) as `save_now` keeps the
+                    // hash stable across the round-trip.
+                    let verified = match store.integrity.clone() {
+                        Some(block) => {
+                            store.integrity = None;
+                            match serde_json::to_vec_pretty(&store) {
+                                Ok(unsigned) => integrity::verify(&block, &unsigned),
+                                Err(_) => IntegrityStatus::Tampered,
+                            }
+                        }
+                        // A v1 store upgraded in place has no block yet.
+                        None => IntegrityStatus::Legacy,
+                    };
+                    match verified {
+                        // Valid: use as-is. Legacy (v1, no block): accept, and
+                        // the next save re-seals it into a signed v2 block.
+                        IntegrityStatus::Valid | IntegrityStatus::Legacy => {}
+                        IntegrityStatus::Tampered => {
+                            // Main file failed verification. Try the backup
+                            // copy before giving up.
+                            let backup = backup_path_for(&path);
+                            if let Ok(bbytes) = fs_read(&backup) {
+                                if let Ok(mut bstore) = serde_json::from_slice::<TaskStore>(&bbytes)
+                                {
+                                    let ok = match bstore.integrity.clone() {
+                                        Some(block) => {
+                                            bstore.integrity = None;
+                                            serde_json::to_vec_pretty(&bstore)
+                                                .map(|u| integrity::verify(&block, &u))
+                                                .unwrap_or(IntegrityStatus::Tampered)
+                                        }
+                                        None => IntegrityStatus::Legacy,
+                                    };
+                                    if ok == IntegrityStatus::Valid || ok == IntegrityStatus::Legacy
+                                    {
+                                        argus_core::diagnostics::warn(
+                                            "task timeline",
+                                            "task store failed integrity check; restored from backup",
+                                        );
+                                        store = bstore;
+                                    } else {
+                                        timeline.preserve_corrupt(
+                                            &path,
+                                            "integrity mismatch and backup unusable",
+                                        );
+                                    }
+                                } else {
+                                    timeline.preserve_corrupt(
+                                        &path,
+                                        "integrity mismatch and backup unreadable",
+                                    );
+                                }
+                            } else {
+                                timeline.preserve_corrupt(&path, "integrity mismatch");
+                            }
+                        }
+                    }
+
                     store.tasks.retain(|task| {
-                        task.id > 0 && !task.title.trim().is_empty() && task.started_at > 0
+                        task.id > 0
+                            && !task.title.trim().is_empty()
+                            && task.started_at > 0
+                            && !is_empty_placeholder(task)
                     });
                     for task in &mut store.tasks {
                         if task.status == TaskStatus::Active {
@@ -1566,8 +1642,14 @@ impl TaskTimeline {
         }
     }
 
-    /// Serializes and atomically replaces the task file. Explicit UI commands
-    /// translate the I/O error instead of reporting success without saving.
+    /// Serializes and atomically replaces the task file, then signs it.
+    ///
+    /// The integrity block is computed over the store *with the block field
+    /// blank*, so it never signs itself. The previous block's hash becomes
+    /// the new block's `prevHash`, forming the chain. After the main file is
+    /// replaced, the previous main file is copied to `<name>.bak` so a
+    /// truncated write can be recovered. Explicit UI commands translate the
+    /// I/O error instead of reporting success without saving.
     pub fn save_now(&mut self) -> io::Result<()> {
         let Some(path) = self.path.clone() else {
             return Ok(());
@@ -1576,10 +1658,51 @@ impl TaskTimeline {
             std::fs::create_dir_all(parent)?;
         }
         self.store.version = TASK_STORE_VERSION;
+
+        // Chain head: the hash we are linking against. Reuse the on-disk
+        // block's hash when present, else start a fresh all-zero chain.
+        let prev_hash = self
+            .store
+            .integrity
+            .as_ref()
+            .map(|block| block.hash.clone())
+            .unwrap_or_else(|| "0".repeat(64));
+
+        // Serialize with the block blank to get the bytes being signed.
+        let prior_block = self.store.integrity.take();
+        let unsigned = serde_json::to_vec_pretty(&self.store)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+
+        // Sign. If the key cannot be loaded, we still write the data (a
+        // usage record must not be lost because DPAPI failed), but we log it.
+        let key_path = key_path_for(&path);
+        match integrity::signing_key(&key_path) {
+            Ok(key) => {
+                let block = integrity::seal(&unsigned, &prev_hash, now_ms(), &key);
+                self.store.integrity = Some(block);
+            }
+            Err(error) => {
+                argus_core::diagnostics::warn(
+                    "task timeline",
+                    format!("integrity key unavailable, saving unsigned: {error}"),
+                );
+                self.store.integrity = prior_block;
+            }
+        }
+
         let bytes = serde_json::to_vec_pretty(&self.store)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+
+        // Back up the *current* main file before replacing it, so the backup
+        // always reflects the last known-good state (the rollback target).
+        let backup = backup_path_for(&path);
+        let had_main = path.exists();
+        if had_main {
+            let _ = std::fs::copy(&path, &backup);
+        }
+
         let temporary = path.with_extension(format!("tmp-{}", std::process::id()));
-        std::fs::write(&temporary, bytes)?;
+        std::fs::write(&temporary, &bytes)?;
         std::fs::rename(&temporary, &path)?;
         self.dirty = false;
         Ok(())
@@ -1869,6 +1992,39 @@ fn fs_read(path: &Path) -> io::Result<Vec<u8>> {
 #[cfg(test)]
 fn fs_read(path: &Path) -> io::Result<Vec<u8>> {
     std::fs::read(path)
+}
+
+/// Detects an auto-created placeholder task that never captured any process.
+///
+/// Earlier builds could emit a burst of "任务 N" tasks at the same instant
+/// (started == ended, no processes attached). They carry no usage data and
+/// only clutter the timeline, so they are dropped on load. A task with a
+/// real title, any process, or a non-zero duration is kept untouched — this
+/// must not remove a user's manual task that happens to be empty.
+fn is_empty_placeholder(task: &TaskRecord) -> bool {
+    let zero_duration = match task.ended_at {
+        Some(ended) => ended <= task.started_at,
+        None => false,
+    };
+    let no_processes = task.processes.is_empty();
+    let auto_title = task
+        .title
+        .trim()
+        .strip_prefix("任务 ")
+        .or_else(|| task.title.trim().strip_prefix("Task "))
+        .and_then(|rest| rest.trim().parse::<u64>().ok())
+        .is_some();
+    zero_duration && no_processes && auto_title
+}
+
+/// Where the DPAPI-sealed ed25519 signing key lives, beside the task file.
+fn key_path_for(task_path: &Path) -> PathBuf {
+    task_path.with_extension("key")
+}
+
+/// The rollback snapshot of the previous good task file.
+fn backup_path_for(task_path: &Path) -> PathBuf {
+    task_path.with_extension("json.bak")
 }
 
 #[cfg(test)]
@@ -2405,7 +2561,11 @@ mod tests {
         timeline.save_now().unwrap();
         let raw: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(raw["version"], 1);
+        // Saves always write the signed v2 layout now.
+        assert_eq!(raw["version"], 2);
+        // A fresh save carries a signed integrity block.
+        assert!(raw["integrity"]["hash"].as_str().unwrap().len() == 64);
+        assert!(!raw["integrity"]["signature"].as_str().unwrap().is_empty());
         assert!(raw["machineSamples"].as_array().unwrap().len() == 1);
         let task_json = &raw["tasks"][0];
         assert_eq!(task_json["sampleIntervals"], 1);
@@ -2427,6 +2587,141 @@ mod tests {
         let series = loaded.series(base, base + 1000);
         assert_eq!(series.tasks[&id].len(), 1);
         assert_eq!(series.processes[&id][0].pid, 100);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn legacy_v1_store_loads_then_upgrades_to_signed_v2() {
+        let dir = std::env::temp_dir().join(format!(
+            "argus-task-legacy-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tasks.json");
+        // A hand-written v1 file with no integrity block, like the ones
+        // existing users already have on disk. Timestamps are recent so the
+        // load-time prune (completed tasks older than 30 days are dropped)
+        // does not remove the fixture task.
+        let now = now_ms();
+        std::fs::write(
+            &path,
+            serde_json::to_vec_pretty(&serde_json::json!({
+                "version": 1,
+                "nextId": 5,
+                "tasks": [{
+                    "id": 3,
+                    "title": "old",
+                    "kind": "manual",
+                    "status": "ended",
+                    "startedAt": now - 60_000,
+                    "endedAt": now - 30_000
+                }]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        // v1 must be accepted, not treated as corrupt.
+        let mut timeline = TaskTimeline::load(path.clone());
+        assert_eq!(timeline.store.tasks.len(), 1);
+        assert_eq!(timeline.store.tasks[0].title, "old");
+        assert!(timeline.store.integrity.is_none());
+
+        // Next save seals it into a signed v2 block.
+        timeline.save_now().unwrap();
+        let raw: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(raw["version"], 2);
+        assert_eq!(raw["integrity"]["hash"].as_str().unwrap().len(), 64);
+
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn tampered_v2_store_falls_back_to_backup() {
+        let dir = std::env::temp_dir().join(format!(
+            "argus-task-tamper-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tasks.json");
+        let base = now_ms();
+        let mut timeline = TaskTimeline::load(path.clone());
+        let identity = ProcessInstance::new(200, base).unwrap();
+        let id = timeline.start(
+            Some("保护".into()),
+            "任务",
+            "阶段",
+            TaskKind::Manual,
+            vec![identity],
+            base,
+        );
+        timeline.observe(&snapshot(base, vec![row(200, 10, base, 0)], 40.0));
+        timeline.save_now().unwrap();
+        // A second save snapshots the good main file into the .bak copy, so
+        // we have a rollback target before tampering.
+        timeline.save_now().unwrap();
+
+        // Corrupt a task title in the main file. Its integrity block now
+        // no longer matches the (modified) content.
+        let mut raw: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        raw["tasks"][0]["title"] = serde_json::json!("被篡改的标题");
+        std::fs::write(&path, serde_json::to_vec_pretty(&raw).unwrap()).unwrap();
+
+        // Load must detect the mismatch and recover from the backup copy,
+        // which still holds the original (pre-tamper) title.
+        let loaded = TaskTimeline::load(path.clone());
+        let recovered = loaded
+            .store
+            .tasks
+            .iter()
+            .find(|task| task.id == id)
+            .unwrap();
+        assert_ne!(recovered.title, "被篡改的标题");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn empty_placeholder_tasks_are_dropped_on_load() {
+        let dir = std::env::temp_dir().join(format!(
+            "argus-task-placeholder-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tasks.json");
+        let now = now_ms();
+        // Two placeholder tasks ("任务 5"/"任务 6", zero duration, no
+        // processes) plus one real task that must survive.
+        std::fs::write(
+            &path,
+            serde_json::to_vec_pretty(&serde_json::json!({
+                "version": 2,
+                "nextId": 3,
+                "tasks": [
+                    {"id": 1, "title": "任务 5", "kind": "ai", "status": "interrupted",
+                     "startedAt": now, "endedAt": now},
+                    {"id": 2, "title": "任务 6", "kind": "ai", "status": "interrupted",
+                     "startedAt": now, "endedAt": now},
+                    {"id": 3, "title": "真实工作", "kind": "manual", "status": "ended",
+                     "startedAt": now - 10_000, "endedAt": now}
+                ]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let loaded = TaskTimeline::load(path.clone());
+        let titles: Vec<&str> = loaded
+            .store
+            .tasks
+            .iter()
+            .map(|t| t.title.as_str())
+            .collect();
+        assert_eq!(titles, vec!["真实工作"]);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

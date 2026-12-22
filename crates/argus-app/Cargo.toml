@@ -13,6 +13,10 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 log = "0.4"
 sha2 = "0.11.1"
+# Task-store integrity: ed25519 signature over the SHA-256 hash chain.
+# Pinned to the 2.x line already vendored in the local cargo cache.
+ed25519-dalek = { version = "2.1", default-features = false, features = ["std", "rand_core"] }
+rand = "0.8"
 time = { version = "0.3", features = ["parsing", "local-offset"] }
 zeroize = "1.9"
 
