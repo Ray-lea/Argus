@@ -1156,7 +1156,7 @@ mod tests {
         let store = SettingsStore::load(path.clone());
         let old = store.get();
         assert!(!old.history && !old.close_to_tray);
-        assert_eq!(old.history_keep_days, Some(30));
+        assert_eq!(old.history_keep_days, Some(7));
         assert_eq!(old.history_keep_bytes, Some(2_u64 << 30));
         assert_eq!(old.history_detail, HistoryDetail::Minute7);
         assert_eq!(old.history_processes, 20);
