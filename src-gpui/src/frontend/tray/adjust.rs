@@ -35,7 +35,10 @@ pub(super) fn nudge_of(key: &str, shift: bool, side: TaskbarPlace, vertical: boo
         ("left", false) | ("up", true) => false,
         _ => return None,
     };
-    let farther = toward_end == (side == TaskbarPlace::Start);
+    let farther = match side {
+        TaskbarPlace::Tray | TaskbarPlace::StartButton => !toward_end,
+        TaskbarPlace::Start => toward_end,
+    };
     Some(if farther { step } else { -step })
 }
 
@@ -45,6 +48,7 @@ fn counted_from(side: TaskbarPlace, vertical: bool) -> &'static str {
         (TaskbarPlace::Tray, _) => "components.taskbar.adjust.fromTray",
         (TaskbarPlace::Start, false) => "components.taskbar.adjust.fromStart",
         (TaskbarPlace::Start, true) => "components.taskbar.adjust.fromTop",
+        (TaskbarPlace::StartButton, _) => "components.taskbar.adjust.fromStartButton",
     }
 }
 
@@ -331,6 +335,7 @@ pub(in crate::frontend) fn inspect_adjusted(adjusted: Option<TaskbarAdjusted>) -
             "side": match reach.side {
                 TaskbarPlace::Tray => "tray",
                 TaskbarPlace::Start => "start",
+                TaskbarPlace::StartButton => "startButton",
             },
             "offset": reach.offset,
             "whole": reach.whole,
@@ -362,6 +367,24 @@ mod tests {
         assert_eq!(
             nudge_of("left", false, TaskbarPlace::Start, false),
             Some(-1)
+        );
+        // Beside the start button the gap counts from its left edge: right
+        // brings the monitor nearer the button, left takes it away.
+        assert_eq!(
+            nudge_of("right", false, TaskbarPlace::StartButton, false),
+            Some(-1)
+        );
+        assert_eq!(
+            nudge_of("left", true, TaskbarPlace::StartButton, false),
+            Some(10)
+        );
+        assert_eq!(
+            nudge_of("up", false, TaskbarPlace::StartButton, true),
+            Some(1)
+        );
+        assert_eq!(
+            nudge_of("down", true, TaskbarPlace::StartButton, true),
+            Some(-10)
         );
         // Down a vertical taskbar, up and down; left and right do nothing.
         assert_eq!(nudge_of("up", false, TaskbarPlace::Tray, true), Some(1));

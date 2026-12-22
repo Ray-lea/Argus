@@ -274,9 +274,10 @@
     "desc": "Exibe as leituras escolhidas na barra de tarefas. Clique para exibir ou ocultar a janela; clique com o botão direito para abrir um painel e ajustar o estilo e as leituras exibidas.",
     "place": {
       "title": "Posição",
-      "desc": "“Lado esquerdo” corresponde ao topo em barras de tarefas verticais. Se os botões da barra de tarefas nativa do Windows 11 estiverem alinhados à esquerda, o monitor continua aparecendo ao lado da bandeja.",
+      "desc": "“Lado esquerdo” corresponde ao topo em barras de tarefas verticais. “Ao lado de Iniciar” fica imediatamente à esquerda do botão Iniciar em uma barra de tarefas centralizada do Windows 11 e o acompanha; nos demais casos, equivale a “Lado esquerdo”. Se os botões da barra de tarefas nativa do Windows 11 estiverem alinhados à esquerda, o monitor continua aparecendo ao lado da bandeja.",
       "tray": "Ao lado da bandeja",
-      "start": "Lado esquerdo"
+      "start": "Lado esquerdo",
+      "startButton": "Ao lado de Iniciar"
     },
     "display": {
       "title": "Monitor",
@@ -456,6 +457,8 @@
       "title": "Deslocamento",
       "trayDesc": "Espaço a partir da bandeja (em escala de 100%) para dar lugar a outros widgets.",
       "startDesc": "Espaço a partir da borda esquerda da barra de tarefas (em escala de 100%) para outros widgets.",
+      "startButtonDesc": "Espaço a partir da borda esquerda do botão Iniciar (em escala de 100%); 0 deixa o monitor logo ao lado.",
+      "startButtonTopDesc": "Espaço a partir da borda superior do botão Iniciar (em escala de 100%); 0 deixa o monitor logo ao lado.",
       "topDesc": "Espaço a partir da borda superior da barra de tarefas (em escala de 100%) para outros widgets.",
       "unit": "px",
       "pixels": "Pixels",
@@ -476,6 +479,7 @@
       "title": "Ajustar a posição do monitor da barra de tarefas",
       "fromTray": "Da bandeja",
       "fromStart": "Da borda esquerda",
+      "fromStartButton": "Do botão Iniciar",
       "fromTop": "Da borda superior",
       "hint": "Arraste o monitor para movê-lo; ele se ajusta à borda e ao ponto mais distante que mostra todas as leituras. Clicar em outro lugar também conclui.",
       "done": "Concluir"

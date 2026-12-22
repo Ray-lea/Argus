@@ -529,7 +529,11 @@ fn classic_bar_keeps_the_offset_from_the_tray_and_stops_where_the_room_ends() {
     bar.refresh();
     let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
     let scale = unsafe { GetDpiForWindow(bar.host) }.max(96) as f32 / 96.;
-    bar.worker.shared.state.lock().unwrap().offsets = TaskbarOffsets { tray: 20, start: 0 };
+    bar.worker.shared.state.lock().unwrap().offsets = TaskbarOffsets {
+        tray: 20,
+        start: 0,
+        ..TaskbarOffsets::default()
+    };
     bar.refresh();
     let moved = rect_of(bar.worker.window.unwrap()).unwrap();
     assert_eq!(moved[2], monitor[2] - (20. * scale).round() as i32);
@@ -554,7 +558,11 @@ fn classic_bar_leaves_buttons_another_program_narrowed_beside_it() {
         // One reading: the buttons keep most of their length.
         let mut state = bar.worker.shared.state.lock().unwrap();
         Arc::make_mut(&mut state.groups).truncate(1);
-        state.offsets = TaskbarOffsets { tray: 20, start: 0 };
+        state.offsets = TaskbarOffsets {
+            tray: 20,
+            start: 0,
+            ..TaskbarOffsets::default()
+        };
     }
     bar.refresh();
     let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
@@ -808,7 +816,11 @@ fn classic_bar_keeps_the_offset_from_the_buttons_start_and_stops_where_the_room_
     bar.refresh();
     let monitor = bar.monitor();
     let scale = unsafe { GetDpiForWindow(bar.host) }.max(96) as f32 / 96.;
-    bar.worker.shared.state.lock().unwrap().offsets = TaskbarOffsets { tray: 0, start: 20 };
+    bar.worker.shared.state.lock().unwrap().offsets = TaskbarOffsets {
+        tray: 0,
+        start: 20,
+        ..TaskbarOffsets::default()
+    };
     bar.refresh();
     let moved = bar.monitor();
     assert_eq!(moved.0, monitor.0 + (20. * scale).round() as i32);
@@ -897,7 +909,11 @@ fn classic_bar_at_the_start_shares_the_buttons_with_another_program_narrowing_th
             // One reading: the buttons keep most of their length.
             let mut state = bar.worker.shared.state.lock().unwrap();
             Arc::make_mut(&mut state.groups).truncate(1);
-            state.offsets = TaskbarOffsets { tray: 0, start: 20 };
+            state.offsets = TaskbarOffsets {
+                tray: 0,
+                start: 20,
+                ..TaskbarOffsets::default()
+            };
         }
         let natural = bar.span();
         let mut other = Other {
@@ -971,7 +987,11 @@ fn classic_bar_moved_by_hand_at_the_start_lies_where_it_was_moved_to() {
     bar.worker.end_adjusting(true);
     assert_eq!(
         bar.worker.shared.state.lock().unwrap().offsets,
-        TaskbarOffsets { tray: 0, start: 10 }
+        TaskbarOffsets {
+            tray: 0,
+            start: 10,
+            ..TaskbarOffsets::default()
+        }
     );
     bar.refresh();
     assert_eq!(bar.span().0, before.0 + (10. * scale).round() as i32);

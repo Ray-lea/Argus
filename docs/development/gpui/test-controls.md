@@ -209,7 +209,7 @@
 - `desktopMonitor`、`taskbarMonitor`：经组件页使用的 `set_desktop_monitor`、`set_taskbar_monitor` 修改设置。值如 `{ "enabled": true }`、`{ "metrics": ["cpu", "network"] }`、`{ "opacity": 70 }`。模拟快照下同样执行，只改变测试实例自身的设置与窗口。
 - `taskbarMonitor` 的 `format` 整体替换任务栏监控的数值格式，未写的项取默认值，如 `{ "format": { "brief": true, "average": 3 } }`。
 - `taskbarMonitor` 的 `names` 整体替换各读数在任务栏上的名称，按读数的保存写法为键，如 `{ "names": { "cpuTemperature": "核心" } }`。名称与在名称框中输入时同样整理：去掉首尾空白，最多 12 个字符；空名称与无法识别的读数被舍去。
-- `taskbarMonitor` 的 `trayOffset`、`startOffset` 分别设定托盘旁与任务栏左侧的偏移，100% 缩放下的像素，最大 4000，如 `{ "trayOffset": 120 }`。
+- `taskbarMonitor` 的 `trayOffset`、`startOffset`、`startButtonOffset` 分别设定托盘旁、任务栏左侧与紧贴开始按钮的偏移，100% 缩放下的像素，最大 4000，如 `{ "trayOffset": 120 }`。
 - `thresholds`：如同在组件页的阈值表中修改，经 `set_thresholds` 保存，表中的输入框随之显示新值。值如 `{ "limits": { "cpu": { "high": 30, "critical": 60, "hold": 3 } } }`；某项读数的值为 `null` 时恢复其默认值，`{ "reset": true }` 恢复全部默认值。`hold` 只能取 0、3、5 或 10，读数名称或取值无效时测试实例中止。模拟快照下同样执行。
 - `desktopMonitorMenu`：`topmost`、`locked`、`hide` 或 `look:list`、`look:curves`、`look:gauges`、`look:strip`。
 - `desktopCard`：组的第一项读数的保存写法（如 `cpu`、`memory`），如同指针停在桌面监控的该组上，在小窗口旁打开其设备的读数卡片。其余与 `taskbarCard` 相同：不取得前台，已有监控的卡片时就地换为新的，没有卡片的组使卡片关闭。`false` 如同在小窗口上按下鼠标按键，关闭卡片。监控未显示该组时测试实例中止。

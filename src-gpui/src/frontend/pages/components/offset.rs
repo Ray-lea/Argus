@@ -34,6 +34,8 @@ fn words(side: TaskbarPlace, vertical: bool) -> (&'static str, &'static str) {
         (TaskbarPlace::Tray, true) => ("trayDesc", "roomUp"),
         (TaskbarPlace::Start, false) => ("startDesc", "roomRight"),
         (TaskbarPlace::Start, true) => ("topDesc", "roomDown"),
+        (TaskbarPlace::StartButton, false) => ("startButtonDesc", "roomLeft"),
+        (TaskbarPlace::StartButton, true) => ("startButtonTopDesc", "roomUp"),
     }
 }
 

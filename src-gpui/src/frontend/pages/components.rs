@@ -1727,22 +1727,26 @@ impl Desktop {
         );
         let place = self.segments(
             "setting-taskbarPlace",
-            [("tray", TaskbarPlace::Tray), ("start", TaskbarPlace::Start)]
-                .iter()
-                .map(|&(name, place)| {
-                    (
-                        label(&format!("components.taskbar.place.{name}")),
-                        None,
-                        FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
-                            TaskbarMonitorPatch {
-                                place: Some(place),
-                                ..Default::default()
-                            },
-                        )),
-                        monitor.place == place,
-                    )
-                })
-                .collect(),
+            [
+                ("tray", TaskbarPlace::Tray),
+                ("start", TaskbarPlace::Start),
+                ("startButton", TaskbarPlace::StartButton),
+            ]
+            .iter()
+            .map(|&(name, place)| {
+                (
+                    label(&format!("components.taskbar.place.{name}")),
+                    None,
+                    FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                        TaskbarMonitorPatch {
+                            place: Some(place),
+                            ..Default::default()
+                        },
+                    )),
+                    monitor.place == place,
+                )
+            })
+            .collect(),
             cx,
         );
         let labels = monitor.style == TaskbarStyle::Labels;

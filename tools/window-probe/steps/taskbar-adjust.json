@@ -34,7 +34,7 @@
     {"control":{"taskbarAdjust":{"drag":-80}},"wait":900,"captureFlyout":"strip-80-light"},
     {"captureWindow":{"name":"taskbar-adjust-light","class":"ArgusTestTaskbar"}},
     {"control":{"taskbarAdjust":"done"},"wait":1200},
-    {"inspect":"layout","label":"done","expect":{"tray.adjust":false,"monitors.taskbarAdjust":null,"monitors.taskbarOffsets":{"tray":80,"start":0}}},
+    {"inspect":"layout","label":"done","expect":{"tray.adjust":false,"monitors.taskbarAdjust":null,"monitors.taskbarOffsets":{"tray":80,"start":0,"startButton":4}}},
     {"captureWindow":{"name":"taskbar-done","class":"ArgusTestTaskbar"}},
     {"control":{"taskbarMonitor":{"enabled":false,"trayOffset":0}},"wait":900}
   ]

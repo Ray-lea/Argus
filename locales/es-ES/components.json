@@ -274,9 +274,10 @@
     "desc": "Muestra las lecturas elegidas en la barra de tareas. Un clic muestra u oculta la ventana; un clic derecho abre un panel para cambiar el estilo y las lecturas mostradas.",
     "place": {
       "title": "Posición",
-      "desc": "«Lado izquierdo» corresponde a la parte superior en una barra de tareas vertical. Si los botones de la barra de tareas nativa de Windows 11 están alineados a la izquierda, el monitor sigue apareciendo junto a la bandeja.",
+      "desc": "«Lado izquierdo» corresponde a la parte superior en una barra de tareas vertical. «Junto a Inicio» se sitúa justo a la izquierda del botón Inicio en una barra de tareas centrada de Windows 11 y lo sigue; en los demás casos equivale a «Lado izquierdo». Si los botones de la barra de tareas nativa de Windows 11 están alineados a la izquierda, el monitor sigue apareciendo junto a la bandeja.",
       "tray": "Junto a la bandeja",
-      "start": "Lado izquierdo"
+      "start": "Lado izquierdo",
+      "startButton": "Junto a Inicio"
     },
     "display": {
       "title": "Pantalla",
@@ -456,6 +457,8 @@
       "title": "Desplazamiento",
       "trayDesc": "Espacio respecto a la bandeja (a escala del 100 %) para dejar sitio a otros widgets.",
       "startDesc": "Espacio respecto al borde izquierdo de la barra de tareas (a escala del 100 %) para otros widgets.",
+      "startButtonDesc": "Espacio respecto al borde izquierdo del botón Inicio (a escala del 100 %); 0 lo deja justo al lado.",
+      "startButtonTopDesc": "Espacio respecto al borde superior del botón Inicio (a escala del 100 %); 0 lo deja justo al lado.",
       "topDesc": "Espacio respecto al borde superior de la barra de tareas (a escala del 100 %) para otros widgets.",
       "unit": "px",
       "pixels": "Píxeles",
@@ -476,6 +479,7 @@
       "title": "Ajustar la posición del monitor en la barra de tareas",
       "fromTray": "Desde la bandeja",
       "fromStart": "Desde el borde izquierdo",
+      "fromStartButton": "Desde el botón Inicio",
       "fromTop": "Desde el borde superior",
       "hint": "Arrastre el monitor para moverlo; se ajusta al borde y al punto más lejano que muestra todas las lecturas. Hacer clic en otro lugar también termina.",
       "done": "Listo"

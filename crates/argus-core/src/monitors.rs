@@ -493,12 +493,19 @@ pub enum TaskbarPlace {
     /// buttons moving along; beside the tray on Windows 11's own taskbar
     /// with its buttons on the left.
     Start,
+    /// Beside the start button on Windows 11's own taskbar with its buttons
+    /// centred: the monitor lies just left of the start button (above it on
+    /// a vertical taskbar) and follows it as the button moves. On a classic
+    /// taskbar, with the start button kept at the taskbar's start by a tool,
+    /// or with its buttons on the left, the same as `Start`.
+    StartButton,
 }
 
 impl From<String> for TaskbarPlace {
     fn from(name: String) -> Self {
         match name.as_str() {
             "start" => TaskbarPlace::Start,
+            "startButton" => TaskbarPlace::StartButton,
             _ => TaskbarPlace::Tray,
         }
     }
@@ -509,6 +516,7 @@ impl From<TaskbarPlace> for String {
         match place {
             TaskbarPlace::Tray => "tray",
             TaskbarPlace::Start => "start",
+            TaskbarPlace::StartButton => "startButton",
         }
         .into()
     }
@@ -518,18 +526,35 @@ impl From<TaskbarPlace> for String {
 /// scale: more than any taskbar is long.
 pub const MAX_TASKBAR_OFFSET: u16 = 4000;
 
+/// The gap the taskbar monitor keeps beside the start button at first,
+/// pixels at 100 % scale: enough to clear the button. The offset may be set
+/// to 0 to sit right against it.
+pub const DEFAULT_START_BUTTON_OFFSET: u16 = 4;
+
 /// How far the taskbar monitor keeps from where it sits on each side,
 /// pixels at 100 % scale, scaled as the taskbar is: beside the tray, from
 /// the tray (from News and interests where that shows beside it); at the
-/// taskbar's start, from its start (after the widgets button). Each side
-/// keeps its own, so the monitor that falls back to the tray takes the
-/// tray's. Where the room ends first, the monitor stops at its end and the
-/// offset stays as saved.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// taskbar's start, from its start (after the widgets button); beside the
+/// start button, the gap from its left edge (its top on a vertical taskbar).
+/// Each side keeps its own, so the monitor that falls back to the tray takes
+/// the tray's. Where the room ends first, the monitor stops at its end and
+/// the offset stays as saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TaskbarOffsets {
     pub tray: u16,
     pub start: u16,
+    pub start_button: u16,
+}
+
+impl Default for TaskbarOffsets {
+    fn default() -> Self {
+        Self {
+            tray: 0,
+            start: 0,
+            start_button: DEFAULT_START_BUTTON_OFFSET,
+        }
+    }
 }
 
 impl TaskbarOffsets {
@@ -538,6 +563,7 @@ impl TaskbarOffsets {
         match side {
             TaskbarPlace::Tray => self.tray,
             TaskbarPlace::Start => self.start,
+            TaskbarPlace::StartButton => self.start_button,
         }
     }
 
@@ -551,6 +577,10 @@ impl TaskbarOffsets {
             },
             TaskbarPlace::Start => Self {
                 start: offset,
+                ..self
+            },
+            TaskbarPlace::StartButton => Self {
+                start_button: offset,
                 ..self
             },
         }
@@ -951,8 +981,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        Decimals, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
-        font_family, taskbar_name, taskbar_names, taskbar_swapped,
+        Decimals, Limit, MAX_TASKBAR_OFFSET, Metric, TaskbarMonitor, TaskbarOffsets, TaskbarPlace,
+        TaskbarStyle, Thresholds, ValueFormat, font_family, taskbar_name, taskbar_names,
+        taskbar_swapped,
     };
     use std::collections::{BTreeMap, BTreeSet};
 
@@ -1086,6 +1117,57 @@ mod tests {
         assert_eq!(edited.style, TaskbarStyle::Curves);
         assert!(edited.swapped.is_empty());
         assert!(TaskbarMonitor::default().swapped.is_empty());
+    }
+
+    #[test]
+    fn the_start_button_place_round_trips_and_its_offset_defaults_to_four() {
+        let place =
+            |name: &str| serde_json::from_value::<TaskbarPlace>(serde_json::json!(name)).unwrap();
+        assert_eq!(place("startButton"), TaskbarPlace::StartButton);
+        assert_eq!(place("start"), TaskbarPlace::Start);
+        // A name from a newer version reads as the default.
+        assert_eq!(place("somewhereElse"), TaskbarPlace::Tray);
+        assert_eq!(String::from(TaskbarPlace::StartButton), "startButton");
+        // Beside the start button the gap starts clear of the button; the
+        // other sides keep starting at their edge.
+        let offsets = TaskbarOffsets::default();
+        assert_eq!(
+            (offsets.tray, offsets.start, offsets.start_button),
+            (0, 0, 4)
+        );
+        assert_eq!(offsets.of(TaskbarPlace::StartButton), 4);
+        // Settings saved before this side existed get the same default,
+        // and an offset set to 0 stays 0.
+        let read = |offsets: serde_json::Value| -> TaskbarMonitor {
+            serde_json::from_value(serde_json::json!({ "offsets": offsets })).unwrap()
+        };
+        let older = read(serde_json::json!({ "tray": 8, "start": 16 }));
+        assert_eq!(
+            older.offsets,
+            TaskbarOffsets {
+                tray: 8,
+                start: 16,
+                start_button: 4,
+            }
+        );
+        assert_eq!(
+            read(serde_json::json!({ "startButton": 0 }))
+                .offsets
+                .start_button,
+            0
+        );
+        // One side changes alone, past the most the most.
+        let changed = offsets
+            .with(TaskbarPlace::StartButton, u16::MAX)
+            .with(TaskbarPlace::Start, 12);
+        assert_eq!(
+            changed,
+            TaskbarOffsets {
+                tray: 0,
+                start: 12,
+                start_button: MAX_TASKBAR_OFFSET,
+            }
+        );
     }
 
     #[test]

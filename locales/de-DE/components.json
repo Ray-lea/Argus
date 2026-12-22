@@ -274,9 +274,10 @@
     "desc": "Zeigt die ausgewählten Werte in der Taskleiste. Ein Klick zeigt oder verbirgt das Fenster, ein Rechtsklick öffnet einen Bereich, in dem sich Stil und angezeigte Werte ändern lassen.",
     "place": {
       "title": "Position",
-      "desc": "„Linke Seite“ bezeichnet bei einer senkrechten Taskleiste deren oberes Ende. Sind die Schaltflächen der nativen Taskleiste von Windows 11 links ausgerichtet, erscheint die Anzeige weiterhin neben dem Infobereich.",
+      "desc": "„Linke Seite“ bezeichnet bei einer senkrechten Taskleiste deren oberes Ende. „Neben Start“ sitzt bei einer zentrierten Taskleiste von Windows 11 direkt links neben der Startschaltfläche und folgt ihr; sonst entspricht es „Linke Seite“. Sind die Schaltflächen der nativen Taskleiste von Windows 11 links ausgerichtet, erscheint die Anzeige weiterhin neben dem Infobereich.",
       "tray": "Neben dem Infobereich",
-      "start": "Linke Seite"
+      "start": "Linke Seite",
+      "startButton": "Neben Start"
     },
     "display": {
       "title": "Bildschirm",
@@ -453,6 +454,8 @@
       "title": "Abstand",
       "trayDesc": "Abstand zum Infobereich (bei 100 % Skalierung), um Platz für andere Taskleisten-Widgets zu lassen.",
       "startDesc": "Abstand zum linken Rand der Taskleiste (bei 100 % Skalierung), um Platz für andere Widgets zu lassen.",
+      "startButtonDesc": "Abstand zur linken Kante der Startschaltfläche (bei 100 % Skalierung); bei 0 direkt daneben.",
+      "startButtonTopDesc": "Abstand zur oberen Kante der Startschaltfläche (bei 100 % Skalierung); bei 0 direkt daneben.",
       "topDesc": "Abstand zum oberen Rand der Taskleiste (bei 100 % Skalierung), um Platz für andere Widgets zu lassen.",
       "unit": "px",
       "pixels": "Pixel",
@@ -472,6 +475,7 @@
       "title": "Position der Taskleistenanzeige anpassen",
       "fromTray": "Vom Infobereich",
       "fromStart": "Vom linken Rand",
+      "fromStartButton": "Von der Startschaltfläche",
       "fromTop": "Vom oberen Rand",
       "hint": "Ziehen Sie die Anzeige, um sie zu verschieben; sie rastet am Rand und an der entferntesten Stelle ein, an der alle Werte sichtbar sind. Ein Klick an eine andere Stelle schließt ebenfalls ab.",
       "done": "Fertig"

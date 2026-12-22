@@ -973,6 +973,7 @@ mod tests {
                 offsets: TaskbarOffsets {
                     tray: 24,
                     start: 112,
+                    start_button: 12,
                 },
                 style: TaskbarStyle::Curves,
                 size: TaskbarSize::Large,
@@ -1306,6 +1307,18 @@ mod tests {
         TaskbarMonitorPatch::offset(TaskbarPlace::Tray, u16::MAX).apply(&mut state);
         assert_eq!(state.offsets.start, 112);
         assert_eq!(state.offsets.of(TaskbarPlace::Tray), MAX_TASKBAR_OFFSET);
+        // Beside the start button the gap starts at four pixels and can be
+        // set to 0; the other sides keep their own.
+        assert_eq!(state.offsets.of(TaskbarPlace::StartButton), 4);
+        TaskbarMonitorPatch::offset(TaskbarPlace::StartButton, 0).apply(&mut state);
+        assert_eq!(
+            (
+                state.offsets.start,
+                state.offsets.tray,
+                state.offsets.start_button
+            ),
+            (112, MAX_TASKBAR_OFFSET, 0)
+        );
         // Saved, only the side set shows; none set, nothing does.
         let mut settings = Settings::default();
         settings.taskbar_monitor.offsets = TaskbarOffsets::default().with(TaskbarPlace::Tray, 24);
@@ -1313,6 +1326,14 @@ mod tests {
         assert_eq!(
             file["taskbarMonitor"],
             serde_json::json!({"offsets": {"tray": 24}})
+        );
+        settings.taskbar_monitor.offsets = TaskbarOffsets::default()
+            .with(TaskbarPlace::StartButton, 0)
+            .with(TaskbarPlace::Tray, 24);
+        let file: serde_json::Value = serde_json::from_slice(&saved(&settings).unwrap()).unwrap();
+        assert_eq!(
+            file["taskbarMonitor"],
+            serde_json::json!({"offsets": {"tray": 24, "startButton": 0}})
         );
         settings.taskbar_monitor.offsets = TaskbarOffsets::default();
         let file: serde_json::Value = serde_json::from_slice(&saved(&settings).unwrap()).unwrap();

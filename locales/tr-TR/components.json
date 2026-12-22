@@ -274,9 +274,10 @@
     "desc": "Seçilen değerleri görev çubuğunda gösterir. Tıklama pencereyi gösterir veya gizler; sağ tıklama, stili ve gösterilen değerleri değiştirmek için bir panel açar.",
     "place": {
       "title": "Konum",
-      "desc": "“Sol taraf” dikey görev çubuğunda üst kısım anlamına gelir. Yerleşik Windows 11 görev çubuğunun düğmeleri sola hizalıysa izleyici yine sistem tepsisinin yanında görünür.",
+      "desc": "“Sol taraf” dikey görev çubuğunda üst kısım anlamına gelir. “Başlat'ın yanı”, Windows 11'in ortalanmış görev çubuğunda Başlat düğmesinin hemen solunda durur ve onu izler; diğer durumlarda “Sol taraf” ile aynıdır. Yerleşik Windows 11 görev çubuğunun düğmeleri sola hizalıysa izleyici yine sistem tepsisinin yanında görünür.",
       "tray": "Sistem tepsisinin yanında",
-      "start": "Sol taraf"
+      "start": "Sol taraf",
+      "startButton": "Başlat'ın yanı"
     },
     "display": {
       "title": "Ekran",
@@ -453,6 +454,8 @@
       "title": "Uzaklık",
       "trayDesc": "Diğer görev çubuğu araçlarına yer açmak için tepsiden bırakılan boşluk (%100 ölçekte).",
       "startDesc": "Diğer araçlara yer açmak için görev çubuğunun sol kenarından bırakılan boşluk (%100 ölçekte).",
+      "startButtonDesc": "Başlat düğmesinin sol kenarından bırakılan boşluk (%100 ölçekte); 0 değeri düğmenin hemen yanına yerleştirir.",
+      "startButtonTopDesc": "Başlat düğmesinin üst kenarından bırakılan boşluk (%100 ölçekte); 0 değeri düğmenin hemen yanına yerleştirir.",
       "topDesc": "Diğer araçlara yer açmak için görev çubuğunun üst kenarından bırakılan boşluk (%100 ölçekte).",
       "unit": "px",
       "pixels": "Piksel",
@@ -472,6 +475,7 @@
       "title": "Görev çubuğu izleyicisinin konumunu ayarla",
       "fromTray": "Sistem tepsisinden",
       "fromStart": "Sol kenardan",
+      "fromStartButton": "Başlat düğmesinden",
       "fromTop": "Üst kenardan",
       "hint": "Taşımak için izleyiciyi sürükleyin; kenara ve tüm değerlerin göründüğü en uzak noktaya yapışır. Başka bir yere tıklamak da işlemi bitirir.",
       "done": "Bitti"

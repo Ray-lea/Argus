@@ -143,6 +143,9 @@ pub struct TaskbarMonitorPatch {
     pub tray_offset: Option<u16>,
     /// The offset at the taskbar's start, the other side's kept.
     pub start_offset: Option<u16>,
+    /// The gap beside the start button, pixels at 100 % scale, the other
+    /// sides' kept.
+    pub start_button_offset: Option<u16>,
     pub style: Option<TaskbarStyle>,
     pub size: Option<TaskbarSize>,
     pub rows: Option<u8>,
@@ -181,6 +184,10 @@ impl TaskbarMonitorPatch {
                 start_offset: Some(offset),
                 ..Self::default()
             },
+            TaskbarPlace::StartButton => Self {
+                start_button_offset: Some(offset),
+                ..Self::default()
+            },
         }
     }
 
@@ -213,6 +220,9 @@ impl TaskbarMonitorPatch {
         }
         if newer.start_offset.is_some() {
             self.start_offset = newer.start_offset;
+        }
+        if newer.start_button_offset.is_some() {
+            self.start_button_offset = newer.start_button_offset;
         }
         if newer.style.is_some() {
             self.style = newer.style;
@@ -285,6 +295,9 @@ impl TaskbarMonitorPatch {
         }
         if let Some(offset) = self.start_offset {
             monitor.offsets = monitor.offsets.with(TaskbarPlace::Start, offset);
+        }
+        if let Some(offset) = self.start_button_offset {
+            monitor.offsets = monitor.offsets.with(TaskbarPlace::StartButton, offset);
         }
         if let Some(style) = self.style {
             monitor.style = style;

@@ -274,9 +274,10 @@
     "desc": "Shows the chosen readings on the taskbar. A click shows or hides the window; a right-click opens a panel to change the style and the readings shown.",
     "place": {
       "title": "Position",
-      "desc": "“Left side” means the top of a vertical taskbar. When the buttons of the native Windows 11 taskbar are aligned left, the monitor still appears next to the tray.",
+      "desc": "“Left side” means the top of a vertical taskbar. “Beside Start” sits just left of the start button on a centred Windows 11 taskbar and moves with it; elsewhere it matches “Left side”. When the buttons of the native Windows 11 taskbar are aligned left, the monitor still appears next to the tray.",
       "tray": "Next to tray",
-      "start": "Left side"
+      "start": "Left side",
+      "startButton": "Beside Start"
     },
     "display": {
       "title": "Display",
@@ -453,6 +454,8 @@
       "title": "Offset",
       "trayDesc": "Gap from the tray (at 100% scale) to leave room for other taskbar widgets.",
       "startDesc": "Gap from the left edge of the taskbar (at 100% scale) to leave room for other widgets.",
+      "startButtonDesc": "Gap from the start button's left edge (at 100% scale); set to 0 to sit right against it.",
+      "startButtonTopDesc": "Gap from the top of the start button (at 100% scale); set to 0 to sit right against it.",
       "topDesc": "Gap from the top edge of the taskbar (at 100% scale) to leave room for other widgets.",
       "unit": "px",
       "pixels": "Pixels",
@@ -472,6 +475,7 @@
       "title": "Adjust the taskbar monitor's position",
       "fromTray": "From the tray",
       "fromStart": "From the taskbar's left edge",
+      "fromStartButton": "From the start button",
       "fromTop": "From the taskbar's top",
       "hint": "Drag the monitor to move it; it snaps to the edge and to the farthest point that shows every reading. Clicking elsewhere also finishes.",
       "done": "Done"

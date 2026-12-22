@@ -81,11 +81,12 @@ pub(super) fn snapped(asked: i32, reach: &Reach) -> u16 {
 
 /// The offset a drag asks for: from `offset`, the pointer moved `moved`
 /// device pixels along the taskbar at `scale` (toward its end above zero).
-/// The tray's offset counts from the end, the start's from the start.
+/// The tray's offset counts from the end, the start's from the start, the
+/// start button's from its left edge (moving toward it narrows the gap).
 pub(super) fn dragged(offset: u16, moved: i32, scale: f32, reach: &Reach) -> u16 {
     let along = (moved as f32 / scale.max(0.5)).round() as i32;
     let farther = match reach.side {
-        TaskbarPlace::Tray => -along,
+        TaskbarPlace::Tray | TaskbarPlace::StartButton => -along,
         TaskbarPlace::Start => along,
     };
     snapped(i32::from(offset) + farther, reach)
@@ -318,6 +319,12 @@ mod tests {
         // Close to every reading shown: there; past it, on.
         assert_eq!(dragged(100, -97, 1., &tray), 200);
         assert_eq!(dragged(100, -150, 1., &tray), 250);
+        // Beside the start button the gap counts from its left edge:
+        // dragging toward it (right) narrows the gap, away widens it.
+        let beside = reach(TaskbarPlace::StartButton, Some(200), 300);
+        assert_eq!(dragged(100, 60, 1.5, &beside), 60);
+        assert_eq!(dragged(100, -60, 1.5, &beside), 140);
+        assert_eq!(dragged(100, 150, 1., &beside), 0);
     }
 
     #[test]
