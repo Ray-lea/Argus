@@ -144,7 +144,8 @@ node scripts/live-tests.mjs [组名…]   # --list 列出各组
 [`issue-triage.yml`](../../.github/workflows/issue-triage.yml) 与 `nightly.yml` 的 `triage` 任务按 `scripts/lib/issue-triage.mjs` 维护状态标签、响应维护者评论指令并做每晚巡检（仅从默认分支稀疏检出脚本，不运行 PR 代码）：
 
 - **状态与检查标签**：自动流转 `needs-triage`、`needs-info`、`waiting-for-author`、`confirmed`/`planned` 与关闭结论标签。非草稿 PR 改动界面、文案或官网且未附截图/豁免说明时加 `needs-screenshot`，新增文件与其他打开 PR 重叠时留言提示。
-- **维护者斜杠指令**：评论中支持 `/dup <号>`、`/info [logs|steps|diag|shot|perfmon]`、`/scope`、`/wontfix`、`/confirm`、`/plan`，成功加 `+1` 反应，失败加 `confused`。
+- **硬件适配**：带 `hardware-support` 标签的新 issue 按特征码（如 `amd-smu:004C0007`，取自标题或表单的“特征码”一栏）查找同一硬件的 issue 并留言给出链接，不自动关闭。等待数据的 issue 用 `confirmed` 与 `help wanted`，不用 `needs-info`，以免超时关闭。
+- **维护者斜杠指令**：评论中支持 `/dup <号>`、`/info [logs|steps|diag|shot|perfmon|report]`、`/scope`、`/wontfix`、`/confirm`、`/plan`，成功加 `+1` 反应，失败加 `confused`。
 - **每晚巡检与周报**：对超期无回复项提醒并关闭（30 天内有活动自动重开），90 天无活动的已关闭项按 `resolved` 锁定，每周一在讨论区 **General** 更新维护周报。
 
 本地演练或回填可加 `--dry-run`（需 `GH_TOKEN`）：

@@ -1,6 +1,6 @@
 # Deterministic issue and pull request triage: status labels, maintainer slash
-# commands, author reply transitions, missing UI screenshot notices, and
-# duplicate added-file warnings.
+# commands, author reply transitions, links between reports of the same
+# hardware, missing UI screenshot notices, and duplicate added-file warnings.
 #
 # Why `pull_request_target` is safe here: `actions/checkout` checks out only
 # three triage scripts from the default branch (`persist-credentials: false`,
@@ -45,7 +45,12 @@ jobs:
           )
         ) || (
           github.event_name == 'issues' && (
-            (github.event.action == 'opened' && !contains(github.event.issue.labels.*.name, 'needs-triage')) ||
+            (
+              github.event.action == 'opened' && (
+                !contains(github.event.issue.labels.*.name, 'needs-triage') ||
+                contains(github.event.issue.labels.*.name, 'hardware-support')
+              )
+            ) ||
             (
               github.event.action == 'edited' &&
               github.event.sender.login == github.event.issue.user.login &&
