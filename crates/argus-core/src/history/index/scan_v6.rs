@@ -119,6 +119,26 @@ impl Index {
             minute_v6::V6_EDGES => {
                 self.edges = Some(minute_v6::decode_v6_edges(p, self.day)?);
             }
+            minute_v6::V6_UNTRUSTED => {
+                if p.is_empty() || !p.len().is_multiple_of(16) {
+                    return None;
+                }
+                if self.untrusted.len() + p.len() / 16 > MAX_FRAMES {
+                    self.limited = true;
+                    return None;
+                }
+                let day_ms = self.day * DAY_MS;
+                let mut i = 0;
+                while i < p.len() {
+                    let from = i64::from_le_bytes(p[i..i + 8].try_into().ok()?);
+                    let to = i64::from_le_bytes(p[i + 8..i + 16].try_into().ok()?);
+                    if from < day_ms || to > day_ms + DAY_MS || from >= to {
+                        return None;
+                    }
+                    self.untrusted.push((from, to));
+                    i += 16;
+                }
+            }
             minute_v6::V6_SEALED if p == minute_v6::V6_SEAL => (),
             _ => return None,
         }

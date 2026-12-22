@@ -154,6 +154,10 @@ pub(super) struct V5DayWorkerState {
     /// packet begins; the signature covers exactly this span so it matches
     /// what the index records for the chunk. Set in `pack_chunk_frames`.
     pub(super) chunk_body_start: usize,
+    /// SHA-256 of the last signature packet written to this day's `.hist`
+    /// (all zeros before the first signed chunk). The next chunk's signature
+    /// links to it, so deleting, reordering or duplicating chunks is caught.
+    pub(super) last_sig_hash: [u8; 32],
     pub(super) shared: Arc<V5WorkerShared>,
     /// Must remain the last field so all `File` handles above close before signalling `clear()`.
     pub(super) _handles_guard: WorkerHandlesGuard,
@@ -287,7 +291,11 @@ impl V5DayWorkerState {
             .map(|parent| parent.join("history.key"))
             .unwrap_or_else(|| std::path::PathBuf::from("history.key"));
         let key = signing::signing_key(&key_path)?;
-        Ok(signing::sign_chunk(body, &[], &key))
+        let packet = signing::sign_chunk(body, &self.last_sig_hash, &key);
+        if let Some(hash) = signing::signature_link(&packet) {
+            self.last_sig_hash = hash;
+        }
+        Ok(packet)
     }
 
     /// Writes `proc_buf`, then `hist_buf`; a failure cuts both files back to

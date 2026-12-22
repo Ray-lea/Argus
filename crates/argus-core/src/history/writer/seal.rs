@@ -103,8 +103,11 @@ impl V5DayWorkerState {
         chunk.insts.clear();
 
         let mut proc_written_early = 0u64;
+        let mut chunk_sealed = false;
         if !chunk.clocks.is_empty() {
-            proc_written_early = self.pack_chunk_frames(&mut chunk, proc_start, hist_start)?;
+            let (bytes, sealed) = self.pack_chunk_frames(&mut chunk, proc_start, hist_start)?;
+            proc_written_early = bytes;
+            chunk_sealed = sealed;
         }
 
         if !sys_roll_pkt.is_empty() {
@@ -116,10 +119,11 @@ impl V5DayWorkerState {
         // its `V5_SEALED_CHUNK` packet, so the signature covers exactly that span
         // — the same bytes the reader indexes — and not the channel/meta packets
         // written ahead of it. `chunk_body_start` was captured right before the
-        // sealed chunk packet was appended during frame packing; `proc_written_
-        // early` is non-zero only on the sealed branch (unsealed frame batches
-        // have no `V5_SEALED_CHUNK` packet to attest).
-        if proc_written_early != 0 {
+        // sealed chunk packet was appended during frame packing; `chunk_sealed`
+        // records which branch `pack_chunk_frames` took, independent of how many
+        // bytes the sealed `.proc` blob held (a sealed chunk with an empty
+        // process blob still has a `V5_SEALED_CHUNK` packet to attest).
+        if chunk_sealed {
             // Split the chunk body out of `hist_buf` before signing so the
             // immutable borrow of the buffer ends; signing_key below needs a
             // mutable borrow of `self`.
@@ -167,13 +171,14 @@ impl V5DayWorkerState {
 
     /// Packs the chunk's frames: as one sealed chunk (a columnar `.proc` blob written now, the
     /// system planes into `hist_buf`), or, for a chunk too short or too large to seal, frame by
-    /// frame into `hist_buf` and `proc_buf`. Returns the bytes already written to `.proc`.
+    /// frame into `hist_buf` and `proc_buf`. Returns the bytes already written to `.proc` and
+    /// whether the sealed branch ran.
     fn pack_chunk_frames(
         &mut self,
         chunk: &mut StagedChunk,
         proc_start: u64,
         hist_start: u64,
-    ) -> io::Result<u64> {
+    ) -> io::Result<(u64, bool)> {
         let m = chunk.clocks.len();
         let sys_raw_bytes = chunk.sys_raw_bytes;
         let proc_raw_bytes = chunk.proc_raw_bytes;
@@ -241,7 +246,7 @@ impl V5DayWorkerState {
             diag_add(Diag::Chunks, 1);
             diag_add(Diag::PackNs, p_pack_ns + s_pack_ns);
             diag_add(Diag::CompressNs, p_comp_ns + s_comp_ns);
-            return Ok(proc_blob_len as u64);
+            return Ok((proc_blob_len as u64, true));
         }
 
         let sys_lz = self
@@ -287,7 +292,7 @@ impl V5DayWorkerState {
             self.mark_flush_failure();
             return Err(invalid());
         }
-        Ok(0)
+        Ok((0, false))
     }
 
     /// Writes one packet (a marker, a quarter's system summary) to `.hist`.

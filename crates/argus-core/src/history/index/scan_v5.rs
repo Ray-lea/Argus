@@ -390,31 +390,43 @@ impl Index {
                     count: clocks.len() as u16,
                     custom_ms,
                     attestation: signing::ChunkAttestation::Legacy,
+                    sig_hash: None,
                 });
             }
             // The per-chunk signature packet (tag 12) attests the chunk right
             // before it. Its body is every byte from the chunk's first packet
             // up to (but not including) this signature packet — the writer
-            // signed exactly that span of `hist_buf`. Verify it and record
-            // the result on the chunk descriptor; a missing packet (older
-            // build) leaves the chunk `Legacy`.
+            // signed exactly that span of `hist_buf` — and its payload links
+            // to the previous signed chunk's signature hash. Verify it and
+            // record the result on the chunk descriptor; a missing packet
+            // (older build) leaves the chunk `Legacy`.
             signing::V5_CHUNK_SIGNATURE => {
-                if let Some(chunk) = self.v5_chunks.last_mut() {
+                if let Some(chunk_idx) = self.v5_chunks.len().checked_sub(1) {
+                    // The link expected by this chunk: the previous signed
+                    // chunk's signature hash, or zeros when no earlier chunk
+                    // was signed.
+                    let prev = self.v5_chunks[..chunk_idx]
+                        .iter()
+                        .rev()
+                        .find_map(|c| c.sig_hash)
+                        .unwrap_or(signing::ZERO_PREV);
                     // `hist_offset` / `at` are absolute file offsets, but
-                    // `hist_bytes` is the packet slice the caller handed us (it
-                    // may start past the file header or after a checkpoint
-                    // prefix). Convert by subtracting `slice_base`; the body is
-                    // the `at - hist_offset` bytes right before this signature
-                    // packet. Out-of-range falls back to Legacy rather than
-                    // panicking.
-                    let start = chunk.hist_offset as usize;
+                    // `hist_bytes` is the packet slice the caller handed us
+                    // (it may start past the file header or after a
+                    // checkpoint prefix). Convert by subtracting `slice_base`;
+                    // the body is the `at - hist_offset` bytes right before
+                    // this signature packet. Out-of-range falls back to Legacy
+                    // rather than panicking.
+                    let start = self.v5_chunks[chunk_idx].hist_offset as usize;
                     let body_start = start.saturating_sub(slice_base);
                     let body_end = at.saturating_sub(slice_base);
                     let attestation = hist_bytes
                         .get(body_start..body_end)
-                        .map(|body| signing::verify_chunk(body, p))
+                        .map(|body| signing::verify_chunk(body, p, Some(&prev)))
                         .unwrap_or(signing::ChunkAttestation::Legacy);
+                    let chunk = &mut self.v5_chunks[chunk_idx];
                     chunk.attestation = attestation;
+                    chunk.sig_hash = signing::signature_link(p);
                 }
             }
             v5::V5_KEYFRAME => {
@@ -450,6 +462,7 @@ impl Index {
                     count: 1,
                     custom_ms: (span != FRAME_MS).then(|| vec![ms]),
                     attestation: signing::ChunkAttestation::Legacy,
+                    sig_hash: None,
                 });
                 self.v5_frame_count += 1;
             }
@@ -590,7 +603,8 @@ impl Index {
     /// Verifies the trailing signature packets of the chunks rebuilt from `.idx`
     /// checkpoints against their `.hist` bodies. A checkpoint descriptor stores
     /// only offsets, so without this a chunk edited in place would read as
-    /// `Legacy` (never flagged) whenever a valid `.idx` exists.
+    /// `Legacy` (never flagged) whenever a valid `.idx` exists. The chain link
+    /// is checked against the previous signed chunk's signature hash.
     fn verify_checkpointed_chunks(&mut self, path: &Path, first_new: usize) {
         if first_new >= self.v5_chunks.len() {
             return;
@@ -598,6 +612,13 @@ impl Index {
         let Ok(mut f) = File::open(path) else {
             return;
         };
+        // The link expected by the first chunk verified here: the signature
+        // hash of the last signed chunk before it, or zeros if none.
+        let mut prev = self.v5_chunks[..first_new]
+            .iter()
+            .rev()
+            .find_map(|c| c.sig_hash)
+            .unwrap_or(signing::ZERO_PREV);
         let mut buf = Vec::new();
         for i in first_new..self.v5_chunks.len() {
             let (start, hist_end) = (
@@ -622,9 +643,11 @@ impl Index {
             // and trailing dictionaries; the signature packet follows them.
             let mut pos = hist_end - start;
             let mut attestation = signing::ChunkAttestation::Legacy;
+            let mut sig_hash = None;
             while let Some((tag, p, total)) = v5::next_v5_packet(&buf[pos..]) {
                 if tag == signing::V5_CHUNK_SIGNATURE {
-                    attestation = signing::verify_chunk(&buf[..pos], p);
+                    attestation = signing::verify_chunk(&buf[..pos], p, Some(&prev));
+                    sig_hash = signing::signature_link(p);
                     break;
                 }
                 // A new chunk (or a frame of a degraded chunk) starts here
@@ -637,7 +660,12 @@ impl Index {
                 }
                 pos += total;
             }
-            self.v5_chunks[i].attestation = attestation;
+            if let Some(h) = sig_hash {
+                prev = h;
+            }
+            let chunk = &mut self.v5_chunks[i];
+            chunk.attestation = attestation;
+            chunk.sig_hash = sig_hash;
         }
     }
 }

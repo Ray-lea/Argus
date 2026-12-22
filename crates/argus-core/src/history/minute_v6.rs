@@ -52,6 +52,10 @@ pub(super) const V6_GAP: u8 = 11;
 pub(super) const V6_SEALED: u8 = 12;
 pub(super) const V6_EDGES: u8 = 13;
 pub(super) const V6_SYS_ROLL: u8 = 14;
+/// UTC `[from, to)` ranges (`i64` LE pairs) whose v5 chunks failed signature
+/// verification before the day was merged. Carried into v6 so merging does
+/// not lose the tamper flag.
+pub(super) const V6_UNTRUSTED: u8 = 15;
 pub(super) const V6_SEAL: &[u8] = b"minute-v6";
 
 /// Where a `V6_BLOCK` of the day file is.

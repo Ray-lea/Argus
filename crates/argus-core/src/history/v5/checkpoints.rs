@@ -28,6 +28,11 @@ pub(in crate::history) struct V5ChunkRef {
     /// body bytes. `Legacy` chunks (older builds, no signature) render
     /// normally; `Untrusted` chunks are flagged on the timeline.
     pub(in crate::history) attestation: super::signing::ChunkAttestation,
+    /// The chain link carried by this chunk's signature packet (its stored
+    /// body hash), which the next signed chunk's `prev` must match. `None`
+    /// when the chunk has no signature packet (or it was malformed). Not
+    /// stored in `.idx`.
+    pub(in crate::history) sig_hash: Option<[u8; 32]>,
 }
 
 impl V5ChunkRef {
@@ -174,6 +179,7 @@ impl V5Checkpoints {
             count: 1,
             custom_ms: (span != FRAME_MS).then(|| vec![ms]),
             attestation: super::signing::ChunkAttestation::Legacy,
+            sig_hash: None,
         };
         let clocks = vec![(ts, awake, span)];
         self.open_chunk = Some((chunk, is_cont, proc_len as u64, clocks, Vec::new()));
@@ -317,6 +323,7 @@ impl V5Checkpoints {
                         count: clocks.len() as u16,
                         custom_ms,
                         attestation: super::signing::ChunkAttestation::Legacy,
+                        sig_hash: None,
                     };
                     let body =
                         Self::encode_chunk_descriptor(&c, false, proc_blob_len as u64, &clocks);
@@ -518,6 +525,7 @@ pub(in crate::history) fn decode_v5_idx_chunk(
             count,
             custom_ms,
             attestation: super::signing::ChunkAttestation::Legacy,
+            sig_hash: None,
         },
         is_cont,
         pbytes,

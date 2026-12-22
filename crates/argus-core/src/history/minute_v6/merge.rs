@@ -489,6 +489,17 @@ pub(in crate::history) fn merge_day_v6(dir: &Path, day: i64, cap: u32) -> io::Re
             });
             write_v5_packet(&mut tail_buf, V6_GAP, &data);
         }
+        // Carry the v5 tamper flags into v6: merged days have no chunk
+        // descriptors or signatures left to re-check on read.
+        let untrusted = idx.untrusted_ranges(day);
+        if !untrusted.is_empty() {
+            let mut data = Vec::with_capacity(untrusted.len() * 16);
+            for (from, to) in &untrusted {
+                data.extend_from_slice(&from.to_le_bytes());
+                data.extend_from_slice(&to.to_le_bytes());
+            }
+            write_v5_packet(&mut tail_buf, V6_UNTRUSTED, &data);
+        }
         let edges = encode_v6_edges([
             idx.first.ok_or_else(invalid)?,
             idx.last.ok_or_else(invalid)?,

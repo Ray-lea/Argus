@@ -172,6 +172,9 @@ pub(super) struct Index {
     pub(super) masks: Vec<(usize, Vec<u8>)>,
     pub(super) labels: Vec<(i64, usize, String)>,
     pub(super) gaps: Vec<Gap>,
+    /// UTC `[from, to)` ranges flagged as untrusted when a v5 day was merged
+    /// into v6 (v6 has no per-chunk descriptors to re-verify).
+    pub(super) untrusted: Vec<(i64, i64)>,
     pub(super) first: Option<Stamp>,
     pub(super) last: Option<Stamp>,
     pub(super) boot: i64,
@@ -223,6 +226,11 @@ impl Index {
     /// verify. The timeline renderer dims these spans while still drawing
     /// their data; `day` converts the chunk's day-local ms into absolute ms.
     pub(super) fn untrusted_ranges(&self, day: i64) -> Vec<(i64, i64)> {
+        // v6 keeps the spans recorded at merge time; it has no chunk
+        // descriptors or signatures left to re-check.
+        if self.version == MINUTE_VERSION {
+            return self.untrusted.clone();
+        }
         let day_ms = day * (DAY_MS as i64);
         self.v5_chunks
             .iter()

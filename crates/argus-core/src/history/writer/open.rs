@@ -142,6 +142,14 @@ fn open_v5(
     let presence = idx.masks.last().map(|(_, m)| m.clone()).unwrap_or_default();
     let recorded_until = idx.last.map(|s| s.ts + s.span);
     let valid_len = idx.valid;
+    // Continue the signature chain from the last signed chunk already in
+    // `.hist`, so a new chunk links to it even after a restart.
+    let last_sig_hash = idx
+        .v5_chunks
+        .iter()
+        .rev()
+        .find_map(|c| c.sig_hash)
+        .unwrap_or(signing::ZERO_PREV);
     if hist_len != valid_len {
         file.set_len(valid_len as u64)?;
     }
@@ -184,6 +192,7 @@ fn open_v5(
         proc_buf: Vec::with_capacity(1024),
         frame_payload_buf: Vec::with_capacity(256),
         chunk_body_start: 0,
+        last_sig_hash,
         shared: shared.clone(),
         _handles_guard: WorkerHandlesGuard(handles_dropped_tx),
     });

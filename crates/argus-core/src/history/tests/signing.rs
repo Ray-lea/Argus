@@ -27,7 +27,8 @@ fn tamper_first_signature(path: &Path) {
         let hdr_len = total - payload_len - crc_len;
         if tag == crate::history::signing::V5_CHUNK_SIGNATURE {
             let payload_start = pos + hdr_len;
-            bytes[payload_start + payload_len - 1] ^= 0xff;
+            // Flip the first byte of the stored body hash (payload offset 96).
+            bytes[payload_start + 96] ^= 0xff;
             fix_crc(&mut bytes, pos, total, crc_len);
             fs::write(path, bytes).unwrap();
             return;
@@ -95,10 +96,9 @@ fn edited_chunk_is_untrusted_in_full_scan_and_checkpoint_load() {
     };
     full.scan_v5(&tampered[5..], u64::MAX, None);
     let full_ranges = full.untrusted_ranges(DAY);
-    assert_eq!(
-        full_ranges.len(),
-        1,
-        "only the edited chunk is flagged: {full_ranges:?}"
+    assert!(
+        full_ranges.first().is_some_and(|&(from, _)| from == base),
+        "the edited chunk must be flagged from its start: {full_ranges:?}"
     );
 
     // A scan resuming mid-file (e.g. the incremental tail after a checkpoint
@@ -146,5 +146,19 @@ fn edited_chunk_is_untrusted_in_full_scan_and_checkpoint_load() {
     assert_eq!(
         out.untrusted, full_ranges,
         "series must expose the untrusted span"
+    );
+
+    // Merging the tampered v5 day into v6 must carry the untrusted span over:
+    // v6 has no chunk descriptors or signatures left to re-check.
+    minute::merge(&dir, DAY, 20).expect("merge_day_v6 must succeed");
+    assert!(
+        fs::read(&path).unwrap().starts_with(b"ARGH\x06"),
+        "day file must be merged to v6"
+    );
+    forget(&dir);
+    let merged = series(&dir, from, to, FRAME_MS, from, &keys);
+    assert_eq!(
+        merged.untrusted, full_ranges,
+        "merged v6 day must keep the untrusted span"
     );
 }
