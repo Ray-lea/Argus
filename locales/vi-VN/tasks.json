@@ -61,7 +61,7 @@
     "passwordPlaceholder": "Mật khẩu tài khoản (để trống nếu không có)",
     "showPassword": "Hiển thị mật khẩu",
     "hidePassword": "Ẩn mật khẩu",
-    "elevatedHint": "Bắt đầu bằng mã thông báo quản trị viên của tài khoản mục tiêu; yêu cầu Windows cấp quyền trước khi chạy với các quyền người dùng tiêu chuẩn."
+    "elevatedHint": "Khởi chạy bằng mã thông báo quản trị viên của tài khoản mục tiêu; hỏi quyền Windows trước khi chạy nếu Argus đang chạy với quyền người dùng tiêu chuẩn."
   },
   "danger": {
     "hint": "Danh tính này có thể sửa đổi các tệp hệ thống được bảo vệ và Registry.",

@@ -186,7 +186,9 @@ pub fn script_sample(locale: Locale) -> &'static str {
         Locale::TrTr => "çğıİöşü",
         Locale::PtBr => "ãõçáéíóúâêôà",
         Locale::EsEs => "ñáéíóú¿¡",
-        Locale::ViVn => "ĂăÂâĐđÊêÔôƠơƯư",
+        Locale::ViVn => {
+            "ĂăÂâĐđÊêÔôƠơƯưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ"
+        }
         Locale::EnUs => "",
     }
 }

@@ -92,7 +92,7 @@
     "corePower": "Công suất lõi",
     "processes": "Tiến trình",
     "threads": "luồng",
-    "handles": "Xử lý",
+    "handles": "Handle",
     "uptime": "Thời gian hoạt động",
     "baseSpeed": "Tốc độ cơ bản",
     "sockets": "Socket",
@@ -478,7 +478,7 @@
     "unit": {
       "hours": "h",
       "minutes": "phút",
-      "seconds": "S"
+      "seconds": "giây"
     },
     "rotation": "Tốc độ quay",
     "rpm": "{value} RPM",
@@ -556,13 +556,13 @@
     }
   },
   "gpu": {
-    "utilizationHint": "Dùng nhân GPU đang hoạt động nhiều nhất cùng với số liệu của tiến trình và trình điều khiển.",
+    "utilizationHint": "Dùng công cụ GPU đang hoạt động nhiều nhất cùng với số liệu của tiến trình và trình điều khiển.",
     "utilSource": {
-      "windows": "Nhân Windows",
-      "process": "Nhân của tiến trình",
+      "windows": "Công cụ Windows",
+      "process": "Công cụ của tiến trình",
       "nvml": "Lõi GPU NVIDIA"
     },
-    "engineUtilization": "Mức sử dụng nhân GPU",
+    "engineUtilization": "Mức sử dụng công cụ GPU",
     "dedicatedMemory": "Bộ nhớ GPU chuyên dụng",
     "sharedMemory": "Bộ nhớ GPU dùng chung",
     "driverVersion": "Phiên bản trình điều khiển",
@@ -584,7 +584,7 @@
     "sharedMemoryClockHint": "Tính toán từ cài đặt bộ điều khiển bộ nhớ; DDR tốc độ truyền gần gấp đôi xung nhịp này.",
     "gtActivity": "hoạt động GT",
     "mediaActivity": "Hoạt động phương tiện",
-    "activityHint": "Được đo khác với mức sử dụng nhân của Windows.",
+    "activityHint": "Được đo khác với mức sử dụng công cụ của Windows.",
     "minCoreClock": "Xung nhịp hoạt động tối thiểu",
     "referenceClock": "Xung nhịp tham khảo",
     "performanceLimits": "Giới hạn hiệu năng",
@@ -608,13 +608,13 @@
     "power": "Công suất",
     "powerLimit": "Giới hạn công suất",
     "maxTemperature": "Nhiệt độ tối đa",
-    "engines": "Nhân GPU",
-    "engineCount": "Nhân GPU hiển thị",
-    "engineCountOption": "{count} nhân GPU",
-    "engineCountAll": "Tất cả {count} nhân GPU",
-    "engineType": "Nhân GPU trong biểu đồ này",
+    "engines": "Công cụ GPU",
+    "engineCount": "Công cụ GPU hiển thị",
+    "engineCountOption": "{count} công cụ GPU",
+    "engineCountAll": "Tất cả {count} công cụ GPU",
+    "engineType": "Công cụ GPU trong biểu đồ này",
     "engineSmart": "Thông minh",
-    "engineSmartTitle": "Chỉ các nhân GPU hoạt động trong khoảng thời gian của biểu đồ",
+    "engineSmartTitle": "Chỉ các công cụ GPU hoạt động trong khoảng thời gian của biểu đồ",
     "layouts": {
       "grid": "Lưới",
       "focus": "Tập trung",

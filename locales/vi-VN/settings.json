@@ -145,7 +145,7 @@
       "navigatorText": "Xoay hoặc thu phóng; điều này chỉ tạm dừng cập nhật và không bao giờ tự quay lại bản mới nhất",
       "divider": "Kéo đường giữa các làn đường",
       "dividerText": "Thay đổi độ cao làn đường",
-      "grip": "Kéo xử lý sang trái của tiêu đề làn đường",
+      "grip": "Kéo nút kéo bên trái tiêu đề làn đường",
       "gripText": "Sắp xếp lại làn đường",
       "reading": "Kéo số liệu vào biểu đồ",
       "readingText": "Xếp chồng lên một làn đường hoặc thêm một làn đường"
@@ -376,7 +376,7 @@
         "memoryDetail": "Chi tiết bộ nhớ",
         "memoryDetailDesc": "Cam kết, bộ nhớ đệm, nén, pool phân trang và không phân trang",
         "counts": "Số lượng hệ thống",
-        "countsDesc": "Tiến trình, luồng, xử lý",
+        "countsDesc": "Tiến trình, luồng, handle",
         "disks": "Mỗi đĩa",
         "disksDesc": "Tốc độ đọc và ghi, thời gian hoạt động, thời gian phản hồi trung bình",
         "nics": "Mỗi bộ điều hợp mạng",
@@ -390,7 +390,7 @@
         "processNetwork": "Tiến trình: mạng",
         "processNetworkDesc": "Tốc độ gửi và nhận của từng tiến trình được ghi lại",
         "processGpu": "Tiến trình: Bộ nhớ GPU và số lượng",
-        "processGpuDesc": "Bộ nhớ GPU chuyên dụng, luồng, xử lý",
+        "processGpuDesc": "Bộ nhớ GPU chuyên dụng, luồng, handle",
         "processes": "Tiến trình trên mỗi khung",
         "processesDesc": "Nhiều tiến trình hơn giúp xếp hạng theo khoảng đầy đủ hơn nhưng bản ghi lớn hơn",
         "processes20": "Khoảng 20 (mặc định)",
@@ -698,7 +698,7 @@
   },
   "leaks": {
     "title": "Cảnh báo rò rỉ tài nguyên",
-    "desc": "Đánh dấu các chương trình trên trang Tiến trình có dấu hiệu rò rỉ xử lý hoặc tiến trình.",
+    "desc": "Đánh dấu các chương trình trên trang Tiến trình có dấu hiệu rò rỉ handle hoặc tiến trình.",
     "restore": "Khôi phục {count} chương trình bị bỏ qua"
   },
   "ai": {

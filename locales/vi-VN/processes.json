@@ -91,7 +91,7 @@
     },
     "gpu": {
       "label": "GPU",
-      "title": "Tỷ lệ thời gian tiến trình sử dụng nhân GPU bận nhất."
+      "title": "Tỷ lệ thời gian tiến trình sử dụng công cụ GPU bận nhất."
     },
     "net": {
       "label": "Mạng",
@@ -102,8 +102,8 @@
       "title": "Số lượng luồng"
     },
     "handles": {
-      "label": "Xử lý",
-      "title": "Số lượng xử lý"
+      "label": "Handle",
+      "title": "Số lượng handle"
     },
     "imageName": {
       "label": "Tên tệp thực thi",
@@ -242,8 +242,8 @@
       "title": "Lưu lượng mạng được gửi bởi tiến trình mỗi giây."
     },
     "gpuEngine": {
-      "label": "Nhân GPU",
-      "title": "Nhân GPU đang hoạt động nhiều nhất của tiến trình."
+      "label": "Công cụ GPU",
+      "title": "Công cụ GPU đang hoạt động nhiều nhất của tiến trình."
     },
     "gpuDedicated": {
       "label": "Bộ nhớ GPU chuyên dụng",
@@ -512,33 +512,33 @@
   "basePriorityCustom": "Mức độ ưu tiên cơ bản do Windows đặt cho tiến trình này.",
   "leak": {
     "kind": {
-      "handles": "Rò rỉ xử lý",
+      "handles": "Rò rỉ handle",
       "children": "Tiến trình con tích tụ",
       "orphans": "Tiến trình còn sót lại"
     },
     "mark": "{count} khả năng rò rỉ tài nguyên",
-    "handlesExtreme": "Giữ {handles} xử lý, nhiều hơn các tiến trình thường làm",
-    "handlesExtremeGrowing": "Giữ {handles} xử lý, nhiều hơn hẳn các tiến trình thường làm và tăng thêm {growth} trong {span}",
-    "handlesGrowing": "Số lượng xử lý tiếp tục tăng trong {span}, tăng {growth} lên {handles}",
+    "handlesExtreme": "Giữ {handles} handle, nhiều hơn hẳn các tiến trình thường làm",
+    "handlesExtremeGrowing": "Giữ {handles} handle, nhiều hơn hẳn các tiến trình thường làm và tăng thêm {growth} trong {span}",
+    "handlesGrowing": "Số lượng handle tiếp tục tăng trong {span}, tăng thêm {growth} lên {handles}",
     "childrenGrowing": "Đã bắt đầu {growth} các tiến trình con trong {span} mà chưa bao giờ thoát ra; {children} hiện đang chạy",
     "orphansIdle": "{instances} tiến trình {name} tồn tại lâu hơn tiến trình cha và không dùng thời gian xử lý trong ít nhất {span}",
     "brief": {
-      "handles": "{handles} xử lý",
+      "handles": "{handles} handle",
       "children": "{children} tiến trình con",
       "orphans": "{instances} tiến trình còn sót lại"
     },
     "title": {
-      "handles": "Có thể bị rò rỉ xử lý",
+      "handles": "Có thể rò rỉ handle",
       "children": "Các tiến trình con tiếp tục tích tụ",
       "orphans": "Tiến trình còn sót lại"
     },
     "advice": {
-      "handles": "Kết thúc hoặc khởi động lại tiến trình sẽ giải phóng các xử lý này. Nếu tình trạng tiếp diễn, hãy cập nhật hoặc gỡ cài đặt phần mềm tương ứng.",
+      "handles": "Kết thúc hoặc khởi động lại tiến trình sẽ giải phóng các handle này. Nếu tình trạng tiếp diễn, hãy cập nhật hoặc gỡ cài đặt phần mềm tương ứng.",
       "children": "Mở rộng tiến trình để xem các tiến trình con của nó và kết thúc những tiến trình không còn cần thiết nữa. Nếu tình trạng này vẫn tiếp tục xảy ra, hãy cập nhật hoặc gỡ cài đặt phần mềm chứa nó.",
       "orphans": "Chúng thường bị bỏ lại bởi các thiết bị đầu cuối hoặc công cụ đã đóng. Hãy kết thúc chúng khi bạn chắc chắn rằng chúng không còn cần thiết nữa."
     },
     "trend": {
-      "handles": "Xử lý · {span} gần nhất",
+      "handles": "Handle · {span} gần nhất",
       "children": "Tiến trình con · {span} gần nhất"
     },
     "ignore": "Bỏ qua chương trình này",

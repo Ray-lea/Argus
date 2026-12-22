@@ -128,7 +128,7 @@
       "batteryTemp": "Nhiệt độ pin",
       "processes": "Tiến trình",
       "threads": "luồng",
-      "handles": "Xử lý"
+      "handles": "Handle"
     },
     "short": {
       "cpuKernel": "thời gian nhân",
@@ -262,7 +262,7 @@
       "gpuMem": "Bộ nhớ GPU chuyên dụng",
       "power": "Mức sử dụng điện năng",
       "threads": "Luồng",
-      "handles": "Xử lý"
+      "handles": "Handle"
     },
     "range": {
       "cpu": "Trung bình CPU",
@@ -278,7 +278,7 @@
       "power": "Mức sử dụng điện năng",
       "seen": "Thời gian được ghi",
       "threads": "Luồng",
-      "handles": "Xử lý"
+      "handles": "Handle"
     },
     "trend": "Xu hướng · {name}",
     "trendTitle": "Thay đổi trong phạm vi đã chọn, theo số liệu của làn trên cùng"

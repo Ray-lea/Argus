@@ -82,7 +82,7 @@
   },
   "status": {
     "threads": "Luồng",
-    "handles": "Xử lý",
+    "handles": "Handle",
     "cached": "Đã lưu đệm",
     "pagedPool": "Pool phân trang",
     "uptime": "Thời gian hoạt động",

@@ -69,7 +69,7 @@
       "other": "Khác"
     },
     "all": {
-      "disk": "Hiển thị SMART của đĩa",
+      "disk": "Hiển thị đĩa tổng hợp",
       "diskDetail": "Tổng tốc độ, hoạt động tối đa và nhiệt độ",
       "network": "Tất cả bộ điều hợp mạng",
       "networkDetail": "Tổng tốc độ",
@@ -288,7 +288,7 @@
     },
     "style": {
       "title": "Kiểu",
-      "desc": "Đường cong, đường cong hai hàng, hình con nhộng và hình lớn cần có chỗ cho hai hàng văn bản; trên thanh tác vụ phía dưới, chúng hiển thị dưới dạng nhãn.",
+      "desc": "Đường cong, đường cong hai hàng, viên nhộng và số lớn cần đủ chỗ cho hai hàng văn bản; khi thanh tác vụ quá thấp, chúng hiển thị dưới dạng nhãn.",
       "labels": "Nhãn",
       "graphs": "Đường cong hai hàng",
       "curves": "Đường cong",

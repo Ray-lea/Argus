@@ -99,17 +99,17 @@
       "ipv4Only": "Chỉ có thể đóng kết nối IPv4 TCP."
     },
     "fileLock": {
-      "restartManagerFailed": "Không thể hoàn tất việc kiểm tra các tệp; kết quả chỉ đến từ một tìm kiếm xử lý"
+      "restartManagerFailed": "Không thể hoàn tất việc kiểm tra các tệp; kết quả chỉ đến từ tìm kiếm handle"
     },
     "handles": {
       "tooMany": "Có thể kiểm tra tối đa 32 đường dẫn cùng một lúc, với tổng chiều dài tối đa là 8 KiB",
-      "localPathsOnly": "Quét xử lý chỉ hỗ trợ các đường dẫn tuyệt đối trên đĩa cục bộ, không hỗ trợ đường dẫn mạng, đường dẫn thiết bị hoặc luồng dữ liệu",
-      "reparsePoint": "Quá trình quét xử lý không tuân theo các liên kết hoặc mối nối tượng trưng; chọn mục tiêu thực tế của liên kết",
-      "ntStatus": "Không thể xử lý truy vấn (NTSTATUS {status})",
-      "localDisksOnly": "Xử lý quét chỉ hỗ trợ các đĩa cục bộ, không hỗ trợ ổ đĩa mạng được ánh xạ hoặc ổ đĩa SUBST",
+      "localPathsOnly": "Quét handle chỉ hỗ trợ các đường dẫn tuyệt đối trên đĩa cục bộ, không hỗ trợ đường dẫn mạng, đường dẫn thiết bị hoặc luồng dữ liệu",
+      "reparsePoint": "Quét handle không theo các liên kết tượng trưng hoặc điểm nối; hãy chọn mục tiêu thực tế của liên kết",
+      "ntStatus": "Không thể truy vấn handle (NTSTATUS {status})",
+      "localDisksOnly": "Quét handle chỉ hỗ trợ đĩa cục bộ, không hỗ trợ ổ đĩa mạng được ánh xạ hoặc ổ đĩa SUBST",
       "unresolvedName": "Không thể giải quyết tên tệp của mục tiêu",
-      "unknownTable": "Định dạng bảng xử lý hệ thống không được công nhận",
-      "unknownFileType": "Không thể xác định loại xử lý tệp của hệ thống"
+      "unknownTable": "Định dạng bảng handle hệ thống không được nhận diện",
+      "unknownFileType": "Không thể xác định loại handle tệp của hệ thống"
     },
     "services": {
       "stopTimeout": "Dịch vụ không dừng trong vòng 20 giây"
@@ -139,19 +139,19 @@
       "ownerAndImage": "Dịch vụ đặc quyền vẫn được đăng ký trong Windows, nhưng tệp chương trình và bản ghi ủy quyền của nó không còn tồn tại nên không thể khởi động"
     },
     "handles": {
-      "accessDenied": "Không có quyền kiểm tra các xử lý hệ thống; bật dịch vụ đặc quyền hoặc chạy với quyền quản trị viên",
+      "accessDenied": "Không có quyền kiểm tra handle hệ thống; hãy bật dịch vụ đặc quyền hoặc chạy với quyền quản trị viên",
       "targetGone": "Mục tiêu không còn tồn tại hoặc đã được di chuyển trong quá trình tìm kiếm",
-      "failed": "Không thể hoàn tất tìm kiếm xử lý",
-      "busy": "Một tìm kiếm xử lý khác vẫn đang chạy; kiểm tra lại sau",
-      "noHelper": "Không thể tìm thấy trình trợ giúp tìm kiếm xử lý",
-      "startFailed": "Không thể bắt đầu tìm kiếm xử lý: {error}",
-      "timeLimit": "Việc tìm kiếm xử lý đã đạt đến giới hạn thời gian; chỉ những kết quả hoàn thành mới được hiển thị",
-      "helperExited": "Trình trợ giúp tìm kiếm xử lý đã thoát sớm; chỉ những kết quả hoàn thành mới được hiển thị",
+      "failed": "Không thể hoàn tất tìm kiếm handle",
+      "busy": "Một tìm kiếm handle khác vẫn đang chạy; hãy kiểm tra lại sau",
+      "noHelper": "Không thể tìm thấy trình trợ giúp tìm kiếm handle",
+      "startFailed": "Không thể bắt đầu tìm kiếm handle: {error}",
+      "timeLimit": "Tìm kiếm handle đã đạt giới hạn thời gian; chỉ những kết quả hoàn thành mới được hiển thị",
+      "helperExited": "Trình trợ giúp tìm kiếm handle đã thoát sớm; chỉ những kết quả hoàn thành mới được hiển thị",
       "serviceIncomplete": "Dịch vụ đặc quyền không hoàn thành tìm kiếm này nên kết quả cục bộ được hiển thị: {error}",
       "serviceIncompleteLocal": "Dịch vụ đặc quyền đã không hoàn thành việc tìm kiếm này; kết quả tìm kiếm cục bộ được hiển thị",
       "bothIncomplete": "Cả dịch vụ đặc quyền và tìm kiếm cục bộ đều không hoàn thành: {error}",
       "unavailable": "Tìm kiếm tạm thời không có",
-      "serviceOutdated": "Dịch vụ đặc quyền không hỗ trợ tìm kiếm xử lý, vì vậy hãy cập nhật dịch vụ; kết quả tìm kiếm cục bộ được hiển thị",
+      "serviceOutdated": "Dịch vụ đặc quyền không hỗ trợ tìm kiếm handle, vì vậy hãy cập nhật dịch vụ; kết quả tìm kiếm cục bộ được hiển thị",
       "serviceUnavailable": "Dịch vụ đặc quyền không khả dụng nên kết quả tìm kiếm cục bộ được hiển thị: {error}"
     }
   },
