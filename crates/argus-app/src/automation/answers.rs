@@ -335,7 +335,8 @@ fn disk_rates(p: &ProcessRow) -> (Option<u64>, Option<u64>) {
 
 fn sort_value(p: &ProcessRow, sort: ProcessSort, network: bool) -> f64 {
     match sort {
-        ProcessSort::Cpu | ProcessSort::Memory if p.counters_pending => 0.,
+        // `total_cmp` ranks -0 below a measured 0, and adding it to a group's sum changes nothing.
+        ProcessSort::Cpu | ProcessSort::Memory if p.counters_pending => -0.,
         ProcessSort::Cpu => f64::from(p.cpu),
         ProcessSort::Memory => p.private_ws as f64,
         ProcessSort::Disk => {

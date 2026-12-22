@@ -415,7 +415,7 @@ fn pending_processes_contribute_identity_but_no_counter_readings() {
     // Indexing a missing row or key also yields null, so look the keys up.
     for key in ["cpuPercent", "memoryMiB"] {
         let unmeasured = Some(&Value::Null);
-        assert_eq!(list["processes"][0].get(key), unmeasured, "{key}");
+        assert_eq!(list["processes"][1].get(key), unmeasured, "{key}");
         assert_eq!(groups["programs"][1].get(key), unmeasured, "{key}");
     }
 }
@@ -424,14 +424,21 @@ fn pending_processes_contribute_identity_but_no_counter_readings() {
 fn measured_processes_rank_above_pending_ones() {
     let mut fake = machine();
     let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
-    let mut pending = row(10, 4, "new.exe", 90., 900);
+    // First in the snapshot and by name, so a tie would leave it ahead.
+    let mut pending = row(10, 4, "fresh.exe", 90., 900);
     pending.counters_pending = true;
-    snapshot.processes = vec![pending, row(11, 4, "measured.exe", 1., 10)];
+    snapshot.processes = vec![
+        pending,
+        row(11, 4, "idle.exe", 0., 0),
+        row(12, 4, "small.exe", 1., 10),
+    ];
 
     for sort in [ProcessSort::Cpu, ProcessSort::Memory] {
-        let list = processes(&fake, sort, 2, None, false).unwrap();
-        assert_eq!(list["processes"][0]["pid"], 11);
-        assert_eq!(list["processes"][1]["pid"], 10);
+        for (by_name, rows) in [(false, "processes"), (true, "programs")] {
+            let list = processes(&fake, sort, 3, None, by_name).unwrap();
+            let names: Vec<_> = (0..3).map(|i| &list[rows][i]["name"]).collect();
+            assert_eq!(names, ["small.exe", "idle.exe", "fresh.exe"], "{rows}");
+        }
     }
 }
 
