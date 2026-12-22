@@ -154,5 +154,16 @@
   "confirmRemoveTask": "确定要删除任务 {name} 的全部记录吗？",
   "confirmRemoveProgram": "确定要移除自动监控程序 {rule} 吗？后续新建 AI 任务将不再附加该程序。",
   "confirmWarning": "此操作不可恢复。",
-  "confirmDelete": "确认删除"
+  "confirmDelete": "确认删除",
+  "apps": {
+    "name": "应用",
+    "processes": "进程数",
+    "cpuTime": "累计处理器时间",
+    "memoryPeak": "内存峰值",
+    "gpuActivity": "GPU 活动时间积分",
+    "diskTotal": "磁盘读写总量",
+    "networkTotal": "网络收发总量",
+    "cpuEnergy": "CPU 估算能耗",
+    "gpuEnergy": "GPU 估算能耗"
+  }
 }

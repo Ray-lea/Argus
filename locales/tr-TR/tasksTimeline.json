@@ -154,5 +154,16 @@
   "confirmRemoveTask": "{name} görevinin kaydedilen tüm etkinliği silinsin mi?",
   "confirmRemoveProgram": "Otomatik izlenen {rule} programı kaldırılsın mı? Yeni yapay zekâ görevleri artık onu eklemeyecek.",
   "confirmWarning": "Bu işlem geri alınamaz.",
-  "confirmDelete": "Sil"
+  "confirmDelete": "Sil",
+  "apps": {
+    "name": "Uygulama",
+    "processes": "İşlem sayısı",
+    "cpuTime": "Toplam CPU süresi",
+    "memoryPeak": "Bellek zirvesi",
+    "gpuActivity": "GPU etkinliği",
+    "diskTotal": "Disk G/Ç",
+    "networkTotal": "Ağ",
+    "cpuEnergy": "Tahmini CPU enerjisi",
+    "gpuEnergy": "Tahmini GPU enerjisi"
+  }
 }

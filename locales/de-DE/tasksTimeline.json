@@ -154,5 +154,16 @@
   "confirmRemoveTask": "Alle aufgezeichneten Aktivitäten der Aufgabe {name} löschen?",
   "confirmRemoveProgram": "Automatisch überwachtes Programm {rule} entfernen? Neue KI-Aufgaben hängen es nicht mehr an.",
   "confirmWarning": "Dies kann nicht rückgängig gemacht werden.",
-  "confirmDelete": "Löschen"
+  "confirmDelete": "Löschen",
+  "apps": {
+    "name": "Anwendung",
+    "processes": "Prozesse",
+    "cpuTime": "CPU-Zeit gesamt",
+    "memoryPeak": "Speicherhöchststand",
+    "gpuActivity": "GPU-Aktivität",
+    "diskTotal": "Festplatten-I/O",
+    "networkTotal": "Netzwerk",
+    "cpuEnergy": "Geschätzte CPU-Energie",
+    "gpuEnergy": "Geschätzte GPU-Energie"
+  }
 }

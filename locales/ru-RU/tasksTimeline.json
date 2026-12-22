@@ -154,5 +154,16 @@
   "confirmRemoveTask": "Удалить всю записанную активность задачи {name}?",
   "confirmRemoveProgram": "Удалить автоматически отслеживаемую программу {rule}? Новые задачи ИИ больше не будут её подключать.",
   "confirmWarning": "Это действие нельзя отменить.",
-  "confirmDelete": "Удалить"
+  "confirmDelete": "Удалить",
+  "apps": {
+    "name": "Приложение",
+    "processes": "Процессы",
+    "cpuTime": "Время CPU",
+    "memoryPeak": "Пик памяти",
+    "gpuActivity": "Активность GPU",
+    "diskTotal": "Диск (чтение/запись)",
+    "networkTotal": "Сеть",
+    "cpuEnergy": "Оценка энергии CPU",
+    "gpuEnergy": "Оценка энергии GPU"
+  }
 }

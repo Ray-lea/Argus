@@ -154,5 +154,16 @@
   "confirmRemoveTask": "¿Eliminar toda la actividad registrada de la tarea {name}?",
   "confirmRemoveProgram": "¿Quitar el programa supervisado automáticamente {rule}? Las nuevas tareas de IA ya no lo adjuntarán.",
   "confirmWarning": "Esta acción no se puede deshacer.",
-  "confirmDelete": "Eliminar"
+  "confirmDelete": "Eliminar",
+  "apps": {
+    "name": "Aplicación",
+    "processes": "Procesos",
+    "cpuTime": "Tiempo de CPU acumulado",
+    "memoryPeak": "Memoria máxima",
+    "gpuActivity": "Actividad GPU",
+    "diskTotal": "I/O de disco",
+    "networkTotal": "Red",
+    "cpuEnergy": "Energía CPU estimada",
+    "gpuEnergy": "Energía GPU estimada"
+  }
 }

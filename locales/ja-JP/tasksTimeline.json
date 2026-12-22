@@ -154,5 +154,16 @@
   "confirmRemoveTask": "タスク {name} の記録をすべて削除しますか？",
   "confirmRemoveProgram": "自動監視プログラム {rule} を削除しますか？新しい AI タスクには添付されなくなります。",
   "confirmWarning": "この操作は元に戻せません。",
-  "confirmDelete": "削除"
+  "confirmDelete": "削除",
+  "apps": {
+    "name": "アプリ",
+    "processes": "プロセス数",
+    "cpuTime": "累計 CPU 時間",
+    "memoryPeak": "メモリピーク",
+    "gpuActivity": "GPU 活動時間積分",
+    "diskTotal": "ディスク読み書き合計",
+    "networkTotal": "ネットワーク送受信合計",
+    "cpuEnergy": "CPU 推定エネルギー",
+    "gpuEnergy": "GPU 推定エネルギー"
+  }
 }

@@ -154,5 +154,16 @@
   "confirmRemoveTask": "Delete all recorded activity for task {name}?",
   "confirmRemoveProgram": "Remove auto-monitored program {rule}? New AI tasks will no longer attach it.",
   "confirmWarning": "This cannot be undone.",
-  "confirmDelete": "Delete"
+  "confirmDelete": "Delete",
+  "apps": {
+    "name": "Application",
+    "processes": "Processes",
+    "cpuTime": "CPU time",
+    "memoryPeak": "Peak memory",
+    "gpuActivity": "GPU activity",
+    "diskTotal": "Disk I/O",
+    "networkTotal": "Network",
+    "cpuEnergy": "Est. CPU energy",
+    "gpuEnergy": "Est. GPU energy"
+  }
 }

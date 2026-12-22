@@ -154,5 +154,16 @@
   "confirmRemoveTask": "هل تريد حذف كل النشاط المسجّل للمهمة {name}؟",
   "confirmRemoveProgram": "هل تريد إزالة البرنامج {rule} من المراقبة التلقائية؟ لن تُرفق المهام الذكية الجديدة به بعد الآن.",
   "confirmWarning": "لا يمكن التراجع عن هذا الإجراء.",
-  "confirmDelete": "حذف"
+  "confirmDelete": "حذف",
+  "apps": {
+    "name": "التطبيق",
+    "processes": "عدد العمليات",
+    "cpuTime": "وقت المعالج التراكمي",
+    "memoryPeak": "ذروة الذاكرة",
+    "gpuActivity": "نشاط GPU",
+    "diskTotal": "قراءة/كتابة القرص",
+    "networkTotal": "الشبكة",
+    "cpuEnergy": "طاقة CPU مقدرة",
+    "gpuEnergy": "طاقة GPU مقدرة"
+  }
 }

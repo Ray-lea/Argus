@@ -14,22 +14,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use widgets::{ButtonExt, Tone};
 
-#[derive(Clone, Debug, Default)]
-struct ApplicationTotal {
-    name: String,
-    instances: usize,
-    cpu_ms: u64,
-    gpu_percent_seconds: f64,
-    memory_peak_bytes: u64,
-    disk_read_bytes: Option<u64>,
-    disk_write_bytes: Option<u64>,
-    network_received_bytes: Option<u64>,
-    network_sent_bytes: Option<u64>,
-    estimated_cpu_joules: f64,
-    estimated_gpu_joules: f64,
-    cpu_energy_measured: bool,
-    gpu_energy_measured: bool,
-}
+mod applications;
+use applications::{AppColumn, AppResize, AppSort};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum TaskRangeMode {
@@ -148,6 +134,19 @@ pub(in crate::frontend) struct TasksState {
     pub last_series_request_ms: i64,
     pub order_metric: argus_view_logic::task_order::TaskOrderMetric,
     pub order_descending: bool,
+    /// The application table's order, widths, selection and edge drag; private
+    /// to the task detail's own module.
+    app_sort: AppSort,
+    app_widths: HashMap<AppColumn, f32>,
+    app_selected: Option<String>,
+    app_edge_hover: Option<AppColumn>,
+    app_edge_since: Option<std::time::Instant>,
+    app_resize: Option<AppResize>,
+    /// The header row's last laid-out width, the column widths drawn with it
+    /// and the automatic widths, so edge drags clamp to the table's room.
+    app_table_width: Rc<Cell<f32>>,
+    app_rendered_widths: Rc<RefCell<[f32; 9]>>,
+    app_auto_widths: Rc<RefCell<[f32; 9]>>,
     order_prefs_loaded: bool,
     range_mode: TaskRangeMode,
     range_picker: Option<RangeEnd>,
@@ -587,49 +586,6 @@ fn parse_local_seconds(text: &str) -> Option<i64> {
     Some((utc - i64::from(offset.whole_seconds())) * 1000)
 }
 
-fn application_totals(processes: &[TrackedProcess]) -> Vec<ApplicationTotal> {
-    let mut groups: HashMap<String, ApplicationTotal> = HashMap::new();
-    for process in processes {
-        let key = process
-            .path
-            .as_deref()
-            .filter(|path| !path.is_empty())
-            .map_or_else(
-                || format!("name:{}", process.name),
-                |path| format!("path:{path}"),
-            );
-        let group = groups.entry(key).or_insert_with(|| ApplicationTotal {
-            name: if process.name.is_empty() {
-                argus_core::tr!("history.table.pid", pid = process.pid)
-            } else {
-                process.name.clone()
-            },
-            ..ApplicationTotal::default()
-        });
-        group.instances += 1;
-        group.cpu_ms = group.cpu_ms.saturating_add(process.cpu_ms);
-        group.gpu_percent_seconds += process.gpu_percent_seconds;
-        group.memory_peak_bytes = group.memory_peak_bytes.max(process.memory_peak_bytes);
-        group.estimated_cpu_joules += process.estimated_cpu_joules;
-        group.estimated_gpu_joules += process.estimated_gpu_joules;
-        group.cpu_energy_measured |= process.cpu_energy_measured;
-        group.gpu_energy_measured |= process.gpu_energy_measured;
-        group.disk_read_bytes = optional_sum(group.disk_read_bytes, process.disk_read_bytes);
-        group.disk_write_bytes = optional_sum(group.disk_write_bytes, process.disk_write_bytes);
-        group.network_received_bytes =
-            optional_sum(group.network_received_bytes, process.network_received_bytes);
-        group.network_sent_bytes =
-            optional_sum(group.network_sent_bytes, process.network_sent_bytes);
-    }
-    let mut totals: Vec<_> = groups.into_values().collect();
-    totals.sort_by(|a, b| {
-        b.cpu_ms
-            .cmp(&a.cpu_ms)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
-    totals
-}
-
 fn lineage_depth(process: &TrackedProcess, processes: &[TrackedProcess]) -> f32 {
     let mut parent = process.parent;
     let mut seen = HashSet::new();
@@ -843,6 +799,8 @@ impl Desktop {
                 self.prefs.values().get("taskTrackOrder"),
             );
             self.tasks.order_descending = self.prefs.get::<bool>("taskTrackOrderDescending", false);
+            self.tasks.app_sort = AppSort::load(self.prefs.values());
+            self.tasks.app_widths = applications::load_widths(self.prefs.values());
             self.tasks.range_follow_latest =
                 Some(self.prefs.get::<bool>("taskRangeFollowLatest", true));
             self.tasks.track_directory_width = self
@@ -943,10 +901,10 @@ impl Desktop {
                 {
                     column = column.child(self.process_inspector(&task, process));
                 } else {
-                    column = column.child(self.task_detail(task, cx));
+                    column = column.child(self.task_detail(task, native_window, cx));
                 }
             } else {
-                column = column.child(self.task_detail(task, cx));
+                column = column.child(self.task_detail(task, native_window, cx));
             }
         }
         column = column.child(self.automation_panel(&overview, native_window, cx));
@@ -2718,17 +2676,28 @@ impl Desktop {
                     .cursor_col_resize()
                     .role(Role::Splitter)
                     .aria_label(label("tasksTimeline.resizeDirectory"))
+                    // Directory handle is 6 px wide; the accent line sat on
+                    // the right edge (2 px from right, i.e. +2 px from
+                    // centre), same for the grip.
                     .child(splitter::line(
                         &p,
                         true,
                         dragging,
                         "task-directory-splitter".into(),
+                        splitter::Style {
+                            line_offset: 2.,
+                            ..Default::default()
+                        },
                     ))
                     .child(splitter::grip(
                         &p,
                         true,
                         dragging,
                         "task-directory-splitter".into(),
+                        splitter::Style {
+                            grip_offset: 2.,
+                            ..Default::default()
+                        },
                     ))
                     .child(anchor_probe("task-directory-splitter", anchors))
                     .on_mouse_down(
@@ -4637,7 +4606,12 @@ impl Desktop {
             .into_any_element()
     }
 
-    fn task_detail(&self, task: TaskView, cx: &mut Context<Self>) -> AnyElement {
+    fn task_detail(
+        &self,
+        task: TaskView,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = self.nav.palette;
         let energy = &task.energy;
         let mut detail = self
@@ -4707,7 +4681,7 @@ impl Desktop {
                             .child(label("tasksTimeline.energyNote")),
                     ),
             )
-            .child(self.application_section(&task));
+            .child(self.application_section(&task, window, cx));
         if task.truncated {
             detail = detail.child(
                 div()
@@ -4805,87 +4779,6 @@ impl Desktop {
                     .text_color(p.faint)
                     .child(label("tasksTimeline.processAttribution")),
             )
-            .into_any_element()
-    }
-
-    fn application_section(&self, task: &TaskView) -> AnyElement {
-        let p = self.nav.palette;
-        let totals = application_totals(&task.processes);
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .child(self.section_title(label("tasksTimeline.applications")))
-            .children(totals.into_iter().take(100).map(|app| {
-                let disk = optional_sum(app.disk_read_bytes, app.disk_write_bytes);
-                let network = optional_sum(app.network_received_bytes, app.network_sent_bytes);
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.))
-                    .py(px(6.))
-                    .border_t_1()
-                    .border_color(p.stroke.opacity(0.55))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(10.))
-                            .child(div().flex_1().min_w_0().text_color(p.ink).child(app.name))
-                            .child(div().text_size(theme::font(11.)).text_color(p.faint).child(
-                                argus_core::tr!(
-                                    "tasksTimeline.processCount",
-                                    count = app.instances
-                                ),
-                            )),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .flex_wrap()
-                            .gap_x(px(14.))
-                            .gap_y(px(3.))
-                            .text_size(theme::font(11.))
-                            .text_color(p.muted)
-                            .child(format!(
-                                "{}: {:.1} s",
-                                label("tasksTimeline.cpuTime"),
-                                app.cpu_ms as f64 / 1000.0
-                            ))
-                            .child(format!(
-                                "{}: {}",
-                                label("tasksTimeline.memoryPeak"),
-                                format_bytes(app.memory_peak_bytes)
-                            ))
-                            .child(format!(
-                                "{}: {:.0} %·s",
-                                label("tasksTimeline.gpuActivity"),
-                                app.gpu_percent_seconds
-                            ))
-                            .child(format!(
-                                "{}: {}",
-                                label("tasksTimeline.diskTotal"),
-                                format_optional_bytes(disk)
-                            ))
-                            .child(format!(
-                                "{}: {}",
-                                label("tasksTimeline.networkTotal"),
-                                format_optional_bytes(network)
-                            ))
-                            .child(format!(
-                                "{}: {}",
-                                label("tasksTimeline.estimatedCpuShort"),
-                                format_energy(app.estimated_cpu_joules, app.cpu_energy_measured)
-                            ))
-                            .child(format!(
-                                "{}: {}",
-                                label("tasksTimeline.estimatedGpuShort"),
-                                format_energy(app.estimated_gpu_joules, app.gpu_energy_measured)
-                            )),
-                    )
-            }))
             .into_any_element()
     }
 

@@ -154,5 +154,16 @@
   "confirmRemoveTask": "Supprimer toute l'activité enregistrée pour la tâche {name} ?",
   "confirmRemoveProgram": "Retirer le programme surveillé automatiquement {rule} ? Les nouvelles tâches IA ne l'associeront plus.",
   "confirmWarning": "Cette action est irréversible.",
-  "confirmDelete": "Supprimer"
+  "confirmDelete": "Supprimer",
+  "apps": {
+    "name": "Application",
+    "processes": "Processus",
+    "cpuTime": "Temps CPU cumulé",
+    "memoryPeak": "Mémoire maximale",
+    "gpuActivity": "Activité GPU",
+    "diskTotal": "I/O disque",
+    "networkTotal": "Réseau",
+    "cpuEnergy": "Énergie CPU estimée",
+    "gpuEnergy": "Énergie GPU estimée"
+  }
 }

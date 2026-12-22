@@ -154,5 +154,16 @@
   "confirmRemoveTask": "למחוק את כל הפעילות המוקלטת של המשימה {name}?",
   "confirmRemoveProgram": "להסיר את התוכנית {rule} מהניטור האוטומטי? משימות AI חדשות לא יצרפו אותה יותר.",
   "confirmWarning": "לא ניתן לבטל פעולה זו.",
-  "confirmDelete": "מחק"
+  "confirmDelete": "מחק",
+  "apps": {
+    "name": "יישום",
+    "processes": "תהליכים",
+    "cpuTime": "זמן CPU מצטבר",
+    "memoryPeak": "שיא זיכרון",
+    "gpuActivity": "פעילות GPU",
+    "diskTotal": "קריאה/כתיבה לדיסק",
+    "networkTotal": "רשת",
+    "cpuEnergy": "אנרגיית CPU מוערכת",
+    "gpuEnergy": "אנרגיית GPU מוערכת"
+  }
 }

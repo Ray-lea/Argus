@@ -154,5 +154,16 @@
   "confirmRemoveTask": "작업 {name}의 기록된 활동을 모두 삭제할까요?",
   "confirmRemoveProgram": "자동 모니터링 프로그램 {rule}을(를) 제거할까요? 새 AI 작업에 더 이상 첨부되지 않습니다.",
   "confirmWarning": "이 작업은 되돌릴 수 없습니다.",
-  "confirmDelete": "삭제"
+  "confirmDelete": "삭제",
+  "apps": {
+    "name": "앱",
+    "processes": "프로세스 수",
+    "cpuTime": "누적 CPU 시간",
+    "memoryPeak": "메모리 최대값",
+    "gpuActivity": "GPU 활동 적분",
+    "diskTotal": "디스크 읽기+쓰기",
+    "networkTotal": "네트워크 송수신 합계",
+    "cpuEnergy": "CPU 추정 에너지",
+    "gpuEnergy": "GPU 추정 에너지"
+  }
 }

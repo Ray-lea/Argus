@@ -154,5 +154,16 @@
   "confirmRemoveTask": "Видалити всю записану активність завдання {name}?",
   "confirmRemoveProgram": "Вилучити автоматично відстежувану програму {rule}? Нові завдання ШІ більше не додаватимуть її.",
   "confirmWarning": "Цю дію не можна скасувати.",
-  "confirmDelete": "Видалити"
+  "confirmDelete": "Видалити",
+  "apps": {
+    "name": "Застосунок",
+    "processes": "Процеси",
+    "cpuTime": "Час CPU",
+    "memoryPeak": "Пік пам’яті",
+    "gpuActivity": "Активність GPU",
+    "diskTotal": "Диск (читання/запис)",
+    "networkTotal": "Мережа",
+    "cpuEnergy": "Оцінка енергії CPU",
+    "gpuEnergy": "Оцінка енергії GPU"
+  }
 }

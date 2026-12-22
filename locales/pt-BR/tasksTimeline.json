@@ -154,5 +154,16 @@
   "confirmRemoveTask": "Excluir toda a atividade registrada da tarefa {name}?",
   "confirmRemoveProgram": "Remover o programa monitorado automaticamente {rule}? Novas tarefas de IA não o anexarão mais.",
   "confirmWarning": "Esta ação não pode ser desfeita.",
-  "confirmDelete": "Excluir"
+  "confirmDelete": "Excluir",
+  "apps": {
+    "name": "Aplicativo",
+    "processes": "Processos",
+    "cpuTime": "Tempo de CPU acumulado",
+    "memoryPeak": "Pico de memória",
+    "gpuActivity": "Atividade da GPU",
+    "diskTotal": "I/O de disco",
+    "networkTotal": "Rede",
+    "cpuEnergy": "Energia estimada da CPU",
+    "gpuEnergy": "Energia estimada da GPU"
+  }
 }

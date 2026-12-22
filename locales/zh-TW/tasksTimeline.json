@@ -154,5 +154,16 @@
   "confirmRemoveTask": "確定要刪除工作 {name} 的全部記錄嗎？",
   "confirmRemoveProgram": "確定要移除自動監控程式 {rule} 嗎？後續新建的 AI 工作將不再附加該程式。",
   "confirmWarning": "此操作無法復原。",
-  "confirmDelete": "確認刪除"
+  "confirmDelete": "確認刪除",
+  "apps": {
+    "name": "應用程式",
+    "processes": "程序數",
+    "cpuTime": "累計處理器時間",
+    "memoryPeak": "記憶體峰值",
+    "gpuActivity": "GPU 活動時間積分",
+    "diskTotal": "磁碟讀寫總量",
+    "networkTotal": "網路收發總量",
+    "cpuEnergy": "CPU 估算能耗",
+    "gpuEnergy": "GPU 估算能耗"
+  }
 }
