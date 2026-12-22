@@ -1,0 +1,81 @@
+{
+  "location": {
+    "hkcuRun": "Registry (người dùng hiện tại)",
+    "hklmRun": "Registry (tất cả người dùng)",
+    "hklmRun32": "Registry (tất cả người dùng, 32-bit)",
+    "userFolder": "Thư mục khởi động (người dùng hiện tại)",
+    "commonFolder": "Thư mục khởi động (tất cả người dùng)",
+    "package": "Gói ứng dụng (người dùng hiện tại)",
+    "userTask": "Tác vụ theo lịch trình (người dùng hiện tại)",
+    "commonTask": "Tác vụ theo lịch trình (tất cả người dùng)",
+    "systemTask": "Tác vụ đã lên lịch (SYSTEM)",
+    "otherTask": "Tác vụ theo lịch trình (người dùng khác)"
+  },
+  "menu": {
+    "copyCommand": "Sao chép lệnh"
+  },
+  "delete": {
+    "title": "Xóa ứng dụng khởi động {name}?",
+    "registry": "“{entry}” sẽ bị xóa khỏi {location}. Điều này không thể hoàn tác được; bản thân chương trình được lưu giữ.",
+    "file": "“{entry}” trong {location} sẽ được chuyển vào Thùng rác; bản thân chương trình được lưu giữ.",
+    "program": "“{entry}” trong {location} sẽ được chuyển vào Thùng rác. Tệp này là chương trình hoặc tập lệnh chạy khi khởi động.",
+    "task": "Tác vụ đã lên lịch “{entry}” sẽ bị xóa khỏi Trình lập lịch tác vụ. Điều này không thể hoàn tác được; bản thân chương trình được lưu giữ.",
+    "done": "Đã xóa ứng dụng khởi động {name}.",
+    "error": {
+      "accessDenied": "Quyền truy cập bị từ chối: không thể xóa ứng dụng khởi động {name}. Các mục dành cho tất cả người dùng cần Argus chạy với quyền quản trị viên; các mục khác có thể được bảo vệ bởi quyền truy cập tệp hoặc Registry.",
+      "taskAccessDenied": "Quyền truy cập bị từ chối: không thể xóa tác vụ đã lên lịch {name}. Chạy Argus với quyền quản trị viên và thử lại.",
+      "taskAccessDeniedElevated": "Quyền truy cập bị từ chối: không thể xóa tác vụ đã lên lịch {name}, ngay cả khi Argus đang chạy với quyền quản trị viên.",
+      "notFound": "Không tìm thấy mục khởi động {name}.",
+      "refused": "Không thể xóa ứng dụng khởi động {name}. Tác vụ khởi động của gói ứng dụng chỉ có thể bị tắt.",
+      "generic": "Không thể xóa ứng dụng khởi động {name}: {error}"
+    },
+    "disableOnly": "Chỉ có thể bị tắt"
+  },
+  "copied": {
+    "command": "lệnh"
+  },
+  "search": "Tìm kiếm tên, nhà xuất bản hoặc lệnh",
+  "column": {
+    "publisher": "Nhà xuất bản",
+    "location": "Vị trí",
+    "trigger": "Trình kích hoạt"
+  },
+  "missing": {
+    "label": "Thiếu tệp",
+    "title": "Chương trình mà lệnh này trỏ đến không còn tồn tại; mục này có thể bị tắt"
+  },
+  "toggle": {
+    "enable": "Bật {name}",
+    "disable": "Tắt {name}",
+    "error": {
+      "accessDenied": "Quyền truy cập bị từ chối: không thể thay đổi mục khởi động {name}. Các mục và tác vụ đã lên lịch cho tất cả người dùng, các tài khoản khác hoặc SYSTEM yêu cầu chạy Argus với quyền quản trị viên.",
+      "taskAccessDenied": "Quyền truy cập bị từ chối: không thể thay đổi tác vụ đã lên lịch {name}. Chạy Argus với quyền quản trị viên và thử lại.",
+      "taskAccessDeniedElevated": "Quyền truy cập bị từ chối: không thể thay đổi tác vụ đã lên lịch {name}, ngay cả khi Argus chạy với quyền quản trị viên.",
+      "notFound": "Không tìm thấy mục khởi động {name}.",
+      "refused": "Mục khởi động {name} không thể thay đổi."
+    }
+  },
+  "blocked": {
+    "unavailable": "Không thể đọc được trạng thái của tác vụ khởi động này. Không có thay đổi nào được thực hiện."
+  },
+  "stateUnavailable": "Không khả dụng",
+  "loading": "Đang đọc ứng dụng khởi động…",
+  "noMatch": "Không có ứng dụng khởi động phù hợp",
+  "summary": "{enabled} trong số {total} đã bật",
+  "note": "Các mục bị tắt có thể được bật lại. Việc thay đổi mục khởi động cho tất cả người dùng cần có quyền quản trị viên.",
+  "locationFilter": {
+    "all": "Tất cả",
+    "registry": "Registry",
+    "folder": "Thư mục khởi động",
+    "package": "Gói ứng dụng",
+    "task": "Tác vụ theo lịch trình"
+  },
+  "trigger": {
+    "boot": "Khởi động",
+    "logon": "Đăng nhập",
+    "time": "Đã hẹn giờ",
+    "daily": "Hằng ngày",
+    "weekly": "Hằng tuần",
+    "monthly": "Hằng tháng"
+  }
+}

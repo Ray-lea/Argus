@@ -1,0 +1,116 @@
+{
+  "loadingProcesses": "Đang đọc tiến trình…",
+  "nav": {
+    "expand": "Mở rộng điều hướng",
+    "collapse": "Thu gọn điều hướng",
+    "resize": "Thay đổi kích thước điều hướng"
+  },
+  "page": {
+    "processes": "Tiến trình",
+    "performance": "Hiệu năng",
+    "services": "Dịch vụ",
+    "startup": "Khởi động",
+    "network": "Kết nối",
+    "history": "Lịch sử",
+    "components": "Thành phần",
+    "settings": "Cài đặt",
+    "about": "Giới thiệu"
+  },
+  "pageTitle": "{page} (Ctrl+{key})",
+  "elevation": {
+    "admin": "Quản trị viên",
+    "service": "Dịch vụ đặc quyền",
+    "standard": "Người dùng tiêu chuẩn"
+  },
+  "interval": {
+    "label": "Tốc độ làm mới",
+    "option": "Mỗi {seconds} giây"
+  },
+  "background": {
+    "notice": {
+      "minimized": "Trong khi cửa sổ được thu nhỏ, Argus làm mới sau mỗi {to} giây thay vì cứ sau {from} giây để tiết kiệm tài nguyên.",
+      "tray": "Khi Argus ở trong khay, nó làm mới mỗi {to} giây thay vì cứ sau {from} giây để tiết kiệm tài nguyên.",
+      "adjust": "Điều chỉnh",
+      "quiet": "Đừng nhắc nhở tôi"
+    }
+  },
+  "pause": "Tạm dừng cập nhật",
+  "resume": "Tiếp tục cập nhật",
+  "window": {
+    "onTop": "Luôn ở trên cùng",
+    "onTopOff": "Tắt luôn ở trên cùng"
+  },
+  "more": {
+    "label": "Thêm hành động",
+    "runTask": "Chạy tác vụ mới…",
+    "fileLock": "Tìm tiến trình đang sử dụng tệp…",
+    "fileLockDetail": "Hoặc thả tệp vào đây",
+    "exportCsv": "Xuất trang hiện tại dưới dạng CSV…",
+    "csvFile": "Tệp CSV",
+    "csvSaved": "Đã xuất tệp CSV.",
+    "csvFailed": "Không thể lưu tệp CSV. Kiểm tra xem thư mục có thể ghi được không và tệp không được sử dụng.",
+    "csvRows": "{count} hàng"
+  },
+  "details": {
+    "label": "Ngăn chi tiết",
+    "mode": {
+      "open": "Luôn hiển thị",
+      "auto": "Hiển thị khi một tiến trình được chọn",
+      "closed": "Ẩn"
+    },
+    "current": "Khung chi tiết: {mode}",
+    "next": "Nhấp vào “{mode}”; nhấp chuột phải để chọn"
+  },
+  "search": {
+    "processes": "Tìm kiếm tên, PID, đường dẫn hoặc dịch vụ",
+    "short": "Tìm kiếm",
+    "clear": "Xóa tìm kiếm"
+  },
+  "viewMode": {
+    "apps": {
+      "label": "Ứng dụng"
+    },
+    "tree": {
+      "label": "Cây"
+    },
+    "list": {
+      "label": "Danh sách"
+    },
+    "treemap": {
+      "label": "Phân bổ"
+    }
+  },
+  "status": {
+    "threads": "Luồng",
+    "handles": "Xử lý",
+    "cached": "Đã lưu đệm",
+    "pagedPool": "Pool phân trang",
+    "uptime": "Thời gian hoạt động",
+    "orderHeld": "Đã tạm dừng sắp xếp",
+    "orderHeldHint": "Con trỏ nằm trên danh sách tiến trình: các hàng giữ nguyên vị trí của chúng trong khi cập nhật số liệu và sắp xếp lại sau khi con trỏ rời khỏi danh sách.",
+    "paused": "Đã tạm dừng cập nhật",
+    "holdHint": "Giữ Ctrl trên trang Tiến trình hoặc Hiệu năng để tạm dừng nhanh",
+    "interval": "Cập nhật mỗi {seconds} giây",
+    "version": "v{version}",
+    "versionHint": "Argus {version} · {build}\nNhấp để xem có gì mới trong phiên bản này; nhấp chuột phải để sao chép số phiên bản"
+  },
+  "star": {
+    "title": "Gắn sao cho Argus trên GitHub",
+    "body": "Argus là phần mềm tự do và nguồn mở. Gắn sao trên GitHub giúp nhiều người biết đến Argus hơn và thúc đẩy quá trình phát triển.",
+    "open": "Gắn sao trên GitHub",
+    "quiet": "Đừng nhắc nhở tôi",
+    "off": "Đã tắt nhắc nhở gắn sao. Có thể bật lại trong Cài đặt.",
+    "settings": "Mở Cài đặt"
+  },
+  "portable": {
+    "title": "Đây là phiên bản di động",
+    "body": "Bản di động không có bản cập nhật trong ứng dụng, phím tắt menu Bắt đầu hoặc mục gỡ cài đặt Windows. Nếu bạn bật dịch vụ đặc quyền, khởi động quản trị viên hoặc thay thế Trình quản lý tác vụ, hãy dọn dẹp chúng trong Cài đặt trước khi xóa tệp thực thi; trình cài đặt được khuyến nghị sử dụng hàng ngày (cài đặt và lịch sử được giữ nguyên).",
+    "website": "Tải xuống từ trang web",
+    "github": "Tải xuống từ GitHub"
+  },
+  "pickWindow": {
+    "label": "Tìm tiến trình của cửa sổ",
+    "hint": "Nhấn và kéo vào một cửa sổ, sau đó thả ra để xác định tiến trình của nó",
+    "dragNotice": "Nhấn và kéo dấu thập vào cửa sổ mục tiêu, sau đó thả ra để xác định tiến trình của nó."
+  }
+}

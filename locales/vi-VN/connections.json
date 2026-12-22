@@ -1,0 +1,64 @@
+{
+  "filter": {
+    "all": {
+      "label": "Tất cả"
+    },
+    "listen": {
+      "label": "Nghe"
+    },
+    "established": {
+      "label": "Đã thiết lập"
+    }
+  },
+  "protocolFilter": {
+    "tcp": "TCP",
+    "tcp6": "TCPv6",
+    "udp": "UDP",
+    "udp6": "UDPv6"
+  },
+  "state": {
+    "listen": "Đang lắng nghe",
+    "established": "Đã thiết lập",
+    "synSent": "SYN đã gửi",
+    "synReceived": "đã nhận được SYN",
+    "finWait1": "Đang đóng",
+    "finWait2": "Đang đóng",
+    "closeWait": "Chờ đóng",
+    "closing": "Đang đóng",
+    "lastAck": "Đang đóng",
+    "timeWait": "Chờ hết thời gian",
+    "closed": "Đã đóng"
+  },
+  "menu": {
+    "end": "Kết thúc {name}",
+    "close": "Đóng kết nối này",
+    "copyLocal": "Sao chép địa chỉ cục bộ",
+    "copyRemote": "Sao chép địa chỉ từ xa"
+  },
+  "copied": {
+    "local": "địa chỉ cục bộ",
+    "remote": "địa chỉ từ xa"
+  },
+  "search": "Cổng, địa chỉ hoặc tiến trình, ví dụ: 8080",
+  "column": {
+    "process": "Tiến trình",
+    "protocol": "Giao thức",
+    "localAddress": "Địa chỉ cục bộ",
+    "localPort": "Cổng cục bộ",
+    "remoteAddress": "Địa chỉ từ xa",
+    "remotePort": "Cổng từ xa"
+  },
+  "exited": "Đã thoát",
+  "unowned": "Không có tiến trình sở hữu",
+  "loading": "Đang đọc kết nối…",
+  "noMatch": "Không có kết nối phù hợp",
+  "noMatchPort": "Không có kết nối phù hợp: không có chương trình nào đang sử dụng cổng {port}",
+  "clearFilter": "Xóa bộ lọc",
+  "note": "Nhấp đúp vào một kết nối để đi đến tiến trình của nó.",
+  "close": {
+    "failed": "Không thể đóng kết nối {local} → {remote}. {error}",
+    "error": {
+      "accessDeniedPrivileged": "Windows từ chối hoạt động, ngay cả với quyền quản trị viên."
+    }
+  }
+}

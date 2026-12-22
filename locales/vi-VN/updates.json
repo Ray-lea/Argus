@@ -1,0 +1,62 @@
+{
+  "updated": "Argus đã được cập nhật lên {version}.",
+  "whatsNew": "Có gì mới",
+  "readyToast": "Argus {version} đã sẵn sàng để cài đặt",
+  "availableToast": "Argus {version} có sẵn",
+  "view": "Xem",
+  "openDialog": "Xem có gì mới",
+  "button": {
+    "title": "Argus {version} đã sẵn sàng. Nhấp vào để xem có gì mới và cài đặt nó",
+    "availableTitle": "Argus {version} có sẵn. Nhấp vào để xem có gì mới",
+    "downloadingTitle": "Đang tải xuống Argus {version}. Nó có thể được cài đặt khi hoàn tất. Nhấp vào để xem có gì mới"
+  },
+  "badge": {
+    "ready": "Cài đặt {version}",
+    "available": "Phiên bản mới {version}"
+  },
+  "menu": {
+    "view": "Xem có gì mới",
+    "dismiss": "Đừng nhắc tôi về phiên bản này"
+  },
+  "dialog": {
+    "ready": "Argus {version} đã sẵn sàng",
+    "available": "Argus {version} có sẵn",
+    "downloading": "Đang tải xuống Argus {version}",
+    "installing": "Khởi động trình cài đặt",
+    "installed": "Có gì mới ở Argus {version}",
+    "current": "Phiên bản hiện tại",
+    "previous": "Trước khi cập nhật",
+    "next": "Phiên bản mới",
+    "stable": "Bản ổn định",
+    "beta": "Beta",
+    "released": "Đã phát hành {date}",
+    "verified": "Đã xác minh chữ ký",
+    "source": "Từ {source}",
+    "progress": "{received} trong số {total} đã tải xuống",
+    "changes": "{count} thay đổi",
+    "expandAll": "Mở rộng tất cả",
+    "collapseAll": "Thu gọn tất cả",
+    "earlier": "Ghi chú cho các phiên bản trước đó có trên GitHub.",
+    "empty": "Không có ghi chú phát hành nào hiển thị ở đây; xem các bản phát hành trên GitHub.",
+    "language": "Một số ghi chú phát hành này chỉ có sẵn bằng tiếng Trung Quốc.",
+    "hint": "Việc cài đặt cần có quyền quản trị viên. Argus đóng lại trong thời gian ngắn và mở lại trên cùng một trang khi quá trình cài đặt kết thúc.",
+    "portable": "Phiên bản di động không tự động cập nhật. Tải xuống phiên bản mới từ trang phát hành.",
+    "github": "Xem trên GitHub",
+    "website": "Xem nhật ký thay đổi đầy đủ trên trang web",
+    "install": "Khởi động lại và cập nhật",
+    "starting": "Đang bắt đầu…",
+    "download": "Tải xuống",
+    "later": "Sau đó",
+    "close": "Đóng"
+  },
+  "service": {
+    "title": "Cập nhật dịch vụ đặc quyền?",
+    "body": "Dịch vụ đặc quyền là phiên bản {serviceVersion}, không khớp với Argus {version}. Một số tính năng có thể không hoạt động. Cập nhật cần có quyền quản trị viên.",
+    "bodyOlder": "Dịch vụ đặc quyền cũ hơn và không tương thích với Argus {version}. Các hành động và dữ liệu được hỗ trợ bởi dịch vụ không có sẵn cho đến khi được cập nhật. Cập nhật cần có quyền quản trị viên.",
+    "confirm": "Cập nhật dịch vụ"
+  },
+  "notification": {
+    "ready": "Bản cập nhật đã được tải xuống và chữ ký của nó đã được xác minh. Nhấp vào để xem có gì mới và cài đặt nó.",
+    "available": "Phiên bản di động được cập nhật bằng cách tải xuống phiên bản mới từ trang phát hành. Nhấp vào để xem có gì mới."
+  }
+}

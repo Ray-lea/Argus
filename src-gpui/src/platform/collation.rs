@@ -50,6 +50,7 @@ fn locale_name(locale: Locale) -> PCWSTR {
         Locale::HeIl => w!("he-IL"),
         Locale::UkUa => w!("uk-UA"),
         Locale::ArSa => w!("ar-SA"),
+        Locale::ViVn => w!("vi-VN"),
     }
 }
 

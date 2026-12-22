@@ -1,0 +1,36 @@
+{
+  "title": "Tiến trình nào đang sử dụng tệp",
+  "intro": "Thả một tệp hoặc thư mục vào cửa sổ để kiểm tra.",
+  "dropZone": "Thả tệp hoặc thư mục vào cửa sổ, hoặc",
+  "pickFile": "Chọn tệp",
+  "pickFolder": "Chọn thư mục",
+  "recheck": "Kiểm tra lại",
+  "checking": "Đang kiểm tra…",
+  "error": {
+    "notFound": "Không thể tìm thấy tệp hoặc thư mục.",
+    "failed": "Kiểm tra không thành công: {error}"
+  },
+  "none": "Không tìm thấy tiến trình nào bằng đường dẫn này.",
+  "found": "Đã tìm thấy {count} xử lý đang sử dụng các tệp hoặc thư mục này.",
+  "kind": {
+    "service": "Dịch vụ",
+    "explorer": "Windows Explorer",
+    "console": "Console",
+    "critical": "Hệ thống trọng yếu"
+  },
+  "service": "Dịch vụ {name}",
+  "handleCount": "{count} xử lý",
+  "showProcess": "Hiển thị trong Tiến trình",
+  "end": "Kết thúc tác vụ",
+  "checked": "Đã kiểm tra {count} tệp. {handles}",
+  "handles": {
+    "service": "Dịch vụ đặc quyền đã kiểm tra {count} xử lý.",
+    "local": "Đã kiểm tra {count} xử lý cục bộ.",
+    "unfinished": "Truy vấn xử lý chưa kết thúc."
+  },
+  "incomplete": "Kết quả không đầy đủ. Các tiến trình không thể truy cập: {denied}; các xử lý không thể đọc được: {skipped}; truy vấn hết thời gian chờ: {timeouts}. {limit}",
+  "limitReached": "Đã đạt đến giới hạn truy vấn.",
+  "serviceHint": "Bật dịch vụ đặc quyền trong Cài đặt để kiểm tra thêm các tiến trình hệ thống.",
+  "unchecked": "Không thể kiểm tra {count} tệp khác.",
+  "truncated": "Thư mục có quá nhiều tệp; chỉ {count} đầu tiên được kiểm tra."
+}

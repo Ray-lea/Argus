@@ -94,6 +94,7 @@ export const FULL_NOTES_LABEL: Record<string, string> = {
   "pt-BR": "Notas completas da versão:",
   "he-IL": "רשימת השינויים המלאה:",
   "uk-UA": "Повний список змін:",
+  "vi-VN": "Ghi chú phát hành đầy đủ:",
   "ar-SA": "ملاحظات الإصدار الكاملة:",
 };
 

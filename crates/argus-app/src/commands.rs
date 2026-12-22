@@ -1401,7 +1401,7 @@ pub fn website_page(homepage: &str, locale: Locale, path: &str) -> String {
         Locale::RuRu => "/ru",
         Locale::TrTr => "/tr",
         Locale::UkUa => "/uk",
-        Locale::PtBr | Locale::HeIl | Locale::ArSa => "/en",
+        Locale::PtBr | Locale::HeIl | Locale::ArSa | Locale::ViVn => "/en",
     };
     format!("{}{folder}{path}", homepage.trim_end_matches('/'))
 }
@@ -2018,18 +2018,27 @@ mod tests {
             website_page("https://argustask.com/", Locale::ZhTw, "/download/"),
             "https://argustask.com/zh-TW/download/"
         );
-        // The website has no Hebrew pages: Hebrew opens the English ones.
+        // The website has no Hebrew or Vietnamese pages: they open the English ones.
         assert_eq!(
             website_page("https://argustask.com", Locale::HeIl, "/download/"),
+            website_page("https://argustask.com", Locale::EnUs, "/download/")
+        );
+        assert_eq!(
+            website_page("https://argustask.com", Locale::ViVn, "/download/"),
             website_page("https://argustask.com", Locale::EnUs, "/download/")
         );
         // Every language the website offers has its own address.
         let pages = Locale::ALL
             .iter()
-            .filter(|locale| !matches!(locale, Locale::PtBr | Locale::HeIl | Locale::ArSa))
+            .filter(|locale| {
+                !matches!(
+                    locale,
+                    Locale::PtBr | Locale::HeIl | Locale::ArSa | Locale::ViVn
+                )
+            })
             .map(|locale| website_page("https://argustask.com", *locale, "/download/"))
             .collect::<std::collections::HashSet<_>>();
-        assert_eq!(pages.len(), Locale::ALL.len() - 3);
+        assert_eq!(pages.len(), Locale::ALL.len() - 4);
         assert_eq!(
             website_page("https://argustask.com", Locale::KoKr, "/download/"),
             "https://argustask.com/ko/download/"

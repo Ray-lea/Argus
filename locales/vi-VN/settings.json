@@ -1,0 +1,836 @@
+{
+  "sections": {
+    "language": "Ngôn ngữ và giao diện",
+    "startup": "Khởi động và khay",
+    "hotkey": "Phím tắt",
+    "privilege": "Quyền",
+    "motion": "Hiệu ứng chuyển động",
+    "data": "Dữ liệu và lịch sử",
+    "ai": "Quyền truy cập AI",
+    "rules": "Quy tắc",
+    "update": "Cập nhật",
+    "transfer": "Nhập và xuất"
+  },
+  "toggle": {
+    "on": "Bật",
+    "off": "Tắt"
+  },
+  "refreshStatus": "Trạng thái làm mới",
+  "errorHelp": "Cách khắc phục",
+  "vitals": {
+    "title": "Dải tổng quan về tiến trình",
+    "desc": "Chế độ tự động thu gọn dải tổng quan khi cửa sổ hết chỗ.",
+    "auto": "Tự động",
+    "show": "Luôn hiển thị",
+    "hide": "Ẩn"
+  },
+  "visibility": {
+    "title": "Quy tắc ẩn tiến trình hệ thống",
+    "desc": "Tùy chỉnh các chương trình để luôn hiển thị hoặc ẩn. Tiến trình và Kết nối chia sẻ các quy tắc này; sử dụng biểu tượng thanh công cụ để bật tính năng ẩn."
+  },
+  "userGroups": {
+    "title": "Nhóm tiến trình theo người dùng",
+    "desc": "Chỉ nhóm chế độ tự động khi có nhiều người dùng đăng nhập, bao gồm cả các phiên bị ngắt kết nối.",
+    "auto": "Tự động",
+    "on": "Luôn nhóm",
+    "off": "Không bao giờ nhóm"
+  },
+  "holdOrder": {
+    "title": "Tạm dừng sắp xếp trong khi di chuột",
+    "desc": "Số liệu tiếp tục cập nhật; các hàng sắp xếp lại khi con trỏ rời khỏi danh sách."
+  },
+  "language": {
+    "title": "Ngôn ngữ hiển thị",
+    "notSaved": "Ngôn ngữ đã được thay đổi nhưng không thể lưu được; Argus có thể quay lại ngôn ngữ trước đó vào lần bắt đầu tiếp theo. {error}"
+  },
+  "theme": {
+    "title": "Chủ đề",
+    "system": "Giống như Windows",
+    "light": "Sáng",
+    "dark": "Tối",
+    "notSaved": "Chủ đề đã được thay đổi nhưng không thể lưu được; Argus có thể quay lại chủ đề trước đó vào lần bắt đầu tiếp theo. {error}"
+  },
+  "navigation": {
+    "title": "Vị trí thanh điều hướng",
+    "desc": "Theo mặc định, ngăn bên chỉ hiển thị các biểu tượng; nút ☰ ở góc trên bên trái sẽ mở rộng nó.",
+    "side": "Cạnh bên",
+    "top": "Trên cùng"
+  },
+  "startup": {
+    "autostart": {
+      "title": "Khởi động khi đăng nhập Windows",
+      "desc": "Khởi động im lặng trong khay hệ thống.",
+      "portableNote": "Bản di động ghi đường dẫn khởi động của tệp thực thi này; tắt cái này đi trước khi di chuyển hoặc xóa nó.",
+      "error": "Không thể thay đổi cài đặt khởi động: {error}"
+    },
+    "startPage": {
+      "title": "Trang mặc định"
+    },
+    "trayPage": {
+      "title": "Mở lại từ khay",
+      "desc": "Áp dụng khi mở lại qua khay hoặc phím tắt.",
+      "current": "Giữ trang hiện tại",
+      "default": "Mở trang mặc định"
+    },
+    "closeToTray": {
+      "title": "Tiếp tục chạy nền khi đóng cửa sổ",
+      "desc": "Đóng cửa sổ để Argus ở chế độ nền; trình theo dõi thanh tác vụ, trình theo dõi màn hình nền, lịch sử và các quy tắc vẫn tiếp tục hoạt động.",
+      "off": "Đóng cửa sổ thoát Argus; trình theo dõi thanh tác vụ, trình theo dõi màn hình nền, lịch sử và các quy tắc đều dừng lại với nó.",
+      "error": "Không thể lưu cài đặt: {error}"
+    }
+  },
+  "shortcuts": {
+    "title": "Phím tắt",
+    "view": "Xem phím tắt",
+    "scope": "Hành động hàng ngày, điều hướng và danh sách các phím tắt.",
+    "global": "Toàn cục",
+    "globalHint": "Cài đặt hiện tại. Cũng hoạt động trong khi sử dụng các ứng dụng khác.",
+    "inputHint": "Phím tắt trong ứng dụng không ảnh hưởng đến các ứng dụng khác. Các phím tắt ở cuối tiến trình không hoạt động trong trường văn bản, hộp thoại và menu.",
+    "disabled": "Chưa bật",
+    "navigation": "Chuyển trang",
+    "cyclePages": "Trang tiếp theo / trước",
+    "pauseTitle": "Tạm dừng trong khi giữ",
+    "searchTitle": "Tìm kiếm",
+    "search": "Tìm kiếm trang hiện tại hoặc chuyển đến tiến trình tìm kiếm khi trang không có hộp tìm kiếm. Phím / cũng hoạt động khi không nhập và trên trang Tiến trình, việc nhập một chữ cái hoặc chữ số sẽ bắt đầu tìm kiếm.",
+    "runTask": "Bắt đầu một chương trình hoặc mở một tệp hoặc thư mục từ bất kỳ trang nào. Không phải trong khi gõ.",
+    "pause": "Giữ để tạm dừng cập nhật về Tiến trình hoặc Hiệu năng; thả ra để trở về trạng thái trước đó.",
+    "end": "Kết thúc tiến trình hoặc nhóm ứng dụng đã chọn bằng xác nhận.",
+    "taskManager": "Mở Argus khi tính năng thay thế Trình quản lý tác vụ được bật.",
+    "close": "Đóng bảng tham chiếu",
+    "table": "Khi một danh sách có tiêu điểm",
+    "select": "Chọn mục trước/tiếp theo",
+    "page": "Chọn lên/xuống một trang",
+    "ends": "Chọn mục đầu tiên/cuối cùng",
+    "selectRange": "Tiến trình: mở rộng vùng chọn lên/xuống",
+    "selectAll": "Tiến trình: chọn tất cả",
+    "pickRow": "Tiến trình: thêm mục vào vùng chọn hoặc xóa mục đó",
+    "pickRange": "Tiến trình: chọn mọi mục từ mục được nhấp lần cuối đến mục này",
+    "expand": "Tiến trình: thu gọn/mở rộng một nhóm hoặc danh mục hoặc chọn cha mẹ/con",
+    "details": "Tiến trình: mở chi tiết",
+    "copyName": "Sao chép tên mục đã chọn",
+    "copyDetails": "Sao chép chi tiết mục đã chọn",
+    "endTable": "Tiến trình: kết thúc vùng chọn, có xác nhận",
+    "endDirect": "Tiến trình: kết thúc vùng chọn mà không cần xác nhận",
+    "clear": "Xóa vùng chọn; xóa tìm kiếm tiến trình trước nếu đang tìm kiếm. Khi không còn gì để xóa, thu nhỏ cửa sổ xuống thanh tác vụ.",
+    "scrollSideways": "Đưa con trỏ qua danh sách, cuộn sang các cột khác",
+    "history": "Khi biểu đồ lịch sử tập trung",
+    "time": "Chọn thời điểm trước/tiếp theo",
+    "timeJump": "Di chuyển lùi/tiến một lượng lớn hơn",
+    "timeFirst": "Chọn điểm sớm nhất trên biểu đồ",
+    "latest": "Quay lại các số liệu mới nhất và tiếp tục cập nhật",
+    "zoom": "Phóng to / thu nhỏ",
+    "zoomReset": "Hiển thị toàn bộ phạm vi",
+    "clearCursor": "Xóa con trỏ và vùng chọn",
+    "historyMouse": "Chuột trong biểu đồ lịch sử",
+    "mouse": {
+      "hover": "Di chuột",
+      "hoverText": "Hiển thị các số liệu và các tiến trình tại thời điểm đó",
+      "click": "nhấp chuột",
+      "clickText": "Ghim con trỏ; khi đường cong hiển thị mức trung bình, hãy chọn khoảng được nhấp",
+      "drag": "Kéo trên biểu đồ",
+      "dragText": "Chọn một phạm vi",
+      "right": "Nhấp chuột phải vào biểu đồ",
+      "rightText": "Quay lại các số liệu mới nhất và tiếp tục cập nhật",
+      "pin": "Nhấp vào điểm đánh dấu con trỏ",
+      "pinText": "Xóa con trỏ và vùng chọn",
+      "wheel": "Con lăn",
+      "wheelText": "Thu phóng khoảng thời gian; khi đang hiển thị số liệu mới nhất, mép phải được giữ nguyên",
+      "shiftWheel": "Shift + con lăn",
+      "shiftWheelText": "Di chuyển khoảng thời gian và tạm dừng cập nhật",
+      "ctrlClick": "Ctrl + nhấp chuột",
+      "shiftClick": "Shift + nhấp chuột",
+      "double": "Nhấp đúp vào biểu đồ",
+      "doubleText": "Hiển thị toàn bộ phạm vi",
+      "navigator": "Kéo công cụ điều hướng",
+      "navigatorText": "Xoay hoặc thu phóng; điều này chỉ tạm dừng cập nhật và không bao giờ tự quay lại bản mới nhất",
+      "divider": "Kéo đường giữa các làn đường",
+      "dividerText": "Thay đổi độ cao làn đường",
+      "grip": "Kéo xử lý sang trái của tiêu đề làn đường",
+      "gripText": "Sắp xếp lại làn đường",
+      "reading": "Kéo số liệu vào biểu đồ",
+      "readingText": "Xếp chồng lên một làn đường hoặc thêm một làn đường"
+    }
+  },
+  "hotkey": {
+    "title": "Hiển thị hoặc ẩn Argus",
+    "help": "Nhấn và thả tổ hợp phím để lưu. Esc hủy bỏ; Backspace tắt phím tắt.",
+    "recording": "Nhấn tổ hợp phím mới…",
+    "change": "Thay đổi",
+    "reset": "Khôi phục mặc định",
+    "retry": "Thử lại",
+    "confirmUse": "Vẫn sử dụng",
+    "rerecord": "Ghi lại",
+    "done": {
+      "saved": "Đã lưu. Phím tắt bây giờ là {keys}",
+      "off": "Phím tắt bị tắt; bật lại bằng công tắc."
+    },
+    "unknownKey": "Phím này",
+    "hint": {
+      "order": "Trước tiên, hãy giữ các phím bổ trợ (Ctrl, Alt, Shift hoặc Win), sau đó nhấn phím còn lại.",
+      "multipleKeys": "Phím tắt toàn cục chỉ có thể có một phím thông thường.",
+      "lockKey": "Caps Lock, Num Lock và Scroll Lock không phải là một phần của tổ hợp và bị bỏ qua.",
+      "maybeTaken": "Nếu không có gì xảy ra sau khi nhấn tổ hợp thì có thể Windows hoặc ứng dụng khác đang sử dụng tổ hợp đó."
+    },
+    "warning": {
+      "common": "{shortcut} có công dụng riêng trong nhiều ứng dụng. Là một phím tắt toàn cục, nó sẽ ngừng hoạt động ở đó.",
+      "inApp": "{shortcut} chuyển trang hoặc tìm kiếm trong Argus. Là một phím tắt toàn cục, nó sẽ không còn làm điều đó nữa.",
+      "imeSwitch": "Ctrl+Space thường chuyển đổi phương thức nhập. Là một phím tắt toàn cục, nó sẽ không còn làm điều đó nữa.",
+      "numpad": "Các chữ số trên bàn phím và dấu thập phân chỉ kích hoạt phím tắt khi Num Lock được bật.",
+      "printScreen": "{shortcut} có thể xung đột với ảnh chụp màn hình Windows hoặc ứng dụng chụp màn hình."
+    },
+    "error": {
+      "invalid": "{shortcut} không thể được sử dụng làm phím tắt: {reason}",
+      "taken": "{shortcut} đang được Windows hoặc ứng dụng khác sử dụng (có thể là một ứng dụng khác đang chạy Argus). Chọn một tổ hợp khác.",
+      "failed": "Không thể đăng ký {shortcut} (lỗi {code}).",
+      "saveFailed": "Không thể lưu cài đặt. Phím tắt không thay đổi."
+    },
+    "issue": {
+      "invalid": "Tổ hợp không được nhận diện.",
+      "noKey": "Chỉ riêng các phím bổ trợ không thể là phím tắt; thêm một khóa thông thường.",
+      "unsupported": "{key} không thể được sử dụng trong phím tắt toàn cục.",
+      "lockKey": "Caps Lock, Num Lock và Scroll Lock không thể là một phần của tổ hợp.",
+      "needsModifier": "Tổ hợp cần Ctrl, Alt hoặc Win (ngoại trừ F13–F24 và Shift+F1–F11). Các kết hợp chỉ Shift khác sẽ cản trở việc nhập vào mọi ứng dụng.",
+      "reserved": "{shortcut} được Windows hoặc hầu hết các ứng dụng sử dụng.",
+      "taskManager": "Ctrl+Shift+Esc sẽ mở Trình quản lý tác vụ. Để mở Argus, hãy bật “Thay thế Trình quản lý tác vụ” trong Cài đặt → Quyền.",
+      "editing": "{shortcut} được sử dụng để sao chép, dán và chỉnh sửa khác."
+    }
+  },
+  "privilege": {
+    "desc": "Cho phép Argus chạy với quyền người dùng tiêu chuẩn quản lý các tiến trình và dịch vụ hệ thống, đồng thời thu thập dữ liệu cần có quyền quản trị viên.",
+    "statusDesc": "Argus tự động kết nối với dịch vụ trong khi nó chạy.",
+    "state": {
+      "busy": "Đang chờ quyền quản trị viên hoặc đang làm việc trên dịch vụ…",
+      "checking": "Đang kiểm tra trạng thái dịch vụ…",
+      "unknown": "Không thể đọc trạng thái ngay bây giờ",
+      "notInstalled": "Chưa được cài đặt",
+      "connected": "Đã kết nối · {version}",
+      "incompatible": "Phiên bản đang chạy, không tương thích",
+      "unreachable": "Đang chạy nhưng không thể kết nối ngay bây giờ",
+      "stopped": "Đã dừng",
+      "startPending": "Bắt đầu",
+      "stopPending": "Đang dừng",
+      "unavailable": "Không có sẵn",
+      "broken": "Bị hư hại",
+      "deletePending": "Đang bị xóa"
+    },
+    "outdated": "Phiên bản dịch vụ {service} không khớp với Argus {app}. Nhấp vào Cập nhật dịch vụ.",
+    "incompatible": "Nhấp vào Cập nhật dịch vụ để cài đặt phiên bản phù hợp với Argus; Argus sau đó kết nối với nó.",
+    "install": {
+      "title": "Bật dịch vụ đặc quyền?",
+      "body": "Dịch vụ nền khởi động với Windows và cho phép tài khoản Windows hiện tại mà không cần xin phép lại:\n· kết thúc, tạm dừng hoặc tiếp tục các tiến trình của bất kỳ người dùng nào (ngoại trừ các tiến trình hệ thống nghiêm trọng) và thay đổi mức độ ưu tiên, Lõi CPU và chế độ hiệu quả của họ;\n· khởi động, dừng và xóa bất kỳ dịch vụ Windows nào và thay đổi kiểu khởi động của dịch vụ đó, bao gồm các dịch vụ phần mềm bảo mật và Windows Update;\n· đóng mọi IPv4 TCP kết nối và xem các khóa tệp, lưu lượng mạng cũng như hoạt động đọc và ghi đĩa của mọi tiến trình;\n· Đĩa truy vấn SMART và dữ liệu cảm biến nhân, ở chế độ chỉ đọc.\n\nCác chương trình khác trong tài khoản này cũng có thể gọi dịch vụ, cấp một phần quyền quản trị một cách hiệu quả. Chỉ cài đặt nó trên tài khoản cá nhân. Việc cài đặt cần có quyền quản trị viên và có thể gỡ cài đặt bất kỳ lúc nào trong Cài đặt.",
+      "portableWarning": "Bạn đang chạy bản di động không có mục gỡ cài đặt Windows. Việc cài đặt sẽ đăng ký một dịch vụ tự động khởi động trong Program Files\\Argus Privileged; gỡ cài đặt dịch vụ hoặc sử dụng “Dọn dẹp các thành phần hệ thống” trong Cài đặt trước khi xóa tệp này. Trình cài đặt được khuyến khích sử dụng hàng ngày.",
+      "action": "Cài đặt và bật"
+    },
+    "uninstall": {
+      "title": "Gỡ cài đặt dịch vụ đặc quyền?",
+      "body": "{lead} Các hành động trên tiến trình và dịch vụ hệ thống sau đó bị giới hạn bởi các quyền hiện tại của Argus. Việc gỡ cài đặt cần có quyền quản trị viên.",
+      "confirm": "Gỡ cài đặt dịch vụ",
+      "action": "Gỡ cài đặt",
+      "leadRestore": "Trình quản lý tác vụ Windows được khôi phục trước tiên, sau đó dịch vụ nền sẽ bị dừng và xóa.",
+      "leadNative": "Dịch vụ nền bị dừng và xóa.",
+      "leadOther": "Dịch vụ nền bị dừng và xóa; cấu hình Trình quản lý tác vụ của chương trình khác không thay đổi.",
+      "leadUnknown": "Nếu Argus đã thay thế Trình quản lý tác vụ, Trình quản lý tác vụ Windows sẽ được khôi phục trước tiên, sau đó dịch vụ nền sẽ bị dừng và xóa."
+    },
+    "start": "Bắt đầu dịch vụ",
+    "update": "Cập nhật dịch vụ",
+    "ready": "Dịch vụ đặc quyền đã sẵn sàng.",
+    "uninstalled": "Dịch vụ đặc quyền đã được gỡ cài đặt.",
+    "broken": {
+      "repair": "Nhấp vào Sửa chữa dịch vụ để cài đặt lại các tệp dịch vụ và kết nối lại hoặc nhấp vào Gỡ cài đặt để xóa đăng ký dịch vụ còn sót lại. Cả hai đều yêu cầu quyền quản trị viên.",
+      "remove": "Nhấp vào Gỡ cài đặt để xóa đăng ký dịch vụ còn sót lại; dịch vụ sau đó có thể được cài đặt lại. Việc gỡ cài đặt cần có quyền quản trị viên.",
+      "notice": "Dịch vụ đặc quyền bị hỏng và không thể khởi động. Xem Cài đặt → Quyền.",
+      "view": "Xem"
+    },
+    "stopped": "Dịch vụ đặc quyền đã dừng nên không thể đọc được cảm biến nhân. Bắt đầu lại trong Cài đặt → Quyền.",
+    "deletePending": "Dịch vụ đã được gỡ cài đặt. Windows sẽ hoàn tất việc xóa nó sau khi các chương trình hiển thị dịch vụ, chẳng hạn như bảng điều khiển Dịch vụ, bị đóng; làm mới trạng thái để kiểm tra. Khởi động lại Windows cũng hoàn tất việc xóa.",
+    "repair": {
+      "title": "Sửa chữa dịch vụ đặc quyền?",
+      "body": "Bản ghi ủy quyền bị thiếu nên không thể xác minh tài khoản được ủy quyền trước đó. Sửa chữa cài đặt lại các tệp dịch vụ và ủy quyền cho tài khoản Windows hiện tại (các chương trình khác trong tài khoản này cũng có thể gọi nó; chỉ tiến hành trên tài khoản cá nhân). Mọi thay thế Trình quản lý tác vụ đang hoạt động đều được khôi phục trước tiên. Yêu cầu quyền quản trị viên.",
+      "confirm": "Sửa chữa và bật",
+      "action": "Sửa dịch vụ"
+    }
+  },
+  "taskManager": {
+    "title": "Thay thế Trình quản lý tác vụ",
+    "desc": "Làm cho Ctrl+Shift+Esc và các phím tắt khác của Trình quản lý tác vụ mở Argus.",
+    "confirm": {
+      "title": "Thay thế Trình quản lý tác vụ?",
+      "body": "Ctrl+Shift+Esc và các cách mở Trình quản lý tác vụ khác sẽ mở Argus. Thay đổi áp dụng cho toàn bộ PC; các tài khoản khác vẫn mở Windows Task Manager. Bật nó lên cần có quyền quản trị viên. Nếu Argus không khởi động được, nó sẽ cố gắng mở Trình quản lý tác vụ tích hợp sẵn. Giữ lại công cụ khôi phục độc lập để có thể hoàn tác thay đổi nếu giao diện hoặc dịch vụ không thể chạy.",
+      "portableWarning": "Bạn đang chạy bản di động không có mục gỡ cài đặt Windows. Không xóa tệp thực thi này hoặc thư mục Argus Privileged trong khi tính năng thay thế đang bật, nếu không các lối mở Trình quản lý tác vụ sẽ thất bại; hãy khôi phục Trình quản lý tác vụ Windows hoặc dùng “Dọn dẹp thành phần hệ thống” trước."
+    },
+    "enable": "Bật thay thế",
+    "restore": "Khôi phục Trình quản lý tác vụ Windows",
+    "openNative": "Mở Trình quản lý tác vụ Windows một lần",
+    "openingNative": "Đang mở…",
+    "openNativeHint": "Mở Trình quản lý tác vụ Windows một lần và giữ cài đặt thay thế hiện tại.",
+    "openNativeFailed": "Không thể mở Trình quản lý tác vụ Windows: {error}",
+    "enabled": "Tính năng thay thế Trình quản lý tác vụ được bật.",
+    "restored": "Trình quản lý tác vụ Windows đã được khôi phục.",
+    "busy": "Đang áp dụng cài đặt Trình quản lý tác vụ…",
+    "checking": "Đang kiểm tra cài đặt Trình quản lý tác vụ…",
+    "unknown": "Không thể đọc trạng thái thay thế",
+    "state": {
+      "disabled": "Đang dùng Trình quản lý tác vụ Windows",
+      "revoked": "Đã xóa thay thế",
+      "enabled": "Được thay thế bởi Argus",
+      "recoveryNeeded": "Cần khôi phục",
+      "conflict": "Được cấu hình bởi chương trình khác"
+    },
+    "retry": "Hãy làm mới trạng thái và thử lại.",
+    "recovery": "Nếu giao diện không mở, hãy chạy công cụ khôi phục độc lập: {path}"
+  },
+  "motion": {
+    "window": {
+      "title": "Hiệu ứng chuyển cảnh cửa sổ",
+      "desc": "Làm mờ cửa sổ khi hiển thị, ẩn, thu nhỏ hoặc khôi phục. Mặc định tuân theo cài đặt Hiệu ứng hoạt ảnh của Windows."
+    },
+    "ui": {
+      "title": "Hoạt ảnh giao diện",
+      "desc": "Hiệu ứng chuyển cảnh trang và hộp thoại, vạch chọn trượt và chuyển động biểu tượng. Mặc định tuân theo cài đặt Hiệu ứng hoạt ảnh của Windows."
+    },
+    "chart": {
+      "title": "Hoạt ảnh biểu đồ",
+      "desc": "Tốc độ khung hình cao hơn giúp biểu đồ mượt mà hơn nhưng sử dụng nhiều tài nguyên hơn.",
+      "fluid": "Mượt mà ({fps} khung hình / giây)",
+      "balanced": "Cân bằng ({fps} khung hình / giây)",
+      "pixel": "Tiết kiệm năng lượng (bước pixel)",
+      "off": "Tắt (một bước cho mỗi mẫu)"
+    },
+    "acceleration": {
+      "title": "Tăng tốc phần cứng",
+      "desc": "Khi tắt, CPU sẽ vẽ giao diện thay vì GPU và mức sử dụng CPU sẽ tăng lên.",
+      "error": "Không thể thay đổi khả năng tăng tốc phần cứng: {error}",
+      "recovery": "Quá trình khởi động trước đó đã dừng lại khi đang vẽ giao diện. Argus đang sử dụng CPU cho phiên này. Nếu điều này tái diễn, hãy tắt tính năng tăng tốc phần cứng."
+    },
+    "gpu": {
+      "title": "GPU kết xuất",
+      "desc": "Chọn GPU vẽ giao diện khi bật tăng tốc phần cứng. Mặc định theo lựa chọn của hệ thống và chuyển sang GPU khả dụng khác nếu GPU đã chọn không dùng được.",
+      "auto": "Tự động",
+      "numbered": "{name} #{index}",
+      "unavailable": "{name} (không có sẵn)",
+      "error": "Không thể thay đổi GPU kết xuất: {error}"
+    },
+    "taskManager": {
+      "title": "Hiện dần khi mở từ Trình quản lý tác vụ",
+      "desc": "Cửa sổ hiện dần khi Ctrl+Shift+Esc, menu thanh tác vụ hoặc lối mở khác của Trình quản lý tác vụ mở Argus. Khi tắt, cửa sổ xuất hiện ngay lập tức, kể cả khi hệ thống chậm."
+    }
+  },
+  "data": {
+    "intervalDesc": "Khoảng thời gian ngắn hơn mang lại biểu đồ tốt hơn nhưng lại khiến bản thân Argus sử dụng nhiều tài nguyên hơn.",
+    "minimized": {
+      "title": "Tốc độ làm mới khi thu nhỏ",
+      "desc": "Áp dụng khi cửa sổ được thu nhỏ xuống thanh tác vụ. Khoảng thời gian dài hơn giúp giảm chi phí nền, trong khi các quy tắc cho tiến trình mới và lấy mẫu lịch sử cũng chậm lại tương ứng."
+    },
+    "tray": {
+      "title": "Tốc độ làm mới trong khay",
+      "desc": "Áp dụng khi Argus chạy ở chế độ nền với cửa sổ đóng hoặc ẩn trong khay, không áp dụng khi cửa sổ được thu nhỏ. Khoảng thời gian dài hơn giúp giảm chi phí nền, trong khi các quy tắc cho tiến trình mới và lấy mẫu lịch sử cũng chậm lại tương ứng."
+    },
+    "background": {
+      "error": "Không thể lưu tốc độ làm mới: {error}",
+      "fastHint": "Các khoảng thời gian ngắn hơn 5 giây sẽ tăng mức sử dụng nền CPU và tiêu thụ điện năng."
+    },
+    "releaseHidden": {
+      "title": "Giải phóng bộ nhớ khi bị ẩn",
+      "desc": "Sau khi cửa sổ được thu nhỏ hoặc ở trong khay trong thời gian dài, Argus sẽ giải phóng bộ nhớ mà biểu đồ của nó sử dụng. Việc mở lại cửa sổ sau đó có thể mất một chút thời gian.",
+      "option": "Sau {minutes} phút",
+      "never": "Không bao giờ"
+    },
+    "byteUnit": {
+      "title": "Đơn vị byte",
+      "desc": "Đơn vị của bộ nhớ, dung lượng lưu trữ, tốc độ truyền và các lượng khác tính bằng byte. Tốc độ bit luôn được tính theo bội số của 1000.",
+      "iec": "IEC nhị phân (1 MiB = 1024 KiB)",
+      "si": "SI thập phân (1 MB = 1000 KB)",
+      "traditional": "Truyền thống (1 MB = 1024 KB)"
+    },
+    "netUnit": {
+      "title": "Đơn vị tốc độ mạng",
+      "desc": "Byte khớp với đơn vị tốc độ ổ đĩa; bit phù hợp với tốc độ liên kết của bộ điều hợp mạng và gói băng thông rộng."
+    },
+    "history": {
+      "title": "Ghi lại lịch sử",
+      "on": "Thường ghi lại việc sử dụng tài nguyên và các tiến trình hàng đầu cứ sau 5 giây. Dữ liệu vẫn còn trên PC này.",
+      "off": "Tắt. Các bản ghi hiện tại vẫn bị xóa theo giới hạn lưu giữ hoặc có thể bị xóa ngay bây giờ.",
+      "error": "Không thể thay đổi cài đặt lịch sử: {error}",
+      "saved": "Lịch sử đã lưu",
+      "counting": "Đang tính…",
+      "size": "Đang dùng {size}.",
+      "sizeSince": "Đang dùng {size}, có bản ghi từ {date}.",
+      "empty": "Chưa có bản ghi nào.",
+      "clear": "Xóa",
+      "confirm": {
+        "title": "Xóa lịch sử?",
+        "body": "Tất cả lịch sử đã ghi ({size}) sẽ bị xóa. Không thể hoàn tác việc này."
+      },
+      "cleared": "Đã xóa lịch sử.",
+      "clearError": "Không thể xóa lịch sử: {error}",
+      "record": {
+        "title": "Ghi lại những gì",
+        "desc": "Các số liệu cần dịch vụ đặc quyền sẽ được ghi lại khi có sẵn.",
+        "always": "Số liệu hệ thống",
+        "alwaysDesc": "Tổng của CPU, bộ nhớ, ổ đĩa, mạng, GPU và pin",
+        "alwaysBadge": "Luôn được ghi lại",
+        "cpuExtra": "Bộ xử lý",
+        "cpuExtraDesc": "Thời gian nhân, tốc độ, công suất gói",
+        "sensors": "Cảm biến",
+        "sensorsDesc": "Nhiệt độ CPU, điện áp lõi, tốc độ quạt và nhiệt độ thiết bị",
+        "memoryDetail": "Chi tiết bộ nhớ",
+        "memoryDetailDesc": "Cam kết, bộ nhớ đệm, nén, pool phân trang và không phân trang",
+        "counts": "Số lượng hệ thống",
+        "countsDesc": "Tiến trình, luồng, xử lý",
+        "disks": "Mỗi đĩa",
+        "disksDesc": "Tốc độ đọc và ghi, thời gian hoạt động, thời gian phản hồi trung bình",
+        "nics": "Mỗi bộ điều hợp mạng",
+        "nicsDesc": "Tốc độ nhận và gửi",
+        "gpus": "Mỗi GPU",
+        "gpusDesc": "Mức sử dụng, bộ nhớ GPU chuyên dụng, công suất",
+        "batteryDetail": "Chi tiết pin",
+        "batteryDetailDesc": "Điện áp và nhiệt độ",
+        "processDisk": "Tiến trình: đĩa",
+        "processDiskDesc": "Tốc độ đọc và ghi đĩa của mỗi tiến trình được ghi",
+        "processNetwork": "Tiến trình: mạng",
+        "processNetworkDesc": "Tốc độ gửi và nhận của từng tiến trình được ghi lại",
+        "processGpu": "Tiến trình: Bộ nhớ GPU và số lượng",
+        "processGpuDesc": "Bộ nhớ GPU chuyên dụng, luồng, xử lý",
+        "processes": "Tiến trình trên mỗi khung",
+        "processesDesc": "Nhiều tiến trình hơn giúp xếp hạng theo khoảng đầy đủ hơn nhưng bản ghi lớn hơn",
+        "processes20": "Khoảng 20 (mặc định)",
+        "processes40": "Khoảng 40",
+        "processes0": "Tất cả các tiến trình đang hoạt động",
+        "estimate": "Với vùng chọn này, cả ngày ghi lại sẽ mất khoảng {size}."
+      },
+      "limit": {
+        "title": "Giới hạn lưu giữ",
+        "time": "Thời gian",
+        "space": "Không gian",
+        "none": "Không giới hạn",
+        "year": "1 năm",
+        "days": "{count} ngày",
+        "desc": "Với cả hai được đặt, giới hạn đầu tiên đạt được sẽ được áp dụng; những ngày cũ nhất được loại bỏ đầu tiên.",
+        "estimate": "Với bản ghi hiện tại, khoảng {count} ngày được lưu giữ ({by}, khoảng {size}).",
+        "byTime": "bị giới hạn bởi thời gian",
+        "bySpace": "bị giới hạn bởi không gian",
+        "unbounded": "Không có giới hạn nào cả, lịch sử không ngừng phát triển.",
+        "confirmTitle": "Giảm giới hạn lưu giữ?",
+        "confirmBody": "Lịch sử vượt quá giới hạn mới sẽ bị xóa, ngày cũ nhất sẽ bị xóa trước. Điều này không thể hoàn tác được.",
+        "apply": "Áp dụng"
+      },
+      "detail": {
+        "title": "Chi tiết bản ghi cũ",
+        "full": "Giữ tất cả các bản ghi 5 giây",
+        "minute7": "Một lần mỗi phút sau 7 ngày",
+        "minute30": "Một lần mỗi phút sau 30 ngày",
+        "mergedDesc": "Những ngày được hợp nhất giữ cho các tiến trình trung bình, cao điểm và bận rộn nhất trong mỗi phút ở khoảng 1/8 kích thước.",
+        "confirmTitle": "Hợp nhất các bản ghi cũ hơn?",
+        "confirmBody": "Các bản ghi cũ hơn {count} ngày sẽ được hợp nhất thành một khung hình mỗi phút, chỉ giữ lại mức trung bình, mức cao nhất và các tiến trình bận rộn nhất. Điều này không thể hoàn tác được.",
+        "merge": "Hợp nhất"
+      },
+      "place": {
+        "title": "Vị trí",
+        "default": "(mặc định)",
+        "open": "Mở",
+        "change": "Thay đổi…",
+        "pick": "Chọn một thư mục cho lịch sử",
+        "reset": "Khôi phục mặc định",
+        "new": "Vị trí mới",
+        "records": "Di chuyển cả các bản ghi hiện có ({size}); nếu không quá trình ghi sẽ bắt đầu lại ở vị trí mới",
+        "pause": "Ghi lại tạm dừng trong khi di chuyển và tiếp tục sau đó.",
+        "moveAndChange": "Di chuyển và thay đổi",
+        "changeOnly": "Thay đổi vị trí",
+        "moved": "Vị trí lịch sử đã được thay đổi.",
+        "leftBehind": "Vị trí lịch sử đã được thay đổi. Không thể xóa tệp {count} khỏi vị trí trước đó và có thể xóa theo cách thủ công: {dir}"
+      },
+      "part": "{name} {size}",
+      "parts": {
+        "system": "Số liệu hệ thống",
+        "processes": "Tiến trình",
+        "watch": "Quan sát"
+      }
+    },
+    "monitorPace": {
+      "desktop": "Trình theo dõi màn hình nền đang bật: khoảng thời gian này không áp dụng và việc lấy mẫu chạy cứ sau {seconds} giây.",
+      "taskbar": "Trình theo dõi thanh tác vụ đang bật: khoảng thời gian này không áp dụng và việc lấy mẫu sẽ chạy sau mỗi {seconds} giây.",
+      "both": "Trình theo dõi màn hình nền và thanh tác vụ đang bật: khoảng thời gian này không áp dụng và việc lấy mẫu chạy cứ sau {seconds} giây."
+    }
+  },
+  "rules": {
+    "title": "Đặt chế độ ưu tiên hoặc hiệu quả khi chương trình bắt đầu",
+    "desc": "Các quy tắc đã lưu sẽ áp dụng ngay cho các tiến trình đang chạy. Các quy tắc cũng có thể được thêm bằng cách nhấp chuột phải vào một tiến trình trong danh sách và chọn Thêm quy tắc.",
+    "placeholder": "Tên chương trình, ví dụ: chrome.exe",
+    "add": "Thêm vào",
+    "exists": "Quy tắc cho {name} đã tồn tại.",
+    "error": "Không thể lưu quy tắc: {error}",
+    "priority": {
+      "label": "Ưu tiên cho {name}",
+      "keep": "Giữ mức độ ưu tiên",
+      "option": "Ưu tiên: {priority}"
+    },
+    "efficiency": {
+      "label": "Chế độ hiệu quả cho {name}",
+      "keep": "Giữ chế độ hiệu quả",
+      "on": "Bật chế độ hiệu quả",
+      "off": "Tắt chế độ hiệu quả"
+    },
+    "toggle": "Bật quy tắc cho {name}",
+    "delete": "Xóa quy tắc",
+    "deleteLabel": "Xóa quy tắc cho {name}",
+    "summary": {
+      "noAction": "Chọn chế độ ưu tiên hoặc hiệu quả để áp dụng.",
+      "disabled": "Đã tắt.",
+      "notSeen": "Chương trình vẫn chưa được phát hiện.",
+      "applied": "Đã áp dụng cho {count} tiến trình",
+      "denied": "{count} tiến trình bị từ chối quyền truy cập; hãy bật dịch vụ đặc quyền",
+      "failed": "Không thể áp dụng cho {count} tiến trình; hãy kiểm tra trạng thái dịch vụ đặc quyền rồi lưu lại quy tắc",
+      "separator": ". ",
+      "sentence": "{parts}."
+    }
+  },
+  "update": {
+    "error": "Không thể lưu cài đặt cập nhật: {error}",
+    "status": {
+      "loading": "Đang đọc trạng thái cập nhật…",
+      "disabled": "Không kiểm tra cập nhật",
+      "idle": "Chưa kiểm tra cập nhật",
+      "checking": "Đang kiểm tra cập nhật…",
+      "upToDate": "Argus được cập nhật",
+      "available": "Đã có phiên bản mới: {version}",
+      "downloading": "Đang tải xuống {version}",
+      "downloadingPercent": "Đang tải xuống {version} · {percent}%",
+      "ready": "Argus {version} đã sẵn sàng",
+      "installing": "Đang khởi động trình cài đặt cho {version}…",
+      "error": "Cập nhật không thành công"
+    },
+    "current": "Phiên bản hiện tại {version} · {build}",
+    "detail": {
+      "ready": "Việc cài đặt cần có quyền quản trị viên. Argus thoát trong quá trình cài đặt và khởi động lại khi hoàn tất.",
+      "downloaded": "Đã tải xuống {received} từ {source}.",
+      "downloadedOf": "Đã tải xuống {received} trong số {total} từ {source}.",
+      "checked": "Kiểm tra lần cuối: {time}.",
+      "checkedFrom": "Đã kiểm tra lần cuối: {time}, từ {source}.",
+      "source": "Các bản cập nhật đến từ Bản phát hành GitHub hoặc bản sao Argus chính thức. Argus xác minh chữ ký trình cài đặt trước khi cài đặt."
+    },
+    "restart": "Khởi động lại và cập nhật",
+    "download": "Tải xuống",
+    "check": "Kiểm tra các bản cập nhật",
+    "auto": {
+      "title": "Kiểm tra cập nhật tự động",
+      "desc": "Kiểm tra mỗi ngày một lần. Các phiên bản mới tải xuống ở chế độ nền và chỉ được cài đặt sau khi xác nhận."
+    },
+    "whatsNew": {
+      "title": "Hiển thị những gì mới sau khi cập nhật",
+      "desc": "Khi tắt, chỉ có thông báo ở góc dưới bên phải cho biết Argus đã được cập nhật.",
+      "view": "Xem những thay đổi của phiên bản này"
+    },
+    "channel": {
+      "label": "Kênh cập nhật",
+      "desc": "Beta có các tính năng mới sớm hơn nhưng có thể kém ổn định hơn Stable. Sau khi chuyển từ Beta sang Stable, Argus chỉ cập nhật khi phiên bản ổn định mới hơn phiên bản hiện tại.",
+      "stable": "Ổn định",
+      "beta": "Beta"
+    },
+    "route": {
+      "label": "Nguồn tải xuống",
+      "desc": "Proxy GitHub do bên thứ ba điều hành và có thể xem địa chỉ IP của PC này cũng như các tệp mà nó tải xuống. Trình cài đặt phải vượt qua kiểm tra chữ ký và phiên bản.",
+      "auto": "Tự động (GitHub, gương chính thức, rồi proxy)",
+      "direct": "Chỉ GitHub",
+      "proxy": "Chỉ proxy GitHub"
+    },
+    "proxy": {
+      "label": "Proxy GitHub",
+      "fallback": "Nếu GitHub và máy chủ gương chính thức không khả dụng, Argus sẽ thử proxy này, sau đó thử các proxy tích hợp khác.",
+      "only": "Tất cả các yêu cầu cập nhật đều đi qua proxy này.",
+      "custom": "Tùy chỉnh…"
+    },
+    "custom": {
+      "title": "Proxy tùy chỉnh",
+      "desc": "Tiền tố được thêm trước URL GitHub. Nó phải sử dụng https, ví dụ: https://example.com/.",
+      "label": "URL proxy tùy chỉnh",
+      "save": "Lưu"
+    },
+    "star": {
+      "title": "Nhắc nhở gắn sao",
+      "desc": "Hiển thị thẻ ở góc dưới bên phải cửa sổ mỗi ngày một lần để đề nghị gắn sao trên GitHub."
+    },
+    "notify": {
+      "title": "Thông báo cho tôi khi có bản cập nhật",
+      "desc": "Trong khi cửa sổ bị ẩn trong khay hệ thống hoặc không ở phía trước, thông báo của Windows sẽ thông báo phiên bản mới. Nhấp vào nó để xem có gì mới. Khi tắt thì chỉ có cửa sổ hiện thông báo.",
+      "manual": "Kiểm tra cập nhật tự động bị tắt: các phiên bản mới chỉ được công bố sau khi nhấp vào Kiểm tra cập nhật.",
+      "trayHidden": "Biểu tượng khay bị ẩn: các phiên bản mới sẽ được thông báo trong cửa sổ khi nó mở ra."
+    }
+  },
+  "about": {
+    "tagline": "Trình quản lý tác vụ Windows nhanh, hiện đại, giàu thông tin.",
+    "admin": "Chạy với quyền quản trị viên.",
+    "service": "Chạy như một người dùng tiêu chuẩn. Dịch vụ đặc quyền được kết nối và thực hiện các hành động cần có quyền quản trị viên.",
+    "standard": "Chạy như một người dùng tiêu chuẩn. Thông tin và hành động cho một số tiến trình hệ thống bị hạn chế.",
+    "whatsNew": "Có gì mới",
+    "quit": "Thoát khỏi Argus",
+    "support": "Dự án và hỗ trợ",
+    "links": {
+      "website": {
+        "title": "Trang web của Argus",
+        "download": "Tải xuống",
+        "guide": "Hướng dẫn sử dụng",
+        "changelog": "Nhật ký thay đổi"
+      },
+      "repository": {
+        "title": "Kho lưu trữ GitHub",
+        "issues": "Vấn đề",
+        "discussions": "Thảo luận",
+        "releases": "Bản phát hành"
+      }
+    },
+    "onboarding": {
+      "title": "Hướng dẫn chào mừng",
+      "desc": "Xem lại các cài đặt và mẹo cần thiết.",
+      "open": "Mở hướng dẫn"
+    },
+    "community": {
+      "title": "Phản hồi và cộng đồng",
+      "groupTitle": "Nhóm QQ (tiếng Trung)",
+      "desc": "Tham gia nhóm QQ {group} để báo cáo sự cố, đề xuất tính năng hoặc chia sẻ trải nghiệm với người dùng khác (bằng tiếng Trung).",
+      "join": "Tham gia nhóm QQ",
+      "copy": "Sao chép số nhóm",
+      "number": "số nhóm"
+    },
+    "channel": {
+      "title": "Kênh Telegram",
+      "desc": "Tham gia kênh Telegram {channel} để biết thông tin cập nhật về phát hành và tin tức dự án.",
+      "join": "Tham gia kênh",
+      "copy": "Sao chép liên kết",
+      "link": "liên kết kênh"
+    },
+    "license": {
+      "title": "Giấy phép",
+      "desc": "Argus là phần mềm tự do, được phát hành theo Giấy phép Công cộng GNU Affero, phiên bản 3 hoặc bất kỳ phiên bản mới hơn nào (AGPL-3.0-or-later). Có thể phân phối lại và sửa đổi theo các điều khoản của giấy phép đó. Argus không kèm bảo hành.",
+      "view": "Xem giấy phép"
+    },
+    "notices": {
+      "title": "Các thành phần của bên thứ ba",
+      "view": "Xem thông báo",
+      "dialog": "Thông báo của bên thứ ba"
+    },
+    "log": {
+      "title": "Nhật ký",
+      "desc": "Nhật ký chẩn đoán vẫn còn trên PC này và bỏ qua các dòng lệnh, thông tin xác thực và nội dung tệp. Đính kèm nhật ký khi báo cáo sự cố; trước khi chia sẻ nó một cách công khai, hãy kiểm tra đường dẫn của nó để biết tên người dùng.",
+      "open": "Mở thư mục nhật ký"
+    },
+    "diagnostics": {
+      "title": "Thông tin chẩn đoán",
+      "desc": "Sao chép phiên bản hiện tại, trạng thái thời gian chạy, phần cứng và cài đặt hiển thị để dán vào báo cáo sự cố.",
+      "copy": "Sao chép thông tin chẩn đoán",
+      "unknown": "Không xác định",
+      "version": "Phiên bản đầy đủ của Argus",
+      "windows": "Phiên bản Windows",
+      "build": "Loại bản dựng",
+      "installation": "Cài đặt",
+      "installed": "Phiên bản đã cài đặt",
+      "portable": "Phiên bản di động",
+      "source": "Bản dựng phát triển",
+      "permission": "Quyền hiện tại",
+      "administrator": "Quản trị viên",
+      "standard": "Người dùng tiêu chuẩn",
+      "sampleTime": "Thời gian chụp nhanh (UTC)",
+      "cpuCores": "Lõi CPU / luồng",
+      "display": "Độ phân giải màn hình hiện tại",
+      "window": "Vùng nội dung cửa sổ",
+      "systemScale": "Tỷ lệ hiển thị Windows",
+      "fontSize": "Cỡ chữ",
+      "language": "Ngôn ngữ giao diện",
+      "refresh": "Khoảng thời gian làm mới tiền cảnh",
+      "paused": "Đã tạm dừng lấy mẫu",
+      "sensorReadings": "Trạng thái cảm biến trong ảnh chụp nhanh",
+      "row": "{name}: {value}"
+    },
+    "discord": {
+      "title": "Máy chủ Discord chính thức",
+      "join": "Tham gia máy chủ",
+      "link": "Liên kết mời Discord"
+    }
+  },
+  "sensors": {
+    "title": "Cảm biến nhân",
+    "desc": "Đọc nhiệt độ CPU, xung nhịp và điện áp trên mỗi lõi, giới hạn công suất và tốc độ quạt của bo mạch chủ (yêu cầu trình điều khiển PawnIO; tắt vẫn cài đặt trình điều khiển).",
+    "off": "Tắt; cảm biến của Windows vẫn khả dụng.",
+    "resume": "PawnIO thiết lập chưa hoàn tất. Các ứng dụng khác cũng có thể mất số liệu từ cảm biến. Sau khi khởi động lại Windows, hãy bật lại cảm biến nhân.",
+    "driver": "trang web PawnIO",
+    "repair": "Sửa chữa trình điều khiển",
+    "preparing": "Đang chuẩn bị trình điều khiển. Hoàn thành lời nhắc của quản trị viên nếu được hiển thị; cài đặt đầu tiên tải xuống một gói.",
+    "needService": "Trước tiên hãy cài đặt dịch vụ đặc quyền, sau đó bật dịch vụ này.",
+    "driverUnavailable": "PawnIO trình điều khiển không khả dụng hoặc không thể truy cập được. Nhấp vào “Sửa chữa trình điều khiển” để kiểm tra lại, cài đặt lại hoặc khởi động nó.",
+    "moduleRejected": "PawnIO từ chối mô-đun cảm biến. Nhấp vào “Sửa chữa trình điều khiển” để kiểm tra hoặc cập nhật trình điều khiển chính thức.",
+    "portableConfirm": {
+      "title": "Bật cảm biến nhân trong bản di động?",
+      "body": "Bật cảm biến nhân sẽ cài trình điều khiển hệ thống dùng chung PawnIO khi cần. Vì các công cụ theo dõi phần cứng khác có thể dùng chung, tắt tùy chọn này hoặc xóa tệp di động sẽ không gỡ PawnIO; hãy gỡ riêng trong Cài đặt Windows → Ứng dụng nếu không còn cần.",
+      "confirm": "Tiếp tục"
+    }
+  },
+  "administrator": {
+    "title": "Chạy với quyền quản trị viên",
+    "allow": "Cho phép chạy với quyền quản trị viên",
+    "desc": "Ủy quyền một lần để chạy Argus với quyền quản trị viên khi đăng nhập, từ phím tắt và từ các lối mở Trình quản lý tác vụ.",
+    "authorized": "Đã ủy quyền",
+    "off": "Tắt",
+    "busy": "Đang xử lý",
+    "repair": "Sửa ủy quyền",
+    "currentAdmin": "Tiến trình hiện tại: quản trị viên",
+    "currentStandard": "Tiến trình hiện tại: quyền người dùng tiêu chuẩn",
+    "restart": "Argus khởi động lại sau khi chuyển đổi, giữ nguyên cài đặt và lịch sử.",
+    "afterOnboarding": "Tiếp tục thiết lập sau khi ủy quyền. Argus khởi động lại với các quyền đã chọn khi quá trình thiết lập kết thúc.",
+    "portableConfirm": {
+      "title": "Bật chạy với quyền quản trị viên trong bản di động?",
+      "body": "Thao tác này đăng ký một mục Task Scheduler thường trực và giữ một bản sao được bảo vệ trong Program Files\\Argus Privileged. Bản di động không có mục gỡ cài đặt Windows; hãy tắt tùy chọn này hoặc dùng “Dọn dẹp thành phần hệ thống” trước khi di chuyển hoặc xóa tệp này. Nên dùng trình cài đặt cho mục đích sử dụng hằng ngày.",
+      "confirm": "Vẫn bật"
+    }
+  },
+  "appearance": {
+    "scaleTitle": "Tỷ lệ giao diện",
+    "scaleDesc": "Thay đổi kích thước văn bản, biểu tượng và điều khiển từ 80% đến 150%.",
+    "fontTitle": "Cỡ chữ",
+    "fontDesc": "Cỡ chữ cơ bản: 11–20 px. Tiêu đề và văn bản phụ có tỷ lệ tương ứng.",
+    "familyTitle": "Phông chữ giao diện",
+    "familyDesc": "Được sử dụng cho tất cả văn bản giao diện. Các ký tự thiếu phông chữ sử dụng phông chữ hệ thống.",
+    "monoTitle": "Phông chữ đơn cách",
+    "monoDesc": "Được sử dụng cho đường dẫn, dòng lệnh, địa chỉ mạng và cổng.",
+    "fontDefault": "Mặc định ({name})",
+    "fontMissing": "Phông chữ {name} chưa được cài đặt. Phông chữ mặc định đang được sử dụng.",
+    "fontUnsuitable": "Phông chữ {name} không thể hiển thị văn bản giao diện. Phông chữ mặc định đang được sử dụng.",
+    "reset": "Đặt lại",
+    "saveFailed": "Không thể lưu tùy chọn giao diện. Kiểm tra xem thư mục cấu hình có thể ghi được không."
+  },
+  "leaks": {
+    "title": "Cảnh báo rò rỉ tài nguyên",
+    "desc": "Đánh dấu các chương trình trên trang Tiến trình có dấu hiệu rò rỉ xử lý hoặc tiến trình.",
+    "restore": "Khôi phục {count} chương trình bị bỏ qua"
+  },
+  "ai": {
+    "title": "Cho phép ứng dụng khách AI",
+    "desc": "Ứng dụng khách AI trên máy tính này có thể đọc tiến trình, hiệu năng, lịch sử, dịch vụ và mục khởi động qua MCP. Chúng không thể kết thúc tiến trình hoặc thay đổi cài đặt.",
+    "scope": "Dòng lệnh, tên tài khoản, kết nối và địa chỉ mạng được bỏ qua; thư mục người dùng trong đường dẫn xuất hiện dưới dạng biến môi trường.",
+    "guide": "Hướng dẫn",
+    "error": "Không thể lưu cài đặt: {error}",
+    "state": {
+      "on": "Bật",
+      "off": "Tắt",
+      "failed": "Thất bại",
+      "checking": "Kiểm tra"
+    },
+    "status": {
+      "title": "Trạng thái truy cập",
+      "off": "Tắt; Ứng dụng khách AI không thể kết nối.",
+      "waiting": "Đang chờ ứng dụng khách AI kết nối.",
+      "last": "Lần truy cập cuối cùng: {client}, {time}",
+      "unknownClient": "ứng dụng khách AI",
+      "failed": "Không thể tạo đường ống cục bộ (lỗi {code}). Tắt cài đặt và bật lại để thử lại."
+    },
+    "client": {
+      "title": "Thiết lập máy khách",
+      "desc": "Thêm lệnh này vào cài đặt MCP của ứng dụng khách AI (stdio). Argus phải chạy trong khi ứng dụng khách đọc dữ liệu.",
+      "copyConfig": "Sao chép cấu hình",
+      "copyCommand": "Sao chép lệnh",
+      "config": "Cấu hình MCP",
+      "command": "lệnh"
+    },
+    "prompt": {
+      "title": "Để ứng dụng khách AI tự thiết lập",
+      "desc": "Sao chép hướng dẫn này và gửi cho ứng dụng khách AI có thể chạy lệnh hoặc sửa tệp; ứng dụng khách sẽ thêm Argus vào cấu hình MCP của nó.",
+      "copy": "Sao chép hướng dẫn",
+      "what": "hướng dẫn",
+      "text": "Thêm Argus làm máy chủ MCP cục bộ (tên argus, Transport stdio, lệnh `{program}`, đối số `{args}`) vào cấu hình MCP của ứng dụng khách AI này và giải thích cách tải lại để thay đổi có hiệu lực."
+    }
+  },
+  "fonts": {
+    "monoDesc": "Chọn phông chữ cho đường dẫn, dòng lệnh và địa chỉ mạng. Chỉ có phông chữ đơn cách được liệt kê.",
+    "search": "Tìm kiếm phông chữ",
+    "loading": "Đang đọc phông chữ đã cài đặt…",
+    "noMatch": "Không có phông chữ phù hợp",
+    "sampleTitle": "Tiến trình và hiệu năng",
+    "sample": "Theo dõi các tiến trình, hiệu năng và lịch sử trong thời gian thực và tìm các chương trình sử dụng tài nguyên.",
+    "lacksScript": "Phông chữ này thiếu một số ký tự của ngôn ngữ giao diện. Chúng dùng phông chữ hệ thống.",
+    "proportionalDigits": "Các chữ số của phông chữ này khác nhau về chiều rộng, do đó việc thay đổi số liệu có thể dịch chuyển sang một bên.",
+    "notMonospaced": "Phông chữ này không phải là phông chữ đơn cách nên các ký tự của đường dẫn và địa chỉ không xếp thành hàng.",
+    "apply": "Áp dụng"
+  },
+  "unread": {
+    "title": "Không thể đọc tệp cài đặt",
+    "notice": "Phiên này sử dụng cài đặt mặc định và sẽ không lưu các thay đổi; lịch sử, phím tắt và kiểm tra cập nhật sẽ bị tạm dừng. Đóng chương trình đang sử dụng tệp và khởi động lại Argus để khôi phục cài đặt của bạn."
+  },
+  "search": {
+    "placeholder": "Tìm kiếm cài đặt",
+    "noMatch": "Không có cài đặt phù hợp"
+  },
+  "transfer": {
+    "title": "Tệp cấu hình",
+    "desc": "Xuất cài đặt và tùy chọn giao diện sang tệp để nhập trên máy tính khác hoặc sau khi cài đặt lại. Argus khởi động lại sau khi nhập.",
+    "excluded": "Không bao gồm lịch sử và các mục dành riêng cho máy (khởi động khi đăng nhập, quyền, quyền truy cập AI, GPU, thư mục và vị trí cửa sổ).",
+    "export": "Xuất…",
+    "import": "Nhập…",
+    "filter": "Cấu hình Argus",
+    "fileStem": "Argus-config",
+    "exported": "Đã xuất tệp cấu hình.",
+    "confirm": {
+      "title": "Nhập cấu hình",
+      "body": "Thao tác này sẽ thay thế cài đặt hiện tại và tùy chọn giao diện, đồng thời khởi động lại Argus.\n\nĐược xuất từ Argus {version}, {time}",
+      "action": "Nhập và khởi động lại"
+    },
+    "error": {
+      "export": "Không thể xuất tệp cấu hình: {error}",
+      "read": "Không thể đọc tệp cấu hình: {error}",
+      "tooLarge": "Tệp cấu hình vượt quá 4 MiB và không thể nhập được.",
+      "notConfig": "Tệp đã chọn không phải là tệp cấu hình Argus.",
+      "newerVersion": "Tệp cấu hình này đã được xuất bởi phiên bản mới hơn của Argus. Cập nhật Argus trước.",
+      "corrupt": "Tệp cấu hình bị hỏng và không thể nhập được.",
+      "apply": "Không thể nhập cấu hình: {error}",
+      "restart": "Đã nhập cấu hình nhưng Argus không thể khởi động lại: {error}"
+    }
+  },
+  "confirmEnd": {
+    "title": "Xác nhận trước khi kết thúc tác vụ"
+  },
+  "portable": {
+    "useInstaller": "Nhận trình cài đặt"
+  },
+  "portableCleanup": {
+    "title": "Xóa bản di động",
+    "desc": "Trước khi xóa tệp thực thi độc lập, hãy khôi phục Trình quản lý tác vụ, gỡ cài đặt dịch vụ đặc quyền và xóa tác vụ đã lên lịch cũng như mục khởi động trong một bước.",
+    "activeSummary": "Hiện đang hoạt động: {items}. Hãy dọn dẹp những thứ này trước khi xóa tệp để tránh các dịch vụ còn sót lại hoặc các phím tắt Trình quản lý tác vụ bị hỏng.",
+    "cleanSummary": "Không có thành phần cấp hệ thống nào đang hoạt động. Bạn có thể thoát và xóa tệp thực thi trực tiếp.",
+    "open": "Dọn dẹp các thành phần hệ thống",
+    "dialogTitle": "Dọn dẹp các thành phần hệ thống di động",
+    "dialogLead": "Các mục hệ thống đang hoạt động sẽ được khôi phục và xóa theo thứ tự an toàn (một lời nhắc của quản trị viên sẽ xuất hiện nếu cần):",
+    "sharedScope": "Tính năng thay thế Trình quản lý tác vụ và dịch vụ đặc quyền áp dụng cho toàn bộ PC, vì vậy chúng sẽ bị xóa ngay cả khi một tài khoản khác hoặc Argus đã cài đặt đã bật chúng. Việc chạy với quyền quản trị viên và bắt đầu đăng nhập chỉ được xóa cho tài khoản này.",
+    "statusWillRestore": "Sẽ khôi phục Windows Task Manager",
+    "statusWillUninstall": "Sẽ dừng và xóa các tệp dịch vụ và được bảo vệ",
+    "statusWillRemove": "Sẽ xóa",
+    "statusDeletePending": "Đang chờ Windows hoàn tất quá trình gỡ bỏ",
+    "statusNotEnabled": "Chưa bật",
+    "statusChecking": "Đang kiểm tra…",
+    "statusUnknown": "Không thể kiểm tra",
+    "pawnioNote": "Trình điều khiển PawnIO được chia sẻ không bị xóa ở đây; nếu không có phần mềm nào khác sử dụng phần mềm này, hãy gỡ cài đặt riêng phần mềm đó trong Cài đặt Windows → Ứng dụng.",
+    "openApps": "Mở cài đặt Ứng dụng",
+    "deleteData": "Đồng thời xóa cài đặt, lịch sử và nhật ký chẩn đoán",
+    "deleteDataHint": "Xóa vĩnh viễn các thư mục lịch sử và cấu hình của tài khoản này.",
+    "run": "Dọn dẹp",
+    "running": "Dọn dẹp các thành phần hệ thống; phê duyệt lời nhắc của quản trị viên nếu được hiển thị…",
+    "doneTitle": "Các thành phần hệ thống đã được dọn dẹp",
+    "doneBody": "Bây giờ bạn có thể thoát Argus và xóa tệp thực thi di động.",
+    "doneDeletePending": "Dịch vụ đặc quyền được đánh dấu để xóa và sẽ hoàn tất việc xóa sau khi các chương trình kiểm tra đóng lại hoặc Windows khởi động lại. Bây giờ bạn có thể thoát và xóa tệp thực thi di động.",
+    "doneCopyLocked": "Dịch vụ, tác vụ theo lịch trình và thay thế Trình quản lý tác vụ đã bị xóa; bản sao được bảo vệ hiện đang chạy được lên lịch xóa vào lần khởi động lại Windows tiếp theo. Bây giờ bạn có thể thoát và xóa tệp thực thi di động.",
+    "doneDataLeft": "Một số tệp trong các thư mục dữ liệu này vẫn đang được sử dụng và có thể bị xóa sau khi thoát Argus: {paths}",
+    "nothingToClean": "Không có thành phần hệ thống nào cần dọn dẹp. Bạn có thể thoát và xóa tệp thực thi trực tiếp.",
+    "uncertain": "Không thể kiểm tra một số thành phần hệ thống. Chạy dọn dẹp trước khi xóa tệp; nó kiểm tra lại chúng và loại bỏ bất kỳ cái nào vẫn còn hoạt động.",
+    "revealAndQuit": "Hiển thị tệp và thoát",
+    "quitOnly": "Thoát khỏi Argus",
+    "failed": "Dọn dẹp không thành công: {error}"
+  },
+  "nameMarks": {
+    "title": "Dấu hiệu bên cạnh tên",
+    "desc": "Hiển thị trạng thái và loại của chương trình sau tên chương trình trên trang Tiến trình và Lịch sử.",
+    "hung": "Các chương trình không phản hồi",
+    "hungDesc": "Khi một cửa sổ của tiến trình ngừng phản hồi. Các tiến trình bị tạm dừng bị loại bỏ.",
+    "x86": "chương trình 32-bit",
+    "elevated": "Chạy với quyền quản trị viên",
+    "elevatedDesc": "Chỉ các tiến trình trong phiên của người dùng không phải là tiến trình hệ thống.",
+    "signature": "Chữ ký số",
+    "signatureDesc": "Đánh dấu các chương trình chưa được ký hoặc có chữ ký không hợp lệ. Khi tính năng này tắt, chữ ký chỉ được kiểm tra khi cột Chữ ký số được hiển thị hoặc thông tin chi tiết đang mở.",
+    "summary": "{on}/{total} đã bật"
+  }
+}

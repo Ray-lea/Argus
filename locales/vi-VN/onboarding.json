@@ -1,0 +1,88 @@
+{
+  "skip": "Bỏ qua",
+  "back": "Quay lại",
+  "next": "Tiếp",
+  "finish": "Bắt đầu",
+  "saveFailed": "Không thể lưu cài đặt: {error}",
+  "welcome": {
+    "title": "Chào mừng đến với Argus",
+    "body": "Argus là một trình quản lý tác vụ hiện đại dành cho Windows. Nó hiển thị các tiến trình, hiệu năng, dịch vụ, ứng dụng khởi động và kết nối mạng, đồng thời lưu giữ lịch sử sử dụng tài nguyên. Một số bước tiếp theo sẽ thiết lập những thông tin cần thiết. Mọi bước đều có thể được bỏ qua và mọi thứ có thể được thay đổi sau trong Cài đặt."
+  },
+  "display": {
+    "title": "Hiển thị và làm mới",
+    "navHint": "Ngăn bên chỉ hiển thị các biểu tượng theo mặc định và mở rộng để hiển thị tên trang.",
+    "motionHint": "Hiệu ứng chuyển cảnh khi chuyển trang và mở menu và hộp thoại.",
+    "intervalHint": "Khoảng thời gian ngắn hơn giúp dữ liệu mới hơn nhưng khiến bản thân Argus sử dụng nhiều tài nguyên hơn."
+  },
+  "background": {
+    "title": "Ở trong nền",
+    "body": "Argus có thể ở trong khay, ghi lại lịch sử và áp dụng các quy tắc, sẵn sàng khi cần.",
+    "autostartHint": "Khởi động âm thầm trong khay hệ thống, không có cửa sổ.",
+    "hotkey": "Nhấn {hotkey} bất cứ lúc nào để hiển thị hoặc ẩn Argus; nó có thể được thay đổi trong Cài đặt.",
+    "hotkeyOff": "Phím tắt hiển thị hoặc ẩn Argus bị tắt. Nó có thể được bật lại trong Cài đặt.",
+    "hotkeyTaken": "{shortcut} đang được Windows hoặc ứng dụng khác sử dụng (có thể là một ứng dụng khác đang chạy Argus). Chọn một kết hợp khác trong Cài đặt.",
+    "hotkeyProblem": "{problem} Có thể thay đổi phím tắt trong Cài đặt."
+  },
+  "components": {
+    "title": "Khay và màn hình",
+    "body": "Xem cách hệ thống hoạt động mà không cần mở cửa sổ: khay, thanh tác vụ và màn hình nền đều có thể hiển thị các số liệu trực tiếp.",
+    "trayHint": "Mọi kiểu trừ biểu tượng ứng dụng đều hiển thị mức sử dụng CPU trực tiếp.",
+    "taskbarHint": "Giữ CPU, bộ nhớ và các số liệu khác trên thanh tác vụ.",
+    "desktopHint": "Hiển thị các số liệu trong một cửa sổ nhỏ trên màn hình nền.",
+    "more": "Chọn số liệu, kiểu và ngưỡng trên trang Thành phần."
+  },
+  "update": {
+    "title": "Luôn cập nhật",
+    "body": "Argus nhận được phiên bản mới từ GitHub Releases. Trình cài đặt phải vượt qua quá trình kiểm tra chữ ký và không có gì được cài đặt mà không có xác nhận.",
+    "checkHint": "Khoảng một phút sau khi bắt đầu, sau đó mỗi ngày một lần.",
+    "notifyHint": "Sử dụng thông báo của Windows trong khi Argus bị ẩn hoặc không hoạt động.",
+    "betaHint": "Bản Beta cũng nhận được bản phát hành trước: các tính năng mới sớm hơn nhưng có thể kém ổn định hơn.",
+    "routeAuto": "Tự động",
+    "unavailable": "Phiên bản này không thể tự cập nhật."
+  },
+  "privilege": {
+    "title": "Dịch vụ đặc quyền (tùy chọn)",
+    "body": "Theo mặc định, Argus chạy như một người dùng tiêu chuẩn, vì vậy nó không thể đọc thông tin về một số tiến trình hệ thống hoặc kết thúc hoặc điều chỉnh chúng. Dịch vụ đặc quyền tùy chọn chạy ở chế độ nền dưới dạng SYSTEM. Với nó, Argus có thể:",
+    "bodyElevated": "Argus đang chạy với quyền quản trị viên, vì vậy quản lý tiến trình không cần dịch vụ đặc quyền; cảm biến nhân và thay thế Trình quản lý tác vụ vẫn cần dịch vụ này. Dịch vụ đặc quyền tùy chọn chạy nền dưới dạng SYSTEM. Với dịch vụ này, Argus có thể:",
+    "features": {
+      "end": "Kết thúc, tạm dừng hoặc tiếp tục các tiến trình của người dùng khác (ngoại trừ các tiến trình hệ thống nghiêm trọng)",
+      "tune": "Đặt chế độ ưu tiên và hiệu quả (cũng thông qua các quy tắc), I/O và mức độ ưu tiên của bộ nhớ",
+      "inspect": "Xem các khóa tệp, mạng và lưu lượng ổ đĩa trên mỗi tiến trình cũng như dữ liệu SMART của ổ đĩa",
+      "control": "Kiểm soát và xóa các dịch vụ Windows cũng như đóng các kết nối mạng",
+      "sensors": "Cung cấp quyền truy cập vào cảm biến nhân (trình điều khiển được bật riêng)"
+    },
+    "risk": "Quyền này thuộc về tài khoản Windows hiện tại: bất kỳ chương trình nào chạy trong tài khoản này đều có thể sử dụng các chức năng này, tương đương với một phần quyền quản trị viên. Chỉ cài đặt nó trên tài khoản bạn sử dụng.",
+    "replace": "Các bước sau đây cung cấp cảm biến nhân và thay thế Trình quản lý tác vụ.",
+    "manage": "Xem chi tiết, cập nhật hoặc cài đặt lại trong Cài đặt → Quyền."
+  },
+  "sensors": {
+    "title": "Cảm biến nhân (tùy chọn)",
+    "body": "Đọc các cảm biến bên trong của bộ xử lý để biết dữ liệu về nhiệt độ và nguồn điện.",
+    "install": "Quyền quản trị viên được yêu cầu khi PawnIO cần được cài đặt hoặc khởi động.",
+    "checking": "Kiểm tra trạng thái",
+    "enabled": "Đã bật",
+    "disabled": "Chưa bật",
+    "needsService": "Cài đặt và khởi động dịch vụ đặc quyền trước. Bạn có thể cập nhật dịch vụ hiện có không thể kết nối trong Cài đặt.",
+    "configureService": "Thiết lập dịch vụ",
+    "enable": "Bật cảm biến nhân",
+    "manage": "Xem số liệu trên trang Hiệu năng và tắt cảm biến trong Cài đặt → Quyền. Tắt chúng không gỡ cài đặt trình điều khiển được chia sẻ."
+  },
+  "taskManager": {
+    "title": "Thay thế Trình quản lý tác vụ (tùy chọn)",
+    "body": "Khi bật, Ctrl+Shift+Esc, Trình quản lý tác vụ trong menu ngữ cảnh của thanh tác vụ và các cách mở Trình quản lý tác vụ khác sẽ mở Argus.",
+    "scope": "Điều này áp dụng cho toàn bộ PC; các tài khoản khác vẫn mở Windows Task Manager. Nếu Argus không thể khởi động, Windows Task Manager sẽ mở thay thế.",
+    "undo": "Bạn có thể tắt tính năng này bất kỳ lúc nào trong Cài đặt → Quyền và công cụ khôi phục độc lập sẽ hoạt động ngay cả khi giao diện hoặc dịch vụ không thể chạy.",
+    "needsService": "Việc thay thế dựa vào dịch vụ đặc quyền; trước tiên hãy cài đặt và khởi động nó ở bước Dịch vụ đặc quyền."
+  },
+  "tips": {
+    "title": "Bạn đã sẵn sàng",
+    "body": "Một số cách để di chuyển nhanh hơn:",
+    "pages": "{keys} hoặc {cycle} chuyển trang, {search} tìm kiếm trang hiện tại",
+    "menu": "Nhấp chuột phải vào tiến trình để kết thúc, đổi mức ưu tiên, bật chế độ hiệu quả hoặc thêm quy tắc; Ctrl + nhấp hoặc Shift + nhấp để chọn nhiều mục và thao tác cùng lúc",
+    "pick": "Kéo nút hình chữ thập ở trên cùng bên phải vào bất kỳ cửa sổ nào để tìm tiến trình của nó",
+    "drop": "Thả một tệp hoặc thư mục vào cửa sổ để tìm các tiến trình đang sử dụng nó",
+    "history": "Trang Lịch sử ghi lại mức sử dụng tài nguyên và các tiến trình hoạt động nhiều nhất tại mỗi thời điểm; mục Theo dõi tiến trình trong menu ngữ cảnh của tiến trình sẽ tiếp tục ghi số liệu của chương trình đó",
+    "ai": "Bật Cài đặt → Truy cập AI để cho phép ứng dụng khách AI trên máy tính này đọc các tiến trình, hiệu năng và lịch sử thông qua MCP",
+    "reopen": "Hướng dẫn này có thể được mở lại bất cứ lúc nào từ trang Giới thiệu."
+  }
+}

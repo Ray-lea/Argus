@@ -1,0 +1,73 @@
+{
+  "title": "Chạy tác vụ mới",
+  "description": "Mở một ứng dụng, thư mục hoặc tài liệu. Đối số khởi động được hỗ trợ.",
+  "command": "Mở",
+  "placeholder": "explorer.exe hoặc đường dẫn ứng dụng",
+  "browse": "Duyệt…",
+  "administrator": "Chạy với quyền quản trị viên",
+  "administratorHint": "Cần có sự ủy quyền của Windows trước khi khởi chạy.",
+  "run": "Chạy",
+  "running": "Đang khởi động…",
+  "waiting": "Đang chờ Windows hoàn tất việc khởi động tác vụ hoặc yêu cầu ủy quyền.",
+  "started": "Tác vụ mới được gửi.",
+  "code": "Mã lỗi: {code}",
+  "explorer": {
+    "title": "Khởi động lại Windows Explorer",
+    "restart": "Khởi động lại",
+    "confirm": "Màn hình nền và thanh tác vụ sẽ biến mất trong thời gian ngắn. Cửa sổ Explorer và các hoạt động tệp đang diễn ra có thể bị ảnh hưởng.",
+    "restarting": "Đang khởi động lại Windows Explorer…",
+    "done": "Windows Explorer đã khởi động lại. Màn hình nền và thanh tác vụ đã sẵn sàng.",
+    "recover": "Chạy Windows Explorer",
+    "errorCode": "{error} ({code})",
+    "error": {
+      "stale": "Windows Explorer đã thoát hoặc đã thay đổi. Hãy làm mới danh sách và thử lại.",
+      "unsupported": "Bản chạy Explorer này không hỗ trợ khởi động lại an toàn. Nó không bị đóng.",
+      "permission": "Không thể truy cập Explorer của máy tính để bàn hiện tại. Nó không bị đóng.",
+      "prepare": "Không thể chuẩn bị môi trường khởi động lại Explorer. Nó không bị đóng.",
+      "shutdown": "Windows Explorer chưa khởi động lại xong. Hãy thử lại ngay.",
+      "restore": "Windows Explorer chưa được phục hồi. Chọn Chạy Windows Explorer để mở lại.",
+      "busy": "Windows Explorer đã khởi động lại. Hãy thử lại ngay."
+    }
+  },
+  "error": {
+    "invalid": "Nhập tên ứng dụng, đường dẫn hoặc lệnh hợp lệ, tối đa 8192 ký tự.",
+    "emptyUser": "Nhập tên người dùng mục tiêu hợp lệ (chẳng hạn như DOMAIN\\User hoặc tài khoản cục bộ).",
+    "cancelled": "Ủy quyền Windows đã bị hủy. Tác vụ chưa được bắt đầu.",
+    "notFound": "Không thể tìm thấy ứng dụng hoặc đường dẫn. Kiểm tra đầu vào hoặc chọn Duyệt.",
+    "accessDenied": "Windows từ chối khởi chạy. Kiểm tra quyền truy cập.",
+    "logonFailed": "Tên người dùng hoặc mật khẩu không chính xác hoặc tài khoản không thể đăng nhập tương tác.",
+    "identityUnavailable": "Không thể nhận được mã thông báo cho danh tính hệ thống đã chọn. Đảm bảo dịch vụ Windows của nó không bị tắt.",
+    "standardUnavailable": "Không thể chuẩn bị môi trường khởi chạy cấp phép tiêu chuẩn.",
+    "elevationRequired": "Ứng dụng này yêu cầu quyền quản trị viên. Chọn Chạy với quyền quản trị viên và thử lại.",
+    "noAssociation": "Không có ứng dụng nào được liên kết với mục này.",
+    "busy": "Một yêu cầu khởi chạy khác vẫn đang được tiến hành. Hãy thử lại ngay.",
+    "os": "Windows không thể bắt đầu tác vụ này."
+  },
+  "identity": {
+    "label": "Chạy dưới dạng",
+    "standard": "Người dùng hiện tại (tiêu chuẩn)",
+    "administrator": "Người dùng hiện tại (quản trị viên)",
+    "otherUser": "Người dùng khác…",
+    "system": "SYSTEM",
+    "trustedInstaller": "TrustedInstaller"
+  },
+  "allPrivileges": "Bật tất cả các đặc quyền",
+  "allPrivilegesHint": "Bật tất cả các đặc quyền có trong mã thông báo mục tiêu (gỡ lỗi, sao lưu, khôi phục, sở hữu và các đặc quyền khác).",
+  "otherUser": {
+    "user": "Tên người dùng",
+    "userPlaceholder": "DOMAIN\\User hoặc tài khoản cục bộ",
+    "pickSession": "Chọn tài khoản đã ghi lại",
+    "password": "Mật khẩu",
+    "passwordPlaceholder": "Mật khẩu tài khoản (để trống nếu không có)",
+    "showPassword": "Hiển thị mật khẩu",
+    "hidePassword": "Ẩn mật khẩu",
+    "elevatedHint": "Bắt đầu bằng mã thông báo quản trị viên của tài khoản mục tiêu; yêu cầu Windows cấp quyền trước khi chạy với các quyền người dùng tiêu chuẩn."
+  },
+  "danger": {
+    "hint": "Danh tính này có thể sửa đổi các tệp hệ thống được bảo vệ và Registry.",
+    "title": "Cảnh báo đặc quyền cao",
+    "intro": "Tác vụ này sẽ chạy với danh tính và đặc quyền đã chọn, đồng thời có thể sửa đổi Registry và tệp hệ thống được bảo vệ. Những sai sót có thể làm hỏng Windows hoặc gây mất dữ liệu; xác minh lệnh và đối số bên dưới trước khi tiếp tục.",
+    "identityWithPrivileges": "{identity} · Tất cả các đặc quyền",
+    "confirm": "Vẫn chạy"
+  }
+}
