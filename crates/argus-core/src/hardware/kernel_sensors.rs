@@ -1,5 +1,6 @@
 //! The fixed, read-only sensor snapshot returned by the privileged broker.
 
+use super::{UnsupportedCpu, UnsupportedSmuTable};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -424,6 +425,9 @@ pub struct IntegratedGpuLimit {
 #[serde(default, rename_all = "camelCase")]
 pub struct CpuSensors {
     pub state: SensorState,
+    /// Why the state is `Unsupported`; older services do not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsupported_cpu: Option<UnsupportedCpu>,
     /// Older builds sharing this development protocol have no memory operation.
     pub memory_snapshot_available: bool,
     pub package_celsius: Option<f32>,
@@ -441,8 +445,14 @@ pub struct CpuSensors {
     pub cores: Vec<CpuCoreSensors>,
     pub smu_state: Option<SmuState>,
     pub smu_table_version: Option<u32>,
+    /// Why the table is not decoded; older services do not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsupported_smu_table: Option<UnsupportedSmuTable>,
     pub thermal_throttling: Option<bool>,
     pub board_sensor: Option<String>,
+    /// The ID of a Super I/O chip that is found but not supported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unknown_board_chip: Option<u16>,
     pub board_fans: Vec<CpuFanReading>,
     pub board_metrics: Vec<BoardMetric>,
     pub limits: Vec<CpuLimitStatus>,

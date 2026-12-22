@@ -5,6 +5,8 @@ mod cpu;
 pub(crate) mod guard;
 mod memory;
 
+pub(crate) use cpu::smu_sample::{sample as sample_smu_table, with_candidates};
+
 use crate::poller::HostSnapshotPoller;
 use argus_core::hardware::{CpuSensors, SensorState};
 use std::sync::Arc;
@@ -158,7 +160,7 @@ struct NativeSource {
     reader: Option<cpu::CpuReader>,
     attempt: Option<Instant>,
     driver_version: Option<u32>,
-    state: SensorState,
+    closed: cpu::Closed,
     package_only: bool,
     affinity: Option<cpu::Affinity>,
 }
@@ -192,7 +194,7 @@ impl crate::snapshot::Source for NativeSource {
             };
             match opened {
                 Ok(reader) => self.reader = Some(reader),
-                Err(state) => self.state = state,
+                Err(closed) => self.closed = closed,
             }
         }
         self.reader
@@ -204,12 +206,12 @@ impl crate::snapshot::Source for NativeSource {
                     reader.sample()
                 }
             })
-            .unwrap_or_else(|| CpuSensors::unavailable(self.state))
+            .unwrap_or_else(|| self.closed.frame())
     }
     fn idle(&mut self) {
         self.reader = None;
         self.attempt = None;
-        self.state = SensorState::Pending;
+        self.closed = cpu::Closed::default();
         self.affinity = None;
     }
 }
@@ -241,6 +243,7 @@ impl DriverReport {
 pub struct SensorClient {
     memory: memory::Client,
     poller: HostSnapshotPoller<Arc<CpuSensors>>,
+    support: argus_core::hardware::SupportLog,
     /// When the poll cadence was last sent, and which.
     last: Option<(Instant, Duration)>,
 }
@@ -307,6 +310,7 @@ impl SensorClient {
             poller: HostSnapshotPoller::spawn_cadence("argus-sensor-client", move || {
                 Arc::new(read())
             }),
+            support: Default::default(),
             last: None,
         }
     }
@@ -353,6 +357,9 @@ impl SensorClient {
                 .map(|c| (*c.value).clone())
                 .unwrap_or_default(),
         );
+        // Here rather than in the service: its own log is fetched only when
+        // the sensors fail, and these are ones that read.
+        self.support.note(&snapshot.hardware);
         if snapshot
             .hardware
             .cpu_sensors

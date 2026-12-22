@@ -25,6 +25,7 @@ mod sensors;
 mod smooth_motion;
 #[cfg(windows)]
 pub mod startup_probe;
+mod support;
 mod vendor_gpu;
 
 #[cfg(windows)]
@@ -55,6 +56,10 @@ pub use npu::NpuStats;
 pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 #[cfg(windows)]
 pub use smooth_motion::smooth_motion_enabled;
+pub use support::{
+    SmuSampleState, SmuTableFrame, SmuTableSample, SupportGap, SupportLog, UnsupportedCpu,
+    UnsupportedSmuTable, support_gaps,
+};
 pub use vendor_gpu::GpuPowerSource;
 
 /// The adapters the performance page lists and those it leaves out, as

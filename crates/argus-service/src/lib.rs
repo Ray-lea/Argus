@@ -271,6 +271,25 @@ pub fn disk_details(index: u32) -> argus_core::hardware::disk_details::DiskDetai
     local
 }
 
+/// Frames of a power table that is not decoded, for a support report. Asked
+/// for by the user only; it takes a second or two.
+pub fn smu_table_sample() -> argus_core::hardware::SmuTableSample {
+    use argus_core::hardware::{SmuSampleState, SmuTableSample};
+    let state = match route(Operation::SmuTableSample {}) {
+        Ok(Routed::Replied(reply)) => match *reply {
+            Reply::SmuTable(sample) => return sensors::with_candidates(*sample),
+            _ => SmuSampleState::Unavailable,
+        },
+        Ok(Routed::Absent) => SmuSampleState::ServiceUnavailable,
+        Ok(Routed::Outdated) => SmuSampleState::ServiceOutdated,
+        Err(_) => SmuSampleState::Unavailable,
+    };
+    SmuTableSample {
+        state,
+        ..Default::default()
+    }
+}
+
 /// None means no service is installed. Once connected, never retry a mutation
 /// locally: a lost reply does not tell us whether the operation already ran.
 pub fn request(operation: Operation) -> Result<Option<Reply>, ServiceIssue> {

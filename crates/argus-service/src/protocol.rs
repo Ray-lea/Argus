@@ -18,6 +18,8 @@ pub enum Operation {
     NetworkSnapshot,
     SensorSnapshot {},
     MemorySnapshot {},
+    /// Frames of the AMD power table, only where its layout is not known.
+    SmuTableSample {},
     DiskSnapshot {},
     DiskDetails {
         index: u32,
@@ -117,6 +119,7 @@ pub enum Reply {
     DiskDetails(Box<argus_core::hardware::disk_details::DiskDetails>),
     Sensors(Box<argus_core::hardware::CpuSensors>),
     Memory(Option<argus_core::hardware::MemorySensors>),
+    SmuTable(Box<argus_core::hardware::SmuTableSample>),
     Handles(argus_core::handles::HandleReport),
     Priority(Priority),
     Error(ActionError),
@@ -315,6 +318,7 @@ impl Operation {
             | Self::NetworkSnapshot
             | Self::SensorSnapshot {}
             | Self::MemorySnapshot {}
+            | Self::SmuTableSample {}
             | Self::DiskSnapshot {}
             | Self::RestoreTaskManager => {}
         }
@@ -363,6 +367,32 @@ mod tests {
         }
         assert!(Operation::DiskDetails { index: 0 }.validate().is_ok());
         assert!(Operation::DiskDetails { index: 4096 }.validate().is_err());
+    }
+
+    #[test]
+    fn a_table_sample_takes_no_argument_and_its_reply_fits_the_frame() {
+        use argus_core::hardware::{CpuCoreSensors, CpuSensors, SmuTableFrame, SmuTableSample};
+        assert!(serde_json::from_str::<Operation>(r#"{"op":"smuTableSample"}"#).is_ok());
+        for input in [
+            r#"{"op":"smuTableSample","address":4096}"#,
+            r#"{"op":"smuTableSample","version":4980743}"#,
+            r#"{"op":"smuTableSample","bytes":65536}"#,
+        ] {
+            assert!(serde_json::from_str::<Operation>(input).is_err());
+        }
+        let frame = SmuTableFrame {
+            words: vec![u32::MAX; 1024],
+            readings: CpuSensors {
+                cores: vec![CpuCoreSensors::default(); 64],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let reply = Reply::SmuTable(Box::new(SmuTableSample {
+            frames: vec![frame; 3],
+            ..Default::default()
+        }));
+        assert!(serde_json::to_vec(&reply).unwrap().len() < MAX_REPLY / 4);
     }
 
     #[test]
