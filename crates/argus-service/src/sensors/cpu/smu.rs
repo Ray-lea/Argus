@@ -515,6 +515,28 @@ mod tests {
     }
 
     #[test]
+    fn a_table_is_long_enough_for_the_last_field_decoded_from_it() {
+        for (version, index, kind) in [
+            (0x540004, 540, Kind::L3Ccd2Celsius),
+            (0x1e0004, 178, Kind::MemoryMhz),
+            (0x370000, 0x72c / 4, Kind::VddpVolts),
+            (0x621202, 596, Kind::L3Ccd2Celsius),
+        ] {
+            let layout = layouts().iter().find(|l| l.version == version).unwrap();
+            let mut table = vec![f32::NAN; layout.bytes.div_ceil(4)];
+            let value = match kind {
+                Kind::VddpVolts => 0.9,
+                Kind::MemoryMhz => 1600.0,
+                _ => 50.0,
+            };
+            *table.get_mut(index).unwrap() = value;
+            let mut frame = CpuSensors::default();
+            decode(layout, &table, &mut frame, &[]);
+            assert_eq!(frame.value(kind), Some(value), "{version:x}");
+        }
+    }
+
+    #[test]
     fn apu_and_raphael_tables_decode_corroborated_thermal_limits() {
         for (version, index, expected) in [
             (0x400005, 16, 105.0),
