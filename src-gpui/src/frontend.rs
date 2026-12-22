@@ -653,6 +653,7 @@ impl Desktop {
                 clock: Rc::new(RefCell::new(motion::Clock::new(motion::Mode::Off))),
                 entries: RefCell::new(HashMap::new()),
                 preview_count: Cell::new(0),
+                page_reclaim: None,
                 layer: None,
                 active: Rc::new(RefCell::new(HashSet::new())),
                 placements: Rc::new(RefCell::new(HashMap::new())),

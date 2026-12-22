@@ -38,13 +38,12 @@ impl Desktop {
         // their textures then (those are drawn for one window).
         let fading = self.perf.history.fading;
         let leaving_points = fading.and(self.perf.history.previous.clone());
-        let arriving_points = fading.and(self.perf.history.points.clone());
         let view = self.perf.history.view;
         let clock_lines = self
             .perf
             .history
             .flow_windows
-            .filter(|_| fading.is_none())
+            .filter(|_| fading.is_none() && self.perf.history.separate_ticks_until.is_none())
             .map(|(lanes, _)| {
                 let origin = lanes.start.at(lanes.sample_end);
                 let overscan = (lanes.sample_end - origin) / 8.;
@@ -123,9 +122,7 @@ impl Desktop {
             // they are drawn for, the old ones on those of theirs; the rows
             // cross-fade, and the axes then start from the new ones.
             let target = match fading {
-                Some(_) => {
-                    self.history_axes(lane, arriving_points.as_ref(), view, bucket, plot_height)
-                }
+                Some(_) => self.history_axes(lane, points, view, bucket, plot_height),
                 None => self.history_axes(lane, points, window_ms, bucket, plot_height),
             };
             let leaving = fading.zip(leaving_points.as_ref()).map(|(fade, old)| {
@@ -209,18 +206,14 @@ impl Desktop {
             }
             axes_moving |= eased.moving || fading.is_some();
             let fade = fading
-                .and(leaving_points.as_ref())
+                .and(leaving_points.as_deref())
                 .zip(leaving.as_ref())
                 .map(|(old, leaving)| (old, leaving, fading.map_or(1., |fade| fade.alpha)));
             let draw = LaneDraw {
                 presence,
                 multi,
                 eased: &eased,
-                points: if fading.is_some() {
-                    arriving_points.as_ref()
-                } else {
-                    points
-                },
+                points,
                 fade,
                 overlay_fade: overlay_fade.as_ref(),
                 bucket,

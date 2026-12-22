@@ -719,6 +719,8 @@ impl Desktop {
             "historyRange" => {
                 if let Some(id) = value.as_str() {
                     self.history_range_preference(id, window, cx);
+                    self.prefs.set(key, value);
+                    return;
                 }
             }
             "updateCheck" | "updateChannel" | "updateRoute" | "updateProxy" => {

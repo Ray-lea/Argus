@@ -1072,7 +1072,7 @@ pub fn history_points(
     origin: i64,
     keys: Vec<String>,
 ) -> history::HistorySeries {
-    history::series(dir, from, to, bucket, origin, &keys)
+    history::plot_series(dir, from, to, bucket, origin, &keys)
 }
 
 pub fn history_events(dir: &Path, from: i64, to: i64) -> Result<history::HistoryEvents, String> {

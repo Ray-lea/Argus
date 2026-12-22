@@ -7,6 +7,9 @@ use std::{
     rc::Rc,
 };
 
+#[path = "argus_event_arena.rs"]
+mod argus_event_arena;
+
 struct ArenaElement {
     value: *mut u8,
     drop: unsafe fn(*mut u8),
@@ -107,7 +110,10 @@ impl Arena {
     }
 
     pub fn capacity(&self) -> usize {
-        self.chunks.len() * self.chunk_size.get()
+        self.chunks
+            .iter()
+            .map(|c| c.end.addr() - c.start.addr())
+            .sum()
     }
 
     /// Marks the start of a scope (e.g. a window draw) whose allocations must stay

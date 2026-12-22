@@ -197,6 +197,7 @@ pub(in crate::frontend) struct ChartRuntime {
     pub clock: Rc<RefCell<motion::Clock>>,
     pub entries: RefCell<HashMap<String, charts::ChartEntry>>,
     pub preview_count: Cell<usize>,
+    pub page_reclaim: Option<Task<()>>,
     pub layer: Option<Entity<charts::ChartLayer>>,
     pub active: Rc<RefCell<HashSet<String>>>,
     pub placements: charts::Placements,

@@ -73,7 +73,7 @@ impl Desktop {
             .cloned();
         let source = drawn
             .filter(|points| points.from <= a && points.to >= b)
-            .or(self.perf.history.overview.as_ref());
+            .or(self.perf.history.overview.as_deref());
         let mut strip = div()
             .id("history-track")
             .relative()
@@ -137,14 +137,18 @@ impl Desktop {
                         .filter(|points| points.from <= ea && points.to >= eb)
                         .or(self.perf.history.overview.as_ref());
                     if let Some(points) = arriving {
-                        let curve = self.history_navigator_curve(
+                        let mut curve = self.history_navigator_curve(
                             format!("history-navigator-{generation}"),
                             reading,
                             points,
                             (ea, eb),
                             (start, stop),
-                            (ea as f64, Some((eb - ea) as f64)),
+                            state::FlowWindow::incoming(
+                                (ea, eb),
+                                self.history_flowing(cx).then(|| self.history_clock()),
+                            ),
                         );
+                        curve.prewarming = fade.alpha == 0.;
                         track = track
                             .child(div().absolute().inset_0().opacity(fade.alpha).child(curve));
                     }
@@ -385,6 +389,7 @@ impl Desktop {
             readout: Default::default(),
             captions: None,
             redraw_alone: true,
+            prewarming: false,
             raster_span: drawn.1,
             corner: STEP_CORNER,
         }
@@ -556,16 +561,45 @@ impl Desktop {
                 Some(quick.len() - 1),
                 Rc::new(Self::history_choose_range),
             );
-            self.history_read_ahead(window, cx);
+            self.history_read_ahead(&QUICK, window, cx);
         }
         window.refresh();
         cx.notify();
     }
 
-    /// Reads the drop-down's ranges ahead while it is open, so that the one
-    /// chosen zooms in with its points at once: what each would ask for,
-    /// unless kept already.
-    fn history_read_ahead(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// The longest shortcut can require decoding several days even at a
+    /// coarse plot resolution. Prepare just its curves once the page settles.
+    /// Leaving the page cancels the timer. Never prefetch process trends.
+    pub(super) fn history_prepare_long_range(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.nav.page != Page::History || self.perf.history.prepare_range.is_some() {
+            return;
+        }
+        let generation = self.perf.history.generation;
+        self.perf.history.prepare_range = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(450))
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if this.nav.page == Page::History
+                    && this.hidden_since.is_none()
+                    && this.perf.history.needs_long_preview(generation)
+                    && !crate::memory_pressure::reduced(
+                        crate::memory_pressure::available_memory(),
+                        false,
+                    )
+                {
+                    this.history_read_ahead(&["3d"], window, cx);
+                }
+            });
+        }));
+    }
+
+    /// Read only the ranges that are neither kept nor already on their way.
+    fn history_read_ahead(&mut self, ranges: &[&str], window: &mut Window, cx: &mut Context<Self>) {
         if self.options.fixture.is_some()
             || self.perf.history.source != super::state::Source::System
         {
@@ -575,7 +609,7 @@ impl Desktop {
         let now = self.history_now();
         let origin = local_midnight(now);
         let keys = self.history_keys();
-        for id in QUICK {
+        for &id in ranges {
             let Some(&(_, span)) = PRESETS.iter().find(|(preset, _)| *preset == id) else {
                 continue;
             };
@@ -583,8 +617,9 @@ impl Desktop {
             let from = now - span;
             let covers =
                 |points: &Points| points.matches(bucket, origin, &keys) && points.from <= from;
-            if self.perf.history.points.as_ref().is_some_and(covers)
-                || self.perf.history.stash.iter().any(covers)
+            if self.perf.history.points.as_deref().is_some_and(covers)
+                || self.perf.history.stash.iter().any(|p| covers(p))
+                || self.awaits(&Answer::HistoryAhead(id.to_string()))
             {
                 continue;
             }

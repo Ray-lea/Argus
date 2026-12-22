@@ -1,5 +1,11 @@
 # Argus patches
 
+The event arena starts with 16 KiB in `src/argus_event_arena.rs`. It spills into the original 1 MiB chunks for bursts or unusually large events. Addresses of queued events remain stable. The element arena keeps its original chunk size. `Arena::capacity` accounts for the size of each chunk.
+
+The foreground journal in `src/profiler/journal.rs` allocates its 4 MiB ring on the first call to `ForegroundJournal::collector`. Before then there is no cursor, so the foreground writer skips publication without waiting for storage. Each collector observes subsequent offers. The original capacity, publisher queue, per-reader cursor and slot synchronization remain in use once subscribed.
+
+`Window::upload_chart` in `src/window/argus_retained.rs` gives regenerable Windows charts a window-local atlas key. A successful upload can release the CPU frame even while the texture is on screen. The caller checks residency in prepaint and rebuilds after atlas invalidation. A fully transparent incoming curve can upload before its first visible frame without adding a sprite to the scene. Visible frames use the existing filtered tile paint path.
+
 `register_windows_graphics_filter` in `src/platform/argus_graphics.rs` lets the host check a hardware adapter's DXGI vendor ID, device ID and LUID before device creation. Without a filter, all adapters are allowed. `request_windows_opaque_window` selects the HWND path before window creation and respects a window mode already chosen by `windows_opaque_window_requested`.
 
 `Window::mark_sample_only_charts` in `src/window/argus_retained.rs` marks the current scene when live charts update on samples alone. `Scene::clear` resets the hint before the next paint. It does not change retained handles, draw order or frame requests.

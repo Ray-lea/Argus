@@ -164,11 +164,13 @@ impl Desktop {
                 self.perf
                     .history
                     .reveal_to(points.settled, points.bucket, Instant::now(), motion);
-            *points = points.until(cutoff);
+            if let std::borrow::Cow::Owned(clipped) = points.until(cutoff) {
+                *points = Rc::new(clipped);
+            }
             self.perf.history.reveal_moving = moving;
         }
-        let lanes = self.history_lanes(shown, drawn.as_ref(), window, cx);
-        let navigator = self.history_navigator(drawn.as_ref(), window, cx);
+        let lanes = self.history_lanes(shown, drawn.as_deref(), window, cx);
+        let navigator = self.history_navigator(drawn.as_deref(), window, cx);
         div()
             .id("history-chart")
             .flex_none()

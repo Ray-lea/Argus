@@ -18,6 +18,24 @@ fn window() -> (Arc<FrameWake>, FrameDemand) {
 }
 
 #[test]
+fn animation_posts_coalesce_and_never_replace_an_in_flight_paint() {
+    let (_, window) = window();
+    assert!(!window.post_frame(|| false));
+    assert!(!window.take_posted());
+    assert!(window.post_frame(|| true));
+    assert!(window.post_frame(|| panic!("duplicate frame")));
+    assert!(window.take_posted());
+    assert!(!window.take_posted());
+    {
+        let _guard = window.paint();
+        assert!(!window.post_frame(|| panic!("painting")));
+        assert!(!window.take_posted());
+    }
+    assert!(window.post_frame(|| true));
+    assert!(window.take_posted());
+}
+
+#[test]
 fn visibility_change_before_wait_is_not_lost() {
     let wake = FrameWake::default();
     let epoch = wake.epoch();

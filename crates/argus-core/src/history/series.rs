@@ -362,6 +362,33 @@ pub fn series(
     origin: i64,
     keys: &[String],
 ) -> HistorySeries {
+    read_series(dir, from, to, bucket, origin, keys, true)
+}
+
+/// The plot keeps the aggregated result and refreshes just its tail.
+/// Streaming a coarse multi-day scan avoids filling the entire decoded
+/// frame cache with channels the plot has already reduced to a few points.
+pub fn plot_series(
+    dir: &Path,
+    from: i64,
+    to: i64,
+    bucket: i64,
+    origin: i64,
+    keys: &[String],
+) -> HistorySeries {
+    let cache_frames = to.saturating_sub(from) < 2 * DAY_MS || bucket < MINUTE_MS;
+    read_series(dir, from, to, bucket, origin, keys, cache_frames)
+}
+
+fn read_series(
+    dir: &Path,
+    from: i64,
+    to: i64,
+    bucket: i64,
+    origin: i64,
+    keys: &[String],
+    cache_frames: bool,
+) -> HistorySeries {
     let _read = maintenance::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
@@ -485,7 +512,7 @@ pub fn series(
                     if !idx.try_visit_cached_v5_system_frames(range.clone(), &want, &mut visit)
                         && let Some(d) = read()
                     {
-                        d.visit_v5_system_frames(&want, visit);
+                        d.visit_v5_system_frames(&want, cache_frames, visit);
                     }
                     return;
                 }
@@ -604,6 +631,29 @@ pub fn series(
 mod tests {
     use super::*;
     use crate::history::tests::{snapshot, temp_dir};
+
+    #[test]
+    fn a_wide_plot_streams_the_same_values_without_retaining_raw_frames() {
+        let dir = temp_dir("plot-stream");
+        let base = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        for i in 0..410 {
+            rec.record(&snapshot(base + i * FRAME_MS, (i % 91) as f32, vec![]));
+        }
+        drop(rec);
+        let keys = ["cpu".into(), "memUsed".into(), "absent".into()];
+        let from = base - 3 * DAY_MS;
+        let to = base + 391 * FRAME_MS;
+        let plot = plot_series(&dir, from, to, 10 * MINUTE_MS, base, &keys);
+        assert!(plot.ts.len() >= 3);
+        assert_eq!(Index::cached_decoded_sys_bytes_for_dir(&dir), 0);
+        let full = series(&dir, from, to, 10 * MINUTE_MS, base, &keys);
+        assert_eq!(
+            serde_json::to_value(plot).unwrap(),
+            serde_json::to_value(full).unwrap()
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn live_cutover_owns_whole_buckets_and_alignment_survives_panning() {
