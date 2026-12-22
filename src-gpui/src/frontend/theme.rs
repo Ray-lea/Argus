@@ -183,7 +183,7 @@ impl Palette {
             ink: colors.foreground,
             muted: colors.muted_foreground,
             faint: parse_color(design()[table_key(dark)]["ink-3"].as_str().unwrap()),
-            background: if crate::platform::supports_backdrop() {
+            background: if crate::platform::supports_backdrop() && !eye() {
                 colors.background.opacity(0.)
             } else {
                 colors.background
@@ -257,12 +257,16 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     };
     tokens.colors.surface_foreground = color("ink");
     tokens.colors.primary = color("accent");
-    if let Some(accent) = argus_core::theme::accent_colors() {
-        tokens.colors.primary = parse_color(if mode == ThemeMode::Dark {
-            &accent.light2
-        } else {
-            &accent.dark1
-        });
+    // The eye-comfort palette keeps its own amber accent instead of the system
+    // accent colour, which would otherwise bring blue controls into the warm theme.
+    if !eye() {
+        if let Some(accent) = argus_core::theme::accent_colors() {
+            tokens.colors.primary = parse_color(if mode == ThemeMode::Dark {
+                &accent.light2
+            } else {
+                &accent.dark1
+            });
+        }
     }
     tokens.colors.primary_foreground = color("on-accent");
     tokens.colors.secondary = color("control");
@@ -316,6 +320,125 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     // Dialogs dim the window with their own fading layer (`dialogs::Scrim`);
     // the component backdrop only takes the clicks outside them.
     theme.colors.overlay = color("scrim").opacity(0.);
+    if eye() {
+        // Component-level legacy colours otherwise stay on the library's blue
+        // light palette; bring them into the warm eye-comfort palette too.
+        let primary = theme.colors.primary;
+        let on_primary = theme.colors.primary_foreground;
+        let ink = color("ink");
+        let ink2 = color("ink-2");
+        let stroke = color("stroke");
+        let layer = color("layer");
+        let hover = color("hover");
+        let control = color("control");
+        let clear = Hsla { a: 0., ..ink };
+        let flyout = Hsla {
+            a: 1.,
+            ..color("flyout")
+        };
+        let danger = theme.colors.danger;
+        let danger_foreground = theme.colors.danger_foreground;
+        let selected = primary.opacity(super::widgets::SELECTED_TINT);
+        let info = color("cpu");
+        let success = color("net");
+        let warning = color("io");
+        theme.colors.primary_hover = primary.opacity(0.9);
+        theme.colors.primary_active = primary.opacity(0.8);
+        theme.colors.secondary_hover = hover;
+        theme.colors.secondary_active = hover;
+        theme.colors.accordion = layer;
+        theme.colors.button = control;
+        theme.colors.button_hover = hover;
+        theme.colors.button_active = hover;
+        theme.colors.button_foreground = ink;
+        theme.colors.button_primary = primary;
+        theme.colors.button_primary_hover = primary.opacity(0.9);
+        theme.colors.button_primary_active = primary.opacity(0.8);
+        theme.colors.button_primary_foreground = on_primary;
+        theme.colors.button_secondary = control;
+        theme.colors.button_secondary_hover = hover;
+        theme.colors.button_secondary_active = hover;
+        theme.colors.button_secondary_foreground = ink;
+        theme.colors.button_danger = danger;
+        theme.colors.button_danger_hover = danger;
+        theme.colors.button_danger_active = danger;
+        theme.colors.button_danger_foreground = danger_foreground;
+        theme.colors.button_info = info;
+        theme.colors.button_info_hover = info.opacity(0.9);
+        theme.colors.button_info_active = info.opacity(0.8);
+        theme.colors.button_info_foreground = on_primary;
+        theme.colors.button_success = success;
+        theme.colors.button_success_hover = success.opacity(0.9);
+        theme.colors.button_success_active = success.opacity(0.8);
+        theme.colors.button_success_foreground = on_primary;
+        theme.colors.button_warning = warning;
+        theme.colors.button_warning_hover = warning.opacity(0.9);
+        theme.colors.button_warning_active = warning.opacity(0.8);
+        theme.colors.button_warning_foreground = on_primary;
+        theme.colors.info = info;
+        theme.colors.info_hover = info.opacity(0.9);
+        theme.colors.info_active = info.opacity(0.8);
+        theme.colors.info_foreground = on_primary;
+        theme.colors.success = success;
+        theme.colors.success_hover = success.opacity(0.9);
+        theme.colors.success_active = success.opacity(0.8);
+        theme.colors.success_foreground = on_primary;
+        theme.colors.warning = warning;
+        theme.colors.warning_hover = warning.opacity(0.9);
+        theme.colors.warning_active = warning.opacity(0.8);
+        theme.colors.warning_foreground = on_primary;
+        theme.colors.link = primary;
+        theme.colors.link_hover = primary.opacity(0.85);
+        theme.colors.link_active = primary.opacity(0.75);
+        theme.colors.caret = primary;
+        theme.colors.selection = primary.opacity(0.25);
+        theme.colors.list = clear;
+        theme.colors.list_hover = hover;
+        theme.colors.list_active = selected;
+        theme.colors.list_active_border = primary;
+        theme.colors.list_even = clear;
+        theme.colors.list_head = layer;
+        theme.colors.popover = flyout;
+        theme.colors.popover_foreground = ink;
+        theme.colors.group_box_foreground = ink;
+        theme.colors.progress_bar = primary;
+        theme.colors.scrollbar = clear;
+        theme.colors.scrollbar_thumb = color("scroll-thumb");
+        theme.colors.scrollbar_thumb_hover = color("scroll-thumb-hover");
+        theme.colors.slider_bar = control;
+        theme.colors.slider_thumb = primary;
+        theme.colors.chart_grid = stroke;
+        theme.colors.chart_bearish = color("temp");
+        theme.colors.drag_border = primary;
+        theme.colors.drop_target = primary.opacity(0.15);
+        theme.colors.description_list_label = layer;
+        theme.colors.description_list_label_foreground = ink2;
+        theme.colors.skeleton = layer;
+        theme.colors.sidebar = theme.colors.background;
+        theme.colors.sidebar_foreground = ink;
+        theme.colors.sidebar_primary = primary;
+        theme.colors.sidebar_primary_foreground = on_primary;
+        theme.colors.sidebar_accent = hover;
+        theme.colors.sidebar_accent_foreground = ink;
+        theme.colors.sidebar_border = stroke;
+        theme.colors.tab = clear;
+        theme.colors.table_foot = layer;
+        theme.colors.status_bar = control;
+        theme.colors.status_bar_border = stroke;
+        theme.colors.window_border = stroke;
+        theme.colors.red = danger;
+        theme.colors.red_light = danger.opacity(0.6);
+        theme.colors.green = success;
+        theme.colors.green_light = success.opacity(0.6);
+        theme.colors.blue = info;
+        theme.colors.blue_light = info.opacity(0.6);
+        theme.colors.yellow = warning;
+        theme.colors.yellow_light = warning.opacity(0.6);
+        theme.colors.magenta = color("mem");
+        theme.colors.magenta_light = color("mem").opacity(0.6);
+        theme.colors.cyan = color("cpu");
+        theme.colors.cyan_light = color("cpu").opacity(0.6);
+    }
     // Dialogs, menus and notices use an 8 px corner radius.
     theme.radius_lg = px(8.);
     theme.tokens = theme.colors.into();
