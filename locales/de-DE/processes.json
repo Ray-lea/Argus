@@ -101,7 +101,7 @@
     },
     "net": {
       "label": "Netzwerk",
-      "title": "Gesendete und empfangene Bytes pro Sekunde"
+      "title": "Gesendete und empfangene Bytes pro Sekunde, ohne Loopback"
     },
     "threads": {
       "label": "Threads",
@@ -241,11 +241,11 @@
     },
     "netReceived": {
       "label": "Netzwerkempfang",
-      "title": "Vom Prozess pro Sekunde empfangener Netzwerkverkehr."
+      "title": "Vom Prozess pro Sekunde empfangener Netzwerkverkehr, ohne Loopback."
     },
     "netSent": {
       "label": "Netzwerkversand",
-      "title": "Vom Prozess pro Sekunde gesendeter Netzwerkverkehr."
+      "title": "Vom Prozess pro Sekunde gesendeter Netzwerkverkehr, ohne Loopback."
     },
     "gpuEngine": {
       "label": "GPU-Engine",
@@ -374,6 +374,10 @@
     "signature": {
       "label": "Digitale Signatur",
       "title": "Wer die Programmdatei signiert hat, oder dass sie nicht signiert ist oder die Signatur die Prüfung nicht bestanden hat."
+    },
+    "netLoopback": {
+      "label": "Loopback",
+      "title": "Pro Sekunde mit Programmen auf diesem Computer ausgetauschte Bytes. Dieser Datenverkehr läuft über keinen Netzwerkadapter und ist in der Spalte „Netzwerk“ nicht enthalten."
     }
   },
   "noMatch": "Keine Prozesse stimmen mit „{query}“ überein.",
@@ -383,6 +387,8 @@
   },
   "suspended": "Angehalten",
   "netRates": "{sent} senden, {received} empfangen",
+  "netLoopbackRates": "Loopback: {sent} senden, {received} empfangen",
+  "netLoopbackUnavailable": "Der privilegierte Dienst ist zu alt, um Loopback-Datenverkehr zu unterscheiden, daher ist er in der Spalte „Netzwerk“ enthalten. Aktualisieren Sie ihn in den Einstellungen, um ihn getrennt anzuzeigen.",
   "section": {
     "apps": "Apps",
     "background": "Hintergrundprozesse",

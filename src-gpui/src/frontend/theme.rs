@@ -683,7 +683,7 @@ pub fn heat_alpha(field: &str, value: f64) -> f32 {
         "cpu" | "cpuKernel" | "cpuUser" | "gpu" => "percent",
         "mem" | "workingSet" | "commit" | "gpuDedicated" | "gpuShared" => "memory",
         "io" | "ioRead" | "ioWrite" | "ioOther" | "diskRead" | "diskWrite" | "net"
-        | "netReceived" | "netSent" => "rate",
+        | "netReceived" | "netSent" | "netLoopback" => "rate",
         _ => return 0.,
     };
     let rule = &heat[kind];

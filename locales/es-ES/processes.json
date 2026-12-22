@@ -103,7 +103,7 @@
     },
     "net": {
       "label": "Red",
-      "title": "Bytes enviados y recibidos por segundo"
+      "title": "Bytes enviados y recibidos por segundo, sin el bucle invertido"
     },
     "threads": {
       "label": "Subprocesos",
@@ -243,11 +243,11 @@
     },
     "netReceived": {
       "label": "Recepción de red",
-      "title": "Tráfico de red recibido por el proceso por segundo."
+      "title": "Tráfico de red recibido por el proceso por segundo, sin el bucle invertido."
     },
     "netSent": {
       "label": "Envío de red",
-      "title": "Tráfico de red enviado por el proceso por segundo."
+      "title": "Tráfico de red enviado por el proceso por segundo, sin el bucle invertido."
     },
     "gpuEngine": {
       "label": "Motor de GPU",
@@ -376,6 +376,10 @@
     "signature": {
       "label": "Firma digital",
       "title": "Quién firmó el archivo del programa, o si no tiene firma o la firma no ha superado la comprobación."
+    },
+    "netLoopback": {
+      "label": "Bucle invertido",
+      "title": "Bytes intercambiados por segundo con programas de este equipo. Este tráfico no pasa por ningún adaptador de red y la columna Red no lo incluye."
     }
   },
   "noMatch": "Ningún proceso coincide con “{query}”",
@@ -386,6 +390,8 @@
   },
   "suspended": "Suspendido",
   "netRates": "Envío {sent}, recepción {received}",
+  "netLoopbackRates": "Bucle invertido: envío {sent}, recepción {received}",
+  "netLoopbackUnavailable": "El servicio privilegiado es demasiado antiguo para distinguir el tráfico de bucle invertido, por lo que la columna Red lo incluye. Actualícelo en Configuración para verlo por separado.",
   "section": {
     "apps": "Aplicaciones",
     "background": "Procesos en segundo plano",

@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use argus_core::actions::ActionError;
 use argus_core::collector::LocalNetworkState;
+use argus_core::net_process::NetworkBytes;
 use argus_core::process::ProcessRow;
 use argus_core::rules::{self, ProcessRule, RuleEngine, RuleStats};
 use argus_core::{ProcessBirthMs, Snapshot};
@@ -275,8 +276,8 @@ impl Drop for RuleRunner {
 struct Rates {
     previous: Option<Arc<NetworkFrame>>,
     identities: HashMap<u32, ProcessBirthMs>,
-    values: HashMap<u32, (ProcessBirthMs, u64, u64)>,
-    old_scratch: HashMap<u32, (u64, u64, u64)>,
+    values: HashMap<u32, (ProcessBirthMs, NetworkBytes)>,
+    old_scratch: HashMap<u32, (u64, NetworkBytes)>,
     current_scratch: HashMap<u32, ProcessBirthMs>,
 }
 
@@ -323,14 +324,8 @@ impl Rates {
             if self.old_scratch.capacity() > old_reserve * 2 {
                 self.old_scratch.shrink_to(old_reserve);
             }
-            self.old_scratch.extend(
-                previous
-                    .counters
-                    .iter()
-                    .map(|&(pid, generation, _, sent, received)| {
-                        (pid, (generation, sent, received))
-                    }),
-            );
+            self.old_scratch
+                .extend(previous.counts().map(|c| (c.pid, (c.generation, c.bytes))));
             self.current_scratch.clear();
             let proc_reserve = processes.len() + 32;
             if self.current_scratch.capacity() > proc_reserve * 2 {
@@ -345,7 +340,8 @@ impl Rates {
             if self.values.capacity() > val_reserve * 2 {
                 self.values.shrink_to(val_reserve);
             }
-            for &(pid, generation, first_us, sent, received) in &frame.counters {
+            for counter in frame.counts() {
+                let pid = counter.pid;
                 let Some(&created) = self
                     .current_scratch
                     .get(&pid)
@@ -354,34 +350,29 @@ impl Rates {
                     continue;
                 };
                 let baseline = match self.old_scratch.get(&pid) {
-                    Some(&(g, s, r)) if g == generation => Some((s, r)),
-                    _ if first_us > previous.elapsed_us => Some((0, 0)),
-                    _ => None,
+                    Some(&(generation, bytes)) if generation == counter.generation => bytes,
+                    _ if counter.first_us > previous.elapsed_us => NetworkBytes::default(),
+                    _ => continue,
                 };
-                let Some((s, r)) = baseline else {
+                let Some(moved) = counter.bytes.checked_sub(baseline) else {
                     continue;
-                };
-                let (Some(sent), Some(received)) = (sent.checked_sub(s), received.checked_sub(r))
-                else {
-                    continue;
-                };
-                let rate = |bytes: u64| {
-                    ((u128::from(bytes) * 1_000_000) / u128::from(elapsed)).min(u64::MAX as u128)
-                        as u64
                 };
                 self.values
-                    .insert(pid, (created, rate(sent), rate(received)));
+                    .insert(pid, (created, moved.per_second(u128::from(elapsed))));
             }
         }
+        // An older service counts loopback traffic with the rest.
+        let split = frame.splits_loopback();
         for p in processes.iter_mut() {
-            p.net_sent = 0;
-            p.net_received = 0;
-            if let Some(&(created, sent, received)) = self.values.get(&p.pid)
-                && created == p.create_time
-            {
-                p.net_sent = sent;
-                p.net_received = received;
-            }
+            let rate = self
+                .values
+                .get(&p.pid)
+                .filter(|(created, _)| *created == p.create_time)
+                .map_or_else(NetworkBytes::default, |(_, rate)| *rate);
+            p.net_sent = rate.sent;
+            p.net_received = rate.received;
+            p.net_loopback_sent = split.then_some(rate.loopback_sent);
+            p.net_loopback_received = split.then_some(rate.loopback_received);
         }
         if advance {
             self.identities.clear();
@@ -683,7 +674,36 @@ mod tests {
             epoch: epoch.into(),
             elapsed_us: seconds * 1_000_000,
             counters: vec![(42, 1, 1, bytes, bytes * 2)],
+            loopback: vec![],
         })
+    }
+
+    #[test]
+    fn loopback_rates_are_separate_and_unknown_from_an_older_service() {
+        let frame = |seconds: u64, loopback: bool| {
+            Arc::new(NetworkFrame {
+                epoch: "a".into(),
+                elapsed_us: seconds * 1_000_000,
+                counters: vec![(42, 1, 1, seconds * 100, seconds * 200)],
+                loopback: if loopback {
+                    vec![(seconds * 3000, seconds * 4000)]
+                } else {
+                    vec![]
+                },
+            })
+        };
+        for (loopback, expected) in [(true, (Some(3000), Some(4000))), (false, (None, None))] {
+            let mut rates = Rates::default();
+            // The other process moves nothing, which is a reading too.
+            let mut processes = vec![process(42, 10), process(43, 10)];
+            rates.apply(frame(1, loopback), &mut processes);
+            assert_eq!(processes[0].net_loopback_sent, loopback.then_some(0));
+            rates.apply(frame(2, loopback), &mut processes);
+            let row = &processes[0];
+            assert_eq!((row.net_sent, row.net_received), (100, 200));
+            assert_eq!((row.net_loopback_sent, row.net_loopback_received), expected);
+            assert_eq!(processes[1].net_loopback_received, loopback.then_some(0));
+        }
     }
 
     #[test]
@@ -726,6 +746,7 @@ mod tests {
                     epoch: "half-second".into(),
                     elapsed_us: 1_000_000 + tick * 500_000,
                     counters: vec![(42, 1, 1, tick * tick * 250, tick * tick * 500)],
+                    loopback: vec![],
                 }),
                 &mut processes,
             );
@@ -743,6 +764,7 @@ mod tests {
                     epoch: "half-second".into(),
                     elapsed_us: 1_000_000 + tick * 500_000,
                     counters: vec![(42, 1, 1, 20250, 40500)],
+                    loopback: vec![],
                 }),
                 &mut processes,
             );
@@ -759,6 +781,7 @@ mod tests {
                 epoch: epoch.into(),
                 elapsed_us: us,
                 counters: vec![(42, 1, 0, bytes, bytes * 2)],
+                loopback: vec![],
             })
         };
         rates.apply(sample("a", 1_000_000, 0), &mut processes);
@@ -784,6 +807,7 @@ mod tests {
                 epoch: "a".into(),
                 elapsed_us: 1_000_000,
                 counters: vec![],
+                loopback: vec![],
             }),
             &mut processes,
         );
@@ -792,6 +816,7 @@ mod tests {
                 epoch: "a".into(),
                 elapsed_us: 2_000_000,
                 counters: vec![(42, 1, 2_000_000, 1000, 2000)],
+                loopback: vec![],
             }),
             &mut processes,
         );

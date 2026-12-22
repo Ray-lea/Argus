@@ -110,6 +110,7 @@ pub enum ProcessColumn {
     Net,
     NetReceived,
     NetSent,
+    NetLoopback,
     Gpu,
     GpuEngine,
     GpuDedicated,
@@ -212,6 +213,7 @@ impl ProcessColumn {
             "net" => Some(Self::Net),
             "netReceived" => Some(Self::NetReceived),
             "netSent" => Some(Self::NetSent),
+            "netLoopback" => Some(Self::NetLoopback),
             "gpu" => Some(Self::Gpu),
             "gpuEngine" => Some(Self::GpuEngine),
             "gpuDedicated" => Some(Self::GpuDedicated),
@@ -350,6 +352,13 @@ impl ProcessColumn {
             Self::Net => {
                 return (p.create_time.0 >= 0).then_some((p.net_sent + p.net_received) as f64);
             }
+            Self::NetLoopback => {
+                return p
+                    .net_loopback_sent
+                    .zip(p.net_loopback_received)
+                    .filter(|_| p.create_time.0 >= 0)
+                    .map(|(sent, received)| (sent + received) as f64);
+            }
             _ => {}
         }
         if p.counters_pending {
@@ -458,6 +467,7 @@ impl ProcessColumn {
             | Self::GpuShared
             | Self::NetSent
             | Self::NetReceived
+            | Self::NetLoopback
             | Self::Net => unreachable!(),
         }
     }
@@ -997,6 +1007,14 @@ pub const DEFINITIONS: &[Definition] = &[
     column(
         ProcessColumn::NetSent,
         "netSent",
+        "network",
+        Network,
+        110.,
+        true,
+    ),
+    column(
+        ProcessColumn::NetLoopback,
+        "netLoopback",
         "network",
         Network,
         110.,

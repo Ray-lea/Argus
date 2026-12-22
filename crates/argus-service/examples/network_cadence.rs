@@ -119,14 +119,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(local) = &mut local {
             if raw_local {
                 let bytes = local.take_bytes();
-                let (sent, received) = bytes.get(&pid).copied().unwrap_or_default();
+                let own = bytes.get(&pid).copied().unwrap_or_default();
                 let elapsed = t.duration_since(last_raw).as_secs_f64().max(0.001);
                 last_raw = t;
-                snapshot.processes[0].net_sent = (sent as f64 / elapsed) as u64;
-                snapshot.processes[0].net_received = (received as f64 / elapsed) as u64;
+                let rate = own.per_second((elapsed * 1e6) as u128);
+                let row = &mut snapshot.processes[0];
+                row.net_sent = rate.sent;
+                row.net_received = rate.received;
+                row.net_loopback_sent = Some(rate.loopback_sent);
+                row.net_loopback_received = Some(rate.loopback_received);
                 local_raw = serde_json::json!({
-                    "ownSent":sent,"ownReceived":received,"activePids":bytes.len(),
-                    "allBytes":bytes.values().map(|(s,r)| u128::from(*s) + u128::from(*r)).sum::<u128>(),
+                    "ownSent":own.sent,"ownReceived":own.received,
+                    "ownLoopbackSent":own.loopback_sent,"ownLoopbackReceived":own.loopback_received,
+                    "activePids":bytes.len(),
+                    "allBytes":bytes.values().map(|b| u128::from(b.sent) + u128::from(b.received)).sum::<u128>(),
+                    "allLoopback":bytes.values().map(|b| u128::from(b.loopback_sent) + u128::from(b.loopback_received)).sum::<u128>(),
                 });
             } else {
                 local.apply_rates(&mut snapshot.processes);
@@ -143,14 +150,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let peer_rate = if let Some(peer) = &mut peer {
             let mut rows = snapshot.processes.clone();
             peer.apply_rates(&mut rows);
-            Some((rows[0].net_sent, rows[0].net_received))
+            Some((
+                rows[0].net_sent,
+                rows[0].net_received,
+                rows[0].net_loopback_sent,
+                rows[0].net_loopback_received,
+            ))
         } else {
             None
         };
         let raw = match argus_service::request(Operation::NetworkSnapshot) {
             Ok(Some(Reply::Network(Some(frame)))) => {
-                let counter = frame.counters.iter().find(|c| c.0 == pid);
-                serde_json::json!({"atUs":frame.elapsed_us,"sent":counter.map(|c|c.3),"received":counter.map(|c|c.4)})
+                let place = frame.counters.iter().position(|c| c.0 == pid);
+                let counter = place.map(|i| &frame.counters[i]);
+                // Absent from a service that counts loopback with the rest.
+                let loopback = place.and_then(|i| frame.loopback.get(i));
+                serde_json::json!({"atUs":frame.elapsed_us,"sent":counter.map(|c|c.3),"received":counter.map(|c|c.4),"loopback":loopback})
             }
             Ok(None) => serde_json::json!({"available":false,"serviceRunning":false}),
             Ok(Some(Reply::Network(None))) => {
@@ -166,7 +181,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         println!(
             "{}",
-            serde_json::json!({"event":"sample","atMs":start.elapsed().as_millis(),"available":snapshot.process_network,"created":row.create_time,"sentRate":row.net_sent,"receivedRate":row.net_received,"written":sent.load(Ordering::Relaxed),"enrichUs":enrich_us,"raw":raw,"localRaw":local_raw,"peerRate":peer_rate,"failures":argus_core::diagnostics::take_helper_failures()})
+            serde_json::json!({"event":"sample","atMs":start.elapsed().as_millis(),"available":snapshot.process_network,"created":row.create_time,"sentRate":row.net_sent,"receivedRate":row.net_received,"loopbackSentRate":row.net_loopback_sent,"loopbackReceivedRate":row.net_loopback_received,"written":sent.load(Ordering::Relaxed),"enrichUs":enrich_us,"raw":raw,"localRaw":local_raw,"peerRate":peer_rate,"failures":argus_core::diagnostics::take_helper_failures()})
         );
     }
     sender.join().unwrap();

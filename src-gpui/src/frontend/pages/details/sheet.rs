@@ -543,6 +543,23 @@ impl Desktop {
                 Look::Faint,
             )
         });
+        // Listed at zero too, so that local traffic coming and going does not
+        // move the rows below.
+        if network && measured(Col::NetLoopback).is_some() {
+            let rate = |of: fn(&argus_core::ProcessRow) -> Option<u64>| {
+                let sum = members.iter().filter_map(|m| of(m)).map(|v| v as f64).sum();
+                self.network_rate(sum)
+            };
+            facts.push(Fact::new(
+                column("netLoopback"),
+                tr!(
+                    "processes.netRates",
+                    sent = rate(|p| p.net_loopback_sent),
+                    received = rate(|p| p.net_loopback_received)
+                ),
+                Look::Hinted("details-netLoopback".into(), title("netLoopback")),
+            ));
+        }
         // A group's level is that of its members' estimates added up, as in the table.
         let power = measured(Col::Power).map(columns::power_label);
         let trend = measured(Col::PowerTrend).map(columns::power_label);

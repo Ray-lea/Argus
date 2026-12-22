@@ -1150,19 +1150,47 @@ impl NativeTable {
                     None
                 }
             }
-            (Page::Processes, "net") => {
+            // Traffic within this computer is not in the network figure, so
+            // the hint gives it where there is some.
+            (Page::Processes, "net" | "netLoopback") => {
                 let owner = self.owner.upgrade()?;
                 let bits = owner
                     .read(cx)
                     .prefs
                     .get::<String>("netUnit", "bytes".into())
                     == "bits";
+                let loopback = row
+                    .metric(columns::ProcessColumn::NetLoopback)
+                    .map(|total| {
+                        let rate = |of: fn(&argus_core::ProcessRow) -> Option<u64>| {
+                            let sum = row.members().filter_map(of).map(|v| v as f64).sum();
+                            charts::net_rate(sum, bits)
+                        };
+                        let hint = tr!(
+                            "processes.netLoopbackRates",
+                            sent = rate(|p| p.net_loopback_sent),
+                            received = rate(|p| p.net_loopback_received)
+                        );
+                        (total, hint)
+                    });
+                if field.key == "netLoopback" {
+                    return loopback.map(|(_, hint)| hint).or_else(|| {
+                        // An older service counts it as network traffic.
+                        row.members()
+                            .all(|p| p.net_loopback_sent.is_none())
+                            .then(|| label("processes.netLoopbackUnavailable"))
+                    });
+                }
                 let rate = |col| charts::net_rate(row.metric(col).unwrap_or(0.), bits);
-                Some(tr!(
+                let network = tr!(
                     "processes.netRates",
                     sent = rate(columns::ProcessColumn::NetSent),
                     received = rate(columns::ProcessColumn::NetReceived)
-                ))
+                );
+                Some(match loopback {
+                    Some((total, hint)) if total > 0. => format!("{network}\n{hint}"),
+                    _ => network,
+                })
             }
             // The process a running service lives in.
             (Page::Services, "pid") => {

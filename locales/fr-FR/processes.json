@@ -103,7 +103,7 @@
     },
     "net": {
       "label": "Réseau",
-      "title": "Octets envoyés et reçus par seconde"
+      "title": "Octets envoyés et reçus par seconde, hors bouclage"
     },
     "threads": {
       "label": "Threads",
@@ -243,11 +243,11 @@
     },
     "netReceived": {
       "label": "Réception réseau",
-      "title": "Trafic réseau reçu par le processus par seconde."
+      "title": "Trafic réseau reçu par le processus par seconde, hors bouclage."
     },
     "netSent": {
       "label": "Envoi réseau",
-      "title": "Trafic réseau envoyé par le processus par seconde."
+      "title": "Trafic réseau envoyé par le processus par seconde, hors bouclage."
     },
     "gpuEngine": {
       "label": "Moteur GPU",
@@ -376,6 +376,10 @@
     "signature": {
       "label": "Signature numérique",
       "title": "Signataire du fichier du programme, ou mention d’un fichier non signé ou d’une signature non valide."
+    },
+    "netLoopback": {
+      "label": "Bouclage",
+      "title": "Octets échangés par seconde avec des programmes de cet ordinateur. Ce trafic ne passe par aucune carte réseau et n’est pas compris dans la colonne Réseau."
     }
   },
   "noMatch": "Aucun processus ne correspond à « {query} »",
@@ -386,6 +390,8 @@
   },
   "suspended": "Suspendu",
   "netRates": "Envoyer {sent}, recevoir {received}",
+  "netLoopbackRates": "Bouclage : envoyer {sent}, recevoir {received}",
+  "netLoopbackUnavailable": "Le service privilégié est trop ancien pour distinguer le trafic de bouclage, qui est donc compris dans la colonne Réseau. Mettez-le à jour dans les paramètres pour l’afficher séparément.",
   "section": {
     "apps": "Applications",
     "background": "Processus en arrière-plan",

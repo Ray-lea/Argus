@@ -95,7 +95,7 @@
     },
     "net": {
       "label": "네트워크",
-      "title": "초당 송수신 바이트 수"
+      "title": "초당 송수신 바이트 수(루프백 제외)"
     },
     "threads": {
       "label": "스레드",
@@ -235,11 +235,11 @@
     },
     "netReceived": {
       "label": "네트워크 수신",
-      "title": "이 프로세스가 초당 수신한 네트워크 트래픽"
+      "title": "이 프로세스가 초당 수신한 네트워크 트래픽(루프백 제외)"
     },
     "netSent": {
       "label": "네트워크 송신",
-      "title": "이 프로세스가 초당 송신한 네트워크 트래픽"
+      "title": "이 프로세스가 초당 송신한 네트워크 트래픽(루프백 제외)"
     },
     "gpuEngine": {
       "label": "GPU 엔진",
@@ -368,12 +368,18 @@
     "signature": {
       "label": "디지털 서명",
       "title": "프로그램 파일의 서명자입니다. 서명이 없거나 확인에 실패하면 이를 표시합니다."
+    },
+    "netLoopback": {
+      "label": "루프백",
+      "title": "이 PC의 다른 프로그램과 초당 주고받은 바이트 수. 네트워크 어댑터를 거치지 않으며 네트워크 열에는 포함되지 않습니다."
     }
   },
   "noMatch": "‘{query}’ 검색 결과에 해당하는 프로세스가 없습니다",
   "efficiencyCount": "효율성 모드인 프로세스 {count}개",
   "suspended": "일시 중단됨",
   "netRates": "송신 {sent}, 수신 {received}",
+  "netLoopbackRates": "루프백: 송신 {sent}, 수신 {received}",
+  "netLoopbackUnavailable": "특권 서비스가 이전 버전이어서 루프백 트래픽이 네트워크 열에 포함됩니다. 따로 보려면 설정에서 서비스를 업데이트하세요.",
   "section": {
     "apps": "앱",
     "background": "백그라운드 프로세스",

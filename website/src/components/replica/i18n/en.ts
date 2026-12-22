@@ -863,7 +863,7 @@ export const exact: Record<string, string> = {
   "每秒磁盘写入字节数，不包含网络及其他设备 I/O": "Disk bytes written per second; excludes network and other device I/O",
   "读、写及其他 I/O 合计，包含文件、网络和设备访问": "All read, write and other I/O, including files, network and devices",
   "进程在最忙的 GPU 引擎上占用的时间比例": "Share of time the process uses its busiest GPU engine",
-  "每秒发送和接收的字节数": "Bytes sent and received per second",
+  "每秒发送和接收的字节数，不含本机回环": "Bytes sent and received per second, excluding loopback",
   "系统概况": "System overview",
   "应用名称或文件描述；次级文字显示可执行文件名。": "App name or file description; secondary text shows the executable name.",
   "已暂停": "Suspended",
@@ -1167,6 +1167,7 @@ export const exact: Record<string, string> = {
   "累计 I/O 写入": "Total I/O write",
   "累计其他 I/O": "Total other I/O",
   "网络接收": "Network receive",
+  "本机回环": "Loopback",
   "网络发送": "Network send",
   "GPU 引擎": "GPU engine",
   "可执行文件的名称。": "Name of the executable file.",
@@ -1198,8 +1199,10 @@ export const exact: Record<string, string> = {
   "进程生存期内累计读取的 I/O 字节数。": "Total I/O bytes read over the process lifetime.",
   "进程生存期内累计写入的 I/O 字节数。": "Total I/O bytes written over the process lifetime.",
   "进程生存期内其他 I/O 累计传输的字节数。": "Total bytes transferred by other I/O over the process lifetime.",
-  "进程每秒接收的网络流量。": "Network traffic received by the process per second.",
-  "进程每秒发送的网络流量。": "Network traffic sent by the process per second.",
+  "进程每秒接收的网络流量，不含本机回环。": "Network traffic received by the process per second, excluding loopback.",
+  "进程每秒发送的网络流量，不含本机回环。": "Network traffic sent by the process per second, excluding loopback.",
+  "进程与本机程序之间每秒收发的字节数，不经过网络适配器，也不计入网络列。":
+    "Bytes exchanged with programs on this computer per second. This traffic passes no network adapter, and the Network column leaves it out.",
   "进程当前最忙的 GPU 引擎。": "The busiest GPU engine of the process.",
   "进程当前的专用显存驻留量。":
     "Current resident dedicated GPU memory of the process.",
@@ -1868,6 +1871,10 @@ export const patterns: [string, string][] = [
   [
     "发送 {a}，接收 {b}",
     "Send {a}, receive {b}"
+  ],
+  [
+    "本机回环：发送 {a}，接收 {b}",
+    "Loopback: send {a}, receive {b}"
   ],
   [
     "查看 PID {a} 的详细信息",

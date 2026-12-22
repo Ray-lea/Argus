@@ -612,6 +612,7 @@ mod tests {
             counters: (0..crate::network::MAX_COUNTERS)
                 .map(|_| (u32::MAX, u64::MAX, u64::MAX, u64::MAX, u64::MAX))
                 .collect(),
+            loopback: vec![(u64::MAX, u64::MAX); crate::network::MAX_COUNTERS],
         }));
         assert!(serde_json::to_vec(&reply).unwrap().len() < MAX_REPLY);
     }
