@@ -152,6 +152,7 @@ Argus 在本机处理进程、硬件、网络连接与资源占用数据。设�
 | [开发指南](docs/development/README.md) | 开发环境与命令、构建与缓存机制、性能基线与测量方法 |
 | [架构](docs/architecture/README.md) | 系统分层与数据流、技术栈选型、各模块职责 |
 | [设计](docs/design/README.md) | 设计原则、曲线动画实现、窗口外观与材质 |
+| [不在计划内的需求](docs/not-planned.md) | 已评估且不纳入规划的需求 |
 | [已知问题](docs/known-issues.md) | 当前版本的已知限制 |
 | [更新日志](changelog/zh-CN.md) | 历次版本的详细变更 |
 
@@ -184,7 +185,7 @@ Argus 在本机处理进程、硬件、网络连接与资源占用数据。设�
 
 ## 🧭 路线图
 
-已发布的变化见[更新日志](changelog/zh-CN.md)，后续计划见[路线图](docs/roadmap.md)。当前工作包括以下两项。
+已发布的变化见[更新日志](changelog/zh-CN.md)，后续计划见[路线图](docs/roadmap.md)，不纳入规划的需求见[不在计划内的需求](docs/not-planned.md)。当前工作包括以下两项。
 
 - [ ] **硬件传感器扩展**：基于官方 PawnIO 驱动持续扩大消费级硬件的传感器覆盖范围（当前支持见[硬件支持范围](docs/guide/hardware-data.md)）
 - [ ] **快捷键扩展**：区分左右修饰键，支持仅由修饰键或两个普通键组成的组合
