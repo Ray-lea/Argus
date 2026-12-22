@@ -312,9 +312,8 @@ impl Desktop {
                 .into_any_element();
         }
         // Where no readings follow, what is missing is said here.
-        let gaps = argus_core::hardware::support_gaps(hw);
         if sensors.is_none_or(|s| s.state != argus_core::hardware::SensorState::Ready)
-            && let Some(hint) = self.support_hint(&gaps, cx)
+            && let Some(hint) = self.support_hint(hardware_support::SupportScope::Processor, cx)
         {
             info = div()
                 .flex()
@@ -439,7 +438,7 @@ impl Desktop {
                 None,
                 Some(self.sensor_summary(sensors, package)).filter(|s| !s.is_empty()),
                 false,
-                self.sensor_groups(sensors, &gaps, self.detail_width(window), cx),
+                self.sensor_groups(sensors, self.detail_width(window), cx),
             ));
             let cores = &sensors.cores;
             if !cores.is_empty()
@@ -647,7 +646,6 @@ impl Desktop {
     fn sensor_groups(
         &self,
         sensors: &model::PresentedCpuSensors,
-        gaps: &[argus_core::hardware::SupportGap],
         width: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -767,7 +765,7 @@ impl Desktop {
             );
         }
         let hint = (sensors.state == argus_core::hardware::SensorState::Ready)
-            .then(|| self.support_hint(gaps, cx))
+            .then(|| self.support_hint(hardware_support::SupportScope::Processor, cx))
             .flatten();
         // A table that is not decoded is one of the gaps.
         let status = sensors.smu_state.and_then(|state| {

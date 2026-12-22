@@ -52,7 +52,7 @@
   - [帧跟踪与资源计数](development/performance/frame-trace.md)：结果格式、帧跟踪与诊断事件的字段
   - [界面对照场景](development/performance/scenarios.md)：`ui-smoke.mjs` 的参数与各绘制路径的对照
 - [环境变量](development/environment.md)：渲染诊断、窗口探针、测试实例与构建所用的 `ARGUS_*` 变量
-- [适配新硬件](development/hardware-support.md)：适配报告的格式，增加 SMU 表布局、主板传感器芯片与处理器系列的步骤
+- [适配新硬件](development/hardware-support.md)：适配报告的格式，增加处理器、主板传感器芯片、内存控制器、固态硬盘与 USB 桥接芯片的步骤
 - [多语言](development/i18n.md)：文案目录、用法、检查、增加语言与术语表
 - [提交与发布](development/release.md)：持续集成、提交信息、版本号、发布步骤与更新通道
 - [官网与发行镜像](development/website.md)：站点构建、发行镜像、部署与分发清单

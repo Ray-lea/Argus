@@ -4,7 +4,7 @@
 use super::super::*;
 use super::Modal;
 use crate::app_command::{AppCommand, RequestMeta};
-use crate::frontend::hardware_support::gap_text;
+use crate::frontend::hardware_support::{SupportScope, gap_text};
 use crate::frontend::layout::anchor_probe;
 use argus_core::hardware::{SmuSampleState, SupportGap};
 use gpui_kit::component::dialog::Dialog;
@@ -31,18 +31,24 @@ impl Desktop {
     /// decoded: only ever after a click that asked for the report.
     pub(in crate::frontend) fn open_support_report(
         &mut self,
+        scope: SupportScope,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_dialog("hardwareSupport", json!({}), window, cx);
+        self.open_dialog("hardwareSupport", scope.args(), window, cx);
         if self.held.smu_samples.last().is_none() {
-            self.sample_smu_table(window, cx);
+            self.sample_smu_table(scope, window, cx);
         }
     }
 
-    fn sample_smu_table(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn sample_smu_table(
+        &mut self,
+        scope: SupportScope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let table = self
-            .support_gaps()
+            .support_gaps(scope)
             .iter()
             .any(|gap| matches!(gap, SupportGap::SmuTable { .. }));
         if !table || self.support_update_first().is_some() || self.awaits(&Answer::SmuSample) {
@@ -58,8 +64,13 @@ impl Desktop {
         cx.notify();
     }
 
-    fn open_support_issue(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((title, code)) = self.support_issue() else {
+    fn open_support_issue(
+        &mut self,
+        scope: SupportScope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((title, code)) = self.support_issue(scope) else {
             return;
         };
         self.request(
@@ -72,13 +83,13 @@ impl Desktop {
     }
 
     /// The report for the preview, built again once a sample came.
-    fn support_preview(&self, id: u64) -> SharedString {
+    fn support_preview(&self, id: u64, scope: SupportScope) -> SharedString {
         let key = (id, self.held.smu_samples.asked());
         let mut held = self.overlay.support_preview.borrow_mut();
         match &*held {
             Some((built, text)) if *built == key => text.clone(),
             _ => {
-                let text = SharedString::from(self.support_report().unwrap_or_default());
+                let text = SharedString::from(self.support_report(scope).unwrap_or_default());
                 *held = Some((key, text.clone()));
                 text
             }
@@ -93,13 +104,14 @@ impl Desktop {
     ) -> Dialog {
         let p = self.nav.palette;
         let id = modal.id;
-        let gaps = self.support_gaps();
+        let scope = SupportScope::of(&modal.args);
+        let gaps = self.support_gaps(scope);
         let table = gaps
             .iter()
             .any(|gap| matches!(gap, SupportGap::SmuTable { .. }));
         let wait = self.support_update_first();
-        let sampling = self.awaits(&Answer::SmuSample);
-        let report = self.support_preview(id);
+        let sampling = table && self.awaits(&Answer::SmuSample);
+        let report = self.support_preview(id, scope);
         let scroll = scrollbar::fresh_handle("support-report", id);
         let preview = div()
             .id(("support-report-text", id))
@@ -163,7 +175,9 @@ impl Desktop {
                     Tone::Plain,
                 )
                 .inert_dimmed(sampling)
-                .on_click(cx.listener(|this, _, window, cx| this.sample_smu_table(window, cx)))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.sample_smu_table(scope, window, cx);
+                }))
                 .into_any_element(),
             )
         });
@@ -178,7 +192,7 @@ impl Desktop {
             // Not a report that its sample is about to complete.
             .inert_dimmed(sampling)
             .on_click(cx.listener(move |this, _, _, cx| {
-                let report = this.support_preview(id).to_string();
+                let report = this.support_preview(id, scope).to_string();
                 this.copy_text(report, label("settings.hardwareSupport.report"), cx);
                 cx.notify();
             }))
@@ -194,7 +208,9 @@ impl Desktop {
             )
             .track_focus(&self.primary_focus(id, cx))
             .inert_dimmed(sampling || wait.is_some())
-            .on_click(cx.listener(|this, _, window, cx| this.open_support_issue(window, cx)))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.open_support_issue(scope, window, cx);
+            }))
             .into_any_element(),
         );
         dialog

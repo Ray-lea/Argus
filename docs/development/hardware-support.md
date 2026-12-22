@@ -1,6 +1,6 @@
 # 适配新硬件
 
-本页面向贡献者，说明如何根据用户提交的硬件适配报告增加处理器与主板的支持，以及合并前需要的依据。用户提交报告的方法见[硬件适配](../guide/hardware-support.md)。
+本页面向贡献者，说明如何根据用户提交的硬件适配报告增加处理器、主板、内存、固态硬盘与 USB 硬盘盒的支持，以及合并前需要的依据。用户提交报告的方法见[硬件适配](../guide/hardware-support.md)。
 
 ## 报告的格式
 
@@ -11,12 +11,15 @@
 | `format` | 格式版本，字段含义改变时递增 |
 | `cpu`、`board`、`memory` | 硬件的型号信息 |
 | `items` | 特征码与原因，原因取自 `SupportGap::reason` |
+| `disks` | 未适配的磁盘，字段见表后 |
 | `sampleState` | 最近一次采样的结果，如 `sampled`、`sizeUnknown` |
 | `samples` | 首次与最近一次采样，各含 3 帧，每帧间隔 500 ms |
 
+报告只含打开它的页面所对应的硬件；从**关于**页打开时包含全部。磁盘的 `smart` 逐条列出 SMART 属性，依次为编号、标志、当前值、最差值、阈值与六字节原始值，标志与原始值为十六进制，原始值保持设备返回的字节顺序。`usb` 为硬盘盒的厂商 ID、产品 ID 与版本号，`queries` 为各项查询的状态。
+
 每帧的 `table` 是 SMU 表的 Base64，解码后为小端序的 32 位浮点数，长度不超过首个 4 KiB 页面。`readings` 是同一时刻其他传感器的读数，`unverified` 是按候选布局试算的数值。
 
-报告的字段逐项列出，不整体写入快照。新增字段时，同时补充 `nothing_private_of_the_snapshot_gets_in` 测试，并更新[报告的内容](../guide/hardware-support.md#报告的内容)与 `PRIVACY.md`。
+报告的字段逐项列出，不整体写入快照。新增字段时，更新[报告的内容](../guide/hardware-support.md#报告的内容)与 `PRIVACY.md`，并补充隐私测试。快照的字段用 `nothing_private_of_the_snapshot_gets_in`，磁盘的字段用 `a_disk_brings_its_attributes_and_nothing_of_its_owner`。
 
 ## 增加 SMU 表布局
 
@@ -47,6 +50,29 @@
 ## 增加处理器系列
 
 处理器的支持范围由 `crates/argus-service/src/sensors/cpu.rs` 的 `module_for` 决定。新系列需要已签名的 PawnIO 模块支持，并确认温度与能量寄存器的含义。Argus 只读取模块开放的寄存器，不自行编写或签名驱动模块。
+
+## 增加内存控制器
+
+特征码 `memory:` 后为处理器的厂商、家族与型号，以及内存类型。支持范围由 `crates/argus-service/src/sensors/cpu/memory/` 下的 `intel.rs` 与 `amd.rs` 按这三项共同决定。
+
+以处理器数据手册或 Linux 内核的 EDAC 驱动为依据，确认时序寄存器的偏移与位段，再与报告者提供的时序截图核对。服务器平台有多个内存控制器节点，不套用客户端平台的偏移。
+
+## 增加 SATA 固态硬盘
+
+特征码 `disk:` 后为型号，空格等字符改为连字符。型号与 SMART 属性的对应关系在 `crates/argus-core/src/hardware/disk_details/ata_health.rs` 的 `profile` 中，已适配的型号与单位见[ATA 健康数据](../architecture/core/disk-details.md#ata-健康数据)。
+
+1. 查找该型号所属的产品系列与主控。厂商文档或 smartmontools 的 `drivedb.h` 有说明时，以其为依据。
+2. 用报告中 `smart` 的原始值，与厂商工具显示的剩余寿命和累计读写核对，确定属性编号与单位。
+3. 同名型号可能使用不同主控。仅凭型号无法区分时，另以固件版本或特有的属性编号限定范围。
+4. 用报告中的属性值增加测试，不写入报告者的其他信息。
+
+无法确认单位的属性不解析，界面仍显示原始属性表。
+
+## 增加 USB 桥接芯片
+
+特征码 `usb-bridge:` 后为厂商 ID 与产品 ID。型号表在 `crates/argus-core/src/hardware/disk_details/usb_bridge.rs` 的 `TABLE` 中，匹配规则见[USB 桥接](../architecture/core/disk-details.md#usb-桥接)。
+
+只增加芯片型号已确认的设备，以 smartmontools 的 `drivedb.h` 或厂商资料为依据。不请报告者逐个尝试专用命令：同一命令在不同芯片上含义不同，可能使设备复位或断开。同一 ID 用于多种芯片时，另以报告中的 `revision` 限定版本号。
 
 ## 适用于所有适配的要求
 

@@ -4,9 +4,10 @@
 //! taken over from a snapshot as a whole, so nothing private slips in.
 
 use crate::report_text::one_line;
+use argus_core::hardware::disk_details::DiskDetails;
 use argus_core::hardware::{
     BoardIdentity, CpuSensors, Hardware, SmuSampleState, SmuTableFrame, SmuTableSample, SupportGap,
-    support_gaps,
+    disk_gap,
 };
 use base64::Engine;
 use serde_json::{Map, Value, json};
@@ -58,6 +59,10 @@ pub struct Report<'a> {
     pub windows: Option<&'a str>,
     pub board: &'a BoardIdentity,
     pub hardware: &'a Hardware,
+    /// What the report is about.
+    pub gaps: &'a [SupportGap],
+    /// The disks among it, as their pages read them.
+    pub disks: &'a [&'a DiskDetails],
     pub samples: &'a Samples,
 }
 
@@ -112,12 +117,47 @@ fn sample(sample: &SmuTableSample) -> Value {
     })
 }
 
-impl Report<'_> {
-    pub fn gaps(&self) -> Vec<SupportGap> {
-        support_gaps(self.hardware)
-    }
+/// A disk without its serial number and its volumes.
+fn disk(details: &DiskDetails) -> Value {
+    let hex = |value: u16| format!("{value:04X}");
+    let smart = details.smart_health.as_ref();
+    let queries: Map<_, _> = details
+        .queries
+        .iter()
+        .filter_map(|status| {
+            let query = serde_json::to_value(status.query).ok()?;
+            Some((query.as_str()?.to_owned(), json!(status.state.as_str())))
+        })
+        .collect();
+    json!({
+        "code": disk_gap(details).map(|gap| gap.code().to_owned()),
+        "model": details.drive_model().map(one_line),
+        "firmware": details.drive_firmware().map(one_line),
+        "bus": details.identity.as_ref().map(|identity| one_line(&identity.bus)),
+        "bytes": details.capacity_bytes,
+        "usb": details.usb_device.map(|device| json!({
+            "vendor": hex(device.vendor_id),
+            "product": hex(device.product_id),
+            "revision": device.revision.map(hex),
+        })),
+        "smartSource": smart.map(|health| health.source.as_str()),
+        // ID, flags, value, worst, threshold and the raw bytes as they came.
+        "smart": smart.map(|health| {
+            health
+                .attributes
+                .iter()
+                .map(|a| {
+                    let raw: String = a.raw.iter().map(|byte| format!("{byte:02X}")).collect();
+                    json!([a.id, hex(a.flags), a.current, a.worst, a.threshold, raw])
+                })
+                .collect::<Vec<_>>()
+        }),
+        "queries": queries,
+    })
+}
 
-    fn data(&self, gaps: &[SupportGap]) -> Value {
+impl Report<'_> {
+    fn data(&self) -> Value {
         let cpu = &self.hardware.cpu;
         let memory = &self.hardware.memory;
         let text = |value: Option<&str>| value.map(one_line);
@@ -146,10 +186,12 @@ impl Report<'_> {
                 "kind": text(memory.kind.as_deref()),
                 "speed": memory.speed,
             },
-            "items": gaps
+            "items": self
+                .gaps
                 .iter()
                 .map(|gap| json!({ "code": gap.code(), "reason": gap.reason() }))
                 .collect::<Vec<_>>(),
+            "disks": self.disks.iter().map(|details| disk(details)).collect::<Vec<_>>(),
             "sampleState": self.samples.last().map(SmuSampleState::as_str),
             "samples": self.samples.taken().iter().map(sample).collect::<Vec<_>>(),
         })
@@ -157,7 +199,6 @@ impl Report<'_> {
 
     /// The report as Markdown: a summary to read and the data to decode.
     pub fn markdown(&self) -> String {
-        let gaps = self.gaps();
         let cpu = &self.hardware.cpu;
         let known = |value: Option<&str>| {
             value
@@ -191,15 +232,31 @@ impl Report<'_> {
                 known(self.board.product.as_deref()),
                 known(self.board.bios.as_deref())
             ),
+            format!(
+                "- Memory: {}, {} MT/s",
+                known(self.hardware.memory.kind.as_deref()),
+                self.hardware
+                    .memory
+                    .speed
+                    .map_or_else(|| "unknown".to_owned(), |speed| speed.to_string())
+            ),
         ];
-        for gap in &gaps {
+        for details in self.disks {
+            lines.push(format!(
+                "- Disk: {}; firmware {}; {}",
+                known(details.drive_model()),
+                known(details.drive_firmware()),
+                known(details.identity.as_ref().map(|i| i.bus.as_str()))
+            ));
+        }
+        for gap in self.gaps {
             lines.push(format!(
                 "- Not supported: `{}` ({})",
                 gap.code(),
                 gap.reason()
             ));
         }
-        let data = self.data(&gaps);
+        let data = self.data();
         format!(
             "{}\n\n```json\n{}\n```",
             lines.join("\n"),
@@ -210,11 +267,15 @@ impl Report<'_> {
 
 /// The title and the code that the project's form starts with. Nothing else
 /// of the report goes into an address.
-pub fn issue(hardware: &Hardware) -> Option<(String, String)> {
-    let gaps = support_gaps(hardware);
-    let code = gaps.first()?.code().to_owned();
+pub fn issue(hardware: &Hardware, gaps: &[SupportGap]) -> Option<(String, String)> {
+    let first = gaps.first()?;
+    let code = first.code().to_owned();
     let name = one_line(&hardware.cpu.name);
-    let title = if name.is_empty() || matches!(gaps[0], SupportGap::BoardChip { .. }) {
+    let of_processor = matches!(
+        first,
+        SupportGap::Processor { .. } | SupportGap::SmuTable { .. } | SupportGap::Memory { .. }
+    );
+    let title = if name.is_empty() || !of_processor {
         format!("{TITLE} {code}")
     } else {
         format!("{TITLE} {name} · {code}")
@@ -227,6 +288,7 @@ mod tests {
     use super::*;
     use argus_core::hardware::{
         CpuCoreSensors, CpuInfo, CpuMetric, CpuMetricKind, CpuSensorSource, SensorState, SmuState,
+        support_gaps,
     };
     use std::sync::Arc;
 
@@ -289,9 +351,62 @@ mod tests {
             windows: Some("Windows 11 24H2 (26100.4061)"),
             board,
             hardware,
+            gaps: &support_gaps(hardware),
+            disks: &[],
             samples,
         }
         .markdown()
+    }
+
+    fn enclosed_ssd() -> DiskDetails {
+        serde_json::from_value(json!({
+            "index": 1, "queriedAt": 0, "volumes": ["private-volume"], "viaService": true,
+            "capacityBytes": 1_000_204_886_016_u64, "solidState": true,
+            "identity": {"model": "Contoso Adapter", "serialNumber": "private-serial", "bus": "usb", "busCode": 7, "removable": false},
+            "ataIdentity": {"model": "Contoso SSD\n```\n1TB", "serialNumber": "private-serial", "firmwareRevision": "CN1.2"},
+            "scsiIdentity": {"serialNumber": "private-serial"},
+            "usbDevice": {"vendorId": 0x152d, "productId": 0x0580, "revision": 0x0214},
+            "smartHealth": {"source": "sat", "counters": [], "attributes": [
+                {"id": 241, "flags": 50, "current": 100, "worst": 99, "threshold": 0, "raw": [1, 2, 0, 0, 0, 255], "failing": false}
+            ]},
+            "queries": [{"query": "ataIdentity", "state": "ready"}, {"query": "service", "state": "ready"}],
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_disk_brings_its_attributes_and_nothing_of_its_owner() {
+        let details = enclosed_ssd();
+        let gaps = [disk_gap(&details).unwrap()];
+        let hardware = Hardware::default();
+        let text = Report {
+            argus: "1.0.0",
+            service: None,
+            windows: None,
+            board: &BoardIdentity::default(),
+            hardware: &hardware,
+            gaps: &gaps,
+            disks: &[&details],
+            samples: &Samples::default(),
+        }
+        .markdown();
+        assert!(!text.contains("private-"), "{text}");
+        assert_eq!(text.matches("```").count(), 2);
+        let data = data(&text);
+        assert_eq!(data["items"][0]["code"], gaps[0].code());
+        let disk = &data["disks"][0];
+        assert_eq!(disk["code"], gaps[0].code());
+        assert_eq!(disk["firmware"], "CN1.2");
+        assert_eq!(disk["usb"]["revision"], "0214");
+        assert_eq!(
+            disk["smart"],
+            json!([[241, "0032", 100, 99, 0, "0102000000FF"]])
+        );
+        assert_eq!(disk["queries"]["ataIdentity"], "ready");
+        // The processor is not what the issue is about.
+        let (title, code) = issue(&phoenix(8), &gaps).unwrap();
+        assert_eq!(code, gaps[0].code());
+        assert!(title.ends_with(&code) && !title.contains("7940HS"));
     }
 
     fn data(report: &str) -> Value {
@@ -383,6 +498,7 @@ mod tests {
 
     #[test]
     fn an_issue_starts_with_the_processor_and_the_first_code() {
+        let issue = |hardware: &Hardware| super::issue(hardware, &support_gaps(hardware));
         let (title, code) = issue(&phoenix(8)).unwrap();
         assert_eq!(code, "amd-smu:004C0007");
         assert!(title.ends_with(&code) && title.contains("7940HS"));

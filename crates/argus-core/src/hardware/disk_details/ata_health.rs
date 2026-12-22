@@ -290,28 +290,9 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
     if details.nvme_health.is_some() || health.attributes.is_empty() {
         return None;
     }
-    // An ATA identity belongs to the device behind a bridge; its model wins.
-    let model = details
-        .ata_identity
-        .as_ref()
-        .and_then(|i| i.model.as_deref())
-        .or_else(|| details.identity.as_ref().and_then(|i| i.model.as_deref()))?;
-    let firmware = details
-        .ata_identity
-        .as_ref()
-        .and_then(|i| i.firmware_revision.as_deref())
-        .or_else(|| {
-            details
-                .identity
-                .as_ref()
-                .and_then(|i| i.firmware_revision.as_deref())
-        })
-        .unwrap_or("");
-    let solid_state = details
-        .ata_identity
-        .as_ref()
-        .and_then(|i| i.solid_state)
-        .or(details.solid_state);
+    let model = details.drive_model()?;
+    let firmware = details.drive_firmware().unwrap_or("");
+    let solid_state = details.is_solid_state();
     if solid_state != Some(true)
         && let Some(summary) = hdd::decode(details, model)
     {

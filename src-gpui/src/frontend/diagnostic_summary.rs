@@ -3,7 +3,7 @@
 use super::held::Held;
 use super::{Desktop, theme, theme::label, widgets};
 use argus_app::config::BuildKind;
-use argus_core::hardware::{SensorState, SupportGap, support_gaps};
+use argus_core::hardware::{SensorState, SupportGap};
 use argus_view_logic::report_text::one_line as clean;
 use gpui_kit::{App, Window};
 
@@ -17,6 +17,7 @@ struct ViewState {
     fonts: [String; 2],
     interval: u64,
     paused: bool,
+    gaps: Vec<SupportGap>,
 }
 
 impl Desktop {
@@ -34,6 +35,7 @@ impl Desktop {
             fonts: argus_view_logic::fonts::FontRole::ALL.map(super::appearance::described_family),
             interval: self.interval,
             paused: self.paused,
+            gaps: self.support_gaps(super::hardware_support::SupportScope::All),
         };
         summary(&self.held, self.snapshot.as_deref(), &view)
     }
@@ -146,8 +148,7 @@ fn summary(held: &Held, snapshot: Option<&argus_core::Snapshot>, view: &ViewStat
                 _ => unknown(),
             },
         );
-        let gaps = hardware.map(support_gaps).unwrap_or_default();
-        let codes: Vec<_> = gaps.iter().map(SupportGap::code).collect();
+        let codes: Vec<_> = view.gaps.iter().map(SupportGap::code).collect();
         row(
             "settings.hardwareSupport.title",
             if !codes.is_empty() {
@@ -344,6 +345,7 @@ mod tests {
             fonts: ["Segoe UI Variable Text".into(), "Cascadia Mono".into()],
             interval: 500,
             paused: false,
+            gaps: Vec::new(),
         }
     }
 
@@ -381,7 +383,11 @@ mod tests {
             "sessions": [{"name": "private-account"}]
         }))
         .unwrap();
-        let first = summary(&held, Some(&snapshot), &view());
+        let seen = ViewState {
+            gaps: argus_core::hardware::support_gaps(&snapshot.hardware),
+            ..view()
+        };
+        let first = summary(&held, Some(&snapshot), &seen);
         for expected in [
             "0.5.0+800.g123abcd",
             "26100.4061",

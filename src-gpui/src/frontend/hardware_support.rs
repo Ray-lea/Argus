@@ -1,8 +1,9 @@
 //! Hardware that Argus does not decode yet: what the pages say of it in
 //! place, and the way to its support report (`dialogs::support_report`).
 use super::*;
+use argus_core::hardware::disk_details::DiskDetails;
 use argus_core::hardware::{
-    SmuSampleState, SupportGap, UnsupportedCpu, UnsupportedSmuTable, support_gaps,
+    SmuSampleState, SupportGap, UnsupportedCpu, UnsupportedSmuTable, disk_gap, support_gaps,
 };
 use argus_view_logic::hardware_report::{self, Report};
 use layout::anchor_probe;
@@ -35,6 +36,71 @@ pub(in crate::frontend) fn gap_text(gap: &SupportGap) -> String {
                 "settings.hardwareSupport.boardChip",
                 id = format!("0x{id:04X}")
             )
+        }
+        SupportGap::Memory { kind, .. } => {
+            tr!("settings.hardwareSupport.memory", kind = kind)
+        }
+        SupportGap::Disk { model, .. } => {
+            tr!("settings.hardwareSupport.disk", model = model)
+        }
+        SupportGap::UsbBridge { id, .. } => {
+            tr!("settings.hardwareSupport.usbBridge", id = id)
+        }
+    }
+}
+
+/// The part of the computer that a page's hint and its report are about: one
+/// issue collects the data of one kind of hardware.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::frontend) enum SupportScope {
+    All,
+    /// With the motherboard, whose readings the processor's page shows.
+    Processor,
+    Memory,
+    /// By the disk's number.
+    Disk(u32),
+}
+
+impl SupportScope {
+    /// As the report's dialog keeps it.
+    pub(in crate::frontend) fn args(self) -> Value {
+        match self {
+            Self::All => json!({}),
+            Self::Processor => json!({"scope": "processor"}),
+            Self::Memory => json!({"scope": "memory"}),
+            Self::Disk(index) => json!({"scope": "disk", "disk": index}),
+        }
+    }
+
+    pub(in crate::frontend) fn of(args: &Value) -> Self {
+        match args["scope"].as_str() {
+            Some("processor") => Self::Processor,
+            Some("memory") => Self::Memory,
+            Some("disk") => args["disk"]
+                .as_u64()
+                .and_then(|index| u32::try_from(index).ok())
+                .map_or(Self::All, Self::Disk),
+            _ => Self::All,
+        }
+    }
+
+    /// Whether samples of the processor's power table belong in the report.
+    const fn samples(self) -> bool {
+        matches!(self, Self::All | Self::Processor)
+    }
+
+    /// Whether a gap that the snapshot tells belongs here.
+    fn holds(self, gap: &SupportGap) -> bool {
+        match self {
+            Self::All => true,
+            Self::Processor => matches!(
+                gap,
+                SupportGap::Processor { .. }
+                    | SupportGap::SmuTable { .. }
+                    | SupportGap::BoardChip { .. }
+            ),
+            Self::Memory => matches!(gap, SupportGap::Memory { .. }),
+            Self::Disk(_) => false,
         }
     }
 }
@@ -75,11 +141,47 @@ fn update_first(
 }
 
 impl Desktop {
-    pub(in crate::frontend) fn support_gaps(&self) -> Vec<SupportGap> {
-        self.snapshot
+    pub(in crate::frontend) fn support_gaps(&self, scope: SupportScope) -> Vec<SupportGap> {
+        let mut gaps: Vec<_> = self
+            .snapshot
             .as_deref()
             .map(|snapshot| support_gaps(&snapshot.hardware))
-            .unwrap_or_default()
+            .unwrap_or_default();
+        gaps.retain(|gap| scope.holds(gap));
+        for gap in self
+            .unsupported_disks(scope)
+            .into_iter()
+            .filter_map(disk_gap)
+        {
+            // Two disks of one model are one gap.
+            if !gaps.contains(&gap) {
+                gaps.push(gap);
+            }
+        }
+        gaps
+    }
+
+    /// The present disks that a gap is known of, by their number: those whose
+    /// details page has been opened. Nothing else reads them.
+    fn unsupported_disks(&self, scope: SupportScope) -> Vec<&DiskDetails> {
+        let Some(snapshot) = self.snapshot.as_deref() else {
+            return Vec::new();
+        };
+        let mut disks: Vec<_> = snapshot
+            .hardware
+            .disks
+            .iter()
+            .map(|disk| disk.info.index)
+            .filter(|index| match scope {
+                SupportScope::All => true,
+                SupportScope::Disk(shown) => shown == *index,
+                SupportScope::Processor | SupportScope::Memory => false,
+            })
+            .filter_map(|index| self.held.disk_details.get(&u64::from(index)))
+            .filter(|details| details.unsupported().is_some())
+            .collect();
+        disks.sort_by_key(|details| details.index);
+        disks
     }
 
     fn service_version(&self) -> Option<&str> {
@@ -110,13 +212,14 @@ impl Desktop {
     }
 
     /// The report as it stands, None without a sample of the hardware.
-    pub(in crate::frontend) fn support_report(&self) -> Option<String> {
+    pub(in crate::frontend) fn support_report(&self, scope: SupportScope) -> Option<String> {
         let info = &self.held.info;
         let argus = if info.build.trim().is_empty() {
             &info.version
         } else {
             &info.build
         };
+        let none = hardware_report::Samples::default();
         Some(
             Report {
                 argus,
@@ -124,24 +227,37 @@ impl Desktop {
                 windows: info.windows.as_deref(),
                 board: &info.board,
                 hardware: &self.snapshot.as_deref()?.hardware,
-                samples: &self.held.smu_samples,
+                gaps: &self.support_gaps(scope),
+                disks: &self.unsupported_disks(scope),
+                samples: if scope.samples() {
+                    &self.held.smu_samples
+                } else {
+                    &none
+                },
             }
             .markdown(),
         )
     }
 
     /// What the project's form starts with.
-    pub(in crate::frontend) fn support_issue(&self) -> Option<(String, String)> {
-        hardware_report::issue(&self.snapshot.as_deref()?.hardware)
+    pub(in crate::frontend) fn support_issue(
+        &self,
+        scope: SupportScope,
+    ) -> Option<(String, String)> {
+        hardware_report::issue(
+            &self.snapshot.as_deref()?.hardware,
+            &self.support_gaps(scope),
+        )
     }
 
     /// The lines on a page that say which readings are missing and why, with
     /// the way to the report under them. None where nothing is missing.
     pub(in crate::frontend) fn support_hint(
         &self,
-        gaps: &[SupportGap],
-        cx: &mut Context<Self>,
+        scope: SupportScope,
+        cx: &Context<Self>,
     ) -> Option<AnyElement> {
+        let gaps = self.support_gaps(scope);
         if gaps.is_empty() {
             return None;
         }
@@ -152,8 +268,8 @@ impl Desktop {
                 Some("DocumentIcon"),
                 Tone::Ghost,
             )
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.open_support_report(window, cx);
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.open_support_report(scope, window, cx);
             }));
         Some(
             div()
@@ -179,7 +295,7 @@ impl Desktop {
 
     /// The About page's row: what is not supported yet, and the report.
     pub(in crate::frontend) fn support_card(&self, cx: &mut Context<Self>) -> SectionCard {
-        let gaps = self.support_gaps();
+        let gaps = self.support_gaps(SupportScope::All);
         let connected = self.held.settings.kernel_sensors
             && self
                 .snapshot
@@ -188,13 +304,19 @@ impl Desktop {
                 .is_some_and(|sensors| sensors.state == argus_core::hardware::SensorState::Ready);
         let desc = if !gaps.is_empty() {
             let codes: Vec<_> = gaps.iter().map(SupportGap::code).collect();
-            tr!("settings.hardwareSupport.found", items = codes.join(" / "))
+            vec![tr!(
+                "settings.hardwareSupport.found",
+                items = codes.join(" / ")
+            )]
         } else {
-            label(if connected {
-                "settings.hardwareSupport.none"
-            } else {
-                "settings.hardwareSupport.idle"
-            })
+            vec![
+                label(if connected {
+                    "settings.hardwareSupport.none"
+                } else {
+                    "settings.hardwareSupport.idle"
+                }),
+                label("settings.hardwareSupport.disks"),
+            ]
         };
         let title = label("settings.hardwareSupport.title");
         let view = (!gaps.is_empty()).then(|| {
@@ -208,7 +330,7 @@ impl Desktop {
                         Tone::Plain,
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.open_support_report(window, cx);
+                        this.open_support_report(SupportScope::All, window, cx);
                     })),
                 )
                 .child(anchor_probe("support-view", self.nav.anchors.clone()))
@@ -218,18 +340,39 @@ impl Desktop {
             "hardwareSupport",
             self.glyph("ChipIcon"),
             title.clone(),
-            Some(desc.clone().into_any_element()),
+            Some(
+                div()
+                    .children(desc.iter().map(|line| div().child(line.clone())))
+                    .into_any_element(),
+            ),
             None,
             view.into_iter().collect(),
         );
-        SectionCard::new(element, [title, desc])
+        SectionCard::new(element, [title, desc.join(" ")])
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{UpdateFirst, update_first};
+    use super::{SupportScope, UpdateFirst, update_first};
     use argus_core::hardware::SmuSampleState;
+    use serde_json::json;
+
+    #[test]
+    fn a_dialog_keeps_what_its_report_is_about() {
+        for scope in [
+            SupportScope::All,
+            SupportScope::Processor,
+            SupportScope::Memory,
+            SupportScope::Disk(3),
+        ] {
+            assert_eq!(SupportScope::of(&scope.args()), scope);
+        }
+        assert_eq!(
+            SupportScope::of(&json!({"scope": "disk"})),
+            SupportScope::All
+        );
+    }
 
     #[test]
     fn a_report_waits_for_updates_that_may_bring_support() {

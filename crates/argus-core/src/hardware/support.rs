@@ -3,6 +3,7 @@
 //! support report and the issue title all use it, so reports of the same
 //! hardware find each other.
 
+use super::disk_details::{DiskDetails, UnsupportedDisk};
 use super::{CpuInfo, CpuMetric, CpuSensors, Hardware, SensorState, SmuState};
 use serde::{Deserialize, Serialize};
 
@@ -99,6 +100,13 @@ pub enum SupportGap {
     },
     /// A Super I/O chip on the motherboard, by its ID.
     BoardChip { id: u16, code: String },
+    /// The memory timings: this processor's controller is not read for this
+    /// type of memory.
+    Memory { kind: String, code: String },
+    /// A SATA SSD whose SMART attributes are not decoded.
+    Disk { model: String, code: String },
+    /// The bridge of a USB enclosure, by its vendor and product ID.
+    UsbBridge { id: String, code: String },
 }
 
 impl SupportGap {
@@ -106,7 +114,10 @@ impl SupportGap {
         match self {
             Self::Processor { code, .. }
             | Self::SmuTable { code, .. }
-            | Self::BoardChip { code, .. } => code,
+            | Self::BoardChip { code, .. }
+            | Self::Memory { code, .. }
+            | Self::Disk { code, .. }
+            | Self::UsbBridge { code, .. } => code,
         }
     }
 
@@ -123,6 +134,9 @@ impl SupportGap {
                 UnsupportedSmuTable::Processor => "processorModel",
             },
             Self::BoardChip { .. } => "chipId",
+            Self::Memory { .. } => "memoryController",
+            Self::Disk { .. } => "diskModel",
+            Self::UsbBridge { .. } => "usbBridge",
         }
     }
 }
@@ -145,13 +159,80 @@ fn vendor(cpu: &CpuInfo) -> String {
 
 /// Everything about `hardware` that the kernel sensors found and could not
 /// decode. Empty while they are off, start or fail: those say so themselves.
+/// Disks are read on their own pages only: see `disk_gap`.
 pub fn support_gaps(hardware: &Hardware) -> Vec<SupportGap> {
     let Some(sensors) = &hardware.cpu_sensors else {
         return Vec::new();
     };
     // A battery means a laptop: its fans belong to an embedded controller,
     // which is out of scope whatever chip answers at the same port.
-    gaps(&hardware.cpu, sensors, hardware.batteries.is_empty())
+    let mut found = gaps(&hardware.cpu, sensors, hardware.batteries.is_empty());
+    // A processor that is not supported at all has said so.
+    if !found
+        .iter()
+        .any(|gap| matches!(gap, SupportGap::Processor { .. }))
+    {
+        found.extend(memory_gap(hardware));
+    }
+    found
+}
+
+/// The service gives one state for every reason; the ones that are not the
+/// controller's are known here: several processors, and memory whose type the
+/// firmware does not name or that no supported platform uses.
+fn memory_gap(hardware: &Hardware) -> Option<SupportGap> {
+    const KINDS: [&str; 6] = ["DDR3", "DDR4", "DDR5", "LPDDR3", "LPDDR4", "LPDDR5"];
+    let cpu = &hardware.cpu;
+    let kind = hardware.memory.kind.as_deref()?;
+    let unsupported = hardware.memory_sensors.as_deref()?.timing_state == SensorState::Unsupported;
+    (unsupported && cpu.sockets == 1 && KINDS.contains(&kind)).then(|| SupportGap::Memory {
+        kind: kind.to_owned(),
+        code: format!(
+            "memory:{}:{:02X}-{:02X}:{kind}",
+            vendor(cpu),
+            cpu.family,
+            cpu.model
+        ),
+    })
+}
+
+/// A disk's model as part of a code: letters, digits and dots, everything
+/// else as one hyphen. None where nothing is left to tell models apart.
+fn model_code(model: &str) -> Option<String> {
+    let mut code = String::new();
+    for c in model.chars() {
+        if c.is_ascii_alphanumeric() || (c == '.' && !code.is_empty()) {
+            code.push(c);
+        } else if !code.is_empty() && !code.ends_with('-') {
+            code.push('-');
+        }
+        if code.len() >= 48 {
+            break;
+        }
+    }
+    let code = code.trim_end_matches(['-', '.']);
+    (code.len() > 1).then(|| code.to_owned())
+}
+
+/// What support for this disk is missing, from the details its page reads.
+pub fn disk_gap(details: &DiskDetails) -> Option<SupportGap> {
+    match details.unsupported()? {
+        UnsupportedDisk::SolidState => {
+            let model = details.drive_model()?.trim();
+            Some(SupportGap::Disk {
+                model: model.to_owned(),
+                code: format!("disk:{}", model_code(model)?),
+            })
+        }
+        UnsupportedDisk::UsbBridge => {
+            let device = details.usb_device?;
+            let id = format!("{:04X}:{:04X}", device.vendor_id, device.product_id);
+            Some(SupportGap::UsbBridge {
+                code: format!("usb-bridge:{id}"),
+                id,
+            })
+        }
+    }
 }
 
 fn gaps(cpu: &CpuInfo, sensors: &CpuSensors, board: bool) -> Vec<SupportGap> {
@@ -215,6 +296,25 @@ impl SupportLog {
         }
     }
 
+    /// The same for a disk, with what tells its variants apart.
+    pub fn note_disk(&mut self, details: &DiskDetails) {
+        let Some(gap) = disk_gap(details) else {
+            return;
+        };
+        if self.admit(gap.code()) {
+            let firmware = details.drive_firmware().and_then(model_code);
+            let revision = details.usb_device.and_then(|device| device.revision);
+            log::info!(
+                target: "argus_diagnostics",
+                "hardware support; item={}; reason={}; firmware={}; usb revision={}",
+                gap.code(),
+                gap.reason(),
+                firmware.as_deref().unwrap_or("unknown"),
+                revision.map_or_else(|| "n/a".to_owned(), |r| format!("{r:04X}")),
+            );
+        }
+    }
+
     fn admit(&mut self, code: &str) -> bool {
         // Bounded: a chip that answers something else each time is not a gap.
         self.written.len() < 16 && self.written.insert(code.to_owned())
@@ -223,6 +323,7 @@ impl SupportLog {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{MemoryInfo, MemorySensors};
     use super::*;
 
     fn cpu(vendor: &str, family: u32, model: u32, sockets: u32) -> CpuInfo {
@@ -307,6 +408,161 @@ mod tests {
         assert!(support_gaps(&hardware).is_empty());
         hardware.cpu_sensors = None;
         assert!(support_gaps(&hardware).is_empty());
+    }
+
+    fn with_memory(state: SensorState, kind: Option<&str>) -> Hardware {
+        Hardware {
+            cpu: std::sync::Arc::new(cpu("GenuineIntel", 6, 0x55, 1)),
+            cpu_sensors: Some(CpuSensors {
+                state: SensorState::Ready,
+                ..Default::default()
+            }),
+            memory_sensors: Some(std::sync::Arc::new(MemorySensors {
+                timing_state: state,
+                ..Default::default()
+            })),
+            memory: std::sync::Arc::new(MemoryInfo {
+                kind: kind.map(Into::into),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn memory_is_named_by_its_controller_and_type() {
+        let codes = |hardware: &Hardware| -> Vec<String> {
+            support_gaps(hardware)
+                .iter()
+                .map(|gap| gap.code().to_owned())
+                .collect()
+        };
+        let unsupported = SensorState::Unsupported;
+        assert_eq!(
+            codes(&with_memory(unsupported, Some("DDR4"))),
+            ["memory:GenuineIntel:06-55:DDR4"]
+        );
+        // The firmware does not say what it is, as in a virtual machine.
+        for kind in [None, Some("DRAM"), Some("DDR2")] {
+            assert!(
+                codes(&with_memory(unsupported, kind)).is_empty(),
+                "{kind:?}"
+            );
+        }
+        // A processor that is not supported is the one gap to report.
+        let mut hardware = with_memory(unsupported, Some("DDR4"));
+        hardware.cpu_sensors = Some(CpuSensors {
+            unsupported_cpu: Some(UnsupportedCpu::Family),
+            ..CpuSensors::unavailable(SensorState::Unsupported)
+        });
+        assert_eq!(codes(&hardware), ["cpu:GenuineIntel:06-55"]);
+        for state in [
+            SensorState::Ready,
+            SensorState::NoData,
+            SensorState::ServiceUnavailable,
+        ] {
+            assert!(
+                codes(&with_memory(state, Some("DDR4"))).is_empty(),
+                "{state:?}"
+            );
+        }
+    }
+
+    fn disk(value: serde_json::Value) -> DiskDetails {
+        let mut details = serde_json::json!({
+            "index": 1, "queriedAt": 0, "volumes": [], "viaService": true, "queries": [],
+            "capacityBytes": 1_000_204_886_016_u64, "solidState": true,
+            "identity": {"model": "Contoso  SSD_1TB", "bus": "sata", "busCode": 11, "removable": false},
+        });
+        for (key, value) in value.as_object().unwrap() {
+            details[key] = value.clone();
+        }
+        let mut details: DiskDetails = serde_json::from_value(details).unwrap();
+        details.refresh_ata_health();
+        details
+    }
+
+    fn disk_code(value: serde_json::Value) -> Option<String> {
+        disk_gap(&disk(value)).map(|gap| gap.code().to_owned())
+    }
+
+    #[test]
+    fn an_ssd_counts_once_its_attributes_are_read_and_not_decoded() {
+        use serde_json::json;
+        let smart = json!({
+            "source": "ata", "counters": [],
+            "attributes": [{"id": 9, "flags": 50, "current": 100, "worst": 100, "threshold": 0, "raw": [1, 0, 0, 0, 0, 0], "failing": false}]
+        });
+        assert_eq!(
+            disk_code(json!({"smartHealth": smart})).as_deref(),
+            Some("disk:Contoso-SSD-1TB")
+        );
+        // The model behind a USB adapter, not the adapter's.
+        assert_eq!(
+            disk_code(json!({"smartHealth": smart, "ataIdentity": {"model": "Contoso S500"}}))
+                .as_deref(),
+            Some("disk:Contoso-S500")
+        );
+        // A decoded family, a hard disk, and attributes that were not read.
+        for other in [
+            json!({"smartHealth": smart, "ataIdentity": {"model": "Samsung SSD 860 EVO 1TB"}}),
+            json!({"smartHealth": smart, "solidState": false}),
+            json!({"smartHealth": smart, "solidState": null}),
+            json!({"smartHealth": {"source": "windows", "attributes": [], "counters": []}}),
+            json!({}),
+        ] {
+            assert_eq!(disk_code(other.clone()), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_bridge_counts_when_it_refused_and_no_table_lists_it() {
+        use serde_json::{Value, json};
+        let usb = |vendor: u16, product: u16, state: &str, change: Value| {
+            let mut value = json!({
+                "identity": {"model": "Contoso Enclosure", "bus": "usb", "busCode": 7, "removable": false},
+                "usbDevice": {"vendorId": vendor, "productId": product, "revision": 0x0214},
+                "queries": [{"query": "ataIdentity", "state": state}],
+            });
+            for (key, item) in change.as_object().unwrap() {
+                value[key] = item.clone();
+            }
+            disk_code(value)
+        };
+        let code = Some("usb-bridge:152D:0580".to_owned());
+        assert_eq!(usb(0x152d, 0x0580, "unsupported", json!({})), code);
+        assert_eq!(usb(0x152d, 0x0580, "invalidData", json!({})), code);
+        // Listed: the bridge or the drive refused commands of its own.
+        assert_eq!(usb(0x0bda, 0x9210, "unsupported", json!({})), None);
+        // Nothing was learned about the bridge.
+        for state in ["accessDenied", "unavailable", "ready"] {
+            assert_eq!(usb(0x152d, 0x0580, state, json!({})), None, "{state}");
+        }
+        // Memory sticks, empty readers, and a disk that says how it is.
+        for change in [
+            json!({"identity": {"model": "Stick", "bus": "usb", "busCode": 7, "removable": true}}),
+            json!({"capacityBytes": 0}),
+            json!({"queries": []}),
+            json!({"smartHealth": {"source": "scsi", "temperatureCelsius": 30.0, "attributes": [], "counters": []}}),
+        ] {
+            assert_eq!(
+                usb(0x152d, 0x0580, "unsupported", change.clone()),
+                None,
+                "{change}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_model_keeps_to_what_a_code_may_hold() {
+        let code = |model: &str| model_code(model);
+        assert_eq!(
+            code(" SPCC Solid State Disk ").as_deref(),
+            Some("SPCC-Solid-State-Disk")
+        );
+        assert_eq!(code("..A/B..").as_deref(), Some("A-B"));
+        assert_eq!(code("中文"), None);
+        assert!(code(&"x".repeat(200)).unwrap().len() <= 48);
     }
 
     #[test]

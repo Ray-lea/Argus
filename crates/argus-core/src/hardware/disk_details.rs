@@ -76,6 +76,17 @@ pub struct DiskDetails {
     pub queries: Vec<DiskQueryStatus>,
 }
 
+/// Why the health of a disk that answers is not read: what Argus would have to
+/// know of its model or of its bridge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnsupportedDisk {
+    /// A SATA SSD of a family whose SMART attributes are not decoded.
+    SolidState,
+    /// A USB bridge that refuses the standard queries and has no entry in the
+    /// table of those with commands of their own.
+    UsbBridge,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DiskIdentity {
@@ -248,6 +259,65 @@ impl DiskDetails {
     /// Decode existing attributes without querying hardware or changing the service protocol.
     pub fn refresh_ata_health(&mut self) {
         self.ata_health = ata_health::decode(self);
+    }
+
+    /// The drive's model. An ATA identity belongs to the device behind a
+    /// bridge, so it wins.
+    pub fn drive_model(&self) -> Option<&str> {
+        self.ata_identity
+            .as_ref()
+            .and_then(|i| i.model.as_deref())
+            .or_else(|| self.identity.as_ref().and_then(|i| i.model.as_deref()))
+    }
+
+    pub fn drive_firmware(&self) -> Option<&str> {
+        self.ata_identity
+            .as_ref()
+            .and_then(|i| i.firmware_revision.as_deref())
+            .or_else(|| {
+                self.identity
+                    .as_ref()
+                    .and_then(|i| i.firmware_revision.as_deref())
+            })
+    }
+
+    fn is_solid_state(&self) -> Option<bool> {
+        self.ata_identity
+            .as_ref()
+            .and_then(|i| i.solid_state)
+            .or(self.solid_state)
+    }
+
+    /// Whether support for this disk is what is missing. Queries that were
+    /// not allowed, not answered in time or not sent do not count: they say
+    /// nothing about the hardware.
+    pub fn unsupported(&self) -> Option<UnsupportedDisk> {
+        if self.nvme_identity.is_some() || self.nvme_health.is_some() {
+            return None;
+        }
+        if let Some(health) = &self.smart_health {
+            return (self.is_solid_state() == Some(true)
+                && !health.attributes.is_empty()
+                && self.ata_health.is_none())
+            .then_some(UnsupportedDisk::SolidState);
+        }
+        // Memory sticks and card readers have no health to read.
+        let fixed = self
+            .identity
+            .as_ref()
+            .is_some_and(|i| i.bus == "usb" && !i.removable)
+            && self.capacity_bytes.is_some_and(|bytes| bytes > 0);
+        let refused = self.queries.iter().any(|status| {
+            status.query == DiskQuery::AtaIdentity
+                && matches!(
+                    status.state,
+                    DiskQueryState::Unsupported | DiskQueryState::InvalidData
+                )
+        });
+        let unlisted = self
+            .usb_device
+            .is_some_and(|device| usb_bridge::plan(device).is_none());
+        (fixed && refused && unlisted).then_some(UnsupportedDisk::UsbBridge)
     }
 
     pub fn needs_smart_supplement(&self) -> bool {

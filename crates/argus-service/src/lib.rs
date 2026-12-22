@@ -245,6 +245,18 @@ impl Fallback {
 /// On-demand disk reads reuse only an already-running, authenticated service.
 /// Basic identity and NVMe data remain available without it.
 pub fn disk_details(index: u32) -> argus_core::hardware::disk_details::DiskDetails {
+    use argus_core::hardware::SupportLog;
+    use std::sync::{LazyLock, Mutex, PoisonError};
+    static SUPPORT: LazyLock<Mutex<SupportLog>> = LazyLock::new(Default::default);
+    let details = read_disk_details(index);
+    SUPPORT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .note_disk(&details);
+    details
+}
+
+fn read_disk_details(index: u32) -> argus_core::hardware::disk_details::DiskDetails {
     use argus_core::hardware::disk_details::{self, DiskQuery, DiskQueryState, DiskQueryStatus};
     let mut local = disk_details::query(index);
     if !local.needs_smart_supplement() {

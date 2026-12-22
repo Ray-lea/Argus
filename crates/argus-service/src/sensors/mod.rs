@@ -357,9 +357,6 @@ impl SensorClient {
                 .map(|c| (*c.value).clone())
                 .unwrap_or_default(),
         );
-        // Here rather than in the service: its own log is fetched only when
-        // the sensors fail, and these are ones that read.
-        self.support.note(&snapshot.hardware);
         if snapshot
             .hardware
             .cpu_sensors
@@ -370,6 +367,9 @@ impl SensorClient {
         } else {
             self.memory.reset();
         }
+        // Here rather than in the service: its own log is fetched only when
+        // the sensors fail, and these are ones that read.
+        self.support.note(&snapshot.hardware);
         if snapshot.hardware.power.package.is_none() {
             snapshot.hardware.power.package = snapshot
                 .hardware
