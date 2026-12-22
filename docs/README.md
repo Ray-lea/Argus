@@ -35,6 +35,7 @@
 - [常见报错](guide/troubleshooting.md)：目录权限、特权服务与管理员运行的报错，以及 NVIDIA 驱动配置引起的录制与启动问题的处理方法
 - [统计口径](guide/metrics.md)：内存、GPU、磁盘计数与电源使用情况的统计方法
 - [硬件数据的来源与限制](guide/hardware-data.md)：传感器的来源、系统与硬件的兼容范围
+- [硬件适配](guide/hardware-support.md)：未适配硬件的提示、提交适配数据的方法与报告的内容
 
 ## 开发指南
 
@@ -51,6 +52,7 @@
   - [帧跟踪与资源计数](development/performance/frame-trace.md)：结果格式、帧跟踪与诊断事件的字段
   - [界面对照场景](development/performance/scenarios.md)：`ui-smoke.mjs` 的参数与各绘制路径的对照
 - [环境变量](development/environment.md)：渲染诊断、窗口探针、测试实例与构建所用的 `ARGUS_*` 变量
+- [适配新硬件](development/hardware-support.md)：适配报告的格式，增加 SMU 表布局、主板传感器芯片与处理器系列的步骤
 - [多语言](development/i18n.md)：文案目录、用法、检查、增加语言与术语表
 - [提交与发布](development/release.md)：持续集成、提交信息、版本号、发布步骤与更新通道
 - [官网与发行镜像](development/website.md)：站点构建、发行镜像、部署与分发清单

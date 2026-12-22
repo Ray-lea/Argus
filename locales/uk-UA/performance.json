@@ -163,7 +163,6 @@
     "source": "Джерело: {source}",
     "smuPending": "Зчитування розширених показників",
     "smuUnavailable": "Розширені датчики недоступні",
-    "smuUnsupported": "Нерозпізнана таблиця датчиків: {version}",
     "columnCore": "Ядро",
     "columnClock": "Тактовий сигнал",
     "columnEffective": "Ефективна частота",

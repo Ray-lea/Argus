@@ -52,9 +52,10 @@ pub use settings::{
     set_whats_new, suspend_hotkey,
 };
 pub use updates::{
-    check_update, install_update, open_channel, open_community, open_download_page, open_help,
-    open_homepage, open_latest_release, open_project_page, open_release_page, open_repository,
-    open_sensor_driver_page, set_update_settings, update_status,
+    check_update, install_update, open_channel, open_community, open_download_page,
+    open_hardware_issue, open_help, open_homepage, open_latest_release, open_project_page,
+    open_release_page, open_repository, open_sensor_driver_page, set_update_settings,
+    update_status,
 };
 
 use crate::shell;

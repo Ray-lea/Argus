@@ -171,7 +171,6 @@
     "source": "المصدر: {source}",
     "smuPending": "جارٍ قراءة المستشعرات الموسّعة",
     "smuUnavailable": "المستشعرات الموسّعة غير متاحة",
-    "smuUnsupported": "جدول مستشعرات غير معروف: {version}",
     "columnCore": "النواة",
     "columnClock": "التردد",
     "columnEffective": "التردد الفعّال",

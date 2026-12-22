@@ -311,6 +311,19 @@ impl Desktop {
                 ))
                 .into_any_element();
         }
+        // Where no readings follow, what is missing is said here.
+        let gaps = argus_core::hardware::support_gaps(hw);
+        if sensors.is_none_or(|s| s.state != argus_core::hardware::SensorState::Ready)
+            && let Some(hint) = self.support_hint(&gaps, cx)
+        {
+            info = div()
+                .flex()
+                .flex_col()
+                .gap(px(10.))
+                .child(info)
+                .child(hint)
+                .into_any_element();
+        }
         cards.push(self.card(
             label("performance.cpu.sectionInfo"),
             None,
@@ -426,7 +439,7 @@ impl Desktop {
                 None,
                 Some(self.sensor_summary(sensors, package)).filter(|s| !s.is_empty()),
                 false,
-                self.sensor_groups(sensors, self.detail_width(window), cx),
+                self.sensor_groups(sensors, &gaps, self.detail_width(window), cx),
             ));
             let cores = &sensors.cores;
             if !cores.is_empty()
@@ -634,6 +647,7 @@ impl Desktop {
     fn sensor_groups(
         &self,
         sensors: &model::PresentedCpuSensors,
+        gaps: &[argus_core::hardware::SupportGap],
         width: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -752,18 +766,18 @@ impl Desktop {
                     .into_any_element(),
             );
         }
-        let _ = cx;
-        let status = sensors
-            .smu_state
-            .filter(|state| *state != argus_core::hardware::SmuState::Ready)
-            .map(|state| match state {
-                argus_core::hardware::SmuState::UnsupportedTable => tr!(
-                    "performance.cpu.smuUnsupported",
-                    version = format!("0x{:08X}", sensors.smu_table_version.unwrap_or(0))
-                ),
-                argus_core::hardware::SmuState::Pending => label("performance.cpu.smuPending"),
-                _ => label("performance.cpu.smuUnavailable"),
-            });
+        let hint = (sensors.state == argus_core::hardware::SensorState::Ready)
+            .then(|| self.support_hint(gaps, cx))
+            .flatten();
+        // A table that is not decoded is one of the gaps.
+        let status = sensors.smu_state.and_then(|state| {
+            use argus_core::hardware::SmuState;
+            match state {
+                SmuState::Ready | SmuState::UnsupportedTable => None,
+                SmuState::Pending => Some(label("performance.cpu.smuPending")),
+                _ => Some(label("performance.cpu.smuUnavailable")),
+            }
+        });
         div()
             .flex()
             .flex_col()
@@ -776,6 +790,7 @@ impl Desktop {
                         .child(status),
                 )
             })
+            .children(hint.map(|hint| div().mb(px(12.)).child(hint)))
             .child(
                 div()
                     .grid()

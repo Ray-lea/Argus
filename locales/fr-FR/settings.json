@@ -658,6 +658,7 @@
       "standard": "Utilisateur standard",
       "sampleTime": "Heure de l’instantané (UTC)",
       "cpuCores": "Cœurs / threads CPU",
+      "board": "Carte mère et BIOS",
       "display": "Résolution de l’écran actuel",
       "window": "Zone cliente de la fenêtre",
       "systemScale": "Mise à l’échelle de Windows",
@@ -864,5 +865,30 @@
     "signature": "Signature numérique",
     "signatureDesc": "Signale les programmes non signés ou dont la signature n’est pas valide. Si cette option est désactivée, les signatures ne sont vérifiées que lorsque la colonne « Signature numérique » est affichée ou que les détails sont ouverts.",
     "summary": "{on} sur {total} activés"
+  },
+  "hardwareSupport": {
+    "title": "Prise en charge du matériel",
+    "none": "Aucun matériel non pris en charge détecté.",
+    "found": "Pas encore pris en charge : {items}",
+    "idle": "Le matériel non pris en charge est identifié une fois les capteurs du noyau connectés.",
+    "view": "Afficher",
+    "submit": "Envoyer les données du matériel",
+    "table": "Les capteurs étendus de ce processeur ne sont pas encore pris en charge ({version}). Les limites de puissance, l’alimentation et les fréquences mémoire sont absentes ; les autres mesures ne sont pas affectées.",
+    "tableModel": "Les capteurs étendus ({version}) n’ont été vérifiés que sur d’autres modèles de processeur ; ce modèle n’est pas encore pris en charge. Les limites de puissance, l’alimentation et les fréquences mémoire sont absentes ; les autres mesures ne sont pas affectées.",
+    "vendor": "Les processeurs de ce fabricant ne sont pas encore pris en charge. Les mesures telles que la température et la tension sont indisponibles.",
+    "family": "Cette famille de processeurs n’est pas encore prise en charge. Les mesures telles que la température et la tension sont indisponibles.",
+    "sockets": "Les systèmes à plusieurs processeurs ne sont pas encore pris en charge. Les mesures telles que la température et la tension sont indisponibles.",
+    "boardChip": "La puce de capteurs de cette carte mère n’est pas encore prise en charge ({id}). Les vitesses des ventilateurs de la carte mère sont absentes ; les autres mesures ne sont pas affectées.",
+    "intro": "Voici le rapport complet. Il ne contient ni numéro de série, ni nom de compte, ni chemin. Argus n’envoie rien : copier le rapport et le coller dans le formulaire GitHub.",
+    "load": "Échantillonner de nouveau sous forte charge : le rapport conserve les deux séries, ce qui facilite la vérification des valeurs au repos et en charge.",
+    "sampling": "Échantillonnage…",
+    "resample": "Échantillonner de nouveau",
+    "copy": "Copier le rapport",
+    "open": "Ouvrir le formulaire GitHub",
+    "report": "Rapport de prise en charge du matériel",
+    "updateService": "Le service privilégié n’a pas la même version qu’Argus. Mettre d’abord le service à jour dans Paramètres → Autorisations.",
+    "updateArgus": "Une version plus récente est disponible et prend peut-être déjà ce matériel en charge. Mettre d’abord Argus à jour.",
+    "sampleMissing": "Le rapport ne contient pas de données brutes des capteurs, mais il peut tout de même être envoyé.",
+    "sampleBusy": "Attendre 10 secondes entre deux échantillonnages, puis réessayer."
   }
 }

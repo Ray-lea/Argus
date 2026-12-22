@@ -155,7 +155,6 @@
     "source": "Quelle: {source}",
     "smuPending": "Erweiterte Sensoren lesen",
     "smuUnavailable": "Erweiterte Sensoren nicht verfügbar",
-    "smuUnsupported": "Nicht erkannte Sensortabelle: {version}",
     "columnCore": "Kern",
     "columnClock": "Takt",
     "columnEffective": "Effektiver Takt",

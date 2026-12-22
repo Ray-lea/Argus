@@ -143,6 +143,9 @@ pub(in crate::frontend) struct Held {
     pub(in crate::frontend) inspector: Option<std::sync::Arc<argus_core::inspector::Report>>,
     /// Each disk's details, by its index.
     pub(in crate::frontend) disk_details: HashMap<u64, DiskDetails>,
+    /// What the support report samples, kept until the program ends: one
+    /// taken at idle waits for one under load.
+    pub(in crate::frontend) smu_samples: argus_view_logic::hardware_report::Samples,
 }
 
 impl Held {
@@ -169,6 +172,7 @@ impl Held {
             details: HashMap::new(),
             signatures: HashMap::new(),
             disk_details: HashMap::new(),
+            smu_samples: Default::default(),
         }
     }
 
@@ -253,6 +257,9 @@ impl Held {
             (Answer::DiskDetails(index), AppReply::DiskDetails(told)) => {
                 self.disk_details.insert(*index, (**told).clone());
             }
+            (Answer::SmuSample, AppReply::SmuTableSample(told)) => {
+                self.smu_samples.add((**told).clone());
+            }
             _ => return false,
         }
         true
@@ -287,6 +294,7 @@ impl Held {
             Answer::DiskDetails(index) => {
                 self.disk_details.remove(index);
             }
+            Answer::SmuSample => self.smu_samples = Default::default(),
             _ => {}
         }
     }
@@ -320,6 +328,7 @@ impl Held {
             Answer::Signature(key) => self.signatures.contains_key(key),
             Answer::Inspector => self.inspector.is_some(),
             Answer::DiskDetails(index) => self.disk_details.contains_key(index),
+            Answer::SmuSample => self.smu_samples.last().is_some(),
             _ => false,
         }
     }
@@ -339,6 +348,7 @@ impl Held {
                 task_manager: false,
                 portable: false,
                 kernel_sensors_supported: false,
+                board: Default::default(),
             },
         )
     }

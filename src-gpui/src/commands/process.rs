@@ -311,5 +311,6 @@ pub fn app_info(app: &Host) -> argus_app::commands::AppInfo {
         task_manager: state.task_manager_start,
         portable: !cfg!(debug_assertions) && updater::status(app).portable,
         kernel_sensors_supported: crate::platform::KERNEL_SENSORS_SUPPORTED,
+        board: argus_core::hardware::board_identity(),
     }
 }

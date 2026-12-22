@@ -47,6 +47,7 @@ pub(in crate::frontend) enum ModalKind {
     Fonts,
     HideTray,
     PortableCleanup,
+    HardwareSupport,
     CloseQuit,
 }
 
@@ -83,6 +84,7 @@ impl ModalKind {
             "fonts" => Some(Self::Fonts),
             "hideTray" => Some(Self::HideTray),
             "portableCleanup" => Some(Self::PortableCleanup),
+            "hardwareSupport" => Some(Self::HardwareSupport),
             "closeQuit" => Some(Self::CloseQuit),
             _ => None,
         }
@@ -120,6 +122,7 @@ impl ModalKind {
             Self::Fonts => "fonts",
             Self::HideTray => "hideTray",
             Self::PortableCleanup => "portableCleanup",
+            Self::HardwareSupport => "hardwareSupport",
             Self::CloseQuit => "closeQuit",
         }
     }
@@ -1004,6 +1007,10 @@ impl Desktop {
             ModalKind::PortableCleanup => {
                 let dialog = self.surface(dialog, id, 520., 16., window, cx);
                 self.portable_cleanup_dialog(dialog, &modal, window, cx)
+            }
+            ModalKind::HardwareSupport => {
+                let dialog = self.surface(dialog, id, 640., 16., window, cx);
+                self.support_report_dialog(dialog, &modal, cx)
             }
             _ => {
                 let dialog = self.surface(dialog, id, 420., 16., window, cx);

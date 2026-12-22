@@ -17,6 +17,7 @@ mod file_picker;
 mod fixture;
 mod flip;
 mod gpu_usage;
+mod hardware_support;
 mod held;
 mod hundred;
 mod icon_motion;

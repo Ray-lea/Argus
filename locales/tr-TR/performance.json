@@ -155,7 +155,6 @@
     "source": "Kaynak: {source}",
     "smuPending": "Genişletilmiş sensörler okunuyor",
     "smuUnavailable": "Genişletilmiş sensörler kullanılamıyor",
-    "smuUnsupported": "Tanınmayan sensör tablosu: {version}",
     "columnCore": "Çekirdek",
     "columnClock": "Saat hızı",
     "columnEffective": "Etkin saat hızı",

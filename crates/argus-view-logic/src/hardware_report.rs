@@ -1,0 +1,403 @@
+//! The hardware support report: what a user pastes into the project's form so
+//! that hardware Argus does not decode yet can be added. English throughout,
+//! as maintainers and scripts read it. Every field is named here: nothing is
+//! taken over from a snapshot as a whole, so nothing private slips in.
+
+use crate::report_text::one_line;
+use argus_core::hardware::{
+    BoardIdentity, CpuSensors, Hardware, SmuSampleState, SmuTableFrame, SmuTableSample, SupportGap,
+    support_gaps,
+};
+use base64::Engine;
+use serde_json::{Map, Value, json};
+
+/// What the form's titles start with (`.github/ISSUE_TEMPLATE/hardware_support.yml`):
+/// the triage reads it, so it is not translated.
+const TITLE: &str = "[硬件适配]"; // i18n-ignore
+
+/// The version of the JSON part.
+const FORMAT: u32 = 1;
+
+/// The samples a report holds: the first one and the latest, so that one
+/// taken at idle stays beside one taken under load.
+#[derive(Clone, Debug, Default)]
+pub struct Samples {
+    taken: Vec<SmuTableSample>,
+    last: Option<SmuSampleState>,
+    asked: u32,
+}
+
+impl Samples {
+    pub fn add(&mut self, sample: SmuTableSample) {
+        self.last = Some(sample.state);
+        self.asked += 1;
+        if sample.state == SmuSampleState::Sampled {
+            self.taken.truncate(1);
+            self.taken.push(sample);
+        }
+    }
+
+    pub fn taken(&self) -> &[SmuTableSample] {
+        &self.taken
+    }
+
+    /// How many attempts came back, for what is built from them.
+    pub fn asked(&self) -> u32 {
+        self.asked
+    }
+
+    /// How the latest attempt ended, None before the first.
+    pub fn last(&self) -> Option<SmuSampleState> {
+        self.last
+    }
+}
+
+pub struct Report<'a> {
+    pub argus: &'a str,
+    pub service: Option<&'a str>,
+    pub windows: Option<&'a str>,
+    pub board: &'a BoardIdentity,
+    pub hardware: &'a Hardware,
+    pub samples: &'a Samples,
+}
+
+/// Two decimals: enough to compare, and short in a report of six frames.
+fn round(value: f32) -> Value {
+    if value.is_finite() {
+        json!((f64::from(value) * 100.0).round() / 100.0)
+    } else {
+        Value::Null
+    }
+}
+
+fn optional(value: Option<f32>) -> Value {
+    value.map_or(Value::Null, round)
+}
+
+/// What the other sensors read while a frame was taken.
+fn readings(sensors: &CpuSensors) -> Value {
+    let cores = &sensors.cores;
+    json!({
+        "packageWatts": optional(sensors.package_watts),
+        "controlCelsius": optional(sensors.control_celsius),
+        "ccdCelsius": sensors.ccd_temperatures.iter().map(|c| round(c.celsius)).collect::<Vec<_>>(),
+        "coreWatts": cores.iter().map(|c| optional(c.watts)).collect::<Vec<_>>(),
+        "coreMhz": cores.iter().map(|c| optional(c.clock_mhz)).collect::<Vec<_>>(),
+    })
+}
+
+fn frame(frame: &SmuTableFrame) -> Value {
+    let bytes: Vec<u8> = frame.words.iter().flat_map(|w| w.to_le_bytes()).collect();
+    let mut out = json!({
+        "ms": frame.elapsed_ms,
+        "table": base64::engine::general_purpose::STANDARD.encode(bytes),
+        "readings": readings(&frame.readings),
+    });
+    if !frame.candidate.is_empty() {
+        let values: Map<_, _> = frame
+            .candidate
+            .iter()
+            .map(|m| (m.kind.as_str().to_owned(), round(m.value)))
+            .collect();
+        out["unverified"] = Value::Object(values);
+    }
+    out
+}
+
+fn sample(sample: &SmuTableSample) -> Value {
+    json!({
+        "version": sample.version.map(|v| format!("{v:08X}")),
+        "bytes": sample.bytes,
+        "frames": sample.frames.iter().map(frame).collect::<Vec<_>>(),
+    })
+}
+
+impl Report<'_> {
+    pub fn gaps(&self) -> Vec<SupportGap> {
+        support_gaps(self.hardware)
+    }
+
+    fn data(&self, gaps: &[SupportGap]) -> Value {
+        let cpu = &self.hardware.cpu;
+        let memory = &self.hardware.memory;
+        let text = |value: Option<&str>| value.map(one_line);
+        json!({
+            "format": FORMAT,
+            "argus": one_line(self.argus),
+            "service": text(self.service),
+            "windows": text(self.windows),
+            "cpu": {
+                "name": one_line(&cpu.name),
+                "vendor": one_line(&cpu.vendor),
+                "family": cpu.family,
+                "model": cpu.model,
+                "stepping": cpu.stepping,
+                "microcode": cpu.microcode,
+                "cores": cpu.cores,
+                "logical": cpu.logical,
+                "sockets": cpu.sockets,
+            },
+            "board": {
+                "manufacturer": text(self.board.manufacturer.as_deref()),
+                "product": text(self.board.product.as_deref()),
+                "bios": text(self.board.bios.as_deref()),
+            },
+            "memory": {
+                "kind": text(memory.kind.as_deref()),
+                "speed": memory.speed,
+            },
+            "items": gaps
+                .iter()
+                .map(|gap| json!({ "code": gap.code(), "reason": gap.reason() }))
+                .collect::<Vec<_>>(),
+            "sampleState": self.samples.last().map(SmuSampleState::as_str),
+            "samples": self.samples.taken().iter().map(sample).collect::<Vec<_>>(),
+        })
+    }
+
+    /// The report as Markdown: a summary to read and the data to decode.
+    pub fn markdown(&self) -> String {
+        let gaps = self.gaps();
+        let cpu = &self.hardware.cpu;
+        let known = |value: Option<&str>| {
+            value
+                .map(one_line)
+                .filter(|text| !text.is_empty())
+                .unwrap_or_else(|| "unknown".into())
+        };
+        let mut lines = vec![
+            "**Argus hardware support report**".to_owned(),
+            String::new(),
+            format!(
+                "- Argus: {} (service: {})",
+                one_line(self.argus),
+                known(self.service)
+            ),
+            format!("- Windows: {}", known(self.windows)),
+            format!(
+                "- Processor: {}; {} 0x{:X} / 0x{:X} / {}; {} cores, {} threads, {} socket(s)",
+                known(Some(&cpu.name)),
+                known(Some(&cpu.vendor)),
+                cpu.family,
+                cpu.model,
+                cpu.stepping,
+                cpu.cores,
+                cpu.logical,
+                cpu.sockets
+            ),
+            format!(
+                "- Motherboard: {}; {}; BIOS {}",
+                known(self.board.manufacturer.as_deref()),
+                known(self.board.product.as_deref()),
+                known(self.board.bios.as_deref())
+            ),
+        ];
+        for gap in &gaps {
+            lines.push(format!(
+                "- Not supported: `{}` ({})",
+                gap.code(),
+                gap.reason()
+            ));
+        }
+        let data = self.data(&gaps);
+        format!(
+            "{}\n\n```json\n{}\n```",
+            lines.join("\n"),
+            serde_json::to_string(&data).expect("serializable report")
+        )
+    }
+}
+
+/// The title and the code that the project's form starts with. Nothing else
+/// of the report goes into an address.
+pub fn issue(hardware: &Hardware) -> Option<(String, String)> {
+    let gaps = support_gaps(hardware);
+    let code = gaps.first()?.code().to_owned();
+    let name = one_line(&hardware.cpu.name);
+    let title = if name.is_empty() || matches!(gaps[0], SupportGap::BoardChip { .. }) {
+        format!("{TITLE} {code}")
+    } else {
+        format!("{TITLE} {name} · {code}")
+    };
+    Some((title, code))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use argus_core::hardware::{
+        CpuCoreSensors, CpuInfo, CpuMetric, CpuMetricKind, CpuSensorSource, SensorState, SmuState,
+    };
+    use std::sync::Arc;
+
+    fn phoenix(cores: u32) -> Hardware {
+        let mut cpu = CpuInfo::default();
+        cpu.name = "AMD Ryzen 9 7940HS w/ Radeon 780M Graphics".into();
+        cpu.vendor = "AuthenticAMD".into();
+        cpu.family = 0x19;
+        cpu.model = 0x74;
+        cpu.stepping = 1;
+        cpu.sockets = 1;
+        cpu.cores = cores;
+        cpu.logical = cores * 2;
+        Hardware {
+            cpu: Arc::new(cpu),
+            cpu_sensors: Some(CpuSensors {
+                state: SensorState::Ready,
+                smu_state: Some(SmuState::UnsupportedTable),
+                smu_table_version: Some(0x4c0007),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn taken(words: usize, cores: u32) -> SmuTableSample {
+        let frame = SmuTableFrame {
+            elapsed_ms: 500,
+            words: vec![1234.567f32.to_bits(); words],
+            readings: CpuSensors {
+                package_watts: Some(24.987),
+                cores: (0..cores)
+                    .map(|core| CpuCoreSensors {
+                        core,
+                        watts: Some(1.234_567),
+                        clock_mhz: Some(4_321.988),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            },
+            candidate: vec![CpuMetric {
+                kind: CpuMetricKind::FabricMhz,
+                value: 2000.004,
+                source: CpuSensorSource::Smu,
+            }],
+        };
+        SmuTableSample {
+            version: Some(0x4c0007),
+            state: SmuSampleState::Sampled,
+            bytes: words as u32 * 4,
+            frames: vec![frame; 3],
+        }
+    }
+
+    fn report(hardware: &Hardware, board: &BoardIdentity, samples: &Samples) -> String {
+        Report {
+            argus: "1.0.0",
+            service: Some("1.0.0"),
+            windows: Some("Windows 11 24H2 (26100.4061)"),
+            board,
+            hardware,
+            samples,
+        }
+        .markdown()
+    }
+
+    fn data(report: &str) -> Value {
+        let json = report
+            .split_once("```json\n")
+            .and_then(|(_, rest)| rest.split_once("\n```"))
+            .unwrap()
+            .0;
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn the_table_comes_back_out_of_the_report() {
+        let mut samples = Samples::default();
+        samples.add(taken(0xb00 / 4, 8));
+        let text = report(&phoenix(8), &BoardIdentity::default(), &samples);
+        assert!(text.contains("`amd-smu:004C0007`"));
+        let data = data(&text);
+        assert_eq!(data["items"][0]["reason"], "tableVersion");
+        let frame = &data["samples"][0]["frames"][2];
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(frame["table"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(bytes.len(), 0xb00);
+        assert_eq!(
+            f32::from_le_bytes(bytes[4..8].try_into().unwrap()),
+            1234.567
+        );
+        assert_eq!(frame["readings"]["packageWatts"], 24.99);
+        assert_eq!(frame["readings"]["coreMhz"][7], 4321.99);
+        assert_eq!(frame["unverified"]["fabricMhz"], 2000.0);
+    }
+
+    #[test]
+    fn the_largest_report_fits_an_issue() {
+        // One page of a table on the largest processor, idle and under load.
+        let mut samples = Samples::default();
+        samples.add(taken(1024, 96));
+        samples.add(taken(1024, 96));
+        let text = report(&phoenix(96), &BoardIdentity::default(), &samples);
+        // GitHub takes 65,536 characters; the form's other fields need some.
+        assert!(text.chars().count() < 60_000, "{}", text.len());
+    }
+
+    #[test]
+    fn nothing_private_of_the_snapshot_gets_in() {
+        let mut hardware: Hardware = serde_json::from_value(json!({
+            "cpu": {"name": "Example CPU", "vendor": "AuthenticAMD"},
+            "memory": {"kind": "DDR5", "speed": 5600, "slots": [{"locator": "private-slot", "manufacturer": "private-maker", "partNumber": "private-part"}]},
+            "disks": [{"info": {"model": "private-disk", "serial": "private-serial", "volumes": ["private-volume"]}}],
+            "nics": [{"name": "private-network"}],
+            "gpus": [{"info": {"name": "private-gpu", "id": "private-id"}}]
+        }))
+        .unwrap();
+        hardware.cpu_sensors = phoenix(8).cpu_sensors;
+        let board = BoardIdentity {
+            manufacturer: Some("Contoso".into()),
+            product: Some("Board\n```\nInjected".into()),
+            bios: Some("1.23".into()),
+        };
+        let text = report(&hardware, &board, &Samples::default());
+        assert!(!text.contains("private-"), "{text}");
+        for expected in ["Example CPU", "Contoso", "1.23", "DDR5", "5600"] {
+            assert!(text.contains(expected), "{expected}");
+        }
+        assert_eq!(text.matches("```").count(), 2);
+        assert!(!text.contains("\nInjected"));
+    }
+
+    #[test]
+    fn the_first_and_the_latest_sample_stay_and_a_failed_one_replaces_neither() {
+        let sized = |bytes| SmuTableSample {
+            bytes,
+            ..taken(1, 1)
+        };
+        let mut samples = Samples::default();
+        assert_eq!(samples.last(), None);
+        for bytes in [1, 2, 3] {
+            samples.add(sized(bytes));
+        }
+        samples.add(SmuTableSample {
+            state: SmuSampleState::Busy,
+            ..Default::default()
+        });
+        let kept: Vec<_> = samples.taken().iter().map(|s| s.bytes).collect();
+        assert_eq!(kept, [1, 3]);
+        assert_eq!(samples.last(), Some(SmuSampleState::Busy));
+    }
+
+    #[test]
+    fn an_issue_starts_with_the_processor_and_the_first_code() {
+        let (title, code) = issue(&phoenix(8)).unwrap();
+        assert_eq!(code, "amd-smu:004C0007");
+        assert!(title.ends_with(&code) && title.contains("7940HS"));
+        let mut hardware = phoenix(8);
+        hardware.cpu_sensors = Some(CpuSensors {
+            state: SensorState::Ready,
+            unknown_board_chip: Some(0x8689),
+            ..Default::default()
+        });
+        let (title, _) = issue(&hardware).unwrap();
+        assert!(
+            !title.contains("7940HS"),
+            "a board chip has nothing to do with it"
+        );
+        hardware.cpu_sensors = None;
+        assert!(issue(&hardware).is_none());
+    }
+}

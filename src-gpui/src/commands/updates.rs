@@ -83,6 +83,11 @@ pub fn open_project_page(page: String) -> Result<(), String> {
     app_commands::open_project_page(&HostShellPort(None), updater::REPO, page)
 }
 
+/// Opens the hardware support form with its title and code filled in.
+pub fn open_hardware_issue(title: &str, code: &str) -> Result<(), String> {
+    app_commands::open_hardware_issue(&HostShellPort(None), updater::REPO, title, code)
+}
+
 /// Opens the guide's section on resolving an error, in the interface's
 /// language where the guide has it.
 pub fn open_help(help: crate::help::Help) -> Result<(), String> {

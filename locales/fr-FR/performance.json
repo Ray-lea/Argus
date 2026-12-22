@@ -159,7 +159,6 @@
     "source": "Source : {source}",
     "smuPending": "Lecture des capteurs étendus",
     "smuUnavailable": "Capteurs étendus indisponibles",
-    "smuUnsupported": "Table de capteurs non reconnue : {version}",
     "columnCore": "Cœur",
     "columnClock": "Fréquence",
     "columnEffective": "Fréquence effective",

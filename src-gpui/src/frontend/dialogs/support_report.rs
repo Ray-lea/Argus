@@ -1,0 +1,239 @@
+//! The hardware support report (`ModalKind::HardwareSupport`): what is
+//! missing, everything the report says, and the ways to pass it on. Argus
+//! sends nothing itself.
+use super::super::*;
+use super::Modal;
+use crate::app_command::{AppCommand, RequestMeta};
+use crate::frontend::hardware_support::gap_text;
+use crate::frontend::layout::anchor_probe;
+use argus_core::hardware::{SmuSampleState, SupportGap};
+use gpui_kit::component::dialog::Dialog;
+use widgets::{ButtonExt, Tone};
+
+/// The preview's height: some lines to check, with the buttons still in view.
+const PREVIEW_HEIGHT: f32 = 280.;
+
+/// The line under the preview once a sample ended as `state`.
+fn sample_text(state: SmuSampleState) -> &'static str {
+    match state {
+        SmuSampleState::Sampled => "settings.hardwareSupport.load",
+        SmuSampleState::Busy => "settings.hardwareSupport.sampleBusy",
+        SmuSampleState::SizeUnknown
+        | SmuSampleState::NotNeeded
+        | SmuSampleState::Unavailable
+        | SmuSampleState::ServiceUnavailable
+        | SmuSampleState::ServiceOutdated => "settings.hardwareSupport.sampleMissing",
+    }
+}
+
+impl Desktop {
+    /// Opens the report, and reads the power table for it where one is not
+    /// decoded: only ever after a click that asked for the report.
+    pub(in crate::frontend) fn open_support_report(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_dialog("hardwareSupport", json!({}), window, cx);
+        if self.held.smu_samples.last().is_none() {
+            self.sample_smu_table(window, cx);
+        }
+    }
+
+    fn sample_smu_table(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let table = self
+            .support_gaps()
+            .iter()
+            .any(|gap| matches!(gap, SupportGap::SmuTable { .. }));
+        if !table || self.support_update_first().is_some() || self.awaits(&Answer::SmuSample) {
+            return;
+        }
+        self.request(
+            AppCommand::SmuTableSample,
+            Some(Answer::SmuSample),
+            RequestMeta::default(),
+            window,
+            cx,
+        );
+        cx.notify();
+    }
+
+    fn open_support_issue(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((title, code)) = self.support_issue() else {
+            return;
+        };
+        self.request(
+            AppCommand::OpenHardwareIssue { title, code },
+            None,
+            RequestMeta::default(),
+            window,
+            cx,
+        );
+    }
+
+    /// The report for the preview, built again once a sample came.
+    fn support_preview(&self, id: u64) -> SharedString {
+        let key = (id, self.held.smu_samples.asked());
+        let mut held = self.overlay.support_preview.borrow_mut();
+        match &*held {
+            Some((built, text)) if *built == key => text.clone(),
+            _ => {
+                let text = SharedString::from(self.support_report().unwrap_or_default());
+                *held = Some((key, text.clone()));
+                text
+            }
+        }
+    }
+
+    pub(super) fn support_report_dialog(
+        &self,
+        dialog: Dialog,
+        modal: &Modal,
+        cx: &mut Context<Self>,
+    ) -> Dialog {
+        let p = self.nav.palette;
+        let id = modal.id;
+        let gaps = self.support_gaps();
+        let table = gaps
+            .iter()
+            .any(|gap| matches!(gap, SupportGap::SmuTable { .. }));
+        let wait = self.support_update_first();
+        let sampling = self.awaits(&Answer::SmuSample);
+        let report = self.support_preview(id);
+        let scroll = scrollbar::fresh_handle("support-report", id);
+        let preview = div()
+            .id(("support-report-text", id))
+            .track_scroll(&scroll)
+            .max_h(px(PREVIEW_HEIGHT))
+            .overflow_y_scroll()
+            .p(px(12.))
+            // Always reserve `scrollbar::SIZE` on the right.
+            .pr(px(12. + scrollbar::SIZE))
+            .border_1()
+            .border_color(p.stroke)
+            .rounded(px(6.))
+            .bg(p.layer)
+            .font_family(theme::mono_font())
+            .text_size(theme::font(12.))
+            .line_height(relative(1.5))
+            .text_color(p.muted)
+            .child(report.clone())
+            .child(scrollbar::scrollbar("support-report-scrollbar", &scroll, p.dark).border(1.));
+        let note = |glyph: AnyElement, text: String| {
+            div()
+                .flex()
+                .items_start()
+                .gap(px(8.))
+                .text_size(theme::font(12.))
+                .text_color(p.muted)
+                .child(div().flex_shrink_0().mt(px(2.)).child(glyph))
+                .child(div().flex_1().min_w_0().child(text))
+        };
+        let status = if let Some(wait) = wait {
+            Some(note(
+                icon("WarningIcon", p.heat).size(px(14.)).into_any_element(),
+                label(wait.text()),
+            ))
+        } else if sampling {
+            Some(note(
+                self.spinner(12., p.accent).into_any_element(),
+                label("settings.hardwareSupport.sampling"),
+            ))
+        } else {
+            self.held.smu_samples.last().filter(|_| table).map(|state| {
+                note(
+                    icon("InfoIcon", p.muted).size(px(14.)).into_any_element(),
+                    label(sample_text(state)),
+                )
+            })
+        };
+        let anchored = |name: &'static str, button: AnyElement| {
+            div()
+                .relative()
+                .child(button)
+                .child(anchor_probe(name, self.nav.anchors.clone()))
+        };
+        let resample = (table && wait.is_none()).then(|| {
+            anchored(
+                "support-resample",
+                self.btn(
+                    format!("modal-{id}-resample"),
+                    label("settings.hardwareSupport.resample"),
+                    Some("RefreshIcon"),
+                    Tone::Plain,
+                )
+                .inert_dimmed(sampling)
+                .on_click(cx.listener(|this, _, window, cx| this.sample_smu_table(window, cx)))
+                .into_any_element(),
+            )
+        });
+        let copy = anchored(
+            "support-copy",
+            self.btn(
+                format!("modal-{id}-copy"),
+                label("settings.hardwareSupport.copy"),
+                Some("CopyIcon"),
+                Tone::Plain,
+            )
+            // Not a report that its sample is about to complete.
+            .inert_dimmed(sampling)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let report = this.support_preview(id).to_string();
+                this.copy_text(report, label("settings.hardwareSupport.report"), cx);
+                cx.notify();
+            }))
+            .into_any_element(),
+        );
+        let open = anchored(
+            "support-open",
+            self.btn(
+                format!("modal-{id}-open"),
+                label("settings.hardwareSupport.open"),
+                Some("ExternalIcon"),
+                Tone::Accent,
+            )
+            .track_focus(&self.primary_focus(id, cx))
+            .inert_dimmed(sampling || wait.is_some())
+            .on_click(cx.listener(|this, _, window, cx| this.open_support_issue(window, cx)))
+            .into_any_element(),
+        );
+        dialog
+            .child(
+                self.dialog_body(id).child(
+                    div()
+                        .pt(px(22.))
+                        .px(px(24.))
+                        .pb(px(20.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(12.))
+                        .child(self.dialog_title(modal.title.clone()))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(6.))
+                                .text_size(theme::font(13.))
+                                .line_height(relative(1.5))
+                                .children(gaps.iter().map(|gap| div().child(gap_text(gap))))
+                                .child(
+                                    div()
+                                        .text_color(p.muted)
+                                        .child(label("settings.hardwareSupport.intro")),
+                                ),
+                        )
+                        .child(preview)
+                        .children(status),
+                ),
+            )
+            .footer(
+                self.measure(id, 1).child(
+                    self.dialog_footer()
+                        .flex_wrap()
+                        .children(resample)
+                        .child(copy)
+                        .child(open),
+                ),
+            )
+    }
+}

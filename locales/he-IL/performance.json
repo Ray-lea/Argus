@@ -159,7 +159,6 @@
     "source": "מקור: {source}",
     "smuPending": "קורא חיישנים מורחבים",
     "smuUnavailable": "חיישנים מורחבים אינם זמינים",
-    "smuUnsupported": "טבלת חיישנים לא מזוהה: {version}",
     "columnCore": "ליבה",
     "columnClock": "תדר",
     "columnEffective": "תדר אפקטיבי",

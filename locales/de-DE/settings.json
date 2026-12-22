@@ -651,6 +651,7 @@
       "standard": "Standardbenutzer",
       "sampleTime": "Zeitpunkt der Momentaufnahme (UTC)",
       "cpuCores": "CPU-Kerne / Threads",
+      "board": "Mainboard und BIOS",
       "display": "Auflösung des aktuellen Bildschirms",
       "window": "Clientbereich des Fensters",
       "systemScale": "Windows-Skalierung",
@@ -856,5 +857,30 @@
     "signature": "Digitale Signatur",
     "signatureDesc": "Kennzeichnet Programme ohne oder mit ungültiger Signatur. Ist dies ausgeschaltet, werden Signaturen nur geprüft, solange die Spalte „Digitale Signatur“ angezeigt wird oder Details geöffnet sind.",
     "summary": "{on} von {total} ein"
+  },
+  "hardwareSupport": {
+    "title": "Hardwareunterstützung",
+    "none": "Keine nicht unterstützte Hardware gefunden.",
+    "found": "Noch nicht unterstützt: {items}",
+    "idle": "Nicht unterstützte Hardware wird erkannt, sobald die Kernelsensoren verbunden sind.",
+    "view": "Anzeigen",
+    "submit": "Hardwaredaten einreichen",
+    "table": "Die erweiterten Sensoren dieses Prozessors werden noch nicht unterstützt ({version}). Leistungslimits, Versorgung und Speichertakt fehlen; andere Messwerte sind nicht betroffen.",
+    "tableModel": "Die erweiterten Sensoren ({version}) wurden nur auf anderen Prozessormodellen geprüft; dieses Modell wird noch nicht unterstützt. Leistungslimits, Versorgung und Speichertakt fehlen; andere Messwerte sind nicht betroffen.",
+    "vendor": "Prozessoren dieses Herstellers werden noch nicht unterstützt. Messwerte wie Temperatur und Spannung sind nicht verfügbar.",
+    "family": "Diese Prozessorfamilie wird noch nicht unterstützt. Messwerte wie Temperatur und Spannung sind nicht verfügbar.",
+    "sockets": "Systeme mit mehreren Prozessoren werden noch nicht unterstützt. Messwerte wie Temperatur und Spannung sind nicht verfügbar.",
+    "boardChip": "Der Sensorchip dieses Mainboards wird noch nicht unterstützt ({id}). Die Drehzahlen der Mainboard-Lüfter fehlen; andere Messwerte sind nicht betroffen.",
+    "intro": "Dies ist der vollständige Bericht. Er enthält keine Seriennummern, Kontonamen oder Pfade. Argus lädt nichts hoch: Bericht kopieren und in das GitHub-Formular einfügen.",
+    "load": "Unter hoher Last erneut abtasten: Der Bericht behält beide Datensätze, sodass sich die Werte im Leerlauf und unter Last leichter prüfen lassen.",
+    "sampling": "Abtastung läuft…",
+    "resample": "Erneut abtasten",
+    "copy": "Bericht kopieren",
+    "open": "GitHub-Formular öffnen",
+    "report": "Bericht zur Hardwareunterstützung",
+    "updateService": "Der privilegierte Dienst hat nicht dieselbe Version wie Argus. Zuerst den Dienst unter Einstellungen → Berechtigungen aktualisieren.",
+    "updateArgus": "Eine neuere Version ist verfügbar und unterstützt diese Hardware möglicherweise bereits. Zuerst Argus aktualisieren.",
+    "sampleMissing": "Der Bericht enthält keine Sensorrohdaten, kann aber trotzdem eingereicht werden.",
+    "sampleBusy": "Zwischen zwei Abtastungen 10 Sekunden warten und dann erneut versuchen."
   }
 }

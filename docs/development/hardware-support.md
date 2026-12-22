@@ -1,0 +1,56 @@
+# 适配新硬件
+
+本页面向贡献者，说明如何根据用户提交的硬件适配报告增加处理器与主板的支持，以及合并前需要的依据。用户提交报告的方法见[硬件适配](../guide/hardware-support.md)。
+
+## 报告的格式
+
+报告由摘要与一段 JSON 组成，由 `crates/argus-view-logic/src/hardware_report.rs` 生成。JSON 的主要字段如下：
+
+| 字段 | 内容 |
+| --- | --- |
+| `format` | 格式版本，字段含义改变时递增 |
+| `cpu`、`board`、`memory` | 硬件的型号信息 |
+| `items` | 特征码与原因，原因取自 `SupportGap::reason` |
+| `sampleState` | 最近一次采样的结果，如 `sampled`、`sizeUnknown` |
+| `samples` | 首次与最近一次采样，各含 3 帧，每帧间隔 500 ms |
+
+每帧的 `table` 是 SMU 表的 Base64，解码后为小端序的 32 位浮点数，长度不超过首个 4 KiB 页面。`readings` 是同一时刻其他传感器的读数，`unverified` 是按候选布局试算的数值。
+
+报告的字段逐项列出，不整体写入快照。新增字段时，同时补充 `nothing_private_of_the_snapshot_gets_in` 测试，并更新[报告的内容](../guide/hardware-support.md#报告的内容)与 `PRIVACY.md`。
+
+## 增加 SMU 表布局
+
+`crates/argus-service/vendor/cpu-layouts/` 中有两份布局：
+
+- `amd-smu.json`：已核对的布局，用于界面显示。
+- `amd-smu-candidates.json`：公开资料给出的表大小与少量偏移，只用于限定采样长度和生成 `unverified`，不用于界面显示。
+
+一个版本从候选变为正式支持的步骤如下：
+
+1. 用报告中的空闲与负载两组数据核对各字段，与同一时刻的封装功耗、每核功耗和频率对照。
+2. 对照 HWiNFO 等工具的截图，确认单位与供电轨的名称。
+3. 把布局写入 `amd-smu.json`，只写已确认的字段。同一版本用于多个处理器型号时，用型号条件限定范围。
+4. 从 `amd-smu-candidates.json` 删除该版本，更新 `manifest.json` 中的校验值与来源。
+5. 用报告中的数据增加测试，不写入报告者的其他信息。
+6. 在同型号的硬件上测试开发构建，确认读数后再合并。
+
+候选布局不直接作为正式布局使用。公开项目之间的偏移可能不一致，同一版本在不同型号上的字段也可能不同。
+
+候选中没有的版本不读取表的内容，报告的 `sampleState` 为 `sizeUnknown`。先从可靠来源确认表的大小，写入候选后发布，再请报告者采样。
+
+## 增加主板传感器芯片
+
+特征码 `superio:` 后为芯片的 ID。报告只含芯片 ID，不含寄存器内容：读取未知芯片的寄存器可能改变芯片的状态。
+
+增加芯片时，以数据手册或 Linux 内核的 hwmon 驱动为依据，确认进入配置模式的方法、监测基址与寄存器。访问规则见[SMU 与主板传感器](../architecture/privileged-service.md#smu-与主板传感器)。主板电压的分压与接线因型号而异，未确认的不显示。
+
+## 增加处理器系列
+
+处理器的支持范围由 `crates/argus-service/src/sensors/cpu.rs` 的 `module_for` 决定。新系列需要已签名的 PawnIO 模块支持，并确认温度与能量寄存器的含义。Argus 只读取模块开放的寄存器，不自行编写或签名驱动模块。
+
+## 适用于所有适配的要求
+
+- 只增加只读操作。需要写入寄存器、新的驱动模块或更高权限时，先在 Issue 中讨论。
+- 写明每个字段的来源，例如数据手册、内核驱动或报告编号。
+- 无法确认的字段保留缺失，界面显示“—”。
+- 完成后更新[硬件数据的来源与限制](../guide/hardware-data.md)中的支持范围。

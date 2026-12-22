@@ -143,7 +143,6 @@
     "source": "출처: {source}",
     "smuPending": "확장 센서 읽는 중",
     "smuUnavailable": "현재 확장 센서를 읽을 수 없습니다.",
-    "smuUnsupported": "인식할 수 없는 센서 테이블: {version}",
     "columnCore": "코어",
     "columnClock": "클럭",
     "columnEffective": "유효 클럭",

@@ -163,7 +163,6 @@
     "source": "Источник: {source}",
     "smuPending": "Чтение расширенных датчиков",
     "smuUnavailable": "Расширенные датчики недоступны",
-    "smuUnsupported": "Нераспознанная таблица датчиков: {version}",
     "columnCore": "Ядро",
     "columnClock": "Частота",
     "columnEffective": "Эффективная частота",

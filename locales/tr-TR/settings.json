@@ -651,6 +651,7 @@
       "standard": "Standart kullanıcı",
       "sampleTime": "Anlık görüntü zamanı (UTC)",
       "cpuCores": "CPU çekirdekleri / iş parçacıkları",
+      "board": "Anakart ve BIOS",
       "display": "Geçerli ekran çözünürlüğü",
       "window": "Pencere istemci alanı",
       "systemScale": "Windows ölçeklendirmesi",
@@ -856,5 +857,30 @@
     "signature": "Dijital imza",
     "signatureDesc": "İmzasız veya imzası geçersiz programları işaretler. Kapalıyken imzalar yalnızca “Dijital imza” sütunu gösterilirken veya ayrıntılar açıkken denetlenir.",
     "summary": "{on}/{total} açık"
+  },
+  "hardwareSupport": {
+    "title": "Donanım desteği",
+    "none": "Desteklenmeyen donanım bulunamadı.",
+    "found": "Henüz desteklenmiyor: {items}",
+    "idle": "Desteklenmeyen donanım, çekirdek sensörleri bağlandıktan sonra belirlenebilir.",
+    "view": "Görüntüle",
+    "submit": "Donanım verilerini gönder",
+    "table": "Bu işlemcinin genişletilmiş sensörleri henüz desteklenmiyor ({version}). Güç sınırları, besleme ve bellek saat hızları eksik; diğer okumalar etkilenmez.",
+    "tableModel": "Genişletilmiş sensörler ({version}) yalnızca başka işlemci modellerinde doğrulandı; bu model henüz desteklenmiyor. Güç sınırları, besleme ve bellek saat hızları eksik; diğer okumalar etkilenmez.",
+    "vendor": "Bu üreticinin işlemcileri henüz desteklenmiyor. Sıcaklık ve voltaj gibi okumalar kullanılamıyor.",
+    "family": "Bu işlemci ailesi henüz desteklenmiyor. Sıcaklık ve voltaj gibi okumalar kullanılamıyor.",
+    "sockets": "Birden fazla işlemcili sistemler henüz desteklenmiyor. Sıcaklık ve voltaj gibi okumalar kullanılamıyor.",
+    "boardChip": "Bu anakartın sensör yongası henüz desteklenmiyor ({id}). Anakart fan hızları eksik; diğer okumalar etkilenmez.",
+    "intro": "Raporun tamamı budur. Seri numarası, hesap adı veya yol içermez. Argus hiçbir şey yüklemez: raporu kopyalayıp GitHub formuna yapıştırın.",
+    "load": "Yüksek yük altında yeniden örnekleyin: rapor her iki veri kümesini de tutar; boşta ve yük altındaki değerleri denetlemek kolaylaşır.",
+    "sampling": "Örnekleniyor…",
+    "resample": "Yeniden örnekle",
+    "copy": "Raporu kopyala",
+    "open": "GitHub formunu aç",
+    "report": "Donanım desteği raporu",
+    "updateService": "Ayrıcalıklı hizmet Argus ile aynı sürümde değil. Önce Ayarlar → İzinler bölümünde hizmeti güncelleyin.",
+    "updateArgus": "Bu donanımı zaten destekliyor olabilecek daha yeni bir sürüm var. Önce Argus'u güncelleyin.",
+    "sampleMissing": "Raporda ham sensör verisi yok; yine de gönderilebilir.",
+    "sampleBusy": "İki örnekleme arasında 10 saniye bekleyip yeniden deneyin."
   }
 }

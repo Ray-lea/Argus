@@ -159,7 +159,6 @@
     "source": "Fonte: {source}",
     "smuPending": "Lendo sensores estendidos",
     "smuUnavailable": "Sensores estendidos indisponíveis",
-    "smuUnsupported": "Tabela de sensores não reconhecida: {version}",
     "columnCore": "Núcleo",
     "columnClock": "Frequência",
     "columnEffective": "Frequência efetiva",

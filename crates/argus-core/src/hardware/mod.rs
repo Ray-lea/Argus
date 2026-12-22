@@ -3,6 +3,7 @@
 //! GPUs and batteries.
 
 mod battery;
+mod board;
 #[cfg(windows)]
 mod clock;
 mod cpu;
@@ -37,6 +38,9 @@ use crate::gpu_process::GpuAdapters;
 use serde::{Deserialize, Serialize};
 
 pub use battery::{BatteryInfo, BatteryStats};
+pub use board::BoardIdentity;
+#[cfg(windows)]
+pub use board::board_identity;
 #[cfg(windows)]
 pub use cpu::cpu_info;
 pub use cpu::{CpuInfo, CpuThread};

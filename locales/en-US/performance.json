@@ -155,7 +155,6 @@
     "source": "Source: {source}",
     "smuPending": "Reading extended sensors",
     "smuUnavailable": "Extended sensors unavailable",
-    "smuUnsupported": "Unrecognized sensor table: {version}",
     "columnCore": "Core",
     "columnClock": "Clock",
     "columnEffective": "Effective clock",

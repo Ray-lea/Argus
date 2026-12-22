@@ -143,7 +143,6 @@
     "source": "來源：{source}",
     "smuPending": "正在讀取擴充感測器",
     "smuUnavailable": "擴充感測器暫不可用",
-    "smuUnsupported": "未識別的感測器表：{version}",
     "columnCore": "核心",
     "columnClock": "時脈",
     "columnEffective": "有效時脈",

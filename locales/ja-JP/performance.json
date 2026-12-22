@@ -151,7 +151,6 @@
     "source": "出典：{source}",
     "smuPending": "拡張センサーの読み取り",
     "smuUnavailable": "拡張センサーは使用不可",
-    "smuUnsupported": "未認識センサーテーブル：{version}",
     "columnCore": "コア",
     "columnClock": "クロック",
     "columnEffective": "実効クロック",

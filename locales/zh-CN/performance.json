@@ -143,7 +143,6 @@
     "source": "来源：{source}",
     "smuPending": "正在读取扩展传感器",
     "smuUnavailable": "扩展传感器暂不可用",
-    "smuUnsupported": "未识别的传感器表：{version}",
     "columnCore": "核心",
     "columnClock": "频率",
     "columnEffective": "有效频率",

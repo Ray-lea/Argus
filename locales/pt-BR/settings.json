@@ -658,6 +658,7 @@
       "standard": "Usuário padrão",
       "sampleTime": "Hora do instantâneo (UTC)",
       "cpuCores": "Núcleos / threads da CPU",
+      "board": "Placa-mãe e BIOS",
       "display": "Resolução do monitor atual",
       "window": "Área cliente da janela",
       "systemScale": "Escala do Windows",
@@ -864,5 +865,30 @@
     "signature": "Assinatura digital",
     "signatureDesc": "Marca programas não assinados ou com assinatura inválida. Quando desativado, as assinaturas só são verificadas enquanto a coluna “Assinatura digital” é exibida ou os detalhes estão abertos.",
     "summary": "{on} de {total} ativadas"
+  },
+  "hardwareSupport": {
+    "title": "Suporte a hardware",
+    "none": "Nenhum hardware sem suporte encontrado.",
+    "found": "Ainda sem suporte: {items}",
+    "idle": "O hardware sem suporte é identificado quando os sensores do kernel estão conectados.",
+    "view": "Ver",
+    "submit": "Enviar dados do hardware",
+    "table": "Os sensores estendidos deste processador ainda não têm suporte ({version}). Faltam limites de energia, alimentação e frequências de memória; as outras leituras não são afetadas.",
+    "tableModel": "Os sensores estendidos ({version}) foram verificados apenas em outros modelos de processador; este modelo ainda não tem suporte. Faltam limites de energia, alimentação e frequências de memória; as outras leituras não são afetadas.",
+    "vendor": "Os processadores deste fabricante ainda não têm suporte. Leituras como temperatura e tensão não estão disponíveis.",
+    "family": "Esta família de processadores ainda não tem suporte. Leituras como temperatura e tensão não estão disponíveis.",
+    "sockets": "Sistemas com mais de um processador ainda não têm suporte. Leituras como temperatura e tensão não estão disponíveis.",
+    "boardChip": "O chip de sensores desta placa-mãe ainda não tem suporte ({id}). Faltam as velocidades das ventoinhas da placa-mãe; as outras leituras não são afetadas.",
+    "intro": "Este é o relatório completo. Ele não contém números de série, nomes de conta nem caminhos. O Argus não envia nada: copie o relatório e cole-o no formulário do GitHub.",
+    "load": "Colete novamente sob carga alta: o relatório mantém os dois conjuntos, o que facilita verificar os valores em repouso e sob carga.",
+    "sampling": "Coletando…",
+    "resample": "Coletar novamente",
+    "copy": "Copiar relatório",
+    "open": "Abrir formulário do GitHub",
+    "report": "Relatório de suporte a hardware",
+    "updateService": "O serviço privilegiado não está na mesma versão do Argus. Atualize primeiro o serviço em Configurações → Permissões.",
+    "updateArgus": "Há uma versão mais recente que talvez já ofereça suporte a este hardware. Atualize o Argus primeiro.",
+    "sampleMissing": "O relatório não contém dados brutos dos sensores, mas ainda pode ser enviado.",
+    "sampleBusy": "Aguarde 10 segundos entre as coletas e tente novamente."
   }
 }
