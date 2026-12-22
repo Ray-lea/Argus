@@ -44,12 +44,7 @@ pub(in crate::frontend) struct RangeDrag {
     anchor_ms: i64,
     start_ms: i64,
     end_ms: i64,
-    /// The right handle reached the latest edge; releasing may follow live time.
-    follow_on_release: bool,
 }
-
-/// How close to the track's right end counts as dragging the right handle there.
-const RANGE_FOLLOW_EDGE_FRACTION: f32 = 0.995;
 
 /// A drag of the directory column's right-hand splitter.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1433,7 +1428,6 @@ impl Desktop {
             anchor_ms: at_ms,
             start_ms,
             end_ms,
-            follow_on_release: false,
         });
         self.tasks.timeline_start = Some(start_ms);
         self.tasks.timeline_end = Some(end_ms);
@@ -1506,11 +1500,6 @@ impl Desktop {
                 (start, end)
             }
         };
-        let reaches_latest =
-            drag.kind == RangeDragKind::Right && fraction >= RANGE_FOLLOW_EDGE_FRACTION;
-        if let Some(active) = self.tasks.range_drag.as_mut() {
-            active.follow_on_release = reaches_latest;
-        }
         if self.tasks.timeline_start != Some(start) || self.tasks.timeline_end != Some(end) {
             self.tasks.timeline_start = Some(start);
             self.tasks.timeline_end = Some(end);
@@ -1521,22 +1510,11 @@ impl Desktop {
     }
 
     /// Finishes a range drag; releasing the right handle at the latest edge
-    /// resumes following live time when the setting is on.
+    /// leaves the window at that range instead of following live time.
     fn end_range_drag(&mut self, cx: &mut Context<Self>) {
-        let Some(drag) = self.tasks.range_drag.take() else {
-            return;
-        };
-        if drag.kind == RangeDragKind::Right
-            && drag.follow_on_release
-            && self.tasks.range_follow_latest.unwrap_or(true)
-        {
-            if let Some(overview) = self.held.task_overview.get().cloned() {
-                self.follow_latest(&overview, cx);
-            } else {
-                self.tasks.follow_now = true;
-            }
+        if self.tasks.range_drag.take().is_some() {
+            cx.notify();
         }
-        cx.notify();
     }
 
     /// Follows the pointer while the directory splitter is dragged and clamps
