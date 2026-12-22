@@ -21,6 +21,33 @@
 
 报告的字段逐项列出，不整体写入快照。新增字段时，更新[报告的内容](../guide/hardware-support.md#报告的内容)与 `PRIVACY.md`，并补充隐私测试。快照的字段用 `nothing_private_of_the_snapshot_gets_in`，磁盘的字段用 `a_disk_brings_its_attributes_and_nothing_of_its_owner`。
 
+## 核对报告
+
+`scripts/hardware-report.mjs` 读取 Issue 或文件中的报告，并核对其中的数据：
+
+```powershell
+node scripts/hardware-report.mjs 123                   # 读取 Issue 的正文与评论，需登录 gh
+node scripts/hardware-report.mjs report.md             # 读取保存的报告
+node scripts/hardware-report.mjs 123 --fixtures <目录>  # 另把采样写成测试数据
+```
+
+SMU 表按本地的布局或候选布局解码，逐字段列出每帧的数值与结论：
+
+| 结论 | 含义 |
+| --- | --- |
+| 相符 | 与独立的读数一致：内存频率对照内存速率，供电轨的功耗之和对照封装功耗 |
+| 不符 | 与独立的读数不一致，偏移可能有误 |
+| 超出范围 | 该位置不是这一字段 |
+| 无对照 | 数值合理，但报告中没有可对照的读数，需用其他工具的截图核对 |
+
+脚本另在整张表中查找随其他传感器同步变化的位置，例如封装功耗、每核功耗与频率。结果只是确定偏移的线索，仍需对照其他资料。读数在各帧之间变化太小时无法判断，应请报告者在高负载时重新采样。
+
+磁盘列出 SMART 属性，末列为原始值换算的十进制数。
+
+`--fixtures` 写出每次采样的最后一帧（`.bin`）与同一时刻的读数（`.json`）。读数文件另含处理器的家族、型号与核心数，以及内存速率，不含报告者的信息。已有的文件不覆盖。
+
+报告的内容由用户提交，脚本把它作为不可信的数据处理，格式不符时报错。
+
 ## 增加 SMU 表布局
 
 `crates/argus-service/vendor/cpu-layouts/` 中有两份布局：
@@ -30,11 +57,11 @@
 
 一个版本从候选变为正式支持的步骤如下：
 
-1. 用报告中的空闲与负载两组数据核对各字段，与同一时刻的封装功耗、每核功耗和频率对照。
+1. 用[核对脚本](#核对报告)对照报告中的空闲与负载两组数据，确认各字段与同一时刻的读数相符。
 2. 对照 HWiNFO 等工具的截图，确认单位与供电轨的名称。
 3. 把布局写入 `amd-smu.json`，只写已确认的字段。同一版本用于多个处理器型号时，用型号条件限定范围。
 4. 从 `amd-smu-candidates.json` 删除该版本，更新 `manifest.json` 中的校验值与来源。
-5. 用报告中的数据增加测试，不写入报告者的其他信息。
+5. 用 `--fixtures` 写出的数据增加测试，不写入报告者的其他信息。
 6. 在同型号的硬件上测试开发构建，确认读数后再合并。
 
 候选布局不直接作为正式布局使用。公开项目之间的偏移可能不一致，同一版本在不同型号上的字段也可能不同。
@@ -67,6 +94,25 @@ node scripts/smu-upstream.mjs --json # 以 JSON 输出
 确认无需处理的差异记入 `scripts/smu-upstream.json`：从 `--json` 输出的 `open` 中复制该项，去掉 `changed`，并用 `reason` 写明原因。此后只有上游或本地的数值再次变化时，脚本才重新列出该项。
 
 网络请求失败或上游的格式无法解析时，脚本指出对应的项目与位置，以退出码 1 结束，不输出比较结果。上游的格式变化后，更新 `scripts/lib/smu-upstream.mjs` 中的解析。仅存在差异时，退出码为 0。
+
+## 核对 smartmontools 数据库
+
+`scripts/drivedb-upstream.mjs` 比较 smartmontools 的磁盘数据库（`drivedb.h`）与本地的型号，发布准备时手动运行：
+
+```powershell
+node scripts/drivedb-upstream.mjs        # 列出差异
+node scripts/drivedb-upstream.mjs --all  # 同时列出已接受的差异与原因
+node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"  # 查询一块磁盘
+```
+
+比较的内容分为两部分：
+
+- **USB-NVMe 桥接**：与 `usb_bridge.rs` 的型号表逐项比较。无需增加的设备记入 `scripts/drivedb-upstream.json` 的 `bridges`，并写明原因。
+- **磁盘系列**：列出上次核对以来上游增加、修改与删除的系列。处理完毕后，把脚本输出的提交号写入同一文件的 `commit`。
+
+`--model` 列出匹配该型号的系列、限定的固件与属性名称，`*` 标出 smartctl 采用的一项。同一型号匹配多个系列时，说明它使用过不同的主控。
+
+网络请求失败或上游的格式无法解析时，脚本以退出码 1 结束；仅存在差异时，退出码为 0。
 
 ## 增加主板传感器芯片
 
