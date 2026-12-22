@@ -38,6 +38,33 @@
 
 候选中没有的版本不读取表的内容，报告的 `sampleState` 为 `sizeUnknown`。先从可靠来源确认表的大小，写入候选后发布，再请报告者采样。
 
+## 核对上游布局
+
+`scripts/smu-upstream.mjs` 比较上游项目与本地的 SMU 表布局，用于在用户反馈之前备好候选布局与表的大小。发布准备时手动运行：
+
+```powershell
+node scripts/smu-upstream.mjs        # 列出差异
+node scripts/smu-upstream.mjs --all  # 同时列出已接受的差异与原因
+node scripts/smu-upstream.mjs --json # 以 JSON 输出
+```
+
+脚本读取各项目默认分支的最新提交，并输出提交号。ZenStates-Core 提供表的大小与偏移，RyzenAdj 与 ryzen_smu 只用于核对大小。报告分为以下几类：
+
+| 类别 | 处理方法 |
+| --- | --- |
+| 本地没有的表版本 | 确认大小不是占位值后，写入 `amd-smu-candidates.json` |
+| 表大小与上游不同 | 候选取各来源中的最小值；已适配的布局先核对依据 |
+| 候选布局的偏移与上游不同 | 按上游更新候选 |
+| 已适配布局的偏移与上游不同 | 对照实测数据，确认本地的偏移是否有误 |
+| 上游之间表大小不一致 | 确认本地采用的大小及其依据 |
+| ZenStates-Core 中已没有的版本 | 查看上游移除的原因 |
+
+脚本只输出报告，不修改布局。更新布局后，同时更新 `manifest.json` 中的校验值与来源。
+
+确认无需处理的差异记入 `scripts/smu-upstream.json`：从 `--json` 输出的 `open` 中复制该项，去掉 `changed`，并用 `reason` 写明原因。此后只有上游或本地的数值再次变化时，脚本才重新列出该项。
+
+网络请求失败或上游的格式无法解析时，脚本指出对应的项目与位置，以退出码 1 结束，不输出比较结果。上游的格式变化后，更新 `scripts/lib/smu-upstream.mjs` 中的解析。仅存在差异时，退出码为 0。
+
 ## 增加主板传感器芯片
 
 特征码 `superio:` 后为芯片的 ID。报告只含芯片 ID，不含寄存器内容：读取未知芯片的寄存器可能改变芯片的状态。
