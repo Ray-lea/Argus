@@ -118,6 +118,10 @@
   "removeChart": "Удалить график",
   "addChart": "Добавить график",
   "allChartsShown": "Показаны все категории",
+  "chartHeight": "Высота строки",
+  "chartHeightHint": "Высота каждой строки графика (48–160 px)",
+  "chartHeightLower": "Уменьшить высоту строки графика",
+  "chartHeightHigher": "Увеличить высоту строки графика",
   "trackOrder": "Порядок дорожек",
   "orderDirection": "Переключить по возрастанию или убыванию",
   "order": {

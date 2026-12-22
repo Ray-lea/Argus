@@ -118,6 +118,10 @@
   "removeChart": "Вилучити графік",
   "addChart": "Додати графік",
   "allChartsShown": "Показано всі категорії",
+  "chartHeight": "Висота рядка",
+  "chartHeightHint": "Висота кожного рядка графіка (48–160 px)",
+  "chartHeightLower": "Зменшити висоту рядка графіка",
+  "chartHeightHigher": "Збільшити висоту рядка графіка",
   "trackOrder": "Порядок доріжок",
   "orderDirection": "Перемкнути зростання або спадання",
   "order": {

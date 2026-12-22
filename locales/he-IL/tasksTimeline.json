@@ -118,6 +118,10 @@
   "removeChart": "הסרת תרשים",
   "addChart": "הוספת תרשים",
   "allChartsShown": "כל הקטגוריות מוצגות",
+  "chartHeight": "גובה שורה",
+  "chartHeightHint": "גובה כל שורת תרשים (48–160 px)",
+  "chartHeightLower": "הקטנת גובה שורת התרשים",
+  "chartHeightHigher": "הגדלת גובה שורת התרשים",
   "trackOrder": "סדר רצועות",
   "orderDirection": "החלפה בין סדר עולה ליורד",
   "order": {

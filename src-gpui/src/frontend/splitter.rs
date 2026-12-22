@@ -26,6 +26,10 @@ pub(in crate::frontend) struct Style {
     pub line_offset: f32,
     /// Extra pixel shift of the grip from the container's centre.
     pub grip_offset: f32,
+    /// Places the grip at this (centre y, centre x) offset in pixels from the
+    /// container's top-left instead of centring it, for grips that must stay
+    /// clear of a neighbouring handle.
+    pub grip_at: Option<(f32, f32)>,
     /// Line thickness. Default 2.
     pub line_thickness: f32,
     /// Grip thickness (across the splitter). Default 3.
@@ -49,6 +53,7 @@ impl Default for Style {
         Self {
             line_offset: 0.,
             grip_offset: 0.,
+            grip_at: None,
             line_thickness: DEFAULT_LINE_THICKNESS,
             grip_thickness: DEFAULT_GRIP_THICKNESS,
             grip_length: DEFAULT_GRIP_LENGTH,
@@ -130,16 +135,20 @@ pub(in crate::frontend) fn grip(
     let grip = if vertical {
         // Vertical splitter: grip is a short bar laid horizontally across
         // the line (thickness = horizontal, length = vertical).
-        div()
+        let bar = div()
             .absolute()
-            .top(relative(0.5))
-            .mt(px(-half_l + style.grip_offset))
-            .left(relative(0.5))
-            .ml(px(-half_t))
             .w(px(style.grip_thickness))
             .h(px(style.grip_length))
             .rounded(radius)
-            .bg(bg)
+            .bg(bg);
+        if let Some((center_y, center_x)) = style.grip_at {
+            bar.top(px(center_y - half_l)).left(px(center_x - half_t))
+        } else {
+            bar.top(relative(0.5))
+                .mt(px(-half_l + style.grip_offset))
+                .left(relative(0.5))
+                .ml(px(-half_t))
+        }
     } else {
         // Horizontal splitter: grip is a short bar laid vertically across
         // the line (thickness = vertical, length = horizontal).

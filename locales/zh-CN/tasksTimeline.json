@@ -118,6 +118,10 @@
   "removeChart": "移除曲线",
   "addChart": "添加曲线",
   "allChartsShown": "全部类别已显示",
+  "chartHeight": "行高",
+  "chartHeightHint": "每行曲线的高度（48–160 px）",
+  "chartHeightLower": "降低曲线行高",
+  "chartHeightHigher": "增加曲线行高",
   "trackOrder": "轨道排序",
   "orderDirection": "切换升序或降序",
   "order": {

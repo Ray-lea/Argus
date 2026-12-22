@@ -118,6 +118,10 @@
   "removeChart": "إزالة المخطط",
   "addChart": "إضافة مخطط",
   "allChartsShown": "تظهر جميع الفئات",
+  "chartHeight": "ارتفاع الصف",
+  "chartHeightHint": "ارتفاع كل صف في المخطط (48–160 px)",
+  "chartHeightLower": "تقليل ارتفاع صف المخطط",
+  "chartHeightHigher": "زيادة ارتفاع صف المخطط",
   "trackOrder": "ترتيب المسارات",
   "orderDirection": "التبديل بين التصاعدي والتنازلي",
   "order": {

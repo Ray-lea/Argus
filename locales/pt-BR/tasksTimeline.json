@@ -118,6 +118,10 @@
   "removeChart": "Remover gráfico",
   "addChart": "Adicionar gráfico",
   "allChartsShown": "Todas as categorias exibidas",
+  "chartHeight": "Altura da linha",
+  "chartHeightHint": "Altura de cada linha de gráfico (48–160 px)",
+  "chartHeightLower": "Diminuir a altura da linha do gráfico",
+  "chartHeightHigher": "Aumentar a altura da linha do gráfico",
   "trackOrder": "Ordem das faixas",
   "orderDirection": "Alternar ordem crescente ou decrescente",
   "order": {

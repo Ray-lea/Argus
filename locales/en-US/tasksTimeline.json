@@ -118,6 +118,10 @@
   "removeChart": "Remove chart",
   "addChart": "Add chart",
   "allChartsShown": "All categories shown",
+  "chartHeight": "Row height",
+  "chartHeightHint": "Height of each chart row (48–160 px)",
+  "chartHeightLower": "Decrease chart row height",
+  "chartHeightHigher": "Increase chart row height",
   "trackOrder": "Track order",
   "orderDirection": "Toggle ascending or descending",
   "order": {

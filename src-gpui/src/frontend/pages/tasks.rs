@@ -63,6 +63,14 @@ const DIRECTORY_MAX_WIDTH: f32 = 440.;
 const DIRECTORY_DEFAULT_WIDTH: f32 = 200.;
 const DIRECTORY_NARROW_WIDTH: f32 = 150.;
 const DIRECTORY_HANDLE_WIDTH: f32 = 6.;
+/// Centre of the chart manager row, where the directory splitter's grip sits
+/// (7 px row padding above 28 px controls), clear of the range handles above.
+const CHART_HEADER_GRIP_Y: f32 = 21.;
+
+/// Left edge of the directory splitter strip inside the timeline surface.
+fn directory_splitter_left(directory_width: f32) -> f32 {
+    14. + directory_width - DIRECTORY_HANDLE_WIDTH + 2.
+}
 
 /// The widest the directory column may be while keeping a usable plot.
 fn directory_max_width(viewport_width: f32) -> f32 {
@@ -128,7 +136,12 @@ pub(in crate::frontend) struct TasksState {
     pub hover_in_range: bool,
     pub hover_bar: bool,
     pub chart_prefs: Option<argus_view_logic::task_charts::TaskChartPrefs>,
+    /// Height of one chart row in pixels; `None` until preferences load.
+    pub chart_height: Option<f32>,
     pub arrange_charts: bool,
+    /// Whether the pointer is over the directory splitter, so its grip (drawn
+    /// in the chart header rather than inside the strip) can brighten.
+    directory_hovered: bool,
     pub dragging_metric: Option<argus_view_logic::task_charts::TaskMetric>,
     pub series_range: Option<(i64, i64)>,
     pub last_series_request_ms: i64,
@@ -803,6 +816,10 @@ impl Desktop {
             self.tasks.app_widths = applications::load_widths(self.prefs.values());
             self.tasks.range_follow_latest =
                 Some(self.prefs.get::<bool>("taskRangeFollowLatest", true));
+            self.tasks.chart_height = Some(tasks_charts::clamp_chart_height(
+                self.prefs
+                    .get::<f32>("taskChartHeight", tasks_charts::CHART_HEIGHT_DEFAULT),
+            ));
             self.tasks.track_directory_width = self
                 .prefs
                 .values()
@@ -1552,6 +1569,25 @@ impl Desktop {
             if let Some(width) = self.tasks.track_directory_width {
                 self.prefs.set("taskTrackDirectoryWidth", width);
             }
+            cx.notify();
+        }
+    }
+
+    /// Height of one resource-chart row within its limits.
+    pub(in crate::frontend) fn chart_height(&self) -> f32 {
+        tasks_charts::clamp_chart_height(
+            self.tasks
+                .chart_height
+                .unwrap_or(tasks_charts::CHART_HEIGHT_DEFAULT),
+        )
+    }
+
+    /// Steps the row height of every resource chart and saves the choice.
+    pub(in crate::frontend) fn adjust_chart_height(&mut self, delta: f32, cx: &mut Context<Self>) {
+        let height = tasks_charts::clamp_chart_height(self.chart_height() + delta);
+        if self.tasks.chart_height != Some(height) {
+            self.tasks.chart_height = Some(height);
+            self.prefs.set("taskChartHeight", height);
             cx.notify();
         }
     }
@@ -2526,7 +2562,28 @@ impl Desktop {
                             &window,
                             cx,
                         ),
-                    ),
+                    )
+                    .child({
+                        // The grip lives in the chart header instead of the
+                        // splitter's middle so it stays near the top of the
+                        // plots and clear of the range selector's left handle.
+                        let shown =
+                            self.tasks.directory_drag.is_some() || self.tasks.directory_hovered;
+                        splitter::grip(
+                            &p,
+                            true,
+                            shown,
+                            "task-directory-splitter".into(),
+                            splitter::Style {
+                                grip_at: Some((
+                                    CHART_HEADER_GRIP_Y,
+                                    directory_splitter_left(directory_width)
+                                        + DIRECTORY_HANDLE_WIDTH / 2.,
+                                )),
+                                ..Default::default()
+                            },
+                        )
+                    }),
             )
             .children(selected_task.map(|task| self.timeline_events(&window, task)))
             .child(
@@ -2671,14 +2728,14 @@ impl Desktop {
                     .absolute()
                     .top(px(14.))
                     .bottom(px(14.))
-                    .left(px(14. + directory_width - DIRECTORY_HANDLE_WIDTH + 2.))
+                    .left(px(directory_splitter_left(directory_width)))
                     .w(px(DIRECTORY_HANDLE_WIDTH))
                     .cursor_col_resize()
                     .role(Role::Splitter)
                     .aria_label(label("tasksTimeline.resizeDirectory"))
                     // Directory handle is 6 px wide; the accent line sat on
                     // the right edge (2 px from right, i.e. +2 px from
-                    // centre), same for the grip.
+                    // centre). The grip is drawn in the chart header instead.
                     .child(splitter::line(
                         &p,
                         true,
@@ -2689,17 +2746,13 @@ impl Desktop {
                             ..Default::default()
                         },
                     ))
-                    .child(splitter::grip(
-                        &p,
-                        true,
-                        dragging,
-                        "task-directory-splitter".into(),
-                        splitter::Style {
-                            grip_offset: 2.,
-                            ..Default::default()
-                        },
-                    ))
                     .child(anchor_probe("task-directory-splitter", anchors))
+                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                        if this.tasks.directory_hovered != *hovered {
+                            this.tasks.directory_hovered = *hovered;
+                            cx.notify();
+                        }
+                    }))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, event: &MouseDownEvent, window, cx| {
@@ -2782,6 +2835,7 @@ impl Desktop {
             );
         } else {
             let mut cards = div().flex().flex_col();
+            let height = self.chart_height();
             for metric in visible {
                 cards = cards.child(tasks_charts::chart_card(
                     self,
@@ -2795,6 +2849,7 @@ impl Desktop {
                     self.tasks.hover_at,
                     directory_width,
                     plot_width,
+                    height,
                 ));
             }
             grid = grid.child(cards);

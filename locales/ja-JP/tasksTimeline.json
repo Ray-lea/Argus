@@ -118,6 +118,10 @@
   "removeChart": "グラフを削除",
   "addChart": "グラフを追加",
   "allChartsShown": "すべての種類を表示中",
+  "chartHeight": "行の高さ",
+  "chartHeightHint": "各グラフ行の高さ（48–160 px）",
+  "chartHeightLower": "グラフの行高を下げる",
+  "chartHeightHigher": "グラフの行高を上げる",
   "trackOrder": "トラックの並べ替え",
   "orderDirection": "昇順と降順を切り替え",
   "order": {

@@ -55,6 +55,22 @@ pub(super) fn metric_format(metric: TaskMetric, network_bits: bool) -> MetricFor
 /// lanes and the range selector reserve the same gutter.
 pub(super) const AXIS_WIDTH: f32 = 52.;
 
+/// Height of one chart row: card height in pixels, its limits and the step
+/// the row-height control moves it by.
+pub(super) const CHART_HEIGHT_DEFAULT: f32 = 60.;
+pub(super) const CHART_HEIGHT_MIN: f32 = 48.;
+pub(super) const CHART_HEIGHT_MAX: f32 = 160.;
+pub(super) const CHART_HEIGHT_STEP: f32 = 8.;
+
+/// A saved or stepped chart row height within its limits.
+pub(super) fn clamp_chart_height(height: f32) -> f32 {
+    if height.is_finite() {
+        height.round().clamp(CHART_HEIGHT_MIN, CHART_HEIGHT_MAX)
+    } else {
+        CHART_HEIGHT_DEFAULT
+    }
+}
+
 /// Teal for the machine-wide curve and warm amber for the hovered task or
 /// process, kept apart in both dark and light themes.
 pub(super) fn chart_colors(p: Palette) -> (Hsla, Hsla) {
@@ -175,6 +191,64 @@ pub(super) fn chart_manager(
         .into_iter()
         .filter(|metric| !prefs.is_shown(*metric))
         .collect::<Vec<_>>();
+    let chart_height = desktop.chart_height();
+    let height_control = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(4.))
+        .flex_shrink_0()
+        .child(
+            div()
+                .text_size(theme::font(10.5))
+                .text_color(p.faint)
+                .child(label("tasksTimeline.chartHeight")),
+        )
+        .child(
+            desktop
+                .btn_small_icon_named(
+                    "task-chart-height-down",
+                    label("tasksTimeline.chartHeightLower"),
+                    "MinusIcon",
+                    12.,
+                    Tone::Plain,
+                )
+                .h(px(28.))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.adjust_chart_height(-CHART_HEIGHT_STEP, cx);
+                })),
+        )
+        .child(
+            div()
+                .id("task-chart-height-value")
+                .w(px(42.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(theme::font(11.))
+                .text_color(p.muted)
+                .font_features(theme::tabular())
+                .aria_label(label("tasksTimeline.chartHeightHint"))
+                .tooltip({
+                    let tip = label("tasksTimeline.chartHeightHint");
+                    move |window, cx| widgets::tooltip(tip.clone(), window, cx)
+                })
+                .child(format!("{} px", chart_height.round() as i32)),
+        )
+        .child(
+            desktop
+                .btn_small_icon_named(
+                    "task-chart-height-up",
+                    label("tasksTimeline.chartHeightHigher"),
+                    "PlusIcon",
+                    12.,
+                    Tone::Plain,
+                )
+                .h(px(28.))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.adjust_chart_height(CHART_HEIGHT_STEP, cx);
+                })),
+        );
     let add_select = if available.is_empty() {
         div()
             .text_size(theme::font(10.5))
@@ -228,6 +302,7 @@ pub(super) fn chart_manager(
                         .child(label("tasksTimeline.chartsTitle")),
                 )
                 .child(range_modes)
+                .child(height_control)
                 .child(
                     desktop
                         .btn_small_glyph(
@@ -274,6 +349,7 @@ pub(super) fn chart_card(
     cursor_at: Option<i64>,
     directory_width: f32,
     estimated_plot_width: f32,
+    height: f32,
 ) -> AnyElement {
     let p = desktop.nav.palette;
     let measured = window.use_keyed_state(
@@ -362,7 +438,7 @@ pub(super) fn chart_card(
         .min(if paired { 168. } else { 146. });
     let readout_left =
         cursor_x.map(|x| argus_view_logic::task_charts::readout_left(x, plot_width, readout_width));
-    let plot_height = 52.;
+    let plot_height = (height - 8.).max(24.);
     let plot = div()
         .relative()
         .h(px(plot_height))
@@ -620,7 +696,7 @@ pub(super) fn chart_card(
     let mut card = div()
         .id(chart_anchor.clone())
         .w_full()
-        .h(px(60.))
+        .h(px(height))
         .flex()
         .flex_row()
         .pr(px(scrollbar::SIZE))
@@ -833,4 +909,30 @@ fn nice_watts(value: f64) -> f64 {
         10.
     };
     step * magnitude
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        CHART_HEIGHT_DEFAULT, CHART_HEIGHT_MAX, CHART_HEIGHT_MIN, CHART_HEIGHT_STEP,
+        clamp_chart_height,
+    };
+
+    #[test]
+    fn chart_height_clamps_and_rounds() {
+        assert_eq!(clamp_chart_height(0.), CHART_HEIGHT_MIN);
+        assert_eq!(clamp_chart_height(500.), CHART_HEIGHT_MAX);
+        assert_eq!(clamp_chart_height(60.4), 60.);
+        assert_eq!(clamp_chart_height(60.6), 61.);
+        assert_eq!(clamp_chart_height(f32::NAN), CHART_HEIGHT_DEFAULT);
+        assert_eq!(clamp_chart_height(f32::INFINITY), CHART_HEIGHT_DEFAULT);
+        assert_eq!(
+            clamp_chart_height(CHART_HEIGHT_MIN - CHART_HEIGHT_STEP),
+            CHART_HEIGHT_MIN
+        );
+        assert_eq!(
+            clamp_chart_height(CHART_HEIGHT_MAX + CHART_HEIGHT_STEP),
+            CHART_HEIGHT_MAX
+        );
+    }
 }

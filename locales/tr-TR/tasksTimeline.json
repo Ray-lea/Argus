@@ -118,6 +118,10 @@
   "removeChart": "Grafiği kaldır",
   "addChart": "Grafik ekle",
   "allChartsShown": "Tüm kategoriler gösteriliyor",
+  "chartHeight": "Satır yüksekliği",
+  "chartHeightHint": "Her grafik satırının yüksekliği (48–160 px)",
+  "chartHeightLower": "Grafik satırı yüksekliğini azalt",
+  "chartHeightHigher": "Grafik satırı yüksekliğini artır",
   "trackOrder": "Parça sırası",
   "orderDirection": "Artan veya azalan sırayı değiştir",
   "order": {

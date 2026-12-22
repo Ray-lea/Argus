@@ -118,6 +118,10 @@
   "removeChart": "Diagramm entfernen",
   "addChart": "Diagramm hinzufügen",
   "allChartsShown": "Alle Kategorien werden angezeigt",
+  "chartHeight": "Zeilenhöhe",
+  "chartHeightHint": "Höhe jeder Diagrammzeile (48–160 px)",
+  "chartHeightLower": "Diagrammzeilenhöhe verringern",
+  "chartHeightHigher": "Diagrammzeilenhöhe erhöhen",
   "trackOrder": "Spurreihenfolge",
   "orderDirection": "Zwischen auf- und absteigend wechseln",
   "order": {

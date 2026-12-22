@@ -118,6 +118,10 @@
   "removeChart": "차트 제거",
   "addChart": "차트 추가",
   "allChartsShown": "모든 카테고리 표시됨",
+  "chartHeight": "행 높이",
+  "chartHeightHint": "각 차트 행의 높이(48–160 px)",
+  "chartHeightLower": "차트 행 높이 줄이기",
+  "chartHeightHigher": "차트 행 높이 늘리기",
   "trackOrder": "트랙 정렬",
   "orderDirection": "오름차순 또는 내림차순 전환",
   "order": {
