@@ -373,6 +373,10 @@ impl Index {
                     custom_ms,
                 });
             }
+            // The per-chunk signature packet (tag 12) attests the chunk right
+            // before it; the index ignores its contents but must advance past
+            // it rather than stop on the unknown tag.
+            signing::V5_CHUNK_SIGNATURE => {}
             v5::V5_KEYFRAME => {
                 if self.v5_frame_count as usize >= MAX_FRAMES || self.v5_chunks.len() >= MAX_FRAMES
                 {

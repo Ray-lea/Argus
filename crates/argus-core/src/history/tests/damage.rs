@@ -360,17 +360,19 @@ fn days_of_other_versions_are_neither_read_nor_merged() {
     assert!(!minute::is_current(&path));
     assert!(minute::merge(&dir, DAY, 0).is_err());
     assert!(!path.with_extension("merge-tmp").exists());
-    maintenance::maintain_at(
-        &dir,
-        HistoryOptions {
-            detail: HistoryDetail::Minute7,
-            ..Default::default()
-        },
-        DAY + 8,
-        DAY + 8,
-        || false,
-    )
-    .unwrap();
+    let mut options = HistoryOptions {
+        detail: HistoryDetail::Minute7,
+        ..Default::default()
+    };
+    // No time/byte limit: this test pins that an unrecognized version is
+    // neither read nor merged, not that it is reclaimed by the retention
+    // budget. Default retention (seven days) would evict a DAY + 8 file and
+    // mask the assertion below.
+    options.limit = HistoryLimit {
+        days: None,
+        bytes: None,
+    };
+    maintenance::maintain_at(&dir, options, DAY + 8, DAY + 8, || false).unwrap();
     assert_eq!(fs::read(&path).unwrap(), b"ARGH\x02\x02\x00\x00\x00\x00");
     assert!(frame(&dir, TS).is_none());
     assert!(table(&dir, TS, TS + 60_000, "cpu", 0).processes.is_empty());
@@ -388,17 +390,18 @@ fn a_day_whose_records_cannot_be_merged_is_read_again_only_once_it_changes() {
     assert!(minute::is_current(&path));
     let maintain = || {
         maintenance::MERGE_ATTEMPTS.with(|n| n.set(0));
-        maintenance::maintain_at(
-            &dir,
-            HistoryOptions {
-                detail: HistoryDetail::Minute7,
-                ..Default::default()
-            },
-            DAY + 8,
-            DAY + 8,
-            || false,
-        )
-        .unwrap();
+        let mut options = HistoryOptions {
+            detail: HistoryDetail::Minute7,
+            ..Default::default()
+        };
+        // No retention eviction here: the test tracks merge attempts for a
+        // name record an older layout wrote, and must not let the default
+        // seven-day budget delete the day out from under the assertions.
+        options.limit = HistoryLimit {
+            days: None,
+            bytes: None,
+        };
+        maintenance::maintain_at(&dir, options, DAY + 8, DAY + 8, || false).unwrap();
         maintenance::MERGE_ATTEMPTS.with(|n| n.get())
     };
     assert_eq!(maintain(), 1);

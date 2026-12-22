@@ -74,6 +74,7 @@ mod quant;
 mod reading;
 mod recorder;
 mod series;
+mod signing;
 mod summaries;
 mod table;
 mod usage;

@@ -269,8 +269,25 @@ impl V5DayWorkerState {
         }
     }
 
-    /// Writes `proc_buf`, then `hist_buf`; a failure cuts both files back to where the batch
-    /// began (`rollback_frames`).
+    /// Signs the `.hist` bytes of the chunk just staged in `hist_buf` (the
+    /// whole buffer, since it was cleared before this chunk) and returns the
+    /// signature packet payload. The key is unsealed from `history.key` beside
+    /// the history folder on each call; failures are non-fatal so the
+    /// high-frequency write path is never blocked by a key-store problem.
+    pub(super) fn sign_recent_chunk(&mut self, _hist_start: u64) -> io::Result<Vec<u8>> {
+        use crate::history::signing;
+        // The key lives next to the history folder, sealed to this user.
+        let key_path = self
+            .hist_path
+            .parent()
+            .map(|parent| parent.join("history.key"))
+            .unwrap_or_else(|| std::path::PathBuf::from("history.key"));
+        let key = signing::signing_key(&key_path)?;
+        Ok(signing::sign_chunk(&self.hist_buf, &[], &key))
+    }
+
+    /// Writes `proc_buf`, then `hist_buf`; a failure cuts both files back to
+    /// where the batch began (`rollback_frames`).
     pub(super) fn write_frame_buffers(
         &mut self,
         proc_start: u64,

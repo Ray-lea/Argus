@@ -112,6 +112,15 @@ impl V5DayWorkerState {
         }
         self.hist_buf.extend_from_slice(post_hist_pkt);
 
+        // Sign the chunk we just built. The bytes from `hist_start` onward are
+        // this chunk's `.hist` packets; we append a signature packet right
+        // after them so the reader can attest the chunk. If the key cannot be
+        // loaded (first run races, DPAPI failure) we skip signing rather than
+        // block the high-frequency write path — the chunk is still CRC-checked.
+        if let Ok(packet) = self.sign_recent_chunk(hist_start) {
+            v5::write_v5_packet(&mut self.hist_buf, signing::V5_CHUNK_SIGNATURE, &packet);
+        }
+
         let tw0 = DiagClock::start();
         worker_phase_set(WORKER_WRITE);
         self.write_frame_buffers(proc_start, hist_start)?;

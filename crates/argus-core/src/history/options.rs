@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+﻿use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -87,7 +87,9 @@ pub struct HistoryLimit {
 impl Default for HistoryLimit {
     fn default() -> Self {
         Self {
-            days: Some(30),
+            // Keep seven days of history by default; the data page exposes a
+            // choice that overrides this for users who want more or less.
+            days: Some(7),
             bytes: Some(2 << 30),
         }
     }

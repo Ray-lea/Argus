@@ -588,10 +588,13 @@ fn directory_generation_eviction_and_partial_hist_checks_never_serve_stale_cache
     let full_bytes = fs::read(&hist).unwrap();
     let orig_mtime = fs::metadata(&hist).unwrap().modified().unwrap();
     let mut half_written = full_bytes.clone();
-    // Corrupt last 64 bytes (covering stop marker + final frame packet, simulating mid-write
-    // before final bytes land) while keeping identical len + mtime.
+    // Corrupt the trailing bytes (stop marker + final frame packet) to simulate
+    // a mid-write before the final bytes land, keeping len + mtime identical.
+    // A sealed chunk now ends with a signature packet (~130 bytes), so wipe far
+    // enough back to also destroy the last real frame packet, not just the
+    // signature.
     let n = half_written.len();
-    let wipe = 64.min(n.saturating_sub(5));
+    let wipe = 256.min(n.saturating_sub(5));
     for b in &mut half_written[n - wipe..n] {
         *b = 0;
     }

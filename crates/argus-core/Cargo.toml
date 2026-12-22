@@ -21,6 +21,11 @@ log = "0.4.35"
 miniz_oxide = "0.9.1"
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = "1.0.154"
+# History chunk integrity: ed25519 signature over each sealed chunk's hash.
+# The private key is sealed to the current user with DPAPI (Windows only).
+ed25519-dalek = { version = "2.1", default-features = false, features = ["std", "rand_core"] }
+rand = "0.8"
+sha2 = "0.11.1"
 
 [target.'cfg(windows)'.dependencies]
 png = "0.18.1"

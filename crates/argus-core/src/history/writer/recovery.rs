@@ -204,6 +204,9 @@ fn find_corrupt_v5_trailing_proc(
                 }
                 p_cursor += proc_len;
                 frame_in_chunk += 1;
+            } else if tag == signing::V5_CHUNK_SIGNATURE {
+                // The signature packet after a sealed chunk carries no frame
+                // data and no proc bytes; skip it without affecting recovery.
             }
             h_cursor += total;
             h_slice = &h_slice[total..];
