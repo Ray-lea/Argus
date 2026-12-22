@@ -31,11 +31,25 @@ impl Drop for FileFixture {
     }
 }
 
+#[test]
+fn details_follow_the_reader_even_for_identical_models() {
+    let original = disk(1).info;
+    let mut other = (*original).clone();
+    other.volumes.push("E:".to_owned());
+    assert!(original.same_device(&other));
+    other.instance += 1;
+    assert!(!original.same_device(&other));
+    other.instance = original.instance;
+    other.history_id = "Contoso".into();
+    assert!(!original.same_device(&other));
+}
+
 fn disk(index: u32) -> Disk {
     Disk {
         handle: None,
         generation: 0,
         info: Arc::new(DiskInfo {
+            instance: 0,
             history_id: String::new(),
             index,
             model: format!("Disk {index}"),

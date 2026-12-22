@@ -613,7 +613,8 @@ impl DiskSlot {
     pub(super) fn apply_init(&mut self, reply: InitReply) {
         self.delay_logged = false;
         match reply.outcome {
-            InitOutcome::Ready(ready) => {
+            InitOutcome::Ready(mut ready) => {
+                ready.info.instance = self.id;
                 self.needs_describe = ready.info.size == 0 && ready.geometry_error.is_some();
                 self.index = Some(ready.index);
                 self.info = Some(std::sync::Arc::new(ready.info));
@@ -677,6 +678,7 @@ impl DiskSlot {
                 geometry_error,
                 temperature_supported,
             } => {
+                info.instance = self.id;
                 if let Some(existing) = self.info.as_deref() {
                     info.volumes = existing.volumes.clone();
                 }

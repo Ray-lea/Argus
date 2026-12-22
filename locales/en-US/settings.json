@@ -886,6 +886,10 @@
     "updateService": "The privileged service is not the same version as Argus. Update the service in Settings → Permissions first.",
     "updateArgus": "A newer version is available and may already support this hardware. Update Argus first.",
     "sampleMissing": "The report has no raw sensor data. It can still be submitted.",
-    "sampleBusy": "Wait 10 seconds between samples, then try again."
+    "sampleBusy": "Wait 10 seconds between samples, then try again.",
+    "clear": "Clear samples",
+    "kept": "Raw samples in this report: {groups}. Frames per sample: {frames}.",
+    "retryFailed": "Sampling failed. The report still includes the previous raw data.",
+    "recopy": "The report changed. Review it and copy it again."
   }
 }

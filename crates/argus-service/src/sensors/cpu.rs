@@ -415,6 +415,7 @@ impl CpuReader {
                 readers.sample(&mut frame);
             }
         } else {
+            frame.reference_started = Some(started);
             self.telemetry.resolve_smu_mapping(&self.module);
             self.amd(&mut frame);
             self.telemetry
@@ -457,9 +458,13 @@ impl CpuReader {
                 .module
                 .msr(unit_register)
                 .map_or(0.0, |unit| energy_unit(self.id, unit as u32));
-            frame.package_watts =
-                self.energy
-                    .sample(self.module.msr(energy_register), scale, Instant::now());
+            let energy = self.module.msr(energy_register);
+            let now = Instant::now();
+            let interval = self.energy.interval_ms(now);
+            frame.package_watts = self.energy.sample(energy, scale, now);
+            if frame.package_watts.is_some() {
+                frame.package_interval_ms = interval;
+            }
         }
     }
 

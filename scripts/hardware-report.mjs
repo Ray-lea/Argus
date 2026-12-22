@@ -10,7 +10,7 @@
 // Reads only, except for --fixtures, which overwrites nothing.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { t } from "./lib/console-language.mjs";
@@ -30,7 +30,10 @@ function issueTexts(number) {
   const gh = (path, ...rest) => execFileSync("gh", ["api", path, ...rest], { cwd: root, encoding: "utf8", maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "inherit"] });
   const path = `repos/{owner}/{repo}/issues/${number}`;
   const comments = JSON.parse(gh(`${path}/comments?per_page=100`, "--paginate", "--slurp")).flat();
-  return [JSON.parse(gh(path)), ...comments].map((each) => each.body ?? "");
+  return [JSON.parse(gh(path)), ...comments].map((each, index) => ({
+    origin: index ? t(`评论 ${each.id}`, `comment ${each.id}`) : t("正文", "issue body"),
+    text: each.body ?? "",
+  }));
 }
 
 let options;
@@ -42,24 +45,46 @@ try {
 const [source, ...more] = options.positionals;
 if (options.error || !source || more.length) fail(`${options.error ? `${options.error.message}\n` : ""}usage: node scripts/hardware-report.mjs <${t("Issue 编号|文件", "issue number|file")}> [--fixtures <${t("目录", "directory")}>]`, 2);
 
-let reports;
+const reports = [];
+const warn = (origin, error) => {
+  console.error(`${origin}: ${error.message}`);
+  process.exitCode = 1;
+};
 try {
-  reports = (/^#?\d+$/.test(source) ? issueTexts(source.replace("#", "")) : [readFileSync(source, "utf8")]).flatMap(reportsIn);
+  const texts = /^#?\d+$/.test(source) ? issueTexts(source.replace("#", "")) : [{ origin: t("文件", "file"), text: readFileSync(source, "utf8") }];
+  for (const { origin, text } of texts) {
+    const valid = reportsIn(text, (block, error) => warn(`${origin} · ${t("数据块", "block")} ${block}`, error));
+    reports.push(...valid.map((report) => ({ origin, report })));
+  }
 } catch (error) {
   fail(error.message);
 }
 if (!reports.length) fail(t("没有找到硬件适配报告。", "No hardware support report found."));
 
 const local = { layouts: readJson(join(layoutsDir, "amd-smu.json")), candidates: readJson(join(layoutsDir, "amd-smu-candidates.json")) };
-reports.forEach((report, index) => {
-  if (reports.length > 1) console.log(`${index ? "\n" : ""}=== ${t("报告", "Report")} ${index + 1} / ${reports.length} ===`);
-  console.log(reportLines(report, local).join("\n"));
+reports.forEach(({ report, origin }, index) => {
+  const label = `${origin} · ${t("报告", "Report")} ${index + 1} / ${reports.length}`;
+  if (reports.length > 1) console.log(`${index ? "\n" : ""}=== ${label} ===`);
+  try {
+    console.log(reportLines(report, local).join("\n"));
+  } catch (error) {
+    warn(label, error);
+  }
 });
 
 if (options.values.fixtures) {
   // The latest report counts: an earlier one was asked to be sent again.
-  const files = fixtures(reports.at(-1));
+  if (process.exitCode) fail(t("请先核对异常报告，未写入文件。", "Resolve report errors before exporting fixtures."));
+  let files;
+  try {
+    files = fixtures(reports.at(-1).report, local);
+  } catch (error) {
+    fail(error.message);
+  }
   if (!files.length) fail(t("最后一份报告没有采样数据，未写入文件。", "The last report has no sampled table: nothing written."));
+  for (const { name } of files) {
+    if (existsSync(join(options.values.fixtures, name))) fail(t(`${name} 已存在，未写入文件。`, `${name} exists: nothing written.`));
+  }
   mkdirSync(options.values.fixtures, { recursive: true });
   console.log(`\n${t("已写入（manifest.json 中的校验值）", "Written (checksums for manifest.json)")}:`);
   for (const { name, data } of files) {

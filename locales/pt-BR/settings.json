@@ -894,6 +894,10 @@
     "updateService": "O serviço privilegiado não está na mesma versão do Argus. Atualize primeiro o serviço em Configurações → Permissões.",
     "updateArgus": "Há uma versão mais recente que talvez já ofereça suporte a este hardware. Atualize o Argus primeiro.",
     "sampleMissing": "O relatório não contém dados brutos dos sensores, mas ainda pode ser enviado.",
-    "sampleBusy": "Aguarde 10 segundos entre as coletas e tente novamente."
+    "sampleBusy": "Aguarde 10 segundos entre as coletas e tente novamente.",
+    "clear": "Limpar amostras",
+    "kept": "Amostras brutas no relatório: {groups}. Quadros por amostra: {frames}.",
+    "retryFailed": "A coleta falhou. Os dados brutos anteriores foram mantidos no relatório.",
+    "recopy": "O relatório mudou. Confira e copie novamente."
   }
 }

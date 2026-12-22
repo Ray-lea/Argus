@@ -886,6 +886,10 @@
     "updateService": "Ayrıcalıklı hizmet Argus ile aynı sürümde değil. Önce Ayarlar → İzinler bölümünde hizmeti güncelleyin.",
     "updateArgus": "Bu donanımı zaten destekliyor olabilecek daha yeni bir sürüm var. Önce Argus'u güncelleyin.",
     "sampleMissing": "Raporda ham sensör verisi yok; yine de gönderilebilir.",
-    "sampleBusy": "İki örnekleme arasında 10 saniye bekleyip yeniden deneyin."
+    "sampleBusy": "İki örnekleme arasında 10 saniye bekleyip yeniden deneyin.",
+    "clear": "Örnekleri temizle",
+    "kept": "Rapordaki ham örnek sayısı: {groups}. Örnek başına kare sayısı: {frames}.",
+    "retryFailed": "Örnekleme başarısız oldu. Önceki ham veriler raporda tutuldu.",
+    "recopy": "Rapor değişti. Kontrol edip yeniden kopyalayın."
   }
 }

@@ -886,6 +886,10 @@
     "updateService": "Der privilegierte Dienst hat nicht dieselbe Version wie Argus. Zuerst den Dienst unter Einstellungen → Berechtigungen aktualisieren.",
     "updateArgus": "Eine neuere Version ist verfügbar und unterstützt diese Hardware möglicherweise bereits. Zuerst Argus aktualisieren.",
     "sampleMissing": "Der Bericht enthält keine Sensorrohdaten, kann aber trotzdem eingereicht werden.",
-    "sampleBusy": "Zwischen zwei Abtastungen 10 Sekunden warten und dann erneut versuchen."
+    "sampleBusy": "Zwischen zwei Abtastungen 10 Sekunden warten und dann erneut versuchen.",
+    "clear": "Messungen löschen",
+    "kept": "Rohdatensätze im Bericht: {groups}. Frames je Satz: {frames}.",
+    "retryFailed": "Messung fehlgeschlagen. Die bisherigen Rohdaten sind weiter im Bericht enthalten.",
+    "recopy": "Der Bericht hat sich geändert. Prüfen und kopieren Sie ihn erneut."
   }
 }

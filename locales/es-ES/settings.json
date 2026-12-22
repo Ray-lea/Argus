@@ -894,6 +894,10 @@
     "updateService": "El servicio privilegiado no tiene la misma versión que Argus. Actualice primero el servicio en Configuración → Permisos.",
     "updateArgus": "Hay una versión más reciente que quizá ya sea compatible con este hardware. Actualice Argus primero.",
     "sampleMissing": "El informe no incluye datos sin procesar de los sensores, pero puede enviarse igualmente.",
-    "sampleBusy": "Espere 10 segundos entre muestreos y vuelva a intentarlo."
+    "sampleBusy": "Espere 10 segundos entre muestreos y vuelva a intentarlo.",
+    "clear": "Borrar muestras",
+    "kept": "Muestras sin procesar en el informe: {groups}. Fotogramas por muestra: {frames}.",
+    "retryFailed": "El muestreo falló. El informe conserva los datos sin procesar anteriores.",
+    "recopy": "El informe ha cambiado. Revísalo y vuelve a copiarlo."
   }
 }

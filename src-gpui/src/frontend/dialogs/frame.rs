@@ -629,6 +629,10 @@ impl Desktop {
 
     /// Drops what was kept for a dialog that closed.
     pub(super) fn forget_dialog(&self, id: u64) {
+        self.overlay
+            .support_preview
+            .borrow_mut()
+            .take_if(|preview| preview.id == id);
         // A card the pointer was on as it closed is not lit when it reopens.
         self.overlay.release_hover.take();
         self.overlay.dialog_shown.borrow_mut().remove(&id);

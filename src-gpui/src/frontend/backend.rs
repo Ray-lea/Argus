@@ -258,6 +258,15 @@ impl Desktop {
         let Some(pending) = self.pending.remove(&id) else {
             return;
         };
+        if pending.cache == Some(Answer::SmuSample)
+            && pending
+                .meta
+                .generation
+                .is_some_and(|generation| generation != u64::from(self.held.smu_samples.asked()))
+        {
+            cx.notify();
+            return;
+        }
         if pending.cache == Some(Answer::Inspector) {
             // A stacked confirmation covers the Inspector without closing it.
             // Its opening remains the owner of the in-flight read.
@@ -785,6 +794,7 @@ impl Desktop {
         self.charts.timeline.push(&snapshot, self.interval as f64);
         self.charts.sensor_layout.observe(&snapshot.hardware);
         self.work.timeline_us += start.elapsed().as_micros() as u64;
+        self.reconcile_disks(&snapshot.hardware.disks);
         let previous = self.snapshot.replace(snapshot);
         if previous.is_none() {
             crate::startup_timeline::mark(crate::startup_timeline::Step::FirstSnapshotAccepted);

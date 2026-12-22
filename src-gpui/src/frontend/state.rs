@@ -325,7 +325,7 @@ pub(in crate::frontend) struct OverlayModalState {
     pub dialog_leaving: Option<(u64, Instant, bool)>,
     pub dialog_follow: Option<Instant>,
     /// The support report as last built, with what it was built from.
-    pub support_preview: RefCell<Option<((u64, u32), SharedString)>>,
+    pub support_preview: RefCell<Option<Rc<hardware_support::SupportPreview>>>,
     /// Release versions toggled opposite to their default open/closed fold state.
     pub release_folds: Vec<String>,
     pub release_heights: Rc<RefCell<HashMap<SharedString, Pixels>>>,

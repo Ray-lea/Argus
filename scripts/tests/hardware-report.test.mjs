@@ -26,7 +26,7 @@ function moment(load, change = () => {}) {
   readings.coreWatts.forEach((watts, core) => (words[30 + core] = watts));
   readings.coreMhz.forEach((mhz, core) => (words[40 + core] = mhz / 1000));
   change(words, readings);
-  return { ms: 500, table: Buffer.from(new Float32Array(words).buffer).toString("base64"), readings };
+  return { ms: 500, referenceOffsetMs: -20, packageIntervalMs: 502, table: Buffer.from(new Float32Array(words).buffer).toString("base64"), readings };
 }
 
 const report = (change) => ({
@@ -37,7 +37,7 @@ const report = (change) => ({
   cpu: { name: "AMD Ryzen 9 7940HS", vendor: "AuthenticAMD", family: 0x19, model: 0x74, stepping: 1, cores: CORES, logical: CORES * 2, sockets: 1 },
   board: { manufacturer: "Contoso", product: "Board", bios: "1.0" },
   memory: { kind: "DDR5", speed: 5600 },
-  items: [{ code: "amd-smu:004C0007:19-74", reason: "version" }],
+  items: [{ code: "amd-smu:004C0007", reason: "tableVersion" }],
   disks: [],
   sampleState: "sampled",
   samples: [
@@ -75,7 +75,7 @@ test("refuses what a report cannot contain", () => {
 test("text of a report reaches the terminal without control characters", () => {
   const value = report();
   value.cpu.name = "\u001b[2J\u202eevil\nname";
-  value.items[0].code = "\u0007code";
+  value.items[0].code = "\u0007amd-smu:004C0007";
   const text = reportLines(readReport(value), { layouts: [], candidates: [LAYOUT] }).join("\n");
   assert.ok(text.includes("evil name"));
   assert.doesNotMatch(text, /[\u0000-\u0009\u000b-\u001f\u202e]/);
@@ -122,7 +122,7 @@ test("tells where the values of a table end", () => {
 });
 
 test("test data holds the last frames and nothing of the computer", () => {
-  const files = fixtures(readReport(report()));
+  const files = fixtures(readReport(report()), { layouts: [], candidates: [LAYOUT] });
   assert.deepEqual(
     files.map((file) => file.name),
     ["smu-4c0007-first.bin", "smu-4c0007-first.json", "smu-4c0007-last.bin", "smu-4c0007-last.json"],
@@ -135,7 +135,67 @@ test("test data holds the last frames and nothing of the computer", () => {
 test("lists the attributes of a disk with their raw value in decimal", () => {
   const value = report();
   value.samples = [];
+  value.sampleState = null;
+  value.items = [{ code:"disk:Contoso-S500", reason:"diskModel" }];
   value.disks = [{ code: "disk:Contoso-S500", model: "Contoso S500", firmware: "1.0", bus: "sata", usb: null, smartSource: "ata", smart: [[9, "0032", 100, 100, 0, "393000000000"]], queries: { ataAttributes: "ready" } }];
   const lines = reportLines(readReport(value), { layouts: [], candidates: [] });
   assert.ok(lines.some((line) => /^\s+9\s+100 100\s+0\s+393000000000\s+12345$/.test(line)));
+});
+
+test("a wrong size, a different code or a wrong CPU cannot validate or seed fixtures", () => {
+  for (const change of [
+    (r) => { r.items[0].code = "amd-smu:00540208"; },
+    (r) => { r.items[0].code = "amd-smu:004C0007:19-75"; },
+    (r) => { r.cpu.vendor = "GenuineIntel"; },
+    (r) => {
+      for (const sample of r.samples) {
+        sample.bytes = 28;
+        for (const frame of sample.frames) frame.table = Buffer.from(frame.table, "base64").subarray(0, 28).toString("base64");
+      }
+    },
+  ]) {
+    const r = report();
+    change(r);
+    const parsed = readReport(r);
+    assert.throws(() => checkLayout(parsed, LAYOUT));
+    assert.throws(() => fixtures(parsed, { layouts: [LAYOUT], candidates: [] }));
+  }
+  assert.throws(() => readReport({ format: 1, items: [] }));
+  const r = report();
+  r.samples[0].bytes -= 4;
+  assert.throws(() => readReport(r));
+});
+
+test("a layout measured on a different model only yields tentative comparisons", () => {
+  const layout = { ...LAYOUT, processor: { family: 25, first: 96, last: 111 } };
+  const r = report();
+  r.items = [{ code: "amd-smu:004C0007:19-74", reason: "processorModel" }];
+  assert.equal(verdicts(r, layout).mclk, "unverified");
+  assert.throws(() => fixtures(readReport(r), { layouts: [layout], candidates: [] }));
+  r.cpu.model = 96;
+  r.items[0].code = "amd-smu:004C0007:19-60";
+  assert.equal(verdicts(r, layout).mclk, "agrees");
+});
+
+test("only contemporary readings are compared and old tables remain readable", () => {
+  for (const offset of [undefined, null, 251, -908]) {
+    const r = report();
+    for (const sample of r.samples) for (const frame of sample.frames) frame.referenceOffsetMs = offset;
+    const parsed = readReport(r);
+    assert.equal(parsed.samples[0].frames[0].readings.packageWatts, null);
+    assert.deepEqual(searchTable(parsed.samples).found, []);
+    assert.equal(verdicts(r).mclk, "agrees");
+    assert.equal(checkLayout(parsed, LAYOUT).some((row) => row.unit === "W"), false);
+  }
+  const r = report();
+  r.samples[0].frames[0].packageIntervalMs = 30000;
+  assert.equal(readReport(r).samples[0].frames[0].readings.packageWatts, null);
+});
+
+test("bad blocks are identified without losing the adjacent reports", () => {
+  const errors = [];
+  const good = fenced(report());
+  const valid = reportsIn(good + fenced({ format: 2, items: [] }) + good, (block) => errors.push(block));
+  assert.deepEqual(errors, [2]);
+  assert.equal(valid.length, 2);
 });

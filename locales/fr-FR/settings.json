@@ -894,6 +894,10 @@
     "updateService": "Le service privilégié n’a pas la même version qu’Argus. Mettre d’abord le service à jour dans Paramètres → Autorisations.",
     "updateArgus": "Une version plus récente est disponible et prend peut-être déjà ce matériel en charge. Mettre d’abord Argus à jour.",
     "sampleMissing": "Le rapport ne contient pas de données brutes des capteurs, mais il peut tout de même être envoyé.",
-    "sampleBusy": "Attendre 10 secondes entre deux échantillonnages, puis réessayer."
+    "sampleBusy": "Attendre 10 secondes entre deux échantillonnages, puis réessayer.",
+    "clear": "Effacer les mesures",
+    "kept": "Mesures brutes dans le rapport : {groups}. Trames par mesure : {frames}.",
+    "retryFailed": "La mesure a échoué. Le rapport conserve les données brutes précédentes.",
+    "recopy": "Le rapport a changé. Vérifiez-le et copiez-le à nouveau."
   }
 }

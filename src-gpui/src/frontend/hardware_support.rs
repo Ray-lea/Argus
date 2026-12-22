@@ -1,6 +1,7 @@
 //! Hardware that Argus does not decode yet: what the pages say of it in
 //! place, and the way to its support report (`dialogs::support_report`).
 use super::*;
+use argus_core::hardware::DiskStats;
 use argus_core::hardware::disk_details::DiskDetails;
 use argus_core::hardware::{
     SmuSampleState, SupportGap, UnsupportedCpu, UnsupportedSmuTable, disk_gap, support_gaps,
@@ -87,11 +88,6 @@ impl SupportScope {
         }
     }
 
-    /// Whether samples of the processor's power table belong in the report.
-    const fn samples(self) -> bool {
-        matches!(self, Self::All | Self::Processor)
-    }
-
     /// Whether a gap that the snapshot tells belongs here.
     fn holds(self, gap: &SupportGap) -> bool {
         match self {
@@ -143,7 +139,56 @@ fn update_first(
     }
 }
 
+/// Every user action refers to exactly the contents shown in this preview.
+pub(in crate::frontend) struct SupportPreview {
+    pub id: u64,
+    revision: (u32, u64),
+    service: Option<String>,
+    pub gaps: Vec<SupportGap>,
+    pub text: SharedString,
+    pub issue: Option<(String, String)>,
+    pub copied: std::cell::Cell<bool>,
+    pub recopy: bool,
+}
+
+fn same_disk(previous: &[DiskStats], current: &[DiskStats], index: u64) -> bool {
+    let at = |disk: &&DiskStats| u64::from(disk.info.index) == index;
+    previous
+        .iter()
+        .find(at)
+        .zip(current.iter().find(at))
+        .is_some_and(|(old, new)| {
+            std::sync::Arc::ptr_eq(&old.info, &new.info) || old.info.same_device(&new.info)
+        })
+}
+
 impl Desktop {
+    /// Drop a pending request along with its cached answer. Completion uses
+    /// the request ID, so a late reply cannot fill a replacement disk's slot.
+    pub(in crate::frontend) fn reconcile_disks(&mut self, current: &[DiskStats]) {
+        let Some(previous) = self.snapshot.as_deref() else {
+            return;
+        };
+        let previous = &previous.hardware.disks;
+        let keep = |index| same_disk(previous, current, index);
+        let count = self.held.disk_details.len();
+        self.held.disk_details.retain(|&index, _| keep(index));
+        if self.held.disk_details.len() != count {
+            self.held.disk_revision = self.held.disk_revision.wrapping_add(1);
+        }
+        self.pending.retain(|_, request| match request.cache {
+            Some(Answer::DiskDetails(index)) => keep(index),
+            _ => true,
+        });
+        if self
+            .perf
+            .disk_details_open
+            .is_some_and(|open| !keep(open.disk))
+        {
+            self.perf.disk_details_open = None;
+        }
+    }
+
     pub(in crate::frontend) fn support_gaps(&self, scope: SupportScope) -> Vec<SupportGap> {
         let mut gaps: Vec<_> = self
             .snapshot
@@ -188,7 +233,7 @@ impl Desktop {
                 SupportScope::Processor | SupportScope::Memory => false,
             })
             .filter_map(|index| self.held.disk_details.get(&u64::from(index)))
-            .filter(|details| details.unsupported().is_some())
+            .filter(|details| disk_gap(details).is_some())
             .collect();
         disks.sort_by_key(|details| details.index);
         disks
@@ -202,7 +247,10 @@ impl Desktop {
             .and_then(|service| service.version.as_deref())
     }
 
-    pub(in crate::frontend) fn support_update_first(&self) -> Option<UpdateFirst> {
+    pub(in crate::frontend) fn support_update_first(
+        &self,
+        gaps: &[SupportGap],
+    ) -> Option<UpdateFirst> {
         use crate::update_state::UpdatePhase;
         let newer = self.held.updates.get().is_some_and(|status| {
             matches!(
@@ -217,47 +265,79 @@ impl Desktop {
             &self.held.info.version,
             self.service_version(),
             newer,
-            self.held.smu_samples.last(),
+            if self.held.privilege.get().is_some_and(|s| s.incompatible) {
+                Some(SmuSampleState::ServiceOutdated)
+            } else {
+                self.held.smu_samples.for_gaps(gaps).and_then(|s| s.last())
+            },
         )
     }
 
-    /// The report as it stands, None without a sample of the hardware.
-    pub(in crate::frontend) fn support_report(&self, scope: SupportScope) -> Option<String> {
+    pub(in crate::frontend) fn support_preview(
+        &self,
+        id: u64,
+        scope: SupportScope,
+    ) -> Rc<SupportPreview> {
+        let gaps = self.reportable_gaps(scope);
+        let revision = (
+            self.held
+                .smu_samples
+                .for_gaps(&gaps)
+                .map_or(0, |s| s.asked()),
+            if matches!(scope, SupportScope::All | SupportScope::Disk(_)) {
+                self.held.disk_revision
+            } else {
+                0
+            },
+        );
+        let service = self.service_version();
+        let mut held = self.overlay.support_preview.borrow_mut();
+        if let Some(old) = held.as_ref()
+            && old.id == id
+            && old.revision == revision
+            && old.gaps == gaps
+            && old.service.as_deref() == service
+        {
+            return old.clone();
+        }
         let info = &self.held.info;
         let argus = if info.build.trim().is_empty() {
             &info.version
         } else {
             &info.build
         };
-        let none = hardware_report::Samples::default();
-        Some(
+        let hardware = self.snapshot.as_deref().map(|s| &s.hardware);
+        let issue = hardware.and_then(|hw| hardware_report::issue(hw, &gaps));
+        let text = if let Some(hardware) = hardware.filter(|_| !gaps.is_empty()) {
             Report {
                 argus,
-                service: self.service_version(),
+                service,
                 windows: info.windows.as_deref(),
                 board: &info.board,
-                hardware: &self.snapshot.as_deref()?.hardware,
-                gaps: &self.reportable_gaps(scope),
+                hardware,
+                gaps: &gaps,
                 disks: &self.unsupported_disks(scope),
-                samples: if scope.samples() {
-                    &self.held.smu_samples
-                } else {
-                    &none
-                },
+                samples: &self.held.smu_samples,
             }
-            .markdown(),
-        )
-    }
-
-    /// What the project's form starts with.
-    pub(in crate::frontend) fn support_issue(
-        &self,
-        scope: SupportScope,
-    ) -> Option<(String, String)> {
-        hardware_report::issue(
-            &self.snapshot.as_deref()?.hardware,
-            &self.reportable_gaps(scope),
-        )
+            .markdown()
+        } else {
+            String::new()
+        };
+        let previous = held.as_ref().filter(|old| old.id == id);
+        let copied = previous.is_some_and(|old| old.copied.get() && old.text.as_ref() == text);
+        let recopy = previous.is_some_and(|old| old.recopy || old.copied.get());
+        let preview = Rc::new(SupportPreview {
+            id,
+            revision,
+            service: service.map(str::to_owned),
+            gaps,
+            text: text.into(),
+            issue,
+            copied: std::cell::Cell::new(copied),
+            recopy,
+        });
+        *held = Some(preview.clone());
+        preview
     }
 
     /// The lines on a page that say which readings are missing and why, with
@@ -371,9 +451,23 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{SupportScope, UpdateFirst, update_first};
+    use super::{SupportScope, UpdateFirst, same_disk, update_first};
     use argus_core::hardware::SmuSampleState;
     use serde_json::json;
+
+    #[test]
+    fn removed_or_replaced_drives_lose_their_details() {
+        let disk = |model| {
+            serde_json::from_value::<argus_core::hardware::DiskStats>(
+                json!({"info":{"index":1,"model":model}}),
+            )
+            .unwrap()
+        };
+        let old = [disk("Contoso SSD")];
+        assert!(same_disk(&old, &[disk("Contoso SSD")], 1));
+        assert!(!same_disk(&old, &[], 1));
+        assert!(!same_disk(&old, &[disk("Contoso HDD")], 1));
+    }
 
     #[test]
     fn a_dialog_keeps_what_its_report_is_about() {

@@ -862,6 +862,10 @@
     "updateService": "特殊權限服務與 Argus 的版本不一致，請先在「設定 → 權限」中更新服務。",
     "updateArgus": "有可用的新版本，可能已支援此硬體，請先更新 Argus。",
     "sampleMissing": "報告未包含感測器的原始資料，仍可提交。",
-    "sampleBusy": "兩次取樣需間隔 10 秒，請稍後再試。"
+    "sampleBusy": "兩次取樣需間隔 10 秒，請稍後再試。",
+    "clear": "清除取樣",
+    "kept": "報告含 {groups} 組原始資料，畫面格數為 {frames}。",
+    "retryFailed": "本次取樣失敗，已保留先前的原始資料。",
+    "recopy": "報告已更新，請核對後重新複製。"
   }
 }
