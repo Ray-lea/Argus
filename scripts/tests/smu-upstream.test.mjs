@@ -141,13 +141,14 @@ test("a version missing here is listed with every size and its mapped offsets", 
   ]);
 });
 
-test("a candidate holds the smallest size, a confirmed layout one of the sizes", () => {
+test("the local size is the smallest one that upstream gives", () => {
   const upstream = { zenstates: [[1, row(80)]], other: [[1, [{ bytes: 64 }]]] };
   const kinds = (found) => found.map((difference) => difference.kind);
   assert.deepEqual(kinds(compare({ candidates: [local(1, 64)], ...upstream })), ["sources"]);
   assert.deepEqual(kinds(compare({ candidates: [local(1, 80)], ...upstream })), ["size", "sources"]);
-  assert.deepEqual(kinds(compare({ layouts: [local(1, 80)], ...upstream })), ["sources"]);
-  assert.deepEqual(kinds(compare({ layouts: [local(1, 96)], ...upstream })), ["size", "sources"]);
+  assert.deepEqual(kinds(compare({ layouts: [local(1, 64)], ...upstream })), ["sources"]);
+  assert.deepEqual(kinds(compare({ layouts: [local(1, 80)], ...upstream })), ["size", "sources"]);
+  assert.deepEqual(kinds(compare({ layouts: [local(1, 48)], zenstates: [[1, row(64)]] })), ["size"]);
 });
 
 test("a version that upstream lists twice with two sizes is a disagreement", () => {

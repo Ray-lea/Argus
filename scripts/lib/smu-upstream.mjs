@@ -177,9 +177,10 @@ const mapped = (layout, fields) => Object.fromEntries(fields.map((field) => [fie
 
 /**
  * What a reader should look at, in the form that `scripts/smu-upstream.json`
- * keeps: `new` (no local entry), `size` (the local size is not what upstream
- * gives), `offsets`, `sources` (upstream projects disagree on the size of a
- * version Argus has; for a new one its entry lists every size) and `removed`.
+ * keeps: `new` (no local entry), `size` (the local size is not the smallest
+ * one upstream gives), `offsets`, `sources` (upstream projects disagree on the
+ * size of a version Argus has; for a new one its entry lists every size) and
+ * `removed`.
  *
  * `local` holds the layouts and the candidates; `upstream` maps the name of a
  * source to its parsed tables.
@@ -200,8 +201,8 @@ export function differences({ layouts, candidates }, upstream) {
       found.push({ kind: "new", version, sizes, ...(offsets && { offsets }) });
       continue;
     }
-    // A candidate's size bounds what a report may contain, so it is the smallest one given.
-    if (all.length && (candidate ? layout.bytes !== Math.min(...all) : !all.includes(layout.bytes))) found.push({ kind: "size", version, local: hex(layout.bytes), sizes });
+    // Local sizes are the smallest one given (manifest.json): they bound what is read, and what a report may contain.
+    if (all.length && layout.bytes !== Math.min(...all)) found.push({ kind: "size", version, local: hex(layout.bytes), sizes });
     if (new Set(all).size > 1) found.push({ kind: "sources", version, local: hex(layout.bytes), sizes });
     if (!zenstates) {
       found.push({ kind: "removed", version });
