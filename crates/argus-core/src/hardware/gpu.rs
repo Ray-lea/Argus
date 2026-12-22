@@ -654,10 +654,7 @@ impl GpuTracker {
                         }
                     }
                     if let Some(rpm) = rpm {
-                        stats.fan_rpm = fan_rpm(rpm, a.has_fan == Some(true));
-                        if stats.fan_rpm.is_some() {
-                            a.has_fan = Some(true);
-                        }
+                        stats.fan_rpm = fan_rpm(rpm, &mut a.has_fan);
                     }
                     if let Some(node) = a.node_3d
                         && let Some(perf) = a.node_perf_query.query(now, || {
@@ -1081,12 +1078,16 @@ fn adapter_temperature(deci_celsius: u32) -> Option<f32> {
 /// Tachometer speed in RPM. Mobile GPUs whose fans belong to the laptop EC can
 /// expose `0xFFFF` (`65_535`) or `u32::MAX` in `D3DKMT_ADAPTER_PERFDATA.FanRPM`.
 /// Zero is a stopped fan on an adapter known to have one; on any other it may
-/// as well be a driver that does not report the speed.
+/// as well be a driver that does not report the speed. A fan that turns is
+/// known from then on.
 #[cfg(any(windows, test))]
-fn fan_rpm(rpm: u32, has_fan: bool) -> Option<u32> {
+fn fan_rpm(rpm: u32, has_fan: &mut Option<bool>) -> Option<u32> {
     match rpm {
-        0 => has_fan.then_some(0),
-        1..=20_000 => Some(rpm),
+        0 => (*has_fan == Some(true)).then_some(0),
+        1..=20_000 => {
+            *has_fan = Some(true);
+            Some(rpm)
+        }
         _ => None,
     }
 }
@@ -1181,8 +1182,19 @@ mod tests {
 
     #[test]
     fn a_stopped_fan_reads_zero_only_on_an_adapter_known_to_have_one() {
-        assert_eq!(fan_rpm(0, true), Some(0));
-        assert_eq!(fan_rpm(0, false), None);
+        assert_eq!(fan_rpm(0, &mut Some(true)), Some(0));
+        for mut has_fan in [None, Some(false)] {
+            let before = has_fan;
+            assert_eq!(fan_rpm(0, &mut has_fan), None);
+            assert_eq!(fan_rpm(u16::MAX as u32, &mut has_fan), None);
+            assert_eq!(has_fan, before);
+            // Once it has turned, it reads zero at rest.
+            assert_eq!(fan_rpm(1_200, &mut has_fan), Some(1_200));
+            assert_eq!(fan_rpm(0, &mut has_fan), Some(0));
+            // An invalid speed does not make it unknown again.
+            assert_eq!(fan_rpm(u32::MAX, &mut has_fan), None);
+            assert_eq!(fan_rpm(0, &mut has_fan), Some(0));
+        }
     }
 
     #[test]
@@ -1196,10 +1208,10 @@ mod tests {
         assert_eq!(max_temperature(true, 399), None);
         assert_eq!(max_temperature(true, u16::MAX as u32), None);
 
-        for has_fan in [false, true] {
-            assert_eq!(fan_rpm(2_566, has_fan), Some(2_566));
-            assert_eq!(fan_rpm(u16::MAX as u32, has_fan), None);
-            assert_eq!(fan_rpm(u32::MAX, has_fan), None);
+        for mut has_fan in [None, Some(false), Some(true)] {
+            assert_eq!(fan_rpm(2_566, &mut has_fan), Some(2_566));
+            assert_eq!(fan_rpm(u16::MAX as u32, &mut has_fan), None);
+            assert_eq!(fan_rpm(u32::MAX, &mut has_fan), None);
         }
 
         assert_eq!(adapter_temperature(0), None);
