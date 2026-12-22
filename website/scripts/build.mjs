@@ -81,8 +81,20 @@ await put(
   "robots.txt",
   "User-agent: *\nContent-Signal: ai-train=yes, search=yes, ai-input=yes\nAllow: /\nDisallow: /*index.txt$\nDisallow: /*index.md$\nDisallow: /*__next.\nSitemap: " +
     origin +
-    "/sitemap.xml\n",
+    "/sitemap.xml\n" +
+    // Anthropic's crawlers are refused by name, below the open policy that
+    // stays in force for every other client. Naming one party is the only
+    // granularity robots.txt offers; withdrawing the invitation from everyone
+    // would contradict the content signals above and what llms.txt invites.
+    "\n# Anthropic crawlers, refused by name.\n" +
+    "User-agent: ClaudeBot\n" +
+    "User-agent: Claude-Web\n" +
+    "User-agent: Claude-User\n" +
+    "User-agent: Claude-SearchBot\n" +
+    "User-agent: anthropic-ai\n" +
+    "Disallow: /\n",
 );
+
 
 // Only completed builds replace the disposable output beneath this project's target directory.
 if (
