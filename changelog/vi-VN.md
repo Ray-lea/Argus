@@ -461,7 +461,7 @@ v0.4.0 di chuyển giao diện ứng dụng từ Tauri, SolidJS và WebView2 san
 
 ### Ghi chú nâng cấp
 
-- **Yêu cầu hệ thống**: Windows 10 22H2 (bản dựng 19045) trở lên, chỉ bao gồm Windows 11, x64, với trình điều khiển và thiết bị đồ họa có khả năng DirectX 11. Giao diện ứng dụng không còn yêu cầu Thời gian chạy WebView2.
+- **Yêu cầu hệ thống**: Windows 10 22H2 (bản dựng 19045) trở lên, bao gồm Windows 11, chỉ hỗ trợ x64, với trình điều khiển và thiết bị đồ họa có khả năng DirectX 11. Giao diện ứng dụng không còn yêu cầu WebView2 Runtime.
 - **Cài đặt và lịch sử**: Cài đặt ứng dụng và tệp lịch sử được giữ lại. Các bản nâng cấp từ v0.3.3 hoặc v0.3.4 vẫn giữ lại các tùy chọn giao diện được lưu riêng. Khi nâng cấp trực tiếp từ v0.3.2 trở về trước, các tùy chọn giao diện chỉ được lưu trong bộ đệm WebView2 cũ, chẳng hạn như bố cục, ghi chú hàng và ghim, sẽ trở về mặc định và cần được đặt lại. Argus tự động xóa dữ liệu WebView2 cũ ở chế độ nền.
 - **Dịch vụ đặc quyền**: Phiên bản này cập nhật giao thức dịch vụ lên phiên bản 10. Việc nâng cấp bằng trình cài đặt hoặc trình cập nhật trong ứng dụng cũng cập nhật dịch vụ đã cài đặt và các bản sao thay thế Trình quản lý tác vụ. Sau khi thay thế tệp thực thi di động, hãy chọn "Cập nhật dịch vụ" trong Cài đặt → Quyền → Dịch vụ đặc quyền và hoàn thành lời nhắc của quản trị viên.
 
