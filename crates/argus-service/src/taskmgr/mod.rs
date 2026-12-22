@@ -124,8 +124,8 @@ mod tests {
     use super::follow::{Files, can_discard_recovery, follow, remove_images};
     use super::state::{Journal, Observation, Phase, Store};
     use super::status::{
-        conflict_found, found_log, held_by_other, journal_state, make_failure, make_status,
-        older_interface, read_failure_at, whole,
+        absent_is_unexpected, conflict_found, found_log, held_by_other, journal_state,
+        make_failure, make_status, older_interface, read_failure_at, whole,
     };
     use super::*;
     use argus_core::i18n::{Locale, text_in};
@@ -240,6 +240,34 @@ mod tests {
             status.summary(),
             "enabled; the interface copy is version 0.1.0"
         );
+    }
+
+    #[test]
+    fn an_absent_task_manager_folder_is_reported_only_when_expected() {
+        let clean = Observation::default();
+        // No registered service and no entry: the optional folder is absent.
+        assert!(!absent_is_unexpected(&clean, false));
+        // A registered service should still have its folder there.
+        assert!(absent_is_unexpected(&clean, true));
+        // An entry pointing at a replacement, including a pending recovery
+        // of ours, or filtering Task Manager means the folder should exist.
+        let ours = replacement(Path::new(r"C:\Program Files\Argus Privileged"));
+        for live in [
+            Observation {
+                debugger: Some(ours),
+                filtered: false,
+            },
+            Observation {
+                debugger: Some(Value::string("procexp64.exe")),
+                filtered: false,
+            },
+            Observation {
+                debugger: None,
+                filtered: true,
+            },
+        ] {
+            assert!(absent_is_unexpected(&live, false));
+        }
     }
 
     #[test]

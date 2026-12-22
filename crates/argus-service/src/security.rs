@@ -330,20 +330,35 @@ pub fn allow_process_query(owner: &str) -> Result<()> {
 /// Pin the directory against renaming, reject reparse points, and refuse any
 /// owner/allow ACE that could let an unprivileged account replace service code.
 pub fn protect_directory(path: &Path, install_dir: &Path) -> Result<Handle> {
-    protect(path, install_dir, true)
+    protect(path, install_dir, || true)
 }
 
 /// `protect_directory` for a path whose absence (2, 3) is the caller's to
 /// report: only the refusal of something that is there is logged as rejected.
 pub fn protect_present(path: &Path, install_dir: &Path) -> Result<Handle> {
-    protect(path, install_dir, false)
+    protect(path, install_dir, || false)
 }
 
-fn protect(path: &Path, install_dir: &Path, report_absent: bool) -> Result<Handle> {
+/// `protect_directory` for an optional path whose absence (2, 3) is normal:
+/// its absence is logged as rejected only when `report_absent` says it was
+/// expected, while every other failure is logged either way.
+pub fn protect_optional(
+    path: &Path,
+    install_dir: &Path,
+    report_absent: impl FnOnce() -> bool,
+) -> Result<Handle> {
+    protect(path, install_dir, report_absent)
+}
+
+fn protect(
+    path: &Path,
+    install_dir: &Path,
+    report_absent: impl FnOnce() -> bool,
+) -> Result<Handle> {
     let mut trace = PathInspection::default();
     inspect_path_with(path, &mut trace).map_err(|error| {
         let code = error.code_for(path, install_dir);
-        if report_absent || !matches!(error, PathError::Os(2 | 3)) {
+        if should_report(error, report_absent) {
             argus_core::diagnostics::warn(
                 "protected path rejected",
                 format!(
@@ -355,6 +370,12 @@ fn protect(path: &Path, install_dir: &Path, report_absent: bool) -> Result<Handl
         }
         code
     })
+}
+
+/// Whether a failed check is logged as rejected: any failure other than the
+/// path's absence, or an absence the caller reports as unexpected.
+fn should_report(error: PathError, report_absent: impl FnOnce() -> bool) -> bool {
+    !matches!(error, PathError::Os(2 | 3)) || report_absent()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -878,6 +899,65 @@ pub(crate) mod tests {
         assert!(matches!(error, PathError::Os(2 | 3)));
         assert_eq!(trace.reason, Some(error));
         assert!(trace.stage.starts_with("CreateFileW"));
+    }
+
+    #[test]
+    fn an_absent_optional_path_is_reported_only_when_expected() {
+        // A path that is not there stays quiet when the caller expects it to be
+        // absent; expecting it, or any other failed check, is still reported.
+        assert!(!should_report(PathError::Os(2), || false));
+        assert!(!should_report(PathError::Os(3), || false));
+        assert!(should_report(PathError::Os(2), || true));
+        assert!(should_report(PathError::Os(3), || true));
+        for error in [
+            PathError::Os(5),
+            PathError::ReparsePoint,
+            PathError::Owner,
+            PathError::Permissions,
+            PathError::Writable,
+        ] {
+            assert!(should_report(error, || false), "{error:?}");
+        }
+    }
+
+    #[test]
+    fn an_absent_optional_folder_keeps_the_native_error_and_only_logs_when_expected() {
+        use argus_core::diagnostics::{capture_helper_failures, captured_failures};
+        capture_helper_failures();
+        let id = crate::taskmgr::id().unwrap();
+        let root = std::env::temp_dir().join(format!("argus-optional-{id}"));
+        let install = root.join("install");
+        let logged = |path: &str| {
+            captured_failures().iter().any(|entry| {
+                entry.message.contains("protected path rejected")
+                    && entry.message.contains(&id)
+                    && entry.message.contains(path)
+            })
+        };
+
+        let missing = root.join("missing");
+        // A never-installed optional service leaves the folder absent: the
+        // check returns the native error without a rejected-path warning.
+        let absent = protect_optional(&missing, &install, || false).err();
+        assert!(matches!(absent, Some(2 | 3)), "{absent:?}");
+        assert!(!logged("missing"));
+
+        // The same absence is reported when the caller expected the folder,
+        // and the caller still gets the same error.
+        assert_eq!(protect_optional(&missing, &install, || true).err(), absent);
+        assert!(logged("missing"));
+
+        // Something that is there but fails its access or ACL check is
+        // reported even where an absent folder would be expected.
+        let present = root.join("present");
+        std::fs::create_dir_all(&present).unwrap();
+        assert!(
+            protect_optional(&present, &install, || false)
+                .err()
+                .is_some_and(|code| !matches!(code, 2 | 3))
+        );
+        assert!(logged("present"));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

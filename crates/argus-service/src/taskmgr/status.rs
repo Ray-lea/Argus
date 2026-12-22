@@ -338,7 +338,11 @@ pub fn status() -> Result<Status> {
     let protected = (|| {
         let parent_dir = machine.dir.parent().ok_or(87u32)?;
         let parent = security::protect_directory(parent_dir, &machine.dir)?;
-        let dir = security::protect_directory(&machine.dir, &machine.dir)?;
+        // The folder is optional until the service is registered or Task
+        // Manager points somewhere: only then is its absence worth reporting.
+        let dir = security::protect_optional(&machine.dir, &machine.dir, || {
+            absent_is_unexpected(&live, crate::registration::is_registered())
+        })?;
         Ok::<_, u32>((parent, dir))
     })();
     let _pins = match protected {
@@ -515,6 +519,13 @@ pub(super) fn journal_state(journal: &Journal, live: &Observation) -> TaskmgrSta
 /// Whether the entry holds a configuration that is not Argus's.
 pub(super) fn held_by_other(live: &Observation, ours: &Value) -> bool {
     live.filtered || live.debugger.as_ref().is_some_and(|value| value != ours)
+}
+
+/// Whether an absent Task Manager folder is rejected rather than expected:
+/// the entry points at something (including a pending recovery) or the
+/// service is registered, so the folder's files should be there.
+pub(super) fn absent_is_unexpected(live: &Observation, registered: bool) -> bool {
+    live.debugger.is_some() || live.filtered || registered
 }
 
 #[cfg(test)]
