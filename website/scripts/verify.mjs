@@ -298,9 +298,17 @@ async function local() {
     /^User-agent: \*\nContent-Signal: ai-train=(?:yes|no), search=(?:yes|no), ai-input=(?:yes|no)\n/.test(robots) &&
       robots.includes("\nDisallow: /*index.md$\n"),
     "Invalid robots.txt",
-  );  assert(
-    /User-agent: ClaudeBot\n(?:User-agent: [^\n]+\n)*Disallow: \/\n/.test(robots),
-    "Missing the Anthropic crawler group",
+  );  const anthropicGroup =
+    "# Anthropic crawlers, refused by name.\n" +
+    "User-agent: ClaudeBot\n" +
+    "User-agent: Claude-Web\n" +
+    "User-agent: Claude-User\n" +
+    "User-agent: Claude-SearchBot\n" +
+    "User-agent: anthropic-ai\n" +
+    "Disallow: /\n";
+  assert(
+    robots.endsWith(anthropicGroup),
+    "robots.txt must end with the complete Anthropic crawler group",
   );
   const security = await readFile(join(dir, ".well-known/security.txt"), "utf8");
   assert(
