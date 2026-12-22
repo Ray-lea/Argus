@@ -8,7 +8,8 @@
       { "pid": 200, "ppid": 0, "createTime": 1, "name": "beta.exe", "path": "C:/Examples/beta.exe", "cpu": 6, "privateWs": 83886080 },
       { "pid": 300, "ppid": 0, "createTime": 1, "name": "gamma.exe", "path": "C:/Examples/gamma.exe", "cpu": 4, "privateWs": 52428800 },
       { "pid": 400, "ppid": 0, "createTime": 1, "name": "delta.exe", "path": "C:/Examples/delta.exe", "cpu": 2, "privateWs": 10485760 }
-    ] } } }, "wait": 300, "inspect": "layout", "label": "sorted", "capture": "sorted",
+    ] } } }, "wait": 300 },
+    { "inspect": "layout", "label": "sorted", "capture": "sorted",
       "expect": { "history.tableGroups": ["alpha.exe", "beta.exe", "gamma.exe", "delta.exe"] } },
     { "control": { "mouse": { "type": "move", "x": 300, "y": 647 } }, "wait": 100 },
     { "control": { "sample": { "set": { "/system/processCount": 4, "/processes": [
@@ -16,14 +17,18 @@
       { "pid": 300, "ppid": 0, "createTime": 1, "name": "gamma.exe", "path": "C:/Examples/gamma.exe", "cpu": 5, "privateWs": 52428800 },
       { "pid": 400, "ppid": 0, "createTime": 1, "name": "delta.exe", "path": "C:/Examples/delta.exe", "cpu": 20, "privateWs": 10485760 },
       { "pid": 500, "ppid": 0, "createTime": 2, "name": "epsilon.exe", "path": "C:/Examples/epsilon.exe", "cpu": 30, "privateWs": 10485760 }
-    ] } } }, "wait": 300, "inspect": "layout", "label": "held", "capture": "held",
+    ] } } }, "wait": 300 },
+    { "inspect": "layout", "label": "held", "capture": "held",
       "expect": { "history.tableGroups": ["alpha.exe", "gamma.exe", "delta.exe", "epsilon.exe"] } },
     { "control": { "mouse": { "type": "down", "button": "right", "x": 300, "y": 647 } }, "wait": 60 },
-    { "control": { "mouse": { "type": "up", "button": "right", "x": 300, "y": 647 } }, "wait": 200, "inspect": "layout", "label": "menu-held",
+    { "control": { "mouse": { "type": "up", "button": "right", "x": 300, "y": 647 } }, "wait": 200 },
+    { "inspect": "layout", "label": "menu-held",
       "expect": { "history.tableGroups": ["alpha.exe", "gamma.exe", "delta.exe", "epsilon.exe"] } },
-    { "control": { "keys": ["escape"] }, "wait": 200, "inspect": "layout", "label": "menu-closed-held",
+    { "control": { "keys": ["escape"] }, "wait": 200 },
+    { "inspect": "layout", "label": "menu-closed-held",
       "expect": { "history.tableGroups": ["alpha.exe", "gamma.exe", "delta.exe", "epsilon.exe"] } },
-    { "control": { "mouse": { "type": "move", "x": 700, "y": 10 } }, "wait": 300, "inspect": "layout", "label": "released", "capture": "released",
+    { "control": { "mouse": { "type": "move", "x": 700, "y": 10 } }, "wait": 300 },
+    { "inspect": "layout", "label": "released", "capture": "released",
       "expect": { "history.tableGroups": ["epsilon.exe", "delta.exe", "gamma.exe", "alpha.exe"] } },
     { "control": { "preference": { "holdOrderOnHover": false } } },
     { "control": { "mouse": { "type": "move", "x": 300, "y": 647 } }, "wait": 100 },
@@ -31,10 +36,12 @@
       { "pid": 100, "ppid": 0, "createTime": 1, "name": "alpha.exe", "path": "C:/Examples/alpha.exe", "cpu": 40, "privateWs": 104857600 },
       { "pid": 300, "ppid": 0, "createTime": 1, "name": "gamma.exe", "path": "C:/Examples/gamma.exe", "cpu": 5, "privateWs": 52428800 },
       { "pid": 400, "ppid": 0, "createTime": 1, "name": "delta.exe", "path": "C:/Examples/delta.exe", "cpu": 20, "privateWs": 10485760 }
-    ] } } }, "wait": 300, "inspect": "layout", "label": "hover-off",
+    ] } } }, "wait": 300 },
+    { "inspect": "layout", "label": "hover-off",
       "expect": { "history.tableGroups": ["alpha.exe", "delta.exe", "gamma.exe"] } },
     { "control": { "preference": { "holdOrderOnHover": true } }, "wait": 100 },
-    { "control": { "preference": { "tableSort.history": { "id": "mem", "desc": false } } }, "wait": 300, "inspect": "layout", "label": "sorted-anew",
+    { "control": { "preference": { "tableSort.history": { "id": "mem", "desc": false } } }, "wait": 300 },
+    { "inspect": "layout", "label": "sorted-anew",
       "expect": { "history.tableGroups": ["delta.exe", "gamma.exe", "alpha.exe"] } }
   ]
 }
