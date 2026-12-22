@@ -122,7 +122,7 @@ Documentation descriptions take the first paragraph of body text up to the last 
 
 Markdown copies of Chinese and English documentation pages (`/llms.mdx/docs/.../content.md` and `/llms.mdx/en/docs/.../content.md`) are provided for tools, with the response header `X-Robots-Tag: noindex` so they do not appear in search results.
 
-`robots.txt` allows crawling all pages, excluding only Next.js navigation data files and `index.md` below. It declares `ai-train=yes, search=yes, ai-input=yes` per [Content Signals](https://contentsignals.org/), matching the intent of serving `/llms.txt`.
+`robots.txt` allows crawling all pages, excluding only Next.js navigation data files and `index.md` below. It declares `ai-train=yes, search=yes, ai-input=yes` per [Content Signals](https://contentsignals.org/), matching the intent of serving `/llms.txt`.A separate group refuses Anthropic's crawlers by name (`ClaudeBot`, `Claude-Web`, `Claude-User`, `Claude-SearchBot`, `anthropic-ai`) with `Disallow: /`. It affects only those clients; the content signals for every other user agent are unchanged, so this names one party rather than withdrawing the invitation from everyone.
 
 ### Markdown Negotiation
 
