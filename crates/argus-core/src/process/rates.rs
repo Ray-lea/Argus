@@ -41,6 +41,8 @@ use crate::package::{AppMeta, Identity};
 #[cfg(windows)]
 use crate::paths::PathResolver;
 #[cfg(windows)]
+use crate::signatures::{Signature, SignatureStore};
+#[cfg(windows)]
 use crate::util::{OwnedHandle, filetime_ticks};
 #[cfg(windows)]
 use crate::webview::{self, Instance};
@@ -218,6 +220,9 @@ pub(super) struct Tracked {
     /// query handle to read its identity with (`package::installed_in`);
     /// None until the path is known.
     installed_package: Option<Option<Arc<str>>>,
+    /// Its file's signature, once checked, and whether that was asked for.
+    signature: Option<Arc<Signature>>,
+    signature_asked: bool,
 }
 
 #[cfg(windows)]
@@ -269,6 +274,9 @@ pub struct ProcessTracker {
     /// snapshot no longer lists it.
     pub(super) path_candidates: HashMap<(u32, NtBirthTicks), (Arc<str>, Instant)>,
     meta: Arc<MetaStore>,
+    signatures: Option<Arc<SignatureStore>>,
+    /// `SignatureStore::told` as of the last sample.
+    signatures_told: u64,
     facts: Option<facts::Reader>,
     work_units: WorkUnitTracker,
     last_instant: Option<Instant>,
@@ -302,6 +310,8 @@ impl ProcessTracker {
             paths: PathResolver::new(),
             path_candidates: HashMap::new(),
             meta,
+            signatures: None,
+            signatures_told: 0,
             facts: facts::Reader::new(),
             work_units: WorkUnitTracker::new(),
             last_instant: None,
@@ -326,6 +336,12 @@ impl ProcessTracker {
     /// pane show (`ProcessRow::extra`), from the next sample on.
     pub fn set_extra_counters(&mut self, rows: ExtraCounters) {
         self.extra = rows;
+    }
+
+    /// Where the signatures of the files processes run come from; without a
+    /// store the rows have none.
+    pub fn set_signatures(&mut self, store: Arc<SignatureStore>) {
+        self.signatures = Some(store);
     }
 
     /// While hidden or minimized, reuses each running instance's cached
@@ -449,6 +465,9 @@ impl ProcessTracker {
             .zip(self.previous_cycles.as_ref())
             .and_then(|(n, p)| n.idle_deltas(p));
         let mut budget = CycleBudget::new(system_delta.map(|d| d.total()));
+        // Files still being checked are asked for again once some were told.
+        let told = self.signatures.as_ref().map_or(0, |store| store.told());
+        let signatures_told = std::mem::replace(&mut self.signatures_told, told) != told;
         self.previous_cycles = cycles;
         const MAX_RATE_INTERVAL_SECS: f64 = 35.0;
         let elapsed = self
@@ -569,6 +588,8 @@ impl ProcessTracker {
                             critical_reads: 0,
                             core_listed: None,
                             installed_package: None,
+                            signature: None,
+                            signature_asked: false,
                         }),
                         prev,
                     )
@@ -655,6 +676,13 @@ impl ProcessTracker {
             {
                 entry.meta = self.meta.get_or_request(path);
             }
+            if entry.signature.is_none()
+                && (signatures_told || !entry.signature_asked)
+                && let Some((store, path)) = self.signatures.as_ref().zip(entry.path.as_ref())
+            {
+                entry.signature = store.get_or_request(path, entry.first_seen);
+                entry.signature_asked = true;
+            }
             if let Some(package) = entry.package.as_mut()
                 && package.app.is_none()
                 && let Some(app) = self.meta.app_or_request(&package.identity)
@@ -718,6 +746,7 @@ impl ProcessTracker {
                 },
                 company: meta.and_then(|m| m.company.clone()),
                 version: meta.and_then(|m| m.version.clone()),
+                signature: entry.signature.clone(),
                 facts: entry.facts.clone(),
                 icon: meta.and_then(|m| m.icon),
                 web_view: None,

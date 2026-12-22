@@ -12,6 +12,7 @@ mod tasks_charts;
 mod vitals;
 pub(in crate::frontend) mod watch;
 use super::*;
+pub(super) use about::UpdateCheck;
 use argus_view_logic::fonts::FontRole;
 pub(super) use details::{cpu_time, date_time};
 use gpui_kit::component::ActiveTheme;
@@ -193,7 +194,7 @@ impl Desktop {
                                             .relative()
                                             // The accent header separator, over the
                                             // table's own (its component colour).
-                                            .when(filtered, |d| {
+                                            .when(filtered && !self.shows_treemap(), |d| {
                                                 d.child(
                                                     div()
                                                         .absolute()
@@ -566,6 +567,19 @@ impl Desktop {
                 cx.notify();
                 return;
             }
+            // The marks after the names: the rows and their widths are laid
+            // out again; the history table reads them as it is drawn.
+            argus_view_logic::name_marks::HUNG
+            | argus_view_logic::name_marks::SIGNATURE
+            | argus_view_logic::name_marks::X86
+            | argus_view_logic::name_marks::ELEVATED => {
+                self.prefs.set(key, value.as_bool().unwrap_or(true));
+                // Programs are checked while their mark is shown.
+                self.sync_extra_counters(false);
+                self.rebuild_rows(false, cx);
+                cx.notify();
+                return;
+            }
             argus_view_logic::featured::ONLY | argus_view_logic::featured::PREFERENCE => {
                 self.prefs.set(key, value);
                 self.rebuild_rows(false, cx);
@@ -836,6 +850,18 @@ impl Desktop {
             self.process.sections.iter().collect::<Vec<_>>(),
         );
         self.rebuild_rows(false, cx);
+        // The distribution view has a block for the program, none for one of
+        // its processes.
+        if self.shows_treemap()
+            && let Some(row) = self.process.rows.iter().find(|row| {
+                row.section.is_none() && row.members().any(|p| model::identity(p) == identity)
+            })
+        {
+            let key = row.key.clone();
+            self.reveal_details(&key);
+            self.act(FrontendAction::Select(key), window, cx);
+            return;
+        }
         self.reveal_details(&identity);
         self.act(FrontendAction::Select(identity.clone()), window, cx);
         // In the middle of the list, clear of the headings held at its top;

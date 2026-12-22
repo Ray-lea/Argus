@@ -356,6 +356,10 @@
     "category": {
       "label": "범주",
       "title": "프로세스의 세부 내부 범주(브라우저, WebView2, Node.js, Python, Java 등)입니다."
+    },
+    "signature": {
+      "label": "디지털 서명",
+      "title": "프로그램 파일의 서명자입니다. 서명이 없거나 확인에 실패하면 이를 표시합니다."
     }
   },
   "noMatch": "‘{query}’ 검색 결과에 해당하는 프로세스가 없습니다",
@@ -603,5 +607,35 @@
     "serviceHost": "서비스 호스트",
     "driver": "드라이버",
     "other": "기타"
+  },
+  "treemap": {
+    "unattributed": "미귀속(커널 / 캐시 / 공유)",
+    "idle": "유휴",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "메모리",
+      "sideBySide": "나란히",
+      "stacked": "위아래"
+    },
+    "other": "기타",
+    "filtered": "일치하지 않음"
+  },
+  "marks": {
+    "hung": "응답 없음",
+    "hungFor": "창이 약 {span} 동안 응답하지 않음",
+    "hungMember": "{name}의 창이 약 {span} 동안 응답하지 않음",
+    "hungCount": "창이 응답하지 않는 프로세스 {count}개(최장 약 {span})",
+    "x86": "32비트",
+    "x86Hint": "32비트 프로그램",
+    "x86Count": "32비트 프로그램인 프로세스 {count}개",
+    "elevated": "관리자 권한으로 실행 중",
+    "elevatedCount": "관리자 권한으로 실행 중인 프로세스 {count}개",
+    "invalid": "서명 무효",
+    "invalidHint": "디지털 서명 확인에 실패했습니다",
+    "invalidReason": "디지털 서명 확인 실패: {reason}",
+    "invalidCount": "디지털 서명 확인에 실패한 프로세스 {count}개",
+    "unsigned": "서명 없음",
+    "unsignedHint": "프로그램 파일에 디지털 서명이 없어 게시자를 확인할 수 없습니다",
+    "unsignedCount": "프로그램 파일에 디지털 서명이 없는 프로세스 {count}개"
   }
 }

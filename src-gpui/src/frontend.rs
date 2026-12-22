@@ -53,6 +53,7 @@ mod test_control;
 mod theme;
 mod tips;
 mod tray;
+mod treemap;
 mod type_search;
 mod units;
 mod users;
@@ -64,7 +65,7 @@ use answers::Answer;
 use argus_core::tr;
 pub(in crate::frontend) use argus_view_logic::page::Page;
 pub(in crate::frontend) use argus_view_logic::views::{
-    ConnectionView, CpuMode, DevicePage, ProcessView,
+    ConnectionView, CpuMode, DevicePage, ProcessView, TreemapMode,
 };
 use gpui_kit::base::Button;
 use gpui_kit::component::{
@@ -131,6 +132,8 @@ pub(in crate::frontend) enum FrontendAction {
     Sort(tables::SortColumn),
     Page(Page),
     View(ProcessView),
+    /// What the distribution view measures, or that it shows both.
+    TreemapMode(TreemapMode),
     ConnectionView(ConnectionView),
     Select(String),
     /// Process rows picked with Ctrl or Shift, or all of them (`picks`).
@@ -528,6 +531,7 @@ impl Desktop {
         // default of each.
         let saved = |key: &str| prefs.get::<String>(key, String::new());
         let view = ProcessView::saved(&saved("view"));
+        let treemap_mode = TreemapMode::saved(&saved("treemapMode"));
         let connection_view = ConnectionView::saved(&saved("connectionView"));
         let connection_folds: HashSet<String> = prefs
             .get::<Vec<String>>("openedConnectionApps", vec![])
@@ -603,6 +607,9 @@ impl Desktop {
             },
             process: state::ProcessPageState {
                 view,
+                treemap_mode,
+                treemap_area: Rc::default(),
+                treemap_hovered: Rc::default(),
                 sorts,
                 query: String::new(),
                 queries: HashMap::new(),
@@ -753,8 +760,10 @@ impl Desktop {
                 system_motion: None,
                 ticks: 0,
                 located: None,
+                name_marks_open: false,
                 focus_rule: None,
                 about_epoch: None,
+                update_check: Default::default(),
                 settings_epoch: None,
             },
             overlay: state::OverlayModalState::default(),

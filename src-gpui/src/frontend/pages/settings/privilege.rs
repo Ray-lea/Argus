@@ -589,6 +589,9 @@ impl Desktop {
             view.runtime_error
                 .map(|(key, help)| CardError::new(label(key), Some(help)))
         });
+        // Open while the driver is prepared too: the page is where to turn
+        // when preparing it takes long or fails, and opening it waits on
+        // nothing being prepared.
         let driver = self
             .btn(
                 "sensor-driver",
@@ -596,7 +599,6 @@ impl Desktop {
                 Some("ExternalIcon"),
                 Tone::Plain,
             )
-            .inert(busy)
             .on_click(cx.listener(|this, _, window, cx| {
                 this.request(
                     crate::app_command::AppCommand::OpenSensorDriverPage,
@@ -625,7 +627,9 @@ impl Desktop {
                     None,
                     Tone::Plain,
                 )
-                .inert(busy)
+                // Preparing can take minutes: dimmed, it does not look
+                // as if it could be clicked meanwhile.
+                .inert_dimmed(busy)
                 .on_click(cx.listener(|this, _, window, cx| this.set_sensors(true, window, cx)));
             controls.push(if self.options.test {
                 div()

@@ -80,15 +80,19 @@
 | 变量 | 取值 | 作用 |
 | --- | --- | --- |
 | `ARGUS_TEST_HISTORY` | `1` | 允许测试实例记录历史 |
+| `ARGUS_TEST_SIGNATURES` | `1` | 允许测试实例校验程序文件的数字签名 |
 | `ARGUS_TEST_TRAY_DELAY_MS` | 1–10000 的整数 | 故障注入：每次托盘调用改为等待该毫秒数后报告成功 |
 | `ARGUS_TEST_BACKDROP_BUILD` | Windows 构建号 | 仅开发构建的独立测试实例：以该构建号判定系统背景材质的支持情况 |
+| `ARGUS_TEST_SYSTEM_ANIMATIONS` | `1` 或 `0` | 仅开发构建的独立测试实例：以此代替 Windows 的**动画效果**设置，`1` 为开启 |
 | `ARGUS_TEST_DATA_ROOT` | 文件夹路径 | 独立测试标识的配置与本地数据改放在该文件夹下 |
 
 各变量的补充说明：
 
 - `ARGUS_TEST_HISTORY`：带 `--test` 或 `--fixture` 的实例默认不写历史；`perf-native.mjs --history` 自动设置该变量。
+- `ARGUS_TEST_SIGNATURES`：带 `--test` 的实例默认不在后台校验，以免读取文件的开销混入测量；选中进程时仍校验该程序。带 `--fixture` 的实例从不校验。
 - `ARGUS_TEST_TRAY_DELAY_MS`：仅限带 `--test` 与独立测试标识的实例；`resilience-native.mjs --tray-delay` 自动设置。
 - `ARGUS_TEST_BACKDROP_BUILD`：`backdrop-fallback.json` 自带此设置。
+- `ARGUS_TEST_SYSTEM_ANIMATIONS`：托管的 CI 运行器关闭了动画效果，读数卡片随之不淡入、不滑动；`desk-detail.json` 与 `taskbar-detail.json` 自带 `1`。未在设置页单独设定的三项动画也按此取默认值。
 
 `ARGUS_TEST_DATA_ROOT` 用于无法写入用户目录的沙箱，例如设为 `target\test-profiles`。独立测试标识（`dev.argus.taskmanager.test.<标签>`）的配置与本地数据改放在 `<路径>\APPDATA\<标识>` 与 `<路径>\LOCALAPPDATA\<标识>`。
 

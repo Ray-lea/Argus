@@ -73,8 +73,9 @@
       "default": "Open default page"
     },
     "closeToTray": {
-      "title": "Keep in the system tray when closed",
-      "desc": "While hidden, history and rules keep working.",
+      "title": "Keep running in the background when closed",
+      "desc": "Closing the window leaves Argus in the background; the taskbar monitor, desktop monitor, history and rules keep working.",
+      "off": "Closing the window exits Argus; the taskbar monitor, desktop monitor, history and rules stop with it.",
       "error": "Couldn't save the setting: {error}"
     }
   },
@@ -308,19 +309,24 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (unavailable)",
       "error": "Couldn't change the rendering GPU: {error}"
+    },
+    "taskManager": {
+      "title": "Fade in from Task Manager shortcuts",
+      "desc": "Fade the window in when Ctrl+Shift+Esc, the taskbar menu or another Task Manager shortcut opens Argus. When off, the window appears at once, even while the system is slow."
     }
   },
   "data": {
     "intervalDesc": "Shorter intervals give finer charts but make Argus itself use more resources.",
     "minimized": {
-      "title": "Refresh rate while minimized"
+      "title": "Refresh rate while minimized",
+      "desc": "Applies while the window is minimized to the taskbar. Longer intervals reduce background overhead, while rules for new processes and history sampling slow down accordingly."
     },
     "tray": {
-      "title": "Refresh rate in the tray"
+      "title": "Refresh rate in the tray",
+      "desc": "Applies while Argus runs in the background with the window closed or hidden in the tray, not while the window is minimized. Longer intervals reduce background overhead, while rules for new processes and history sampling slow down accordingly."
     },
     "background": {
       "error": "Couldn't save the refresh rate: {error}",
-      "desc": "Longer intervals reduce background overhead, while rules for new processes and history sampling slow down accordingly.",
       "fastHint": "Intervals shorter than 5 seconds increase background CPU usage and power draw."
     },
     "releaseHidden": {
@@ -567,6 +573,7 @@
     "notify": {
       "title": "Notify me when an update is available",
       "desc": "While the window is hidden in the system tray or not in front, a Windows notification announces new versions. Click it to see what's new. When off, only the window shows the notice.",
+      "manual": "Automatic update checks are off: new versions are announced only after Check for updates is clicked.",
       "trayHidden": "The tray icon is hidden: new versions are announced in the window once it opens."
     }
   },
@@ -813,12 +820,14 @@
     "open": "Clean up system components",
     "dialogTitle": "Clean up portable system components",
     "dialogLead": "Active system items will be restored and removed in safe order (a single administrator prompt appears if needed):",
+    "sharedScope": "The Task Manager replacement and the privileged service apply to the whole PC, so they are removed even if another account or an installed Argus turned them on. Running as administrator and starting at sign-in are cleaned up for this account only.",
     "statusWillRestore": "Will restore Windows Task Manager",
     "statusWillUninstall": "Will stop and remove service and protected files",
     "statusWillRemove": "Will remove",
     "statusDeletePending": "Waiting for Windows to finish removal",
     "statusNotEnabled": "Not enabled",
     "statusChecking": "Checking…",
+    "statusUnknown": "Couldn't check",
     "pawnioNote": "The shared PawnIO driver is not removed here; if no other software uses it, uninstall it separately in Windows Settings → Apps.",
     "openApps": "Open Apps settings",
     "deleteData": "Also delete settings, history, and diagnostic logs",
@@ -831,8 +840,21 @@
     "doneCopyLocked": "The service, scheduled task, and Task Manager replacement have been removed; the protected copy currently running is scheduled for deletion on the next Windows restart. You can now quit and delete the portable executable.",
     "doneDataLeft": "Some files in these data folders are still in use and can be deleted after quitting Argus: {paths}",
     "nothingToClean": "No system components need cleanup. You can quit and delete the executable directly.",
+    "uncertain": "Some system components couldn't be checked. Run the cleanup before deleting the file; it checks them again and removes any that are still active.",
     "revealAndQuit": "Show file & quit",
     "quitOnly": "Quit Argus",
     "failed": "Cleanup failed: {error}"
+  },
+  "nameMarks": {
+    "title": "Marks beside names",
+    "desc": "Marks the state of a program and what it is after its name on the Processes and History pages.",
+    "hung": "Programs not responding",
+    "hungDesc": "When a window of the process stops responding. Suspended processes are left out.",
+    "x86": "32-bit programs",
+    "elevated": "Running as administrator",
+    "elevatedDesc": "Only processes in a user's session that are not system processes.",
+    "signature": "Digital signature",
+    "signatureDesc": "Marks programs that are unsigned or whose signature is invalid. When this is off, signatures are checked only while the Digital signature column is shown or details are open.",
+    "summary": "{on} of {total} on"
   }
 }

@@ -88,8 +88,17 @@ pub fn show_main(app: &Host) {
     show_with(app, crate::window_motion::show);
 }
 
-pub(crate) fn show_task_manager(app: &Host) {
-    show_with(app, crate::window_motion::show_immediately);
+/// Shows the window for a Task Manager entry: at once, or with a fade in
+/// when `fade` (the `motion.taskManager` preference) asks for one.
+pub(crate) fn show_task_manager(app: &Host, fade: bool) {
+    show_with(
+        app,
+        if fade {
+            crate::window_motion::show_guarded
+        } else {
+            crate::window_motion::show_immediately
+        },
+    );
 }
 
 fn show_with(app: &Host, show: fn(HWND)) {

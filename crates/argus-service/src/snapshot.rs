@@ -378,4 +378,45 @@ pub(crate) mod tests {
         assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), "read");
         reader.stop_and_join();
     }
+
+    #[test]
+    fn requests_within_the_lease_keep_the_source_and_a_lapse_starts_it_over() {
+        // Each value counts the reads since the source last went idle.
+        struct Counting(u32, mpsc::Sender<()>);
+        impl Source for Counting {
+            type Value = u32;
+            fn read(&mut self) -> u32 {
+                self.0 += 1;
+                self.0
+            }
+            fn idle(&mut self) {
+                self.0 = 0;
+                let _ = self.1.send(());
+            }
+        }
+        let (tx, idled) = mpsc::channel();
+        let lease = Duration::from_secs(1);
+        let mut reader = Reader::spawn(
+            "snapshot-lease-test",
+            Policy {
+                idle: lease,
+                ..POLICY
+            },
+            move || Counting(0, tx),
+        );
+        // Requests well within the lease read on from the same source.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while reader.snapshot().is_none_or(|count| *count < 5) {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(POLICY.period * 2);
+        }
+        assert!(idled.try_recv().is_err());
+        // Nobody asks: the source is released once the lease is over, not
+        // before, and the next request starts it over.
+        let quiet = Instant::now();
+        idled.recv_timeout(lease * 3).unwrap();
+        assert!(quiet.elapsed() >= lease / 2);
+        assert_eq!(reader.snapshot().as_deref(), Some(&1));
+        reader.stop_and_join();
+    }
 }

@@ -362,6 +362,10 @@
     "category": {
       "label": "Kategori",
       "title": "Sürecin ayrıntılı iç kategorisi: tarayıcı, WebView2, Node.js, Python, Java ve diğerleri."
+    },
+    "signature": {
+      "label": "Dijital imza",
+      "title": "Program dosyasını imzalayan; dosya imzasızsa veya imza doğrulanamadıysa bunu belirtir."
     }
   },
   "noMatch": "“{query}” ile eşleşen işlem yok",
@@ -630,5 +634,50 @@
     "serviceHost": "Hizmet ana bilgisayarı",
     "driver": "Sürücü",
     "other": "Diğer"
+  },
+  "treemap": {
+    "unattributed": "Atfedilmemiş (çekirdek / önbellek / paylaşılan)",
+    "idle": "Boşta",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Bellek",
+      "sideBySide": "Yan yana",
+      "stacked": "Alt alta"
+    },
+    "other": "Diğer",
+    "filtered": "Eşleşmeyen"
+  },
+  "marks": {
+    "hung": "Yanıt vermiyor",
+    "hungFor": "Pencere yaklaşık {span} süredir yanıt vermiyor",
+    "hungMember": "{name} penceresi yaklaşık {span} süredir yanıt vermiyor",
+    "hungCount": {
+      "one": "Penceresi yanıt vermeyen {count} işlem, en uzun yaklaşık {span}",
+      "other": "Penceresi yanıt vermeyen {count} işlem, en uzun yaklaşık {span}"
+    },
+    "x86": "32 bit",
+    "x86Hint": "32 bit program",
+    "x86Count": {
+      "one": "{count} adet 32 bit işlem",
+      "other": "{count} adet 32 bit işlem"
+    },
+    "elevated": "Yönetici olarak çalışıyor",
+    "elevatedCount": {
+      "one": "Yönetici olarak çalışan {count} işlem",
+      "other": "Yönetici olarak çalışan {count} işlem"
+    },
+    "invalid": "Geçersiz imza",
+    "invalidHint": "Dijital imza doğrulanamadı",
+    "invalidReason": "Dijital imza doğrulanamadı: {reason}",
+    "invalidCount": {
+      "one": "Dijital imzası doğrulanamayan {count} işlem",
+      "other": "Dijital imzası doğrulanamayan {count} işlem"
+    },
+    "unsigned": "İmzasız",
+    "unsignedHint": "Program dosyasının dijital imzası yok, bu nedenle yayımcısı doğrulanamıyor",
+    "unsignedCount": {
+      "one": "Program dosyasında dijital imza olmayan {count} işlem",
+      "other": "Program dosyasında dijital imza olmayan {count} işlem"
+    }
   }
 }

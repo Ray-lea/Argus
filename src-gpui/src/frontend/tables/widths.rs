@@ -170,6 +170,8 @@ enum NameShape {
         suspended: bool,
         /// A leak alert's tag (`LeakAnnotations::row_kind`).
         leak: Option<crate::frontend::leaks::LeakKind>,
+        /// The marks after the name that the settings show.
+        marks: name_marks::Counts,
     },
 }
 
@@ -183,7 +185,11 @@ struct Name<'a> {
 }
 
 impl<'a> Name<'a> {
-    fn of(row: &'a Row, leaks: &crate::frontend::leaks::LeakAnnotations) -> Self {
+    fn of(
+        row: &'a Row,
+        leaks: &crate::frontend::leaks::LeakAnnotations,
+        shown: name_marks::Shown,
+    ) -> Self {
         let shape = if row.user.is_some() {
             NameShape::User
         } else if row.section.is_some() {
@@ -207,6 +213,7 @@ impl<'a> Name<'a> {
                 efficiency: has_efficiency,
                 suspended: count > 0 && all_suspended,
                 leak: leaks.row_kind(row),
+                marks: name_marks::Counts::of_row(row).shown(shown),
             }
         };
         Self {
@@ -240,9 +247,10 @@ impl WidthRow {
         fields: &[Field],
         bits: bool,
         leaks: &crate::frontend::leaks::LeakAnnotations,
+        marks: name_marks::Shown,
     ) -> Self {
         Self {
-            shape: Name::of(row, leaks).shape,
+            shape: Name::of(row, leaks, marks).shape,
             title: row.title.clone(),
             detail: row.detail.clone(),
             mark_key: row.mark_key.clone(),
@@ -668,7 +676,7 @@ impl AutoWidths {
         const FOLD: f32 = 18.;
         let edges = CELL_PADDING * 2. + 6.;
         let inset = |nested: bool| if nested { USER_INSET } else { 0. };
-        let (nested, depth, members, efficiency, suspended, leak) = match name.shape {
+        let (nested, depth, members, efficiency, suspended, leak, marks) = match name.shape {
             NameShape::User => {
                 return edges
                     + FOLD
@@ -695,7 +703,8 @@ impl AutoWidths {
                 efficiency,
                 suspended,
                 leak,
-            } => (nested, depth, members, efficiency, suspended, leak),
+                marks,
+            } => (nested, depth, members, efficiency, suspended, leak, marks),
         };
         // The fold button overlaps the icon's gap by 4 px; a row that cannot
         // fold keeps 14 px in its place.
@@ -717,6 +726,15 @@ impl AutoWidths {
         if !name.detail.is_empty() {
             width += GAP + self.measure(name.detail, Role::Cell, system, cx);
         }
+        if marks.hung > 0 {
+            width +=
+                GAP + self.measure(&label("processes.marks.hung"), Role::Badge, system, cx) + 14.;
+        }
+        if marks.invalid > 0 {
+            width += GAP
+                + self.measure(&label("processes.marks.invalid"), Role::Badge, system, cx)
+                + 14.;
+        }
         if efficiency {
             width += GAP + 12.;
         }
@@ -732,6 +750,19 @@ impl AutoWidths {
                     system,
                     cx,
                 ) + 14.;
+        }
+        // The administrator's shield, then the chips (`mark_chip`).
+        if marks.elevated > 0 {
+            width += GAP + 12.;
+        }
+        if marks.x86 > 0 {
+            width +=
+                GAP + self.measure(&label("processes.marks.x86"), Role::Badge, system, cx) + 10.;
+        }
+        if marks.unsigned > 0 {
+            width += GAP
+                + self.measure(&label("processes.marks.unsigned"), Role::Badge, system, cx)
+                + 10.;
         }
         if name.pinned {
             width += GAP + 16.;
@@ -790,7 +821,12 @@ impl AutoWidths {
             {
                 return None;
             }
-            return Some(self.name_width(Name::of(row, &contents.values.leaks), system, cx));
+            let values = &contents.values;
+            return Some(self.name_width(
+                Name::of(row, &values.leaks, values.shown_marks),
+                system,
+                cx,
+            ));
         }
         let spec = match column_hint.filter(|&col| col > 0) {
             Some(col) => contents.values.get_column(col, index, row, field),

@@ -49,9 +49,9 @@ AI clients can call the following tools:
 | --- | --- |
 | `get_overview` | Current readings for CPU, memory, disks, network adapters, GPUs, and battery, plus process counts, possible resource leaks, and the available history time range |
 | `list_processes` | Processes sorted by CPU, memory, disk, network, or GPU usage, with optional name filtering or grouping by program |
-| `get_process` | A single process's path, publisher and version, parent and child processes, taskbar window titles, resource usage, and whether it is elevated, suspended, or in Efficiency mode |
+| `get_process` | A single process's path, publisher, version, and digital signature, parent and child processes, taskbar window titles, resource usage, and whether it is elevated, suspended, or in Efficiency mode |
 | `list_history_metrics` | Which readings were recorded during a time range |
-| `get_history_series` | Average and maximum values for up to 8 readings over a time range, up to 200 points |
+| `get_history_series` | Averages and peaks for up to 8 readings or one named adapter's receive and send rates, up to 200 points |
 | `find_history_events` | Time spans in history with elevated CPU, memory, GPU, disk, or network usage or CPU temperature, along with the busiest programs |
 | `get_history_processes` | Per-process average or peak CPU, peak memory, total disk and network traffic, and average GPU over a time range |
 | `get_history_moment` | System readings and the highest-CPU processes recorded at a specific moment |
@@ -59,6 +59,10 @@ AI clients can call the following tools:
 | `list_startup_items` | Startup items' name, publisher, location, enabled state, whether administrator permission is required to change them, and program path |
 
 History tools read the records stored under [Data and history](data.md). Even after turning off **Record history**, previously saved records remain queryable.
+
+To see one network adapter's receive and send rates, call `get_history_series` with `{"adapter":"Wi-Fi"}`. Use the exact `label` from `list_history_metrics` for the same time range. The result includes the adapter name and both series in bytes per second.
+
+If several adapters share a name, or the selected range recorded only one of the receive and send rates, pass the metric keys you need in `keys` instead of `adapter`. Each adapter keeps its keys when renamed. You can request up to eight keys at once.
 
 When Argus runs as administrator, responses include data readable with those permissions, such as scheduled tasks hidden from standard users.
 
@@ -86,3 +90,5 @@ When `argus.exe --mcp` cannot obtain a response from Argus, it returns one of th
 | `Argus did not answer: it answers only programs of the same Windows user that are not sandboxed.` | The AI client is running as a different Windows user, or inside a sandbox or low-integrity level | Launch the AI client outside the sandbox under the same Windows account as Argus |
 | `Argus answered in a form this program cannot read.` | After an update, the running Argus instance and `argus.exe` are different versions | Restart Argus |
 | `Argus has not taken its first sample yet.` | Argus has just started | Retry shortly |
+
+During an Argus update, the installer ends running bridge processes before replacing `argus.exe`. A bridge process that the AI client restarts in the meantime writes `argus --mcp: Argus is being updated; connect again once the update is done` to standard error and exits immediately, without holding the program file being replaced. Once the update finishes, reconnect from the AI client.

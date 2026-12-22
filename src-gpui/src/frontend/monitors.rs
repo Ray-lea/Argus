@@ -822,7 +822,7 @@ impl Desktop {
 
     fn update_desk_monitor(&mut self, cx: &mut Context<Self>) {
         let desktop = self.held.settings.desktop_monitor.clone();
-        let wanted = desktop.enabled && !desktop.metrics.is_empty();
+        let wanted = desktop.shown();
         if !wanted {
             if let Some(Open { window, .. }) = self.monitors.desk.take() {
                 crate::shell::set_desktop_monitor_shown(false);
@@ -894,7 +894,11 @@ impl Desktop {
             ..Default::default()
         };
         let opened_with = settings.clone();
+        // While Argus starts to the tray, the monitor may be the first
+        // window to present.
+        let creating = crate::graphics_startup::hold();
         let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+            crate::graphics_startup::opened(creating, window);
             let view = cx.new(|cx| DeskMonitor::new(settings, gauges, curves, window, cx));
             // Laid out off screen first; it shows at its place once its
             // height is known. This runs before the first frame, which
@@ -963,6 +967,7 @@ impl Desktop {
             &mut shown,
             std::time::Instant::now(),
         );
+        let curves = matches!(taskbar.style, TaskbarStyle::Curves | TaskbarStyle::Graphs);
         let format = taskbar.format;
         write_values(
             &mut shown,
@@ -970,8 +975,8 @@ impl Desktop {
             &mut self.monitors.recent,
             self.snapshot.as_ref().map(|snapshot| snapshot.seq),
         );
-        // Only curves need the readings' recent values.
-        let timeline = (taskbar.style == TaskbarStyle::Curves).then_some(&self.charts.timeline);
+        // Only the styles that draw curves need the readings' recent values.
+        let timeline = curves.then_some(&self.charts.timeline);
         let groups = with_swapped(
             with_names(taskbar_groups(&shown, timeline), &shown, &taskbar.names),
             &shown,

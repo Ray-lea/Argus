@@ -108,18 +108,17 @@ impl Desktop {
         if self.overlay.administrator_announced {
             return false;
         }
-        if !self.held.administrator.came() {
+        // Only the status at start counts, as first told: a change may bring
+        // another before this quarter-second clock first runs.
+        let Some(start) = self.held.administrator_at_start.as_ref() else {
             return false;
-        }
-        let Some(error) = self
-            .held
-            .administrator
-            .get()
-            .filter(|status| !status.elevated)
-            .and_then(|status| status.error.as_ref())
+        };
+        let Some(error) = start
+            .error
+            .as_ref()
+            .filter(|_| !start.elevated)
             .map(crate::errors::format_admin_error)
         else {
-            // Only the status at start counts.
             self.overlay.administrator_announced = true;
             return false;
         };

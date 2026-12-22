@@ -113,7 +113,8 @@
     ; Last, after the helpers above may have written failure reports: remove
     ; them, the PawnIO setup lock and staging leftovers from Program Files\Argus
     ; Privileged\setup (and Argus Sensor Setup, where 0.5 and earlier kept them),
-    ; then the empty folders. Never blocks the uninstall.
+    ; then the empty folders. Never blocks the uninstall. The PawnIO driver
+    ; itself is shared and stays; the done page (un.ArgusPageDone) says so.
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --argus-sensor-setup-remove'
     ClearErrors
   ${EndIf}

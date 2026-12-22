@@ -362,6 +362,10 @@
     "category": {
       "label": "Category",
       "title": "The process's detailed internal category: browser, WebView2, Node.js, Python, Java and others."
+    },
+    "signature": {
+      "label": "Digital signature",
+      "title": "Who signed the program file, or that it is unsigned or its signature failed verification."
     }
   },
   "noMatch": "No processes match “{query}”",
@@ -630,5 +634,50 @@
     "serviceHost": "Service Host",
     "driver": "Driver",
     "other": "Other"
+  },
+  "treemap": {
+    "unattributed": "Unattributed (kernel / cache / shared)",
+    "idle": "Idle",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Memory",
+      "sideBySide": "Side by side",
+      "stacked": "Stacked"
+    },
+    "other": "Other",
+    "filtered": "Not matched"
+  },
+  "marks": {
+    "hung": "Not responding",
+    "hungFor": "Window not responding for about {span}",
+    "hungMember": "A window of {name} not responding for about {span}",
+    "hungCount": {
+      "one": "{count} process with a window not responding, the longest for about {span}",
+      "other": "{count} processes with a window not responding, the longest for about {span}"
+    },
+    "x86": "32-bit",
+    "x86Hint": "32-bit program",
+    "x86Count": {
+      "one": "{count} 32-bit process",
+      "other": "{count} 32-bit processes"
+    },
+    "elevated": "Running as administrator",
+    "elevatedCount": {
+      "one": "{count} process running as administrator",
+      "other": "{count} processes running as administrator"
+    },
+    "invalid": "Invalid signature",
+    "invalidHint": "The digital signature failed verification",
+    "invalidReason": "The digital signature failed verification: {reason}",
+    "invalidCount": {
+      "one": "{count} process whose digital signature failed verification",
+      "other": "{count} processes whose digital signature failed verification"
+    },
+    "unsigned": "Unsigned",
+    "unsignedHint": "The program file has no digital signature, so its publisher can’t be confirmed",
+    "unsignedCount": {
+      "one": "{count} process whose program file has no digital signature",
+      "other": "{count} processes whose program files have no digital signature"
+    }
   }
 }

@@ -79,7 +79,7 @@ Los tiempos son medianas en un equipo inactivo, desde el clic (en un arranque en
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-es-dark.svg"><img src="../docs/images/features/processes-es-light.svg" width="390" alt="La página Procesos pasa de la vista de aplicaciones al árbol de procesos; después, una búsqueda de code deja Visual Studio Code y sus procesos secundarios"></picture><br><b>Procesos</b>: vistas por aplicación, árbol de procesos o lista; buscar, ordenar y finalizar árboles completos. Permite finalizar varios procesos o cambiar su prioridad a la vez, elegir núcleos de CPU, inspeccionar identificadores, módulos e hilos, y detectar posibles fugas de recursos.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-es-dark.svg"><img src="../docs/images/features/processes-es-light.svg" width="390" alt="La página Procesos pasa de la vista de aplicaciones al árbol de procesos; después, una búsqueda de code deja Visual Studio Code y sus procesos secundarios"></picture><br><b>Procesos</b>: vistas por aplicación, árbol de procesos, lista o distribución; buscar, ordenar y finalizar árboles completos. Permite finalizar varios procesos o cambiar su prioridad a la vez, elegir núcleos de CPU e inspeccionar identificadores, módulos e hilos. Junto al nombre se marcan los programas de 32 bits, sin firma o que no responden, y las posibles fugas de recursos.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-es-dark.svg"><img src="../docs/images/features/performance-es-light.svg" width="390" alt="La página Rendimiento muestra el uso, la velocidad, la temperatura y la potencia de la CPU, con un gráfico por cada núcleo P y E"></picture><br><b>Rendimiento</b>: carga por núcleo, velocidad, temperatura y potencia de la CPU, tráfico de red y detalles de memoria, discos (SMART) y GPU</td>
 </tr>
 <tr>
@@ -182,7 +182,7 @@ Las preguntas de uso pueden plantearse en [GitHub Discussions](https://github.co
 Requisitos:
 
 - Cadena de herramientas Rust `stable-x86_64-pc-windows-msvc` o `stable-aarch64-pc-windows-msvc`, versión 1.100.0 o posterior.
-- Node.js 26.x desde 26.15.0, o 24.x LTS desde 24.24.0, y pnpm 12.29.0.
+- Node.js 26.x desde 26.15.0, o 24.x LTS desde 24.24.0, y pnpm 12.30.1.
 - Visual Studio Build Tools con la carga de trabajo de desarrollo de escritorio con C++.
 
 Ejecutar en PowerShell desde la raíz del repositorio:

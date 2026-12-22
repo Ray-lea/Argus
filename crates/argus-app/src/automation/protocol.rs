@@ -51,7 +51,7 @@ pub enum Query {
         to: i64,
     },
     HistorySeries {
-        keys: Vec<String>,
+        metrics: SeriesMetrics,
         from: i64,
         to: i64,
         points: usize,
@@ -103,6 +103,26 @@ pub enum Query {
         include_processes: bool,
     },
     NetworkTopology,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SeriesMetrics {
+    Keys(Vec<String>),
+    Adapter(String),
+}
+
+impl SeriesMetrics {
+    // Both the bridge and the instance validate the selection before reading history.
+    pub(super) fn validate(&self) -> Result<(), &'static str> {
+        match self {
+            Self::Keys(keys) if !(1..=8).contains(&keys.len()) => {
+                Err("Ask for one to eight metric keys.")
+            }
+            Self::Adapter(name) if name.trim().is_empty() => Err("Provide an adapter name."),
+            _ => Ok(()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

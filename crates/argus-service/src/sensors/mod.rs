@@ -348,7 +348,6 @@ impl SensorClient {
         if !enabled {
             self.disable();
             snapshot.hardware.cpu_sensors = None;
-            self.poller.clear_last();
             return;
         }
         let cadence = cadence.max(Duration::from_millis(500));

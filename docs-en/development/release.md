@@ -4,7 +4,7 @@ This page describes CI workflows, commit message and version number conventions,
 
 ## Continuous Integration
 
-The following GitHub Actions workflows handle checks, releases, website deployment, comment protection, and issue triage. Windows builds and tests use stable MSVC Rust.
+The following GitHub Actions workflows handle checks, releases, code signing verification, website deployment, comment protection, and issue triage. Windows builds and tests use stable MSVC Rust.
 
 | Workflow | Triggers | Purpose |
 | --- | --- | --- |
@@ -135,7 +135,9 @@ The workflow reads `SHA256SUMS.txt` and the publication date from the published 
 
 ### comment-guard
 
-[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) inspects comments created or edited by external accounts on other users' issues, pull requests, or discussions (excluding org members, contributors, bots, and the thread author). The script detects malicious "download and execute" commands disguised as troubleshooting advice (such as `irm … | iex`, excluding quoted lines, security warnings, and official Scoop/uv/Chocolatey bootstrap commands). Matching comments are minimized and receive a one-time bilingual warning in place; false positives can be manually restored via **Unhide**. Matching rules live in `scripts/lib/comment-guard.mjs`, and local verification runs via `node scripts/comment-guard.mjs <file>`.
+[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) inspects comments created or edited by external accounts on other users' issues, pull requests, or discussions (excluding org members, contributors, bots, and the thread author). The script detects malicious "download and execute" commands disguised as troubleshooting advice (such as `irm … | iex`, excluding quoted lines, security warnings, and official Scoop/uv/Chocolatey bootstrap commands). Matching comments are minimized and receive a one-time bilingual warning in place; false positives can be manually restored via **Unhide**.
+
+Before matching commands, the script decodes HTML numeric character references, replacing null characters, surrogate code points, and out-of-range values with `U+FFFD` and continuing the check. Matching rules live in `scripts/lib/comment-guard.mjs`, and local verification runs via `node scripts/comment-guard.mjs <file>`.
 
 ### issue-triage
 

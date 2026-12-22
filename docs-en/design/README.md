@@ -1,11 +1,12 @@
 # Design principles
 
-This page outlines Argus's UI design principles, covering information layout, colors, units, list interaction, window and typography, motion, and keyboard navigation.
+This page outlines Argus's UI design principles, covering information layout, colors, selection and focus, units, list interaction, window and typography, motion, and keyboard navigation.
 
 The interface follows these principles:
 
 - **Overview and details**: the overview band displays system-wide load in large numerals. Process tables use tabular figures and sort by displayed precision. The **Performance** page allocates space for live readings and key specifications first, then uses the remaining space for charts. CPU details present temperature, power, and sensors separately.
 - **Colors**: cyan for CPU, periwinkle blue for E-cores, green for LP E-cores (purple shades are nearly indistinguishable from E-core blue under red-green color vision deficiency), purple for memory, amber for disks, green for network, rose for GPUs, and yellow-green for battery. Selection and focus use the system accent color, and destructive actions use coral red.
+- **Selection and focus**: marks that indicate state have a contrast ratio of at least 3:1 against adjacent colors. In the light theme, the accent tint, white control backgrounds, and hover backgrounds are all close to 1:1, so none of them indicates state on its own. Selected list rows use an accent tint and a leading vertical bar, while the current item in a pop-up list adds only the bar. Toggles use an accent outline when on, and keyboard focus uses a focus ring.
 - **Units**: capacities and byte rates default to base 1024 using KB and MB labels; the **Byte units** setting can switch to IEC symbols (KiB, MiB) or base 1000. Bit rates always use base 1000. Disk and I/O use bytes per second, network uses the unit configured in **Network speed unit**, and the network performance page displays both units.
 - **List interaction**: hovering over the process list or opening a menu or confirmation dialog holds row positions while values continue updating. Once sorting resumes, rows sort by the active column and direction.
 - **Window and typography**: Windows 11 uses Mica and the system accent color, and the title bar supports system Snap Layouts. The UI uses Segoe UI Variable and Microsoft YaHei UI.

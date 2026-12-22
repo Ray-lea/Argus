@@ -76,7 +76,7 @@ Argus 采用 Rust 直接调用 Windows 原生接口，基于 GPUI Kit 原生组�
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/processes-zh-CN-dark.svg"><img src="docs/images/features/processes-zh-CN-light.svg" width="390" alt="进程页从按应用视图切换到进程树，再搜索 code，筛选出 Visual Studio Code 及其子进程"></picture><br><b>进程</b>：按应用、进程树或列表查看，支持搜索、排序与结束进程树；可多选批量结束或调整优先级与 CPU 核心，支持进程检查（句柄、模块、线程）并标出疑似资源泄漏。</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/processes-zh-CN-dark.svg"><img src="docs/images/features/processes-zh-CN-light.svg" width="390" alt="进程页从按应用视图切换到进程树，再搜索 code，筛选出 Visual Studio Code 及其子进程"></picture><br><b>进程</b>：按应用、进程树、列表或分布查看，支持搜索、排序与结束进程树；可多选批量结束或调整优先级与 CPU 核心，支持进程检查（句柄、模块、线程），并在名称旁标出 32 位、未签名、未响应与疑似资源泄漏的程序。</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/performance-zh-CN-dark.svg"><img src="docs/images/features/performance-zh-CN-light.svg" width="390" alt="性能页显示 CPU 利用率、速度、温度与功耗，以及每个性能核与能效核的曲线"></picture><br><b>性能</b>：CPU 每核心、频率、温度与功耗，网络速率，以及内存、磁盘（SMART）与显卡详情</td>
 </tr>
 <tr>
@@ -155,6 +155,7 @@ Argus 在本机处理进程、硬件、网络连接与资源占用数据。设�
 | [开发指南](docs/development/README.md) | 开发环境与命令、构建与缓存机制、性能基线与测量方法 |
 | [架构](docs/architecture/README.md) | 系统分层与数据流、技术栈选型、各模块职责 |
 | [设计](docs/design/README.md) | 设计原则、曲线动画实现、窗口外观与材质 |
+| [不在计划内的需求](docs/not-planned.md) | 已评估且不纳入规划的需求 |
 | [已知问题](docs/known-issues.md) | 当前版本的已知限制 |
 | [更新日志](changelog/zh-CN.md) | 历次版本的详细变更 |
 
@@ -169,7 +170,7 @@ Argus 在本机处理进程、硬件、网络连接与资源占用数据。设�
 构建前需准备以下环境：
 
 - Rust `stable-x86_64-pc-windows-msvc` 或 `stable-aarch64-pc-windows-msvc` 工具链（1.100.0 及以上）
-- Node.js 26.15.0 及以上的 26.x 版本（亦支持 24.24.0 及以上的 24.x LTS）与 pnpm 12.29.0
+- Node.js 26.15.0 及以上的 26.x 版本（亦支持 24.24.0 及以上的 24.x LTS）与 pnpm 12.30.1
 - Visual Studio Build Tools（勾选“使用 C++ 的桌面开发”工作负载）
 
 在仓库根目录下使用 PowerShell 运行：
@@ -187,7 +188,7 @@ Argus 在本机处理进程、硬件、网络连接与资源占用数据。设�
 
 ## 🧭 路线图
 
-已发布的变化见[更新日志](changelog/zh-CN.md)，后续计划见[路线图](docs/roadmap.md)。当前工作包括以下两项。
+已发布的变化见[更新日志](changelog/zh-CN.md)，后续计划见[路线图](docs/roadmap.md)，不纳入规划的需求见[不在计划内的需求](docs/not-planned.md)。当前工作包括以下两项。
 
 - [ ] **硬件传感器扩展**：基于官方 PawnIO 驱动持续扩大消费级硬件的传感器覆盖范围（当前支持见[硬件支持范围](docs/guide/hardware-data.md)）
 - [ ] **快捷键扩展**：区分左右修饰键，支持仅由修饰键或两个普通键组成的组合

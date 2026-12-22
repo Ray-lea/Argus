@@ -81,7 +81,7 @@
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="تنتقل صفحة العمليات من عرض التطبيقات إلى شجرة العمليات، ثم يُبقي البحث عن code برنامج Visual Studio Code وعملياته الفرعية فقط"></picture><br><b>العمليات</b>: تصفّح حسب التطبيق أو شجرة العمليات أو القائمة، مع البحث والترتيب وإنهاء شجرة كاملة. حدّد عدة عمليات لإنهائها أو تغيير أولويتها معًا، واختر أنوية CPU، وافحص المقابض والوحدات ومؤشرات الترابط، مع تمييز البرامج المشتبه بتسريبها للموارد.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="تنتقل صفحة العمليات من عرض التطبيقات إلى شجرة العمليات، ثم يُبقي البحث عن code برنامج Visual Studio Code وعملياته الفرعية فقط"></picture><br><b>العمليات</b>: تصفّح حسب التطبيق أو شجرة العمليات أو القائمة أو التوزيع، مع البحث والترتيب وإنهاء شجرة كاملة. حدّد عدة عمليات لإنهائها أو تغيير أولويتها معًا، واختر أنوية CPU، وافحص المقابض والوحدات ومؤشرات الترابط. وتميّز العلامات بجوار الاسم البرامج ذات 32 بت وغير الموقّعة والتي لا تستجيب، والبرامج المشتبه بتسريبها للموارد.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-en-dark.svg"><img src="../docs/images/features/performance-en-light.svg" width="390" alt="تعرض صفحة الأداء استخدام المعالج وسرعته ودرجة حرارته واستهلاكه للطاقة، مع رسم بياني لكل نواة من نوع P ونوع E"></picture><br><b>الأداء</b>: حمل كل نواة من المعالج وسرعتها ودرجة حرارتها واستهلاكها للطاقة، وحركة الشبكة، وتفاصيل الذاكرة والأقراص (SMART) ووحدة معالجة الرسوميات</td>
 </tr>
 <tr>
@@ -184,7 +184,7 @@
 المتطلبات:
 
 - سلسلة أدوات Rust ‏`stable-x86_64-pc-windows-msvc` أو `stable-aarch64-pc-windows-msvc` (الإصدار 1.100.0 أو أحدث)
-- Node.js 26.x بدءًا من 26.15.0 (وتُدعم أيضًا 24.x LTS بدءًا من 24.24.0) وpnpm 12.29.0
+- Node.js 26.x بدءًا من 26.15.0 (وتُدعم أيضًا 24.x LTS بدءًا من 24.24.0) وpnpm 12.30.1
 - Visual Studio Build Tools (حمل عمل «تطوير سطح المكتب بلغة C++»)
 
 شغّل الأوامر الآتية في PowerShell من جذر المستودع:

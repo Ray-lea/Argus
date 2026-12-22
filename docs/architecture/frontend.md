@@ -47,7 +47,7 @@
 
 `collation` 经 `CollationProvider` 在 Windows 上调用 Win32 NLS（`LCMapStringEx`）按界面语言生成排序键并缓存：数字按数值比较，拉丁字母排在汉字之前，忽略大小写与重音。列表搜索提供零分配 ASCII 大小写折叠匹配与栈上 PID 前缀匹配。
 
-暂停排序期间行位置固定，数值继续更新；展开或折叠时同样保持，新显示的行跟在所属条目之后（`Desktop::holds_order`）。新出现的进程仅在同一层级中排位，不插入其他条目的子树（`Row::keep_places`）。在指针处打开的右键菜单或对话框会结束表格的悬停，但不算指针离开列表：此后指针是否离开，由表格区域外的鼠标移动或指针移出窗口判断（`Desktop::leave_watch`），菜单关闭时指针仍在列表上则继续保持行位置。
+暂停排序期间行位置固定，数值继续更新；展开或折叠时同样保持，新显示的行跟在所属条目之后（`Desktop::holds_order`）。新出现的进程仅在同一层级中排位，不插入其他条目的子树（`Row::keep_places`）。在指针处打开的右键菜单或对话框会结束表格的悬停，但不算指针离开列表：此后指针是否离开，由表格区域外的鼠标移动或指针移出窗口判断（`Desktop::leave_watch`），菜单关闭时指针仍在列表上则继续保持行位置。直接移出窗口时，平台补丁补发窗口外的移动。
 
 ### 宿主的回答
 
@@ -66,6 +66,8 @@
 自动显示和临时查看的面板由 `Desktop::details_visible_key` 决定是否收起。开启动画时，分隔线随取消选择开始移动，先用面板内边距容纳短距离移动，随后滑出。收起期间 `closing_details` 保留原进程内容，第二次按下可反向播放同一段过渡。关闭动画时，面板最多等待 100 ms 合并快速双击，系统的双击识别时限照常生效。
 
 行重建后只保留仍显示的行（`Desktop::follow_picks`），批量操作的进程按 PID 与创建时间去重，再逐个执行。桌面把选中行同步回表格组件时按顺序记下行号（`NativeTable::echo`），组件随后报告的选中事件逐一认领，不当作新的单击。
+
+分布视图的行还包括图上没有单独图块的行，如零占用或并入“其他”的程序，以及搜索展开的子进程。因此 `ProcessView::picks_together` 对该视图为假，`Desktop::picking` 恒为假，批量操作只作用于选中行。切换到该视图时只保留选中行；在该视图中，`Desktop::pick` 与 Ctrl+A 不再多选，按住 Shift 的方向键与单独的方向键相同。
 
 ### 服务、启动项与连接的行
 
@@ -98,6 +100,8 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 | `services.filter` | 服务按状态的筛选条件 |
 | `connections.filter` | 连接按状态的筛选条件 |
 | `connections.protocolFilter` | 连接按协议的筛选条件 |
+| `view` | 进程页的视图：`apps`、`tree`、`list` 或 `treemap` |
+| `treemapMode` | 分布视图的度量：`cpu`、`memory`、`sideBySide` 或 `stacked` |
 | `connectionView` | 连接页的视图：`list`，或按应用分组的 `apps` |
 | `openedConnectionApps` | 按应用视图中展开的分组 |
 | `processes.featured`、`processes.featuredOnly` | 关注的进程列表，以及是否仅显示关注的进程 |
@@ -211,7 +215,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 滚动手感
 
-滚轮的滑行曲线由 `charts.rs` 的 `apply_motion` 随**界面动画**选择（`smooth_scroll::set_curve`）。开启时用三阶临界阻尼曲线（`WheelCurve::Spring`），参照 Apple 界面的物理动画：内容前往的点按 UIKit 的减速方式指数地趋近滚轮目标，内容再以同一速率的临界阻尼弹簧跟随该点。关闭时用缓入缓出曲线，约 200 ms。
+滚轮的滑行曲线由 `charts.rs` 的 `apply_motion` 随**界面动画**选择（`smooth_scroll::set_curve`）。开启时用三阶临界阻尼曲线（`WheelCurve::Spring`），参照 Apple 界面的物理动画：内容前往的点按 UIKit 的减速方式指数地趋近滚轮目标，内容再以同一速率的临界阻尼弹簧跟随该点。关闭时不滑行（`WheelCurve::Immediate`），滚轮与按页滚动都在下一帧到位。
 
 一格 100 px 从静止起步，速度与加速度都从零开始，但立即移动：最初 16 ms 移动 6 px，约 36 ms 时最快（约 1500 px/s），170 ms 内停在半像素以内。WebKit 的动画滚动最长 200 ms，曲线的停稳时间落在其中。
 
@@ -227,7 +231,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 拉伸平移的是滚动句柄的边界，滚动条与进程页的分组标记据此定位，因此扣除拉伸量（`bounce::Stretch`）：表格在列表布局后记下拉伸距离，滚动条画在后面；页面容器在内容平移前记下未拉伸的顶边，滚动条画在容器内。滚动条与分组标记因此停在原处。
 
-表格的 PageUp、PageDown、Home 与 End 以滚轮的滑行曲线滚到所选行（`tables::paging`），从进行中的滑行的终点算起，连按时依次接续；↑ ↓ 每次一行，直接定位。行数自上次布局后变化时，按原方式直接定位。
+表格的 PageUp、PageDown、Home 与 End 以滚轮的滑行曲线滚到所选行（`tables::paging`），从进行中的滑行的终点算起，连按时依次接续，关闭界面动画时直接定位；↑ ↓ 每次一行，直接定位。行数自上次布局后变化时，按原方式直接定位。
 
 ### 悬停提示
 

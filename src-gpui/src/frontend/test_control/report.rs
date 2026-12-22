@@ -190,7 +190,7 @@ impl Desktop {
                     }).collect::<std::collections::BTreeSet<_>>()},
                 "processTree":{"view":self.process.view,"visibleRows":self.process.rows.len(),"visibleChildren":self.process.rows.iter().filter(|row|row.depth > 0).count(),"expandedParents":self.process.rows.iter().filter(|row|row.section.is_none() && row.expandable && row.expanded).count(),"searching":self.process.searching(),"titles":self.process.rows.iter().map(|row|row.title.as_str()).collect::<Vec<_>>(),"heldOrder":self.table_chrome.held_order,"selectedInView":self.selected_row_in_view(cx)},
                 "selectedRow":self.process.rows.iter().find(|row|self.process.selected.get(&self.nav.page)==Some(&row.key)).map(|row|row.title.as_str()),
-                "animations":{"ui":!cx.reduce_motion(),"window":crate::window_motion::enabled(),"charts":format!("{:?}",self.charts.clock.borrow().mode)},
+                "animations":{"ui":!cx.reduce_motion(),"window":crate::window_motion::enabled(),"taskManager":self.prefs.get::<bool>(crate::frontend::backend::TASK_MANAGER_FADE, false),"charts":format!("{:?}",self.charts.clock.borrow().mode)},
                 "cpuTemperatureHistory":{"recentSamples":temperature.len().min(60),"recentMissing":temperature.iter().rev().take(60).filter(|(_,value)|value.is_none()).count(),"last":temperature.last().and_then(|(_,value)|*value)},
                 "systemBackdrop":crate::platform::supports_backdrop(),"backgroundAlpha":theme::Palette::current(cx).background.a,
                 "graphics":{"softwareRequested":gpui_kit::gpui::windows_software_rendering_requested(),
@@ -304,7 +304,12 @@ impl Desktop {
                 "tabIcons": tab_icons,
                 "pickingWindow": self.process.picking_window,
                 "pickWindowLeftOfMore": pick_left_of_more,
+                "viewsLeft": anchors
+                    .get("seg:process-view")
+                    .filter(|_| self.nav.page == Page::Processes)
+                    .map(|views| f32::from(views.left())),
             });
+            layout["treemap"] = self.treemap_state(window, cx);
             let rect = |b: Bounds<Pixels>| {
                 [
                     f32::from(b.left()),

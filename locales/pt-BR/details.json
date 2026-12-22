@@ -11,8 +11,7 @@
     "selectTip": "Selecione um aplicativo ou processo para ver seus detalhes. Selecione novamente para limpar a seleção.",
     "closeTip": "Use {icon} na barra de ferramentas da página para recolher o painel.",
     "tips": "Dicas",
-    "tipsCollapse": "Recolher dicas",
-    "tipsExpand": "Expandir dicas",
+    "tipsDismiss": "Não mostrar dicas novamente",
     "cpu": "Processador",
     "cores": {
       "one": "{count} núcleo",
@@ -46,7 +45,7 @@
       "many": "{count} processos",
       "other": "{count} processos"
     },
-    "earliest": "Iniciado primeiro",
+    "earliest": "Início mais antigo",
     "members": "Processos ({count})",
     "open": "Mostrar detalhes do PID {pid}"
   },
@@ -58,7 +57,7 @@
     "totals": "Totais",
     "location": "Local do arquivo",
     "commandLine": "Linha de comando",
-    "version": "Versão do arquivo"
+    "version": "Versão e assinatura"
   },
   "parent": "Processo pai",
   "parentLink": "{name} ({pid})",
@@ -74,7 +73,7 @@
     "mediumPlus": "Média alta",
     "high": "Alta (elevada)",
     "system": "Sistema",
-    "protected": "Protegido"
+    "protected": "Protegida"
   },
   "architecture": "Arquitetura",
   "arch": {
@@ -135,5 +134,22 @@
     "wait": "Código de espera",
     "cpu": "Tempo de CPU (ms)",
     "switches": "Trocas de contexto"
+  },
+  "signature": {
+    "verified": "Verificada",
+    "signed": "Verificada · {signer}",
+    "catalog": " (assinatura de catálogo do Windows)",
+    "package": "Pacote de aplicativo",
+    "packageOf": "Pacote de aplicativo · {signer}",
+    "installed": " (verificado pelo Windows na instalação)",
+    "offline": "A assinatura corresponde ao arquivo e este computador confia no certificado. A verificação é feita neste computador e não consulta online se o certificado foi revogado.",
+    "invalid": "Inválida: {reason}",
+    "modified": "o arquivo foi alterado após a assinatura",
+    "untrusted": "este computador não confia no certificado",
+    "expired": "o certificado expirou",
+    "damaged": "os dados da assinatura ou o certificado não atendem aos requisitos",
+    "unconfirmed": "Não é possível confirmar",
+    "unconfirmedHint": "O arquivo tem assinatura digital, mas faltam neste computador os certificados emissores necessários para confirmá-la. O Argus não os obtém online.",
+    "checking": "Verificando…"
   }
 }

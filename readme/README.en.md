@@ -73,7 +73,7 @@ Times are medians on an idle PC, from the mouse click (for a cold start, from la
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="The Processes page switches from the apps view to the process tree; a search for code then leaves Visual Studio Code and its child processes"></picture><br><b>Processes</b>: browse by app, process tree, or list; search, sort, and end a whole tree. Select multiple processes to end them or change priority together, choose CPU cores, inspect handles, modules, and threads, and spot suspected resource leaks.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="The Processes page switches from the apps view to the process tree; a search for code then leaves Visual Studio Code and its child processes"></picture><br><b>Processes</b>: browse by app, process tree, list, or distribution; search, sort, and end a whole tree. Select multiple processes to end them or change priority together, choose CPU cores, and inspect handles, modules, and threads. Badges next to names mark 32-bit, unsigned, and unresponsive programs and suspected resource leaks.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-en-dark.svg"><img src="../docs/images/features/performance-en-light.svg" width="390" alt="The Performance page shows CPU utilization, speed, temperature, and power, with a chart for each P-core and E-core"></picture><br><b>Performance</b>: per-core CPU load, speed, temperature, and power, network throughput, plus memory, disk (SMART), and GPU details</td>
 </tr>
 <tr>
@@ -166,7 +166,7 @@ Ask usage questions in [GitHub Discussions](https://github.com/Ray-lea/Argus/dis
 Prerequisites:
 
 - Rust `stable-x86_64-pc-windows-msvc` or `stable-aarch64-pc-windows-msvc` toolchain (1.100.0 or later)
-- Node.js 26.x from 26.15.0 (24.x LTS from 24.24.0 is also supported) and pnpm 12.29.0
+- Node.js 26.x from 26.15.0 (24.x LTS from 24.24.0 is also supported) and pnpm 12.30.1
 - Visual Studio Build Tools ("Desktop development with C++" workload)
 
 Run the following commands in PowerShell from the repository root:

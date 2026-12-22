@@ -339,6 +339,10 @@
     "category": {
       "label": "類別",
       "title": "依處理程序的內部類別區分：瀏覽器、WebView2、Node.js、Python、Java 等。"
+    },
+    "signature": {
+      "label": "數位簽章",
+      "title": "程式檔案的簽署者；未簽署或簽章未通過驗證時標明。"
     }
   },
   "noMatch": "沒有與「{query}」相符的處理程序",
@@ -603,5 +607,35 @@
     "serviceHost": "服務主機",
     "driver": "驅動程式",
     "other": "其他"
+  },
+  "treemap": {
+    "unattributed": "未歸屬",
+    "idle": "閒置",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "記憶體",
+      "sideBySide": "左右",
+      "stacked": "上下"
+    },
+    "other": "其他",
+    "filtered": "未匹配"
+  },
+  "marks": {
+    "hung": "沒有回應",
+    "hungFor": "視窗沒有回應，已持續約 {span}",
+    "hungMember": "{name} 的視窗沒有回應，已持續約 {span}",
+    "hungCount": "{count} 個處理程序的視窗沒有回應，最久已持續約 {span}",
+    "x86": "32 位元",
+    "x86Hint": "32 位元程式",
+    "x86Count": "{count} 個處理程序為 32 位元程式",
+    "elevated": "以系統管理員身分執行",
+    "elevatedCount": "{count} 個處理程序以系統管理員身分執行",
+    "invalid": "簽章無效",
+    "invalidHint": "數位簽章未通過驗證",
+    "invalidReason": "數位簽章未通過驗證：{reason}",
+    "invalidCount": "{count} 個處理程序的數位簽章未通過驗證",
+    "unsigned": "未簽署",
+    "unsignedHint": "程式檔案沒有數位簽章，無法確認發行者",
+    "unsignedCount": "{count} 個處理程序的程式檔案沒有數位簽章"
   }
 }

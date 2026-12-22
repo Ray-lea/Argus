@@ -20,6 +20,7 @@ pub(in crate::frontend) mod touch;
 use header::{HeaderDrag, HeaderPayload};
 mod widths;
 use super::units::ByteUnit;
+use argus_view_logic::name_marks;
 use gpui_kit::base::ElementExt;
 use gpui_kit::component::{
     ActiveTheme, Disableable, Sizable,
@@ -38,6 +39,7 @@ mod totals;
 mod tracks;
 mod view;
 mod width_rows;
+pub(super) use cells::row_icon_id;
 pub(super) use delegate::NativeTable;
 use display::{ListEntry, copied_cell, display_cell, entry_cell, pending_start_type};
 pub(in crate::frontend) use display::{base_priority, base_priority_hint};

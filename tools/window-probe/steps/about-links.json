@@ -1,5 +1,5 @@
 {
-  "about": "检查关于页官网与 GitHub 卡片的悬停、独立按钮及社区分组的深浅主题、窄窗口和大字号布局。模拟快照下用 inspectLayout.lastCopy 核对 QQ 群号和 Discord、Telegram 完整链接，用 skippedRequest 核对各入口的打开命令。项目页面地址由 commands.rs 的单元测试覆盖。",
+  "about": "检查关于页官网与 GitHub 卡片的悬停、独立按钮及社区分组的深浅主题、窄窗口和大字号布局。模拟快照下用 inspectLayout.lastCopy 核对 QQ 群号和 Discord、Telegram 完整链接，用 skippedRequest 核对各入口的打开命令。复制后的通知在窗口右下角停留约 2 秒，叠起来会盖住下面几行的复制按钮，因此每次复制后先等通知消失再单击下一个。项目页面地址由 commands.rs 的单元测试覆盖。",
   "window": [1240, 900],
   "steps": [
     {"control": {"page": "about", "theme": "dark"}, "wait": 1200, "capture": "dark"},
@@ -21,7 +21,9 @@
     {"control": {"clickAnchor": "discord"}, "inspect": "layout", "label": "join-discord", "expect": {"skippedRequest.command": "open_project_page", "skippedRequest.args.page": "discord"}},
     {"control": {"clickAnchor": "channel"}, "inspect": "layout", "label": "join-telegram", "expect": {"skippedRequest.command": "open_channel"}},
     {"control": {"clickAnchor": "copy-community"}, "inspect": "layout", "label": "copy-qq", "expect": {"lastCopy": "453803497"}},
-    {"control": {"clickAnchor": "copy-discord"}, "inspect": "layout", "label": "copy-discord", "expect": {"lastCopy": "https://discord.gg/DUJzvrTNDq"}},
+    {"note": "a copy's notice stays about two seconds at the window's bottom right, where the notices stack over the next rows' copy buttons: let it go first", "wait": 2500, "inspect": "layout", "label": "qq-notice-gone", "expect": {"toasts": []}},
+    {"control": {"clickAnchor": "copy-discord"}, "inspect": "layout", "label": "copy-discord", "expect": {"lastCopy": "https://discord.gg/DUJzvrTNDq", "toasts": ["已复制 Discord 邀请链接。"]}},
+    {"wait": 2500, "inspect": "layout", "label": "discord-notice-gone", "expect": {"toasts": []}},
     {"control": {"clickAnchor": "copy-channel"}, "inspect": "layout", "label": "copy-telegram", "expect": {"lastCopy": "https://t.me/argustask"}}
   ]
 }

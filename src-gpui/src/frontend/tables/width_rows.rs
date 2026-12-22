@@ -20,13 +20,14 @@ pub(in crate::frontend) struct WidthRows {
 }
 /// What the measured list depends on besides the sample: the view, the
 /// category headings of the name order, grouping by user, the columns
-/// chosen, the language and the byte units.
+/// chosen, the marks after the names, the language and the byte units.
 #[derive(PartialEq)]
 struct WidthShape {
     view: ProcessView,
     sections: bool,
     users: model::UserGrouping,
     columns: Vec<String>,
+    marks: name_marks::Shown,
     locale: argus_core::i18n::Locale,
     byte_unit: ByteUnit,
 }
@@ -71,7 +72,7 @@ impl WidthSource {
         WidthRows {
             rows: Arc::new(
                 rows.iter()
-                    .map(|row| WidthRow::of(row, &fields, self.bits, &leaks))
+                    .map(|row| WidthRow::of(row, &fields, self.bits, &leaks, self.shape.marks))
                     .collect(),
             ),
             shape: self.shape,
@@ -90,6 +91,7 @@ impl Desktop {
             sections: self.process.sorts.processes.0 == columns::ProcessColumn::Name,
             users: self.user_grouping(),
             columns: keys,
+            marks: name_marks::Shown::load(&self.prefs),
             locale: argus_core::i18n::locale(),
             byte_unit: ByteUnit::current(),
         }
@@ -100,7 +102,7 @@ impl Desktop {
     /// while the process page sizes its columns automatically, and no build
     /// is under way.
     pub(in crate::frontend) fn width_source(&self, older: Option<Duration>) -> Option<WidthSource> {
-        if self.nav.page != Page::Processes || self.process.width_pending {
+        if self.nav.page != Page::Processes || self.process.width_pending || self.shows_treemap() {
             return None;
         }
         let columns = columns::Preferences::load(&self.prefs);

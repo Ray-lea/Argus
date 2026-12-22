@@ -9,6 +9,7 @@
 //! shrink to that with their next save, and every version saves on its first
 //! start (`seen_version`).
 
+mod closing;
 mod graphics;
 mod monitors;
 mod store;
@@ -20,6 +21,7 @@ use std::time::Duration;
 use argus_core::history::{HistoryDetail, HistoryLimit, HistoryOptions, RecordGroups, Recording};
 use argus_core::i18n::Locale;
 use argus_core::rules::ProcessRule;
+pub use closing::ShownMonitors;
 pub use graphics::{GraphicsAdapter, SelectedAdapter, adapter_ordinals};
 pub use monitors::{DesktopMonitorPatch, TaskbarMonitorPatch, ThresholdsPatch};
 use serde::{Deserialize, Serialize};
@@ -1327,6 +1329,7 @@ mod tests {
             high: Some(85.),
             critical: Some(95.),
             hold: 5,
+            ..Default::default()
         };
         let mut patch = ThresholdsPatch {
             limits: [("cpuTemperature".to_owned(), Some(hot))].into(),
@@ -1423,6 +1426,7 @@ mod tests {
                 high: Some(90.),
                 critical: None,
                 hold: 0,
+                ..Default::default()
             }
         );
         assert!(!loaded.close_to_tray);

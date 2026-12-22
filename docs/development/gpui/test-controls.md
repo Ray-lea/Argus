@@ -23,6 +23,7 @@
 | `page` | 切换页面 |
 | `theme`、`language` | 经设置命令切换主题、界面语言 |
 | `view` | 切换进程页的视图 |
+| `treemapMode` | 切换分布视图的度量 |
 | `connectionView` | 切换连接页的视图 |
 | `device`、`deviceKind` | 选中性能页的设备并切到性能页 |
 | `cpuMode` | 切换 CPU 概览的视图，或打开 CPU 详情页 |
@@ -47,7 +48,8 @@
 
 - `page`：`processes`、`performance`、`services`、`startup`、`network`、`history`、`components`、`settings`、`about`。
 - `theme`、`language`：模拟快照下同样执行，只改变测试实例自身的设置。
-- `view`：`apps`、`tree`、`list`。
+- `view`：`apps`、`tree`、`list`、`treemap`。
+- `treemapMode`：`cpu`、`memory`、`sideBySide`（左右）、`stacked`（上下）。
 - `connectionView`：`apps`（按应用）或 `list`（列表）。
 - `device`：设备标识，为 `cpu`、`memory`、`gpu:<标识>`、`disk:<编号>`、`nic:<标识>` 或 `npu:<标识>`。
 - `deviceKind`：`cpu`、`memory`、`gpu`、`npu`、`disk` 或 `network`，取快照中该类的第一个设备。
@@ -328,13 +330,14 @@
 | `inspector` | 仅模拟快照：`opening` 窗口序号、`rows` 行数、`selectedRow` 选中索引、`columnWidths` 列宽；覆盖时保留，关闭后为 `null` |
 | `pickedRows` | 进程页同时选中的各行标题，按列表顺序；只选中一行或未选中时为空数组 |
 | `processTree` | 进程页的视图，以及列表的可见行与子行数、已展开的父行数、是否在搜索、各行标题、排序是否暂停与选中行是否整行可见（`selectedInView`） |
+| `treemap` | 分布视图的度量（`mode`）、图的尺寸（`panel`）、各块（`blocks`）与悬停卡片所指的块（`card`），其他视图为 `null` |
 | `visibility` | 当前页的**隐藏系统进程**是否开启，以及列表中进程的 PID |
 | `userGroups` | 按用户分组的方式、是否已分组、各会话的用户与分组标题 |
 | `vitals` | 进程页概况带是否显示、高度（`height`）、目标高度（`target`）与过渡是否结束（`settled`，见 [取整](#单位与模拟快照的取值)） |
 | `dialog` | 最上层对话框的种类、标题、位置与滚动，没有对话框时为 `null` |
 | `toasts` | 正在显示的通知文字 |
 | `star` | Star 提醒卡片是否显示，以及提醒是否开启 |
-| `pageBar` | 页面栏的紧凑等级、顶部选项卡是否只显示图标、窗口拾取是否进行中、准星按钮是否位于**更多操作**左侧，以及侧栏的 `sideMarker` |
+| `pageBar` | 页面栏的紧凑等级、顶部选项卡是否只显示图标、窗口拾取是否进行中、准星按钮是否在**更多操作**左侧、视图按钮的左边缘 `viewsLeft`，以及侧栏的 `sideMarker` |
 | `caption` | **置顶显示**是否开启、置顶按钮是否属于客户区，以及标题栏按钮下方能否拖动窗口 |
 | `device` | 性能页选中的设备标识 |
 | `performance` | 性能页设备与隐藏顺序（含名称 `named`）、CPU 视图、核心网格、内核时间、磁盘详情，以及网络拓扑开关、节点、缩放、选中、框选、防火墙事件、拦截与阻止边数 |
@@ -358,7 +361,7 @@
 | `width`、`height` | 视口的宽度与高度 |
 | `scaleFactor` | 缩放系数，即系统缩放与界面缩放之积 |
 | `remSize` | rem 的大小 |
-| `animations` | **界面动画**与**窗口动画**是否开启，以及曲线模式 |
+| `animations` | **界面动画**与**窗口动画**是否开启，任务管理器入口是否淡入（`taskManager`，即偏好），以及曲线模式 |
 | `graphics` | 设置请求的渲染方式与适配器，以及窗口实际使用的适配器与软件标记 |
 | `systemBackdrop` | 系统背景材质是否可用，用于核对实色回退，见[相关测试与工具](probe.md#相关测试与工具) |
 | `backgroundAlpha` | 窗口背景色的不透明度，实色回退时为 1 |

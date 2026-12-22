@@ -30,10 +30,12 @@ pub enum WheelCurve {
     /// about the same time after the last notch however fast the wheel turned.
     #[default]
     Spring,
-    /// The ease-in-out curve Chromium uses by default
-    /// (`cc::ScrollOffsetAnimationCurve`): 100 to 200 ms, shorter as the
-    /// distance grows. Argus keeps it for reduced motion.
-    EaseInOut,
+    /// No glide: the offset lands on the target in the next frame, as a
+    /// wheel without smooth scrolling scrolls. Argus takes it for reduced
+    /// motion. The target is still extended by notches that come before
+    /// that frame, and lands on device pixels and exact edges as a glide's
+    /// last step does.
+    Immediate,
 }
 
 /// How a segment starts moving, relative to its distance: its velocity over
@@ -62,7 +64,7 @@ const SPRING_LONGEST: f32 = 0.4;
 
 impl WheelCurve {
     /// Seconds a segment of `distance` px takes that starts with `motion`:
-    /// the spring's time to settle, or Chromium's `kInverseDelta` duration.
+    /// the spring's time to settle, or none without a glide.
     pub fn duration(self, distance: f32, motion: Motion) -> f32 {
         match self {
             Self::Spring => {
@@ -83,16 +85,7 @@ impl WheelCurve {
                 }
                 high
             }
-            Self::EaseInOut => {
-                const RAMP_START: f32 = 120.;
-                const RAMP_END: f32 = 480.;
-                const MIN_FRAMES: f32 = 6.;
-                const MAX_FRAMES: f32 = 12.;
-                let slope = (MIN_FRAMES - MAX_FRAMES) / (RAMP_END - RAMP_START);
-                let frames = (MAX_FRAMES + (distance.abs() - RAMP_START) * slope)
-                    .clamp(MIN_FRAMES, MAX_FRAMES);
-                frames / 60.
-            }
+            Self::Immediate => 0.,
         }
     }
 
@@ -101,7 +94,7 @@ impl WheelCurve {
         match self {
             // `SPRING_LONGEST`, exactly.
             Self::Spring => Duration::from_millis(400),
-            Self::EaseInOut => Duration::from_millis(200),
+            Self::Immediate => Duration::ZERO,
         }
     }
 
@@ -117,27 +110,11 @@ impl WheelCurve {
                 let (left, motion) = spring(motion, t);
                 ((1. - left).min(1.), motion)
             }
-            Self::EaseInOut => {
-                // cc's `EaseInOutWithInitialSlope`: the slope relative to
-                // the segment's average speed, kept monotonic. A glide that
-                // turns to this curve leaves its acceleration behind.
-                let slope = (motion.rate * duration).clamp(0., MAX_EASE_IN_OUT_SLOPE);
-                let (y, slope) = bezier(0.42, 0.42 * slope, 0.58, 1., t / duration);
-                (
-                    y,
-                    Motion {
-                        rate: slope / duration,
-                        accel: 0.,
-                    },
-                )
-            }
+            // Its segments take no time, so they are always at their end.
+            Self::Immediate => (1., Motion::default()),
         }
     }
 }
-
-/// Highest initial slope that keeps `cubic-bezier(0.42, 0.42 * slope, 0.58, 1)`
-/// monotonic (`0.42 * slope <= 1`), preventing overshoot and velocity reversal.
-const MAX_EASE_IN_OUT_SLOPE: f32 = 1. / 0.42;
 
 /// Three first-order lags in a row from 0 toward 1, starting with `motion`:
 /// what is left of the way is `P(t) e^(-ωt)` with `P` quadratic and fixed by
@@ -202,35 +179,6 @@ thread_local! {
 fn major(delta: Point<Pixels>) -> f32 {
     let (x, y) = (f32::from(delta.x), f32::from(delta.y));
     if x.abs() > y.abs() { x } else { y }
-}
-
-/// cubic-bezier(x1, y1, x2, y2): progress at `x`, and its slope.
-fn bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> (f32, f32) {
-    let (cx, cy) = (3. * x1, 3. * y1);
-    let (bx, by) = (3. * (x2 - x1) - cx, 3. * (y2 - y1) - cy);
-    let (ax, ay) = (1. - cx - bx, 1. - cy - by);
-    let curve_x = |t: f32| ((ax * t + bx) * t + cx) * t;
-    let speed_x = |t: f32| (3. * ax * t + 2. * bx) * t + cx;
-    let mut t = x;
-    for _ in 0..8 {
-        let error = curve_x(t) - x;
-        let speed = speed_x(t);
-        if error.abs() < 1e-6 || speed.abs() < 1e-6 {
-            break;
-        }
-        t = (t - error / speed).clamp(0., 1.);
-    }
-    if (curve_x(t) - x).abs() > 1e-4 {
-        let (mut low, mut high) = (0f32, 1f32);
-        for _ in 0..32 {
-            t = (low + high) / 2.;
-            if curve_x(t) < x { low = t } else { high = t }
-        }
-    }
-    let y = ((ay * t + by) * t + cy) * t;
-    let dy = (3. * ay * t + 2. * by) * t + cy;
-    let dx = speed_x(t);
-    (y, if dx.abs() < 1e-6 { 0. } else { dy / dx })
 }
 
 impl Glide {

@@ -80,6 +80,9 @@
     },
     "list": {
       "label": "List"
+    },
+    "treemap": {
+      "label": "Distribution"
     }
   },
   "status": {

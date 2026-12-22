@@ -37,7 +37,8 @@
   "search": "搜尋名稱、發行者或命令",
   "column": {
     "publisher": "發行者",
-    "location": "位置"
+    "location": "位置",
+    "trigger": "觸發程序"
   },
   "missing": {
     "label": "檔案不存在",
@@ -68,5 +69,13 @@
     "folder": "啟動資料夾",
     "package": "應用程式套件",
     "task": "排程工作"
+  },
+  "trigger": {
+    "boot": "開機",
+    "logon": "登入",
+    "time": "定時",
+    "daily": "每天",
+    "weekly": "每週",
+    "monthly": "每月"
   }
 }

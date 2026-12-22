@@ -23,6 +23,7 @@ Every control triggers a full-window redraw when finished, except controls carry
 | `page` | Switch the active page |
 | `theme`, `language` | Switch theme or UI language through the settings command |
 | `view` | Switch the Processes page view |
+| `treemapMode` | Switch the Distribution view metric |
 | `connectionView` | Switch the Connections page view |
 | `device`, `deviceKind` | Select a device on the Performance page and switch to it |
 | `cpuMode` | Switch the CPU overview mode or open the CPU details view |
@@ -47,7 +48,8 @@ Values for each control:
 
 - `page`: `processes`, `performance`, `services`, `startup`, `network`, `history`, `components`, `settings`, or `about`.
 - `theme`, `language`: execute under mock fixtures as well, changing only the test instance's own settings.
-- `view`: `apps`, `tree`, or `list`.
+- `view`: `apps`, `tree`, `list`, or `treemap`.
+- `treemapMode`: `cpu`, `memory`, `sideBySide` (side by side), or `stacked` (stacked).
 - `connectionView`: `apps` (by app) or `list` (flat list).
 - `device`: device identifier, one of `cpu`, `memory`, `gpu:<id>`, `disk:<index>`, `nic:<id>`, or `npu:<id>`.
 - `deviceKind`: `cpu`, `memory`, `gpu`, `npu`, `disk`, or `network`, selecting the first device of that kind in the snapshot.
@@ -86,14 +88,17 @@ Row indices for `selectRow`, `foldRow`, and `rowMenu` are 0-based indices in the
 | `pointer` | Hover, press, drag, or release; fixture only except hover |
 | `touch` | Send raw touch events; fixture only |
 | `mouse` | Send a single raw mouse event at window coordinates |
-| `wheel` | Scroll a number of lines at window coordinates; when `pages` is given, scroll by pages (matching "one screen at a time"), with negative values scrolling down |
+| `wheel` | Scroll a number of lines at window coordinates; when `pages` is given, scroll by pages (matching "one screen at a time"), with negative values scrolling down; when `pixels` or `pixelsX` is given, send precise touchpad pixel deltas |
+| `pinch` | Send one touchpad pinch at window coordinates |
 | `menuWheel` | Dispatch a wheel event at the center of a scrollable menu; fixture only |
 | `menuClick` | Click an item in a scrollable menu; fixture only |
 | `hoverChart`, `hoverHeader` (with `hoverAt`) | Move the pointer to a relative position inside that chart or column header |
 | `pointerOutside` | `true`: move the pointer outside the window |
 | `passive` | `true`: dispatch only the input in the same control without requesting an extra full-window redraw |
 
-`dragAnchor` is `[source, target, fraction]`, dragging from one element to `fraction` of the target element's height (default 0.5). `hoverAt` for `hoverChart` and `hoverHeader` is `[fx, fy]` (default center). `wheel` takes `{ "x", "y", "lines" | "pages", "linesX"?, "shift"? }`. `menuWheel` takes `{ "surface": "menu" | "submenu", "lines" }`. `menuClick` takes `{ "surface": "menu" | "submenu", "index" }`.
+`dragAnchor` is `[source, target, fraction]`, dragging from one element to `fraction` of the target element's height (default 0.5). `hoverAt` for `hoverChart` and `hoverHeader` is `[fx, fy]` (default center). `menuWheel` takes `{ "surface": "menu" | "submenu", "lines" }`. `menuClick` takes `{ "surface": "menu" | "submenu", "index" }`.
+
+### Pointer and touch
 
 `pointer` takes `{ "at"?, "fraction"?, "event", "dx"?, "dy"?, "clicks"?, "modifiers"? }`, with fields as follows:
 
@@ -111,6 +116,10 @@ Row indices for `selectRow`, `foldRow`, and `rowMenu` are 0-based indices in the
 `mouse` takes `{ "type", "x", "y", "button"? }`. `type` is `down`, `up`, or `drag` (move while pressed), or any other value for move; `button: "right"` uses the right mouse button.
 
 `passive` takes effect when sent together with `mouse`, `wheel`, `hoverChart`, `hoverHeader`, or `pointerOutside`, allowing frame traces to reflect the redraw region triggered by real input. `hoverAnchor`, `pointer`, and `touch` always request a redraw and do not support `passive`.
+
+### Wheel and pinch
+
+`wheel` takes `{ "x", "y", "lines" | "pages" | "pixels" | "pixelsX", "linesX"?, "shift"?, "phase"? }`. `phase` is `started`, `moved` (default), or `ended`, meaning the finger touches down, moves, and lifts; bounce and touchpad gestures use it to tell where a swipe starts and ends. `pinch` takes `{ "x", "y", "delta", "phase"? }`, where a `delta` of 0.1 means the two fingers spread by 10%.
 
 ## Data and commands
 
@@ -321,13 +330,14 @@ All top-level fields of `ui-layout` (other than `event` and `label`) are listed 
 | `inspector` | Fixture only: `opening` window sequence, `rows` count, `selectedRow` index, and `columnWidths`; preserved when replaced, `null` once closed |
 | `pickedRows` | Titles of all multi-selected rows on the Processes page in list order; empty array when zero or one row is selected |
 | `processTree` | Processes page view, visible row and child counts, expanded parent count, search state, row titles, whether sorting is paused, and whether the selected row is fully in view (`selectedInView`) |
+| `treemap` | Distribution view metric (`mode`), chart size (`panel`), blocks (`blocks`), and the block the hover card points to (`card`); `null` in other views |
 | `visibility` | Whether **Hide system processes** is enabled on the current page, plus PIDs of listed processes |
 | `userGroups` | User-grouping mode, whether grouping is active, session users, and group titles |
 | `vitals` | Whether the Processes overview band is shown, its height (`height`), target height (`target`), and whether its transition has finished (`settled`; see [rounding](#units-and-fixture-values)) |
 | `dialog` | Kind, title, position, and scroll state of the topmost dialog, or `null` when no dialog is open |
 | `toasts` | Text of currently visible toast notifications |
 | `star` | Whether the Star prompt card is visible and whether reminders are enabled |
-| `pageBar` | Compactness level of the page bar, whether top tabs show icons only, whether window picking is active, whether the crosshair button sits to the left of **More actions**, and sidebar `sideMarker` |
+| `pageBar` | Compactness level of the page bar, whether top tabs show icons only, whether window picking is active, whether the crosshair button sits to the left of **More actions**, the left edge of the view buttons `viewsLeft`, and sidebar `sideMarker` |
 | `caption` | Whether **Always on top** is enabled, whether the pin button is in the client area, and whether dragging works beneath title-bar buttons |
 | `device` | Selected device identifier on the Performance page |
 | `performance` | Listed and hidden devices, devices showing names (`named`), and their order on the Performance page, CPU chart mode and core grid, kernel time, and disk details |
@@ -335,7 +345,7 @@ All top-level fields of `ui-layout` (other than `event` and `label`) are listed 
 | `performanceScrollY` | Vertical scroll range of the Performance details card; 0 when content fits without scrolling |
 | `performanceCardHeight` | Content height of the Performance details card, or `null` before first layout |
 | `cpuTemperatureHistory` | Count of the latest 60 CPU temperature samples, missing-sample count, and latest reading |
-| `history` | History page time range, viewport span, selection, curves, data points, hover position, and custom-range dialog state (`pickerState`) |
+| `history` | History page range, view, selection, curves, data points, and hover position, process-table selected row and focus (`tableSelected`, `tableFocused`), and range dialog (`pickerState`) |
 | `watch` | Process watch PID, status, run count, data points, missing count, and curves on the History page |
 | `watchAction` | Fixture only: most recently issued process-watch action |
 | `sections` | Highlighted section in both pages' lists, card left offset and width, visible section and card counts after search (`search`), collapsed cards (`folded`), and the section at the top of the viewport (`atTop`) |
@@ -350,7 +360,7 @@ All top-level fields of `ui-layout` (other than `event` and `label`) are listed 
 | `width`, `height` | Viewport width and height |
 | `scaleFactor` | Effective scale factor (product of system scale and UI scale) |
 | `remSize` | Root `rem` size |
-| `animations` | Whether **Interface animations** and **Window transitions** are enabled, plus the chart animation mode |
+| `animations` | Whether **Interface animations** and **Window transitions** are enabled, whether Task Manager entry points fade in (`taskManager`, the preference), plus the chart animation mode |
 | `graphics` | Requested rendering mode and adapter from settings, plus the adapter and software flag actually used by the window |
 | `systemBackdrop` | Whether system backdrop material is available, used to verify solid-color fallback; see [Related tests and tools](probe.md#related-tests-and-tools) |
 | `backgroundAlpha` | Opacity of the window background color; 1 under solid-color fallback |

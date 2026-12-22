@@ -39,6 +39,17 @@ test("chosen hunks are kept whole", () => {
   assert.throws(() => selectPatch(DIFF, [3]), /no hunk 3/);
 });
 
+test("an omitted final addition takes its no-newline marker with it", () => {
+  const marker = "\\ No newline at end of file";
+  const head = DIFF.split("\n").slice(0, 4);
+  const patch = (...body) => [...head, "@@ -1 +1,2 @@", ...body, ""].join("\n");
+  const input = patch("-old", "+kept", "+later", marker);
+  assert.equal(selectPatch(input, "all", ["later"]).patch, patch("-old", "+kept"));
+  assert.equal(selectPatch(input, "all", ["kept"]).patch, patch("-old", "+later", marker));
+  const original = patch("-old", marker, "+kept", "+later", marker);
+  assert.equal(selectPatch(original, "all", ["later"]).patch, patch("-old", marker, "+kept"));
+});
+
 test("left-out lines stay as they are in the index", () => {
   const { patch, kept } = selectPatch(DIFF, "all", ["other_work", "theirs"]);
   assert.equal(kept, 1, "the second hunk has no change left");

@@ -2,20 +2,21 @@
 
 This page explains how vendored GPUI snapshots and local patches are organized, as well as how to inspect patches, initialize the upstream branch in a fresh clone, and upgrade to a newer upstream version.
 
-[`vendor/gpui`](../../../vendor/gpui), [`vendor/gpui_platform_windows`](../../../vendor/gpui_platform_windows) and [`vendor/gpui_renderer_d3d11`](../../../vendor/gpui_renderer_d3d11) are snapshots of the crates.io packages of the same names plus local patches. Local patches are documented in `ARGUS-PATCHES.md` inside [GPUI](../../../vendor/gpui/ARGUS-PATCHES.md), [the Windows platform layer](../../../vendor/gpui_platform_windows/ARGUS-PATCHES.md) and [the Direct3D 11 renderer](../../../vendor/gpui_renderer_d3d11/ARGUS-PATCHES.md).
+[`vendor/gpui`](../../../vendor/gpui), [`vendor/gpui_platform_windows`](../../../vendor/gpui_platform_windows) and [`vendor/gpui_renderer_d3d11`](../../../vendor/gpui_renderer_d3d11) are snapshots of the crates.io packages of the same names plus local patches. They are the official GPUI, Windows platform layer, and Direct3D 11 renderer that GPUI Kit depends on. Local patches are documented in `ARGUS-PATCHES.md` inside [GPUI](../../../vendor/gpui/ARGUS-PATCHES.md), [the Windows platform layer](../../../vendor/gpui_platform_windows/ARGUS-PATCHES.md) and [the Direct3D 11 renderer](../../../vendor/gpui_renderer_d3d11/ARGUS-PATCHES.md). Before GPUI Kit 1.0, the dependencies were `gpui-pre` and `gpui-pre-windows`, the latter containing both the platform layer and the renderer.
 
-Snapshots omit files added by Cargo during packaging: `Cargo.lock`, `Cargo.toml.orig`, and `.cargo_vcs_info.json`. `gpui-pre` also omits standalone examples, their assets, and benchmarks, while keeping the EXIF sample images read by upstream source tests. See `VENDORED` in [`scripts/lib/vendor-patches.mjs`](../../../scripts/lib/vendor-patches.mjs) for the exact rules.
+Snapshots omit files added by Cargo during packaging: `Cargo.lock`, `Cargo.toml.orig`, and `.cargo_vcs_info.json`. `gpui` also omits standalone examples, their assets, and benchmarks, while keeping the EXIF sample images read by upstream source tests. See `VENDORED` in [`scripts/lib/vendor-patches.mjs`](../../../scripts/lib/vendor-patches.mjs) for the exact rules.
 
 Locally added types, functions, and self-contained logic live in separate files, leaving only hook points in upstream files. For example:
 
-- Under `gpui-pre-windows/src`: `scene_cache.rs`, `chart_composition.rs`, `retained_frame.rs`, `scroll_copy.rs`, `batch_constants.rs`
-- Under `gpui-pre/src`: `window/argus_*.rs`, `elements/text/argus_text.rs`, `util/argus_layout.rs`, `text_style_stack.rs`
+- Under `gpui_renderer_d3d11/src`: `scene_cache.rs`, `chart_composition.rs`, `retained_frame.rs`, `scroll_copy.rs`, `batch_constants.rs`
+- Under `gpui_platform_windows/src`: `paint_messages.rs`, `pointer_messages.rs`, `direct_write_rtl.rs`, `frame_clock.rs`
+- Under `gpui/src`: `window/argus_*.rs`, `elements/text/argus_text.rs`, `util/argus_layout.rs`, `text_style_stack.rs`
 
 During upgrades, only patches inside upstream files can conflict with upstream changes; their size is the `M` line count reported by `stat` (see [Patch script](#patch-script)).
 
 The local branch `vendor-upstream` stores pristine upstream packages using the same paths and exclusions, one commit per version, with the package SHA-256 recorded in the commit message. This branch exists only locally and is not fetched by cloning or pulling; see [New clones and switching machines](#new-clones-and-switching-machines) to create it.
 
-`git diff vendor-upstream -- vendor/gpui-pre vendor/gpui-pre-windows` produces the complete patch set.
+`git diff vendor-upstream -- vendor/gpui vendor/gpui_platform_windows vendor/gpui_renderer_d3d11` produces the complete patch set.
 
 ## Patch script
 
@@ -37,7 +38,7 @@ Additional details:
 
 `stat` and `diff` compare the working tree by default; `--rev <commit>` compares that commit instead. The upstream side selects the commit on `vendor-upstream` matching the compared side's manifest version, or `--upstream <ref>` can specify a ref directly.
 
-Paths are relative to `vendor/` or the repository root; omitting paths compares both crates. Rename detection is disabled, so code moved out of an upstream file counts as added lines in the local file.
+Paths are relative to `vendor/` or the repository root; omitting paths compares all three crates. Rename detection is disabled, so code moved out of an upstream file counts as added lines in the local file.
 
 ## New clones and switching machines
 
@@ -56,9 +57,9 @@ Run once in a fresh clone:
 node scripts/vendor-patches.mjs init
 ```
 
-`init` reads the crate versions from both manifests under `vendor/`, obtains the pristine packages for that version, verifies their SHA-256 against the crates.io index, and commits them to the new branch.
+`init` reads the crate versions from each manifest under `vendor/`, obtains the pristine packages for that version, verifies their SHA-256 against the crates.io index, and commits them to the new branch.
 
-Because Argus builds these two crates via path dependencies in `vendor/`, they are usually absent from the Cargo cache. `init` therefore runs `cargo fetch` in a temporary project to download both crates from crates.io; their dependencies are fetched alongside them, skipping any already cached.
+Because Argus builds these crates via path dependencies in `vendor/`, they are usually absent from the Cargo cache. `init` therefore runs `cargo fetch` in a temporary project to download these crates from crates.io; their dependencies are fetched alongside them, skipping any already cached.
 
 The same version produces identical branch contents (same tree hash) on any machine. Only commit author and timestamp differ, so commit hashes differ; comparisons inspect contents only and are unaffected.
 
@@ -66,7 +67,7 @@ The same version produces identical branch contents (same tree hash) on any mach
 
 After someone commits a vendored GPUI upgrade, other clones do not yet have the new version on their local branch, and `stat` and `diff` prompt you to run `import <new-version>`. If the branch is corrupted or needs a clean rebuild, run `init --force`.
 
-To share the same branch across clones, you can also push it. The branch contains only pristine source for the two crates and shares no history with `main`.
+To share the same branch across clones, you can also push it. The branch contains only pristine source for each crate and shares no history with `main`.
 
 ```powershell
 git push origin vendor-upstream                    # Push the branch
@@ -75,7 +76,7 @@ git fetch origin vendor-upstream:vendor-upstream   # Fetch the branch in another
 
 ## Upgrading upstream
 
-`gpui-kit` pins `gpui-pre` with `=x.y.z`, so the component library upgrades together with the snapshots; update `gpui-kit`, `gpui_test`, and `gpui_windows` in `src-gpui/Cargo.toml` in lockstep.
+`gpui-kit` pins `gpui`, `gpui_platform_windows`, and `gpui_renderer_d3d11` with `=x.y.z`, so the component library upgrades together with the snapshots. Update `gpui-kit`, `gpui_test`, and `gpui_windows` in `src-gpui/Cargo.toml` in lockstep; the latter two are aliases for `gpui` and `gpui_platform_windows`.
 
 Perform upgrades inside a worktree under `target/worktrees/` so the main workspace's dev script does not repeatedly rebuild mid-upgrade. `upgrade` requires `vendor/` to have no uncommitted changes.
 
@@ -84,7 +85,7 @@ Upgrade steps:
 1. Run `node scripts/worktree.mjs add <name>` to create a worktree, and perform all remaining steps inside it.
 2. Run `node scripts/vendor-patches.mjs upgrade <new-version>` to import the new version and merge local patches; see [How merging works](#how-merging-works).
 3. Resolve conflicts and pending files. For files rewritten wholesale upstream, start from the new upstream file and re-apply the patch using `ARGUS-PATCHES.md` and the previous diff.
-4. Once merging is complete, update the source version in both `ARGUS-PATCHES.md` files. Subsequent `stat` and `diff` runs compare against the new version and should show a patch footprint comparable to before the upgrade.
+4. Once merging is complete, update the source version in all three `ARGUS-PATCHES.md` files. Subsequent `stat` and `diff` runs compare against the new version and should show a patch footprint comparable to before the upgrade.
 5. Verify the result following [Verifying an upgrade](#verifying-an-upgrade).
 
 To abandon an upgrade, run `git restore --source=HEAD --staged --worktree -- vendor/`. Running `upgrade` again reuses the version already imported onto the branch.
@@ -107,6 +108,6 @@ Results remain unstaged and uncommitted in the working tree. If any conflicts or
 4. Run `node scripts/perf-ab.mjs` to compare the old and new release builds.
 5. Run `node scripts/ui-smoke.mjs <tag> --live --fluid --move --exercise-updates` with the new build to re-verify window movement and resizing.
 6. Run `cargo test -p argus --lib theme::tests::cjk` to re-verify Chinese and Japanese UI text line wrapping.
-7. Run the Windows platform layer's own tests with `cargo test -p gpui-pre-windows --lib` to re-verify Windows rendering. See [UI comparison scenarios](../performance/scenarios.md) for screenshot comparisons across rendering paths.
+7. Run the Windows platform layer's and renderer's own tests with `cargo test -p gpui_platform_windows -p gpui_renderer_d3d11 --lib` to re-verify Windows rendering. See [UI comparison scenarios](../performance/scenarios.md) for screenshot comparisons across rendering paths.
 8. Run `cargo tree -d -p argus` to check duplicate dependencies, then `cargo tree -p argus -i windows@<version> -e features` to check how many versions of `windows` are present. Vendored GPUI, the GPUI Kit component library, and `accesskit_windows` currently use 0.62 while the workspace uses 0.101, so two copies coexist; once upstream moves to the workspace version they should collapse to one, and a third copy should never appear.
 9. Run `node scripts/notices.mjs`.

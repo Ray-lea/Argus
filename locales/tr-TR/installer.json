@@ -28,6 +28,7 @@
   "ArgusUninstalling": "Argus kaldırılıyor…",
   "ArgusUninstalled": "Argus kaldırıldı",
   "ArgusUninstalledText": "Argus bu bilgisayardan kaldırıldı.",
+  "ArgusPawnIOKept": "Paylaşılan PawnIO sürücüsü, başka yazılımlar kullanabileceği için yüklü kalır. Artık gerekmiyorsa Windows Ayarlar → Uygulamalar'dan ayrı olarak kaldırın.",
   "appRunning": "{product} çalışıyor. Kapatıp tekrar deneyin.",
   "appRunningOkKill": "{product} çalışıyor.\nSonlandırmak için Tamam'a tıklayın.",
   "failedToKillApp": "{product} sonlandırılamadı. Kapatıp tekrar deneyin.",

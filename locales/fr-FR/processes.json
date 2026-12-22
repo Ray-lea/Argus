@@ -364,6 +364,10 @@
     "category": {
       "label": "Catégorie",
       "title": "Catégorie interne détaillée du processus : navigateur, WebView2, Node.js, Python, Java, etc."
+    },
+    "signature": {
+      "label": "Signature numérique",
+      "title": "Signataire du fichier du programme, ou mention d’un fichier non signé ou d’une signature non valide."
     }
   },
   "noMatch": "Aucun processus ne correspond à « {query} »",
@@ -639,5 +643,55 @@
     "serviceHost": "Hôte de service",
     "driver": "Pilote",
     "other": "Autre"
+  },
+  "treemap": {
+    "unattributed": "Non attribué (noyau / cache / partagé)",
+    "idle": "Inactif",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Mémoire",
+      "sideBySide": "Côte à côte",
+      "stacked": "Empilés"
+    },
+    "other": "Autres",
+    "filtered": "Non concordant"
+  },
+  "marks": {
+    "hung": "Ne répond pas",
+    "hungFor": "La fenêtre ne répond pas depuis environ {span}",
+    "hungMember": "Une fenêtre de {name} ne répond pas depuis environ {span}",
+    "hungCount": {
+      "one": "{count} processus dont une fenêtre ne répond pas, la plus ancienne depuis environ {span}",
+      "many": "{count} processus dont une fenêtre ne répond pas, la plus ancienne depuis environ {span}",
+      "other": "{count} processus dont une fenêtre ne répond pas, la plus ancienne depuis environ {span}"
+    },
+    "x86": "32 bits",
+    "x86Hint": "Programme 32 bits",
+    "x86Count": {
+      "one": "{count} processus 32 bits",
+      "many": "{count} processus 32 bits",
+      "other": "{count} processus 32 bits"
+    },
+    "elevated": "S’exécute en tant qu’administrateur",
+    "elevatedCount": {
+      "one": "{count} processus exécuté en tant qu’administrateur",
+      "many": "{count} processus exécutés en tant qu’administrateur",
+      "other": "{count} processus exécutés en tant qu’administrateur"
+    },
+    "invalid": "Signature non valide",
+    "invalidHint": "La signature numérique n’a pas passé la vérification",
+    "invalidReason": "La signature numérique n’a pas passé la vérification : {reason}",
+    "invalidCount": {
+      "one": "{count} processus dont la signature numérique n’a pas passé la vérification",
+      "many": "{count} processus dont la signature numérique n’a pas passé la vérification",
+      "other": "{count} processus dont la signature numérique n’a pas passé la vérification"
+    },
+    "unsigned": "Non signé",
+    "unsignedHint": "Le fichier du programme n’a pas de signature numérique : l’éditeur ne peut pas être confirmé",
+    "unsignedCount": {
+      "one": "{count} processus dont le fichier du programme n’a pas de signature numérique",
+      "many": "{count} processus dont le fichier du programme n’a pas de signature numérique",
+      "other": "{count} processus dont le fichier du programme n’a pas de signature numérique"
+    }
   }
 }

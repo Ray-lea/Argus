@@ -2,12 +2,12 @@
   "visibility": {
     "toggle": "Ocultar processos do sistema",
     "show": "Exibir processos do sistema",
-    "processHint": "Oculta componentes do Windows e processos da lista de ocultação adicional, preservando a lista de exibição fixa. Afeta apenas a exibição da lista.",
+    "processHint": "Oculta componentes do Windows e processos da lista “Também ocultar”, mantendo a lista “Sempre exibir”. Afeta apenas a exibição da lista.",
     "networkHint": "Oculta conexões pertencentes a processos do sistema e entradas sem processo proprietário (PID 0). Afeta apenas a exibição da lista.",
     "edit": "Editar regras de ocultação",
     "description": "As páginas Processos e Conexões compartilham estas regras, mantendo cada uma seu próprio botão de ocultação.",
     "keep": "Sempre exibir",
-    "keepHint": "Tem prioridade sobre o filtro de processos do sistema e a lista de ocultação adicional.",
+    "keepHint": "Tem prioridade sobre o filtro de processos do sistema e a lista “Também ocultar”.",
     "hide": "Também ocultar",
     "hideHint": "Aplica-se apenas quando “Ocultar processos do sistema” está ativado.",
     "namesHint": "Informe nomes de arquivos executáveis separados por vírgulas ou ponto e vírgula, sem diferenciar maiúsculas e minúsculas, até 128 por lista.",
@@ -39,7 +39,7 @@
       "storage": "Serviço de armazenamento",
       "audio": "Serviço de áudio",
       "utility": "Processo utilitário",
-      "crashpad": "Tratador de falhas"
+      "crashpad": "Manipulador de falhas"
     }
   },
   "total": {
@@ -199,7 +199,7 @@
     },
     "memoryPriority": {
       "label": "Prioridade de memória",
-      "title": "Ordem em que o Windows recupera as páginas de memória do processo sob pressão; valores menores são recuperados primeiro."
+      "title": "Ordem em que o Windows recupera as páginas de memória do processo sob pressão; páginas com valores menores são recuperadas primeiro."
     },
     "ioRead": {
       "label": "Leitura de I/O",
@@ -282,11 +282,11 @@
       "title": "Parte do conjunto de trabalho compartilhável com outros processos."
     },
     "peakCommit": {
-      "label": "Pico do tamanho da confirmação",
+      "label": "Pico de confirmação",
       "title": "Pico da memória confirmada privada do processo desde o início."
     },
     "peakVirtualSize": {
-      "label": "Pico do espaço de endereço virtual",
+      "label": "Pico de endereço virtual",
       "title": "Pico do espaço de endereço virtual reservado e confirmado desde o início."
     },
     "pagedPool": {
@@ -334,15 +334,15 @@
       "title": "Total de solicitações de gravação em disco ao longo da vida do processo."
     },
     "ioReadOps": {
-      "label": "Leituras de I/O/s",
+      "label": "Leituras I/O (ops/s)",
       "title": "Operações de leitura de I/O por segundo, incluindo arquivos, rede e dispositivos."
     },
     "ioWriteOps": {
-      "label": "Gravações de I/O/s",
+      "label": "Gravações I/O (ops/s)",
       "title": "Operações de gravação de I/O por segundo, incluindo arquivos, rede e dispositivos."
     },
     "ioOtherOps": {
-      "label": "Outras operações de I/O/s",
+      "label": "Outras I/O (ops/s)",
       "title": "Operações de I/O além de leitura e gravação por segundo, como solicitações de controle de dispositivo."
     },
     "ioReadOpsTotal": {
@@ -354,7 +354,7 @@
       "title": "Total de operações de gravação de I/O ao longo da vida do processo."
     },
     "ioOtherOpsTotal": {
-      "label": "Total de outras operações de I/O",
+      "label": "Total de outras ops. I/O",
       "title": "Total de outras operações de I/O ao longo da vida do processo."
     },
     "type": {
@@ -364,6 +364,10 @@
     "category": {
       "label": "Categoria",
       "title": "Categoria interna detalhada do processo: navegador, WebView2, Node.js, Python, Java e outros."
+    },
+    "signature": {
+      "label": "Assinatura digital",
+      "title": "Quem assinou o arquivo do programa, ou se ele não está assinado ou a assinatura é inválida."
     }
   },
   "noMatch": "Nenhum processo corresponde a “{query}”",
@@ -509,7 +513,7 @@
     "clear": "Limpar",
     "noMatch": "Nenhuma coluna correspondente",
     "fixed": "Fixa",
-    "selectionSummary": "{count} selecionadas",
+    "selectionSummary": "Selecionadas: {count}",
     "virtualAliases": "memória virtual bytes virtuais reserva de endereços"
   },
   "basePriorityBetween": "Prioridade base definida pelo Windows, entre {below} e {above}.",
@@ -527,7 +531,7 @@
     },
     "handlesExtreme": "Mantém {handles} identificadores, muito acima do comum para processos",
     "handlesExtremeGrowing": "Mantém {handles} identificadores, muito acima do comum para processos, e aumentou {growth} em {span}",
-    "handlesGrowing": "A contagem de identificadores continuou crescendo por {span}, subindo {growth} para {handles}",
+    "handlesGrowing": "A contagem de identificadores continuou crescendo por {span}, aumentando {growth} até {handles}",
     "childrenGrowing": "Iniciou {growth} processos filhos em {span} que nunca foram encerrados; {children} estão em execução agora",
     "orphansIdle": "{instances} processos {name} permaneceram após o encerramento do processo pai e não usaram processador por pelo menos {span}",
     "brief": {
@@ -639,5 +643,55 @@
     "serviceHost": "Host de serviço",
     "driver": "Driver",
     "other": "Outros"
+  },
+  "treemap": {
+    "unattributed": "Não atribuído (kernel / cache / compartilhado)",
+    "idle": "Ocioso",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Memória",
+      "sideBySide": "Lado a lado",
+      "stacked": "Empilhados"
+    },
+    "other": "Outros",
+    "filtered": "Sem correspondência"
+  },
+  "marks": {
+    "hung": "Não responde",
+    "hungFor": "A janela não responde há cerca de {span}",
+    "hungMember": "Uma janela de {name} não responde há cerca de {span}",
+    "hungCount": {
+      "one": "{count} processo com uma janela que não responde, a mais antiga há cerca de {span}",
+      "many": "{count} processos com janelas que não respondem, a mais antiga há cerca de {span}",
+      "other": "{count} processos com janelas que não respondem, a mais antiga há cerca de {span}"
+    },
+    "x86": "32 bits",
+    "x86Hint": "Programa de 32 bits",
+    "x86Count": {
+      "one": "{count} processo de 32 bits",
+      "many": "{count} processos de 32 bits",
+      "other": "{count} processos de 32 bits"
+    },
+    "elevated": "Executado como administrador",
+    "elevatedCount": {
+      "one": "{count} processo executado como administrador",
+      "many": "{count} processos executados como administrador",
+      "other": "{count} processos executados como administrador"
+    },
+    "invalid": "Assinatura inválida",
+    "invalidHint": "A assinatura digital não passou na verificação",
+    "invalidReason": "A assinatura digital não passou na verificação: {reason}",
+    "invalidCount": {
+      "one": "{count} processo cuja assinatura digital não passou na verificação",
+      "many": "{count} processos cuja assinatura digital não passou na verificação",
+      "other": "{count} processos cuja assinatura digital não passou na verificação"
+    },
+    "unsigned": "Não assinado",
+    "unsignedHint": "O arquivo do programa não tem assinatura digital, então não é possível confirmar o editor",
+    "unsignedCount": {
+      "one": "{count} processo cujo arquivo de programa não tem assinatura digital",
+      "many": "{count} processos cujos arquivos de programa não têm assinatura digital",
+      "other": "{count} processos cujos arquivos de programa não têm assinatura digital"
+    }
   }
 }

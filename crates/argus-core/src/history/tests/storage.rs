@@ -89,6 +89,43 @@ fn a_move_counts_the_records_the_folder_given_up_keeps() {
 }
 
 #[test]
+fn removing_a_history_folder_keeps_what_argus_did_not_write() {
+    let dir = temp_dir("remove-own");
+    let records = [
+        "2026-01-01.hist",
+        "2026-01-01.idx",
+        "2026-01-01.proc",
+        "2026-01-01.tail",
+        super::super::watch::FILE_NAME,
+    ];
+    for name in records {
+        fs::write(dir.join(name), name).unwrap();
+    }
+    // The user's own, in a folder they chose.
+    fs::write(dir.join("notes.txt"), b"keep").unwrap();
+    fs::create_dir(dir.join("photos")).unwrap();
+    remove_directory(&dir).unwrap();
+    let mut left: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["notes.txt", "photos"]);
+    // No longer marked: a second pass touches nothing.
+    remove_directory(&dir).unwrap();
+    assert!(dir.join("notes.txt").exists());
+    fs::remove_dir_all(&dir).unwrap();
+    // Missing already: nothing to do.
+    remove_directory(&dir).unwrap();
+
+    // A folder Argus alone wrote to goes with its records.
+    let own = temp_dir("remove-empty");
+    fs::write(own.join("2026-01-02.hist"), b"x").unwrap();
+    remove_directory(&own).unwrap();
+    assert!(!own.exists());
+}
+
+#[test]
 fn a_folder_refused_to_standard_rights_is_told_apart() {
     let refused = io::Error::new(io::ErrorKind::PermissionDenied, StandardRightsDenied);
     assert!(denied_to_standard_rights(&refused));

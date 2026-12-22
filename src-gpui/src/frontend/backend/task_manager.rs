@@ -7,6 +7,10 @@ use crate::{
 };
 use argus_service::taskmgr::ready;
 
+/// The preference that fades the window in for a Task Manager entry too
+/// (Settings, Motion); off by default, the window shows at once.
+pub(in crate::frontend) const TASK_MANAGER_FADE: &str = "motion.taskManager";
+
 #[derive(Default)]
 pub(in crate::frontend) struct TaskManagerActivation {
     pub(super) pending: bool,
@@ -74,7 +78,12 @@ impl Desktop {
             return;
         }
         crate::platform::promote_probe(&self.host, self.options.test);
-        crate::shell::show_task_manager(&self.host);
+        // A fade in still shows the window at once (transparent), so the
+        // check below sees it visible; the fade ends opaque on its own.
+        crate::shell::show_task_manager(
+            &self.host,
+            self.prefs.get::<bool>(TASK_MANAGER_FADE, false),
+        );
         startup_timeline::mark(Step::Shown);
         let host = self.host.clone();
         // A callback runs before drawing. Wait through a full redraw before

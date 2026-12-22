@@ -416,13 +416,20 @@ impl Desktop {
             ));
         }
         out.push(self.perf_stats(stats, specs, true, window));
-        out.extend(self.cpu_sensor_bar(cx).map(|bar| {
-            div()
-                .mt(px(18.))
-                .max_w(px(720.))
-                .child(bar)
-                .into_any_element()
-        }));
+        // Not under the processors' grid: the bar's height would come out of
+        // the grid's, which keeps `CORE_GRID_COMFORT` and makes the view
+        // scroll instead (by some 60 px in a 1240 × 800 window). The
+        // temperature figure still says why and leads to the setting
+        // (`sensor_stat`).
+        if !logical {
+            out.extend(self.cpu_sensor_bar(cx).map(|bar| {
+                div()
+                    .mt(px(18.))
+                    .max_w(px(720.))
+                    .child(bar)
+                    .into_any_element()
+            }));
+        }
         out
     }
 

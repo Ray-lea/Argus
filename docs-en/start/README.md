@@ -14,7 +14,7 @@ The table below lists Argus's main features and where to learn more:
 
 | Feature | Description | Details |
 | --- | --- | --- |
-| Processes | View by apps, process tree, or flat list with search, sorting, and ending process trees | [Processes](../guide/processes.md) |
+| Processes | View by apps, process tree, flat list, or distribution with search, sorting, and ending process trees; marks 32-bit, not-responding, and signature-problem programs beside their names | [Processes](../guide/processes.md) |
 | Performance | Per-core CPU usage, clock speed, temperature, and power, plus memory, disk, network, and GPU | [Performance](../guide/performance.md) |
 | History | Pick a time range and click any point on the chart to inspect the busiest processes at that moment | [History](../guide/history.md) |
 | Services and startup | Start, stop, and delete services, change startup types; enable, disable, or delete startup apps | [Services and startup](../guide/services.md) |

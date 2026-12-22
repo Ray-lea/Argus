@@ -73,8 +73,9 @@
       "default": "Ouvrir la page par défaut"
     },
     "closeToTray": {
-      "title": "Conserver dans la zone de notification à la fermeture",
-      "desc": "Lorsqu’il est masqué, Argus continue d’enregistrer l’historique et d’appliquer les règles.",
+      "title": "Continuer en arrière-plan après la fermeture",
+      "desc": "À la fermeture de la fenêtre, Argus reste en arrière-plan ; le moniteur de barre des tâches, le moniteur de bureau, l’historique et les règles continuent de fonctionner.",
+      "off": "La fermeture de la fenêtre quitte Argus ; le moniteur de barre des tâches, le moniteur de bureau, l’historique et les règles s’arrêtent avec lui.",
       "error": "Impossible d’enregistrer le paramètre : {error}"
     }
   },
@@ -308,19 +309,24 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (indisponible)",
       "error": "Impossible de changer le GPU de rendu : {error}"
+    },
+    "taskManager": {
+      "title": "Fondu depuis les accès au Gestionnaire des tâches",
+      "desc": "Affiche la fenêtre en fondu lorsque Ctrl+Shift+Esc, le menu de la barre des tâches ou un autre accès au Gestionnaire des tâches ouvre Argus. Désactivé, la fenêtre apparaît immédiatement, même si le système est surchargé."
     }
   },
   "data": {
     "intervalDesc": "Des intervalles plus courts donnent des graphiques plus fins mais font que Argus lui-même utilise plus de ressources.",
     "minimized": {
-      "title": "Actualisation lorsque la fenêtre est réduite"
+      "title": "Actualisation lorsque la fenêtre est réduite",
+      "desc": "S’applique lorsque la fenêtre est réduite dans la barre des tâches. Un intervalle plus long réduit la charge en arrière-plan, mais retarde les règles pour les nouveaux processus et l’échantillonnage de l’historique."
     },
     "tray": {
-      "title": "Actualisation dans la zone de notification"
+      "title": "Actualisation dans la zone de notification",
+      "desc": "S’applique lorsqu’Argus tourne en arrière-plan fenêtre fermée ou que la fenêtre est masquée dans la zone de notification, pas lorsqu’elle est réduite. Un intervalle plus long réduit la charge en arrière-plan, mais retarde les règles pour les nouveaux processus et l’échantillonnage de l’historique."
     },
     "background": {
       "error": "Impossible d’enregistrer le taux de rafraîchissement : {error}",
-      "desc": "Un intervalle plus long réduit la charge en arrière-plan, mais retarde les règles pour les nouveaux processus et l’échantillonnage de l’historique.",
       "fastHint": "Les intervalles inférieurs à 5 secondes augmentent l’utilisation du CPU et la consommation en arrière-plan."
     },
     "releaseHidden": {
@@ -574,6 +580,7 @@
     "notify": {
       "title": "Signaler les nouvelles versions",
       "desc": "Lorsque la fenêtre est masquée dans la zone de notification ou n’est pas au premier plan, une notification Windows signale les nouvelles versions. Cliquez dessus pour voir les nouveautés. Désactivé, seule la fenêtre affiche l’avis.",
+      "manual": "La recherche automatique des mises à jour est désactivée : les nouvelles versions ne sont signalées qu’après un clic sur « Rechercher des mises à jour ».",
       "trayHidden": "L’icône de la zone de notification est masquée : les nouvelles versions sont signalées dans la fenêtre à son ouverture."
     }
   },
@@ -821,12 +828,14 @@
     "open": "Nettoyer les composants système",
     "dialogTitle": "Nettoyer les composants système de la version portable",
     "dialogLead": "Les éléments actifs seront restaurés et supprimés dans un ordre sûr (une seule demande administrateur si nécessaire) :",
+    "sharedScope": "Le remplacement du Gestionnaire des tâches et le service privilégié s’appliquent à tout le PC : ils sont retirés même si un autre compte ou un Argus installé les a activés. L’exécution en tant qu’administrateur et le lancement à l’ouverture de session ne sont nettoyés que pour ce compte.",
     "statusWillRestore": "Restaurera le Gestionnaire des tâches de Windows",
     "statusWillUninstall": "Arrêtera et supprimera le service et les fichiers protégés",
     "statusWillRemove": "Sera supprimé",
     "statusDeletePending": "En attente de finalisation par Windows",
     "statusNotEnabled": "Non activé",
     "statusChecking": "Vérification…",
+    "statusUnknown": "Vérification impossible",
     "pawnioNote": "Le pilote partagé PawnIO n’est pas désinstallé ici ; si aucun autre logiciel ne l’utilise, désinstallez-le séparément dans Paramètres Windows → Applications.",
     "openApps": "Ouvrir Applications",
     "deleteData": "Supprimer aussi les réglages, l’historique et les journaux",
@@ -839,8 +848,21 @@
     "doneCopyLocked": "Le service, la tâche planifiée et le remplacement du Gestionnaire des tâches ont été retirés ; la copie protégée en cours d’exécution sera supprimée au prochain redémarrage de Windows. Vous pouvez maintenant quitter Argus et supprimer le fichier.",
     "doneDataLeft": "Des fichiers de ces dossiers restent utilisés et peuvent être supprimés après avoir quitté Argus : {paths}",
     "nothingToClean": "Aucun composant système à nettoyer. Vous pouvez quitter Argus et supprimer directement le fichier.",
+    "uncertain": "L’état de certains composants système n’a pas pu être vérifié. Lancez le nettoyage avant de supprimer le fichier ; il les vérifie à nouveau et retire ceux qui sont encore actifs.",
     "revealAndQuit": "Afficher le fichier et quitter",
     "quitOnly": "Quitter Argus",
     "failed": "Échec du nettoyage : {error}"
+  },
+  "nameMarks": {
+    "title": "Indicateurs à côté des noms",
+    "desc": "Indique après le nom, sur les pages Processus et Historique, l’état et la nature du programme.",
+    "hung": "Programmes qui ne répondent pas",
+    "hungDesc": "Lorsqu’une fenêtre du processus cesse de répondre. Les processus suspendus sont exclus.",
+    "x86": "Programmes 32 bits",
+    "elevated": "Exécutés en tant qu’administrateur",
+    "elevatedDesc": "Uniquement les processus des sessions utilisateur qui ne sont pas des processus système.",
+    "signature": "Signature numérique",
+    "signatureDesc": "Signale les programmes non signés ou dont la signature n’est pas valide. Si cette option est désactivée, les signatures ne sont vérifiées que lorsque la colonne « Signature numérique » est affichée ou que les détails sont ouverts.",
+    "summary": "{on} sur {total} activés"
   }
 }

@@ -53,8 +53,6 @@ pub use memory::memory_info;
 pub use memory::{MemoryInfo, MemorySensors, MemorySlot, MemoryTemperature, MemoryTiming};
 pub use net::{NicInfo, NicStats};
 pub use npu::NpuStats;
-#[cfg(windows)]
-pub use sensors::set_energy_meter_paused;
 pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 #[cfg(windows)]
 pub use smooth_motion::smooth_motion_enabled;
@@ -300,7 +298,24 @@ impl HardwareTracker {
 
     pub(crate) fn sample(&mut self, busy_gpus: BusyGpuSet<'_>) -> Hardware {
         use crate::diagnostics::startup_phase;
+        use crate::standby;
         use windows::Win32::System::Threading::{ALL_PROCESSOR_GROUPS, GetActiveProcessorCount};
+        // A previous device may have blocked across the display turning off.
+        fn device<T: Default>(
+            phase: &'static str,
+            startup: &'static str,
+            read: impl FnOnce() -> T,
+        ) -> T {
+            standby::read(|| {
+                crate::diagnostics::sample_phase(phase, || {
+                    crate::diagnostics::startup_phase(startup, read)
+                })
+            })
+            .unwrap_or_default()
+        }
+        if standby::active().is_none() {
+            return Hardware::default();
+        }
         if unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) } != self.cpu.logical {
             self.cpu = Arc::new(cpu::cpu_info());
             self.sensors = sensors::Sensors::new(self.cpu.clone());
@@ -353,19 +368,13 @@ impl HardwareTracker {
             cpu_sensors: None,
             memory: self.memory.clone(),
             memory_sensors: None,
-            disks: crate::diagnostics::sample_phase("disks", || {
-                startup_phase("hardware.disk-sample", || self.disks.sample())
-            }),
+            disks: device("disks", "hardware.disk-sample", || self.disks.sample()),
             nics: nics.stats,
             topology: self.last_topology.clone(),
-            gpus: crate::diagnostics::sample_phase("gpu", || {
-                startup_phase("hardware.gpu-sample", || self.gpus.sample(busy_gpus))
-            }),
-            npus: crate::diagnostics::sample_phase("npu", || {
-                startup_phase("hardware.npu-sample", || self.npus.sample())
-            }),
-            batteries: crate::diagnostics::sample_phase("battery", || {
-                startup_phase("hardware.battery-sample", || self.batteries.sample())
+            gpus: device("gpu", "hardware.gpu-sample", || self.gpus.sample(busy_gpus)),
+            npus: device("npu", "hardware.npu-sample", || self.npus.sample()),
+            batteries: device("battery", "hardware.battery-sample", || {
+                self.batteries.sample()
             }),
         }
     }

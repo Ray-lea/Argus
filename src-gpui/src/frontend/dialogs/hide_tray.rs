@@ -29,8 +29,7 @@ impl Reopen {
             .then(|| settings.hotkey.clone()),
             taskbar: settings.taskbar_monitor.enabled,
             // As `sync_monitors` shows it: not with nothing to show.
-            desktop: settings.desktop_monitor.enabled
-                && !settings.desktop_monitor.metrics.is_empty(),
+            desktop: settings.desktop_monitor.shown(),
         }
     }
 

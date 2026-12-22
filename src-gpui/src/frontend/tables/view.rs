@@ -185,6 +185,7 @@ impl Desktop {
                 .as_ref()
                 .map(|built| built.rows.clone());
             let leaks = self.process.leaks.clone();
+            let marks = name_marks::Shown::load(&self.prefs);
             let entries = self.list_entries(page);
             let list_widths = self.list_widths(page);
             let selected = self
@@ -213,6 +214,7 @@ impl Desktop {
                         scope,
                         measured,
                         leaks: &leaks,
+                        marks,
                         entries,
                         list_widths,
                     },
@@ -239,7 +241,8 @@ impl Desktop {
     /// the process page, whose list is drawn narrower than it is laid out while
     /// the details pane opens or closes.
     pub(in crate::frontend) fn table_scrollbar(&self, cx: &App) -> Option<scrollbar::Scrollbar> {
-        if self.process.rows.is_empty() {
+        // The distribution view draws no rows, so it has nothing to scroll.
+        if self.process.rows.is_empty() || self.shows_treemap() {
             return None;
         }
         let table = self.table_chrome.table.as_ref()?;
@@ -254,7 +257,7 @@ impl Desktop {
     /// The process list's groups beside its scrollbar (`groups::Rail`), for
     /// the page to draw under the bar, where it draws the bar.
     pub(in crate::frontend) fn table_group_rail(&self) -> Option<AnyElement> {
-        if self.process.rows.is_empty() {
+        if self.process.rows.is_empty() || self.shows_treemap() {
             return None;
         }
         let table = self.table_chrome.table.as_ref()?;
@@ -320,6 +323,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if self.shows_treemap() {
+            return self.treemap_view(window, cx);
+        }
         if self.table_chrome.table.is_none() {
             let owner = cx.entity().downgrade();
             let tips = self.table_chrome.tips.clone();
@@ -606,6 +612,7 @@ impl Desktop {
                         scope,
                         measured,
                         leaks: &leaks,
+                        marks: name_marks::Shown::load(&self.prefs),
                         entries,
                         list_widths,
                     },

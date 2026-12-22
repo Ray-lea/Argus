@@ -360,6 +360,10 @@
     "category": {
       "label": "カテゴリ",
       "title": "プロセスの詳細な内部カテゴリ（ブラウザー、WebView2、Node.js、Python、Java など）です。"
+    },
+    "signature": {
+      "label": "デジタル署名",
+      "title": "プログラム ファイルの署名者です。署名がない場合や検証できなかった場合はその旨を示します。"
     }
   },
   "noMatch": "「{query}」に一致するプロセスはありません",
@@ -613,5 +617,45 @@
     "serviceHost": "サービス ホスト",
     "driver": "ドライバー",
     "other": "その他"
+  },
+  "treemap": {
+    "unattributed": "未割り当て（カーネル / キャッシュ / 共有）",
+    "idle": "アイドル",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "メモリ",
+      "sideBySide": "左右",
+      "stacked": "上下"
+    },
+    "other": "その他",
+    "filtered": "一致しないもの"
+  },
+  "marks": {
+    "hung": "応答なし",
+    "hungFor": "ウィンドウが応答していません (約 {span})",
+    "hungMember": "{name} のウィンドウが応答していません (約 {span})",
+    "hungCount": {
+      "other": "{count} 件のプロセスのウィンドウが応答していません (最長 約 {span})"
+    },
+    "x86": "32 ビット",
+    "x86Hint": "32 ビット プログラム",
+    "x86Count": {
+      "other": "{count} 件のプロセスが 32 ビット プログラム"
+    },
+    "elevated": "管理者として実行中",
+    "elevatedCount": {
+      "other": "{count} 件のプロセスが管理者として実行中"
+    },
+    "invalid": "署名が無効",
+    "invalidHint": "デジタル署名を検証できませんでした",
+    "invalidReason": "デジタル署名を検証できませんでした: {reason}",
+    "invalidCount": {
+      "other": "{count} 件のプロセスのデジタル署名を検証できませんでした"
+    },
+    "unsigned": "署名なし",
+    "unsignedHint": "プログラム ファイルにデジタル署名がなく、発行元を確認できません",
+    "unsignedCount": {
+      "other": "{count} 件のプロセスのプログラム ファイルにデジタル署名がありません"
+    }
   }
 }

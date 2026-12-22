@@ -13,7 +13,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `disk_details.rs` | 返回结构与查询入口：`query` 只做本地读取，`query_privileged` 另加特权服务的固定查询 |
-| `io.rs` | 以零访问权限句柄执行本地查询：存储属性、NVMe 协议查询与 PCIe 链路 |
+| `io.rs` | 以零访问权限句柄执行本地查询：存储属性、NVMe 协议查询与 PCIe 链路；`HealthLog` 供周期采样改读健康日志温度（见[磁盘的计数与温度](hardware.md#磁盘的计数与温度)） |
 | `nvme.rs` | 解析 NVMe Identify Controller 与健康日志（02h） |
 | `pcie.rs` | 读取匹配的磁盘控制器的 PnP 链路属性（不读取 PCI 寄存器），并给出磁盘控制器的驱动服务名 |
 | `legacy.rs` | 固定的只读健康查询：Windows 故障预测，以及 ATA、SAT 与 SCSI 命令；按 USB 设备的型号表安排 USB 桥接查询的顺序 |

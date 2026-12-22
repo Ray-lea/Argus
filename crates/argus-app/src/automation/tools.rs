@@ -4,10 +4,11 @@
 //! text: they are not interface text and do not go through `locales/`. The
 //! tools carry no `title` (clients show it to the user) for the same reason.
 
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::format::parse_time;
-use super::protocol::{HistorySort, ProcessSort, Query};
+use super::protocol::{HistorySort, ProcessSort, Query, SeriesMetrics};
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
@@ -76,7 +77,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_process",
-        description: "Details of one running process by its PID: path, publisher and version, parent and children, titles of its taskbar windows, CPU, memory, disk, network and GPU use, threads, handles, and whether it is elevated, suspended or in efficiency mode.",
+        description: "Details of one running process by its PID: path, publisher, version and digital signature, parent and children, titles of its taskbar windows, CPU, memory, disk, network and GPU use, threads, handles, and whether it is elevated, suspended or in efficiency mode.",
         arguments: || {
             vec![(
                 "pid",
@@ -93,12 +94,16 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_history_series",
-        description: "Recorded values of up to eight metrics over a time range, averaged into at most `points` buckets, with each bucket's mean and maximum, and the periods with nothing recorded. list_history_metrics names the keys.",
+        description: "Supply either `keys` for up to eight metrics or `adapter` for one network adapter's receive and send rates. Returns means and maxima over at most `points` buckets and periods with no recordings. list_history_metrics gives the keys and adapter labels.",
         arguments: || {
             let mut arguments = vec![
                 (
                     "keys",
                     json!({"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 8, "description": "Metric keys from list_history_metrics."}),
+                ),
+                (
+                    "adapter",
+                    json!({"type": "string", "minLength": 1, "description": "Exact network adapter label for this time range, e.g. Wi-Fi. Use keys if the label is ambiguous or only one direction was recorded."}),
                 ),
                 (
                     "points",
@@ -108,7 +113,7 @@ const TOOLS: &[Tool] = &[
             arguments.extend(range_arguments());
             arguments
         },
-        required: &["keys"],
+        required: &[],
     },
     Tool {
         name: "find_history_events",
@@ -171,7 +176,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "list_startup_items",
-        description: "Programs set to start when the user signs in, whether each is enabled, and whether changing it requires administrator rights (needsAdmin).",
+        description: "Programs set to start at sign-in or boot, and scheduled tasks that run at set times: whether each is enabled, what starts a scheduled task (triggers: boot, logon, time, daily, weekly, monthly), and whether changing it requires administrator rights (needsAdmin).",
         arguments: Vec::new,
         required: &[],
     },
@@ -283,6 +288,9 @@ pub fn list() -> Value {
                 .into_iter()
                 .map(|(name, schema)| (name.to_owned(), schema))
                 .collect();
+            // Plain object schemas only: some clients' function calling accepts
+            // no type lists or conditionals and then drops every tool. `query`
+            // takes a null argument as left out and enforces `keys` xor `adapter`.
             json!({
                 "name": tool.name,
                 "description": tool.description,
@@ -379,19 +387,19 @@ pub fn query(
         }
         "get_history_series" => {
             let (from, to) = args.range()?;
-            let keys = match given.get("keys") {
-                Some(Value::Array(keys)) => keys
-                    .iter()
-                    .map(|k| k.as_str().map(str::to_owned))
-                    .collect::<Option<Vec<_>>>()
-                    .ok_or_else(|| bad("`keys` is a list of metric keys."))?,
-                _ => return Err(bad("`keys` is a list of metric keys.")),
+            // A null argument counts as absent, as for every other tool.
+            let metrics = match (args.get("keys"), args.get("adapter")) {
+                (Some(keys), None) => SeriesMetrics::Keys(
+                    Vec::<String>::deserialize(keys)
+                        .map_err(|_| bad("`keys` is a list of metric keys."))?,
+                ),
+                (None, Some(Value::String(name))) => SeriesMetrics::Adapter(name.clone()),
+                (None, Some(_)) => return Err(bad("`adapter` is a network adapter name.")),
+                _ => return Err(bad("Provide exactly one of `keys` or `adapter`.")),
             };
-            if keys.is_empty() || keys.len() > 8 {
-                return Err(bad("Ask for one to eight metric keys."));
-            }
+            metrics.validate().map_err(bad)?;
             Query::HistorySeries {
-                keys,
+                metrics,
                 from,
                 to,
                 points: args.count("points", 60, 200)?,
@@ -672,7 +680,7 @@ mod tests {
                 json!({"keys": ["cpu", "mem"], "points": 30})
             ),
             Ok(Query::HistorySeries {
-                keys: vec!["cpu".into(), "mem".into()],
+                metrics: SeriesMetrics::Keys(vec!["cpu".into(), "mem".into()]),
                 from: NOW - DAY_MS,
                 to: NOW,
                 points: 30
@@ -732,6 +740,32 @@ mod tests {
             ask("get_network_topology", json!({})),
             Ok(Query::NetworkTopology)
         );
+        // Clients that fill unset optional arguments with null are answered
+        // as if they had left them out.
+        assert_eq!(
+            ask(
+                "get_history_series",
+                json!({"keys": ["cpu"], "adapter": null})
+            ),
+            Ok(Query::HistorySeries {
+                metrics: SeriesMetrics::Keys(vec!["cpu".into()]),
+                from: NOW - DAY_MS,
+                to: NOW,
+                points: 60
+            })
+        );
+        assert_eq!(
+            ask(
+                "get_history_series",
+                json!({"keys": null, "adapter": "Wi-Fi"})
+            ),
+            Ok(Query::HistorySeries {
+                metrics: SeriesMetrics::Adapter("Wi-Fi".into()),
+                from: NOW - DAY_MS,
+                to: NOW,
+                points: 60
+            })
+        );
     }
 
     #[test]
@@ -744,6 +778,19 @@ mod tests {
             ("get_process", json!({})),
             ("get_process", json!({"pid": -1})),
             ("get_history_series", json!({"keys": []})),
+            ("get_history_series", json!({})),
+            ("get_history_series", json!({"keys": null, "adapter": null})),
+            ("get_history_series", json!({"adapter": "  "})),
+            ("get_history_series", json!({"adapter": 3})),
+            (
+                "get_history_series",
+                json!({"adapter": "Wi-Fi", "keys": ["cpu"]}),
+            ),
+            (
+                "get_history_series",
+                json!({"adapter": "Wi-Fi", "points": 201}),
+            ),
+            ("get_history_series", json!({"keys": vec!["cpu"; 9]})),
             ("find_history_events", json!({"from": "yesterday"})),
             (
                 "find_history_events",

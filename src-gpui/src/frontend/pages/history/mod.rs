@@ -11,6 +11,7 @@ mod axes;
 mod bar;
 mod chooser;
 mod lanes;
+mod marks;
 mod navigator;
 mod picker;
 mod readings;
@@ -23,6 +24,8 @@ mod transition;
 
 use crate::frontend::held::Heard;
 use crate::frontend::motion;
+// Not exported with the configuration (`transfer`): it names the programs run.
+use argus_app::settings::transfer::HISTORY_KINDS;
 use argus_core::watch::WatchState;
 use readings::Reading;
 use series::{FRAME, HOUR, MINUTE, Points, SECOND};
@@ -809,27 +812,32 @@ impl Desktop {
     pub(in crate::frontend) fn history_learn_kinds(&mut self) {
         if !self.perf.history.kinds.loaded {
             self.perf.history.kinds =
-                state::Kinds::from_saved(&self.prefs.get::<Value>("history.kinds", Value::Null));
+                state::Kinds::from_saved(&self.prefs.get::<Value>(HISTORY_KINDS, Value::Null));
         }
         // Per name: whether one instance is an app, whether all are ones
-        // Task Manager lists as Windows' (`model::SectionKind::of`).
-        let mut by_name: HashMap<&str, (bool, bool)> = HashMap::new();
+        // Task Manager lists as Windows' (`model::SectionKind::of`), and
+        // what they tell of the program for the marks after the name.
+        let mut by_name: HashMap<&str, (bool, bool, state::Told)> = HashMap::new();
         for process in self.snapshot.as_ref().map_or(&[][..], |s| &s.processes) {
             let name = process.name.as_ref();
             if name.is_empty() {
                 continue;
             }
-            let entry = by_name.entry(name).or_insert((false, true));
+            let entry = by_name
+                .entry(name)
+                .or_insert((false, true, state::Told::default()));
             entry.0 |= process.in_apps();
             entry.1 &= process.windows_core;
+            entry.2.add(process);
         }
         let mut changed = false;
-        for (name, (app, windows)) in by_name {
+        for (name, (app, windows, told)) in by_name {
             changed |= self.perf.history.kinds.note(name, app, windows);
+            changed |= self.perf.history.kinds.note_marks(name, told);
         }
         if changed {
             self.prefs
-                .set("history.kinds", self.perf.history.kinds.saved());
+                .set(HISTORY_KINDS, self.perf.history.kinds.saved());
         }
     }
 
@@ -859,7 +867,7 @@ impl Desktop {
     pub(in crate::frontend) fn history_forget_kinds(&mut self) {
         self.perf.history.kinds.clear();
         self.perf.history.kinds.loaded = true;
-        self.prefs.set("history.kinds", Value::Null);
+        self.prefs.set(HISTORY_KINDS, Value::Null);
     }
 
     /// The readings there are, from what was recorded.

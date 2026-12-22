@@ -103,6 +103,10 @@ impl Fixture {
         let end = length - (clock * scale).round() as i32;
         let strip = window(strip, Some(host), along(0, end));
         let buttons = window(buttons, Some(strip), along(end - 196, 196));
+        // A classic taskbar shows the list that draws its buttons, as
+        // Windows 11's own taskbar does not (`laid_out_classic`). The hidden
+        // root keeps it off the screen.
+        let _ = unsafe { ShowWindow(buttons, SW_SHOWNA) };
         let groups = (0..6)
             .map(|i| Group {
                 cells: vec![Cell {
@@ -476,6 +480,59 @@ fn classic_bar_follows_the_tray_and_restores_within_the_strip() {
 }
 
 #[test]
+fn classic_bar_without_a_tray_ends_by_the_clock_while_it_shows() {
+    use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNA, ShowWindow};
+    // Another display's classic taskbar: no notification area, only the
+    // clock's window after the buttons' strip, unless it is turned off.
+    for shown in [false, true] {
+        let mut bar = Fixture::new(false);
+        let scale = unsafe { GetDpiForWindow(bar.host) }.max(96) as f32 / 96.;
+        let length = {
+            let host = rect_of(bar.host).unwrap();
+            host[2] - host[0]
+        };
+        let reserve = (160. * scale).round() as i32;
+        let clock_at = length - (75. * scale).round() as i32;
+        register(w!("ClockButton"), Some(stand_in_procedure), None);
+        let clock = window(
+            w!("ClockButton"),
+            Some(bar.host),
+            [clock_at, 0, length - clock_at, 48],
+        );
+        if shown {
+            unsafe {
+                let _ = ShowWindow(clock, SW_SHOWNA);
+            }
+        }
+        let strip = unsafe { GetParent(bar.buttons) }.unwrap();
+        unsafe {
+            SetWindowPos(
+                strip,
+                None,
+                0,
+                0,
+                clock_at,
+                48,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+            .unwrap();
+        }
+        let start = bar.span().0;
+        bar.lay((start, clock_at));
+        bar.refresh();
+        let monitor = bar.monitor();
+        if shown {
+            assert_eq!(monitor.1, clock_at - bar.gap());
+        } else {
+            assert!(monitor.1 <= length - reserve);
+        }
+        assert!(bar.span().1 < monitor.0);
+        bar.worker.detach();
+        assert_eq!(bar.span(), (start, clock_at));
+    }
+}
+
+#[test]
 fn classic_bar_keeps_the_offset_from_the_tray_and_stops_where_the_room_ends() {
     let mut bar = Fixture::with_readings(false);
     let length = bar.button_length();
@@ -802,6 +859,42 @@ impl Other {
         };
         bar.lay(span);
         self.set = Some(span.1 - span.0);
+    }
+}
+
+#[test]
+fn classic_bar_turned_off_and_on_beside_another_program_comes_back_where_it_was() {
+    let mut bar = Fixture::new(false);
+    Arc::make_mut(&mut bar.worker.shared.state.lock().unwrap().groups).truncate(1);
+    let natural = bar.span();
+    let mut other = Other {
+        at_end: true,
+        own: (natural.1 - natural.0) / 6,
+        set: None,
+    };
+    assert!(other.own > 2 * bar.gap());
+    // The other program there first, as when Argus starts after it.
+    other.check(&bar);
+    let alone = bar.span();
+    assert_eq!(alone, (natural.0, natural.1 - other.own));
+    let settle = |bar: &mut Fixture, other: &mut Other| {
+        for _ in 0..3 {
+            bar.refresh();
+            other.check(bar);
+        }
+        bar.monitor()
+    };
+    let first = settle(&mut bar, &mut other);
+    assert!(first.1 <= alone.1);
+    // Each time it goes, the monitor gives back the other program's share
+    // too: taking it again, the other program leaves the buttons as it did
+    // alone, not its share shorter each time, nor the monitor further from
+    // the tray each time it comes back (#708).
+    for _ in 0..3 {
+        bar.worker.detach();
+        other.check(&bar);
+        assert_eq!(bar.span(), alone);
+        assert_eq!(settle(&mut bar, &mut other), first);
     }
 }
 

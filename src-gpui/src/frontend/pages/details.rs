@@ -112,6 +112,11 @@ const TIP_LINE_HEIGHT: f32 = 1.5;
 /// The tips' heading row: 6 px above and below one line of tip text, the
 /// same space the tips keep between themselves.
 const TIP_HEADING_HEIGHT: f32 = 30.;
+/// Space right of the tips' 24 px close button, which puts its 14 px glyph
+/// 12 px in from the box, as far as the tips' own icons sit from the left.
+const TIP_CLOSE_INSET: f32 = 7.;
+/// Preference set once the tips are closed: they do not show again.
+const TIPS_DISMISSED: &str = "overviewTipsDismissed";
 /// Inline panel-button badge drawn inside the overview tip: its box, horizontal
 /// margin, glyph size, baseline offset from top (bottom of the glyph centred
 /// inside the 1 px border), and drop below the surrounding text baseline.
@@ -288,13 +293,22 @@ impl Desktop {
         })
     }
 
-    /// Tells the sampler which process rows need the counters only some
+    /// Tells the sampler what the lists and this pane need beyond the usual
+    /// readings: the programs' signatures, and the counters only some
     /// optional columns and this pane show: every row's for such a column,
     /// else those of the processes the pane shows. With `fill`, rows that
     /// join are sampled at once; not for the pane while paused, as that
     /// would move the list held still.
     pub(in crate::frontend) fn sync_extra_counters(&self, fill: bool) {
-        let rows = if columns::Preferences::load(&self.prefs).needs_extra_counters() {
+        let shown = columns::Preferences::load(&self.prefs);
+        // Every program is checked while the lists show what that tells; the
+        // pane has the selected one checked itself (`details_track`).
+        crate::commands::set_signature_checks(
+            self.host.app(),
+            shown.shows_signatures()
+                || argus_view_logic::name_marks::Shown::load(&self.prefs).signature,
+        );
+        let rows = if shown.needs_extra_counters() {
             ExtraCounters::All
         } else if self.nav.page == Page::Processes && self.details_shown() {
             let pids = |members: &mut dyn Iterator<Item = &argus_core::ProcessRow>| {
@@ -334,11 +348,24 @@ impl Desktop {
         let target = self
             .details_pick(key)
             .and_then(|picked| picked.process)
-            .map(|p| (p.pid, p.create_time.0, p.path.as_deref().map(str::to_owned)));
-        if let Some((pid, create_time, path)) = target {
+            .map(|p| {
+                let path = p.path.as_deref().map(str::to_owned);
+                (p.pid, p.create_time.0, path, p.signature.is_none())
+            });
+        if let Some((pid, create_time, path, unchecked)) = target {
             // Past the latest few, only this row's details stay.
             if self.held.details.len() > 8 {
                 self.held.details.retain(|held, _| held == key);
+                self.held.signatures.retain(|held, _| held == key);
+            }
+            if unchecked && let Some(path) = path.clone() {
+                self.request(
+                    crate::app_command::AppCommand::CheckSignature { path },
+                    Some(Answer::Signature(key.to_owned())),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
             }
             self.request(
                 crate::app_command::AppCommand::ProcessDetails {
@@ -741,7 +768,7 @@ impl Desktop {
                 .child(self.details_tasks(units));
         }
 
-        let sheet = self.details_sheet(picked, info);
+        let sheet = self.details_sheet(key, picked, info);
         // One name width for every section, so the readings line up.
         let names = self.fact_name_width(
             [
@@ -883,6 +910,7 @@ impl Desktop {
                         .text_color(p.faint)
                         .child(fact.text)
                         .into_any_element(),
+                    Look::Alert => div().text_color(p.io).child(fact.text).into_any_element(),
                     Look::Hinted(id, tip) => div()
                         .id(SharedString::from(id))
                         .child(fact.text)
@@ -1542,84 +1570,96 @@ impl Desktop {
                 )
                 .child(div().flex_1().min_w_0().child(content))
         };
-        // The tips fold under their own heading, which stays as one line;
-        // the choice is kept like the hardware list's.
-        let expanded = self.prefs.get("overviewTipsExpanded", true);
-        let toggle = SharedString::from("overview-tips");
-        let heading = Button::new(toggle.clone())
-            .relative()
-            .w_full()
-            .h(px(TIP_HEADING_HEIGHT))
-            .line_height(relative(TIP_LINE_HEIGHT))
-            .px(px(12.))
-            .gap(px(8.))
-            .justify_start()
-            // Inside the box's 1 px border.
-            .rounded(px(5.))
-            .hover(move |style| style.bg(p.hover))
-            .active(move |style| style.bg(p.press))
-            .accessibility_label(label(if expanded {
-                "details.overview.tipsCollapse"
-            } else {
-                "details.overview.tipsExpand"
-            }))
-            .child(
-                div()
-                    .w(px(14.))
-                    .flex_shrink_0()
-                    .child(icon("TipIcon", accent).w(px(14.)).h(px(14.))),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(theme::LABEL_WEIGHT)
-                    .child(label("details.overview.tips")),
-            )
-            .child(self.moving_icon(
-                &toggle,
-                if expanded { "ChevronUp" } else { "ChevronDown" },
-                Some(p.muted),
-                Some(px(14.)),
-            ))
-            .child(self.icon_probe(&toggle))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.act(
-                    FrontendAction::Preference("overviewTipsExpanded".into(), json!(!expanded)),
-                    window,
-                    cx,
-                )
-            }))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
-        let tips = div()
-            .mt(px(16.))
-            .flex()
-            .flex_col()
-            .border_1()
-            .border_dashed()
-            .border_color(design_color("stroke-strong", cx))
-            .rounded(px(6.))
-            .text_color(p.muted)
-            .text_size(theme::font(TIP_SIZE))
-            .line_height(relative(TIP_LINE_HEIGHT))
-            .child(heading)
-            .when(expanded, |tips| {
-                tips.child(
+        let mut body = div().flex().flex_col().child(head);
+        // The tips show until closed, then stay away for good.
+        if !self.prefs.get(TIPS_DISMISSED, false) {
+            let name = label("details.overview.tipsDismiss");
+            let tip_name = name.clone();
+            let close = SharedString::from("overview-tips-close");
+            let anchors = self.nav.anchors.clone();
+            let anchor = close.clone();
+            let heading = div()
+                .flex()
+                .items_center()
+                .h(px(TIP_HEADING_HEIGHT))
+                .pl(px(12.))
+                .pr(px(TIP_CLOSE_INSET))
+                .gap(px(8.))
+                .child(
                     div()
-                        .px(px(12.))
-                        .pb(px(10.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .child(tip(
-                            "PointerIcon",
-                            label("details.overview.selectTip").into_any_element(),
-                        ))
-                        .child(tip("PanelIcon", self.overview_close_tip())),
+                        .w(px(14.))
+                        .flex_shrink_0()
+                        .child(icon("TipIcon", accent).w(px(14.)).h(px(14.))),
                 )
-            });
-        let mut body = div().flex().flex_col().child(head).child(tips);
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .font_weight(theme::LABEL_WEIGHT)
+                        .child(label("details.overview.tips")),
+                )
+                .child(
+                    Button::new(close)
+                        .relative()
+                        .size(px(24.))
+                        .flex_shrink_0()
+                        .rounded(px(4.))
+                        .hover(move |style| style.bg(p.hover))
+                        .active(move |style| style.bg(p.press))
+                        .accessibility_label(name)
+                        .tooltip(move |window, cx| widgets::tooltip(tip_name.clone(), window, cx))
+                        .child(icon("DismissIcon", p.muted).w(px(14.)).h(px(14.)))
+                        // Where tests press it (`clickAnchor`).
+                        .when(self.options.test, |button| {
+                            button.child(
+                                canvas(
+                                    move |bounds, _, _| {
+                                        anchors.borrow_mut().insert(anchor.clone(), bounds);
+                                    },
+                                    |_, _, _, _| {},
+                                )
+                                .absolute()
+                                .inset_0(),
+                            )
+                        })
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.act(
+                                FrontendAction::Preference(TIPS_DISMISSED.into(), json!(true)),
+                                window,
+                                cx,
+                            )
+                        }))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+                );
+            body = body.child(
+                div()
+                    .mt(px(16.))
+                    .flex()
+                    .flex_col()
+                    .border_1()
+                    .border_dashed()
+                    .border_color(design_color("stroke-strong", cx))
+                    .rounded(px(6.))
+                    .text_color(p.muted)
+                    .text_size(theme::font(TIP_SIZE))
+                    .line_height(relative(TIP_LINE_HEIGHT))
+                    .child(heading)
+                    .child(
+                        div()
+                            .px(px(12.))
+                            .pb(px(10.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .child(tip(
+                                "PointerIcon",
+                                label("details.overview.selectTip").into_any_element(),
+                            ))
+                            .child(tip("PanelIcon", self.overview_close_tip())),
+                    ),
+            );
+        }
         if visible {
             let ink = p.ink;
             let mut list = div().mt(px(16.)).flex().flex_col().gap(px(4.));
@@ -2067,6 +2107,7 @@ fn capacity(bytes: f64) -> String {
 fn disk_kind(info: &argus_core::hardware::DiskInfo) -> String {
     let bus = match info.bus {
         "nvme" => "NVMe",
+        "iscsi" => "iSCSI",
         "usb" => "USB",
         "sata" => "SATA",
         "ata" => "ATA",
@@ -2143,6 +2184,12 @@ mod tests {
         disk.ssd = Some(true);
         disk.removable = false;
         assert_eq!(disk_kind(&disk), "SSD (NVMe)");
+        disk.bus = "iscsi";
+        assert_eq!(disk_kind(&disk), "SSD (iSCSI)");
+        disk.ssd = Some(false);
+        assert_eq!(disk_kind(&disk), "HDD (iSCSI)");
+        disk.ssd = None;
+        assert_eq!(disk_kind(&disk), "(iSCSI)");
         assert_eq!(joined(["a".into(), String::new(), "b".into()]), "a · b");
     }
 }

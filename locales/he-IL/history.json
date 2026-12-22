@@ -244,6 +244,7 @@
     "moment": "תהליכים ב-{time}",
     "range": "תהליכים בטווח {range}",
     "pid": "PID {pid}",
+    "lastSeen": "כאשר Argus ראה אותה פועלת לאחרונה: {mark}",
     "loading": "קורא…",
     "modeMoment": "רגע",
     "modeRange": "טווח",

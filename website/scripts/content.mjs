@@ -101,6 +101,7 @@ const pageIcons = {
   "docs/design/hotkey.md": "Command",
   "docs/design/ai-activity-timeline.md": "Timer",
   "docs/roadmap.md": "Map",
+  "docs/not-planned.md": "CircleSlash",
   "docs/known-issues.md": "TriangleAlert",
 };
 

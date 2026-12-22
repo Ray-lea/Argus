@@ -356,6 +356,10 @@
     "category": {
       "label": "类别",
       "title": "按进程的内部类别区分：浏览器、WebView2、Node.js、Python、Java 等。"
+    },
+    "signature": {
+      "label": "数字签名",
+      "title": "程序文件的签名者；未签名或签名未通过验证时标明。"
     }
   },
   "noMatch": "没有与“{query}”匹配的进程",
@@ -603,5 +607,35 @@
     "serviceHost": "服务主机",
     "driver": "驱动程序",
     "other": "其他"
+  },
+  "treemap": {
+    "unattributed": "未归属",
+    "idle": "空闲",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "内存",
+      "sideBySide": "左右",
+      "stacked": "上下"
+    },
+    "other": "其他",
+    "filtered": "未匹配"
+  },
+  "marks": {
+    "hung": "未响应",
+    "hungFor": "窗口未响应，已持续约 {span}",
+    "hungMember": "{name} 的窗口未响应，已持续约 {span}",
+    "hungCount": "{count} 个进程的窗口未响应，最长已持续约 {span}",
+    "x86": "32 位",
+    "x86Hint": "32 位程序",
+    "x86Count": "{count} 个进程为 32 位程序",
+    "elevated": "以管理员身份运行",
+    "elevatedCount": "{count} 个进程以管理员身份运行",
+    "invalid": "签名无效",
+    "invalidHint": "数字签名未通过验证",
+    "invalidReason": "数字签名未通过验证：{reason}",
+    "invalidCount": "{count} 个进程的数字签名未通过验证",
+    "unsigned": "未签名",
+    "unsignedHint": "程序文件没有数字签名，无法确认发布者",
+    "unsignedCount": "{count} 个进程的程序文件没有数字签名"
   }
 }

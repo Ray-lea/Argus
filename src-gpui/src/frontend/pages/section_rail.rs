@@ -373,6 +373,14 @@ impl SectionRail {
         if self.picked || container.size.height <= px(0.) {
             return;
         }
+        // The sections shown changed in this frame (a search began, changed
+        // or ended): their bounds and the scroll range are still the last
+        // layout's, so the mark is placed in the next frame. Folding cards
+        // draw more frames anyway; under reduced motion nothing else would.
+        if self.relaid {
+            window.request_animation_frame();
+            return;
+        }
         let h = f32::from(container.size.height);
         let y = -f32::from(handle.offset().y);
         let max = f32::from(handle.max_offset().y);
@@ -463,6 +471,21 @@ impl Desktop {
             }));
         self.overlay.inputs.insert(key, input.clone());
         input
+    }
+
+    /// Whether the search on `page` finds `terms`, by themselves: a card whose
+    /// parts are folded away shows them when the search is for one of them.
+    pub(in crate::frontend) fn section_search_finds(
+        &self,
+        page: &'static str,
+        terms: &[String],
+        cx: &App,
+    ) -> bool {
+        let Some(input) = self.overlay.inputs.get(section_search_key(page).as_str()) else {
+            return false;
+        };
+        let tokens = section_search::parse_query(&input.read(cx).value());
+        !tokens.is_empty() && section_search::card_matches(&tokens, "", terms)
     }
 
     /// Whether the active page's section search box currently has keyboard focus.

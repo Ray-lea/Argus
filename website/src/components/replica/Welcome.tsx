@@ -220,8 +220,8 @@ export default function Welcome({
         <Row title="登录 Windows 时启动" hint="在托盘中静默启动，不显示窗口。">
           <Switch state label="登录 Windows 时启动" checked={values.autostart} onChange={(v) => set("autostart", v)} />
         </Row>
-        <Row title="关闭窗口时保留在托盘">
-          <Switch state label="关闭窗口时保留在托盘" checked={widgets.closeToTray} onChange={(closeToTray) => setWidgets({ closeToTray })} />
+        <Row title="关闭窗口后继续在后台运行">
+          <Switch state label="关闭窗口后继续在后台运行" checked={widgets.closeToTray} onChange={(closeToTray) => setWidgets({ closeToTray })} />
         </Row>
         <p className="a-onboarding-note is-rich">
           <Rich text="按 {hotkey} 可随时显示或隐藏 Argus，可在设置中更改。" parts={{ hotkey: <Keycaps keys={["Ctrl", "Alt", "Esc"]} /> }} />

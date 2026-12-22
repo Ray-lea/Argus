@@ -18,6 +18,8 @@ Metrics not provided by hardware are not recorded and never stored as zero. Asid
 
 Recording continues normally when the window is minimized or hidden in the tray; for background intervals and monitor overrides, see [Refresh intervals](settings/data.md#refresh-intervals), and for behavior while updates are paused, see [Pausing updates](README.md#pausing-updates).
 
+History stays empty while the system is suspended. On Modern Standby PCs, recording pauses from when the display turns off and resumes once the display is on and the system has resumed.
+
 ## Charts
 
 By default, the chart displays one CPU lane, overlaying CPU temperature on the right axis when recorded. The sections below cover metric pills, lanes, time ranges, live tracking, and the process table.
@@ -99,8 +101,9 @@ Longer ranges draw only completed buckets so an in-progress bucket's average doe
 
 Zoom and pan controls:
 
-- Mouse wheel over a curve zooms centered on the pointer's timestamp and pauses live tracking.
+- Mouse wheel over a curve zooms centered on the pointer's timestamp and pauses live tracking. Two-finger vertical swipes on a touchpad zoom as well.
 - Shift+wheel pans horizontally.
+- Pinching with two fingers on a touchpad zooms centered between the fingers; two-finger horizontal swipes pan the curve along with the fingers. When the full range is already shown, horizontal swipes do not pause live tracking.
 - `+` or `-` zooms while keeping the right edge pinned to latest when live.
 - `0`, or double-clicking the chart or navigator, resets to the full range.
 - Drag the navigator box or its edges to pan and zoom; panning always pauses live tracking and does not auto-resume when dragged back to the right edge.
@@ -132,11 +135,13 @@ The process table has two modes:
 - **Moment**: While live with no pinned cursor, lists currently running processes (top 40 groups) updated every second; with a pinned cursor or paused tracking, lists processes recorded in that moment's frame.
 - **Range**: Lists processes across the selected range (or the visible chart span if no range is selected), showing average and peak CPU, peak memory, disk and network totals, average GPU, power usage, recorded duration, and a sparkline following the top lane's metric.
 
-Same-named processes merge into one row; click to expand the top 4 instances plus a summary row for the rest.
+Same-named processes merge into one row; click to expand the top 4 instances plus a summary row for the rest. Press ↑ or ↓ to move the selection between rows of same-named processes, skipping group headers and expanded instances; Enter works like double-clicking, expanding or collapsing the row, or going to the Processes page when there is only one instance.
 
 When the selected columns exceed the table width, a horizontal scrollbar appears at the bottom so headers and rows scroll together; Shift+wheel and horizontal touchpad scrolling also work.
 
 When sorted by Name, rows group into **Apps**, **Background processes**, and **Windows processes** just like the Processes page, with counts and totals on each header, collapsible on click, and auto-expanded during search. Exited programs are grouped by the category Argus last observed for them (or Background processes if never seen live); clearing history clears these cached categories too.
+
+Names are followed by "32-bit", "Unsigned", and "Invalid signature" marks, the same as the Processes page's [marks beside names](processes.md#marks-beside-names). **Moment** judges by running instances; in **Range** and with a pinned cursor, Argus likewise remembers by name what it last saw when the program was running, and hovering shows the explanation. For programs with the same name but different paths, the most recently seen one applies; clearing history clears this as well.
 
 The search box filters by name (press Ctrl+F or / to focus, Esc to clear), and **Columns** chooses visible columns saved independently for each mode. Right-click a process to overlay its curve as a dashed line on matching lanes, or copy its name and PID. **Keyboard shortcuts** in the page bar's **More actions** menu lists all keyboard and mouse chart controls.
 
@@ -168,7 +173,7 @@ Charts match System history: metric pills, step curves and multiple lanes, right
 
 The chart displays the selected launch instance with the newest readings on the right; once an instance exits, the chart stops at its last record and hides **Live**. Intervals lacking valid samples appear with diagonal hatching.
 
-Below the chart, Argus lists the observed program (name, path, status, stop, and delete) and each of its launch instances; click an instance to display its recording in the chart.
+Below the chart, Argus lists the observed program (name and its [marks](processes.md#marks-beside-names), path, status, stop, and delete) and each of its launch instances; click an instance to display its recording in the chart.
 
 ### Program Identity
 

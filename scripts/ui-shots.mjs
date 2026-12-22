@@ -288,6 +288,9 @@ try {
 } catch (cause) {
   failures.push(String(cause?.message ?? cause));
 } finally {
+  // Exit as Argus's own exit does: closing the window would ask first while
+  // a monitor of the run is on screen (or keep running, as a run may set).
+  if (!exited) send({ exit: true });
   child.stdin.write("stop\n");
   for (let i = 0; i < 400 && !exited; i++) await sleep(50);
   if (!exited) {

@@ -7,7 +7,7 @@
       "label": "Escutando"
     },
     "established": {
-      "label": "Estabelecida"
+      "label": "Estabelecidas"
     }
   },
   "protocolFilter": {
@@ -26,7 +26,7 @@
     "closeWait": "Aguardando fechamento",
     "closing": "Fechando",
     "lastAck": "Fechando",
-    "timeWait": "Tempo de espera",
+    "timeWait": "Aguardando expiração",
     "closed": "Fechada"
   },
   "menu": {

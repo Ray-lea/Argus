@@ -172,6 +172,14 @@ pub struct Limit {
     /// flicker.
     #[serde(skip_serializing_if = "at_once")]
     pub hold: u8,
+    /// The high limit as it was when turned off, offered again as it is
+    /// turned back on; none while it is on. Colours nothing: a version
+    /// that does not know it reads the limit as off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub high_off: Option<f64>,
+    /// The critical limit as it was when turned off, as `high_off`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub critical_off: Option<f64>,
 }
 
 fn at_once(hold: &u8) -> bool {
@@ -180,17 +188,21 @@ fn at_once(hold: &u8) -> bool {
 
 impl Limit {
     /// What of it can be used: finite values of zero or more, and a hold on
-    /// offer.
+    /// offer. A limit kept while off goes once the limit is on.
     pub fn sanitized(self) -> Self {
         let usable = |value: Option<f64>| value.filter(|value| value.is_finite() && *value >= 0.);
+        let high = usable(self.high);
+        let critical = usable(self.critical);
         Self {
-            high: usable(self.high),
-            critical: usable(self.critical),
+            high,
+            critical,
             hold: if LIMIT_HOLDS.contains(&self.hold) {
                 self.hold
             } else {
                 0
             },
+            high_off: usable(self.high_off).filter(|_| high.is_none()),
+            critical_off: usable(self.critical_off).filter(|_| critical.is_none()),
         }
     }
 }
@@ -461,6 +473,13 @@ impl Default for DesktopMonitor {
     }
 }
 
+impl DesktopMonitor {
+    /// Whether it is on the desktop: turned on, and with something to show.
+    pub fn shown(&self) -> bool {
+        self.enabled && !self.metrics.is_empty()
+    }
+}
+
 /// Where on the taskbar the taskbar monitor sits. Stored as its name; one
 /// this version does not know reads as the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -546,6 +565,9 @@ pub enum TaskbarStyle {
     /// Names and values in two rows.
     #[default]
     Labels,
+    /// Names and values in two rows, each reading over its recent curve,
+    /// faint enough to read through.
+    Graphs,
     /// A tile per reading: its name and value over its recent curve.
     Curves,
     /// A rounded capsule per reading, marked with a dot in its device's
@@ -558,6 +580,7 @@ pub enum TaskbarStyle {
 impl From<String> for TaskbarStyle {
     fn from(name: String) -> Self {
         match name.as_str() {
+            "graphs" => TaskbarStyle::Graphs,
             "curves" => TaskbarStyle::Curves,
             "capsules" => TaskbarStyle::Capsules,
             "figures" => TaskbarStyle::Figures,
@@ -570,6 +593,7 @@ impl From<TaskbarStyle> for String {
     fn from(style: TaskbarStyle) -> Self {
         match style {
             TaskbarStyle::Labels => "labels",
+            TaskbarStyle::Graphs => "graphs",
             TaskbarStyle::Curves => "curves",
             TaskbarStyle::Capsules => "capsules",
             TaskbarStyle::Figures => "figures",
@@ -1115,6 +1139,7 @@ mod tests {
                 high: None,
                 critical: Some(95.),
                 hold: 0,
+                ..Default::default()
             }
         );
         // Saved only as changed.
@@ -1124,6 +1149,38 @@ mod tests {
                 "cpu": { "critical": 95.0 },
                 "uptime": { "high": 4000.0 },
                 "fromANewerVersion": { "high": 1.0 },
+            })
+        );
+    }
+
+    #[test]
+    fn a_limit_turned_off_keeps_its_value_until_turned_on() {
+        let thresholds: Thresholds = serde_json::from_value(serde_json::json!({
+            "network": { "highOff": 3e6, "criticalOff": 1.2e7 },
+            "cpuClock": { "high": 4.8, "highOff": 4.5, "criticalOff": -1 },
+        }))
+        .unwrap();
+        let kept = thresholds.sanitized();
+        // Kept, but coloring nothing: the limits stay off.
+        let network = kept.limit(Metric::Network);
+        assert_eq!((network.high, network.critical), (None, None));
+        assert_eq!(
+            (network.high_off, network.critical_off),
+            (Some(3e6), Some(1.2e7))
+        );
+        // A limit that is on keeps no value for when it is off.
+        assert_eq!(
+            kept.limit(Metric::CpuClock),
+            Limit {
+                high: Some(4.8),
+                ..Default::default()
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(&kept).unwrap(),
+            serde_json::json!({
+                "network": { "highOff": 3e6, "criticalOff": 1.2e7 },
+                "cpuClock": { "high": 4.8 },
             })
         );
     }

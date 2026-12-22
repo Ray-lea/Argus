@@ -45,8 +45,9 @@
       "title": "預設頁面"
     },
     "closeToTray": {
-      "title": "關閉視窗時保留在系統匣",
-      "desc": "隱藏期間歷程記錄與規則照常執行。",
+      "title": "關閉視窗後繼續在背景執行",
+      "desc": "關閉視窗後 Argus 留在背景，工作列監控、桌面監控、歷程記錄與規則照常執行。",
+      "off": "關閉視窗即結束 Argus，工作列監控、桌面監控、歷程記錄與規則隨之停止。",
       "error": "無法儲存設定：{error}"
     },
     "trayPage": {
@@ -286,19 +287,24 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name}（無法使用）",
       "error": "無法切換轉譯 GPU：{error}"
+    },
+    "taskManager": {
+      "title": "工作管理員入口淡入",
+      "desc": "從 Ctrl+Shift+Esc、工作列右鍵選單等入口開啟 Argus 時同樣淡入。關閉時視窗直接顯示，系統卡頓時也能盡快看到。"
     }
   },
   "data": {
     "intervalDesc": "間隔越短，折線越精細，Argus 本身的資源負擔也越高。",
     "minimized": {
-      "title": "最小化時的重新整理間隔"
+      "title": "最小化時的重新整理間隔",
+      "desc": "視窗最小化到工作列時生效。間隔越長，背景負荷越低，但新處理程序規則與歷史取樣也會相應延後。"
     },
     "tray": {
-      "title": "背景常駐時的重新整理間隔"
+      "title": "背景常駐時的重新整理間隔",
+      "desc": "視窗關閉到背景或隱藏至系統匣時生效，最小化時不生效。間隔越長，背景負荷越低，但新處理程序規則與歷史取樣也會相應延後。"
     },
     "background": {
       "error": "無法儲存重新整理間隔：{error}",
-      "desc": "間隔越長，背景負荷越低，但新處理程序規則與歷史取樣也會相應延後。",
       "fastHint": "短於 5 秒會增加背景 CPU 使用率與耗電。"
     },
     "releaseHidden": {
@@ -524,6 +530,7 @@
     "notify": {
       "title": "有新版本時傳送通知",
       "desc": "視窗隱藏在系統匣或未處於前景時，透過 Windows 通知提示新版本，按一下通知可檢視更新內容。關閉後僅在視窗中提示。",
+      "manual": "自動檢查更新已關閉，只在按一下「檢查更新」後提示新版本。",
       "trayHidden": "系統匣圖示已隱藏，新版本改為開啟視窗後提示。"
     }
   },
@@ -614,7 +621,7 @@
     "discord": {
       "title": "官方 Discord 伺服器",
       "join": "加入伺服器",
-      "link": "Discord 邀請連結"
+      "link": " Discord 邀請連結"
     }
   },
   "sensors": {
@@ -719,14 +726,14 @@
       "desc": "在 AI 用戶端的 MCP 設定中新增以下命令（stdio）。用戶端讀取資料時 Argus 需保持執行。",
       "copyConfig": "複製設定",
       "copyCommand": "複製命令",
-      "config": "MCP 設定",
+      "config": " MCP 設定",
       "command": "啟動命令"
     },
     "prompt": {
       "title": "交給 AI 設定",
       "desc": "複製以下指令，傳送給可執行命令或編輯檔案的 AI 用戶端，由其將 Argus 寫入自身的 MCP 設定。",
       "copy": "複製指令",
-      "what": "AI 指令",
+      "what": " AI 指令",
       "text": "請將 Argus 新增為本機的 MCP 伺服器（名稱 argus，傳輸方式 stdio，命令 `{program}`，參數 `{args}`），寫入目前 AI 用戶端的 MCP 設定，並說明如何重新載入使其生效。"
     }
   },
@@ -789,12 +796,14 @@
     "open": "清理系統元件",
     "dialogTitle": "清理免安裝版系統元件",
     "dialogLead": "將按安全順序還原並移除已啟用的系統項目（涉及管理員項目時會請求一次授權）：",
+    "sharedScope": "工作管理員取代與特殊權限服務作用於整部電腦，由其他帳戶或安裝版 Argus 啟用的也會一併移除；以系統管理員身分執行與登入 Windows 時啟動只清理目前帳戶的設定。",
     "statusWillRestore": "將還原為 Windows 工作管理員",
     "statusWillUninstall": "將停止並移除服務與受保護檔案",
     "statusWillRemove": "將移除",
     "statusDeletePending": "正在等待系統完成移除",
     "statusNotEnabled": "未啟用",
     "statusChecking": "正在檢查…",
+    "statusUnknown": "無法確認",
     "pawnioNote": "共用驅動程式 PawnIO 不會隨此操作解除安裝；如無其他軟體使用，可在 Windows 的「設定 → 應用程式」中單獨解除安裝。",
     "openApps": "開啟應用程式設定",
     "deleteData": "同時刪除設定、歷史記錄與診斷日誌",
@@ -807,8 +816,21 @@
     "doneCopyLocked": "背景服務、排程工作與工作管理員取代均已移除；目前處理程序佔用的受保護複本已安排在下次重新啟動 Windows 時自動刪除。現在可以結束並刪除免安裝版程式檔案。",
     "doneDataLeft": "以下資料夾仍有檔案被佔用，結束 Argus 後可手動刪除：{paths}",
     "nothingToClean": "目前沒有需要清理的系統元件，結束後可直接刪除程式檔案。",
+    "uncertain": "部分系統元件的狀態未能確認。刪除程式檔案前請先執行清理，清理時會重新檢查並移除仍啟用的項目。",
     "revealAndQuit": "開啟程式位置並結束",
     "quitOnly": "僅結束 Argus",
     "failed": "未能完成清理：{error}"
+  },
+  "nameMarks": {
+    "title": "名稱旁的標記",
+    "desc": "在處理程序頁與歷程記錄頁的名稱後標出程式的狀態與特徵。",
+    "hung": "視窗沒有回應",
+    "hungDesc": "處理程序的視窗停止回應時標出；已暫停的處理程序不標。",
+    "x86": "32 位元程式",
+    "elevated": "以系統管理員身分執行",
+    "elevatedDesc": "只標出使用者工作階段中的非系統處理程序。",
+    "signature": "數位簽章",
+    "signatureDesc": "標出未簽署或簽章無效的程式。關閉後，只在顯示「數位簽章」欄或檢視詳細資訊時驗證。",
+    "summary": "已開啟 {on}/{total} 項"
   }
 }

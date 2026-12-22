@@ -79,7 +79,7 @@ Argus безпосередньо звертається до нативних AP
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="Сторінка процесів: перемикання між застосунками та деревом процесів, пошук процесів Visual Studio Code"></picture><br><b>Процеси</b>: перегляд за застосунками, деревом процесів або списком; пошук, сортування й завершення всього дерева. Групове завершення та зміна пріоритету, вибір ядер CPU, перевірка процесу (дескриптори, модулі, потоки) і позначення можливих витоків ресурсів.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="Сторінка процесів: перемикання між застосунками та деревом процесів, пошук процесів Visual Studio Code"></picture><br><b>Процеси</b>: перегляд за застосунками, деревом процесів, списком або розподілом; пошук, сортування й завершення всього дерева. Групове завершення та зміна пріоритету, вибір ядер CPU, перевірка процесу (дескриптори, модулі, потоки). Позначки біля назви показують 32-бітні, непідписані програми й ті, що не відповідають, а також можливі витоки ресурсів.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-en-dark.svg"><img src="../docs/images/features/performance-en-light.svg" width="390" alt="Сторінка продуктивності: завантаження ЦП, частота, температура, енергоспоживання та графіки продуктивних і енергоефективних ядер"></picture><br><b>Продуктивність</b>: навантаження кожного ядра ЦП, частота, температура й енергоспоживання, мережевий обмін, а також докладні дані про пам’ять, диски (SMART) та GPU</td>
 </tr>
 <tr>
@@ -182,7 +182,7 @@ Argus локально обробляє дані про процеси, обла
 Вимоги для збирання:
 
 - Інструментарій Rust `stable-x86_64-pc-windows-msvc` або `stable-aarch64-pc-windows-msvc` (версія 1.100.0 або новіша).
-- Node.js 26.x від 26.15.0 (також підтримується Node.js 24.x LTS від 24.24.0) і pnpm 12.29.0.
+- Node.js 26.x від 26.15.0 (також підтримується Node.js 24.x LTS від 24.24.0) і pnpm 12.30.1.
 - Visual Studio Build Tools із компонентом **Desktop development with C++** («Розробка класичних програм із C++»).
 
 Виконайте в PowerShell із кореневої папки репозиторію:

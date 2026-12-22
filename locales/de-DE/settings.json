@@ -73,8 +73,9 @@
       "default": "Standardseite öffnen"
     },
     "closeToTray": {
-      "title": "Beim Schließen im Infobereich behalten",
-      "desc": "Im ausgeblendeten Zustand bleiben Verlauf und Regeln aktiv.",
+      "title": "Nach dem Schließen im Hintergrund weiterlaufen",
+      "desc": "Nach dem Schließen des Fensters bleibt Argus im Hintergrund; Taskleistenanzeige, Desktopanzeige, Verlauf und Regeln bleiben aktiv.",
+      "off": "Das Schließen des Fensters beendet Argus; Taskleistenanzeige, Desktopanzeige, Verlauf und Regeln stoppen damit ebenfalls.",
       "error": "Die Einstellung konnte nicht gespeichert werden: {error}"
     }
   },
@@ -308,19 +309,24 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (nicht verfügbar)",
       "error": "Die Render-GPU konnte nicht geändert werden: {error}"
+    },
+    "taskManager": {
+      "title": "Einblenden bei Task-Manager-Aufrufen",
+      "desc": "Blendet das Fenster sanft ein, wenn Strg+Umschalt+Esc, das Taskleistenmenü oder ein anderer Task-Manager-Aufruf Argus öffnet. Ausgeschaltet erscheint das Fenster sofort, auch wenn das System ausgelastet ist."
     }
   },
   "data": {
     "intervalDesc": "Kürzere Intervalle ergeben feinere Diagramme, führen aber dazu, dass Argus selbst mehr Ressourcen verbraucht.",
     "minimized": {
-      "title": "Intervall bei minimiertem Fenster"
+      "title": "Intervall bei minimiertem Fenster",
+      "desc": "Gilt, solange das Fenster in die Taskleiste minimiert ist. Ein längeres Intervall senkt die Hintergrundlast, verzögert aber Regeln für neue Prozesse und die Verlaufsaufzeichnung entsprechend."
     },
     "tray": {
-      "title": "Intervall im Infobereich"
+      "title": "Intervall im Infobereich",
+      "desc": "Gilt, solange Argus bei geschlossenem Fenster im Hintergrund läuft oder das Fenster im Infobereich verborgen ist, nicht bei minimiertem Fenster. Ein längeres Intervall senkt die Hintergrundlast, verzögert aber Regeln für neue Prozesse und die Verlaufsaufzeichnung entsprechend."
     },
     "background": {
       "error": "Das Aktualisierungsintervall konnte nicht gespeichert werden: {error}",
-      "desc": "Ein längeres Intervall senkt die Hintergrundlast, verzögert aber Regeln für neue Prozesse und die Verlaufsaufzeichnung entsprechend.",
       "fastHint": "Intervalle unter 5 Sekunden erhöhen CPU-Auslastung und Stromverbrauch im Hintergrund."
     },
     "releaseHidden": {
@@ -567,6 +573,7 @@
     "notify": {
       "title": "Bei neuen Versionen benachrichtigen",
       "desc": "Ist das Fenster im Infobereich ausgeblendet oder nicht im Vordergrund, meldet eine Windows-Benachrichtigung neue Versionen. Ein Klick darauf zeigt die Neuerungen. Ausgeschaltet zeigt nur das Fenster den Hinweis.",
+      "manual": "Die automatische Updatesuche ist aus: Neue Versionen werden nur nach einem Klick auf „Nach Updates suchen“ gemeldet.",
       "trayHidden": "Das Symbol im Infobereich ist ausgeblendet: Neue Versionen meldet das Fenster beim Öffnen."
     }
   },
@@ -813,12 +820,14 @@
     "open": "Systemkomponenten bereinigen",
     "dialogTitle": "Systemkomponenten der portablen Version bereinigen",
     "dialogLead": "Aktive Systemelemente werden in sicherer Reihenfolge wiederhergestellt und entfernt (bei Bedarf mit einer Administratorabfrage):",
+    "sharedScope": "Die Task-Manager-Ersetzung und der privilegierte Dienst gelten für den gesamten PC und werden auch entfernt, wenn ein anderes Konto oder ein installiertes Argus sie aktiviert hat. „Als Administrator ausführen“ und der Start bei der Anmeldung werden nur für dieses Konto bereinigt.",
     "statusWillRestore": "Stellt den Windows Task-Manager wieder her",
     "statusWillUninstall": "Stoppt und entfernt Dienst sowie geschützte Dateien",
     "statusWillRemove": "Wird entfernt",
     "statusDeletePending": "Wartet auf Abschluss durch Windows",
     "statusNotEnabled": "Nicht aktiviert",
     "statusChecking": "Wird geprüft…",
+    "statusUnknown": "Konnte nicht geprüft werden",
     "pawnioNote": "Der gemeinsam genutzte Treiber PawnIO wird hier nicht entfernt; deinstallieren Sie ihn bei Bedarf separat unter Windows-Einstellungen → Apps.",
     "openApps": "App-Einstellungen öffnen",
     "deleteData": "Auch Einstellungen, Verlauf und Diagnoseprotokolle löschen",
@@ -831,8 +840,21 @@
     "doneCopyLocked": "Dienst, geplante Aufgabe und Task-Manager-Ersetzung wurden entfernt; die laufende geschützte Kopie wird beim nächsten Windows-Neustart gelöscht. Sie können Argus jetzt beenden und die portable Datei löschen.",
     "doneDataLeft": "Einige Dateien in diesen Ordnern sind noch belegt und können nach dem Beenden manuell gelöscht werden: {paths}",
     "nothingToClean": "Keine Systemkomponenten zu bereinigen. Sie können Argus beenden und die Datei direkt löschen.",
+    "uncertain": "Der Status einiger Systemkomponenten konnte nicht geprüft werden. Führen Sie vor dem Löschen der Datei die Bereinigung aus; sie prüft erneut und entfernt, was noch aktiv ist.",
     "revealAndQuit": "Datei anzeigen & beenden",
     "quitOnly": "Argus beenden",
     "failed": "Bereinigung fehlgeschlagen: {error}"
+  },
+  "nameMarks": {
+    "title": "Kennzeichen neben Namen",
+    "desc": "Kennzeichnet auf den Seiten „Prozesse“ und „Verlauf“ hinter dem Namen, in welchem Zustand und was für ein Programm es ist.",
+    "hung": "Programme, die nicht reagieren",
+    "hungDesc": "Wenn ein Fenster des Prozesses nicht mehr reagiert. Angehaltene Prozesse sind ausgenommen.",
+    "x86": "32-Bit-Programme",
+    "elevated": "Als Administrator ausgeführt",
+    "elevatedDesc": "Nur Prozesse in Benutzersitzungen, die keine Systemprozesse sind.",
+    "signature": "Digitale Signatur",
+    "signatureDesc": "Kennzeichnet Programme ohne oder mit ungültiger Signatur. Ist dies ausgeschaltet, werden Signaturen nur geprüft, solange die Spalte „Digitale Signatur“ angezeigt wird oder Details geöffnet sind.",
+    "summary": "{on} von {total} ein"
   }
 }

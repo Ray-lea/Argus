@@ -79,7 +79,7 @@ Argus обращается к нативным API Windows напрямую из
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ru-dark.svg"><img src="../docs/images/features/processes-ru-light.svg" width="390" alt="Страница «Процессы» переключается с вида по приложениям на дерево процессов, затем поиск code оставляет Visual Studio Code и его дочерние процессы"></picture><br><b>Процессы</b>: по приложениям, деревом или списком; поиск, сортировка и завершение всего дерева. Групповое завершение и смена приоритета, выбор ядер CPU, исследование процесса (дескрипторы, модули, потоки) и отметка возможных утечек ресурсов.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ru-dark.svg"><img src="../docs/images/features/processes-ru-light.svg" width="390" alt="Страница «Процессы» переключается с вида по приложениям на дерево процессов, затем поиск code оставляет Visual Studio Code и его дочерние процессы"></picture><br><b>Процессы</b>: по приложениям, деревом, списком или распределением; поиск, сортировка и завершение всего дерева. Групповое завершение и смена приоритета, выбор ядер CPU, исследование процесса (дескрипторы, модули, потоки). Отметки у имени показывают 32-битные, неподписанные и не отвечающие программы, а также возможные утечки ресурсов.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ru-dark.svg"><img src="../docs/images/features/performance-ru-light.svg" width="390" alt="Страница «Производительность» показывает загрузку, частоту, температуру и мощность CPU и графики по каждому P- и E-ядру"></picture><br><b>Производительность</b>: нагрузка по ядрам, частота, температура и мощность CPU, сетевой обмен, а также подробные сведения о памяти, дисках (SMART) и GPU</td>
 </tr>
 <tr>
@@ -182,7 +182,7 @@ Argus обрабатывает данные о процессах, оборуд�
 Необходимы:
 
 - Набор инструментов Rust `stable-x86_64-pc-windows-msvc` или `stable-aarch64-pc-windows-msvc`, версия 1.100.0 или новее.
-- Node.js 26.x начиная с 26.15.0 либо 24.x LTS начиная с 24.24.0, а также pnpm 12.29.0.
+- Node.js 26.x начиная с 26.15.0 либо 24.x LTS начиная с 24.24.0, а также pnpm 12.30.1.
 - Visual Studio Build Tools с рабочей нагрузкой «Разработка классических приложений на C++».
 
 Выполнить в PowerShell из корня репозитория:

@@ -78,6 +78,7 @@ export default function Taskbar({ lang = "zh" }: { lang?: Language }) {
   const [tick, setTick] = useState(0);
   const [hidden, setHidden] = useState(false);
   const widgets = useSharedSelector((s) => s.widgets);
+  const exited = useSharedSelector((s) => s.exited);
   const paused = useSharedSelector((s) => s.paused);
   const [fly, setFly] = useState<"card" | "panel" | null>(null);
   const delay = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -104,7 +105,7 @@ export default function Taskbar({ lang = "zh" }: { lang?: Language }) {
     return () => clearTimeout(timer);
   }, [locale]);
   // Tick simulated readings at 1 Hz only while a live monitor or tray flyout is visible.
-  const needsLiveTick = !paused && (widgets.desktop.enabled || widgets.taskbar.enabled || hidden);
+  const needsLiveTick = !exited && !paused && (widgets.desktop.enabled || widgets.taskbar.enabled || hidden);
   useEffect(() => {
     if (!needsLiveTick) return;
     let onScreen = true;
@@ -140,7 +141,7 @@ export default function Taskbar({ lang = "zh" }: { lang?: Language }) {
   const send = (action: "show" | "minimize") => store.set({ command: { action, at: Date.now() } });
   return (
     <>
-      <Suspense fallback={null}>{widgets.desktop.enabled && <DesktopMonitor tick={tick} />}</Suspense>
+      <Suspense fallback={null}>{!exited && widgets.desktop.enabled && <DesktopMonitor tick={tick} />}</Suspense>
       <div className="taskbar">
         <span className="tb-weather" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
@@ -205,7 +206,7 @@ export default function Taskbar({ lang = "zh" }: { lang?: Language }) {
           </button>
         </span>
         <Suspense fallback={null}>
-          {widgets.taskbar.enabled && (
+          {!exited && widgets.taskbar.enabled && (
             <TaskMonitor tick={tick} toggle={() => send(app()?.classList.contains("is-tray") ? "show" : "minimize")} />
           )}
         </Suspense>
@@ -213,6 +214,7 @@ export default function Taskbar({ lang = "zh" }: { lang?: Language }) {
           <button
             type="button"
             className={"tb-small" + (hidden ? " is-open" : "")}
+            disabled={exited}
             aria-label={w.hidden}
             title={w.hidden}
             aria-expanded={hidden}
@@ -220,7 +222,7 @@ export default function Taskbar({ lang = "zh" }: { lang?: Language }) {
           >
             {glyph("m7 14 5-5 5 5")}
           </button>
-          {hidden && (
+          {hidden && !exited && (
             <div
               className="tb-flyout"
               onPointerLeave={() => {

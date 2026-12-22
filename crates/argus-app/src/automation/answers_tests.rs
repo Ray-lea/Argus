@@ -451,26 +451,31 @@ fn a_process_lists_its_non_empty_taskbar_window_titles_in_order() {
             pid: 100,
             handle: 1,
             title: "First Tab".into(),
+            hung_since: None,
         },
         TaskbarWindow {
             pid: 200,
             handle: 2,
             title: "Editor Notes".into(),
+            hung_since: None,
         },
         TaskbarWindow {
             pid: 100,
             handle: 3,
             title: "".into(),
+            hung_since: None,
         },
         TaskbarWindow {
             pid: 100,
             handle: 4,
             title: "Second Tab".into(),
+            hung_since: None,
         },
         TaskbarWindow {
             pid: 101,
             handle: 5,
             title: "".into(),
+            hung_since: None,
         },
     ];
 
@@ -635,6 +640,114 @@ fn ranges_must_run_forward_and_stay_within_400_days() {
 }
 
 #[test]
+fn adapter_labels_must_identify_one_network_device() {
+    let channel = |group: &str, name: &str, id: &str, direction: &str| history::HistoryChannel {
+        key: format!("nic.{id}.{direction}"),
+        group: group.into(),
+        label: name.into(),
+        device: Some(id.into()),
+        ..Default::default()
+    };
+    let mut channels = vec![
+        channel("disk", "Wi-Fi", "disk", "read"),
+        channel("network", "Wi-Fi 2", "b", "send"),
+        channel("network", "Wi-Fi", "a", "receive"),
+    ];
+    assert_eq!(
+        adapter_keys(&channels, "Wi-Fi").unwrap_err().0,
+        Refusal::Unavailable
+    );
+    channels.push(channel("network", "Wi-Fi", "a", "send"));
+    assert_eq!(
+        adapter_keys(&channels, "Wi-Fi").unwrap(),
+        ["nic.a.receive", "nic.a.send"]
+    );
+    assert_eq!(
+        adapter_keys(&channels, "Wi").unwrap_err().0,
+        Refusal::Invalid
+    );
+    channels.push(channel("network", "Wi-Fi", "c", "receive"));
+    assert_eq!(
+        adapter_keys(&channels, "Wi-Fi").unwrap_err().0,
+        Refusal::Invalid
+    );
+}
+
+#[test]
+fn named_adapter_reads_both_directions_from_history() {
+    let query = crate::automation::tools::query(
+        "get_history_series",
+        &json!({"adapter": "Wi-Fi", "points": 1}),
+        NOW,
+        &|_| 0,
+    )
+    .unwrap();
+    let result = recorded_answer("adapter", query, |rec| {
+        let mut info = NicInfo::default();
+        info.name = "Wi-Fi".into();
+        let mut sample = Snapshot::default();
+        sample.hardware.nics.push(NicStats {
+            info: Arc::new(info),
+            rx: 2048,
+            tx: 512,
+        });
+        for at in [NOW - 15_000, NOW - 10_000, NOW - 5000] {
+            sample.timestamp = at;
+            rec.record(&sample);
+        }
+    });
+    assert_eq!(result["adapter"], "Wi-Fi");
+    let columns = result["series"].as_object().unwrap();
+    assert_eq!(columns.len(), 2);
+    for (direction, rate) in [(".receive", 2048.), (".send", 512.)] {
+        let (_, column) = columns
+            .iter()
+            .find(|(k, _)| k.ends_with(direction))
+            .unwrap();
+        assert_eq!(column["unit"], "bytesPerSecond");
+        assert_eq!(column["mean"], json!([rate]));
+        assert_eq!(column["max"], json!([rate]));
+    }
+}
+
+#[test]
+fn timestamps_alone_do_not_establish_adapter_rates() {
+    let column = |value| history::Column {
+        mean: vec![None, value],
+        ..Default::default()
+    };
+    let series = history::HistorySeries {
+        ts: vec![NOW - 5000, NOW],
+        series: [
+            ("nic.a.receive".into(), column(Some(0.))),
+            ("nic.a.send".into(), column(None)),
+        ]
+        .into(),
+        ..Default::default()
+    };
+    assert!(has_rate(&series, "nic.a.receive"));
+    assert!(!has_rate(&series, "nic.a.send"));
+    assert!(!has_rate(&series, "nic.b.receive"));
+}
+
+#[test]
+fn explicit_keys_still_return_the_recorded_subset() {
+    let query = Query::HistorySeries {
+        metrics: SeriesMetrics::Keys(vec!["cpu".into(), "missing".into()]),
+        from: NOW - 60_000,
+        to: NOW,
+        points: 1,
+    };
+    let result = recorded_answer("partial", query, |rec| {
+        for at in [NOW - 15_000, NOW - 10_000, NOW - 5000] {
+            record_cpu(rec, at, 37.);
+        }
+    });
+    assert_eq!(result["series"]["cpu"]["mean"], json!([37.]));
+    assert_eq!(result["notRecorded"], json!(["missing"]));
+}
+
+#[test]
 fn default_series_returns_cpu_values_from_a_recorded_day() {
     let query = crate::automation::tools::query(
         "get_history_series",
@@ -649,6 +762,7 @@ fn default_series_returns_cpu_values_from_a_recorded_day() {
         }
     });
     let at = result["at"].as_array().unwrap();
+    assert!(result.get("adapter").is_none());
     let means = result["series"]["cpu"]["mean"].as_array().unwrap();
     assert!(!at.is_empty() && at.len() <= 60);
     assert_eq!(means.len(), at.len());
@@ -660,18 +774,20 @@ fn default_series_returns_cpu_values_from_a_recorded_day() {
 fn long_series_combines_core_buckets_and_keeps_gaps() {
     let from = NOW - MAX_RANGE_MS;
     let query = Query::HistorySeries {
-        keys: [
-            "cpu",
-            "cpuPeak",
-            "cpuKernel",
-            "cpuClock",
-            "cpuPower",
-            "cpuTemp",
-            "cpuVoltage",
-            "memUsed",
-        ]
-        .map(String::from)
-        .to_vec(),
+        metrics: SeriesMetrics::Keys(
+            [
+                "cpu",
+                "cpuPeak",
+                "cpuKernel",
+                "cpuClock",
+                "cpuPower",
+                "cpuTemp",
+                "cpuVoltage",
+                "memUsed",
+            ]
+            .map(String::from)
+            .to_vec(),
+        ),
         from,
         to: NOW,
         points: 2,
@@ -703,7 +819,7 @@ fn half_second_series_keeps_the_mean_and_peak_within_the_point_limit() {
     let from = NOW - 4000;
     for (tag, points) in [("dense", 4), ("raw", 20)] {
         let query = Query::HistorySeries {
-            keys: vec!["cpu".into(), "cpuClock".into()],
+            metrics: SeriesMetrics::Keys(vec!["cpu".into(), "cpuClock".into()]),
             from,
             to: NOW,
             points,
@@ -784,7 +900,7 @@ fn an_empty_history_folder_answers_with_nothing_recorded() {
     let series = ask(
         &fake,
         Query::HistorySeries {
-            keys: vec!["cpu".into()],
+            metrics: SeriesMetrics::Keys(vec!["cpu".into()]),
             from: NOW - 3_600_000,
             to: NOW,
             points: 10,

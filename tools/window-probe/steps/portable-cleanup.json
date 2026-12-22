@@ -1,5 +1,5 @@
 {
-  "about": "核对免安装版在启用系统级功能前的就地警告（特权服务、任务管理器替换、内核传感器）与开机自启提示，以及“移除免安装版 / 清理系统组件”卡片与对话框（含深浅主题、活跃清单、勾选删除数据、完成后状态与无活跃项状态）。断言不含文案，可更换 `--language` 复核各语言排版。",
+  "about": "核对免安装版在启用系统级功能前的就地警告（特权服务、任务管理器替换、内核传感器）与开机自启提示，以及“移除免安装版 / 清理系统组件”卡片与对话框（含深浅主题、活跃清单、勾选删除数据、完成后状态、无活跃项状态与状态无法确认时）。断言不含文案，可更换 `--language` 复核各语言排版。",
   "window": [1240, 860],
   "steps": [
     { "note": "Portable build with active integrations on Settings -> Permissions." },
@@ -46,6 +46,15 @@
         "dialog": "portableCleanup", "args": { "deleteData": false, "done": false } },
       "wait": 600, "inspect": "layout", "label": "dialog-clean-light",
       "expect": { "dialog.kind": "portableCleanup", "dialog.ready": true }, "capture": "dialog-clean-light" },
+    { "note": "An administrator status that could not be read offers cleanup instead of saying the file can simply be deleted." },
+    { "control": { "dismiss": true }, "wait": 200 },
+    { "control": { "pointerOutside": true,
+        "data": {
+          "administrator": { "supported": true, "enabled": false, "ready": false, "eligible": true, "elevated": false, "error": "Task Scheduler unavailable" }
+        },
+        "dialog": "portableCleanup", "args": { "deleteData": false, "done": false } },
+      "wait": 600, "inspect": "layout", "label": "dialog-uncertain",
+      "expect": { "dialog.kind": "portableCleanup", "dialog.ready": true }, "capture": "dialog-uncertain" },
     { "note": "Portable warning dialogs before enabling privileged service, Task Manager replacement, and kernel sensors." },
     { "control": { "dismiss": true }, "wait": 200 },
     { "control": { "theme": "dark", "dialog": "privilege", "args": { "action": "install" } },

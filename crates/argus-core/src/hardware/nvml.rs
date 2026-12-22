@@ -20,6 +20,7 @@ use windows::Win32::System::ProcessStatus::{EnumProcessModules, GetModuleInforma
 use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::core::{PCSTR, s, w};
 mod details;
+mod slowdown;
 pub(super) use details::Throughput;
 
 type Device = *mut c_void;

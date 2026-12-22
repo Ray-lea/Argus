@@ -19,7 +19,7 @@ On first launch, Argus opens the welcome guide to configure the essentials:
 
 1. Display language and theme.
 2. Navigation position, interface animations, chart animations, and refresh rate.
-3. Starting when signing in to Windows, keeping Argus in the system tray when closed, and the shortcut to show or hide the window.
+3. Starting when signing in to Windows, keeping Argus running in the background when closed, and the shortcut to show or hide the window.
 4. Tray icon style, plus whether to enable the taskbar monitor and desktop monitor.
 5. Automatic update checks, release notifications, update channel, and download source.
 6. Optional running as administrator, privileged service, and kernel sensors.
@@ -92,7 +92,7 @@ CPU temperature is read from the processor's internal sensors and requires enabl
 <details>
 <summary>Is Argus still running after closing the window?</summary>
 
-Yes, by default the window hides to the system tray. To exit completely, right-click the tray icon to open the quick panel and click **Exit Argus**. Turning off **Keep in the system tray when closed** makes closing the window exit Argus immediately.
+Yes, by default the window hides to the system tray. To exit completely, right-click the tray icon to open the quick panel and click **Exit Argus**. After turning off **Keep running in the background when closed** on the **Components** page, closing the window exits Argus, and the Taskbar monitor, Desktop monitor, history recording, and rules stop with it.
 
 </details>
 

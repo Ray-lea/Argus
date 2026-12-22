@@ -79,7 +79,7 @@ Os tempos são medianas em um PC ocioso, do clique (na inicialização a frio, d
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-pt-BR-dark.svg"><img src="../docs/images/features/processes-pt-BR-light.svg" width="390" alt="A página Processos alterna da visualização por aplicativos para a árvore de processos e pesquisa code para filtrar o Visual Studio Code e seus processos filhos"></picture><br><b>Processos</b>: visualização por aplicativos, árvore de processos ou lista, com pesquisa, ordenação e finalização da árvore. Finalize ou altere a prioridade de vários processos em lote, escolha núcleos da CPU, inspecione identificadores, módulos e threads e veja alertas de possíveis vazamentos de recursos.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-pt-BR-dark.svg"><img src="../docs/images/features/processes-pt-BR-light.svg" width="390" alt="A página Processos alterna da visualização por aplicativos para a árvore de processos e pesquisa code para filtrar o Visual Studio Code e seus processos filhos"></picture><br><b>Processos</b>: visualização por aplicativos, árvore de processos, lista ou distribuição, com pesquisa, ordenação e finalização da árvore. Finalize ou altere a prioridade de vários processos em lote, escolha núcleos da CPU e inspecione identificadores, módulos e threads. Marcas ao lado do nome indicam programas de 32 bits, não assinados ou que não respondem, além de possíveis vazamentos de recursos.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-pt-BR-dark.svg"><img src="../docs/images/features/performance-pt-BR-light.svg" width="390" alt="A página Desempenho exibe utilização, velocidade, temperatura e potência da CPU, com gráficos individuais para cada núcleo P e E"></picture><br><b>Desempenho</b>: uso por núcleo, frequência, temperatura e potência da CPU, tráfego de rede e detalhes de memória, discos (SMART) e GPU</td>
 </tr>
 <tr>
@@ -182,7 +182,7 @@ Perguntas sobre o uso podem ser feitas no [GitHub Discussions](https://github.co
 Requisitos:
 
 - Toolchain Rust `stable-x86_64-pc-windows-msvc` ou `stable-aarch64-pc-windows-msvc`, versão 1.100.0 ou posterior.
-- Node.js 26.x a partir da 26.15.0, ou 24.x LTS a partir da 24.24.0, e pnpm 12.29.0.
+- Node.js 26.x a partir da 26.15.0, ou 24.x LTS a partir da 24.24.0, e pnpm 12.30.1.
 - Visual Studio Build Tools com a carga de trabalho de desenvolvimento para desktop com C++.
 
 Execute no PowerShell na raiz do repositório:
@@ -198,7 +198,7 @@ O [guia de desenvolvimento](../docs-en/development/README.md) (em inglês) expli
 
 ## 🤝 Contribuir
 
-Relatos de problemas e pull requests são bem-vindos. Antes de contribuir, consulte o [guia de contribuição](../.github/contributing/CONTRIBUTING.en.md) (em inglês). Vulnerabilidades devem ser relatadas em privado conforme a [política de segurança](../.github/SECURITY.md) (em chinês).
+Relatos de problemas e pull requests são bem-vindos. Antes de contribuir, consulte o [guia de contribuição](../.github/contributing/CONTRIBUTING.pt-BR.md). Vulnerabilidades devem ser relatadas em privado conforme a [política de segurança](../.github/SECURITY.md) (em chinês).
 
 <a id="roadmap"></a>
 

@@ -79,7 +79,7 @@ Süreler, boşta çalışan bir bilgisayarda fare tıklamasından (soğuk başla
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-tr-dark.svg"><img src="../docs/images/features/processes-tr-light.svg" width="390" alt="İşlemler sayfası uygulamalar görünümünden işlem ağacına geçiyor; ardından code araması yalnızca Visual Studio Code ve alt işlemlerini bırakıyor"></picture><br><b>İşlemler</b>: uygulamaya, işlem ağacına veya listeye göre göz atın; arayın, sıralayın ve tüm ağacı sonlandırın. Birden fazla işlemi birlikte sonlandırın veya önceliklerini değiştirin, CPU çekirdeklerini seçin, tanıtıcıları, modülleri ve iş parçacıklarını inceleyin ve olası kaynak sızıntılarını görün.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-tr-dark.svg"><img src="../docs/images/features/processes-tr-light.svg" width="390" alt="İşlemler sayfası uygulamalar görünümünden işlem ağacına geçiyor; ardından code araması yalnızca Visual Studio Code ve alt işlemlerini bırakıyor"></picture><br><b>İşlemler</b>: uygulamaya, işlem ağacına, listeye veya dağılıma göre göz atın; arayın, sıralayın ve tüm ağacı sonlandırın. Birden fazla işlemi birlikte sonlandırın veya önceliklerini değiştirin, CPU çekirdeklerini seçin, tanıtıcıları, modülleri ve iş parçacıklarını inceleyin. Adın yanındaki işaretler 32 bit, imzasız ve yanıt vermeyen programları ve olası kaynak sızıntılarını gösterir.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-tr-dark.svg"><img src="../docs/images/features/performance-tr-light.svg" width="390" alt="Performans sayfası CPU kullanımını, hızını, sıcaklığını ve gücünü, her P çekirdeği ve E çekirdeği için ayrı grafikle gösteriyor"></picture><br><b>Performans</b>: çekirdek başına CPU yükü, hızı, sıcaklığı ve gücü, ağ trafiği ile bellek, disk (SMART) ve GPU ayrıntıları</td>
 </tr>
 <tr>
@@ -182,7 +182,7 @@ Kullanım sorularınızı [GitHub Discussions](https://github.com/Ray-lea/Argus/
 Ön koşullar:
 
 - Rust `stable-x86_64-pc-windows-msvc` veya `stable-aarch64-pc-windows-msvc` araç zinciri (1.100.0 veya üzeri)
-- Node.js 26.x (26.15.0 ve üzeri; 24.x LTS 24.24.0 ve üzeri de desteklenir) ve pnpm 12.29.0
+- Node.js 26.x (26.15.0 ve üzeri; 24.x LTS 24.24.0 ve üzeri de desteklenir) ve pnpm 12.30.1
 - Visual Studio Build Tools ("C++ ile masaüstü geliştirme" iş yükü)
 
 Depo kök dizininde PowerShell üzerinden şu komutları çalıştırın:

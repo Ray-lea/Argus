@@ -34,6 +34,7 @@
     "show": {
       "title": "Show tray icon",
       "desc": "When off, Argus keeps running in the background; sampling, history and rules carry on.",
+      "exits": "Hiding the icon doesn't affect sampling, history or rules. Closing the window exits Argus instead of leaving it in the background.",
       "onlyRelaunch": "The global shortcut, the taskbar monitor and the desktop monitor are all off: once the window is closed, only starting Argus again opens it."
     },
     "hide": {
@@ -41,6 +42,17 @@
       "confirm": "Hide icon",
       "body": "Once hidden, reopen the window by launching Argus again. Background sampling and rules continue running as usual.",
       "toast": "Tray icon hidden. You can show it again anytime on the Components page."
+    },
+    "closeQuit": {
+      "title": "Exit Argus?",
+      "body": {
+        "both": "The taskbar monitor and desktop monitor will close with Argus. Keep running turns on “Keep running in the background when closed”.",
+        "taskbar": "The taskbar monitor will close with Argus. Keep running turns on “Keep running in the background when closed”.",
+        "desktop": "The desktop monitor will close with Argus. Keep running turns on “Keep running in the background when closed”."
+      },
+      "keep": "Keep running",
+      "quit": "Exit anyway",
+      "dontAsk": "Don't ask again"
     }
   },
   "metrics": {
@@ -276,8 +288,9 @@
     },
     "style": {
       "title": "Style",
-      "desc": "Curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.",
+      "desc": "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.",
       "labels": "Labels",
+      "graphs": "Two-row curves",
       "curves": "Curves",
       "capsules": "Capsules",
       "figures": "Large figures"

@@ -224,6 +224,63 @@ fn probe_nvme(bus: &str, solid_state: Option<bool>, controller: Option<&str>) ->
             || bus == "other" && solid_state == Some(true))
 }
 
+/// The periodic temperature reading of a native NVMe drive on Microsoft's
+/// NVMe driver that declines `StorageDeviceTemperatureProperty`: the
+/// composite temperature in its SMART / Health log (02h), the page monitoring
+/// tools read for NVMe temperatures, through the sampler's own zero-access
+/// handle. Some drives fail the property with `ERROR_IO_DEVICE` yet answer
+/// the log, and log each declined property query in their error log while
+/// a log read adds nothing (GitHub issue 738).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(in crate::hardware) struct HealthLog {
+    /// The property that answered, asked alone from then on.
+    scope: Option<STORAGE_PROPERTY_ID>,
+    /// WCTEMP from Identify Controller, read once with the first answer.
+    warning: Option<Option<u16>>,
+}
+
+impl HealthLog {
+    /// Whether the log has answered through this handle.
+    pub(in crate::hardware) fn answered(&self) -> bool {
+        self.scope.is_some()
+    }
+
+    /// What a test thermometer's answer leaves behind.
+    #[cfg(test)]
+    pub(in crate::hardware) fn answer(&mut self) {
+        self.scope
+            .get_or_insert(StorageAdapterProtocolSpecificProperty);
+    }
+
+    /// The composite temperature and warning threshold in whole °C, as
+    /// Windows reports them through the property; the Win32 error, if any,
+    /// when the drive declines.
+    pub(in crate::hardware) fn read(
+        &mut self,
+        handle: HANDLE,
+    ) -> std::result::Result<(i32, Option<i32>), Option<u32>> {
+        let log = |scope| {
+            protocol(handle, scope, NVMeDataTypeLogPage.0 as u32, 2, 512)
+                .and_then(|data| nvme::composite_kelvin(&data).ok_or_else(Failure::invalid))
+        };
+        let (kelvin, scope) = match self.scope {
+            Some(scope) => log(scope).map(|kelvin| (kelvin, scope)),
+            None => nvme_query(true, log),
+        }
+        .map_err(|failure| failure.code)?;
+        self.scope = Some(scope);
+        let warning = *self.warning.get_or_insert_with(|| {
+            protocol(handle, scope, NVMeDataTypeIdentify.0 as u32, 1, 4096)
+                .ok()
+                .and_then(|data| nvme::warning_kelvin(&data))
+        });
+        Ok((
+            nvme::whole_celsius(kelvin),
+            warning.map(nvme::whole_celsius),
+        ))
+    }
+}
+
 /// Try the existing controller query first. Some drivers only implement device
 /// properties. On bridges/RAID, keep requests device-scoped to avoid another LUN.
 fn nvme_query<T>(

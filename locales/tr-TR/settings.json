@@ -73,8 +73,9 @@
       "default": "Varsayılan sayfayı aç"
     },
     "closeToTray": {
-      "title": "Kapatıldığında sistem tepsisinde tut",
-      "desc": "Gizliyken geçmiş ve kurallar çalışmaya devam eder.",
+      "title": "Pencere kapatıldığında arka planda çalışmaya devam et",
+      "desc": "Pencere kapatıldığında Argus arka planda kalır; görev çubuğu izleyicisi, masaüstü izleyicisi, geçmiş ve kurallar çalışmaya devam eder.",
+      "off": "Pencere kapatıldığında Argus kapanır; görev çubuğu izleyicisi, masaüstü izleyicisi, geçmiş ve kurallar da durur.",
       "error": "Ayar kaydedilemedi: {error}"
     }
   },
@@ -308,19 +309,24 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (kullanılamıyor)",
       "error": "İşleme GPU'su değiştirilemedi: {error}"
+    },
+    "taskManager": {
+      "title": "Görev Yöneticisi kısayollarıyla açarken yavaşça göster",
+      "desc": "Argus, Ctrl+Shift+Esc, görev çubuğu menüsü veya başka bir Görev Yöneticisi kısayoluyla açıldığında pencere yavaşça belirir. Kapalıyken pencere, sistem yavaşladığında bile hemen görünür."
     }
   },
   "data": {
     "intervalDesc": "Kısa aralıklar daha ayrıntılı grafikler verir ancak Argus'un kendisinin daha fazla kaynak kullanmasına neden olur.",
     "minimized": {
-      "title": "Simge durumundayken yenileme hızı"
+      "title": "Simge durumundayken yenileme hızı",
+      "desc": "Pencere görev çubuğuna simge durumuna küçültüldüğünde geçerlidir. Daha uzun aralıklar arka plan yükünü azaltır; ancak yeni işlemler için kurallar ve geçmiş kaydı buna bağlı olarak gecikir."
     },
     "tray": {
-      "title": "Sistem tepsisindeyken yenileme hızı"
+      "title": "Sistem tepsisindeyken yenileme hızı",
+      "desc": "Pencere kapatılıp Argus arka planda çalışırken veya pencere sistem tepsisine gizlendiğinde geçerlidir; simge durumundayken geçerli değildir. Daha uzun aralıklar arka plan yükünü azaltır; ancak yeni işlemler için kurallar ve geçmiş kaydı buna bağlı olarak gecikir."
     },
     "background": {
       "error": "Yenileme hızı kaydedilemedi: {error}",
-      "desc": "Daha uzun aralıklar arka plan yükünü azaltır; ancak yeni işlemler için kurallar ve geçmiş kaydı buna bağlı olarak gecikir.",
       "fastHint": "5 saniyeden kısa aralıklar arka planda CPU kullanımını ve güç tüketimini artırır."
     },
     "releaseHidden": {
@@ -567,6 +573,7 @@
     "notify": {
       "title": "Güncelleme olduğunda bana bildir",
       "desc": "Pencere sistem tepsisinde gizliyken veya önde değilken yeni sürümleri bir Windows bildirimi duyurur. Yenilikleri görmek için tıklayın. Kapalıyken bildirimi yalnızca pencere gösterir.",
+      "manual": "Güncellemelerin otomatik denetlenmesi kapalı: yeni sürümler yalnızca Güncellemeleri denetle'ye tıklandıktan sonra duyurulur.",
       "trayHidden": "Sistem tepsisi simgesi gizli: yeni sürümler pencere açıldığında duyurulur."
     }
   },
@@ -813,12 +820,14 @@
     "open": "Sistem bileşenlerini temizle",
     "dialogTitle": "Taşınabilir sistem bileşenlerini temizle",
     "dialogLead": "Etkin sistem öğeleri güvenli sırayla geri yüklenip kaldırılır (gerekirse tek bir yönetici onayı istenir):",
+    "sharedScope": "Görev Yöneticisi değiştirmesi ve ayrıcalıklı hizmet tüm bilgisayara uygulanır; bu yüzden başka bir hesap veya yüklü bir Argus etkinleştirmiş olsa da kaldırılır. Yönetici olarak çalıştırma ve Windows'ta oturum açılınca başlatma yalnızca bu hesap için temizlenir.",
     "statusWillRestore": "Windows Görev Yöneticisi geri yüklenecek",
     "statusWillUninstall": "Hizmet ve korumalı dosyalar durdurulup kaldırılacak",
     "statusWillRemove": "Kaldırılacak",
     "statusDeletePending": "Windows'un kaldırmayı tamamlaması bekleniyor",
     "statusNotEnabled": "Etkin değil",
     "statusChecking": "Denetleniyor…",
+    "statusUnknown": "Denetlenemedi",
     "pawnioNote": "Paylaşılan PawnIO sürücüsü burada kaldırılmaz; başka yazılım kullanmıyorsa Windows Ayarlar → Uygulamalar'dan ayrı olarak kaldırın.",
     "openApps": "Uygulama ayarlarını aç",
     "deleteData": "Ayarları, geçmişi ve tanılama günlüklerini de sil",
@@ -831,8 +840,21 @@
     "doneCopyLocked": "Hizmet, zamanlanmış görev ve Görev Yöneticisi değiştirmesi kaldırıldı; çalışan korumalı kopya bir sonraki Windows yeniden başlatmasında silinecek. Artık çıkıp dosyayı silebilirsiniz.",
     "doneDataLeft": "Bu veri klasörlerindeki bazı dosyalar hâlâ kullanımda; Argus'tan çıktıktan sonra el ile silebilirsiniz: {paths}",
     "nothingToClean": "Temizlenecek sistem bileşeni yok. Çıkıp dosyayı doğrudan silebilirsiniz.",
+    "uncertain": "Bazı sistem bileşenlerinin durumu denetlenemedi. Dosyayı silmeden önce temizlemeyi çalıştırın; temizleme bunları yeniden denetler ve hâlâ etkin olanları kaldırır.",
     "revealAndQuit": "Dosyayı göster ve çık",
     "quitOnly": "Argus'tan çık",
     "failed": "Temizleme başarısız oldu: {error}"
+  },
+  "nameMarks": {
+    "title": "Adların yanındaki işaretler",
+    "desc": "İşlemler ve Geçmiş sayfalarında adın ardından programın durumunu ve özelliklerini işaretler.",
+    "hung": "Yanıt vermeyen programlar",
+    "hungDesc": "İşlemin bir penceresi yanıt vermeyi bıraktığında. Askıdaki işlemler işaretlenmez.",
+    "x86": "32 bit programlar",
+    "elevated": "Yönetici olarak çalışanlar",
+    "elevatedDesc": "Yalnızca kullanıcı oturumlarındaki sistem dışı işlemler.",
+    "signature": "Dijital imza",
+    "signatureDesc": "İmzasız veya imzası geçersiz programları işaretler. Kapalıyken imzalar yalnızca “Dijital imza” sütunu gösterilirken veya ayrıntılar açıkken denetlenir.",
+    "summary": "{on}/{total} açık"
   }
 }

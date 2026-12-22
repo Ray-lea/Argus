@@ -38,6 +38,8 @@ use gpui::*;
 mod popup_size;
 #[path = "task_dialog.rs"]
 mod task_dialog;
+#[path = "window_icon.rs"]
+mod window_icon;
 
 pub(crate) struct WindowsWindow {
     inner: Rc<WindowsWindowInner>,
@@ -667,6 +669,7 @@ impl WindowsWindow {
         let hwnd = creation_result?;
         let this = this.unwrap();
         let destroy_on_error = gpui_util::defer(|| destroy_window(hwnd));
+        window_icon::apply(hwnd, icon);
         if params.kind == WindowKind::PopUp {
             this.state.renderer.borrow().prepare_popup_atlas();
         }

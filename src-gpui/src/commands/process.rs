@@ -90,6 +90,19 @@ pub(crate) fn set_extra_counters(state: &AppState, rows: argus_core::ExtraCounte
     app_commands::set_extra_counters(&state.sampler, rows, fill);
 }
 
+/// Whether the programs that processes run have their signatures checked in
+/// the background.
+pub(crate) fn set_signature_checks(state: &AppState, checks: bool) {
+    state
+        .signatures
+        .set_enabled(checks && state.signature_checks);
+}
+
+/// Checks a program file's signature, on the caller's worker thread.
+pub(crate) fn check_signature(state: &AppState, path: &str) -> argus_core::Signature {
+    argus_core::Signature::clone(&state.signatures.check(path))
+}
+
 pub fn process_details(pid: u32, create_time: Option<i64>, path: Option<String>) -> ProcessDetails {
     match create_time {
         Some(ct) => {

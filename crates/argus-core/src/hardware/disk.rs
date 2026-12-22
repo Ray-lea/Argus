@@ -54,6 +54,7 @@ pub(super) fn bus_name(code: u32) -> &'static str {
         3 => "ata",
         7 => "usb",
         8 => "raid",
+        9 => "iscsi",
         10 => "sas",
         11 => "sata",
         12 => "sd",
@@ -81,6 +82,88 @@ pub(super) fn bus_name(code: u32) -> &'static str {
 pub(super) fn temperature_query_allowed(bus: &str, controller: Option<&str>) -> bool {
     matches!(bus, "nvme" | "sata" | "ata") && controller::answers_temperature(controller)
 }
+
+/// Whether a disk that declines the temperature property is read from its
+/// NVMe SMART / Health log instead: a native NVMe disk on Microsoft's NVMe
+/// driver, the only one the NVMe protocol queries are sent to.
+#[cfg(windows)]
+fn health_log_allowed(bus: &str, controller: Option<&str>) -> bool {
+    bus == "nvme" && controller::answers_nvme(controller)
+}
+
+/// Where a disk's temperature is read from.
+#[cfg(windows)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Thermometer {
+    /// `StorageDeviceTemperatureProperty`.
+    #[default]
+    Property,
+    /// The SMART / Health log of an NVMe disk that declined the property,
+    /// until its handle is reopened.
+    HealthLog(super::disk_details::HealthLog),
+}
+
+/// (°C, warning °C), or the Win32 error, if any, of a declined query.
+#[cfg(windows)]
+type Reading = Result<(f32, Option<f32>), Option<u32>>;
+
+/// Whole degrees as a reading; unreported values come back as 0 or wildly
+/// out of range.
+#[cfg(windows)]
+fn plausible(celsius: i32, warning: Option<i32>) -> Reading {
+    if celsius > 0 && celsius < 120 {
+        Ok((celsius as f32, warning.filter(|w| *w > 0).map(|w| w as f32)))
+    } else {
+        Err(None)
+    }
+}
+
+/// Asks the disk's thermometer. A drive that declines the property is asked
+/// for its health log at once where that is allowed, and only for the log
+/// once that has answered: some NVMe drives fail the property with
+/// `ERROR_IO_DEVICE` yet answer the log, and add an entry to their error log
+/// for every declined property query (GitHub issues 593 and 738). A log that
+/// has never answered leaves the next query to the property again.
+#[cfg(windows)]
+fn read_temperature(
+    thermometer: &mut Thermometer,
+    health_log: bool,
+    index: u32,
+    raw: HANDLE,
+    query: &mut impl FnMut(HANDLE, &mut Thermometer) -> Reading,
+) -> Option<(f32, Option<f32>)> {
+    let reading = query(raw, thermometer);
+    let declined = match reading {
+        Err(code) if health_log && *thermometer == Thermometer::Property => code,
+        reading => return reading.ok(),
+    };
+    *thermometer = Thermometer::HealthLog(Default::default());
+    let reading = query(raw, thermometer);
+    let describe =
+        |code: Option<u32>| code.map_or_else(|| "no reading".into(), crate::diagnostics::code);
+    match reading {
+        Ok(_) => log::info!(
+            target: "argus_diagnostics",
+            "disk temperature read from the NVMe health log; disk={index}; property: {}",
+            describe(declined)
+        ),
+        Err(code) => {
+            if !matches!(thermometer, Thermometer::HealthLog(log) if log.answered()) {
+                *thermometer = Thermometer::Property;
+            }
+            crate::diagnostics::warn(
+                "disk.temperature",
+                format!(
+                    "disk={index}; property: {}; health log: {}",
+                    describe(declined),
+                    describe(code)
+                ),
+            );
+        }
+    }
+    reading.ok()
+}
+
 #[cfg(windows)]
 const DRIVE_REMOVABLE: u32 = 2;
 #[cfg(windows)]
@@ -176,7 +259,7 @@ pub struct DiskInfo {
     /// Empty when the drive does not report one.
     pub model: String,
     pub size: u64,
-    /// `nvme` | `sata` | `usb` | `sd` | `other`
+    /// `nvme` | `iscsi` | `sata` | `usb` | `sd` | `other`
     pub bus: &'static str,
     /// False for spinning disks; None when the drive does not say.
     pub ssd: Option<bool>,
@@ -258,6 +341,7 @@ struct Disk {
     temperature_refusals: Option<u8>,
     /// Read and write counts at the last temperature query; None before one.
     temperature_transfers: Option<(u32, u32)>,
+    thermometer: Thermometer,
 }
 
 #[cfg(windows)]
@@ -276,6 +360,7 @@ impl Disk {
             temperature_at: None,
             temperature_refusals: Some(0),
             temperature_transfers: None,
+            thermometer: Thermometer::Property,
         }
     }
 
@@ -300,14 +385,14 @@ impl Disk {
         &mut self,
         read: impl FnOnce(HANDLE) -> Result<DISK_PERFORMANCE, u32>,
     ) -> Option<DISK_PERFORMANCE> {
-        self.sample_with_queries(read, temperature)
+        self.sample_with_queries(read, thermometer)
     }
 
     #[cfg(test)]
     fn sample_with_queries(
         &mut self,
         read: impl FnOnce(HANDLE) -> Result<DISK_PERFORMANCE, u32>,
-        temperature: impl FnOnce(HANDLE) -> Option<(f32, Option<f32>)>,
+        temperature: impl FnMut(HANDLE, &mut Thermometer) -> Reading,
     ) -> Option<DISK_PERFORMANCE> {
         self.sample_with_power(read, temperature, working)
     }
@@ -323,7 +408,7 @@ impl Disk {
     fn sample_with_power(
         &mut self,
         read: impl FnOnce(HANDLE) -> Result<DISK_PERFORMANCE, u32>,
-        temperature: impl FnOnce(HANDLE) -> Option<(f32, Option<f32>)>,
+        temperature: impl FnMut(HANDLE, &mut Thermometer) -> Reading,
         working: impl FnOnce(HANDLE) -> bool,
     ) -> Option<DISK_PERFORMANCE> {
         self.sample_with_power_result(read, temperature, working, true)
@@ -333,7 +418,7 @@ impl Disk {
     fn sample_with_power_result(
         &mut self,
         read: impl FnOnce(HANDLE) -> Result<DISK_PERFORMANCE, u32>,
-        temperature: impl FnOnce(HANDLE) -> Option<(f32, Option<f32>)>,
+        mut temperature: impl FnMut(HANDLE, &mut Thermometer) -> Reading,
         working: impl FnOnce(HANDLE) -> bool,
         log_failure: bool,
     ) -> Result<DISK_PERFORMANCE, Option<u32>> {
@@ -348,6 +433,7 @@ impl Disk {
                 self.temperature_at = None;
                 self.temperature_transfers = None;
                 self.temperature_refusals = Some(0);
+                self.thermometer = Thermometer::Property;
                 // Field by field: the closure must not borrow all of `self`.
                 self.temperature_supported =
                     temperature_query_allowed(self.info.bus, self.controller.as_deref());
@@ -370,11 +456,21 @@ impl Disk {
                     || transfers != self.temperature_transfers
                 {
                     // Leave a durable record before it when startup is traced.
+                    let health_log =
+                        health_log_allowed(self.info.bus, self.controller.as_deref());
                     self.temperature = crate::diagnostics::startup_query(
                         "hardware.disk-temperature",
                         u64::from(self.info.index),
                         0,
-                        || temperature(raw),
+                        || {
+                            read_temperature(
+                                &mut self.thermometer,
+                                health_log,
+                                self.info.index,
+                                raw,
+                                &mut temperature,
+                            )
+                        },
                     );
                     self.temperature_supported = self.temperature.is_some();
                     self.temperature_transfers = transfers;
@@ -423,6 +519,7 @@ impl Disk {
     ) -> worker::SampleOutput {
         let index = self.info.index;
         let mut fallback_result = None;
+        let mut before_temperature = before_temperature;
         let result = self.sample_with_power_result(
             |handle| {
                 let res = primary(handle);
@@ -435,13 +532,13 @@ impl Disk {
                 }
                 res
             },
-            |raw| {
+            |raw, source: &mut Thermometer| {
                 // Physical and fallback counters have already been read.
                 // Keep the same guard and device-power checks for the sensor.
-                if let Some(ready) = before_temperature {
+                if let Some(ready) = before_temperature.take() {
                     ready();
                 }
-                temperature(raw)
+                thermometer(raw, source)
             },
             working,
             false,
@@ -1308,24 +1405,31 @@ mod ops {
     }
 
     /// The drive's composite temperature and warning threshold (°C).
-    pub(super) fn temperature(handle: HANDLE) -> Option<(f32, Option<f32>)> {
-        let (buf, returned) = query_property(handle, StorageDeviceTemperatureProperty).ok()?;
+    pub(super) fn temperature(handle: HANDLE) -> Reading {
+        let (buf, returned) =
+            query_property(handle, StorageDeviceTemperatureProperty).map_err(Some)?;
         if returned < std::mem::size_of::<STORAGE_TEMPERATURE_DATA_DESCRIPTOR>() {
-            return None;
+            return Err(None);
         }
         // SAFETY: the buffer holds the descriptor the IOCTL wrote (1 KB, aligned).
         let d = unsafe { &*(buf.as_ptr() as *const STORAGE_TEMPERATURE_DATA_DESCRIPTOR) };
         if d.InfoCount == 0 {
-            return None;
+            return Err(None);
         }
-        let t = d.TemperatureInfo[0].Temperature;
-        // Unreported values come back as 0 or wildly out of range.
-        (t > 0 && t < 120).then(|| {
-            (
-                t as f32,
-                (d.WarningTemperature > 0).then_some(d.WarningTemperature as f32),
-            )
-        })
+        plausible(
+            i32::from(d.TemperatureInfo[0].Temperature),
+            Some(i32::from(d.WarningTemperature)),
+        )
+    }
+
+    /// The reading of a disk's thermometer.
+    pub(super) fn thermometer(handle: HANDLE, thermometer: &mut Thermometer) -> Reading {
+        match thermometer {
+            Thermometer::Property => temperature(handle),
+            Thermometer::HealthLog(log) => log
+                .read(handle)
+                .and_then(|(celsius, warning)| plausible(celsius, warning)),
+        }
     }
 
     pub(super) fn describe(
@@ -1466,8 +1570,10 @@ mod ops {
 #[cfg(all(test, windows))]
 use ops::extent_disks;
 #[cfg(all(test, windows))]
+use ops::temperature;
+#[cfg(all(test, windows))]
 use ops::volume_map;
 #[cfg(windows)]
-use ops::{describe, performance, temperature, valid_performance, volume_disks, working};
+use ops::{describe, performance, thermometer, valid_performance, volume_disks, working};
 #[cfg(windows)]
 pub(crate) use volume_probe::volume_map_bounded;

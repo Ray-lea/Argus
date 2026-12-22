@@ -11,8 +11,7 @@
     "selectTip": "앱이나 프로세스를 선택하면 세부 정보를 볼 수 있습니다. 한 번 더 선택하면 선택이 해제됩니다.",
     "closeTip": "페이지 도구 모음에서 {icon} 버튼을 누르면 창이 접힙니다.",
     "tips": "사용 팁",
-    "tipsCollapse": "사용 팁 접기",
-    "tipsExpand": "사용 팁 펼치기",
+    "tipsDismiss": "사용 팁 다시 표시 안 함",
     "cpu": "프로세서",
     "cores": "코어 {count}개",
     "hybrid": " (P 코어 {performance}개 + E 코어 {efficiency}개)",
@@ -46,7 +45,7 @@
     "totals": "누적 사용량",
     "location": "파일 위치",
     "commandLine": "명령줄",
-    "version": "파일 버전"
+    "version": "버전 및 서명"
   },
   "parent": "부모 프로세스",
   "parentLink": "{name} ({pid})",
@@ -123,5 +122,22 @@
     "wait": "대기 이유 코드",
     "cpu": "CPU 시간 (ms)",
     "switches": "컨텍스트 전환"
+  },
+  "signature": {
+    "verified": "확인됨",
+    "signed": "확인됨 · {signer}",
+    "catalog": " (Windows 카탈로그 서명)",
+    "package": "앱 패키지",
+    "packageOf": "앱 패키지 · {signer}",
+    "installed": " (설치할 때 Windows가 확인)",
+    "offline": "서명이 파일 내용과 일치하며 이 컴퓨터가 인증서를 신뢰합니다. 확인은 이 컴퓨터에서 이루어지며, 인증서 해지 여부를 온라인으로 조회하지 않습니다.",
+    "invalid": "서명 무효: {reason}",
+    "modified": "서명 후 파일이 변경됨",
+    "untrusted": "이 컴퓨터가 인증서를 신뢰하지 않음",
+    "expired": "인증서가 만료됨",
+    "damaged": "서명 데이터 또는 인증서가 요건에 맞지 않음",
+    "unconfirmed": "확인할 수 없음",
+    "unconfirmedHint": "파일에 디지털 서명이 있지만 인증서를 확인하는 데 필요한 상위 인증서가 이 컴퓨터에 없습니다. Argus는 이를 온라인에서 가져오지 않습니다.",
+    "checking": "확인 중…"
   }
 }

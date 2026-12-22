@@ -29,6 +29,7 @@
   "ArgusUninstalling": "Argus 제거 중…",
   "ArgusUninstalled": "제거 완료",
   "ArgusUninstalledText": "이 PC에서 Argus를 제거했습니다.",
+  "ArgusPawnIOKept": "공용 드라이버 PawnIO는 다른 프로그램이 사용할 수 있으므로 제거되지 않고 남아 있습니다. 더 이상 필요하지 않으면 Windows ‘설정 → 앱’에서 별도로 제거하세요.",
   "appRunningOkKill": "{product} 실행 중입니다.\n종료하려면 확인을 클릭하세요.",
   "failedToKillApp": "{product} 프로그램을 종료하지 못했습니다. 직접 닫고 다시 시도하세요.",
   "silentDowngrades": "다운그레이드 설치는 지원되지 않습니다. 이전 버전을 설치하려면 현재 버전을 먼저 제거하세요.\n",

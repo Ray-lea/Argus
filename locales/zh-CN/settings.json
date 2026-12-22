@@ -73,8 +73,9 @@
       "default": "打开默认页面"
     },
     "closeToTray": {
-      "title": "关闭窗口时保留在托盘",
-      "desc": "隐藏期间历史记录与规则照常运行。",
+      "title": "关闭窗口后继续在后台运行",
+      "desc": "关闭窗口后 Argus 留在后台，任务栏监控、桌面监控、历史记录与规则照常运行。",
+      "off": "关闭窗口即退出 Argus，任务栏监控、桌面监控、历史记录与规则随之停止。",
       "error": "无法保存设置：{error}"
     }
   },
@@ -308,19 +309,24 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name}（不可用）",
       "error": "无法切换渲染 GPU：{error}"
+    },
+    "taskManager": {
+      "title": "任务管理器入口淡入",
+      "desc": "从 Ctrl+Shift+Esc、任务栏右键菜单等入口打开 Argus 时同样淡入。关闭时窗口直接显示，系统卡顿时也能尽快看到。"
     }
   },
   "data": {
     "intervalDesc": "间隔越短，曲线越精细，Argus 自身的资源开销也越高。",
     "minimized": {
-      "title": "最小化时的刷新间隔"
+      "title": "最小化时的刷新间隔",
+      "desc": "窗口最小化到任务栏时生效。间隔越长，后台开销越低，但新进程规则与历史采样会相应延后。"
     },
     "tray": {
-      "title": "后台常驻时的刷新间隔"
+      "title": "后台常驻时的刷新间隔",
+      "desc": "窗口关闭到后台或隐藏到托盘时生效，最小化时不生效。间隔越长，后台开销越低，但新进程规则与历史采样会相应延后。"
     },
     "background": {
       "error": "无法保存刷新间隔：{error}",
-      "desc": "间隔越长，后台开销越低，但新进程规则与历史采样会相应延后。",
       "fastHint": "短于 5 秒会增加后台 CPU 占用与耗电。"
     },
     "releaseHidden": {
@@ -546,6 +552,7 @@
     "notify": {
       "title": "有新版本时发送通知",
       "desc": "窗口隐藏在托盘或未处于前台时，通过 Windows 通知提示新版本，单击通知可查看更新内容。关闭后仅在窗口中提示。",
+      "manual": "自动检查更新已关闭，只在单击“检查更新”后提示新版本。",
       "trayHidden": "托盘图标已隐藏，新版本改为打开窗口后提示。"
     }
   },
@@ -636,7 +643,7 @@
     "discord": {
       "title": "官方 Discord 服务器",
       "join": "加入服务器",
-      "link": "Discord 邀请链接"
+      "link": " Discord 邀请链接"
     }
   },
   "sensors": {
@@ -719,14 +726,14 @@
       "desc": "在 AI 客户端的 MCP 设置中添加以下命令（stdio）。客户端读取数据时 Argus 需保持运行。",
       "copyConfig": "复制配置",
       "copyCommand": "复制命令",
-      "config": "MCP 配置",
+      "config": " MCP 配置",
       "command": "启动命令"
     },
     "prompt": {
       "title": "交给 AI 配置",
       "desc": "复制以下指令，发送给可执行命令或编辑文件的 AI 客户端，由其将 Argus 写入自身的 MCP 配置。",
       "copy": "复制指令",
-      "what": "AI 指令",
+      "what": " AI 指令",
       "text": "请将 Argus 添加为本机的 MCP 服务器（名称 argus，传输方式 stdio，命令 `{program}`，参数 `{args}`），写入当前 AI 客户端的 MCP 配置，并说明如何重新加载使其生效。"
     }
   },
@@ -789,12 +796,14 @@
     "open": "清理系统组件",
     "dialogTitle": "清理免安装版系统组件",
     "dialogLead": "将按安全顺序还原并移除已启用的系统项（涉及管理员项时会请求一次授权）：",
+    "sharedScope": "任务管理器替换与特权服务作用于整台电脑，由其他账户或安装版 Argus 启用的也会一并移除；管理员运行与登录 Windows 时启动只清理当前账户的设置。",
     "statusWillRestore": "将恢复为 Windows 任务管理器",
     "statusWillUninstall": "将停止并移除服务与受保护文件",
     "statusWillRemove": "将移除",
     "statusDeletePending": "正在等待系统完成移除",
     "statusNotEnabled": "未启用",
     "statusChecking": "正在检查…",
+    "statusUnknown": "无法确认",
     "pawnioNote": "共享驱动 PawnIO 不会随此操作卸载；如无其他软件使用，可在 Windows 的“设置 → 应用”中单独卸载。",
     "openApps": "打开应用设置",
     "deleteData": "同时删除设置、历史记录与诊断日志",
@@ -807,8 +816,21 @@
     "doneCopyLocked": "后台服务、计划任务与任务管理器替换均已移除；当前进程占用的受保护副本已安排在下次重启 Windows 时自动删除。现在可以退出并删除免安装版程序文件。",
     "doneDataLeft": "以下数据文件夹仍有文件被占用，退出 Argus 后可手动删除：{paths}",
     "nothingToClean": "当前没有需要清理的系统组件，退出后可直接删除程序文件。",
+    "uncertain": "部分系统组件的状态未能确认。删除程序文件前请先运行清理，清理时会重新检查并移除仍启用的项。",
     "revealAndQuit": "打开程序位置并退出",
     "quitOnly": "仅退出 Argus",
     "failed": "未能完成清理：{error}"
+  },
+  "nameMarks": {
+    "title": "名称旁的标识",
+    "desc": "在进程页与历史页的名称后标出程序的状态与特征。",
+    "hung": "窗口未响应",
+    "hungDesc": "进程的窗口停止响应时标出；已暂停的进程不标。",
+    "x86": "32 位程序",
+    "elevated": "以管理员身份运行",
+    "elevatedDesc": "只标出用户会话中的非系统进程。",
+    "signature": "数字签名",
+    "signatureDesc": "标出未签名或签名无效的程序。关闭后，只在显示“数字签名”列或查看详细信息时校验。",
+    "summary": "已开启 {on}/{total} 项"
   }
 }

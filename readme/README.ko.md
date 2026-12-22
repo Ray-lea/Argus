@@ -79,7 +79,7 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ko-dark.svg"><img src="../docs/images/features/processes-ko-light.svg" width="390" alt="프로세스 페이지에서 앱별 보기를 프로세스 트리로 전환한 뒤 code를 검색해 Visual Studio Code와 자식 프로세스만 남깁니다"></picture><br><b>프로세스</b>: 앱별, 프로세스 트리 또는 목록으로 보기, 검색·정렬 및 프로세스 트리 끝내기 지원. 여러 프로세스 일괄 끝내기 및 우선 순위 변경, CPU 코어 선택, 프로세스 검사(핸들·모듈·스레드), 리소스 누수 의심 표시를 지원합니다.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ko-dark.svg"><img src="../docs/images/features/processes-ko-light.svg" width="390" alt="프로세스 페이지에서 앱별 보기를 프로세스 트리로 전환한 뒤 code를 검색해 Visual Studio Code와 자식 프로세스만 남깁니다"></picture><br><b>프로세스</b>: 앱별, 프로세스 트리, 목록 또는 분포로 보기, 검색·정렬 및 프로세스 트리 끝내기 지원. 여러 프로세스 일괄 끝내기 및 우선 순위 변경, CPU 코어 선택, 프로세스 검사(핸들·모듈·스레드)를 지원하며, 32비트·서명 없음·응답 없음 프로그램과 리소스 누수 의심을 이름 옆에 표시합니다.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ko-dark.svg"><img src="../docs/images/features/performance-ko-light.svg" width="390" alt="성능 페이지에서 CPU 사용률, 속도, 온도, 소비 전력과 각 P 코어 및 E 코어별 그래프를 표시합니다"></picture><br><b>성능</b>: CPU 코어별 부하, 클럭, 온도, 소비 전력, 네트워크 처리량과 메모리, 디스크(SMART), GPU 세부 정보</td>
 </tr>
 <tr>
@@ -182,7 +182,7 @@ Argus는 프로세스, 하드웨어, 네트워크 연결 및 리소스 사용량
 빌드 전 준비할 환경:
 
 - Rust `stable-x86_64-pc-windows-msvc` 또는 `stable-aarch64-pc-windows-msvc` 툴체인(1.100.0 이상)
-- Node.js 26.15.0 이상의 26.x(또는 24.24.0 이상의 24.x LTS) 및 pnpm 12.29.0
+- Node.js 26.15.0 이상의 26.x(또는 24.24.0 이상의 24.x LTS) 및 pnpm 12.30.1
 - Visual Studio Build Tools(‘C++를 사용한 데스크톱 개발’ 워크로드 선택)
 
 저장소 루트 디렉터리에서 PowerShell로 실행합니다.

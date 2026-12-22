@@ -29,14 +29,14 @@ If the selected service is hidden by a filter or search, the Start, Stop, and Re
 
 ## Startup Page
 
-The Startup page lists registry Run entries, items in the Startup folder, packaged app startup tasks installed for the current account, and non-system scheduled tasks with logon or boot triggers. While visible, the page refreshes every 10 seconds and reloads when you switch back to it.
+The Startup page lists registry Run entries, items in the Startup folder, packaged app startup tasks installed for the current account, and non-system scheduled tasks with logon, boot, or time triggers. While visible, the page refreshes every 10 seconds and reloads when you switch back to it.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../../docs/images/guide/startup-en-dark.png">
 <img src="../../docs/images/guide/startup-en-light.png" alt="Startup page: lists startup items such as OneDrive, Snipaste, and Steam with publisher, enabled switch, location, and command; an item whose file no longer exists is flagged, and the footer shows 5 enabled out of 7 items">
 </picture>
 
-Multiple startup tasks from the same app are listed separately. Names prefer the program description or the packaged app's localized name, while script-host tasks keep their task name; the raw entry name or task path remains searchable and appears in the name tooltip. Missing or broken items are flagged. When checking a scheduled task's executable file, Argus strips outer matching quotes from the path; if only a filename is given, Argus looks in the task's **Start in** directory first.
+Multiple startup tasks from the same app are listed separately. Names prefer the program description or the packaged app's localized name, while script-host tasks keep their task name; the raw entry name or task path remains searchable and appears in the name tooltip. Missing or broken items are flagged. When checking a scheduled task's executable file, Argus strips outer matching quotes from the path; if only a filename is given, Argus looks in the task's **Start in** directory first. Scheduled tasks show their trigger types in the **Trigger** column (Logon, Boot, Timed, Daily, Weekly, or Monthly, separated by middle dots when there are several); the column is empty for registry, Startup folder, and app package items.
 
 Click the toggle switch or use the context menu to enable or disable startup items and scheduled tasks. Classic startup items and packaged app startup tasks share their state with Windows Task Manager, and scheduled tasks share their state with Task Scheduler.
 

@@ -90,6 +90,7 @@ const TEST_HOVER: u32 = WM_APP + 3;
 /// The interface asked something of the monitor being moved
 /// (`Monitor::adjust`).
 const ADJUST: u32 = WM_APP + 4;
+const POWER_CHANGED: u32 = WM_APP + 5;
 /// How often the taskbar's geometry and the shell's window are checked.
 const CHECK: Duration = Duration::from_millis(500);
 const TIMER: usize = 1;
@@ -380,6 +381,10 @@ impl Monitor {
         self.shared.post(CHANGED);
     }
 
+    pub fn power_changed(&self) {
+        self.shared.post(POWER_CHANGED);
+    }
+
     /// Asks something of the monitor being moved along the taskbar: to
     /// begin, move or end (`Adjust`).
     pub fn adjust(&self, ask: Adjust) {
@@ -400,6 +405,11 @@ impl Monitor {
         for group in &mut groups {
             for value in &mut group.history {
                 *value = (value.clamp(0., 1.) * 256.).round() / 256.;
+            }
+            for series in &mut group.pair {
+                for value in series {
+                    *value = (value.clamp(0., 1.) * 256.).round() / 256.;
+                }
             }
         }
         let mut state = self.shared.state.lock().unwrap();
@@ -641,13 +651,12 @@ fn run(shared: Arc<Shared>, main: HWND, test: bool) {
         ] {
             let _ = ChangeWindowMessageFilterEx(control, message, MSGFLT_ALLOW, None);
         }
-        SetTimer(Some(control), TIMER, CHECK.as_millis() as u32, None);
     }
     shared.control.store(control.0 as isize, Ordering::Release);
     WORKER.with(|worker| *worker.borrow_mut() = Some(Worker::new(shared.clone(), main, test)));
     // Closed before the control window existed to hear it.
     if !shared.state.lock().unwrap().closed {
-        with_worker(|worker| worker.refresh(Wake::Changed));
+        with_worker(|worker| worker.power_changed(control));
         let mut message = MSG::default();
         while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
             unsafe {
@@ -686,6 +695,10 @@ unsafe extern "system" fn control_procedure(
     l: LPARAM,
 ) -> LRESULT {
     match message {
+        POWER_CHANGED => {
+            with_worker(|worker| worker.power_changed(hwnd));
+            LRESULT(0)
+        }
         CHANGED => {
             with_worker(|worker| worker.refresh(Wake::Changed));
             LRESULT(0)
@@ -710,25 +723,17 @@ unsafe extern "system" fn control_procedure(
             if message == WM_DISPLAYCHANGE {
                 super::displays::forget();
             }
-            with_worker(|worker| {
-                worker.shell_flags.forget();
-                worker.parts.refresh();
-                worker.classic.settings_changed();
-                worker.applied_revision = None;
-                worker.last_geometry = None;
-                worker.light = super::taskbar_light();
-                worker.image.clear();
-                // A display came or went: the taskbar chosen may have too.
-                worker.refresh(Wake::Shell);
-            });
+            with_worker(Worker::shell_changed);
             LRESULT(0)
         }
         _ if message != 0 && message == super::taskbar_created_message() => {
             // The shell restarted: its taskbar is a new window.
-            with_worker(|worker| {
-                worker.detach();
-                worker.refresh(Wake::Shell);
-            });
+            if argus_core::standby::active().is_some() {
+                with_worker(|worker| {
+                    worker.detach();
+                    worker.refresh(Wake::Shell);
+                });
+            }
             LRESULT(0)
         }
         _ => unsafe { DefWindowProcW(hwnd, message, w, l) },
@@ -1385,18 +1390,32 @@ impl Worker {
             .content
             .filter(|_| geometry.windows11 && geometry.classic_buttons.is_none());
         let control = HWND(self.shared.control.load(Ordering::Acquire) as _);
-        geometry.parts = self.parts.watch(content, control, CHANGED);
+        let centred = geometry.centred.then_some(geometry.bar);
+        geometry.parts = self.parts.watch(content, centred, control, CHANGED);
         geometry
     }
 
     /// Logs where the monitor lies on what kind of taskbar, when that
     /// changed (`side`: the room's end it lies at, or none without room),
     /// so that a report of a misplaced monitor says which layout it took.
-    fn note_place(&mut self, geometry: &Geometry, place: TaskbarPlace, side: Option<bool>) {
+    fn note_place(
+        &mut self,
+        host: HWND,
+        geometry: &Geometry,
+        place: TaskbarPlace,
+        side: Option<bool>,
+    ) {
         let taskbar = match (geometry.classic_buttons.is_some(), geometry.windows11) {
             (true, _) => "classic",
             (false, true) => "windows11",
             (false, false) => "unrecognised",
+        };
+        // Windows 11 without its taskbar's content window known: the
+        // taskbar's windows, so that a report names the window to look for.
+        let content = if geometry.content_missing {
+            format!("; content=none; children={}", child_classes(host))
+        } else {
+            String::new()
         };
         let asked = match place {
             TaskbarPlace::Tray => "tray",
@@ -1460,11 +1479,12 @@ impl Worker {
                 .map(|room| format!("{}..{}", room.start, room.end))
                 .collect();
             format!(
-                "; length={}; start_window={}; start_read={}; buttons_read={}; tray_at={}; \
-                 rooms={}",
+                "; length={}; start_window={}; start_read={}; kept_read={}; buttons_read={}; \
+                 tray_at={}; rooms={}",
                 geometry.bar[axis + 2] - from,
                 span(geometry.start),
                 span(parts.start),
+                span(parts.kept),
                 span(parts.buttons),
                 edges
                     .0
@@ -1480,13 +1500,15 @@ impl Worker {
             )
         };
         let noted = format!(
-            "taskbar={taskbar}; vertical={}; centred={}; widgets={}; start_button={}; \
-             tray={}{tray_from}; feeds={}; read={read}; place={asked}; placed={side}{bounds}",
+            "taskbar={taskbar}{content}; vertical={}; centred={}; widgets={}; start_button={}; \
+             tray={}{tray_from}; clock={}; feeds={}; read={read}; place={asked}; \
+             placed={side}{bounds}",
             vertical,
             geometry.centred,
             geometry.widgets,
             geometry.start.is_some(),
             geometry.tray.is_some(),
+            geometry.clock.is_some(),
             geometry.feeds.is_some(),
         );
         if self.noted.as_deref() != Some(noted.as_str()) {
@@ -1495,9 +1517,41 @@ impl Worker {
         }
     }
 
+    fn power_changed(&mut self, control: HWND) {
+        if argus_core::standby::active().is_none() {
+            unsafe {
+                let _ = KillTimer(Some(control), TIMER);
+            }
+            self.parts.rest();
+        } else {
+            unsafe {
+                SetTimer(Some(control), TIMER, CHECK.as_millis() as u32, None);
+            }
+            self.shell_changed();
+        }
+    }
+
+    fn shell_changed(&mut self) {
+        if argus_core::standby::active().is_none() {
+            return;
+        }
+        self.shell_flags.forget();
+        self.parts.refresh();
+        self.classic.settings_changed();
+        self.applied_revision = None;
+        self.last_geometry = None;
+        self.light = super::taskbar_light();
+        self.image.clear();
+        // A display came or went: the taskbar chosen may have too.
+        self.refresh(Wake::Shell);
+    }
+
     /// Lays the monitor out, places it and draws it as the state, the
     /// taskbar and the pointer now are.
     fn refresh(&mut self, wake: Wake) {
+        if argus_core::standby::active().is_none() {
+            return;
+        }
         let now = Instant::now();
         let locale_tag = argus_core::i18n::locale().tag();
         self.sought.woken(wake, &self.shared);
@@ -1719,10 +1773,10 @@ impl Worker {
                 .collect::<Vec<_>>();
             self.set_cut(&all);
             self.hide();
-            self.note_place(&geometry, state.place, None);
+            self.note_place(host, &geometry, state.place, None);
             return;
         };
-        self.note_place(&geometry, state.place, Some(at_end));
+        self.note_place(host, &geometry, state.place, Some(at_end));
         self.set_cut(&layout.cut);
         let Some(window) = self.attach(host) else {
             self.classic.restore();
@@ -2415,6 +2469,9 @@ pub(crate) struct Geometry {
     pub bar: [i32; 4],
     /// The notification area, screen pixels.
     pub tray: Option<[i32; 4]>,
+    /// Without one, as on another display's classic taskbar, the clock's
+    /// window it ends in (`ClockButton`), screen pixels, while it shows.
+    pub clock: Option<[i32; 4]>,
     /// Windows 10's news and interests button before the tray, screen
     /// pixels, while it shows.
     pub feeds: Option<[i32; 4]>,
@@ -2441,6 +2498,11 @@ pub(crate) struct Geometry {
     /// The content window of a native Windows 11 taskbar, which draws its
     /// buttons, the tray's and the clock.
     content: Option<HWND>,
+    /// On Windows 11, no such content window was found: a classic taskbar
+    /// restored by a tool, or the system's own taskbar in a window this
+    /// does not know (`laid_out_classic`), whose windows the layout log
+    /// names.
+    pub content_missing: bool,
     /// Where those lie, once read (`parts`).
     pub parts: Option<parts::Parts>,
 }
@@ -2465,6 +2527,21 @@ impl Geometry {
                 .filter(|rect| rect[axis] >= bar[axis] && rect[axis] < bar[axis + 2])
         };
         let tray = child(w!("TrayNotifyWnd")).filter(|tray| tray[axis] > bar[axis]);
+        // Another display's classic taskbar (Windows 10) has no notification
+        // area: it ends in a clock of its own window, unless turned off.
+        // Shown by its own style, as `leading` reads the taskbar's windows.
+        let clock = tray
+            .is_none()
+            .then(|| unsafe { FindWindowExW(Some(host), None, w!("ClockButton"), PCWSTR::null()) })
+            .and_then(Result::ok)
+            .filter(|window| {
+                let style = unsafe { GetWindowLongW(*window, GWL_STYLE) } as u32;
+                style & WS_VISIBLE.0 != 0
+            })
+            .and_then(rect_of)
+            .filter(|rect| {
+                rect[axis] > bar[axis] && rect[axis] < bar[axis + 2] && rect[axis + 2] > rect[axis]
+            });
         // A window of the taskbar's own (`DynamicContent2`, build 19045),
         // laid out after the task buttons' strip. When it comes or widens,
         // the shell may leave the strip reaching under it.
@@ -2493,7 +2570,9 @@ impl Geometry {
         let classic_buttons = if stand_in || native_content {
             None
         } else {
-            classic_task_buttons(host, primary)
+            classic_task_buttons(host, primary).filter(|&(_, buttons)| {
+                laid_out_classic(on_windows11, classic_list_shown(buttons, primary))
+            })
         };
         // The stand-in is a Windows 11 taskbar with centred buttons and no
         // widgets, whatever the system.
@@ -2507,6 +2586,7 @@ impl Geometry {
         Self {
             bar,
             tray,
+            clock,
             feeds,
             next_band,
             classic_buttons,
@@ -2517,6 +2597,7 @@ impl Geometry {
             leading,
             scale,
             content,
+            content_missing: on_windows11 && !native_content,
             parts: None,
         }
     }
@@ -2526,11 +2607,12 @@ impl Geometry {
         self.bar[3] - self.bar[1] > self.bar[2] - self.bar[0]
     }
 
-    /// Window and first tray button, in screen pixels along the taskbar.
-    /// At sign-in the XAML tray can grow ahead of its window. Check the
-    /// button against the current bar and the task buttons read with it.
+    /// Window (the tray's, or the clock's that stands for it) and first
+    /// tray button, in screen pixels along the taskbar. At sign-in the XAML
+    /// tray can grow ahead of its window. Check the button against the
+    /// current bar and the task buttons read with it.
     fn tray_edges(&self, axis: usize) -> (Option<i32>, Option<i32>) {
-        let window = self.tray.map(|rect| rect[axis]);
+        let window = self.tray.or(self.clock).map(|rect| rect[axis]);
         let uia = self.parts.and_then(|parts| {
             let rect = parts.tray?;
             let inside = (0..2).all(|i| {
@@ -2615,6 +2697,49 @@ fn leading(host: HWND, bar: [i32; 4], axis: usize, before: i32) -> Option<[i32; 
     last
 }
 
+/// Whether a taskbar whose classic task button windows were found is laid
+/// out as a classic one. Windows 11's own taskbar keeps those windows, the
+/// strip shown about the middle and the list of buttons hidden, and draws
+/// its buttons in its content window; where that window goes unfound (build
+/// 28000, #673), taken for a classic taskbar's, the strip would put the
+/// monitor far from the tray and keep it from going nearer. A classic
+/// taskbar on Windows 11 (StartAllBack, ExplorerPatcher) shows the list.
+fn laid_out_classic(on_windows11: bool, list_shown: bool) -> bool {
+    !on_windows11 || list_shown
+}
+
+/// Whether the list that draws a classic taskbar's buttons shows, by its
+/// own style: within `MSTaskSwWClass` on the primary display's taskbar,
+/// `buttons` itself on another display's.
+fn classic_list_shown(buttons: HWND, primary: bool) -> bool {
+    let list = if primary {
+        unsafe { FindWindowExW(Some(buttons), None, w!("MSTaskListWClass"), PCWSTR::null()) }.ok()
+    } else {
+        Some(buttons)
+    };
+    list.is_some_and(|list| {
+        let style = unsafe { GetWindowLongW(list, GWL_STYLE) } as u32;
+        style & WS_VISIBLE.0 != 0
+    })
+}
+
+/// The classes of the taskbar's own windows, in their order: on Windows 11
+/// without a content window known (`Geometry::content_missing`), what the
+/// layout log names in its place.
+fn child_classes(host: HWND) -> String {
+    let mut classes = Vec::new();
+    let mut next = unsafe { GetWindow(host, GW_CHILD) }.ok();
+    while let Some(window) = next.filter(|_| classes.len() < 16) {
+        next = unsafe { GetWindow(window, GW_HWNDNEXT) }.ok();
+        let mut name = [0u16; 96];
+        let len = unsafe { GetClassNameW(window, &mut name) };
+        if len > 0 {
+            classes.push(String::from_utf16_lossy(&name[..len as usize]));
+        }
+    }
+    classes.join(",")
+}
+
 fn classic_task_buttons(host: HWND, primary: bool) -> Option<(HWND, HWND)> {
     let (strip, buttons) = if primary {
         (w!("ReBarWindow32"), w!("MSTaskSwWClass"))
@@ -2680,7 +2805,10 @@ impl Room {
 /// read (`Geometry::parts`), the rooms keep clear of where they truly lie:
 /// the start button rather than the shell's `Start` window, the task
 /// buttons, however far their labels take them, the widgets button only
-/// where it shows, and the clock of another display's taskbar.
+/// where it shows, and the clock of another display's taskbar. Read with
+/// the start button, the buttons alone bound the room after them, wherever
+/// the start button lies; one kept at the taskbar's start apart from them
+/// (`Parts::kept`) leaves the taskbar's start between it and them.
 pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
     let px = |logical: f32| (logical * geometry.scale).round() as i32;
     let vertical = geometry.vertical();
@@ -2693,9 +2821,9 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
     // Where the room by the tray ends: a gap before it (or before the news
     // and interests button, or a band of a classic taskbar's strip such as
     // the language bar, that comes first), or, on another display's
-    // taskbar, before the clock as read, else as long as it may be (with a
-    // few icons beside it along a horizontal taskbar, its two lines and the
-    // desktop button down a vertical one).
+    // taskbar, before the clock as read or its window, else as long as it
+    // may be (with a few icons beside it along a horizontal taskbar, its two
+    // lines and the desktop button down a vertical one).
     let (window, uia) = geometry.tray_edges(axis);
     let tray = window.into_iter().chain(uia).min().map_or_else(
         || length - if vertical { px(72.) } else { px(160.) },
@@ -2719,11 +2847,10 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
     // The start button as read where it shows within the taskbar: the
     // shell's `Start` window may lie at the taskbar's start for a while,
     // which leaves a centred taskbar no room on either side.
-    let start = parts
-        .and_then(|parts| parts.start)
-        .filter(|start| {
-            (0..2).all(|i| geometry.bar[i] <= start[i] && start[i + 2] <= geometry.bar[i + 2])
-        })
+    let start_read = parts.and_then(|parts| parts.start).filter(|start| {
+        (0..2).all(|i| geometry.bar[i] <= start[i] && start[i + 2] <= geometry.bar[i + 2])
+    });
+    let start = start_read
         .or(geometry.start)
         .map(|start| (start[axis] - from, start[axis + 2] - from));
     // Read, the buttons' true ends, and the widgets button where it shows
@@ -2771,9 +2898,18 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
         };
         return vec![before_start, by_tray];
     }
+    // The start button kept at the taskbar's start by a tool such as
+    // Windhawk's "Start button always on the left", with the buttons kept
+    // beside it (#656): the taskbar's start is the room between them and
+    // the buttons centred, the widgets button following them.
+    let kept = parts.and_then(|parts| parts.kept).map(along);
+    let lead = kept.map_or(0, |(_, end)| end);
     let mut before = Room {
-        start: gap + widgets,
-        end: start.map_or(tray, |(start, _)| start - gap),
+        start: lead + gap + widgets,
+        end: match (kept, start) {
+            (None, Some((start, _))) => start - gap,
+            _ => tray,
+        },
         at_end: false,
         narrows: false,
     };
@@ -2783,18 +2919,34 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
         at_end: true,
         narrows: false,
     };
-    // The mirror above follows the start button sooner than the buttons
-    // come and go; labelled, they reach further.
+    // The mirror above follows the shell's `Start` window sooner than the
+    // buttons as read come and go; labelled, they reach further. The start
+    // button read with them is no sooner, and need not lead buttons centred
+    // about the taskbar's middle (a tool such as Windhawk's "Start button
+    // always on the left" keeps it at the taskbar's start, #656): there the
+    // buttons alone bound the room by the tray.
     if let Some((first, last)) = buttons {
         before.end = before.end.min(first - gap);
-        after.start = after.start.max(last + gap);
-    }
-    if let Some((at, end)) = widgets_at {
-        if buttons.is_none_or(|(first, _)| end <= first) {
-            before.start = end + gap;
+        after.start = if start_read.is_some() {
+            last + gap
         } else {
-            before.start = gap;
-            after.end = after.end.min(at - gap);
+            after.start.max(last + gap)
+        };
+    }
+    // The widgets button before the buttons bounds the taskbar's start, one
+    // past them the room by the tray. Read among them, it is no bound of its
+    // own: a tool keeping it beside the start button at the taskbar's start
+    // (#656) leaves it within the buttons read from the start button on
+    // when they were not read apart (`Parts::kept`).
+    if let Some((at, end)) = widgets_at {
+        match buttons {
+            Some((first, last)) if end > first => {
+                before.start = lead + gap;
+                if at >= last {
+                    after.end = after.end.min(at - gap);
+                }
+            }
+            _ => before.start = lead.max(end) + gap,
         }
     }
     if place == TaskbarPlace::Start {
@@ -3031,6 +3183,7 @@ mod tests {
         Geometry {
             bar: [0, 1392, 2560, 1440],
             tray: Some([2047, 1392, 2560, 1440]),
+            clock: None,
             feeds: None,
             next_band: None,
             classic_buttons: None,
@@ -3041,8 +3194,24 @@ mod tests {
             leading: None,
             scale: 1.,
             content: None,
+            content_missing: false,
             parts: None,
         }
+    }
+
+    /// Issue 673: Windows 11's own taskbar keeps classic task button windows
+    /// about the middle, their list hidden. Where its content window goes
+    /// unfound (build 28000), those are not a classic taskbar's: the monitor
+    /// would lie at their end, far from the tray. A classic taskbar shows
+    /// the list, on Windows 10 and restored on Windows 11 alike.
+    #[test]
+    fn only_a_shown_button_list_makes_a_classic_taskbar_on_windows_11() {
+        use super::laid_out_classic;
+        assert!(!laid_out_classic(true, false));
+        assert!(laid_out_classic(true, true));
+        assert!(laid_out_classic(false, true));
+        // Windows 10 keeps its own rule, whatever the list's style says.
+        assert!(laid_out_classic(false, false));
     }
 
     /// Where a monitor `length` long goes along the taskbar: in the first
@@ -3257,6 +3426,40 @@ mod tests {
     }
 
     #[test]
+    fn another_displays_classic_taskbar_ends_before_its_clock_window() {
+        // Windows 10 on a 1366 px display right of the primary one, at
+        // 100 % (#672): no tray, the clock's window at the taskbar's end.
+        let classic = HWND(std::ptr::dangling_mut());
+        let row = |from: i32, to: i32| [2560 + from, 728, 2560 + to, 768];
+        let g = Geometry {
+            bar: row(0, 1366),
+            tray: None,
+            clock: Some(row(1291, 1366)),
+            windows11: false,
+            centred: false,
+            classic_buttons: Some((classic, classic)),
+            start: Some(row(0, 48)),
+            ..geometry()
+        };
+        let by_tray = Room {
+            start: 52,
+            end: 1291 - 4,
+            at_end: true,
+            narrows: true,
+        };
+        assert_eq!(rooms(&g, TaskbarPlace::Tray), [by_tray]);
+        // The clock turned off or not found: as long as it may be.
+        let unseen = Geometry { clock: None, ..g };
+        assert_eq!(
+            rooms(&unseen, TaskbarPlace::Tray),
+            [Room {
+                end: 1366 - 160,
+                ..by_tray
+            }]
+        );
+    }
+
+    #[test]
     fn on_a_classic_taskbar_the_room_by_the_tray_ends_before_a_band_after_the_buttons() {
         // Windows 10 with the language bar docked in the taskbar: a band of
         // the buttons' strip between them and the tray.
@@ -3392,6 +3595,7 @@ mod tests {
             start: None,
             widgets: widgets.map(rect),
             tray: tray.map(|from| rect((from, 2560))),
+            kept: None,
         }
     }
 
@@ -3497,6 +3701,7 @@ mod tests {
                 start: Some([1480, 2112, 1525, 2160]),
                 widgets: None,
                 tray: Some([3202, 2112, 3840, 2160]),
+                kept: None,
             }),
             ..geometry()
         };
@@ -3533,6 +3738,7 @@ mod tests {
                 start: Some(column(0, 48)),
                 widgets: None,
                 tray: None,
+                kept: None,
             }),
             ..geometry()
         };
@@ -3574,6 +3780,7 @@ mod tests {
                 start: None,
                 widgets: None,
                 tray: Some(row(1240, 1440)),
+                kept: None,
             }),
             ..geometry()
         };
@@ -3609,6 +3816,142 @@ mod tests {
     }
 
     #[test]
+    fn a_start_button_kept_at_the_taskbars_start_leaves_the_room_by_the_tray() {
+        // Buttons centred, the start button kept at the taskbar's start by
+        // Windhawk's "Start button always on the left" (#656): read there,
+        // the other buttons about the middle, split from the group that
+        // holds the tray (the start button lies outside it).
+        let row = |(from, to): (i32, i32)| [from, 1392, to, 1440];
+        let kept = Geometry {
+            start: Some(row((1076, 1124))),
+            parts: Some(Parts {
+                buttons: Some(row((1124, 1460))),
+                start: Some(row((0, 48))),
+                widgets: None,
+                tray: Some(row((2047, 2560))),
+                kept: None,
+            }),
+            ..geometry()
+        };
+        let by_tray = Room {
+            start: 1460 + 4,
+            end: 2047 - 4,
+            at_end: true,
+            narrows: false,
+        };
+        assert_eq!(rooms(&kept, TaskbarPlace::Tray)[0], by_tray);
+        assert_eq!(place(&kept, 200, TaskbarPlace::Tray), Some(2043 - 200));
+        // Not read apart, no room before the start button: "the taskbar's
+        // start" goes by the tray too.
+        assert_eq!(place(&kept, 200, TaskbarPlace::Start), Some(2043 - 200));
+        // The buttons read from the start button on, as where the widgets
+        // button shares their group; the `Start` window not found.
+        let from_start = Geometry {
+            start: None,
+            parts: Some(Parts {
+                buttons: Some(row((0, 1460))),
+                ..kept.parts.unwrap()
+            }),
+            ..kept
+        };
+        assert_eq!(rooms(&from_start, TaskbarPlace::Tray)[0], by_tray);
+        // The widgets button kept beside the start button, read among them
+        // (the weather shown, as Windows 11 shows it by default): no bound
+        // of the room by the tray.
+        let with_widgets = Geometry {
+            widgets: true,
+            parts: Some(Parts {
+                widgets: Some(row((58, 102))),
+                ..from_start.parts.unwrap()
+            }),
+            ..from_start
+        };
+        assert_eq!(rooms(&with_widgets, TaskbarPlace::Tray)[0], by_tray);
+        assert_eq!(
+            place(&with_widgets, 200, TaskbarPlace::Start),
+            Some(2043 - 200)
+        );
+        // Read past the buttons, it still ends the room by the tray.
+        let past = Geometry {
+            parts: Some(Parts {
+                widgets: Some(row((1700, 1744))),
+                ..with_widgets.parts.unwrap()
+            }),
+            ..with_widgets
+        };
+        assert_eq!(rooms(&past, TaskbarPlace::Tray)[0].end, 1700 - 4);
+    }
+
+    #[test]
+    fn the_taskbars_start_lies_between_a_kept_start_button_and_the_centred_buttons() {
+        // As above, the group's children read apart (`Parts::kept`): the
+        // start button kept at the taskbar's start, the others centred.
+        let row = |(from, to): (i32, i32)| [from, 1392, to, 1440];
+        let kept = Geometry {
+            start: Some(row((1076, 1124))),
+            parts: Some(Parts {
+                buttons: Some(row((1124, 1460))),
+                start: Some(row((0, 48))),
+                widgets: None,
+                tray: Some(row((2047, 2560))),
+                kept: Some(row((0, 48))),
+            }),
+            ..geometry()
+        };
+        let between = Room {
+            start: 48 + 4,
+            end: 1124 - 4,
+            at_end: false,
+            narrows: false,
+        };
+        assert_eq!(
+            rooms(&kept, TaskbarPlace::Start),
+            [
+                between,
+                Room {
+                    start: 1460 + 4,
+                    end: 2047 - 4,
+                    at_end: true,
+                    narrows: false,
+                }
+            ]
+        );
+        assert_eq!(place(&kept, 200, TaskbarPlace::Start), Some(52));
+        assert_eq!(place(&kept, 200, TaskbarPlace::Tray), Some(2043 - 200));
+        // The widgets button pinned after the start button, read with it.
+        let widgets = Geometry {
+            widgets: true,
+            parts: Some(Parts {
+                widgets: Some(row((48, 208))),
+                kept: Some(row((0, 208))),
+                ..kept.parts.unwrap()
+            }),
+            ..kept
+        };
+        assert_eq!(rooms(&widgets, TaskbarPlace::Start)[0].start, 208 + 4);
+        // Showing but not read: its room kept after the start button.
+        let unread = Geometry {
+            parts: Some(Parts {
+                widgets: None,
+                kept: Some(row((0, 48))),
+                ..widgets.parts.unwrap()
+            }),
+            ..widgets
+        };
+        assert_eq!(rooms(&unread, TaskbarPlace::Start)[0].start, 48 + 4 + 160);
+        // Crowded, the centred buttons reach the kept ones: no room there,
+        // the tray's side taken.
+        let crowded = Geometry {
+            parts: Some(Parts {
+                buttons: Some(row((60, 1900))),
+                ..kept.parts.unwrap()
+            }),
+            ..kept
+        };
+        assert_eq!(place(&crowded, 200, TaskbarPlace::Start), None);
+    }
+
+    #[test]
     fn a_bad_tray_reading_leaves_the_window_edge_alone() {
         for tray in [
             [1847, 1392, 1847, 1440], // empty
@@ -3639,6 +3982,7 @@ mod tests {
                 start: None,
                 widgets: None,
                 tray: Some([-48, 724, 0, 748]),
+                kept: None,
             }),
             ..geometry()
         };

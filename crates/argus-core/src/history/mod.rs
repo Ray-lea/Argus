@@ -48,7 +48,7 @@ mod options;
 pub use options::*;
 mod directory;
 pub(crate) use directory::owned_directory;
-pub use directory::{prepare_directory, select_directory, validate_directory};
+pub use directory::{prepare_directory, remove_directory, select_directory, validate_directory};
 mod maintenance;
 pub use maintenance::{maintain, maintain_at, maintain_until};
 mod migration;

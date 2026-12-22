@@ -223,6 +223,21 @@ fn rate_scale(metric: Metric, network_bits: bool) -> (f64, String) {
     }
 }
 
+/// `limit` with one of its limits turned off, keeping its value for when it
+/// is turned on again, or turned on, at the value it had or else at the one
+/// `offered`; none where there is none to turn on at.
+fn toggled(mut limit: Limit, edge: Edge, offered: impl FnOnce() -> Option<f64>) -> Option<Limit> {
+    let (value, off) = match edge {
+        Edge::High => (&mut limit.high, &mut limit.high_off),
+        Edge::Critical => (&mut limit.critical, &mut limit.critical_off),
+    };
+    match value.take() {
+        Some(set) => *off = Some(set),
+        None => *value = Some(off.take().or_else(offered)?),
+    }
+    Some(limit)
+}
+
 fn ordered_critical(preferred: f64, high: Option<f64>, maximum: f64, falling: bool) -> Option<f64> {
     let preferred = preferred.clamp(0., maximum);
     let Some(high) = high else {
@@ -626,7 +641,8 @@ impl Desktop {
         input
     }
 
-    /// Turns a limit on, at the value offered, or off.
+    /// Turns a limit off, keeping its value, or on again, at the value it
+    /// had or, never set, at the value offered.
     fn toggle_limit(
         &mut self,
         metric: Metric,
@@ -634,27 +650,15 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut limit = self.set_limit(metric);
+        let Some(limit) = toggled(self.set_limit(metric), edge, || match edge {
+            Edge::High => Some(self.offered_high(metric)),
+            Edge::Critical => self.offered_critical(metric),
+        }) else {
+            return;
+        };
         let value = match edge {
-            Edge::High => {
-                limit.high = match limit.high {
-                    Some(_) => None,
-                    None => Some(self.offered_high(metric)),
-                };
-                limit.high
-            }
-            Edge::Critical => {
-                limit.critical = match limit.critical {
-                    Some(_) => None,
-                    None => {
-                        let Some(offered) = self.offered_critical(metric) else {
-                            return;
-                        };
-                        Some(offered)
-                    }
-                };
-                limit.critical
-            }
+            Edge::High => limit.high,
+            Edge::Critical => limit.critical,
         };
         let text = self.limit_text(metric, value);
         self.fill_box(metric, edge, text, window, cx);
@@ -881,6 +885,7 @@ impl Desktop {
                 Level::Critical => p.danger,
             })
             .child(text);
+        // A limit turned off shows the value it comes back at.
         let high = self.limit_cell(
             metric,
             Edge::High,
@@ -888,7 +893,10 @@ impl Desktop {
                 .then_some(set.high.is_some()),
             match metric {
                 Metric::DiskTemperature => label("components.thresholds.reported"),
-                _ => self.limit_text(metric, Some(self.offered_high(metric))),
+                _ => self.limit_text(
+                    metric,
+                    Some(set.high_off.unwrap_or_else(|| self.offered_high(metric))),
+                ),
             },
             below,
             &unit,
@@ -899,7 +907,10 @@ impl Desktop {
             metric,
             Edge::Critical,
             Some(set.critical.is_some()),
-            self.limit_text(metric, self.offered_critical(metric)),
+            self.limit_text(
+                metric,
+                set.critical_off.or_else(|| self.offered_critical(metric)),
+            ),
             below,
             &unit,
             window,
@@ -977,7 +988,7 @@ impl Desktop {
 
     /// A limit's cell: a box to check where the limit can be off (`on`), a
     /// "≤" before a limit reached going down, the box (`placeholder` what
-    /// holds while it is empty) and the unit.
+    /// holds while it is empty, or what checking it puts in) and the unit.
     #[allow(clippy::too_many_arguments)]
     fn limit_cell(
         &mut self,
@@ -1075,7 +1086,41 @@ fn table_width(width: f32, compact: bool, scale: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Metric, edits, ordered_critical, rate_scale, written_limit};
+    use super::{Edge, Limit, Metric, edits, ordered_critical, rate_scale, toggled, written_limit};
+
+    #[test]
+    fn a_limit_turned_off_and_on_again_comes_back_as_it_was() {
+        let typed = Limit {
+            critical: Some(42.),
+            hold: 3,
+            ..Default::default()
+        };
+        let off = toggled(typed, Edge::Critical, || Some(95.)).unwrap();
+        assert_eq!(
+            (off.critical, off.critical_off, off.hold),
+            (None, Some(42.), 3)
+        );
+        let on = toggled(off, Edge::Critical, || Some(95.)).unwrap();
+        assert_eq!(on, typed);
+        // Never set, it comes on at the value offered, or not at all.
+        let fresh = toggled(Limit::default(), Edge::High, || Some(5e6)).unwrap();
+        assert_eq!((fresh.high, fresh.high_off), (Some(5e6), None));
+        assert_eq!(toggled(Limit::default(), Edge::Critical, || None), None);
+        // The other limit is left as it is.
+        let both = Limit {
+            high: Some(4.8),
+            critical_off: Some(5.6),
+            ..Default::default()
+        };
+        assert_eq!(
+            toggled(both, Edge::High, || None).unwrap(),
+            Limit {
+                high_off: Some(4.8),
+                critical_off: Some(5.6),
+                ..Default::default()
+            }
+        );
+    }
 
     #[test]
     fn disk_thresholds_keep_byte_units_when_network_uses_bits() {

@@ -362,6 +362,10 @@
     "category": {
       "label": "Kategorie",
       "title": "Die detaillierte interne Kategorie des Prozesses: Browser, WebView2, Node.js, Python, Java und andere."
+    },
+    "signature": {
+      "label": "Digitale Signatur",
+      "title": "Wer die Programmdatei signiert hat, oder dass sie nicht signiert ist oder die Signatur die Prüfung nicht bestanden hat."
     }
   },
   "noMatch": "Keine Prozesse stimmen mit „{query}“ überein.",
@@ -630,5 +634,50 @@
     "serviceHost": "Diensthost",
     "driver": "Treiber",
     "other": "Sonstige"
+  },
+  "treemap": {
+    "unattributed": "Nicht zugeordnet (Kernel / Cache / gemeinsam)",
+    "idle": "Leerlauf",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Arbeitsspeicher",
+      "sideBySide": "Nebeneinander",
+      "stacked": "Untereinander"
+    },
+    "other": "Sonstige",
+    "filtered": "Nicht passend"
+  },
+  "marks": {
+    "hung": "Reagiert nicht",
+    "hungFor": "Fenster reagiert seit etwa {span} nicht",
+    "hungMember": "Ein Fenster von {name} reagiert seit etwa {span} nicht",
+    "hungCount": {
+      "one": "{count} Prozess mit einem Fenster, das nicht reagiert, am längsten seit etwa {span}",
+      "other": "{count} Prozesse mit Fenstern, die nicht reagieren, am längsten seit etwa {span}"
+    },
+    "x86": "32-Bit",
+    "x86Hint": "32-Bit-Programm",
+    "x86Count": {
+      "one": "{count} 32-Bit-Prozess",
+      "other": "{count} 32-Bit-Prozesse"
+    },
+    "elevated": "Als Administrator ausgeführt",
+    "elevatedCount": {
+      "one": "{count} Prozess als Administrator ausgeführt",
+      "other": "{count} Prozesse als Administrator ausgeführt"
+    },
+    "invalid": "Signatur ungültig",
+    "invalidHint": "Die digitale Signatur hat die Prüfung nicht bestanden",
+    "invalidReason": "Die digitale Signatur hat die Prüfung nicht bestanden: {reason}",
+    "invalidCount": {
+      "one": "{count} Prozess, dessen digitale Signatur die Prüfung nicht bestanden hat",
+      "other": "{count} Prozesse, deren digitale Signatur die Prüfung nicht bestanden hat"
+    },
+    "unsigned": "Nicht signiert",
+    "unsignedHint": "Die Programmdatei hat keine digitale Signatur, der Herausgeber lässt sich nicht bestätigen",
+    "unsignedCount": {
+      "one": "{count} Prozess, dessen Programmdatei keine digitale Signatur hat",
+      "other": "{count} Prozesse, deren Programmdateien keine digitale Signatur haben"
+    }
   }
 }

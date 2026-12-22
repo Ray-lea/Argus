@@ -79,7 +79,7 @@ Die Zeiten sind Mediane auf einem PC im Leerlauf, vom Mausklick (beim Kaltstart 
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-de-dark.svg"><img src="../docs/images/features/processes-de-light.svg" width="390" alt="Die Seite Prozesse wechselt von der App-Ansicht zur Prozessstruktur; eine Suche nach code lässt Visual Studio Code und seine untergeordneten Prozesse übrig"></picture><br><b>Prozesse</b>: Ansicht nach App, als Prozessstruktur oder Liste; suchen, sortieren und ganze Strukturen beenden. Mehrere Prozesse gemeinsam beenden oder ihre Priorität ändern, CPU-Kerne wählen, Handles, Module und Threads untersuchen sowie mögliche Ressourcenlecks erkennen.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-de-dark.svg"><img src="../docs/images/features/processes-de-light.svg" width="390" alt="Die Seite Prozesse wechselt von der App-Ansicht zur Prozessstruktur; eine Suche nach code lässt Visual Studio Code und seine untergeordneten Prozesse übrig"></picture><br><b>Prozesse</b>: Ansicht nach App, als Prozessstruktur, Liste oder Verteilung; suchen, sortieren und ganze Strukturen beenden. Mehrere Prozesse gemeinsam beenden oder ihre Priorität ändern, CPU-Kerne wählen sowie Handles, Module und Threads untersuchen. Markierungen neben dem Namen zeigen 32-Bit-Programme, nicht signierte und nicht reagierende Programme sowie mögliche Ressourcenlecks.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-de-dark.svg"><img src="../docs/images/features/performance-de-light.svg" width="390" alt="Die Seite Leistung zeigt Auslastung, Geschwindigkeit, Temperatur und Leistung der CPU mit einem Diagramm je P- und E-Kern"></picture><br><b>Leistung</b>: CPU-Last je Kern, Takt, Temperatur und Leistungsaufnahme, Netzwerkdurchsatz sowie Details zu Arbeitsspeicher, Datenträgern (SMART) und GPU</td>
 </tr>
 <tr>
@@ -182,7 +182,7 @@ Fragen zur Nutzung können in [GitHub Discussions](https://github.com/Ray-lea/Ar
 Voraussetzungen:
 
 - Rust-Toolchain `stable-x86_64-pc-windows-msvc` oder `stable-aarch64-pc-windows-msvc`, Version 1.100.0 oder neuer.
-- Node.js 26.x ab 26.15.0 oder 24.x LTS ab 24.24.0 sowie pnpm 12.29.0.
+- Node.js 26.x ab 26.15.0 oder 24.x LTS ab 24.24.0 sowie pnpm 12.30.1.
 - Visual Studio Build Tools mit der Workload „Desktopentwicklung mit C++“.
 
 Im Stammverzeichnis des Repositorys mit PowerShell ausführen:

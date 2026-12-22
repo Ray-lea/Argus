@@ -23,6 +23,7 @@ import {
   noise,
   percent,
   rate,
+  sampleAt,
   sessionOf,
   thousands,
   transferred,
@@ -89,6 +90,7 @@ export const COLUMNS: ColumnDef[] = [
   col("description", "general", "text", 220, false, "描述", "可执行文件描述或打包应用名称。"),
   col("company", "general", "text", 200, false, "公司名称", "可执行文件版本信息中的公司名称。"),
   col("version", "general", "text", 130, false, "文件版本", "可执行文件版本信息中的文件版本。"),
+  col("signature", "general", "text", 180, false, "数字签名", "程序文件的签名者；未签名或签名未通过验证时标明。"),
   col("architecture", "general", "text", 110, false, "架构", "进程运行的处理器架构。"),
   col("elevated", "general", "bool", 90, false, "已提升", "进程是否以管理员权限运行。"),
   col("commandLine", "general", "text", 360, false, "命令行", "启动进程时使用的完整命令行，包括参数。"),
@@ -268,9 +270,13 @@ const companies: Record<string, string> = {
   "IntelCpHDCPSvc.exe": "Intel Corporation",
   "WMIRegistrationService.exe": "Intel Corporation",
   "ContosoSync.exe": "Contoso Ltd.",
+  "Notes.exe": "Contoso Ltd.",
+  "Player.exe": "Contoso Ltd.",
 };
 export const company = (p: Process) =>
   p.glyph === "kernel" || isQuiet(p) ? "" : (companies[p.exe] ?? "Microsoft Corporation");
+export const signatureOf = (p: Process) =>
+  p.signature === "invalid" ? "签名无效" : p.signature === "unsigned" ? "未签名" : company(p);
 // Version resources: Windows' own programs share the system's, build tools
 // carry none (made-up but plausible numbers).
 const products: Record<string, [string, string]> = {
@@ -311,12 +317,14 @@ const products: Record<string, [string, string]> = {
   "IntelCpHDCPSvc.exe": ["Intel(R) Content Protection HDCP Service", "32.0.101.6299"],
   "WMIRegistrationService.exe": ["Intel(R) Management Engine Components", "2406.5.5.0"],
   "ContosoSync.exe": ["Contoso Sync", "2.4.0.0"],
+  "Notes.exe": ["Contoso Notes", "1.2.0.0"],
+  "Player.exe": ["Contoso Player", "3.0.1.0"],
 };
 export const versionInfo = (p: Process): [string, string] | null =>
   p.glyph === "kernel" || isQuiet(p)
     ? null
     : (products[p.exe] ?? (p.path.startsWith("C:\\Windows\\") ? ["Microsoft® Windows® Operating System", "10.0.26100.2605"] : null));
-export const architecture = (p: Process) => (p.glyph === "kernel" ? "" : "64 位 (x64)");
+export const architecture = (p: Process) => (p.glyph === "kernel" ? "" : p.x86 ? "32 位 (x86)" : "64 位 (x64)");
 /** The demo runs as administrator: Argus and the system's accounts hold elevated tokens. */
 export const elevatedOf = (p: Process) => (p.glyph === "kernel" ? "" : p.exe === "argus.exe" || p.user.startsWith("NT AUTHORITY") ? "是" : "否");
 export const commandLine = (p: Process) =>
@@ -411,6 +419,7 @@ export function cellOf(c: ColumnDef, row: Row, ctx: CellContext): Cell {
     case "description": value = common(describe); break;
     case "company": value = common(company); break;
     case "version": value = common((p) => versionInfo(p)?.[1] ?? ""); break;
+    case "signature": value = common(signatureOf); break;
     case "architecture": value = common(architecture); break;
     case "elevated": value = instance(elevatedOf); break;
     case "commandLine": value = instance(commandLine); break;
@@ -488,8 +497,12 @@ export function cellOf(c: ColumnDef, row: Row, ctx: CellContext): Cell {
     case "ioWriteOpsTotal": value = total((p) => Math.round(ioTotal(p, ctx.tick, 2, 0.55) / (12 * 1024))); break;
     case "ioOtherOpsTotal": value = total((p) => Math.round(ioTotal(p, ctx.tick, 3, 0.12) / 512)); break;
     case "net": value = v.net; break;
-    case "netReceived": value = v.net * 0.78; break;
-    case "netSent": value = v.net * 0.22; break;
+    case "netReceived":
+    case "netSent": {
+      const { rx, tx } = sampleAt(ctx.tick);
+      value = v.net * (c.key === "netReceived" ? rx : tx) / (rx + tx || 1);
+      break;
+    }
     case "gpu": value = v.gpu; break;
     case "gpuEngine": value = !heading && v.gpu >= 0.05 ? gpuEngine(row.pids) : null; break;
     case "gpuDedicated": value = total(dedicated); break;
@@ -711,6 +724,12 @@ function nameNeed(row: Row, ctx: CellContext, scale: number) {
   let need = edges + inset + row.depth * 20 + 14 + GAP + 16 + GAP + title;
   if (row.count > 1) need += GAP + Math.max(20, 12 + textWidth(String(row.count), scale, 11));
   if (row.detail) need += GAP + textWidth(translate(row.detail), scale);
+  const marks = row.marks;
+  if (marks?.hung) need += GAP + 14 + textWidth(translate("未响应"), scale, 11);
+  if (marks?.invalid) need += GAP + 14 + textWidth(translate("签名无效"), scale, 11);
+  if (marks?.elevated) need += GAP + 12;
+  if (marks?.x86) need += GAP + 10 + textWidth(translate("32 位"), scale, 11);
+  if (marks?.unsigned) need += GAP + 10 + textWidth(translate("未签名"), scale, 11);
   if (row.pids.some((pid) => ctx.efficiency.has(pid))) need += GAP + 12;
   if (row.suspended) need += GAP + 14 + textWidth(translate("已暂停"), scale, 11);
   if (row.pids.some((pid) => ctx.leaks?.has(pid))) need += GAP + 14 + textWidth(translate("句柄泄漏"), scale, 11);
@@ -767,7 +786,7 @@ export function useColumnWidths(
   // the list as it is with every group open and nothing searched.
   const latest = useRef({ rows, ctx });
   latest.current = { rows, ctx };
-  const shape = fitting ? rows.map((r) => r.key + (r.suspended ? "~" : "")).join() + "|" + columns.map((c) => c.key).join() : "";
+  const shape = fitting ? rows.map(r => r.key + (r.suspended ? "~" : "") + (r.marks ? Object.values(r.marks).map(Boolean).join() : "")).join() + "|" + columns.map(c => c.key).join() : "";
   const lang = language();
   const needs = useMemo(() => {
     const out = new Map<string, [number, number]>();

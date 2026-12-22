@@ -322,6 +322,9 @@ pub struct RequestMeta {
     /// Hides the tray icon without asking first: a notice says so once the
     /// change is saved.
     pub tray_hidden: bool,
+    /// Turns on running in the background after the window closes, asked
+    /// as the window closed: the window goes once the change is made.
+    pub keep_running: bool,
     pub generation: Option<u64>,
     pub inspector_opening: Option<u64>,
     pub history_tip: Option<(i64, i64)>,
@@ -382,6 +385,7 @@ impl RequestMeta {
             // Read from a startup request's ID (`startup`), not its arguments.
             scheduled_task: false,
             tray_hidden: false,
+            keep_running: false,
             generation: args.get("generation").and_then(Value::as_u64),
             inspector_opening: args.get("inspectorOpening").and_then(Value::as_u64),
             history_tip: args
@@ -591,6 +595,9 @@ pub enum AppCommand {
         pid: u32,
         create_time: Option<i64>,
         path: Option<String>,
+    },
+    CheckSignature {
+        path: String,
     },
     InspectProcess(argus_core::inspector::Request),
     DiskDetails {
@@ -993,6 +1000,7 @@ pub enum AppReply {
     DesktopShell(Option<crate::explorer::Identity>),
     TaskManagerStatus(argus_service::taskmgr::Status),
     ProcessDetails(ProcessDetails),
+    Signature(argus_core::Signature),
     Inspection(argus_core::inspector::Report),
     DiskDetails(Box<DiskDetails>),
     HardwareTest(Box<argus_core::hardware_test::HardwareTestResult>),
@@ -1050,6 +1058,7 @@ impl AppReply {
             Self::ProcessDetails(v) => {
                 serde_json::to_value(v).expect("serializable process details")
             }
+            Self::Signature(v) => serde_json::to_value(v).expect("serializable signature"),
             Self::Inspection(v) => serde_json::to_value(v).expect("serializable inspection"),
             Self::DiskDetails(v) => serde_json::to_value(v).expect("serializable disk details"),
             Self::HardwareTest(v) => {
@@ -1139,6 +1148,9 @@ impl AppReply {
                 .map_err(|_| decode_err()),
             "process_details" => serde_json::from_value(value)
                 .map(Self::ProcessDetails)
+                .map_err(|_| decode_err()),
+            "check_signature" => serde_json::from_value(value)
+                .map(Self::Signature)
                 .map_err(|_| decode_err()),
             "disk_details" => serde_json::from_value::<DiskDetails>(value)
                 .map(|d| Self::DiskDetails(Box::new(d)))
@@ -1316,6 +1328,7 @@ impl AppCommand {
             Self::SetInterval { .. } => "set_interval",
             Self::SetPaused { .. } => "set_paused",
             Self::ProcessDetails { .. } => "process_details",
+            Self::CheckSignature { .. } => "check_signature",
             Self::InspectProcess(_) => "inspect_process",
             Self::DiskDetails { .. } => "disk_details",
             Self::RunHardwareTest { .. } => "run_hardware_test",
@@ -1774,6 +1787,7 @@ impl AppCommand {
                 domain,
                 sessions,
             } => json!({ "user": user, "domain": domain, "sessions": sessions }),
+            Self::CheckSignature { path } => json!({ "path": path }),
             Self::ManageTaskManager { action } => json!({ "action": action }),
             Self::ManagePrivilegedService { action } => json!({ "action": action }),
             Self::ProcessDetails {

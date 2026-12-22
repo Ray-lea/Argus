@@ -81,6 +81,9 @@
     },
     "list": {
       "label": "רשימה"
+    },
+    "treemap": {
+      "label": "התפלגות"
     }
   },
   "status": {

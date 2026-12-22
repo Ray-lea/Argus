@@ -35,8 +35,19 @@ pub type Curve = Vec<Vec<f32>>;
 
 // ---- Stable device keys ---------------------------------------------------------
 
+/// Bus component of a persisted disk key. Keep iSCSI under the former
+/// catch-all bus name so existing monitor readings and rail preferences match.
+fn disk_key_bus(bus: &str) -> &str {
+    if bus == "iscsi" { "other" } else { bus }
+}
+
 pub fn disk_key(info: &argus_core::hardware::DiskInfo) -> String {
-    format!("disk:{}|{}|{}", info.bus, info.model, info.size)
+    format!(
+        "disk:{}|{}|{}",
+        disk_key_bus(info.bus),
+        info.model,
+        info.size
+    )
 }
 
 pub fn nic_key(info: &argus_core::hardware::NicInfo) -> String {
@@ -72,7 +83,7 @@ pub fn stable_key(kind: &str, info: &Value) -> String {
     match kind {
         "disk" => format!(
             "disk:{}|{}|{}",
-            field(info, "bus"),
+            disk_key_bus(field(info, "bus")),
             field(info, "model"),
             info["size"].as_u64().unwrap_or(0)
         ),
@@ -1746,6 +1757,12 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                     .zip(gauge.trend.as_ref())
                     .map(|(timeline, trend)| history(timeline, trend))
                     .unwrap_or_default(),
+                pair: gauge
+                    .pair
+                    .as_ref()
+                    .zip(timeline)
+                    .map(|(pair, timeline)| pair_history(timeline, pair, CURVE))
+                    .unwrap_or_default(),
                 cells: match gauge.parts.as_slice() {
                     [part] => vec![TaskbarCell {
                         label: gauge.short.clone(),
@@ -1825,6 +1842,7 @@ pub fn with_swapped(
     for (group, gauge) in groups.iter_mut().zip(gauges) {
         if group.cells.len() == 2 && swapped.contains(&gauge.reading.text()) {
             group.cells.reverse();
+            group.pair.reverse();
         }
     }
     groups
@@ -1832,13 +1850,22 @@ pub fn with_swapped(
 
 /// What each of `gauges` goes by on the taskbar in `style` on `rows` rows
 /// without a name of its own: a single value's parameter after a reading of
-/// its device ("Temp"), else its short name ("CPU"); in labels, by where it
-/// stands, a column's first name naming its device (issue #553); a pair's
-/// short name, before its rates' marks (none for every disk or adapter).
+/// its device ("Temp"), else its short name ("CPU"); in labels and graphs,
+/// by where it stands, a column's first name naming its device (issue #553);
+/// a pair's short name, before its rates' marks (none for every disk or
+/// adapter).
 pub fn usual_names(gauges: &[Gauge], style: TaskbarStyle, rows: u8) -> Vec<String> {
     let groups = taskbar_groups(gauges, None);
+    // Graphs lays readings out like labels, on two rows whatever is chosen.
+    let rows = if style == TaskbarStyle::Graphs {
+        2
+    } else {
+        usize::from(rows).clamp(1, 2)
+    };
     let placed = match style {
-        TaskbarStyle::Labels => crate::taskbar_layout::label_tags(&groups, usize::from(rows)),
+        TaskbarStyle::Labels | TaskbarStyle::Graphs => {
+            crate::taskbar_layout::label_tags(&groups, rows)
+        }
         _ => vec![None; groups.len()],
     };
     groups
@@ -2180,6 +2207,13 @@ mod tests {
         };
         assert_eq!(stable_key("disk", &disk(2)), stable_key("disk", &disk(5)));
         assert_eq!(stable_key("disk", &disk(2)), "disk:usb|Portable SSD|1000");
+        let iscsi = disk_info(2, "iscsi", "SYNOLOGY Storage", 4_398_046_511_104, vec![]);
+        let info = serde_json::to_value(&iscsi).unwrap();
+        assert_eq!(
+            disk_key(&iscsi),
+            "disk:other|SYNOLOGY Storage|4398046511104"
+        );
+        assert_eq!(stable_key("disk", &info), disk_key(&iscsi));
         let nic = |luid: &str, name: &str| json!({"id": luid, "name": name, "description": "Tunnel Adapter"});
         assert_eq!(
             stable_key("network", &nic("1688849860263936", "Tunnel")),
@@ -2655,12 +2689,14 @@ mod tests {
         // names the device.
         assert_eq!(power(TaskbarStyle::Labels, 1), text("gpuPower.tag"));
         assert_eq!(power(TaskbarStyle::Capsules, 2), text("gpuPower.tag"));
+        // Graphs lays out like labels on two rows, whatever rows say.
+        assert_eq!(power(TaskbarStyle::Graphs, 2), text("gpuPower.short"));
+        assert_eq!(power(TaskbarStyle::Graphs, 1), text("gpuPower.short"));
         // Under the GPU's share it goes by its own name on two rows too.
         let under = gauges(Some(&snap), &plain(&[Metric::Gpu, Metric::GpuPower]), false);
-        assert_eq!(
-            usual_names(&under, TaskbarStyle::Labels, 2)[1],
-            text("gpuPower.tag")
-        );
+        for style in [TaskbarStyle::Labels, TaskbarStyle::Graphs] {
+            assert_eq!(usual_names(&under, style, 2)[1], text("gpuPower.tag"));
+        }
     }
 
     #[test]
@@ -3168,7 +3204,7 @@ mod tests {
     #[test]
     fn a_curve_follows_the_timeline_and_scales_to_its_reading() {
         let mut timeline = model::Timeline::new();
-        let at = |time: i64, cpu: f32, rx: u64| Snapshot {
+        let at = |time: i64, cpu: f32, rx: u64, tx: u64| Snapshot {
             timestamp: time,
             system: SystemStats {
                 cpu,
@@ -3180,20 +3216,20 @@ mod tests {
                 nics: vec![NicStats {
                     info: nic_info("1", "WLAN", ""),
                     rx,
-                    tx: 0,
+                    tx,
                 }],
                 ..Default::default()
             },
             ..Default::default()
         };
-        for (time, cpu, rx) in [
-            (1000, 10., 0),
-            (2000, 50., 2_097_152),
-            (3000, 30., 4_194_304),
+        for (time, cpu, rx, tx) in [
+            (1000, 10., 0, 0),
+            (2000, 50., 2_097_152, 1_048_576),
+            (3000, 30., 4_194_304, 0),
         ] {
-            timeline.push(&at(time, cpu, rx), 1000.);
+            timeline.push(&at(time, cpu, rx, tx), 1000.);
         }
-        let latest = at(3000, 30., 4_194_304);
+        let latest = at(3000, 30., 4_194_304, 0);
         let shown = gauges(
             Some(&latest),
             &plain(&[Metric::Cpu, Metric::Network]),
@@ -3201,7 +3237,18 @@ mod tests {
         );
         let groups = taskbar_groups(&shown, Some(&timeline));
         assert_eq!(groups[0].history, [0.1, 0.5, 0.3]);
-        assert_eq!(groups[1].history, [0., 0.5, 1.]);
+        assert_eq!(groups[1].history, [0., 0.75, 1.]);
+        // The network's two rates keep their own curves, scaled together:
+        // the same span as the merged rate, not each series' own peak.
+        // Received comes first on the taskbar, and swapping the pair turns
+        // them over.
+        assert_eq!(groups[1].pair, [vec![0., 0.5, 1.], vec![0., 0.25, 0.]]);
+        let swapped = with_swapped(
+            groups.clone(),
+            &shown,
+            &std::collections::BTreeSet::from(["network".to_owned()]),
+        );
+        assert_eq!(swapped[1].pair, [vec![0., 0.25, 0.], vec![0., 0.5, 1.]]);
     }
 
     #[test]
