@@ -48,6 +48,7 @@
     "system": "Same as Windows",
     "light": "Light",
     "dark": "Dark",
+    "eye": "Eye comfort",
     "notSaved": "The theme was changed but couldn't be saved; Argus may return to the previous theme the next time it starts. {error}"
   },
   "navigation": {

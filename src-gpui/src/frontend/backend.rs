@@ -505,7 +505,8 @@ impl Desktop {
                     self.follow_update_check(window, cx);
                     self.refresh_tray(cx);
                 }
-                HostEvent::ThemeChanged { dark } => {
+                HostEvent::ThemeChanged { dark, eye } => {
+                    theme::set_eye(eye);
                     self.set_theme(dark, window, cx);
                 }
                 HostEvent::LanguageChanged => {

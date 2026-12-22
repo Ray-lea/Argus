@@ -26,6 +26,7 @@
     "system": "跟隨系統",
     "light": "淺色",
     "dark": "深色",
+    "eye": "護眼黃",
     "notSaved": "已切換佈景主題，但無法儲存此設定，下次啟動 Argus 時可能恢復原本的佈景主題。{error}"
   },
   "navigation": {

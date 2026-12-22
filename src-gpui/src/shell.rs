@@ -330,7 +330,7 @@ fn supports_system_backdrop(build: Option<u32>) -> bool {
 pub fn dark(theme: Theme) -> bool {
     match theme {
         Theme::Dark => true,
-        Theme::Light => false,
+        Theme::Light | Theme::Eye => false,
         Theme::System => {
             use windows::Win32::System::Registry::*;
             let mut light = 1u32;
@@ -369,7 +369,10 @@ pub fn apply_theme(app: &Host, theme: Theme) {
             );
         }
     }
-    app.emit(HostEvent::ThemeChanged { dark: is_dark });
+    app.emit(HostEvent::ThemeChanged {
+        dark: is_dark,
+        eye: theme == Theme::Eye,
+    });
 }
 
 /// Re-evaluates system theme on `WM_SETTINGCHANGE`, skipping GPUI wakeups when

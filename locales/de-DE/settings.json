@@ -48,6 +48,7 @@
     "system": "Wie Windows",
     "light": "Hell",
     "dark": "Dunkel",
+    "eye": "Augenschonendes Gelb",
     "notSaved": "Das Design wurde geändert, konnte aber nicht gespeichert werden; beim nächsten Start verwendet Argus möglicherweise wieder das vorherige Design. {error}"
   },
   "navigation": {

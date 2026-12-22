@@ -113,6 +113,8 @@ pub enum HostEvent {
     UpdateStatus(UpdateStatus),
     ThemeChanged {
         dark: bool,
+        /// The warm eye-comfort palette is in use (`dark` is false for it).
+        eye: bool,
     },
     LanguageChanged,
     Blur,

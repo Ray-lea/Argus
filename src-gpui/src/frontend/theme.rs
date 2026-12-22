@@ -6,6 +6,32 @@ use super::units::{ByteUnit, ByteUnitExt};
 use argus_view_logic::fonts::FontRole;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Whether the warm eye-comfort palette replaces the light colours. It is a
+/// light-mode palette: components still use `ThemeMode::Light`.
+static EYE: AtomicBool = AtomicBool::new(false);
+
+/// Selects the eye-comfort palette (or the regular light one) for the next
+/// `apply` and every token lookup after it.
+pub fn set_eye(eye: bool) {
+    EYE.store(eye, Ordering::Relaxed);
+}
+
+fn eye() -> bool {
+    EYE.load(Ordering::Relaxed)
+}
+
+/// The colour table of a light or dark mode, honouring the eye-comfort palette.
+fn table_key(dark: bool) -> &'static str {
+    if dark {
+        "dark"
+    } else if eye() {
+        "eye"
+    } else {
+        "light"
+    }
+}
 
 /// Emphasis for names, headings and navigation. Segoe UI Variable supplies
 /// this weight. Requesting 600 selects YaHei UI Bold for Chinese text.
@@ -95,7 +121,7 @@ fn remainder(under: Hsla, over: Hsla) -> Hsla {
 pub fn token(name: &str, dark: bool) -> Hsla {
     let design = design();
     parse_color(
-        design[if dark { "dark" } else { "light" }][name]
+        design[table_key(dark)][name]
             .as_str()
             .or_else(|| design["light"][name].as_str())
             .expect("theme token"),
@@ -105,8 +131,9 @@ pub fn token(name: &str, dark: bool) -> Hsla {
 pub fn role(cx: &App, key: &str) -> Hsla {
     token(key, cx.theme().mode == ThemeMode::Dark)
 }
-/// What a cached palette depends on: the mode, the accent and the base colours.
-type PaletteKey = (ThemeMode, Hsla, Hsla, Hsla);
+/// What a cached palette depends on: the mode, the accent, the base colours and
+/// whether the eye-comfort table is in use.
+type PaletteKey = (ThemeMode, Hsla, Hsla, Hsla, bool);
 impl Palette {
     /// The palette of the active theme. Built once per theme and accent: table
     /// cells ask for it on every frame, and building it parses theme tokens.
@@ -121,6 +148,7 @@ impl Palette {
             theme.colors.primary,
             theme.colors.foreground,
             theme.colors.background,
+            eye(),
         );
         if let Some((cached, palette)) = CACHE.get()
             && cached == key
@@ -154,15 +182,7 @@ impl Palette {
             dark,
             ink: colors.foreground,
             muted: colors.muted_foreground,
-            faint: parse_color(
-                design()[if theme.mode == ThemeMode::Dark {
-                    "dark"
-                } else {
-                    "light"
-                }]["ink-3"]
-                    .as_str()
-                    .unwrap(),
-            ),
+            faint: parse_color(design()[table_key(dark)]["ink-3"].as_str().unwrap()),
             background: if crate::platform::supports_backdrop() {
                 colors.background.opacity(0.)
             } else {
@@ -204,11 +224,7 @@ impl Palette {
             ],
             heat: parse_color(&format!(
                 "rgb({})",
-                design()[if theme.mode == ThemeMode::Dark {
-                    "dark"
-                } else {
-                    "light"
-                }]["heat-rgb"]
+                design()[table_key(dark)]["heat-rgb"]
                     .as_str()
                     .expect("heat color")
             )),
@@ -218,11 +234,7 @@ impl Palette {
 pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     Theme::change(mode, Some(window), cx);
     let design = design();
-    let colors = &design[if mode == ThemeMode::Dark {
-        "dark"
-    } else {
-        "light"
-    }];
+    let colors = &design[table_key(mode == ThemeMode::Dark)];
     let color = |key: &str| {
         parse_color(
             colors[key]

@@ -48,6 +48,7 @@
     "system": "Comme Windows",
     "light": "Clair",
     "dark": "Sombre",
+    "eye": "Jaune confort visuel",
     "notSaved": "Le thème a été changé, mais le paramètre n’a pas pu être enregistré ; Argus reviendra peut-être au thème précédent au prochain démarrage. {error}"
   },
   "navigation": {

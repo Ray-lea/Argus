@@ -48,6 +48,7 @@
     "system": "跟随系统",
     "light": "浅色",
     "dark": "深色",
+    "eye": "护眼黄",
     "notSaved": "已切换主题，但未能保存此设置，下次启动 Argus 时可能恢复原主题。{error}"
   },
   "navigation": {

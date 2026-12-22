@@ -69,8 +69,9 @@ impl From<Language> for String {
     }
 }
 
-/// The color theme: light, dark, or the Windows app mode. Stored as its name;
-/// one this version does not know reads as `System`.
+/// The color theme: light, dark, the warm eye-comfort palette, or the Windows
+/// app mode. Stored as its name; one this version does not know reads as
+/// `System`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
 pub enum Theme {
@@ -78,6 +79,7 @@ pub enum Theme {
     System,
     Light,
     Dark,
+    Eye,
 }
 
 impl From<String> for Theme {
@@ -85,6 +87,7 @@ impl From<String> for Theme {
         match name.as_str() {
             "light" => Theme::Light,
             "dark" => Theme::Dark,
+            "eye" => Theme::Eye,
             _ => Theme::System,
         }
     }
@@ -96,6 +99,7 @@ impl From<Theme> for String {
             Theme::System => "system",
             Theme::Light => "light",
             Theme::Dark => "dark",
+            Theme::Eye => "eye",
         }
         .into()
     }

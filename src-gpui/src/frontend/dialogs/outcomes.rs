@@ -209,6 +209,7 @@ impl Desktop {
             }
             PendingCommand::Unit("set_theme") => {
                 let saved = self.host.settings().get();
+                theme::set_eye(saved.theme == crate::settings::Theme::Eye);
                 self.set_theme(crate::platform::is_dark(saved.theme), window, cx);
             }
             PendingCommand::Unit("privileged_service_status") => {

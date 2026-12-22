@@ -48,6 +48,7 @@
     "system": "Igual que Windows",
     "light": "Claro",
     "dark": "Oscuro",
+    "eye": "Amarillo descanso visual",
     "notSaved": "Se cambió el tema, pero no se pudo guardar; es posible que Argus vuelva al tema anterior la próxima vez que se inicie. {error}"
   },
   "navigation": {

@@ -48,6 +48,7 @@
     "system": "Seguir o Windows",
     "light": "Claro",
     "dark": "Escuro",
+    "eye": "Amarelo conforto visual",
     "notSaved": "O tema foi alterado, mas não foi possível salvar esta configuração; o Argus pode voltar ao tema anterior na próxima inicialização. {error}"
   },
   "navigation": {

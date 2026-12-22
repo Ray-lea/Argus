@@ -504,6 +504,7 @@ impl Desktop {
                         ("system", Theme::System),
                         ("light", Theme::Light),
                         ("dark", Theme::Dark),
+                        ("eye", Theme::Eye),
                     ]
                     .into_iter()
                     .map(|(name, value)| {

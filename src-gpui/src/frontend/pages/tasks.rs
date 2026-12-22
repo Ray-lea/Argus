@@ -567,7 +567,7 @@ const FOLLOW_SELECTED_BG_HOVER: Hsla = Hsla {
 const FOLLOW_SELECTED_BORDER: Hsla = Hsla {
     h: 0.125,
     s: 0.95,
-    l: 0.52,
+    l: 0.47,
     a: 1.0,
 };
 const FOLLOW_SELECTED_GLYPH: Hsla = Hsla {
@@ -2261,13 +2261,15 @@ impl Desktop {
                 };
             let text = cursor_clock(at, span_ms);
             let long = text.len() > 12;
-            let width = if long { 126. } else { 62. };
+            let width = if long { 104. } else { 54. };
             let half = width / 2.;
             let anchor_left = f32::from(anchor_left);
             let anchor_width = f32::from(anchor_width);
             let mut center_x = anchor_left + fraction * anchor_width;
             let min_x = anchor_left + half + 3.;
-            let max_x = anchor_left + anchor_width - half - 3.;
+            // Leave room for the follow-latest toggle above the right handle so
+            // the time pill never covers it at the right edge.
+            let max_x = anchor_left + anchor_width - half - 12.;
             if max_x > min_x {
                 center_x = center_x.clamp(min_x, max_x);
             } else {

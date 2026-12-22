@@ -48,6 +48,7 @@
     "system": "Windows ile aynı",
     "light": "Açık",
     "dark": "Koyu",
+    "eye": "Göz dostu sarı",
     "notSaved": "Tema değiştirildi ancak kaydedilemedi; Argus bir sonraki başlangıçta önceki temaya dönebilir. {error}"
   },
   "navigation": {
