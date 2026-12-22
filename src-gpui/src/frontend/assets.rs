@@ -127,8 +127,9 @@ product_icons! {
     // Toward the newest reading: the history timeline runs left to right in
     // every language, so `theme::glyph` does not mirror it.
     "LatestIcon" => ArrowRight,
-    // Follow the latest time: a live signal mark for the range handle toggle.
-    "FollowLatestIcon" => Radio,
+    // Follow the latest time: double chevrons toward the newest reading for the
+    // range handle toggle.
+    "FollowLatestIcon" => ChevronsRight,
     "EndIcon" => CircleX,
     "BranchEndIcon" => ListX,
     "GaugeIcon" => Gauge,

@@ -1,5 +1,5 @@
 {
-  "about": "检查“任务”页的多轨时间轴：空状态、并行会话与已结束会话、共享时间尺及小分度、阶段分界、进程展开与父子缩进、进程检查器、缩放和全量适配、共享时间标签与整机/任务/进程曲线、类别添加删除和排序；核对尺与曲线绘图区等宽、首尾手柄位于选区端点、左右手柄分别按下拖动和松开、指针移出后清除游标，随后核对自动/手动按钮与资源曲线标题及排序按钮同处一行，在 1024×768 与 700×620 逻辑窗口核对自适应和浅色主题，并检查任务资源合计及估算/实测能耗；拖动目录列右侧分隔线调整列宽、核对曲线与时间轨对齐后拖回默认宽度；切换右手柄上方的跟随最新时间开关，核对开关状态与图标颜色随点击切换，拖到最右侧只停留在该范围、不自动跟随最新时间。使用 clickAnchor 和指针相对元素位置操作隔离的模拟实例；taskOverview 与 taskSeries 以模拟回答注入，程序、时间和曲线数值均为虚构，不启动、附加或结束真实进程，也不写真实任务记录。",
+  "about": "检查“任务”页的多轨时间轴：空状态、并行会话与已结束会话、共享时间尺及小分度、阶段分界、进程展开与父子缩进、进程检查器、缩放和全量适配、共享时间标签与整机/任务/进程曲线、类别添加删除和排序；核对尺与曲线绘图区等宽、首尾手柄位于选区端点、左右手柄分别按下拖动和松开、指针移出后清除游标，随后核对自动/手动按钮与资源曲线标题及排序按钮同处一行，在 1024×768 与 700×620 逻辑窗口核对自适应和浅色主题，并检查任务资源合计及估算/实测能耗；拖动目录列右侧分隔线调整列宽、核对曲线与时间轨对齐后拖回默认宽度；切换右手柄上方的跟随最新时间开关，核对开关状态与图标颜色随点击切换，拖到最右侧只停留在该范围、不自动跟随最新时间，选中后往左拖出最右侧时自动取消选中。使用 clickAnchor 和指针相对元素位置操作隔离的模拟实例；taskOverview 与 taskSeries 以模拟回答注入，程序、时间和曲线数值均为虚构，不启动、附加或结束真实进程，也不写真实任务记录。",
   "window": [
     1180,
     860
@@ -3405,6 +3405,53 @@
         "tasksTimeline.plotAligned": true
       },
       "capture": "follow-on-at-end"
+    },
+    {
+      "control": {
+        "clickAnchor": "timeline-latest",
+        "pointerOutside": true
+      },
+      "inspect": "layout",
+      "label": "follow-now-on",
+      "expect": {
+        "tasksTimeline.followingLatest": true,
+        "tasksTimeline.followLatestEnabled": true
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "down",
+          "at": "task-range-end-handle",
+          "fraction": [0.5, 0.5]
+        }
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "move",
+          "dx": -120,
+          "dy": 0
+        }
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "up",
+          "dx": -120,
+          "dy": 0
+        }
+      },
+      "inspect": "layout",
+      "label": "follow-left-clears-toggle",
+      "expect": {
+        "tasksTimeline.dragging": false,
+        "tasksTimeline.followingLatest": false,
+        "tasksTimeline.followLatestEnabled": false
+      },
+      "capture": "follow-left-clears-toggle"
     }
   ]
 }

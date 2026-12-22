@@ -44,6 +44,8 @@ pub(in crate::frontend) struct RangeDrag {
     anchor_ms: i64,
     start_ms: i64,
     end_ms: i64,
+    /// The window was following live time when the drag began.
+    was_following: bool,
 }
 
 /// A drag of the directory column's right-hand splitter.
@@ -547,6 +549,33 @@ fn cursor_purple(p: Palette) -> Hsla {
         }
     }
 }
+
+/// Selected state of the follow-latest toggle: a deep amber fill with a
+/// near-white glyph so it stands out clearly in both themes.
+const FOLLOW_SELECTED_BG: Hsla = Hsla {
+    h: 0.125,
+    s: 0.9,
+    l: 0.32,
+    a: 1.0,
+};
+const FOLLOW_SELECTED_BG_HOVER: Hsla = Hsla {
+    h: 0.125,
+    s: 0.9,
+    l: 0.38,
+    a: 1.0,
+};
+const FOLLOW_SELECTED_BORDER: Hsla = Hsla {
+    h: 0.125,
+    s: 0.95,
+    l: 0.52,
+    a: 1.0,
+};
+const FOLLOW_SELECTED_GLYPH: Hsla = Hsla {
+    h: 0.0,
+    s: 0.0,
+    l: 1.0,
+    a: 1.0,
+};
 
 fn format_local_seconds(ms: i64) -> String {
     let Ok(value) = time::OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000)) else {
@@ -1428,6 +1457,7 @@ impl Desktop {
             anchor_ms: at_ms,
             start_ms,
             end_ms,
+            was_following: self.tasks.follow_now,
         });
         self.tasks.timeline_start = Some(start_ms);
         self.tasks.timeline_end = Some(end_ms);
@@ -1500,11 +1530,21 @@ impl Desktop {
                 (start, end)
             }
         };
+        let before_end = self.tasks.timeline_end;
         if self.tasks.timeline_start != Some(start) || self.tasks.timeline_end != Some(end) {
             self.tasks.timeline_start = Some(start);
             self.tasks.timeline_end = Some(end);
             self.tasks.range_mode = TaskRangeMode::Manual;
             self.tasks.follow_now = false;
+            // Dragging the right end leftward away from the latest edge while
+            // following clears the selected follow-latest toggle.
+            if drag.was_following
+                && before_end.is_some_and(|before| end < before)
+                && self.tasks.range_follow_latest != Some(false)
+            {
+                self.tasks.range_follow_latest = Some(false);
+                self.prefs.set("taskRangeFollowLatest", false);
+            }
             cx.notify();
         }
     }
@@ -3175,12 +3215,12 @@ impl Desktop {
             .rounded(px(4.))
             .border_1()
             .border_color(if follow_enabled {
-                p.accent.opacity(0.7)
+                FOLLOW_SELECTED_BORDER
             } else {
                 p.stroke
             })
             .bg(if follow_enabled {
-                p.accent.opacity(0.2)
+                FOLLOW_SELECTED_BG
             } else {
                 p.control_face.opacity(0.85)
             })
@@ -3190,7 +3230,7 @@ impl Desktop {
             .cursor_pointer()
             .hover(move |style| {
                 style.bg(if follow_enabled {
-                    p.accent.opacity(0.3)
+                    FOLLOW_SELECTED_BG_HOVER
                 } else {
                     p.control_hover
                 })
@@ -3203,7 +3243,11 @@ impl Desktop {
             .child(
                 icon(
                     "FollowLatestIcon",
-                    if follow_enabled { p.accent } else { p.faint },
+                    if follow_enabled {
+                        FOLLOW_SELECTED_GLYPH
+                    } else {
+                        p.faint
+                    },
                 )
                 .size(px(11.)),
             )
