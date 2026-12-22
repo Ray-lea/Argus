@@ -209,8 +209,23 @@ impl Desktop {
             .as_ref()
             .is_some_and(|(kind, _, _)| kind == "nav");
         let shown = dragging || focus.is_focused(window);
-        let line = splitter::line(&p, true, shown, "nav-splitter".into());
-        let grip = splitter::grip(&p, true, shown, "nav-splitter".into());
+        // The nav splitter container is 8 px wide; both the accent line and
+        // grip sit dead centre (offset 0), matching the pre-unification
+        // layout. The grip colour is the shared neutral default.
+        let line = splitter::line(
+            &p,
+            true,
+            shown,
+            "nav-splitter".into(),
+            splitter::Style::default(),
+        );
+        let grip = splitter::grip(
+            &p,
+            true,
+            shown,
+            "nav-splitter".into(),
+            splitter::Style::default(),
+        );
         div()
             .id("nav-splitter")
             .group("nav-splitter")

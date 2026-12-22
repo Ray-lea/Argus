@@ -502,8 +502,14 @@ impl Desktop {
             .as_ref()
             .is_some_and(|(kind, _, _)| kind == "details");
         let shown = dragging || focus.is_focused(window);
-        let line = splitter::line(&p, true, shown, "details-splitter".into());
-        let grip = splitter::grip(&p, true, shown, "details-splitter".into());
+        // The details grip sits flush-left to cover the pane's border it
+        // moves (container is 8 px wide; centre is at 4, grip was at 1).
+        let style = splitter::Style {
+            grip_offset: -3.,
+            ..Default::default()
+        };
+        let line = splitter::line(&p, true, shown, "details-splitter".into(), style);
+        let grip = splitter::grip(&p, true, shown, "details-splitter".into(), style);
         div()
             .id("details-splitter")
             .group("details-splitter")

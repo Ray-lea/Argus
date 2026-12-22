@@ -1481,8 +1481,22 @@ impl Desktop {
             .drag
             .as_ref()
             .is_some_and(|(kind, _, _)| kind == "perf-sidebar");
-        let line = splitter::line(&p, true, dragging, "perf-splitter".into());
-        let grip = splitter::grip(&p, true, dragging, "perf-splitter".into());
+        let grip_style = splitter::Style {
+            grip_thickness: 2.,
+            grip_length: 24.,
+            grip_color: Some(p.stroke_strong),
+            grip_pill: false,
+            grip_hidden_by_default: true,
+            ..Default::default()
+        };
+        let line = splitter::line(
+            &p,
+            true,
+            dragging,
+            "perf-splitter".into(),
+            splitter::Style::default(),
+        );
+        let grip = splitter::grip(&p, true, dragging, "perf-splitter".into(), grip_style);
         let splitter = div()
             .id("perf-sidebar-splitter")
             .group("perf-splitter")

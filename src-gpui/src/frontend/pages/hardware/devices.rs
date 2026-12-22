@@ -2393,8 +2393,23 @@ impl Desktop {
                 .as_ref()
                 .is_some_and(|(kind, _, _)| kind == "device-detail");
             let shown = dragging || focus.is_focused(window);
-            let line = splitter::line(&p, true, shown, "hardware-device-splitter".into());
-            let grip = splitter::grip(&p, true, shown, "hardware-device-splitter".into());
+            // Device detail grip: 2 × 32 in the quieter stroke colour at
+            // 80 % opacity, matching the pre-unification look.
+            let d_style = splitter::Style {
+                grip_thickness: 2.,
+                grip_length: 32.,
+                grip_color: Some(p.stroke),
+                grip_default_opacity: 0.8,
+                ..Default::default()
+            };
+            let line = splitter::line(
+                &p,
+                true,
+                shown,
+                "hardware-device-splitter".into(),
+                splitter::Style::default(),
+            );
+            let grip = splitter::grip(&p, true, shown, "hardware-device-splitter".into(), d_style);
             div()
                 .id("hardware-device-splitter")
                 .group("hardware-device-splitter")

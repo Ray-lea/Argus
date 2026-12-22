@@ -781,6 +781,18 @@ impl Desktop {
             });
         }
         let handle_state = share_state.clone();
+        // GPU share handle is HANDLE=18 px tall; both line and grip sat at
+        // top=8 px (1 px above centre) and the grip was a 40×2 rect in
+        // stroke_strong.
+        let style = splitter::Style {
+            line_offset: -1.,
+            grip_offset: -1.,
+            grip_thickness: 2.,
+            grip_length: 40.,
+            grip_color: Some(p.stroke_strong),
+            grip_pill: false,
+            ..Default::default()
+        };
         let handle = div()
             .id("gpu-share-splitter")
             .group("gpu-share")
@@ -788,8 +800,8 @@ impl Desktop {
             .flex_none()
             .h(px(HANDLE))
             .cursor_row_resize()
-            .child(splitter::line(&p, false, false, "gpu-share".into()))
-            .child(splitter::grip(&p, false, false, "gpu-share".into()))
+            .child(splitter::line(&p, false, false, "gpu-share".into(), style))
+            .child(splitter::grip(&p, false, false, "gpu-share".into(), style))
             .on_drag(ShareDrag, |_, _, _, cx| cx.new(|_| DragGhost))
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 if event.click_count() >= 2 {

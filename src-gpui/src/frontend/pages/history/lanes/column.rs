@@ -421,16 +421,29 @@ impl Desktop {
         let active =
             matches!(self.perf.history.drag, Some(Drag::Divider { index: i, .. }) if i == index);
         let group: SharedString = format!("history-divider-{index}").into();
+        // The line sits in flex layout with GUTTER margin on both sides so it
+        // spans the chart area only, not the gutter columns, and stays
+        // perfectly centred in the gap regardless of presence-based height.
+        let line_bg = if active { p.accent } else { p.stroke };
+        let line = div()
+            .h(px(1.))
+            .flex_1()
+            .mx(px(GUTTER))
+            .bg(line_bg)
+            .when(!active, |line| {
+                line.group_hover(group.clone(), move |s| s.bg(p.accent))
+            });
         div()
             .id(("history-divider", index))
             .group(group.clone())
-            .relative()
+            .flex()
+            .items_center()
+            .justify_center()
             .flex_none()
             .h(px(GAP_Y * presence))
             .cursor_row_resize()
             .opacity(presence)
-            .child(splitter::line(&p, false, active, group.clone()))
-            .child(splitter::grip(&p, false, active, group))
+            .child(line)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {

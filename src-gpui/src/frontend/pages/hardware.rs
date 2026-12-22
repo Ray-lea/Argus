@@ -2918,8 +2918,23 @@ impl Desktop {
                 .as_ref()
                 .is_some_and(|(kind, _, _)| kind == "hw-sidebar");
             let shown = dragging || focus.is_focused(window);
-            let line = splitter::line(&p, true, shown, "hw-splitter".into());
-            let grip = splitter::grip(&p, true, shown, "hw-splitter".into());
+            // HW vertical splitter grip: 2 × 32 stroke_strong, slightly
+            // dimmer than the default to stay distinct from the accent line.
+            let v_style = splitter::Style {
+                grip_thickness: 2.,
+                grip_length: 32.,
+                grip_color: Some(p.stroke_strong),
+                grip_default_opacity: 0.85,
+                ..Default::default()
+            };
+            let line = splitter::line(
+                &p,
+                true,
+                shown,
+                "hw-splitter".into(),
+                splitter::Style::default(),
+            );
+            let grip = splitter::grip(&p, true, shown, "hw-splitter".into(), v_style);
             div()
                 .id("hw-splitter")
                 .group("hw-splitter")
@@ -2996,8 +3011,22 @@ impl Desktop {
                 .as_ref()
                 .is_some_and(|(kind, _, _)| kind == "hw-scene-height");
             let shown = dragging || focus.is_focused(window);
-            let line = splitter::line(&p, false, shown, "hw-h-splitter".into());
-            let grip = splitter::grip(&p, false, shown, "hw-h-splitter".into());
+            // HW horizontal splitter grip: 40 × 3 pill in stroke_strong so
+            // it reads well on the tall gap between cards.
+            let h_style = splitter::Style {
+                grip_thickness: 3.,
+                grip_length: 40.,
+                grip_color: Some(p.stroke_strong),
+                ..Default::default()
+            };
+            let line = splitter::line(
+                &p,
+                false,
+                shown,
+                "hw-h-splitter".into(),
+                splitter::Style::default(),
+            );
+            let grip = splitter::grip(&p, false, shown, "hw-h-splitter".into(), h_style);
             div()
                 .id("hw-h-splitter")
                 .group("hw-h-splitter")

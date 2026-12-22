@@ -2384,8 +2384,24 @@ impl Desktop {
             .items_center()
             .justify_center()
             .cursor_row_resize()
-            .child(splitter::line(&p, false, active, "history-splitter".into()))
-            .child(splitter::grip(&p, false, active, "history-splitter".into()))
+            .child(splitter::line(
+                &p,
+                false,
+                active,
+                "history-splitter".into(),
+                splitter::Style::default(),
+            ))
+            .child(splitter::grip(
+                &p,
+                false,
+                active,
+                "history-splitter".into(),
+                splitter::Style {
+                    grip_length: 36.,
+                    grip_color: Some(p.stroke_strong),
+                    ..Default::default()
+                },
+            ))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, _, cx| {
