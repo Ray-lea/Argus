@@ -165,7 +165,7 @@
     "stroke-strong": "rgb(60 45 10 / 0.24)",
     "control": "rgb(255 249 228 / 0.62)",
     "control-hover": "rgb(255 251 238 / 0.5)",
-    "control-checked": "#fff7de",
+    "control-checked": "#c9b47e",
     "flyout": "rgb(246 238 212 / 0.94)",
     "monitor-floor": "#cbbd95",
     "scrim": "rgb(40 30 8 / 0.32)",

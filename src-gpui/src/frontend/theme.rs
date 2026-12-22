@@ -22,6 +22,12 @@ fn eye() -> bool {
     EYE.load(Ordering::Relaxed)
 }
 
+/// Whether the warm eye-comfort palette is active, for places that pick their
+/// own fill instead of a token (such as the selected navigation entry).
+pub fn eye_active() -> bool {
+    eye()
+}
+
 /// The colour table of a light or dark mode, honouring the eye-comfort palette.
 fn table_key(dark: bool) -> &'static str {
     if dark {

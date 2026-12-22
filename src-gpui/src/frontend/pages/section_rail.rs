@@ -1014,7 +1014,13 @@ impl Desktop {
                         .rounded(px(6.))
                         .border_1()
                         .border_color(p.stroke)
-                        .bg(p.layer_strong)
+                        // The eye-comfort theme darkens the selected entry with
+                        // the checked control colour instead of a near-white lift.
+                        .bg(if theme::eye_active() {
+                            p.control_checked
+                        } else {
+                            p.layer_strong
+                        })
                         .child(
                             div()
                                 .absolute()
