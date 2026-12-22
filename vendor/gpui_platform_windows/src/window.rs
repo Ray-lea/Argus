@@ -1981,7 +1981,15 @@ fn set_non_rude_hwnd(hwnd: HWND, non_rude: bool) {
 /// minimized, and not cloaked by DWM, which hides windows on other virtual
 /// desktops without changing their visible state.
 pub(crate) fn is_window_presentable(hwnd: HWND) -> bool {
-    unsafe { IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() && !is_cloaked(hwnd) }
+    is_window_presentable_with(hwnd, compositor_running())
+}
+
+/// The frame clock reads the state of the compositor once for all windows.
+pub(crate) fn is_window_presentable_with(hwnd: HWND, compositor: bool) -> bool {
+    let shown = unsafe {
+        IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() && !is_cloaked(hwnd)
+    };
+    shown && frames_reach_compositor(hwnd, compositor)
 }
 
 fn is_cloaked(hwnd: HWND) -> bool {

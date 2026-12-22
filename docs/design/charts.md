@@ -303,6 +303,8 @@ Windows 渲染器缓存首个动画图元之前的静态画面，以原始像素
 
 Windows 11 优先用合成器时钟驱动动画，单次等待上限取两倍刷新间隔并限制在 36–100 ms；Windows 10 使用 `DwmFlush`。可变刷新率显示器空闲使等待超时后，当帧不再额外休眠，累计两次超时即改用 `DwmFlush`。显示器关闭或遮挡时仅补足剩余刷新间隔，保留合成器时钟。
 
+桌面窗口管理器（`dwm.exe`）崩溃或被结束后、重新启动之前，经 DirectComposition 显示的窗口按隐藏处理，暂停绘制，恢复后一秒内继续。此时合成器时钟仍报告同步信号，`Present1` 也返回成功，但画面无处显示，且在 Windows 内部版本 26100 及以上，每次提交都会在本进程留下两个句柄，直到图形设备销毁。
+
 交换链按一个显示周期提交，绘制开始时确认当前请求，让绘制期间到达的下一次同步信号继续生效。见[合成器时钟](https://learn.microsoft.com/en-us/windows/win32/api/dcomp/nf-dcomp-dcompositionwaitforcompositorclock)和 [Present1 同步间隔](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nf-dxgi1_2-idxgiswapchain1-present1)。
 
 ## 历史曲线

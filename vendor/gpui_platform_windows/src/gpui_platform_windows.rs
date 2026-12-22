@@ -48,6 +48,9 @@ pub use gpui_renderer_d3d11::{
 pub(crate) use gpui_renderer_d3d11::directx_devices::{
     try_to_recover_devices, try_to_recover_from_device_lost_until,
 };
+pub(crate) use gpui_renderer_d3d11::compositor_clock::{
+    compositor_running, frames_reach_compositor,
+};
 pub(crate) use gpui_renderer_d3d11::{
     DirectXDevices, PresentOutcome, device_fallback, directx_devices, frame_trace,
     is_device_lost_error,

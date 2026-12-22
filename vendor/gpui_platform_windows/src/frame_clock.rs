@@ -365,6 +365,16 @@ pub(crate) fn note_compositor_clock_retired(timeout_ms: u32, diagnostics: bool) 
     }
 }
 
+/// Without a compositor, windows drawn through DirectComposition count as
+/// hidden and get no frames (`frames_reach_compositor` in the renderer).
+pub(crate) fn note_compositor(running: bool) {
+    if running {
+        log::info!(target: "argus::graphics", "Desktop compositor is running again; drawing resumed");
+    } else {
+        log::warn!(target: "argus::graphics", "Desktop compositor is not running; drawing paused");
+    }
+}
+
 /// Debug builds of isolated test instances (`--test`) only: with
 /// `ARGUS_GPUI_TEST_STALL_COMPOSITOR_CLOCK=1`, simulates a compositor clock
 /// that stalls until its timeout on every wait (Argus issue 269).

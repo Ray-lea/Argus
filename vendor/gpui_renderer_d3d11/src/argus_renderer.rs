@@ -1,11 +1,12 @@
 //! Windows retained presentation, buffer reuse and scoped depth rendering.
 use super::*;
+use crate::compositor_clock::{compositor_running, frames_reach_compositor};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible};
 
-/// Whether the window's contents can reach the screen: shown, not minimized
-/// and not cloaked by DWM. The same test as the platform's
-/// `is_window_presentable`, which lives in the other crate.
+/// Whether the window's contents can reach the screen: shown, not minimized,
+/// not cloaked by DWM, and with a compositor to show them. The same test as
+/// the platform's `is_window_presentable`, which lives in the other crate.
 fn is_window_presentable(hwnd: HWND) -> bool {
     let mut cloaked = 0u32;
     let cloaked = unsafe {
@@ -17,7 +18,9 @@ fn is_window_presentable(hwnd: HWND) -> bool {
         )
     }
     .is_ok_and(|()| cloaked != 0);
-    unsafe { IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() && !cloaked }
+    let shown =
+        unsafe { IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() && !cloaked };
+    shown && frames_reach_compositor(hwnd, compositor_running())
 }
 
 /// The longest a frame that puts the swap chain on screen again waits for the
