@@ -274,7 +274,7 @@
     "desc": "Shows the chosen readings on the taskbar. A click shows or hides the window; a right-click opens a panel to change the style and the readings shown.",
     "place": {
       "title": "Position",
-      "desc": "“Left side” means the top of a vertical taskbar. “Beside Start” sits just left of the start button on a centred Windows 11 taskbar and moves with it; elsewhere it matches “Left side”. When the buttons of the native Windows 11 taskbar are aligned left, the monitor still appears next to the tray.",
+      "desc": "“Left side” means the top of a vertical taskbar. “Beside Start” sits just left of the start button on a centred Windows 11 taskbar and moves with it. If the start button is pinned to the left by a tool or cannot be located, it matches “Left side”, as it does elsewhere. When the buttons of the native Windows 11 taskbar are aligned left, the monitor still appears next to the tray.",
       "tray": "Next to tray",
       "start": "Left side",
       "startButton": "Beside Start"

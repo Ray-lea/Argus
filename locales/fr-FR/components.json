@@ -274,7 +274,7 @@
     "desc": "Affiche les mesures choisies dans la barre des tâches. Un clic affiche ou masque la fenêtre ; un clic droit ouvre un panneau pour changer le style et les mesures affichées.",
     "place": {
       "title": "Position",
-      "desc": "« Côté gauche » correspond au haut d’une barre des tâches verticale. « Près de Démarrer » se place juste à gauche du bouton Démarrer sur une barre des tâches centrée de Windows 11 et le suit ; ailleurs, il équivaut à « Côté gauche ». Si les boutons de la barre des tâches native de Windows 11 sont alignés à gauche, le moniteur reste près de la zone de notification.",
+      "desc": "« Côté gauche » correspond au haut d’une barre des tâches verticale. « Près de Démarrer » se place juste à gauche du bouton Démarrer sur une barre des tâches centrée de Windows 11 et le suit. Si un outil fixe le bouton Démarrer à gauche ou s’il est introuvable, il équivaut à « Côté gauche », comme ailleurs. Si les boutons de la barre des tâches native de Windows 11 sont alignés à gauche, le moniteur reste près de la zone de notification.",
       "tray": "Près de la zone de notification",
       "start": "Côté gauche",
       "startButton": "Près de Démarrer"

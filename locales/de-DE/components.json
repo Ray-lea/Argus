@@ -274,7 +274,7 @@
     "desc": "Zeigt die ausgewählten Werte in der Taskleiste. Ein Klick zeigt oder verbirgt das Fenster, ein Rechtsklick öffnet einen Bereich, in dem sich Stil und angezeigte Werte ändern lassen.",
     "place": {
       "title": "Position",
-      "desc": "„Linke Seite“ bezeichnet bei einer senkrechten Taskleiste deren oberes Ende. „Neben Start“ sitzt bei einer zentrierten Taskleiste von Windows 11 direkt links neben der Startschaltfläche und folgt ihr; sonst entspricht es „Linke Seite“. Sind die Schaltflächen der nativen Taskleiste von Windows 11 links ausgerichtet, erscheint die Anzeige weiterhin neben dem Infobereich.",
+      "desc": "„Linke Seite“ bezeichnet bei einer senkrechten Taskleiste deren oberes Ende. „Neben Start“ sitzt bei einer zentrierten Taskleiste von Windows 11 direkt links neben der Startschaltfläche und folgt ihr. Wird die Startschaltfläche durch ein Tool links fixiert oder ist sie nicht auffindbar, entspricht es wie sonst „Linke Seite“. Sind die Schaltflächen der nativen Taskleiste von Windows 11 links ausgerichtet, erscheint die Anzeige weiterhin neben dem Infobereich.",
       "tray": "Neben dem Infobereich",
       "start": "Linke Seite",
       "startButton": "Neben Start"

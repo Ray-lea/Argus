@@ -274,7 +274,7 @@
     "desc": "Exibe as leituras escolhidas na barra de tarefas. Clique para exibir ou ocultar a janela; clique com o botão direito para abrir um painel e ajustar o estilo e as leituras exibidas.",
     "place": {
       "title": "Posição",
-      "desc": "“Lado esquerdo” corresponde ao topo em barras de tarefas verticais. “Ao lado de Iniciar” fica imediatamente à esquerda do botão Iniciar em uma barra de tarefas centralizada do Windows 11 e o acompanha; nos demais casos, equivale a “Lado esquerdo”. Se os botões da barra de tarefas nativa do Windows 11 estiverem alinhados à esquerda, o monitor continua aparecendo ao lado da bandeja.",
+      "desc": "“Lado esquerdo” corresponde ao topo em barras de tarefas verticais. “Ao lado de Iniciar” fica imediatamente à esquerda do botão Iniciar em uma barra de tarefas centralizada do Windows 11 e o acompanha. Se uma ferramenta fixar o botão Iniciar à esquerda ou ele não puder ser localizado, equivale a “Lado esquerdo”, como nos demais casos. Se os botões da barra de tarefas nativa do Windows 11 estiverem alinhados à esquerda, o monitor continua aparecendo ao lado da bandeja.",
       "tray": "Ao lado da bandeja",
       "start": "Lado esquerdo",
       "startButton": "Ao lado de Iniciar"

@@ -11,7 +11,7 @@
     {"captureWindow":{"name":"taskbar-zero","class":"ArgusTestTaskbar"}},
     {"note":"120 pixels from the tray"},
     {"control":{"taskbarMonitor":{"trayOffset":120},"pointerOutside":true},"wait":1200,"capture":"offset-120-dark"},
-    {"inspect":"layout","label":"offset-120","expect":{"monitors.taskbarOffsets":{"tray":120,"start":0},"monitors.taskbarReach.offset":120,"monitors.taskbarCut":[]}},
+    {"inspect":"layout","label":"offset-120","expect":{"monitors.taskbarOffsets":{"tray":120,"start":0,"startButton":4},"monitors.taskbarReach.offset":120,"monitors.taskbarCut":[]}},
     {"captureWindow":{"name":"taskbar-120","class":"ArgusTestTaskbar"}},
     {"note":"past the room: the monitor stops at its end with +N, the offset kept"},
     {"control":{"taskbarMonitor":{"trayOffset":4000},"pointerOutside":true},"wait":1200,"capture":"offset-past-dark"},
