@@ -18,6 +18,7 @@ pub mod transfer;
 use std::path::PathBuf;
 use std::time::Duration;
 
+pub use argus_core::hardware::CpuTemperatureSource;
 use argus_core::history::{HistoryDetail, HistoryLimit, HistoryOptions, RecordGroups, Recording};
 use argus_core::i18n::Locale;
 use argus_core::rules::ProcessRule;
@@ -280,6 +281,9 @@ pub struct Settings {
     pub history_processes: u32,
     /// Opt-in CPU sensors; an explicit enable action prepares PawnIO if needed.
     pub kernel_sensors: bool,
+    /// Which CPU temperature the interface shows and history records: the
+    /// package reading, or the mean of the core readings.
+    pub cpu_temperature_source: CpuTemperatureSource,
     /// A reminder only. Never authorizes setup, replacement or sampling.
     pub sensor_setup_pending: bool,
     /// Answer AI clients' read-only questions (`argus --mcp`) over the
@@ -333,6 +337,7 @@ impl Default for Settings {
             history_record: RecordGroups::default(),
             history_processes: Recording::default().processes,
             kernel_sensors: false,
+            cpu_temperature_source: CpuTemperatureSource::default(),
             sensor_setup_pending: false,
             ai_access: false,
             update_check: true,
@@ -466,6 +471,7 @@ impl Settings {
             recording: Recording {
                 groups: self.history_record,
                 processes: self.history_processes,
+                temperature_source: self.cpu_temperature_source,
             },
         }
     }
@@ -1092,6 +1098,39 @@ mod tests {
         };
         let read: Settings = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
         assert!(!read.hardware_acceleration);
+    }
+
+    #[test]
+    fn cpu_temperature_source_defaults_to_package_and_reaches_history() {
+        // Settings saved before the choice existed and unknown names read as
+        // the package temperature.
+        for json in [
+            r#"{"closeToTray":true}"#,
+            r#"{"cpuTemperatureSource":"brandNew"}"#,
+        ] {
+            let old: Settings = serde_json::from_str(json).unwrap();
+            assert_eq!(old.cpu_temperature_source, CpuTemperatureSource::Package);
+        }
+        let saved = Settings {
+            cpu_temperature_source: CpuTemperatureSource::CoreAverage,
+            ..Settings::default()
+        };
+        let read: Settings = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+        assert_eq!(
+            read.cpu_temperature_source,
+            CpuTemperatureSource::CoreAverage
+        );
+        assert_eq!(
+            read.history_options().recording.temperature_source,
+            CpuTemperatureSource::CoreAverage
+        );
+        assert_eq!(
+            Settings::default()
+                .history_options()
+                .recording
+                .temperature_source,
+            CpuTemperatureSource::Package
+        );
     }
 
     #[test]

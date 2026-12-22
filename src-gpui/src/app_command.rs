@@ -10,8 +10,9 @@ use serde_json::{Value, json};
 use crate::explorer::RestartError;
 use crate::hotkey::HotkeyError;
 use crate::settings::{
-    DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language, Settings, SettingsView,
-    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayPatch, UpdateChannel, UpdateRoute,
+    CpuTemperatureSource, DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language,
+    Settings, SettingsView, TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayPatch, UpdateChannel,
+    UpdateRoute,
 };
 use crate::tasks::{TaskError, TaskOptions};
 use crate::updater::{InstallError, UpdateStatus};
@@ -751,6 +752,9 @@ pub enum AppCommand {
         /// made (`AppReply::SensorDriverForeign`).
         replace: bool,
     },
+    SetCpuTemperatureSource {
+        source: CpuTemperatureSource,
+    },
     ClearHistory,
     Quit,
     UpdateStatus,
@@ -1081,6 +1085,7 @@ impl AppReply {
             | "history_move"
             | "history_reset_dir"
             | "set_kernel_sensors"
+            | "set_cpu_temperature_source"
             | "set_update_settings" => serde_json::from_value(value)
                 .map(Self::Settings)
                 .map_err(|_| decode_err()),
@@ -1226,6 +1231,7 @@ impl AppCommand {
             Self::HistoryResetDir { .. } => "history_reset_dir",
             Self::HistoryOpenDir => "history_open_dir",
             Self::SetKernelSensors { .. } => "set_kernel_sensors",
+            Self::SetCpuTemperatureSource { .. } => "set_cpu_temperature_source",
             Self::ClearHistory => "clear_history",
             Self::Quit => "quit",
             Self::UpdateStatus => "update_status",
@@ -1331,6 +1337,9 @@ pub enum UiCommand {
     SetTheme {
         theme: Theme,
     },
+    SetCpuTemperatureSource {
+        source: CpuTemperatureSource,
+    },
     SetTray(TrayPatch),
     SetDesktopMonitor(DesktopMonitorPatch),
     SetTaskbarMonitor(TaskbarMonitorPatch),
@@ -1424,6 +1433,10 @@ impl UiCommand {
             ),
             Self::OpenUserAccounts => (AppCommand::OpenUserAccounts, RequestMeta::default()),
             Self::SetTheme { theme } => (AppCommand::SetTheme { theme }, RequestMeta::default()),
+            Self::SetCpuTemperatureSource { source } => (
+                AppCommand::SetCpuTemperatureSource { source },
+                RequestMeta::default(),
+            ),
             Self::SetTray(patch) => (AppCommand::SetTray(patch), RequestMeta::default()),
             Self::SetDesktopMonitor(patch) => {
                 (AppCommand::SetDesktopMonitor(patch), RequestMeta::default())
@@ -1450,6 +1463,7 @@ impl AppCommand {
                 | Self::SetDesktopMonitor(_)
                 | Self::SetTaskbarMonitor(_)
                 | Self::SetThresholds(_)
+                | Self::SetCpuTemperatureSource { .. }
         )
     }
 
@@ -1628,6 +1642,7 @@ impl AppCommand {
             Self::SetKernelSensors { enabled, replace } => {
                 json!({ "enabled": enabled, "replace": replace })
             }
+            Self::SetCpuTemperatureSource { source } => json!({ "source": source }),
             Self::SetTray(patch) => json!(patch),
             Self::SetBackgroundIntervals { minimized, tray } => {
                 json!({ "minimized": minimized, "tray": tray })
@@ -1768,6 +1783,9 @@ impl AppCommand {
             "set_kernel_sensors" => Self::SetKernelSensors {
                 enabled: arg_or_default(args, "enabled"),
                 replace: arg_or_default(args, "replace"),
+            },
+            "set_cpu_temperature_source" => Self::SetCpuTemperatureSource {
+                source: arg_or_default(args, "source"),
             },
             "watch_process" => Self::WatchProcess {
                 action: arg(args, "action")?,

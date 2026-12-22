@@ -203,13 +203,14 @@ impl Desktop {
         let device = Device::of(reading.metric)?;
         let snapshot = self.snapshot.as_deref()?;
         let bits = self.bits();
-        let summary = reading_card::summary(
+        let summary = reading_card::summary_with_source(
             snapshot,
             &reading,
             device,
             bits,
             &self.held.settings.thresholds,
             self.missing_sensor_gap(),
+            self.held.settings.cpu_temperature_source,
         );
         let main = &summary.main;
         let (figure, unit, second) = match main.parts.as_slice() {

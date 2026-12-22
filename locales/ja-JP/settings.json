@@ -789,6 +789,12 @@
   "confirmEnd": {
     "title": "タスクの終了前に確認する"
   },
+  "cpuTemperatureSource": {
+    "title": "CPU 温度の取得元",
+    "desc": "パフォーマンス、モニター、履歴に表示する CPU 温度を選択します。コア平均を利用できない場合はパッケージ温度を使用します。",
+    "package": "パッケージ温度",
+    "coreAverage": "コア平均"
+  },
   "portable": {
     "useInstaller": "インストール版を入手"
   },

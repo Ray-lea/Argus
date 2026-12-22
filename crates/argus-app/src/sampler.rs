@@ -163,6 +163,9 @@ pub enum Control {
     /// Starts recording history into this folder, or stops with None.
     SetHistoryDir(Option<PathBuf>),
     SetHistoryOptions(PathBuf, history::HistoryOptions),
+    /// Which CPU temperature new history frames record. The window keeps the
+    /// live curves and monitors current through its own settings.
+    SetCpuTemperatureSource(argus_core::hardware::CpuTemperatureSource),
     /// Close both writers and acknowledge after maintenance has quiesced.
     PauseHistory(Sender<()>),
     ResumeWatch {
@@ -625,6 +628,13 @@ impl Sampler {
                                 .unwrap_or_default()
                                 .as_millis() as i64;
                             maintenance.tick(options, ts, Instant::now(), history.as_ref());
+                            continue;
+                        }
+                        Ok(Control::SetCpuTemperatureSource(source)) => {
+                            history_options.recording.temperature_source = source;
+                            if let Some(rec) = &mut history {
+                                rec.configure(history_options.recording);
+                            }
                             continue;
                         }
                         Ok(Control::PauseHistory(reply)) => {

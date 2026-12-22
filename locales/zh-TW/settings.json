@@ -785,6 +785,12 @@
   "confirmEnd": {
     "title": "結束處理程序前確認"
   },
+  "cpuTemperatureSource": {
+    "title": "CPU 溫度來源",
+    "desc": "選擇效能頁、監控與歷程記錄中顯示的 CPU 溫度。核心平均無法使用時使用封裝溫度。",
+    "package": "封裝溫度",
+    "coreAverage": "核心平均"
+  },
   "portable": {
     "useInstaller": "改用安裝版"
   },

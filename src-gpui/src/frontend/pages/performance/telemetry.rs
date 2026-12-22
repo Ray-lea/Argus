@@ -547,8 +547,7 @@ impl Desktop {
     }
     fn sensor_summary(&self, sensors: &model::PresentedCpuSensors, package: Option<f64>) -> String {
         let temperature = sensors
-            .control_celsius
-            .or(sensors.package_celsius)
+            .temperature_celsius(self.held.settings.cpu_temperature_source)
             .map(f64::from);
         join(vec![
             temperature.map(|t| {

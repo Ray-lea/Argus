@@ -468,12 +468,13 @@ impl Desktop {
             ),
             (
                 "vital-cpu-temperature",
-                performance::cpu_temperature(hw).map(|v| {
-                    (
-                        crate::regional::number!("{v:.0} °C"),
-                        label("common.resource.temperature"),
-                    )
-                }),
+                performance::cpu_temperature_with(hw, self.held.settings.cpu_temperature_source)
+                    .map(|v| {
+                        (
+                            crate::regional::number!("{v:.0} °C"),
+                            label("common.resource.temperature"),
+                        )
+                    }),
             ),
             (
                 "vital-cpu-power",

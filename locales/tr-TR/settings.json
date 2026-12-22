@@ -809,6 +809,12 @@
   "confirmEnd": {
     "title": "Görevi sonlandırmadan önce onayla"
   },
+  "cpuTemperatureSource": {
+    "title": "CPU sıcaklık kaynağı",
+    "desc": "Performans, izleyiciler ve geçmişte gösterilecek CPU sıcaklığını seçin. Çekirdek ortalaması kullanılamıyorsa paket sıcaklığı kullanılır.",
+    "package": "Paket sıcaklığı",
+    "coreAverage": "Çekirdek ortalaması"
+  },
   "portable": {
     "useInstaller": "Yükleyiciyi indir"
   },

@@ -785,6 +785,12 @@
   "confirmEnd": {
     "title": "작업 끝내기 전에 확인"
   },
+  "cpuTemperatureSource": {
+    "title": "CPU 온도 소스",
+    "desc": "성능, 모니터 및 기록에 표시할 CPU 온도를 선택합니다. 코어 평균을 사용할 수 없으면 패키지 온도를 사용합니다.",
+    "package": "패키지 온도",
+    "coreAverage": "코어 평균"
+  },
   "portable": {
     "useInstaller": "설치 버전 받기"
   },

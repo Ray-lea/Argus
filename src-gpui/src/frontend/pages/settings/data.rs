@@ -1,7 +1,7 @@
 //! Data and history: the sampling interval and the background intervals
 //! (the tray's is on the Components page), freeing memory while the window
-//! is hidden, the byte and network units and clearing the history. The
-//! history's own cards are in `history::settings`.
+//! is hidden, the byte and network units, the CPU temperature source and
+//! clearing the history. The history's own cards are in `history::settings`.
 use super::super::section_rail::{SectionCard, folding};
 use super::*;
 use crate::frontend::units::{self, ByteUnit, ByteUnitExt, MEGA};
@@ -146,6 +146,41 @@ impl Desktop {
             "settings.data.netUnit.desc",
             vec![units],
         ));
+        if self.kernel_sensors_supported() {
+            use crate::settings::CpuTemperatureSource;
+            let source = self.held.settings.cpu_temperature_source;
+            let selected = match source {
+                CpuTemperatureSource::Package => "package",
+                CpuTemperatureSource::CoreAverage => "coreAverage",
+            };
+            cards.push(self.setting_text(
+                "cpuTemperatureSource",
+                "ThermometerIcon",
+                "settings.cpuTemperatureSource.title",
+                "settings.cpuTemperatureSource.desc",
+                vec![self.setting_choices(
+                    "cpuTemperatureSource",
+                    selected,
+                    &[
+                        ("package", label("settings.cpuTemperatureSource.package")),
+                        (
+                            "coreAverage",
+                            label("settings.cpuTemperatureSource.coreAverage"),
+                        ),
+                    ],
+                    Some(
+                        |value| crate::app_command::UiCommand::SetCpuTemperatureSource {
+                            source: if value == "coreAverage" {
+                                CpuTemperatureSource::CoreAverage
+                            } else {
+                                CpuTemperatureSource::Package
+                            },
+                        },
+                    ),
+                    cx,
+                )],
+            ));
+        }
         self.history_cards(cards, window, cx);
     }
 

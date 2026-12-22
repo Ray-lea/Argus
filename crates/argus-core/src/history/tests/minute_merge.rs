@@ -35,6 +35,7 @@ fn merged_process_blocks_split_by_size_and_are_checked_before_replacing_the_day(
             ..Default::default()
         },
         processes: 0,
+        ..Default::default()
     });
 
     // 5 minutes of 60 frames with 450 changing processes on several GPUs (about 180 KB of

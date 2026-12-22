@@ -809,6 +809,12 @@
   "confirmEnd": {
     "title": "Confirm before ending a task"
   },
+  "cpuTemperatureSource": {
+    "title": "CPU temperature source",
+    "desc": "Choose the CPU temperature shown on the Performance page, in the monitors and in History. If core average is unavailable, package temperature is used.",
+    "package": "Package temperature",
+    "coreAverage": "Core average"
+  },
   "portable": {
     "useInstaller": "Get installer"
   },

@@ -280,6 +280,7 @@ fn small_process_rates_and_idle_values_keep_their_bounds_through_the_merge() {
     rec.configure(Recording {
         processes: 0,
         groups: RecordGroups::default(),
+        ..Default::default()
     });
 
     // 2 full minutes (`120s`):
@@ -406,6 +407,7 @@ fn a_thousand_idle_instances_sum_without_bias_in_every_unit() {
     rec.configure(Recording {
         processes: 0,
         groups: RecordGroups::default(),
+        ..Default::default()
     });
 
     let mut true_cpu_sum = 0.0_f64;

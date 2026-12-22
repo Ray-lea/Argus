@@ -2,6 +2,7 @@
 //! numbers them in a day file or the live buffer, and the channels recorded
 //! over a range (`channels`).
 use super::*;
+use crate::hardware::CpuTemperatureSource;
 
 /// Index in a file or live buffer is local to its catalog; the string key is permanent.
 #[derive(Debug, Clone, Default, PartialEq, serde::Deserialize, Serialize)]
@@ -148,7 +149,12 @@ fn mean_iter(it: impl Iterator<Item = f64>) -> Option<f64> {
     (count > 0).then(|| sum / count as f64)
 }
 
-pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups) -> Vec<f64> {
+pub(super) fn readings(
+    catalog: &mut Catalog,
+    s: &Snapshot,
+    groups: RecordGroups,
+    temperature_source: CpuTemperatureSource,
+) -> Vec<f64> {
     let sys = &s.system;
     let hw = &s.hardware;
     let sensors = hw.cpu_sensors.as_ref();
@@ -186,7 +192,9 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
         (
             "cpuTemp",
             "celsius",
-            sensors.and_then(|s| s.history_celsius()).map(f64::from),
+            sensors
+                .and_then(|s| s.temperature_celsius(temperature_source))
+                .map(f64::from),
         ),
         (
             "cpuVoltage",
@@ -508,7 +516,7 @@ mod tests {
         Arc::make_mut(&mut s.hardware.gpus[0].info).name = "Contoso GPU".into();
         let keys = |s: &Snapshot, groups: RecordGroups| {
             let mut catalog = Catalog::default();
-            readings(&mut catalog, s, groups);
+            readings(&mut catalog, s, groups, CpuTemperatureSource::Package);
             let mut keys = catalog
                 .rows
                 .into_iter()
@@ -544,6 +552,53 @@ mod tests {
             ..all
         };
         assert!(keys(&s, without).is_empty());
+    }
+
+    #[test]
+    fn cpu_temperature_records_the_selected_source_and_falls_back_to_the_package() {
+        use crate::hardware::{CoreTemperature, CpuSensors, SensorState};
+        let mut s = snapshot(20_737 * DAY_MS, 5.0, Vec::new());
+        let recorded = |s: &Snapshot, source: CpuTemperatureSource| {
+            let mut catalog = Catalog::default();
+            let values = readings(&mut catalog, s, RecordGroups::default(), source);
+            let index = catalog
+                .rows
+                .iter()
+                .position(|row| row.key == "cpuTemp")
+                .unwrap();
+            values[index]
+        };
+        let cores = |celsius: &[f32]| {
+            celsius
+                .iter()
+                .enumerate()
+                .map(|(index, &celsius)| CoreTemperature {
+                    processor: index as u8,
+                    celsius,
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>()
+        };
+        s.hardware.cpu_sensors = Some(CpuSensors {
+            state: SensorState::Ready,
+            package_celsius: Some(70.0),
+            core_temperatures: cores(&[50.0, 60.0]),
+            ..Default::default()
+        });
+        assert_eq!(recorded(&s, CpuTemperatureSource::Package), 70.0);
+        assert_eq!(recorded(&s, CpuTemperatureSource::CoreAverage), 55.0);
+        let sensors = s.hardware.cpu_sensors.as_mut().unwrap();
+        sensors.core_temperatures = cores(&[f32::NAN, 62.0]);
+        assert_eq!(recorded(&s, CpuTemperatureSource::CoreAverage), 62.0);
+        s.hardware
+            .cpu_sensors
+            .as_mut()
+            .unwrap()
+            .core_temperatures
+            .clear();
+        assert_eq!(recorded(&s, CpuTemperatureSource::CoreAverage), 70.0);
+        s.hardware.cpu_sensors.as_mut().unwrap().package_celsius = None;
+        assert!(recorded(&s, CpuTemperatureSource::CoreAverage).is_nan());
     }
 
     #[test]

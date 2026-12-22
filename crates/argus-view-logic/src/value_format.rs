@@ -243,9 +243,14 @@ pub struct Recent {
 
 impl Recent {
     /// Keeps the figures of sample `seq` by their keys, unless that sample
-    /// was kept already; a key without a figure in it starts again.
+    /// was kept already; a key without a figure in it starts again. A key
+    /// kept then forgotten since (the reading changed source) starts again
+    /// with this sample, while the keys kept already are not counted twice.
     pub fn keep(&mut self, seq: u64, figures: impl IntoIterator<Item = (String, f64)>) {
         if self.seq == Some(seq) {
+            for (key, value) in figures {
+                self.values.entry(key).or_insert_with(|| vec![value]);
+            }
             return;
         }
         self.seq = Some(seq);
@@ -257,6 +262,13 @@ impl Recent {
             kept.insert(key, values);
         }
         self.values = kept;
+    }
+
+    /// Drops every part of `reading`, so that what follows starts its average
+    /// again: the value it is read with may have changed with its source.
+    pub fn forget(&mut self, reading: &str) {
+        let prefix = format!("{reading}#");
+        self.values.retain(|key, _| !key.starts_with(&prefix));
     }
 
     /// The average of `key`'s latest `count` values; none before it has any.
@@ -454,5 +466,51 @@ mod tests {
         assert_eq!(recent.average("cpu#0", 1), Some(120.));
         // A reading missing from a sample starts again.
         assert_eq!(recent.average("gpu#0", 3), None);
+    }
+
+    #[test]
+    fn forgetting_a_reading_drops_its_parts_only() {
+        let mut recent = Recent::default();
+        recent.keep(
+            1,
+            [
+                ("cpuTemperature#0".to_owned(), 70.),
+                ("cpuTemperature#1".to_owned(), 3.),
+                ("cpu#0".to_owned(), 30.),
+            ],
+        );
+        recent.keep(
+            2,
+            [
+                ("cpuTemperature#0".to_owned(), 65.),
+                ("cpuTemperature#1".to_owned(), 3.),
+                ("cpu#0".to_owned(), 40.),
+            ],
+        );
+        assert_eq!(recent.average("cpuTemperature#0", 2), Some(67.5));
+        recent.forget("cpuTemperature");
+        assert_eq!(recent.average("cpuTemperature#0", 2), None);
+        assert_eq!(recent.average("cpuTemperature#1", 2), None);
+        assert_eq!(recent.average("cpu#0", 2), Some(35.));
+        // The refreshed sample gives the forgotten parts their first value
+        // again, without counting the others a second time.
+        recent.keep(
+            2,
+            [
+                ("cpuTemperature#0".to_owned(), 55.),
+                ("cpu#0".to_owned(), 40.),
+            ],
+        );
+        assert_eq!(recent.average("cpuTemperature#0", 2), Some(55.));
+        assert_eq!(recent.average("cpu#0", 2), Some(35.));
+        recent.keep(
+            3,
+            [
+                ("cpuTemperature#0".to_owned(), 65.),
+                ("cpu#0".to_owned(), 40.),
+            ],
+        );
+        assert_eq!(recent.average("cpuTemperature#0", 2), Some(60.));
+        assert_eq!(recent.average("cpu#0", 2), Some((40. + 40.) / 2.));
     }
 }

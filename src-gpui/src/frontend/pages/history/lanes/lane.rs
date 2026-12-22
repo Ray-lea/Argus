@@ -928,7 +928,9 @@ impl Desktop {
                 return None;
             }
             let available = match key.as_str() {
-                "cpuTemp" => sensors.history_celsius().is_some(),
+                "cpuTemp" => sensors
+                    .temperature_celsius(self.held.settings.cpu_temperature_source)
+                    .is_some(),
                 "cpuVoltage" => sensors.history_voltage().is_some(),
                 "memoryTemp" => hardware
                     .memory_sensors
