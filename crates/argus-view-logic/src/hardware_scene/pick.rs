@@ -152,6 +152,7 @@ mod tests {
             disks: 2,
             gpus: 1,
             nics: 1,
+            ..BoardCounts::default()
         })
     }
 

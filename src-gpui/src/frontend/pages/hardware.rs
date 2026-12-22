@@ -3,6 +3,7 @@
 mod apps;
 mod cleanup;
 mod devices;
+mod diag;
 mod scene;
 mod selfcheck;
 
@@ -47,6 +48,7 @@ const HW_H_SPLITTER_HEIGHT: f32 = 12.;
 const KEY_STEP: f32 = 16.;
 
 /// A pointer press on the scene: where it started and where it was last.
+/// When `pan` is true the drag pans the camera target instead of rotating.
 #[derive(Clone, Copy, Debug)]
 struct SceneDrag {
     start_x: f32,
@@ -54,6 +56,7 @@ struct SceneDrag {
     last_x: f32,
     last_y: f32,
     moved: bool,
+    pan: bool,
 }
 
 /// Which model region an appearance editor changes: a built-in part or an
@@ -95,6 +98,9 @@ fn zone_at(
 /// part statuses the last self-check reported.
 pub(in crate::frontend) struct HardwareState {
     pub camera: Camera,
+    /// The form the camera was last framed for, so switching to a portable
+    /// model refits it once the scene bounds are known.
+    camera_form: Option<DeviceForm>,
     drag: Option<SceneDrag>,
     hover: Option<PartId>,
     selected: Option<PartId>,
@@ -102,6 +108,9 @@ pub(in crate::frontend) struct HardwareState {
     selected_zone: Option<ZoneId>,
     zones_visible: bool,
     labels: bool,
+    labels_all: bool,
+    /// When `Some`, only parts in that category get labels.
+    labels_filter: Option<argus_view_logic::hardware_scene::PartCategory>,
     auto_rotate: bool,
     last_rotate: Option<Instant>,
     scene_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
@@ -114,6 +123,8 @@ pub(in crate::frontend) struct HardwareState {
     /// The page's scroll container, so "locate in device manager" can bring
     /// the device manager section into view.
     content_scroll: ScrollHandle,
+    /// Scroll handle for the self-check panel, used to reveal an opened test.
+    selfcheck_scroll: ScrollHandle,
     /// The machine's firmware identity: used to detect the model form and to
     /// show the full model name at the bottom of the scene.
     identity: argus_core::hardware::SystemIdentity,
@@ -207,6 +218,7 @@ impl Default for HardwareState {
         );
         HardwareState {
             camera: Camera::reset(),
+            camera_form: None,
             drag: None,
             hover: None,
             selected: None,
@@ -214,6 +226,8 @@ impl Default for HardwareState {
             selected_zone: None,
             zones_visible: true,
             labels: true,
+            labels_all: false,
+            labels_filter: None,
             auto_rotate: false,
             last_rotate: None,
             scene_bounds: Rc::new(RefCell::new(None)),
@@ -224,6 +238,7 @@ impl Default for HardwareState {
             polled_epoch: None,
             status_overrides: Vec::new(),
             content_scroll: ScrollHandle::new(),
+            selfcheck_scroll: ScrollHandle::new(),
             identity,
             form,
             form_manual: false,
@@ -366,7 +381,11 @@ impl Desktop {
             })
             .collect();
         let thermal_tags = scene::thermal_tags(self.snapshot.as_deref(), &model.parts);
-        let annotated = argus_view_logic::hardware_scene::board::annotated_parts(&model.parts);
+        let annotated = argus_view_logic::hardware_scene::board::annotated_parts_for_view(
+            &model.parts,
+            self.hardware.labels_filter,
+            self.hardware.labels_all,
+        );
         let part_names: std::collections::BTreeMap<String, String> = annotated
             .iter()
             .map(|id| (id.key(), scene::part_display_name(*id, &model.parts)))
@@ -423,6 +442,15 @@ impl Desktop {
             "hardwareTests": {
                 "running": running_test,
                 "results": test_results,
+            },
+            "diag": {
+                "active": self.hardware.selfcheck.diag.active.map(argus_view_logic::hardware_diag::TestKind::key),
+                "screen": self.hardware.selfcheck.diag.screen.map(argus_view_logic::hardware_diag::ScreenPattern::key),
+                "keysPressed": self.hardware.selfcheck.diag.keyboard.pressed_count(),
+                "keysTotal": self.hardware.selfcheck.diag.keyboard.total(),
+                "mouseComplete": self.hardware.selfcheck.diag.mouse.complete(),
+                "touchpadComplete": self.hardware.selfcheck.diag.touchpad.complete(),
+                "lastSound": self.hardware.selfcheck.diag.last_sound.map(argus_view_logic::hardware_diag::SoundTone::key),
             },
             "thermal": {
                 "tags": thermal_tags
@@ -1155,6 +1183,25 @@ impl Desktop {
             .into_any_element()
     }
 
+    /// Fits the scene camera to the current model: the board's reference
+    /// volume for desktops, the model's own bounds for portable shells.
+    fn fit_hardware_camera(&mut self, model: &scene::SceneModel) {
+        let (width, height) = self
+            .hardware
+            .scene_bounds
+            .borrow()
+            .map(|bounds| (f32::from(bounds.size.width), f32::from(bounds.size.height)))
+            .unwrap_or((0., 0.));
+        let portable = self.hardware.mesh_model.is_none()
+            && self.hardware.custom_model.is_none()
+            && self.hardware.form != DeviceForm::Board;
+        if portable && let Some((min, max)) = scene::model_bounds(model) {
+            self.hardware.camera.fit_bounds(min, max, width, height);
+        } else {
+            self.hardware.camera.fit(width, height);
+        }
+    }
+
     pub(in crate::frontend) fn hardware_view(
         &mut self,
         window: &mut Window,
@@ -1190,6 +1237,22 @@ impl Desktop {
             .scene_bounds
             .borrow()
             .map(|bounds| (f32::from(bounds.size.width), f32::from(bounds.size.height)));
+        // Frame portable models once the scene bounds are known; switching
+        // back to the desktop board restores the default board view.
+        if self.hardware.mesh_model.is_none()
+            && self.hardware.custom_model.is_none()
+            && self.hardware.camera_form != Some(self.hardware.form)
+        {
+            if self.hardware.form == DeviceForm::Board {
+                self.hardware.camera = Camera::reset();
+                self.hardware.camera_form = Some(self.hardware.form);
+            } else if bounds_now.is_some_and(|(width, height)| width > 2. && height > 2.) {
+                self.fit_hardware_camera(&model);
+                self.hardware.camera_form = Some(self.hardware.form);
+            } else {
+                window.request_animation_frame();
+            }
+        }
         let section_title = |title: String| {
             div()
                 .flex_shrink_0()
@@ -1277,11 +1340,22 @@ impl Desktop {
             let model = model.clone();
             let camera = self.hardware.camera;
             let labels_on = self.hardware.labels && self.hardware.mesh_model.is_none();
+            let labels_filter = self.hardware.labels_filter;
+            let labels_all = self.hardware.labels_all;
             canvas(
                 |bounds, _, _| bounds,
                 move |bounds, _, window, _| {
                     if labels_on {
-                        scene::paint_leaders(window, bounds, &model.parts, &camera, &p);
+                        scene::paint_leaders(
+                            window,
+                            bounds,
+                            &model.parts,
+                            &model.zones,
+                            &camera,
+                            &p,
+                            labels_filter,
+                            labels_all,
+                        );
                     }
                 },
             )
@@ -1315,7 +1389,15 @@ impl Desktop {
         let label_placements: Vec<scene::LabelPlacement> =
             if self.hardware.labels && self.hardware.mesh_model.is_none() {
                 bounds_now.map_or_else(Vec::new, |(width, height)| {
-                    scene::label_layout(&model.parts, &self.hardware.camera, width, height)
+                    scene::label_layout(
+                        &model.parts,
+                        &model.zones,
+                        &self.hardware.camera,
+                        width,
+                        height,
+                        self.hardware.labels_filter,
+                        self.hardware.labels_all,
+                    )
                 })
             } else {
                 Vec::new()
@@ -1589,7 +1671,10 @@ impl Desktop {
         };
 
         // Toolbar over the top-right corner of the scene: one capsule group
-        // with rounded ends and compact spacing between the icon buttons.
+        // with rounded ends and a small gap between the icon buttons so
+        // adjacent accent toggles stay distinct.
+        let fit_model = model.clone();
+        let reset_model = model.clone();
         let toolbar = div()
             .absolute()
             .top(px(10.))
@@ -1597,7 +1682,7 @@ impl Desktop {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(0.))
+            .gap(px(2.))
             .p(px(3.))
             .rounded_full()
             .border_1()
@@ -1623,6 +1708,7 @@ impl Desktop {
                 })
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.hardware.camera.zoom(1.);
+                    cx.stop_propagation();
                     cx.notify();
                 })),
             )
@@ -1645,6 +1731,7 @@ impl Desktop {
                 })
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.hardware.camera.zoom(-1.);
+                    cx.stop_propagation();
                     cx.notify();
                 })),
             )
@@ -1665,14 +1752,9 @@ impl Desktop {
                         anchors.clone(),
                     ))
                 })
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let (width, height) = this
-                        .hardware
-                        .scene_bounds
-                        .borrow()
-                        .map(|bounds| (f32::from(bounds.size.width), f32::from(bounds.size.height)))
-                        .unwrap_or((0., 0.));
-                    this.hardware.camera.fit(width, height);
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.fit_hardware_camera(&fit_model);
+                    cx.stop_propagation();
                     cx.notify();
                 })),
             )
@@ -1693,8 +1775,16 @@ impl Desktop {
                         anchors.clone(),
                     ))
                 })
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.hardware.camera = Camera::reset();
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let portable = this.hardware.mesh_model.is_none()
+                        && this.hardware.custom_model.is_none()
+                        && this.hardware.form != DeviceForm::Board;
+                    if portable {
+                        this.fit_hardware_camera(&reset_model);
+                    } else {
+                        this.hardware.camera = Camera::reset();
+                    }
+                    cx.stop_propagation();
                     cx.notify();
                 })),
             )
@@ -1724,6 +1814,7 @@ impl Desktop {
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.hardware.auto_rotate = !this.hardware.auto_rotate;
                     this.hardware.last_rotate = None;
+                    cx.stop_propagation();
                     cx.notify();
                 })),
             )
@@ -1754,6 +1845,7 @@ impl Desktop {
                 })
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.hardware.labels = !this.hardware.labels;
+                    cx.stop_propagation();
                     cx.notify();
                 })),
             )
@@ -1784,6 +1876,7 @@ impl Desktop {
                         this.hardware.selected_zone = None;
                         this.hardware.hover_zone = None;
                     }
+                    cx.stop_propagation();
                     cx.notify();
                 })),
             )
@@ -1891,6 +1984,78 @@ impl Desktop {
                 })),
             );
 
+        // --- Label category filter row ---------------------------------------
+        // Shown only when labels are enabled so category changes remain
+        // visible in the scene.
+        use crate::frontend::widgets::Tone;
+        use argus_view_logic::hardware_scene::PartCategory;
+        let labels_on = self.hardware.labels;
+        let cur = self.hardware.labels_filter;
+        let labels_all = self.hardware.labels_all;
+
+        let make_cat = |cat: PartCategory| -> gpui_kit::base::Button {
+            let tone = if cur == Some(cat) {
+                Tone::Accent
+            } else {
+                Tone::Ghost
+            };
+            let key = cat.locale_key();
+            self.btn_small(key, label(key), None, tone)
+                .rounded_full()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.hardware.labels_filter = if this.hardware.labels_filter == Some(cat) {
+                        this.hardware.labels_all = false;
+                        None
+                    } else {
+                        this.hardware.labels_all = false;
+                        Some(cat)
+                    };
+                    cx.stop_propagation();
+                    cx.notify();
+                }))
+        };
+
+        let cat_row = if labels_on {
+            let tone_all = if labels_all {
+                Tone::Accent
+            } else {
+                Tone::Ghost
+            };
+            div()
+                .absolute()
+                .top(px(42.))
+                .right(px(10.))
+                .flex()
+                .flex_row()
+                .gap(px(2.))
+                .items_center()
+                .child(
+                    self.btn_small(
+                        "hardware.scene.labelFilterAll",
+                        label("hardware.scene.labelFilterAll"),
+                        None,
+                        tone_all,
+                    )
+                    .rounded_full()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.hardware.labels_filter = None;
+                        this.hardware.labels_all = true;
+                        cx.stop_propagation();
+                        cx.notify();
+                    })),
+                )
+                .child(make_cat(PartCategory::Cpu))
+                .child(make_cat(PartCategory::Memory))
+                .child(make_cat(PartCategory::Storage))
+                .child(make_cat(PartCategory::Expansion))
+                .child(make_cat(PartCategory::Network))
+                .child(make_cat(PartCategory::RearIo))
+                .child(make_cat(PartCategory::FrontIo))
+                .child(make_cat(PartCategory::Onboard))
+        } else {
+            div()
+        };
+
         // The selected circuit zone's detail card, with its status and a
         // one-click self-check for that block.
         let zone_card = self
@@ -1973,6 +2138,7 @@ impl Desktop {
                                         .on_click(
                                             cx.listener(|this, _, _, cx| {
                                                 this.hardware.selected_zone = None;
+                                                cx.stop_propagation();
                                                 cx.notify();
                                             }),
                                         ),
@@ -2084,6 +2250,7 @@ impl Desktop {
                                         .on_click(
                                             cx.listener(|this, _, _, cx| {
                                                 this.hardware.selected_region = None;
+                                                cx.stop_propagation();
                                                 cx.notify();
                                             }),
                                         ),
@@ -2179,6 +2346,7 @@ impl Desktop {
                                         .on_click(
                                             cx.listener(|this, _, _, cx| {
                                                 this.hardware.selected = None;
+                                                cx.stop_propagation();
                                                 cx.notify();
                                             }),
                                         ),
@@ -2315,6 +2483,24 @@ impl Desktop {
                         last_x: x,
                         last_y: y,
                         moved: false,
+                        pan: false,
+                    });
+                    cx.notify();
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    this.focus_for("hardware-scene", cx).focus(window, cx);
+                    let x = f32::from(event.position.x);
+                    let y = f32::from(event.position.y);
+                    this.hardware.drag = Some(SceneDrag {
+                        start_x: x,
+                        start_y: y,
+                        last_x: x,
+                        last_y: y,
+                        moved: false,
+                        pan: true,
                     });
                     cx.notify();
                 }),
@@ -2328,7 +2514,8 @@ impl Desktop {
                     }
                     let x = f32::from(event.position.x);
                     let y = f32::from(event.position.y);
-                    let mut turn: Option<(f32, f32)> = None;
+                    let mut delta: Option<(f32, f32)> = None;
+                    let pan = this.hardware.drag.as_ref().map(|d| d.pan).unwrap_or(false);
                     if let Some(drag) = this.hardware.drag.as_mut() {
                         let dx = x - drag.last_x;
                         let dy = y - drag.last_y;
@@ -2337,15 +2524,19 @@ impl Desktop {
                                 > CLICK_SLOP
                         {
                             drag.moved = true;
-                            turn = Some((x - drag.start_x, y - drag.start_y));
+                            delta = Some((x - drag.start_x, y - drag.start_y));
                         } else if drag.moved {
-                            turn = Some((dx, dy));
+                            delta = Some((dx, dy));
                         }
                         drag.last_x = x;
                         drag.last_y = y;
                     }
-                    if let Some((dx, dy)) = turn {
-                        this.hardware.camera.drag(dx, dy);
+                    if let Some((dx, dy)) = delta {
+                        if pan {
+                            this.hardware.camera.drag_pan(dx, dy);
+                        } else {
+                            this.hardware.camera.drag(dx, dy);
+                        }
                     }
                     cx.notify();
                     return;
@@ -2484,11 +2675,12 @@ impl Desktop {
             ))
             .child(scene_canvas)
             .child(leader_canvas)
-            .children(zone_badges)
             .children(labels)
             .children(thermal_tag_nodes)
-            .when_some(detail_card, |surface, card| surface.child(card))
+            .children(zone_badges)
             .child(toolbar)
+            .child(cat_row)
+            .when_some(detail_card, |surface, card| surface.child(card))
             .when(!model_name.is_empty(), |surface| {
                 surface.child(
                     div()
@@ -2705,6 +2897,7 @@ impl Desktop {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.hardware.selfcheck_scroll)
                     .flex()
                     .flex_col()
                     .child(selfcheck_body),
@@ -2877,7 +3070,9 @@ impl Desktop {
             .child(hw_h_splitter)
             .child(hw_splitter);
 
+        let screen_overlay = self.hardware_screen_overlay(cx);
         div()
+            .relative()
             .size_full()
             .min_h_0()
             .px(px(12.))
@@ -2902,6 +3097,7 @@ impl Desktop {
                         devices_body,
                     )),
             )
+            .when_some(screen_overlay, |page, overlay| page.child(overlay))
             .into_any_element()
     }
 }

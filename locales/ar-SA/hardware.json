@@ -14,7 +14,18 @@
     "form": "طراز الجهاز",
     "formBoard": "لوحة PC الأم",
     "formLaptop": "حاسوب Apple المحمول",
-    "formTablet": "Surface Pro"
+    "formTablet": "Surface Pro",
+    "labelFilterAll": "الكل",
+    "labelFilterCategory": {
+      "cpu": "CPU",
+      "memory": "الذاكرة",
+      "storage": "التخزين",
+      "expansion": "التوسع",
+      "network": "الشبكة",
+      "rearIo": "المنافذ الخلفية",
+      "frontIo": "المنافذ الأمامية",
+      "onboard": "المكوّنات على اللوحة"
+    }
   },
   "selfcheck": {
     "title": "الفحص الذاتي للعتاد",
@@ -58,7 +69,30 @@
     "vrm": "تغذية الطاقة",
     "chipset": "مجموعة الشرائح",
     "selfcheck": "الفحص الذاتي",
-    "io": "لوحة الإدخال والإخراج"
+    "io": "لوحة الإدخال والإخراج",
+    "ioDp": "DisplayPort",
+    "ioHdmi": "HDMI",
+    "ioTypeC": "USB Type-C",
+    "ioUsbA": "USB Type-A",
+    "ioAudioSub": "Center / Subwoofer",
+    "ioAudioRear": "Rear speaker",
+    "ioAudioIn": "Line In",
+    "ioAudioOut": "Line Out",
+    "ioMic": "Microphone",
+    "ioAntenna": "WiFi antenna",
+    "ioFlashback": "BIOS Flashback",
+    "power24": "24-pin power",
+    "cpuPower": "8-pin CPU power",
+    "gen5Aux": "PCIe Gen5 aux",
+    "frontUsbC": "Front USB-C",
+    "frontUsb3": "Front USB 3.x",
+    "frontUsb2": "Front USB 2.0",
+    "fanHeader": "Fan header",
+    "cmosBattery": "CMOS battery",
+    "crystalSound": "Crystal Sound",
+    "auraHeader": "Aura RGB",
+    "sataPower": "SATA power",
+    "frontButtons": "On-board buttons"
   },
   "state": {
     "unknown": "غير معروف",
@@ -443,6 +477,94 @@
       "glass": "زجاجي",
       "emissive": "متوهج",
       "wireframe": "إطار سلكي"
+    }
+  },
+  "diag": {
+    "title": "الفحص الذاتي التفاعلي",
+    "reset": "إعادة تعيين",
+    "pass": "سليم",
+    "warn": "تحقق",
+    "fail": "عطل",
+    "unavailable": "غير متاح",
+    "test": {
+      "keyboard": "اختبار المفاتيح",
+      "mouse": "اختبار الفأرة",
+      "touchpad": "اختبار لوحة اللمس",
+      "screen": "اختبار الشاشة",
+      "sound": "اختبار الصوت",
+      "sensors": "أجهزة الاستشعار",
+      "wireless": "الشبكات اللاسلكية",
+      "ports": "المنافذ والعتاد"
+    },
+    "keyboard": {
+      "hint": "انقر على المخطط ثم اضغط كل مفتاح؛ تضيء المفاتيح المضغوطة.",
+      "progress": "تم ضغط {done} من {total} مفتاحًا",
+      "done": "تم فحص جميع المفاتيح",
+      "focus": "انقر على المخطط لالتقاط المفاتيح"
+    },
+    "mouse": {
+      "hint": "تحرك وانقر بالزرين الأيسر والأيمن ومرر العجلة داخل المنطقة.",
+      "move": "الحركة",
+      "left": "الأيسر",
+      "right": "الأيمن",
+      "middle": "الأوسط",
+      "wheel": "العجلة",
+      "done": "اكتمل فحص المؤشر",
+      "idle": "بانتظار إدخال المؤشر"
+    },
+    "touchpad": {
+      "hint": "تحرك وانقر ومرر بإصبعين على لوحة اللمس؛ تسجل المنطقة أدناه الأحداث.",
+      "none": "لم يتم العثور على لوحة لمس في شجرة الأجهزة؛ تحقق من التعريف أو استخدم منطقة المؤشر."
+    },
+    "screen": {
+      "hint": "تنقل بين الألوان الصلبة لاكتشاف البكسلات الميتة أو تسرب الإضاءة أو تحول اللون؛ انقر أو اضغط مسافة للتالي وEsc للخروج.",
+      "next": "اللون التالي",
+      "exit": "الخروج من اختبار الشاشة",
+      "pattern": {
+        "red": "أحمر",
+        "green": "أخضر",
+        "blue": "أزرق",
+        "white": "أبيض",
+        "black": "أسود",
+        "gray": "رمادي",
+        "gradient": "تدرج"
+      }
+    },
+    "sound": {
+      "hint": "شغّل نغمات القناة اليسرى واليمنى والستيريو وتأكد من استجابة السماعتين أو جانبي سماعة الرأس.",
+      "left": "الأيسر",
+      "right": "الأيمن",
+      "stereo": "ستيريو",
+      "playing": "جارٍ التشغيل: {tone}"
+    },
+    "sensors": {
+      "hint": "يقرأ أجهزة الاستشعار المتاحة في هذا الجهاز ويقيّم قيمها الحالية."
+    },
+    "sensor": {
+      "cpuTemp": "درجة حرارة المعالج",
+      "cpuFan": "مروحة المعالج",
+      "board": "مستشعرات اللوحة",
+      "gpuTemp": "درجة حرارة بطاقة الرسوميات",
+      "diskTemp": "درجة حرارة القرص",
+      "memoryTemp": "درجة حرارة الذاكرة",
+      "battery": "البطارية",
+      "motion": "الحركة والضوء المحيط"
+    },
+    "wireless": {
+      "hint": "يفحص محولات Wi-Fi وBluetooth وحالتها في إدارة الأجهزة.",
+      "wifi": "محول Wi-Fi",
+      "adapter": "حالة الجهاز اللاسلكي",
+      "bluetooth": "Bluetooth"
+    },
+    "ports": {
+      "hint": "يفحص المتحكمات وأجهزة المنافذ؛ يؤدي التوصيل أو الفصل إلى تحديث القائمة.",
+      "usb": "USB",
+      "audio": "الصوت",
+      "display": "مخارج العرض",
+      "network": "الشبكة السلكية",
+      "storage": "متحكمات التخزين",
+      "input": "لوحة المفاتيح والفأرة",
+      "camera": "الكاميرا"
     }
   }
 }

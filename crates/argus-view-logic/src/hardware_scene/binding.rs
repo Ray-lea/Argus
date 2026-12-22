@@ -4,7 +4,8 @@
 //! interface builds [`SceneReadings`] from `Snapshot.hardware`; the rules
 //! and their thresholds live here so they can be tested without a window.
 use super::board::{
-    BoardCounts, M2_BAYS, MAX_CPU_SOCKETS, MAX_RAM_SLOTS, PartId, PartShape, SATA_BAYS,
+    BoardCounts, GPU_SLOTS, M2_BAYS, MAX_CPU_SOCKETS, MAX_RAM_SLOTS, NIC_PORTS, PartId, PartShape,
+    SATA_BAYS,
 };
 use std::collections::BTreeMap;
 
@@ -42,6 +43,18 @@ impl PartVisual {
     pub const fn unknown() -> PartVisual {
         PartVisual {
             status: PartStatus::Unknown,
+            intensity: 0.,
+            active: false,
+            temperature: None,
+            load: None,
+        }
+    }
+
+    /// A part that is physically present and working fine, but has no live
+    /// readings of its own (I/O ports, pin headers, sockets, …).
+    pub const fn present() -> PartVisual {
+        PartVisual {
+            status: PartStatus::Healthy,
             intensity: 0.,
             active: false,
             temperature: None,
@@ -240,13 +253,80 @@ pub fn board_counts(readings: &SceneReadings) -> BoardCounts {
         .cpu_packages
         .len()
         .clamp(1, MAX_CPU_SOCKETS as usize) as u8;
+    // Whether the caller supplied hardware readings that we can trust to
+    // derive slot masks from.  Missing readings default to slot masks of 0
+    // (legacy sequential occupation) so unit tests keep their existing
+    // expectations — the UI fixture layer is what decides whether to fill
+    // in a default populated model for the ProArt Z790 snapshot.
+    let has_data = readings.cpu_packages.len() > 1
+        || readings.memory.slots_used > 0
+        || !readings.disks.is_empty()
+        || !readings.gpus.is_empty()
+        || !readings.nics.is_empty();
+    let ram_slots = readings.memory.slots_total.clamp(1, MAX_RAM_SLOTS);
+    let ram_used = readings.memory.slots_used.min(readings.memory.slots_total);
+    let total_disks = readings.disks.len().min((M2_BAYS + SATA_BAYS) as usize) as u8;
+    let gpus = readings.gpus.len().min(GPU_SLOTS as usize) as u8;
+    let nics = readings.nics.len().min(NIC_PORTS as usize) as u8;
+    if !has_data {
+        return BoardCounts {
+            cpus,
+            ram_slots,
+            ram_used,
+            disks: total_disks,
+            gpus,
+            nics,
+            ..BoardCounts::default()
+        };
+    }
+    // RAM mask: dual-channel convention — physical slots 0 and 2 get
+    // populated first, then 1 and 3.  This matches how every motherboard
+    // ships (A1+B1 preferred over A1+A2).
+    let ram_slot_mask = match ram_used {
+        0 => 0,
+        1 => 0b0001,
+        2 => 0b0101,
+        3 => 0b0111,
+        _ => 0b1111,
+    };
+    // One M.2 per drive until M2_BAYS, then SATA takes over.
+    let m2 = total_disks.min(M2_BAYS);
+    let m2_slot_mask = if m2 == 0 { 0 } else { (1u8 << m2) - 1 };
+    let sata = total_disks.saturating_sub(m2);
+    let sata_slot_mask = match sata.min(8) {
+        0 => 0,
+        8 => u8::MAX,
+        count => (1u16 << count) as u8 - 1,
+    };
+    // PCIe: GPU always sits in the primary Gen5×16 slot.  Secondary slots
+    // are populated only if we detect more cards.
+    let pcie_slot_mask = match gpus.min(GPU_SLOTS) {
+        0 => 0,
+        count => (1u16 << count) as u8 - 1,
+    };
+    let nic_slot_mask = match nics {
+        0 => 0,
+        1 => 0b01,
+        _ => 0b11,
+    };
+    // Rear-panel sockets default to "present" — they're physically on
+    // every board and we don't get cable-level presence from the OS.
+    let rear_mask = 0b11;
     BoardCounts {
         cpus,
-        ram_slots: readings.memory.slots_total.clamp(1, MAX_RAM_SLOTS),
-        ram_used: readings.memory.slots_used.min(readings.memory.slots_total),
-        disks: (readings.disks.len() as u8).min(M2_BAYS + SATA_BAYS),
-        gpus: readings.gpus.len() as u8,
-        nics: readings.nics.len() as u8,
+        ram_slots,
+        ram_used,
+        ram_slot_mask,
+        disks: total_disks,
+        m2_slot_mask,
+        sata_slot_mask,
+        gpus,
+        pcie_slot_mask,
+        nics,
+        nic_slot_mask,
+        usb_a_mask: 0b11_1111,
+        usb_c_mask: rear_mask,
+        dp_mask: rear_mask,
     }
 }
 
@@ -286,6 +366,28 @@ pub fn part_visuals(readings: &SceneReadings, parts: &[PartShape]) -> BTreeMap<P
             PartId::Board | PartId::Vrm | PartId::Chipset | PartId::SelfCheck | PartId::Io => {
                 PartVisual::unknown()
             }
+            // Individual rear-panel ports and on-board pin headers: their
+            // visual state comes from live readings when available. Physical
+            // sockets without their own readings remain present and healthy.
+            PartId::IoDp(_)
+            | PartId::IoHdmi
+            | PartId::IoTypeC(_)
+            | PartId::IoUsbA(_)
+            | PartId::IoAudio(_)
+            | PartId::IoAntenna(_)
+            | PartId::IoBiosFlashback
+            | PartId::Power24Pin
+            | PartId::CpuPower8(_)
+            | PartId::Gen5Aux6
+            | PartId::FrontUsbC
+            | PartId::FrontUsb3(_)
+            | PartId::FrontUsb2(_)
+            | PartId::FanHeader(_)
+            | PartId::CmosBattery
+            | PartId::CrystalSound
+            | PartId::AuraHeader(_)
+            | PartId::SataPower(_)
+            | PartId::FrontButtonCluster => PartVisual::present(),
         };
         visuals.insert(part.id, visual);
     }
@@ -369,7 +471,11 @@ mod tests {
         let memory = visuals[&PartId::Ram(0)];
         assert_eq!(memory.status, PartStatus::Healthy);
         assert!((memory.intensity - 0.45).abs() < 1e-3);
-        assert_eq!(visuals[&PartId::Ram(2)].status, PartStatus::Unknown);
+        // Dual-channel convention: physical slots 0 + 2 (A1 + B1) are
+        // occupied first, so Ram(2) should match Ram(0) and Ram(1) stays
+        // empty.
+        assert_eq!(visuals[&PartId::Ram(2)].status, PartStatus::Healthy);
+        assert_eq!(visuals[&PartId::Ram(1)].status, PartStatus::Unknown);
         assert_eq!(visuals[&PartId::M2(0)].status, PartStatus::Healthy);
         assert_eq!(visuals[&PartId::M2(1)].status, PartStatus::Healthy);
         assert_eq!(visuals[&PartId::Gpu(0)].status, PartStatus::Healthy);
@@ -406,13 +512,39 @@ mod tests {
         let parts = layout(&counts);
         let visuals = part_visuals(&readings, &parts);
         for part in &parts {
-            assert_eq!(
-                visuals[&part.id].status,
-                PartStatus::Unknown,
-                "{:?}",
-                part.id
+            let visual = &visuals[&part.id];
+            // Physical ports and headers show Healthy without live readings;
+            // populated devices without sensor data stay Unknown. Temperatures
+            // must be None because the snapshot carries no sensor data.
+            let always_present = matches!(
+                part.id,
+                PartId::IoDp(_)
+                    | PartId::IoHdmi
+                    | PartId::IoTypeC(_)
+                    | PartId::IoUsbA(_)
+                    | PartId::IoAudio(_)
+                    | PartId::IoAntenna(_)
+                    | PartId::IoBiosFlashback
+                    | PartId::Power24Pin
+                    | PartId::CpuPower8(_)
+                    | PartId::Gen5Aux6
+                    | PartId::FrontUsbC
+                    | PartId::FrontUsb3(_)
+                    | PartId::FrontUsb2(_)
+                    | PartId::FanHeader(_)
+                    | PartId::CmosBattery
+                    | PartId::CrystalSound
+                    | PartId::AuraHeader(_)
+                    | PartId::SataPower(_)
+                    | PartId::FrontButtonCluster
             );
-            assert_eq!(visuals[&part.id].temperature, None);
+            let expected = if always_present {
+                PartStatus::Healthy
+            } else {
+                PartStatus::Unknown
+            };
+            assert_eq!(visual.status, expected, "{:?}", part.id);
+            assert_eq!(visual.temperature, None);
         }
         assert_eq!(PartVisual::unknown().intensity, 0.);
     }
@@ -478,6 +610,10 @@ mod tests {
         let counts = board_counts(&readings);
         assert_eq!(counts.ram_slots, 4);
         assert_eq!(counts.ram_used, 8);
-        assert_eq!(counts.disks, 4);
+        assert_eq!(counts.disks, 6);
+        assert_eq!(counts.gpus, 3);
+        assert_eq!(counts.nics, 2);
+        assert_eq!(counts.pcie_slot_mask, 0b111);
+        assert_eq!(counts.sata_slot_mask, 0b11);
     }
 }

@@ -14,7 +14,18 @@
     "form": "デバイスモデル",
     "formBoard": "PC マザーボード",
     "formLaptop": "Apple ノートPC",
-    "formTablet": "Surface Pro"
+    "formTablet": "Surface Pro",
+    "labelFilterAll": "すべて",
+    "labelFilterCategory": {
+      "cpu": "CPU",
+      "memory": "メモリ",
+      "storage": "ストレージ",
+      "expansion": "拡張",
+      "network": "ネットワーク",
+      "rearIo": "リアI/O",
+      "frontIo": "フロントI/O",
+      "onboard": "オンボード"
+    }
   },
   "selfcheck": {
     "title": "ハードウェア自己診断",
@@ -58,7 +69,30 @@
     "vrm": "電源回路",
     "chipset": "チップセット",
     "selfcheck": "セルフチェック",
-    "io": "入出力パネル"
+    "io": "入出力パネル",
+    "ioDp": "DisplayPort",
+    "ioHdmi": "HDMI",
+    "ioTypeC": "USB Type-C",
+    "ioUsbA": "USB Type-A",
+    "ioAudioSub": "Center / Subwoofer",
+    "ioAudioRear": "Rear speaker",
+    "ioAudioIn": "Line In",
+    "ioAudioOut": "Line Out",
+    "ioMic": "Microphone",
+    "ioAntenna": "WiFi antenna",
+    "ioFlashback": "BIOS Flashback",
+    "power24": "24ピン ATX 電源",
+    "cpuPower": "8ピン CPU 電源",
+    "gen5Aux": "PCIe Gen5 補助電源",
+    "frontUsbC": "フロント USB-C ヘッダー",
+    "frontUsb3": "フロント USB 3.x ヘッダー",
+    "frontUsb2": "フロント USB 2.0 ヘッダー",
+    "fanHeader": "ファンヘッダー",
+    "cmosBattery": "CMOS バッテリー",
+    "crystalSound": "Crystal Sound オーディオ",
+    "auraHeader": "Aura RGB ヘッダー",
+    "sataPower": "SATA 電源ヘッダー",
+    "frontButtons": "ボード上電源ボタン"
   },
   "state": {
     "unknown": "不明",
@@ -443,6 +477,94 @@
       "glass": "ガラス",
       "emissive": "発光",
       "wireframe": "ワイヤーフレーム"
+    }
+  },
+  "diag": {
+    "title": "インタラクティブ自己診断",
+    "reset": "リセット",
+    "pass": "正常",
+    "warn": "注意",
+    "fail": "異常",
+    "unavailable": "利用不可",
+    "test": {
+      "keyboard": "キーテスト",
+      "mouse": "マウステスト",
+      "touchpad": "タッチパッドテスト",
+      "screen": "ディスプレイテスト",
+      "sound": "サウンドテスト",
+      "sensors": "センサー",
+      "wireless": "ワイヤレス",
+      "ports": "ポートとハードウェア"
+    },
+    "keyboard": {
+      "hint": "図をクリックしてから各キーを押すと、押したキーが光ります。",
+      "progress": "{done} / {total} キー押下済み",
+      "done": "すべてのキーを確認しました",
+      "focus": "図をクリックしてキー入力を取得"
+    },
+    "mouse": {
+      "hint": "パッド内で移動し、左右クリックとホイールスクロールを行います。",
+      "move": "移動",
+      "left": "左",
+      "right": "右",
+      "middle": "中",
+      "wheel": "ホイール",
+      "done": "ポインターの確認が完了しました",
+      "idle": "ポインター入力を待機中"
+    },
+    "touchpad": {
+      "hint": "タッチパッドで移動・タップ・2本指スクロールを行うと、下のパッドが記録します。",
+      "none": "デバイスツリーにタッチパッドが見つかりません。ドライバーを確認するかポインターのパッドを使用してください。"
+    },
+    "screen": {
+      "hint": "単色を順に表示してドット抜け・漏れ光・色かぶりを確認します。クリックまたは Space で進み、Esc で終了します。",
+      "next": "次の色",
+      "exit": "ディスプレイテストを終了",
+      "pattern": {
+        "red": "赤",
+        "green": "緑",
+        "blue": "青",
+        "white": "白",
+        "black": "黒",
+        "gray": "グレー",
+        "gradient": "グラデーション"
+      }
+    },
+    "sound": {
+      "hint": "左・右・ステレオのテスト音を再生し、両側のスピーカーまたはヘッドホンから音が出るか確認します。",
+      "left": "左",
+      "right": "右",
+      "stereo": "ステレオ",
+      "playing": "再生中：{tone}"
+    },
+    "sensors": {
+      "hint": "このマシンが公開しているセンサーを読み取り、現在値を判定します。"
+    },
+    "sensor": {
+      "cpuTemp": "CPU 温度",
+      "cpuFan": "CPU ファン",
+      "board": "マザーボードセンサー",
+      "gpuTemp": "GPU 温度",
+      "diskTemp": "ディスク温度",
+      "memoryTemp": "メモリ温度",
+      "battery": "バッテリー",
+      "motion": "姿勢と環境光"
+    },
+    "wireless": {
+      "hint": "Wi-Fi と Bluetooth のアダプターおよびデバイスマネージャーの状態を確認します。",
+      "wifi": "Wi-Fi アダプター",
+      "adapter": "ワイヤレスデバイスの状態",
+      "bluetooth": "Bluetooth"
+    },
+    "ports": {
+      "hint": "コントローラーとポート機器を確認します。抜き差しすると一覧が更新されます。",
+      "usb": "USB",
+      "audio": "オーディオ",
+      "display": "ディスプレイ出力",
+      "network": "有線ネットワーク",
+      "storage": "ストレージコントローラー",
+      "input": "キーボードとマウス",
+      "camera": "カメラ"
     }
   }
 }

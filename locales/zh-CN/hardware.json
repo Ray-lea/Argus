@@ -9,6 +9,17 @@
     "autoRotate": "自动旋转",
     "labels": "部件标注",
     "zones": "电路自检区",
+    "labelFilterAll": "全部",
+    "labelFilterCategory": {
+      "cpu": "CPU",
+      "memory": "内存",
+      "storage": "存储",
+      "expansion": "扩展",
+      "network": "网络",
+      "rearIo": "后置接口",
+      "frontIo": "前置接口",
+      "onboard": "板载"
+    },
     "resizeHeight": "调整设备概览的高度",
     "resize": "调整设备概览与自检面板的宽度",
     "form": "设备模型",
@@ -58,7 +69,30 @@
     "vrm": "供电模块",
     "chipset": "芯片组",
     "selfcheck": "自检按钮",
-    "io": "输入输出接口"
+    "io": "输入输出接口",
+    "ioDp": "DisplayPort 接口",
+    "ioHdmi": "HDMI 接口",
+    "ioTypeC": "USB Type-C 接口",
+    "ioUsbA": "USB Type-A 接口",
+    "ioAudioSub": "中置 / 低音炮",
+    "ioAudioRear": "后置扬声器",
+    "ioAudioIn": "线路输入",
+    "ioAudioOut": "线路输出",
+    "ioMic": "麦克风",
+    "ioAntenna": "WiFi 天线接口",
+    "ioFlashback": "BIOS Flashback 按钮",
+    "power24": "24 针 ATX 主供电",
+    "cpuPower": "CPU 8 针供电",
+    "gen5Aux": "PCIe Gen5 辅助供电",
+    "frontUsbC": "前置 USB-C 针脚",
+    "frontUsb3": "前置 USB 3.x 针脚",
+    "frontUsb2": "前置 USB 2.0 针脚",
+    "fanHeader": "风扇针脚",
+    "cmosBattery": "CMOS 电池",
+    "crystalSound": "Crystal Sound 音频屏蔽盒",
+    "auraHeader": "Aura 可寻址 RGB 针脚",
+    "sataPower": "SATA 供电针脚",
+    "frontButtons": "板载电源与复位按钮"
   },
   "state": {
     "unknown": "未知",
@@ -443,6 +477,94 @@
       "glass": "玻璃",
       "emissive": "发光",
       "wireframe": "线框"
+    }
+  },
+  "diag": {
+    "title": "交互式自检",
+    "reset": "重置",
+    "pass": "正常",
+    "warn": "需注意",
+    "fail": "异常",
+    "unavailable": "不可用",
+    "test": {
+      "keyboard": "按键测试",
+      "mouse": "鼠标测试",
+      "touchpad": "触控板测试",
+      "screen": "屏幕测试",
+      "sound": "声音测试",
+      "sensors": "传感器测试",
+      "wireless": "无线功能测试",
+      "ports": "接口与硬件测试"
+    },
+    "keyboard": {
+      "hint": "点击键盘图示后逐个按键，按过的键会高亮显示。",
+      "progress": "已按 {done} / {total} 键",
+      "done": "全部按键已检测",
+      "focus": "点击图示以开始捕获按键"
+    },
+    "mouse": {
+      "hint": "在此区域内移动、单击左右键并滚动滚轮。",
+      "move": "移动",
+      "left": "左键",
+      "right": "右键",
+      "middle": "中键",
+      "wheel": "滚轮",
+      "done": "指针检测完成",
+      "idle": "等待指针输入"
+    },
+    "touchpad": {
+      "hint": "在触控板上移动、轻点并双指滚动，下方区域会记录事件。",
+      "none": "设备树中未发现触控板，请检查驱动或使用指针测试区域。"
+    },
+    "screen": {
+      "hint": "逐色显示以检查坏点、漏光与偏色；单击或按空格切换，按 Esc 退出。",
+      "next": "下一种颜色",
+      "exit": "退出屏幕测试",
+      "pattern": {
+        "red": "红色",
+        "green": "绿色",
+        "blue": "蓝色",
+        "white": "白色",
+        "black": "黑色",
+        "gray": "灰色",
+        "gradient": "渐变"
+      }
+    },
+    "sound": {
+      "hint": "分别播放左声道、右声道与立体声测试音，确认扬声器或耳机两侧都有声音。",
+      "left": "左声道",
+      "right": "右声道",
+      "stereo": "立体声",
+      "playing": "正在播放：{tone}"
+    },
+    "sensors": {
+      "hint": "读取本机实际提供的传感器并判断当前读数。"
+    },
+    "sensor": {
+      "cpuTemp": "处理器温度",
+      "cpuFan": "处理器风扇",
+      "board": "主板传感器",
+      "gpuTemp": "显卡温度",
+      "diskTemp": "存储设备温度",
+      "memoryTemp": "内存温度",
+      "battery": "电池",
+      "motion": "姿态与环境光"
+    },
+    "wireless": {
+      "hint": "检查无线网卡、蓝牙适配器及其设备管理器状态。",
+      "wifi": "无线网卡",
+      "adapter": "无线设备状态",
+      "bluetooth": "蓝牙"
+    },
+    "ports": {
+      "hint": "检查内部控制器与接口设备，插拔设备后列表会自动更新。",
+      "usb": "USB 接口",
+      "audio": "音频设备",
+      "display": "显示输出",
+      "network": "有线网络",
+      "storage": "存储控制器",
+      "input": "键盘与鼠标",
+      "camera": "摄像头"
     }
   }
 }

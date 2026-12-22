@@ -2,7 +2,7 @@
 //! (processor socket, VRM, memory, storage, PCIe, chipset, network, rear I/O
 //! and power connector) that carry vector UI badges and run a self-check on
 //! the hardware they contain.
-use super::board::{BoardCounts, DeviceForm, PartId};
+use super::board::{BOARD_DEPTH_SCALE, BoardCounts, DeviceForm, PartId};
 use super::math::Vec3;
 
 /// The stable id of a circuit zone, used by the scene UI, test controls and
@@ -150,7 +150,7 @@ pub fn zones_for(form: DeviceForm, counts: &BoardCounts) -> Vec<CircuitZone> {
             bounds: [-11.4, -11.2, -4.6, -0.2],
         }
     };
-    vec![
+    let mut zones = vec![
         cpu,
         vrm,
         CircuitZone {
@@ -188,7 +188,13 @@ pub fn zones_for(form: DeviceForm, counts: &BoardCounts) -> Vec<CircuitZone> {
             anchor: Vec3::new(9.8, 2.5, -4.0),
             bounds: [9.1, -6.8, 10.5, -1.2],
         },
-    ]
+    ];
+    for zone in &mut zones {
+        zone.anchor.z *= BOARD_DEPTH_SCALE;
+        zone.bounds[1] *= BOARD_DEPTH_SCALE;
+        zone.bounds[3] *= BOARD_DEPTH_SCALE;
+    }
+    zones
 }
 
 #[cfg(test)]

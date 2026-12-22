@@ -14,7 +14,18 @@
     "form": "Modelo de dispositivo",
     "formBoard": "Placa base del PC",
     "formLaptop": "Portátil Apple",
-    "formTablet": "Surface Pro"
+    "formTablet": "Surface Pro",
+    "labelFilterAll": "Todos",
+    "labelFilterCategory": {
+      "cpu": "CPU",
+      "memory": "Memoria",
+      "storage": "Almacenamiento",
+      "expansion": "Expansión",
+      "network": "Red",
+      "rearIo": "Puertos traseros",
+      "frontIo": "Puertos frontales",
+      "onboard": "Integrado"
+    }
   },
   "selfcheck": {
     "title": "Autocomprobación de hardware",
@@ -58,7 +69,30 @@
     "vrm": "Alimentación",
     "chipset": "Chipset",
     "selfcheck": "Autodiagnóstico",
-    "io": "Panel de I/O"
+    "io": "Panel de I/O",
+    "ioDp": "DisplayPort",
+    "ioHdmi": "HDMI",
+    "ioTypeC": "USB Type-C",
+    "ioUsbA": "USB Type-A",
+    "ioAudioSub": "Center / Subwoofer",
+    "ioAudioRear": "Rear speaker",
+    "ioAudioIn": "Line In",
+    "ioAudioOut": "Line Out",
+    "ioMic": "Microphone",
+    "ioAntenna": "WiFi antenna",
+    "ioFlashback": "BIOS Flashback",
+    "power24": "Alimentación ATX 24 pines",
+    "cpuPower": "Alimentación CPU 8 pines",
+    "gen5Aux": "Alimentación auxiliar PCIe Gen5",
+    "frontUsbC": "Conector front USB-C",
+    "frontUsb3": "Conector front USB 3.x",
+    "frontUsb2": "Conector front USB 2.0",
+    "fanHeader": "Conector para ventilador",
+    "cmosBattery": "Batería CMOS",
+    "crystalSound": "Audio Crystal Sound",
+    "auraHeader": "Conector Aura RGB",
+    "sataPower": "Alimentación SATA",
+    "frontButtons": "Botones de placa"
   },
   "state": {
     "unknown": "Desconocido",
@@ -443,6 +477,94 @@
       "glass": "Cristal",
       "emissive": "Luminoso",
       "wireframe": "Malla"
+    }
+  },
+  "diag": {
+    "title": "Autodiagnóstico interactivo",
+    "reset": "Restablecer",
+    "pass": "Correcto",
+    "warn": "Revisar",
+    "fail": "Fallo",
+    "unavailable": "No disponible",
+    "test": {
+      "keyboard": "Prueba de teclas",
+      "mouse": "Prueba del ratón",
+      "touchpad": "Prueba del panel táctil",
+      "screen": "Prueba de pantalla",
+      "sound": "Prueba de sonido",
+      "sensors": "Sensores",
+      "wireless": "Inalámbrico",
+      "ports": "Puertos y hardware"
+    },
+    "keyboard": {
+      "hint": "Haz clic en el diagrama y pulsa cada tecla; las pulsadas se iluminan.",
+      "progress": "{done} / {total} teclas pulsadas",
+      "done": "Todas las teclas comprobadas",
+      "focus": "Haz clic en el diagrama para capturar las teclas"
+    },
+    "mouse": {
+      "hint": "Muévete, haz clic izquierdo y derecho y usa la rueda dentro del área.",
+      "move": "Mover",
+      "left": "Izquierdo",
+      "right": "Derecho",
+      "middle": "Central",
+      "wheel": "Rueda",
+      "done": "Comprobación del puntero completada",
+      "idle": "Esperando entrada del puntero"
+    },
+    "touchpad": {
+      "hint": "Muévete, toca y desplaza con dos dedos en el panel táctil; el área inferior registra los eventos.",
+      "none": "No se encontró ningún panel táctil en el árbol de dispositivos; revisa el controlador o usa el área del puntero."
+    },
+    "screen": {
+      "hint": "Muestra colores sólidos para detectar píxeles muertos, fugas de luz o tinte; clic o Espacio para avanzar, Esc para salir.",
+      "next": "Siguiente color",
+      "exit": "Salir de la prueba de pantalla",
+      "pattern": {
+        "red": "Rojo",
+        "green": "Verde",
+        "blue": "Azul",
+        "white": "Blanco",
+        "black": "Negro",
+        "gray": "Gris",
+        "gradient": "Degradado"
+      }
+    },
+    "sound": {
+      "hint": "Reproduce los tonos izquierdo, derecho y estéreo y comprueba que suenen ambos altavoces o auriculares.",
+      "left": "Izquierdo",
+      "right": "Derecho",
+      "stereo": "Estéreo",
+      "playing": "Reproduciendo: {tone}"
+    },
+    "sensors": {
+      "hint": "Lee los sensores disponibles y valora sus valores actuales."
+    },
+    "sensor": {
+      "cpuTemp": "Temperatura de la CPU",
+      "cpuFan": "Ventilador de la CPU",
+      "board": "Sensores de placa base",
+      "gpuTemp": "Temperatura de la GPU",
+      "diskTemp": "Temperatura del disco",
+      "memoryTemp": "Temperatura de la memoria",
+      "battery": "Batería",
+      "motion": "Movimiento y luz ambiental"
+    },
+    "wireless": {
+      "hint": "Comprueba los adaptadores Wi-Fi y Bluetooth y su estado en el administrador de dispositivos.",
+      "wifi": "Adaptador Wi-Fi",
+      "adapter": "Estado del dispositivo inalámbrico",
+      "bluetooth": "Bluetooth"
+    },
+    "ports": {
+      "hint": "Comprueba controladores y dispositivos de puertos; conectar o desconectar actualiza la lista.",
+      "usb": "USB",
+      "audio": "Audio",
+      "display": "Salidas de pantalla",
+      "network": "Red cableada",
+      "storage": "Controladores de almacenamiento",
+      "input": "Teclado y ratón",
+      "camera": "Cámara"
     }
   }
 }

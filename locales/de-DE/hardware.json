@@ -14,7 +14,18 @@
     "form": "Gerätemodell",
     "formBoard": "PC-Mainboard",
     "formLaptop": "Apple-Notebook",
-    "formTablet": "Surface Pro"
+    "formTablet": "Surface Pro",
+    "labelFilterAll": "Alle",
+    "labelFilterCategory": {
+      "cpu": "CPU",
+      "memory": "Arbeitsspeicher",
+      "storage": "Speicher",
+      "expansion": "Erweiterung",
+      "network": "Netzwerk",
+      "rearIo": "Rückanschlüsse",
+      "frontIo": "Frontanschlüsse",
+      "onboard": "Onboard"
+    }
   },
   "selfcheck": {
     "title": "Hardware-Selbsttest",
@@ -58,7 +69,30 @@
     "vrm": "Spannungsversorgung",
     "chipset": "Chipsatz",
     "selfcheck": "Selbsttest",
-    "io": "I/O-Panel"
+    "io": "I/O-Panel",
+    "ioDp": "DisplayPort",
+    "ioHdmi": "HDMI",
+    "ioTypeC": "USB Type-C",
+    "ioUsbA": "USB Type-A",
+    "ioAudioSub": "Center / Subwoofer",
+    "ioAudioRear": "Rear speaker",
+    "ioAudioIn": "Line In",
+    "ioAudioOut": "Line Out",
+    "ioMic": "Microphone",
+    "ioAntenna": "WiFi antenna",
+    "ioFlashback": "BIOS Flashback",
+    "power24": "24-Pin-Netzteil",
+    "cpuPower": "8-Pin-CPU-Netzteil",
+    "gen5Aux": "PCIe Gen5 Zusatz",
+    "frontUsbC": "Front-USB-C",
+    "frontUsb3": "Front-USB 3.x",
+    "frontUsb2": "Front-USB 2.0",
+    "fanHeader": "Lüfteranschluss",
+    "cmosBattery": "CMOS-Batterie",
+    "crystalSound": "Crystal Sound Audio",
+    "auraHeader": "Aura RGB",
+    "sataPower": "SATA-Strom",
+    "frontButtons": "Tasten auf dem Board"
   },
   "state": {
     "unknown": "Unbekannt",
@@ -443,6 +477,94 @@
       "glass": "Glas",
       "emissive": "Leuchtend",
       "wireframe": "Drahtgitter"
+    }
+  },
+  "diag": {
+    "title": "Interaktiver Selbsttest",
+    "reset": "Zurücksetzen",
+    "pass": "OK",
+    "warn": "Prüfen",
+    "fail": "Fehler",
+    "unavailable": "Nicht verfügbar",
+    "test": {
+      "keyboard": "Tastentest",
+      "mouse": "Maus-Test",
+      "touchpad": "Touchpad-Test",
+      "screen": "Bildschirmtest",
+      "sound": "Ton-Test",
+      "sensors": "Sensoren",
+      "wireless": "Funkverbindungen",
+      "ports": "Anschlüsse & Hardware"
+    },
+    "keyboard": {
+      "hint": "Diagramm anklicken und jede Taste drücken; gedrückte Tasten leuchten auf.",
+      "progress": "{done} / {total} Tasten gedrückt",
+      "done": "Alle Tasten geprüft",
+      "focus": "Diagramm anklicken, um Tasten zu erfassen"
+    },
+    "mouse": {
+      "hint": "Im Feld bewegen, links/rechts klicken und scrollen.",
+      "move": "Bewegen",
+      "left": "Links",
+      "right": "Rechts",
+      "middle": "Mitte",
+      "wheel": "Rad",
+      "done": "Zeigerprüfung abgeschlossen",
+      "idle": "Warte auf Zeigereingabe"
+    },
+    "touchpad": {
+      "hint": "Auf dem Touchpad bewegen, tippen und mit zwei Fingern scrollen; das Feld unten zeichnet auf.",
+      "none": "Kein Touchpad im Gerätebaum gefunden; Treiber prüfen oder das Zeigerfeld verwenden."
+    },
+    "screen": {
+      "hint": "Vollfarben durchschalten, um Pixelfehler, Lichthöfe oder Farbstiche zu erkennen; Klick oder Leertaste weiter, Esc beendet.",
+      "next": "Nächste Farbe",
+      "exit": "Bildschirmtest beenden",
+      "pattern": {
+        "red": "Rot",
+        "green": "Grün",
+        "blue": "Blau",
+        "white": "Weiß",
+        "black": "Schwarz",
+        "gray": "Grau",
+        "gradient": "Verlauf"
+      }
+    },
+    "sound": {
+      "hint": "Links-, Rechts- und Stereoton abspielen und prüfen, ob beide Lautsprecher oder Kopfhörerseiten klingen.",
+      "left": "Links",
+      "right": "Rechts",
+      "stereo": "Stereo",
+      "playing": "Wiedergabe: {tone}"
+    },
+    "sensors": {
+      "hint": "Liest die vorhandenen Sensoren und bewertet die aktuellen Werte."
+    },
+    "sensor": {
+      "cpuTemp": "CPU-Temperatur",
+      "cpuFan": "CPU-Lüfter",
+      "board": "Mainboard-Sensoren",
+      "gpuTemp": "GPU-Temperatur",
+      "diskTemp": "Laufwerkstemperatur",
+      "memoryTemp": "Arbeitsspeichertemperatur",
+      "battery": "Akku",
+      "motion": "Bewegung & Umgebungslicht"
+    },
+    "wireless": {
+      "hint": "Prüft WLAN- und Bluetooth-Adapter sowie ihren Geräte-Manager-Status.",
+      "wifi": "WLAN-Adapter",
+      "adapter": "Zustand des Funkgeräts",
+      "bluetooth": "Bluetooth"
+    },
+    "ports": {
+      "hint": "Prüft Controller und Anschlussgeräte; Ein- und Ausstecken aktualisiert die Liste.",
+      "usb": "USB",
+      "audio": "Audio",
+      "display": "Bildschirmausgänge",
+      "network": "Kabelnetzwerk",
+      "storage": "Speichercontroller",
+      "input": "Tastatur & Maus",
+      "camera": "Kamera"
     }
   }
 }

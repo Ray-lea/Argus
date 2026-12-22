@@ -14,7 +14,18 @@
     "form": "דגם המכשיר",
     "formBoard": "לוח אם של PC",
     "formLaptop": "מחשב נייד של Apple",
-    "formTablet": "Surface Pro"
+    "formTablet": "Surface Pro",
+    "labelFilterAll": "הכל",
+    "labelFilterCategory": {
+      "cpu": "CPU",
+      "memory": "זיכרון",
+      "storage": "אחסון",
+      "expansion": "הרחבה",
+      "network": "רשת",
+      "rearIo": "יציאות אחוריות",
+      "frontIo": "יציאות קדמיות",
+      "onboard": "מובנה"
+    }
   },
   "selfcheck": {
     "title": "בדיקת חומרה עצמית",
@@ -58,7 +69,30 @@
     "vrm": "אספקת חשמל",
     "chipset": "ערכת שבבים",
     "selfcheck": "בדיקה עצמית",
-    "io": "לוח כניסות/יציאות"
+    "io": "לוח כניסות/יציאות",
+    "ioDp": "DisplayPort",
+    "ioHdmi": "HDMI",
+    "ioTypeC": "USB Type-C",
+    "ioUsbA": "USB Type-A",
+    "ioAudioSub": "Center / Subwoofer",
+    "ioAudioRear": "Rear speaker",
+    "ioAudioIn": "Line In",
+    "ioAudioOut": "Line Out",
+    "ioMic": "Microphone",
+    "ioAntenna": "WiFi antenna",
+    "ioFlashback": "BIOS Flashback",
+    "power24": "24 פין חשמל ATX",
+    "cpuPower": "8 פין חשמל CPU",
+    "gen5Aux": "חשמל עזר PCIe Gen5",
+    "frontUsbC": "חיבור USB-C קדמי",
+    "frontUsb3": "חיבור USB 3.x קדמי",
+    "frontUsb2": "חיבור USB 2.0 קדמי",
+    "fanHeader": "חיבור מאוורר",
+    "cmosBattery": "סוללת CMOS",
+    "crystalSound": "שמע Crystal Sound",
+    "auraHeader": "חיבור Aura RGB",
+    "sataPower": "חשמל SATA",
+    "frontButtons": "לחצני לוח"
   },
   "state": {
     "unknown": "לא ידוע",
@@ -443,6 +477,94 @@
       "glass": "זכוכית",
       "emissive": "זוהר",
       "wireframe": "שלד תיל"
+    }
+  },
+  "diag": {
+    "title": "בדיקה עצמית אינטראקטיבית",
+    "reset": "איפוס",
+    "pass": "תקין",
+    "warn": "לתשומת לב",
+    "fail": "תקלה",
+    "unavailable": "לא זמין",
+    "test": {
+      "keyboard": "בדיקת מקשים",
+      "mouse": "בדיקת עכבר",
+      "touchpad": "בדיקת משטח מגע",
+      "screen": "בדיקת מסך",
+      "sound": "בדיקת שמע",
+      "sensors": "חיישנים",
+      "wireless": "אלחוטי",
+      "ports": "יציאות וחומרה"
+    },
+    "keyboard": {
+      "hint": "לחצו על התרשים ואז על כל מקש; מקשים שנלחצו יוארו.",
+      "progress": "{done} / {total} מקשים נלחצו",
+      "done": "כל המקשים נבדקו",
+      "focus": "לחצו על התרשים כדי ללכוד מקשים"
+    },
+    "mouse": {
+      "hint": "זוזו, לחצו שמאלה וימינה וגללו בתוך האזור.",
+      "move": "תנועה",
+      "left": "שמאלי",
+      "right": "ימני",
+      "middle": "אמצעי",
+      "wheel": "גלגלת",
+      "done": "בדיקת המצביע הושלמה",
+      "idle": "ממתין לקלט מצביע"
+    },
+    "touchpad": {
+      "hint": "זוזו, הקישו וגללו בשתי אצבעות על משטח המגע; האזור שמתחת מתעד אירועים.",
+      "none": "לא נמצא משטח מגע בעץ ההתקנים; בדקו את המנהל או השתמשו באזור המצביע."
+    },
+    "screen": {
+      "hint": "עברו בין צבעים אחידים כדי לזהות פיקסלים שרופים, דליפת אור או גוון; לחיצה או רווח מתקדמים, Esc יוצא.",
+      "next": "צבע הבא",
+      "exit": "יציאה מבדיקת המסך",
+      "pattern": {
+        "red": "אדום",
+        "green": "ירוק",
+        "blue": "כחול",
+        "white": "לבן",
+        "black": "שחור",
+        "gray": "אפור",
+        "gradient": "מדרג"
+      }
+    },
+    "sound": {
+      "hint": "נגנו צליל שמאלי, ימני וסטריאו וודאו ששני הרמקולים או אוזניות מגיבים.",
+      "left": "שמאל",
+      "right": "ימין",
+      "stereo": "סטריאו",
+      "playing": "מנגן: {tone}"
+    },
+    "sensors": {
+      "hint": "קורא את החיישנים הזמינים במכשיר ומעריך את ערכיהם הנוכחיים."
+    },
+    "sensor": {
+      "cpuTemp": "טמפרטורת מעבד",
+      "cpuFan": "מאוורר מעבד",
+      "board": "חיישני לוח אם",
+      "gpuTemp": "טמפרטורת כרטיס מסך",
+      "diskTemp": "טמפרטורת דיסק",
+      "memoryTemp": "טמפרטורת זיכרון",
+      "battery": "סוללה",
+      "motion": "תנועה ואור סביבה"
+    },
+    "wireless": {
+      "hint": "בודק מתאמי Wi-Fi ו-Bluetooth ואת מצבם במנהל ההתקנים.",
+      "wifi": "מתאם Wi-Fi",
+      "adapter": "מצב התקן אלחוטי",
+      "bluetooth": "Bluetooth"
+    },
+    "ports": {
+      "hint": "בודק בקרים והתקני יציאות; חיבור או ניתוק מעדכנים את הרשימה.",
+      "usb": "USB",
+      "audio": "שמע",
+      "display": "יציאות תצוגה",
+      "network": "רשת קווית",
+      "storage": "בקרי אחסון",
+      "input": "מקלדת ועכבר",
+      "camera": "מצלמה"
     }
   }
 }

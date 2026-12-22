@@ -169,7 +169,25 @@ pub fn default_role(id: PartId, empty: bool) -> ColorRole {
         PartId::Vrm => ColorRole::Heatsink,
         PartId::Chipset => ColorRole::Chip,
         PartId::SelfCheck => ColorRole::Button,
-        PartId::Io => ColorRole::Connector,
+        PartId::Io
+        | PartId::IoDp(_)
+        | PartId::IoHdmi
+        | PartId::IoTypeC(_)
+        | PartId::IoUsbA(_)
+        | PartId::IoAudio(_)
+        | PartId::IoAntenna(_)
+        | PartId::IoBiosFlashback
+        | PartId::Power24Pin
+        | PartId::CpuPower8(_)
+        | PartId::Gen5Aux6
+        | PartId::FrontUsbC
+        | PartId::FrontUsb3(_)
+        | PartId::FrontUsb2(_)
+        | PartId::FanHeader(_)
+        | PartId::AuraHeader(_)
+        | PartId::SataPower(_) => ColorRole::Connector,
+        PartId::CrystalSound => ColorRole::Metal,
+        PartId::CmosBattery | PartId::FrontButtonCluster => ColorRole::Chip,
     }
 }
 
@@ -252,12 +270,9 @@ pub fn parse_board_model(source: &str) -> Result<CustomBoardModel, BoardModelErr
             None => default_role(id, empty),
         };
         let anchor = match raw_part.anchor {
-            Some(anchor) => {
-                let vec = finite_vec3(anchor)
-                    .filter(|vec| within_coordinates(*vec))
-                    .ok_or_else(|| BoardModelError::InvalidGeometry(key.clone()))?;
-                vec
-            }
+            Some(anchor) => finite_vec3(anchor)
+                .filter(|vec| within_coordinates(*vec))
+                .ok_or_else(|| BoardModelError::InvalidGeometry(key.clone()))?,
             None => Vec3::new(
                 (min.x + max.x) * 0.5,
                 (min.y + max.y) * 0.5,

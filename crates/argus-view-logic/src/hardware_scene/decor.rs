@@ -4,8 +4,8 @@
 //! clips, gold accents, traces, silkscreen and screws. Details never change
 //! the part ids that readings, labels and self-checks bind to.
 use super::board::{
-    BoardCounts, Box3, DeviceForm, GPU_SLOT_LENGTH, GPU_SLOT_X, GPU_SLOT_Z, MAX_RAM_SLOTS, RAM_Z,
-    cpu_sockets, ram_x,
+    BOARD_DEPTH_SCALE, BoardCounts, Box3, DeviceForm, GPU_SLOT_LENGTH, GPU_SLOT_X, GPU_SLOT_Z,
+    MAX_RAM_SLOTS, RAM_Z, cpu_sockets, ram_x,
 };
 use super::math::Vec3;
 
@@ -185,8 +185,52 @@ fn choke(details: &mut Vec<BoardDetail>, x: f32, z: f32, size: f32) {
 /// painted hardware and need no extra board furniture.
 pub fn details_for(form: DeviceForm, counts: &BoardCounts) -> Vec<BoardDetail> {
     match form {
-        DeviceForm::Board => board_details(counts),
-        DeviceForm::Laptop | DeviceForm::Tablet => Vec::new(),
+        DeviceForm::Board => {
+            let mut details = board_details(counts);
+            for detail in &mut details {
+                detail.shape = match detail.shape {
+                    DetailShape::Box(mut volume) => {
+                        volume.center.z *= BOARD_DEPTH_SCALE;
+                        DetailShape::Box(volume)
+                    }
+                    DetailShape::Cylinder(mut cylinder) => {
+                        cylinder.center.z *= BOARD_DEPTH_SCALE;
+                        DetailShape::Cylinder(cylinder)
+                    }
+                    DetailShape::PinGrid {
+                        mut center,
+                        columns,
+                        rows,
+                        pitch_x,
+                        pitch_z,
+                        pin,
+                    } => {
+                        center.z *= BOARD_DEPTH_SCALE;
+                        DetailShape::PinGrid {
+                            center,
+                            columns,
+                            rows,
+                            pitch_x,
+                            pitch_z,
+                            pin,
+                        }
+                    }
+                    DetailShape::Line {
+                        mut from,
+                        mut to,
+                        width,
+                    } => {
+                        from.z *= BOARD_DEPTH_SCALE;
+                        to.z *= BOARD_DEPTH_SCALE;
+                        DetailShape::Line { from, to, width }
+                    }
+                };
+            }
+            details
+        }
+        DeviceForm::MacBook | DeviceForm::Laptop | DeviceForm::SurfaceBook | DeviceForm::Tablet => {
+            Vec::new()
+        }
     }
 }
 
@@ -739,6 +783,8 @@ mod tests {
     #[test]
     fn portable_forms_do_not_add_board_furniture() {
         assert!(details_for(DeviceForm::Laptop, &BoardCounts::default()).is_empty());
+        assert!(details_for(DeviceForm::MacBook, &BoardCounts::default()).is_empty());
+        assert!(details_for(DeviceForm::SurfaceBook, &BoardCounts::default()).is_empty());
         assert!(details_for(DeviceForm::Tablet, &BoardCounts::default()).is_empty());
     }
 }

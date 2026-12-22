@@ -14,7 +14,18 @@
     "form": "장치 모델",
     "formBoard": "PC 마더보드",
     "formLaptop": "Apple 노트북",
-    "formTablet": "Surface Pro"
+    "formTablet": "Surface Pro",
+    "labelFilterAll": "전체",
+    "labelFilterCategory": {
+      "cpu": "CPU",
+      "memory": "메모리",
+      "storage": "스토리지",
+      "expansion": "확장",
+      "network": "네트워크",
+      "rearIo": "후면 I/O",
+      "frontIo": "전면 I/O",
+      "onboard": "온보드"
+    }
   },
   "selfcheck": {
     "title": "하드웨어 자가 진단",
@@ -58,7 +69,30 @@
     "vrm": "전원 공급부",
     "chipset": "칩셋",
     "selfcheck": "자체 검사",
-    "io": "입출력 패널"
+    "io": "입출력 패널",
+    "ioDp": "DisplayPort",
+    "ioHdmi": "HDMI",
+    "ioTypeC": "USB Type-C",
+    "ioUsbA": "USB Type-A",
+    "ioAudioSub": "Center / Subwoofer",
+    "ioAudioRear": "Rear speaker",
+    "ioAudioIn": "Line In",
+    "ioAudioOut": "Line Out",
+    "ioMic": "Microphone",
+    "ioAntenna": "WiFi antenna",
+    "ioFlashback": "BIOS Flashback",
+    "power24": "24핀 ATX 전원",
+    "cpuPower": "8핀 CPU 전원",
+    "gen5Aux": "PCIe Gen5 보조 전원",
+    "frontUsbC": "프론트 USB-C 헤더",
+    "frontUsb3": "프론트 USB 3.x 헤더",
+    "frontUsb2": "프론트 USB 2.0 헤더",
+    "fanHeader": "팬 헤더",
+    "cmosBattery": "CMOS 배터리",
+    "crystalSound": "Crystal Sound 오디오",
+    "auraHeader": "Aura RGB 헤더",
+    "sataPower": "SATA 전원 헤더",
+    "frontButtons": "보드 온보드 버튼"
   },
   "state": {
     "unknown": "알 수 없음",
@@ -443,6 +477,94 @@
       "glass": "유리",
       "emissive": "발광",
       "wireframe": "와이어프레임"
+    }
+  },
+  "diag": {
+    "title": "대화형 자체 진단",
+    "reset": "초기화",
+    "pass": "정상",
+    "warn": "주의",
+    "fail": "오류",
+    "unavailable": "사용 불가",
+    "test": {
+      "keyboard": "키 테스트",
+      "mouse": "마우스 테스트",
+      "touchpad": "터치패드 테스트",
+      "screen": "화면 테스트",
+      "sound": "소리 테스트",
+      "sensors": "센서",
+      "wireless": "무선",
+      "ports": "포트 및 하드웨어"
+    },
+    "keyboard": {
+      "hint": "그림을 클릭한 뒤 각 키를 누르면 누른 키가 밝게 표시됩니다.",
+      "progress": "{done} / {total} 키 누름",
+      "done": "모든 키를 확인했습니다",
+      "focus": "그림을 클릭하여 키 입력을 캡처하세요"
+    },
+    "mouse": {
+      "hint": "패드 안에서 이동하고 왼쪽·오른쪽 클릭과 휠 스크롤을 하세요.",
+      "move": "이동",
+      "left": "왼쪽",
+      "right": "오른쪽",
+      "middle": "가운데",
+      "wheel": "휠",
+      "done": "포인터 확인 완료",
+      "idle": "포인터 입력을 기다리는 중"
+    },
+    "touchpad": {
+      "hint": "터치패드에서 이동, 탭, 두 손가락 스크롤을 하면 아래 패드에 기록됩니다.",
+      "none": "장치 트리에서 터치패드를 찾을 수 없습니다. 드라이버를 확인하거나 포인터 패드를 사용하세요."
+    },
+    "screen": {
+      "hint": "단색을 차례로 표시하여 불량 화소, 빛샘, 색조를 확인합니다. 클릭 또는 Space로 넘기고 Esc로 종료합니다.",
+      "next": "다음 색",
+      "exit": "화면 테스트 종료",
+      "pattern": {
+        "red": "빨강",
+        "green": "초록",
+        "blue": "파랑",
+        "white": "흰색",
+        "black": "검정",
+        "gray": "회색",
+        "gradient": "그라데이션"
+      }
+    },
+    "sound": {
+      "hint": "왼쪽·오른쪽·스테레오 테스트음을 재생하고 양쪽 스피커 또는 헤드폰에서 소리가 나는지 확인하세요.",
+      "left": "왼쪽",
+      "right": "오른쪽",
+      "stereo": "스테레오",
+      "playing": "재생 중: {tone}"
+    },
+    "sensors": {
+      "hint": "이 컴퓨터가 제공하는 센서를 읽고 현재 값을 판정합니다."
+    },
+    "sensor": {
+      "cpuTemp": "CPU 온도",
+      "cpuFan": "CPU 팬",
+      "board": "메인보드 센서",
+      "gpuTemp": "GPU 온도",
+      "diskTemp": "디스크 온도",
+      "memoryTemp": "메모리 온도",
+      "battery": "배터리",
+      "motion": "자세 및 주변광"
+    },
+    "wireless": {
+      "hint": "Wi-Fi 및 Bluetooth 어댑터와 장치 관리자 상태를 확인합니다.",
+      "wifi": "Wi-Fi 어댑터",
+      "adapter": "무선 장치 상태",
+      "bluetooth": "Bluetooth"
+    },
+    "ports": {
+      "hint": "컨트롤러와 포트 장치를 확인합니다. 연결/해제하면 목록이 갱신됩니다.",
+      "usb": "USB",
+      "audio": "오디오",
+      "display": "디스플레이 출력",
+      "network": "유선 네트워크",
+      "storage": "저장소 컨트롤러",
+      "input": "키보드 및 마우스",
+      "camera": "카메라"
     }
   }
 }

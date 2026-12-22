@@ -2482,7 +2482,7 @@ impl Desktop {
                             .h(px(420.))
                             .overflow_hidden()
                             .rounded(px(6.))
-                            .bg(p.chart_surface)
+                            .bg(p.layer)
                             .border_1()
                             .border_color(p.stroke)
                             .child(detail),

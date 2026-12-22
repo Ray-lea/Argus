@@ -14,7 +14,18 @@
     "form": "Cihaz modeli",
     "formBoard": "PC anakartı",
     "formLaptop": "Apple dizüstü",
-    "formTablet": "Surface Pro"
+    "formTablet": "Surface Pro",
+    "labelFilterAll": "Tümü",
+    "labelFilterCategory": {
+      "cpu": "CPU",
+      "memory": "Bellek",
+      "storage": "Depolama",
+      "expansion": "Genişletme",
+      "network": "Ağ",
+      "rearIo": "Arka bağlantı",
+      "frontIo": "Ön bağlantı",
+      "onboard": "Onboard"
+    }
   },
   "selfcheck": {
     "title": "Donanım öz testi",
@@ -58,7 +69,30 @@
     "vrm": "Güç beslemesi",
     "chipset": "Yonga kümesi",
     "selfcheck": "Kendi kendine test",
-    "io": "G/Ç paneli"
+    "io": "G/Ç paneli",
+    "ioDp": "DisplayPort",
+    "ioHdmi": "HDMI",
+    "ioTypeC": "USB Type-C",
+    "ioUsbA": "USB Type-A",
+    "ioAudioSub": "Center / Subwoofer",
+    "ioAudioRear": "Rear speaker",
+    "ioAudioIn": "Line In",
+    "ioAudioOut": "Line Out",
+    "ioMic": "Microphone",
+    "ioAntenna": "WiFi antenna",
+    "ioFlashback": "BIOS Flashback",
+    "power24": "24 pin ATX güç",
+    "cpuPower": "8 pin CPU güç",
+    "gen5Aux": "PCIe Gen5 yardımcı güç",
+    "frontUsbC": "Front USB-C konnektörü",
+    "frontUsb3": "Front USB 3.x konnektörü",
+    "frontUsb2": "Front USB 2.0 konnektörü",
+    "fanHeader": "Fan konnektörü",
+    "cmosBattery": "CMOS pili",
+    "crystalSound": "Crystal Sound ses",
+    "auraHeader": "Aura RGB konnektörü",
+    "sataPower": "SATA güç",
+    "frontButtons": "Üzer panel butonları"
   },
   "state": {
     "unknown": "Bilinmiyor",
@@ -443,6 +477,94 @@
       "glass": "Cam",
       "emissive": "Işımalı",
       "wireframe": "Tel kafes"
+    }
+  },
+  "diag": {
+    "title": "Etkileşimli kendi kendine test",
+    "reset": "Sıfırla",
+    "pass": "Tamam",
+    "warn": "Dikkat",
+    "fail": "Arıza",
+    "unavailable": "Kullanılamıyor",
+    "test": {
+      "keyboard": "Tuş testi",
+      "mouse": "Fare testi",
+      "touchpad": "Dokunmatik yüzey testi",
+      "screen": "Ekran testi",
+      "sound": "Ses testi",
+      "sensors": "Sensörler",
+      "wireless": "Kablosuz",
+      "ports": "Bağlantı noktaları ve donanım"
+    },
+    "keyboard": {
+      "hint": "Şemaya tıklayın ve her tuşa basın; basılan tuşlar yanar.",
+      "progress": "{done} / {total} tuşa basıldı",
+      "done": "Tüm tuşlar denetlendi",
+      "focus": "Tuşları yakalamak için şemaya tıklayın"
+    },
+    "mouse": {
+      "hint": "Alan içinde hareket edin, sol/sağ tıklayın ve tekerleği kaydırın.",
+      "move": "Hareket",
+      "left": "Sol",
+      "right": "Sağ",
+      "middle": "Orta",
+      "wheel": "Tekerlek",
+      "done": "İşaretçi denetimi tamamlandı",
+      "idle": "İşaretçi girişi bekleniyor"
+    },
+    "touchpad": {
+      "hint": "Dokunmatik yüzeyde hareket edin, dokunun ve iki parmakla kaydırın; alttaki alan olayları kaydeder.",
+      "none": "Aygıt ağacında dokunmatik yüzey bulunamadı; sürücüyü kontrol edin veya işaretçi alanını kullanın."
+    },
+    "screen": {
+      "hint": "Ölü piksel, ışık sızması veya renk kaymasını görmek için düz renkleri gezin; tıklama veya Boşluk ilerler, Esc çıkar.",
+      "next": "Sonraki renk",
+      "exit": "Ekran testinden çık",
+      "pattern": {
+        "red": "Kırmızı",
+        "green": "Yeşil",
+        "blue": "Mavi",
+        "white": "Beyaz",
+        "black": "Siyah",
+        "gray": "Gri",
+        "gradient": "Geçiş"
+      }
+    },
+    "sound": {
+      "hint": "Sol, sağ ve stereo test seslerini çalın; her iki hoparlörün veya kulaklığın yanıt verdiğini doğrulayın.",
+      "left": "Sol",
+      "right": "Sağ",
+      "stereo": "Stereo",
+      "playing": "Çalınıyor: {tone}"
+    },
+    "sensors": {
+      "hint": "Bu makinenin sunduğu sensörleri okur ve güncel değerlerini değerlendirir."
+    },
+    "sensor": {
+      "cpuTemp": "İşlemci sıcaklığı",
+      "cpuFan": "İşlemci fanı",
+      "board": "Anakart sensörleri",
+      "gpuTemp": "GPU sıcaklığı",
+      "diskTemp": "Disk sıcaklığı",
+      "memoryTemp": "Bellek sıcaklığı",
+      "battery": "Pil",
+      "motion": "Hareket ve ortam ışığı"
+    },
+    "wireless": {
+      "hint": "Wi-Fi ve Bluetooth bağdaştırıcılarını ve aygıt yöneticisi durumlarını denetler.",
+      "wifi": "Wi-Fi bağdaştırıcısı",
+      "adapter": "Kablosuz aygıt durumu",
+      "bluetooth": "Bluetooth"
+    },
+    "ports": {
+      "hint": "Denetleyicileri ve bağlantı noktası aygıtlarını denetler; takıp çıkarmak listeyi günceller.",
+      "usb": "USB",
+      "audio": "Ses",
+      "display": "Görüntü çıkışları",
+      "network": "Kablolu ağ",
+      "storage": "Depolama denetleyicileri",
+      "input": "Klavye ve fare",
+      "camera": "Kamera"
     }
   }
 }

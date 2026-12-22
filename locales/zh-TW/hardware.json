@@ -14,7 +14,18 @@
     "form": "裝置模型",
     "formBoard": "PC 主機板",
     "formLaptop": "蘋果筆記型電腦",
-    "formTablet": "Surface Pro"
+    "formTablet": "Surface Pro",
+    "labelFilterAll": "全部",
+    "labelFilterCategory": {
+      "cpu": "CPU",
+      "memory": "記憶體",
+      "storage": "儲存",
+      "expansion": "擴充",
+      "network": "網路",
+      "rearIo": "後置介面",
+      "frontIo": "前置介面",
+      "onboard": "板載"
+    }
   },
   "selfcheck": {
     "title": "硬體自我檢查",
@@ -58,7 +69,30 @@
     "vrm": "供電模組",
     "chipset": "晶片組",
     "selfcheck": "自檢按鈕",
-    "io": "輸入輸出介面"
+    "io": "輸入輸出介面",
+    "ioDp": "DisplayPort 接口",
+    "ioHdmi": "HDMI 接口",
+    "ioTypeC": "USB Type-C 接口",
+    "ioUsbA": "USB Type-A 接口",
+    "ioAudioSub": "中置 / 低音炮",
+    "ioAudioRear": "後置揚聲器",
+    "ioAudioIn": "線路輸入",
+    "ioAudioOut": "線路輸出",
+    "ioMic": "麥克風",
+    "ioAntenna": "WiFi 天線接口",
+    "ioFlashback": "BIOS Flashback 按鈕",
+    "power24": "24 針 ATX 主供電",
+    "cpuPower": "CPU 8 針供電",
+    "gen5Aux": "PCIe Gen5 輔助供電",
+    "frontUsbC": "前置 USB-C 針腳",
+    "frontUsb3": "前置 USB 3.x 針腳",
+    "frontUsb2": "前置 USB 2.0 針腳",
+    "fanHeader": "風扇針腳",
+    "cmosBattery": "CMOS 電池",
+    "crystalSound": "Crystal Sound 音訊遮罩盒",
+    "auraHeader": "Aura 可定址 RGB 針腳",
+    "sataPower": "SATA 供電針腳",
+    "frontButtons": "板載電源與重設按鈕"
   },
   "state": {
     "unknown": "未知",
@@ -443,6 +477,94 @@
       "glass": "玻璃",
       "emissive": "發光",
       "wireframe": "線框"
+    }
+  },
+  "diag": {
+    "title": "互動式自檢",
+    "reset": "重設",
+    "pass": "正常",
+    "warn": "需注意",
+    "fail": "異常",
+    "unavailable": "不可用",
+    "test": {
+      "keyboard": "按鍵測試",
+      "mouse": "滑鼠測試",
+      "touchpad": "觸控板測試",
+      "screen": "螢幕測試",
+      "sound": "聲音測試",
+      "sensors": "感測器測試",
+      "wireless": "無線功能測試",
+      "ports": "介面與硬體測試"
+    },
+    "keyboard": {
+      "hint": "點擊鍵盤圖示後逐一按鍵，按過的鍵會高亮顯示。",
+      "progress": "已按 {done} / {total} 鍵",
+      "done": "全部按鍵已檢測",
+      "focus": "點擊圖示以開始擷取按鍵"
+    },
+    "mouse": {
+      "hint": "在此區域內移動、點擊左右鍵並滾動滾輪。",
+      "move": "移動",
+      "left": "左鍵",
+      "right": "右鍵",
+      "middle": "中鍵",
+      "wheel": "滾輪",
+      "done": "指標檢測完成",
+      "idle": "等待指標輸入"
+    },
+    "touchpad": {
+      "hint": "在觸控板上移動、輕點並雙指滾動，下方區域會記錄事件。",
+      "none": "裝置樹中未發現觸控板，請檢查驅動或使用指標測試區域。"
+    },
+    "screen": {
+      "hint": "逐色顯示以檢查壞點、漏光與偏色；點擊或按空白鍵切換，按 Esc 退出。",
+      "next": "下一種顏色",
+      "exit": "退出螢幕測試",
+      "pattern": {
+        "red": "紅色",
+        "green": "綠色",
+        "blue": "藍色",
+        "white": "白色",
+        "black": "黑色",
+        "gray": "灰色",
+        "gradient": "漸層"
+      }
+    },
+    "sound": {
+      "hint": "分別播放左聲道、右聲道與立體聲測試音，確認揚聲器或耳機兩側都有聲音。",
+      "left": "左聲道",
+      "right": "右聲道",
+      "stereo": "立體聲",
+      "playing": "正在播放：{tone}"
+    },
+    "sensors": {
+      "hint": "讀取本機實際提供的感測器並判斷目前讀數。"
+    },
+    "sensor": {
+      "cpuTemp": "處理器溫度",
+      "cpuFan": "處理器風扇",
+      "board": "主機板感測器",
+      "gpuTemp": "顯示卡溫度",
+      "diskTemp": "儲存裝置溫度",
+      "memoryTemp": "記憶體溫度",
+      "battery": "電池",
+      "motion": "姿態與環境光"
+    },
+    "wireless": {
+      "hint": "檢查無線網卡、藍牙適配器及其裝置管理員狀態。",
+      "wifi": "無線網卡",
+      "adapter": "無線裝置狀態",
+      "bluetooth": "藍牙"
+    },
+    "ports": {
+      "hint": "檢查內部控制器與介面裝置，插拔裝置後清單會自動更新。",
+      "usb": "USB 介面",
+      "audio": "音訊裝置",
+      "display": "顯示輸出",
+      "network": "有線網路",
+      "storage": "儲存控制器",
+      "input": "鍵盤與滑鼠",
+      "camera": "攝影機"
     }
   }
 }

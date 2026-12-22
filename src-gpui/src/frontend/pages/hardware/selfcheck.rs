@@ -26,6 +26,8 @@ pub(super) struct SelfCheckState {
     pub expanded_audit: Option<String>,
     /// The hardware test in flight, by its `item:testKind` key.
     pub running: Option<String>,
+    /// Interactive self-test state (keyboard, pointer, screen, sound).
+    pub diag: super::diag::DiagState,
 }
 
 impl Default for SelfCheckState {
@@ -37,6 +39,7 @@ impl Default for SelfCheckState {
             expanded: None,
             expanded_audit: None,
             running: None,
+            diag: super::diag::DiagState::default(),
         }
     }
 }
@@ -984,6 +987,7 @@ impl Desktop {
             rows
         });
 
+        let diag_section = Some(self.hardware_diag_body(window, cx));
         div()
             .w_full()
             .flex()
@@ -995,6 +999,7 @@ impl Desktop {
                 panel.child(div().flex().flex_col().gap(px(1.)).children(rows))
             })
             .when_some(audit_section, |panel, section| panel.child(section))
+            .when_some(diag_section, |panel, section| panel.child(section))
             .into_any_element()
     }
 }

@@ -9,6 +9,17 @@
     "autoRotate": "Auto-rotate",
     "labels": "Part labels",
     "zones": "Circuit check zones",
+    "labelFilterAll": "All",
+    "labelFilterCategory": {
+      "cpu": "CPU",
+      "memory": "Memory",
+      "storage": "Storage",
+      "expansion": "Expansion",
+      "network": "Network",
+      "rearIo": "Rear I/O",
+      "frontIo": "Front I/O",
+      "onboard": "Onboard"
+    },
     "resizeHeight": "Resize the device overview height",
     "resize": "Resize the device overview and self-check panes",
     "form": "Device model",
@@ -58,7 +69,30 @@
     "vrm": "Power delivery",
     "chipset": "Chipset",
     "selfcheck": "Self-check",
-    "io": "I/O panel"
+    "io": "I/O panel",
+    "ioDp": "DisplayPort",
+    "ioHdmi": "HDMI",
+    "ioTypeC": "USB Type-C",
+    "ioUsbA": "USB Type-A",
+    "ioAudioSub": "Center / Subwoofer",
+    "ioAudioRear": "Rear speaker",
+    "ioAudioIn": "Line In",
+    "ioAudioOut": "Line Out",
+    "ioMic": "Microphone",
+    "ioAntenna": "WiFi antenna",
+    "ioFlashback": "BIOS Flashback",
+    "power24": "24-pin ATX power",
+    "cpuPower": "8-pin CPU power",
+    "gen5Aux": "PCIe Gen5 auxiliary power",
+    "frontUsbC": "Front USB-C header",
+    "frontUsb3": "Front USB 3.x header",
+    "frontUsb2": "Front USB 2.0 header",
+    "fanHeader": "Fan header",
+    "cmosBattery": "CMOS battery",
+    "crystalSound": "Crystal Sound audio",
+    "auraHeader": "Aura addressable RGB header",
+    "sataPower": "SATA power header",
+    "frontButtons": "On-board power & reset buttons"
   },
   "state": {
     "unknown": "Unknown",
@@ -443,6 +477,94 @@
       "glass": "Glass",
       "emissive": "Emissive",
       "wireframe": "Wireframe"
+    }
+  },
+  "diag": {
+    "title": "Interactive self-test",
+    "reset": "Reset",
+    "pass": "OK",
+    "warn": "Check",
+    "fail": "Fault",
+    "unavailable": "Unavailable",
+    "test": {
+      "keyboard": "Key test",
+      "mouse": "Mouse test",
+      "touchpad": "Touchpad test",
+      "screen": "Display test",
+      "sound": "Sound test",
+      "sensors": "Sensors",
+      "wireless": "Wireless",
+      "ports": "Ports & hardware"
+    },
+    "keyboard": {
+      "hint": "Click the diagram, then press each key; pressed keys light up.",
+      "progress": "{done} / {total} keys pressed",
+      "done": "All keys checked",
+      "focus": "Click the diagram to capture keys"
+    },
+    "mouse": {
+      "hint": "Move, left-click, right-click and scroll inside the pad.",
+      "move": "Move",
+      "left": "Left",
+      "right": "Right",
+      "middle": "Middle",
+      "wheel": "Wheel",
+      "done": "Pointer check complete",
+      "idle": "Waiting for pointer input"
+    },
+    "touchpad": {
+      "hint": "Move, tap and two-finger scroll on the touchpad; the pad below records events.",
+      "none": "No touchpad found in the device tree; check the driver or use the pointer pad."
+    },
+    "screen": {
+      "hint": "Step through solid colours to spot dead pixels, backlight leaks or tint; click or Space to advance, Esc to exit.",
+      "next": "Next colour",
+      "exit": "Exit display test",
+      "pattern": {
+        "red": "Red",
+        "green": "Green",
+        "blue": "Blue",
+        "white": "White",
+        "black": "Black",
+        "gray": "Gray",
+        "gradient": "Gradient"
+      }
+    },
+    "sound": {
+      "hint": "Play the left, right and stereo tones and confirm both speakers or headphones respond.",
+      "left": "Left",
+      "right": "Right",
+      "stereo": "Stereo",
+      "playing": "Playing: {tone}"
+    },
+    "sensors": {
+      "hint": "Reads the sensors this machine exposes and rates their current values."
+    },
+    "sensor": {
+      "cpuTemp": "CPU temperature",
+      "cpuFan": "CPU fan",
+      "board": "Board sensors",
+      "gpuTemp": "GPU temperature",
+      "diskTemp": "Disk temperature",
+      "memoryTemp": "Memory temperature",
+      "battery": "Battery",
+      "motion": "Motion & ambient light"
+    },
+    "wireless": {
+      "hint": "Checks Wi-Fi and Bluetooth adapters and their device-manager state.",
+      "wifi": "Wi-Fi adapter",
+      "adapter": "Wireless device state",
+      "bluetooth": "Bluetooth"
+    },
+    "ports": {
+      "hint": "Checks controllers and port devices; plugging or unplugging updates the list.",
+      "usb": "USB",
+      "audio": "Audio",
+      "display": "Display outputs",
+      "network": "Wired network",
+      "storage": "Storage controllers",
+      "input": "Keyboard & mouse",
+      "camera": "Camera"
     }
   }
 }
