@@ -1,0 +1,198 @@
+# 支持的硬件
+
+本页按设备类别列出 Argus 已适配的消费级硬件、可读取的内容与例外。未列出的硬件仍显示 Windows 与驱动提供的数据，也可[提交适配数据](../hardware-support.md#提交适配数据)。
+
+## 读取条件
+
+兼容目标为 2010 年后发布的消费级产品。各类设备的读取条件，以及型号未列出时的情况如下：
+
+| 设备 | 读取条件 | 型号未列出时 |
+| --- | --- | --- |
+| 处理器 | [内核传感器](../settings/kernel-sensors.md) | 占用与频率取自 Windows，没有温度与电压 |
+| 主板传感器芯片 | 内核传感器 | 没有主板风扇转速 |
+| 内存控制器 | 内核传感器 | 只显示固件提供的内存条参数，没有实时时序 |
+| SATA 硬盘 | 特权服务 | 固态硬盘只列出原始 SMART 属性，没有剩余寿命与累计读写 |
+| USB 硬盘盒 | 特权服务 | 按标准命令读取，部分硬盘盒没有健康信息 |
+| NVMe 硬盘 | Windows 自带的 NVMe 驱动 | 使用标准接口，不区分型号 |
+| 显卡 | 显卡驱动 | 显示驱动提供的项目 |
+
+内核传感器用于单处理器插槽的 x64 电脑，不支持 ARM64 与多插槽系统。各项数据的来源与统计方法见[硬件数据的来源与限制](../hardware-data.md)。
+
+## 处理器
+
+处理器按代际选择采集方法，不支持的读数显示“—”。
+
+### Intel 处理器
+
+支持 Family 6 的 Core、Pentium、Celeron、Atom 与同架构的至强。各项读数的范围如下：
+
+| 读数 | 支持的系列 |
+| --- | --- |
+| 核心与封装温度、热状态、功耗 | 全部，以处理器提供的计量为准 |
+| 请求电压（VID） | 第 2 代 Core 至 Core Ultra 200 系列的已确认型号，不含 Atom |
+| Ring 频率与倍频 | 第 4 代 Core 及之后的已确认型号 |
+| 性能限制原因 | 第 6 代至第 14 代 Core |
+
+温度取自 DTS 与封装温度，功耗取自 RAPL MSR。Argus 校验温度有效位和温度目标；Atom 部分代际使用不同能量单位。
+
+第 6 代至第 14 代 Core 读取核心性能限制原因寄存器 `0x64F`。Argus 按 Intel SDM 列出的位区分 PL1、PL2、睿频倍率上限、睿频切换衰减、供电温度告警、电流（VR TDC）、平均温度限制、驻留状态调节与其他限制。PL1 与 PL2 取代封装热状态中笼统的功耗限制。其他型号的位定义尚未核实，只显示热状态。
+
+Ring 与图形域的限制原因、硬件核心／封装 C-state 计数器、笔记本 EC 风扇与供电控制器遥测不以估算值代替。
+
+### AMD 早期处理器
+
+支持 Family 10h–16h，包括 Phenom II、Athlon、FX、A 系列及早期 APU。这些处理器使用对应模块的 PCI／SMU 温度接口与 COFVID。旧式 Tctl 按其控制用途标为“控制温度”。
+
+### AMD Ryzen 与 Threadripper
+
+Family 17h–1Ah 均可读取 SMN 温度、每核及封装能量与 APERF／MPERF。功耗上限、供电轨、内存频率等扩展读数来自 SMU 表，仅支持以下系列：
+
+| 系列 | 代号 |
+| --- | --- |
+| Ryzen 2000G、3000G 系列 APU 及同代移动版 | Raven Ridge、Picasso、Dali |
+| Ryzen 3000 桌面版、Threadripper 3000 | Matisse、Castle Peak |
+| Ryzen 4000 系列 APU 及 5000 系列的部分移动版 | Renoir、Lucienne |
+| Ryzen 5000 桌面版、Threadripper PRO 5000 | Vermeer、Chagall |
+| Ryzen 5000 系列 APU | Cezanne |
+| Ryzen 6000 与 7035 系列移动版 | Rembrandt |
+| Ryzen 7000 桌面版 | Raphael，仅部分表版本 |
+| Ryzen 8000G 系列 | Phoenix 桌面版 |
+| Ryzen 9000 桌面版，含 Ryzen 9 9950X | Granite Ridge |
+| Ryzen AI 300 系列 | Strix Point |
+| Threadripper 7000、9000 系列 | Storm Peak、Shimada Peak |
+
+SMU 表的版本随 BIOS 变化，同一处理器更新 BIOS 后可能使用尚未适配的版本。Argus 按精确版本匹配，未知版本保留 MSR／SMN 基础读数，不套用相邻版本的布局。
+
+以下系列的扩展读数尚未适配：
+
+- Ryzen 1000、2000 桌面版与 Threadripper 1000、2000。
+- Ryzen 7040、8040 移动版常见的表版本。
+- Ryzen AI Max，以及 Ryzen AI 300 系列中的 Krackan Point。
+- Van Gogh 掌机处理器。
+
+Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型号（如 6 核或 12 核配置）自动跳过禁用槽位，不将无效槽位计作真实核心读数。精确版本清单与位图实现见[SMU 与主板传感器](../../architecture/privileged-service/sensors.md#smu-与主板传感器)。
+
+海光处理器受 PawnIO 模块限制，温度与电压等读数不可用，原因见[未适配的提示](../hardware-support.md#未适配的提示)。
+
+## 主板传感器芯片
+
+主板风扇转速取自以下芯片，按硬件通道编号显示：
+
+| 芯片 | 风扇通道 |
+| --- | --- |
+| Nuvoton NCT6779D | 5 |
+| Nuvoton NCT6791D、NCT6792D、NCT6792DA、NCT6793D、NCT6795D、NCT6796D | 6 |
+| Nuvoton NCT6796DR、NCT6797D、NCT6798D、NCT6799D | 7 |
+| ITE IT8728F | 5 |
+
+主板的电压与温度按型号适配，目前仅支持 ASUS ROG STRIX X670E-A GAMING WIFI。Intel 平台另显示芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
+
+笔记本的风扇由嵌入式控制器管理，不在适配范围内。
+
+## 内存控制器
+
+实时内存时序取自内存控制器，支持以下处理器与内存类型的组合：
+
+| 处理器 | 内存类型 |
+| --- | --- |
+| Intel 第 2 代至第 5 代 Core | DDR3 |
+| Intel 第 6 代至第 9 代 Core、第 10 代 Core（Comet Lake） | DDR3、DDR4 |
+| Intel 第 11 代 Core | DDR4；Tiger Lake 另支持 LPDDR4 |
+| Intel 第 12 代至第 14 代 Core | DDR4、DDR5、LPDDR4、LPDDR5 |
+| Intel Core Ultra 100、200 系列 | DDR5、LPDDR5 |
+| AMD Ryzen 1000 至 5000 系列 | DDR4 |
+| AMD Ryzen 6000 至 9000 系列、Ryzen AI 300 系列 | DDR5 |
+
+第 10 代 Core 中的 Ice Lake、Intel HEDT 与服务器平台、Threadripper 3000 及之后的型号，以及 AMD 平台的 LPDDR 内存尚未适配。寄存器布局与依据见[内存控制器](../../architecture/core/hardware.md#内存控制器)。
+
+内存温度支持装有温度传感器的 DDR4 与 DDR5 内存条，不含板载内存。Intel 服务器与 HEDT 平台不提供内存温度，原因见[内存条参数](../hardware-data.md#内存条参数)。
+
+## 硬盘
+
+NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB 硬盘盒按型号识别。
+
+### SATA 固态硬盘
+
+以下型号解析剩余寿命、累计读写与通电统计：
+
+| 品牌 | 支持的系列 |
+| --- | --- |
+| 三星 | 750、830 至 870 系列；883 DCT、PM863、PM883、PM893、SM863、SM883；部分 OEM 型号 |
+| Crucial | MX100、MX200、MX300、MX500；BX100、BX200、BX300、BX500；M500、M550 |
+| 美光 | 1100、1300、M600、5100、5200、5210、5300、5400 |
+| Intel／Solidigm | X25-M、320、330、335、510、520、525、530、535、545s、730；DC S3500 至 S4620 |
+| 金士顿 | A400、KC310、KC400、KC600、UV400、UV500、DC500、HyperX Savage |
+| 西部数据／闪迪 | WD Blue、Green、Red 的 SATA 型号；SanDisk Ultra II、Ultra 3D |
+| 希捷 | BarraCuda SSD、IronWolf 110、IronWolf 125 与 IronWolf Pro 125 |
+| 东芝／铠侠 | TR150、TR200、TL100、EXCERIA SATA；THNSNC、THNSNJ、THNSNK、KSG60 |
+| SK hynix | Gold S31、SC311、SC313、SC401 |
+| 浦科特 | M3、M5、M6、M7V、M8V、S2G |
+| 威刚 | SP550、SU630、SU635、SU650、SU655、SU800、SU900 |
+| 致态 | SC001 Active、SC001 XT |
+| Lexar | NS100、NQ100 |
+| PNY | CS900、CS1311、CS2211、Elite 移动固态硬盘 |
+| Patriot | Blast、Blaze、Burst、Burst Elite、Flare、Ignite |
+| Goodram | CX400、Iridium Pro、IRDM |
+| 惠普 | S600、S700 |
+| 其他品牌 | 梵想 S101、海康威视 E100、宏碁 SA100、微星 S270、Verbatim Vi550 与 Vi560、Corsair Force LE 等 |
+
+同一型号可能先后使用不同主控。威刚、惠普、致态、Lexar、PNY、Patriot、Goodram、“其他品牌”中的型号，以及 Crucial BX100 与 BX200，另须 SMART 属性或固件版本相符，不符时仍按未适配处理。
+
+部分型号缺少个别读数：
+
+- **SK hynix**：不提供累计读写。
+- **Lexar NS100**：不提供剩余寿命。
+- **固件以 `S9` 开头的群联主控型号**：不提供累计读写。
+
+各型号的主控、单位与依据见[ATA 健康数据](../../architecture/core/disk-details.md#ata-健康数据)。
+
+### 机械硬盘
+
+以下系列显示通电、启停、磁头加载、扇区异常与接口 CRC 计数：
+
+| 品牌 | 支持的系列 |
+| --- | --- |
+| 希捷 | ST 开头的 BarraCuda、IronWolf、Exos 等系列，另显示读写总量 |
+| 西部数据／HGST | WD 开头的各系列、Ultrastar、日立 Deskstar 与 Travelstar |
+| 东芝 | DT、HDW、MD、MG、MK、MQ 等系列 |
+| 早期品牌 | 三星 SpinPoint、Maxtor、富士通的部分型号 |
+
+### USB 硬盘盒
+
+装有 NVMe 硬盘的 USB 硬盘盒与移动固态硬盘，经桥接芯片的专用命令读取健康信息。支持的芯片与产品如下：
+
+| 桥接芯片 | 采用该芯片的已适配产品 |
+| --- | --- |
+| Realtek RTL9210、RTL9211、RTL9220 | Lexar E300、创见 TS-CM10G，以及 Netac、Sabrent 的部分硬盘盒 |
+| JMicron JMS581、JMS583 | 铠侠 EXCERIA PLUS、Lexar 的部分移动固态硬盘 |
+| ASMedia ASM2362、ASM2364、ASM2464PD | 三星 T7、T7 Shield、T9，Crucial X9 Pro、X10，闪迪的部分移动固态硬盘 |
+
+采用 ASMedia 芯片的产品还包括西部数据 Elements SE、希捷 FireCuda Gaming SSD、华硕 ROG Strix Arion、OWC Express 1M2、StarTech 硬盘盒与 Buffalo SSD-PSTA/N。
+
+JMS583 的部分版本号同时用于 USB 转 SATA 的转接器，只有确认用于 NVMe 的版本使用专用命令。装有 SATA 硬盘的硬盘盒使用标准的 SAT 命令，多数不需要按型号适配。型号表与匹配规则见[USB 桥接](../../architecture/core/disk-details.md#usb-桥接)。
+
+## 显卡
+
+显卡的遥测由驱动提供，Argus 不按型号限制，驱动不提供的项目显示“—”。
+
+### NVIDIA 显卡
+
+NVIDIA 显卡使用驱动自带的 NVML，读取温度、频率、板卡功耗、功耗限制与频率策略等。NVML 不提供电压。
+
+### AMD 显卡
+
+AMD 显卡使用 ADL2 PMLog。独显可用 Overdrive 6 补充芯片功耗，核显采用 PMLog 的图形核心读数。温度、频率与电压可由 Overdrive 5 补充。更早驱动或不提供这些接口的型号保留 D3DKMT 数据。
+
+### Intel 显卡
+
+Intel HD、UHD、Iris 与 Arc 以 D3DKMT 为基础；支持 IGCL 的设备按各字段的支持标记补充温度、频率、电压与功耗。IGCL 不支持第 10 代 Core。
+
+温度等 IGCL 遥测不要求存在电源域，多个未标明范围的电源域不求和。未开放的字段保持不可用，不以 CPU 温度或封装功耗代替核显数据。
+
+核显与 CPU 核心同在处理器封装内，IGCL 报告的 GPU 芯片能量包含 CPU 核心在内的整个封装（第 13 代 Core 上与 RAPL 封装读数一致），电源域也未标明范围，因此核显不采用 IGCL 功耗。单插槽 Intel 处理器的核显功耗取自 RAPL PP1：开启内核传感器时优先直接读取，否则使用 Windows 能量计量；两者均不可用时缺测。
+
+### Comet Lake 核显
+
+单插槽第 10 代 Intel Core（Comet Lake S/H，如 UHD 630）开启内核传感器后，通过 IntelMCHBAR 模块读取 GT 温度、频率、请求电压 VID、GT／媒体活动率与性能限制状态。核显功耗按 RAPL PP1 显示，缺失时回退 Windows 计数器。
+
+RC6 休眠或切片关闭时，当前频率可显示为有效的 0 MHz；最低／最高工作频率为硬件能力范围，共享内存频率对应 DDR 传输率约两倍。寄存器定义与换算细节见[Comet Lake 核显的寄存器](../../architecture/privileged-service/sensors.md#comet-lake-核显的寄存器)。

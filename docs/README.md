@@ -34,8 +34,9 @@
   - [更新](guide/settings/updates.md)：检查与安装更新、新版本的提示、Star 提醒与旧版升级
 - [常见报错](guide/troubleshooting.md)：目录权限、特权服务与管理员运行的报错，以及 NVIDIA 驱动配置引起的录制与启动问题的处理方法
 - [统计口径](guide/metrics.md)：内存、GPU、磁盘计数与电源使用情况的统计方法
-- [硬件数据的来源与限制](guide/hardware-data.md)：传感器的来源、系统与硬件的兼容范围
+- [硬件数据的来源与限制](guide/hardware-data.md)：传感器的来源、统计方法与系统兼容范围
 - [硬件适配](guide/hardware-support.md)：未适配硬件的提示、提交适配数据的方法与报告的内容
+  - [支持的硬件](guide/hardware-support/supported.md)：已适配的处理器、主板芯片、内存控制器、硬盘、USB 硬盘盒与显卡
 
 ## 开发指南
 
@@ -73,6 +74,8 @@
 - [原生宿主](architecture/host.md)：启动、采样调度、窗口、托盘与监控
 - [原生界面](architecture/frontend.md)：数据与偏好、表格、区域绘制、对话框与辅助技术
 - [特权服务](architecture/privileged-service.md)：安装、授权边界、IPC 与验证
+  - [内核传感器的读取](architecture/privileged-service/sensors.md)：PawnIO 模块、内存与主板传感器、SMU 表，以及硬件探测的保护
+  - [PawnIO 驱动的准备](architecture/privileged-service/pawnio.md)：安装包的校验、安装与修复、替换其他软件的注册与旧版迁移
 - [管理员启动](architecture/administrator-startup.md)：启动通道、权限切换与迁移
 - [系统任务管理器替换](architecture/task-manager.md)：启动路径、开启与恢复、更新和卸载
 

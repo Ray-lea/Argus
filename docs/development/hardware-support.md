@@ -118,7 +118,7 @@ node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"
 
 特征码 `superio:` 后为芯片的 ID。报告只含芯片 ID，不含寄存器内容：读取未知芯片的寄存器可能改变芯片的状态。
 
-增加芯片时，以数据手册或 Linux 内核的 hwmon 驱动为依据，确认进入配置模式的方法、监测基址与寄存器。访问规则见[SMU 与主板传感器](../architecture/privileged-service.md#smu-与主板传感器)。主板电压的分压与接线因型号而异，未确认的不显示。
+增加芯片时，以数据手册或 Linux 内核的 hwmon 驱动为依据，确认进入配置模式的方法、监测基址与寄存器。访问规则见[SMU 与主板传感器](../architecture/privileged-service/sensors.md#smu-与主板传感器)。主板电压的分压与接线因型号而异，未确认的不显示。
 
 ## 增加处理器系列
 
@@ -154,4 +154,4 @@ node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"
 - 只增加只读操作。需要写入寄存器、新的驱动模块或更高权限时，先在 Issue 中讨论。
 - 写明每个字段的来源，例如数据手册、内核驱动或报告编号。
 - 无法确认的字段保留缺失，界面显示“—”。
-- 完成后更新[硬件数据的来源与限制](../guide/hardware-data.md)中的支持范围。
+- 在同一提交中更新[支持的硬件](../guide/hardware-support/supported.md)：按产品系列填写，不列 SMU 表版本号、偏移与设备 ID。
