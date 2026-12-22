@@ -382,10 +382,11 @@ fn a_process_names_its_parent_and_children() {
 fn pending_processes_contribute_identity_but_no_counter_readings() {
     let mut fake = machine();
     let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
-    let mut pending = row(10, 4, "new.exe", 0., 0);
+    // Raw values that would change the sums and the order if they were read.
+    let mut pending = row(10, 4, "new.exe", 90., 900);
     pending.counters_pending = true;
     pending.gpu = 5.;
-    let mut sibling = row(11, 4, "mixed.exe", 0., 0);
+    let mut sibling = row(11, 4, "mixed.exe", 50., 500);
     sibling.counters_pending = true;
     snapshot.processes = vec![pending, sibling, row(12, 4, "mixed.exe", 0., 20)];
 
@@ -411,6 +412,21 @@ fn pending_processes_contribute_identity_but_no_counter_readings() {
     assert_eq!(mixed["memoryMiB"], 20.);
     assert!(groups["programs"][1]["cpuPercent"].is_null());
     assert!(groups["programs"][1]["memoryMiB"].is_null());
+}
+
+#[test]
+fn measured_processes_rank_above_pending_ones() {
+    let mut fake = machine();
+    let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+    let mut pending = row(10, 4, "new.exe", 90., 900);
+    pending.counters_pending = true;
+    snapshot.processes = vec![pending, row(11, 4, "measured.exe", 1., 10)];
+
+    for sort in [ProcessSort::Cpu, ProcessSort::Memory] {
+        let list = processes(&fake, sort, 2, None, false).unwrap();
+        assert_eq!(list["processes"][0]["pid"], 11);
+        assert_eq!(list["processes"][1]["pid"], 10);
+    }
 }
 
 #[test]
