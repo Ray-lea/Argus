@@ -43,13 +43,17 @@ export function sides(pair) {
 
 const finite = (value) => (Number.isFinite(value) ? value : null);
 
-// QueryProcessCycleTime can fail even when the other process counters are available.
-function cycles(mark) {
-  if (!mark?.processes.length) return null;
+// Each mark samples the live processes again. A PID can also be reused.
+function cycleDelta(before, after) {
+  if (!before?.processes.length || before.processes.length !== after?.processes.length) return null;
+  const starts = new Map(before.processes.map((process) => [process.pid, process]));
   let total = 0;
-  for (const { cpuCycles } of mark.processes) {
-    if (!Number.isFinite(cpuCycles)) return null;
-    total += cpuCycles;
+  for (const { pid, created, cpuCycles } of after.processes) {
+    const start = starts.get(pid);
+    if (!start || start.created !== created) return null;
+    if (!Number.isFinite(start.cpuCycles) || !Number.isFinite(cpuCycles)) return null;
+    total += cpuCycles - start.cpuCycles;
+    starts.delete(pid);
   }
   return total;
 }
@@ -87,9 +91,7 @@ export function phaseFigures(result) {
   return result.summaries.map((summary) => {
     const before = marks.get(`${summary.tag}-begin`);
     const after = marks.get(`${summary.tag}-end`);
-    const start = cycles(before);
-    const end = cycles(after);
-    const spent = start !== null && end !== null ? end - start : null;
+    const spent = cycleDelta(before, after);
     const frames = summary.observedFrames;
     const drawn = before && after ? draws.filter((event) => event.atQpc >= before.qpc100ns && event.atQpc <= after.qpc100ns).map((event) => event.totalUs / 1000).sort((a, b) => a - b) : [];
     return {

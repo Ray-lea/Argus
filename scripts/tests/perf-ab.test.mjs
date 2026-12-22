@@ -4,7 +4,7 @@ import { assignments, compare, format, phaseFigures, sides } from "../lib/perf-a
 
 // A perf-native result with one phase: `cycles` spent over ten seconds and `frames` presented.
 function result(cycles, frames, extra = {}) {
-  const mark = (tag, total, qpc100ns) => ({ event: "mark", tag, qpc100ns, processes: [{ cpuCycles: total * 0.75 }, { cpuCycles: total * 0.25 }] });
+  const mark = (tag, total, qpc100ns) => ({ event: "mark", tag, qpc100ns, processes: [{ pid: 7, created: 10, cpuCycles: total * 0.75 }, { pid: 12, created: 20, cpuCycles: total * 0.25 }] });
   return {
     events: [mark("0-scroll-begin", 1e9, 1000), mark("0-scroll-end", 1e9 + cycles, 2000), { event: "sample" }, ...(extra.draws ?? [])],
     summaries: [
@@ -51,11 +51,24 @@ test("a missing cycle counter at either mark excludes only the cycle figures", (
   assert.equal(phaseFigures(idle)[0].figures.mcyclesPerSecond, 0);
 });
 
+test("cycle deltas need the same processes at both marks, in any order", () => {
+  const run = result(1e9, 100);
+  const end = run.events[1].processes;
+  const figures = () => phaseFigures(run)[0].figures;
+  end.reverse();
+  assert.equal(figures().mcyclesPerFrame, 10);
+  const exited = end.pop();
+  assert.equal(figures().mcyclesPerFrame, null);
+  assert.equal(figures().cpuMsPerSecond, run.summaries[0].cpuMsPerSecond);
+  end.push({ ...exited, pid: 42 });
+  assert.equal(figures().mcyclesPerSecond, null);
+  end[1] = { ...exited, created: 30 };
+  assert.equal(figures().mcyclesPerSecond, null);
+});
+
 test("end-of-phase memory covers the job across adapters and preserves missing readings", () => {
   const run = result(100, 10, { privateWorkingSetMiB: 32 });
   const mark = run.events[1];
-  mark.processes[0].pid = 7;
-  mark.processes[1].pid = 12;
   const memory = () => phaseFigures(run)[0].figures;
   assert.equal(memory().privateWorkingSetMiB, 32);
   assert.equal(memory().gpuLocalMiB, null);
