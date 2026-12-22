@@ -298,7 +298,9 @@ async function local() {
     /^User-agent: \*\nContent-Signal: ai-train=(?:yes|no), search=(?:yes|no), ai-input=(?:yes|no)\n/.test(robots) &&
       robots.includes("\nDisallow: /*index.md$\n"),
     "Invalid robots.txt",
-  );  const anthropicGroup =
+  );
+
+  const anthropicGroup =
     "# Anthropic crawlers, refused by name.\n" +
     "User-agent: ClaudeBot\n" +
     "User-agent: Claude-Web\n" +
