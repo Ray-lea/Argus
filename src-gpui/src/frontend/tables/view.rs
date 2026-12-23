@@ -217,6 +217,7 @@ impl Desktop {
                         marks,
                         entries,
                         list_widths,
+                        eased: false,
                     },
                     sort,
                     cx,
@@ -238,8 +239,8 @@ impl Desktop {
         }
     }
     /// The list's vertical scrollbar for a page that draws it beside the table:
-    /// the process page, whose list is drawn narrower than it is laid out while
-    /// the details pane opens or closes.
+    /// the process page, where it fades in at the edge the list takes back from
+    /// the details pane.
     pub(in crate::frontend) fn table_scrollbar(&self, cx: &App) -> Option<scrollbar::Scrollbar> {
         // The distribution view draws no rows, so it has nothing to scroll.
         if self.process.rows.is_empty() || self.shows_treemap() {
@@ -542,7 +543,9 @@ impl Desktop {
         let available = window.viewport_size().width
             - px(24.)
             - px(
-                if self.nav.page == Page::Processes && self.details_shown() {
+                // Until it has faded out: the columns stay where they are
+                // beside it.
+                if self.nav.page == Page::Processes && self.charts.pane_fade.placed() {
                     self.details_display_width(window)
                 } else {
                     0.
@@ -588,6 +591,7 @@ impl Desktop {
             HashMap::new()
         };
         let entries = self.list_entries(page);
+        let returned = self.charts.pane_fade.returned(&self.charts.live_motions);
         let changed = table.update(cx, |state, cx| {
             let mut changed = false;
             // A column dragged to a width is drawn at it already: a glide to
@@ -600,6 +604,12 @@ impl Desktop {
                 }
             }
             if stale {
+                // The details pane has just given its room back.
+                let returned = returned
+                    .filter(|_| page == Page::Processes && available > state.delegate().available);
+                let eased = returned.is_some();
+                state.delegate_mut().arrival =
+                    returned.map(|transform| Arrival::beyond(state, transform));
                 if state.delegate_mut().configure(
                     page,
                     rows,
@@ -615,6 +625,7 @@ impl Desktop {
                         marks: name_marks::Shown::load(&self.prefs),
                         entries,
                         list_widths,
+                        eased,
                     },
                     sort,
                     cx,

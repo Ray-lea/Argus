@@ -7,6 +7,7 @@
 //! `filters` keep the lists' orders and column filters, `totals` the figures
 //! above the process columns.
 use super::*;
+mod arrival;
 mod body;
 mod cell_text;
 mod cells;
@@ -39,6 +40,7 @@ mod totals;
 mod tracks;
 mod view;
 mod width_rows;
+use arrival::Arrival;
 pub(super) use cells::row_icon_id;
 pub(super) use delegate::NativeTable;
 use display::{ListEntry, copied_cell, display_cell, entry_cell, pending_start_type};

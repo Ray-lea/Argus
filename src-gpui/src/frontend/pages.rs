@@ -45,7 +45,6 @@ impl Desktop {
                         .into_any_element();
                 }
                 let vitals = self.vitals_band(window, cx);
-                let table = self.table_view(window, cx);
                 // A hidden pane shown for one row (`details_peek`) is done
                 // with once that row is no longer selected: selecting it
                 // again later keeps the pane hidden.
@@ -58,11 +57,14 @@ impl Desktop {
                 // room before the pane fades in, and takes the room back once
                 // it has faded out. Its rows are laid out once each time, and
                 // stay where they are for a selection that comes back sooner.
+                // What the list then shows in the pane's place fades in.
                 let width = if self.details_present(cx) {
                     px(self.details_display_width(window))
                 } else {
                     px(0.)
                 };
+                // After the pane: the columns share the room it leaves them.
+                let table = self.table_view(window, cx);
                 let pane = (width > px(0.)).then(|| self.details_pane(width, cx));
                 let list = div()
                     .absolute()
@@ -73,8 +75,13 @@ impl Desktop {
                     .child(table);
                 // Drawn here rather than in the table, at the list's edge:
                 // the bar, and under it the list's groups beside it.
-                let bar = self.table_scrollbar(cx);
-                let rail = self.table_group_rail();
+                let (fade, motions) = (&self.charts.pane_fade, &self.charts.live_motions);
+                let bar = self
+                    .table_scrollbar(cx)
+                    .map(|bar| fade.draw_returned(bar, motions));
+                let rail = self
+                    .table_group_rail()
+                    .map(|rail| fade.draw_returned(rail, motions));
                 // A search narrows the list: an accent ring around it says so at a glance.
                 let filtered = self.process.searching();
                 let accent = self.nav.palette.accent;

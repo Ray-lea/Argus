@@ -28,6 +28,10 @@ pub(super) struct TableLayout<'a> {
     /// measure, and the widths its columns were dragged to (`fills`).
     pub(super) entries: Option<ListEntries<'a>>,
     pub(super) list_widths: BTreeMap<String, f32>,
+    /// Whether the columns ease to the widths other `available` room gives
+    /// them, as when the details pane has gone. A window size takes effect
+    /// at once.
+    pub(super) eased: bool,
 }
 /// A column easing from one width to another.
 #[derive(Clone, Copy)]
@@ -144,6 +148,7 @@ impl NativeTable {
             marks,
             entries,
             list_widths,
+            eased,
         } = layout;
         let rows_changed = !Arc::ptr_eq(&self.rows, &rows);
         let had_rows = !self.rows.is_empty();
@@ -217,7 +222,7 @@ impl NativeTable {
         let animate = (page == Page::Processes || (fills(page) && had_rows))
             && self.page == page
             && !self.columns.is_empty()
-            && self.available == available
+            && (self.available == available || eased)
             && !restyled
             && !cx.reduce_motion();
         let shown: HashMap<&'static str, f32> = self

@@ -1,0 +1,23 @@
+{
+  "about": "进程页详细信息面板设为自动显示时，单击选中的行取消选中后面板的消失过程（界面动画开启，模拟快照，窗口较宽）。面板淡出期间列表的列宽不变：inspectColumns 的 state.visible 与选中时相同；淡出结束后列表收回宽度，各列过渡到新的宽度，新露出的列、滚动条与分组条淡入。先在列表视图单击普通进程，再在应用视图单击可展开的应用组；重新选中后列宽回到原值。录制两次过程并拼图，核对面板没有骤然消失，右侧各列也没有骤然出现。",
+  "window": [1500, 900],
+  "steps": [
+    {"control":{"page":"processes","view":"list","details":"auto","motion":"off","uiMotion":"on","sort":"name","pointerOutside":true}},
+    {"control":{"selectRow":2},"inspect":"columns","label":"list-selected"},
+
+    {"record":{"name":"list","ms":1200},"wait":500,"settle":false},
+    {"control":{"pointer":{"at":"row:2","event":"down"}},"wait":60,"settle":false},
+    {"control":{"pointer":{"event":"up"}},"wait":80,"settle":false,"inspect":"columns","label":"list-leaving","expectSame":{"state.visible.0.width":"list-selected","state.visible.0.gliding":"list-selected","state.visible.1.bounds.0":"list-selected"}},
+    {"wait":700,"inspect":"layout","label":"list-gone","expect":{"selectedRow":null,"details.shown":false,"details.opacity":0},"capture":"list-gone"},
+    {"sheet":{"name":"list-sheet","from":"list","region":[600,300,1260,330],"columns":3,"scale":1,"every":3,"limit":24}},
+    {"control":{"selectRow":2},"inspect":"columns","label":"list-back","expectSame":{"state.visible.0.width":"list-selected","state.visible.1.bounds.0":"list-selected"}},
+
+    {"control":{"view":"apps"}},
+    {"control":{"selectRow":2},"inspect":"columns","label":"apps-selected"},
+    {"record":{"name":"apps","ms":1200},"wait":500,"settle":false},
+    {"control":{"pointer":{"at":"row:2","event":"down"}},"wait":60,"settle":false},
+    {"control":{"pointer":{"event":"up"}},"wait":80,"settle":false,"inspect":"columns","label":"apps-leaving","expectSame":{"state.visible.0.width":"apps-selected","state.visible.0.gliding":"apps-selected","state.visible.1.bounds.0":"apps-selected"}},
+    {"wait":700,"inspect":"layout","label":"apps-gone","expect":{"selectedRow":null,"details.shown":false,"details.opacity":0},"capture":"apps-gone"},
+    {"sheet":{"name":"apps-sheet","from":"apps","region":[600,300,1260,330],"columns":3,"scale":1,"every":3,"limit":24}}
+  ]
+}

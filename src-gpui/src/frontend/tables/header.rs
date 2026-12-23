@@ -540,6 +540,7 @@ impl NativeTable {
         let Some(key) = self.fields.get(column).map(|field| field.key) else {
             return content;
         };
+        let content = self.arriving_cell(column, content);
         // Raised from the press until it has glided into place after the
         // release: drawn over its strip all that time (`lifted_strip`).
         let dragged = self.lifted == Some(key);

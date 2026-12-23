@@ -545,6 +545,7 @@ impl NativeTable {
         for column in 1..self.fields.len().min(self.columns.len()) {
             let width = self.columns[column].width;
             let content = self.td_content(heading, column, window, cx);
+            let content = self.arriving_cell(column, content);
             lane = lane.child(cell(width, content));
         }
         div()

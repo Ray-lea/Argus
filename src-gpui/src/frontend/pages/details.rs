@@ -149,7 +149,6 @@ impl Desktop {
     pub(super) fn details_present(&self, cx: &Context<Self>) -> bool {
         self.charts.pane_fade.show(
             self.details_shown(),
-            self.process.details_hold.is_some(),
             !cx.reduce_motion(),
             &self.charts.live_motions,
             self.render_page_later(cx),
