@@ -236,10 +236,15 @@ impl Desktop {
                 "settingsScrollY":f32::from(self.nav.settings_rail.scroll.max_offset().y),"settingsTop":self.nav.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
             layout["keyboardFocus"] = json!(self.keyboard_focus_state(window, cx));
             // The details pane's saved mode, and whether it shows now: a
-            // hidden one shows for a row whose details were asked for.
+            // hidden one shows for a row whose details were asked for. What
+            // it is about and how opaque, while it takes its place: it keeps
+            // both until it has faded out.
+            let fade = &self.charts.pane_fade;
             layout["details"] = json!({
                 "mode": self.process.details_mode.key(),
                 "shown": self.details_shown(),
+                "opacity": fade.pane_opacity(),
+                "subject": fade.subject().map(|subject| subject.id().to_owned()),
             });
             // The rows picked together with the selected one (`picks`).
             layout["pickedRows"] = json!(

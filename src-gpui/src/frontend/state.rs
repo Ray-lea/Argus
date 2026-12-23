@@ -70,8 +70,6 @@ pub(in crate::frontend) struct ProcessPageState {
     pub picks: argus_view_logic::selection::Picks,
     /// A row that can still receive the second press of a double click.
     pub details_hold: Option<row_click::DetailsHold>,
-    /// The outgoing pane's content during a close, never a selection.
-    pub closing_details: Option<String>,
     pub details_mode: DetailsMode,
     /// The row whose details were asked for while the pane is hidden: the
     /// pane shows while it stays selected, without changing the saved mode.
@@ -203,8 +201,8 @@ pub(in crate::frontend) struct ChartRuntime {
     pub placements: charts::Placements,
     /// Entering page offset followed by the retained chart layer.
     pub page_shift: Rc<Cell<Point<Pixels>>>,
-    /// Details pane drawn motion, shared with its charts (`details_pane`).
-    pub pane_motion: Rc<RefCell<charts::PaneMotion>>,
+    /// How opaque the details pane is drawn, shared with its charts (`details_pane`).
+    pub pane_fade: Rc<fade::PaneFade>,
     /// Shared entrance slide for device content and separately painted plots.
     pub slide: Option<charts::DeviceSlide>,
     /// Whether charts being built draw captions inside the frame (short performance card).
