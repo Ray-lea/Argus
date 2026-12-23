@@ -67,7 +67,19 @@
   "search": {
     "processes": "名前、PID、パスまたはサービスを検索します",
     "short": "検索",
-    "clear": "検索をクリア"
+    "clear": "検索をクリア",
+    "suggest": {
+      "fields": "フィルター項目",
+      "values": "{field}: の候補値",
+      "hint": "スペースで AND、| で OR・Tab で補完",
+      "window": "ウィンドウタイトル",
+      "user": "ユーザー",
+      "port": "ローカルまたはリモートポート",
+      "address": "ローカルまたはリモートアドレス",
+      "account": "ログオンアカウント",
+      "entry": "エントリ名",
+      "frozen": "凍結済み"
+    }
   },
   "viewMode": {
     "apps": {

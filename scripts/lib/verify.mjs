@@ -129,6 +129,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/(backend|command_backend)\.rs$/, ["localization", "process-order-held", "nav-icons"]],
   [/^src-gpui\/src\/frontend\/backend\.rs$/, ["empty-list-navigation"]],
   [/^src-gpui\/src\/frontend\/(backend\.rs$|pages\/(section_rail\.rs$|history\/(mod|table)\.rs$))|^crates\/argus-view-logic\/src\/page\.rs$/, ["search-shortcut"]],
+  [/^src-gpui\/src\/frontend\/(search_suggest|lists)\.rs$|^crates\/argus-view-logic\/src\/(search_filter|search_fold)\.rs$/, ["structured-search", "search-shortcut", "process-search-command-line"]],
   [/^src-gpui\/src\/frontend\/(pages|layout)\.rs$|^src-gpui\/src\/frontend\/tables\/filters\.rs$/, ["reveal-filtered-service"]],
   // The more menu, its items checked by position.
   [/^src-gpui\/src\/frontend\/layout\.rs$/, ["table-csv", "history-menus"]],

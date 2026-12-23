@@ -68,7 +68,19 @@
   "search": {
     "processes": "Nach Name, PID, Pfad oder Dienst suchen",
     "short": "Suchen",
-    "clear": "Suche löschen"
+    "clear": "Suche löschen",
+    "suggest": {
+      "fields": "Filterfelder",
+      "values": "Werte für {field}:",
+      "hint": "Leerzeichen für UND, | für ODER · Tab zum Vervollständigen",
+      "window": "Fenstertitel",
+      "user": "Benutzer",
+      "port": "Lokaler oder Remote-Port",
+      "address": "Lokale oder Remote-Adresse",
+      "account": "Anmeldekonto",
+      "entry": "Eintragsname",
+      "frozen": "Eingefroren"
+    }
   },
   "viewMode": {
     "apps": {

@@ -1,0 +1,128 @@
+{
+  "about": "核对结构化字段搜索、AND/OR 组合与搜索框下方字段/值自动补全浮层：在进程页与连接页检查 `pid:`、`cmd:`、`proto:`、`state:`、`lport:`、空格 AND、`|` OR 与未知前缀回退，并打开字段与枚举值补全浮层截图核对排版与文字审计。",
+  "window": [1200, 760],
+  "steps": [
+    {
+      "control": {
+        "page": "processes",
+        "view": "list",
+        "details": "closed",
+        "motion": "off",
+        "pointerOutside": true,
+        "sample": {
+          "set": {
+            "/processes": [
+              {
+                "pid": 10068,
+                "ppid": 100,
+                "name": "chrome.exe",
+                "createTime": 20,
+                "windowsProcess": false,
+                "cpu": 4,
+                "company": "Contoso",
+                "path": "C:\\Program Files\\Chrome\\chrome.exe",
+                "privateWs": 67108864,
+                "commandLine": "\"C:\\Program Files\\Chrome\\chrome.exe\" --type=gpu-process --port 4200"
+              },
+              {
+                "pid": 10069,
+                "ppid": 10068,
+                "name": "chrome.exe",
+                "createTime": 21,
+                "windowsProcess": false,
+                "cpu": 2,
+                "company": "Contoso",
+                "path": "C:\\Program Files\\Chrome\\chrome.exe",
+                "privateWs": 33554432,
+                "commandLine": "\"C:\\Program Files\\Chrome\\chrome.exe\" --type=renderer"
+              },
+              {
+                "pid": 2048,
+                "ppid": 4,
+                "name": "svchost.exe",
+                "createTime": 30,
+                "windowsProcess": true,
+                "cpu": 1,
+                "company": "Microsoft",
+                "path": "C:\\Windows\\System32\\svchost.exe",
+                "privateWs": 16777216,
+                "commandLine": "C:\\Windows\\System32\\svchost.exe -k netsvcs"
+              }
+            ],
+            "/system/processCount": 3
+          }
+        }
+      },
+      "wait": 500
+    },
+    {
+      "control": { "query": "pid:10068" },
+      "inspect": "layout",
+      "label": "proc-pid-exact",
+      "expect": { "visibility.pids": [10068] }
+    },
+    {
+      "control": { "query": "pid:100" },
+      "inspect": "layout",
+      "label": "proc-pid-prefix",
+      "expect": { "visibility.pids": [10068, 10069] }
+    },
+    {
+      "control": { "query": "company:contoso renderer" },
+      "inspect": "layout",
+      "label": "proc-field-and-fuzzy",
+      "expect": { "visibility.pids": [10069] }
+    },
+    {
+      "control": { "query": "pid:10068 | cmd:netsvcs" },
+      "inspect": "layout",
+      "label": "proc-field-or",
+      "expect": { "visibility.pids": [2048, 10068] }
+    },
+    {
+      "control": { "query": "C:\\Windows\\System32" },
+      "inspect": "layout",
+      "label": "proc-colon-fallback",
+      "expect": { "visibility.pids": [2048] }
+    },
+    {
+      "control": { "query": "" },
+      "wait": 200
+    },
+    {
+      "control": { "keys": ["ctrl-f"] },
+      "wait": 300,
+      "capture": "processes-field-suggest"
+    },
+    {
+      "control": { "keys": ["escape"] },
+      "wait": 200
+    },
+    {
+      "control": { "page": "network", "pointerOutside": true },
+      "wait": 400
+    },
+    {
+      "control": { "keys": ["ctrl-f"] },
+      "wait": 300,
+      "capture": "network-field-suggest"
+    },
+    {
+      "control": { "query": "proto:" },
+      "wait": 200
+    },
+    {
+      "control": { "keys": ["ctrl-f", "right"] },
+      "wait": 300,
+      "capture": "network-value-suggest"
+    },
+    {
+      "control": { "keys": ["down", "tab"] },
+      "wait": 300,
+      "inspect": "layout",
+      "label": "network-after-tab",
+      "expect": { "keyboardFocus": "titleSearch" },
+      "capture": "network-after-tab"
+    }
+  ]
+}

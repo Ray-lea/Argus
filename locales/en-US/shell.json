@@ -68,7 +68,19 @@
   "search": {
     "processes": "Search name, PID, path or service",
     "short": "Search",
-    "clear": "Clear search"
+    "clear": "Clear search",
+    "suggest": {
+      "fields": "Filter fields",
+      "values": "Values for {field}:",
+      "hint": "Space for AND, | for OR · Tab to complete",
+      "window": "Window title",
+      "user": "User",
+      "port": "Local or remote port",
+      "address": "Local or remote address",
+      "account": "Logon account",
+      "entry": "Entry name",
+      "frozen": "Frozen"
+    }
   },
   "viewMode": {
     "apps": {

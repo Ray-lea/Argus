@@ -1360,6 +1360,7 @@ impl Desktop {
                 self.process.search.update(cx, |s, cx| {
                     s.set_value(self.process.query.clone(), window, cx)
                 });
+                self.process.search_suggest.reset();
                 self.table_chrome.horizontal = 0.;
                 self.drop_menu(cx);
                 // The network page shows its last rows when they were built for
@@ -1655,6 +1656,10 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if std::mem::take(&mut self.process.search_suggest.swallowed_key) {
+            cx.stop_propagation();
+            return;
+        }
         let key = event.keystroke.key.as_str();
         let m = event.keystroke.modifiers;
         if self.process.details_hold.is_some() {

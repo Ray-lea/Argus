@@ -47,6 +47,7 @@ mod reorder;
 mod row_click;
 mod rules;
 mod scrollbar;
+mod search_suggest;
 mod sensor_hint;
 use mirror::{PlacedAt, left_to_right, physical};
 mod shift;
@@ -605,6 +606,7 @@ impl Desktop {
                 query: String::new(),
                 queries: HashMap::new(),
                 search: search.clone(),
+                search_suggest: search_suggest::SearchSuggestState::default(),
                 composing: None,
                 expanded: HashSet::new(),
                 tree_expanded: HashSet::new(),
@@ -753,19 +755,56 @@ impl Desktop {
             cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
                 InputEvent::Change => {
                     this.process.query = this.process.search.read(cx).value().to_string();
+                    this.process.search_suggest.dismissed = false;
+                    let cursor = this.process.search.read(cx).cursor();
+                    let query = this.process.query.clone();
+                    this.process
+                        .search_suggest
+                        .sync_context(this.nav.page, &query, cursor);
                     this.rebuild_rows(false, cx);
+                    cx.notify();
+                }
+                InputEvent::Focus => {
+                    this.process.search_suggest.reset();
+                    let value = this.process.search.read(cx).value().to_string();
+                    let cursor = this.process.search.read(cx).cursor();
+                    this.process
+                        .search_suggest
+                        .sync_context(this.nav.page, &value, cursor);
+                    cx.notify();
+                }
+                InputEvent::Blur => {
+                    this.process.search_suggest.dismissed = false;
                     cx.notify();
                 }
                 InputEvent::PressEnter { .. } => {
                     this.nav.focus.focus(window, cx);
                 }
-                _ => {}
             }),
         );
-        // Marked text changes notify without an event.
+        // Marked text and cursor changes notify without an event.
         this.subscriptions
             .push(cx.observe_in(&search, window, |this, _, window, cx| {
-                this.composition_settled(window, cx)
+                this.composition_settled(window, cx);
+                this.note_search_input_observed(window, cx);
+            }));
+        // Intercept Tab, Enter, Up/Down, and Esc for the search suggestion
+        // popover before GPUI keybindings (`FocusNext`, `Input::Enter`) run.
+        let main_window = window.window_handle();
+        let desktop = cx.weak_entity();
+        this.subscriptions
+            .push(cx.intercept_keystrokes(move |event, window, cx| {
+                if window.window_handle() != main_window {
+                    return;
+                }
+                let consumed = desktop
+                    .update(cx, |this, cx| {
+                        this.intercept_search_suggest_key(&event.keystroke, window, cx)
+                    })
+                    .unwrap_or(false);
+                if consumed {
+                    cx.stop_propagation();
+                }
             }));
         this.publish_monitor_state();
         this.watch_menu_window(window, cx);

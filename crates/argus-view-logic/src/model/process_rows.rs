@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use argus_core::{ProcessRow, Snapshot};
+use argus_core::Snapshot;
 
 use super::process_tree::tree_rows;
 use super::user_groups::{USER_SECTION, UserGroup, UserGroups};
@@ -53,8 +53,20 @@ pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Ve
     let keys = by_app
         .then(|| AppKeys::of_shown(&snapshot.processes, |p| super::shown_process(&options, p)));
     // The widths measured with every row open leave the windows out: a
-    // long title would widen the Name column for every row.
-    let windows = (by_app && !options.open).then(|| Windows::of(snapshot));
+    // long title would widen the Name column for every row. Window titles are
+    // also indexed when a structured query filters by `win:`.
+    let has_win_filter = !options.open
+        && crate::search_filter::StructuredQuery::parse(
+            crate::search_filter::SearchScope::Processes,
+            options.query,
+        )
+        .branches()
+        .iter()
+        .any(|b| {
+            b.iter()
+                .any(|c| matches!(c, crate::search_filter::Clause::Field { field: "win", .. }))
+        });
+    let windows = ((by_app && !options.open) || has_win_filter).then(|| Windows::of(snapshot));
     let mut rows = match options.users {
         Some(users) => user_rows(snapshot, users, &options, keys.as_ref(), windows.as_ref()),
         None => {
@@ -264,7 +276,11 @@ fn user_rows(
     for (idx, process) in snapshot.processes.iter().enumerate() {
         parts[users.group_of(process)].push(idx as u32);
     }
-    let searching = !crate::search_fold::Query::parse(options.query).is_empty();
+    let searching = !crate::search_filter::StructuredQuery::parse(
+        crate::search_filter::SearchScope::Processes,
+        options.query,
+    )
+    .is_empty();
     let mut out = Vec::with_capacity(snapshot.processes.len() + users.groups.len());
     for (group, part) in users.groups.iter().zip(parts) {
         if part.is_empty() {
@@ -342,44 +358,174 @@ pub(super) fn group_rows(
         Some(group) => scoped_key(&key, &group.id),
         None => key,
     };
-    let query = crate::search_fold::Query::parse(options.query);
-    let matches = |p: &ProcessRow| {
-        let contains = |value: &str| query.finds(value);
-        query.is_empty()
-            || query.finds_pid(p.pid)
-            || contains(&p.name)
-            || p.description.as_deref().is_some_and(contains)
-            || p.company.as_deref().is_some_and(contains)
-            || p.path.as_deref().is_some_and(contains)
-            // Digits alone ask for a process ID; command lines are full of
-            // numbers that would match unrelated processes.
-            || p.facts.command_line.as_deref().is_some_and(|line| query.finds_text(line))
-            || p.web_view.as_deref().is_some_and(|w| {
-                w.host_name.as_deref().is_some_and(contains)
-                    || w.host_description.as_deref().is_some_and(contains)
-            })
-            || web_role(p).is_some_and(|role| contains(&role))
-            || p.subprocess.as_deref().is_some_and(|sub| {
-                sub.work_units.iter().any(|u| contains(&u.title))
-                    || sub
-                        .role
-                        .and_then(subprocess_role_text)
-                        .is_some_and(|role| contains(&role))
-            })
-            || options
-                .hosted
-                .get(&u64::from(p.pid))
-                .is_some_and(|names| names.iter().any(|name| contains(name)))
+    let query = crate::search_filter::StructuredQuery::parse(
+        crate::search_filter::SearchScope::Processes,
+        options.query,
+    );
+    let sessions_by_id: HashMap<u32, &argus_core::sessions::LogonSession> =
+        snapshot.sessions.iter().map(|s| (s.id, s)).collect();
+    let window_matches = |idx: u32, needle: &str| {
+        windows.is_some_and(|windows| {
+            windows
+                .of_process(idx)
+                .iter()
+                .any(|&w| crate::search_fold::contains(&snapshot.windows[w as usize].title, needle))
+        })
     };
+    let matches_process_clause =
+        |idx: u32, clause: &crate::search_filter::Clause, branch_len: usize| {
+            let p = &processes[idx as usize];
+            let contains =
+                |haystack: &str, needle: &str| crate::search_fold::contains(haystack, needle);
+            match clause {
+                crate::search_filter::Clause::Field { field, value } => match *field {
+                    "pid" => crate::search_filter::number_starts_with(p.pid, value),
+                    "ppid" => crate::search_filter::number_starts_with(p.ppid, value),
+                    "name" => {
+                        contains(&p.name, value)
+                            || p.description.as_deref().is_some_and(|d| contains(d, value))
+                            || p.web_view.as_deref().is_some_and(|w| {
+                                w.host_name.as_deref().is_some_and(|h| contains(h, value))
+                                    || w.host_description
+                                        .as_deref()
+                                        .is_some_and(|d| contains(d, value))
+                            })
+                    }
+                    "cmd" => p
+                        .facts
+                        .command_line
+                        .as_deref()
+                        .is_some_and(|line| contains(line, value)),
+                    "path" => p.path.as_deref().is_some_and(|path| contains(path, value)),
+                    "desc" => p
+                        .description
+                        .as_deref()
+                        .is_some_and(|desc| contains(desc, value)),
+                    "company" => p
+                        .company
+                        .as_deref()
+                        .is_some_and(|company| contains(company, value)),
+                    "win" => window_matches(idx, value),
+                    "svc" => options
+                        .hosted
+                        .get(&u64::from(p.pid))
+                        .is_some_and(|names| names.iter().any(|name| contains(name, value))),
+                    "user" => match sessions_by_id.get(&p.session_id) {
+                        Some(session) => {
+                            contains(&session.user, value)
+                                || (!session.domain.is_empty()
+                                    && contains(
+                                        &format!("{}\\{}", session.domain, session.user),
+                                        value,
+                                    ))
+                        }
+                        None => {
+                            let system_label = argus_core::i18n::text("processes.user.system");
+                            crate::search_filter::matches_enum("system", Some(&system_label), value)
+                        }
+                    },
+                    "arch" => p
+                        .facts
+                        .architecture
+                        .is_some_and(|arch| crate::search_filter::matches_enum(arch, None, value)),
+                    "elevated" => p.facts.elevated.is_some_and(|elevated| {
+                        crate::search_filter::matches_bool(elevated, value)
+                    }),
+                    "status" => {
+                        let suspended_label = argus_core::i18n::text("processes.suspended");
+                        let efficiency_label =
+                            argus_core::i18n::text("processes.column.efficiency.label");
+                        let frozen_label = argus_core::i18n::text("shell.search.suggest.frozen");
+                        let normal_label = argus_core::i18n::text("processes.priority.normal");
+                        (p.suspended
+                            && crate::search_filter::matches_enum(
+                                "suspended",
+                                Some(&suspended_label),
+                                value,
+                            ))
+                            || (p.efficiency
+                                && crate::search_filter::matches_enum(
+                                    "efficiency",
+                                    Some(&efficiency_label),
+                                    value,
+                                ))
+                            || (p.frozen
+                                && crate::search_filter::matches_enum(
+                                    "frozen",
+                                    Some(&frozen_label),
+                                    value,
+                                ))
+                            || (!p.suspended
+                                && !p.efficiency
+                                && !p.frozen
+                                && crate::search_filter::matches_enum(
+                                    "normal",
+                                    Some(&normal_label),
+                                    value,
+                                ))
+                    }
+                    _ => false,
+                },
+                crate::search_filter::Clause::Text(term) => {
+                    let digits_only = crate::search_filter::Clause::is_digits(term);
+                    // Standalone digit terms ask for a process ID; command lines are
+                    // full of numbers that would match unrelated processes. When
+                    // combined with another term in the same branch (`port 4200`),
+                    // command lines are searched too.
+                    let cmd_allowed = !digits_only || branch_len > 1;
+                    (digits_only && crate::search_fold::pid_starts_with(p.pid, term))
+                        || contains(&p.name, term)
+                        || p.description.as_deref().is_some_and(|d| contains(d, term))
+                        || p.company.as_deref().is_some_and(|c| contains(c, term))
+                        || p.path.as_deref().is_some_and(|path| contains(path, term))
+                        || (cmd_allowed
+                            && p.facts
+                                .command_line
+                                .as_deref()
+                                .is_some_and(|line| contains(line, term)))
+                        || p.web_view.as_deref().is_some_and(|w| {
+                            w.host_name.as_deref().is_some_and(|h| contains(h, term))
+                                || w.host_description
+                                    .as_deref()
+                                    .is_some_and(|d| contains(d, term))
+                        })
+                        || web_role(p).is_some_and(|role| contains(&role, term))
+                        || p.subprocess.as_deref().is_some_and(|sub| {
+                            sub.work_units.iter().any(|u| contains(&u.title, term))
+                                || sub
+                                    .role
+                                    .and_then(subprocess_role_text)
+                                    .is_some_and(|role| contains(&role, term))
+                        })
+                        || options
+                            .hosted
+                            .get(&u64::from(p.pid))
+                            .is_some_and(|names| names.iter().any(|name| contains(name, term)))
+                        || window_matches(idx, term)
+                }
+            }
+        };
+    let matches = |idx: u32| query.matches(|clause, len| matches_process_clause(idx, clause, len));
     let compare = |a: &Row, b: &Row| compare_rows(a, b, options.sort, options.descending);
     // One of the process's windows has a title the search finds.
     let titled = |idx: u32| {
         !query.is_empty()
             && windows.is_some_and(|windows| {
-                windows
-                    .of_process(idx)
-                    .iter()
-                    .any(|&window| query.finds(&snapshot.windows[window as usize].title))
+                !windows.of_process(idx).is_empty()
+                    && query.branches().iter().any(|branch| {
+                        branch.iter().any(|clause| match clause {
+                            crate::search_filter::Clause::Field {
+                                field: "win",
+                                value,
+                            }
+                            | crate::search_filter::Clause::Text(value) => {
+                                window_matches(idx, value)
+                            }
+                            _ => false,
+                        }) && branch
+                            .iter()
+                            .all(|clause| matches_process_clause(idx, clause, branch.len()))
+                    })
             })
     };
     let named_process = |idx: u32, depth: usize| {
@@ -459,12 +605,16 @@ pub(super) fn group_rows(
                 } else {
                     String::new()
                 };
-                // A search that names the app shows all of it; otherwise only the matches.
-                let shown = if !query.is_empty() && !query.finds(&label) && !query.finds(name) {
+                // A plain search that names the app shows all of it; structured
+                // field filters always check each member individually.
+                let shown = if !query.is_empty()
+                    && (query.has_fields()
+                        || (!query.matches_plain_text(&label) && !query.matches_plain_text(name)))
+                {
                     let shown: Vec<u32> = members
                         .iter()
                         .copied()
-                        .filter(|&idx| matches(&processes[idx as usize]) || titled(idx))
+                        .filter(|&idx| matches(idx))
                         .collect();
                     if shown.is_empty() {
                         continue;
@@ -547,7 +697,7 @@ pub(super) fn group_rows(
                 .iter()
                 .copied()
                 .filter(|&idx| visible(idx))
-                .filter(|&idx| matches(&processes[idx as usize]))
+                .filter(|&idx| matches(idx))
                 .map(|idx| named_process(idx, 0))
                 .collect();
         }
@@ -1753,5 +1903,87 @@ mod tests {
                 .all(|r| !r.title.contains("Extension: Contoso Adblock")
                     && !r.detail.contains("Embedded document"))
         );
+    }
+
+    #[test]
+    fn structured_field_queries_filter_processes_and_combine_with_and_or() {
+        let mut p1 = process(10068, 100, 1, "chrome", 5.);
+        p1["path"] = json!(r"C:\Program Files\Chrome\chrome.exe");
+        p1["commandLine"] = json!(r#""chrome.exe" --type=gpu-process --port 4200"#);
+        p1["company"] = json!("Contoso");
+        p1["architecture"] = json!("x64");
+        p1["elevated"] = json!(false);
+        p1["sessionId"] = json!(1);
+
+        let mut p2 = process(10069, 10068, 2, "chrome", 2.);
+        p2["path"] = json!(r"C:\Program Files\Chrome\chrome.exe");
+        p2["commandLine"] = json!(r#""chrome.exe" --type=renderer"#);
+        p2["company"] = json!("Contoso");
+        p2["architecture"] = json!("x64");
+        p2["elevated"] = json!(false);
+        p2["sessionId"] = json!(1);
+        p2["efficiency"] = json!(true);
+
+        let mut p3 = process(2048, 4, 3, "svchost", 1.);
+        p3["path"] = json!(r"C:\Windows\System32\svchost.exe");
+        p3["company"] = json!("Microsoft");
+        p3["architecture"] = json!("x64");
+        p3["elevated"] = json!(true);
+        p3["sessionId"] = json!(0);
+
+        let snapshot: Arc<Snapshot> = Arc::new(
+            serde_json::from_value(json!({
+                "processes": [p1, p2, p3],
+                "sessions": [{
+                    "id": 1,
+                    "user": "Alice",
+                    "domain": "WORKSTATION",
+                    "current": true,
+                    "disconnected": false
+                }],
+                "windows": [{
+                    "pid": 10068,
+                    "handle": 100,
+                    "title": "Design Review"
+                }]
+            }))
+            .unwrap(),
+        );
+        let pids = |mode, query| -> Vec<u32> {
+            searched_in(&snapshot, mode, query)
+                .iter()
+                .filter_map(Row::pid)
+                .collect()
+        };
+
+        // Prefix PID filter isolates a single member even inside an app group.
+        assert_eq!(pids(ProcessView::List, "pid:10068"), [10068]);
+        assert_eq!(pids(ProcessView::List, "pid:100"), [10068, 10069]);
+        let app_rows = searched_in(&snapshot, ProcessView::Apps, "pid:10068");
+        let app_member_pids: Vec<u32> = app_rows
+            .iter()
+            .filter(|r| r.depth > 0)
+            .filter_map(Row::pid)
+            .collect();
+        assert_eq!(app_member_pids, [10068]);
+
+        // Field + fuzzy term (AND), plus `|` (OR).
+        assert_eq!(pids(ProcessView::List, "company:contoso renderer"), [10069]);
+        assert_eq!(
+            pids(ProcessView::List, "pid:10068 | elevated:true"),
+            [10068, 2048]
+        );
+        assert_eq!(pids(ProcessView::List, "ppid:10068"), [10069]);
+        assert_eq!(pids(ProcessView::List, "cmd:4200"), [10068]);
+        assert_eq!(pids(ProcessView::List, "win:design"), [10068]);
+        assert_eq!(pids(ProcessView::List, "user:alice"), [10068, 10069]);
+        assert_eq!(pids(ProcessView::List, "user:system"), [2048]);
+        assert_eq!(pids(ProcessView::List, "status:efficiency"), [10069]);
+
+        // Plain path with colon falls back to normal search.
+        assert_eq!(pids(ProcessView::List, r"C:\Windows\System32"), [2048]);
+
+        // Incomplete field leaves list unfiltered.
+        assert_eq!(pids(ProcessView::List, "pid:").len(), 3);
     }
 }
