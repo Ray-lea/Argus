@@ -482,30 +482,7 @@ impl Desktop {
     /// along its foot opens the pages most visits are for.
     fn project_links(&mut self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
-        let manifest = argus_app::config::manifest();
-        let address = |url: &str| {
-            url.trim_start_matches("https://")
-                .trim_end_matches('/')
-                .to_owned()
-        };
-        let website = text(manifest, "homepage");
-        let website_mark = widgets::logo(MARK).into_any_element();
-        let repository_mark = div()
-            .size(px(MARK))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(9.))
-            .bg(p.ink)
-            // The page colour, opaque: the window's own background shows through Mica.
-            .child(
-                icon(
-                    "GithubIcon",
-                    widgets::solid(theme::token("window-bg", p.dark)),
-                )
-                .size(px(24.)),
-            )
-            .into_any_element();
+        let website = text(argus_app::config::manifest(), "homepage");
         div()
             .mt(px(8.))
             .grid()
@@ -513,8 +490,8 @@ impl Desktop {
             .gap(px(8.))
             .child(self.project_link(
                 "website",
-                website_mark,
-                address(website),
+                widgets::logo(MARK).into_any_element(),
+                widgets::shown_address(website).to_owned(),
                 p.accent,
                 || crate::app_command::AppCommand::OpenHomepage,
                 &WEBSITE_PAGES,
@@ -522,8 +499,8 @@ impl Desktop {
             ))
             .child(self.project_link(
                 "repository",
-                repository_mark,
-                address(crate::updater::REPO),
+                widgets::github_mark(MARK, &p).into_any_element(),
+                widgets::shown_address(crate::updater::REPO).to_owned(),
                 p.ink,
                 || crate::app_command::AppCommand::OpenRepository,
                 &REPOSITORY_PAGES,

@@ -1,5 +1,5 @@
 {
-  "about": "逐步截取首次启动引导的每一步（x64 模拟快照，共 10 步），窗口为首次启动的默认尺寸 1000×680。每一步核对 `dialog.step` 与 `dialog.stepScrollY`（当前步骤内容的纵向滚动范围，为 0 时无需滚动），再补免安装版的第一步与以管理员身份运行时的“特权服务”一步。在最小窗口（640×480）中把界面放大到 150%，捕获中间两步，核对页脚换行后各按钮均完整可见。用 Enter 前进，与单击“下一步”相同。更换 `--language` 可复核九种语言。恢复默认尺寸并模拟读不出设置文件，核对手动打开引导和新版本说明后 dialog 仍为空。",
+  "about": "逐步截取首次启动引导的每一步（x64 模拟快照，共 10 步），窗口为首次启动的默认尺寸 1000×680。每一步核对 `dialog.step` 与 `dialog.stepScrollY`（当前步骤内容的纵向滚动范围，为 0 时无需滚动），再补免安装版的第一步与以管理员身份运行时的“特权服务”一步，并用 `skippedRequest` 核对第一步的官网与 GitHub 仓库卡片各自的打开命令。在最小窗口（640×480）中把界面放大到 150%，捕获中间两步，核对页脚换行后各按钮均完整可见。用 Enter 前进，与单击“下一步”相同。更换 `--language` 可复核九种语言。恢复默认尺寸并模拟读不出设置文件，核对手动打开引导和新版本说明后 dialog 仍为空。",
   "window": [1000, 680],
   "steps": [
     { "control": { "page": "processes", "theme": "dark", "pointerOutside": true, "dialog": "onboarding", "args": { "step": 0 } }, "wait": 900,
@@ -30,6 +30,11 @@
         "dialog": "onboarding", "args": { "step": 0 } }, "wait": 900,
       "inspect": "layout", "label": "welcome-portable",
       "expect": { "dialog.step": 0, "dialog.stepScrollY": 0 }, "capture": "0-welcome-portable" },
+    { "note": "Each official address opens from its card and leaves the onboarding where it is." },
+    { "control": { "clickAnchor": "onboarding-source-website" }, "inspect": "layout", "label": "open-website",
+      "expect": { "skippedRequest.command": "open_homepage", "dialog.step": 0 } },
+    { "control": { "clickAnchor": "onboarding-source-repository" }, "inspect": "layout", "label": "open-repository",
+      "expect": { "skippedRequest.command": "open_repository", "dialog.step": 0 } },
     { "control": { "dismiss": true } },
     { "control": { "data": { "info": { "version": "0.1.0", "elevated": true, "updated": false, "taskManager": false, "portable": false } },
         "dialog": "onboarding", "args": { "step": 6 } }, "wait": 900,
