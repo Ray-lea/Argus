@@ -1897,6 +1897,9 @@ impl Desktop {
             if this.nav.page_unseen.replace(false) {
                 this.hold_entrance(window, cx);
             }
+            if this.nav.page == Page::History {
+                this.history_entrance_restarted(window, cx);
+            }
         });
     }
     /// Whether the page is still entering after a page change.
@@ -1904,6 +1907,15 @@ impl Desktop {
         !cx.reduce_motion()
             && self.nav.page_direction != 0.
             && self.nav.page_switched.elapsed() < PAGE_ENTER
+    }
+    /// How much of the page's slide is still to come: nothing once it is
+    /// over, or when pages do not slide.
+    pub(in crate::frontend) fn entrance_left(&self, cx: &App) -> Duration {
+        if self.page_entering(cx) {
+            PAGE_ENTER.saturating_sub(self.nav.page_switched.elapsed())
+        } else {
+            Duration::ZERO
+        }
     }
 }
 

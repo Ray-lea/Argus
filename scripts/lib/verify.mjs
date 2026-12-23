@@ -32,6 +32,8 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/(hardware_support|dialogs\/support_report)\.rs$|^crates\/(argus-core\/src\/hardware\/support|argus-view-logic\/src\/hardware_report)\.rs$/, ["hardware-support", "hardware-support-disks"]],
   [/^src-gpui\/src\/frontend\/pages\/(history|watch)\/|^crates\/argus-view-logic\/src\/history_series\.rs$/, ["history-page", "history-menus", "history-picker"]],
   [/^src-gpui\/src\/frontend\/(pages\/history\/(mod|readings|state)|pages\/performance\/rail_view|monitors)\.rs$|^crates\/(argus-core\/src\/history\/mod|argus-view-logic\/src\/monitor_projection)\.rs$/, ["gpu-numbering"]],
+  // What the history page draws while it slides in.
+  [/^src-gpui\/src\/frontend\/(pages\/history\/(axes|mod|state|lanes\/(column|mod))|widgets)\.rs$/, ["history-enter"]],
   [/^src-gpui\/src\/frontend\/pages\/history\/settings\.rs$/, ["history-settings", "setting-folds"]],
   [/^src-gpui\/src\/frontend\/pages\/performance\/disk_details|^crates\/argus-view-logic\/src\/disk_health_sheet\.rs$/, ["disk-details-layout", "disk-details-held", "disk-counters-unavailable"]],
   [/^(src-gpui\/src\/frontend\/pages\/performance\/disk_details|crates\/argus-core\/src\/hardware\/disk_details)(?:\.rs$|\/)/, ["hardware-support-disks"]],

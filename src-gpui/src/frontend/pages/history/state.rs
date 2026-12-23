@@ -344,9 +344,20 @@ pub(super) struct Glide {
 /// time, when the card is drawn again.
 pub(super) struct Gliding {
     pub(super) plots: Vec<Glide>,
+    /// When the window ended at `end`: when the card was drawn, or when the
+    /// page's slide it was drawn during ends.
     pub(super) drawn: Instant,
     pub(super) end: f64,
     pub(super) step: Duration,
+}
+
+impl Gliding {
+    /// Where the window ends at `now` while the textures alone move; none
+    /// once it has moved a step and the card is to be drawn again.
+    pub(super) fn end_at(&self, now: Instant) -> Option<f64> {
+        let elapsed = now.saturating_duration_since(self.drawn);
+        (elapsed < self.step).then_some(self.end + elapsed.as_secs_f64() * 1000.)
+    }
 }
 
 /// The displayed window moving towards the target.
@@ -435,6 +446,11 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) axes: std::collections::HashMap<u64, super::axes::AxisEase>,
     /// Whether an axis was easing in the last draw.
     pub(super) axes_moving: bool,
+    /// The page came into view and is yet to be drawn with the
+    /// readings asked for then. Until it is, axes, overlays and the newest
+    /// bucket go straight to where they belong: what they would ease from is
+    /// left over from when the page was last shown, or from no readings.
+    pub(super) arriving: bool,
     /// The table's processes: of a moment (`history_frame`; nothing when no
     /// frame is recorded there), or of a range (`history_table`).
     pub(super) frame: Heard<Rc<HistoryFrame>>,
@@ -930,6 +946,7 @@ impl Default for HistoryState {
             reveal_moving: false,
             axes: Default::default(),
             axes_moving: false,
+            arriving: true,
             frame: Heard::NotYet,
             table: None,
             first: None,
@@ -1632,7 +1649,7 @@ impl HistoryState {
 
 #[cfg(test)]
 mod tests {
-    use super::{HistoryState, Kinds, Marked, Range, Section, TableMode, Told};
+    use super::{Gliding, HistoryState, Kinds, Marked, Range, Section, TableMode, Told};
     use crate::frontend::pages::history::series::{HOUR, MINUTE, SECOND};
     use std::time::Duration;
 
@@ -1654,6 +1671,26 @@ mod tests {
         assert!(!state.needs_long_preview(generation));
         state.follow = false;
         assert!(!state.needs_long_preview(state.generation));
+    }
+
+    #[test]
+    fn curves_drawn_during_the_slide_glide_on_from_where_they_stand() {
+        let now = std::time::Instant::now();
+        let slide = Duration::from_millis(250);
+        // Drawn at the start of the slide for the window at its end.
+        let gliding = Gliding {
+            plots: Vec::new(),
+            drawn: now + slide,
+            end: 1000.,
+            step: Duration::from_millis(50),
+        };
+        assert_eq!(gliding.end_at(now), Some(1000.));
+        assert_eq!(gliding.end_at(now + slide), Some(1000.));
+        assert_eq!(
+            gliding.end_at(now + slide + Duration::from_millis(10)),
+            Some(1010.)
+        );
+        assert_eq!(gliding.end_at(now + slide * 2), None);
     }
 
     #[test]

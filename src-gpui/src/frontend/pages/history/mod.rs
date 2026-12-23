@@ -486,6 +486,15 @@ impl Desktop {
         !cx.reduce_motion()
     }
 
+    /// Whether what a lane draws eases to what its readings change: its axes,
+    /// its overlay and its newest bucket. Not while the page slides in, nor
+    /// before the readings asked for then are drawn
+    /// (`HistoryState::arriving`): easing there drew the curves' textures
+    /// anew in every frame of the slide.
+    fn history_lane_motion(&self, cx: &App) -> bool {
+        self.history_motion(cx) && !self.perf.history.arriving && !self.page_entering(cx)
+    }
+
     fn history_source_live(&self) -> bool {
         self.perf.history.source == Source::System
             || self.perf.history.run.is_some_and(|run| run.live)
@@ -535,8 +544,14 @@ impl Desktop {
         // curves keep the texture drawn for the readings' own window and move it.
         // The state keeps whole milliseconds; the window drawn ends at the
         // exact time, as the frames that only move the textures place them.
+        // While the page slides in, the curves stand still on it
+        // (`history_glide`): they are drawn where they are to be when the
+        // slide ends, and glide on from there. Drawn for the present, they
+        // then jumped by all the window had moved during the slide.
         let data = self.history_clock();
-        let precise = flowing.then(|| precise_now_ms() - self.history_lag() as f64);
+        let slide = self.entrance_left(cx);
+        let precise = flowing
+            .then(|| precise_now_ms() + slide.as_secs_f64() * 1000. - self.history_lag() as f64);
         let clock = precise.map_or(data, |end| end.floor() as i64);
         self.perf.history.anchor(clock);
         self.perf.history.flow_windows = None;
@@ -584,6 +599,10 @@ impl Desktop {
         let chart = self.history_chart(self.perf.history.shown_now(), window, cx);
         let glides = std::mem::take(&mut self.perf.history.glides);
         self.perf.history.gliding = None;
+        // Drawn with all that was asked for on arrival: what changes from
+        // now on eases.
+        self.perf.history.arriving &=
+            self.awaits(&Answer::HistoryPoints) || self.awaits(&Answer::HistoryChannels);
         if easing
             || self.perf.history.separate_ticks_until.is_some()
             || lanes_moving
@@ -606,14 +625,14 @@ impl Desktop {
                 let step = Duration::from_secs_f32((pixels / speed / 1000.).clamp(0.001, 1.));
                 self.perf.history.gliding = Some(state::Gliding {
                     plots: glides,
-                    drawn: now,
+                    drawn: now + slide,
                     end,
                     step,
                 });
                 self.schedule_history_glide(window, cx);
             } else {
                 let pixel = Duration::from_secs_f32((1. / speed / 1000.).clamp(0.016, 1.));
-                self.history_flow_later(pixel, window, cx);
+                self.history_flow_later(slide + pixel, window, cx);
             }
         }
         div()
@@ -688,7 +707,8 @@ impl Desktop {
         }
         // While the page slides in, the curves move with it as drawn: every
         // frame of the slide draws the window, and moving the textures would
-        // draw the card again in each.
+        // draw the card again in each. They were drawn for the slide's end
+        // (`history_chart_region`).
         if self.nav.page_enter_pending || self.page_entering(cx) {
             return;
         }
@@ -721,16 +741,27 @@ impl Desktop {
         let Some(gliding) = &mut self.perf.history.gliding else {
             return;
         };
-        let elapsed = gliding.drawn.elapsed();
-        let moved = elapsed < gliding.step && {
-            let end = gliding.end + elapsed.as_secs_f64() * 1000.;
+        let moved = gliding.end_at(Instant::now()).is_some_and(|end| {
             gliding.plots.iter_mut().all(|glide| {
                 glide.plot.start = glide.start.at(end);
                 glide.plot.end = end;
                 glide.plot.glide(glide.bounds.get(), end, window)
             })
-        };
+        });
         if !moved {
+            self.redraw_region_alone(regions::RegionKind::HistoryChart, window);
+        }
+    }
+
+    /// The page's slide starts again after its first frame (`hold_entrance`)
+    /// and so ends later than the card was drawn for: it is drawn again in
+    /// the frame that follows, for the new end.
+    pub(in crate::frontend) fn history_entrance_restarted(
+        &self,
+        window: &Window,
+        cx: &Context<Self>,
+    ) {
+        if self.history_flowing(cx) && self.page_entering(cx) {
             self.redraw_region_alone(regions::RegionKind::HistoryChart, window);
         }
     }
@@ -1253,13 +1284,15 @@ impl Desktop {
     }
 
     /// The page comes into view: a following window ends at the present at
-    /// once (`HistoryState::settle`), with no pointer or drag left over from
-    /// when the page was last shown.
+    /// once (`HistoryState::settle`), the lanes show their first readings
+    /// without easing to them (`HistoryState::arriving`), and no pointer or
+    /// drag is left over from when the page was last shown.
     pub(in crate::frontend) fn history_enter(&mut self) {
         self.history_restore();
         let clock = self.history_clock();
         self.perf.history.anchor(clock);
         self.perf.history.settle();
+        self.perf.history.arriving = true;
         self.perf.history.hover = None;
         self.perf.history.drag = None;
     }
@@ -1997,6 +2030,8 @@ impl Desktop {
     ) {
         let clock = self.history_clock();
         let motion = self.history_motion(cx);
+        // What the user changes eases, whatever is still being read.
+        self.perf.history.arriving = false;
         match command {
             Command::Show(id) => self.perf.history.show(&id),
             Command::AddLane(id) => {
