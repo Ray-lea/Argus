@@ -975,10 +975,15 @@ impl Desktop {
                 .into_iter()
                 .next()?;
             (gauge.parts.len() == 2).then(|| {
+                let base = if gauge.short.is_empty() {
+                    gauge.name.clone()
+                } else {
+                    gauge.short.clone()
+                };
                 gauge
                     .parts
                     .iter()
-                    .map(|part| format!("{}{}", gauge.short, part.mark))
+                    .map(|part| format!("{base}{}", part.mark))
                     .collect::<Vec<_>>()
             })
         });
