@@ -737,7 +737,7 @@ pub fn font_size(scale: f32) -> i32 {
 /// follow a lower or higher one within bounds, so that they fill its
 /// height rather than leave it empty around small text.
 pub fn size_scale(height: i32, scale: f32) -> f32 {
-    scale * (height as f32 / (48. * scale)).clamp(0.6, 1.25)
+    scale * (height as f32 / (48. * scale)).clamp(0.85, 1.25)
 }
 
 /// A value's figure and its unit: "12.4" and " MB/s", the unit drawn
@@ -969,7 +969,7 @@ pub fn lay_out_within(
         } else {
             usize::from(look.rows.clamp(1, 2))
         };
-        if desired == 2 && height - margin < 2 * font {
+        if desired == 2 && height - margin < font {
             1
         } else {
             desired
@@ -2397,14 +2397,14 @@ mod tests {
         );
         assert_eq!(held.width, layout.width - 10);
         // A taskbar too low for two rows sets them side by side, everything
-        // smaller; the small taskbar's 30 px still takes two rows, scaled
-        // down: 9 px text, padding 5, inner 4, 12 between columns.
+        // smaller; the small taskbar's 30 px keeps two rows of its usual
+        // 13 px text, scaled by its height: padding 7, inner 6.
         let low = lay_out(&groups, 30, 1., look(Style::Labels), &Even, None);
-        assert_eq!(low.font, 9);
-        assert_eq!(low.width, 5 + 30 + 4 + 40 + 5);
+        assert_eq!(low.font, 13);
+        assert_eq!(low.width, 7 + 30 + 6 + 40 + 7);
         assert_eq!(
             values(&low.runs)[1].baseline - values(&low.runs)[0].baseline,
-            12
+            13
         );
         // Windows 10's 40 px taskbar still takes two rows of 13 px.
         let lower = lay_out(&groups, 40, 1., look(Style::Labels), &Even, None);
@@ -2765,8 +2765,7 @@ mod tests {
             &Even,
             None,
         );
-        assert!(low.runs.iter().any(|run| run.size == 13));
-        assert!(low.runs.iter().all(|run| run.size < 13 || run.text == "41"));
+        assert!(low.runs.iter().any(|run| run.size == 17));
     }
 
     #[test]

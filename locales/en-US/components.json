@@ -58,7 +58,7 @@
   "metrics": {
     "title": "Readings shown",
     "desc": "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.",
-    "taskbarDesc": "Drag categories or readings to reorder; hover a selected reading to rename it or swap read/write positions.",
+    "taskbarDesc": "Drag categories or readings to reorder; click ⋯ beside a selected reading for its text, name/value/unit and colors, or hover to swap read/write positions.",
     "group": {
       "cpu": "CPU",
       "memory": "Memory",

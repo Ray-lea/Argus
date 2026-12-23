@@ -158,7 +158,7 @@ impl Desktop {
         &self,
         key: String,
         anchor: String,
-        group: SharedString,
+        _group: SharedString,
         swap: Option<AnyElement>,
         cx: &Context<Self>,
     ) -> AnyElement {
@@ -169,19 +169,13 @@ impl Desktop {
             .naming
             .as_ref()
             .is_some_and(|naming| naming.key == key);
-        let tip = wording("open");
+        let tip = label("components.taskbar.item.title");
         let more = self
             .btn_small(anchor.clone(), "", Some("MoreIcon"), Tone::Ghost)
             .flex_none()
             .accessibility_label(tip.clone())
             .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
             .when(open, |more| more.bg(p.press))
-            // Clear rather than hidden: a hidden box takes no presses and
-            // leaves assistive technology nothing to find.
-            .when(!open, |more| {
-                more.opacity(0.)
-                    .group_hover(group, |style| style.opacity(1.))
-            })
             // Where the box opens.
             .child(anchor_probe(anchor.clone(), self.nav.anchors.clone()))
             // Not a press on the option: it neither checks nor drags it.
