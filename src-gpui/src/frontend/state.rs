@@ -396,12 +396,68 @@ pub(in crate::frontend) struct OverlayModalState {
     pub fonts: FontCatalog,
 }
 
+/// One of a taskbar reading's six colour slots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::frontend) enum ItemColorSlot {
+    Label,
+    Value,
+    Line0Label,
+    Line0Value,
+    Line1Label,
+    Line1Value,
+}
+
+impl ItemColorSlot {
+    pub fn from_part(part: &str) -> Option<Self> {
+        match part {
+            "label" => Some(Self::Label),
+            "value" => Some(Self::Value),
+            "l0label" => Some(Self::Line0Label),
+            "l0value" => Some(Self::Line0Value),
+            "l1label" => Some(Self::Line1Label),
+            "l1value" => Some(Self::Line1Value),
+            _ => None,
+        }
+    }
+
+    pub fn part(self) -> &'static str {
+        match self {
+            Self::Label => "label",
+            Self::Value => "value",
+            Self::Line0Label => "l0label",
+            Self::Line0Value => "l0value",
+            Self::Line1Label => "l1label",
+            Self::Line1Value => "l1value",
+        }
+    }
+
+    pub fn anchor(self) -> &'static str {
+        match self {
+            Self::Label => "taskbarItemColor-label-custom",
+            Self::Value => "taskbarItemColor-value-custom",
+            Self::Line0Label => "taskbarItemColor-l0label-custom",
+            Self::Line0Value => "taskbarItemColor-l0value-custom",
+            Self::Line1Label => "taskbarItemColor-l1label-custom",
+            Self::Line1Value => "taskbarItemColor-l1value-custom",
+        }
+    }
+
+    pub fn is_line(self) -> bool {
+        !matches!(self, Self::Label | Self::Value)
+    }
+
+    pub fn is_label(self) -> bool {
+        matches!(self, Self::Label | Self::Line0Label | Self::Line1Label)
+    }
+}
+
 /// Which monitor colour field is being edited in the colour picker popover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::frontend) enum ColorTarget {
     DesktopValue,
     TaskbarLabel,
     TaskbarValue,
+    TaskbarItem(ItemColorSlot),
 }
 
 /// Active mouse drag inside the colour picker popover.

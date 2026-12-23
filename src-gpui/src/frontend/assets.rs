@@ -224,6 +224,26 @@ pub fn spin_arrow(up: bool, color: Hsla, scale: f32, cx: &App) -> Option<Arc<Ren
     Some(image)
 }
 
+/// The rainbow ring marking a reading's custom colour entry, rasterized at
+/// `scale` so its colours stay separate from the interface's icon tint.
+pub fn rainbow_ring(scale: f32, cx: &App) -> Option<Arc<RenderImage>> {
+    thread_local! {
+        static RINGS: RefCell<Option<(u32, Arc<RenderImage>)>> = RefCell::new(None);
+    }
+    let key = scale.to_bits();
+    if let Some((cached, image)) = RINGS.with_borrow(|rings| rings.clone())
+        && cached == key
+    {
+        return Some(image);
+    }
+    let image = cx
+        .svg_renderer()
+        .render_single_frame(include_bytes!("../../../resources/rainbow-ring.svg"), scale)
+        .ok()?;
+    RINGS.with_borrow_mut(|rings| *rings = Some((key, image.clone())));
+    Some(image)
+}
+
 pub struct Assets;
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {

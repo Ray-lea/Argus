@@ -27,6 +27,16 @@ impl Desktop {
         // The taskbar name box is the components page's: another page (a
         // key can switch with it open) leaves the name as it was.
         if self.nav.page != Page::Components {
+            if self.monitors.naming.is_some()
+                && self.overlay.color_picker.is_some_and(|open| {
+                    matches!(
+                        open.target,
+                        crate::frontend::state::ColorTarget::TaskbarItem(_)
+                    )
+                })
+            {
+                self.close_color_picker(true, window, cx);
+            }
             self.monitors.naming = None;
         }
         match self.nav.page {

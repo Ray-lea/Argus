@@ -8,6 +8,7 @@
 use super::*;
 use crate::frontend::layout::anchor_probe;
 use crate::frontend::monitors::{MonitorPatch, Naming, taskbar_ground};
+use crate::frontend::state::{ColorTarget, ItemColorSlot};
 use crate::frontend::widgets::ButtonExt;
 use crate::settings::{
     MAX_TASKBAR_FORMAT, MAX_TASKBAR_NAME, Metric, TaskbarItem, TaskbarLine, TaskbarMonitorPatch,
@@ -19,20 +20,8 @@ use gpui_kit::component::input::{InputEvent, InputState};
 pub(in crate::frontend) const NAME_BOX: &str = "taskbarName";
 /// The font size box on the components page.
 const SIZE_BOX: &str = "taskbarFontPx";
-/// The per-reading colour boxes: its own label and value, and those of a
-/// pair's two lines.
+/// The per-reading uptime format box.
 const FORMAT_BOX: &str = "taskbarItemUptimeFormat";
-fn color_box_key(slot: &str) -> &'static str {
-    match slot {
-        "label" => "taskbarItemLabelColor",
-        "value" => "taskbarItemValueColor",
-        "l0label" => "taskbarItemL0LabelColor",
-        "l0value" => "taskbarItemL0ValueColor",
-        "l1label" => "taskbarItemL1LabelColor",
-        "l1value" => "taskbarItemL1ValueColor",
-        _ => "taskbarItemValueColor",
-    }
-}
 
 /// The colour slots of a pair's two lines.
 const LINE_SLOTS: [[&str; 2]; 2] = [["l0label", "l0value"], ["l1label", "l1value"]];
@@ -281,32 +270,21 @@ impl Desktop {
             state.set_value(own, window, cx);
             state.focus(window, cx);
         });
-        let monitor = &self.held.settings.taskbar_monitor;
-        let item = monitor.items.get(&key).cloned().unwrap_or_default();
-        let recommended = recommended_color(reading.metric);
-        for slot in ["label", "value", "l0label", "l0value", "l1label", "l1value"] {
-            let base = if line_slot(slot).is_some() {
-                let parent = if slot.ends_with("label") {
-                    "label"
-                } else {
-                    "value"
-                };
-                item_color(&item, parent)
-            } else {
-                ""
-            };
-            let hex = if !item_color(&item, slot).is_empty() {
-                item_color(&item, slot).to_owned()
-            } else if !base.is_empty() {
-                base.to_owned()
-            } else {
-                recommended.to_owned()
-            };
-            let color = self.color_box(slot, window, cx);
-            color.update(cx, |state, cx| {
-                state.set_value(hex, window, cx);
-            });
+        if self
+            .overlay
+            .color_picker
+            .is_some_and(|open| matches!(open.target, ColorTarget::TaskbarItem(_)))
+        {
+            self.close_color_picker(false, window, cx);
         }
+        let item = self
+            .held
+            .settings
+            .taskbar_monitor
+            .items
+            .get(&key)
+            .cloned()
+            .unwrap_or_default();
         let format = self.format_box(window, cx);
         format.update(cx, |state, cx| {
             state.set_value(item.uptime_format.clone(), window, cx);
@@ -365,91 +343,39 @@ impl Desktop {
         self.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
     }
 
-    /// A per-reading colour box, made once: Enter or leaving it keeps the
-    /// colour typed.
-    fn color_box(
-        &mut self,
-        part: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Entity<InputState> {
-        let key = color_box_key(part);
-        if let Some(input) = self.overlay.inputs.get(key).cloned() {
-            return input;
-        }
-        let part = part.to_owned();
-        let input = cx.new(|cx| InputState::new(window, cx));
-        self.subscriptions.push(cx.subscribe_in(
-            &input,
-            window,
-            move |this, state, event, window, cx| match event {
-                InputEvent::Change => cx.notify(),
-                InputEvent::PressEnter { .. } => {
-                    this.apply_color_input(state, &part, false, window, cx)
-                }
-                InputEvent::Blur => this.apply_color_input(state, &part, true, window, cx),
-                _ => {}
-            },
-        ));
-        self.overlay.inputs.insert(key.into(), input.clone());
-        input
-    }
-
-    /// Keeps the colour typed for the reading in the box; invalid text goes
-    /// back to the colour it had.
-    fn apply_color_input(
-        &mut self,
-        input: &Entity<InputState>,
-        part: &str,
-        restore_invalid: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// The colour the picker opens with for one of the reading's slots: its
+    /// own colour, then its pair's fallback, then the recommended device
+    /// colour.
+    pub(super) fn item_color_current(&self, slot: ItemColorSlot) -> String {
         let Some(key) = self
             .monitors
             .naming
             .as_ref()
             .map(|naming| naming.key.clone())
         else {
-            return;
+            return "#FFFFFF".to_owned();
         };
-        let monitor = self.held.settings.taskbar_monitor.clone();
-        let mut item = monitor.items.get(&key).cloned().unwrap_or_default();
-        let raw = input.read(cx).value().to_string();
-        let trimmed = raw.trim();
-        let current = item_color(&item, part).to_owned();
-        if trimmed.is_empty() {
-            if current.is_empty() {
-                return;
-            }
-            set_item_color(&mut item, part, String::new());
-        } else {
-            let Some(hex) = argus_core::monitors::normalize_hex_color(trimmed) else {
-                if restore_invalid {
-                    let value = if current.is_empty() {
-                        Reading::parse(&key)
-                            .map(|reading| recommended_color(reading.metric).to_owned())
-                            .unwrap_or_else(|| "#FFFFFF".to_owned())
-                    } else {
-                        current
-                    };
-                    input.update(cx, |state, cx| state.set_value(value, window, cx));
-                }
-                return;
-            };
-            if current == hex {
-                return;
-            }
-            set_item_color(&mut item, part, hex.clone());
-            input.update(cx, |state, cx| state.set_value(hex, window, cx));
+        let monitor = &self.held.settings.taskbar_monitor;
+        let item = monitor.items.get(&key).cloned().unwrap_or_default();
+        let own = item_color(&item, slot.part());
+        if !own.is_empty() {
+            return own.to_owned();
         }
-        let patch = item_patch(&monitor, &key, item);
-        self.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
+        if slot.is_line() {
+            let parent = if slot.is_label() { "label" } else { "value" };
+            let base = item_color(&item, parent);
+            if !base.is_empty() {
+                return base.to_owned();
+            }
+        }
+        Reading::parse(&key)
+            .map(|reading| recommended_color(reading.metric).to_owned())
+            .unwrap_or_else(|| "#FFFFFF".to_owned())
     }
 
     /// Gives the reading in the box a colour of its own, or clears it to
     /// follow the monitor's usual colours.
-    fn save_item_color(
+    pub(super) fn save_item_color(
         &mut self,
         part: &str,
         hex: Option<&str>,
@@ -469,14 +395,6 @@ impl Desktop {
         set_item_color(&mut item, part, hex.unwrap_or_default().to_owned());
         let patch = item_patch(&monitor, &key, item);
         self.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
-        if let Some(input) = self.overlay.inputs.get(color_box_key(part)).cloned() {
-            let value = hex.map(str::to_owned).unwrap_or_else(|| {
-                Reading::parse(&key)
-                    .map(|reading| recommended_color(reading.metric).to_owned())
-                    .unwrap_or_else(|| "#FFFFFF".to_owned())
-            });
-            input.update(cx, |state, cx| state.set_value(value, window, cx));
-        }
         cx.notify();
     }
 
@@ -517,8 +435,8 @@ impl Desktop {
         cx.notify();
     }
 
-    /// One per-reading colour row: its swatches, the colour code box and
-    /// the button that follows the monitor's usual colour again.
+    /// One per-reading colour row: its swatches with the rainbow custom
+    /// entry, and the button that follows the monitor's usual colour again.
     fn item_color_control(
         &self,
         part: &'static str,
@@ -527,15 +445,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let input = self.overlay.inputs.get(color_box_key(part)).cloned()?;
-        let field = self.text_field(
-            &input,
-            widgets::input(&input),
-            "#RRGGBB".into(),
-            true,
-            window,
-            cx,
-        );
+        let slot = ItemColorSlot::from_part(part)?;
         let p = self.nav.palette;
         let current = item_color(item, part);
         let current_hex = if current.is_empty() {
@@ -543,7 +453,7 @@ impl Desktop {
         } else {
             current.to_owned()
         };
-        let title = if part == "label" || part.ends_with("label") {
+        let title = if slot.is_label() {
             label("components.taskbar.labelColor.title")
         } else {
             label("components.taskbar.color.title")
@@ -571,6 +481,45 @@ impl Desktop {
                 .into_any_element()
             })
             .collect::<Vec<_>>();
+        let target = ColorTarget::TaskbarItem(slot);
+        let picker_open = self
+            .overlay
+            .color_picker
+            .is_some_and(|open| open.target == target);
+        let custom_colour = !current.is_empty()
+            && !ITEM_COLORS
+                .iter()
+                .any(|hex| current.eq_ignore_ascii_case(hex));
+        let ring = crate::frontend::assets::rainbow_ring(window.scale_factor(), cx)
+            .map(|image| img(image).size(px(18.)).into_any_element());
+        let custom = gpui_kit::base::Button::new(SharedString::from(slot.anchor()))
+            .track_focus(&self.focus_for(slot.anchor(), cx))
+            .relative()
+            .size(px(18.))
+            .flex_none()
+            .rounded_full()
+            .border_2()
+            .border_color(if picker_open || custom_colour {
+                p.accent
+            } else {
+                p.stroke_strong
+            })
+            .cursor_pointer()
+            .hover(move |style| style.border_color(p.accent))
+            .child(anchor_probe(slot.anchor(), self.nav.anchors.clone()))
+            .children(ring)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if this
+                    .overlay
+                    .color_picker
+                    .is_some_and(|open| open.target == target)
+                {
+                    this.close_color_picker(true, window, cx);
+                    return;
+                }
+                let current = this.item_color_current(slot);
+                this.open_color_picker(target, current, window, cx);
+            }));
         let follow = self
             .btn_small(
                 SharedString::from(format!("taskbarItemColor-{part}-follow")),
@@ -591,6 +540,7 @@ impl Desktop {
                     div()
                         .flex()
                         .items_center()
+                        .justify_between()
                         .gap(px(6.))
                         .child(
                             div()
@@ -599,10 +549,16 @@ impl Desktop {
                                 .text_color(p.muted)
                                 .child(title),
                         )
-                        .child(div().flex_1().min_w_0().child(field))
                         .child(follow),
                 )
-                .child(div().flex().items_center().gap(px(5.)).children(swatches))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .children(swatches)
+                        .child(custom),
+                )
                 .into_any_element(),
         )
     }
@@ -635,15 +591,15 @@ impl Desktop {
         if self.monitors.naming.is_none() {
             return;
         }
-        if keep {
-            for slot in ["label", "value", "l0label", "l0value", "l1label", "l1value"] {
-                if let Some(input) = self.overlay.inputs.get(color_box_key(slot)).cloned() {
-                    self.apply_color_input(&input, slot, true, window, cx);
-                }
-            }
-            if let Some(input) = self.overlay.inputs.get(FORMAT_BOX).cloned() {
-                self.apply_format_input(&input, true, window, cx);
-            }
+        if keep && let Some(input) = self.overlay.inputs.get(FORMAT_BOX).cloned() {
+            self.apply_format_input(&input, true, window, cx);
+        }
+        if self
+            .overlay
+            .color_picker
+            .is_some_and(|open| matches!(open.target, ColorTarget::TaskbarItem(_)))
+        {
+            self.close_color_picker(keep, window, cx);
         }
         let Some(naming) = self.monitors.naming.take() else {
             return;

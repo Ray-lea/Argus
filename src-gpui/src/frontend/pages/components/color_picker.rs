@@ -31,6 +31,7 @@ fn anchor_id(target: ColorTarget) -> &'static str {
         ColorTarget::DesktopValue => "color-swatch-desktop-value",
         ColorTarget::TaskbarLabel => "color-swatch-taskbar-label",
         ColorTarget::TaskbarValue => "color-swatch-taskbar-value",
+        ColorTarget::TaskbarItem(slot) => slot.anchor(),
     }
 }
 
@@ -104,11 +105,12 @@ impl ColorPickerState {
 }
 
 impl Desktop {
-    fn target_hex(&self, target: ColorTarget) -> &str {
+    fn target_hex(&self, target: ColorTarget) -> String {
         match target {
-            ColorTarget::DesktopValue => &self.held.settings.desktop_monitor.value_color,
-            ColorTarget::TaskbarLabel => &self.held.settings.taskbar_monitor.label_color,
-            ColorTarget::TaskbarValue => &self.held.settings.taskbar_monitor.value_color,
+            ColorTarget::DesktopValue => self.held.settings.desktop_monitor.value_color.clone(),
+            ColorTarget::TaskbarLabel => self.held.settings.taskbar_monitor.label_color.clone(),
+            ColorTarget::TaskbarValue => self.held.settings.taskbar_monitor.value_color.clone(),
+            ColorTarget::TaskbarItem(slot) => self.item_color_current(slot),
         }
     }
 
@@ -149,6 +151,9 @@ impl Desktop {
                     window,
                     cx,
                 );
+            }
+            ColorTarget::TaskbarItem(slot) => {
+                self.save_item_color(slot.part(), Some(&hex), window, cx);
             }
         }
     }
@@ -228,9 +233,8 @@ impl Desktop {
             return;
         }
         let raw = input.read(cx).value().to_string();
-        let Some(normalized) =
-            picker.submit_hex(&raw, self.target_hex(picker.target), restore_invalid)
-        else {
+        let saved = self.target_hex(picker.target);
+        let Some(normalized) = picker.submit_hex(&raw, &saved, restore_invalid) else {
             return;
         };
         self.overlay.color_picker = Some(picker);
@@ -239,7 +243,7 @@ impl Desktop {
                 state.set_value(normalized.clone(), window, cx)
             });
         }
-        if normalized != self.target_hex(picker.target) {
+        if normalized != saved {
             self.apply_target_hex(picker.target, normalized, window, cx);
         }
         cx.notify();
@@ -319,6 +323,34 @@ impl Desktop {
         }
     }
 
+    /// Opens the picker for `target` from `current`, focusing the colour code
+    /// box as the page's own swatches do.
+    pub(super) fn open_color_picker(
+        &mut self,
+        target: ColorTarget,
+        current: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (hue, sat, val) = parse_hex_color(&current)
+            .map(rgb_to_hsv)
+            .unwrap_or((145., 0.8, 0.62));
+        self.overlay.color_picker = Some(ColorPickerState {
+            target,
+            hue,
+            sat,
+            val,
+            drag: None,
+            hex_dirty: false,
+        });
+        let input = self.hex_input(&current, window, cx);
+        input.update(cx, |state, cx| {
+            state.set_value(current, window, cx);
+            state.focus(window, cx);
+        });
+        cx.notify();
+    }
+
     pub(super) fn color_swatch_button(
         &self,
         target: ColorTarget,
@@ -357,24 +389,8 @@ impl Desktop {
                     this.close_color_picker(true, window, cx);
                     return;
                 }
-                let current = this.target_hex(target).to_owned();
-                let (hue, sat, val) = parse_hex_color(&current)
-                    .map(rgb_to_hsv)
-                    .unwrap_or((145., 0.8, 0.62));
-                this.overlay.color_picker = Some(ColorPickerState {
-                    target,
-                    hue,
-                    sat,
-                    val,
-                    drag: None,
-                    hex_dirty: false,
-                });
-                let input = this.hex_input(&current, window, cx);
-                input.update(cx, |state, cx| {
-                    state.set_value(current, window, cx);
-                    state.focus(window, cx);
-                });
-                cx.notify();
+                let current = this.target_hex(target);
+                this.open_color_picker(target, current, window, cx);
             }))
             .into_any_element()
     }
@@ -570,19 +586,27 @@ impl Desktop {
                             MouseButton::Left,
                             cx.listener(|this, _, window, cx| {
                                 this.close_color_picker(true, window, cx);
+                                cx.stop_propagation();
                             }),
                         )
                         .on_mouse_down(
                             MouseButton::Right,
                             cx.listener(|this, _, window, cx| {
                                 this.close_color_picker(true, window, cx);
+                                cx.stop_propagation();
                             }),
                         )
                         .on_scroll(|_, _, cx| cx.stop_propagation())
                         .child(panel),
                 ),
             )
-            .with_priority(gpui_kit::base::POPUP_PRIORITY - 1)
+            // The reading's picker opens over its settings box, which sits
+            // just below the page's own popup layer.
+            .with_priority(if matches!(picker.target, ColorTarget::TaskbarItem(_)) {
+                gpui_kit::base::POPUP_PRIORITY
+            } else {
+                gpui_kit::base::POPUP_PRIORITY - 1
+            })
             .into_any_element(),
         )
     }
