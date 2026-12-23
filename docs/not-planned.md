@@ -107,7 +107,7 @@ macOS 支持已列入[路线图](roadmap.md)。社区的 macOS 分支稳定之�
 
 | 需求 | 原因 | 替代做法 | 讨论 |
 | --- | --- | --- | --- |
-| 插件与自定义主题 | 需要长期稳定的扩展接口与权限边界，属于远期规划 | 单独提出所需的读数或组件 | [#493](https://github.com/Ray-lea/Argus/issues/493)、[#649](https://github.com/Ray-lea/Argus/issues/649) |
+| 自定义主题与可运行代码的插件 | 需要长期稳定的扩展接口与权限边界，属于远期规划 | 界面翻译可使用[语言插件](guide/settings/language-plugins.md)；其他需求单独提出所需的读数或组件 | [#493](https://github.com/Ray-lea/Argus/issues/493)、[#649](https://github.com/Ray-lea/Argus/issues/649) |
 | 仅提供传感器读数的特权服务 | 收窄[服务权限](guide/settings/permissions.md#特权服务)无法防范已取得管理员权限的程序，且需要不兼容的协议升级 | 无 | [#198](https://github.com/Ray-lea/Argus/issues/198) |
 | 应用使用时长统计 | 暂无规划 | 无 | [#265](https://github.com/Ray-lea/Argus/issues/265) |
 | 列出其他程序注册的全局快捷键 | Windows 没有公开的用户态接口 | 无 | [#247](https://github.com/Ray-lea/Argus/issues/247) |

@@ -199,7 +199,7 @@ impl Fixture {
             self.host,
             &state,
             Instant::now(),
-            argus_core::i18n::locale().tag(),
+            argus_core::i18n::shown_tag(),
         );
     }
 

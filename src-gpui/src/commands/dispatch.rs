@@ -40,6 +40,14 @@ pub fn execute_on_main(host: &Host, command: AppCommand) -> OnMain {
                 command: "set_language",
             }
         }
+        AppCommand::SetLanguagePlugin { id } => {
+            let (view, unsaved) = commands::set_language_plugin(host, id);
+            OnMain::Saving {
+                reply: Ok(AppReply::Settings(view)),
+                unsaved,
+                command: "set_language_plugin",
+            }
+        }
         AppCommand::SetTheme { theme } => {
             let (view, unsaved) = commands::set_theme(host, theme);
             OnMain::Saving {
@@ -92,6 +100,7 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
     let dir = host.history_dir();
     match command {
         command @ (AppCommand::SetLanguage { .. }
+        | AppCommand::SetLanguagePlugin { .. }
         | AppCommand::SetTheme { .. }
         | AppCommand::SetHotkey { .. }
         | AppCommand::SetHotkeyEnabled { .. }) => execute_on_main(host, command).complete(host),

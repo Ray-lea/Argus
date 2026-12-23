@@ -132,7 +132,8 @@ impl Startup {
     }
 }
 
-fn remove_marker(path: &Path) -> bool {
+/// Removes an empty marker file; anything else of its name stays.
+pub(crate) fn remove_marker(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0)
         && fs::remove_file(path).is_ok()
 }

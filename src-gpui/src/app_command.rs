@@ -639,6 +639,10 @@ pub enum AppCommand {
     SetLanguage {
         language: Language,
     },
+    /// Starts with the language plugin that shows now, or with none.
+    SetLanguagePlugin {
+        id: Option<String>,
+    },
     SetTheme {
         theme: Theme,
     },
@@ -1069,6 +1073,7 @@ impl AppReply {
                 .map_err(|_| decode_err()),
             "get_settings"
             | "set_language"
+            | "set_language_plugin"
             | "set_theme"
             | "complete_onboarding"
             | "set_whats_new"
@@ -1199,6 +1204,7 @@ impl AppCommand {
             Self::PrivilegedServiceStatus => "privileged_service_status",
             Self::ManagePrivilegedService { .. } => "manage_privileged_service",
             Self::SetLanguage { .. } => "set_language",
+            Self::SetLanguagePlugin { .. } => "set_language_plugin",
             Self::SetTheme { .. } => "set_theme",
             Self::AdministratorStatus => "administrator_status",
             Self::SetAdministratorMode { .. } => "set_administrator_mode",
@@ -1287,6 +1293,7 @@ impl AppCommand {
             Self::GetSettings
                 | Self::SetTheme { .. }
                 | Self::SetLanguage { .. }
+                | Self::SetLanguagePlugin { .. }
                 | Self::SetInterval { .. }
                 | Self::SetPaused { .. }
                 | Self::SetHotkey { .. }
@@ -1459,6 +1466,7 @@ impl AppCommand {
                 | Self::UpdateStatus
                 | Self::SetTheme { .. }
                 | Self::SetLanguage { .. }
+                | Self::SetLanguagePlugin { .. }
                 | Self::SetHardwareAcceleration { .. }
                 | Self::SetGraphicsAdapter { .. }
                 | Self::SetDesktopMonitor(_)

@@ -158,7 +158,7 @@ impl NativeTable {
             .as_ref()
             .is_some_and(|measured| !Arc::ptr_eq(&self.measured, measured));
         let totals_changed = self.totals != totals;
-        let locale = argus_core::i18n::locale();
+        let language = argus_core::i18n::revision();
         let byte_unit = ByteUnit::current();
         self.cell_values
             .configure(&rows, page, bits, leaks, marks, cx);
@@ -186,7 +186,7 @@ impl NativeTable {
             && self.available == available
             && self.font_size == font_size
             && self.font_epoch == font_epoch
-            && self.locale == locale
+            && self.language == language
             && self.byte_unit == byte_unit
             && self.scope.0 == scope.0
             && self.scope.1 == scope.1
@@ -217,7 +217,7 @@ impl NativeTable {
         // effect at once, as do a list's first rows.
         let restyled = self.font_size != font_size
             || self.font_epoch != font_epoch
-            || self.locale != locale
+            || self.language != language
             || self.byte_unit != byte_unit;
         let animate = (page == Page::Processes || (fills(page) && had_rows))
             && self.page == page
@@ -238,7 +238,7 @@ impl NativeTable {
             self.auto_widths.reset();
             self.fitted.clear();
         }
-        self.locale = locale;
+        self.language = language;
         self.byte_unit = byte_unit;
         self.scope = (scope.0.into(), scope.1.into());
         self.available = available;

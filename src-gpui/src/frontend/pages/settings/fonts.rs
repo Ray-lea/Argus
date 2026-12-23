@@ -385,18 +385,21 @@ impl Desktop {
         if self.overlay.fonts.reading.is_some() {
             return;
         }
-        let locale = argus_core::i18n::locale();
+        let language = argus_core::i18n::revision();
         self.overlay.fonts.reading = Some(cx.spawn_in(window, async move |this, cx| {
             let families = cx
                 .background_executor()
                 .spawn(async move {
-                    let mut families = crate::system_fonts::installed_families(locale);
+                    let mut families = crate::system_fonts::installed_families(
+                        argus_core::i18n::shown_tag(),
+                        &fonts::shown_sample(),
+                    );
                     fonts::sort(&mut families, argus_view_logic::collation::compare);
                     families
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.overlay.fonts.families = Some((locale, Rc::new(families)));
+                this.overlay.fonts.families = Some((language, Rc::new(families)));
                 this.overlay.fonts.reading = None;
                 this.follow_font_query(FontChange::Catalog, cx);
                 // The taskbar monitor's family may have been installed since.
@@ -409,10 +412,10 @@ impl Desktop {
     /// The list the dialog shows: the default family first while nothing is
     /// searched for, then the families offered for the target.
     fn font_rows(&self, target: FontTarget, query: &str) -> Option<Rc<Vec<FontRow>>> {
-        let locale = argus_core::i18n::locale();
+        let language = argus_core::i18n::revision();
         let (read_in, families) = self.overlay.fonts.families.as_ref()?;
         // Named in another language: read again (`read_fonts`) and wait.
-        if *read_in != locale {
+        if *read_in != language {
             return None;
         }
         let current = self.saved_font(target);

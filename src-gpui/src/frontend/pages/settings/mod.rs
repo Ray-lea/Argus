@@ -19,6 +19,7 @@ mod fonts;
 mod hotkey;
 mod language;
 mod name_marks;
+mod plugins;
 mod privilege;
 mod results;
 mod rules;
@@ -29,6 +30,7 @@ mod update;
 
 pub(in crate::frontend) use animation::AdapterListing;
 pub(in crate::frontend) use cards::BODY_INDENT;
+pub(in crate::frontend) use plugins::PluginPanel;
 
 pub(super) const SECTIONS: [&str; 10] = [
     "language",
@@ -121,6 +123,7 @@ impl Desktop {
                 cx,
             );
             self.read_graphics_adapters(cx);
+            self.read_plugins(window, cx);
         }
         self.request(
             crate::app_command::AppCommand::RuleStats,
@@ -242,6 +245,7 @@ impl Desktop {
                     ),
                     [lang_title],
                 ));
+                cards.push(self.plugins_setting(cx));
                 let themes = ["system", "light", "dark"]
                     .map(|value| (value, label(&format!("settings.theme.{value}"))));
                 let theme = String::from(self.held.settings.theme);

@@ -916,12 +916,12 @@ impl Flyout {
         ];
         let size = theme::font(12.);
         thread_local! {
-            static CARD_NAME_WIDTH: Cell<Option<(&'static str, u32, Pixels)>> =
+            static CARD_NAME_WIDTH: Cell<Option<(argus_core::i18n::Revision, u32, Pixels)>> =
                 const { Cell::new(None) };
         }
-        let key = (argus_core::i18n::locale().tag(), f32::from(size).to_bits());
+        let key = (argus_core::i18n::revision(), f32::from(size).to_bits());
         let name_width = CARD_NAME_WIDTH.with(|slot| match slot.get() {
-            Some((locale, bits, width)) if locale == key.0 && bits == key.1 => width,
+            Some((language, bits, width)) if language == key.0 && bits == key.1 => width,
             _ => {
                 let width = names
                     .iter()

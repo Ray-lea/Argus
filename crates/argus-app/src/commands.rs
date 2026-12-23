@@ -809,7 +809,7 @@ pub fn reveal_in_explorer(shell: &dyn ShellPort, path: String) -> Result<(), Str
     shell.reveal_in_explorer(&path)
 }
 
-/// Switches the language at once; the change is left to save
+/// Switches to a built-in language at once; the change is left to save
 /// (`SettingsStore::save`) off the interface thread.
 pub fn set_language(
     store: &SettingsStore,
@@ -817,7 +817,10 @@ pub fn set_language(
     language: Language,
     apply_catalog: impl FnOnce(Locale),
 ) -> Unsaved {
-    let unsaved = store.change(move |s| s.language = language);
+    let unsaved = store.change(move |s| {
+        s.language = language;
+        s.language_plugin = None;
+    });
     apply_catalog(language.resolve());
     shell.apply_language();
     unsaved

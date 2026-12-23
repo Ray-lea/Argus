@@ -1553,7 +1553,7 @@ impl Worker {
             return;
         }
         let now = Instant::now();
-        let locale_tag = argus_core::i18n::locale().tag();
+        let locale_tag = argus_core::i18n::shown_tag();
         self.sought.woken(wake, &self.shared);
         if wake == Wake::Timer {
             let state_guard = self.shared.state.lock().unwrap();

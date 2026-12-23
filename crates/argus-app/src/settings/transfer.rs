@@ -35,6 +35,8 @@ pub const MAX_BYTES: u64 = 4 * 1024 * 1024;
 /// omits every excluded field; import passes the running machine's current
 /// `Settings` so local values survive untouched.
 pub fn keep_local(target: &mut Settings, local: &Settings) {
+    // The plugin itself is a file of this computer's.
+    target.language_plugin.clone_from(&local.language_plugin);
     target.onboarding = local.onboarding;
     target.seen_version.clone_from(&local.seen_version);
     target.history_dir.clone_from(&local.history_dir);
@@ -387,6 +389,7 @@ mod tests {
 
     fn custom_local_settings() -> Settings {
         let mut settings = Settings {
+            language_plugin: Some("contoso.nl".into()),
             onboarding: 3,
             seen_version: "0.8.0".into(),
             history_dir: Some(PathBuf::from(r"D:\LocalOnly\History")),
@@ -430,6 +433,7 @@ mod tests {
         assert_eq!(exported_settings["theme"], "dark");
         assert_eq!(exported_settings["closeToTray"], false);
         for key in [
+            "languagePlugin",
             "onboarding",
             "seenVersion",
             "historyDir",

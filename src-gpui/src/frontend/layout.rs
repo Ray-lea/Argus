@@ -1593,12 +1593,12 @@ impl Desktop {
             .shows_treemap()
             .then(|| self.process.treemap_mode.as_str());
         let key = format!(
-            "{}|{}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{:?}|{}|{}",
             self.nav.page,
             self.nav.font_size,
             theme::font_epoch(),
             navigation_at_top,
-            argus_core::i18n::locale() as u8,
+            argus_core::i18n::revision(),
             // The history page's live button names what a click does.
             self.nav.page == Page::History && self.history_follows(),
             metric.unwrap_or_default()

@@ -272,6 +272,7 @@ impl Desktop {
                 Value::Null
             };
             layout["watchAction"] = json!(self.trace.watch_action);
+            layout["languagePlugins"] = self.overlay.plugins.test_state();
             layout["inspector"] = self.inspector_test_state(cx);
             // What a copy put in place of the clipboard (`Desktop::copy_text`).
             layout["lastCopy"] = json!(

@@ -25,6 +25,7 @@ pub mod model;
 pub mod monitor_projection;
 pub mod name_marks;
 pub mod page;
+pub mod plugins;
 pub mod prefs;
 pub mod rate_scale;
 pub mod reading_card;

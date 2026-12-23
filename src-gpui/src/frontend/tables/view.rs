@@ -614,7 +614,7 @@ impl Desktop {
                 || delegate.font_size != theme::font(12.)
                 || delegate.font_epoch != theme::font_epoch()
                 || delegate.bits != bits
-                || delegate.locale != argus_core::i18n::locale()
+                || delegate.language != argus_core::i18n::revision()
                 || delegate.byte_unit != ByteUnit::current()
         };
         let totals = if stale {

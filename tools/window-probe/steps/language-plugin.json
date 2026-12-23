@@ -1,0 +1,41 @@
+{
+  "about": "检查语言插件：启动时按设置加载 `fixtures/language-plugin.argusplugin`，页面与设置分组使用插件译文，语言插件卡片等受保护文字保持内置语言，未通过检查与需要核对的译文计入数量；停用、重新使用（先询问，再要求保留）、按 Esc 放弃与 15 秒内未回应都恢复之前的语言；跟随文件时更新画面，读到无效文件时保留上次的译文；最后删除插件。",
+  "window": [1240, 900],
+  "run": {
+    "settings": { "languagePlugin": "contoso.sample" },
+    "files": { "plugins/language/e4851f65076a171a5e1bd9d51926ccbe.argusplugin": "tools/window-probe/fixtures/language-plugin.argusplugin" }
+  },
+  "steps": [
+    { "control": { "page": "settings", "settingsSection": "language", "theme": "light", "pointerOutside": true }, "wait": 600,
+      "inspect": "layout", "label": "started",
+      "expect": { "languagePlugins.shown.id": "contoso.sample", "languagePlugins.shown.used": 24, "languagePlugins.problem": null, "languagePlugins.listed.0.refused": 1, "languagePlugins.listed.0.stale": 1 },
+      "capture": "started" },
+    { "control": { "clickAnchor": "plugin-0-stop", "pointerOutside": true }, "wait": 500, "inspect": "layout", "label": "stopped",
+      "expect": { "languagePlugins.shown": null, "languagePlugins.problem": null }, "capture": "stopped" },
+    { "control": { "clickAnchor": "plugin-0-use", "pointerOutside": true }, "wait": 500, "inspect": "layout", "label": "asked",
+      "expect": { "dialog.kind": "confirm", "languagePlugins.shown": null }, "capture": "asked" },
+    { "control": { "keys": ["enter"] }, "wait": 500, "settle": false, "inspect": "layout", "label": "trial",
+      "expect": { "dialog.kind": "confirm", "languagePlugins.trial": true, "languagePlugins.shown.id": "contoso.sample" }, "capture": "trial" },
+    { "control": { "keys": ["escape"] }, "wait": 800, "inspect": "layout", "label": "left",
+      "expect": { "dialog": null, "languagePlugins.trial": false, "languagePlugins.shown": null } },
+    { "control": { "clickAnchor": "plugin-0-use", "pointerOutside": true }, "wait": 500 },
+    { "control": { "keys": ["enter"] }, "wait": 15800, "settle": false },
+    { "inspect": "layout", "label": "timed-out",
+      "expect": { "dialog": null, "languagePlugins.trial": false, "languagePlugins.shown": null } },
+    { "control": { "clickAnchor": "plugin-0-use", "pointerOutside": true }, "wait": 500 },
+    { "control": { "keys": ["enter"] }, "wait": 500, "settle": false },
+    { "control": { "keys": ["enter"] }, "wait": 800, "inspect": "layout", "label": "kept",
+      "expect": { "dialog": null, "languagePlugins.trial": false, "languagePlugins.shown.id": "contoso.sample" } },
+    { "control": { "clickAnchor": "plugin-0-stop", "pointerOutside": true }, "wait": 500 },
+    { "control": { "languagePlugin": { "follow": "tools/window-probe/fixtures/language-plugin.argusplugin" } }, "wait": 1000, "inspect": "layout", "label": "followed",
+      "expect": { "languagePlugins.following": "shown", "languagePlugins.shown.id": "contoso.sample" }, "capture": "followed" },
+    { "control": { "clickAnchor": "plugin-unfollow", "pointerOutside": true }, "wait": 500, "inspect": "layout", "label": "unfollowed",
+      "expect": { "languagePlugins.following": null, "languagePlugins.shown": null } },
+    { "control": { "languagePlugin": { "follow": "tools/window-probe/fixtures/readme-trace.json" } }, "wait": 1000, "inspect": "layout", "label": "not-a-plugin",
+      "expect": { "languagePlugins.shown": null }, "expectNot": { "languagePlugins.following": "shown" }, "capture": "not-a-plugin" },
+    { "control": { "clickAnchor": "plugin-unfollow", "pointerOutside": true }, "wait": 500 },
+    { "control": { "clickAnchor": "plugin-0-delete", "pointerOutside": true }, "wait": 500, "capture": "delete" },
+    { "control": { "keys": ["enter"] }, "wait": 800, "inspect": "layout", "label": "deleted",
+      "expect": { "dialog": null, "languagePlugins.listed": [] } }
+  ]
+}

@@ -822,14 +822,14 @@ impl Desktop {
         window: &Window,
         cx: &App,
     ) -> f32 {
-        type LabelStyleSig = (argus_core::i18n::Locale, u32, SharedString);
+        type LabelStyleSig = (argus_core::i18n::Revision, u32, SharedString);
         type LabelWidthCache = (Option<LabelStyleSig>, HashMap<String, f32>);
         thread_local! {
             static LABEL_WIDTHS: RefCell<LabelWidthCache> = RefCell::new((None, HashMap::new()));
         }
         let size = theme::font(13.);
         let style_key = (
-            argus_core::i18n::locale(),
+            argus_core::i18n::revision(),
             f32::from(size).to_bits(),
             cx.theme().font_family.clone(),
         );

@@ -147,7 +147,7 @@ struct StyleKey {
     small_font: Pixels,
     font_family: SharedString,
     mono_font: SharedString,
-    locale: argus_core::i18n::Locale,
+    language: argus_core::i18n::Revision,
     byte_unit: ByteUnit,
 }
 
@@ -163,7 +163,7 @@ impl StyleKey {
             small_font: theme::font(12.),
             font_family: theme.font_family.clone(),
             mono_font: theme::mono_font(),
-            locale: argus_core::i18n::locale(),
+            language: argus_core::i18n::revision(),
             byte_unit: ByteUnit::current(),
         }
     }
@@ -1925,11 +1925,8 @@ mod tests {
                     // without changing process-wide locale or font settings.
                     5 => cache.style.as_mut().unwrap().key.small_font = px(99.),
                     _ => {
-                        let locale = cache.style.as_mut().unwrap();
-                        locale.key.locale = *argus_core::i18n::Locale::ALL
-                            .iter()
-                            .find(|locale| **locale != argus_core::i18n::locale())
-                            .unwrap();
+                        // Never the revision of the texts shown.
+                        cache.style.as_mut().unwrap().key.language = Default::default();
                     }
                 }
                 cache.prepare(cx);

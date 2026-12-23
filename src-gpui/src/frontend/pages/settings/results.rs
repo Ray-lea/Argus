@@ -394,7 +394,7 @@ impl Desktop {
             }
             // Both take effect before they are saved (`OnMain::Saving`): a
             // failure here is the save alone, the switch stands.
-            "set_language" => {
+            "set_language" | "set_language_plugin" => {
                 self.notify_toast(ToastKind::Error, wrapped("settings.language.notSaved"))
             }
             "set_theme" => self.notify_toast(ToastKind::Error, wrapped("settings.theme.notSaved")),

@@ -22,6 +22,7 @@
 - [常驻、托盘与快捷键](guide/resident-mode.md)：托盘、悬停卡片、桌面监控与任务栏监控
 - [设置](guide/settings.md)：设置页的布局、搜索、通用行为与配置的导入导出
   - [语言与外观](guide/settings/appearance.md)：界面语言、区域格式、主题、导航栏、界面缩放与进程页的显示
+  - [语言插件](guide/settings/language-plugins.md)：第三方界面翻译的添加、使用、限制与恢复
   - [启动与后台](guide/settings/startup.md)：登录时启动、默认页面、托盘与组件入口
   - [快捷键](guide/settings/shortcuts.md)：全局快捷键的更改与停用、组合键规则与冲突提示
   - [权限](guide/settings/permissions.md)：管理员运行、程序目录的权限与特权服务
@@ -55,6 +56,7 @@
 - [环境变量](development/environment.md)：渲染诊断、窗口探针、测试实例与构建所用的 `ARGUS_*` 变量
 - [适配新硬件](development/hardware-support.md)：适配报告的格式，增加处理器、主板传感器芯片、内存控制器、固态硬盘与 USB 桥接芯片的步骤，以及上游布局的核对
 - [多语言](development/i18n.md)：文案目录、用法、检查、增加语言与术语表
+- [编写语言插件](development/plugins.md)：制作、检查与更新插件，以及文件格式与译文规则
 - [提交与发布](development/release.md)：持续集成、提交信息、版本号、发布步骤与更新通道
 - [官网与发行镜像](development/website.md)：站点构建、发行镜像、部署与分发清单
 - [Windows 代码签名](development/signing.md)：`evsign` 签名配置、派生程序范围、验证工作流与更新签名衔接

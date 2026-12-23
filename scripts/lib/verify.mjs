@@ -9,11 +9,11 @@ const RUST_TARGET = ["--target-dir", "target/rust-analyzer"];
 
 /**
  * The packages held to compile off Windows (docs/development/build.md): the
- * domain model, the interface's logic outside GPUI and the use cases. A
- * change to any of them lints all three for a macOS target, since the later
- * ones depend on the first (`pnpm check:portable`, a step of check.yml).
+ * plugin format, the domain model, the interface's logic outside GPUI and the
+ * use cases. A change to any of them lints them all for a macOS target, since
+ * the later ones depend on the first (`pnpm check:portable`, a step of check.yml).
  */
-export const PORTABLE_PACKAGES = ["argus-core", "argus-view-logic", "argus-app"];
+export const PORTABLE_PACKAGES = ["argus-plugin", "argus-core", "argus-view-logic", "argus-app"];
 const PORTABLE_TARGET = "aarch64-apple-darwin";
 const PORTABLE_CLIPPY = ["clippy", "--locked", "--target", PORTABLE_TARGET, ...PORTABLE_PACKAGES.flatMap((p) => ["-p", p]), ...RUST_TARGET, "--", "-D", "warnings"];
 
@@ -43,6 +43,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/pages\/(settings\/|section_rail\.rs$)/, ["section-rail", "setting-folds", "service-damaged", "hardware-acceleration", "history-settings"]],
   [/^src-gpui\/src\/frontend\/pages\/settings\/data\.rs$/, ["byte-units"]],
   [/^src-gpui\/src\/frontend\/pages\/settings\/ai\.rs$/, ["ai-access"]],
+  [/^src-gpui\/src\/(frontend\/pages\/settings\/(plugins|language)|language_plugins|catalog)\.rs$|^crates\/(argus-app\/src\/plugins(\.rs$|\/)|argus-plugin\/src\/|argus-view-logic\/src\/(plugins|catalog)\.rs$)|^resources\/plugin-policy\.json$/, ["language-plugin", "language-plugin-recovery", "language-plugin-missing"]],
   [/^src-gpui\/src\/frontend\/pages\/settings\/transfer\.rs$|^crates\/argus-app\/src\/settings\/transfer\.rs$|^src-gpui\/src\/restart\.rs$/, ["config-transfer"]],
   [/^src-gpui\/src\/frontend\/(pages\/settings\/fonts|theme|appearance)\.rs$|^src-gpui\/src\/platform\/fonts\.rs$|^crates\/argus-view-logic\/src\/fonts\.rs$/, ["font-family", "taskbar-font"]],
   [/^src-gpui\/src\/frontend\/pages\/components(?:\.rs$|\/(?!(?:names|swap|offset|thresholds|value_format|color_picker)\.rs$))/, ["tray-icon", "tray-hide", "setting-folds", "monitor-metrics", "sensor-metrics", "section-rail", "tray-flyouts", "thresholds", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-font", "taskbar-offset"]],
@@ -147,6 +148,8 @@ export const RUST_PACKAGE_PATHS = {
   "tools/window-probe": "argus-window-probe",
   "tools/update-signer": "argus-update-signer",
   "crates/argus-update-signature": "argus-update-signature",
+  "crates/argus-plugin": "argus-plugin",
+  "tools/plugin-cli": "argus-plugin-cli",
 };
 
 /** The workspace package a path belongs to, or null. */
@@ -202,8 +205,9 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
       (f) =>
         /^(locales|website\/src\/locales)\//.test(f) ||
         f === "resources/terminology.json" ||
+        f === "resources/plugin-policy.json" ||
         f === "packaging/windows/installer-template.nsi" ||
-        /^scripts\/(i18n|lib\/(locale-validation|installer-locales|terminology))\.mjs$/.test(f),
+        /^scripts\/(i18n|lib\/(locale-validation|installer-locales|terminology|plugin-policy))\.mjs$/.test(f),
     ),
   );
   const scripts = why((f) => /^(scripts|tools\/window-probe\/(fixtures|scenarios))\/.*\.(mjs|ts)$/.test(f) || ["scripts/module-cycles.json", "scripts/smu-upstream.json", "scripts/drivedb-upstream.json", "tools/window-probe/audit-allow.json"].includes(f) || DOCS_LINT.test(f) || /^\.github\/workflows\//.test(f) || /^tools\/window-probe\/(steps|fixtures|scenarios)\//.test(f));

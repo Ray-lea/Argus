@@ -114,7 +114,7 @@ fn text_width(
     }
     let font_px = theme::font(size);
     let key = super::super::charts::hash_of((
-        argus_core::i18n::locale().tag(),
+        argus_core::i18n::shown_tag(),
         f32::from(font_px).to_bits(),
         window.scale_factor().to_bits(),
         display,

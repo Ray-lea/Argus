@@ -392,6 +392,8 @@ pub(in crate::frontend) struct OverlayModalState {
     pub import_prefs_backup: Option<argus_app::preferences::Preferences>,
     /// The installed families the font dialog lists.
     pub fonts: FontCatalog,
+    /// The language plugins' card.
+    pub plugins: super::pages::PluginPanel,
 }
 
 /// Which monitor colour field is being edited in the colour picker popover.
@@ -427,7 +429,7 @@ pub(in crate::frontend) struct ColorPickerState {
 #[derive(Default)]
 pub(in crate::frontend) struct FontCatalog {
     pub families: Option<(
-        argus_core::i18n::Locale,
+        argus_core::i18n::Revision,
         Rc<Vec<argus_view_logic::fonts::Family>>,
     )>,
     pub reading: Option<Task<()>>,

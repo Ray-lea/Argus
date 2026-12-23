@@ -223,6 +223,11 @@ pub enum UpdateRoute {
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub language: Language,
+    /// The language plugin whose texts stand in front of `language`'s, by
+    /// its id. What is not in this field or cannot be used leaves
+    /// `language`.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub language_plugin: Option<String>,
     pub theme: Theme,
     /// The onboarding version last completed or skipped; 0 before the first.
     /// The UI owns the numbering (`onboardingVersion` in resources/desktop.json).
@@ -309,6 +314,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             language: Language::default(),
+            language_plugin: None,
             theme: Theme::default(),
             onboarding: 0,
             seen_version: String::new(),
