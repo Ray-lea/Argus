@@ -45,7 +45,7 @@
 
 `model/timeline.rs` 以强类型 `SeriesKey` 管理曲线时间线，跳过空可选传感器的键构造，并在进程突发退出或降频采样后收缩缓冲区高水位容量。`model/sensor_layout.rs` 的 `SensorFieldMask` 仅记录出现过的传感器字段而非数值，在采样短暂缺测时保留卡片结构。`frontend/leaks.rs` 从 `Snapshot::leaks` 与过滤规则计算不可变的 `LeakAnnotations` 侧表，无泄漏或关闭检测时走零分配快速路径。
 
-`collation` 经 `CollationProvider` 在 Windows 上调用 Win32 NLS（`LCMapStringEx`）按界面语言生成排序键并缓存：数字按数值比较，拉丁字母排在汉字之前，忽略大小写与重音。列表搜索提供零分配 ASCII 大小写折叠匹配与栈上 PID 前缀匹配。
+`collation` 经 `CollationProvider` 在 Windows 上调用 Win32 NLS（`LCMapStringEx`）按界面语言生成排序键并缓存：数字按数值比较，拉丁字母排在汉字之前，忽略大小写与重音。使用语言插件时按插件的语言标签排序，Windows 不认识该标签时采用不区分语言的顺序。列表搜索提供零分配 ASCII 大小写折叠匹配与栈上 PID 前缀匹配。
 
 暂停排序期间行位置固定，数值继续更新；展开或折叠时同样保持，新显示的行跟在所属条目之后（`Desktop::holds_order`）。新出现的进程仅在同一层级中排位，不插入其他条目的子树（`Row::keep_places`）。在指针处打开的右键菜单或对话框会结束表格的悬停，但不算指针离开列表：此后指针是否离开，由表格区域外的鼠标移动或指针移出窗口判断（`Desktop::leave_watch`），菜单关闭时指针仍在列表上则继续保持行位置。直接移出窗口时，平台补丁补发窗口外的移动。
 
@@ -380,7 +380,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 各字体列表取本机已安装的第一项。设置中选定的界面字体（偏好 `fontFamily`）取代 `sans`、`display` 与 `tooltip` 列表的首选，等宽字体（`monoFontFamily`）取代 `mono`。两项按 DirectWrite 的英文家族名保存，空值为主题字体。
 
-选定字体缺少字符时，先尝试同一列表中的其余字体。`argus_view_logic::fonts::fallbacks` 再按界面语言选择 `japanese`、`korean`、`traditionalChinese`、`hebrew`、`arabic` 或 `fallback` 列表。
+选定字体缺少字符时，先尝试同一列表中的其余字体。`argus_view_logic::fonts::fallbacks` 再按界面语言选择 `japanese`、`korean`、`traditionalChinese`、`hebrew`、`arabic` 或 `fallback` 列表。语言插件的文字不属于内置语言时，由 `catalog::script_fonts` 按语言标签对应的文字选择列表，如泰文、老挝文与高棉文使用 `southeastAsian`，天城文、泰米尔文等使用 `indic`。
 
 保存的字体未安装、为符号字体或不含拉丁字母时（`system_fonts`），沿用主题字体并在设置卡片上说明原因，偏好保持不变。GPUI 把找不到的字体固定解析为回退字体，之后安装的同名字体在重新启动后才生效。
 
