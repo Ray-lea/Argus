@@ -480,7 +480,12 @@
     "open": "{device} cihazını Performans'ta görüntüle",
     "diskActive": "Etkin %{value}",
     "netTitle": "A: alınan, G: gönderilen",
-    "netRates": "A: {received} G: {sent}"
+    "netRates": "A: {received} G: {sent}",
+    "menu": "Özet seçenekleri",
+    "moveTop": "Listenin üstüne taşı",
+    "moveCorner": "Sağ alta taşı",
+    "charts": "Gösterilen grafikler",
+    "hide": "Özeti gizle"
   },
   "memoryScope": {
     "vital": "Sistem genelinde fiziksel bellek kullanımı, toplamdan kullanılabilir belleğin çıkarılmasıdır. Kullanımdaki ve değiştirilmiş belleği içerir.",

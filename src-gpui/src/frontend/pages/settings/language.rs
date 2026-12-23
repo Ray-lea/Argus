@@ -1,6 +1,7 @@
 //! Language and appearance: the language choice, the process overview band,
 //! and the interface scale and font size boxes with their spin buttons.
 use super::*;
+use crate::frontend::layout::anchor_probe;
 use crate::frontend::widgets::{ButtonExt, Tone};
 use crate::settings::Language;
 
@@ -49,7 +50,27 @@ impl Desktop {
         )
     }
 
-    pub(super) fn vitals_mode_setting(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn vitals_setting(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> super::super::section_rail::SectionCard {
+        let title = label("settings.vitals.title");
+        let desc = label("settings.vitals.desc");
+        let controls = vec![self.vitals_mode_setting(cx)];
+        let body = self.vitals_appearance(cx);
+        let element = self.setting_card(
+            "vitalsMode",
+            self.glyph("GaugeIcon"),
+            title.clone(),
+            Some(desc.clone().into_any_element()),
+            None,
+            controls,
+            Some(body),
+        );
+        super::super::section_rail::SectionCard::new(element, [title, desc])
+    }
+
+    fn vitals_mode_setting(&self, cx: &mut Context<Self>) -> AnyElement {
         let modes = ["auto", "show", "hide"];
         let current = self.prefs.get::<String>("vitalsMode", "auto".into());
         self.select(
@@ -66,6 +87,128 @@ impl Desktop {
             },
             cx,
         )
+    }
+
+    /// Where the overview sits and which cards it shows.
+    fn vitals_appearance(&self, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.nav.palette;
+        let hidden = self.vitals_mode() == super::super::vitals::BandMode::Hide;
+        let row = |name: AnyElement, control: AnyElement| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .w(px(76.))
+                        .flex_shrink_0()
+                        .text_size(theme::font(12.))
+                        .text_color(p.muted)
+                        .child(name),
+                )
+                .child(control)
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .when(hidden, |d| d.opacity(0.45).hover(|s| s.opacity(1.)))
+            .child(row(
+                div()
+                    .child(label("settings.vitals.placement"))
+                    .into_any_element(),
+                self.vitals_placement_setting(cx),
+            ))
+            .child(row(
+                div()
+                    .child(label("settings.vitals.charts"))
+                    .into_any_element(),
+                self.vitals_charts_setting(cx),
+            ))
+            .into_any_element()
+    }
+
+    fn vitals_placement_setting(&self, cx: &mut Context<Self>) -> AnyElement {
+        use super::super::vitals::Placement;
+        let current = self.vitals_placement();
+        self.segments(
+            "setting-vitals-placement",
+            vec![
+                (
+                    label("settings.vitals.top"),
+                    None,
+                    FrontendAction::Preference("vitalsPlacement".into(), json!("top")),
+                    current == Placement::Top,
+                ),
+                (
+                    label("settings.vitals.corner"),
+                    None,
+                    FrontendAction::Preference("vitalsPlacement".into(), json!("corner")),
+                    current == Placement::Corner,
+                ),
+            ],
+            cx,
+        )
+    }
+
+    /// The cards as chips: choosing one adds or removes it; the last one
+    /// shown cannot be removed.
+    fn vitals_charts_setting(&self, cx: &mut Context<Self>) -> AnyElement {
+        use super::super::vitals::{CHART_IDS, chart_color, chart_name};
+        let selected = self.vitals_chart_selection();
+        let p = self.nav.palette;
+        let chips = CHART_IDS.iter().map(|id| {
+            let on = selected.contains(id);
+            let toggled = self.toggled_vital_charts(id);
+            let action =
+                toggled.map(|list| FrontendAction::Preference("vitalsCharts".into(), json!(list)));
+            let color = chart_color(p, id);
+            let name = chart_name(id);
+            let hover_bg = if on { p.control_hover } else { p.hover };
+            let chip = Button::new(format!("setting-vital-chart-{id}"))
+                .relative()
+                .flex_none()
+                .h(px(28.))
+                .px(px(9.))
+                .gap(px(6.))
+                .rounded(px(6.))
+                .border_1()
+                .border_color(if on { p.stroke_strong } else { p.stroke })
+                .bg(if on {
+                    p.control_checked
+                } else {
+                    p.control_face
+                })
+                .text_size(theme::font(12.))
+                .text_color(if on { p.ink } else { p.muted })
+                .hover(move |s| s.bg(hover_bg))
+                .accessibility_label(name.clone())
+                .child(div().size(px(7.)).rounded_full().bg(if on {
+                    color
+                } else {
+                    color.opacity(0.35)
+                }))
+                .child(name)
+                .when(on, |b| b.child(icon("CheckIcon", p.muted).size(px(12.))))
+                .when(action.is_none(), |b| b.opacity(0.5).disabled(true))
+                .child(anchor_probe(
+                    format!("setting-vital-chart-{id}"),
+                    self.nav.anchors.clone(),
+                ))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if let Some(action) = &action {
+                        this.act(action.clone(), window, cx);
+                    }
+                }));
+            physical(chip).into_any_element()
+        });
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.))
+            .children(chips)
+            .into_any_element()
     }
 
     // ---- Appearance ---------------------------------------------------------------

@@ -18,11 +18,15 @@
   "refreshStatus": "Atualizar status",
   "errorHelp": "Como resolver",
   "vitals": {
-    "title": "Faixa de resumo de processos",
-    "desc": "O modo automático recolhe a faixa de resumo quando não há espaço suficiente na janela.",
+    "title": "Resumo de processos",
+    "desc": "O modo automático recolhe o resumo quando não há espaço suficiente na janela. Ele pode aparecer acima da lista ou no canto inferior direito.",
     "auto": "Automático",
     "show": "Sempre mostrar",
-    "hide": "Ocultar"
+    "hide": "Ocultar",
+    "placement": "Posição",
+    "top": "Acima da lista",
+    "corner": "Canto inferior direito",
+    "charts": "Gráficos exibidos"
   },
   "visibility": {
     "title": "Regras de ocultação de processos do sistema",

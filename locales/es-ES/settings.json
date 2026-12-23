@@ -19,10 +19,14 @@
   "errorHelp": "Cómo solucionarlo",
   "vitals": {
     "title": "Resumen de recursos",
-    "desc": "El modo automático oculta el resumen si falta espacio en la ventana.",
+    "desc": "El modo automático oculta el resumen si falta espacio en la ventana. Puede mostrarse encima de la lista o abajo a la derecha.",
     "auto": "Automático",
     "show": "Mostrar siempre",
-    "hide": "Oculto"
+    "hide": "Oculto",
+    "placement": "Posición",
+    "top": "Encima de la lista",
+    "corner": "Abajo a la derecha",
+    "charts": "Gráficos mostrados"
   },
   "visibility": {
     "title": "Reglas para ocultar procesos del sistema",

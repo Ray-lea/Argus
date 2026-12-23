@@ -18,11 +18,15 @@
   "refreshStatus": "刷新状态",
   "errorHelp": "查看解决办法",
   "vitals": {
-    "title": "进程概况带",
-    "desc": "自动模式在窗口空间不足时收起概况带。",
+    "title": "进程概况",
+    "desc": "自动模式在窗口空间不足时收起概况图；可显示在列表上方或列表右下角。",
     "auto": "自动",
     "show": "始终显示",
-    "hide": "隐藏"
+    "hide": "隐藏",
+    "placement": "位置",
+    "top": "上方",
+    "corner": "右下角",
+    "charts": "显示的图表"
   },
   "visibility": {
     "title": "系统进程隐藏规则",

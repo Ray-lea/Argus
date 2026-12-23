@@ -480,7 +480,12 @@
     "open": "View {device} in Performance",
     "diskActive": "Active {value}%",
     "netTitle": "R: received, S: sent",
-    "netRates": "R: {received} S: {sent}"
+    "netRates": "R: {received} S: {sent}",
+    "menu": "Overview options",
+    "moveTop": "Move above list",
+    "moveCorner": "Move to bottom right",
+    "charts": "Charts shown",
+    "hide": "Hide overview"
   },
   "memoryScope": {
     "vital": "System-wide physical memory usage is total minus available memory. It includes in-use and modified memory.",

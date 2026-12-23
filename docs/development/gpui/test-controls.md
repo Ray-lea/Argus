@@ -333,7 +333,7 @@
 | `treemap` | 分布视图的度量（`mode`）、图的尺寸（`panel`）、各块（`blocks`）与悬停卡片所指的块（`card`），其他视图为 `null` |
 | `visibility` | 当前页的**隐藏系统进程**是否开启，以及列表中进程的 PID |
 | `userGroups` | 按用户分组的方式、是否已分组、各会话的用户与分组标题 |
-| `vitals` | 进程页概况带是否显示、高度（`height`）、目标高度（`target`）与过渡是否结束（`settled`，见 [取整](#单位与模拟快照的取值)） |
+| `vitals` | 进程页概况是否显示、高度（`height`）、目标高度（`target`）与过渡是否结束（`settled`，见 [取整](#单位与模拟快照的取值)）；位置（`placement`）、选中的图表（`charts`）、右下角面板是否显示（`cornerVisible`）及其边界（`corner`） |
 | `dialog` | 最上层对话框的种类、标题、位置与滚动，没有对话框时为 `null` |
 | `toasts` | 正在显示的通知文字 |
 | `star` | Star 提醒卡片是否显示，以及提醒是否开启 |

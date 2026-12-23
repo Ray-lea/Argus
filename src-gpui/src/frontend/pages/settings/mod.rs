@@ -315,13 +315,7 @@ impl Desktop {
                 ));
                 cards.push(self.font_setting(FontRole::Interface, cx));
                 cards.push(self.font_setting(FontRole::Mono, cx));
-                cards.push(self.setting_text(
-                    "vitalsMode",
-                    "GaugeIcon",
-                    "settings.vitals.title",
-                    "settings.vitals.desc",
-                    vec![self.vitals_mode_setting(cx)],
-                ));
+                cards.push(self.vitals_setting(cx));
                 cards.push(self.setting_text(
                     "processVisibility",
                     "EyeOffIcon",

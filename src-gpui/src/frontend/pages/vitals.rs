@@ -15,8 +15,54 @@ use gpui_kit::gpui::{linear_color_stop, linear_gradient, transparent_black};
 /// or two stays inside a window that isn't maximized.
 const TIP_WIDTH: f32 = 420.;
 
+/// The resource cards in the order they are listed.
+pub(super) const CHART_IDS: [&str; 5] = ["cpu", "memory", "disk", "network", "gpu"];
+
+/// Where the overview cards show: the band above the list, or the panel in
+/// the list's bottom-right corner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum BandMode {
+pub(super) enum Placement {
+    Top,
+    Corner,
+}
+impl Placement {
+    fn parse(value: &str) -> Self {
+        match value {
+            "corner" => Self::Corner,
+            _ => Self::Top,
+        }
+    }
+    fn key(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Corner => "corner",
+        }
+    }
+}
+
+/// The card's colour in the palette.
+pub(super) fn chart_color(p: Palette, id: &str) -> Hsla {
+    match id {
+        "cpu" => p.cpu,
+        "memory" => p.memory,
+        "disk" => p.io,
+        "network" => p.network,
+        _ => p.gpu,
+    }
+}
+
+/// The cards' name as the interface shows it: CPU and GPU are upper case,
+/// the others take their names from the interface language.
+pub(super) fn chart_name(id: &str) -> String {
+    if matches!(id, "cpu" | "gpu") {
+        id.to_uppercase()
+    } else {
+        label(&format!("common.resource.{id}"))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum BandMode {
     Auto,
     Show,
     Hide,
@@ -59,8 +105,51 @@ fn band_transition(measured: bool) -> (&'static str, &'static str) {
 }
 
 impl Desktop {
-    fn vitals_mode(&self) -> BandMode {
+    pub(super) fn vitals_mode(&self) -> BandMode {
         BandMode::parse(&self.prefs.get::<String>("vitalsMode", "auto".into()))
+    }
+
+    /// Where the overview shows; the band above the list unless saved as the
+    /// corner panel.
+    pub(super) fn vitals_placement(&self) -> Placement {
+        Placement::parse(&self.prefs.get::<String>("vitalsPlacement", "top".into()))
+    }
+
+    /// The cards chosen to show, in their usual order; every card while the
+    /// preference was never saved (or holds none this build knows).
+    pub(in crate::frontend) fn vitals_chart_selection(&self) -> Vec<&'static str> {
+        let saved = self.prefs.get::<Vec<String>>("vitalsCharts", Vec::new());
+        if saved.is_empty() {
+            return CHART_IDS.to_vec();
+        }
+        let chosen: Vec<&'static str> = CHART_IDS
+            .into_iter()
+            .filter(|id| saved.iter().any(|entry| entry == id))
+            .collect();
+        if chosen.is_empty() {
+            CHART_IDS.to_vec()
+        } else {
+            chosen
+        }
+    }
+
+    /// The saved chart choice with `id` flipped, or `None` when it is the
+    /// only card shown: one card stays.
+    pub(in crate::frontend) fn toggled_vital_charts(&self, id: &str) -> Option<Vec<&'static str>> {
+        let chosen = self.vitals_chart_selection();
+        if chosen.contains(&id) {
+            if chosen.len() <= 1 {
+                return None;
+            }
+            Some(chosen.into_iter().filter(|card| *card != id).collect())
+        } else {
+            Some(
+                CHART_IDS
+                    .into_iter()
+                    .filter(|card| *card == id || chosen.contains(card))
+                    .collect(),
+            )
+        }
     }
 
     fn table_height_below_vitals(&self, mode: BandMode) -> Pixels {
@@ -75,6 +164,15 @@ impl Desktop {
 
     fn vitals_page_minimum(&self, mode: BandMode) -> Pixels {
         theme::dimension("vitalsHeight") + px(10.) + self.table_height_below_vitals(mode)
+    }
+
+    /// The page height the overview needs where it is placed: the band above
+    /// the list or the corner panel over it.
+    fn overview_page_minimum(&self, mode: BandMode, window: &Window) -> Pixels {
+        match self.vitals_placement() {
+            Placement::Top => self.vitals_page_minimum(mode),
+            Placement::Corner => self.vitals_corner_minimum(window),
+        }
     }
 
     /// The process table's least height: its header and the rows down to
@@ -92,7 +190,7 @@ impl Desktop {
         cx: &Context<Self>,
     ) -> AnyElement {
         let height = self.process.page_height.clone();
-        let minimum = self.vitals_page_minimum(self.vitals_mode());
+        let minimum = self.overview_page_minimum(self.vitals_mode(), window);
         let measure_regular =
             self.nav.page == Page::Processes && !self.compact_process_toolbar(window);
         let regular_chrome = self.process.regular_chrome.clone();
@@ -141,6 +239,9 @@ impl Desktop {
     }
 
     fn show_vitals_band(&self) -> bool {
+        if self.vitals_placement() != Placement::Top {
+            return false;
+        }
         let mode = self.vitals_mode();
         mode.visible(
             self.process.page_height.get(),
@@ -211,9 +312,11 @@ impl Desktop {
     /// puts the band's edges on whole device pixels, so at a fractional scale
     /// its height comes to rest up to one device pixel from the target (138
     /// reads 137.6 at 125 %), and the band counts as settled within that.
-    pub(in crate::frontend) fn vitals_band_state(&self, scale: f32) -> Value {
-        let shown = self.nav.page == Page::Processes && self.show_vitals_band();
-        let height = if self.nav.page == Page::Processes {
+    pub(in crate::frontend) fn vitals_band_state(&self, window: &Window) -> Value {
+        let scale = window.scale_factor();
+        let placement = self.vitals_placement();
+        let shown = placement == Placement::Top && self.show_vitals_band();
+        let height = if placement == Placement::Top && self.nav.page == Page::Processes {
             self.nav
                 .anchors
                 .borrow()
@@ -227,44 +330,54 @@ impl Desktop {
         } else {
             0.
         };
+        let corner = self.nav.anchors.borrow().get("vitals-corner").map(|b| {
+            json!([
+                f32::from(b.left()),
+                f32::from(b.top()),
+                f32::from(b.size.width),
+                f32::from(b.size.height)
+            ])
+        });
         json!({"targetVisible":shown,"items":self.process.rows.iter().filter(|row|row.section.is_none()).count(),"height":height,"target":target,
-            "pageHeight":self.process.page_height.get().map(f32::from),"requiredHeight":f32::from(self.vitals_page_minimum(self.vitals_mode())),
+            "pageHeight":self.process.page_height.get().map(f32::from),"requiredHeight":f32::from(self.overview_page_minimum(self.vitals_mode(), window)),
             "settled":(height-target).abs()<1./scale,
-            "activeCharts":self.charts.active.borrow().iter().filter(|key|key.starts_with("vital-")).count()})
+            "activeCharts":self.charts.active.borrow().iter().filter(|key|key.starts_with("vital-")).count(),
+            "placement":placement.key(),"charts":self.vitals_chart_selection(),
+            "cornerVisible":self.nav.page == Page::Processes && self.vitals_corner_visible(window),"corner":corner})
     }
 }
 
 /// Fractions of the card where the curve and scale rule start and finish fading in.
-const CURVE_FADE: (f32, f32) = (0.22, 0.66);
+pub(super) const CURVE_FADE: (f32, f32) = (0.22, 0.66);
 /// The plot's bottom over the card's: the band's rounded bottom corners
 /// leave the window's backdrop showing, where curves would stand out of the
 /// band and Windows would draw them again with every frame. The curves meet
 /// the cards' sides.
-const BASELINE: f32 = 8.;
+pub(super) const BASELINE: f32 = 8.;
 /// The band's corners inside its border.
-const CORNER: f32 = 7.;
+pub(super) const CORNER: f32 = 7.;
 /// The scale's top line, in the series colour.
-const SCALE_LINE: f32 = 0.3;
+pub(super) const SCALE_LINE: f32 = 0.3;
 /// The curve's area fill at the top of the card, fading out downwards.
-const FILL: f32 = 0.2;
+pub(super) const FILL: f32 = 0.2;
 /// The scale's label, in the headroom above its line.
-const LABEL_TOP: f32 = 3.;
+pub(super) const LABEL_TOP: f32 = 3.;
 
 /// A vitals card before layout: id, device to open, series, colour, scale top
 /// and its label, figure and unit, readings and the figure's tooltip.
-struct Card {
-    id: &'static str,
-    device: String,
-    key: &'static str,
-    color: Hsla,
-    top: f64,
-    scale: String,
-    figure: String,
-    unit: String,
-    readings: Readings,
-    figure_tip: Option<String>,
+pub(super) struct Card {
+    pub(super) id: &'static str,
+    pub(super) device: String,
+    pub(super) key: &'static str,
+    pub(super) color: Hsla,
+    pub(super) top: f64,
+    pub(super) scale: String,
+    pub(super) figure: String,
+    pub(super) unit: String,
+    pub(super) readings: Readings,
+    pub(super) figure_tip: Option<String>,
 }
-enum Readings {
+pub(super) enum Readings {
     /// One line, with its tooltip.
     Detail(String, Option<String>),
     /// Readings with their test anchors and tooltips (value, hint), in a font
@@ -272,22 +385,30 @@ enum Readings {
     Metrics(Vec<(&'static str, (String, String))>, Pixels),
 }
 /// A vital card's text, laid out alike by the page and by the chart layer.
-struct Face {
-    index: usize,
-    name: String,
-    color: Hsla,
-    figure: String,
-    unit: String,
-    figure_size: Pixels,
-    unit_size: Pixels,
-    figure_tip: Option<String>,
-    readings: Readings,
+pub(super) struct Face {
+    pub(super) index: usize,
+    pub(super) name: String,
+    pub(super) color: Hsla,
+    pub(super) figure: String,
+    pub(super) unit: String,
+    pub(super) figure_size: Pixels,
+    pub(super) unit_size: Pixels,
+    pub(super) figure_tip: Option<String>,
+    pub(super) readings: Readings,
     /// Where the scale's top is drawn, and its label in the headroom above.
-    top: Pixels,
-    scale: String,
-    family: SharedString,
-    display: SharedString,
-    palette: Palette,
+    pub(super) top: Pixels,
+    pub(super) label_top: Pixels,
+    pub(super) scale: String,
+    /// Text sizes and spacing: the band's roomy card or the corner's compact one.
+    pub(super) body_size: Pixels,
+    pub(super) scale_size: Pixels,
+    pub(super) pad_top: Pixels,
+    pub(super) pad_x: Pixels,
+    pub(super) gap: Pixels,
+    pub(super) curve_fade: (f32, f32),
+    pub(super) family: SharedString,
+    pub(super) display: SharedString,
+    pub(super) palette: Palette,
 }
 fn tabular() -> FontFeatures {
     FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
@@ -296,7 +417,7 @@ impl Face {
     /// The text, filling the card: name, figure and readings. With `desktop`
     /// it takes transparent ink and its hit targets, as the page lays it out;
     /// without, it is drawn as it is, over the curve.
-    fn body(&self, desktop: Option<&Desktop>) -> Div {
+    pub(super) fn body(&self, desktop: Option<&Desktop>) -> Div {
         let ink = |color: Hsla| {
             if desktop.is_some() {
                 transparent_black()
@@ -306,7 +427,7 @@ impl Face {
         };
         let tip = |text: &Option<String>| text.clone().filter(|_| desktop.is_some());
         let p = &self.palette;
-        let small = theme::font(12.);
+        let small = self.body_size;
         let name = div()
             .flex()
             .items_center()
@@ -396,11 +517,11 @@ impl Face {
             .top_0()
             .left_0()
             .size_full()
-            .pt(px(11.))
-            .px(px(16.))
+            .pt(self.pad_top)
+            .px(self.pad_x)
             .flex()
             .flex_col()
-            .gap(px(5.))
+            .gap(self.gap)
             .overflow_hidden()
             .font_family(self.family.clone())
             .line_height(relative(1.4))
@@ -412,7 +533,7 @@ impl Face {
     /// above. The page draws them, under the curve, which keeps below them:
     /// what the chart layer draws over the curve Windows has to blend into
     /// every frame of the moving curve it covers.
-    fn scale(&self) -> Div {
+    pub(super) fn scale(&self) -> Div {
         div()
             .absolute()
             .inset_0()
@@ -425,17 +546,17 @@ impl Face {
                     .h(px(1.))
                     .bg(linear_gradient(
                         90.,
-                        linear_color_stop(self.color.opacity(0.), CURVE_FADE.0),
-                        linear_color_stop(self.color.opacity(SCALE_LINE), CURVE_FADE.1),
+                        linear_color_stop(self.color.opacity(0.), self.curve_fade.0),
+                        linear_color_stop(self.color.opacity(SCALE_LINE), self.curve_fade.1),
                     )),
             )
             .child(
                 div()
                     .absolute()
-                    .top(px(LABEL_TOP))
-                    .right(px(16.))
+                    .top(self.label_top)
+                    .right(self.pad_x)
                     .font_family(self.family.clone())
-                    .text_size(theme::font(11.))
+                    .text_size(self.scale_size)
                     .line_height(relative(1.4))
                     .font_features(tabular())
                     .text_color(self.palette.muted)
@@ -445,14 +566,11 @@ impl Face {
     }
 }
 impl Desktop {
-    pub(in crate::frontend) fn vitals(
-        &self,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let Some(snapshot) = self.snapshot.as_ref() else {
-            return div().into_any_element();
-        };
+    /// The overview cards for the current sample, limited to the charts
+    /// chosen in the settings. `metrics_size` is the font size of a card's
+    /// readings before the card's width shrinks it.
+    pub(super) fn vitals_cards(&self, metrics_size: Pixels) -> Option<Vec<Card>> {
+        let snapshot = self.snapshot.as_ref()?;
         let p = self.nav.palette;
         let sys = &snapshot.system;
         let hw = &snapshot.hardware;
@@ -535,7 +653,7 @@ impl Desktop {
                     .into_iter()
                     .filter_map(|(id, reading)| Some((id, reading?)))
                     .collect(),
-                theme::font(12.),
+                metrics_size,
             )
         };
         let mut cards = vec![
@@ -657,6 +775,21 @@ impl Desktop {
                 figure_tip: Some(label(&format!("performance.gpu.utilSource.{source}"))),
             });
         }
+        let chosen = self.vitals_chart_selection();
+        cards.retain(|card| chosen.contains(&card.id));
+        Some(cards)
+    }
+
+    pub(in crate::frontend) fn vitals(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(cards) = self.vitals_cards(theme::font(12.)) else {
+            return div().into_any_element();
+        };
+        let p = self.nav.palette;
+        let gb_symbol = ByteUnit::current().symbol(GIGA);
         let count = cards.len();
         // The figures fit their card, which large text or scale can make
         // narrow: `clamp(16px, 33cqw, 34rem / 13)` of the card's content width,
@@ -745,11 +878,7 @@ impl Desktop {
                 }
                 detail => detail,
             };
-            let name = if matches!(id, "cpu" | "gpu") {
-                id.to_uppercase()
-            } else {
-                label(&format!("common.resource.{id}"))
-            };
+            let name = chart_name(id);
             let face = Rc::new(Face {
                 index,
                 name: name.clone(),
@@ -761,7 +890,14 @@ impl Desktop {
                 figure_tip,
                 readings,
                 top: headroom,
+                label_top: px(LABEL_TOP),
                 scale,
+                body_size: theme::font(12.),
+                scale_size: theme::font(11.),
+                pad_top: px(11.),
+                pad_x: px(16.),
+                gap: px(5.),
+                curve_fade: CURVE_FADE,
                 family: family.clone(),
                 display: display.clone(),
                 palette: p,
@@ -825,7 +961,7 @@ impl Desktop {
     }
     /// A card's figure and unit as `Face::body` draws them: in the display
     /// face, the figure light, the unit 3 px after it.
-    fn vital_figure_width(
+    pub(super) fn vital_figure_width(
         &self,
         figure: &str,
         figure_size: Pixels,
@@ -847,7 +983,13 @@ impl Desktop {
             + width(unit, unit_size, FontWeight::NORMAL)
     }
     /// The width of a reading at `size`, in tabular figures.
-    fn vital_text_width(&self, text: &str, size: Pixels, window: &Window, cx: &App) -> Pixels {
+    pub(super) fn vital_text_width(
+        &self,
+        text: &str,
+        size: Pixels,
+        window: &Window,
+        cx: &App,
+    ) -> Pixels {
         let mut run = theme::text_run(text, FontWeight::NORMAL, cx);
         run.font.features = tabular();
         window

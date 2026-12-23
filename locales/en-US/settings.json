@@ -18,11 +18,15 @@
   "refreshStatus": "Refresh status",
   "errorHelp": "How to fix",
   "vitals": {
-    "title": "Process overview band",
-    "desc": "Automatic mode collapses the overview band when the window runs out of room.",
+    "title": "Process overview",
+    "desc": "Automatic mode collapses the overview when the window runs out of room. It can sit above the list or in the list’s bottom-right corner.",
     "auto": "Automatic",
     "show": "Always show",
-    "hide": "Hidden"
+    "hide": "Hidden",
+    "placement": "Position",
+    "top": "Above list",
+    "corner": "Bottom right",
+    "charts": "Charts shown"
   },
   "visibility": {
     "title": "System process hiding rules",

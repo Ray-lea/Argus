@@ -7,6 +7,7 @@ pub(in crate::frontend) mod performance;
 pub(in crate::frontend) mod section_rail;
 mod settings;
 mod vitals;
+mod vitals_corner;
 pub(in crate::frontend) mod watch;
 use super::*;
 pub(super) use about::UpdateCheck;
@@ -41,6 +42,13 @@ impl Desktop {
                         .into_any_element();
                 }
                 let vitals = self.vitals_band(window, cx);
+                let corner = (self.vitals_placement() == vitals::Placement::Corner).then(|| {
+                    self.region(
+                        regions::RegionKind::VitalsCorner,
+                        StyleRefinement::default().absolute().inset_0(),
+                        cx,
+                    )
+                });
                 let table = self.table_view(window, cx);
                 // The pane follows its handle without easing while dragged.
                 let dragging = self
@@ -206,6 +214,7 @@ impl Desktop {
                                     .children(bar),
                             ),
                     )
+                    .children(corner)
                     .into_any_element()
             }
             Page::Performance => self.performance_view(window, cx),
@@ -722,6 +731,16 @@ impl Desktop {
                     self.prefs.set(key, value);
                     return;
                 }
+            }
+            "vitalsMode" | "vitalsPlacement" | "vitalsCharts" => {
+                self.prefs.set(key, value);
+                if self.nav.page == Page::Processes {
+                    self.redraw_region(regions::RegionKind::Page, window);
+                    self.refresh_region(regions::RegionKind::Vitals, cx);
+                    self.refresh_region(regions::RegionKind::VitalsCorner, cx);
+                }
+                cx.notify();
+                return;
             }
             "updateCheck" | "updateChannel" | "updateRoute" | "updateProxy" => {
                 use crate::frontend::backend::settings_edit::{UpdateChange, update_settings};
