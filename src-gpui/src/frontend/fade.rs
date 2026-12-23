@@ -1,6 +1,6 @@
-//! The process details pane fading in and out where it is laid out, what it
-//! shows fading in when another row is selected, and what the list shows in the
-//! pane's place fading in once the pane is gone. Nothing slides, so that going
+//! The process details pane fading in and out where it is laid out, over the
+//! part of the list that fades the other way under it, and what it shows
+//! fading in when another row is selected. Nothing slides, so that going
 //! through rows quickly keeps everything in its place. The fades run on live
 //! transforms (`shift::live`): the page and the pane replay their last
 //! paint meanwhile, and the chart layer gives the pane's curves the same
@@ -18,8 +18,8 @@ const LEAVE: Duration = Duration::from_millis(280);
 
 /// Begins gently, so that the second press of a quick double click, which
 /// brings the pane back (`row_click`), finds it little changed, and spreads
-/// the rest evenly: a large part of the window is not gone at once. It ends
-/// without a tail too faint to see, which would leave the place empty.
+/// the rest evenly: a large part of the window does not change at once. It
+/// ends without a tail too faint to see.
 fn ease_leave(t: f32) -> f32 {
     theme::bezier(0.5, 0., 0.7, 0.9, t)
 }
@@ -29,6 +29,8 @@ struct Fade {
     /// Names its animation (`LiveMotions::start`).
     key: &'static str,
     transform: LiveTransform,
+    /// As opaque as `transform` is not: for what shows through this part.
+    under: LiveTransform,
 }
 
 impl Fade {
@@ -36,6 +38,7 @@ impl Fade {
         Self {
             key,
             transform: LiveTransform::default(),
+            under: LiveTransform::new(faded(0.)),
         }
     }
 
@@ -51,6 +54,7 @@ impl Fade {
     fn set(&self, opacity: f32, motions: &LiveMotions) {
         motions.stop(self.key);
         self.transform.set(faded(opacity));
+        self.under.set(faded(1. - opacity));
     }
 
     /// Fades between the opacities `from` and `to`; `done` runs once after
@@ -63,16 +67,18 @@ impl Fade {
         motions: &LiveMotions,
         done: impl FnOnce(&mut App) + 'static,
     ) {
-        let transform = self.transform.clone();
+        let (transform, under) = (self.transform.clone(), self.under.clone());
         motions.start(
             self.key,
             duration,
             move |elapsed| {
-                transform.set(faded(if elapsed >= duration {
+                let opacity = if elapsed >= duration {
                     to
                 } else {
                     from + (to - from) * curve(elapsed.as_secs_f32() / duration.as_secs_f32())
-                }));
+                };
+                transform.set(faded(opacity));
+                under.set(faded(1. - opacity));
             },
             done,
         );
@@ -127,10 +133,10 @@ pub(super) struct PaneFade {
     pub(super) charts: RefCell<HashSet<String>>,
     pane: Fade,
     content: Fade,
-    /// What the list shows where the pane was, fading in once it is gone.
-    returned: Fade,
-    /// Whether the pane took its place in the page when it was last rendered.
+    /// Whether the pane took its place in the page when it was last rendered,
+    /// and whether it gave the place up in that render, faded out.
     placed: Cell<bool>,
+    gave_way: Cell<bool>,
     /// Whether the pane was last to show. `None` while another page shows:
     /// the pane then comes back with its page rather than fading in.
     shown: Cell<Option<bool>>,
@@ -144,8 +150,8 @@ impl Default for PaneFade {
             charts: RefCell::default(),
             pane: Fade::new("details-pane"),
             content: Fade::new("details-content"),
-            returned: Fade::new("details-returned"),
             placed: Cell::new(false),
+            gave_way: Cell::new(false),
             shown: Cell::new(None),
             subject: RefCell::default(),
         }
@@ -172,11 +178,25 @@ impl PaneFade {
         self.placed.get()
     }
 
-    /// While the list's new columns fade in: what they are drawn in.
-    pub(super) fn returned(&self, motions: &LiveMotions) -> Option<LiveTransform> {
-        self.returned
-            .running(motions)
-            .then(|| self.returned.transform.clone())
+    /// Whether the render under way is the one that takes the pane out of the
+    /// page once it has faded out: the list's columns then ease into its room.
+    pub(super) fn gave_way(&self) -> bool {
+        self.gave_way.get()
+    }
+
+    /// Whether the pane is fading in or out, with the list under it.
+    pub(super) fn crossing(&self, motions: &LiveMotions) -> bool {
+        self.pane.running(motions)
+    }
+
+    /// Whether the list ends at the pane rather than at the card's edge.
+    pub(super) fn beside(&self, motions: &LiveMotions) -> bool {
+        self.placed() && !self.crossing(motions)
+    }
+
+    /// The opacity of what lies under the pane.
+    pub(super) fn under(&self) -> LiveTransform {
+        self.pane.under.clone()
     }
 
     /// Another page shows.
@@ -184,16 +204,16 @@ impl PaneFade {
         if self.shown.take().is_some() {
             self.pane.set(1., motions);
             self.content.set(1., motions);
-            self.returned.set(1., motions);
             self.placed.set(false);
+            self.gave_way.set(false);
             self.subject.take();
         }
     }
 
     /// Shows or hides the pane, fading it when that changed and `animate`
     /// allows. Returns whether it takes its place in the page, which it gives
-    /// up once it has faded out; `done` renders the page then, and what the
-    /// list shows in that place fades in (`returned`).
+    /// up once it has faded out; `done` renders the page after either fade,
+    /// with the list no longer under the pane.
     pub(super) fn show(
         &self,
         shown: bool,
@@ -222,18 +242,8 @@ impl PaneFade {
             self.pane.start((from, to), duration, curve, motions, done);
         }
         let placed = shown || self.pane.opacity() > 0.;
-        if !animate || placed {
-            self.returned.set(1., motions);
-        } else if self.placed.get() {
-            self.returned.start(
-                (0., 1.),
-                theme::motion_duration(),
-                theme::ease_enter,
-                motions,
-                |_| {},
-            );
-        }
-        self.placed.set(placed);
+        let before = self.placed.replace(placed);
+        self.gave_way.set(animate && before && !placed);
         placed
     }
 
@@ -273,13 +283,9 @@ impl PaneFade {
         self.pane.draw(pane, motions)
     }
 
-    /// A part of the list that moved to where the pane was.
-    pub(super) fn draw_returned(
-        &self,
-        part: impl IntoElement,
-        motions: &LiveMotions,
-    ) -> AnyElement {
-        self.returned.draw(part, motions)
+    /// A part of the list that lies under the pane while it fades.
+    pub(super) fn draw_under(&self, part: impl IntoElement) -> AnyElement {
+        shift::live(part, self.under(), shift::Anchor::TopLeft, Rc::default()).into_any_element()
     }
 
     pub(super) fn draw_content(
@@ -364,35 +370,49 @@ mod tests {
     }
 
     #[test]
-    fn what_the_list_shows_in_the_panes_place_fades_in() {
+    fn the_list_shows_under_the_pane_as_much_as_that_has_faded() {
         let mut pane = Pane::new(true);
-        let returned = |pane: &Pane| {
-            pane.fade
-                .returned(&pane.motions)
-                .map(|transform| transform.get().opacity)
-        };
+        let under = |pane: &Pane| pane.fade.under().get().opacity;
+        let crossing = |pane: &Pane| pane.fade.crossing(&pane.motions);
+        assert!(under(&pane) < NEAR && pane.fade.beside(&pane.motions));
+        for shown in [false, true, false] {
+            pane.show(shown);
+            // Over the last frames too, neither changes at once.
+            let mut last = under(&pane);
+            while crossing(&pane) {
+                assert!(!pane.fade.beside(&pane.motions));
+                assert!((under(&pane) + pane.fade.pane_opacity() - 1.).abs() < NEAR);
+                assert!((under(&pane) - last).abs() < 0.2);
+                last = under(&pane);
+                pane.frames(0);
+            }
+            assert!((under(&pane) - f32::from(!shown)).abs() < NEAR);
+            assert_eq!(pane.show(shown), shown);
+            assert_eq!(pane.fade.beside(&pane.motions), shown);
+        }
+    }
+
+    #[test]
+    fn the_columns_ease_once_the_pane_has_faded_out() {
+        let mut pane = Pane::new(true);
         pane.show(false);
-        pane.frames(15);
-        assert_eq!(returned(&pane), None);
-        pane.frames(30);
-        pane.show(false);
-        assert!(returned(&pane).is_some_and(|opacity| opacity < NEAR));
-        pane.frames(5);
-        // Another render of the page does not begin it again.
-        pane.show(false);
-        assert!(returned(&pane).is_some_and(|opacity| opacity > 0.3));
-        pane.frames(30);
-        assert_eq!(returned(&pane), None);
-        // Neither with the pane back in its place, nor without animation.
-        pane.show(true);
-        pane.frames(30);
-        pane.show(false);
+        assert!(!pane.fade.gave_way());
         pane.frames(40);
+        // In the render that takes the pane out, not in the next.
         pane.show(false);
+        assert!(pane.fade.gave_way());
+        pane.show(false);
+        assert!(!pane.fade.gave_way());
+        // The list makes room for a pane at once.
         pane.show(true);
-        assert_eq!(returned(&pane), None);
+        assert!(!pane.fade.gave_way());
+        // Nothing eases without animation, or with a page that comes back.
         pane.fade.show(false, false, &pane.motions, |_| {});
-        assert_eq!(returned(&pane), None);
+        assert!(!pane.fade.gave_way());
+        pane.show(true);
+        pane.fade.leave(&pane.motions);
+        pane.show(false);
+        assert!(!pane.fade.gave_way());
     }
 
     #[test]

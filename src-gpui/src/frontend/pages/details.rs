@@ -163,10 +163,15 @@ impl Desktop {
             StyleRefinement::default().w(width).h_full(),
             cx,
         );
-        let pane = div().flex_shrink_0().w(width).h_full().child(region);
-        self.charts
-            .pane_fade
-            .draw_pane(pane, &self.charts.live_motions)
+        let (fade, motions) = (&self.charts.pane_fade, &self.charts.live_motions);
+        let pane = div()
+            .flex_shrink_0()
+            .w(width)
+            .h_full()
+            // The list runs on under a pane that fades, out of the pointer's reach.
+            .when(fade.crossing(motions), |pane| pane.occlude())
+            .child(region);
+        fade.draw_pane(pane, motions)
     }
 
     /// What the pane is about: the selected row, the rows picked together, or

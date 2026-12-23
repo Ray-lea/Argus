@@ -143,6 +143,18 @@ pub(super) fn live(
         transform,
         anchor,
         anchor_at,
+        end: None,
+    }
+}
+
+/// `child` with the last `width` of it, at the end of the line, drawn at the
+/// opacity of `transform`, which is read as `live` reads it. What crosses the
+/// edge between the two (the fill of a whole row) changes there
+/// (`Window::with_live_band`).
+pub(super) fn live_end(child: impl IntoElement, transform: LiveTransform, width: Pixels) -> Live {
+    Live {
+        end: Some(width),
+        ..live(child, transform, Anchor::TopLeft, Rc::default())
     }
 }
 
@@ -151,6 +163,20 @@ pub(super) struct Live {
     transform: LiveTransform,
     anchor: Anchor,
     anchor_at: Rc<Cell<Point<Pixels>>>,
+    /// How much of the child's end takes the transform, and only its opacity
+    /// (`live_end`); all of the child otherwise.
+    end: Option<Pixels>,
+}
+
+/// The left and right edges of the last `width` of `bounds` along the line,
+/// and as much again past it: a glyph that the end of the bounds cuts belongs
+/// to it although its centre may lie outside.
+fn end_of(bounds: Bounds<Pixels>, width: Pixels, right_to_left: bool) -> (Pixels, Pixels) {
+    if right_to_left {
+        (bounds.left() - width, bounds.left() + width)
+    } else {
+        (bounds.right() - width, bounds.right() + width)
+    }
 }
 
 fn anchor_point(anchor: Anchor, bounds: Bounds<Pixels>, right_to_left: bool) -> Point<Pixels> {
@@ -216,6 +242,14 @@ impl Element for Live {
         window: &mut Window,
         cx: &mut App,
     ) {
+        if let Some(width) = self.end {
+            let right_to_left = gpui_kit::gpui::is_right_to_left_interface();
+            let (left, right) = end_of(bounds, width, right_to_left);
+            window.with_live_band(&self.transform, left, right, |window| {
+                self.child.paint(window, cx)
+            });
+            return;
+        }
         let anchor = self.anchor(bounds);
         window.with_live_transform(&self.transform, anchor, |window| {
             self.child.paint(window, cx)

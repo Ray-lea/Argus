@@ -80,8 +80,6 @@ pub(in crate::frontend) struct NativeTable {
     pub(super) lifted: Option<&'static str>,
     /// Process columns on their way to a new width (`TableFrame` steps them).
     pub(super) width_glides: HashMap<&'static str, WidthGlide>,
-    /// The columns fading in where the details pane was.
-    pub(super) arrival: Option<Arrival>,
     /// The process column whose right edge is under the pointer, and since
     /// when (`header::track_edge`).
     pub(super) edge_hover: Option<usize>,
@@ -124,7 +122,6 @@ impl NativeTable {
             header_band: Rc::new(Cell::new(Bounds::default())),
             lifted: None,
             width_glides: HashMap::new(),
-            arrival: None,
             edge_hover: None,
             edge_since: None,
             restored: None,
@@ -320,13 +317,17 @@ impl TableDelegate for NativeTable {
         }
         // When a search filters the process list, tint the header with the
         // card's accent ring, rounded into the card's top corners (including
-        // the right corner while the details pane is closed).
+        // the right corner unless the list ends at the details pane).
         let filtered = (self.page == Page::Processes)
             .then(|| self.owner.upgrade())
             .flatten()
             .map(|owner| {
                 let app = owner.read(cx);
-                (app.process.searching(), app.charts.pane_fade.placed())
+                let charts = &app.charts;
+                (
+                    app.process.searching(),
+                    charts.pane_fade.beside(&charts.live_motions),
+                )
             });
         let p = Palette::current(cx);
         let now = Instant::now();

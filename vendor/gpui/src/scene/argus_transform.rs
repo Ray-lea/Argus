@@ -27,6 +27,20 @@ pub struct VisualTransform {
     /// Device-pixel bounds nothing inside is drawn outside of, placed in the
     /// coordinates around the transform (its own offset and scale do not move it).
     pub clip: Option<Bounds<ScaledPixels>>,
+    /// Where across the window everything inside is drawn fainter than beside it.
+    pub band: Option<OpacityBand>,
+}
+
+/// A stretch of the window's width with an opacity of its own for what is
+/// painted inside a transform (see [`crate::Window::with_live_band`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OpacityBand {
+    /// Its left edge, in device pixels.
+    pub left: ScaledPixels,
+    /// Its right edge, in device pixels.
+    pub right: ScaledPixels,
+    /// Multiplies the opacity of what is drawn between them.
+    pub opacity: f32,
 }
 
 fn snap_edges(rect: Bounds<ScaledPixels>) -> Bounds<ScaledPixels> {
@@ -44,6 +58,7 @@ impl VisualTransform {
             lengths: 1.,
             opacity,
             clip: None,
+            band: None,
         }
     }
 
@@ -66,7 +81,64 @@ impl VisualTransform {
                 (Some(outer), Some(inner)) => Some(outer.intersect(&inner)),
                 (outer, inner) => outer.or(inner),
             },
+            // Bands do not nest: the outer one counts.
+            band: self.band.or(inner.band.map(|band| OpacityBand {
+                left: band.left * self.scale_x + self.offset.x,
+                right: band.right * self.scale_x + self.offset.x,
+                ..band
+            })),
         }
+    }
+
+    /// The transform of something laid out at `bounds` that is drawn whole:
+    /// it takes the opacity of the band when its centre lies there.
+    pub(super) fn at(&self, bounds: &Bounds<ScaledPixels>) -> Self {
+        let Some(band) = self.band else {
+            return *self;
+        };
+        let center = self.bounds(*bounds).center().x;
+        let opacity = if band.left <= center && center < band.right {
+            band.opacity
+        } else {
+            1.
+        };
+        Self {
+            opacity: self.opacity * opacity,
+            band: None,
+            ..*self
+        }
+    }
+
+    /// The transforms of the parts of a box laid out at `bounds` before,
+    /// inside and after the band, each clipped to its part. `None` for a box
+    /// that no edge of the band crosses.
+    fn parts(&self, bounds: &Bounds<ScaledPixels>) -> Option<[Self; 3]> {
+        let band = self.band?;
+        let drawn = self.bounds(*bounds);
+        let crosses = |x| drawn.left() < x && x < drawn.right();
+        if !crosses(band.left) && !crosses(band.right) {
+            return None;
+        }
+        // Clear of the box's own edges, which may lie between pixels.
+        let room = ScaledPixels(1.);
+        let (start, end) = (drawn.left() - room, drawn.right() + room);
+        let part = |left: ScaledPixels, right: ScaledPixels, opacity: f32| {
+            let part = Bounds::from_corners(
+                point(left.clamp(start, end), drawn.top() - room),
+                point(right.clamp(start, end), drawn.bottom() + room),
+            );
+            Self {
+                opacity: self.opacity * opacity,
+                clip: Some(self.clip.map_or(part, |clip| clip.intersect(&part))),
+                band: None,
+                ..*self
+            }
+        };
+        Some([
+            part(start, band.left, 1.),
+            part(band.left, band.right, band.opacity),
+            part(band.right, end, 1.),
+        ])
     }
 
     pub(super) fn bounds(&self, bounds: Bounds<ScaledPixels>) -> Bounds<ScaledPixels> {
@@ -122,7 +194,7 @@ impl VisualTransform {
     /// jump a pixel at a time while the scale changes.
     pub(super) fn apply(&self, primitive: &Primitive) -> Primitive {
         let snapped = self.snapped();
-        let opacity = self.opacity;
+        let opacity = self.at(primitive.bounds()).opacity;
         match primitive {
             Primitive::Shadow(shadow) => Primitive::Shadow(Shadow {
                 bounds: self.bounds(shadow.bounds),
@@ -316,6 +388,7 @@ impl LiveTransformValue {
             lengths: finite(self.lengths),
             opacity: self.opacity.clamp(0., 1.),
             clip: None,
+            band: None,
         }
     }
 }
@@ -387,6 +460,52 @@ impl Scene {
             });
     }
 
+    /// Draws everything inserted until the matching [`Self::pop_transform`]
+    /// at the current opacity of `transform` between the device pixels `left`
+    /// and `right`; a replay of the operations reads its opacity again.
+    pub fn push_live_band(
+        &mut self,
+        transform: LiveTransform,
+        left: ScaledPixels,
+        right: ScaledPixels,
+    ) {
+        let visual = VisualTransform {
+            band: Some(OpacityBand {
+                left,
+                right,
+                opacity: transform.get().opacity.clamp(0., 1.),
+            }),
+            ..VisualTransform::moved(Point::default(), 1.)
+        };
+        let composed = match self.transform_stack.last() {
+            Some(outer) => outer.then(visual),
+            None => visual,
+        };
+        self.transform_stack.push(composed);
+        self.paint_operations.push(PaintOperation::PushLiveBand {
+            transform,
+            left,
+            right,
+        });
+    }
+
+    /// Places `primitive` as `transform` draws it. A quad across an edge of
+    /// the transform's band (the fill of a whole row) is placed in parts, each
+    /// at its own opacity. Anything else is drawn whole: the glyph that an
+    /// edge happens to cross, and what a layer holds by its paint operation.
+    pub(super) fn place_transformed(&mut self, transform: VisualTransform, primitive: &Primitive) {
+        if let Primitive::Quad(quad) = primitive
+            && self.layer_stack.is_empty()
+            && let Some(parts) = transform.parts(&quad.bounds)
+        {
+            for part in parts {
+                self.place_primitive(part.apply(primitive), false);
+            }
+        } else {
+            self.place_primitive(transform.apply(primitive), false);
+        }
+    }
+
     pub fn pop_transform(&mut self) {
         self.transform_stack.pop();
         self.paint_operations.push(PaintOperation::PopTransform);
@@ -407,7 +526,7 @@ impl Scene {
                 }
             }
             placed.content_mask = transform.mask(quad.content_mask);
-            placed.background = quad.background.opacity(transform.opacity);
+            placed.background = quad.background.opacity(transform.at(&quad.bounds).opacity);
         }
         self.place_primitive(Primitive::Quad(placed), false);
         self.paint_operations.push(PaintOperation::Rule(axis, quad));

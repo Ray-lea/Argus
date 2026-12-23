@@ -53,11 +53,12 @@ impl Desktop {
                 {
                     self.process.details_peek = None;
                 }
-                // The pane fades where it is and nothing slides: the list makes
-                // room before the pane fades in, and takes the room back once
-                // it has faded out. Its rows are laid out once each time, and
-                // stay where they are for a selection that comes back sooner.
-                // What the list then shows in the pane's place fades in.
+                // The pane fades where it is and nothing slides. Meanwhile the
+                // list runs on under it, and shows there as much as the pane
+                // has faded: neither edge moves, and no part of the window is
+                // empty or changes at once. The columns keep the widths they
+                // have beside the pane until it is gone (`table_view`), so
+                // that a selection that comes back sooner finds them in place.
                 let width = if self.details_present(cx) {
                     px(self.details_display_width(window))
                 } else {
@@ -66,22 +67,64 @@ impl Desktop {
                 // After the pane: the columns share the room it leaves them.
                 let table = self.table_view(window, cx);
                 let pane = (width > px(0.)).then(|| self.details_pane(width, cx));
+                let (fade, motions) = (&self.charts.pane_fade, &self.charts.live_motions);
+                let under = fade.crossing(motions);
                 let list = div()
                     .absolute()
                     .top_0()
                     .left_0()
                     .bottom_0()
-                    .right(width)
+                    .right(if under { px(0.) } else { width })
                     .child(table);
                 // Drawn here rather than in the table, at the list's edge:
-                // the bar, and under it the list's groups beside it.
-                let (fade, motions) = (&self.charts.pane_fade, &self.charts.live_motions);
-                let bar = self
-                    .table_scrollbar(cx)
-                    .map(|bar| fade.draw_returned(bar, motions));
-                let rail = self
-                    .table_group_rail()
-                    .map(|rail| fade.draw_returned(rail, motions));
+                // the bar, and under it the list's groups beside it. While
+                // the pane fades, they also go or come at the edge beside it.
+                let mut edges: Vec<AnyElement> = Vec::new();
+                let rail = self.table_group_rail();
+                let bar = self.table_scrollbar(cx);
+                let list = if under {
+                    let beside = if gpui_kit::gpui::is_right_to_left_interface() {
+                        width
+                    } else {
+                        -width
+                    };
+                    let beside = |part: AnyElement| {
+                        let part = shift::shifted(part, point(beside, px(0.)), 1.);
+                        fade.draw_pane(part, motions)
+                    };
+                    edges.extend(self.table_group_rail().map(beside));
+                    edges.extend(
+                        self.table_scrollbar(cx)
+                            .map(|bar| bar.named("table-scrollbar-beside"))
+                            .map(|bar| beside(bar.into_any_element())),
+                    );
+                    edges.extend(rail.map(|rail| fade.draw_under(rail)));
+                    edges.extend(bar.map(|bar| fade.draw_under(bar)));
+                    if self.shows_treemap() {
+                        let tiles = div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .bottom_0()
+                            .right(width)
+                            .child(self.treemap_beside(width, window, cx));
+                        edges.push(fade.draw_pane(tiles, motions));
+                        // The two widths make up for each other all over: the
+                        // blocks let the card through, and twice the same one
+                        // would be darker than once.
+                        fade.draw_under(list)
+                    } else {
+                        if let Some([own, beside]) = self.table_columns_scrollbars(width, cx) {
+                            edges.push(fade.draw_under(own));
+                            edges.push(fade.draw_pane(beside, motions));
+                        }
+                        shift::live_end(list, fade.under(), width).into_any_element()
+                    }
+                } else {
+                    edges.extend(rail);
+                    edges.extend(bar.map(|bar| bar.into_any_element()));
+                    list.into_any_element()
+                };
                 // A search narrows the list: an accent ring around it says so at a glance.
                 let filtered = self.process.searching();
                 let accent = self.nav.palette.accent;
@@ -155,9 +198,8 @@ impl Desktop {
                                                 )
                                             }),
                                     )
-                                    .children(pane)
-                                    .children(rail)
-                                    .children(bar),
+                                    .children(edges)
+                                    .children(pane),
                             ),
                     )
                     .into_any_element()

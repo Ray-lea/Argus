@@ -302,8 +302,6 @@ pub(super) struct Frame {
     total: Pixels,
     /// Whether each scrolled column ends its text at the right.
     ends: Vec<bool>,
-    /// The columns fading in (`arrival`).
-    arrival: Option<Arrival>,
     /// Where the rows have their scrolled columns, worked out by the first
     /// row of the frame.
     lane: Cell<Option<Lane>>,
@@ -361,7 +359,6 @@ impl Frame {
                 .skip(1)
                 .map(|field| field.end)
                 .collect(),
-            arrival: delegate.arrival.clone(),
             lane: Cell::new(None),
         }
     }
@@ -581,8 +578,7 @@ pub(super) struct Drawn {
     /// What the scrolled cells show through as they paint: the row after the
     /// name column.
     lane: Bounds<Pixels>,
-    /// The cells in view, each with its column.
-    cells: Vec<(usize, DrawnCell)>,
+    cells: Vec<DrawnCell>,
 }
 
 enum DrawnCell {
@@ -750,12 +746,11 @@ impl Element for Cells {
                             .with_content_mask(Some(ContentMask { bounds }), |window| {
                                 cell.settle(bounds, 0., window, cx)
                             });
-                        let text = DrawnCell::Text {
+                        drawn.push(DrawnCell::Text {
                             paint: cell.paint,
                             bounds,
                             placed,
-                        };
-                        drawn.push((scrolled + 1, text));
+                        });
                     }
                     Content::Element(content_element) => {
                         // The component's two boxes around the content.
@@ -777,7 +772,7 @@ impl Element for Cells {
                             cx,
                         );
                         element.prepaint_at(origin, window, cx);
-                        drawn.push((scrolled + 1, DrawnCell::Element(element)));
+                        drawn.push(DrawnCell::Element(element));
                     }
                 }
             }
@@ -805,9 +800,8 @@ impl Element for Cells {
             name.paint(window, cx);
         }
         window.with_content_mask(Some(ContentMask { bounds: drawn.lane }), |window| {
-            let arrival = self.frame.arrival.as_ref();
-            for (column, cell) in &mut drawn.cells {
-                let mut draw = |window: &mut Window| match cell {
+            for cell in &mut drawn.cells {
+                match cell {
                     DrawnCell::Text {
                         paint,
                         bounds,
@@ -819,12 +813,6 @@ impl Element for Cells {
                         });
                     }
                     DrawnCell::Element(element) => element.paint(window, cx),
-                };
-                match arrival.and_then(|arrival| arrival.of(*column)) {
-                    Some(transform) => {
-                        window.with_live_transform(transform, Point::default(), draw)
-                    }
-                    None => draw(window),
                 }
             }
         });
