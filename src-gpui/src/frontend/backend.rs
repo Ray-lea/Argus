@@ -258,6 +258,15 @@ impl Desktop {
         let Some(pending) = self.pending.remove(&id) else {
             return;
         };
+        if pending.cache == Some(Answer::SmuSample)
+            && pending
+                .meta
+                .generation
+                .is_some_and(|generation| generation != u64::from(self.held.smu_samples.asked()))
+        {
+            cx.notify();
+            return;
+        }
         if pending.cache == Some(Answer::Inspector) {
             // A stacked confirmation covers the Inspector without closing it.
             // Its opening remains the owner of the in-flight read.
@@ -785,6 +794,7 @@ impl Desktop {
         self.charts.timeline.push(&snapshot, self.interval as f64);
         self.charts.sensor_layout.observe(&snapshot.hardware);
         self.work.timeline_us += start.elapsed().as_micros() as u64;
+        self.reconcile_disks(&snapshot.hardware.disks);
         let previous = self.snapshot.replace(snapshot);
         if previous.is_none() {
             crate::startup_timeline::mark(crate::startup_timeline::Step::FirstSnapshotAccepted);
@@ -1220,6 +1230,37 @@ impl Desktop {
         }
         tr!("app.failed")
     }
+    /// Replacing the task cancels the timer on the next page change.
+    /// Never trim the working set of a visible window.
+    fn schedule_page_reclaim(&mut self, cx: &mut Context<Self>) {
+        self.charts.page_reclaim = None;
+        let left_history = (self.nav.page == Page::History).then(Instant::now);
+        if left_history.is_none() && self.nav.page != Page::Performance {
+            return;
+        }
+        self.charts.page_reclaim = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(2)).await;
+            if this
+                .read_with(cx, |this, _| {
+                    if this.nav.page != Page::Performance {
+                        this.release_inactive_charts();
+                    }
+                })
+                .is_err()
+            {
+                return;
+            }
+            cx.background_executor()
+                .spawn(async move {
+                    if let Some(cutoff) = left_history {
+                        argus_core::history::release_indexes_before(cutoff);
+                    }
+                    crate::memory_pressure::decommit_unused_heaps();
+                })
+                .await;
+        }));
+    }
+
     pub(in crate::frontend) fn act(
         &mut self,
         action: FrontendAction,
@@ -1257,6 +1298,16 @@ impl Desktop {
                         self.table_chrome.pointer_in_table = false;
                     }
                     self.nav.page_epoch = self.nav.page_epoch.wrapping_add(1);
+                    if self.nav.page == Page::History {
+                        // Release the table's cached trend pixels and atlas tiles
+                        // before the next page starts painting its own trends.
+                        charts::release_sparklines(window);
+                        if self.options.fixture.is_none() {
+                            self.perf.history.release_unused_answers();
+                            self.perf.history_parked.release_unused_answers();
+                        }
+                    }
+                    self.schedule_page_reclaim(cx);
                     self.nav.page_direction =
                         (page.index() as f32 - self.nav.page.index() as f32).signum();
                     self.nav.page_switched = Instant::now();
@@ -1571,6 +1622,9 @@ impl Desktop {
             FrontendAction::CopyPicked(details) => self.copy_picked(details, window, cx),
             FrontendAction::SelectedDialog(kind) => self.open_selected_action(kind, window, cx),
             FrontendAction::ExportTableCsv => self.export_table_csv(window, cx),
+            FrontendAction::History(command @ pages::history::Command::Range(_)) => {
+                return self.history_command(command, window, cx);
+            }
             FrontendAction::History(command) => self.history_command(command, window, cx),
             FrontendAction::CloseOverlay => self.close_overlay(window, cx),
             FrontendAction::Confirm => self.confirm_dialog(window, cx),

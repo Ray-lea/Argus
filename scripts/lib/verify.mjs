@@ -24,15 +24,19 @@ const PORTABLE_CLIPPY = ["clippy", "--locked", "--target", PORTABLE_TARGET, ...P
  * (scripts/tests/verify.test.mjs).
  */
 export const STEP_RULES = [
-  [/^(src-gpui\/src\/frontend\/pages\/performance\/memory_details(?:\/sensors)?|crates\/argus-service\/src\/sensors\/(?:cpu\/memory\/(?:amd|intel|mod|thermal)|memory)|crates\/argus-core\/src\/hardware\/memory)\.rs$/, ["memory-sensors"]],
+  [/^(src-gpui\/src\/frontend\/pages\/performance\/memory_details(?:\/sensors)?|crates\/argus-service\/src\/sensors\/(?:cpu\/memory\/(?:amd|intel|mod|thermal)|memory)|crates\/argus-core\/src\/hardware\/memory)\.rs$/, ["memory-sensors", "hardware-support-disks"]],
   [/^(src-gpui\/src\/frontend\/pages\/performance\/(memory|engines|memory_details|gpu_details)|crates\/argus-core\/src\/hardware\/(memory|gpu_details|gpu|nvml\/details|vendor_gpu\/adl|vendor_gpu\/igcl\/telemetry))\.rs$/, ["hardware-details"]],
   [/^src-gpui\/src\/frontend\/dialogs\/inspector(?:\.rs$|\/)|^crates\/argus-view-logic\/src\/inspector\.rs$/, ["process-inspector"]],
   [/^src-gpui\/src\/frontend\/pages\/about(?:\.rs$|\/)/, ["about-links", "about-scroll", "about-update-check", "diagnostic-summary"]],
   [/^src-gpui\/src\/frontend\/diagnostic_summary\.rs$/, ["diagnostic-summary"]],
+  [/^src-gpui\/src\/frontend\/(hardware_support|dialogs\/support_report)\.rs$|^crates\/(argus-core\/src\/hardware\/support|argus-view-logic\/src\/hardware_report)\.rs$/, ["hardware-support", "hardware-support-disks"]],
   [/^src-gpui\/src\/frontend\/pages\/(history|watch)\/|^crates\/argus-view-logic\/src\/history_series\.rs$/, ["history-page", "history-menus", "history-picker"]],
   [/^src-gpui\/src\/frontend\/(pages\/history\/(mod|readings|state)|pages\/performance\/rail_view|monitors)\.rs$|^crates\/(argus-core\/src\/history\/mod|argus-view-logic\/src\/monitor_projection)\.rs$/, ["gpu-numbering"]],
+  // What the history page draws while it slides in.
+  [/^src-gpui\/src\/frontend\/(pages\/history\/(axes|mod|state|lanes\/(column|mod))|widgets)\.rs$/, ["history-enter"]],
   [/^src-gpui\/src\/frontend\/pages\/history\/settings\.rs$/, ["history-settings", "setting-folds"]],
   [/^src-gpui\/src\/frontend\/pages\/performance\/disk_details|^crates\/argus-view-logic\/src\/disk_health_sheet\.rs$/, ["disk-details-layout", "disk-details-held", "disk-counters-unavailable"]],
+  [/^(src-gpui\/src\/frontend\/pages\/performance\/disk_details|crates\/argus-core\/src\/hardware\/disk_details)(?:\.rs$|\/)/, ["hardware-support-disks"]],
   [/^src-gpui\/src\/disk_reads\.rs$|^crates\/argus-app\/src\/read_marker\.rs$/, ["disk-details-held"]],
   [/^src-gpui\/src\/frontend\/pages\/performance/, ["performance-menus", "cpu-cores", "device-order", "device-drag-scroll", "gpu-low-power"]],
   [/^src-gpui\/src\/frontend\/(charts|gpu_usage|hundred)|^crates\/argus-view-logic\/src\/(gpu_usage|rate_scale)\.rs$/, ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]],
@@ -52,10 +56,10 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/pages\/components\/thresholds\.rs$|^crates\/argus-view-logic\/src\/heat\.rs$/, ["thresholds", "sensor-metrics", "monitors"]],
   [/^src-gpui\/src\/frontend\/pages\/components\/value_format\.rs$|^crates\/argus-view-logic\/src\/value_format\.rs$/, ["taskbar-format", "monitors"]],
   [/^src-gpui\/src\/frontend\/pages\/vitals\.rs$/, ["vitals-visibility"]],
-  [/^src-gpui\/src\/frontend\/pages\/details/, ["process-copy", "process-facts", "process-counters", "power-columns", "process-selection", "details-peek", "overview-tips"]],
+  [/^src-gpui\/src\/frontend\/pages\/details/, ["process-copy", "process-facts", "process-counters", "power-columns", "process-selection", "details-peek", "overview-tips", "process-network-loopback"]],
   [/^src-gpui\/src\/frontend\/picks\.rs$|^crates\/argus-view-logic\/src\/selection\.rs$/, ["process-selection", "process-window-rows", "treemap-picks"]],
-  [/^src-gpui\/src\/frontend\/(row_click|backend|pages\/details|tables\/(delegate|view))\.rs$/, ["process-row-click", "process-copy", "details-peek"]],
-  [/^src-gpui\/src\/frontend\/(tables|plain)/, ["table-rows", "column-widths", "column-widths-stable", "column-totals", "process-groups", "startup-tasks"]],
+  [/^src-gpui\/src\/frontend\/(row_click|fade|backend|pages\/details|tables\/(delegate|view))\.rs$/, ["process-row-click", "process-copy", "details-peek", "details-fade", "details-leave"]],
+  [/^src-gpui\/src\/frontend\/(tables|plain)/, ["table-rows", "list-columns", "column-widths", "column-widths-stable", "column-totals", "process-network-loopback", "process-groups", "startup-tasks"]],
   [/^src-gpui\/src\/frontend\/(tables\/view|scrollbar)\.rs$/, ["empty-list-navigation", "table-scrollbars"]],
   [/^src-gpui\/src\/frontend\/(pages\/history\/table|scrollbar)\.rs$/, ["history-table-scroll"]],
   [/^src-gpui\/src\/frontend\/(pages\/history\/table|tables\/(rows|view))\.rs$/, ["history-order-held"]],
@@ -64,7 +68,7 @@ export const STEP_RULES = [
   // The mark under an app's icon and the type column's cells.
   [/^src-gpui\/src\/frontend\/tables\/(cells|schema|widths)\.rs$/, ["process-app-marker"]],
   [/^src-gpui\/src\/frontend\/tables\/export\.rs$|^src-gpui\/src\/frontend\/list_copy\.rs$/, ["table-csv", "process-copy"]],
-  [/^src-gpui\/src\/frontend\/columns|^crates\/argus-view-logic\/src\/columns\.rs$/, ["list-columns", "column-drag", "process-facts", "process-counters", "power-columns", "header-menu", "process-no-gpu", "process-app-marker", "process-network-slots"]],
+  [/^src-gpui\/src\/frontend\/columns|^crates\/argus-view-logic\/src\/columns\.rs$/, ["list-columns", "column-drag", "process-facts", "process-counters", "power-columns", "header-menu", "process-no-gpu", "process-app-marker", "process-network-slots", "process-network-loopback"]],
   [/^src-gpui\/src\/frontend\/menus(\.rs$|\/)/, ["header-menu", "performance-menus", "history-menus", "process-tree", "process-dump", "process-copy", "process-window", "process-window-rows", "process-menu-overflow", "process-priority", "process-selection", "process-suspend"]],
   [/^src-gpui\/src\/platform\/collation\.rs$/, ["process-groups", "process-selection", "process-copy", "details-peek"]],
   [/^src-gpui\/src\/frontend\/(lists|collation|type_search)\.rs$|^crates\/argus-view-logic\/src\/collation\.rs$/, ["process-tree", "process-groups", "process-order-held", "process-visibility"]],
@@ -122,7 +126,7 @@ export const STEP_RULES = [
   [/^crates\/argus-view-logic\/src\/model\/process_tree\.rs$/, ["process-tree"]],
   [/^crates\/argus-view-logic\/src\/model\/user_groups\.rs$/, ["process-users"]],
   [/^crates\/argus-view-logic\/src\/model\/(app_keys|process_rows)\.rs$/, ["process-groups", "process-facts", "process-counters", "power-columns", "process-window-rows", "process-search-command-line"]],
-  [/^src-gpui\/src\/frontend\/treemap\.rs$|^crates\/argus-view-logic\/src\/treemap(?:\/|\.rs$)/, ["treemap", "treemap-hover-edge", "treemap-rtl", "treemap-picks"]],
+  [/^src-gpui\/src\/frontend\/treemap\.rs$|^crates\/argus-view-logic\/src\/treemap(?:\/|\.rs$)/, ["treemap", "treemap-hover-edge", "treemap-rtl", "treemap-picks", "details-leave"]],
   [/^crates\/argus-view-logic\/src\/model\/sensor_layout\.rs$/, ["performance-menus", "cpu-cores"]],
   [/^crates\/argus-view-logic\/src\/model\/timeline\.rs$/, ["performance-menus", "desk-live"]],
   // The rest of the interface's logic outside GPUI, as for a frontend file
@@ -203,7 +207,7 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
         /^scripts\/(i18n|lib\/(locale-validation|installer-locales|terminology))\.mjs$/.test(f),
     ),
   );
-  const scripts = why((f) => /^(scripts|tools\/window-probe\/(fixtures|scenarios))\/.*\.(mjs|ts)$/.test(f) || f === "scripts/module-cycles.json" || f === "tools/window-probe/audit-allow.json" || DOCS_LINT.test(f) || /^\.github\/workflows\//.test(f) || /^tools\/window-probe\/(steps|fixtures|scenarios)\//.test(f));
+  const scripts = why((f) => /^(scripts|tools\/window-probe\/(fixtures|scenarios))\/.*\.(mjs|ts)$/.test(f) || ["scripts/module-cycles.json", "scripts/smu-upstream.json", "scripts/drivedb-upstream.json", "tools/window-probe/audit-allow.json"].includes(f) || DOCS_LINT.test(f) || /^\.github\/workflows\//.test(f) || /^tools\/window-probe\/(steps|fixtures|scenarios)\//.test(f));
   for (const file of scripts.filter((f) => /\.mjs$/.test(f))) add(`syntax ${file}`, "node", ["--check", file], [file]);
   add("script tests", "pnpm", ["test"], [...scripts, ...why((f) => /^tools\/build-cache\/.*\.rs$/.test(f) || /^sponsors\//.test(f))]);
   add("website", "pnpm", ["site:check"], why((f) => /^(website|sponsors)\//.test(f)));

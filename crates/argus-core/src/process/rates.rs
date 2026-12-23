@@ -770,6 +770,8 @@ impl ProcessTracker {
                 gpu_shared: None,
                 net_sent: 0,
                 net_received: 0,
+                net_loopback_sent: None,
+                net_loopback_received: None,
                 // The host estimates them once the disk rates are in.
                 power: None,
                 power_trend: None,

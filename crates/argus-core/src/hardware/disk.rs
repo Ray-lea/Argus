@@ -254,6 +254,9 @@ impl Backoff {
 #[serde(rename_all = "camelCase")]
 pub struct DiskInfo {
     pub index: u32,
+    /// Local lifetime of the reader, even when a disk number is reused.
+    #[serde(skip)]
+    pub(crate) instance: u64,
     #[serde(skip)]
     pub(crate) history_id: String,
     /// Empty when the drive does not report one.
@@ -266,6 +269,22 @@ pub struct DiskInfo {
     pub removable: bool,
     /// Drive letters on this disk, e.g. `["C:", "D:"]`.
     pub volumes: Vec<String>,
+    /// Service name of the storage driver that serves the disk, in the
+    /// characters of a driver name; None when PnP does not name it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub driver: Option<String>,
+}
+
+impl DiskInfo {
+    pub fn same_device(&self, other: &Self) -> bool {
+        self.index == other.index
+            && self.instance == other.instance
+            && self.history_id == other.history_id
+            && self.model == other.model
+            && self.bus == other.bus
+            && self.size == other.size
+            && self.driver == other.driver
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -278,6 +297,7 @@ struct DiskInfoWire {
     ssd: Option<bool>,
     removable: bool,
     volumes: Vec<String>,
+    driver: Option<String>,
 }
 
 impl<'de> serde::Deserialize<'de> for DiskInfo {
@@ -285,6 +305,7 @@ impl<'de> serde::Deserialize<'de> for DiskInfo {
         let w = <DiskInfoWire as serde::Deserialize>::deserialize(deserializer)?;
         Ok(Self {
             index: w.index,
+            instance: 0,
             history_id: String::new(),
             model: w.model,
             size: w.size,
@@ -296,6 +317,7 @@ impl<'de> serde::Deserialize<'de> for DiskInfo {
             ssd: w.ssd,
             removable: w.removable,
             volumes: w.volumes,
+            driver: w.driver,
         })
     }
 }
@@ -1142,6 +1164,7 @@ impl DiskTracker {
             }
             let info = Arc::new(DiskInfo {
                 index,
+                instance: 0,
                 model: String::new(),
                 history_id: String::new(),
                 size: 0,
@@ -1149,6 +1172,7 @@ impl DiskTracker {
                 ssd: None,
                 removable: false,
                 volumes: vols.clone(),
+                driver: None,
             });
             by_index.insert(index, (false, worker::empty_stats(info)));
         }
@@ -1278,6 +1302,7 @@ fn rates(previous: &DISK_PERFORMANCE, now: &DISK_PERFORMANCE) -> Option<Rates> {
 fn unknown_disk(index: u32, volumes: Vec<String>) -> DiskInfo {
     DiskInfo {
         index,
+        instance: 0,
         model: String::new(),
         history_id: String::new(),
         size: 0,
@@ -1285,6 +1310,7 @@ fn unknown_disk(index: u32, volumes: Vec<String>) -> DiskInfo {
         ssd: None,
         removable: false,
         volumes,
+        driver: None,
     }
 }
 
@@ -1441,6 +1467,7 @@ mod ops {
         volumes.sort();
         let mut info = DiskInfo {
             index,
+            instance: 0,
             model: String::new(),
             history_id: String::new(),
             size: 0,
@@ -1448,6 +1475,7 @@ mod ops {
             ssd: None,
             removable: false,
             volumes,
+            driver: None,
         };
 
         if let Ok((buf, returned)) = query_property(handle, StorageDeviceProperty)

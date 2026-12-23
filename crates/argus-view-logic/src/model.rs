@@ -795,6 +795,7 @@ impl Row {
                 | ProcessColumn::Net
                 | ProcessColumn::NetSent
                 | ProcessColumn::NetReceived
+                | ProcessColumn::NetLoopback
         ) && (!matches!(col.format(), Format::Name | Format::Text) || col.rank_levels().is_some())
             && self
                 .members()
@@ -1898,7 +1899,7 @@ mod tests {
     #[test]
     fn stale_process_readings_keep_identity_and_independent_counters() {
         let processes = procs_from(&[
-            json!({"pid":1,"ppid":9,"createTime":1,"name":"app.exe","path":"C:/app.exe","cpu":30,"privateWs":1000,"ioRead":100,"gpu":20,"netReceived":1000,"stale":true}),
+            json!({"pid":1,"ppid":9,"createTime":1,"name":"app.exe","path":"C:/app.exe","cpu":30,"privateWs":1000,"ioRead":100,"gpu":20,"netReceived":1000,"netLoopbackSent":30,"netLoopbackReceived":40,"stale":true}),
             json!({"pid":2,"ppid":1,"createTime":2,"name":"app.exe","path":"C:/app.exe","cpu":10,"privateWs":500,"ioRead":200,"gpu":5,"netReceived":500}),
         ]);
         let row = Row::process_row(snap_of(processes.clone()), 0, 0);
@@ -1913,10 +1914,16 @@ mod tests {
         assert_eq!(row.metric(col("diskRead")), None);
         assert_eq!(row.metric(col("gpu")), Some(20.));
         assert_eq!(row.metric(col("net")), Some(1000.));
+        assert!(!row.native_pending(col("netLoopback")));
+        assert_eq!(row.metric(col("netLoopback")), Some(70.));
         let rows = rows_of(&processes, "apps", "", "cpu", true, &HashMap::new());
         assert_eq!(rows[0].metric(col("cpu")), Some(40.));
         assert_eq!(rows[0].metric(col("mem")), Some(1500.));
         assert_eq!(rows[0].metric(col("net")), Some(1500.));
+        // Only measured members count, and none measured is no reading.
+        assert_eq!(rows[0].metric(col("netLoopback")), Some(70.));
+        let unmeasured = Row::process_row(snap_of(processes.clone()), 1, 1);
+        assert_eq!(unmeasured.metric(col("netLoopback")), None);
 
         let mut timeline = Timeline::new();
         for (index, stale) in [false, true, false].into_iter().enumerate() {

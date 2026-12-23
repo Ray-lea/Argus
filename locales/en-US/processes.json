@@ -101,7 +101,7 @@
     },
     "net": {
       "label": "Network",
-      "title": "Bytes sent and received per second"
+      "title": "Bytes sent and received per second, excluding loopback"
     },
     "threads": {
       "label": "Threads",
@@ -241,11 +241,11 @@
     },
     "netReceived": {
       "label": "Network receive",
-      "title": "Network traffic received by the process per second."
+      "title": "Network traffic received by the process per second, excluding loopback."
     },
     "netSent": {
       "label": "Network send",
-      "title": "Network traffic sent by the process per second."
+      "title": "Network traffic sent by the process per second, excluding loopback."
     },
     "gpuEngine": {
       "label": "GPU engine",
@@ -374,6 +374,10 @@
     "signature": {
       "label": "Digital signature",
       "title": "Who signed the program file, or that it is unsigned or its signature failed verification."
+    },
+    "netLoopback": {
+      "label": "Loopback",
+      "title": "Bytes exchanged with programs on this computer per second. This traffic passes no network adapter, and the Network column leaves it out."
     }
   },
   "noMatch": "No processes match “{query}”",
@@ -383,6 +387,8 @@
   },
   "suspended": "Suspended",
   "netRates": "Send {sent}, receive {received}",
+  "netLoopbackRates": "Loopback: send {sent}, receive {received}",
+  "netLoopbackUnavailable": "The privileged service is too old to tell loopback traffic apart, so the Network column includes it. Update the service in Settings to view it separately.",
   "section": {
     "apps": "Apps",
     "background": "Background processes",

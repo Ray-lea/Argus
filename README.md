@@ -187,7 +187,7 @@ Argus 在本机处理进程、硬件、网络连接与资源占用数据。设�
 
 已发布的变化见[更新日志](changelog/zh-CN.md)，后续计划见[路线图](docs/roadmap.md)，不纳入规划的需求见[不在计划内的需求](docs/not-planned.md)。当前工作包括以下两项。
 
-- [ ] **硬件传感器扩展**：基于官方 PawnIO 驱动持续扩大消费级硬件的传感器覆盖范围（当前支持见[硬件支持范围](docs/guide/hardware-data.md)）
+- [ ] **硬件传感器扩展**：基于官方 PawnIO 驱动持续扩大消费级硬件的传感器覆盖范围（当前支持见[支持的硬件](docs/guide/hardware-support/supported.md)）
 - [ ] **快捷键扩展**：区分左右修饰键，支持仅由修饰键或两个普通键组成的组合
 
 ## 🙏 致谢

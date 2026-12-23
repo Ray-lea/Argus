@@ -1115,6 +1115,7 @@ pub(crate) mod tests {
             counters: (0..8192)
                 .map(|pid| (pid, 1, 0, 1_000_000, 2_000_000))
                 .collect(),
+            loopback: vec![(3_000_000, 4_000_000); 8192],
         };
         let reply = Reply::Network(Some(frame));
         assert!(serde_json::to_vec(&reply).unwrap().len() > MAX_FRAME);
@@ -1658,6 +1659,7 @@ pub(crate) mod tests {
                     counters: (0..512)
                         .map(|pid| (pid + 42, 1, 0, serial * 100, serial * 200))
                         .collect(),
+                    loopback: vec![(0, 0); 512],
                 })
             })
         };
@@ -1862,6 +1864,7 @@ pub(crate) mod tests {
                         epoch: "cold-test".into(),
                         elapsed_us: 1,
                         counters: vec![],
+                        loopback: vec![],
                     })
                 }),
                 crate::sensors::SensorMonitor::with_reader(move || {

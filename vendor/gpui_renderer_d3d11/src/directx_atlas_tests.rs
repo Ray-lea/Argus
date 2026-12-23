@@ -3,6 +3,71 @@
 use super::*;
 
 #[test]
+fn wide_chart_upload_preserves_odd_pitches_and_releases_staging() {
+    use windows::Win32::Graphics::Direct3D11::{
+        D3D11_CPU_ACCESS_READ, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_USAGE_STAGING,
+    };
+    let Some(atlas) = create_atlas() else { return };
+    let mut lock = atlas.state.lock();
+    let backend = &mut lock.backend;
+    let size = Size {
+        width: DevicePixels(1297),
+        height: DevicePixels(233),
+    };
+    let tile = backend
+        .allocate(size, AtlasTextureKind::Polychrome, true)
+        .unwrap();
+    let pitch = size.width.0 as usize * 4;
+    let data: Vec<_> = (0..pitch * size.height.0 as usize)
+        .map(|i| (i % 251) as u8)
+        .collect();
+    assert_eq!(backend.stage_large_tile(&tile, &data), None);
+    let outgoing = backend
+        .allocate(size, AtlasTextureKind::Polychrome, true)
+        .unwrap();
+    assert_eq!(
+        backend.stage_large_tile(&tile, &data[..data.len() - 1]),
+        None
+    );
+    assert!(backend.staging.is_none());
+    assert_eq!(backend.stage_large_tile(&tile, &data), Some(data.len()));
+    let target = &backend.texture(tile.texture_id).unwrap().texture;
+    let ctx = &backend.device_context;
+    // SAFETY: Copy the whole texture into a matching CPU-readable resource.
+    // Read only the uploaded rectangle, respecting the returned row pitch.
+    unsafe {
+        let mut desc = D3D11_TEXTURE2D_DESC::default();
+        target.GetDesc(&mut desc);
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.BindFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
+        let mut readback = None;
+        backend
+            .device
+            .CreateTexture2D(&desc, None, Some(&mut readback))
+            .unwrap();
+        let readback = readback.unwrap();
+        ctx.CopyResource(&readback, target);
+        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+        ctx.Map(&readback, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
+            .unwrap();
+        let matches = data.chunks_exact(pitch).enumerate().all(|(y, row)| {
+            let offset = (y + tile.bounds.top().0 as usize) * mapped.RowPitch as usize
+                + tile.bounds.left().0 as usize * 4;
+            std::slice::from_raw_parts(mapped.pData.cast::<u8>().add(offset), pitch) == row
+        });
+        ctx.Unmap(&readback, 0);
+        assert!(matches);
+    }
+    backend.remove(outgoing);
+    backend.finish_page_updates(true);
+    assert!(backend.staging.is_some());
+    backend.remove(tile);
+    backend.finish_page_updates(true);
+    assert!(backend.staging.is_none());
+}
+
+#[test]
 fn popups_start_with_compact_pages_and_text_grows_on_demand() {
     let Some(atlas) = create_atlas() else { return };
     atlas.prepare_popup();
@@ -32,7 +97,12 @@ fn table_windows_keep_text_together() {
         height: DevicePixels(24),
     };
     for kind in [AtlasTextureKind::Monochrome, AtlasTextureKind::Subpixel] {
-        let first = atlas.state.lock().backend.allocate(tile, kind, false).unwrap();
+        let first = atlas
+            .state
+            .lock()
+            .backend
+            .allocate(tile, kind, false)
+            .unwrap();
         let mut lock = atlas.state.lock();
         let other = lock.backend.allocate(tile, kind, false).unwrap();
         assert_eq!(first.texture_id, other.texture_id);
@@ -315,6 +385,130 @@ fn small_polychrome_tiles_do_not_pin_dedicated_chart_pages() {
     atlas.finish_page_updates(false);
     assert!(atlas.get_texture_view(next_chart.texture_id).is_none());
     assert!(atlas.get_texture_view(icon.texture_id).is_some());
+}
+
+#[test]
+fn mask_classes_reuse_only_exact_pages_with_separate_live_budgets() {
+    let Some(atlas) = create_atlas() else { return };
+    atlas.finish_page_updates(true);
+    let mut lock = atlas.state.lock();
+    let b = &mut lock.backend;
+    let mask = |b: &mut DirectXAtlasTextures, h: i32| {
+        b.allocate(
+            Size {
+                width: DevicePixels(4900),
+                height: DevicePixels(h),
+            },
+            AtlasTextureKind::Coverage,
+            true,
+        )
+        .unwrap()
+    };
+    let short = mask(b, 60);
+    let live = mask(b, 710);
+    let old = mask(b, 868);
+    let other = mask(b, 660);
+    let strip = mask(b, 68);
+    let original = b.texture(old.texture_id).unwrap().texture.clone();
+    for tile in [old, other, strip] {
+        b.remove(tile);
+    }
+    b.finish_page_updates(true);
+    // Both tall masks would exceed their shared allowance.
+    assert_eq!(b.spares.len(), 2);
+    let next = mask(b, 869);
+    assert_eq!(b.texture(next.texture_id).unwrap().texture, original);
+    b.remove(next);
+    b.remove(live);
+    b.finish_page_updates(true);
+    assert_eq!(b.spares.len(), 1);
+    assert_eq!(b.spares[0].allocator.size().height, 128);
+    b.remove(short);
+    b.finish_page_updates(true);
+    assert!(b.spares.is_empty());
+}
+
+#[test]
+fn short_masks_reuse_identical_pages_and_release_on_expiry_or_departure() {
+    use windows::Win32::Graphics::Direct3D11::{
+        D3D11_CPU_ACCESS_READ, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_USAGE_STAGING,
+    };
+    let Some(atlas) = create_atlas() else { return };
+    atlas.finish_page_updates(true);
+    let mut lock = atlas.state.lock();
+    let backend = &mut lock.backend;
+    let mask = |b: &mut DirectXAtlasTextures, w: i32, h: i32, shade: u8| {
+        let size = Size {
+            width: DevicePixels(w),
+            height: DevicePixels(h),
+        };
+        b.insert(
+            AtlasTextureKind::Coverage,
+            true,
+            size,
+            &vec![shade; (w * h) as usize],
+        )
+        .unwrap()
+    };
+    let live = mask(backend, 4479, 64, 18);
+    let old = mask(backend, 4611, 65, 37);
+    let texture = backend.texture(old.texture_id).unwrap().texture.clone();
+    backend.remove(old);
+    backend.finish_page_updates(true);
+    assert_eq!(backend.spares.len(), 1);
+    let different = mask(backend, 4610, 64, 55);
+    assert_ne!(
+        backend.texture(different.texture_id).unwrap().texture,
+        texture
+    );
+    let next = mask(backend, 4637, 70, 172);
+    let id = next.texture_id;
+    let page = backend.texture(id).unwrap();
+    assert_eq!(page.texture, texture);
+    assert_eq!(page.allocator.size(), etagere::Size::new(4672, 128));
+    assert_eq!(next.bounds.origin, Point::default());
+    let ctx = &backend.device_context;
+    unsafe {
+        let mut desc = D3D11_TEXTURE2D_DESC::default();
+        page.texture.GetDesc(&mut desc);
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
+        desc.BindFlags = 0;
+        let mut dest = None;
+        backend
+            .device
+            .CreateTexture2D(&desc, None, Some(&mut dest))
+            .unwrap();
+        let dest = dest.unwrap();
+        ctx.CopyResource(&dest, &page.texture);
+        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+        ctx.Map(&dest, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
+            .unwrap();
+        let exact = (0..70).all(|y| {
+            let offset = y * mapped.RowPitch as usize;
+            std::slice::from_raw_parts(mapped.pData.cast::<u8>().add(offset), 4637)
+                .iter()
+                .all(|&v| v == 172)
+        });
+        ctx.Unmap(&dest, 0);
+        assert!(exact);
+    }
+    backend.remove(next);
+    backend.spares[0].returned =
+        Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    backend.finish_page_updates(true);
+    assert!(backend.texture(id).is_none());
+    assert!(backend.spares.is_empty());
+    backend.remove(different);
+    backend.remove(live);
+    backend.finish_page_updates(true);
+    assert!(backend.spares.is_empty());
+    let active = mask(backend, 4608, 66, 7);
+    let spare = mask(backend, 4608, 66, 8);
+    backend.remove(spare);
+    backend.finish_page_updates(false);
+    assert!(backend.spares.is_empty());
+    backend.remove(active);
 }
 
 #[test]

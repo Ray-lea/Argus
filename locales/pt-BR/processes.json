@@ -103,7 +103,7 @@
     },
     "net": {
       "label": "Rede",
-      "title": "Bytes enviados e recebidos por segundo"
+      "title": "Bytes enviados e recebidos por segundo, sem o loopback"
     },
     "threads": {
       "label": "Threads",
@@ -243,11 +243,11 @@
     },
     "netReceived": {
       "label": "Recebimento de rede",
-      "title": "Tráfego de rede recebido pelo processo por segundo."
+      "title": "Tráfego de rede recebido pelo processo por segundo, sem o loopback."
     },
     "netSent": {
       "label": "Envio de rede",
-      "title": "Tráfego de rede enviado pelo processo por segundo."
+      "title": "Tráfego de rede enviado pelo processo por segundo, sem o loopback."
     },
     "gpuEngine": {
       "label": "Mecanismo de GPU",
@@ -376,6 +376,10 @@
     "signature": {
       "label": "Assinatura digital",
       "title": "Quem assinou o arquivo do programa, ou se ele não está assinado ou a assinatura é inválida."
+    },
+    "netLoopback": {
+      "label": "Loopback",
+      "title": "Bytes trocados por segundo com programas deste computador. Esse tráfego não passa por nenhum adaptador de rede e não entra na coluna Rede."
     }
   },
   "noMatch": "Nenhum processo corresponde a “{query}”",
@@ -386,6 +390,8 @@
   },
   "suspended": "Suspenso",
   "netRates": "Envio {sent}, recebimento {received}",
+  "netLoopbackRates": "Loopback: envio {sent}, recebimento {received}",
+  "netLoopbackUnavailable": "O serviço privilegiado é antigo demais para separar o tráfego de loopback, por isso a coluna Rede o inclui. Atualize-o em Configurações para vê-lo separadamente.",
   "section": {
     "apps": "Aplicativos",
     "background": "Processos em segundo plano",

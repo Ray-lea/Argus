@@ -11,6 +11,7 @@ mod process_actions;
 mod run_task;
 mod scrim;
 mod service_actions;
+mod support_report;
 mod toasts;
 
 pub(super) use frame::{Ask, DialogFrame, Modal, ModalKind};
@@ -409,6 +410,11 @@ impl Desktop {
                 String::new(),
                 None,
             ),
+            "hardwareSupport" => (
+                label("settings.hardwareSupport.report"),
+                String::new(),
+                None,
+            ),
             "onboarding" => (
                 label("settings.about.onboarding.title"),
                 String::new(),
@@ -718,7 +724,10 @@ impl Desktop {
             | ModalKind::WhatsNew => self.close_overlay(window, cx),
             ModalKind::HistoryRange => self.history_picker_apply(window, cx),
             ModalKind::Fonts => self.apply_font_pick(window, cx),
-            ModalKind::FileLock | ModalKind::Update | ModalKind::Inspector => {}
+            ModalKind::FileLock
+            | ModalKind::Update
+            | ModalKind::Inspector
+            | ModalKind::HardwareSupport => {}
             _ => self.act(FrontendAction::Confirm, window, cx),
         }
     }

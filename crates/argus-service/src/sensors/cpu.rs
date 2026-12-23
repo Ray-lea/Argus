@@ -13,12 +13,13 @@ pub(super) mod memory;
 mod pch;
 mod smn;
 mod smu;
+pub(super) mod smu_sample;
 mod telemetry;
 
 use crate::platform::locks::{Bus, BusLock};
 use crate::util::Handle;
 use argus_core::hardware::{
-    CoreTemperature, CpuMetricKind, CpuSensorSource, CpuSensors, SensorState,
+    CoreTemperature, CpuMetricKind, CpuSensorSource, CpuSensors, SensorState, UnsupportedCpu,
 };
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
@@ -268,6 +269,59 @@ impl Identity {
     }
 }
 
+/// Why the processor's readers could not open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Closed {
+    state: SensorState,
+    unsupported: Option<UnsupportedCpu>,
+}
+
+impl Closed {
+    pub fn frame(self) -> CpuSensors {
+        CpuSensors {
+            unsupported_cpu: self.unsupported,
+            ..CpuSensors::unavailable(self.state)
+        }
+    }
+}
+
+impl From<SensorState> for Closed {
+    fn from(state: SensorState) -> Self {
+        Self {
+            state,
+            unsupported: None,
+        }
+    }
+}
+
+impl From<UnsupportedCpu> for Closed {
+    fn from(reason: UnsupportedCpu) -> Self {
+        Self {
+            state: SensorState::Unsupported,
+            unsupported: Some(reason),
+        }
+    }
+}
+
+/// The module that reads this processor, or why none does.
+fn module_for(id: Option<Identity>, sockets: u32) -> Result<(Identity, &'static [u8]), Closed> {
+    let id = id.ok_or(UnsupportedCpu::Vendor)?;
+    let blob = match (id.intel, id.family) {
+        (true, 6) => INTEL,
+        (false, 0x10..=0x16) => AMD_OLD,
+        (false, 0x17..=0x1a) => AMD_ZEN,
+        _ => return Err(UnsupportedCpu::Family.into()),
+    };
+    // AMD's SMN module addresses node 0. Do not mislabel a socket as the
+    // whole machine on configurations outside the consumer single socket.
+    match sockets {
+        1 => Ok((id, blob)),
+        // Windows did not say how many there are.
+        0 => Err(SensorState::Unsupported.into()),
+        _ => Err(UnsupportedCpu::Sockets.into()),
+    }
+}
+
 pub(super) struct CpuReader {
     module: Module,
     id: Identity,
@@ -290,28 +344,17 @@ impl CpuReader {
         Identity::current().is_some_and(|id| id.intel && id.family == 6)
     }
 
-    pub fn open() -> Result<Self, SensorState> {
+    pub fn open() -> Result<Self, Closed> {
         Self::open_with_cores(true)
     }
 
-    pub fn open_package() -> Result<Self, SensorState> {
+    pub fn open_package() -> Result<Self, Closed> {
         Self::open_with_cores(false)
     }
 
-    fn open_with_cores(with_cores: bool) -> Result<Self, SensorState> {
-        let id = Identity::current().ok_or(SensorState::Unsupported)?;
-        let blob = match (id.intel, id.family) {
-            (true, 6) => INTEL,
-            (false, 0x10..=0x16) => AMD_OLD,
-            (false, 0x17..=0x1a) => AMD_ZEN,
-            _ => return Err(SensorState::Unsupported),
-        };
+    fn open_with_cores(with_cores: bool) -> Result<Self, Closed> {
         let info = argus_core::hardware::cpu_info();
-        // AMD's SMN module addresses node 0. Do not mislabel a socket as the
-        // whole machine on configurations outside the consumer single socket.
-        if info.sockets != 1 {
-            return Err(SensorState::Unsupported);
-        }
+        let (id, blob) = module_for(Identity::current(), info.sockets)?;
         let module = Module::open(blob)?;
         let processors: Vec<_> = (0..unsafe { GetActiveProcessorGroupCount() })
             .flat_map(|group| {
@@ -372,6 +415,7 @@ impl CpuReader {
                 readers.sample(&mut frame);
             }
         } else {
+            frame.reference_started = Some(started);
             self.telemetry.resolve_smu_mapping(&self.module);
             self.amd(&mut frame);
             self.telemetry
@@ -414,9 +458,13 @@ impl CpuReader {
                 .module
                 .msr(unit_register)
                 .map_or(0.0, |unit| energy_unit(self.id, unit as u32));
-            frame.package_watts =
-                self.energy
-                    .sample(self.module.msr(energy_register), scale, Instant::now());
+            let energy = self.module.msr(energy_register);
+            let now = Instant::now();
+            let interval = self.energy.interval_ms(now);
+            frame.package_watts = self.energy.sample(energy, scale, now);
+            if frame.package_watts.is_some() {
+                frame.package_interval_ms = interval;
+            }
         }
     }
 
@@ -654,6 +702,27 @@ mod tests {
             Err(state) => println!("Normal-permission sensor probe unavailable: {state:?}"),
         }
     }
+    #[test]
+    fn a_processor_without_a_module_says_why() {
+        let id = |intel, family| {
+            Some(Identity {
+                intel,
+                family,
+                model: 1,
+                thermal: 0,
+            })
+        };
+        let why = |id, sockets| module_for(id, sockets).err().unwrap().unsupported;
+        assert!(module_for(id(true, 6), 1).is_ok());
+        assert!(module_for(id(false, 0x19), 1).is_ok());
+        assert_eq!(why(None, 1), Some(UnsupportedCpu::Vendor));
+        assert_eq!(why(id(true, 15), 1), Some(UnsupportedCpu::Family));
+        assert_eq!(why(id(false, 0x1b), 1), Some(UnsupportedCpu::Family));
+        assert_eq!(why(id(true, 6), 2), Some(UnsupportedCpu::Sockets));
+        // An unknown number of processors is no property of the hardware.
+        assert_eq!(why(id(true, 6), 0), None);
+    }
+
     #[test]
     fn affinity_is_restored_without_administrator_access() {
         use windows::Win32::System::Threading::GetThreadGroupAffinity;

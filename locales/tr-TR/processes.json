@@ -101,7 +101,7 @@
     },
     "net": {
       "label": "Ağ",
-      "title": "Saniyede gönderilen ve alınan bayt"
+      "title": "Saniyede gönderilen ve alınan bayt, geri döngü hariç"
     },
     "threads": {
       "label": "İş parçacıkları",
@@ -241,11 +241,11 @@
     },
     "netReceived": {
       "label": "Ağ alma",
-      "title": "İşlemin saniyede aldığı ağ trafiği."
+      "title": "İşlemin saniyede aldığı ağ trafiği, geri döngü hariç."
     },
     "netSent": {
       "label": "Ağ gönderme",
-      "title": "İşlemin saniyede gönderdiği ağ trafiği."
+      "title": "İşlemin saniyede gönderdiği ağ trafiği, geri döngü hariç."
     },
     "gpuEngine": {
       "label": "GPU altyapısı",
@@ -374,6 +374,10 @@
     "signature": {
       "label": "Dijital imza",
       "title": "Program dosyasını imzalayan; dosya imzasızsa veya imza doğrulanamadıysa bunu belirtir."
+    },
+    "netLoopback": {
+      "label": "Geri döngü",
+      "title": "Bu bilgisayardaki programlarla saniyede alınıp verilen bayt. Bu trafik hiçbir ağ bağdaştırıcısından geçmez ve Ağ sütununa dahil değildir."
     }
   },
   "noMatch": "“{query}” ile eşleşen işlem yok",
@@ -383,6 +387,8 @@
   },
   "suspended": "Askıda",
   "netRates": "Gönderme {sent}, alma {received}",
+  "netLoopbackRates": "Geri döngü: gönderme {sent}, alma {received}",
+  "netLoopbackUnavailable": "Ayrıcalıklı hizmet, geri döngü trafiğini ayıramayacak kadar eski; bu nedenle trafik Ağ sütununa dahildir. Ayrı görüntülemek için Ayarlar'dan güncelleyin.",
   "section": {
     "apps": "Uygulamalar",
     "background": "Arka plan işlemleri",

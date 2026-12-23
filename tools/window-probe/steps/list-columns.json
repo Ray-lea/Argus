@@ -27,15 +27,15 @@
 
     { "note": "Startup: drag the name column narrower; the command column follows the edge and keeps the room once it is let go." },
     { "control": { "page": "startup", "pointerOutside": true }, "inspect": "columns", "label": "startup-wide", "capture": "startup-wide",
-      "expect": { "state.page": "startup", "state.scroll.maxX": 0, "state.visible.4.key": "command", "state.visible.4.resizable": false } },
+      "expect": { "state.page": "startup", "state.scroll.maxX": 0, "state.visible.5.key": "command", "state.visible.5.resizable": false } },
     { "control": { "pointer": { "at": "header:name", "fraction": [1, 0.5], "dx": 4, "event": "hover" } }, "wait": 1100, "capture": "edge-hint" },
     { "record": { "name": "drag", "ms": 1400 }, "wait": 200 },
     { "control": { "pointer": { "event": "down", "dx": 4 } }, "wait": 120 },
     { "control": { "pointer": { "event": "move", "dx": -30 } }, "wait": 120 },
     { "control": { "pointer": { "event": "move", "dx": -56 } }, "wait": 300, "inspect": "columns", "label": "startup-dragging", "capture": "startup-dragging",
-      "expect": { "state.visible.0.width": 132, "state.visible.4.width": 982 } },
+      "expect": { "state.visible.0.width": 132, "state.visible.5.width": 902 } },
     { "control": { "pointer": { "event": "up", "dx": -56 } }, "wait": 800, "inspect": "columns", "label": "startup-narrowed", "capture": "startup-narrowed",
-      "expect": { "state.listWidths.name": 132, "state.visible.4.width": 982 } },
+      "expect": { "state.listWidths.name": 132, "state.visible.5.width": 902 } },
     { "sheet": { "name": "drag-sheet", "from": "drag", "region": [0, 80, 1600, 120], "columns": 1, "every": 4 } },
 
     { "note": "Drag the publisher column far right: it stops where the command column reaches its minimum." },
@@ -43,7 +43,7 @@
     { "control": { "pointer": { "event": "move", "dx": 300 } }, "wait": 120 },
     { "control": { "pointer": { "event": "move", "dx": 1000 } }, "wait": 300 },
     { "control": { "pointer": { "event": "up", "dx": 1000 } }, "wait": 800, "inspect": "columns", "label": "publisher-widest", "capture": "publisher-widest",
-      "expect": { "state.scroll.maxX": 0, "state.visible.4.width": 240 } },
+      "expect": { "state.scroll.maxX": 0, "state.visible.5.width": 240 } },
     { "probe": "size 1100 800", "wait": 1200, "inspect": "columns", "label": "startup-narrow", "capture": "startup-narrow", "expect": { "state.scroll.maxX": 0 } },
     { "probe": "size 1600 900", "wait": 1200 },
 

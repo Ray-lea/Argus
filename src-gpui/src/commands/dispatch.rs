@@ -149,6 +149,9 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::InspectProcess(request) => Ok(AppReply::Inspection(
             argus_service::inspector::query(request),
         )),
+        AppCommand::SmuTableSample => Ok(AppReply::SmuTableSample(Box::new(
+            argus_service::smu_table_sample(),
+        ))),
         AppCommand::DiskDetails { index } => Ok(AppReply::DiskDetails(Box::new(
             commands::disk_details(index),
         ))),
@@ -374,6 +377,10 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         }
         AppCommand::OpenProjectPage { page } => {
             commands::open_project_page(page)?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::OpenHardwareIssue { title, code } => {
+            commands::open_hardware_issue(&title, &code)?;
             Ok(AppReply::Unit)
         }
         AppCommand::OpenHelp { help } => {

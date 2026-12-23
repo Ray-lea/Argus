@@ -288,7 +288,6 @@ pub(in crate::frontend) fn service_connected(status: &argus_service::ServiceStat
         && status.error.is_none()
 }
 
-/// The colour without its transparency (surfaces drawn without blur).
 /// The app's mark, `size` across. `img` would rasterize the SVG at twice its
 /// own size and sample that texture down without mipmaps, breaking its edges
 /// into steps; this draws a raster made for the window's scale, on whole
@@ -365,6 +364,27 @@ fn logo_source(pixels: i32) -> (&'static [u8], i32) {
     (source, *size)
 }
 
+/// GitHub's mark on an ink tile, `size` across: beside the app's own mark
+/// where the project's website and repository are shown together.
+pub(in crate::frontend) fn github_mark(size: f32, p: &Palette) -> Div {
+    div()
+        .size(px(size))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(9.))
+        .bg(p.ink)
+        // The page colour, opaque: the window's own background shows through Mica.
+        .child(icon("GithubIcon", solid(theme::token("window-bg", p.dark))).size(px(size * 0.6)))
+}
+
+/// A web address as shown to be read: without its scheme and closing slash.
+pub(in crate::frontend) fn shown_address(url: &str) -> &str {
+    url.trim_start_matches("https://").trim_end_matches('/')
+}
+
+/// The colour without its transparency (surfaces drawn without blur).
 pub(in crate::frontend) fn solid(color: Hsla) -> Hsla {
     Hsla { a: 1., ..color }
 }
@@ -1877,6 +1897,9 @@ impl Desktop {
             if this.nav.page_unseen.replace(false) {
                 this.hold_entrance(window, cx);
             }
+            if this.nav.page == Page::History {
+                this.history_entrance_restarted(window, cx);
+            }
         });
     }
     /// Whether the page is still entering after a page change.
@@ -1884,6 +1907,15 @@ impl Desktop {
         !cx.reduce_motion()
             && self.nav.page_direction != 0.
             && self.nav.page_switched.elapsed() < PAGE_ENTER
+    }
+    /// How much of the page's slide is still to come: nothing once it is
+    /// over, or when pages do not slide.
+    pub(in crate::frontend) fn entrance_left(&self, cx: &App) -> Duration {
+        if self.page_entering(cx) {
+            PAGE_ENTER.saturating_sub(self.nav.page_switched.elapsed())
+        } else {
+            Duration::ZERO
+        }
     }
 }
 

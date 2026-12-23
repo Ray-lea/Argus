@@ -331,7 +331,7 @@ impl D3D11Renderer {
         background: WindowBackgroundAppearance,
     ) -> Result<PresentOutcome> {
         self.render(scene, background, false, None)?;
-        if self.present()? == PresentOutcome::Busy {
+        if self.present(false)? == PresentOutcome::Busy {
             return Ok(PresentOutcome::Busy);
         }
         // The swap chain last showed the window before the overlay did.

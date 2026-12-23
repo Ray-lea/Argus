@@ -36,8 +36,48 @@ code.shiki:not(.not-fumadocs-code *) span {
 .docs-prose :where(code):not(:where(pre *)) {
   font-size: 0.875em;
 }
-/* Short Chinese headers and row labels would otherwise break between characters
-   when the last column holds long text. */
-.docs-prose :where(th, td:first-child) {
+/* Heading levels. Fumadocs' 24/20/16px steps are close together for Chinese,
+   whose fallback font also draws weights 600 and 700 alike, so size, colour and
+   a line between chapters tell the levels apart. The page title is in page.tsx.
+   Only headings of the documents have an id: cards and disclosures do not. */
+.docs-prose h2[id] {
+  margin-top: 3.5rem;
+  margin-bottom: 1.25rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.docs-prose h3[id] {
+  margin-top: 2.25rem;
+  margin-bottom: 0.625rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.docs-prose h4[id] {
+  margin-top: 1.75rem;
+  margin-bottom: 0.375rem;
+  color: var(--color-fd-muted-foreground);
+  font-size: 1rem;
+  font-weight: 600;
+}
+/* A line above every chapter but the first, which follows the line under the
+   title. The padding counts towards the space a link to the heading leaves. */
+.docs-prose > :is(h2, .fd-steps) ~ h2[id] {
+  margin-top: 3rem;
+  border-top: 1px solid var(--color-fd-border);
+  padding-top: 2rem;
+  scroll-margin-top: calc(var(--spacing) * 28 - 2rem);
+}
+
+/* Tables. Row labels wrap at punctuation and spaces rather than inside a word,
+   and no column gets so narrow that its text runs down one or two characters
+   at a time. Cells line up on their first line of text. */
+.docs-prose :where(th) {
   white-space: nowrap;
+}
+.docs-prose :where(td) {
+  min-width: 7em;
+  vertical-align: baseline;
+}
+.docs-prose :where(td:first-child) {
+  word-break: keep-all;
 }

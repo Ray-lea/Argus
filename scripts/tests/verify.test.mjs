@@ -91,6 +91,8 @@ test("a source file of a crate held to the cycle baseline runs the cycle check f
     assert(!names(plan([file], { ui: false })).includes("module cycles"), file);
   // The baseline and the script are checked by the script tests, which hold the repository to it.
   assert.deepEqual(names(plan(["scripts/module-cycles.json"])), ["script tests"]);
+  assert.deepEqual(names(plan(["scripts/smu-upstream.json"])), ["script tests"]);
+  assert.deepEqual(names(plan(["scripts/drivedb-upstream.json"])), ["script tests"]);
   assert.deepEqual(names(plan(["scripts/module-cycles.mjs"])), ["syntax scripts/module-cycles.mjs", "script tests"]);
 });
 

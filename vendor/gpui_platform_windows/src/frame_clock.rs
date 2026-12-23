@@ -152,6 +152,7 @@ pub(crate) struct FrameDemand {
     vblanks: AtomicU8,
     /// The window is inside `draw_window`.
     painting: AtomicBool,
+    posted: AtomicBool,
     clock: Arc<FrameWake>,
 }
 
@@ -160,6 +161,7 @@ impl FrameDemand {
         Self {
             vblanks: AtomicU8::new(0),
             painting: AtomicBool::new(false),
+            posted: AtomicBool::new(false),
             clock,
         }
     }
@@ -170,6 +172,23 @@ impl FrameDemand {
         if self.vblanks.swap(1, Ordering::AcqRel) == 0 {
             self.clock.wake();
         }
+    }
+
+    /// A posted frame must not accumulate behind another draw. While a draw
+    /// is active, leave an ordinary invalid region for the next WM_PAINT.
+    pub(crate) fn post_frame(&self, post: impl FnOnce() -> bool) -> bool {
+        if self.painting.load(Ordering::Acquire) {
+            return false;
+        }
+        if self.posted.swap(true, Ordering::AcqRel) || post() {
+            return true;
+        }
+        self.posted.store(false, Ordering::Release);
+        false
+    }
+
+    pub(crate) fn take_posted(&self) -> bool {
+        self.posted.swap(false, Ordering::AcqRel)
     }
 
     /// Asks for an invalidation `count` vblanks from now without delaying an

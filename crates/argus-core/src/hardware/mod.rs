@@ -3,6 +3,7 @@
 //! GPUs and batteries.
 
 mod battery;
+mod board;
 #[cfg(windows)]
 mod clock;
 mod cpu;
@@ -25,6 +26,7 @@ mod sensors;
 mod smooth_motion;
 #[cfg(windows)]
 pub mod startup_probe;
+mod support;
 mod vendor_gpu;
 
 #[cfg(windows)]
@@ -36,6 +38,9 @@ use crate::gpu_process::GpuAdapters;
 use serde::{Deserialize, Serialize};
 
 pub use battery::{BatteryInfo, BatteryStats};
+pub use board::BoardIdentity;
+#[cfg(windows)]
+pub use board::board_identity;
 #[cfg(windows)]
 pub use cpu::cpu_info;
 pub use cpu::{CpuInfo, CpuThread};
@@ -55,6 +60,10 @@ pub use npu::NpuStats;
 pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 #[cfg(windows)]
 pub use smooth_motion::smooth_motion_enabled;
+pub use support::{
+    SmuSampleState, SmuTableFrame, SmuTableSample, SupportGap, SupportLog, UnsupportedCpu,
+    UnsupportedSmuTable, disk_gap, support_gaps,
+};
 pub use vendor_gpu::GpuPowerSource;
 
 /// The adapters the performance page lists and those it leaves out, as

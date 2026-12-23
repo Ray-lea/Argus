@@ -12,11 +12,13 @@ mod command_backend;
 mod crop;
 mod diagnostic_summary;
 mod dialogs;
+mod fade;
 mod featured;
 mod file_picker;
 mod fixture;
 mod flip;
 mod gpu_usage;
+mod hardware_support;
 mod held;
 mod hundred;
 mod icon_motion;
@@ -594,7 +596,6 @@ impl Desktop {
                 selected: HashMap::new(),
                 picks: Default::default(),
                 details_hold: None,
-                closing_details: None,
                 details_mode,
                 details_peek: None,
                 details_width,
@@ -652,11 +653,12 @@ impl Desktop {
                 clock: Rc::new(RefCell::new(motion::Clock::new(motion::Mode::Off))),
                 entries: RefCell::new(HashMap::new()),
                 preview_count: Cell::new(0),
+                page_reclaim: None,
                 layer: None,
                 active: Rc::new(RefCell::new(HashSet::new())),
                 placements: Rc::new(RefCell::new(HashMap::new())),
                 page_shift: Rc::new(Cell::new(Point::default())),
-                pane_motion: Rc::default(),
+                pane_fade: Rc::default(),
                 slide: None,
                 captions_inside: Default::default(),
                 lives: Default::default(),
@@ -1023,7 +1025,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 let clock = view.read(cx).charts.clock.clone();
                 let active = view.read(cx).charts.active.clone();
                 let shift = view.read(cx).charts.page_shift.clone();
-                let pane = view.read(cx).charts.pane_motion.clone();
+                let pane = view.read(cx).charts.pane_fade.clone();
                 let motions = view.read(cx).charts.live_motions.clone();
                 let charts = cx.new(|_| {
                     charts::ChartLayer::new(placements, clock, active, shift, pane, motions)

@@ -277,15 +277,17 @@ impl Desktop {
                 axes,
                 bucket,
             );
-            let (view_from, view_to) = self.perf.history.view;
-            let curve = history_curve(
+            let mut curve = history_curve(
                 format!("history-lane-{id}-{generation}"),
                 series,
                 axes,
                 (from, to),
                 match fade {
                     // Drawn once for the window the switch goes to.
-                    Some(_) => (view_from as f64, Some((view_to - view_from) as f64)),
+                    Some(_) => state::FlowWindow::incoming(
+                        self.perf.history.view,
+                        self.history_flowing(cx).then(|| self.history_clock()),
+                    ),
                     // While the window glides, the texture stays the one drawn
                     // for the newest reading's window, moved under the window on
                     // screen.
@@ -299,6 +301,7 @@ impl Desktop {
                 hatch,
             );
             if let Some((_, _, alpha)) = fade {
+                curve.prewarming = alpha == 0.;
                 plot = plot.child(div().absolute().inset_0().opacity(alpha).child(curve));
             } else if let Some((lanes, _)) = self.perf.history.flow_windows {
                 // The plot fills the box: its bounds are the box's.

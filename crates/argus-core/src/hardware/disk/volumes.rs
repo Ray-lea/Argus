@@ -271,6 +271,7 @@ mod tests {
     #[test]
     fn spanning_volumes_and_unrecognized_providers_are_not_misattributed() {
         let disk = |index, letter: &str| DiskInfo {
+            instance: 0,
             history_id: String::new(),
             index,
             model: String::new(),
@@ -279,6 +280,7 @@ mod tests {
             ssd: Some(true),
             removable: false,
             volumes: vec![letter.into()],
+            driver: None,
         };
         let disks = [disk(0, "E:"), disk(1, "E:"), disk(2, "F:")];
         let paths = exclusive_paths(disks.iter());

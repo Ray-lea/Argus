@@ -6,10 +6,11 @@
 
 ## 报告问题
 
-- Issue 模板分为缺陷报告、读数异常、功能建议和翻译问题；使用问题请在[讨论区](https://github.com/Ray-lea/Argus/discussions/categories/q-a)提问。每个 Issue 只写一个问题或需求。
+- Issue 模板分为缺陷报告、读数异常、硬件适配、功能建议和翻译问题；使用问题请在[讨论区](https://github.com/Ray-lea/Argus/discussions/categories/q-a)提问。每个 Issue 只写一个问题或需求。
 - 提交功能建议前，请先查阅[不在计划内的需求](/docs/not-planned.md)。
 - 缺陷报告和读数异常需要诊断信息：在**关于**页单击**复制诊断信息**后粘贴，内容包括版本、运行状态、硬件与显示设置。旧版本没有此按钮或 Argus 无法启动时，请填写 Argus 完整版本、Windows 版本和安装方式。
 - 缺陷报告和读数异常必须附上诊断日志，未提供日志的 Issue 将直接关闭。诊断日志位于**关于 → 打开日志文件夹**；无法启动时，可在文件资源管理器地址栏输入 `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics`。附上涵盖问题时间的日志，注明发生时间和时区。整机冻结或蓝屏请使用已有记录，不要为填写表单再次触发。
+- Argus 提示硬件尚未适配时，请使用硬件适配模板：在**关于 → 硬件适配**单击**查看**，再单击**复制报告**后粘贴，无需附日志。报告的内容与后续流程见[硬件适配](/docs/guide/hardware-support.md)，自行编写适配代码前请阅读[适配新硬件](/docs/development/hardware-support.md)。
 - 安全漏洞请勿公开提交，按[安全策略](/.github/SECURITY.md)私下报告。
 
 ## 拉取请求
