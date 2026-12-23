@@ -19,10 +19,14 @@
   "errorHelp": "Comment résoudre",
   "vitals": {
     "title": "Vue d’ensemble des ressources",
-    "desc": "Le mode automatique replie la vue d’ensemble quand la fenêtre manque de place.",
+    "desc": "Le mode automatique replie la vue d’ensemble quand la fenêtre manque de place. Elle peut s’afficher au-dessus de la liste ou en bas à droite.",
     "auto": "Automatique",
     "show": "Toujours afficher",
-    "hide": "Masquée"
+    "hide": "Masquée",
+    "placement": "Emplacement",
+    "top": "Au-dessus de la liste",
+    "corner": "En bas à droite",
+    "charts": "Graphiques affichés"
   },
   "visibility": {
     "title": "Masquage des processus système",

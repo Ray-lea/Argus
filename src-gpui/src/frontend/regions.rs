@@ -16,6 +16,8 @@ pub(super) enum RegionKind {
     Details,
     /// The resource cards above the process list.
     Vitals,
+    /// The resource cards docked at the list's bottom-right corner.
+    VitalsCorner,
     /// The title bar row: logo and search.
     Toolbar,
     /// The page tabs with the page's controls (top) or the side navigation.
@@ -36,6 +38,7 @@ pub(super) mod named {
     pub struct Page;
     pub struct Details;
     pub struct Vitals;
+    pub struct VitalsCorner;
     pub struct Toolbar;
     pub struct Navigation;
     pub struct Header;
@@ -99,6 +102,7 @@ impl Desktop {
                 RegionKind::Page => view::<named::Page>(desktop, kind, cx),
                 RegionKind::Details => view::<named::Details>(desktop, kind, cx),
                 RegionKind::Vitals => view::<named::Vitals>(desktop, kind, cx),
+                RegionKind::VitalsCorner => view::<named::VitalsCorner>(desktop, kind, cx),
                 RegionKind::Toolbar => view::<named::Toolbar>(desktop, kind, cx),
                 RegionKind::Navigation => view::<named::Navigation>(desktop, kind, cx),
                 RegionKind::Header => view::<named::Header>(desktop, kind, cx),
@@ -171,7 +175,11 @@ impl Desktop {
                 // Regions of the page it no longer shows take their charts along,
                 // and their charts start afresh when they come back (as after a
                 // break in the desktop's renders).
-                for nested in [RegionKind::Details, RegionKind::Vitals] {
+                for nested in [
+                    RegionKind::Details,
+                    RegionKind::Vitals,
+                    RegionKind::VitalsCorner,
+                ] {
                     if !self.nav.regions.placed.contains(&nested) {
                         self.forget_region_charts(nested);
                         let renders = self.nav.regions.renders.entry(nested).or_default();
@@ -186,6 +194,10 @@ impl Desktop {
                 .flex()
                 .flex_col()
                 .child(self.vitals(window, cx))
+                .into_any_element(),
+            RegionKind::VitalsCorner => div()
+                .size_full()
+                .child(self.vitals_corner(window, cx))
                 .into_any_element(),
             // Each in the flex container it used to fill: a column for the
             // toolbar and the tabs, the body row for the side navigation.

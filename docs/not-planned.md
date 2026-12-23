@@ -98,7 +98,7 @@ macOS 支持已列入[路线图](roadmap.md)。社区的 macOS 分支稳定之�
 | 主窗口的帧率上限与自动降帧 | 需要长期维护 GPUI 帧时钟的补丁，适用面较窄 | 调整[曲线动画](guide/settings/animation.md#曲线动画)，或附测量数据报告具体的卡顿 | [#515](https://github.com/Ray-lea/Argus/issues/515)、[#521](https://github.com/Ray-lea/Argus/pull/521) |
 | 鼠标中键自动滚动 | 需要长期维护 GPUI 鼠标捕获与光标的补丁 | 使用滚轮、Shift+滚轮或拖动滚动条 | [#508](https://github.com/Ray-lea/Argus/issues/508) |
 | 双击性能曲线收起为小窗 | 常驻读数由桌面监控提供 | 使用[桌面监控](guide/resident-mode.md#桌面监控) | [#492](https://github.com/Ray-lea/Argus/issues/492) |
-| 进程页内的概况带折叠按钮 | 设置中已有显示选项 | 更改**设置 → 语言与外观 → 进程概况带** | [#186](https://github.com/Ray-lea/Argus/issues/186) |
+| 进程页内的概况带折叠按钮 | 设置中已有显示选项 | 更改**设置 → 语言与外观 → 进程概况** | [#186](https://github.com/Ray-lea/Argus/issues/186) |
 | 在 Argus 中再按 Ctrl+Shift+Esc 打开系统任务管理器 | 设置中已有入口 | 使用[临时打开系统任务管理器](guide/settings/task-manager.md#临时打开与恢复) | [#310](https://github.com/Ray-lea/Argus/issues/310) |
 
 ### 扩展与其他功能

@@ -730,6 +730,7 @@ impl Desktop {
                 // show every sample, the details pane what it follows.
                 self.redraw_region(regions::RegionKind::Page, window);
                 self.refresh_region(regions::RegionKind::Vitals, cx);
+                self.refresh_region(regions::RegionKind::VitalsCorner, cx);
                 if self.details_follow_sample() {
                     self.refresh_region(regions::RegionKind::Details, cx);
                 }
@@ -1307,6 +1308,12 @@ impl Desktop {
                     .queries
                     .insert(self.nav.page, self.process.query.clone());
                 self.nav.page = page;
+                if page == Page::Processes {
+                    // The overview's placement and cards may have changed on
+                    // another page: the process page's regions draw afresh.
+                    self.refresh_region(regions::RegionKind::Vitals, cx);
+                    self.refresh_region(regions::RegionKind::VitalsCorner, cx);
+                }
                 if page != Page::Components && self.overlay.color_picker.is_some() {
                     self.close_color_picker(true, window, cx);
                 }

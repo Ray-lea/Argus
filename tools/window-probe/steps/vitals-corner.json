@@ -1,0 +1,37 @@
+{
+  "about": "检查进程概况的右下角模式：列表上方不再保留概况带高度，五张卡片以两列面板停在列表右下角，右键菜单与面板按钮可增减图表、隐藏概况图；设置页的显示方式、位置与图表选择同步生效；自动模式下小窗口收起面板；单击卡片打开性能页对应设备。`inspectLayout.vitals` 的 `placement`、`charts`、`cornerVisible`、`corner` 报告位置、选中的图表、右下角面板是否显示及其边界；单张卡片的面板高度 262，四张 178。",
+  "window": [1280, 800],
+  "steps": [
+    {"control":{"page":"processes","view":"apps","sort":"name","details":"closed","uiMotion":"off","preference":{"vitalsMode":"show","vitalsPlacement":"corner","vitalsCharts":["cpu","memory","disk","network","gpu"]}},"wait":600,"inspect":"layout","label":"corner-all","expect":{"vitals.placement":"corner","vitals.targetVisible":false,"vitals.height":0,"vitals.cornerVisible":true,"vitals.activeCharts":5,"vitals.charts":["cpu","memory","disk","network","gpu"],"vitals.corner.3":262},"capture":"corner-all"},
+
+    {"note":"右击面板打开菜单，在“显示的图表”子菜单里取消 GPU。"},
+    {"control":{"pointer":{"at":"vitals-corner","event":"context","fraction":[0.5,0.02]}},"wait":300,"inspect":"menu","label":"panel-menu","expect":{"state.open":true,"state.items":["移至上方","显示的图表","","隐藏概况图"]}},
+    {"control":{"keys":["down","right"]},"wait":300,"inspect":"menu","label":"charts-submenu","expect":{"state.focus.in":"submenu","state.submenu":1,"state.submenuItems.0.label":"CPU","state.submenuItems.4.label":"GPU","state.submenuItems.0.checked":true,"state.submenuItems.4.checked":true},"capture":"charts-submenu"},
+    {"control":{"keys":["down","down","down","down","enter"]},"wait":300,"inspect":"menu","label":"gpu-hidden","expect":{"state.open":true,"state.submenuItems.4.checked":false,"state.submenuItems.4.disabled":false}},
+    {"control":{"keys":["escape","escape"]},"wait":500,"inspect":"layout","label":"four-charts","expect":{"vitals.charts":["cpu","memory","disk","network"],"vitals.activeCharts":4,"vitals.cornerVisible":true,"vitals.corner.3":178},"capture":"corner-four"},
+
+    {"note":"单击卡片打开性能页的 CPU 设备。"},
+    {"control":{"clickAnchor":"vitals-corner-cpu"},"wait":400,"inspect":"layout","label":"card-opens-performance","expect":{"page":"performance","device":"cpu"}},
+    {"control":{"page":"processes"},"wait":500,"inspect":"layout","label":"back-to-processes","expect":{"page":"processes","vitals.placement":"corner","vitals.cornerVisible":true,"vitals.charts":["cpu","memory","disk","network"]}},
+
+    {"note":"面板按钮打开同一菜单，从“隐藏概况图”隐藏后卡片与曲线退出。"},
+    {"control":{"clickAnchor":"vitals-corner-menu"},"wait":300,"inspect":"menu","label":"button-menu","expect":{"state.open":true,"state.items":["移至上方","显示的图表","","隐藏概况图"]}},
+    {"control":{"keys":["down","down"]},"wait":200,"inspect":"menu","label":"hide-focused","expect":{"state.focus.item.label":"隐藏概况图"}},
+    {"control":{"keys":["enter"]},"wait":500,"inspect":"layout","label":"hidden-from-menu","expect":{"vitals.placement":"corner","vitals.cornerVisible":false,"vitals.activeCharts":0,"vitals.charts":["cpu","memory","disk","network"]},"capture":"corner-hidden"},
+
+    {"note":"设置页调整显示的图表、位置；最后一张图表不能取消。"},
+    {"control":{"page":"settings","settingsSection":"language","preference":{"vitalsMode":"show"}},"wait":500},
+    {"control":{"clickAnchor":"setting-vital-chart-disk"},"wait":400,"inspect":"layout","label":"disk-removed","expect":{"vitals.charts":["cpu","memory","network"]}},
+    {"control":{"clickAnchor":"setting-vital-chart-network"},"wait":400,"inspect":"layout","label":"network-removed","expect":{"vitals.charts":["cpu","memory"]}},
+    {"control":{"clickAnchor":"setting-vital-chart-memory"},"wait":400,"inspect":"layout","label":"memory-removed","expect":{"vitals.charts":["cpu"]}},
+    {"control":{"clickAnchor":"setting-vital-chart-cpu"},"wait":400,"inspect":"layout","label":"last-stays","expect":{"vitals.charts":["cpu"]},"capture":"settings-chips"},
+    {"control":{"clickAnchor":"seg:setting-vitals-placement:0"},"wait":400,"inspect":"layout","label":"placement-top","expect":{"vitals.placement":"top"}},
+    {"control":{"preference":{"vitalsCharts":["cpu","memory","gpu"]}},"wait":400,"inspect":"layout","label":"charts-three","expect":{"vitals.charts":["cpu","memory","gpu"]}},
+    {"control":{"page":"processes"},"wait":600,"inspect":"layout","label":"top-subset","expect":{"vitals.placement":"top","vitals.targetVisible":true,"vitals.target":138,"vitals.height":138,"vitals.settled":true,"vitals.cornerVisible":false,"vitals.activeCharts":3,"vitals.charts":["cpu","memory","gpu"]},"capture":"top-subset"},
+
+    {"note":"自动模式下右下角面板按窗口空间收起与恢复。"},
+    {"control":{"preference":{"vitalsMode":"auto","vitalsPlacement":"corner","vitalsCharts":["cpu","memory","disk","network","gpu"]},"uiMotion":"on"},"probe":"size 1000 680","wait":700,"inspect":"layout","label":"auto-corner-shown","expect":{"vitals.placement":"corner","vitals.cornerVisible":true,"vitals.activeCharts":5,"vitals.targetVisible":false}},
+    {"probe":"size 640 480","wait":700,"inspect":"layout","label":"auto-small-hides","expect":{"vitals.cornerVisible":false,"vitals.activeCharts":0,"vitals.targetVisible":false},"capture":"auto-small"},
+    {"probe":"size 1000 800","wait":700,"inspect":"layout","label":"auto-restores","expect":{"vitals.cornerVisible":true,"vitals.activeCharts":5}}
+  ]
+}

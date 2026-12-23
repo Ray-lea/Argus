@@ -254,7 +254,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 - 标题栏（`Toolbar`）
 - 导航与侧边导航页头（`Navigation`、`Header`）
 - 页面（`Page`）与各页虚拟表格
-- **进程**页的概况带与详情窗格（`Vitals`、`Details`）
+- **进程**页的概况带、右下角概况面板与详情窗格（`Vitals`、`VitalsCorner`、`Details`）
 - **历史**页的图表卡片与进程表卡片（`HistoryChart`、`HistoryTable`）
 
 随整个桌面一同重放过的区域，之后仍可单独重放。区域渲染计数、实时图表变换栈和卡片内标题标记通过 `state.rs` 的 RAII 守卫在作用域结束时自动恢复。

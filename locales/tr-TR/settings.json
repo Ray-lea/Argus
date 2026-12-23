@@ -18,11 +18,15 @@
   "refreshStatus": "Durumu yenile",
   "errorHelp": "Nasıl düzeltilir",
   "vitals": {
-    "title": "İşlem özeti bandı",
-    "desc": "Otomatik mod, pencerede yer kalmadığında özet bandını daraltır.",
+    "title": "İşlem özeti",
+    "desc": "Otomatik mod, pencerede yer kalmadığında özeti daraltır. Özet listenin üstünde veya listenin sağ altında gösterilebilir.",
     "auto": "Otomatik",
     "show": "Her zaman göster",
-    "hide": "Gizli"
+    "hide": "Gizli",
+    "placement": "Konum",
+    "top": "Listenin üstünde",
+    "corner": "Sağ alt",
+    "charts": "Gösterilen grafikler"
   },
   "visibility": {
     "title": "Sistem işlemi gizleme kuralları",

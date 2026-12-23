@@ -484,7 +484,12 @@
     "open": "Afficher {device} dans Performances",
     "diskActive": "{value} % actif",
     "netTitle": "R : reçu, S : envoyé",
-    "netRates": "R : {received} S : {sent}"
+    "netRates": "R : {received} S : {sent}",
+    "menu": "Options de la vue d’ensemble",
+    "moveTop": "Déplacer au-dessus de la liste",
+    "moveCorner": "Déplacer en bas à droite",
+    "charts": "Graphiques affichés",
+    "hide": "Masquer la vue d’ensemble"
   },
   "memoryScope": {
     "vital": "La mémoire physique utilisée par le système correspond au total moins la mémoire disponible. Elle comprend la mémoire en cours d’utilisation et la mémoire modifiée.",

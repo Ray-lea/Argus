@@ -476,7 +476,12 @@
     "open": "「パフォーマンス」で {device} を表示",
     "diskActive": "アクティブ {value}%",
     "netTitle": "R：受信、S：送信",
-    "netRates": "R:{received} S:{sent}"
+    "netRates": "R:{received} S:{sent}",
+    "menu": "概要のオプション",
+    "moveTop": "一覧の上へ移動",
+    "moveCorner": "右下へ移動",
+    "charts": "表示するグラフ",
+    "hide": "概要を非表示"
   },
   "memoryScope": {
     "vital": "システム全体の使用済み物理メモリは合計から利用可能なメモリを引いた値で、使用中と変更済みのメモリを含みます。",

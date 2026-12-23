@@ -19,10 +19,14 @@
   "errorHelp": "Lösung anzeigen",
   "vitals": {
     "title": "Ressourcenübersicht",
-    "desc": "Der Automatikmodus klappt die Übersicht ein, wenn im Fenster nicht genug Platz ist.",
+    "desc": "Der Automatikmodus klappt die Übersicht ein, wenn im Fenster nicht genug Platz ist; sie kann über der Liste oder unten rechts angezeigt werden.",
     "auto": "Automatisch",
     "show": "Immer anzeigen",
-    "hide": "Ausgeblendet"
+    "hide": "Ausgeblendet",
+    "placement": "Position",
+    "top": "Über der Liste",
+    "corner": "Unten rechts",
+    "charts": "Angezeigte Diagramme"
   },
   "visibility": {
     "title": "Systemprozesse ausblenden",

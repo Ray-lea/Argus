@@ -484,7 +484,12 @@
     "open": "Ver {device} em Desempenho",
     "diskActive": "Ativo {value}%",
     "netTitle": "R: recebido, E: enviado",
-    "netRates": "R: {received} E: {sent}"
+    "netRates": "R: {received} E: {sent}",
+    "menu": "Opções do resumo",
+    "moveTop": "Mover para acima da lista",
+    "moveCorner": "Mover para o canto inferior direito",
+    "charts": "Gráficos exibidos",
+    "hide": "Ocultar resumo"
   },
   "memoryScope": {
     "vital": "A memória física usada pelo sistema é o total menos a memória disponível, incluindo memória em uso e modificada.",
