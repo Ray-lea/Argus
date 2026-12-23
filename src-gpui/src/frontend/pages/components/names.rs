@@ -975,11 +975,13 @@ impl Desktop {
                 .into_iter()
                 .next()?;
             (gauge.parts.len() == 2).then(|| {
-                let base = if gauge.short.is_empty() {
-                    gauge.name.clone()
-                } else {
-                    gauge.short.clone()
-                };
+                let base = monitor.names.get(&key).cloned().unwrap_or_else(|| {
+                    if gauge.short.is_empty() {
+                        gauge.name.clone()
+                    } else {
+                        gauge.short.clone()
+                    }
+                });
                 gauge
                     .parts
                     .iter()
@@ -1055,52 +1057,59 @@ impl Desktop {
             } else {
                 None
             };
-        let decimals = div()
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .child(
-                div()
-                    .flex_none()
-                    .text_size(theme::font(12.))
-                    .text_color(p.muted)
-                    .child(label("components.taskbar.format.decimals.title")),
-            )
-            .children([None, Some(0), Some(1), Some(2), Some(3)].map(|value| {
-                let label_text = match value {
-                    None => label("components.taskbar.format.decimals.auto"),
-                    Some(value) => value.to_string(),
-                };
-                let key = key.clone();
-                let active = item.decimals == value;
-                gpui_kit::base::Button::new(SharedString::from(format!(
-                    "taskbarItem-decimals-{}",
-                    value.map_or("auto".to_owned(), |value| value.to_string())
-                )))
-                .h(px(24.))
-                .px(px(9.))
-                .rounded(px(4.))
-                .border_1()
-                .border_color(if active { p.accent } else { p.stroke_strong })
-                .bg(if active {
-                    p.control_checked
-                } else {
-                    p.control_face
-                })
-                .cursor_pointer()
-                .hover(move |style| style.border_color(p.accent))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.set_item_decimals(key.clone(), value, window, cx);
-                }))
+        let uptime = matches!(
+            reading.as_ref().map(|reading| reading.metric),
+            Some(Metric::Uptime)
+        );
+        let decimals = (!uptime).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
                 .child(
                     div()
+                        .flex_none()
                         .text_size(theme::font(12.))
-                        .text_color(if active { p.ink } else { p.muted })
-                        .child(label_text),
+                        .text_color(p.muted)
+                        .child(label("components.taskbar.format.decimals.title")),
                 )
+                .children([None, Some(0), Some(1), Some(2), Some(3)].map(|value| {
+                    let label_text = match value {
+                        None => label("components.taskbar.format.decimals.auto"),
+                        Some(value) => value.to_string(),
+                    };
+                    let key = key.clone();
+                    let active = item.decimals == value;
+                    gpui_kit::base::Button::new(SharedString::from(format!(
+                        "taskbarItem-decimals-{}",
+                        value.map_or("auto".to_owned(), |value| value.to_string())
+                    )))
+                    .h(px(24.))
+                    .px(px(9.))
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(if active { p.accent } else { p.stroke_strong })
+                    .bg(if active {
+                        p.control_checked
+                    } else {
+                        p.control_face
+                    })
+                    .cursor_pointer()
+                    .hover(move |style| style.border_color(p.accent))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.set_item_decimals(key.clone(), value, window, cx);
+                    }))
+                    .child(
+                        div()
+                            .text_size(theme::font(12.))
+                            .text_color(if active { p.ink } else { p.muted })
+                            .child(label_text),
+                    )
+                    .into_any_element()
+                }))
                 .into_any_element()
-            }));
+        });
         let mut colors = Vec::new();
         if let Some(titles) = pair_titles {
             let label_base = if item.label_color.is_empty() {
@@ -1155,7 +1164,7 @@ impl Desktop {
             )
             .child(parts)
             .children(format_control)
-            .child(decimals)
+            .children(decimals)
             .children(colors);
         let head = div()
             .px(px(16.))
