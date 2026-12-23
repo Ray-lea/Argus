@@ -479,6 +479,14 @@
       "fromTop": "Desde el borde superior",
       "hint": "Arrastre el monitor para moverlo; se ajusta al borde y al punto más lejano que muestra todas las lecturas. Hacer clic en otro lugar también termina.",
       "done": "Listo"
+    },
+    "item": {
+      "title": "Texto y color",
+      "name": "Nombre",
+      "value": "Valor",
+      "unit": "Unidad",
+      "color": "Color del texto",
+      "follow": "Seguir predeterminado"
     }
   },
   "planned": {

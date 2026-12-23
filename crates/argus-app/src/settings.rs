@@ -188,10 +188,10 @@ pub struct TrayPatch {
 pub use argus_core::monitors::{
     ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, Decimals, DeskGrouping, DeskLayout,
     DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_TASKBAR_NAME,
-    MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading, TASKBAR_FONT_WEIGHTS, TaskbarMonitor,
-    TaskbarOffsets, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family,
-    lenient_metrics, lenient_monitor, lenient_order, normalize_hex_color, parse_hex_color,
-    taskbar_name, taskbar_names, taskbar_swapped,
+    MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading, TASKBAR_FONT_WEIGHTS, TaskbarItem,
+    TaskbarMonitor, TaskbarOffsets, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
+    ValueFormat, font_family, lenient_metrics, lenient_monitor, lenient_order, normalize_hex_color,
+    parse_hex_color, taskbar_items, taskbar_name, taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -499,6 +499,7 @@ impl Settings {
         self.taskbar_monitor.format = self.taskbar_monitor.format.sanitized();
         self.taskbar_monitor.names = taskbar_names(&self.taskbar_monitor.names);
         self.taskbar_monitor.swapped = taskbar_swapped(&self.taskbar_monitor.swapped);
+        self.taskbar_monitor.items = taskbar_items(&self.taskbar_monitor.items);
         let norm_or =
             |s: &str, fallback: &str| normalize_hex_color(s).unwrap_or_else(|| fallback.to_owned());
         self.desktop_monitor.value_color =
@@ -993,6 +994,14 @@ mod tests {
                 },
                 names: std::collections::BTreeMap::from([("gpuTemperature".into(), "显卡".into())]),
                 swapped: std::collections::BTreeSet::from(["disk".into()]),
+                items: std::collections::BTreeMap::from([(
+                    "gpuTemperature".into(),
+                    TaskbarItem {
+                        show_name: false,
+                        label_color: "#AABBCC".into(),
+                        ..Default::default()
+                    },
+                )]),
                 font: "Contoso Sans".into(),
                 font_weight: 700,
             },

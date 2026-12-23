@@ -9,17 +9,44 @@ use super::*;
 use crate::frontend::layout::anchor_probe;
 use crate::frontend::monitors::{MonitorPatch, Naming, taskbar_ground};
 use crate::frontend::widgets::ButtonExt;
-use crate::settings::{MAX_TASKBAR_NAME, TaskbarMonitorPatch, taskbar_name};
+use crate::settings::{MAX_TASKBAR_NAME, Metric, TaskbarItem, TaskbarMonitorPatch, taskbar_name};
 use gpui_kit::component::input::{InputEvent, InputState};
 
 /// The name box, made once and kept between openings.
 pub(in crate::frontend) const NAME_BOX: &str = "taskbarName";
+/// The per-reading label and value colour boxes.
+const LABEL_COLOR_BOX: &str = "taskbarItemLabelColor";
+const VALUE_COLOR_BOX: &str = "taskbarItemValueColor";
+
+fn color_box_key(part: &str) -> &'static str {
+    if part == "label" {
+        LABEL_COLOR_BOX
+    } else {
+        VALUE_COLOR_BOX
+    }
+}
+
+fn item_color<'a>(item: &'a TaskbarItem, part: &str) -> &'a str {
+    if part == "label" {
+        &item.label_color
+    } else {
+        &item.value_color
+    }
+}
+
+fn set_item_color(item: &mut TaskbarItem, part: &str, hex: String) {
+    if part == "label" {
+        item.label_color = hex;
+    } else {
+        item.value_color = hex;
+    }
+}
 /// The box's width, and its least distance from the window's edges.
-const WIDTH: f32 = 300.;
+const WIDTH: f32 = 320.;
 const MARGIN: f32 = 8.;
 /// About the box's height: it opens over its control where there is not
 /// that much room under it.
-const HEIGHT: f32 = 240.;
+const HEIGHT: f32 = 440.;
 /// The band the reading is drawn on, as on the taskbar.
 const BAND: f32 = 40.;
 /// "⋯", a small button's height square.
@@ -28,6 +55,61 @@ pub(super) const MORE: f32 = 24.;
 /// A text of the names' (`components.taskbar.name.*`).
 fn wording(key: &str) -> String {
     label(&format!("components.taskbar.name.{key}"))
+}
+
+/// The colours offered for a reading's own text: its device's, then the
+/// other devices'.
+const ITEM_COLORS: [&str; 6] = [
+    "#46CFF4", "#9B8CFF", "#FF7AA8", "#F4B446", "#4FD18B", "#A3D65C",
+];
+
+/// The colour a reading's text takes when it has none of its own: its
+/// device's on the taskbar.
+fn recommended_color(metric: Metric) -> &'static str {
+    match metric {
+        Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => "#46CFF4",
+        Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => "#9B8CFF",
+        Metric::Gpu
+        | Metric::GpuTemperature
+        | Metric::GpuHotspot
+        | Metric::GpuMemoryTemperature
+        | Metric::GpuMemory
+        | Metric::GpuClock
+        | Metric::GpuPower
+        | Metric::GpuFan => "#FF7AA8",
+        Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => "#F4B446",
+        Metric::Network => "#4FD18B",
+        Metric::Battery | Metric::BatteryPower => "#A3D65C",
+        Metric::BoardFan | Metric::Uptime => "#FFFFFF",
+    }
+}
+
+fn swatch_bg(hex: &str) -> Hsla {
+    argus_core::monitors::parse_hex_color(hex)
+        .map(|[r, g, b]| {
+            gpui_kit::gpui::rgba(
+                (u32::from(r) << 24) | (u32::from(g) << 16) | (u32::from(b) << 8) | 0xFF,
+            )
+            .into()
+        })
+        .unwrap_or_else(|| gpui_kit::gpui::rgb(0x808080).into())
+}
+
+fn item_patch(
+    monitor: &crate::settings::TaskbarMonitor,
+    key: &str,
+    item: TaskbarItem,
+) -> TaskbarMonitorPatch {
+    let mut items = monitor.items.clone();
+    if item.is_default() {
+        items.remove(key);
+    } else {
+        items.insert(key.to_owned(), item);
+    }
+    TaskbarMonitorPatch {
+        items: Some(items),
+        ..Default::default()
+    }
 }
 
 /// `metric` of `row` as `chosen` saves it, the key of its name: the main
@@ -162,8 +244,226 @@ impl Desktop {
             state.set_value(own, window, cx);
             state.focus(window, cx);
         });
+        let monitor = &self.held.settings.taskbar_monitor;
+        let item = monitor.items.get(&key).cloned().unwrap_or_default();
+        let recommended = recommended_color(reading.metric);
+        for part in ["label", "value"] {
+            let hex = if item_color(&item, part).is_empty() {
+                recommended.to_owned()
+            } else {
+                item_color(&item, part).to_owned()
+            };
+            let color = self.color_box(part, window, cx);
+            color.update(cx, |state, cx| {
+                state.set_value(hex, window, cx);
+            });
+        }
         self.monitors.naming = Some(Naming { key, title, anchor });
         cx.notify();
+    }
+
+    /// A per-reading colour box, made once: Enter or leaving it keeps the
+    /// colour typed.
+    fn color_box(
+        &mut self,
+        part: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<InputState> {
+        let key = color_box_key(part);
+        if let Some(input) = self.overlay.inputs.get(key).cloned() {
+            return input;
+        }
+        let part = part.to_owned();
+        let input = cx.new(|cx| InputState::new(window, cx));
+        self.subscriptions.push(cx.subscribe_in(
+            &input,
+            window,
+            move |this, state, event, window, cx| match event {
+                InputEvent::Change => cx.notify(),
+                InputEvent::PressEnter { .. } => {
+                    this.apply_color_input(state, &part, false, window, cx)
+                }
+                InputEvent::Blur => this.apply_color_input(state, &part, true, window, cx),
+                _ => {}
+            },
+        ));
+        self.overlay.inputs.insert(key.into(), input.clone());
+        input
+    }
+
+    /// Keeps the colour typed for the reading in the box; invalid text goes
+    /// back to the colour it had.
+    fn apply_color_input(
+        &mut self,
+        input: &Entity<InputState>,
+        part: &str,
+        restore_invalid: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(key) = self
+            .monitors
+            .naming
+            .as_ref()
+            .map(|naming| naming.key.clone())
+        else {
+            return;
+        };
+        let monitor = self.held.settings.taskbar_monitor.clone();
+        let mut item = monitor.items.get(&key).cloned().unwrap_or_default();
+        let raw = input.read(cx).value().to_string();
+        let trimmed = raw.trim();
+        let current = item_color(&item, part).to_owned();
+        if trimmed.is_empty() {
+            if current.is_empty() {
+                return;
+            }
+            set_item_color(&mut item, part, String::new());
+        } else {
+            let Some(hex) = argus_core::monitors::normalize_hex_color(trimmed) else {
+                if restore_invalid {
+                    let value = if current.is_empty() {
+                        Reading::parse(&key)
+                            .map(|reading| recommended_color(reading.metric).to_owned())
+                            .unwrap_or_else(|| "#FFFFFF".to_owned())
+                    } else {
+                        current
+                    };
+                    input.update(cx, |state, cx| state.set_value(value, window, cx));
+                }
+                return;
+            };
+            if current == hex {
+                return;
+            }
+            set_item_color(&mut item, part, hex.clone());
+            input.update(cx, |state, cx| state.set_value(hex, window, cx));
+        }
+        let patch = item_patch(&monitor, &key, item);
+        self.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
+    }
+
+    /// Gives the reading in the box a colour of its own, or clears it to
+    /// follow the monitor's usual colours.
+    fn save_item_color(
+        &mut self,
+        part: &str,
+        hex: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(key) = self
+            .monitors
+            .naming
+            .as_ref()
+            .map(|naming| naming.key.clone())
+        else {
+            return;
+        };
+        let monitor = self.held.settings.taskbar_monitor.clone();
+        let mut item = monitor.items.get(&key).cloned().unwrap_or_default();
+        set_item_color(&mut item, part, hex.unwrap_or_default().to_owned());
+        let patch = item_patch(&monitor, &key, item);
+        self.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
+        if let Some(input) = self.overlay.inputs.get(color_box_key(part)).cloned() {
+            let value = hex.map(str::to_owned).unwrap_or_else(|| {
+                Reading::parse(&key)
+                    .map(|reading| recommended_color(reading.metric).to_owned())
+                    .unwrap_or_else(|| "#FFFFFF".to_owned())
+            });
+            input.update(cx, |state, cx| state.set_value(value, window, cx));
+        }
+        cx.notify();
+    }
+
+    /// One per-reading colour row: its swatches, the colour code box and
+    /// the button that follows the monitor's usual colour again.
+    fn item_color_control(
+        &self,
+        part: &'static str,
+        item: &TaskbarItem,
+        recommended: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let input = self.overlay.inputs.get(color_box_key(part)).cloned()?;
+        let field = self.text_field(
+            &input,
+            widgets::input(&input),
+            "#RRGGBB".into(),
+            true,
+            window,
+            cx,
+        );
+        let p = self.nav.palette;
+        let current = item_color(item, part);
+        let current_hex = if current.is_empty() {
+            recommended.to_owned()
+        } else {
+            current.to_owned()
+        };
+        let title = if part == "label" {
+            label("components.taskbar.labelColor.title")
+        } else {
+            label("components.taskbar.color.title")
+        };
+        let swatches = ITEM_COLORS
+            .iter()
+            .map(|hex| {
+                let hex = *hex;
+                let active = current_hex.eq_ignore_ascii_case(hex);
+                gpui_kit::base::Button::new(SharedString::from(format!(
+                    "taskbarItemColor-{part}-{}",
+                    hex.trim_start_matches('#')
+                )))
+                .size(px(20.))
+                .flex_none()
+                .rounded_full()
+                .border_2()
+                .border_color(if active { p.accent } else { p.stroke_strong })
+                .bg(swatch_bg(hex))
+                .cursor_pointer()
+                .hover(move |style| style.border_color(p.accent))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.save_item_color(part, Some(hex), window, cx);
+                }))
+                .into_any_element()
+            })
+            .collect::<Vec<_>>();
+        let follow = self
+            .btn_small(
+                SharedString::from(format!("taskbarItemColor-{part}-follow")),
+                label("components.taskbar.item.follow"),
+                None,
+                Tone::Ghost,
+            )
+            .inert_dimmed(current.is_empty())
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.save_item_color(part, None, window, cx);
+            }));
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(
+                    div()
+                        .text_size(theme::font(12.))
+                        .text_color(p.muted)
+                        .child(title),
+                )
+                .child(div().flex().items_center().gap(px(6.)).children(swatches))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(div().flex_1().child(field))
+                        .child(follow),
+                )
+                .into_any_element(),
+        )
     }
 
     /// The name box, made once: what is typed shows in the preview at
@@ -191,6 +491,16 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.monitors.naming.is_none() {
+            return;
+        }
+        if keep {
+            for part in ["label", "value"] {
+                if let Some(input) = self.overlay.inputs.get(color_box_key(part)).cloned() {
+                    self.apply_color_input(&input, part, true, window, cx);
+                }
+            }
+        }
         let Some(naming) = self.monitors.naming.take() else {
             return;
         };
@@ -322,6 +632,65 @@ impl Desktop {
                     .text_color(note)
                     .child(wording("preview")),
             );
+        let monitor = self.held.settings.taskbar_monitor.clone();
+        let item = monitor.items.get(&key).cloned().unwrap_or_default();
+        let recommended = Reading::parse(&key)
+            .map(|reading| recommended_color(reading.metric))
+            .unwrap_or("#FFFFFF");
+        let part = |name: bool, value: bool, unit: bool| {
+            FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                item_patch(
+                    &monitor,
+                    &key,
+                    TaskbarItem {
+                        show_name: name,
+                        show_value: value,
+                        show_unit: unit,
+                        ..item.clone()
+                    },
+                ),
+            ))
+        };
+        let parts = self.segments(
+            "taskbarItemShow",
+            vec![
+                (
+                    label("components.taskbar.item.name"),
+                    None,
+                    part(!item.show_name, item.show_value, item.show_unit),
+                    item.show_name,
+                ),
+                (
+                    label("components.taskbar.item.value"),
+                    None,
+                    part(item.show_name, !item.show_value, item.show_unit),
+                    item.show_value,
+                ),
+                (
+                    label("components.taskbar.item.unit"),
+                    None,
+                    part(item.show_name, item.show_value, !item.show_unit),
+                    item.show_unit,
+                ),
+            ],
+            cx,
+        );
+        let label_color = self.item_color_control("label", &item, recommended, window, cx);
+        let value_color = self.item_color_control("value", &item, recommended, window, cx);
+        let item_controls = div()
+            .mt(px(12.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(
+                div()
+                    .text_size(theme::font(12.))
+                    .text_color(p.muted)
+                    .child(label("components.taskbar.item.title")),
+            )
+            .child(parts)
+            .children(label_color)
+            .children(value_color);
         let head = div()
             .px(px(16.))
             .pt(px(14.))
@@ -350,7 +719,8 @@ impl Desktop {
                     .text_color(p.muted)
                     .child(tr!("components.taskbar.name.hint", max = MAX_TASKBAR_NAME)),
             )
-            .child(band);
+            .child(band)
+            .child(item_controls);
         let reset = self
             .btn_small(
                 "taskbarName-reset",

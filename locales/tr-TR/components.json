@@ -475,6 +475,14 @@
       "fromTop": "Üst kenardan",
       "hint": "Taşımak için izleyiciyi sürükleyin; kenara ve tüm değerlerin göründüğü en uzak noktaya yapışır. Başka bir yere tıklamak da işlemi bitirir.",
       "done": "Bitti"
+    },
+    "item": {
+      "title": "Metin ve renk",
+      "name": "Ad",
+      "value": "Değer",
+      "unit": "Birim",
+      "color": "Metin rengi",
+      "follow": "Varsayılanı izle"
     }
   },
   "planned": {

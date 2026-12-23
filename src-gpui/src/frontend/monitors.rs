@@ -977,10 +977,14 @@ impl Desktop {
         );
         // Only the styles that draw curves need the readings' recent values.
         let timeline = curves.then_some(&self.charts.timeline);
-        let groups = with_swapped(
-            with_names(taskbar_groups(&shown, timeline), &shown, &taskbar.names),
+        let groups = with_items(
+            with_swapped(
+                with_names(taskbar_groups(&shown, timeline), &shown, &taskbar.names),
+                &shown,
+                &taskbar.swapped,
+            ),
             &shown,
-            &taskbar.swapped,
+            &taskbar.items,
         );
         self.monitors.taskbar_rows = shown
             .iter()
@@ -1266,7 +1270,8 @@ impl Desktop {
                     let text = reading.text();
                     let name = monitor.names.get(&text).cloned();
                     let upside = monitor.swapped.contains(&text);
-                    (text, name, upside)
+                    let item = monitor.items.get(&text).cloned();
+                    (text, name, upside, item)
                 })
                 .collect::<Vec<_>>(),
             (
@@ -1285,14 +1290,18 @@ impl Desktop {
         let format = preview_format(&monitor.format);
         let mut shown = self.preview_gauges(readings);
         write_values(&mut shown, &format, &mut Recent::default(), None);
-        with_swapped(
-            with_names(
-                taskbar_groups(&shown, Some(&self.charts.timeline)),
+        with_items(
+            with_swapped(
+                with_names(
+                    taskbar_groups(&shown, Some(&self.charts.timeline)),
+                    &shown,
+                    &monitor.names,
+                ),
                 &shown,
-                &monitor.names,
+                &monitor.swapped,
             ),
             &shown,
-            &monitor.swapped,
+            &monitor.items,
         )
     }
 
@@ -1501,10 +1510,14 @@ impl Desktop {
         let named = names.contains_key(key);
         let mut shown = self.preview_gauges(&metrics);
         write_values(&mut shown, &format, &mut Recent::default(), None);
-        let mut group = with_swapped(
-            with_names(taskbar_groups(&shown, None), &shown, &names),
+        let mut group = with_items(
+            with_swapped(
+                with_names(taskbar_groups(&shown, None), &shown, &names),
+                &shown,
+                &swapped,
+            ),
             &shown,
-            &swapped,
+            &monitor.items,
         )
         .into_iter()
         .nth(index)?;
@@ -1513,6 +1526,7 @@ impl Desktop {
         // taskbar (issue #553).
         if let [cell] = group.cells.as_mut_slice()
             && !named
+            && monitor.items.get(key).is_none_or(|item| item.show_name)
         {
             cell.label = usual_names(&shown, style, rows).swap_remove(index);
         }

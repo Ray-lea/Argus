@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::time::Instant;
 
-use argus_core::monitors::{DeskStyle, Metric, Reading, TaskbarStyle, Thresholds, ValueFormat};
+use argus_core::monitors::{
+    DeskStyle, Metric, Reading, TaskbarItem, TaskbarStyle, Thresholds, ValueFormat, parse_hex_color,
+};
 use argus_core::tr;
 use serde_json::Value;
 
@@ -1780,6 +1782,8 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                         widest: part.widest.clone(),
                         level: gauge.level,
                         quiet: part.quiet,
+                        label_color: None,
+                        value_color: None,
                     }],
                     parts => parts
                         .iter()
@@ -1793,6 +1797,8 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                             widest: part.widest.clone(),
                             level: pair_level(gauge, index),
                             quiet: part.quiet,
+                            label_color: None,
+                            value_color: None,
                         })
                         .collect(),
                 },
@@ -1843,6 +1849,41 @@ pub fn with_swapped(
         if group.cells.len() == 2 && swapped.contains(&gauge.reading.text()) {
             group.cells.reverse();
             group.pair.reverse();
+        }
+    }
+    groups
+}
+
+/// `groups`, as `with_names` and `with_swapped` leave them for `gauges`,
+/// with each reading's own display settings (`TaskbarMonitor::items`):
+/// whether its name, value and unit show, and its own text colour. Values
+/// without their unit keep the figure alone, so layouts measure and draw
+/// only what shows.
+pub fn with_items(
+    mut groups: Vec<TaskbarGroup>,
+    gauges: &[Gauge],
+    items: &BTreeMap<String, TaskbarItem>,
+) -> Vec<TaskbarGroup> {
+    for (group, gauge) in groups.iter_mut().zip(gauges) {
+        let Some(item) = items.get(&gauge.reading.text()) else {
+            continue;
+        };
+        let label_color = parse_hex_color(&item.label_color);
+        let value_color = parse_hex_color(&item.value_color);
+        for cell in &mut group.cells {
+            if !item.show_name {
+                cell.label.clear();
+                cell.name.clear();
+            }
+            if !item.show_value {
+                cell.value.clear();
+                cell.widest.clear();
+            } else if !item.show_unit {
+                cell.value = crate::taskbar_layout::split(&cell.value).0.to_owned();
+                cell.widest = crate::taskbar_layout::split(&cell.widest).0.to_owned();
+            }
+            cell.label_color = label_color;
+            cell.value_color = value_color;
         }
     }
     groups
@@ -3384,5 +3425,47 @@ mod tests {
         assert!(!tb[1].history.is_empty());
         assert_eq!(pieces("+45 W"), [("+45".into(), false), ("W".into(), true)]);
         assert_eq!(pieces("-15 W"), [("-15".into(), false), ("W".into(), true)]);
+    }
+
+    #[test]
+    fn an_items_own_settings_hide_parts_keep_the_figure_and_colour_it() {
+        let shown = gauges(
+            Some(&snapshot()),
+            &plain(&[Metric::Cpu, Metric::Network]),
+            false,
+        );
+        let items = BTreeMap::from([
+            (
+                "cpu".to_owned(),
+                TaskbarItem {
+                    show_name: false,
+                    show_value: true,
+                    show_unit: false,
+                    label_color: "#FF0000".to_owned(),
+                    value_color: "#00FF00".to_owned(),
+                },
+            ),
+            (
+                "network".to_owned(),
+                TaskbarItem {
+                    show_name: true,
+                    show_value: true,
+                    show_unit: false,
+                    label_color: String::new(),
+                    value_color: String::new(),
+                },
+            ),
+        ]);
+        let groups = with_items(taskbar_groups(&shown, None), &shown, &items);
+        let cpu = &groups[0].cells[0];
+        assert!(cpu.label.is_empty() && cpu.name.is_empty());
+        assert_eq!(cpu.value, "84");
+        assert_eq!(cpu.widest, "100");
+        assert_eq!(cpu.label_color, Some([255, 0, 0]));
+        assert_eq!(cpu.value_color, Some([0, 255, 0]));
+        // A pair's rates keep their arrows, each with its figure alone.
+        let network = &groups[1].cells;
+        assert!(network.iter().all(|cell| !cell.label.is_empty()));
+        assert!(network.iter().all(|cell| !cell.value.contains('/')));
     }
 }

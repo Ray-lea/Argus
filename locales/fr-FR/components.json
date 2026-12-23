@@ -479,6 +479,14 @@
       "fromTop": "Depuis le bord supérieur",
       "hint": "Faites glisser le moniteur pour le déplacer ; il s’aimante au bord et au point le plus éloigné qui affiche toutes les valeurs. Un clic ailleurs termine aussi.",
       "done": "Terminé"
+    },
+    "item": {
+      "title": "Texte et couleur",
+      "name": "Nom",
+      "value": "Valeur",
+      "unit": "Unité",
+      "color": "Couleur du texte",
+      "follow": "Suivre par défaut"
     }
   },
   "planned": {

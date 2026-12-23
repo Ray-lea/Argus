@@ -288,7 +288,7 @@
     },
     "style": {
       "title": "Style",
-      "desc": "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.",
+      "desc": "All five styles scale to the taskbar height, so switching styles works on a small taskbar too.",
       "labels": "Labels",
       "graphs": "Two-row curves",
       "curves": "Curves",
@@ -302,7 +302,7 @@
     },
     "rows": {
       "title": "Rows",
-      "desc": "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.",
+      "desc": "Arranges labels in two rows or one on a horizontal taskbar; a lower taskbar scales to fit and keeps the chosen rows.",
       "two": "Two rows",
       "one": "One row"
     },
@@ -475,6 +475,14 @@
       "fromTop": "From the taskbar's top",
       "hint": "Drag the monitor to move it; it snaps to the edge and to the farthest point that shows every reading. Clicking elsewhere also finishes.",
       "done": "Done"
+    },
+    "item": {
+      "title": "Text and color",
+      "name": "Name",
+      "value": "Value",
+      "unit": "Unit",
+      "color": "Text color",
+      "follow": "Follow default"
     }
   },
   "planned": {

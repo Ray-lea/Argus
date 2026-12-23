@@ -475,6 +475,14 @@
       "fromTop": "Vom oberen Rand",
       "hint": "Ziehen Sie die Anzeige, um sie zu verschieben; sie rastet am Rand und an der entferntesten Stelle ein, an der alle Werte sichtbar sind. Ein Klick an eine andere Stelle schließt ebenfalls ab.",
       "done": "Fertig"
+    },
+    "item": {
+      "title": "Text und Farbe",
+      "name": "Name",
+      "value": "Wert",
+      "unit": "Einheit",
+      "color": "Textfarbe",
+      "follow": "Standard folgen"
     }
   },
   "planned": {

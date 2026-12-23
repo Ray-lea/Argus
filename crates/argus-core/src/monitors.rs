@@ -782,6 +782,43 @@ pub fn normalize_hex_color(text: &str) -> Option<String> {
     parse_hex_color(text).map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
 }
 
+/// How one reading shows on the taskbar: which parts show, and optional
+/// label and value colours. A default item shows its name, value and unit,
+/// in the monitor's usual colours.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TaskbarItem {
+    pub show_name: bool,
+    pub show_value: bool,
+    pub show_unit: bool,
+    /// `#RRGGBB` colour for this reading's label; empty to follow the
+    /// monitor's label colour mode. Thresholds do not recolour labels.
+    pub label_color: String,
+    /// `#RRGGBB` colour for this reading's normal value; empty to follow
+    /// the monitor's value colour mode. High and critical values still
+    /// take their threshold colours.
+    pub value_color: String,
+}
+
+impl Default for TaskbarItem {
+    fn default() -> Self {
+        Self {
+            show_name: true,
+            show_value: true,
+            show_unit: true,
+            label_color: String::new(),
+            value_color: String::new(),
+        }
+    }
+}
+
+impl TaskbarItem {
+    /// Whether it differs from the default, so only changed items are saved.
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// The taskbar monitor: live readings on the primary display's taskbar.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -851,6 +888,12 @@ pub struct TaskbarMonitor {
     /// does not read (a hand edit) is empty, keeping the other settings.
     #[serde(deserialize_with = "lenient_monitor")]
     pub swapped: BTreeSet<String>,
+    /// Readings shown their own way on the taskbar, by reading as saved in
+    /// `metrics`: whether its name, value and unit show, and its own text
+    /// colour. A map that does not read (a hand edit) is empty, keeping
+    /// the other settings.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub items: BTreeMap<String, TaskbarItem>,
 }
 
 /// The most characters a reading's own name on the taskbar takes.
@@ -898,6 +941,24 @@ pub fn taskbar_names(names: &BTreeMap<String, String>) -> BTreeMap<String, Strin
         .collect()
 }
 
+/// Readings' per-item display settings as kept: each by its reading as
+/// saved (`Reading::text`), its colour normalized, and items left at the
+/// defaults dropped.
+pub fn taskbar_items(items: &BTreeMap<String, TaskbarItem>) -> BTreeMap<String, TaskbarItem> {
+    items
+        .iter()
+        .filter_map(|(key, item)| {
+            let key = Reading::parse(key)?.text();
+            let item = TaskbarItem {
+                label_color: normalize_hex_color(&item.label_color).unwrap_or_default(),
+                value_color: normalize_hex_color(&item.value_color).unwrap_or_default(),
+                ..item.clone()
+            };
+            (!item.is_default()).then_some((key, item))
+        })
+        .collect()
+}
+
 /// Pairs of rates swapped on the taskbar as kept: each by its reading as
 /// saved (`Reading::text`); a reading this version does not know, or one of
 /// a single value, goes.
@@ -934,6 +995,7 @@ impl Default for TaskbarMonitor {
             format: ValueFormat::default(),
             names: BTreeMap::new(),
             swapped: BTreeSet::new(),
+            items: BTreeMap::new(),
         }
     }
 }
@@ -951,8 +1013,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        Decimals, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
-        font_family, taskbar_name, taskbar_names, taskbar_swapped,
+        Decimals, Limit, Metric, TaskbarItem, TaskbarMonitor, TaskbarStyle, Thresholds,
+        ValueFormat, font_family, taskbar_items, taskbar_name, taskbar_names, taskbar_swapped,
     };
     use std::collections::{BTreeMap, BTreeSet};
 
@@ -1183,5 +1245,39 @@ mod tests {
                 "cpuClock": { "high": 4.8 },
             })
         );
+    }
+
+    #[test]
+    fn item_settings_are_kept_normalized_and_empty_defaults_drop() {
+        let items = BTreeMap::from([
+            (
+                "cpu".to_owned(),
+                TaskbarItem {
+                    show_name: false,
+                    show_unit: false,
+                    label_color: "#abc".to_owned(),
+                    value_color: " #12ab34 ".to_owned(),
+                    ..TaskbarItem::default()
+                },
+            ),
+            ("memory".to_owned(), TaskbarItem::default()),
+            (
+                "not-a-reading".to_owned(),
+                TaskbarItem {
+                    show_name: false,
+                    ..TaskbarItem::default()
+                },
+            ),
+        ]);
+        let kept = taskbar_items(&items);
+        assert_eq!(kept.len(), 1);
+        let cpu = &kept["cpu"];
+        assert!(!cpu.show_name && cpu.show_value && !cpu.show_unit);
+        assert_eq!(cpu.label_color, "");
+        assert_eq!(cpu.value_color, "#12AB34");
+        // An old settings file without `items` reads as the defaults.
+        let read: TaskbarMonitor =
+            serde_json::from_value(serde_json::json!({ "style": "curves" })).unwrap();
+        assert!(read.items.is_empty());
     }
 }
