@@ -482,7 +482,9 @@
       "value": "Wert",
       "unit": "Einheit",
       "color": "Textfarbe",
-      "follow": "Standard folgen"
+      "follow": "Standard folgen",
+      "uptimeFormat": "Betriebszeitformat",
+      "uptimeHint": "z. B. DD.HH: D Tage, H Stunden, M Minuten, S Sekunden, bis zu {max} Zeichen; leer für die Standardform."
     }
   },
   "planned": {

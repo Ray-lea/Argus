@@ -45,7 +45,7 @@ pub fn lay_out_column(
     room: i32,
 ) -> Layout {
     let narrow = width < (32. * scale).round() as i32;
-    let scale = size_scale(width, scale) * look.size.factor();
+    let scale = size_scale(width, scale) * look.size_factor();
     let mut layout = Layout {
         width,
         font: font_size(scale),

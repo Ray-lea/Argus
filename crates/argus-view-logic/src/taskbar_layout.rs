@@ -675,10 +675,13 @@ fn spots_along(
 }
 
 /// Monitor style, text size, row count, independent label and value colours, and opacity.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
     pub style: Style,
     pub size: TaskbarSize,
+    /// Base font size in pixels on a 48 px taskbar when typed by hand; zero
+    /// to follow `size`.
+    pub font_px: f32,
     /// One row of labels or two on a horizontal taskbar; the other styles
     /// ignore it.
     pub rows: u8,
@@ -697,6 +700,7 @@ impl Default for Look {
         Self {
             style: Style::default(),
             size: TaskbarSize::default(),
+            font_px: 0.,
             rows: 2,
             label_color_mode: ColorMode::Colored,
             label_color: [0, 0, 0],
@@ -708,11 +712,24 @@ impl Default for Look {
     }
 }
 
+impl Look {
+    /// What it multiplies the base text size by: the typed size when
+    /// there is one, else the chosen size.
+    pub fn size_factor(self) -> f32 {
+        if self.font_px > 0. {
+            self.font_px / 15.
+        } else {
+            self.size.factor()
+        }
+    }
+}
+
 impl From<&TaskbarMonitor> for Look {
     fn from(monitor: &TaskbarMonitor) -> Self {
         Self {
             style: monitor.style,
             size: monitor.size,
+            font_px: monitor.font_px,
             rows: monitor.rows,
             label_color_mode: monitor.label_color_mode,
             label_color: parse_hex_color(&monitor.label_color).unwrap_or([0, 0, 0]),
@@ -960,7 +977,7 @@ pub fn lay_out_within(
 ) -> Layout {
     let style = look.style;
     let bar_scale = scale;
-    let scale = size_scale(height, scale) * look.size.factor();
+    let scale = size_scale(height, scale) * look.size_factor();
     let font = font_size(scale);
     let margin = (4. * bar_scale).round() as i32;
     let rows = |behind: bool| {

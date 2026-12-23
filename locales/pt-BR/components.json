@@ -486,7 +486,9 @@
       "value": "Valor",
       "unit": "Unidade",
       "color": "Cor do texto",
-      "follow": "Seguir padrão"
+      "follow": "Seguir padrão",
+      "uptimeFormat": "Formato de tempo de atividade",
+      "uptimeHint": "ex.: DD.HH: D dias, H horas, M minutos, S segundos, até {max} caracteres; vazio para o padrão."
     }
   },
   "planned": {

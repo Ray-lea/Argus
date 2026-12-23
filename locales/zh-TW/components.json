@@ -470,7 +470,9 @@
       "value": "數值",
       "unit": "單位",
       "color": "文字色彩",
-      "follow": "跟隨預設"
+      "follow": "跟隨預設",
+      "uptimeFormat": "執行時間格式",
+      "uptimeHint": "如 DD.HH：D 天、H 時、M 分、S 秒，最多 {max} 個字元；留空使用預設寫法。"
     }
   },
   "planned": {

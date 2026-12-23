@@ -470,7 +470,9 @@
       "value": "値",
       "unit": "単位",
       "color": "テキストの色",
-      "follow": "既定に従う"
+      "follow": "既定に従う",
+      "uptimeFormat": "稼働時間の形式",
+      "uptimeHint": "例 DD.HH：D 日、H 時、M 分、S 秒、最大 {max} 文字。空欄で既定の形式。"
     }
   },
   "planned": {

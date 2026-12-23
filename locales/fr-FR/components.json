@@ -486,7 +486,9 @@
       "value": "Valeur",
       "unit": "Unité",
       "color": "Couleur du texte",
-      "follow": "Suivre par défaut"
+      "follow": "Suivre par défaut",
+      "uptimeFormat": "Format de durée de fonctionnement",
+      "uptimeHint": "ex. DD.HH : D jours, H heures, M minutes, S secondes, jusqu’à {max} caractères ; vide pour le format par défaut."
     }
   },
   "planned": {

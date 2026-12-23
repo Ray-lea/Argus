@@ -482,7 +482,9 @@
       "value": "Değer",
       "unit": "Birim",
       "color": "Metin rengi",
-      "follow": "Varsayılanı izle"
+      "follow": "Varsayılanı izle",
+      "uptimeFormat": "Çalışma süresi biçimi",
+      "uptimeHint": "ör. DD.HH: D gün, H saat, M dakika, S saniye, en fazla {max} karakter; varsayılan için boş bırakın."
     }
   },
   "planned": {

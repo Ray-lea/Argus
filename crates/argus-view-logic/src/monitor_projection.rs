@@ -118,13 +118,15 @@ pub fn distinct(keys: Vec<String>) -> Vec<String> {
 // ---- Metric & Device catalog ----------------------------------------------------
 
 fn watts(value: f64) -> String {
-    if value > 0. && value < 1. {
-        crate::regional::number!("{value:.3}")
+    let raw = if value > 0. && value < 1. {
+        format!("{value:.2}")
     } else if value < 10. {
-        crate::regional::number!("{value:.1}")
+        format!("{value:.1}")
     } else {
         format!("{}", value.round())
-    }
+    };
+    let raw = raw.trim_end_matches('0').trim_end_matches('.');
+    crate::regional::numeric(raw.to_owned())
 }
 
 fn status_uptime(seconds: f64) -> String {
@@ -1188,17 +1190,19 @@ pub fn gauges(
                         None,
                     )
                 }
-                Metric::Uptime => single(
-                    system
-                        .map(|s| s.uptime_ms as f64)
-                        .filter(|ms| *ms > 0.)
-                        .map(|ms| status_uptime(ms / 1000.)),
-                    status_uptime(88. * 86400. + 88. * 3600.),
-                    None,
-                    false,
-                    None,
-                    None,
-                ),
+                Metric::Uptime => {
+                    let seconds = system
+                        .map(|s| s.uptime_ms as f64 / 1000.)
+                        .filter(|s| *s > 0.);
+                    single(
+                        seconds.map(status_uptime),
+                        status_uptime(88. * 86400. + 88. * 3600.),
+                        None,
+                        false,
+                        seconds,
+                        None,
+                    )
+                }
             };
             let bounds = Bounds::of(metric, thresholds, shown.built_in);
             let value = shown
@@ -1420,6 +1424,18 @@ pub fn write_values(
     recent: &mut Recent,
     seq: Option<u64>,
 ) {
+    write_values_with_items(gauges, format, recent, seq, &BTreeMap::new());
+}
+
+/// `write_values`, with each reading's own decimals and uptime format
+/// (`TaskbarMonitor::items`) applied over the monitor's formats.
+pub fn write_values_with_items(
+    gauges: &mut [Gauge],
+    format: &ValueFormat,
+    recent: &mut Recent,
+    seq: Option<u64>,
+    items: &BTreeMap<String, TaskbarItem>,
+) {
     if let Some(seq) = seq {
         recent.keep(
             seq,
@@ -1435,12 +1451,16 @@ pub fn write_values(
             }),
         );
     }
-    if *format == ValueFormat::default() {
-        return;
-    }
     let units = ByteUnit::current();
+    let default = *format == ValueFormat::default();
     for gauge in gauges {
         let reading = gauge.reading.text();
+        let metric = gauge.reading.metric;
+        let item = items.get(&reading);
+        let digits = item.and_then(|item| item.decimals);
+        let uptime_format = item
+            .map(|item| item.uptime_format.trim())
+            .filter(|text| !text.is_empty());
         for (at, part) in gauge.parts.iter_mut().enumerate() {
             let Some(figure) = part.figure else {
                 continue;
@@ -1448,10 +1468,102 @@ pub fn write_values(
             let value = recent
                 .average(&recent_key(&reading, at), format.average)
                 .unwrap_or(figure.value);
-            part.text = value_format::write(Figure { value, ..figure }, format, units);
-            part.widest = value_format::widest(figure.unit, format, units);
+            if let Some(digits) = digits {
+                part.text =
+                    value_format::write_digits(Figure { value, ..figure }, format, units, digits);
+                part.widest = value_format::widest_digits(figure.unit, format, units, digits);
+            } else if !default {
+                part.text = value_format::write(Figure { value, ..figure }, format, units);
+                part.widest = value_format::widest(figure.unit, format, units);
+            }
+        }
+        if let Some(part) = gauge.parts.first_mut() {
+            if metric == Metric::Uptime
+                && let Some(template) = uptime_format
+                && let Some(seconds) = gauge.value.filter(|seconds| *seconds >= 0.)
+            {
+                part.text = uptime_template(seconds, template);
+                part.widest = uptime_template(88. * 86400. + 88. * 3600., template);
+            } else if let Some(digits) = digits
+                && let Some((text, widest)) = item_numeric(metric, &part.text, gauge.value, digits)
+            {
+                part.text = text;
+                part.widest = widest;
+            }
         }
     }
+}
+
+/// An uptime written through `template`: `D` days, `H` hours, `M` minutes
+/// and `S` seconds, everything else literal.
+fn uptime_template(seconds: f64, template: &str) -> String {
+    let s = seconds.max(0.) as u64;
+    let days = s / 86400;
+    let hours = s % 86400 / 3600;
+    let minutes = s % 3600 / 60;
+    let secs = s % 60;
+    let mut out = String::with_capacity(template.len() + 8);
+    let mut chars = template.chars().peekable();
+    while let Some(c) = chars.next() {
+        let upper = c.to_ascii_uppercase();
+        let value = match upper {
+            'D' => Some(days),
+            'H' => Some(hours),
+            'M' => Some(minutes),
+            'S' => Some(secs),
+            _ => None,
+        };
+        if let Some(value) = value
+            && c.is_ascii_alphabetic()
+        {
+            out.push_str(&value.to_string());
+            while chars.peek().is_some_and(|next| {
+                next.is_ascii_alphabetic() && next.to_ascii_uppercase() == upper
+            }) {
+                chars.next();
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// A power, clock or fan value written with `digits` decimals, with its
+/// widest text; none for other metrics or one written another way (a GPU's
+/// share of its budget).
+fn item_numeric(
+    metric: Metric,
+    text: &str,
+    value: Option<f64>,
+    digits: u8,
+) -> Option<(String, String)> {
+    let value = value?;
+    let d = usize::from(digits.min(4));
+    let fixed = |v: f64| crate::regional::numeric(format!("{:.*}", d, v.abs()));
+    let (unit, widest) = match metric {
+        Metric::CpuPower | Metric::GpuPower if text.ends_with(" W") => (" W", 888.),
+        Metric::BatteryPower if text.ends_with(" W") => {
+            let sign = if value < 0. {
+                "-"
+            } else if value > 0. {
+                "+"
+            } else {
+                ""
+            };
+            return Some((
+                format!("{sign}{}{unit}", fixed(value), unit = " W"),
+                format!("-{} W", fixed(888.)),
+            ));
+        }
+        Metric::CpuClock | Metric::GpuClock if text.ends_with(" GHz") => (" GHz", 8.88),
+        Metric::GpuFan | Metric::BoardFan if text.ends_with(" RPM") => (" RPM", 8888.),
+        _ => return None,
+    };
+    Some((
+        format!("{}{unit}", fixed(value)),
+        format!("{}{unit}", fixed(widest)),
+    ))
 }
 
 /// The processor, memory and the network's rates at made-up values,
@@ -1870,7 +1982,7 @@ pub fn with_items(
         };
         let label_color = parse_hex_color(&item.label_color);
         let value_color = parse_hex_color(&item.value_color);
-        for cell in &mut group.cells {
+        for (index, cell) in group.cells.iter_mut().enumerate() {
             if !item.show_name {
                 cell.label.clear();
                 cell.name.clear();
@@ -1882,8 +1994,17 @@ pub fn with_items(
                 cell.value = crate::taskbar_layout::split(&cell.value).0.to_owned();
                 cell.widest = crate::taskbar_layout::split(&cell.widest).0.to_owned();
             }
-            cell.label_color = label_color;
-            cell.value_color = value_color;
+            let line = item.lines.get(index);
+            let line_label = line
+                .map(|line| line.label_color.as_str())
+                .filter(|color| !color.is_empty())
+                .unwrap_or(&item.label_color);
+            let line_value = line
+                .map(|line| line.value_color.as_str())
+                .filter(|color| !color.is_empty())
+                .unwrap_or(&item.value_color);
+            cell.label_color = parse_hex_color(line_label).or(label_color);
+            cell.value_color = parse_hex_color(line_value).or(value_color);
         }
     }
     groups
@@ -3378,7 +3499,7 @@ mod tests {
         }]);
         assert_eq!(
             texts(&gauges(Some(&idle), &plain(&[Metric::BatteryPower]), false)[0]),
-            [crate::regional::number!("{:.1} W", 0.)]
+            [crate::regional::number!("0 W")]
         );
         let missing = snap(vec![BatteryStats {
             percent: 50.0,
@@ -3443,6 +3564,7 @@ mod tests {
                     show_unit: false,
                     label_color: "#FF0000".to_owned(),
                     value_color: "#00FF00".to_owned(),
+                    ..TaskbarItem::default()
                 },
             ),
             (
@@ -3453,6 +3575,17 @@ mod tests {
                     show_unit: false,
                     label_color: String::new(),
                     value_color: String::new(),
+                    lines: vec![
+                        argus_core::monitors::TaskbarLine {
+                            label_color: "#111111".to_owned(),
+                            value_color: "#222222".to_owned(),
+                        },
+                        argus_core::monitors::TaskbarLine {
+                            label_color: "#333333".to_owned(),
+                            value_color: "#444444".to_owned(),
+                        },
+                    ],
+                    ..TaskbarItem::default()
                 },
             ),
         ]);
@@ -3463,9 +3596,44 @@ mod tests {
         assert_eq!(cpu.widest, "100");
         assert_eq!(cpu.label_color, Some([255, 0, 0]));
         assert_eq!(cpu.value_color, Some([0, 255, 0]));
-        // A pair's rates keep their arrows, each with its figure alone.
+        // A pair's rates keep their arrows, each with its figure alone and
+        // its own line colours.
         let network = &groups[1].cells;
         assert!(network.iter().all(|cell| !cell.label.is_empty()));
         assert!(network.iter().all(|cell| !cell.value.contains('/')));
+        assert_eq!(network[0].label_color, Some([0x11, 0x11, 0x11]));
+        assert_eq!(network[0].value_color, Some([0x22, 0x22, 0x22]));
+        assert_eq!(network[1].label_color, Some([0x33, 0x33, 0x33]));
+        assert_eq!(network[1].value_color, Some([0x44, 0x44, 0x44]));
+    }
+
+    #[test]
+    fn uptime_formats_and_item_decimals_write_their_values() {
+        assert_eq!(uptime_template(86400. + 12. * 3600., "DD.HH"), "1.12");
+        assert_eq!(uptime_template(3600. + 5. * 60., "H:MM"), "1:5");
+        assert_eq!(
+            item_numeric(Metric::CpuPower, "8.6 W", Some(8.6), 2),
+            Some(("8.60 W".to_owned(), "888.00 W".to_owned()))
+        );
+        let mut shown = gauges(None, &plain(&[Metric::Cpu]), false);
+        let items = BTreeMap::from([(
+            "cpu".to_owned(),
+            TaskbarItem {
+                decimals: Some(1),
+                ..TaskbarItem::default()
+            },
+        )]);
+        shown[0].parts[0].figure = Some(Figure {
+            unit: Unit::Percent,
+            value: 74.45,
+        });
+        write_values_with_items(
+            &mut shown,
+            &ValueFormat::default(),
+            &mut Recent::default(),
+            None,
+            &items,
+        );
+        assert_eq!(shown[0].parts[0].text, "74.5%");
     }
 }

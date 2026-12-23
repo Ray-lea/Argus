@@ -145,6 +145,8 @@ pub struct TaskbarMonitorPatch {
     pub start_offset: Option<u16>,
     pub style: Option<TaskbarStyle>,
     pub size: Option<TaskbarSize>,
+    /// Base font size in pixels on a 48 px taskbar; zero follows `size`.
+    pub font_px: Option<f32>,
     pub rows: Option<u8>,
     pub label_color_mode: Option<ColorMode>,
     pub label_color: Option<Box<str>>,
@@ -222,6 +224,9 @@ impl TaskbarMonitorPatch {
         if newer.size.is_some() {
             self.size = newer.size;
         }
+        if newer.font_px.is_some() {
+            self.font_px = newer.font_px;
+        }
         if newer.rows.is_some() {
             self.rows = newer.rows;
         }
@@ -296,6 +301,13 @@ impl TaskbarMonitorPatch {
         }
         if let Some(size) = self.size {
             monitor.size = size;
+        }
+        if let Some(px) = self.font_px {
+            monitor.font_px = if px.is_finite() && px > 0. {
+                (px.clamp(6., 30.) * 10.).round() / 10.
+            } else {
+                0.
+            };
         }
         if let Some(rows) = self.rows {
             monitor.rows = rows.clamp(1, 2);

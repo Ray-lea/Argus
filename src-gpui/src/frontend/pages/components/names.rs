@@ -9,44 +9,87 @@ use super::*;
 use crate::frontend::layout::anchor_probe;
 use crate::frontend::monitors::{MonitorPatch, Naming, taskbar_ground};
 use crate::frontend::widgets::ButtonExt;
-use crate::settings::{MAX_TASKBAR_NAME, Metric, TaskbarItem, TaskbarMonitorPatch, taskbar_name};
+use crate::settings::{
+    MAX_TASKBAR_FORMAT, MAX_TASKBAR_NAME, Metric, TaskbarItem, TaskbarLine, TaskbarMonitorPatch,
+    TaskbarSize, taskbar_name, taskbar_uptime_format,
+};
 use gpui_kit::component::input::{InputEvent, InputState};
 
 /// The name box, made once and kept between openings.
 pub(in crate::frontend) const NAME_BOX: &str = "taskbarName";
-/// The per-reading label and value colour boxes.
-const LABEL_COLOR_BOX: &str = "taskbarItemLabelColor";
-const VALUE_COLOR_BOX: &str = "taskbarItemValueColor";
-
-fn color_box_key(part: &str) -> &'static str {
-    if part == "label" {
-        LABEL_COLOR_BOX
-    } else {
-        VALUE_COLOR_BOX
+/// The font size box on the components page.
+const SIZE_BOX: &str = "taskbarFontPx";
+/// The per-reading colour boxes: its own label and value, and those of a
+/// pair's two lines.
+const FORMAT_BOX: &str = "taskbarItemUptimeFormat";
+fn color_box_key(slot: &str) -> &'static str {
+    match slot {
+        "label" => "taskbarItemLabelColor",
+        "value" => "taskbarItemValueColor",
+        "l0label" => "taskbarItemL0LabelColor",
+        "l0value" => "taskbarItemL0ValueColor",
+        "l1label" => "taskbarItemL1LabelColor",
+        "l1value" => "taskbarItemL1ValueColor",
+        _ => "taskbarItemValueColor",
     }
 }
 
-fn item_color<'a>(item: &'a TaskbarItem, part: &str) -> &'a str {
-    if part == "label" {
-        &item.label_color
-    } else {
-        &item.value_color
+/// The colour slots of a pair's two lines.
+const LINE_SLOTS: [[&str; 2]; 2] = [["l0label", "l0value"], ["l1label", "l1value"]];
+
+fn line_slot(slot: &str) -> Option<(usize, bool)> {
+    match slot {
+        "l0label" => Some((0, true)),
+        "l0value" => Some((0, false)),
+        "l1label" => Some((1, true)),
+        "l1value" => Some((1, false)),
+        _ => None,
     }
 }
 
-fn set_item_color(item: &mut TaskbarItem, part: &str, hex: String) {
-    if part == "label" {
-        item.label_color = hex;
-    } else {
-        item.value_color = hex;
+fn item_color<'a>(item: &'a TaskbarItem, slot: &str) -> &'a str {
+    if let Some((index, label)) = line_slot(slot) {
+        return item.lines.get(index).map_or("", |line| {
+            if label {
+                &line.label_color
+            } else {
+                &line.value_color
+            }
+        });
+    }
+    match slot {
+        "label" => &item.label_color,
+        "value" => &item.value_color,
+        _ => "",
+    }
+}
+
+fn set_item_color(item: &mut TaskbarItem, slot: &str, hex: String) {
+    if let Some((index, label)) = line_slot(slot) {
+        if item.lines.len() < 2 {
+            item.lines.resize_with(2, TaskbarLine::default);
+        }
+        if let Some(line) = item.lines.get_mut(index) {
+            if label {
+                line.label_color = hex;
+            } else {
+                line.value_color = hex;
+            }
+        }
+        return;
+    }
+    match slot {
+        "label" => item.label_color = hex,
+        "value" => item.value_color = hex,
+        _ => {}
     }
 }
 /// The box's width, and its least distance from the window's edges.
-const WIDTH: f32 = 320.;
+const WIDTH: f32 = 360.;
 const MARGIN: f32 = 8.;
 /// About the box's height: it opens over its control where there is not
 /// that much room under it.
-const HEIGHT: f32 = 440.;
+const HEIGHT: f32 = 560.;
 /// The band the reading is drawn on, as on the taskbar.
 const BAND: f32 = 40.;
 /// "⋯", a small button's height square.
@@ -241,19 +284,85 @@ impl Desktop {
         let monitor = &self.held.settings.taskbar_monitor;
         let item = monitor.items.get(&key).cloned().unwrap_or_default();
         let recommended = recommended_color(reading.metric);
-        for part in ["label", "value"] {
-            let hex = if item_color(&item, part).is_empty() {
-                recommended.to_owned()
+        for slot in ["label", "value", "l0label", "l0value", "l1label", "l1value"] {
+            let base = if line_slot(slot).is_some() {
+                let parent = if slot.ends_with("label") {
+                    "label"
+                } else {
+                    "value"
+                };
+                item_color(&item, parent)
             } else {
-                item_color(&item, part).to_owned()
+                ""
             };
-            let color = self.color_box(part, window, cx);
+            let hex = if !item_color(&item, slot).is_empty() {
+                item_color(&item, slot).to_owned()
+            } else if !base.is_empty() {
+                base.to_owned()
+            } else {
+                recommended.to_owned()
+            };
+            let color = self.color_box(slot, window, cx);
             color.update(cx, |state, cx| {
                 state.set_value(hex, window, cx);
             });
         }
+        let format = self.format_box(window, cx);
+        format.update(cx, |state, cx| {
+            state.set_value(item.uptime_format.clone(), window, cx);
+        });
         self.monitors.naming = Some(Naming { key, title, anchor });
         cx.notify();
+    }
+
+    /// The uptime format box, made once: Enter or leaving it keeps the
+    /// format typed.
+    fn format_box(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
+        if let Some(input) = self.overlay.inputs.get(FORMAT_BOX).cloned() {
+            return input;
+        }
+        let input = cx.new(|cx| InputState::new(window, cx));
+        self.subscriptions.push(cx.subscribe_in(
+            &input,
+            window,
+            |this, state, event, window, cx| match event {
+                InputEvent::Change => cx.notify(),
+                InputEvent::PressEnter { .. } => this.apply_format_input(state, false, window, cx),
+                InputEvent::Blur => this.apply_format_input(state, true, window, cx),
+                _ => {}
+            },
+        ));
+        self.overlay.inputs.insert(FORMAT_BOX.into(), input.clone());
+        input
+    }
+
+    /// Keeps the uptime format typed for the reading in the box.
+    fn apply_format_input(
+        &mut self,
+        input: &Entity<InputState>,
+        _restore: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(key) = self
+            .monitors
+            .naming
+            .as_ref()
+            .map(|naming| naming.key.clone())
+        else {
+            return;
+        };
+        let monitor = self.held.settings.taskbar_monitor.clone();
+        let mut item = monitor.items.get(&key).cloned().unwrap_or_default();
+        let typed = input.read(cx).value().to_string();
+        let format = taskbar_uptime_format(&typed).unwrap_or_default();
+        if item.uptime_format == format {
+            return;
+        }
+        item.uptime_format = format.clone();
+        input.update(cx, |state, cx| state.set_value(format, window, cx));
+        let patch = item_patch(&monitor, &key, item);
+        self.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
     }
 
     /// A per-reading colour box, made once: Enter or leaving it keeps the
@@ -371,6 +480,43 @@ impl Desktop {
         cx.notify();
     }
 
+    /// Shows or hides one part of the reading in the box.
+    fn toggle_item_part(
+        &mut self,
+        key: String,
+        part: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let monitor = self.held.settings.taskbar_monitor.clone();
+        let mut item = monitor.items.get(&key).cloned().unwrap_or_default();
+        match part {
+            "name" => item.show_name = !item.show_name,
+            "value" => item.show_value = !item.show_value,
+            "unit" => item.show_unit = !item.show_unit,
+            _ => return,
+        }
+        let patch = item_patch(&monitor, &key, item);
+        self.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
+        cx.notify();
+    }
+
+    /// Sets the reading's own decimals, or follows the monitor's formats.
+    fn set_item_decimals(
+        &mut self,
+        key: String,
+        decimals: Option<u8>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let monitor = self.held.settings.taskbar_monitor.clone();
+        let mut item = monitor.items.get(&key).cloned().unwrap_or_default();
+        item.decimals = decimals;
+        let patch = item_patch(&monitor, &key, item);
+        self.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
+        cx.notify();
+    }
+
     /// One per-reading colour row: its swatches, the colour code box and
     /// the button that follows the monitor's usual colour again.
     fn item_color_control(
@@ -397,7 +543,7 @@ impl Desktop {
         } else {
             current.to_owned()
         };
-        let title = if part == "label" {
+        let title = if part == "label" || part.ends_with("label") {
             label("components.taskbar.labelColor.title")
         } else {
             label("components.taskbar.color.title")
@@ -411,7 +557,7 @@ impl Desktop {
                     "taskbarItemColor-{part}-{}",
                     hex.trim_start_matches('#')
                 )))
-                .size(px(20.))
+                .size(px(18.))
                 .flex_none()
                 .rounded_full()
                 .border_2()
@@ -440,22 +586,23 @@ impl Desktop {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(4.))
-                .child(
-                    div()
-                        .text_size(theme::font(12.))
-                        .text_color(p.muted)
-                        .child(title),
-                )
-                .child(div().flex().items_center().gap(px(6.)).children(swatches))
+                .gap(px(3.))
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .child(div().flex_1().child(field))
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(theme::font(12.))
+                                .text_color(p.muted)
+                                .child(title),
+                        )
+                        .child(div().flex_1().min_w_0().child(field))
                         .child(follow),
                 )
+                .child(div().flex().items_center().gap(px(5.)).children(swatches))
                 .into_any_element(),
         )
     }
@@ -489,10 +636,13 @@ impl Desktop {
             return;
         }
         if keep {
-            for part in ["label", "value"] {
-                if let Some(input) = self.overlay.inputs.get(color_box_key(part)).cloned() {
-                    self.apply_color_input(&input, part, true, window, cx);
+            for slot in ["label", "value", "l0label", "l0value", "l1label", "l1value"] {
+                if let Some(input) = self.overlay.inputs.get(color_box_key(slot)).cloned() {
+                    self.apply_color_input(&input, slot, true, window, cx);
                 }
+            }
+            if let Some(input) = self.overlay.inputs.get(FORMAT_BOX).cloned() {
+                self.apply_format_input(&input, true, window, cx);
             }
         }
         let Some(naming) = self.monitors.naming.take() else {
@@ -540,6 +690,192 @@ impl Desktop {
         }
         self.save_name(&key, "", window, cx);
         cx.notify();
+    }
+
+    /// Base font size on a 48 px taskbar as shown in the size box.
+    fn size_px_text(monitor: &crate::settings::TaskbarMonitor) -> String {
+        let px = if monitor.font_px > 0. {
+            monitor.font_px
+        } else {
+            15. * monitor.size.factor()
+        };
+        let text = format!("{px:.2}");
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    }
+
+    /// The font size box, made once: Enter or leaving it sets the size.
+    fn size_box(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
+        if let Some(input) = self.overlay.inputs.get(SIZE_BOX).cloned() {
+            return input;
+        }
+        let initial = Self::size_px_text(&self.held.settings.taskbar_monitor);
+        let input = cx.new(|cx| {
+            let mut state = InputState::new(window, cx);
+            state.set_value(initial, window, cx);
+            state
+        });
+        self.subscriptions.push(cx.subscribe_in(
+            &input,
+            window,
+            |this, input, event, window, cx| {
+                if !matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    return;
+                }
+                let text = input.read(cx).value().to_string();
+                let parsed = text
+                    .trim()
+                    .trim_end_matches("px")
+                    .trim()
+                    .parse::<f32>()
+                    .ok()
+                    .filter(|px| px.is_finite());
+                let px = match parsed {
+                    Some(px) => (px.clamp(6., 30.) * 10.).round() / 10.,
+                    None => {
+                        let monitor = &this.held.settings.taskbar_monitor;
+                        Self::size_px_text(monitor).parse().unwrap_or(15.)
+                    }
+                };
+                let patch = TaskbarMonitorPatch {
+                    font_px: Some(px),
+                    ..Default::default()
+                };
+                this.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
+                input.update(cx, |state, cx| {
+                    state.set_value(
+                        Self::size_px_text(&this.held.settings.taskbar_monitor),
+                        window,
+                        cx,
+                    );
+                });
+                cx.notify();
+            },
+        ));
+        self.overlay.inputs.insert(SIZE_BOX.into(), input.clone());
+        input
+    }
+
+    /// Sets a size preset, clearing a typed size.
+    fn set_taskbar_size(&mut self, size: TaskbarSize, window: &mut Window, cx: &mut Context<Self>) {
+        let patch = TaskbarMonitorPatch {
+            size: Some(size),
+            font_px: Some(0.),
+            ..Default::default()
+        };
+        self.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
+        if let Some(input) = self.overlay.inputs.get(SIZE_BOX).cloned() {
+            let text = format!("{}", {
+                let px = 15. * size.factor();
+                let s = format!("{px:.2}");
+                s.trim_end_matches('0').trim_end_matches('.').to_owned()
+            });
+            input.update(cx, |state, cx| state.set_value(text, window, cx));
+        }
+        cx.notify();
+    }
+
+    /// The size presets with a box for a size of one's own.
+    pub(super) fn taskbar_size_control(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let monitor = self.held.settings.taskbar_monitor.clone();
+        let p = self.nav.palette;
+        let input = self.size_box(window, cx);
+        let field = self.text_field(
+            &input,
+            widgets::input(&input),
+            "15".into(),
+            true,
+            window,
+            cx,
+        );
+        let presets = [
+            ("small", TaskbarSize::Small, "components.taskbar.size.small"),
+            (
+                "medium",
+                TaskbarSize::Medium,
+                "components.taskbar.size.medium",
+            ),
+            ("large", TaskbarSize::Large, "components.taskbar.size.large"),
+        ]
+        .map(|(id, size, key)| {
+            let active = monitor.font_px <= 0. && monitor.size == size;
+            gpui_kit::base::Button::new(SharedString::from(format!("taskbarSize-{id}")))
+                .h(px(24.))
+                .px(px(10.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(if active { p.accent } else { p.stroke_strong })
+                .bg(if active {
+                    p.control_checked
+                } else {
+                    p.control_face
+                })
+                .cursor_pointer()
+                .hover(move |style| style.border_color(p.accent))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.set_taskbar_size(size, window, cx);
+                }))
+                .child(
+                    div()
+                        .text_size(theme::font(12.))
+                        .text_color(if active { p.ink } else { p.muted })
+                        .child(label(key)),
+                )
+                .into_any_element()
+        });
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .children(presets)
+            .child(div().w(px(72.)).ml(px(6.)).child(field))
+            .child(
+                div()
+                    .text_size(theme::font(12.))
+                    .text_color(p.muted)
+                    .child(label("components.taskbar.offset.unit")),
+            )
+            .into_any_element()
+    }
+
+    /// One toggle button of the reading's display settings.
+    fn item_toggle_button(
+        &self,
+        id: &'static str,
+        text: String,
+        on: bool,
+        key: String,
+        part: &'static str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.nav.palette;
+        gpui_kit::base::Button::new(SharedString::from(format!("taskbarItem-{id}")))
+            .h(px(24.))
+            .px(px(10.))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(if on { p.accent } else { p.stroke_strong })
+            .bg(if on {
+                p.control_checked
+            } else {
+                p.control_face
+            })
+            .cursor_pointer()
+            .hover(move |style| style.border_color(p.accent))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.toggle_item_part(key.clone(), part, window, cx);
+            }))
+            .child(
+                div()
+                    .text_size(theme::font(12.))
+                    .text_color(if on { p.ink } else { p.muted })
+                    .child(text),
+            )
+            .into_any_element()
     }
 
     /// The box, over the page while open: under its "⋯", or over it where
@@ -628,54 +964,184 @@ impl Desktop {
             );
         let monitor = self.held.settings.taskbar_monitor.clone();
         let item = monitor.items.get(&key).cloned().unwrap_or_default();
-        let recommended = Reading::parse(&key)
+        let reading = Reading::parse(&key);
+        let recommended = reading
+            .as_ref()
             .map(|reading| recommended_color(reading.metric))
             .unwrap_or("#FFFFFF");
-        let part = |name: bool, value: bool, unit: bool| {
-            FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
-                item_patch(
-                    &monitor,
-                    &key,
-                    TaskbarItem {
-                        show_name: name,
-                        show_value: value,
-                        show_unit: unit,
-                        ..item.clone()
-                    },
-                ),
+        let pair_titles = reading.as_ref().and_then(|reading| {
+            let gauge = self
+                .preview_gauges(std::slice::from_ref(reading))
+                .into_iter()
+                .next()?;
+            (gauge.parts.len() == 2).then(|| {
+                gauge
+                    .parts
+                    .iter()
+                    .map(|part| format!("{}{}", gauge.short, part.mark))
+                    .collect::<Vec<_>>()
+            })
+        });
+        let parts = div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .child(self.item_toggle_button(
+                "show-name",
+                label("components.taskbar.item.name"),
+                item.show_name,
+                key.clone(),
+                "name",
+                cx,
             ))
-        };
-        let parts = self.segments(
-            "taskbarItemShow",
-            vec![
-                (
-                    label("components.taskbar.item.name"),
-                    None,
-                    part(!item.show_name, item.show_value, item.show_unit),
-                    item.show_name,
-                ),
-                (
-                    label("components.taskbar.item.value"),
-                    None,
-                    part(item.show_name, !item.show_value, item.show_unit),
-                    item.show_value,
-                ),
-                (
-                    label("components.taskbar.item.unit"),
-                    None,
-                    part(item.show_name, item.show_value, !item.show_unit),
-                    item.show_unit,
-                ),
-            ],
-            cx,
-        );
-        let label_color = self.item_color_control("label", &item, recommended, window, cx);
-        let value_color = self.item_color_control("value", &item, recommended, window, cx);
+            .child(self.item_toggle_button(
+                "show-value",
+                label("components.taskbar.item.value"),
+                item.show_value,
+                key.clone(),
+                "value",
+                cx,
+            ))
+            .child(self.item_toggle_button(
+                "show-unit",
+                label("components.taskbar.item.unit"),
+                item.show_unit,
+                key.clone(),
+                "unit",
+                cx,
+            ));
+        let format_control =
+            if matches!(
+                reading.as_ref().map(|reading| reading.metric),
+                Some(Metric::Uptime)
+            ) {
+                self.overlay
+                    .inputs
+                    .get(FORMAT_BOX)
+                    .cloned()
+                    .map(|format_input| {
+                        let format_field = self.text_field(
+                            &format_input,
+                            widgets::input(&format_input),
+                            "DD.HH".into(),
+                            true,
+                            window,
+                            cx,
+                        );
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(3.))
+                            .child(
+                                div()
+                                    .text_size(theme::font(12.))
+                                    .text_color(p.muted)
+                                    .child(label("components.taskbar.item.uptimeFormat")),
+                            )
+                            .child(format_field)
+                            .child(div().text_size(theme::font(11.)).text_color(p.muted).child(
+                                tr!(
+                                    "components.taskbar.item.uptimeHint",
+                                    max = MAX_TASKBAR_FORMAT
+                                ),
+                            ))
+                            .into_any_element()
+                    })
+            } else {
+                None
+            };
+        let decimals = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(theme::font(12.))
+                    .text_color(p.muted)
+                    .child(label("components.taskbar.format.decimals.title")),
+            )
+            .children([None, Some(0), Some(1), Some(2), Some(3)].map(|value| {
+                let label_text = match value {
+                    None => label("components.taskbar.format.decimals.auto"),
+                    Some(value) => value.to_string(),
+                };
+                let key = key.clone();
+                let active = item.decimals == value;
+                gpui_kit::base::Button::new(SharedString::from(format!(
+                    "taskbarItem-decimals-{}",
+                    value.map_or("auto".to_owned(), |value| value.to_string())
+                )))
+                .h(px(24.))
+                .px(px(9.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(if active { p.accent } else { p.stroke_strong })
+                .bg(if active {
+                    p.control_checked
+                } else {
+                    p.control_face
+                })
+                .cursor_pointer()
+                .hover(move |style| style.border_color(p.accent))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.set_item_decimals(key.clone(), value, window, cx);
+                }))
+                .child(
+                    div()
+                        .text_size(theme::font(12.))
+                        .text_color(if active { p.ink } else { p.muted })
+                        .child(label_text),
+                )
+                .into_any_element()
+            }));
+        let mut colors = Vec::new();
+        if let Some(titles) = pair_titles {
+            let label_base = if item.label_color.is_empty() {
+                recommended.to_owned()
+            } else {
+                item.label_color.clone()
+            };
+            let value_base = if item.value_color.is_empty() {
+                recommended.to_owned()
+            } else {
+                item.value_color.clone()
+            };
+            for (index, title) in titles.iter().enumerate() {
+                colors.push(
+                    div()
+                        .text_size(theme::font(12.))
+                        .font_weight(theme::LABEL_WEIGHT)
+                        .child(title.clone())
+                        .into_any_element(),
+                );
+                if let Some(control) =
+                    self.item_color_control(LINE_SLOTS[index][0], &item, &label_base, window, cx)
+                {
+                    colors.push(control);
+                }
+                if let Some(control) =
+                    self.item_color_control(LINE_SLOTS[index][1], &item, &value_base, window, cx)
+                {
+                    colors.push(control);
+                }
+            }
+        } else {
+            if let Some(control) = self.item_color_control("label", &item, recommended, window, cx)
+            {
+                colors.push(control);
+            }
+            if let Some(control) = self.item_color_control("value", &item, recommended, window, cx)
+            {
+                colors.push(control);
+            }
+        }
         let item_controls = div()
-            .mt(px(12.))
+            .mt(px(10.))
             .flex()
             .flex_col()
-            .gap(px(8.))
+            .gap(px(7.))
             .child(
                 div()
                     .text_size(theme::font(12.))
@@ -683,8 +1149,9 @@ impl Desktop {
                     .child(label("components.taskbar.item.title")),
             )
             .child(parts)
-            .children(label_color)
-            .children(value_color);
+            .children(format_control)
+            .child(decimals)
+            .children(colors);
         let head = div()
             .px(px(16.))
             .pt(px(14.))

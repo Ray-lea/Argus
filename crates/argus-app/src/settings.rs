@@ -187,11 +187,12 @@ pub struct TrayPatch {
 
 pub use argus_core::monitors::{
     ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, Decimals, DeskGrouping, DeskLayout,
-    DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_TASKBAR_NAME,
-    MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading, TASKBAR_FONT_WEIGHTS, TaskbarItem,
-    TaskbarMonitor, TaskbarOffsets, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
-    ValueFormat, font_family, lenient_metrics, lenient_monitor, lenient_order, normalize_hex_color,
-    parse_hex_color, taskbar_items, taskbar_name, taskbar_names, taskbar_swapped,
+    DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_TASKBAR_FORMAT,
+    MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading, TASKBAR_FONT_WEIGHTS,
+    TaskbarItem, TaskbarLine, TaskbarMonitor, TaskbarOffsets, TaskbarPlace, TaskbarSize,
+    TaskbarStyle, Thresholds, ValueFormat, font_family, lenient_metrics, lenient_monitor,
+    lenient_order, normalize_hex_color, parse_hex_color, taskbar_items, taskbar_name,
+    taskbar_names, taskbar_swapped, taskbar_uptime_format,
 };
 
 /// Which releases count as updates.
@@ -500,6 +501,12 @@ impl Settings {
         self.taskbar_monitor.names = taskbar_names(&self.taskbar_monitor.names);
         self.taskbar_monitor.swapped = taskbar_swapped(&self.taskbar_monitor.swapped);
         self.taskbar_monitor.items = taskbar_items(&self.taskbar_monitor.items);
+        self.taskbar_monitor.font_px =
+            if self.taskbar_monitor.font_px.is_finite() && self.taskbar_monitor.font_px > 0. {
+                (self.taskbar_monitor.font_px.clamp(6., 30.) * 10.).round() / 10.
+            } else {
+                0.
+            };
         let norm_or =
             |s: &str, fallback: &str| normalize_hex_color(s).unwrap_or_else(|| fallback.to_owned());
         self.desktop_monitor.value_color =
@@ -977,6 +984,7 @@ mod tests {
                 },
                 style: TaskbarStyle::Curves,
                 size: TaskbarSize::Large,
+                font_px: 13.5,
                 rows: 1,
                 label_color_mode: ColorMode::Custom,
                 label_color: "#111111".into(),

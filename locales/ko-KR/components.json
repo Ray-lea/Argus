@@ -470,7 +470,9 @@
       "value": "값",
       "unit": "단위",
       "color": "텍스트 색",
-      "follow": "기본값 따르기"
+      "follow": "기본값 따르기",
+      "uptimeFormat": "가동 시간 형식",
+      "uptimeHint": "예: DD.HH – D일, H시간, M분, S초, 최대 {max}자. 비워 두면 기본 형식입니다."
     }
   },
   "planned": {

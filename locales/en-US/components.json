@@ -308,7 +308,7 @@
     },
     "color": {
       "title": "Value color",
-      "desc": "Value color in normal state; changes by thresholds when exceeded.",
+      "desc": "Value color in normal state; changes by thresholds when exceeded; per-item colors take priority.",
       "ink": "Monochrome",
       "tone": "Colored",
       "custom": "Custom",
@@ -316,7 +316,7 @@
     },
     "labelColor": {
       "title": "Label color",
-      "desc": "Color for device labels only (CPU, RAM, GPU, etc.); unaffected by thresholds.",
+      "desc": "Color for device labels only (CPU, RAM, GPU, etc.); unaffected by thresholds; per-item colors take priority.",
       "system": "Monochrome",
       "device": "Colored",
       "custom": "Custom",
@@ -360,7 +360,7 @@
       },
       "decimals": {
         "title": "Decimals",
-        "desc": "Decimal places of percents, temperatures and rates; Auto matches the desktop monitor.",
+        "desc": "Decimal places of percents, temperatures and rates; Auto matches the desktop monitor; per-item decimals take priority.",
         "auto": "Auto",
         "none": "0",
         "one": "1"
@@ -482,7 +482,9 @@
       "value": "Value",
       "unit": "Unit",
       "color": "Text color",
-      "follow": "Follow default"
+      "follow": "Follow default",
+      "uptimeFormat": "Uptime format",
+      "uptimeHint": "e.g. DD.HH: D days, H hours, M minutes, S seconds, up to {max} characters; empty for the default."
     }
   },
   "planned": {

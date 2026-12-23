@@ -109,6 +109,76 @@ pub fn widest(unit: Unit, format: &ValueFormat, units: ByteUnit) -> String {
     }
 }
 
+/// `figure` as `format` writes it with exactly `digits` decimals, whatever
+/// the monitor's own decimals say.
+pub fn write_digits(figure: Figure, format: &ValueFormat, units: ByteUnit, digits: u8) -> String {
+    let digits = usize::from(digits.min(4));
+    let fixed = |value: f64, digits: usize| {
+        crate::regional::numeric(format!("{:.*}", digits, value.max(0.)))
+    };
+    match figure.unit {
+        Unit::Percent => {
+            let number = fixed(figure.value, digits);
+            if format.bare {
+                number
+            } else {
+                format!("{number}%")
+            }
+        }
+        Unit::Celsius => format!("{} °C", fixed(figure.value, digits)),
+        Unit::Rate { bits } => rate_digits(figure.value.max(0.), bits, format, units, digits),
+    }
+}
+
+/// The widest text a figure in `unit` takes written with `digits` decimals.
+pub fn widest_digits(unit: Unit, format: &ValueFormat, units: ByteUnit, digits: u8) -> String {
+    let digits = usize::from(digits.min(4));
+    match unit {
+        Unit::Percent | Unit::Celsius => {
+            write_digits(Figure { unit, value: 100. }, format, units, digits as u8)
+        }
+        Unit::Rate { bits } => {
+            let number = crate::regional::numeric(format!("{:.*}", digits, 999.9));
+            let symbol = if bits {
+                BIT_RATES[MEGA]
+            } else {
+                units.rate_symbol(MEGA)
+            };
+            spelled(number, symbol, format.brief)
+        }
+    }
+}
+
+fn rate_digits(
+    bytes: f64,
+    bits: bool,
+    format: &ValueFormat,
+    units: ByteUnit,
+    digits: usize,
+) -> String {
+    let floor = if format.megabytes {
+        MEGA
+    } else if format.brief || !bits {
+        KILO
+    } else {
+        0
+    };
+    let (base, top) = if bits {
+        (1000., BIT_RATES.len() - 1)
+    } else {
+        (units.multiple(KILO), TERA)
+    };
+    let amount = if bits { bytes * 8. } else { bytes };
+    let (amount, power) = scaled(amount, base, floor, top, format.brief);
+    let number = crate::regional::numeric(format!("{:.*}", digits, amount.max(0.)));
+    let symbol = if bits {
+        BIT_RATES[power]
+    } else {
+        units.rate_symbol(power)
+    };
+    spelled(number, symbol, format.brief)
+}
+
 /// A rate of `bytes` a second.
 fn rate(bytes: f64, bits: bool, format: &ValueFormat, units: ByteUnit) -> String {
     if !format.brief && !format.megabytes && format.decimals == Decimals::Auto {

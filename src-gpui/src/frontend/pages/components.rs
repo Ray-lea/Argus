@@ -1707,7 +1707,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Vec<SectionCard>, Vec<AnyElement>) {
-        use crate::settings::{TaskbarMonitorPatch, TaskbarPlace, TaskbarSize};
+        use crate::settings::{TaskbarMonitorPatch, TaskbarPlace};
         let monitor = self.held.settings.taskbar_monitor.clone();
         // Everything after the switch folds away while the monitor is off.
         let on = monitor.enabled;
@@ -1834,30 +1834,6 @@ impl Desktop {
                 cx,
             )
         });
-        let size = self.segments(
-            "setting-taskbarSize",
-            [
-                ("small", TaskbarSize::Small),
-                ("medium", TaskbarSize::Medium),
-                ("large", TaskbarSize::Large),
-            ]
-            .iter()
-            .map(|&(name, size_val)| {
-                (
-                    label(&format!("components.taskbar.size.{name}")),
-                    None,
-                    FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
-                        TaskbarMonitorPatch {
-                            size: Some(size_val),
-                            ..Default::default()
-                        },
-                    )),
-                    monitor.size == size_val,
-                )
-            })
-            .collect(),
-            cx,
-        );
         let weight_chosen = if monitor.font_weight >= 600 { 700 } else { 0 };
         let font_weight = self.segments(
             "setting-taskbarFontWeight",
@@ -1981,6 +1957,7 @@ impl Desktop {
         );
         cards.push(format.folded("taskbarFormat", on));
         let size_title = label("components.taskbar.size.title");
+        let size = self.taskbar_size_control(window, cx);
         let rest = [
             SectionCard::new(
                 self.setting(
