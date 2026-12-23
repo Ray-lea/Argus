@@ -231,7 +231,7 @@ pub(super) fn tree_rows(
 mod tests {
     use super::*;
     use crate::columns::ProcessColumn;
-    use crate::model::{ProcessOptions, ProcessView, process_rows};
+    use crate::model::{ProcessOptions, ProcessView, TypeGrouping, process_rows};
     use argus_core::ProcessBirthMs;
 
     fn proc_row(pid: u32, ppid: u32, create_time: i64, name: &str) -> ProcessRow {
@@ -266,6 +266,7 @@ mod tests {
                 featured: None,
                 users: None,
                 user_folds: &empty,
+                type_grouping: TypeGrouping::Auto,
                 open: true,
             },
         )

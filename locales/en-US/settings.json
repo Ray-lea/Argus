@@ -887,5 +887,12 @@
     "updateArgus": "A newer version is available and may already support this hardware. Update Argus first.",
     "sampleMissing": "The report has no raw sensor data. It can still be submitted.",
     "sampleBusy": "Wait 10 seconds between samples, then try again."
+  },
+  "typeGroups": {
+    "title": "Task Manager grouping",
+    "desc": "In the Apps and List views, groups processes into apps, background processes and Windows processes. Automatic mode groups only when sorted by name.",
+    "auto": "Automatic",
+    "on": "Always group",
+    "off": "Never group"
   }
 }

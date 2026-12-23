@@ -887,5 +887,12 @@
     "updateArgus": "Bu donanımı zaten destekliyor olabilecek daha yeni bir sürüm var. Önce Argus'u güncelleyin.",
     "sampleMissing": "Raporda ham sensör verisi yok; yine de gönderilebilir.",
     "sampleBusy": "İki örnekleme arasında 10 saniye bekleyip yeniden deneyin."
+  },
+  "typeGroups": {
+    "title": "Görev Yöneticisi gruplaması",
+    "desc": "Uygulamalar ve Liste görünümlerinde işlemleri uygulamalar, arka plan işlemleri ve Windows işlemleri olarak gruplar. Otomatik mod yalnızca ada göre sıralandığında gruplar.",
+    "auto": "Otomatik",
+    "on": "Her zaman grupla",
+    "off": "Hiçbir zaman gruplama"
   }
 }

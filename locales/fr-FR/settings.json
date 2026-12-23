@@ -895,5 +895,12 @@
     "updateArgus": "Une version plus récente est disponible et prend peut-être déjà ce matériel en charge. Mettre d’abord Argus à jour.",
     "sampleMissing": "Le rapport ne contient pas de données brutes des capteurs, mais il peut tout de même être envoyé.",
     "sampleBusy": "Attendre 10 secondes entre deux échantillonnages, puis réessayer."
+  },
+  "typeGroups": {
+    "title": "Groupement comme dans le Gestionnaire des tâches",
+    "desc": "Dans les vues Applications et Liste, regroupe les processus en applications, processus en arrière-plan et processus Windows. Le mode automatique ne regroupe que lors d'un tri par nom.",
+    "auto": "Automatique",
+    "on": "Toujours grouper",
+    "off": "Ne jamais grouper"
   }
 }

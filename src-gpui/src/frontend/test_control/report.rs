@@ -235,6 +235,10 @@ impl Desktop {
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
                 "settingsScrollY":f32::from(self.nav.settings_rail.scroll.max_offset().y),"settingsTop":self.nav.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
             layout["keyboardFocus"] = json!(self.keyboard_focus_state(window, cx));
+            layout["typeGroups"] = json!({
+                "mode": self.type_grouping().key(),
+                "headings": self.process.rows.iter().filter(|row| row.section.is_some()).map(|row| json!({"key": row.key, "title": row.title, "count": row.entry_count(), "expanded": row.expanded})).collect::<Vec<_>>(),
+            });
             // The details pane's saved mode, and whether it shows now: a
             // hidden one shows for a row whose details were asked for.
             layout["details"] = json!({

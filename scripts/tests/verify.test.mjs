@@ -119,7 +119,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/dialogs/frame.rs"), ["localization"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/charts/sprites.rs"), ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "cpu-cores", "device-order", "device-drag-scroll", "gpu-low-power"]);
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/state.rs"), ["localization", "status-rate", "nav-icons", "window-picker"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/state.rs"), ["localization", "status-rate", "nav-icons", "window-picker", "process-type-groups"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/command_backend.rs"), ["localization", "process-order-held", "nav-icons"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/flip.rs"), ["device-order", "device-drag-scroll", "monitor-order", "column-drag"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/test_control/memory.rs"), ["localization"]);
@@ -170,9 +170,11 @@ test("the interface's logic outside GPUI runs the step files of the module that 
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/core_grid.rs"), ["cpu-cores"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/process_tree.rs"), ["process-tree"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/user_groups.rs"), ["process-users"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/type_grouping.rs"), ["process-type-groups"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/process_types.rs"), ["process-type-groups"]);
   assert.deepEqual(
     stepFilesFor("crates/argus-view-logic/src/model/process_rows.rs"),
-    ["process-groups", "process-facts", "process-counters", "power-columns", "process-window-rows", "process-search-command-line"],
+    ["process-groups", "process-facts", "process-counters", "power-columns", "process-window-rows", "process-search-command-line", "process-type-groups"],
   );
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/sensor_layout.rs"), ["performance-menus", "cpu-cores"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/timeline.rs"), ["performance-menus", "desk-live"]);

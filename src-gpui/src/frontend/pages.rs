@@ -600,6 +600,13 @@ impl Desktop {
                 cx.notify();
                 return;
             }
+            model::TYPE_GROUPING => {
+                self.prefs
+                    .set(key, model::TypeGrouping::parse(&value).key());
+                self.rebuild_rows(false, cx);
+                cx.notify();
+                return;
+            }
             "processColumnsAutoWidth" => {
                 let mut preferences = columns::Preferences::load(&self.prefs);
                 preferences.auto_width = value.as_bool().unwrap_or(true);

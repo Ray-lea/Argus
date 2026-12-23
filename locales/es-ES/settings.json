@@ -895,5 +895,12 @@
     "updateArgus": "Hay una versión más reciente que quizá ya sea compatible con este hardware. Actualice Argus primero.",
     "sampleMissing": "El informe no incluye datos sin procesar de los sensores, pero puede enviarse igualmente.",
     "sampleBusy": "Espere 10 segundos entre muestreos y vuelva a intentarlo."
+  },
+  "typeGroups": {
+    "title": "Agrupación del Administrador de tareas",
+    "desc": "En las vistas Aplicaciones y Lista, agrupa los procesos en aplicaciones, procesos en segundo plano y procesos de Windows. El modo automático solo agrupa al ordenar por nombre.",
+    "auto": "Automático",
+    "on": "Agrupar siempre",
+    "off": "No agrupar nunca"
   }
 }

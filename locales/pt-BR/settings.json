@@ -895,5 +895,12 @@
     "updateArgus": "Há uma versão mais recente que talvez já ofereça suporte a este hardware. Atualize o Argus primeiro.",
     "sampleMissing": "O relatório não contém dados brutos dos sensores, mas ainda pode ser enviado.",
     "sampleBusy": "Aguarde 10 segundos entre as coletas e tente novamente."
+  },
+  "typeGroups": {
+    "title": "Agrupamento do Gerenciador de Tarefas",
+    "desc": "Nas exibições Aplicativos e Lista, agrupa os processos em aplicativos, processos em segundo plano e processos do Windows. O modo automático agrupa apenas ao ordenar por nome.",
+    "auto": "Automático",
+    "on": "Sempre agrupar",
+    "off": "Não agrupar"
   }
 }

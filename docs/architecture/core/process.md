@@ -244,7 +244,7 @@
 
 ### 分类
 
-按名称排序时的三类分组沿用系统任务管理器的规则（Windows 11 26300 上实测，名单取自 `Taskmgr.exe`）。进程行带两个 Windows 标记：
+三类分组沿用系统任务管理器的规则（Windows 11 26300 上实测，名单取自 `Taskmgr.exe`）；默认仅在按名称排序时显示，选择**始终分组**后按其他列排序也显示（`model::TypeGrouping`）。进程行带两个 Windows 标记：
 
 - `windows_core`：**Windows 进程**分组，由 `process/category.rs` 判断。进程须是关键进程（`IsProcessCritical`）、内核伪进程，或是系统任务管理器固定列出的系统程序。
 - `windows_process`：系统目录内具有 Windows 组件版本信息的程序与内核伪进程，范围更大，供**隐藏系统进程**、泄漏检测与自动化接口使用。

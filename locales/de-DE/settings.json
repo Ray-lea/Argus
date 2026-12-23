@@ -887,5 +887,12 @@
     "updateArgus": "Eine neuere Version ist verfügbar und unterstützt diese Hardware möglicherweise bereits. Zuerst Argus aktualisieren.",
     "sampleMissing": "Der Bericht enthält keine Sensorrohdaten, kann aber trotzdem eingereicht werden.",
     "sampleBusy": "Zwischen zwei Abtastungen 10 Sekunden warten und dann erneut versuchen."
+  },
+  "typeGroups": {
+    "title": "Gruppierung wie im Task-Manager",
+    "desc": "In den Ansichten „Apps“ und „Liste“ werden Prozesse in Apps, Hintergrundprozesse und Windows-Prozesse gruppiert. Der automatische Modus gruppiert nur, wenn nach Namen sortiert wird.",
+    "auto": "Automatisch",
+    "on": "Immer gruppieren",
+    "off": "Nie gruppieren"
   }
 }
