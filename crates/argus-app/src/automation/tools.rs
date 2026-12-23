@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::format::parse_time;
-use super::protocol::{HistorySort, ProcessSort, Query, SeriesMetrics};
+use super::protocol::{HistorySort, ProcessMetric, ProcessSort, Query, SeriesMetrics};
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
@@ -138,6 +138,29 @@ const TOOLS: &[Tool] = &[
             arguments
         },
         required: &[],
+    },
+    Tool {
+        name: "get_process_history",
+        description: "How one process's CPU, memory, disk, network or GPU use changed over a recorded time range, for example whether its memory keeps growing. Takes the PID from list_processes or get_history_processes, also of a process that has ended. A PID that Windows used again gives one entry for each process.",
+        arguments: || {
+            let mut arguments = vec![
+                (
+                    "pid",
+                    json!({"type": "integer", "minimum": 0, "description": "Process ID."}),
+                ),
+                (
+                    "metrics",
+                    json!({"type": "array", "items": {"type": "string", "enum": ["cpu", "memory", "disk", "network", "gpu"]}, "minItems": 1, "maxItems": 5, "description": "What to follow; cpu and memory when left out."}),
+                ),
+                (
+                    "points",
+                    json!({"type": "integer", "minimum": 1, "maximum": 200, "description": "Most buckets to return; 60 when left out."}),
+                ),
+            ];
+            arguments.extend(range_arguments());
+            arguments
+        },
+        required: &["pid"],
     },
     Tool {
         name: "get_history_moment",
@@ -274,10 +297,7 @@ pub fn query(
             name: args.text("nameContains")?,
             by_name: args.flag("byName")?,
         },
-        "get_process" => Query::Process {
-            pid: u32::try_from(args.integer("pid")?.unwrap_or(-1))
-                .map_err(|_| bad("`pid` is a process ID."))?,
-        },
+        "get_process" => Query::Process { pid: args.pid()? },
         "list_history_metrics" => {
             let (from, to) = args.range()?;
             Query::HistoryMetrics { from, to }
@@ -328,6 +348,21 @@ pub fn query(
                     ],
                 )?,
                 limit: args.limit(15, 100)?,
+            }
+        }
+        "get_process_history" => {
+            let (from, to) = args.range()?;
+            Query::ProcessHistory {
+                pid: args.pid()?,
+                metrics: match args.get("metrics") {
+                    None => vec![ProcessMetric::Cpu, ProcessMetric::Memory],
+                    Some(metrics) => Vec::deserialize(metrics).map_err(|_| {
+                        bad("`metrics` is a list of cpu, memory, disk, network and gpu.")
+                    })?,
+                },
+                from,
+                to,
+                points: args.count("points", 60, 200)?,
             }
         }
         "get_history_moment" => Query::HistoryMoment {
@@ -388,6 +423,10 @@ impl Args<'_> {
                 .map(Some)
                 .ok_or_else(|| bad(format!("`{name}` is a whole number."))),
         }
+    }
+
+    fn pid(&self) -> Result<u32, CallError> {
+        u32::try_from(self.integer("pid")?.unwrap_or(-1)).map_err(|_| bad("`pid` is a process ID."))
     }
 
     fn count(&self, name: &str, default: usize, max: usize) -> Result<usize, CallError> {
@@ -485,7 +524,7 @@ mod tests {
     fn every_tool_is_answered_with_its_defaults() {
         for tool in TOOLS {
             let arguments = match tool.name {
-                "get_process" => json!({"pid": 4}),
+                "get_process" | "get_process_history" => json!({"pid": 4}),
                 "get_history_series" => json!({"keys": ["cpu"]}),
                 "get_history_moment" => json!({"at": "now"}),
                 _ => json!({}),
@@ -540,6 +579,24 @@ mod tests {
                 points: 30
             })
         );
+        for (metrics, expected) in [
+            (json!(null), vec![ProcessMetric::Cpu, ProcessMetric::Memory]),
+            (json!(["disk"]), vec![ProcessMetric::Disk]),
+        ] {
+            assert_eq!(
+                ask(
+                    "get_process_history",
+                    json!({"pid": 8, "metrics": metrics, "points": 30})
+                ),
+                Ok(Query::ProcessHistory {
+                    pid: 8,
+                    metrics: expected,
+                    from: NOW - DAY_MS,
+                    to: NOW,
+                    points: 30
+                })
+            );
+        }
         // Clients that fill unset optional arguments with null are answered
         // as if they had left them out.
         assert_eq!(
@@ -577,6 +634,12 @@ mod tests {
             ("list_processes", json!({"limit": 101})),
             ("get_process", json!({})),
             ("get_process", json!({"pid": -1})),
+            ("get_process_history", json!({})),
+            (
+                "get_process_history",
+                json!({"pid": 4, "metrics": ["temperature"]}),
+            ),
+            ("get_process_history", json!({"pid": 4, "points": 201})),
             ("get_history_series", json!({"keys": []})),
             ("get_history_series", json!({})),
             ("get_history_series", json!({"keys": null, "adapter": null})),

@@ -91,7 +91,7 @@ pub use index::{Gap, index_memory, release_indexes_before, sweep_index_cache};
 pub use reading::{FrameProcess, HistoryFrame, ProgramCount, frame, range};
 pub use recorder::{HistoryRecorder, recent_memory, recent_size};
 pub use series::{Column, HistorySeries, SERIES_BUCKETS_MS, plot_series, series};
-pub use table::{HistoryTable, TableProcess, TableSort, table, table_sorted};
+pub use table::{HistoryTable, TableProcess, TableSort, table, table_of_pid, table_sorted};
 pub use usage::{Breakdown, HistoryEstimate, HistoryUsage, usage, usage_with};
 #[cfg(feature = "seal-breakdown")]
 #[doc(hidden)]

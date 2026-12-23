@@ -207,6 +207,8 @@ pub(in crate::history) struct TableQuery<'a> {
     /// numbers by channel of the day being read (`day`).
     pub(super) adapters: Vec<String>,
     numbers: Vec<Option<u16>>,
+    /// Only the instances of this process ID; every process without it.
+    pub(super) only: Option<u32>,
     roll_lz_buf: Vec<u8>,
     roll_batch: Vec<(usize, Totals)>,
 }
@@ -233,6 +235,7 @@ impl TableQuery<'_> {
             id_to_row: quant::FastMap::default(),
             adapters: Vec::new(),
             numbers: Vec::new(),
+            only: None,
             roll_lz_buf: Vec::with_capacity(16 * 1024),
             roll_batch: Vec::with_capacity(256),
         }
@@ -270,6 +273,11 @@ impl TableQuery<'_> {
 
     pub(in crate::history) fn bin_end(&self, bin: usize, finish: i64) -> i64 {
         self.binning().bin_end(bin, finish)
+    }
+
+    #[inline]
+    fn wants(&self, id: &Identity) -> bool {
+        self.only.is_none_or(|pid| id.pid == pid)
     }
 
     #[inline]
@@ -338,6 +346,9 @@ impl TableQuery<'_> {
         if mapped != u32::MAX {
             return Some(mapped as usize);
         }
+        if !self.wants(&ids[day_id]) {
+            return None;
+        }
         let s = self.resolve_row_slot(&ids[day_id])?;
         day_map[day_id] = s as u32;
         Some(s)
@@ -397,7 +408,7 @@ impl TableQuery<'_> {
     /// Adds a summary of the day being read: its GPU shares in the day's
     /// channel numbers.
     pub(in crate::history) fn add(&mut self, id: &Identity, t: Totals, bin: usize) {
-        if self.exhausted {
+        if self.exhausted || !self.wants(id) {
             return;
         }
         let Some(slot) = self.resolve_row_slot(id) else {
@@ -412,7 +423,11 @@ impl TableQuery<'_> {
         self.number_adapters(&idx.catalog);
         self.recorded += day.recorded;
         for row in day.rows {
-            let Some(slot) = self.resolve_row_slot(&idx.ids[row.day_id as usize]) else {
+            let id = &idx.ids[row.day_id as usize];
+            if !self.wants(id) {
+                continue;
+            }
+            let Some(slot) = self.resolve_row_slot(id) else {
                 return false;
             };
             let totals = self.renumbered(row.totals);

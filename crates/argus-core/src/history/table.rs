@@ -96,6 +96,39 @@ pub fn table_sorted(
     trend_points: usize,
     sort: TableSort,
 ) -> HistoryTable {
+    table_filtered(dir, from, to, trend_key, trend_points, sort, None)
+}
+
+/// The instances of one process ID, however little they used: `table_sorted`
+/// before its row limit. An ID used again gives a row for each process.
+pub fn table_of_pid(
+    dir: &Path,
+    from: i64,
+    to: i64,
+    trend_key: &str,
+    trend_points: usize,
+    pid: u32,
+) -> HistoryTable {
+    table_filtered(
+        dir,
+        from,
+        to,
+        trend_key,
+        trend_points,
+        TableSort::Cpu,
+        Some(pid),
+    )
+}
+
+fn table_filtered(
+    dir: &Path,
+    from: i64,
+    to: i64,
+    trend_key: &str,
+    trend_points: usize,
+    sort: TableSort,
+    pid: Option<u32>,
+) -> HistoryTable {
     let _read = maintenance::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
@@ -103,6 +136,7 @@ pub fn table_sorted(
         return HistoryTable::default();
     }
     let mut q = TableQuery::new(from, to, trend_key, trend_points);
+    q.only = pid;
     // Days are loaded one after another, or a few ahead for longer ranges,
     // so that a long range never holds every day's index at once.
     let (first_day, last_day) = (from.div_euclid(DAY_MS), (to - 1).div_euclid(DAY_MS));
@@ -247,6 +281,45 @@ mod tests {
         assert_eq!(
             rolled,
             serde_json::to_value(table(&dir, base, end, "disk", 2)).unwrap()
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn one_process_id_is_told_past_the_row_limit_and_over_many_days() {
+        let dir = temp_dir("table-pid");
+        let base = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        rec.configure(Recording {
+            processes: 0,
+            ..Default::default()
+        });
+        // Five days, so that the days are folded ahead by helper threads.
+        for day in 0..5 {
+            for i in 0..3 {
+                let mut rows: Vec<_> = (1000..1510)
+                    .map(|pid| proc(pid, "busy.exe", 0.1, 4096))
+                    .collect();
+                rows.push(proc(7, "quiet.exe", 0., 1024 * (day as u64 + 1)));
+                rec.record(&snapshot(base + day * DAY_MS + i * 5000, 1., rows));
+            }
+        }
+        drop(rec);
+        let (from, to) = (base, base + 5 * DAY_MS);
+        let all = table(&dir, from, to, "mem", 5);
+        assert_eq!(all.processes.len(), 500);
+        assert!(all.processes.iter().all(|p| p.pid != 7));
+        let one = table_of_pid(&dir, from, to, "mem", 5, 7);
+        assert_eq!(one.recorded, all.recorded);
+        assert_eq!(one.processes.len(), 1);
+        assert_eq!(one.processes[0].name, "quiet.exe");
+        assert_eq!(
+            one.processes[0].trend,
+            [1024., 2048., 3072., 4096., 5120.].map(Some)
+        );
+        assert!(
+            table_of_pid(&dir, from, to, "mem", 5, 8)
+                .processes
+                .is_empty()
         );
         fs::remove_dir_all(dir).unwrap();
     }
