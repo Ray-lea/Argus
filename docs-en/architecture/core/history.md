@@ -4,53 +4,58 @@ This page describes the history file format, writing, background maintenance, qu
 
 ## History
 
-`history/` aggregates system readings and the top resource-using processes into 5-second frames stored by UTC day. Daily files are v3, and minute-merged files are v4; pre-0.6 v1/v2 daily files are not read. By default, history keeps 30 days with a 2 GiB cap, and daily files older than 7 days are merged to one frame per minute.
+`history/` aggregates system readings and the top resource-using processes into 5-second frames stored by UTC day. Newly written raw daily files use v5 (`ARGH\x05`), and minute-merged files use v6 (`ARGH\x06`). Version 0.8 v3 raw daily files and v4 minute-merged files remain directly readable: on upgrade, an already-open v3 daily file for the current day continues appending in v3 through the end of that day and switches to v5 after UTC day rollover. Pre-0.6 v1/v2 daily files are not read. By default, history keeps 30 days with a 2 GiB cap, and daily files older than 7 days are merged to one frame per minute.
 
 At each 5-second window commit boundary (`flush_window`), each frame also summarizes the top 8 programs by process count and the total program count from the window's last sampled process-name list, avoiding per-second sorting and counting; programs are grouped by name case-insensitively. After minute merging, each minute retains the counts from its last frame. Changes to recorded groups and the process limit take effect on the next sample.
 
 History supports finding the nearest frame by time, computing usage summaries, clearing records, and expiring old data. Sampling gaps appear as breaks in charts.
 
+Live recording, raw daily indexes, and cross-day queries share `index::gap`, so the **History** page and MCP use identical gap evaluation. Stopping recording, system restarts, and sleep are checked first. When no exit marker is present and adjacent frame starts are at most 35 seconds apart, startup time, awake clock, and frame boundaries are combined to recognize 10-second or 30-second background sampling with a one-frame tolerance. When evidence for a short interval is insufficient, `unknown` is returned. Gap evaluation never backfills samples or alters a frame's covered duration. Merged days continue reading the gaps stored in the file.
+
 ### Files and modules
 
-The responsibilities of each file under `history/` are:
+`history/` is organized into submodules, with entry points and public interfaces in the parent file:
 
-| File | Responsibility |
+| Submodules | Responsibility |
 | --- | --- |
-| `mod.rs` | Documents the file format |
-| `options.rs` | Recording options: retention limits, minute-merge threshold, recorded groups and process count, and per-frame byte estimates when samples are missing |
-| `recorder.rs` | Recording |
-| `catalog.rs` | Readings and channel catalog |
-| `encoding.rs` | Encoding of records and process rows |
-| `gpu_shares.rs` | Per-process GPU usage per adapter: saved with process rows, summaries, and minute records on days with two or more GPUs; unattributed usage is recorded as unknown |
-| `writer.rs` | Writing and recovery on reopen |
-| `summaries.rs` | System and process summaries |
-| `index.rs` | Daily index |
-| `checkpoints.rs` | Checkpoints |
-| `reading.rs` | Frame queries |
-| `series.rs` | Curve and gap queries |
-| `table.rs` | Range process table queries |
-| `usage.rs` | Usage queries |
-| `files.rs` | Daily file naming, reading, and clearing |
-| `minute.rs` | Minute merging |
-| `maintenance.rs` | Retention and cleanup |
-| `directory.rs` | History directory management |
-| `migration.rs` | Migration |
-| `events.rs` | Events |
+| `options.rs`, `catalog.rs`, `recorder/` | Recording options, channel catalog, 5-second frame recording, per-program aggregation, and last-10-minute in-memory snapshots |
+| `quant/`, `lz.rs` | Unbiased tiered quantization, variable-length and bitmask encoding, CRC-32C checksums, and open-block causal LZ77 with block compression |
+| `v5/` | v5 raw daily file format: packet framing, dictionary, predictive coding, 15-minute columnar block sealing, `.tail` write-ahead log, `.idx` checkpoints, and `.roll` summaries |
+| `minute_v6/` | v6 minute-merged daily files: per-minute aggregation, canonical rounding, 5-minute system/process blocks, and 15-minute summaries |
+| `encoding.rs`, `minute.rs`, `checkpoints.rs`, `gpu_shares.rs` | 0.8-compatible v3/v4 reading and writing, legacy checkpoints, and multi-GPU per-process GPU share encoding |
+| `writer/` | Opening and writing daily files: sampling-thread staging, two-generation `.tail` rotation, background `argus-hist-seal` sealing thread, and truncated-tail recovery |
+| `index/`, `summaries.rs` | Daily index construction, bounded LRU cache with idle reclamation, decode cache, and `.tail` overlay |
+| `reading.rs`, `series.rs`, `table/`, `events.rs` | Cross-day frame/curve/gap queries, parallel range process-table aggregation, and historical resource event scanning |
+| `files.rs`, `maintenance.rs`, `usage.rs`, `directory.rs`, `migration.rs`, `health.rs` | Daily file cleanup and retention, storage accounting, directory migration, write health, and cross-privilege verification (`standard_access.rs`) |
 
 ### Writing and exit
 
-On reopen, the commit boundaries of the main file and process detail file are checked and any partial tail is truncated.
+v5 seals columnar blocks every 15 minutes (up to 180 frames). Before sealing, each committed 5-second frame appends a CRC-32C-checked frame record to `YYYY-MM-DD.tail`, including the final frame that triggers a block seal. At each quarter-hour boundary, after 180 frames, after a gap exceeding 1 minute, or during clean shutdown, the background thread `argus-hist-seal` seals the block into `.hist` and `.proc` without blocking the sampling thread on disk I/O. `.tail` rotates across two generations (`.tail` and `.tail1`), deleting the covered generation only after the sealed block is written and flushed to disk.
+
+If `.tail` cannot be opened or a write fails, Argus logs a rate-limited diagnostic and falls back to writing causal LZ frames directly into `.hist` and `.proc` without interrupting recording. On reopen, complete unsealed `.tail` frames are validated, deduplicated, and replayed onto a copy of the index first, before checking commit boundaries and tail checksums and truncating any partial tail. Unrecoverable corrupt `.tail` files are renamed to `.tail.bad` or `.tail1.bad` and left on disk rather than deleted.
 
 > [!NOTE]
 > If collection blocks for more than 2 seconds on exit, the host proceeds with shutdown and the uncommitted final frame may be lost.
 
 Both normal exits and exits triggered after launching an update installer give the sampling thread 2 seconds to flush the final frame.
 
+### Precision
+
+Readings are quantized by unit before saving: each value's error does not exceed the larger of one-tenth of the display step for its unit tier or 1/10,000 of the value; zero stays zero, and values on either side of event thresholds do not cross the threshold. Per-process disk and I/O rates use separate process-rate tiers with an error of at most 100 B/s between 16 B/s and 1,000,000 B/s—wider than system byte-rate tiers. Unit tiers and error bounds are verified by `promised_bound` in the `quant.rs` tests.
+
+The following items exceed that bound:
+
+- Minute-merged per-process average memory reuses the raw daily file's memory grid, differing by at most one grid step—up to roughly 1.6× the bound between 1 MiB and 128 MiB.
+- Combined disk read/write sums the separately quantized read and write values, reaching up to roughly 1.6× the bound in raw daily files plus merge rounding after minute merging.
+- When readings within a single minute cross a tier boundary (for example, CPU usage crossing 10%), that minute inherits the coarser side's error bound.
+
 ### Background maintenance
 
 Background maintenance runs at startup, on UTC day rollover, on settings updates, and roughly once per hour while recording. Maintenance first removes whole sets of files from the oldest days to enforce the day count and total byte caps; the current UTC day and any daily file still being written are always kept.
 
 Minute merging writes each day to a separate temporary file, flushes and atomically replaces the main file, and then removes the original detail and index files. Minute frames store per-channel averages and extrema, peak CPU, and process summaries. Sub-minute queries detect minute resolution from the 60,000 ms frame span.
+
+`.proc` is created only when process details are first sealed. A daily file that ended before any block was sealed and was not reopened afterward has no `.proc`, and merging reads those frames' details from `.tail`. When merging a daily file fails because of invalid records, later maintenance in the same process does not retry it while the main file's length and modification time stay unchanged, avoiding a full reread every hour; other failures (such as the file being in use) are retried as usual. Such daily files are left as they are and are removed by the retention period once they expire.
 
 Daily storage usage is estimated by multiplying actual 5-second frame bytes written by 17,280; when no sample with the same configuration is available, it is estimated from the enabled groups and process count.
 
@@ -72,17 +77,20 @@ Once the latest 500 events are determined, process summaries or detail records f
 
 ## Process observation
 
-`history/watch.rs` and `history/watch/` implement [Process observation](../../guide/history.md#process-observation): continuously recording a user-selected program and any instances launched afterward without being bounded by the history top-process limit. Because the observation file shares the history directory's lease, retention policy, and migration, it is a submodule of history; other code references it via `argus_core::watch`. Observation records on the sampling thread alongside sampling, using a fixed file `program-watch.v1.bin` (`ARGWCH01` v1 format) in the history directory.
+`history/watch.rs` and `history/watch/` implement [Process observation](../../guide/history.md#process-observation): continuously recording a user-selected program and any instances launched afterward without being bounded by the history top-process limit. Because the observation file shares the history directory's lease, retention policy, and migration, it is a submodule of history; other code references it via `argus_core::watch`. Observation records on the sampling thread alongside sampling.
 
-`WatchRecorder` registers active directories in an `ArcSwap` table and publishes generation-stamped observation snapshots backed by `ChunkedRing` to a shared `RwLock`. `WatchRecorder::query_series` clones a chunk-refcounted snapshot handle to perform read-only curve queries without blocking the sampling thread, falling back to read-only file reads when observation is not open on the sampling thread.
+On disk, records are stored in `program-watch.v2.bin` (`ARGWCH02` v2 format) inside the history directory. Version 0.8.0 `program-watch.v1.bin` (`ARGWCH01`) files are parsed directly during read-only queries; when opened for recording or maintenance, they are atomically upgraded to v2 via a temporary file `program-watch.v2.upgrade-tmp`, storing readings at v2 quantization precision.
 
-The responsibilities of each file are:
+A v2 file consists of a header, a write-ahead log, and a segment store. New sample points are written first into 256 fixed-size WAL slots (rotating across two groups) and sealed every 128 points into an immutable columnar compressed segment written to free space in the segment store. Superseded bytes (WAL slots of sealed points and old segments prior to eviction or compaction) are zeroed or reused only after the flush batch containing their replacement writes is confirmed on disk. Flushing runs on a dedicated background thread per file so the sampling thread never waits on disk flushes; if reclamation is held up by a slow flush, new samples buffer in memory. Shutdown waits up to 1 second before writing buffered in-memory data without waiting on the write barrier.
 
-| File | Responsibility |
+On reopen, a WAL entry is treated as already sealed only if its sequence number falls within the sequence range of an intact segment; remaining entries are recovered in sequence order. If a sequence gap is found between intact segments, corruption is reported once and the reported position is recorded in a dual-slot acknowledgement block in the header so it is not reported repeatedly.
+
+`WatchRecorder` registers active directories in an `ArcSwap` table and publishes generation-stamped observation snapshots—composed of `WatchEntryRing` (sealed 128-point columnar segments) and `ChunkedRing` (the last 10 minutes of live samples)—to a shared `RwLock`. `WatchRecorder::query_series` clones a chunk-refcounted snapshot handle to run read-only curve queries, skipping segments outside the requested time window without blocking the sampling thread, and falling back to read-only file reads when observation is not open on the sampling thread.
+
+Submodules under `history/watch/` are organized as follows:
+
+| Submodules | Responsibility |
 | --- | --- |
-| `history/watch.rs` | Observation actions (start, select instance, paginate, stop, delete), generation snapshot publishing, and UI views |
-| `history/watch/chunks.rs` | `CompactPoint` bitmask-packed sample points and `ChunkedRing` chunk-refcounted ring container that avoids full-ring copies |
-| `history/watch/identity.rs` | Reads the native image path from a verified process handle to identify the observed program |
-| `history/watch/program.rs` | Observed program state: keeps one verified handle per running instance and updates recent readings only in the small tail chunk |
-| `history/watch/series.rs` | Assembles a run's readings from shared chunks and recent samples in the **History** page curve layout |
-| `history/watch/store.rs` | Observation file: fixed-size circular records retaining up to 7 days and 131,072 points, amortizing old-record eviction across chunk boundaries |
+| `watch.rs`, `identity.rs`, `program.rs`, `chunks.rs`, `series.rs` | Observation action entry points, program identity verification, running-instance tracking, `ChunkedRing` recent samples, and curve view assembly |
+| `v2/` | v2 format: 122-byte WAL slot codec, 14-column layout and 128-point columnar compressed segments, and `WatchEntryRing` copy-on-write ring |
+| `store/` | Observation file storage (capped at 7 days / 131,072 points / 32 MiB), background flushing, batch-gated reclamation and segment compaction, truncated-tail recovery, and atomic v1 upgrades |

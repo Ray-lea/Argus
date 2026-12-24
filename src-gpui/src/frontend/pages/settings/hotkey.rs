@@ -11,6 +11,16 @@ use crate::hotkey::HotkeyError;
 const HOTKEY_IDLE_MS: u64 = 15_000;
 const HOTKEY_QUIET_MS: u64 = 1_500;
 const HOTKEY_DONE_MS: u64 = 1_600;
+const HOTKEY_ADVISORY_DONE_MS: u64 = 4_500;
+
+/// Warnings that only advise on key behavior (NumLock or screenshot clash)
+/// without warranting a blocking confirmation before saving.
+fn advisory_only(warnings: &[&str]) -> bool {
+    !warnings.is_empty()
+        && warnings
+            .iter()
+            .all(|w| matches!(*w, "numpad" | "printScreen"))
+}
 
 impl Desktop {
     // ---- Hotkey card ------------------------------------------------------------
@@ -88,8 +98,12 @@ impl Desktop {
             ),
             _ => None,
         };
-        let confirming =
-            mode == HotkeyMode::Confirm || (mode == HotkeyMode::Saving && warning.is_some());
+        let advisory = matches!(
+            &card.message,
+            Some(HotkeyMessage::Warning(warnings, _)) if advisory_only(warnings)
+        );
+        let confirming = mode == HotkeyMode::Confirm
+            || (mode == HotkeyMode::Saving && warning.is_some() && !advisory);
         let failed = enabled
             && matches!(
                 settings.hotkey_error,
@@ -115,14 +129,7 @@ impl Desktop {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(label("settings.hotkey.title"))
-                    .child(
-                        div()
-                            .mt(px(2.))
-                            .text_size(theme::font(12.))
-                            .text_color(p.muted)
-                            .child(label("settings.hotkey.desc")),
-                    ),
+                    .child(label("settings.hotkey.title")),
             )
             .child(
                 div()
@@ -348,27 +355,30 @@ impl Desktop {
             .child(head)
             .children(drawer)
             .when(!idle, |card| {
-                card.capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    this.hotkey_key(event, true, window, cx);
-                }))
-                .capture_key_up(cx.listener(|this, event: &KeyUpEvent, window, cx| {
-                    let down = KeyDownEvent {
-                        keystroke: event.keystroke.clone(),
-                        is_held: false,
-                        prefer_character_input: false,
-                    };
-                    this.hotkey_key(&down, false, window, cx);
-                }))
-                .on_modifiers_changed(cx.listener(
-                    |this, event: &ModifiersChangedEvent, window, cx| {
-                        this.hotkey_modifiers(event, window, cx);
-                    },
-                ))
-                .on_mouse_down_out(cx.listener(|this, _, window, cx| {
-                    if this.overlay.hotkey.mode != HotkeyMode::Idle {
-                        this.finish_hotkey(true, false, window, cx);
-                    }
-                }))
+                // Keep focus inside the card when clicking the drawer or header so
+                // the root container does not steal focus and drop key listeners.
+                card.track_focus(&self.focus_for("setting-hotkey", cx))
+                    .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                        this.hotkey_key(event, true, window, cx);
+                    }))
+                    .capture_key_up(cx.listener(|this, event: &KeyUpEvent, window, cx| {
+                        let down = KeyDownEvent {
+                            keystroke: event.keystroke.clone(),
+                            is_held: false,
+                            prefer_character_input: false,
+                        };
+                        this.hotkey_key(&down, false, window, cx);
+                    }))
+                    .on_modifiers_changed(cx.listener(
+                        |this, event: &ModifiersChangedEvent, window, cx| {
+                            this.hotkey_modifiers(event, window, cx);
+                        },
+                    ))
+                    .on_mouse_down_out(cx.listener(|this, _, window, cx| {
+                        if this.overlay.hotkey.mode != HotkeyMode::Idle {
+                            this.finish_hotkey(true, false, window, cx);
+                        }
+                    }))
             });
         // The card clips its drawer, so its ring sits on a wrapper.
         let element = match self.located_ring(tint) {
@@ -381,13 +391,7 @@ impl Desktop {
                 .into_any_element(),
             None => card.into_any_element(),
         };
-        SectionCard::new(
-            element,
-            [
-                label("settings.hotkey.title"),
-                label("settings.hotkey.desc"),
-            ],
-        )
+        SectionCard::new(element, [label("settings.hotkey.title")])
     }
 
     pub(in crate::frontend) fn begin_hotkey(
@@ -472,7 +476,14 @@ impl Desktop {
         card.mode = HotkeyMode::Idle;
         card.recording = recorder::Recording::default();
         card.candidate.clear();
-        card.message = None;
+        let keep_advisory = !off
+            && matches!(
+                &card.message,
+                Some(HotkeyMessage::Warning(warnings, _)) if advisory_only(warnings)
+            );
+        if !keep_advisory {
+            card.message = None;
+        }
         card.last_key = None;
         card.done = Some((off, hotkey, Instant::now()));
         if !off {
@@ -513,6 +524,11 @@ impl Desktop {
         match recorder::judge(&hotkey) {
             Verdict::Block(issue) => {
                 self.overlay.hotkey.message = Some(HotkeyMessage::Issue(issue, hotkey));
+            }
+            Verdict::Warn(warnings) if advisory_only(&warnings) => {
+                self.overlay.hotkey.message =
+                    Some(HotkeyMessage::Warning(warnings, hotkey.clone()));
+                self.save_hotkey(hotkey, window, cx);
             }
             Verdict::Warn(warnings) => {
                 let card = &mut self.overlay.hotkey;
@@ -651,7 +667,8 @@ impl Desktop {
     }
 
     /// The card's timers: 15 s without keys ends a recording; modifiers held
-    /// for 1.5 s say the key may be taken; a saved message goes after 1.6 s.
+    /// for 1.5 s say the key may be taken; a saved message goes after 1.6 s, or
+    /// 4.5 s when it carries advice about the key.
     pub(in crate::frontend) fn tick_hotkey(
         &mut self,
         window: &mut Window,
@@ -678,12 +695,26 @@ impl Desktop {
             card.quiet_since = None;
             changed = true;
         }
+        let done_ms = if matches!(
+            &card.message,
+            Some(HotkeyMessage::Warning(warnings, _)) if advisory_only(warnings)
+        ) {
+            HOTKEY_ADVISORY_DONE_MS
+        } else {
+            HOTKEY_DONE_MS
+        };
         if card
             .done
             .as_ref()
-            .is_some_and(|(_, _, at)| at.elapsed() > Duration::from_millis(HOTKEY_DONE_MS))
+            .is_some_and(|(_, _, at)| at.elapsed() > Duration::from_millis(done_ms))
         {
             card.done = None;
+            if matches!(
+                &card.message,
+                Some(HotkeyMessage::Warning(warnings, _)) if advisory_only(warnings)
+            ) {
+                card.message = None;
+            }
             changed = true;
         }
         if card
@@ -718,5 +749,84 @@ impl Desktop {
         if self.overlay.hotkey.mode != HotkeyMode::Idle {
             self.finish_hotkey(true, false, window, cx);
         }
+    }
+}
+
+#[cfg(test)]
+mod focus_tests {
+    use gpui_test::{
+        Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, Modifiers,
+        ParentElement, Render, Styled, TestAppContext, VisualTestContext, Window, div, point, px,
+    };
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    struct HotkeyCardHarness {
+        root: FocusHandle,
+        card: FocusHandle,
+        cancel: FocusHandle,
+        captured: Rc<Cell<usize>>,
+    }
+
+    impl Render for HotkeyCardHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let captured = self.captured.clone();
+            div().id("root").size_full().track_focus(&self.root).child(
+                div()
+                    .id("setting-hotkey")
+                    .w(px(300.))
+                    .h(px(120.))
+                    .track_focus(&self.card)
+                    .capture_key_down(move |_: &KeyDownEvent, _, _| {
+                        captured.set(captured.get() + 1);
+                    })
+                    .child(div().id("drawer").w_full().h(px(60.)))
+                    .child(
+                        div()
+                            .id("hotkey-cancel")
+                            .w(px(80.))
+                            .h(px(32.))
+                            .track_focus(&self.cancel),
+                    ),
+            )
+        }
+    }
+
+    #[test]
+    fn clicking_drawer_area_keeps_focus_and_key_capture_inside_card() {
+        let mut cx = TestAppContext::single();
+        let captured = Rc::new(Cell::new(0));
+        let handles = Rc::new(Cell::new(None::<(FocusHandle, FocusHandle, FocusHandle)>));
+        let window = cx.add_window(|window, cx| {
+            let root = cx.focus_handle();
+            let card = cx.focus_handle();
+            let cancel = cx.focus_handle();
+            cancel.focus(window, cx);
+            handles.set(Some((root.clone(), card.clone(), cancel.clone())));
+            HotkeyCardHarness {
+                root,
+                card,
+                cancel,
+                captured: captured.clone(),
+            }
+        });
+        let mut cx = VisualTestContext::from_window(window.into(), &cx);
+        cx.run_until_parked();
+        let (root, card, _) = handles.take().unwrap();
+
+        // Click inside the drawer area below the header (not on the cancel button).
+        cx.simulate_click(point(px(40.), px(20.)), Modifiers::default());
+        cx.run_until_parked();
+        cx.update(|window, _| {
+            assert!(card.is_focused(window));
+            assert!(!root.is_focused(window));
+        });
+
+        cx.simulate_event(KeyDownEvent {
+            keystroke: Keystroke::parse("ctrl-alt-0").unwrap(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        assert_eq!(captured.get(), 1);
     }
 }

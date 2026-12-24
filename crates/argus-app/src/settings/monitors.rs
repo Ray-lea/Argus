@@ -1,9 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use argus_core::monitors::{
+    ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, DESK_ZOOM, DeskColumns, DeskGraph,
     DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES,
-    Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
-    ValueFormat, font_family, taskbar_names, taskbar_swapped,
+    Metric, Reading, TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarMonitor, TaskbarPlace, TaskbarSize,
+    TaskbarStyle, Thresholds, ValueFormat, desk_name_key, font_family, normalize_hex_color,
+    taskbar_names, taskbar_swapped,
 };
 use serde::{Deserialize, Serialize};
 
@@ -31,14 +33,70 @@ pub struct DesktopMonitorPatch {
     pub topmost: Option<bool>,
     pub locked: Option<bool>,
     pub click_through: Option<bool>,
+    pub card: Option<bool>,
+    pub value_color_mode: Option<ColorMode>,
+    pub value_color: Option<String>,
     pub opacity: Option<u8>,
+    pub background: Option<u8>,
+    pub zoom: Option<u8>,
+    pub tiles_width: Option<u16>,
+    pub columns: Option<DeskColumns>,
+    /// What every tile shows beside its values; the devices that show
+    /// another go back to it.
+    pub graph: Option<DeskGraph>,
+    /// Devices' own graphs, one by one over those saved, by group: one, or
+    /// none for what every tile shows.
+    pub graphs: Option<BTreeMap<String, Option<DeskGraph>>>,
+    /// Devices whose tile takes the room of two (true) or of one, one by
+    /// one over those saved.
+    pub widen: Option<BTreeMap<String, bool>>,
+    /// Devices' and readings' own names, and pairs turned round, one by one
+    /// over those saved, as in `TaskbarMonitorPatch`.
+    pub retitle: Option<BTreeMap<String, Option<String>>>,
+    pub rename: Option<BTreeMap<String, Option<String>>>,
+    pub swap: Option<BTreeMap<String, bool>>,
     pub position: Option<[i32; 2]>,
+}
+
+/// Puts `changes` over what `kept` holds: a value, or none to take it out.
+fn change<T>(kept: &mut BTreeMap<String, T>, changes: BTreeMap<String, Option<T>>) {
+    for (key, value) in changes {
+        match value {
+            Some(value) => kept.insert(key, value),
+            None => kept.remove(&key),
+        };
+    }
+}
+
+/// Puts each key in `kept` (true) or takes it out.
+fn mark(kept: &mut BTreeSet<String>, changes: BTreeMap<String, bool>) {
+    for (key, on) in changes {
+        if on {
+            kept.insert(key);
+        } else {
+            kept.remove(&key);
+        }
+    }
+}
+
+/// `changes` under their readings as saved (`Reading::text`); those of a
+/// reading this version does not know go.
+fn by_reading<T>(changes: BTreeMap<String, T>) -> BTreeMap<String, T> {
+    changes
+        .into_iter()
+        .filter_map(|(key, change)| Some((Reading::parse(&key)?.text(), change)))
+        .collect()
 }
 
 impl DesktopMonitorPatch {
     pub fn valid(&self) -> bool {
         self.opacity
             .is_none_or(|value| MONITOR_OPACITIES.contains(&value))
+            && self.background.is_none_or(|value| value <= 100)
+            && self.zoom.is_none_or(|value| DESK_ZOOM.contains(&value))
+            && self
+                .tiles_width
+                .is_none_or(|value| TILES_WIDTH.contains(&value))
     }
 
     pub fn merge(&mut self, newer: Self) {
@@ -69,8 +127,49 @@ impl DesktopMonitorPatch {
         if newer.click_through.is_some() {
             self.click_through = newer.click_through;
         }
+        if newer.card.is_some() {
+            self.card = newer.card;
+        }
+        if newer.value_color_mode.is_some() {
+            self.value_color_mode = newer.value_color_mode;
+        }
+        if newer.value_color.is_some() {
+            self.value_color = newer.value_color;
+        }
         if newer.opacity.is_some() {
             self.opacity = newer.opacity;
+        }
+        if newer.background.is_some() {
+            self.background = newer.background;
+        }
+        if newer.zoom.is_some() {
+            self.zoom = newer.zoom;
+        }
+        if newer.tiles_width.is_some() {
+            self.tiles_width = newer.tiles_width;
+        }
+        if newer.columns.is_some() {
+            self.columns = newer.columns;
+        }
+        if newer.graph.is_some() {
+            self.graph = newer.graph;
+            // In place of the devices' own chosen before.
+            self.graphs = None;
+        }
+        if let Some(graphs) = newer.graphs {
+            self.graphs.get_or_insert_default().extend(graphs);
+        }
+        if let Some(widen) = newer.widen {
+            self.widen.get_or_insert_default().extend(widen);
+        }
+        if let Some(retitle) = newer.retitle {
+            self.retitle.get_or_insert_default().extend(retitle);
+        }
+        if let Some(rename) = newer.rename {
+            self.rename.get_or_insert_default().extend(rename);
+        }
+        if let Some(swap) = newer.swap {
+            self.swap.get_or_insert_default().extend(swap);
         }
         if newer.position.is_some() {
             self.position = newer.position;
@@ -105,9 +204,55 @@ impl DesktopMonitorPatch {
         if let Some(click_through) = self.click_through {
             monitor.click_through = click_through;
         }
+        if let Some(card) = self.card {
+            monitor.card = card;
+        }
+        if let Some(mode) = self.value_color_mode {
+            monitor.value_color_mode = mode;
+        }
+        if let Some(color) = self.value_color {
+            monitor.value_color =
+                normalize_hex_color(&color).unwrap_or_else(|| DEFAULT_VALUE_COLOR.to_owned());
+        }
         if let Some(opacity) = self.opacity {
             monitor.opacity = opacity;
         }
+        if let Some(background) = self.background {
+            monitor.background = background;
+        }
+        if let Some(zoom) = self.zoom {
+            monitor.zoom = zoom;
+        }
+        if let Some(width) = self.tiles_width {
+            monitor.tiles_width = width;
+        }
+        if let Some(columns) = self.columns {
+            monitor.columns = columns;
+        }
+        if let Some(graph) = self.graph {
+            monitor.graph = graph;
+            monitor.graphs.clear();
+        }
+        if let Some(graphs) = self.graphs {
+            change(&mut monitor.graphs, graphs);
+        }
+        if let Some(widen) = self.widen {
+            mark(&mut monitor.wide, widen);
+        }
+        if let Some(retitle) = self.retitle {
+            change(&mut monitor.titles, retitle);
+        }
+        if let Some(rename) = self.rename {
+            let rename = rename
+                .into_iter()
+                .filter_map(|(key, name)| Some((desk_name_key(&key)?, name)))
+                .collect();
+            change(&mut monitor.names, rename);
+        }
+        if let Some(swap) = self.swap {
+            mark(&mut monitor.swapped, by_reading(swap));
+        }
+        monitor.sanitize();
         if let Some(position) = self.position {
             monitor.position = Some(position);
         }
@@ -130,8 +275,12 @@ pub struct TaskbarMonitorPatch {
     pub style: Option<TaskbarStyle>,
     pub size: Option<TaskbarSize>,
     pub rows: Option<u8>,
-    pub colored: Option<bool>,
+    pub label_color_mode: Option<ColorMode>,
+    pub label_color: Option<Box<str>>,
+    pub value_color_mode: Option<ColorMode>,
+    pub value_color: Option<Box<str>>,
     pub opacity: Option<u8>,
+    pub card: Option<bool>,
     pub display: Option<String>,
     pub format: Option<ValueFormat>,
     /// Every reading's own name, in place of those saved.
@@ -147,6 +296,7 @@ pub struct TaskbarMonitorPatch {
     pub swap: Option<BTreeMap<String, bool>>,
     /// The family to set the text in; empty for the default.
     pub font: Option<String>,
+    pub font_weight: Option<u16>,
 }
 
 impl TaskbarMonitorPatch {
@@ -167,6 +317,9 @@ impl TaskbarMonitorPatch {
     pub fn valid(&self) -> bool {
         self.opacity
             .is_none_or(|value| MONITOR_OPACITIES.contains(&value))
+            && self
+                .font_weight
+                .is_none_or(|value| TASKBAR_FONT_WEIGHTS.contains(&value))
             && self
                 .format
                 .is_none_or(|format| (1..=MAX_AVERAGE).contains(&format.average))
@@ -200,11 +353,23 @@ impl TaskbarMonitorPatch {
         if newer.rows.is_some() {
             self.rows = newer.rows;
         }
-        if newer.colored.is_some() {
-            self.colored = newer.colored;
+        if newer.label_color_mode.is_some() {
+            self.label_color_mode = newer.label_color_mode;
+        }
+        if newer.label_color.is_some() {
+            self.label_color = newer.label_color;
+        }
+        if newer.value_color_mode.is_some() {
+            self.value_color_mode = newer.value_color_mode;
+        }
+        if newer.value_color.is_some() {
+            self.value_color = newer.value_color;
         }
         if newer.opacity.is_some() {
             self.opacity = newer.opacity;
+        }
+        if newer.card.is_some() {
+            self.card = newer.card;
         }
         if newer.display.is_some() {
             self.display = newer.display;
@@ -230,6 +395,9 @@ impl TaskbarMonitorPatch {
         if newer.font.is_some() {
             self.font = newer.font;
         }
+        if newer.font_weight.is_some() {
+            self.font_weight = newer.font_weight;
+        }
     }
 
     pub fn apply(self, monitor: &mut TaskbarMonitor) {
@@ -243,7 +411,7 @@ impl TaskbarMonitorPatch {
             monitor.order = distinct(order);
         }
         if let Some(place) = self.place {
-            monitor.place = place;
+            monitor.place = Some(place);
         }
         if let Some(offset) = self.tray_offset {
             monitor.offsets = monitor.offsets.with(TaskbarPlace::Tray, offset);
@@ -260,51 +428,51 @@ impl TaskbarMonitorPatch {
         if let Some(rows) = self.rows {
             monitor.rows = rows.clamp(1, 2);
         }
-        if let Some(colored) = self.colored {
-            monitor.colored = colored;
+        if let Some(mode) = self.label_color_mode {
+            monitor.label_color_mode = mode;
+        }
+        if let Some(color) = self.label_color {
+            monitor.label_color =
+                normalize_hex_color(&color).unwrap_or_else(|| DEFAULT_LABEL_COLOR.to_owned());
+        }
+        if let Some(mode) = self.value_color_mode {
+            monitor.value_color_mode = mode;
+        }
+        if let Some(color) = self.value_color {
+            monitor.value_color =
+                normalize_hex_color(&color).unwrap_or_else(|| DEFAULT_VALUE_COLOR.to_owned());
         }
         if let Some(opacity) = self.opacity {
             monitor.opacity = opacity;
+        }
+        if let Some(card) = self.card {
+            monitor.card = card;
         }
         if let Some(display) = self.display {
             monitor.display = display;
         }
         if let Some(format) = self.format {
-            monitor.format = format.sanitized();
+            monitor.format = format;
         }
         if let Some(names) = self.names {
             monitor.names = taskbar_names(&names);
         }
         if let Some(rename) = self.rename {
-            for (reading, name) in rename {
-                let Some(key) = Reading::parse(&reading).map(|reading| reading.text()) else {
-                    continue;
-                };
-                match name {
-                    Some(name) => monitor.names.insert(key, name),
-                    None => monitor.names.remove(&key),
-                };
-            }
+            change(&mut monitor.names, by_reading(rename));
             monitor.names = taskbar_names(&monitor.names);
         }
         if let Some(swapped) = self.swapped {
             monitor.swapped = taskbar_swapped(&swapped);
         }
         if let Some(swap) = self.swap {
-            for (pair, on) in swap {
-                let Some(key) = Reading::parse(&pair).map(|reading| reading.text()) else {
-                    continue;
-                };
-                if on {
-                    monitor.swapped.insert(key);
-                } else {
-                    monitor.swapped.remove(&key);
-                }
-            }
+            mark(&mut monitor.swapped, by_reading(swap));
             monitor.swapped = taskbar_swapped(&monitor.swapped);
         }
         if let Some(font) = self.font {
             monitor.font = font_family(&font).unwrap_or_default();
+        }
+        if let Some(weight) = self.font_weight {
+            monitor.font_weight = weight;
         }
     }
 }
@@ -354,5 +522,139 @@ impl ThresholdsPatch {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn changed(patch: DesktopMonitorPatch, monitor: &DesktopMonitor) -> DesktopMonitor {
+        let mut monitor = monitor.clone();
+        patch.apply(&mut monitor);
+        monitor
+    }
+
+    #[test]
+    fn a_graph_for_every_device_takes_the_place_of_their_own() {
+        let one = |graph| DesktopMonitorPatch {
+            graphs: Some([("cpu".to_owned(), graph)].into()),
+            ..Default::default()
+        };
+        let all = |graph| DesktopMonitorPatch {
+            graph: Some(graph),
+            ..Default::default()
+        };
+        // One device's, then every device's: the first is over.
+        let mut patch = one(Some(DeskGraph::Bar));
+        patch.merge(all(DeskGraph::None));
+        let monitor = changed(patch, &DesktopMonitor::default());
+        assert_eq!(monitor.graph_of("cpu"), DeskGraph::None);
+        // The other way round, that device keeps its own.
+        let mut patch = all(DeskGraph::None);
+        patch.merge(one(Some(DeskGraph::Bar)));
+        let monitor = changed(patch, &DesktopMonitor::default());
+        assert_eq!(monitor.graph_of("cpu"), DeskGraph::Bar);
+        assert_eq!(monitor.graph_of("memory"), DeskGraph::None);
+        // One saved goes back to what every device shows.
+        let back = changed(one(None), &monitor);
+        assert_eq!(back.graph_of("cpu"), DeskGraph::None);
+        assert!(back.graphs.is_empty());
+    }
+
+    #[test]
+    fn devices_and_values_are_named_and_turned_one_by_one() {
+        let named = |key: &str, name: Option<&str>| {
+            Some(BTreeMap::from([(key.to_owned(), name.map(str::to_owned))]))
+        };
+        let mut patch = DesktopMonitorPatch {
+            retitle: named("cpu", Some(" Processor ")),
+            rename: named("network", Some("in")),
+            ..Default::default()
+        };
+        patch.merge(DesktopMonitorPatch {
+            rename: named("+network", Some("out")),
+            swap: Some([("network".to_owned(), true), ("cpu".to_owned(), true)].into()),
+            widen: Some([("gpu".to_owned(), true)].into()),
+            ..Default::default()
+        });
+        assert!(patch.valid());
+        let monitor = changed(patch, &DesktopMonitor::default());
+        assert_eq!(monitor.titles["cpu"], "Processor");
+        assert_eq!(
+            monitor.names.keys().collect::<Vec<_>>(),
+            ["+network", "network"]
+        );
+        // Only a pair turns round.
+        assert_eq!(monitor.swapped, ["network".to_owned()].into());
+        assert!(monitor.wide.contains("gpu"));
+        let usual = DesktopMonitorPatch {
+            retitle: named("cpu", None),
+            rename: named("network", None),
+            swap: Some([("network".to_owned(), false)].into()),
+            widen: Some([("gpu".to_owned(), false)].into()),
+            ..Default::default()
+        };
+        let monitor = changed(usual, &monitor);
+        assert!(monitor.titles.is_empty() && monitor.swapped.is_empty());
+        assert!(monitor.wide.is_empty());
+        assert_eq!(monitor.names.len(), 1);
+    }
+
+    #[test]
+    fn cards_on_hover_are_turned_off_for_one_monitor_at_a_time() {
+        use argus_core::monitors::TaskbarMonitor;
+        // Settings saved before the choice existed open them.
+        let mut desktop: DesktopMonitor = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        let mut taskbar: TaskbarMonitor = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        assert!(desktop.card && taskbar.card);
+        // A change waiting to be sent keeps it when another joins it.
+        let mut off = DesktopMonitorPatch {
+            card: Some(false),
+            ..Default::default()
+        };
+        off.merge(DesktopMonitorPatch {
+            locked: Some(true),
+            ..Default::default()
+        });
+        off.apply(&mut desktop);
+        assert!(!desktop.card && desktop.locked);
+        let mut off = TaskbarMonitorPatch::default();
+        off.merge(TaskbarMonitorPatch {
+            card: Some(false),
+            ..Default::default()
+        });
+        off.apply(&mut taskbar);
+        assert!(!taskbar.card);
+        // Other changes leave it as it is.
+        TaskbarMonitorPatch {
+            rows: Some(1),
+            ..Default::default()
+        }
+        .apply(&mut taskbar);
+        assert!(!taskbar.card);
+    }
+
+    #[test]
+    fn sizes_out_of_range_are_refused() {
+        let valid = |patch: DesktopMonitorPatch| patch.valid();
+        for background in [0, 100] {
+            assert!(valid(DesktopMonitorPatch {
+                background: Some(background),
+                ..Default::default()
+            }));
+        }
+        assert!(!valid(DesktopMonitorPatch {
+            background: Some(101),
+            ..Default::default()
+        }));
+        assert!(!valid(DesktopMonitorPatch {
+            zoom: Some(*DESK_ZOOM.end() + 1),
+            ..Default::default()
+        }));
+        assert!(!valid(DesktopMonitorPatch {
+            tiles_width: Some(*TILES_WIDTH.start() - 1),
+            ..Default::default()
+        }));
     }
 }

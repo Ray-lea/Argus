@@ -4,7 +4,7 @@
 use super::super::section_rail::SectionCard;
 use super::*;
 use crate::frontend::backend::settings_edit::{UpdateChange, typed_proxy, update_settings};
-use crate::frontend::widgets::{ButtonExt, Field, Tone};
+use crate::frontend::widgets::{ButtonExt, Tone};
 use crate::settings::{UpdateChannel, UpdateRoute};
 use crate::updater::UpdatePhase;
 
@@ -91,7 +91,7 @@ impl Desktop {
             match status.state {
                 UpdatePhase::Disabled => status.error.clone().unwrap_or_default(),
                 UpdatePhase::Ready => label("settings.update.detail.ready"),
-                UpdatePhase::Available => label("settings.update.detail.portable"),
+                UpdatePhase::Available => label("updates.dialog.portable"),
                 UpdatePhase::Downloading => match total {
                     Some(total) => tr!(
                         "settings.update.detail.downloadedOf",
@@ -298,9 +298,12 @@ impl Desktop {
             cx,
         );
         // The notification comes from the tray icon: while it is hidden the
-        // window says it instead (`announce_update`).
+        // window says it instead (`announce_update`). Without the automatic
+        // check, only a click on Check for updates finds a release to tell.
+        // The switch keeps its value either way.
         let tray_hidden = !self.held.settings.tray_visible;
-        let notify = self.superseded("setting-updateNotify", notify, tray_hidden);
+        let manual = !self.held.settings.update_check;
+        let notify = self.superseded("setting-updateNotify", notify, tray_hidden || manual);
         let notify_title = label("settings.update.notify.title");
         let notify_desc = label("settings.update.notify.desc");
         cards.push(SectionCard::new(
@@ -311,6 +314,13 @@ impl Desktop {
                 Some(
                     div()
                         .child(notify_desc.clone())
+                        .when(manual, |d| {
+                            d.child(self.setting_note(
+                                "InfoIcon",
+                                self.nav.palette.accent,
+                                label("settings.update.notify.manual"),
+                            ))
+                        })
                         .when(tray_hidden, |d| {
                             d.child(self.setting_note(
                                 "InfoIcon",
@@ -473,7 +483,6 @@ impl Desktop {
                     .child(div().w(px(220.)).child(self.text_field(
                         &input,
                         widgets::input(&input),
-                        Field::Boxed,
                         label("settings.update.custom.label").into(),
                         true,
                         window,

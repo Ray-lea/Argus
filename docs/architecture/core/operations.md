@@ -11,6 +11,7 @@
 - 结束进程或进程树
 - 设置优先级
 - 设置 I/O 优先级（`ProcessIoPriority`，仅非常低、低与正常）与内存优先级（`ProcessMemoryPriority`）
+- 设置可用的核心（CPU 集与 CPU 相关性），见[可用的核心](#可用的核心)
 - 开关效率模式（EcoQoS 加低优先级，与系统任务管理器相同）
 - 暂停与恢复进程（`NtSuspendProcess`／`NtResumeProcess` 各调用一次，并等待至多 250 ms 确认线程状态）
 
@@ -19,6 +20,19 @@
 - 结束和暂停时，拦截关键系统进程。
 - 暂停时，另拒绝 `dwm.exe` 与 Argus 特权服务。
 - Windows 冻结的进程（`PROCESS_EXTENDED_BASIC_INFORMATION` 的 `IsFrozen`，如后台的应用包），暂停与恢复两个方向都拒绝。
+
+### 可用的核心
+
+`set_cores` 按 `CoreChange` 更改进程的默认 CPU 集（`SetProcessDefaultCpuSets`）与相关性，返回更改后回读的 `CoreLimits`。`CoreChange` 中未列出的一项保持不变，列出但为空的一项取消限制。核心以“每个处理器组一个掩码”表示（`Processors`），空值表示不限制。
+
+更改前核对请求：相关性跨处理器组，或含有不存在的逻辑处理器时拒绝。Windows 对不存在的 CPU 集 ID 同样返回成功，因此不能依赖调用结果判断。
+
+- 相关性：单个处理器组的电脑使用 `SetProcessAffinityMask`。有多个处理器组时，使用 `NtSetInformationProcess(ProcessAffinityMask)` 传入 `GROUP_AFFINITY`，以便选择进程当前所在组之外的处理器组。
+- 设置过相关性的进程只留在一个处理器组中。取消限制只能恢复为该组的全部处理器，其他组在进程重新启动后才可用。
+- 作业对象限制了相关性时，`SetProcessAffinityMask` 返回成功但不生效。界面比较请求与回读结果，据此提示实际可用的核心。
+- 同时设有两种限制时，线程只在交集上运行；交集为空时以相关性为准。
+
+设置 CPU 集只需 `PROCESS_SET_LIMITED_INFORMATION`，设置相关性需要 `PROCESS_SET_INFORMATION`。
 
 ### 内存转储
 
@@ -38,7 +52,11 @@
 
 ### 自动规则
 
-`rules.rs` 是规则引擎：按程序名匹配，新进程出现时套用一次，并在进程突发后回缩已见实例集合的容量。`apply_with` 允许宿主的后台线程选择本地或服务执行器；没有启用中的有效规则时，宿主以原子标记直接跳过每轮目标构建与工作线程唤醒。规则或权限来源改变时重新检查，引擎分别统计已应用、权限不足和其他执行失败的次数。
+`rules.rs` 是规则引擎：按程序名匹配，新进程出现时套用一次，并在进程突发后回缩已见实例集合的容量。`apply_with` 允许宿主的后台线程选择本地或服务执行器；没有启用中的有效规则时，宿主以原子标记直接跳过每轮目标构建与工作线程唤醒。规则或权限来源改变时重新检查，引擎分别统计已应用、受其他限制、权限不足和其他执行失败的次数。
+
+规则依次应用效率模式、CPU 优先级、I/O 优先级、内存优先级与 CPU 核心，每步都校验进程实例，一步失败不影响其余各步。
+
+`rules/cores.rs` 保存核心的含义而非编号（`CoreChoice`）：性能核、能效核、低功耗能效核、大缓存、第几个三级缓存或处理器组，执行时按当前处理器换算为逻辑处理器。逐个选择的核心另存处理器名称与逻辑处理器数，两者与当前处理器不符时不应用。处理器没有所指的部分时，只跳过核心设置。读不出的取值（如更新版本写入的）按“不更改”处理，不影响同一文件中的其他设置。
 
 ## 服务、启动项与会话
 
@@ -56,9 +74,9 @@ Windows 服务控制管理器拒绝修改 MSIX 包服务的启动类型时，Arg
 
 ### 启动项
 
-`startup.rs`、`startup/packaged.rs` 与 `startup/scheduled.rs` 读取四类启动项：注册表 Run 键、启动文件夹（解析 `.lnk`）、当前账户的应用包启动任务，以及带登录或开机触发器的非系统计划任务。列表显示程序名称、应用包本地化名称或脚本任务名，并保留原始的项目标识或任务路径。
+`startup.rs`、`startup/packaged.rs` 与 `startup/scheduled.rs` 读取四类启动项：注册表 Run 键、启动文件夹（解析 `.lnk`）、当前账户的应用包启动任务，以及带登录、开机或时间触发器的非系统计划任务。列表显示程序名称、应用包本地化名称或脚本任务名，并保留原始的项目标识或任务路径；计划任务的 `triggers` 保留触发器类型（开机、登录、时间、每天、每周、每月），供界面与 AI 访问显示。
 
-`startup/scheduled.rs` 经 `ITaskService` 在标准权限下遍历任务计划程序目录，跳过 `\Microsoft\Windows` 树及 `\Microsoft` 下运行 Windows 系统组件的任务。仅保留至少含一个已启用登录（`TASK_TRIGGER_LOGON`）或开机（`TASK_TRIGGER_BOOT`）触发器且带可执行操作的任务，并按主体与触发范围区分当前用户、所有用户、SYSTEM 与其他用户。
+`startup/scheduled.rs` 经 `ITaskService` 在标准权限下遍历任务计划程序目录，跳过 `\Microsoft\Windows` 树及 `\Microsoft` 下运行 Windows 系统组件的任务。仅保留至少含一个已启用登录（`TASK_TRIGGER_LOGON`）、开机（`TASK_TRIGGER_BOOT`）或时间（`TASK_TRIGGER_TIME`、`TASK_TRIGGER_DAILY` 等）触发器且带可执行操作的任务。按主体与触发范围区分当前用户、所有用户、SYSTEM 与其他用户。
 
 传统项目按 `StartupApproved` 中的值判断是否启用，应用包结合 AppModel 注册状态、首次激活与用户授权标记判断，计划任务直接读写 `IRegisteredTask` 的启用状态：
 

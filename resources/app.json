@@ -1,6 +1,6 @@
 {
   "productName": "Argus",
-  "version": "0.8.0",
+  "version": "0.9.2",
   "identifier": "dev.argus.taskmanager",
   "publisher": "Argus contributors",
   "copyright": "© 2026 Argus contributors",
@@ -8,6 +8,7 @@
   "community": {
     "url": "https://qm.qq.com/q/97YqJAQRNK",
     "group": "453803497",
+    "discord": "https://discord.gg/DUJzvrTNDq",
     "channel": "https://t.me/argustask"
   },
   "window": {

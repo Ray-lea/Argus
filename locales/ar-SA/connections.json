@@ -58,9 +58,7 @@
   "close": {
     "failed": "تعذّر إغلاق الاتصال {local} → {remote}. {error}",
     "error": {
-      "accessDenied": "تم رفض الوصول. فعّل الخدمة ذات الامتيازات في الإعدادات، أو شغّل Argus كمسؤول.",
-      "accessDeniedPrivileged": "رفض Windows العملية حتى مع صلاحيات المسؤول.",
-      "serviceOutdated": "تم رفض الوصول. إصدار الخدمة ذات الامتيازات غير متوافق؛ حدّث الخدمة وأعد المحاولة."
+      "accessDeniedPrivileged": "رفض Windows العملية حتى مع صلاحيات المسؤول."
     }
   }
 }

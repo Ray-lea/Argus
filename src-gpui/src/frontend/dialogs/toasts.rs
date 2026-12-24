@@ -22,7 +22,8 @@ impl Desktop {
             )
             && self.nav.page != page
         {
-            self.act(FrontendAction::Page(page), window, cx);
+            // The window appears on that page: it is no page change to watch.
+            self.act(FrontendAction::PageInPlace(page), window, cx);
         }
         self.resume_process_rows(cx);
         let tray = info.from == "tray";
@@ -35,10 +36,13 @@ impl Desktop {
             return;
         }
         let away = if tray { "tray" } else { "minimized" };
-        let (field, hidden) = if tray {
-            ("trayInterval", self.held.settings.tray_interval)
+        let Some(hidden) = info.background_interval_ms else {
+            return;
+        };
+        let field = if tray {
+            "trayInterval"
         } else {
-            ("minimizedInterval", self.held.settings.minimized_interval)
+            "minimizedInterval"
         };
         let hidden = hidden as f64;
         let shown = self.interval as f64;
@@ -214,6 +218,8 @@ impl Desktop {
         changed |= self.announce_administrator();
         changed |= self.tick_hotkey(window, cx);
         changed |= self.tick_settings();
+        self.tick_rules(window, cx);
+        self.tick_editor(cx);
         if changed {
             window.refresh();
             cx.notify();
@@ -288,7 +294,7 @@ impl Desktop {
                     .border_1()
                     .border_color(p.stroke_strong)
                     .rounded(px(8.))
-                    // No shadow, as the interface's toasts (`.toast`).
+                    // Toasts omit drop shadows and separate via border + opaque surface.
                     .bg(widgets::solid(p.flyout))
                     .text_color(p.ink)
                     .text_size(theme::font(13.))

@@ -11,6 +11,7 @@ Failures are returned as unlocalized structured `ActionError` values and transla
 - End a process or process tree
 - Set priority
 - Set I/O priority (`ProcessIoPriority`, very low, low, and normal only) and memory priority (`ProcessMemoryPriority`)
+- Set CPU sets (`SetProcessDefaultCpuSets`) on hybrid processors: all cores, P-cores only, or E-cores only; unavailable on other processors, and combinations set by other programs (`Custom`) cannot be set
 - Toggle efficiency mode (EcoQoS plus low priority, matching Windows Task Manager)
 - Suspend and resume a process (calling `NtSuspendProcess` / `NtResumeProcess` once and waiting up to 250 ms to confirm thread state)
 
@@ -56,9 +57,9 @@ When the registry value differs from the SCM's current value, the list shows the
 
 ### Startup items
 
-`startup.rs`, `startup/packaged.rs`, and `startup/scheduled.rs` read four kinds of startup items: registry Run keys, Startup folders (resolving `.lnk` shortcuts), current-account packaged app startup tasks, and non-system scheduled tasks with logon or boot triggers. The list displays the program name, packaged app localized name, or script task name while preserving the original entry identifier or task path.
+`startup.rs`, `startup/packaged.rs`, and `startup/scheduled.rs` read four kinds of startup items: registry Run keys, Startup folders (resolving `.lnk` shortcuts), current-account packaged app startup tasks, and non-system scheduled tasks with logon, boot, or time triggers. The list displays the program name, packaged app localized name, or script task name while preserving the original entry identifier or task path; a scheduled task's `triggers` keeps the trigger types (boot, logon, time, daily, weekly, monthly) for display in the UI and AI access.
 
-`startup/scheduled.rs` traverses the Task Scheduler folder tree via `ITaskService` with standard permissions, skipping the `\Microsoft\Windows` tree and tasks under `\Microsoft` that run Windows system components. It keeps only tasks with at least one enabled logon (`TASK_TRIGGER_LOGON`) or boot (`TASK_TRIGGER_BOOT`) trigger and an executable action, distinguishing current user, all users, SYSTEM, and other users by principal and trigger scope.
+`startup/scheduled.rs` traverses the Task Scheduler folder tree via `ITaskService` with standard permissions, skipping the `\Microsoft\Windows` tree and tasks under `\Microsoft` that run Windows system components. It keeps only tasks with at least one enabled logon (`TASK_TRIGGER_LOGON`), boot (`TASK_TRIGGER_BOOT`), or time (`TASK_TRIGGER_TIME`, `TASK_TRIGGER_DAILY`, and so on) trigger and an executable action. Current user, all users, SYSTEM, and other users are distinguished by principal and trigger scope.
 
 Classic entries determine enabled state from `StartupApproved`, packaged apps combine AppModel registration state, first-activation state, and user-consent flags, and scheduled tasks read and write `IRegisteredTask` enabled state directly:
 

@@ -4,11 +4,14 @@
 use super::super::section_rail::SectionCard;
 use super::*;
 use crate::app_command::{AppCommand, RequestMeta};
+use crate::frontend::file_picker::file_name_part;
 use crate::frontend::widgets::ButtonExt;
+use crate::platform::file_picker::Pick;
 use argus_app::settings::transfer::{self, ImportedConfig};
 use time::OffsetDateTime;
 
 fn suggested_export_name(stem: &str, now: OffsetDateTime) -> String {
+    let stem = file_name_part(stem);
     format!(
         "{stem} {}_{:02}-{:02}-{:02}.json",
         now.date(),
@@ -95,14 +98,17 @@ impl Desktop {
             cx.notify();
             return;
         }
-        let picker = rfd::AsyncFileDialog::new()
-            .set_parent(window)
+        let dialog = rfd::FileDialog::new()
             .add_filter(label("settings.transfer.filter"), &["json"])
-            .set_file_name(name)
-            .save_file();
+            .set_file_name(name);
+        let Some(picker) = self.start_picker(window, cx, "config-export", dialog, Pick::Save)
+        else {
+            return;
+        };
         cx.spawn_in(window, async move |this, cx| {
-            let Some(file) = picker.await else { return };
-            let path = file.path().to_path_buf();
+            let Some(path) = picker.choose().await else {
+                return;
+            };
             let _ = this.update_in(cx, |this, window, cx| {
                 if !this.overlay.busy.insert("configTransfer".into()) {
                     return;
@@ -142,13 +148,16 @@ impl Desktop {
             self.confirm_import_config(imported, window, cx);
             return;
         }
-        let picker = rfd::AsyncFileDialog::new()
-            .set_parent(window)
-            .add_filter(label("settings.transfer.filter"), &["json"])
-            .pick_file();
+        let dialog =
+            rfd::FileDialog::new().add_filter(label("settings.transfer.filter"), &["json"]);
+        let Some(picker) = self.start_picker(window, cx, "config-import", dialog, Pick::File)
+        else {
+            return;
+        };
         cx.spawn_in(window, async move |this, cx| {
-            let Some(file) = picker.await else { return };
-            let path = file.path().to_path_buf();
+            let Some(path) = picker.choose().await else {
+                return;
+            };
             let _ = this.update_in(cx, |this, window, cx| {
                 if !this.overlay.busy.insert("configTransfer".into()) {
                     return;

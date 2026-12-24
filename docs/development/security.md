@@ -17,11 +17,7 @@
 
 ### 进程操作
 
-涉及进程的操作按 PID 与创建时间核对目标身份。
-
-结束操作在同一个已核对身份的句柄上检查关键进程标志，使用 [`IsProcessCritical`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-isprocesscritical)，不另外要求完整的查询权限。成功的否定结果、关键进程和检查失败分别处理；检查失败时拒绝执行，即使请求了强制结束。
-
-以其他账户运行新任务时，密码以按值传递的 `SecretString` 进入 `argus_app::tasks`，`TaskOptions` 的调试输出遮蔽命令与凭据，UTF-8 与 UTF-16 密码缓冲区在释放时清零。
+进程操作按 PID 与创建时间核对目标身份并拦截关键进程，规则见[进程操作与会话](../architecture/core/operations.md)。以其他账户运行新任务时，密码以按值传递的 `SecretString` 进入 `argus_app::tasks`，`TaskOptions` 调试输出遮蔽命令与凭据，UTF-8 与 UTF-16 缓冲区释放时清零。
 
 ### 特权服务
 
@@ -29,14 +25,22 @@
 
 ### 更新签名
 
-> [!IMPORTANT]
-> 保留已安装客户端信任的公钥（包括 `updater.pqPubkeys` 中的后量子公钥），以及签名对版本号的校验。
+客户端使用 `resources/app.json` 中的公钥（及可选后量子公钥）验证更新包和更新说明的签名与版本号，密钥管理与签名流程见[更新签名密钥](release.md#更新签名密钥)。
 
-客户端使用 `resources/app.json` 中的公钥验证更新包和更新说明的签名与版本。列有后量子公钥时，客户端另校验 ML-DSA-65 签名，见[后量子签名](release.md#后量子签名)。签名工作流从 GitHub Secrets 读取私钥，具体流程见[提交与发布](release.md)。
+### 语言插件
+
+[语言插件](../guide/settings/language-plugins.md)来自第三方，一律视为不可信的数据。边界如下：
+
+- **只有数据**：`crates/argus-plugin` 把字节解析为校验过的文字，不访问文件、网络与系统接口，禁止 `unsafe`。依赖范围由 `scripts/tests/plugin-policy.test.mjs` 固定。
+- **每次加载完整校验**：文件大小、条数、字段与每条译文在每次读取时重新检查，不信任此前的结果。
+- **受保护的文字**：授权、删除、结束进程与信任状态的文字不接受插件的译文，未分类的键视为受保护，见[语言插件可以替换的文案](i18n.md#语言插件可以替换的文案)。
+- **文件位置**：插件保存在本机应用数据目录中，文件名由标识的摘要生成，不使用插件提供的文字。目录与文件为链接时拒绝使用。
+- **恢复**：新启用的插件须在 15 秒内确认；使用插件启动时未能完成，下次启动跳过该插件。
+- **其他进程**：特权服务、安装程序与 AI 只读查询不使用插件的文字。日志只记录语言标签与数量。
 
 ### 诊断日志
 
-诊断日志记录失败阶段、系统错误码及直接参与失败的路径，重复错误按类别限频。
+诊断日志仅记录失败阶段、系统错误码与直接参与失败的路径并按类限频，机制见[采集层](../architecture/core.md)。
 
 ### 验证环境
 
@@ -48,10 +52,10 @@
 
 | 依赖 | 当前引入路径 | 维护公告 | 后续方向 |
 | --- | --- | --- | --- |
-| `instant 0.1.13` | `gpui-base`、`gpui-component` | [RUSTSEC-2024-0384](https://rustsec.org/advisories/RUSTSEC-2024-0384.html) | 跟进上游，评估改用 `web-time`，核对动画、光标与撤销记录的计时行为 |
 | `paste 1.0.15` | `gpui-component` | [RUSTSEC-2024-0436](https://rustsec.org/advisories/RUSTSEC-2024-0436.html) | 评估维护中的 `pastey`，复核宏展开 |
-| `chrono 0.4.45` | `gpui-pre`、`gpui-pre-scheduler` | [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) | 跟进上游改用 `jiff` 或 `time`，本地补丁不新增对 `chrono` 的使用 |
-| `ttf-parser 0.25.1` | `gpui-pre` | [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192.html) | 跟进上游迁移直接字体查询，评估 Skrifa／Fontations，保留字体覆盖检查 |
+| `ttf-parser 0.25.1` | `gpui` | [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192.html) | 跟进上游迁移直接字体查询，评估 Skrifa／Fontations，保留字体覆盖检查 |
+
+2026-12-18 迁移到 GPUI Kit 1.0 与官方 `gpui` 0.3.0 后，`instant 0.1.13`（[RUSTSEC-2024-0384](https://rustsec.org/advisories/RUSTSEC-2024-0384.html)）与 `chrono 0.4.45`（[RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)）已不在依赖树中。上表只余 GPUI Kit 引入的 `paste` 与 vendored GPUI 引入的 `ttf-parser`。
 
 2026-12-05 升级到 GPUI Kit 0.12.0 后，GPUI Kit 仍引入 `instant` 与 `paste`，vendored GPUI 引入 `chrono` 与 `ttf-parser`。SVG 依赖 `usvg` 0.49 改用 HarfRust，`rustybuzz`（[RUSTSEC-2026-0206](https://rustsec.org/advisories/RUSTSEC-2026-0206.html)）已不在依赖树中。迁移需与现有的本地 GPUI 补丁一并评估。
 

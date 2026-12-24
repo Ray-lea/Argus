@@ -3,6 +3,8 @@
 use super::held::Held;
 use super::{Desktop, theme, theme::label, widgets};
 use argus_app::config::BuildKind;
+use argus_core::hardware::{SensorState, SupportGap};
+use argus_view_logic::report_text::one_line as clean;
 use gpui_kit::{App, Window};
 
 struct ViewState {
@@ -15,6 +17,7 @@ struct ViewState {
     fonts: [String; 2],
     interval: u64,
     paused: bool,
+    gaps: Vec<SupportGap>,
 }
 
 impl Desktop {
@@ -32,6 +35,7 @@ impl Desktop {
             fonts: argus_view_logic::fonts::FontRole::ALL.map(super::appearance::described_family),
             interval: self.interval,
             paused: self.paused,
+            gaps: self.support_gaps(super::hardware_support::SupportScope::All),
         };
         summary(&self.held, self.snapshot.as_deref(), &view)
     }
@@ -39,26 +43,6 @@ impl Desktop {
 
 fn unknown() -> String {
     label("settings.about.diagnostics.unknown")
-}
-
-/// Metadata may contain line breaks or control characters. Keep each value on
-/// one line, bound its size, and prevent it from closing the Markdown code block.
-fn clean(value: &str) -> String {
-    value
-        .chars()
-        .take(256)
-        .map(|c| {
-            if c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}') {
-                ' '
-            } else if c == '`' {
-                '\''
-            } else {
-                c
-            }
-        })
-        .collect::<String>()
-        .trim()
-        .to_owned()
 }
 
 fn string_opt(value: Option<&str>) -> String {
@@ -164,6 +148,21 @@ fn summary(held: &Held, snapshot: Option<&argus_core::Snapshot>, view: &ViewStat
                 _ => unknown(),
             },
         );
+        let codes: Vec<_> = view.gaps.iter().map(SupportGap::code).collect();
+        row(
+            "settings.hardwareSupport.title",
+            if !codes.is_empty() {
+                codes.join(" / ")
+            } else if hardware
+                .and_then(|h| h.cpu_sensors.as_ref())
+                .is_some_and(|s| s.state == SensorState::Ready)
+            {
+                label("settings.hardwareSupport.none")
+            } else {
+                // Only sensors that read can tell.
+                unknown()
+            },
+        );
     }
     let timestamp = snapshot
         .map(|s| s.timestamp)
@@ -185,6 +184,33 @@ fn summary(held: &Held, snapshot: Option<&argus_core::Snapshot>, view: &ViewStat
                 format!("{cores} / {logical}")
             }
             _ => unknown(),
+        },
+    );
+    row(
+        "performance.cpu.identity",
+        match hardware.map(|h| &h.cpu) {
+            Some(cpu) if cpu.family > 0 => {
+                format!("0x{:X} / 0x{:X} / {}", cpu.family, cpu.model, cpu.stepping)
+            }
+            _ => unknown(),
+        },
+    );
+    // The model and the firmware's version only: no serial number or UUID.
+    let board: Vec<_> = [
+        &info.board.manufacturer,
+        &info.board.product,
+        &info.board.bios,
+    ]
+    .into_iter()
+    .filter_map(|value| value.as_deref().map(clean))
+    .filter(|value| !value.is_empty())
+    .collect();
+    row(
+        "settings.about.diagnostics.board",
+        if board.is_empty() {
+            unknown()
+        } else {
+            board.join(" / ")
         },
     );
     let memory = hardware
@@ -209,14 +235,17 @@ fn summary(held: &Held, snapshot: Option<&argus_core::Snapshot>, view: &ViewStat
         );
     }
     for disk in hardware.map_or(&[][..], |h| &h.disks).iter().take(32) {
-        // Disk model and bus are useful for compatibility reports; omit serials,
+        // Disk model, bus and storage driver are useful for compatibility
+        // reports: the driver decides what the disk is asked. Omit serials,
         // volume labels, drive letters and device paths.
+        let driver = disk.info.driver.as_deref();
         row(
             "common.resource.disk",
             format!(
-                "{} ({})",
+                "{} ({}{})",
                 string_opt(Some(&disk.info.model)),
-                string_opt(Some(disk.info.bus))
+                string_opt(Some(disk.info.bus)),
+                driver.map_or_else(String::new, |driver| format!(", {driver}"))
             ),
         );
     }
@@ -300,6 +329,11 @@ mod tests {
                 task_manager: false,
                 portable: false,
                 kernel_sensors_supported: true,
+                board: argus_core::hardware::BoardIdentity {
+                    manufacturer: Some("Contoso".into()),
+                    product: Some("Example Board".into()),
+                    bios: Some("1.23".into()),
+                },
             },
         )
     }
@@ -314,6 +348,7 @@ mod tests {
             fonts: ["Segoe UI Variable Text".into(), "Cascadia Mono".into()],
             interval: 500,
             paused: false,
+            gaps: Vec::new(),
         }
     }
 
@@ -329,8 +364,7 @@ mod tests {
             id: "private-rule".into(),
             name: "private-rule.exe".into(),
             enabled: true,
-            priority: None,
-            efficiency: None,
+            ..Default::default()
         }];
         let mut replacement = argus_service::taskmgr::Status::default();
         replacement.state = TaskmgrState::Conflict;
@@ -341,23 +375,31 @@ mod tests {
         held.taskmgr = Heard::Told(replacement);
         let snapshot: argus_core::Snapshot = serde_json::from_value(json!({
             "hardware": {
-                "cpu": {"name": "Example CPU", "cores": 14, "logical": 20},
+                "cpu": {"name": "Example CPU", "cores": 14, "logical": 20, "family": 25, "model": 116, "stepping": 1},
+                "cpuSensors": {"state": "ready", "smuState": "unsupportedTable", "smuTableVersion": 4980743},
                 "gpus": [{"info": {"name": "Example GPU", "driverVersion": "610.88", "id": "private-id"}}],
-                "disks": [{"info": {"model": "Example SSD", "bus": "nvme", "serial": "private-serial", "volumes": ["private-volume"]}}],
+                "disks": [{"info": {"model": "Example SSD", "bus": "nvme", "driver": "secnvme", "serial": "private-serial", "volumes": ["private-volume"]}}],
                 "nics": [{"name": "private-network"}]
             },
             "processes": [{"name": "private-process", "commandLine": "private-command"}],
             "sessions": [{"name": "private-account"}]
         }))
         .unwrap();
-        let first = summary(&held, Some(&snapshot), &view());
+        let seen = ViewState {
+            gaps: argus_core::hardware::support_gaps(&snapshot.hardware),
+            ..view()
+        };
+        let first = summary(&held, Some(&snapshot), &seen);
         for expected in [
             "0.5.0+800.g123abcd",
             "26100.4061",
             "Example CPU",
             "Example GPU",
             "610.88",
-            "Example SSD",
+            "Example SSD (nvme, secnvme)",
+            "Contoso / Example Board / 1.23",
+            "0x19 / 0x74 / 1",
+            "amd-smu:004C0007",
             "14 / 20",
             "2400 × 1350 px",
             "1500 × 1125 px",
@@ -377,7 +419,7 @@ mod tests {
         let x64_report = summary(&held, Some(&updated), &view());
         held.info.kernel_sensors_supported = false;
         let arm_report = summary(&held, Some(&updated), &view());
-        assert_eq!(arm_report.lines().count() + 2, x64_report.lines().count());
+        assert_eq!(arm_report.lines().count() + 3, x64_report.lines().count());
     }
 
     #[test]

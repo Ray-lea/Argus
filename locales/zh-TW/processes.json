@@ -1,4 +1,16 @@
 {
+  "treemap": {
+    "unattributed": "未歸屬",
+    "idle": "閒置",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "記憶體",
+      "sideBySide": "左右",
+      "stacked": "上下"
+    },
+    "other": "其他",
+    "filtered": "未匹配"
+  },
   "identityPending": "正在確認處理程序身分，請稍後重試。",
   "countersPending": "正在讀取該處理程序的資源計數。",
   "refreshPending": "正在更新處理程序資料，目前顯示最近一次成功讀取的數值。",
@@ -66,7 +78,7 @@
     },
     "net": {
       "label": "網路",
-      "title": "每秒傳送和接收的位元組數"
+      "title": "每秒傳送和接收的位元組數，不含本機回送"
     },
     "threads": {
       "label": "執行緒",
@@ -130,15 +142,15 @@
     },
     "power": {
       "label": "電源使用量",
-      "title": "依 CPU、GPU 與磁碟活動估算的目前耗電程度；群組顯示成員合計。"
+      "title": "依 CPU、GPU 與磁碟活動估算的目前耗電程度。"
     },
     "powerTrend": {
       "label": "電源使用量趨勢",
-      "title": "最近約兩分鐘的平均耗電程度，依 CPU、GPU 與磁碟活動估算；群組顯示成員合計。"
+      "title": "最近約兩分鐘的估算平均耗電程度。"
     },
     "cpuTime": {
       "label": "CPU 時間",
-      "title": "累計使用者模式與核心模式 CPU 時間；群組顯示成員合計。"
+      "title": "累計使用者模式與核心模式 CPU 時間。"
     },
     "cpuUserTime": {
       "label": "使用者 CPU 時間",
@@ -154,11 +166,11 @@
     },
     "workingSet": {
       "label": "工作集",
-      "title": "目前駐留的實體記憶體，含共用頁面；群組為成員工作集總和。"
+      "title": "目前駐留的實體記憶體（含共用頁面）。"
     },
     "peakWorkingSet": {
       "label": "工作集尖峰",
-      "title": "單一處理程序自啟動以來的工作集尖峰；展開應用程式群組可檢視各處理程序。"
+      "title": "處理程序自啟動以來的工作集尖峰。"
     },
     "commit": {
       "label": "認可大小",
@@ -206,11 +218,11 @@
     },
     "netReceived": {
       "label": "網路接收",
-      "title": "處理程序每秒接收的網路流量。"
+      "title": "處理程序每秒接收的網路流量，不含本機回送。"
     },
     "netSent": {
       "label": "網路傳送",
-      "title": "處理程序每秒傳送的網路流量。"
+      "title": "處理程序每秒傳送的網路流量，不含本機回送。"
     },
     "gpuEngine": {
       "label": "GPU 引擎",
@@ -218,71 +230,71 @@
     },
     "gpuDedicated": {
       "label": "專用 GPU 記憶體",
-      "title": "處理程序目前的專用顯示記憶體駐留讀數；群組顯示成員計數合計。"
+      "title": "處理程序目前的專用顯示記憶體駐留量。"
     },
     "gpuShared": {
       "label": "共用 GPU 記憶體",
-      "title": "處理程序目前的共用 GPU 記憶體駐留讀數；群組顯示成員計數合計。"
+      "title": "處理程序目前的共用 GPU 記憶體駐留量。"
     },
     "peakThreads": {
       "label": "執行緒尖峰",
-      "title": "單一處理程序自啟動以來同時存在的最多執行緒數；展開應用程式群組可檢視各處理程序。"
+      "title": "處理程序自啟動以來同時存在的最多執行緒數。"
     },
     "children": {
       "label": "子處理程序",
-      "title": "由該處理程序啟動且仍在執行的處理程序數；展開應用程式群組可檢視各處理程序。"
+      "title": "由該處理程序啟動且仍在執行的子處理程序數。"
     },
     "runtime": {
       "label": "已執行時間",
-      "title": "單一處理程序自啟動以來經過的時間；展開應用程式群組可檢視各處理程序。"
+      "title": "處理程序自啟動以來經過的時間。"
     },
     "cpuKernel": {
       "label": "核心 CPU",
-      "title": "CPU 使用率中核心模式的部分，依本次重新整理間隔的核心模式與使用者模式 CPU 時間比例拆分；群組顯示成員合計。"
+      "title": "CPU 使用率中的核心模式部分。"
     },
     "cpuUser": {
       "label": "使用者 CPU",
-      "title": "CPU 使用率中使用者模式的部分，依本次重新整理間隔的核心模式與使用者模式 CPU 時間比例拆分；群組顯示成員合計。"
+      "title": "CPU 使用率中的使用者模式部分。"
     },
     "contextSwitchRate": {
       "label": "每秒內容切換",
-      "title": "處理程序各執行緒每秒的內容切換次數；群組顯示成員合計。"
+      "title": "處理程序各執行緒每秒的內容切換次數。"
     },
     "contextSwitches": {
       "label": "內容切換次數",
-      "title": "處理程序現有執行緒累計的內容切換次數，不含已結束的執行緒；群組顯示成員合計。"
+      "title": "處理程序現有執行緒累計的內容切換次數。"
     },
     "sharedWs": {
       "label": "共用工作集",
-      "title": "工作集中可與其他處理程序共用的部分，即工作集減去專用工作集；群組為成員總和。"
+      "title": "工作集中可與其他處理程序共用的部分。"
     },
     "peakCommit": {
       "label": "認可大小尖峰",
-      "title": "單一處理程序自啟動以來專用已認可記憶體的尖峰；展開應用程式群組可檢視各處理程序。"
+      "title": "處理程序自啟動以來專用已認可記憶體的尖峰。"
     },
     "peakVirtualSize": {
       "label": "虛擬位址空間尖峰",
-      "title": "單一處理程序自啟動以來保留與已認可虛擬位址範圍的尖峰；展開應用程式群組可檢視各處理程序。"
+      "title": "處理程序自啟動以來虛擬位址空間的尖峰。"
     },
     "pagedPool": {
       "label": "分頁集區",
-      "title": "計入該處理程序的核心分頁集區記憶體；群組顯示成員合計。"
+      "title": "計入該處理程序的核心分頁集區記憶體。"
     },
     "nonPagedPool": {
       "label": "非分頁集區",
-      "title": "計入該處理程序的核心非分頁集區記憶體，一律駐留實體記憶體；群組顯示成員合計。"
+      "title": "計入該處理程序的核心非分頁集區記憶體（常駐實體記憶體）。"
     },
     "pageFaultRate": {
       "label": "每秒分頁錯誤次數",
-      "title": "每秒分頁錯誤次數，包含軟性分頁錯誤與硬性分頁錯誤；群組顯示成員合計。"
+      "title": "每秒分頁錯誤次數（含軟性與硬性）。"
     },
     "hardFaults": {
       "label": "硬性分頁錯誤次數",
-      "title": "累計硬性分頁錯誤次數，即需從磁碟讀入頁面的分頁錯誤；群組顯示成員合計。"
+      "title": "累計硬性分頁錯誤次數（需從磁碟讀入頁面）。"
     },
     "hardFaultRate": {
       "label": "每秒硬性分頁錯誤次數",
-      "title": "每秒需從磁碟讀入頁面的分頁錯誤次數，持續偏高通常表示實體記憶體不足；群組顯示成員合計。"
+      "title": "每秒硬性分頁錯誤次數，持續偏高通常表示實體記憶體不足。"
     },
     "diskReadOps": {
       "label": "每秒磁碟讀取次數",
@@ -335,12 +347,26 @@
     "type": {
       "label": "類型",
       "title": "系統工作管理員的分類：應用程式、背景處理程序或 Windows 處理程序。"
+    },
+    "signature": {
+      "label": "數位簽章",
+      "title": "程式檔案的簽署者；未簽署或簽章未通過驗證時標明。"
+    },
+    "netLoopback": {
+      "label": "本機回送",
+      "title": "處理程序與本機程式之間每秒傳送和接收的位元組數，不經過網路介面卡，也不計入網路欄。"
+    },
+    "cores": {
+      "label": "CPU 核心",
+      "title": "處理程序可使用的核心，受 CPU 集合或 CPU 同質性限制；沒有限制時為全部核心。"
     }
   },
   "noMatch": "沒有與「{query}」相符的處理程序",
   "efficiencyCount": "{count} 個處理程序處於效率模式",
   "suspended": "已暫停",
   "netRates": "傳送 {sent}，接收 {received}",
+  "netLoopbackRates": "本機回送：傳送 {sent}，接收 {received}",
+  "netLoopbackUnavailable": "特殊權限服務版本較舊，本機回送流量仍計入網路欄。請在設定中更新後單獨檢視。",
   "section": {
     "apps": "應用程式",
     "background": "背景處理程序",
@@ -398,10 +424,13 @@
   "menu": {
     "endAll": "結束全部 {count} 個處理程序",
     "setPriority": "設定優先順序",
+    "priorityAndCores": "優先順序與核心",
     "ioPriority": "I/O 優先順序",
     "memoryPriority": "記憶體優先順序",
+    "cores": "CPU 核心",
     "suspend": "暫停處理程序",
     "resume": "繼續處理程序",
+    "advanced": "進階",
     "addRule": "新增規則",
     "debug": "偵錯",
     "createDump": "建立記憶體傾印檔案",
@@ -545,5 +574,102 @@
   "appMark": {
     "windows": "應用程式：有 {count} 個工作列視窗",
     "suspended": "應用程式：已被 Windows 暫停"
+  },
+  "featured": {
+    "title": "關注的處理程序",
+    "description": "逐項新增需要關注的程式。處理程序的檔案名稱包含所填文字即視為關注，不區分大小寫，例如 argus 包括 argus.exe 與 argus-helper.exe。",
+    "entryHint": "程式檔案名稱或其中一部分，多項以 | 分隔，例如 argus|code.exe",
+    "addEntry": "新增",
+    "removeEntry": "移除「{name}」",
+    "emptyList": "尚無關注的處理程序",
+    "notRunning": "未執行",
+    "duplicate": "此項目已在清單中。",
+    "full": "最多可關注 100 項。",
+    "done": "完成",
+    "showOnly": "僅顯示關注的處理程序",
+    "showAll": "顯示所有處理程序",
+    "manage": "管理關注處理程序…",
+    "manageHint": "可在「更多動作」選單中管理關注的處理程序。",
+    "addProcess": "加入關注",
+    "removeProcess": "取消關注",
+    "none": "關注的處理程序均未執行。"
+  },
+  "subprocess": {
+    "more": "{title}（+{count}）",
+    "role": {
+      "extension": "擴充功能處理程序",
+      "media": "媒體服務",
+      "plugin": "外掛程式處理程序"
+    }
+  },
+  "marks": {
+    "hung": "沒有回應",
+    "hungFor": "視窗沒有回應，已持續約 {span}",
+    "hungMember": "{name} 的視窗沒有回應，已持續約 {span}",
+    "hungCount": "{count} 個處理程序的視窗沒有回應，最久已持續約 {span}",
+    "x86": "32 位元",
+    "x86Hint": "32 位元程式",
+    "x86Count": "{count} 個處理程序為 32 位元程式",
+    "elevated": "以系統管理員身分執行",
+    "elevatedCount": "{count} 個處理程序以系統管理員身分執行",
+    "invalid": "簽章無效",
+    "invalidHint": "數位簽章未通過驗證",
+    "invalidReason": "數位簽章未通過驗證：{reason}",
+    "invalidCount": "{count} 個處理程序的數位簽章未通過驗證",
+    "unsigned": "未簽署",
+    "unsignedHint": "程式檔案沒有數位簽章，無法確認發行者",
+    "unsignedCount": "{count} 個處理程序的程式檔案沒有數位簽章"
+  },
+  "cores": {
+    "all": "全部核心",
+    "performance": "僅效能核心",
+    "efficient": "僅效率核心",
+    "cache": "快取群組 {index}",
+    "group": "處理器群組 {index}",
+    "large": "大快取",
+    "current": "目前：{cores}",
+    "currentAffinity": "同質性：{cores}",
+    "choose": "選擇核心…",
+    "title": "選擇 CPU 核心",
+    "recommended": "建議",
+    "sets": {
+      "name": "CPU 集合",
+      "desc": "由 Windows 優先安排在所選核心上執行。不會改變程式查詢到的同質性，也不影響程式自行繫結的執行緒。"
+    },
+    "affinity": {
+      "name": "CPU 同質性",
+      "desc": "強制限制可用的核心。程式能查詢到此限制，之後啟動的子處理程序也會繼承。"
+    },
+    "invert": "反向選取",
+    "single": "每核心一個執行緒",
+    "numbers": "CPU 編號",
+    "none": "未選擇核心",
+    "chosen": "已選 {cores}",
+    "hint": "拖曳可連續選擇，按住 Alt 單選執行緒",
+    "hintCores": "拖曳可連續選擇",
+    "note": {
+      "all": "不限制核心，由 Windows 在全部核心上排程。",
+      "sets": "通常只在所選核心上執行，處理程序結束後失效。",
+      "affinity": "程式自行繫結的執行緒會改用所選核心，還原預設值後也不會恢復原有繫結。",
+      "group": "CPU 同質性只能在同一處理器群組內選擇。設定後，處理程序重新啟動前無法再使用其他處理器群組。",
+      "differ": "這些處理程序目前使用的核心各不相同，套用後將統一。",
+      "unread": "無法讀取目前使用的核心。"
+    },
+    "other": {
+      "affinity": "另有 CPU 同質性限制：{cores}。實際只使用兩者共有的核心。",
+      "affinityOnly": "另有 CPU 同質性限制：{cores}。與所選核心沒有重疊，CPU 集合不會生效。",
+      "sets": "另有 CPU 集合限制：{cores}。實際只使用兩者共有的核心。",
+      "setsIgnored": "另有 CPU 集合限制：{cores}。與所選核心沒有重疊，將以 CPU 同質性為準。",
+      "liftAffinity": "同時取消同質性限制",
+      "liftSets": "同時取消 CPU 集合限制"
+    },
+    "error": {
+      "unreadable": "請輸入編號或範圍，例如 0–7, 16。",
+      "beyond": "最大編號為 {most}。",
+      "groups": "CPU 同質性只能在同一處理器群組內選擇。",
+      "none": "至少選擇一個核心。"
+    },
+    "reset": "重設為預設值",
+    "apply": "套用"
   }
 }

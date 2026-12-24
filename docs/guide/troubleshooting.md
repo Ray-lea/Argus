@@ -1,6 +1,6 @@
 # 常见报错
 
-本页汇总开启特权服务、管理员运行、内核传感器与任务管理器替换时的常见报错及处理方法。设置页或首次启动引导中，报错下方的**查看解决办法**会打开对应的小节。
+本页汇总开启特权服务、管理员运行、内核传感器与任务管理器替换时的常见报错，以及 NVIDIA 驱动配置引起的录制与启动问题的处理方法。设置页或首次启动引导中，报错下方的**查看解决办法**会打开对应的小节。
 
 ## 目录权限
 
@@ -175,13 +175,30 @@ sc.exe delete ArgusPrivileged
 
 ## 任务管理器启动慢或窗口无响应
 
-遇到启动慢、窗口未显示或显示后无响应时，请记下触发时间和打开方式。在[诊断日志](README.md#日志)中找到 `argus.log`，提交缺陷报告时一并附上同一目录中的 `taskmgr.log`（如有）。
+遇到启动慢、窗口未显示或显示后无响应时，记下触发时间和打开方式，在[诊断日志](README.md#日志)中找到 `argus.log`，提交缺陷报告时一并附上同一目录中的 `taskmgr.log`（如有）。日志中各启动与卡顿诊断字段的含义见[启动与卡顿诊断](../architecture/host.md#启动与卡顿诊断)。
 
-`argus.log` 的启动行用 `entry=show` 标记任务管理器唤起，用 `entry=probe` 标记开启替换时的自检。`entry=invalid` 表示启动参数无效。自检进程通常保持隐藏，应答后退出。若自检期间打开 Argus 或收到登录时的隐藏启动请求，进程会继续运行。若请求由已有实例处理，原窗口继续运行。
+## NVIDIA 即时回放自动录制或启动即崩溃
 
-任务管理器冷启动时，`startup timeline` 记录各步骤的时间，超时时用 `last` 标出最后完成的步骤。启动器完成唤起或自检用时超过 2 秒时，`taskmgr.log` 中会出现 `slow activation`。
+NVIDIA 显示驱动预置的应用配置“GOM - Optical Measuring Techniques”只按文件名 `argus.exe` 识别 GOM 公司的同名测量软件，不检查所在文件夹，因此任何位置的 Argus 主程序都会被当作该软件。NVIDIA App 随之把 Argus 视为游戏，可能出现以下现象：
 
-窗口无响应后又恢复时，请保留 `ui thread stalled` 和 `ui thread recovered` 两行。前者记录当时正在处理的操作，后者记录持续时间。系统睡眠、休眠以及拖动窗口和打开菜单时等待操作的时间不计入卡顿。
+- 开启**即时回放**时，Argus 窗口获得焦点后屏幕角落出现即时回放的指示，保存的回放位于以“GOM - Optical Measuring Techniques”命名的文件夹中。`argus.exe` 退出后录制停止。
+- 0.9.0 之前的版本启动后立即退出，Windows 事件查看器的应用程序错误记录中，故障模块为 `NvPresent64.dll`，异常代码为 `0x80000003`。
+
+这条配置只匹配主程序 `argus.exe`。经任务管理器替换打开的 `argus-taskmgr-ui.exe` 与管理员运行的 `argus-admin.exe` 不受影响，因此同一台电脑上的录制可能随打开方式出现或消失。
+
+使用 NVIDIA 显卡时，[诊断日志](README.md#日志)中的 `argus.log` 在启动时记下驱动为 Argus 选用的应用配置，以 `NVIDIA application profile` 开头。其中出现“GOM - Optical Measuring Techniques”时，即属本节的情况。
+
+### 停止自动录制
+
+以下操作在 NVIDIA App 中进行，需由用户自行完成，Argus 不修改驱动配置。在 NVIDIA App 的叠加层（默认快捷键 Alt+Z）中关闭**即时回放**后，显示 Argus 窗口不再启动录制；需要录制游戏时再开启。
+
+不要通过重命名 `argus.exe` 规避：安装程序与应用内更新只替换 `argus.exe`，改名后的程序不再随之更新，开始菜单的快捷方式也仍指向原文件。
+
+### 启动即崩溃
+
+同样的崩溃记录曾在 NVIDIA Smooth Motion（AI 插帧）对 Argus 生效时出现，关闭 Smooth Motion 后恢复正常。0.9.0 及之后的版本检测到 Smooth Motion 生效时，先在独立进程中测试显卡的绘制，测试失败时临时改用其他显卡或 CPU 绘制，见[硬件加速](settings/animation.md#硬件加速)。
+
+仍使用 0.9.0 之前的版本时，更新到最新版本。暂时无法更新时，在 NVIDIA App 中关闭 Smooth Motion 后再启动 Argus。更新后仍出现同样的崩溃时，记下崩溃时间，提交缺陷报告并附上[诊断日志](README.md#日志)中的 `argus.log`。
 
 ## 其他页面中的报错
 

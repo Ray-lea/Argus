@@ -11,8 +11,7 @@
     "selectTip": "Cliquez sur une application ou un processus pour afficher ses détails. Un second clic annule la sélection.",
     "closeTip": "Utilisez {icon} dans la barre d’outils de la page pour replier le volet.",
     "tips": "Astuces",
-    "tipsCollapse": "Réduire les astuces",
-    "tipsExpand": "Développer les astuces",
+    "tipsDismiss": "Ne plus afficher les astuces",
     "cpu": "Processeur",
     "cores": {
       "one": "{count} cœur",
@@ -51,13 +50,14 @@
     "open": "Afficher les détails de PID {pid}"
   },
   "services": "Services en cours d’exécution ({count})",
+  "tasks": "Tâches ({count})",
   "section": {
     "process": "Processus",
     "resources": "Ressources",
     "totals": "Cumuls",
     "location": "Emplacement du fichier",
     "commandLine": "Ligne de commande",
-    "version": "Version du fichier"
+    "version": "Version et signature"
   },
   "parent": "Processus parent",
   "parentLink": "{name} ({pid})",
@@ -88,6 +88,7 @@
   "workingSet": "Plage de travail",
   "commit": "Taille de validation",
   "peak": " (max. {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "Changements de contexte",
   "pageFaults": "Défauts de page",
   "eventRate": "{value}/s",
@@ -95,7 +96,7 @@
   "hardFaults": " (dont matériels : {value})",
   "operationRate": " ({value} opérations/s)",
   "operations": " ({value} opérations)",
-  "gpuEngine": "({engine})",
+  "gpuEngine": " ({engine})",
   "gpuDedicated": "Mémoire GPU dédiée",
   "gpuShared": "Mémoire GPU partagée",
   "powerTrend": "{level} · tendance : {trend}",
@@ -134,5 +135,22 @@
     "wait": "Code d’attente",
     "cpu": "Temps CPU (ms)",
     "switches": "Changements de contexte"
+  },
+  "signature": {
+    "verified": "Vérifiée",
+    "signed": "Vérifiée · {signer}",
+    "catalog": " (signature de catalogue Windows)",
+    "package": "Package d’application",
+    "packageOf": "Package d’application · {signer}",
+    "installed": " (vérifié par Windows à l’installation)",
+    "offline": "La signature correspond au fichier et cet ordinateur approuve le certificat. La vérification se fait sur cet ordinateur, sans rechercher en ligne si le certificat a été révoqué.",
+    "invalid": "Non valide : {reason}",
+    "modified": "le fichier a été modifié après la signature",
+    "untrusted": "cet ordinateur n’approuve pas le certificat",
+    "expired": "le certificat a expiré",
+    "damaged": "les données de signature ou le certificat ne sont pas conformes",
+    "unconfirmed": "Impossible à confirmer",
+    "unconfirmedHint": "Le fichier porte une signature numérique, mais il manque sur cet ordinateur les certificats émetteurs nécessaires pour la confirmer. Argus ne les récupère pas en ligne.",
+    "checking": "Vérification…"
   }
 }

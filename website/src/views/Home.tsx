@@ -10,6 +10,7 @@ import CurveCompare from "@/components/home/CurveCompare";
 import DeskWindow from "@/components/home/DeskWindow";
 import FeatureCards from "@/components/home/FeatureCards";
 import FileDrop from "@/components/home/FileDrop";
+import { HeroSponsors } from "@/components/home/HeroSponsors";
 import HeroTour from "@/components/home/HeroTour";
 import LatencyBoard from "@/components/home/LatencyBoard";
 import { OpenSource, ProjectStats } from "@/components/home/OpenSource";
@@ -52,7 +53,7 @@ const copy = {
     rich: ["Information-rich", "What Task Manager leaves to other tools, or does not show.", " Only the rows where the two differ."],
     head: ["When you need", "Argus", "Task Manager"],
     ai: ["AI access", "AI clients on this computer can read processes, performance, history, services and startup items through MCP.", " Off by default and without a network port; clients cannot end processes or change settings."],
-    ask: ["Ask an AI client", "The client calls Argus's tools and answers from the latest sample and the saved history; queries do not make Argus sample more.", "Sample conversations and data are made up and do not stand for any particular AI client."],
+    ask: ["Ask an AI client", "The client calls Argus's tools and answers from the latest sample and the saved history; queries do not make Argus sample more.", "Sample conversations and data are simulated."],
     askCopy: { client: "AI client", samples: "Sample questions", enabled: "Enabled", disabled: "Disabled" },
     // Chip, question, what each call found, answer; the calls are in `askCalls`.
     chats: [
@@ -66,7 +67,7 @@ const copy = {
         ["Read-only", "Processes, performance, history, services and startup items can be read; clients cannot end processes or change services, startup items or settings."],
         ["This computer only", "Clients reach Argus through a named pipe that answers only unsandboxed programs of the same Windows user; no network port is opened."],
         ["Off by default", "Turn it on in Settings → AI access; the status card shows the client and time of the latest query."],
-        ["Left out", "Command lines, window titles, account names, network connections and addresses, serial numbers, disk details and SMART data. User folders in paths appear as environment variables."],
+        ["Left out", "Command lines, account names, network connections and addresses, serial numbers, disk details and SMART data. User folders in paths appear as environment variables."],
       ],
       privacy: "An AI client may send query results to the model service it uses; check its privacy terms before turning this on.",
     },
@@ -111,7 +112,7 @@ const copy = {
     rich: ["信息丰富", "任务管理器需要另开工具或无法查看的信息。", "下表只列出两者不同的地方。"],
     head: ["排查需求", "Argus", "任务管理器"],
     ai: ["AI 访问", "本机的 AI 客户端可通过 MCP 只读查询进程、性能、历史记录、服务与启动项。", "默认关闭，不开放网络端口，不能结束进程或更改设置。"],
-    ask: ["向 AI 客户端提问", "AI 客户端调用 Argus 的工具，读取最近一次采样与已保存的历史记录作答，查询不会让 Argus 额外采样。", "示例对话与数据均为虚构，不代表任何特定的 AI 客户端。"],
+    ask: ["向 AI 客户端提问", "AI 客户端调用 Argus 的工具，读取最近一次采样与已保存的历史记录作答，查询不会让 Argus 额外采样。", "示例对话与数据均为模拟。"],
     askCopy: { client: "AI 客户端", samples: "示例问题", enabled: "已启用", disabled: "已禁用" },
     chats: [
       ["昨天下午为什么卡", "昨天下午电脑突然变卡，是什么原因？", ["1 个时段：15:05–15:20，CPU 平均 94%，温度最高 92 °C"], "昨天 15:05–15:20，CPU 占用持续高于 90%，温度最高 92 °C，主要来自 **HandBrakeCLI.exe**（平均 71%），其次是 Code.exe（9%）。可在 Argus 中右键单击该进程，降低优先级或开启效率模式，避免转码拖慢其他操作。"],
@@ -124,7 +125,7 @@ const copy = {
         ["只读", "可查询进程、性能、历史记录、服务与启动项；不能结束进程，也不能更改服务、启动项或设置。"],
         ["仅限本机", "经命名管道通信，只回答同一 Windows 用户、未在沙盒中运行的程序；不开放网络端口。"],
         ["默认关闭", "在“设置 → AI 访问”中开启；访问状态卡片显示最近一次查询的客户端与时间。"],
-        ["不提供", "命令行、窗口标题、账户名、网络连接与地址、序列号、磁盘详情与 SMART 数据。路径中的用户文件夹以环境变量代替。"],
+        ["不提供", "命令行、账户名、网络连接与地址、序列号、磁盘详情与 SMART 数据。路径中的用户文件夹以环境变量代替。"],
       ],
       privacy: "AI 客户端可能把查询结果发送给其使用的模型服务，开启前请确认该客户端的隐私规则。",
     },
@@ -260,7 +261,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             {/* The latest release and what it needs, beside the buttons (under
                 them on a narrow screen). A separator never starts a line. */}
             <div className="hero-meta">
-              <a href="#changelog">
+              <a href={localized(lang, "/changelog/") + "#v" + r.version}>
                 <b className="figures">{r.tag}</b>
                 <span>
                   {t.pill[0]}
@@ -283,6 +284,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             </div>
           </div>
         </div>
+        <HeroSponsors lang={lang} />
         {/* A Windows desktop at the width of the page, drawn at the scale a
             1920 × 1080 one has on a wide screen (home.css, .stage); the window
             can be moved, resized and maximized, and the desktop shown full

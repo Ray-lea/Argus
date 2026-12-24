@@ -50,8 +50,76 @@ impl Drop for Reservation<'_> {
     }
 }
 
+/// History images can be rebuilt from the current sample in prepaint if
+/// their atlas is reset. Other plots keep their original CPU fallback.
+#[derive(Clone)]
+pub(super) enum ChartImage {
+    Pixels(Arc<RenderImage>),
+    #[cfg(target_os = "windows")]
+    Uploaded(gpui_kit::gpui::UploadedChart),
+}
+
+impl ChartImage {
+    /// Drop the only CPU copy after a successful upload. On failure the
+    /// caller can retry the usual image paint with the same source pixels.
+    #[cfg(target_os = "windows")]
+    pub(super) fn upload(&mut self, window: &mut Window) {
+        if let Self::Pixels(image) = self
+            && let Ok(uploaded) = window.upload_chart(image)
+        {
+            *self = Self::Uploaded(uploaded);
+        }
+    }
+
+    pub(super) fn lost(&self, window: &Window) -> bool {
+        match self {
+            Self::Pixels(_) => false,
+            #[cfg(target_os = "windows")]
+            Self::Uploaded(image) => !image.is_resident(window),
+        }
+    }
+
+    pub(super) fn id(&self) -> gpui_kit::gpui::ImageId {
+        match self {
+            Self::Pixels(image) => image.id,
+            #[cfg(target_os = "windows")]
+            Self::Uploaded(image) => image.id(),
+        }
+    }
+
+    pub(super) fn bytes(&self) -> usize {
+        match self {
+            Self::Pixels(image) => image.as_bytes(0).map_or(0, <[u8]>::len),
+            #[cfg(target_os = "windows")]
+            Self::Uploaded(_) => 0,
+        }
+    }
+
+    pub(super) fn release(self, window: &mut Window, cx: Option<&mut App>) {
+        match self {
+            Self::Pixels(image) => match cx {
+                Some(cx) => cx.drop_image(image, Some(window)),
+                None => {
+                    let _ = window.drop_image(image);
+                }
+            },
+            #[cfg(target_os = "windows")]
+            Self::Uploaded(image) => image.release(window),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn pixels(&self) -> &RenderImage {
+        match self {
+            Self::Pixels(image) => image,
+            #[cfg(target_os = "windows")]
+            Self::Uploaded(_) => panic!("expected a worker result before upload"),
+        }
+    }
+}
+
 pub(super) struct Texture {
-    pub(super) image: Arc<RenderImage>,
+    pub(super) image: ChartImage,
     pub(super) series: Arc<Vec<Series>>,
     #[cfg(target_os = "windows")]
     pub(super) has_fill: bool,
@@ -105,7 +173,7 @@ impl Surface {
 
 pub(in crate::frontend) struct ImageSurface {
     pub(super) handle: Option<PaintedPrimitive>,
-    pub(super) _image: Arc<RenderImage>,
+    pub(super) image: ChartImage,
     pub(super) offset: Point<Pixels>,
     pub(super) size: Size<Pixels>,
     pub(super) plot_size: Size<Pixels>,
@@ -288,10 +356,30 @@ thread_local! {
         const { RefCell::new(std::collections::VecDeque::new()) };
 }
 
-pub(super) fn release_sparks(window: &mut Window) {
+pub(super) fn retained_sparks() -> argus_core::diagnostics::memory::Estimate {
+    let mut size = argus_core::diagnostics::memory::Estimate::default();
+    for cache in [&SPARKS, &DOTS] {
+        cache.with_borrow(|images| {
+            size.count += images.len();
+            size.bytes += images.capacity() * size_of::<(u64, Arc<RenderImage>)>()
+                + images
+                    .iter()
+                    .filter_map(|(_, i)| i.as_bytes(0))
+                    .map(<[u8]>::len)
+                    .sum::<usize>();
+        });
+    }
+    size
+}
+
+pub(in crate::frontend) fn release_sparklines(window: &mut Window) {
     for (_, image) in SPARKS.with_borrow_mut(std::mem::take) {
         let _ = window.drop_image(image);
     }
+}
+
+pub(super) fn release_sparks(window: &mut Window) {
+    release_sparklines(window);
     for (_, image) in DOTS.with_borrow_mut(std::mem::take) {
         let _ = window.drop_image(image);
     }

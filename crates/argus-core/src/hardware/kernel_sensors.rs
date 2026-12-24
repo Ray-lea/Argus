@@ -1,5 +1,6 @@
 //! The fixed, read-only sensor snapshot returned by the privileged broker.
 
+use super::{UnsupportedCpu, UnsupportedSmuTable};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -260,6 +261,15 @@ pub enum CpuLimitReason {
     Power,
     Current,
     CrossDomain,
+    // From Intel's core performance limit reasons register.
+    PowerLimit1,
+    PowerLimit2,
+    MaxTurbo,
+    TurboAttenuation,
+    VrThermal,
+    AverageThermal,
+    Residency,
+    Other,
 }
 
 impl CpuLimitReason {
@@ -271,6 +281,14 @@ impl CpuLimitReason {
             Self::Power => "power",
             Self::Current => "current",
             Self::CrossDomain => "crossDomain",
+            Self::PowerLimit1 => "powerLimit1",
+            Self::PowerLimit2 => "powerLimit2",
+            Self::MaxTurbo => "maxTurbo",
+            Self::TurboAttenuation => "turboAttenuation",
+            Self::VrThermal => "vrThermal",
+            Self::AverageThermal => "averageThermal",
+            Self::Residency => "residency",
+            Self::Other => "other",
         }
     }
 }
@@ -324,6 +342,7 @@ pub enum BoardMetricKind {
     BatteryVolts,
     VrmCelsius,
     MotherboardCelsius,
+    ChipsetCelsius,
 }
 
 impl BoardMetricKind {
@@ -337,6 +356,7 @@ impl BoardMetricKind {
             Self::BatteryVolts => "batteryVolts",
             Self::VrmCelsius => "vrmCelsius",
             Self::MotherboardCelsius => "motherboardCelsius",
+            Self::ChipsetCelsius => "chipsetCelsius",
         }
     }
 }
@@ -404,7 +424,22 @@ pub struct IntegratedGpuLimit {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct CpuSensors {
+    /// Service-local timing of a potential SMU reference. Only relative
+    /// durations of an explicit sample cross the service boundary.
+    #[serde(skip)]
+    pub reference_started: Option<std::time::Instant>,
+    #[serde(skip)]
+    pub package_interval_ms: Option<u32>,
+    #[serde(skip)]
+    pub held_control: bool,
+    #[serde(skip)]
+    pub held_ccd: bool,
     pub state: SensorState,
+    /// Why the state is `Unsupported`; older services do not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsupported_cpu: Option<UnsupportedCpu>,
+    /// Older builds sharing this development protocol have no memory operation.
+    pub memory_snapshot_available: bool,
     pub package_celsius: Option<f32>,
     /// AMD control temperature; do not silently present Tctl as Tdie.
     pub control_celsius: Option<f32>,
@@ -420,8 +455,14 @@ pub struct CpuSensors {
     pub cores: Vec<CpuCoreSensors>,
     pub smu_state: Option<SmuState>,
     pub smu_table_version: Option<u32>,
+    /// Why the table is not decoded; older services do not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsupported_smu_table: Option<UnsupportedSmuTable>,
     pub thermal_throttling: Option<bool>,
     pub board_sensor: Option<String>,
+    /// The ID of a Super I/O chip that is found but not supported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unknown_board_chip: Option<u16>,
     pub board_fans: Vec<CpuFanReading>,
     pub board_metrics: Vec<BoardMetric>,
     pub limits: Vec<CpuLimitStatus>,

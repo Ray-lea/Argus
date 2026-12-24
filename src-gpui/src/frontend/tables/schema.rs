@@ -24,6 +24,7 @@ pub(super) enum CellKind {
     StartType,
     Enabled,
     StartupLocation,
+    StartupTrigger,
     ProcessText,
     /// Task Manager's type of a process, after a dot in the colour of its
     /// category's heading.
@@ -36,6 +37,9 @@ pub(super) enum CellKind {
     AddressSpace,
     /// A power estimate shown as its level.
     Power,
+    /// The cores a process is kept to: a strip of the processor where it is
+    /// limited, and which they are.
+    Cores,
 }
 /// A CSS grid track from the tables: a fixed width or `minmax(min, fr)`.
 /// The service and startup lists size theirs by their contents instead
@@ -110,6 +114,12 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
                 "startup.column.location",
                 StartupLocation,
                 Fit(100., 280.),
+            ),
+            (
+                "trigger",
+                "startup.column.trigger",
+                StartupTrigger,
+                Fit(60., 160.),
             ),
             ("command", "common.command", MonoDim, Fill(240.)),
         ],
@@ -192,6 +202,7 @@ pub(super) fn process_fields(
                 Format::Timestamp => CellKind::Timestamp,
                 Format::Boolean => CellKind::ProcessBoolean,
                 Format::Power => CellKind::Power,
+                Format::Cores => CellKind::Cores,
             };
             Field {
                 key: column.key,
@@ -211,6 +222,7 @@ pub(super) fn process_fields(
                         | Format::Timestamp
                         | Format::Boolean
                         | Format::Power
+                        | Format::Cores
                 ),
             }
         })

@@ -17,7 +17,7 @@
     "start": "Observar proceso",
     "stop": "Detener registro",
     "delete": "Eliminar registro",
-    "note": "Cada ejecución desde la misma ruta se registra por separado. Los datos se conservan hasta 7 días. Si se alcanza el límite de almacenamiento, se borran antes los más antiguos. Detener la grabación conserva los datos. Eliminarla finaliza la observación y borra el registro. Tras reiniciar Argus, se debe iniciar otra observación.",
+    "note": "Los registros se conservan hasta 7 días; tras reiniciar Argus es necesario volver a iniciar la observación.",
     "metric": {
       "memory": "Conjunto de trabajo privado",
       "commit": "Memoria privada comprometida"
@@ -122,6 +122,7 @@
       "memCompressed": "Memoria comprimida",
       "pagedPool": "Bloque paginado",
       "nonpagedPool": "Bloque no paginado",
+      "memoryTemp": "Temperatura de la memoria",
       "batteryRate": "Potencia de carga y descarga de la batería",
       "batteryVoltage": "Voltaje de la batería",
       "batteryTemp": "Temperatura de la batería",
@@ -140,6 +141,7 @@
       "memCompressed": "Comprimida",
       "pagedPool": "Bloque paginado",
       "nonpagedPool": "Bloque no paginado",
+      "memoryTemp": "Temp. memoria",
       "batteryRate": "Potencia batería",
       "batteryVoltage": "Voltaje batería",
       "batteryTemp": "Temp. batería"
@@ -157,6 +159,8 @@
     "gpuShared": "Memoria compartida de GPU de {name}",
     "gpuPower": "Potencia de {name}",
     "gpuClock": "Velocidad de {name}",
+    "gpuHotspot": "Temperatura del punto caliente de {name}",
+    "gpuMemoryTemp": "Temperatura de VRAM de {name}",
     "gpuFan": "Ventilador de {name}"
   },
   "part": {
@@ -222,6 +226,7 @@
     "frame": "Registro de 5 segundos",
     "average": "Promedio",
     "allGpus": "Uso en todas las GPU (no registrado por GPU)",
+    "gpuMemoryPeaks": "Todas las GPU · Suma de picos de VRAM por proceso",
     "hint": "Clic para fijar · Clic derecho para lo último · Esc para borrar",
     "otherPrograms": {
       "one": "{count} programa más",
@@ -239,6 +244,7 @@
     "moment": "Procesos a las {time}",
     "range": "Procesos de {range}",
     "pid": "PID {pid}",
+    "lastSeen": "La última vez que Argus lo vio en ejecución: {mark}",
     "loading": "Leyendo…",
     "modeMoment": "Momento",
     "modeRange": "Intervalo",
@@ -399,6 +405,8 @@
     "gpuShared": "Memoria compartida de GPU",
     "gpuPower": "Potencia",
     "gpuClock": "Velocidad",
+    "gpuHotspot": "Temperatura del punto caliente",
+    "gpuMemoryTemp": "Temperatura de VRAM",
     "gpuFan": "Ventilador"
   },
   "page": {

@@ -2,7 +2,10 @@
 //! pairs of the two that clients use. Carrying a request out is in
 //! `operations`.
 
-use argus_core::actions::{ActionError, IoPriority, MemoryPriority, Priority};
+use argus_core::actions::{
+    ActionError, CoreChange, CoreLimits, IoPriority, MemoryPriority, Priority,
+};
+use argus_core::rules::RuleActions;
 use argus_core::services::{ServiceAction, StartType};
 use argus_core::{BirthTime, ProcessBirthMs};
 use serde::{Deserialize, Serialize};
@@ -17,6 +20,9 @@ pub enum Operation {
     RestoreTaskManager,
     NetworkSnapshot,
     SensorSnapshot {},
+    MemorySnapshot {},
+    /// Frames of the AMD power table, only where its layout is not known.
+    SmuTableSample {},
     DiskSnapshot {},
     DiskDetails {
         index: u32,
@@ -24,11 +30,19 @@ pub enum Operation {
     FindHandles {
         paths: Vec<String>,
     },
+    /// What a rule asks of a process. Answered with `Reply::Cores` where it
+    /// sets the cores, and `Reply::Done` otherwise.
     ApplyRule {
         pid: u32,
         create_time: ProcessBirthMs,
         priority: Option<Priority>,
         efficiency: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        io_priority: Option<IoPriority>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        memory_priority: Option<MemoryPriority>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cores: Option<CoreChange>,
     },
     Terminate {
         pid: u32,
@@ -53,6 +67,11 @@ pub enum Operation {
         pid: u32,
         create_time: ProcessBirthMs,
         priority: MemoryPriority,
+    },
+    Cores {
+        pid: u32,
+        create_time: ProcessBirthMs,
+        change: CoreChange,
     },
     Suspend {
         pid: u32,
@@ -110,8 +129,12 @@ pub enum Reply {
     DiskFailed(argus_core::disk_process::DiskFailure),
     DiskDetails(Box<argus_core::hardware::disk_details::DiskDetails>),
     Sensors(Box<argus_core::hardware::CpuSensors>),
+    Memory(Option<argus_core::hardware::MemorySensors>),
+    SmuTable(Box<argus_core::hardware::SmuTableSample>),
     Handles(argus_core::handles::HandleReport),
     Priority(Priority),
+    /// What the process is kept to after the change.
+    Cores(CoreLimits),
     Error(ActionError),
     ProtocolMismatch {
         protocol: u32,
@@ -119,7 +142,7 @@ pub enum Reply {
 }
 
 /// Typed binding between a wire `Operation` and the `Reply` variant expected
-/// from the service (`PROTOCOL = 13`).
+/// from the service (`crate::PROTOCOL`).
 pub trait RpcOperation {
     type Output;
     fn into_operation(self) -> Operation;
@@ -157,6 +180,20 @@ impl RpcOperation for NetworkSnapshotOp {
     }
 }
 
+pub(crate) struct MemorySnapshotOp;
+impl RpcOperation for MemorySnapshotOp {
+    type Output = Option<argus_core::hardware::MemorySensors>;
+    fn into_operation(self) -> Operation {
+        Operation::MemorySnapshot {}
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        match reply {
+            Reply::Memory(frame) => Ok(frame),
+            _ => Err(crate::util::INCOMPATIBLE),
+        }
+    }
+}
+
 pub(crate) struct SensorSnapshotOp;
 impl RpcOperation for SensorSnapshotOp {
     type Output = Box<argus_core::hardware::CpuSensors>;
@@ -185,22 +222,26 @@ impl RpcOperation for DiskSnapshotOp {
 pub(crate) struct ApplyRuleOp {
     pub pid: u32,
     pub create_time: ProcessBirthMs,
-    pub priority: Option<Priority>,
-    pub efficiency: Option<bool>,
+    pub actions: RuleActions,
 }
 impl RpcOperation for ApplyRuleOp {
-    type Output = Result<(), ActionError>;
+    /// The cores the process is kept to, where the rule sets them.
+    type Output = Result<Option<CoreLimits>, ActionError>;
     fn into_operation(self) -> Operation {
         Operation::ApplyRule {
             pid: self.pid,
             create_time: self.create_time,
-            priority: self.priority,
-            efficiency: self.efficiency,
+            priority: self.actions.priority,
+            efficiency: self.actions.efficiency,
+            io_priority: self.actions.io_priority,
+            memory_priority: self.actions.memory_priority,
+            cores: self.actions.cores,
         }
     }
     fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
         match reply {
-            Reply::Done => Ok(Ok(())),
+            Reply::Done => Ok(Ok(None)),
+            Reply::Cores(limits) => Ok(Ok(Some(limits))),
             Reply::Error(e) => Ok(Err(e)),
             _ => Err(crate::util::INCOMPATIBLE),
         }
@@ -216,10 +257,7 @@ impl Operation {
                 }
             }
             Self::FindHandles { paths } => argus_core::handles::validate_paths(paths)?,
-            Self::ApplyRule {
-                pid, create_time, ..
-            }
-            | Self::Terminate { pid, create_time }
+            Self::Terminate { pid, create_time }
             | Self::Priority {
                 pid, create_time, ..
             }
@@ -235,6 +273,37 @@ impl Operation {
                 if *pid <= 4
                     || *pid == std::process::id()
                     || !matches!(create_time.birth(), BirthTime::Verified(_))
+                {
+                    return Err(ActionError::Refused);
+                }
+            }
+            // As the operations of its parts below.
+            Self::ApplyRule {
+                pid,
+                create_time,
+                io_priority,
+                cores,
+                ..
+            } => {
+                if *pid <= 4
+                    || *pid == std::process::id()
+                    || !matches!(create_time.birth(), BirthTime::Verified(_))
+                    || io_priority.is_some_and(|priority| !priority.settable())
+                    || cores.as_ref().is_some_and(|change| !change.acceptable())
+                {
+                    return Err(ActionError::Refused);
+                }
+            }
+            // Whether the processors exist is for the action to check.
+            Self::Cores {
+                pid,
+                create_time,
+                change,
+            } => {
+                if *pid <= 4
+                    || *pid == std::process::id()
+                    || !matches!(create_time.birth(), BirthTime::Verified(_))
+                    || !change.acceptable()
                 {
                     return Err(ActionError::Refused);
                 }
@@ -279,6 +348,8 @@ impl Operation {
             Self::Ping
             | Self::NetworkSnapshot
             | Self::SensorSnapshot {}
+            | Self::MemorySnapshot {}
+            | Self::SmuTableSample {}
             | Self::DiskSnapshot {}
             | Self::RestoreTaskManager => {}
         }
@@ -330,6 +401,32 @@ mod tests {
     }
 
     #[test]
+    fn a_table_sample_takes_no_argument_and_its_reply_fits_the_frame() {
+        use argus_core::hardware::{CpuCoreSensors, CpuSensors, SmuTableFrame, SmuTableSample};
+        assert!(serde_json::from_str::<Operation>(r#"{"op":"smuTableSample"}"#).is_ok());
+        for input in [
+            r#"{"op":"smuTableSample","address":4096}"#,
+            r#"{"op":"smuTableSample","version":4980743}"#,
+            r#"{"op":"smuTableSample","bytes":65536}"#,
+        ] {
+            assert!(serde_json::from_str::<Operation>(input).is_err());
+        }
+        let frame = SmuTableFrame {
+            words: vec![u32::MAX; 1024],
+            readings: CpuSensors {
+                cores: vec![CpuCoreSensors::default(); 64],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let reply = Reply::SmuTable(Box::new(SmuTableSample {
+            frames: vec![frame; 3],
+            ..Default::default()
+        }));
+        assert!(serde_json::to_vec(&reply).unwrap().len() < MAX_REPLY / 4);
+    }
+
+    #[test]
     fn io_and_memory_priority_refuse_reserved_levels_and_protected_targets() {
         let io = |pid, create_time, priority| Operation::IoPriority {
             pid,
@@ -369,6 +466,100 @@ mod tests {
             r#"{"op":"ioPriority","pid":1234,"create_time":1,"priority":"idle"}"#,
             r#"{"op":"memoryPriority","pid":1234,"create_time":1,"priority":6}"#,
             r#"{"op":"memoryPriority","pid":1234,"create_time":1,"priority":"low","tree":true}"#,
+        ] {
+            assert!(serde_json::from_str::<Operation>(invalid).is_err());
+        }
+    }
+
+    #[test]
+    fn a_rule_is_held_to_what_its_parts_are_and_an_earlier_one_reads() {
+        use argus_core::actions::Processors;
+        let rule = |io_priority, cores| Operation::ApplyRule {
+            pid: 1234,
+            create_time: ProcessBirthMs::from_raw(1),
+            priority: None,
+            efficiency: None,
+            io_priority,
+            memory_priority: None,
+            cores,
+        };
+        let affinity = |masks: Vec<u64>| {
+            Some(CoreChange {
+                sets: None,
+                affinity: Some(Processors::from(masks)),
+            })
+        };
+        assert!(
+            rule(Some(IoPriority::Low), affinity(vec![0, 1]))
+                .validate()
+                .is_ok()
+        );
+        for refused in [
+            rule(Some(IoPriority::High), None),
+            rule(None, affinity(vec![1, 1])),
+            rule(None, Some(CoreChange::default())),
+        ] {
+            assert!(matches!(refused.validate(), Err(ActionError::Refused)));
+        }
+        // A rule without the parts added later is sent as it was before them.
+        let sent = serde_json::to_string(&rule(None, None)).unwrap();
+        assert!(!sent.contains("io_priority") && !sent.contains("cores"));
+        assert!(serde_json::from_str::<Operation>(&sent).is_ok());
+    }
+
+    #[test]
+    fn cores_refuse_empty_changes_and_protected_targets() {
+        use argus_core::actions::Processors;
+        let cores = |pid, create_time, change: CoreChange| Operation::Cores {
+            pid,
+            create_time: ProcessBirthMs::from_raw(create_time),
+            change,
+        };
+        let sets = |processors| CoreChange {
+            sets: Some(processors),
+            affinity: None,
+        };
+        let affinity = |processors| CoreChange {
+            sets: None,
+            affinity: Some(processors),
+        };
+        let some = Processors::of_group(0, 0b1100);
+        for (pid, create_time) in [(0, 1), (4, 1), (std::process::id(), 1), (1234, 0)] {
+            assert!(matches!(
+                cores(pid, create_time, sets(some.clone())).validate(),
+                Err(ActionError::Refused)
+            ));
+        }
+        for change in [
+            CoreChange::default(),
+            // An affinity across processor groups, which no process has.
+            affinity(Processors::from(vec![1, 1])),
+        ] {
+            assert!(matches!(
+                cores(1234, 1, change).validate(),
+                Err(ActionError::Refused)
+            ));
+        }
+        for change in [
+            sets(some.clone()),
+            sets(Processors::from(vec![1, 1])),
+            sets(Processors::default()),
+            affinity(some),
+            affinity(Processors::default()),
+        ] {
+            let sent = serde_json::to_string(&cores(1234, 1, change.clone())).unwrap();
+            let Operation::Cores { change: read, .. } = serde_json::from_str(&sent).unwrap() else {
+                panic!("wrong operation");
+            };
+            // Lifting a limit must not arrive as leaving it alone.
+            assert_eq!(read, change);
+            assert!(cores(1234, 1, read).validate().is_ok());
+        }
+        for invalid in [
+            r#"{"op":"cores","pid":1234,"create_time":1}"#,
+            r#"{"op":"cores","pid":1234,"create_time":1,"change":{"sets":"all"}}"#,
+            r#"{"op":"cores","pid":1234,"create_time":1,"change":{"sets":[-1]}}"#,
+            r#"{"op":"cores","pid":1234,"create_time":1,"change":{"sets":[1],"mask":3}}"#,
         ] {
             assert!(serde_json::from_str::<Operation>(invalid).is_err());
         }
@@ -511,6 +702,7 @@ mod tests {
             counters: (0..crate::network::MAX_COUNTERS)
                 .map(|_| (u32::MAX, u64::MAX, u64::MAX, u64::MAX, u64::MAX))
                 .collect(),
+            loopback: vec![(u64::MAX, u64::MAX); crate::network::MAX_COUNTERS],
         }));
         assert!(serde_json::to_vec(&reply).unwrap().len() < MAX_REPLY);
     }

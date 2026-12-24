@@ -9,7 +9,7 @@ use argus_core::monitors::{DeskStyle, Metric, Reading, TaskbarStyle, Thresholds,
 use argus_core::tr;
 use serde_json::Value;
 
-use crate::heat::{Bounds, DISK_WARNING, HIGH, Heat, LOW_BATTERY, Level};
+use crate::heat::{Bounds, DISK_WARNING, GPU_HOT, HIGH, Heat, LOW_BATTERY, Level};
 use crate::model;
 use crate::sensor_gap::SensorGap;
 use crate::taskbar_layout::{Cell as TaskbarCell, Group as TaskbarGroup, Tone as TaskbarTone};
@@ -23,7 +23,7 @@ pub const MARGIN: f32 = 24.;
 /// Off every display: where the window is laid out before it first shows.
 pub const AWAY: i32 = -32000;
 /// An idle disk's or adapter's curve stays low below this rate, 1 MB/s.
-const RATE_FLOOR: f64 = 1_048_576.;
+pub const RATE_FLOOR: f64 = 1_048_576.;
 /// How many samples a taskbar curve shows.
 const CURVE: usize = 40;
 /// How many samples a desktop monitor curve shows.
@@ -35,8 +35,19 @@ pub type Curve = Vec<Vec<f32>>;
 
 // ---- Stable device keys ---------------------------------------------------------
 
+/// Bus component of a persisted disk key. Keep iSCSI under the former
+/// catch-all bus name so existing monitor readings and rail preferences match.
+fn disk_key_bus(bus: &str) -> &str {
+    if bus == "iscsi" { "other" } else { bus }
+}
+
 pub fn disk_key(info: &argus_core::hardware::DiskInfo) -> String {
-    format!("disk:{}|{}|{}", info.bus, info.model, info.size)
+    format!(
+        "disk:{}|{}|{}",
+        disk_key_bus(info.bus),
+        info.model,
+        info.size
+    )
 }
 
 pub fn nic_key(info: &argus_core::hardware::NicInfo) -> String {
@@ -45,6 +56,12 @@ pub fn nic_key(info: &argus_core::hardware::NicInfo) -> String {
 
 pub fn gpu_key(info: &argus_core::hardware::GpuInfo) -> String {
     format!("gpu:{}", info.name)
+}
+
+/// A motherboard fan's key: its channel on the board's sensor chip, which
+/// stays the same across restarts.
+pub fn fan_key(channel: u8) -> String {
+    format!("fan:{channel}")
 }
 
 pub fn npu_key(npu: &argus_core::hardware::NpuStats) -> String {
@@ -66,7 +83,7 @@ pub fn stable_key(kind: &str, info: &Value) -> String {
     match kind {
         "disk" => format!(
             "disk:{}|{}|{}",
-            field(info, "bus"),
+            disk_key_bus(field(info, "bus")),
             field(info, "model"),
             info["size"].as_u64().unwrap_or(0)
         ),
@@ -129,8 +146,11 @@ pub fn metric_key(metric: Metric) -> &'static str {
         Metric::CpuPower => "cpuPower",
         Metric::Memory => "memory",
         Metric::MemoryUsed => "memoryUsed",
+        Metric::MemoryTemperature => "memoryTemperature",
         Metric::Gpu => "gpu",
         Metric::GpuTemperature => "gpuTemperature",
+        Metric::GpuHotspot => "gpuHotspot",
+        Metric::GpuMemoryTemperature => "gpuMemoryTemperature",
         Metric::GpuMemory => "gpuMemory",
         Metric::GpuClock => "gpuClock",
         Metric::GpuPower => "gpuPower",
@@ -139,6 +159,7 @@ pub fn metric_key(metric: Metric) -> &'static str {
         Metric::DiskActive => "diskActive",
         Metric::DiskTemperature => "diskTemperature",
         Metric::Network => "network",
+        Metric::BoardFan => "boardFan",
         Metric::Battery => "battery",
         Metric::BatteryPower => "batteryPower",
         Metric::Uptime => "uptime",
@@ -151,14 +172,90 @@ pub fn device_kind(metric: Metric) -> Option<&'static str> {
     match metric {
         Metric::Gpu
         | Metric::GpuTemperature
+        | Metric::GpuHotspot
+        | Metric::GpuMemoryTemperature
         | Metric::GpuMemory
         | Metric::GpuClock
         | Metric::GpuPower
         | Metric::GpuFan => Some("gpu"),
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => Some("disk"),
         Metric::Network => Some("network"),
+        Metric::BoardFan => Some("fan"),
         _ => None,
     }
+}
+
+/// The metrics that may be missing because the kernel sensors are off or
+/// cannot read (`mark_sensor_gaps`).
+pub fn sensor_backed(metric: Metric) -> bool {
+    matches!(
+        metric,
+        Metric::CpuTemperature
+            | Metric::CpuPower
+            | Metric::MemoryTemperature
+            | Metric::GpuTemperature
+            | Metric::BoardFan
+    )
+}
+
+/// Whether `metric` of `device` (the default device without one) is worth
+/// offering on this computer: most do not report a GPU's hottest spot, its
+/// memory's temperature, the memory modules' or the motherboard's fans.
+/// Powered down, a GPU reports none of them, and is taken to.
+pub fn offered(
+    snapshot: Option<&argus_core::Snapshot>,
+    metric: Metric,
+    device: Option<&str>,
+) -> bool {
+    let Some(hardware) = snapshot.map(|s| &s.hardware) else {
+        return !matches!(
+            metric,
+            Metric::GpuHotspot
+                | Metric::GpuMemoryTemperature
+                | Metric::MemoryTemperature
+                | Metric::BoardFan
+        );
+    };
+    let gpu = |reads: fn(&argus_core::hardware::GpuDetails) -> Option<f32>| {
+        let gpu = match device {
+            None => main_gpu(hardware),
+            Some(key) => devices(snapshot, "gpu")
+                .iter()
+                .find(|gpu| gpu.key == key)
+                .and_then(Device::gpu),
+        };
+        gpu.is_some_and(|gpu| gpu.low_power || gpu.details.as_deref().and_then(reads).is_some())
+    };
+    match metric {
+        Metric::GpuHotspot => gpu(|details| details.hotspot_c),
+        Metric::GpuMemoryTemperature => gpu(|details| details.memory_c),
+        Metric::MemoryTemperature => memory_temperature(hardware).is_some(),
+        Metric::BoardFan => !board_fans(hardware).is_empty(),
+        _ => true,
+    }
+}
+
+/// Whether `metric` is worth offering for any device of this computer.
+pub fn offered_anywhere(snapshot: Option<&argus_core::Snapshot>, metric: Metric) -> bool {
+    offered(snapshot, metric, None)
+        || matches!(metric, Metric::GpuHotspot | Metric::GpuMemoryTemperature)
+            && devices(snapshot, "gpu")
+                .iter()
+                .any(|gpu| offered(snapshot, metric, Some(&gpu.key)))
+}
+
+/// The hottest memory module's temperature, °C.
+fn memory_temperature(hardware: &argus_core::hardware::Hardware) -> Option<f64> {
+    let sensors = hardware.memory_sensors.as_deref()?;
+    sensors.hottest_celsius().map(f64::from)
+}
+
+/// The motherboard's fans that turn, in the order of its channels.
+fn board_fans(hardware: &argus_core::hardware::Hardware) -> &[argus_core::hardware::CpuFanReading] {
+    hardware
+        .cpu_sensors
+        .as_ref()
+        .map_or(&[], |sensors| &sensors.board_fans)
 }
 
 /// The metrics that show two rates rather than one value.
@@ -171,6 +268,7 @@ enum DeviceSample<'a> {
     Gpu(&'a argus_core::hardware::GpuStats),
     Disk(&'a argus_core::hardware::DiskStats),
     Nic(&'a argus_core::hardware::NicStats),
+    Fan(&'a argus_core::hardware::CpuFanReading),
 }
 
 impl<'a> DeviceSample<'a> {
@@ -189,6 +287,12 @@ impl<'a> DeviceSample<'a> {
     fn as_nic(self) -> Option<&'a argus_core::hardware::NicStats> {
         match self {
             Self::Nic(nic) => Some(nic),
+            _ => None,
+        }
+    }
+    fn as_fan(self) -> Option<&'a argus_core::hardware::CpuFanReading> {
+        match self {
+            Self::Fan(fan) => Some(fan),
             _ => None,
         }
     }
@@ -232,6 +336,12 @@ fn disk_title(info: &argus_core::hardware::DiskInfo) -> String {
     } else {
         info.volumes.join(" ")
     }
+}
+
+/// A motherboard fan's name, as the performance page writes it: the sensor
+/// chip numbers its channels from zero.
+fn fan_title(channel: u8) -> String {
+    tr!("performance.cpu.fan", index = u32::from(channel) + 1)
 }
 
 /// A GPU's name without its maker's marks, where a model number stays:
@@ -332,6 +442,23 @@ pub fn devices<'a>(snapshot: Option<&'a argus_core::Snapshot>, kind: &str) -> Ve
                 })
                 .collect()
         }
+        "fan" => board_fans(hw)
+            .iter()
+            .map(|sample| {
+                let title = fan_title(sample.channel);
+                Device {
+                    key: fan_key(sample.channel),
+                    detail: String::new(),
+                    name: title.clone(),
+                    short: tr!(
+                        "components.metric.boardFan.numbered",
+                        index = u32::from(sample.channel) + 1
+                    ),
+                    title,
+                    sample: DeviceSample::Fan(sample),
+                }
+            })
+            .collect(),
         _ => {
             let keys = distinct(hw.nics.iter().map(|n| nic_key(&n.info)).collect());
             hw.nics
@@ -351,12 +478,17 @@ pub fn devices<'a>(snapshot: Option<&'a argus_core::Snapshot>, kind: &str) -> Ve
 }
 
 /// The name a device's key gives it while it is away: a disk's model, a
-/// connection's name, a GPU's name.
+/// connection's name, a GPU's name, a fan's number.
 pub fn absent_name(key: &str) -> String {
     let key = key.rsplit_once('#').map_or(key, |(key, _)| key);
     let Some((kind, rest)) = key.split_once(':') else {
         return key.to_owned();
     };
+    if kind == "fan"
+        && let Ok(channel) = rest.parse()
+    {
+        return fan_title(channel);
+    }
     let parts = rest.split('|').collect::<Vec<_>>();
     let name = match kind {
         "disk" | "nic" => parts.get(1),
@@ -370,7 +502,7 @@ pub fn absent_name(key: &str) -> String {
 /// panel offer them until arranged otherwise: a block of options each, its
 /// key naming it in texts (`components.metrics.group.*`), its metrics in
 /// the order of `Metric::ALL`.
-pub const KINDS: [(&str, &[Metric]); 6] = [
+pub const KINDS: [(&str, &[Metric]); 7] = [
     (
         "cpu",
         &[
@@ -380,12 +512,21 @@ pub const KINDS: [(&str, &[Metric]); 6] = [
             Metric::CpuPower,
         ],
     ),
-    ("memory", &[Metric::Memory, Metric::MemoryUsed]),
+    (
+        "memory",
+        &[
+            Metric::Memory,
+            Metric::MemoryUsed,
+            Metric::MemoryTemperature,
+        ],
+    ),
     (
         "gpu",
         &[
             Metric::Gpu,
             Metric::GpuTemperature,
+            Metric::GpuHotspot,
+            Metric::GpuMemoryTemperature,
             Metric::GpuMemory,
             Metric::GpuClock,
             Metric::GpuPower,
@@ -397,6 +538,7 @@ pub const KINDS: [(&str, &[Metric]); 6] = [
         &[Metric::Disk, Metric::DiskActive, Metric::DiskTemperature],
     ),
     ("network", &[Metric::Network]),
+    ("board", &[Metric::BoardFan]),
     (
         "other",
         &[Metric::Battery, Metric::BatteryPower, Metric::Uptime],
@@ -507,7 +649,7 @@ pub fn arrange(
     order: &[Metric],
     mut readings: Vec<Reading>,
 ) -> Vec<Reading> {
-    let lists = ["gpu", "disk", "network"].map(|kind| (kind, devices(snapshot, kind)));
+    let lists = ["gpu", "disk", "network", "fan"].map(|kind| (kind, devices(snapshot, kind)));
     let rank = |reading: &Reading| match (&reading.device, device_kind(reading.metric)) {
         (Some(key), Some(kind)) => lists
             .iter()
@@ -564,6 +706,9 @@ pub struct Gauge {
     /// Its name on the desktop monitor: the metric's, or the device's with
     /// the metric's.
     pub name: String,
+    /// The name of the device it reads where it names one of several; empty
+    /// for the default device's.
+    pub device: String,
     /// Before a single value on the taskbar, and before the marks of a
     /// device's rates there.
     pub short: String,
@@ -745,6 +890,17 @@ pub fn gauges(
             None,
         )
     };
+    let revolutions = |rpm: Option<f64>| {
+        let rpm = finite(rpm).filter(|rpm| *rpm > 0.);
+        single(
+            rpm.map(|rpm| format!("{rpm:.0} RPM")),
+            "8888 RPM".into(),
+            None,
+            false,
+            rpm,
+            None,
+        )
+    };
     let gigabytes = |bytes: f64| units.figure(bytes, GIGA, 1);
     // A network's in bits when the interface counts them so.
     let rate = |network: bool| Unit::Rate {
@@ -789,6 +945,7 @@ pub fn gauges(
     let gpus = devices(snapshot, "gpu");
     let disks = devices(snapshot, "disk");
     let nics = devices(snapshot, "network");
+    let fans = devices(snapshot, "fan");
     let all_disks: Vec<&argus_core::hardware::DiskStats> =
         hardware.map_or_else(Vec::new, |h| h.disks.iter().collect());
     let all_nics: Vec<&argus_core::hardware::NicStats> =
@@ -807,10 +964,17 @@ pub fn gauges(
                         let list = match kind {
                             "gpu" => &gpus,
                             "disk" => &disks,
+                            "fan" => &fans,
                             _ => &nics,
                         };
                         (wanted, list.iter().find(|device| device.key == wanted))
                     });
+            let device_name = device
+                .as_ref()
+                .map(|(wanted, found)| {
+                    found.map_or_else(|| absent_name(wanted), |device| device.name.clone())
+                })
+                .unwrap_or_default();
             let (name, short) = match &device {
                 // A pair of rates goes by its marks alone.
                 None if paired(metric) => (
@@ -821,14 +985,14 @@ pub fn gauges(
                     argus_core::i18n::text(&format!("components.metric.{key}.name")),
                     argus_core::i18n::text(&format!("components.metric.{key}.short")),
                 ),
-                Some((wanted, found)) => {
-                    let device_name = found.map_or_else(|| absent_name(wanted), |d| d.name.clone());
-                    let name = if paired(metric) {
-                        device_name
+                Some((_, found)) => {
+                    // A fan has one reading, which its name says.
+                    let name = if paired(metric) || metric == Metric::BoardFan {
+                        device_name.clone()
                     } else {
                         tr!(
                             "components.metric.onDevice",
-                            device = device_name,
+                            device = device_name.clone(),
                             metric =
                                 argus_core::i18n::text(&format!("components.metric.{key}.option"))
                         )
@@ -861,6 +1025,14 @@ pub fn gauges(
                         .into_iter()
                         .collect(),
                 ),
+            };
+            let gpu_details = gpu.and_then(|gpu| gpu.details.as_deref());
+            // The fan named, or all of them.
+            let fan_list = match &device {
+                None => hardware.map_or(&[][..], board_fans),
+                Some((_, found)) => found
+                    .and_then(|device| device.sample.as_fan())
+                    .map_or(&[][..], std::slice::from_ref),
             };
             let hottest = disk_list
                 .iter()
@@ -899,10 +1071,19 @@ pub fn gauges(
                         Some(HIGH),
                     )
                 }
+                Metric::MemoryTemperature => celsius(hardware.and_then(memory_temperature), HIGH),
                 Metric::Gpu => percent(gpu.map(|gpu| f64::from(gpu.util))),
                 Metric::GpuTemperature => {
                     celsius(gpu.and_then(|gpu| gpu.temperature.map(f64::from)), HIGH)
                 }
+                Metric::GpuHotspot => celsius(
+                    gpu_details.and_then(|details| details.hotspot_c.map(f64::from)),
+                    GPU_HOT,
+                ),
+                Metric::GpuMemoryTemperature => celsius(
+                    gpu_details.and_then(|details| details.memory_c.map(f64::from)),
+                    GPU_HOT,
+                ),
                 Metric::GpuMemory => percent(gpu.and_then(|gpu| {
                     let total = gpu.info.dedicated_total as f64;
                     (total > 0.).then(|| gpu.dedicated_used as f64 / total * 100.)
@@ -930,17 +1111,15 @@ pub fn gauges(
                     }
                     gpu => watts_shown(gpu.and_then(|gpu| gpu.board_power.map(f64::from))),
                 },
-                Metric::GpuFan => {
-                    let rpm = gpu.and_then(|gpu| gpu.fan_rpm).filter(|&rpm| rpm > 0);
-                    single(
-                        rpm.map(|rpm| format!("{rpm} RPM")),
-                        "8888 RPM".into(),
-                        None,
-                        false,
-                        rpm.map(f64::from),
-                        None,
-                    )
-                }
+                Metric::GpuFan => revolutions(gpu.and_then(|gpu| gpu.fan_rpm.map(f64::from))),
+                // The fastest of them without one named.
+                Metric::BoardFan => revolutions(
+                    fan_list
+                        .iter()
+                        .map(|fan| f64::from(fan.rpm))
+                        .filter(|rpm| rpm.is_finite())
+                        .reduce(f64::max),
+                ),
                 Metric::Disk => pair(
                     [
                         argus_core::i18n::text("components.metric.read"),
@@ -1036,106 +1215,135 @@ pub fn gauges(
                 .map_or(Level::Normal, |(bounds, value)| bounds.level(value));
             // Where the timeline keeps the reading's recent values.
             use model::SeriesKey;
-            let trend =
-                match metric {
-                    Metric::Cpu => Some(Trend::one(SeriesKey::SystemCpu, Scale::Percent)),
-                    Metric::CpuTemperature => {
-                        Some(Trend::one(SeriesKey::CpuTemperature, Scale::Percent))
-                    }
-                    Metric::CpuClock => Some(Trend::one(SeriesKey::CpuMhz, Scale::Span)),
-                    Metric::CpuPower => Some(Trend::one(
-                        if hardware.is_some_and(|h| h.power.package.is_some()) {
-                            SeriesKey::PowerPackage
-                        } else {
-                            SeriesKey::PowerCores
-                        },
-                        Scale::Span,
-                    )),
-                    Metric::Memory | Metric::MemoryUsed => Some(Trend::one(
-                        SeriesKey::SystemMemUsed,
-                        Scale::Of(system.map_or(0., |s| s.mem_total as f64)),
-                    )),
-                    Metric::Gpu => gpu
-                        .map(|g| Trend::one(SeriesKey::GpuUtil(g.info.id.clone()), Scale::Percent)),
-                    Metric::GpuTemperature => gpu.map(|g| {
-                        Trend::one(SeriesKey::GpuTemperature(g.info.id.clone()), Scale::Percent)
-                    }),
-                    Metric::GpuMemory => gpu.map(|g| {
-                        Trend::one(
-                            SeriesKey::GpuDedicatedUsed(g.info.id.clone()),
-                            Scale::Of(g.info.dedicated_total as f64),
-                        )
-                    }),
-                    Metric::GpuClock => gpu.map(|g| {
-                        Trend::one(SeriesKey::GpuClockMhz(g.info.id.clone()), Scale::Span)
-                    }),
-                    Metric::GpuPower => match gpu {
-                        Some(g) if g.board_power.is_none() => Some(Trend::one(
-                            SeriesKey::GpuPower(g.info.id.clone()),
-                            Scale::Percent,
-                        )),
-                        Some(g) => Some(Trend::one(
-                            SeriesKey::GpuBoardPower(g.info.id.clone()),
-                            Scale::Span,
-                        )),
-                        None => None,
+            let trend = match metric {
+                Metric::Cpu => Some(Trend::one(SeriesKey::SystemCpu, Scale::Percent)),
+                Metric::CpuTemperature => {
+                    Some(Trend::one(SeriesKey::CpuTemperature, Scale::Percent))
+                }
+                Metric::CpuClock => Some(Trend::one(SeriesKey::CpuMhz, Scale::Span)),
+                Metric::CpuPower => Some(Trend::one(
+                    if hardware.is_some_and(|h| h.power.package.is_some()) {
+                        SeriesKey::PowerPackage
+                    } else {
+                        SeriesKey::PowerCores
                     },
-                    Metric::GpuFan => gpu
-                        .map(|g| Trend::one(SeriesKey::GpuFanRpm(g.info.id.clone()), Scale::Span)),
-                    Metric::Disk => Some(match &device {
-                        None => Trend::one(SeriesKey::TotalsDisk, Scale::Peak(RATE_FLOOR)),
-                        Some(_) => Trend::new(
-                            disk_list
-                                .iter()
-                                .flat_map(|disk| {
-                                    [
-                                        SeriesKey::DiskRead(disk.info.index),
-                                        SeriesKey::DiskWrite(disk.info.index),
-                                    ]
-                                })
-                                .collect(),
-                            Combine::Sum,
-                            Scale::Peak(RATE_FLOOR),
-                        ),
-                    }),
-                    Metric::DiskActive => Some(Trend::new(
-                        disk_list
-                            .iter()
-                            .map(|disk| SeriesKey::DiskActive(disk.info.index))
-                            .collect(),
-                        Combine::Max,
+                    Scale::Span,
+                )),
+                Metric::Memory | Metric::MemoryUsed => Some(Trend::one(
+                    SeriesKey::SystemMemUsed,
+                    Scale::Of(system.map_or(0., |s| s.mem_total as f64)),
+                )),
+                Metric::MemoryTemperature => {
+                    Some(Trend::one(SeriesKey::MemoryTemperature, Scale::Percent))
+                }
+                Metric::Gpu => {
+                    gpu.map(|g| Trend::one(SeriesKey::GpuUtil(g.info.id.clone()), Scale::Percent))
+                }
+                Metric::GpuTemperature => gpu.map(|g| {
+                    Trend::one(SeriesKey::GpuTemperature(g.info.id.clone()), Scale::Percent)
+                }),
+                Metric::GpuHotspot => gpu
+                    .map(|g| Trend::one(SeriesKey::GpuHotspot(g.info.id.clone()), Scale::Percent)),
+                Metric::GpuMemoryTemperature => gpu.map(|g| {
+                    Trend::one(
+                        SeriesKey::GpuMemoryTemperature(g.info.id.clone()),
+                        Scale::Percent,
+                    )
+                }),
+                Metric::GpuMemory => gpu.map(|g| {
+                    Trend::one(
+                        SeriesKey::GpuDedicatedUsed(g.info.id.clone()),
+                        Scale::Of(g.info.dedicated_total as f64),
+                    )
+                }),
+                Metric::GpuClock => {
+                    gpu.map(|g| Trend::one(SeriesKey::GpuClockMhz(g.info.id.clone()), Scale::Span))
+                }
+                Metric::GpuPower => match gpu {
+                    Some(g) if g.board_power.is_none() => Some(Trend::one(
+                        SeriesKey::GpuPower(g.info.id.clone()),
                         Scale::Percent,
                     )),
-                    Metric::DiskTemperature => hottest.map(|disk| {
-                        Trend::one(SeriesKey::DiskTemperature(disk.info.index), Scale::Percent)
-                    }),
-                    Metric::Network => Some(match &device {
-                        None => Trend::one(SeriesKey::TotalsNetwork, Scale::Peak(RATE_FLOOR)),
-                        Some(_) => Trend::new(
-                            nic_list
-                                .iter()
-                                .flat_map(|nic| {
-                                    [
-                                        SeriesKey::NicRx(nic.info.id.clone()),
-                                        SeriesKey::NicTx(nic.info.id.clone()),
-                                    ]
-                                })
-                                .collect(),
-                            Combine::Sum,
-                            Scale::Peak(RATE_FLOOR),
-                        ),
-                    }),
-                    Metric::Battery => hardware.and_then(|h| h.batteries.first()).map(|battery| {
-                        Trend::one(
-                            SeriesKey::BatteryPercent(battery.info.id.clone()),
-                            Scale::Percent,
-                        )
-                    }),
-                    Metric::BatteryPower => hardware
-                        .is_some_and(|h| !h.batteries.is_empty())
-                        .then(|| Trend::one(SeriesKey::TotalsBatteryPower, Scale::Span)),
-                    Metric::Uptime => None,
-                };
+                    Some(g) => Some(Trend::one(
+                        SeriesKey::GpuBoardPower(g.info.id.clone()),
+                        Scale::Span,
+                    )),
+                    None => None,
+                },
+                Metric::GpuFan => {
+                    gpu.map(|g| Trend::one(SeriesKey::GpuFanRpm(g.info.id.clone()), Scale::Span))
+                }
+                Metric::Disk => Some(match &device {
+                    None => Trend::one(SeriesKey::TotalsDisk, Scale::Peak(RATE_FLOOR)),
+                    Some(_) => Trend::new(
+                        disk_list
+                            .iter()
+                            .flat_map(|disk| {
+                                [
+                                    SeriesKey::DiskRead(disk.info.index),
+                                    SeriesKey::DiskWrite(disk.info.index),
+                                ]
+                            })
+                            .collect(),
+                        Combine::Sum,
+                        Scale::Peak(RATE_FLOOR),
+                    ),
+                }),
+                Metric::DiskActive => Some(Trend::new(
+                    disk_list
+                        .iter()
+                        .map(|disk| SeriesKey::DiskActive(disk.info.index))
+                        .collect(),
+                    Combine::Max,
+                    Scale::Percent,
+                )),
+                Metric::DiskTemperature => hottest.map(|disk| {
+                    Trend::one(SeriesKey::DiskTemperature(disk.info.index), Scale::Percent)
+                }),
+                Metric::Network => Some(match &device {
+                    None => Trend::one(SeriesKey::TotalsNetwork, Scale::Peak(RATE_FLOOR)),
+                    Some(_) => Trend::new(
+                        nic_list
+                            .iter()
+                            .flat_map(|nic| {
+                                [
+                                    SeriesKey::NicRx(nic.info.id.clone()),
+                                    SeriesKey::NicTx(nic.info.id.clone()),
+                                ]
+                            })
+                            .collect(),
+                        Combine::Sum,
+                        Scale::Peak(RATE_FLOOR),
+                    ),
+                }),
+                // Kept while the fan stands still and is not reported.
+                Metric::BoardFan => Some(Trend::new(
+                    match &device {
+                        None => fan_list
+                            .iter()
+                            .map(|fan| SeriesKey::BoardFan(fan.channel))
+                            .collect(),
+                        Some((wanted, _)) => wanted
+                            .strip_prefix("fan:")
+                            .and_then(|channel| channel.parse().ok())
+                            .map(SeriesKey::BoardFan)
+                            .into_iter()
+                            .collect(),
+                    },
+                    Combine::Max,
+                    Scale::Span,
+                )),
+                Metric::Battery => hardware.and_then(|h| h.batteries.first()).map(|battery| {
+                    Trend::one(
+                        SeriesKey::BatteryPercent(battery.info.id.clone()),
+                        Scale::Percent,
+                    )
+                }),
+                Metric::BatteryPower => hardware
+                    .is_some_and(|h| !h.batteries.is_empty())
+                    .then(|| Trend::one(SeriesKey::TotalsBatteryPower, Scale::Span)),
+                Metric::Uptime => None,
+            };
             let pair = match metric {
                 Metric::Disk => Some([
                     Trend::new(
@@ -1178,6 +1386,7 @@ pub fn gauges(
             Gauge {
                 reading: reading.clone(),
                 name,
+                device: device_name,
                 short,
                 parts: shown.parts,
                 fraction: shown.fraction,
@@ -1253,9 +1462,9 @@ pub fn write_values(
 }
 
 /// The processor, memory and the network's rates at made-up values,
-/// written as by default (rates in bits when `bits`): what a choice of
-/// format is shown on.
-pub fn format_sample(bits: bool) -> Vec<Gauge> {
+/// written as by default (rates in bits when `bits`).
+#[cfg(test)]
+fn format_sample(bits: bool) -> Vec<Gauge> {
     let readings = [Metric::Cpu, Metric::Memory, Metric::Network].map(Reading::from);
     let mut sample = gauges(None, &readings, bits, &Thresholds::default());
     let rate = Unit::Rate { bits };
@@ -1440,9 +1649,11 @@ pub fn tone(metric: Metric) -> TaskbarTone {
         Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => {
             TaskbarTone::Cpu
         }
-        Metric::Memory | Metric::MemoryUsed => TaskbarTone::Memory,
+        Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => TaskbarTone::Memory,
         Metric::Gpu
         | Metric::GpuTemperature
+        | Metric::GpuHotspot
+        | Metric::GpuMemoryTemperature
         | Metric::GpuMemory
         | Metric::GpuClock
         | Metric::GpuPower
@@ -1450,16 +1661,17 @@ pub fn tone(metric: Metric) -> TaskbarTone {
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => TaskbarTone::Disk,
         Metric::Network => TaskbarTone::Network,
         Metric::Battery | Metric::BatteryPower => TaskbarTone::Battery,
-        Metric::Uptime => TaskbarTone::Plain,
+        Metric::BoardFan | Metric::Uptime => TaskbarTone::Plain,
     }
 }
 
 /// Writes why in place of the missing values that only the kernel sensors
 /// give, quieter than a value (`Part::quiet`): the CPU's temperature, its
-/// power where Windows meters none, and the temperature of an Intel
-/// processor's graphics. `gap` is why a value they give is missing
+/// power where Windows meters none, the memory modules' temperature, the
+/// motherboard's fans, and the temperature of an Intel processor's graphics. `gap` is why a value they give is missing
 /// (`SensorGap::for_missing`): none while they start, which keeps "—", as
-/// does a missing sample.
+/// does a missing sample. The memory modules' temperature goes by their
+/// own sensors' state (`memory_temperature_gap`).
 pub fn mark_sensor_gaps(
     gauges: &mut [Gauge],
     snapshot: Option<&argus_core::Snapshot>,
@@ -1470,10 +1682,15 @@ pub fn mark_sensor_gaps(
     };
     let missing = argus_core::i18n::text("format.missing");
     let word = argus_core::i18n::text(gap.word());
+    let memory_word = memory_temperature_gap(&snapshot.hardware, gap)
+        .map(|gap| argus_core::i18n::text(gap.word()));
     let gpus = devices(Some(snapshot), "gpu");
     for gauge in gauges {
+        let word = match gauge.reading.metric {
+            Metric::MemoryTemperature => memory_word.as_ref(),
+            _ => Some(&word),
+        };
         let sensed = match gauge.reading.metric {
-            Metric::CpuTemperature | Metric::CpuPower => true,
             Metric::GpuTemperature => match gauge.reading.device.as_deref() {
                 None => main_gpu(&snapshot.hardware),
                 Some(key) => gpus
@@ -1482,15 +1699,47 @@ pub fn mark_sensor_gaps(
                     .and_then(|device| device.sample.as_gpu()),
             }
             .is_some_and(|gpu| gpu.info.intel_integrated),
-            _ => false,
+            metric => sensor_backed(metric),
         };
         if let [part] = gauge.parts.as_mut_slice()
             && sensed
             && part.text == missing
+            && let Some(word) = word
         {
-            part.text.clone_from(&word);
+            part.text.clone_from(word);
             part.quiet = true;
         }
+    }
+}
+
+/// Why the memory modules' temperature is missing, given why the kernel
+/// sensors' values are (`gap`): once they read, what the memory sensors
+/// said of it. A frame still on its way, or a read that failed this once,
+/// keeps the dash. Taken from the CPU's sensors alone, every such gap read
+/// "unsupported", and the taskbar went back and forth between it and the
+/// temperature.
+fn memory_temperature_gap(
+    hardware: &argus_core::hardware::Hardware,
+    gap: SensorGap,
+) -> Option<SensorGap> {
+    use argus_core::hardware::SensorState;
+    let Some(cpu) = hardware
+        .cpu_sensors
+        .as_ref()
+        .filter(|cpu| gap == SensorGap::Unsupported && cpu.state == SensorState::Ready)
+    else {
+        return Some(gap);
+    };
+    let Some(memory) = hardware.memory_sensors.as_deref() else {
+        // A privileged service from before the memory sensors reads none.
+        return (!cpu.memory_snapshot_available).then_some(SensorGap::Unsupported);
+    };
+    match memory.temperature_state {
+        SensorState::Unsupported => Some(SensorGap::Unsupported),
+        state @ (SensorState::ServiceUnavailable
+        | SensorState::DriverUnavailable
+        | SensorState::ModuleRejected) => Some(SensorGap::Failing(state)),
+        SensorState::Pending | SensorState::NoData | SensorState::Ready => None,
     }
 }
 
@@ -1516,6 +1765,12 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                 history: timeline
                     .zip(gauge.trend.as_ref())
                     .map(|(timeline, trend)| history(timeline, trend))
+                    .unwrap_or_default(),
+                pair: gauge
+                    .pair
+                    .as_ref()
+                    .zip(timeline)
+                    .map(|(pair, timeline)| pair_history(timeline, pair, CURVE))
                     .unwrap_or_default(),
                 cells: match gauge.parts.as_slice() {
                     [part] => vec![TaskbarCell {
@@ -1596,6 +1851,7 @@ pub fn with_swapped(
     for (group, gauge) in groups.iter_mut().zip(gauges) {
         if group.cells.len() == 2 && swapped.contains(&gauge.reading.text()) {
             group.cells.reverse();
+            group.pair.reverse();
         }
     }
     groups
@@ -1603,13 +1859,22 @@ pub fn with_swapped(
 
 /// What each of `gauges` goes by on the taskbar in `style` on `rows` rows
 /// without a name of its own: a single value's parameter after a reading of
-/// its device ("Temp"), else its short name ("CPU"); in labels, by where it
-/// stands, a column's first name naming its device (issue #553); a pair's
-/// short name, before its rates' marks (none for every disk or adapter).
+/// its device ("Temp"), else its short name ("CPU"); in labels and graphs,
+/// by where it stands, a column's first name naming its device (issue #553);
+/// a pair's short name, before its rates' marks (none for every disk or
+/// adapter).
 pub fn usual_names(gauges: &[Gauge], style: TaskbarStyle, rows: u8) -> Vec<String> {
     let groups = taskbar_groups(gauges, None);
+    // Graphs lays readings out like labels, on two rows whatever is chosen.
+    let rows = if style == TaskbarStyle::Graphs {
+        2
+    } else {
+        usize::from(rows).clamp(1, 2)
+    };
     let placed = match style {
-        TaskbarStyle::Labels => crate::taskbar_layout::label_tags(&groups, usize::from(rows)),
+        TaskbarStyle::Labels | TaskbarStyle::Graphs => {
+            crate::taskbar_layout::label_tags(&groups, rows)
+        }
         _ => vec![None; groups.len()],
     };
     groups
@@ -1652,6 +1917,10 @@ pub fn panel_width(style: DeskStyle) -> f32 {
         // Two tiles a row, each with room beside its ring for a name of
         // six characters ("磁盘活动时间").
         DeskStyle::Gauges => 336.,
+        // What they start at: tiles take the width chosen, the matrix as
+        // much as its readings do.
+        DeskStyle::Tiles => 336.,
+        DeskStyle::Matrix => 268.,
     }
 }
 
@@ -1660,9 +1929,10 @@ pub fn panel_width(style: DeskStyle) -> f32 {
 fn family(metric: Metric) -> u8 {
     match metric {
         Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => 0,
-        Metric::Memory | Metric::MemoryUsed => 1,
-        Metric::Battery | Metric::BatteryPower => 5,
-        Metric::Uptime => 6,
+        Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => 1,
+        Metric::BoardFan => 5,
+        Metric::Battery | Metric::BatteryPower => 6,
+        Metric::Uptime => 7,
         metric => match device_kind(metric) {
             Some("gpu") => 2,
             Some("disk") => 3,
@@ -1729,8 +1999,8 @@ mod tests {
     use super::*;
     use crate::taskbar_layout::Tone as TaskbarTone;
     use argus_core::hardware::{
-        BatteryStats, CpuPower, CpuSensors, DiskInfo, DiskStats, GpuInfo, GpuStats, Hardware,
-        NicInfo, NicStats,
+        BatteryStats, CpuFanReading, CpuPower, CpuSensors, DiskInfo, DiskStats, GpuDetails,
+        GpuInfo, GpuStats, Hardware, MemorySensors, MemoryTemperature, NicInfo, NicStats,
     };
     use argus_core::monitors::{Decimals, Limit};
     use argus_core::{Snapshot, SystemStats};
@@ -1950,6 +2220,13 @@ mod tests {
         };
         assert_eq!(stable_key("disk", &disk(2)), stable_key("disk", &disk(5)));
         assert_eq!(stable_key("disk", &disk(2)), "disk:usb|Portable SSD|1000");
+        let iscsi = disk_info(2, "iscsi", "SYNOLOGY Storage", 4_398_046_511_104, vec![]);
+        let info = serde_json::to_value(&iscsi).unwrap();
+        assert_eq!(
+            disk_key(&iscsi),
+            "disk:other|SYNOLOGY Storage|4398046511104"
+        );
+        assert_eq!(stable_key("disk", &info), disk_key(&iscsi));
         let nic = |luid: &str, name: &str| json!({"id": luid, "name": name, "description": "Tunnel Adapter"});
         assert_eq!(
             stable_key("network", &nic("1688849860263936", "Tunnel")),
@@ -2010,6 +2287,7 @@ mod tests {
             Metric::GpuClock,
             Metric::GpuPower,
             Metric::GpuFan,
+            Metric::BoardFan,
             Metric::BatteryPower,
             Metric::Uptime,
         ];
@@ -2424,12 +2702,14 @@ mod tests {
         // names the device.
         assert_eq!(power(TaskbarStyle::Labels, 1), text("gpuPower.tag"));
         assert_eq!(power(TaskbarStyle::Capsules, 2), text("gpuPower.tag"));
+        // Graphs lays out like labels on two rows, whatever rows say.
+        assert_eq!(power(TaskbarStyle::Graphs, 2), text("gpuPower.short"));
+        assert_eq!(power(TaskbarStyle::Graphs, 1), text("gpuPower.short"));
         // Under the GPU's share it goes by its own name on two rows too.
         let under = gauges(Some(&snap), &plain(&[Metric::Gpu, Metric::GpuPower]), false);
-        assert_eq!(
-            usual_names(&under, TaskbarStyle::Labels, 2)[1],
-            text("gpuPower.tag")
-        );
+        for style in [TaskbarStyle::Labels, TaskbarStyle::Graphs] {
+            assert_eq!(usual_names(&under, style, 2)[1], text("gpuPower.tag"));
+        }
     }
 
     #[test]
@@ -2704,18 +2984,173 @@ mod tests {
         );
     }
 
+    /// `snapshot` with a hot spot and memory temperature on its main GPU,
+    /// two memory modules' temperatures and two motherboard fans.
+    fn sensed() -> Snapshot {
+        let mut sample = snapshot();
+        sample.hardware.gpus[1].details = Some(Arc::new(GpuDetails {
+            hotspot_c: Some(96.),
+            memory_c: Some(84.),
+            ..Default::default()
+        }));
+        sample.hardware.memory_sensors = Some(Arc::new(MemorySensors {
+            temperatures: vec![
+                MemoryTemperature {
+                    address: 0x50,
+                    celsius: 47.5,
+                },
+                MemoryTemperature {
+                    address: 0x52,
+                    celsius: 51.2,
+                },
+            ],
+            ..Default::default()
+        }));
+        sample.hardware.cpu_sensors.as_mut().unwrap().board_fans = vec![
+            CpuFanReading {
+                channel: 1,
+                rpm: 812.,
+            },
+            CpuFanReading {
+                channel: 4,
+                rpm: 1430.,
+            },
+        ];
+        sample
+    }
+
+    const SENSED: [Metric; 4] = [
+        Metric::GpuHotspot,
+        Metric::GpuMemoryTemperature,
+        Metric::MemoryTemperature,
+        Metric::BoardFan,
+    ];
+
+    #[test]
+    fn hot_spots_memory_temperatures_and_board_fans_read_the_sample() {
+        let sample = sensed();
+        let mut readings = plain(&SENSED);
+        readings.push(Reading {
+            metric: Metric::BoardFan,
+            device: Some(fan_key(1)),
+        });
+        let shown = gauges(Some(&sample), &readings, false);
+        let values = shown.iter().map(|gauge| gauge.value).collect::<Vec<_>>();
+        // The hottest module and the fastest fan without one named.
+        assert_eq!(
+            values,
+            [Some(96.), Some(84.), Some(51.), Some(1430.), Some(812.)]
+        );
+        // A GPU's hot spot and memory are high later than the GPU is.
+        assert!(high(&shown[0]));
+        assert!(!high(&shown[1]));
+        assert!(shown.iter().all(|gauge| gauge.trend.is_some()));
+        // The curve follows the fastest fan at each sample.
+        let mut timeline = model::Timeline::new();
+        timeline.push(&sample, 1000.);
+        let latest = |gauge: &Gauge| {
+            combined(&timeline, gauge.trend.as_ref().unwrap(), 1)[0].map(f64::round)
+        };
+        assert_eq!(latest(&shown[0]), Some(96.));
+        assert_eq!(latest(&shown[2]), Some(51.));
+        assert_eq!(latest(&shown[3]), Some(1430.));
+        assert_eq!(latest(&shown[4]), Some(812.));
+    }
+
+    #[test]
+    fn a_missing_memory_temperature_says_what_its_sensors_said() {
+        use argus_core::hardware::SensorState;
+        let readings = plain(&[Metric::MemoryTemperature, Metric::CpuTemperature]);
+        let word = |gap: SensorGap| argus_core::i18n::text(gap.word());
+        let dash = argus_core::i18n::text("format.missing");
+        let shown = |memory: Option<SensorState>, service: bool, gap| {
+            let mut sample = snapshot();
+            let cpu = sample.hardware.cpu_sensors.as_mut().unwrap();
+            cpu.state = SensorState::Ready;
+            cpu.package_celsius = None;
+            cpu.memory_snapshot_available = service;
+            sample.hardware.memory_sensors = memory.map(|state| {
+                Arc::new(MemorySensors {
+                    temperature_state: state,
+                    ..Default::default()
+                })
+            });
+            let mut shown = gauges(Some(&sample), &readings, false);
+            mark_sensor_gaps(&mut shown, Some(&sample), Some(gap));
+            let part = &shown[0].parts[0];
+            // The CPU's temperature still goes by the CPU's sensors.
+            assert_eq!(shown[1].parts[0].text, word(gap));
+            (part.text.clone(), part.quiet)
+        };
+        let unsupported = SensorGap::Unsupported;
+        // No frame yet, or none young enough: a dash, not "unsupported".
+        assert_eq!(shown(None, true, unsupported), (dash.clone(), false));
+        // A read that failed this once, or one still to come.
+        for state in [SensorState::NoData, SensorState::Pending] {
+            assert_eq!(shown(Some(state), true, unsupported), (dash.clone(), false));
+        }
+        // No sensor on these modules, or a service that reads none.
+        assert_eq!(
+            shown(Some(SensorState::Unsupported), true, unsupported),
+            (word(unsupported), true)
+        );
+        assert_eq!(shown(None, false, unsupported), (word(unsupported), true));
+        // The driver standing in the way.
+        let failing = SensorGap::Failing(SensorState::DriverUnavailable);
+        assert_eq!(
+            shown(Some(SensorState::DriverUnavailable), true, unsupported),
+            (word(failing), true)
+        );
+        // Sensors off say so whatever the last frame was.
+        assert_eq!(
+            shown(Some(SensorState::NoData), true, SensorGap::Off),
+            (word(SensorGap::Off), true)
+        );
+    }
+
+    #[test]
+    fn a_fan_keeps_its_number_while_it_stands_still() {
+        let fan = Reading {
+            metric: Metric::BoardFan,
+            device: Some(fan_key(1)),
+        };
+        let turning = gauges(Some(&sensed()), std::slice::from_ref(&fan), false);
+        let still = gauges(Some(&snapshot()), std::slice::from_ref(&fan), false);
+        assert_eq!(turning[0].name, still[0].name);
+        assert_eq!(still[0].value, None);
+        assert_eq!(turning[0].trend, still[0].trend);
+        assert_ne!(absent_name(&fan_key(1)), absent_name(&fan_key(4)));
+    }
+
+    #[test]
+    fn readings_the_computer_does_not_report_are_not_offered() {
+        let offers = |sample: Option<&Snapshot>| SENSED.map(|m| offered(sample, m, None));
+        assert_eq!(offers(None), [false; 4]);
+        assert_eq!(offers(Some(&snapshot())), [false; 4]);
+        assert_eq!(offers(Some(&sensed())), [true; 4]);
+        // Those every computer may have are, even before the first sample.
+        assert!(offered(None, Metric::CpuTemperature, None));
+        // A GPU that is powered down may report them once it is up again.
+        let mut asleep = snapshot();
+        asleep.hardware.gpus[0].low_power = true;
+        assert!(!offered(Some(&asleep), Metric::GpuHotspot, None));
+        assert!(offered_anywhere(Some(&asleep), Metric::GpuHotspot));
+        let blank = gauges(Some(&asleep), &plain(&SENSED), false);
+        assert!(blank.iter().all(|gauge| gauge.value.is_none()));
+    }
+
     #[test]
     fn kinds_and_metrics_keep_the_order_they_were_given() {
         let key = |kinds: &[Kind]| kinds.iter().map(|kind| kind.key).collect::<Vec<_>>();
         assert_eq!(order_of(&arranged(&[])), Metric::ALL);
         assert_eq!(
             key(&arranged(&[])),
-            ["cpu", "memory", "gpu", "disk", "network", "other"]
+            ["cpu", "memory", "gpu", "disk", "network", "board", "other"]
         );
         let kinds = arranged(&[Metric::Uptime, Metric::DiskTemperature, Metric::Cpu]);
         assert_eq!(
             key(&kinds),
-            ["other", "disk", "cpu", "memory", "gpu", "network"]
+            ["other", "disk", "cpu", "memory", "gpu", "network", "board"]
         );
         assert_eq!(
             kinds[0].metrics,
@@ -2730,7 +3165,7 @@ mod tests {
         assert_eq!(arranged(&order), kinds);
         assert_eq!(
             key(&arranged(&with_kinds(&order, &["gpu", "other"]))),
-            ["gpu", "disk", "cpu", "memory", "other", "network"]
+            ["gpu", "disk", "cpu", "memory", "other", "network", "board"]
         );
         let cpu = with_metrics(&[], &[Metric::CpuPower, Metric::Cpu]);
         assert_eq!(
@@ -2782,7 +3217,7 @@ mod tests {
     #[test]
     fn a_curve_follows_the_timeline_and_scales_to_its_reading() {
         let mut timeline = model::Timeline::new();
-        let at = |time: i64, cpu: f32, rx: u64| Snapshot {
+        let at = |time: i64, cpu: f32, rx: u64, tx: u64| Snapshot {
             timestamp: time,
             system: SystemStats {
                 cpu,
@@ -2794,20 +3229,20 @@ mod tests {
                 nics: vec![NicStats {
                     info: nic_info("1", "WLAN", ""),
                     rx,
-                    tx: 0,
+                    tx,
                 }],
                 ..Default::default()
             },
             ..Default::default()
         };
-        for (time, cpu, rx) in [
-            (1000, 10., 0),
-            (2000, 50., 2_097_152),
-            (3000, 30., 4_194_304),
+        for (time, cpu, rx, tx) in [
+            (1000, 10., 0, 0),
+            (2000, 50., 2_097_152, 1_048_576),
+            (3000, 30., 4_194_304, 0),
         ] {
-            timeline.push(&at(time, cpu, rx), 1000.);
+            timeline.push(&at(time, cpu, rx, tx), 1000.);
         }
-        let latest = at(3000, 30., 4_194_304);
+        let latest = at(3000, 30., 4_194_304, 0);
         let shown = gauges(
             Some(&latest),
             &plain(&[Metric::Cpu, Metric::Network]),
@@ -2815,7 +3250,18 @@ mod tests {
         );
         let groups = taskbar_groups(&shown, Some(&timeline));
         assert_eq!(groups[0].history, [0.1, 0.5, 0.3]);
-        assert_eq!(groups[1].history, [0., 0.5, 1.]);
+        assert_eq!(groups[1].history, [0., 0.75, 1.]);
+        // The network's two rates keep their own curves, scaled together:
+        // the same span as the merged rate, not each series' own peak.
+        // Received comes first on the taskbar, and swapping the pair turns
+        // them over.
+        assert_eq!(groups[1].pair, [vec![0., 0.5, 1.], vec![0., 0.25, 0.]]);
+        let swapped = with_swapped(
+            groups.clone(),
+            &shown,
+            &std::collections::BTreeSet::from(["network".to_owned()]),
+        );
+        assert_eq!(swapped[1].pair, [vec![0., 0.25, 0.], vec![0., 0.5, 1.]]);
     }
 
     #[test]

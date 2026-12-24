@@ -19,28 +19,14 @@
   "pageTitle": "{page} (Ctrl+{key})",
   "elevation": {
     "admin": "Administrateur",
-    "adminHint": "Argus s’exécute en tant qu’administrateur et peut afficher et terminer presque tous les processus",
     "service": "Service privilégié",
-    "serviceHint": "Argus s’exécute en tant qu’utilisateur standard ; le service privilégié effectue ce qui nécessite des droits d’administrateur",
-    "standard": "Utilisateur standard",
-    "standardHint": "Certains processus système nécessitent des droits d’administrateur pour lire ou terminer"
+    "standard": "Utilisateur standard"
   },
   "interval": {
     "label": "Fréquence d’actualisation",
     "option": "Toutes les {seconds} s"
   },
   "background": {
-    "confirm": {
-      "minimized": {
-        "title": "Actualiser plus souvent en mode réduit ?",
-        "body": "Tandis que sa fenêtre est réduite, Argus échantillonnera chaque processus et capteur toutes les {seconds} s. Les intervalles inférieurs à 5 secondes augmentent sensiblement l’utilisation et la consommation d’énergie du CPU, en particulier sur batterie. L’historique et les règles fonctionnent correctement avec la durée par défaut de 5 secondes."
-      },
-      "tray": {
-        "title": "Actualiser plus souvent dans la zone de notification ?",
-        "body": "Lorsqu’il est masqué dans la zone de notification, Argus collecte les données de tous les processus et du matériel toutes les {seconds} s. Un intervalle inférieur à 5 secondes augmente nettement l’utilisation du CPU et la consommation d’énergie, surtout sur batterie. L’historique et les règles fonctionnent avec l’intervalle par défaut de 5 secondes."
-      },
-      "accept": "Utiliser {seconds} s quand même"
-    },
     "notice": {
       "minimized": "Lorsque la fenêtre est réduite, l’intervalle passe de {from} s à {to} s pour limiter la consommation en arrière-plan.",
       "tray": "Dans la zone de notification, l’intervalle passe de {from} s à {to} s pour limiter la consommation en arrière-plan.",
@@ -59,6 +45,7 @@
     "runTask": "Exécuter une nouvelle tâche…",
     "fileLock": "Rechercher les processus utilisant un fichier…",
     "fileLockDetail": "Ou déposer des fichiers",
+    "rules": "Règles des processus…",
     "exportCsv": "Exporter la page actuelle au format CSV…",
     "csvFile": "Fichiers CSV",
     "csvSaved": "Fichier CSV exporté.",
@@ -93,6 +80,9 @@
     },
     "list": {
       "label": "Liste"
+    },
+    "treemap": {
+      "label": "Répartition"
     }
   },
   "status": {
@@ -120,7 +110,7 @@
   },
   "portable": {
     "title": "Vous utilisez la version portable",
-    "body": "Elle ne propose ni mises à jour intégrées, ni raccourci dans le menu Démarrer, ni entrée de désinstallation, et ne met pas à jour le service privilégié ni le remplacement du Gestionnaire des tâches avec Argus. La version installée est recommandée pour un usage quotidien ; les paramètres et l’historique actuels sont conservés.",
+    "body": "La version portable n’offre ni mises à jour intégrées, ni raccourci Démarrer, ni entrée de désinstallation Windows. Si vous activez le service privilégié, le démarrage administrateur ou le remplacement du Gestionnaire des tâches, nettoyez-les dans les paramètres avant de supprimer l’exécutable ; la version installée est recommandée au quotidien (réglages et historique conservés).",
     "website": "Télécharger depuis le site Web",
     "github": "Télécharger depuis GitHub"
   },

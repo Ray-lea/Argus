@@ -21,13 +21,18 @@ pub(in crate::hardware) fn of_disk(disk: u32) -> Option<String> {
     if unsafe { CM_Get_Parent(&mut parent, disk, 0) } != CR_SUCCESS || parent == disk {
         return None;
     }
+    service(parent)
+}
+
+/// Service name of a device node's function driver.
+pub(in crate::hardware) fn service(node: u32) -> Option<String> {
     // A service name is a registry key name, at most 255 characters.
     let mut value = [0u8; 512];
     let mut size = value.len() as u32;
     let mut kind = DEVPROPTYPE::default();
     let status = unsafe {
         CM_Get_DevNode_PropertyW(
-            parent,
+            node,
             &SERVICE,
             &mut kind,
             Some(value.as_mut_ptr()),
@@ -69,6 +74,11 @@ pub(in crate::hardware) fn label(controller: Option<&str>) -> String {
             }
         })
         .collect()
+}
+
+/// The same name for the interface; None when PnP does not tell.
+pub(in crate::hardware) fn shown(controller: Option<&str>) -> Option<String> {
+    controller.map(|name| label(Some(name)))
 }
 
 fn named(controller: Option<&str>, drivers: &[&str]) -> bool {
@@ -150,5 +160,7 @@ mod tests {
         assert_eq!(label(Some("a b;c=d\n")), "a?b?c?d?");
         assert_eq!(label(Some(&"x".repeat(200))).len(), 64);
         assert_eq!(label(None), "unknown");
+        assert_eq!(shown(Some("a b")).as_deref(), Some("a?b"));
+        assert_eq!(shown(None), None);
     }
 }

@@ -4,11 +4,13 @@
 //! metric with limits (`Metric::LIMITED`): its value now, coloured as the
 //! monitors colour it at once, its limits and its hold.
 use super::*;
-use crate::frontend::monitors::{Gauge, Level, MonitorPatch, metric_key, pair_level};
+use crate::frontend::monitors::{
+    Gauge, Level, MonitorPatch, metric_key, offered_anywhere, pair_level,
+};
 use crate::frontend::pages::settings::BODY_INDENT;
-use crate::frontend::widgets::{ButtonExt, Field};
+use crate::frontend::widgets::ButtonExt;
 use crate::settings::{LIMIT_HOLDS, Limit, ThresholdsPatch};
-use argus_view_logic::heat::{HIGH, LOW_BATTERY};
+use argus_view_logic::heat::{GPU_HOT, HIGH, LOW_BATTERY};
 use argus_view_logic::units::{ByteUnit, MEGA};
 use gpui_kit::base::ElementExt;
 
@@ -58,9 +60,11 @@ fn reading_names(metric: Metric) -> (String, String) {
         Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => {
             label("components.metrics.group.cpu")
         }
-        Metric::Memory => label("components.metrics.group.memory"),
+        Metric::Memory | Metric::MemoryTemperature => label("components.metrics.group.memory"),
         Metric::Gpu
         | Metric::GpuTemperature
+        | Metric::GpuHotspot
+        | Metric::GpuMemoryTemperature
         | Metric::GpuMemory
         | Metric::GpuClock
         | Metric::GpuPower
@@ -69,6 +73,7 @@ fn reading_names(metric: Metric) -> (String, String) {
             label("components.metrics.group.disk")
         }
         Metric::Network => label("components.metrics.group.network"),
+        Metric::BoardFan => label("components.metrics.group.board"),
         _ => label("components.metric.battery.name"),
     };
     let option = label(&format!("components.metric.{}.option", metric_key(metric)));
@@ -145,12 +150,15 @@ enum Unit {
 impl Unit {
     fn of(metric: Metric) -> Self {
         match metric {
-            Metric::CpuTemperature | Metric::GpuTemperature | Metric::DiskTemperature => {
-                Unit::Celsius
-            }
+            Metric::CpuTemperature
+            | Metric::MemoryTemperature
+            | Metric::GpuTemperature
+            | Metric::GpuHotspot
+            | Metric::GpuMemoryTemperature
+            | Metric::DiskTemperature => Unit::Celsius,
             Metric::CpuClock | Metric::GpuClock => Unit::Gigahertz,
             Metric::CpuPower | Metric::GpuPower => Unit::Watts,
-            Metric::GpuFan => Unit::Rpm,
+            Metric::GpuFan | Metric::BoardFan => Unit::Rpm,
             Metric::Disk | Metric::Network => Unit::Rate,
             _ => Unit::Percent,
         }
@@ -190,12 +198,14 @@ fn box_key(metric: Metric, edge: Edge) -> String {
 fn built_in(metric: Metric) -> Option<f64> {
     match metric {
         Metric::Battery => Some(LOW_BATTERY),
+        Metric::GpuHotspot | Metric::GpuMemoryTemperature => Some(GPU_HOT),
         Metric::DiskTemperature
         | Metric::CpuClock
         | Metric::CpuPower
         | Metric::GpuClock
         | Metric::GpuPower
         | Metric::GpuFan
+        | Metric::BoardFan
         | Metric::Disk
         | Metric::Network => None,
         _ => Some(HIGH),
@@ -211,6 +221,21 @@ fn rate_scale(metric: Metric, network_bits: bool) -> (f64, String) {
         let units = ByteUnit::current();
         (units.multiple(MEGA), units.rate_symbol(MEGA).to_string())
     }
+}
+
+/// `limit` with one of its limits turned off, keeping its value for when it
+/// is turned on again, or turned on, at the value it had or else at the one
+/// `offered`; none where there is none to turn on at.
+fn toggled(mut limit: Limit, edge: Edge, offered: impl FnOnce() -> Option<f64>) -> Option<Limit> {
+    let (value, off) = match edge {
+        Edge::High => (&mut limit.high, &mut limit.high_off),
+        Edge::Critical => (&mut limit.critical, &mut limit.critical_off),
+    };
+    match value.take() {
+        Some(set) => *off = Some(set),
+        None => *value = Some(off.take().or_else(offered)?),
+    }
+    Some(limit)
 }
 
 fn ordered_critical(preferred: f64, high: Option<f64>, maximum: f64, falling: bool) -> Option<f64> {
@@ -278,7 +303,7 @@ impl Desktop {
             self.refill_limit_boxes(window, cx);
         }
         let body = self.threshold_table(window, cx);
-        let metric_terms = Metric::LIMITED.iter().flat_map(|&metric| {
+        let metric_terms = self.limited_metrics().into_iter().flat_map(|metric| {
             let (device, option) = reading_names(metric);
             [
                 label(&format!("components.metric.{}.name", metric_key(metric))),
@@ -295,6 +320,25 @@ impl Desktop {
             )
             .with_terms(metric_terms),
         ]
+    }
+
+    /// The metrics the table lists: those with limits, but for the readings
+    /// this computer does not report, unless one has limits set or a monitor
+    /// shows it.
+    fn limited_metrics(&self) -> Vec<Metric> {
+        let settings = &self.held.settings;
+        let chosen = |readings: &[Reading], metric: Metric| {
+            readings.iter().any(|reading| reading.metric == metric)
+        };
+        Metric::LIMITED
+            .into_iter()
+            .filter(|&metric| {
+                offered_anywhere(self.snapshot.as_deref(), metric)
+                    || self.set_limit(metric) != Limit::default()
+                    || chosen(&settings.desktop_monitor.metrics, metric)
+                    || chosen(&settings.taskbar_monitor.metrics, metric)
+            })
+            .collect()
     }
 
     /// A metric's limits as set: the default (the built-in ones) when none.
@@ -372,7 +416,7 @@ impl Desktop {
             Metric::GpuClock => 2.2,
             Metric::CpuPower => self.power_limit(metric).map_or(65., |w| (w * 0.8).round()),
             Metric::GpuPower => self.power_limit(metric).map_or(80., |w| (w * 0.8).round()),
-            Metric::GpuFan => 2500.,
+            Metric::GpuFan | Metric::BoardFan => 2500.,
             Metric::Disk => 50. * self.limit_scale(metric),
             Metric::Network => self.offered_rate(),
             _ => built_in(metric).unwrap_or(HIGH),
@@ -396,7 +440,8 @@ impl Desktop {
                 },
                 |w| (w * 0.95).round(),
             ),
-            Metric::GpuFan => 3200.,
+            Metric::GpuFan | Metric::BoardFan => 3200.,
+            Metric::GpuHotspot | Metric::GpuMemoryTemperature => 105.,
             Metric::Disk | Metric::Network => {
                 high.unwrap_or_else(|| self.offered_high(metric)) * 4.
             }
@@ -481,6 +526,30 @@ impl Desktop {
                 if !typing || units_changed {
                     let text = self.limit_text(metric, value);
                     self.fill_box(metric, edge, text, window, cx);
+                }
+            }
+        }
+    }
+
+    /// Roll back only the submitted text. A newer draft must survive the failed save.
+    pub(in crate::frontend) fn restore_limit_boxes(
+        &mut self,
+        previous: &crate::settings::Thresholds,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for metric in Metric::LIMITED {
+            let old = previous.limit(metric);
+            let set = self.set_limit(metric);
+            for (edge, before, after) in [
+                (Edge::High, old.high, set.high),
+                (Edge::Critical, old.critical, set.critical),
+            ] {
+                if before != after
+                    && let Some(input) = self.overlay.inputs.get(&box_key(metric, edge))
+                    && !edits(&input.read(cx).value(), before, self.limit_scale(metric))
+                {
+                    self.fill_box(metric, edge, self.limit_text(metric, after), window, cx);
                 }
             }
         }
@@ -572,7 +641,8 @@ impl Desktop {
         input
     }
 
-    /// Turns a limit on, at the value offered, or off.
+    /// Turns a limit off, keeping its value, or on again, at the value it
+    /// had or, never set, at the value offered.
     fn toggle_limit(
         &mut self,
         metric: Metric,
@@ -580,27 +650,15 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut limit = self.set_limit(metric);
+        let Some(limit) = toggled(self.set_limit(metric), edge, || match edge {
+            Edge::High => Some(self.offered_high(metric)),
+            Edge::Critical => self.offered_critical(metric),
+        }) else {
+            return;
+        };
         let value = match edge {
-            Edge::High => {
-                limit.high = match limit.high {
-                    Some(_) => None,
-                    None => Some(self.offered_high(metric)),
-                };
-                limit.high
-            }
-            Edge::Critical => {
-                limit.critical = match limit.critical {
-                    Some(_) => None,
-                    None => {
-                        let Some(offered) = self.offered_critical(metric) else {
-                            return;
-                        };
-                        Some(offered)
-                    }
-                };
-                limit.critical
-            }
+            Edge::High => limit.high,
+            Edge::Critical => limit.critical,
         };
         let text = self.limit_text(metric, value);
         self.fill_box(metric, edge, text, window, cx);
@@ -644,13 +702,15 @@ impl Desktop {
     /// a line of notes with the button that puts back every limit.
     fn threshold_table(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
-        let now = self.preview_gauges(&Metric::LIMITED.map(Reading::from));
+        let metrics = self.limited_metrics();
+        let readings = metrics.iter().copied().map(Reading::from);
+        let now = self.preview_gauges(&readings.collect::<Vec<_>>());
         // Room for the longest name: where it does not fit beside the
         // limits, every row's limits go on a line of their own (in some
         // languages already at the window's default width) rather than the
         // name being cut.
         let font = theme::font(13.);
-        let name_width = Metric::LIMITED.iter().fold(NAME, |width, metric| {
+        let name_width = metrics.iter().fold(NAME, |width, metric| {
             let (device, option) = reading_names(*metric);
             let text = theme::text_width(&device, font, window, cx)
                 + theme::text_width(&option, font, window, cx);
@@ -698,7 +758,7 @@ impl Desktop {
                 ],
                 compact,
             ));
-        let rows = Metric::LIMITED
+        let rows = metrics
             .iter()
             .zip(&now)
             .map(|(metric, gauge)| self.threshold_row(*metric, gauge, name_width, window, cx))
@@ -825,6 +885,7 @@ impl Desktop {
                 Level::Critical => p.danger,
             })
             .child(text);
+        // A limit turned off shows the value it comes back at.
         let high = self.limit_cell(
             metric,
             Edge::High,
@@ -832,7 +893,10 @@ impl Desktop {
                 .then_some(set.high.is_some()),
             match metric {
                 Metric::DiskTemperature => label("components.thresholds.reported"),
-                _ => self.limit_text(metric, Some(self.offered_high(metric))),
+                _ => self.limit_text(
+                    metric,
+                    Some(set.high_off.unwrap_or_else(|| self.offered_high(metric))),
+                ),
             },
             below,
             &unit,
@@ -843,7 +907,10 @@ impl Desktop {
             metric,
             Edge::Critical,
             Some(set.critical.is_some()),
-            self.limit_text(metric, self.offered_critical(metric)),
+            self.limit_text(
+                metric,
+                set.critical_off.or_else(|| self.offered_critical(metric)),
+            ),
             below,
             &unit,
             window,
@@ -921,7 +988,7 @@ impl Desktop {
 
     /// A limit's cell: a box to check where the limit can be off (`on`), a
     /// "≤" before a limit reached going down, the box (`placeholder` what
-    /// holds while it is empty) and the unit.
+    /// holds while it is empty, or what checking it puts in) and the unit.
     #[allow(clippy::too_many_arguments)]
     fn limit_cell(
         &mut self,
@@ -960,7 +1027,6 @@ impl Desktop {
         let field = self.text_field(
             &input,
             widgets::input(&input).disabled(!enabled),
-            Field::Boxed,
             placeholder.into(),
             enabled,
             window,
@@ -1020,7 +1086,41 @@ fn table_width(width: f32, compact: bool, scale: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Metric, edits, ordered_critical, rate_scale, written_limit};
+    use super::{Edge, Limit, Metric, edits, ordered_critical, rate_scale, toggled, written_limit};
+
+    #[test]
+    fn a_limit_turned_off_and_on_again_comes_back_as_it_was() {
+        let typed = Limit {
+            critical: Some(42.),
+            hold: 3,
+            ..Default::default()
+        };
+        let off = toggled(typed, Edge::Critical, || Some(95.)).unwrap();
+        assert_eq!(
+            (off.critical, off.critical_off, off.hold),
+            (None, Some(42.), 3)
+        );
+        let on = toggled(off, Edge::Critical, || Some(95.)).unwrap();
+        assert_eq!(on, typed);
+        // Never set, it comes on at the value offered, or not at all.
+        let fresh = toggled(Limit::default(), Edge::High, || Some(5e6)).unwrap();
+        assert_eq!((fresh.high, fresh.high_off), (Some(5e6), None));
+        assert_eq!(toggled(Limit::default(), Edge::Critical, || None), None);
+        // The other limit is left as it is.
+        let both = Limit {
+            high: Some(4.8),
+            critical_off: Some(5.6),
+            ..Default::default()
+        };
+        assert_eq!(
+            toggled(both, Edge::High, || None).unwrap(),
+            Limit {
+                high_off: Some(4.8),
+                critical_off: Some(5.6),
+                ..Default::default()
+            }
+        );
+    }
 
     #[test]
     fn disk_thresholds_keep_byte_units_when_network_uses_bits() {

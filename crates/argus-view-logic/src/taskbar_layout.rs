@@ -1,14 +1,15 @@
-//! What the taskbar monitor shows, laid out in one of four styles
+//! What the taskbar monitor shows, laid out in one of five styles
 //! (`TaskbarStyle`):
 //!
 //! - labels: short readings in columns of two rows (one on a taskbar too low
-//!   for two), each a name in its device's colour on the left and its value
-//!   on the right;
+//!   for two), each a name on the left and its value on the right;
+//! - graphs: the same two rows, each reading over its recent curve, faint
+//!   enough to read through;
 //! - curves: a tile per reading, its name and value over its recent curve in
 //!   its device's colour;
 //! - capsules: a rounded capsule per reading in one row, a dot in its
 //!   device's colour before its name and value;
-//! - figures: a small name in its device's colour over a large figure.
+//! - figures: a small name over a large figure.
 //!
 //! On the taskbar a value keeps the room of the widest it took within the
 //! last minute (`Reserve`), so that changing values seldom move the
@@ -20,7 +21,7 @@
 //! shows labels.
 //!
 //! A vertical taskbar stacks the readings down its width instead, in each
-//! of the four styles (`lay_out_column`, in `column`). Where the taskbar
+//! of the five styles (`lay_out_column`, in `column`). Where the taskbar
 //! has less room than the readings take, only the first ones that fit show
 //! (`lay_out_within`, and the room `lay_out_column` takes), each whole, and
 //! after them a mark counting the others ("+3", `More`) where it fits too.
@@ -33,7 +34,9 @@
 //!
 //! The layout measures text through `Fonts`; the interface sets and draws it
 //! with DirectWrite (`shell/taskbar_draw.rs` in `src-gpui`, its `Painter`).
-use argus_core::monitors::{Reading, TaskbarMonitor, TaskbarSize, TaskbarStyle as Style};
+use argus_core::monitors::{
+    ColorMode, Metric, Reading, TaskbarMonitor, TaskbarSize, TaskbarStyle as Style, parse_hex_color,
+};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -68,6 +71,10 @@ pub struct Cell {
 }
 
 impl Cell {
+    fn value_shade(&self) -> Shade {
+        if self.quiet { Shade::Unit } else { Shade::Full }
+    }
+
     /// What it is called where its device's colour marks it: its
     /// parameter's name after a reading of its device, else its short name.
     fn tag(&self) -> &str {
@@ -129,11 +136,15 @@ pub struct Group {
     pub cells: Vec<Cell>,
     pub tone: Tone,
     pub history: Vec<f32>,
+    /// A pair's rates kept apart, one series to a row of `graphs`; empty
+    /// for one value.
+    pub pair: Vec<Vec<f32>>,
 }
 
-/// The card a reading opens: its device's kind (by its tone) and which one
-/// of that kind it is (`Reading::device`).
-type Card = (Tone, Option<String>);
+/// The card a reading opens: its device's kind (by its tone), which one of
+/// that kind it is (`Reading::device`), and whether it ranks applications by
+/// dedicated GPU memory rather than by load (`reading_card::busiest_of`).
+type Card = (Tone, Option<String>, bool);
 
 impl Group {
     /// The card its reading opens; none for a battery's charge and the time
@@ -142,9 +153,12 @@ impl Group {
         if !self.tone.carded() {
             return None;
         }
-        let key = &self.cells.first()?.key;
-        let device = Reading::parse(key).and_then(|reading| reading.device);
-        Some((self.tone, device))
+        let reading = Reading::parse(&self.cells.first()?.key);
+        let memory = reading
+            .as_ref()
+            .is_some_and(|reading| reading.metric == Metric::GpuMemory);
+        let device = reading.and_then(|reading| reading.device);
+        Some((self.tone, device, memory))
     }
 }
 
@@ -224,10 +238,12 @@ pub trait Fonts {
     fn cap(&self, size: i32) -> f32;
 }
 
-/// The colour of a run: the text's own, amber, or its device's.
+/// The colour of a text run.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Paint {
     Ink,
+    Monochrome,
+    Custom([u8; 3]),
     High,
     Critical,
     Tone(Tone),
@@ -271,6 +287,15 @@ pub struct Run {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tile {
     pub rect: [i32; 4],
+    /// Where its curve goes.
+    pub curve: [i32; 4],
+    pub history: Vec<f32>,
+    pub paint: Paint,
+}
+
+/// A curve behind a reading's text, in the two rows of `graphs`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Band {
     /// Where its curve goes.
     pub curve: [i32; 4],
     pub history: Vec<f32>,
@@ -369,6 +394,7 @@ pub struct Layout {
     pub height: i32,
     pub runs: Vec<Run>,
     pub tiles: Vec<Tile>,
+    pub bands: Vec<Band>,
     pub pills: Vec<Pill>,
     /// The labels' text size, pixels.
     pub font: i32,
@@ -400,6 +426,7 @@ impl Default for Layout {
             height: 0,
             runs: Vec::new(),
             tiles: Vec::new(),
+            bands: Vec::new(),
             pills: Vec::new(),
             font: 0,
             opacity: 100,
@@ -642,9 +669,7 @@ fn spots_along(
     spots
 }
 
-/// How the monitor shows its readings: the style, the text's size, the
-/// labels' own choices (one row or two on a horizontal taskbar, values in
-/// their devices' colours), and its opacity.
+/// Monitor style, text size, row count, independent label and value colours, and opacity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Look {
     pub style: Style,
@@ -652,11 +677,16 @@ pub struct Look {
     /// One row of labels or two on a horizontal taskbar; the other styles
     /// ignore it.
     pub rows: u8,
-    /// Labels' values in their device's colour rather than the taskbar's.
-    pub colored: bool,
+    pub label_color_mode: ColorMode,
+    pub label_color: [u8; 3],
+    pub value_color_mode: ColorMode,
+    pub value_color: [u8; 3],
     /// How much of the text and tiles shows, percent; one of the
     /// interface's monitor opacities.
     pub opacity: u8,
+    pub font_weight: u16,
+    /// What the pointer is on lights up, as resting there opens its card.
+    pub card: bool,
 }
 
 impl Default for Look {
@@ -665,8 +695,13 @@ impl Default for Look {
             style: Style::default(),
             size: TaskbarSize::default(),
             rows: 2,
-            colored: false,
+            label_color_mode: ColorMode::Colored,
+            label_color: [0, 0, 0],
+            value_color_mode: ColorMode::Monochrome,
+            value_color: [0x1F, 0x9D, 0x55],
             opacity: 100,
+            font_weight: 0,
+            card: true,
         }
     }
 }
@@ -677,8 +712,13 @@ impl From<&TaskbarMonitor> for Look {
             style: monitor.style,
             size: monitor.size,
             rows: monitor.rows,
-            colored: monitor.colored,
+            label_color_mode: monitor.label_color_mode,
+            label_color: parse_hex_color(&monitor.label_color).unwrap_or([0, 0, 0]),
+            value_color_mode: monitor.value_color_mode,
+            value_color: parse_hex_color(&monitor.value_color).unwrap_or([0x1F, 0x9D, 0x55]),
             opacity: monitor.opacity,
+            font_weight: monitor.font_weight,
+            card: monitor.card,
         }
     }
 }
@@ -726,14 +766,14 @@ fn figure_width(fonts: &impl Fonts, value: &str, size: i32, unit: i32) -> i32 {
 fn figure(
     runs: &mut Vec<Run>,
     fonts: &impl Fonts,
-    value: &str,
+    cell: &Cell,
     right: i32,
     baseline: i32,
     size: i32,
     unit: i32,
     paint: Paint,
 ) {
-    let (figure, rest) = split(value);
+    let (figure, rest) = split(&cell.value);
     let rest_width = fonts.width(rest, unit, true);
     if !rest.is_empty() {
         runs.push(Run {
@@ -753,7 +793,7 @@ fn figure(
         size,
         value: true,
         paint,
-        shade: Shade::Full,
+        shade: cell.value_shade(),
     });
 }
 
@@ -763,14 +803,14 @@ fn figure(
 fn figure_from(
     runs: &mut Vec<Run>,
     fonts: &impl Fonts,
-    value: &str,
+    cell: &Cell,
     left: i32,
     baseline: i32,
     size: i32,
     unit: i32,
     paint: Paint,
 ) {
-    let (figure, rest) = split(value);
+    let (figure, rest) = split(&cell.value);
     runs.push(Run {
         text: figure.into(),
         x: left,
@@ -778,7 +818,7 @@ fn figure_from(
         size,
         value: true,
         paint,
-        shade: Shade::Full,
+        shade: cell.value_shade(),
     });
     if !rest.is_empty() {
         runs.push(Run {
@@ -793,19 +833,27 @@ fn figure_from(
     }
 }
 
-fn value_paint(cell: &Cell) -> Paint {
-    Paint::of(cell.level).unwrap_or(Paint::Ink)
+pub(super) fn label_paint(look: Look, tone: Tone) -> (Paint, Shade) {
+    match look.label_color_mode {
+        ColorMode::Monochrome => (Paint::Monochrome, Shade::Full),
+        ColorMode::Custom => (Paint::Custom(look.label_color), Shade::Full),
+        ColorMode::Colored if tone == Tone::Plain => (Paint::Monochrome, Shade::Full),
+        ColorMode::Colored => (Paint::Tone(tone), Shade::Full),
+    }
 }
 
-pub(super) fn label_value_paint(cell: &Cell, tone: Tone, colored: bool) -> Paint {
+pub(super) fn value_paint(cell: &Cell, tone: Tone, look: Look) -> Paint {
     if cell.quiet {
-        Paint::Ink
-    } else if let Some(paint) = Paint::of(cell.level) {
-        paint
-    } else if colored && tone != Tone::Plain {
-        Paint::Tone(tone)
-    } else {
-        Paint::Ink
+        return Paint::Ink;
+    }
+    if let Some(paint) = Paint::of(cell.level) {
+        return paint;
+    }
+    match look.value_color_mode {
+        ColorMode::Monochrome => Paint::Monochrome,
+        ColorMode::Colored if tone != Tone::Plain => Paint::Tone(tone),
+        ColorMode::Colored => Paint::Monochrome,
+        ColorMode::Custom => Paint::Custom(look.value_color),
     }
 }
 
@@ -934,10 +982,23 @@ pub fn lay_out_within(
                 look,
                 fonts,
                 reserve,
+                false,
             ),
-            Style::Curves => curves(&mut layout, &mut ends, laid, scale, fonts),
-            Style::Capsules => capsules(&mut layout, &mut ends, laid, scale, fonts, reserve),
-            Style::Figures => figures(&mut layout, &mut ends, laid, scale, fonts, reserve),
+            Style::Graphs => labels(
+                &mut layout,
+                &mut ends,
+                laid,
+                scale,
+                bar_scale,
+                low,
+                look,
+                fonts,
+                reserve,
+                true,
+            ),
+            Style::Curves => curves(&mut layout, &mut ends, laid, scale, look, fonts),
+            Style::Capsules => capsules(&mut layout, &mut ends, laid, scale, look, fonts, reserve),
+            Style::Figures => figures(&mut layout, &mut ends, laid, scale, look, fonts, reserve),
         };
         (layout, ends)
     };
@@ -969,7 +1030,7 @@ pub fn lay_out_within(
         }
         .lay_out(fonts)
     };
-    if style == Style::Labels && !low && look.rows >= 2 {
+    if style == Style::Graphs || (style == Style::Labels && !low && look.rows >= 2) {
         let mut width = 2 * pad;
         let mut plain = None;
         let mut marked = None;
@@ -1050,6 +1111,7 @@ impl CutShort<'_> {
         let end = &ends.list[index];
         layout.runs.truncate(end.runs);
         layout.tiles.truncate(end.tiles);
+        layout.bands.truncate(end.bands);
         layout.pills.truncate(end.pills);
         layout.cut = keys(groups, cut.into_iter().chain(laid.len()..groups.len()));
         layout.width = end.x + pad;
@@ -1074,6 +1136,7 @@ impl CutShort<'_> {
 fn nothing_fits(mut layout: Layout, groups: &[Group]) -> Layout {
     layout.runs.clear();
     layout.tiles.clear();
+    layout.bands.clear();
     layout.pills.clear();
     layout.lit.clear();
     layout.width = 0;
@@ -1100,6 +1163,7 @@ struct End {
     x: i32,
     runs: usize,
     tiles: usize,
+    bands: usize,
     pills: usize,
     laid: Vec<usize>,
 }
@@ -1118,6 +1182,7 @@ impl Ends {
             x,
             runs: layout.runs.len(),
             tiles: layout.tiles.len(),
+            bands: layout.bands.len(),
             pills: layout.pills.len(),
             laid: self.laid.clone(),
         });
@@ -1199,8 +1264,8 @@ impl Mark {
     }
 }
 
-/// Labels: names and values in columns of two rows (or one); the layout's
-/// width.
+/// Labels: names and values in columns of two rows (or one); with
+/// `behind`, each reading over its recent curve. The layout's width.
 #[allow(clippy::too_many_arguments)]
 fn labels(
     layout: &mut Layout,
@@ -1212,11 +1277,14 @@ fn labels(
     look: Look,
     fonts: &impl Fonts,
     mut reserve: Option<(&mut Reserve, Instant)>,
+    behind: bool,
 ) -> i32 {
     let px = |logical: f32| (logical * scale).round() as i32;
     let (font, height) = (layout.font, layout.height);
     let rows = if low {
         1
+    } else if behind {
+        2
     } else {
         look.rows.clamp(1, 2) as usize
     };
@@ -1280,23 +1348,25 @@ fn labels(
             column.iter().zip(&tags).zip(&values).enumerate()
         {
             let group = &groups[*place];
+            let line_top = top + row as i32 * line;
             // Under the pointer, the row's line lights up across the
             // column and a little beyond it.
             if let Some(first) = group.cells.first() {
-                let line_top = top + row as i32 * line;
                 let rect = [x - around, line_top, x + width + around, line_top + line];
                 layout.light(&first.key, rect, Shape::Button);
             }
+            if behind {
+                // A pair's rates keep their own curves, one to a row.
+                let history = group.pair.get(row).unwrap_or(&group.history);
+                layout.bands.push(Band {
+                    curve: [x + 1, line_top, x + width - 1, line_top + line],
+                    history: history.clone(),
+                    paint: Paint::of(cell.level).unwrap_or(Paint::Tone(group.tone)),
+                });
+            }
             let y = top + row as i32 * line + baseline;
             if !tag.is_empty() {
-                // In its device's colour even when the value is amber, as a
-                // figure's name. A reading of no device (an uptime) has no
-                // colour to take: its name stays a plain one's quieter ink,
-                // apart from its value of the same size.
-                let (paint, shade) = match group.tone {
-                    Tone::Plain => (Paint::Ink, Shade::Name),
-                    tone => (Paint::Tone(tone), Shade::Full),
-                };
+                let (paint, shade) = label_paint(look, group.tone);
                 layout.runs.push(Run {
                     text: tag.clone(),
                     x,
@@ -1313,8 +1383,8 @@ fn labels(
                 baseline: y,
                 size: font,
                 value: true,
-                paint: label_value_paint(cell, group.tone, look.colored),
-                shade: if cell.quiet { Shade::Unit } else { Shade::Full },
+                paint: value_paint(cell, group.tone, look),
+                shade: cell.value_shade(),
             });
         }
         x += width;
@@ -1332,6 +1402,7 @@ fn curves(
     ends: &mut Ends,
     groups: &[Group],
     scale: f32,
+    look: Look,
     fonts: &impl Fonts,
 ) -> i32 {
     let px = |logical: f32| (logical * scale).round() as i32;
@@ -1361,24 +1432,25 @@ fn curves(
                 ));
                 let width = inside + name + px(9.) + room + inside;
                 let baseline = top + px(15.);
+                let (tag_paint, tag_shade) = label_paint(look, group.tone);
                 layout.runs.push(Run {
                     text: cell.tag().to_owned(),
                     x: x + inside,
                     baseline,
                     size: small,
                     value: false,
-                    paint: Paint::Ink,
-                    shade: Shade::Name,
+                    paint: tag_paint,
+                    shade: tag_shade,
                 });
                 figure(
                     &mut layout.runs,
                     fonts,
-                    &cell.value,
+                    cell,
                     x + width - inside,
                     baseline,
                     body,
                     small,
-                    value_paint(cell),
+                    value_paint(cell, group.tone, look),
                 );
                 (width, top + px(20.))
             }
@@ -1403,24 +1475,25 @@ fn curves(
                 let width = inside + marks + px(6.) + room + inside;
                 for (row, cell) in cells.iter().take(2).enumerate() {
                     let baseline = top + [px(13.), px(26.)][row];
+                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
                         x: x + inside,
                         baseline,
                         size: small,
                         value: true,
-                        paint: Paint::Tone(group.tone),
-                        shade: Shade::Full,
+                        paint: lbl_paint,
+                        shade: lbl_shade,
                     });
                     figure(
                         &mut layout.runs,
                         fonts,
-                        &cell.value,
+                        cell,
                         x + width - inside,
                         baseline,
                         small,
                         small,
-                        value_paint(cell),
+                        value_paint(cell, group.tone, look),
                     );
                 }
                 (width, top + px(29.))
@@ -1445,13 +1518,14 @@ fn curves(
 
 /// Capsules: a rounded capsule per reading, side by side: a dot in its
 /// device's colour, its name and its value right after it; a pair of rates
-/// share one, each right after its arrow in its device's colour. The
+/// share one, each right after its arrow. The
 /// layout's width.
 fn capsules(
     layout: &mut Layout,
     ends: &mut Ends,
     groups: &[Group],
     scale: f32,
+    look: Look,
     fonts: &impl Fonts,
     mut reserve: Option<(&mut Reserve, Instant)>,
 ) -> i32 {
@@ -1484,14 +1558,15 @@ fn capsules(
             [cell] => {
                 let centre = [x as f32 + dot as f32 / 2., y as f32 + tall as f32 / 2.];
                 x += dot + px(5.);
+                let (tag_paint, tag_shade) = label_paint(look, group.tone);
                 layout.runs.push(Run {
                     text: cell.tag().to_owned(),
                     x,
                     baseline,
                     size: name_size,
                     value: false,
-                    paint: Paint::Ink,
-                    shade: Shade::Name,
+                    paint: tag_paint,
+                    shade: tag_shade,
                 });
                 x += fonts.width(cell.tag(), name_size, false) + px(5.);
                 // The value right after its name, as rates follow their
@@ -1499,12 +1574,12 @@ fn capsules(
                 figure_from(
                     &mut layout.runs,
                     fonts,
-                    &cell.value,
+                    cell,
                     x,
                     baseline,
                     value_size,
                     unit,
-                    value_paint(cell),
+                    value_paint(cell, group.tone, look),
                 );
                 x += room(cell.kept("capsules"), cell);
                 Some((centre, dot as f32 / 2.))
@@ -1514,14 +1589,15 @@ fn capsules(
                     if row > 0 {
                         x += px(8.);
                     }
+                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
                         x,
                         baseline,
                         size: name_size,
                         value: true,
-                        paint: Paint::Tone(group.tone),
-                        shade: Shade::Full,
+                        paint: lbl_paint,
+                        shade: lbl_shade,
                     });
                     x += fonts.width(&cell.label, name_size, true) + px(4.);
                     // The rate right after its arrow; room for a wider one
@@ -1529,12 +1605,12 @@ fn capsules(
                     figure_from(
                         &mut layout.runs,
                         fonts,
-                        &cell.value,
+                        cell,
                         x,
                         baseline,
                         value_size,
                         unit,
-                        value_paint(cell),
+                        value_paint(cell, group.tone, look),
                     );
                     x += room(cell.kept("capsules"), cell);
                 }
@@ -1542,8 +1618,7 @@ fn capsules(
             }
         };
         x += inside;
-        // The dot marks the device, as a name does: in its colour even
-        // when the value is amber.
+        // The dot keeps the device's colour even when the value is amber.
         layout.pills.push(Pill {
             rect: [start, y, x, y + tall],
             dot: dot_at,
@@ -1555,7 +1630,7 @@ fn capsules(
     if layout.pills.is_empty() { 0 } else { x + pad }
 }
 
-/// Figures: a small name in its device's colour over a large figure, both
+/// Figures: a small name over a large figure, both
 /// from the column's left edge; a pair of rates in two rows. Each column
 /// keeps the room its values took lately, as capsules do. The layout's
 /// width.
@@ -1564,6 +1639,7 @@ fn figures(
     ends: &mut Ends,
     groups: &[Group],
     scale: f32,
+    look: Look,
     fonts: &impl Fonts,
     mut reserve: Option<(&mut Reserve, Instant)>,
 ) -> i32 {
@@ -1593,27 +1669,27 @@ fn figures(
                     figure_width(fonts, &cell.widest, large, unit),
                 );
                 let width = fonts.width(cell.tag(), name_size, false).max(room);
-                // In its device's colour even when the value is amber.
+                let (tag_paint, tag_shade) = label_paint(look, group.tone);
                 layout.runs.push(Run {
                     text: cell.tag().to_owned(),
                     x,
                     baseline: middle - px(5.),
                     size: name_size,
                     value: false,
-                    paint: Paint::Tone(group.tone),
-                    shade: Shade::Full,
+                    paint: tag_paint,
+                    shade: tag_shade,
                 });
                 // The figure starts under its name: room left over for a
                 // wider value lies after it, not between the columns' text.
                 figure_from(
                     &mut layout.runs,
                     fonts,
-                    &cell.value,
+                    cell,
                     x,
                     middle + px(14.),
                     large,
                     unit,
-                    value_paint(cell),
+                    value_paint(cell, group.tone, look),
                 );
                 x += width;
             }
@@ -1638,24 +1714,25 @@ fn figures(
                 let width = marks + px(4.) + room;
                 for (row, cell) in cells.iter().take(2).enumerate() {
                     let baseline = middle + [-px(3.), px(14.)][row];
+                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
                         x,
                         baseline,
                         size: body,
                         value: true,
-                        paint: Paint::Tone(group.tone),
-                        shade: Shade::Full,
+                        paint: lbl_paint,
+                        shade: lbl_shade,
                     });
                     figure(
                         &mut layout.runs,
                         fonts,
-                        &cell.value,
+                        cell,
                         x + width,
                         baseline,
                         body,
                         unit,
-                        value_paint(cell),
+                        value_paint(cell, group.tone, look),
                     );
                 }
                 x += width;
@@ -1676,7 +1753,7 @@ mod tests {
         Cell, Fonts, Group, Layout, Level, Look, Paint, Run, Shade, Tone, columns, font_size,
         lay_out, lay_out_within, size_scale, split,
     };
-    use argus_core::monitors::{TaskbarSize, TaskbarStyle as Style};
+    use argus_core::monitors::{ColorMode, TaskbarSize, TaskbarStyle as Style};
 
     fn look(style: Style) -> Look {
         Look {
@@ -1731,6 +1808,7 @@ mod tests {
             cells: vec![cell(label, value)],
             tone: Tone::Cpu,
             history: vec![0.2, 0.6, 0.4],
+            pair: Vec::new(),
         }
     }
 
@@ -1745,6 +1823,7 @@ mod tests {
             cells: vec![rate("↓", down), rate("↑", up)],
             tone: Tone::Network,
             history: vec![0.1, 0.3],
+            pair: vec![vec![0.1, 0.2], vec![0.2, 0.4]],
         }
     }
 
@@ -1770,6 +1849,7 @@ mod tests {
         ];
         for style in [
             Style::Labels,
+            Style::Graphs,
             Style::Curves,
             Style::Capsules,
             Style::Figures,
@@ -1791,6 +1871,10 @@ mod tests {
             );
             let none = lay_out_within(&groups, 48, 1., look(style), &Even, None, 20);
             assert!(none.width == 0 && none.runs.is_empty(), "{style:?}");
+            if style == Style::Graphs {
+                assert_eq!(short.bands.len(), 2, "{style:?}");
+                assert!(none.bands.is_empty(), "{style:?}");
+            }
         }
         // Labels keep a column whole: CPU and MEM go together.
         let labels = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
@@ -1828,6 +1912,7 @@ mod tests {
         ];
         for style in [
             Style::Labels,
+            Style::Graphs,
             Style::Curves,
             Style::Capsules,
             Style::Figures,
@@ -1848,6 +1933,10 @@ mod tests {
             assert!(short.width <= room, "{style:?}");
             // In the middle of the height.
             assert_eq!(top + bottom, 48, "{style:?}");
+            if style == Style::Graphs {
+                assert_eq!(whole.bands.len(), 5, "{style:?}");
+                assert_eq!(short.bands.len(), 4, "{style:?}");
+            }
         }
         // Room for nothing but the first column: it shows without the mark,
         // which would leave room for none; for none, every reading is cut.
@@ -1878,6 +1967,15 @@ mod tests {
         );
         assert!(layout.runs.iter().any(|run| run.text == "CPU"));
         assert!(layout.runs.iter().all(|run| run.text != "MEM"));
+        assert!(layout.width <= 150);
+        // Graphs shares the labels' fit: the same prefix, and only its band.
+        let layout = lay_out_within(&groups, 48, 1., look(Style::Graphs), &Even, None, 150);
+        assert_eq!(layout.cut, ["network", "memory"]);
+        assert_eq!(
+            layout.more.as_ref().map(|more| more.run.text.as_str()),
+            Some("+2")
+        );
+        assert_eq!(layout.bands.len(), 1);
         assert!(layout.width <= 150);
     }
 
@@ -1948,6 +2046,7 @@ mod tests {
         let reading = |key: &str| Some(Target::Reading(key.into()));
         for style in [
             Style::Labels,
+            Style::Graphs,
             Style::Curves,
             Style::Capsules,
             Style::Figures,
@@ -2055,6 +2154,7 @@ mod tests {
         // lights up its own fill.
         for style in [
             Style::Labels,
+            Style::Graphs,
             Style::Curves,
             Style::Capsules,
             Style::Figures,
@@ -2153,6 +2253,21 @@ mod tests {
         for key in ["cpu", "memory", "cpuTemperature", "gpu@1", "gpu@2"] {
             assert_eq!(apart.block(&reading(key)), Some(&reading(key)), "{key}");
         }
+        // GPU memory ranks applications by memory, not load: a block of its
+        // own between the GPU's other readings (issue #703).
+        let memory = vec![
+            keyed(single("GPU", "4%"), "gpu"),
+            keyed(after(1, "GPU", "VRAM", "2 GB"), "gpuMemory"),
+            keyed(after(1, "GPU", "T", "60"), "gpuTemperature"),
+            keyed(after(1, "GPU", "W", "90"), "gpuPower"),
+        ];
+        let memory = lay_out(&memory, 48, 1., look(Style::Labels), &Even, None);
+        let blocks = ["gpu", "gpuMemory", "gpuTemperature", "gpuPower"]
+            .map(|key| memory.block(&reading(key)).cloned());
+        assert_eq!(
+            blocks,
+            ["gpu", "gpuMemory", "gpuTemperature", "gpuTemperature"].map(|key| Some(reading(key)))
+        );
         // Capsules and tiles keep apart, and light up together.
         let capsules = lay_out(&groups, 48, 1., look(Style::Capsules), &Even, None);
         let pills = capsules.lit(&reading("cpuPower")).unwrap();
@@ -2293,29 +2408,29 @@ mod tests {
         // Values match the taskbar ink by default, or take their device's
         // colour when enabled; uptime has no device colour and stays ink,
         // and a high value stays amber either way.
-        assert_eq!(values(&two.runs)[0].paint, Paint::Ink);
+        assert_eq!(values(&two.runs)[0].paint, Paint::Monochrome);
         let colored = lay_out(
             &[groups[0].clone(), uptime],
             48,
             1.,
             Look {
-                colored: true,
+                value_color_mode: ColorMode::Colored,
                 ..look(Style::Labels)
             },
             &Even,
             None,
         );
         assert_eq!(values(&colored.runs)[0].paint, Paint::Tone(Tone::Cpu));
-        assert_eq!(values(&colored.runs)[1].paint, Paint::Ink);
+        assert_eq!(values(&colored.runs)[1].paint, Paint::Monochrome);
         let mut high = groups.clone();
         high[0].cells[0].level = Level::High;
-        for colored in [false, true] {
+        for value_color_mode in [ColorMode::Monochrome, ColorMode::Colored] {
             let amber = lay_out(
                 &high,
                 48,
                 1.,
                 Look {
-                    colored,
+                    value_color_mode,
                     ..look(Style::Labels)
                 },
                 &Even,
@@ -2394,6 +2509,143 @@ mod tests {
             tiles.tiles[0].rect[3] - tiles.tiles[0].rect[1]
                 > medium_tiles.tiles[0].rect[3] - medium_tiles.tiles[0].rect[1]
         );
+    }
+
+    #[test]
+    fn default_labels_follow_the_style_and_allow_color_overrides() {
+        let groups = [single("CPU", "1%"), rates("1 KB/s", "2 KB/s")];
+        for style in [
+            Style::Labels,
+            Style::Graphs,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            for (mode, expected) in [
+                (ColorMode::Monochrome, (Paint::Monochrome, Shade::Full)),
+                (ColorMode::Colored, (Paint::Tone(Tone::Cpu), Shade::Full)),
+                (ColorMode::Custom, (Paint::Custom([1, 2, 3]), Shade::Full)),
+            ] {
+                let look = Look {
+                    label_color_mode: mode,
+                    label_color: [1, 2, 3],
+                    ..look(style)
+                };
+                let horizontal = lay_out(&groups, 48, 1., look, &Even, None);
+                let vertical = super::lay_out_column(&groups, 48, 1., look, &Even, None, 480);
+                for layout in [horizontal, vertical] {
+                    let label = layout.runs.iter().find(|run| run.text == "CPU").unwrap();
+                    assert_eq!((label.paint, label.shade), expected);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sensor_gap_text_stays_muted_in_every_style() {
+        let mut gap = single("CPU", "Off");
+        gap.cells[0].quiet = true;
+        let groups = [gap];
+        for style in [
+            Style::Labels,
+            Style::Graphs,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            let look = Look {
+                value_color_mode: ColorMode::Custom,
+                ..look(style)
+            };
+            for layout in [
+                lay_out(&groups, 48, 1., look, &Even, None),
+                super::lay_out_column(&groups, 48, 1., look, &Even, None, 480),
+            ] {
+                let hint = layout.runs.iter().find(|run| run.text == "Off").unwrap();
+                assert_eq!((hint.paint, hint.shade), (Paint::Ink, Shade::Unit));
+            }
+        }
+    }
+
+    #[test]
+    fn value_color_modes_apply_to_all_styles_and_preserve_alerts() {
+        let mut hot = single("GPU", "90%");
+        hot.cells[0].level = Level::High;
+        let groups = [single("CPU", "1%"), hot];
+        for style in [
+            Style::Labels,
+            Style::Graphs,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            let device = Paint::Tone(Tone::Cpu);
+            for (mode, expected) in [
+                (ColorMode::Monochrome, Paint::Monochrome),
+                (ColorMode::Colored, device),
+                (ColorMode::Custom, Paint::Custom([4, 5, 6])),
+            ] {
+                let look = Look {
+                    value_color_mode: mode,
+                    value_color: [4, 5, 6],
+                    ..look(style)
+                };
+                let horizontal = lay_out(&groups, 48, 1., look, &Even, None);
+                let vertical = super::lay_out_column(&groups, 48, 1., look, &Even, None, 480);
+                let short = lay_out(&groups, 30, 1., look, &Even, None);
+                for (layout, expected) in [
+                    (horizontal, expected),
+                    (vertical, expected),
+                    (short, expected),
+                ] {
+                    let value = |prefix: &str| {
+                        layout
+                            .runs
+                            .iter()
+                            .find(|run| run.value && run.text.starts_with(prefix))
+                            .unwrap()
+                            .paint
+                    };
+                    assert_eq!(value("1"), expected);
+                    assert_eq!(value("90"), Paint::High);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn graphs_set_two_rows_each_over_its_reading_s_curve() {
+        let mut groups = vec![single("CPU", "1%"), rates("1 KB/s", "2 KB/s")];
+        groups[1].cells[1].level = Level::High;
+        // One row asked for, two rows laid out: each reading keeps its own.
+        let layout = lay_out(
+            &groups,
+            48,
+            1.,
+            Look {
+                rows: 1,
+                ..look(Style::Graphs)
+            },
+            &Even,
+            None,
+        );
+        assert!(layout.tiles.is_empty());
+        assert_eq!(layout.bands.len(), 3);
+        assert_eq!(layout.bands[0].history, [0.2, 0.6, 0.4]);
+        assert_eq!(layout.bands[0].paint, Paint::Tone(Tone::Cpu));
+        // A lone cell sits in the middle row, the pair in both.
+        assert_eq!(layout.bands[0].curve[1], 14);
+        assert_eq!(layout.bands[1].curve[1], 4);
+        assert_eq!(layout.bands[2].curve[1], 24);
+        // A pair's two rates keep their own curves, one to a row.
+        assert_eq!(layout.bands[1].history, [0.1, 0.2]);
+        assert_eq!(layout.bands[2].history, [0.2, 0.4]);
+        // Each rate's curve takes its own level, not the pair's highest.
+        assert_eq!(layout.bands[1].paint, Paint::Tone(Tone::Network));
+        assert_eq!(layout.bands[2].paint, Paint::High);
+        // The names and values are still the labels' own.
+        assert!(texts(&layout.runs).contains(&"CPU"));
+        assert!(texts(&layout.runs).contains(&"1%"));
     }
 
     #[test]
@@ -2573,7 +2825,7 @@ mod tests {
                 names,
                 [
                     ("CPU", Paint::Tone(Tone::Cpu), Shade::Full),
-                    ("Up", Paint::Ink, Shade::Name),
+                    ("Up", Paint::Monochrome, Shade::Full),
                     ("↑", Paint::Tone(Tone::Network), Shade::Full),
                     ("↓", Paint::Tone(Tone::Network), Shade::Full),
                 ],
@@ -2583,7 +2835,7 @@ mod tests {
             assert!(
                 values(&layout.runs)
                     .iter()
-                    .all(|run| run.paint == Paint::Ink)
+                    .all(|run| run.paint == Paint::Monochrome)
             );
         }
     }

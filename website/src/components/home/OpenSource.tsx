@@ -1,39 +1,46 @@
 import { copyFor, localize } from "@/lib/site-i18n";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { GitHubChecked, GitHubCount } from "@/components/site/GitHubFigures";
 import { Icon, type IconName } from "@/components/site/Icon";
 import { SiteLink } from "@/components/site/SiteLink";
-import { localized, repo, site, type Language } from "@/lib/site";
+import { builtFigures, localized, repo, site, type Language } from "@/lib/site";
 import { dateLocale } from "@/lib/languages";
+import { shortDate } from "@/lib/repository";
 import { Supporters } from "./Supporters";
 
 // The project in figures and in the open: GitHub's counts (left out when the
-// build could not fetch them), the published releases, the commit history and
-// how to build, report and talk about Argus.
-export const compact = (n: number) => (n < 1000 ? String(n) : (n / 1000).toFixed(n < 10000 ? 1 : 0).replace(/\.0$/, "") + "k");
+// build could not fetch them; the browser keeps stars and forks current), the
+// published releases, the commit history and how to build, report and talk
+// about Argus.
 const released = (lang: Language) => site.changelog[lang].filter((note) => !note.withdrawn);
-const shortDate = (date: string, lang: Language) => {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(dateLocale(lang), { month: "short", day: "numeric", timeZone: "UTC" });
-};
 
 export function ProjectStats({ lang }: { lang: Language }) {
   const number = (n: number) => n.toLocaleString(dateLocale(lang));
   const en = lang !== "zh",
     gh = site.repository,
+    figures = builtFigures(),
     versions = released(lang),
     { activity } = site;
   const first = versions.at(-1)?.date ?? "";
-  const stats: [string, string, IconName, string][] = gh
+  const stats: [ReactNode, string, IconName, ReactNode][] = gh
     ? [
-        [compact(gh.stars), localize(lang, en ? "GitHub stars" : "GitHub 星标"), "star", (localize(lang, en ? "As of " : "截至 ")) + shortDate(gh.checked.slice(0, 10), lang)],
+        [
+          <GitHubCount built={figures} lang={lang} />,
+          localize(lang, en ? "GitHub stars" : "GitHub 星标"),
+          "star",
+          <>
+            {localize(lang, en ? "As of " : "截至 ")}
+            <GitHubChecked built={figures} lang={lang} />
+          </>,
+        ],
         [number(gh.downloads), localize(lang, en ? "Downloads" : "下载次数"), "download", localize(lang, en ? "From GitHub Releases" : "GitHub Releases 累计")],
       ]
     : [];
-  const items: [string, string, IconName, string][] = localize(lang, [
+  const items: [ReactNode, string, IconName, ReactNode][] = [
     ...stats,
-    [String(versions.length), localize(lang, en ? "Releases" : "正式版本"), "tag", (localize(lang, en ? "Since " : "首个版本发布于 ")) + shortDate(first, lang)],
-    [number(activity.total), localize(lang, en ? "Commits" : "提交次数"), "commit", (localize(lang, en ? "Since " : "开发始于 ")) + shortDate(activity.first, lang)],
-  ]);
+    [String(versions.length), localize(lang, en ? "Releases" : "正式版本"), "tag", localize(lang, en ? "Since " : "首个版本发布于 ") + shortDate(first, lang)],
+    [number(activity.total), localize(lang, en ? "Commits" : "提交次数"), "commit", localize(lang, en ? "Since " : "开发始于 ") + shortDate(activity.first, lang)],
+  ];
   return (
     <ul className="stat-band" data-rise="">
       {items.map(([value, label, icon, note]) => (
@@ -53,13 +60,14 @@ export function ProjectStats({ lang }: { lang: Language }) {
 export function OpenSource({ lang, guide }: { lang: Language; guide: string }) {
   const number = (n: number) => n.toLocaleString(dateLocale(lang));
   const en = lang !== "zh",
-    gh = site.repository,
+    figures = builtFigures(),
     { days, total } = site.activity;
   const top = Math.max(1, ...days.map(([, n]) => n));
   const recent = days.reduce((sum, [, n]) => sum + n, 0);
   const tags = ["Rust", "GPUI", "Direct3D 11", "NT API", "Windows 11"];
   const community: [string, string, string][] = localize(lang, [
     ...(localize(lang, en ? [] : ([["QQ 群 453803497", "反馈问题、提出建议或交流使用心得", "https://qm.qq.com/q/97YqJAQRNK"]] as [string, string, string][]))),
+    [localize(lang, en ? "Official Discord server" : "官方 Discord 服务器"), localize(lang, en ? "Ask questions, share feedback and chat with users" : "提问交流、反馈问题与分享使用心得"), "https://discord.gg/DUJzvrTNDq"],
     [localize(lang, en ? "Telegram channel" : "Telegram 频道"), localize(lang, en ? "Get release updates and project news" : "获取版本更新与项目动态"), "https://t.me/argustask"],
     [localize(lang, en ? "GitHub Issues" : "GitHub 问题"), localize(lang, en ? "Report a bug or suggest a feature" : "报告缺陷或提出功能建议"), repo + "/issues/new/choose"],
     [localize(lang, en ? "Security reports" : "安全报告"), localize(lang, en ? "Report a vulnerability privately" : "私下报告安全漏洞"), localized(lang, "/security/")],
@@ -77,16 +85,16 @@ export function OpenSource({ lang, guide }: { lang: Language; guide: string }) {
           </div>
         </div>
         <ul className="repo-stats figures">
-          {gh && (
+          {figures && (
             <li>
               <Icon name="star" size={15} />
-              {number(gh.stars)} {localize(lang, en ? "stars" : "星标")}
+              <GitHubCount built={figures} full lang={lang} /> {localize(lang, en ? "stars" : "星标")}
             </li>
           )}
-          {gh && (
+          {figures && (
             <li>
               <Icon name="fork" size={15} />
-              {number(gh.forks)} {localize(lang, en ? "forks" : "复刻")}
+              <GitHubCount built={figures} field="forks" full lang={lang} /> {localize(lang, en ? "forks" : "复刻")}
             </li>
           )}
           <li>

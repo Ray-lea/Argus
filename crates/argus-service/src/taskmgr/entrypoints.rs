@@ -602,6 +602,16 @@ fn clear_error() {
     }
 }
 
+pub(crate) fn restore_for_cleanup() -> crate::util::Result<()> {
+    match uninstall_guard() {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            log_line("portable cleanup task manager restore failed", &error);
+            Err(crate::util::TASK_MANAGER_ACTIVE)
+        }
+    }
+}
+
 fn uninstall_guard() -> Result<()> {
     let machine = machine()?;
     if registry::observe(registry::KEY)?.debugger.as_ref() != Some(&replacement(&machine.dir)) {

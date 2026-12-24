@@ -67,22 +67,9 @@ pub(super) struct Mask {
 }
 
 impl Mask {
-    pub(super) fn record(
-        &mut self,
-        rect: RECT,
-        samples: &[u8],
-        stride: usize,
-        [wr, wg, wb]: [u16; 3],
-    ) {
+    pub(super) fn record(&mut self, rect: RECT, samples: &[u8]) {
         self.bounds.push(rect);
-        if stride == 3 {
-            self.ink
-                .extend(samples.as_chunks::<3>().0.iter().map(|&[r, g, b]| {
-                    ((wr * u16::from(r) + wg * u16::from(g) + wb * u16::from(b) + 128) >> 8) as u8
-                }));
-        } else {
-            self.ink.extend_from_slice(samples);
-        }
+        self.ink.extend_from_slice(samples);
     }
 
     pub(super) fn paint(

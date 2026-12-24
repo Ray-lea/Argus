@@ -40,12 +40,17 @@ export function selectPatch(text, keep, leave = []) {
     if (keep !== "all" && !keep.includes(index + 1)) return;
     const body = [];
     let changes = 0;
+    let droppedAddition = false;
     for (const line of hunk.slice(1)) {
+      // Git attaches a missing-newline marker to the preceding line.
+      if (droppedAddition && line.startsWith("\\ ")) continue;
+      droppedAddition = false;
       const changed = /^[+-]/.test(line);
       const left = changed ? leave.find((part) => line.slice(1).includes(part)) : undefined;
       if (left !== undefined) {
         used.add(left);
         if (line.startsWith("-")) body.push(` ${line.slice(1)}`);
+        else droppedAddition = true;
         continue;
       }
       if (changed) changes++;

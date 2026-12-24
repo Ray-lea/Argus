@@ -101,13 +101,12 @@ impl Picks {
         let Some(end) = at(key) else {
             return focus.map(str::to_owned);
         };
-        let anchor = self
+        let (anchor, start) = self
             .anchor
-            .clone()
-            .or_else(|| focus.map(str::to_owned))
-            .filter(|anchor| at(anchor).is_some())
-            .unwrap_or_else(|| key.to_owned());
-        let start = at(&anchor).unwrap_or(end);
+            .as_deref()
+            .or(focus)
+            .and_then(|anchor| at(anchor).map(|index| (anchor.to_owned(), index)))
+            .unwrap_or_else(|| (key.to_owned(), end));
         let span = order[start.min(end)..=start.max(end)].iter().copied();
         let rows = if add {
             let mut rows = self.current(focus);

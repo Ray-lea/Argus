@@ -6,12 +6,7 @@
     "done": "{name} sonlandırıldı.",
     "failed": "{name} sonlandırılamadı. {error}",
     "error": {
-      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın. Korumalı işlemler yine de sonlanmayabilir.",
-      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile işlemi reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
-      "notFound": "İşlem zaten sonlanmış.",
       "critical": "Bu, kritik bir sistem işlemi. Sonlandırılması Windows'un çökmesine yol açacağından eylem engellendi.",
-      "refused": "Argus bu işlemin sonlandırılmasına izin vermiyor.",
-      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin.",
       "criticalityUnknown": "Argus bunun kritik bir sistem işlemi olup olmadığını denetleyemediği için eylem engellendi."
     }
   },
@@ -54,23 +49,10 @@
       "one": "{count} işlemin önceliği değiştirildi; {failed} tanesi değiştirilemedi (erişim reddedildi veya zaten sonlanmış).",
       "other": "{count} işlemin önceliği değiştirildi; {failed} tanesi değiştirilemedi (erişim reddedildi veya zaten sonlanmış)."
     },
-    "done": "{name} işleminin önceliği “{priority}” olarak ayarlandı.",
-    "error": {
-      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın. Korumalı işlemler önceliklerinin değiştirilmesini yine de engelleyebilir.",
-      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile değişikliği reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
-      "refused": "Argus bu işlem için bu değişikliğe izin vermiyor.",
-      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin."
-    }
+    "done": "{name} işleminin önceliği “{priority}” olarak ayarlandı."
   },
   "ioPriority": {
     "failed": "{name} işleminin I/O önceliği değiştirilemedi. {error}",
-    "error": {
-      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın. Korumalı işlemler I/O önceliklerinin değiştirilmesini yine de engelleyebilir.",
-      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile değişikliği reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
-      "refused": "Argus bu işlem için bu değişikliğe izin vermiyor.",
-      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin.",
-      "notFound": "{name} zaten sonlanmış."
-    },
     "partial": {
       "one": "{count} işlemin I/O önceliği değiştirildi; {failed} tanesi değiştirilemedi: {error}",
       "other": "{count} işlemin I/O önceliği değiştirildi; {failed} tanesi değiştirilemedi: {error}"
@@ -79,13 +61,6 @@
   },
   "memoryPriority": {
     "failed": "{name} işleminin bellek önceliği değiştirilemedi. {error}",
-    "error": {
-      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın; korumalı işlemlere yine de erişilemeyebilir.",
-      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile değişikliği reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
-      "refused": "Argus bu işlem için bu değişikliğe izin vermiyor.",
-      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin.",
-      "notFound": "{name} zaten sonlanmış."
-    },
     "partial": {
       "one": "{count} işlemin bellek önceliği değiştirildi; {failed} tanesi değiştirilemedi: {error}",
       "other": "{count} işlemin bellek önceliği değiştirildi; {failed} tanesi değiştirilemedi: {error}"
@@ -108,27 +83,18 @@
         "other": "{count} işlem için Verimlilik modu kapatıldı; {failed} tanesi değiştirilemedi (erişim reddedildi veya zaten sonlanmış)."
       },
       "done": "{name} için Verimlilik modu kapatıldı."
-    },
-    "error": {
-      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın. Korumalı işlemler Verimlilik modlarının değiştirilmesini yine de engelleyebilir.",
-      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile değişikliği reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
-      "refused": "Argus bu işlem için bu değişikliğe izin vermiyor.",
-      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin."
     }
   },
   "suspend": {
     "title": "{name} askıya alınsın mı?",
-    "body": "PID {pid} işleminin tüm iş parçacıkları sürdürülene kadar duracak. Pencereleri yanıt vermeyi durdurur ve ağ bağlantıları zaman aşımına uğrayabilir; bazı programlar (oyunlar, hile önleme veya kendini koruma özelliği olan uygulamalar) bozulabilir.",
+    "body": "PID {pid} sürdürülene kadar durur; pencereleri yanıt vermez ve ağ bağlantıları kesilebilir.",
     "bodyGroup": {
-      "one": "{name} uygulamasının {count} işlemi sürdürülene kadar duracak. Pencereleri yanıt vermeyi durdurur ve ağ bağlantıları zaman aşımına uğrayabilir; bazı programlar (oyunlar, hile önleme veya kendini koruma özelliği olan uygulamalar) bozulabilir.",
-      "other": "{name} uygulamasının {count} işleminin tümü sürdürülene kadar duracak. Pencereleri yanıt vermeyi durdurur ve ağ bağlantıları zaman aşımına uğrayabilir; bazı programlar (oyunlar, hile önleme veya kendini koruma özelliği olan uygulamalar) bozulabilir."
+      "one": "{name} grubundaki {count} işlem sürdürülene kadar durur; pencereleri yanıt vermez ve ağ bağlantıları kesilebilir.",
+      "other": "{name} grubundaki {count} işlemin tümü sürdürülene kadar durur; pencereleri yanıt vermez ve ağ bağlantıları kesilebilir."
     },
     "confirm": "Askıya al",
     "error": {
-      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın; korumalı işlemlere yine de erişilemeyebilir.",
-      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile işlemi reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
       "refused": "Bu bir sistem işlemi, Windows tarafından dondurulmuş bir işlem ya da askıya alınması ekranın veya Argus'un yanıt vermemesine yol açacak bir işlem.",
-      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin.",
       "critical": "{name} kritik bir sistem işlemi. Askıya alınması Windows'un yanıt vermemesine yol açacağından eylem engellendi.",
       "stillSuspended": "{name} hâlâ askıda olabilir: bazı iş parçacıkları sürdürülemedi ya da durumları okunamadı. Tekrar deneyin."
     },
@@ -170,9 +136,8 @@
     "done": "{name} için bellek dökümü dosyası oluşturuldu",
     "failed": "{name} için bellek dökümü dosyası oluşturulamadı. {error}",
     "error": {
-      "accessDenied": "{name} için erişim reddedildi. Bellek dökümü dosyasını oluşturmak için Argus'u yönetici olarak çalıştırın; korumalı işlemlerin dökümü alınamaz.",
+      "accessDenied": "{name} için erişim reddedildi. Bellek dökümü dosyasını oluşturmak için Argus'u yönetici olarak çalıştırın.",
       "accessDeniedPrivileged": "{name} Windows tarafından korunduğu için bellek dökümü dosyası oluşturulamıyor.",
-      "notFound": "{name} zaten sonlanmış.",
       "refused": "{name} için bellek dökümü dosyası oluşturulamaz."
     }
   },
@@ -182,9 +147,8 @@
     "started": "{name} için {debugger} başlatıldı.",
     "failed": "{name} hata ayıklanamadı. {error}",
     "error": {
-      "accessDenied": "{name} için erişim reddedildi. Hata ayıklamak için Argus'u yönetici olarak çalıştırın; korumalı işlemlerde hata ayıklanamaz.",
+      "accessDenied": "{name} için erişim reddedildi. Hata ayıklamak için Argus'u yönetici olarak çalıştırın.",
       "accessDeniedPrivileged": "{name} Windows tarafından korunuyor ve hata ayıklanamaz.",
-      "notFound": "{name} zaten sonlanmış.",
       "refused": "{name} hata ayıklanamaz: duraklatıldığında ekran veya Argus yanıt vermeyi durdurur.",
       "critical": "{name} kritik bir sistem işlemi. Hata ayıklama bittiğinde sonlanırsa Windows çöker; bu yüzden eylem engellendi.",
       "criticalityUnknown": "{name} işleminin kritik bir sistem işlemi olup olmadığı denetlenemedi. Hata ayıklama engellendi."
@@ -207,7 +171,7 @@
         "one": "Seçili {count} işlem askıya alınsın mı?",
         "other": "Seçili {count} işlem askıya alınsın mı?"
       },
-      "body": "{names} dahil. Sürdürülene kadar duracaklar. Pencereleri yanıt vermeyi durdurur ve ağ bağlantıları zaman aşımına uğrayabilir; bazı programlar (oyunlar, hile önleme veya kendini koruma özelliği olan uygulamalar) bozulabilir.",
+      "body": "{names} dahil. Bu işlemler sürdürülene kadar durur; pencereleri yanıt vermez ve ağ bağlantıları kesilebilir.",
       "on": {
         "failed": "Seçili işlemler askıya alınamadı. {error}",
         "done": {
@@ -263,6 +227,14 @@
           "other": "{count} işlem için Verimlilik modu kapatıldı."
         }
       }
+    },
+    "cores": {
+      "failed": "Seçili işlemlerin kullandığı çekirdekler değiştirilemedi. {error}",
+      "done": "Seçili işlemler artık şu çekirdekleri kullanıyor: {cores}.",
+      "lifted": "Seçili işlemler yeniden tüm çekirdekleri kullanabilir.",
+      "undone": "Seçili işlemlerin çekirdek değişikliği geri alındı.",
+      "held": "Seçili işlemlerden bazıları için başka bir sınır da geçerli. Gerçekte kullanabildikleri çekirdekler: {cores}.",
+      "confined": "Seçili işlemlerin benzeşim sınırı kaldırıldı, ancak bazıları yeniden başlatılana kadar yalnızca geçerli işlemci grubunun çekirdeklerini kullanabilir."
     }
   },
   "window": {
@@ -274,5 +246,25 @@
       "notFound": "Pencere kapandı veya işlem sonlandı.",
       "refused": "Argus bu pencerenin denetlenmesine izin vermiyor."
     }
+  },
+  "error": {
+    "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın.",
+    "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile işlemi reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
+    "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin.",
+    "refused": "Argus bu işlem üzerinde bu işleme izin vermiyor.",
+    "notFound": "İşlem zaten sonlanmış.",
+    "notFoundNamed": "{name} zaten sonlanmış."
+  },
+  "cores": {
+    "failed": "{name} işleminin kullandığı çekirdekler değiştirilemedi. {error}",
+    "partial": {
+      "one": "{count} işlemin çekirdekleri değiştirildi; {failed} tanesi değiştirilemedi: {error}",
+      "other": "{count} işlemin çekirdekleri değiştirildi; {failed} tanesi değiştirilemedi: {error}"
+    },
+    "done": "{name} artık şu çekirdekleri kullanıyor: {cores}.",
+    "lifted": "{name} yeniden tüm çekirdekleri kullanabilir.",
+    "undone": "{name} için çekirdek değişikliği geri alındı.",
+    "held": "{name} için başka bir sınır da geçerli. Gerçekte kullanabildiği çekirdekler: {cores}.",
+    "confined": "{name} için benzeşim sınırı kaldırıldı, ancak yeniden başlatılana kadar yalnızca geçerli işlemci grubunun çekirdeklerini kullanabilir."
   }
 }

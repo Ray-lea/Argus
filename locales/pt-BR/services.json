@@ -35,13 +35,13 @@
   },
   "delete": {
     "title": "Excluir serviço {name}?",
-    "body": "O serviço {service} e suas configurações serão removidos. Esta ação não pode ser desfeita; os arquivos de programa do serviço serão mantidos.",
+    "body": "O serviço {service} e suas configurações serão removidos. Esta ação não pode ser desfeita; os arquivos do programa do serviço serão mantidos.",
     "running": "O serviço ainda não foi parado; o Windows o removerá assim que ele parar.",
     "system": "O executável do serviço está na pasta do Windows. Excluir o serviço pode desativar recursos do sistema ou impedir a inicialização do Windows.",
     "done": "Serviço {name} excluído.",
     "pending": "O serviço {name} foi marcado para exclusão. O Windows o removerá assim que ele parar e não estiver mais em uso por nenhum outro programa.",
     "error": {
-      "accessDenied": "Acesso negado: não foi possível excluir o serviço {name}. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador; serviços protegidos ainda podem permanecer inacessíveis.",
+      "accessDenied": "Acesso negado: não foi possível excluir o serviço {name}. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador.",
       "notFound": "Serviço {name} não encontrado.",
       "refused": "Não é possível excluir o serviço {name}.",
       "serviceOutdated": "Acesso negado: não foi possível excluir o serviço {name}. A versão do serviço privilegiado é incompatível; atualize o serviço e tente novamente.",
@@ -82,10 +82,8 @@
     "startType": "Não foi possível alterar o tipo de inicialização do serviço {name}: {error}"
   },
   "cause": {
-    "accessDenied": "Permissão negada. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador.",
     "notFound": "Serviço não encontrado.",
     "refused": "O Argus não permite esta operação neste serviço.",
-    "serviceOutdated": "Acesso negado. A versão do serviço privilegiado é incompatível; atualize o serviço e tente novamente.",
     "accessDeniedPrivileged": "O Windows negou a operação. Este serviço pode estar protegido pelo Windows ou por um software de segurança."
   }
 }

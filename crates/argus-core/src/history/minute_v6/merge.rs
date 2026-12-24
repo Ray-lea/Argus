@@ -155,8 +155,17 @@ pub(in crate::history) fn merge_day_v6(dir: &Path, day: i64, cap: u32) -> io::Re
     }
 
     let proc_path = path.with_extension("proc");
-    let mut proc_file = File::open(&proc_path)?;
-    let proc_meta_len = proc_file.metadata()?.len();
+    // The writer creates `.proc` with the first process rows it seals: a day
+    // that ended before then has none, and its `.tail` holds its own rows.
+    let mut proc_file = match File::open(&proc_path) {
+        Ok(file) => Some(file),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    let proc_meta_len = match &proc_file {
+        Some(file) => file.metadata()?.len(),
+        None => 0,
+    };
     let mut tail_proc_overlay: Option<(u64, Vec<u8>)> = None;
 
     let mut idx = Index {
@@ -351,7 +360,7 @@ pub(in crate::history) fn merge_day_v6(dir: &Path, day: i64, cap: u32) -> io::Re
                     vp.get(o0..o1).ok_or_else(invalid)?.to_vec()
                 } else {
                     let s = read_slice_clamped_from_open(
-                        &mut proc_file,
+                        proc_file.as_mut().ok_or_else(invalid)?,
                         &proc_path,
                         chunk.proc_offset,
                         want_proc,
@@ -426,9 +435,13 @@ pub(in crate::history) fn merge_day_v6(dir: &Path, day: i64, cap: u32) -> io::Re
                 let p_raw = if f.len == 0 {
                     Vec::new()
                 } else {
-                    let s =
-                        read_slice_clamped_from_open(&mut proc_file, &proc_path, f.offset, f.len)
-                            .ok_or_else(invalid)?;
+                    let s = read_slice_clamped_from_open(
+                        proc_file.as_mut().ok_or_else(invalid)?,
+                        &proc_path,
+                        f.offset,
+                        f.len,
+                    )
+                    .ok_or_else(invalid)?;
                     if s.len() != f.len {
                         return Err(invalid());
                     }

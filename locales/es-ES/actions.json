@@ -6,12 +6,7 @@
     "done": "{name} ha finalizado.",
     "failed": "No se pudo finalizar {name}. {error}",
     "error": {
-      "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Es posible que aun así no se puedan finalizar los procesos protegidos.",
-      "accessDeniedPrivileged": "Windows rechazó la operación, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
-      "notFound": "El proceso ya ha finalizado.",
       "critical": "Es un proceso crítico del sistema. Finalizarlo provocaría un fallo de Windows, por lo que se ha bloqueado la operación.",
-      "refused": "Argus no permite finalizar este proceso.",
-      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
       "criticalityUnknown": "Argus no pudo comprobar si es un proceso crítico del sistema, por lo que se ha bloqueado la operación."
     }
   },
@@ -60,23 +55,10 @@
       "many": "Prioridad cambiada en {count} procesos; sin cambiar: {failed} (acceso denegado o ya finalizados).",
       "other": "Prioridad cambiada en {count} procesos; sin cambiar: {failed} (acceso denegado o ya finalizados)."
     },
-    "done": "La prioridad de {name} se ha establecido en {priority}.",
-    "error": {
-      "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Es posible que aun así no se pueda cambiar la prioridad de los procesos protegidos.",
-      "accessDeniedPrivileged": "Windows rechazó el cambio, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
-      "refused": "Argus no permite este cambio en este proceso.",
-      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo."
-    }
+    "done": "La prioridad de {name} se ha establecido en {priority}."
   },
   "ioPriority": {
     "failed": "No se pudo cambiar la prioridad de I/O de {name}. {error}",
-    "error": {
-      "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Es posible que aun así no se pueda cambiar la prioridad de I/O de los procesos protegidos.",
-      "accessDeniedPrivileged": "Windows rechazó el cambio, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
-      "refused": "Argus no permite este cambio en este proceso.",
-      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
-      "notFound": "{name} ya ha finalizado."
-    },
     "partial": {
       "one": "Se cambió la prioridad de I/O de {count} proceso; sin cambiar: {failed}. {error}",
       "many": "Se cambió la prioridad de I/O de {count} procesos; sin cambiar: {failed}. {error}",
@@ -86,13 +68,6 @@
   },
   "memoryPriority": {
     "failed": "No se pudo cambiar la prioridad de memoria de {name}. {error}",
-    "error": {
-      "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador; los procesos protegidos pueden seguir sin estar disponibles.",
-      "accessDeniedPrivileged": "Windows rechazó el cambio, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
-      "refused": "Argus no permite este cambio en este proceso.",
-      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
-      "notFound": "{name} ya ha finalizado."
-    },
     "partial": {
       "one": "Se cambió la prioridad de memoria de {count} proceso; sin cambiar: {failed}. {error}",
       "many": "Se cambió la prioridad de memoria de {count} procesos; sin cambiar: {failed}. {error}",
@@ -118,28 +93,19 @@
         "other": "Modo de eficiencia desactivado en {count} procesos; sin cambiar: {failed} (acceso denegado o ya finalizados)."
       },
       "done": "Modo de eficiencia desactivado para {name}."
-    },
-    "error": {
-      "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Es posible que aun así no se pueda cambiar el modo de eficiencia de los procesos protegidos.",
-      "accessDeniedPrivileged": "Windows rechazó el cambio, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
-      "refused": "Argus no permite este cambio en este proceso.",
-      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo."
     }
   },
   "suspend": {
     "title": "¿Suspender {name}?",
-    "body": "Todos los subprocesos del PID {pid} se detendrán hasta que se reanude. Sus ventanas dejarán de responder y las conexiones de red pueden agotar el tiempo de espera; algunos programas (juegos, aplicaciones con antitrampas o autoprotección) pueden fallar.",
+    "body": "El PID {pid} dejará de ejecutarse hasta reanudarlo; sus ventanas no responderán y las conexiones de red podrían cerrarse.",
     "bodyGroup": {
-      "one": "Se suspenderá {count} proceso de {name} hasta que se reanude. Sus ventanas dejarán de responder y las conexiones de red pueden agotar el tiempo de espera; algunos programas (juegos, aplicaciones con antitrampas o autoprotección) pueden fallar.",
-      "many": "Se suspenderán los {count} procesos de {name} hasta que se reanuden. Sus ventanas dejarán de responder y las conexiones de red pueden agotar el tiempo de espera; algunos programas (juegos, aplicaciones con antitrampas o autoprotección) pueden fallar.",
-      "other": "Se suspenderán los {count} procesos de {name} hasta que se reanuden. Sus ventanas dejarán de responder y las conexiones de red pueden agotar el tiempo de espera; algunos programas (juegos, aplicaciones con antitrampas o autoprotección) pueden fallar."
+      "one": "{count} proceso de {name} se pausará hasta reanudarlo; sus ventanas no responderán y las conexiones de red podrían cerrarse.",
+      "many": "Los {count} procesos de {name} se pausarán hasta reanudarlos; sus ventanas no responderán y las conexiones de red podrían cerrarse.",
+      "other": "Los {count} procesos de {name} se pausarán hasta reanudarlos; sus ventanas no responderán y las conexiones de red podrían cerrarse."
     },
     "confirm": "Suspender",
     "error": {
-      "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador; los procesos protegidos pueden seguir sin estar disponibles.",
-      "accessDeniedPrivileged": "Windows rechazó la operación, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
       "refused": "Es un proceso del sistema, está congelado por Windows o, si se suspende, la pantalla o Argus dejarían de responder.",
-      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
       "critical": "{name} es un proceso crítico del sistema. Suspenderlo haría que Windows dejara de responder, por lo que se ha bloqueado la operación.",
       "stillSuspended": "Es posible que {name} siga suspendido: no se pudieron reanudar algunos subprocesos o leer su estado. Inténtelo de nuevo."
     },
@@ -183,9 +149,8 @@
     "done": "Se creó el archivo de volcado de memoria de {name}",
     "failed": "No se pudo crear el archivo de volcado de memoria de {name}. {error}",
     "error": {
-      "accessDenied": "Se denegó el acceso a {name}. Ejecute Argus como administrador para crear su archivo de volcado de memoria; los procesos protegidos no se pueden volcar.",
+      "accessDenied": "Se denegó el acceso a {name}. Ejecute Argus como administrador para crear su archivo de volcado de memoria.",
       "accessDeniedPrivileged": "{name} está protegido por Windows, por lo que no se puede crear su archivo de volcado de memoria.",
-      "notFound": "{name} ya ha finalizado.",
       "refused": "No se puede crear un archivo de volcado de memoria de {name}."
     }
   },
@@ -195,9 +160,8 @@
     "started": "Se inició {debugger} para {name}.",
     "failed": "No se pudo depurar {name}. {error}",
     "error": {
-      "accessDenied": "Se denegó el acceso a {name}. Ejecute Argus como administrador para depurarlo; los procesos protegidos no se pueden depurar.",
+      "accessDenied": "Se denegó el acceso a {name}. Ejecute Argus como administrador para depurarlo.",
       "accessDeniedPrivileged": "{name} está protegido por Windows y no se puede depurar.",
-      "notFound": "{name} ya ha finalizado.",
       "refused": "{name} no se puede depurar: mientras está en pausa, la pantalla o Argus dejan de responder.",
       "critical": "{name} es un proceso crítico del sistema. Si se cierra al terminar la depuración, Windows se bloquea, por lo que se ha bloqueado la operación.",
       "criticalityUnknown": "No se pudo comprobar si {name} es un proceso crítico del sistema. Se bloqueó la depuración."
@@ -223,7 +187,7 @@
         "many": "¿Suspender los {count} procesos seleccionados?",
         "other": "¿Suspender los {count} procesos seleccionados?"
       },
-      "body": "Incluye {names}. Se suspenderán hasta que se reanuden. Sus ventanas dejarán de responder y las conexiones de red pueden agotar el tiempo de espera; algunos programas (juegos, aplicaciones con antitrampas o autoprotección) pueden fallar.",
+      "body": "Incluye {names}. Estos procesos se pausarán hasta reanudarlos; sus ventanas no responderán y las conexiones de red podrían cerrarse.",
       "on": {
         "failed": "No se pudieron suspender los procesos seleccionados. {error}",
         "done": {
@@ -287,6 +251,14 @@
           "other": "Modo de eficiencia desactivado para {count} procesos."
         }
       }
+    },
+    "cores": {
+      "failed": "No se pudieron cambiar los núcleos de los procesos seleccionados. {error}",
+      "done": "Los procesos seleccionados usan ahora estos núcleos: {cores}.",
+      "lifted": "Los procesos seleccionados pueden volver a usar todos los núcleos.",
+      "undone": "Se deshizo el cambio de núcleos de los procesos seleccionados.",
+      "held": "Algunos de los procesos seleccionados tienen además otro límite. Núcleos que pueden usar realmente: {cores}.",
+      "confined": "Se quitó la afinidad de los procesos seleccionados, pero hasta que se reinicien algunos solo podrán usar los núcleos de su grupo de procesadores actual."
     }
   },
   "window": {
@@ -298,5 +270,26 @@
       "notFound": "La ventana se ha cerrado o el proceso ya ha finalizado.",
       "refused": "Argus no permite controlar esta ventana."
     }
+  },
+  "error": {
+    "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador.",
+    "accessDeniedPrivileged": "Windows rechazó la operación, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
+    "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
+    "refused": "Argus no permite esta operación en este proceso.",
+    "notFound": "El proceso ya ha finalizado.",
+    "notFoundNamed": "{name} ya ha finalizado."
+  },
+  "cores": {
+    "failed": "No se pudieron cambiar los núcleos de {name}. {error}",
+    "partial": {
+      "one": "Se cambiaron los núcleos de {count} proceso; sin cambiar: {failed}. {error}",
+      "many": "Se cambiaron los núcleos de {count} procesos; sin cambiar: {failed}. {error}",
+      "other": "Se cambiaron los núcleos de {count} procesos; sin cambiar: {failed}. {error}"
+    },
+    "done": "{name} usa ahora estos núcleos: {cores}.",
+    "lifted": "{name} puede volver a usar todos los núcleos.",
+    "undone": "Se deshizo el cambio de núcleos de {name}.",
+    "held": "{name} tiene además otro límite. Núcleos que puede usar realmente: {cores}.",
+    "confined": "Se quitó la afinidad de {name}, pero hasta que se reinicie solo podrá usar los núcleos de su grupo de procesadores actual."
   }
 }

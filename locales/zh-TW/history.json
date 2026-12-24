@@ -17,7 +17,7 @@
     "start": "觀察處理程序",
     "stop": "停止記錄",
     "delete": "刪除記錄",
-    "note": "相同路徑的每次執行分別記錄。最多保留 7 天，達到容量上限時會提前清除最舊記錄。停止後保留資料，刪除會結束觀察並清除記錄。重新啟動 Argus 後需重新開始觀察。",
+    "note": "記錄最多保留 7 天，重新啟動 Argus 後需重新開始觀察。",
     "metric": {
       "memory": "私人工作集",
       "commit": "私人認可用量"
@@ -122,6 +122,7 @@
       "memCompressed": "已壓縮記憶體",
       "pagedPool": "分頁集區",
       "nonpagedPool": "非分頁集區",
+      "memoryTemp": "記憶體溫度",
       "batteryRate": "電池充放電功率",
       "batteryVoltage": "電池電壓",
       "batteryTemp": "電池溫度",
@@ -140,6 +141,7 @@
       "memCompressed": "已壓縮",
       "pagedPool": "分頁集區",
       "nonpagedPool": "非分頁集區",
+      "memoryTemp": "記憶體溫度",
       "batteryRate": "電池功率",
       "batteryVoltage": "電池電壓",
       "batteryTemp": "電池溫度"
@@ -157,6 +159,8 @@
     "gpuShared": "{name} 共用 GPU 記憶體",
     "gpuPower": "{name} 功耗",
     "gpuClock": "{name} 速度",
+    "gpuHotspot": "{name} 熱點溫度",
+    "gpuMemoryTemp": "{name} 顯示記憶體溫度",
     "gpuFan": "{name} 風扇"
   },
   "part": {
@@ -214,6 +218,7 @@
     "frame": "5 秒記錄",
     "average": "平均值",
     "allGpus": "所有 GPU 上的使用量（當時未依顯示卡記錄）",
+    "gpuMemoryPeaks": "所有 GPU · 各處理程序專用顯示記憶體峰值總和",
     "hint": "按一下可固定 · 按滑鼠右鍵回到最新 · Esc 清除",
     "otherPrograms": "其餘 {count} 個程式"
   },
@@ -227,6 +232,7 @@
     "moment": "{time} 的處理程序",
     "range": "{range} 的處理程序",
     "pid": "PID {pid}",
+    "lastSeen": "Argus 上次看到此程式執行時：{mark}",
     "loading": "正在讀取…",
     "modeMoment": "此刻",
     "modeRange": "區間",
@@ -375,6 +381,8 @@
     "gpuShared": "共用 GPU 記憶體",
     "gpuPower": "功耗",
     "gpuClock": "速度",
+    "gpuHotspot": "熱點溫度",
+    "gpuMemoryTemp": "顯示記憶體溫度",
     "gpuFan": "風扇"
   },
   "page": {

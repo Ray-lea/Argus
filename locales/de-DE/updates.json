@@ -45,6 +45,7 @@
     "hint": "Für die Installation ist eine Administratorberechtigung erforderlich. Argus wird kurz geschlossen und nach Abschluss der Installation auf derselben Seite erneut geöffnet.",
     "portable": "Die portable Version wird nicht automatisch aktualisiert. Laden Sie die neue Version von der Release-Seite herunter.",
     "github": "Auf GitHub anzeigen",
+    "website": "Alle Änderungen auf der Website anzeigen",
     "install": "Neu starten und aktualisieren",
     "starting": "Wird gestartet…",
     "download": "Herunterladen",
@@ -54,7 +55,7 @@
   "service": {
     "title": "Den privilegierten Dienst aktualisieren?",
     "body": "Der privilegierte Dienst ist die Version {serviceVersion}, die nicht mit Argus {version} übereinstimmt. Einige Funktionen funktionieren möglicherweise nicht. Für die Aktualisierung ist eine Administratorberechtigung erforderlich.",
-    "bodyOlder": "Der privilegierte Dienst ist eine ältere Version, die nicht mit Argus {version} kompatibel ist. Bis zur Aktualisierung können Aktionen, für die Administratorrechte erforderlich sind (Beenden von Prozessen von Administratoren oder anderen Konten, Verwalten von Systemdiensten, Schließen von Netzwerkverbindungen usw.), nicht abgeschlossen werden, und vom Dienst bereitgestellte Daten, wie z. B. der Netzwerkverkehr pro Prozess, werden nicht angezeigt. Für die Aktualisierung ist eine Administratorberechtigung erforderlich.",
+    "bodyOlder": "Der privilegierte Dienst ist älter und mit Argus {version} nicht kompatibel. Dienstabhängige Aktionen und Daten sind bis zum Update nicht verfügbar. Administratorrechte erforderlich.",
     "confirm": "Dienst aktualisieren"
   },
   "notification": {

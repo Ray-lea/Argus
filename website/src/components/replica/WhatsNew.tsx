@@ -1,7 +1,7 @@
 /** @jsxImportSource @/components/replica/i18n */
 "use client";
 import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
-import { notesLanguage } from "@/lib/languages";
+import { localized, notesLanguage } from "@/lib/languages";
 import { language } from "./i18n";
 import { Icon, Logo } from "./icons";
 import { appVersion } from "./model";
@@ -114,6 +114,10 @@ export default function WhatsNew({ onClose }: { onClose: () => void }) {
             })}
           </div>
         )}
+        <a className="a-link a-full-log" href={localized(language(), "/changelog/")} target="_blank" rel="noopener">
+          前往官网查看全部更新日志
+          <Icon name="external" size={14} />
+        </a>
       </div>
       <div className="a-dialog-foot">
         <a className="a-btn is-ghost a-whatsnew-github" href={`${repo}/releases/tag/v${appVersion}`} target="_blank" rel="noopener">

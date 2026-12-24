@@ -31,6 +31,10 @@ impl Desktop {
                     println!("{}", refused.event("data", key));
                 }
             }
+            // The updater tells its state as it changes (`HostEvent::UpdateStatus`).
+            if data.contains_key("updates") {
+                self.follow_update_check(window, cx);
+            }
         }
         // A sample made up from the current one (fixture only), accepted as a
         // collected one: taken `at` ms from now on the wall clock, with `set`
@@ -52,6 +56,11 @@ impl Desktop {
                 for (pointer, value) in set {
                     if let Some(slot) = raw.pointer_mut(pointer) {
                         *slot = value.clone();
+                    } else if let Some((parent, key)) = pointer.rsplit_once('/')
+                        && let Some(serde_json::Value::Object(parent)) = raw.pointer_mut(parent)
+                    {
+                        // A field a sample leaves out while it is unknown.
+                        parent.insert(key.to_owned(), value.clone());
                     }
                 }
             }

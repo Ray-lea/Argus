@@ -58,9 +58,7 @@
   "close": {
     "failed": "{local} → {remote} bağlantısı kapatılamadı. {error}",
     "error": {
-      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın.",
-      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile işlemi reddetti.",
-      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin."
+      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile işlemi reddetti."
     }
   }
 }

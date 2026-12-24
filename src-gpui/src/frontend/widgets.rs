@@ -42,6 +42,8 @@ pub(in crate::frontend) struct Toast {
 #[derive(Clone)]
 pub(in crate::frontend) struct OpenSelect {
     pub id: SharedString,
+    /// The window it opened in, which alone draws it.
+    pub window: WindowId,
     pub options: Vec<String>,
     pub selected: Option<usize>,
     pub active: usize,
@@ -143,12 +145,12 @@ pub(in crate::frontend) struct NavMark {
     pub epoch: u64,
 }
 
-/// A number box's spin button held down (`::-webkit-inner-spin-button`).
+/// A number box's spin button held down.
 pub(in crate::frontend) struct Spin {
     /// The setting whose box it steps.
     pub setting: &'static appearance::Setting,
     /// The half under the pointer (up is `true`), `None` off the button:
-    /// while held it steps that way, as Chromium's does.
+    /// while held it steps in that direction.
     pub over: Option<bool>,
     /// Steps again while it stays held.
     pub repeat: Task<()>,
@@ -288,7 +290,6 @@ pub(in crate::frontend) fn service_connected(status: &argus_service::ServiceStat
         && status.error.is_none()
 }
 
-/// The colour without its transparency (surfaces drawn without blur).
 /// The app's mark, `size` across. `img` would rasterize the SVG at twice its
 /// own size and sample that texture down without mipmaps, breaking its edges
 /// into steps; this draws a raster made for the window's scale, on whole
@@ -365,6 +366,27 @@ fn logo_source(pixels: i32) -> (&'static [u8], i32) {
     (source, *size)
 }
 
+/// GitHub's mark on an ink tile, `size` across: beside the app's own mark
+/// where the project's website and repository are shown together.
+pub(in crate::frontend) fn github_mark(size: f32, p: &Palette) -> Div {
+    div()
+        .size(px(size))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(9.))
+        .bg(p.ink)
+        // The page colour, opaque: the window's own background shows through Mica.
+        .child(icon("GithubIcon", solid(theme::token("window-bg", p.dark))).size(px(size * 0.6)))
+}
+
+/// A web address as shown to be read: without its scheme and closing slash.
+pub(in crate::frontend) fn shown_address(url: &str) -> &str {
+    url.trim_start_matches("https://").trim_end_matches('/')
+}
+
+/// The colour without its transparency (surfaces drawn without blur).
 pub(in crate::frontend) fn solid(color: Hsla) -> Hsla {
     Hsla { a: 1., ..color }
 }
@@ -381,10 +403,10 @@ pub(in crate::frontend) fn control_edge(p: &Palette) -> Div {
         .bg(p.control_edge)
 }
 
-/// The accent bottom of a Fluent text box (`border-bottom: <width> solid
-/// var(--accent)`, 2 px while focused): over the box's 1 px stroke and the
-/// rest inside it. A box paints its border over its children, so this goes on
-/// a `relative` wrapper without a border, laid over the box.
+/// The accent bottom bar of a Fluent text box (`width` high in `color`,
+/// 2 px in `Palette::accent` while focused): drawn over the box's 1 px stroke
+/// and inside its bottom edge. A box paints its border over its children, so
+/// this goes on a `relative` wrapper without a border, laid over the box.
 pub(in crate::frontend) fn accent_edge(color: Hsla, width: Pixels) -> Div {
     div()
         .absolute()
@@ -395,8 +417,8 @@ pub(in crate::frontend) fn accent_edge(color: Hsla, width: Pixels) -> Div {
         .bg(color)
 }
 
-/// The ring of a focused box (`:focus-visible`: a 2 px outline 1 px outside
-/// its edge, around its 4 px corners). `border` is the box's own border
+/// Focus ring around a keyboard-focused box: a 2 px outline 1 px outside
+/// its edge, around its 4 px corners. `border` is the box's own border
 /// width, which absolutely placed children start inside of. The box must be
 /// `relative`.
 pub(in crate::frontend) fn focus_ring(color: Hsla, border: Pixels) -> Div {
@@ -412,24 +434,59 @@ pub(in crate::frontend) fn focus_ring(color: Hsla, border: Pixels) -> Div {
         .rounded(px(7.))
 }
 
-/// How a single-line text box draws itself.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::frontend) enum Field {
-    /// `.input`: 32 px, the control face in a 1 px stroke with a stronger
-    /// bottom edge; focused, the bottom becomes a 2 px accent line.
-    Boxed,
-    /// The run dialog's command box (`.new-task-input > input`): 36 px with no
-    /// face of its own; focused, the 2 px accent ring of `:focus-visible`.
-    #[allow(dead_code)]
-    Bare,
+/// How much of the accent tints a selected row of a list on a page or in a
+/// dialog (`selection_mark`); the component tables' `table_active` too.
+pub(in crate::frontend) const SELECTED_TINT: f32 = 0.15;
+
+/// The mark at the start of a selected row, option or current item: a 3 by
+/// 16 px bar in `color` (the accent), centred on the row, as Fluent's list
+/// selection indicator. The mark is what sets the selection apart, at over
+/// 3:1 against the row and the surface in either theme; a tint or a raised
+/// face alone stays near 1:1 on the light theme's near-white surfaces. The row
+/// must be `relative`; callers may move the mark (`left`).
+pub(in crate::frontend) fn selection_mark(color: Hsla) -> Div {
+    div()
+        .absolute()
+        .left_0()
+        .top_0()
+        .bottom_0()
+        .flex()
+        .items_center()
+        .child(div().w(px(3.)).h(px(16.)).rounded(px(2.)).bg(color))
 }
 
-/// A text box's placeholder (`::placeholder`): `--ink-3` in the interface
-/// face at the 13 px base size, whatever the box's own font. The library's
-/// placeholder takes the input's font and `--ink-2`, so boxes leave theirs
-/// empty and draw this one under the text, where the caret stays visible. It
-/// takes the input's line height, so it sits on the line the text will.
-/// `left` and `right` are the box's padding, where its text starts and ends.
+/// The chosen option of a segmented control whose options do not slide (the
+/// tray monitor's tabs), drawn as `Desktop::segments` draws its pill: the
+/// raised face inside a 1 px `Palette::stroke` ring, with the light theme's
+/// shadow, so that it stands out of the track as that pill does rather than
+/// by a face all but as light as the track. Laid first in the option, which
+/// must be `relative` with 4 px corners; it leaves the option's size alone.
+pub(in crate::frontend) fn segment_face(p: Palette) -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(p.stroke)
+        .child(div().size_full().rounded(px(3.)).bg(p.control_checked))
+        .when(p.control_checked.a >= 1., |face| {
+            face.shadow(vec![BoxShadow {
+                color: hsla(0., 0., 0., 0.08),
+                offset: point(px(0.), px(1.)),
+                blur_radius: px(2.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
+        })
+}
+
+/// A text box's placeholder: `Palette::faint` in the interface face at the
+/// 13 px base size, whatever the box's own font. The library's built-in
+/// placeholder takes the input's font and `Palette::muted`, so boxes leave
+/// theirs empty and draw this one under the text, where the caret stays
+/// visible. It takes the input's line height, so it sits on the line the text
+/// will. `left` and `right` are the box's padding, where its text starts and
+/// ends.
 pub(in crate::frontend) fn placeholder(
     text: SharedString,
     left: Pixels,
@@ -581,11 +638,10 @@ pub(in crate::frontend) fn brighter(color: Hsla) -> Hsla {
 }
 
 pub(in crate::frontend) trait ButtonExt {
-    /// Disables the button; it looks as before, as the interface's disabled
-    /// `.btn` (its styles do not change for `:disabled`).
+    /// Disables the button while keeping its resting appearance unchanged.
     fn inert(self, disabled: bool) -> Self;
-    /// Disables the button and dims it to half, as it dims a
-    /// disabled `.select` and the hotkey controls while a key is recorded.
+    /// Disables the button and dims it to half opacity (matching disabled
+    /// drop-downs and hotkey controls while recording a key).
     fn inert_dimmed(self, disabled: bool) -> Self;
 }
 impl ButtonExt for gpui_kit::base::Button {
@@ -604,12 +660,24 @@ const SLIDE: Duration = Duration::from_millis(250);
 const SUPERSEDED_OPACITY: f32 = 0.5;
 
 impl Desktop {
-    /// A segmented control (`.segmented`): a layer-coloured track with a
-    /// 1 px stroke, whose raised selection (`.seg-thumb`) slides to the chosen
-    /// option. Like the interface's Indicator it glides only when the choice
-    /// changes in view; shown again (another page visit) it is already there.
+    /// A segmented control: a `Palette::layer` track with a 1 px stroke whose
+    /// raised selection pill slides to the chosen option. It glides only when
+    /// the choice changes in view; shown again on another page visit it is
+    /// already in place.
     pub(in crate::frontend) fn segments(
         &self,
+        id: impl Into<SharedString>,
+        choices: Vec<(String, Option<&str>, FrontendAction, bool)>,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        self.segments_moved_by(&self.charts.live_motions, id, choices, cx)
+    }
+
+    /// `segments` in a window that steps `motions` as it draws: the main
+    /// window steps its own alone, and none while it is hidden.
+    pub(in crate::frontend) fn segments_moved_by(
+        &self,
+        motions: &super::shift::LiveMotions,
         id: impl Into<SharedString>,
         choices: Vec<(String, Option<&str>, FrontendAction, bool)>,
         cx: &Context<Self>,
@@ -644,14 +712,14 @@ impl Desktop {
                 slide.epoch = epoch;
                 slide.live = None;
                 slide.selected = selected;
-                self.charts.live_motions.stop(&glide);
+                motions.stop(&glide);
             } else if slide.selected != selected {
                 slide.selected = selected;
                 slide.live = None;
-                // The interface's Indicator: --t-slow on the move curve. Laid out
-                // at the new choice and drawn gliding there with a live
-                // transform (moved, and stretched without thickening its ring
-                // or changing its corners), so that the view around it replays
+                // Glide over `SLIDE` on `theme::ease_move`. Laid out at the
+                // new choice and drawn gliding there with a live transform
+                // (moved, and stretched without thickening its ring or
+                // changing its corners), so that the view around it replays
                 // its paint instead of rendering on every frame of the glide.
                 if let (Some((from_x, from_width)), Some((x, width))) = (slide.to, geometry)
                     && (from_x, from_width) != (x, width)
@@ -661,7 +729,7 @@ impl Desktop {
                     let stepped = transform.clone();
                     let slides = self.nav.slides.clone();
                     let key = id.clone();
-                    self.charts.live_motions.start(
+                    motions.start(
                         glide,
                         SLIDE,
                         move |elapsed| {
@@ -720,8 +788,8 @@ impl Desktop {
                 .inset_0()
             });
         if let Some((x, width)) = to {
-            // The option's box plus the interface's 1 px `--stroke` ring around
-            // it. The ring is a border of its own, with the face inside it: GPUI
+            // The option's box plus a 1 px `Palette::stroke` ring around it.
+            // The ring is a border of its own, with the face inside it: GPUI
             // paints a shadow, and a background, under the whole box, where they
             // would show through the translucent dark-theme face and ring.
             // Positions are inside the track's stroke, as the track is measured.
@@ -824,17 +892,16 @@ impl Desktop {
         track.into_any_element()
     }
 
-    /// A single-line text box drawn as the interface's (`field`), around
-    /// `input` (built by the caller from `state` with the [`input`] function,
-    /// with its own font or read-only state). `enabled` is false while the
-    /// box is disabled: the appearance stays unchanged except for the focus
-    /// ring.
-    #[allow(clippy::too_many_arguments)]
+    /// A single-line text box drawn as the interface's: 32 px high, the
+    /// control face in a 1 px stroke with a stronger bottom edge; focused, the
+    /// bottom becomes a 2 px accent line. Drawn around `input` (built by the
+    /// caller from `state` with the [`input`] function, with its own font or
+    /// read-only state). `enabled` is false while the box is disabled: the
+    /// appearance stays unchanged except for the focus ring.
     pub(in crate::frontend) fn text_field(
         &self,
         state: &Entity<InputState>,
         input: Input,
-        field: Field,
         placeholder_text: SharedString,
         enabled: bool,
         window: &Window,
@@ -844,23 +911,18 @@ impl Desktop {
         let state = state.read(cx);
         let focused = enabled && state.focus_handle(cx).is_focused(window);
         let empty = state.value().is_empty();
-        let (height, pad) = match field {
-            Field::Boxed => (px(32.), px(10.)),
-            Field::Bare => (px(36.), px(11.)),
-        };
+        let (height, pad) = (px(32.), px(10.));
         let face = div()
             .relative()
             .size_full()
             .px(pad)
             .flex()
             .items_center()
-            .when(field == Field::Boxed, |d| {
-                d.border_1()
-                    .border_color(p.stroke)
-                    .rounded(px(4.))
-                    .bg(p.control_face)
-                    .when(!focused, |d| d.child(control_edge(&p)))
-            })
+            .border_1()
+            .border_color(p.stroke)
+            .rounded(px(4.))
+            .bg(p.control_face)
+            .when(!focused, |d| d.child(control_edge(&p)))
             .when(empty, |d| {
                 d.child(placeholder(placeholder_text.clone(), pad, pad, &p))
             })
@@ -872,16 +934,15 @@ impl Desktop {
                     .text_size(theme::font(13.))
                     .aria_label(placeholder_text),
             );
-        div().relative().h(height).child(face).when(focused, |d| {
-            d.child(match field {
-                Field::Boxed => accent_edge(p.accent, px(2.)),
-                Field::Bare => focus_ring(p.accent, px(0.)),
-            })
-        })
+        div()
+            .relative()
+            .h(height)
+            .child(face)
+            .when(focused, |d| d.child(accent_edge(p.accent, px(2.))))
     }
 
-    /// A Fluent button (`.btn`): 32 px, 1 px stroke with a stronger bottom
-    /// edge, 4 px radius. Callers add `on_click` and, for disabled, `inert`.
+    /// A Fluent button: 32 px high, 1 px stroke with a stronger bottom edge,
+    /// 4 px radius. Callers add `on_click` and, for disabled, `inert`.
     pub(in crate::frontend) fn btn(
         &self,
         id: impl Into<SharedString>,
@@ -892,7 +953,7 @@ impl Desktop {
         self.button_face(id.into(), text.into(), glyph, tone, false, None)
     }
 
-    /// The small variant (`.btn.small`): 24 px high, 8 px padding.
+    /// The small Fluent button variant: 24 px high, 8 px padding.
     pub(in crate::frontend) fn btn_small(
         &self,
         id: impl Into<SharedString>,
@@ -903,9 +964,9 @@ impl Desktop {
         self.button_face(id.into(), text.into(), glyph, tone, true, None)
     }
 
-    /// A small button with a `size` px glyph (`.btn.small` holding an icon of
-    /// that size). Without text it keeps the 8 px padding, as a `.btn.small`
-    /// that is not also `.icon`.
+    /// A small button with a `size` px glyph. Without text it keeps the 8 px
+    /// horizontal padding of a small button rather than shrinking to a square
+    /// icon button.
     pub(in crate::frontend) fn btn_small_glyph(
         &self,
         id: impl Into<SharedString>,
@@ -1001,6 +1062,41 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let switch = self.switch(id, name, value, disabled, on_change, window, cx);
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .flex_shrink_0()
+            .child(
+                div()
+                    .min_w(px(26.))
+                    .flex()
+                    .justify_end()
+                    .text_color(self.nav.palette.muted)
+                    .child(label(if value {
+                        "settings.toggle.on"
+                    } else {
+                        "settings.toggle.off"
+                    })),
+            )
+            .child(switch)
+            .into_any_element()
+    }
+
+    /// A `toggle` without its state in words, where the words beside it
+    /// say what is on.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::frontend) fn switch(
+        &self,
+        id: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        value: bool,
+        disabled: bool,
+        on_change: impl Fn(&mut Desktop, bool, &mut Window, &mut Context<Desktop>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let id: SharedString = id.into();
         let p = self.nav.palette;
         let offset = gpui_kit::base::motion::transition(
@@ -1014,85 +1110,66 @@ impl Desktop {
         let thumb = if value { p.on_accent } else { p.muted };
         let anchors = self.nav.anchors.clone();
         let anchor_id = id.clone();
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
+        gpui_kit::base::Button::new(ElementId::Name(id.clone()))
+            .group(group.clone())
+            .role(Role::Switch)
+            .accessibility_label(name.into())
+            .relative()
+            .when(self.options.test, |button| {
+                button.child(
+                    canvas(
+                        move |bounds, _, _| {
+                            anchors.borrow_mut().insert(anchor_id.clone(), bounds);
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
+            })
+            .w(px(40.))
+            .h(px(20.))
             .flex_shrink_0()
+            .rounded(px(10.))
+            .border_1()
+            .border_color(if value { p.accent } else { p.muted })
+            .bg(if value {
+                p.accent
+            } else {
+                p.background.opacity(0.)
+            })
+            .when(value, |b| b.hover(move |s| s.bg(brighter(p.accent))))
             .child(
                 div()
-                    .min_w(px(26.))
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(offset))
+                    .w(px(18.))
                     .flex()
-                    .justify_end()
-                    .text_color(p.muted)
-                    .child(label(if value {
-                        "settings.toggle.on"
-                    } else {
-                        "settings.toggle.off"
-                    })),
-            )
-            .child(
-                gpui_kit::base::Button::new(ElementId::Name(id.clone()))
-                    .group(group.clone())
-                    .role(Role::Switch)
-                    .accessibility_label(name.into())
-                    .relative()
-                    .when(self.options.test, |button| {
-                        button.child(
-                            canvas(
-                                move |bounds, _, _| {
-                                    anchors.borrow_mut().insert(anchor_id.clone(), bounds);
-                                },
-                                |_, _, _, _| {},
-                            )
-                            .absolute()
-                            .inset_0(),
-                        )
-                    })
-                    .w(px(40.))
-                    .h(px(20.))
-                    .flex_shrink_0()
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(if value { p.accent } else { p.muted })
-                    .bg(if value {
-                        p.accent
-                    } else {
-                        p.background.opacity(0.)
-                    })
-                    .when(value, |b| b.hover(move |s| s.bg(brighter(p.accent))))
+                    .items_center()
+                    .justify_center()
                     .child(
                         div()
-                            .absolute()
-                            .top_0()
-                            .bottom_0()
-                            .left(px(offset))
-                            .w(px(18.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                div()
-                                    .id("switch-thumb")
-                                    .size(px(12.))
-                                    .rounded_full()
-                                    .bg(thumb)
-                                    .group_hover(group.clone(), |s| s.size(px(14.)))
-                                    .group_active(group, |s| s.w(px(17.)).h(px(14.))),
-                            ),
-                    )
-                    .inert(disabled)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        on_change(this, !value, window, cx);
-                        cx.notify();
-                    }))
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+                            .id("switch-thumb")
+                            .size(px(12.))
+                            .rounded_full()
+                            .bg(thumb)
+                            .group_hover(group.clone(), |s| s.size(px(14.)))
+                            .group_active(group, |s| s.w(px(17.)).h(px(14.))),
+                    ),
             )
+            .inert(disabled)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_change(this, !value, window, cx);
+                cx.notify();
+            }))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .into_any_element()
     }
 
-    /// Keycaps (`.keycaps`): one bordered key per part, dashed when `off`;
-    /// `flash` (1 → 0) lights them in the accent after a change.
+    /// Keycaps: one bordered key per part, dashed when `off`; `flash` (1 → 0)
+    /// lights them in `Palette::accent` after a change.
     pub(in crate::frontend) fn keycaps(
         &self,
         keys: &[String],
@@ -1129,7 +1206,7 @@ impl Desktop {
         physical(caps).into_any_element()
     }
 
-    /// The indeterminate ring (`.spinner`): a faint track and an accent arc.
+    /// Indeterminate progress ring: a faint track and an accent arc.
     pub(in crate::frontend) fn spinner(&self, size: f32, color: Hsla) -> AnyElement {
         let track = color.opacity(0.22);
         div()
@@ -1179,8 +1256,8 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// A state pill (`.state-pill`): a raised capsule with a coloured dot, or a
-    /// spinner while busy.
+    /// A state pill: a raised capsule (`Palette::layer_strong`) with a
+    /// coloured dot, or a spinner while busy.
     pub(in crate::frontend) fn state_pill(&self, text: String, tone: &str) -> AnyElement {
         let p = self.nav.palette;
         let color = match tone {
@@ -1307,9 +1384,9 @@ impl Desktop {
         )
     }
 
-    /// A drop-down inside a chart label (`.select.compact`): the label's size
-    /// and colour, a face only on hover or while open, as wide as the current
-    /// choice; the same list opens under it.
+    /// A compact drop-down inside a chart label: the label's size and colour,
+    /// a face only on hover or while open, as wide as the current choice; the
+    /// same list opens under it.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::frontend) fn select_compact(
         &self,
@@ -1353,7 +1430,14 @@ impl Desktop {
                 if this.overlay.select.as_ref().is_some_and(|s| s.id == id) {
                     this.close_select();
                 } else {
-                    this.open_select(id.clone(), options.clone(), selected, None, pick.clone());
+                    this.open_select(
+                        id.clone(),
+                        options.clone(),
+                        selected,
+                        None,
+                        pick.clone(),
+                        window,
+                    );
                     if let Some(opening) = &opening {
                         opening(this, window, cx);
                     }
@@ -1546,6 +1630,7 @@ impl Desktop {
         selected: Option<usize>,
         again: Option<usize>,
         pick: Pick,
+        window: &Window,
     ) {
         let id = id.into();
         let anchor = self
@@ -1557,6 +1642,7 @@ impl Desktop {
             .unwrap_or_default();
         let mut open = OpenSelect {
             id,
+            window: window.window_handle().window_id(),
             options,
             selected,
             active: 0,
@@ -1569,6 +1655,14 @@ impl Desktop {
         };
         open.activate(selected.unwrap_or(0));
         self.overlay.select = Some(open);
+    }
+
+    /// Whether a drop-down is open in `window`.
+    pub(in crate::frontend) fn select_in(&self, window: &Window) -> bool {
+        self.overlay
+            .select
+            .as_ref()
+            .is_some_and(|open| open.window == window.window_handle().window_id())
     }
 
     /// The keys of an open drop-down whose control does not hold the focus
@@ -1657,12 +1751,18 @@ impl Desktop {
                 theme::ease_out((elapsed / 0.167).min(1.))
             }
         };
+        let here = window.window_handle().window_id();
         let leaving = self.overlay.select_leaving.as_ref().and_then(|(open, at)| {
+            if open.window != here {
+                return None;
+            }
             let left = 1. - at.elapsed().as_secs_f32() / 0.083;
             (!reduce && left > 0.).then(|| (open, left * unrolled(open, *at)))
         });
-        let interactive = self.overlay.select.is_some();
-        let (open, shown) = match (&self.overlay.select, leaving) {
+        let open = self.overlay.select.as_ref();
+        let open = open.filter(|open| open.window == here);
+        let interactive = open.is_some();
+        let (open, shown) = match (open, leaving) {
             (Some(open), _) => (open, unrolled(open, Instant::now())),
             (None, Some((open, shown))) => (open, shown),
             (None, None) => return None,
@@ -1697,8 +1797,8 @@ impl Desktop {
             .max_h(px(max_height))
             .overflow_y_scroll()
             .p(px(4.))
-            // The gutter is kept while the list scrolls (`scrollbar-gutter:
-            // stable`); one that fits leaves no room on the right.
+            // Reserve the scrollbar gutter only when the list overflows; a
+            // list that fits needs no extra room on the right.
             .pr(px(4. + if scrolls { scrollbar::SIZE } else { 0. }))
             .border_1()
             .border_color(p.stroke_strong)
@@ -1722,18 +1822,9 @@ impl Desktop {
                     .whitespace_nowrap()
                     .when(index == open.active, |d| d.bg(p.hover))
                     .active(move |s| s.bg(p.press))
-                    .when(selected, |d| {
-                        d.child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .top(px((ITEM - 16.) / 2.))
-                                .w(px(3.))
-                                .h(px(16.))
-                                .rounded(px(2.))
-                                .bg(p.accent),
-                        )
-                    })
+                    // A drop-down's fill follows the pointer and the keys; the
+                    // option chosen keeps the mark alone.
+                    .when(selected, |d| d.child(selection_mark(p.accent)))
                     .child(option.clone())
                     .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, window, cx| {
                         if let Some(open) = &mut this.overlay.select
@@ -1859,6 +1950,9 @@ impl Desktop {
             if this.nav.page_unseen.replace(false) {
                 this.hold_entrance(window, cx);
             }
+            if this.nav.page == Page::History {
+                this.history_entrance_restarted(window, cx);
+            }
         });
     }
     /// Whether the page is still entering after a page change.
@@ -1866,6 +1960,15 @@ impl Desktop {
         !cx.reduce_motion()
             && self.nav.page_direction != 0.
             && self.nav.page_switched.elapsed() < PAGE_ENTER
+    }
+    /// How much of the page's slide is still to come: nothing once it is
+    /// over, or when pages do not slide.
+    pub(in crate::frontend) fn entrance_left(&self, cx: &App) -> Duration {
+        if self.page_entering(cx) {
+            PAGE_ENTER.saturating_sub(self.nav.page_switched.elapsed())
+        } else {
+            Duration::ZERO
+        }
     }
 }
 
@@ -1877,8 +1980,8 @@ pub(in crate::frontend) const PAGE_ENTER: Duration = Duration::from_millis(250);
 /// the address of their state, which is never 1.
 const PAGE_MOTION: usize = 1;
 
-/// The shadow of dialogs (`--shadow-flyout`); the interface's menus, lists and
-/// toasts have none.
+/// Drop shadow for modal dialogs; menus, drop-down lists, and toasts omit
+/// shadows (see `docs/design/window.md`).
 pub(in crate::frontend) fn flyout_shadow(dark: bool) -> Vec<BoxShadow> {
     vec![
         BoxShadow {
@@ -1927,6 +2030,7 @@ mod select_tests {
     fn active_option_scrolls_into_view_on_open_and_keyboard_moves() {
         let mut cx = TestAppContext::single();
         let mut open = OpenSelect {
+            window: Default::default(),
             id: "select".into(),
             options: (0..9).map(|i| i.to_string()).collect(),
             selected: Some(8),

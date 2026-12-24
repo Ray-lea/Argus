@@ -18,7 +18,7 @@
 | `move <dx> <dy>` | 移动窗口，每个方向不超过 32 像素 |
 | `hide` | 隐藏窗口 |
 | `show` | 不激活地显示在最底层，并输出 `restoring` |
-| `close` | 发送关闭按钮的 `WM_CLOSE` |
+| `close` | 发送关闭按钮的 `WM_CLOSE`；有监控显示且设置为关闭即退出时，弹出确认框而不退出（见下文） |
 | `minimize` | 不激活其他窗口地最小化 |
 | `begin-move`、`end-move` | 发送 `WM_ENTERSIZEMOVE`、`WM_EXITSIZEMOVE`，模拟拖动窗口的开始与结束 |
 | `preview-active`、`preview-inactive` | 在 Mica 背景窗口上发送 `WM_NCACTIVATE` 切换边框外观而不转移输入焦点，输出同名事件 |
@@ -33,13 +33,15 @@
 
 旧探针按物理像素理解 `size`，不在 `started` 中给出 `logicalSize`。`ui-shots.mjs`、`perf-native.mjs` 等脚本遇到这样的探针时要求重新构建。工作树没有自己的探针时，脚本借用主检出的探针（`scripts/lib/window-probe.mjs`），它是旧探针时同样需要重新构建。
 
-`record` 与 `stop` 由脚本自己发送，步骤的 `probe` 不接受。录制命令为 `record [--from-first-frame] <目录> <毫秒> [左 上 宽 高]`。开始下一段录制时，上一段在后台写出。
+`record` 与 `stop` 由脚本自己发送，步骤的 `probe` 不接受。`stop` 经 `WM_CLOSE` 关闭实例，有监控显示时会弹出确认框（同 `close`），`ui-shots.mjs` 因此先发测试控制 `exit`。录制命令为 `record [--from-first-frame] <目录> <毫秒> [左 上 宽 高]`。开始下一段录制时，上一段在后台写出。
 
 截图与图像类的 `capture`、`capture-flyout`、`capture-window`、`capture-preview`、`compare`、`crop`、`sheet`、`frame-contrast`、`track-chart` 可作为子命令单独运行。进程检查类的 `inspect`、`startup` 与 `latency` 同样可作为子命令单独运行。
 
 录制默认从捕获会话开始计时。使用 `--from-first-frame` 时，探针收到并保存首帧后输出 `recording-ready`，携带目录与首帧的 `qpc100ns`，从该帧开始计算录制时长。启动捕获会话后等待首帧的上限为 5 秒。
 
 ## 相关测试与工具
+
+测试实例设置 `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` 后，可交替发送 `size` 命令，核对无显示输出显卡的大幅缩放与小幅缩放。各阶段的时间点见[帧跟踪记录](../performance/frame-trace.md#帧跟踪记录)。
 
 以下测试与工具检查界面的平台路径，或生成界面相关的素材：
 
@@ -55,13 +57,7 @@
 | `tools/window-probe/steps/backdrop-fallback.json` | 模拟 Windows 11 21H2 的背景能力判定，核对深浅主题的实色回退 |
 | `pnpm test:startup` | 在独立 Windows 桌面运行开发脚本，检查默认启动和 `--hidden` 的窗口可见性 |
 | `pnpm test:hold` | 以隐藏的隔离实例运行开发脚本，检查暂停期间的文件变更不触发重建、解除后只重建一次，以及此后的变更立即重建 |
-| `node scripts/readme-previews.mjs` | 生成 README 的四张预览图 |
-| `node scripts/guide-shots.mjs` | 生成使用指南的深浅主题截图 |
 
-`image_atlas_edges` 在测试图块周围放置高对比度颜色，验证线性采样保持在图块边界内，防止放大的图像边缘混入相邻图标。`display_reentry` 示例保持窗口隐藏，不更改显示器设置。
+`image_atlas_edges` 在测试图块周围放置高对比度颜色，验证线性采样保持在图块边界内，防止放大的图像边缘混入相邻图标。`display_reentry` 示例保持窗口隐藏，不更改显示器设置。`backdrop-fallback.json` 使用 `ARGUS_TEST_BACKDROP_BUILD=22000`（见[环境变量](../environment.md#测试实例)），`inspectLayout` 输出 `systemBackdrop` 与 `backgroundAlpha`。`pnpm test:hold` 在 `vendor/` 下短暂写入一个不参与构建的标记文件。
 
-`backdrop-fallback.json` 自带 `ARGUS_TEST_BACKDROP_BUILD=22000`，开发构建的隔离测试也可自行设置这一变量。变量仅对同时带有 `--test` 和独立测试标识的开发实例生效，保留原有合成渲染路径；`inspectLayout` 输出 `systemBackdrop` 与 `backgroundAlpha`。
-
-`pnpm test:hold` 在 `vendor/` 下短暂写入一个不参与构建的标记文件。
-
-README 的预览图为 1600×1000 像素的无损 PNG。隔离实例使用 125% 界面缩放直接绘制文字和图标，按捕获边框校准客户区尺寸，导出过程保留原生像素。预览展示名称、PID、CPU、内存、磁盘读写、网络和 GPU 列，并检查各列在硬件详情面板旁完整显示，无需横向滚动。
+README 预览图与使用指南截图脚本的用法与生成规则见 [README 素材](../README.md#readme-素材)与[使用指南截图](../README.md#使用指南截图)。

@@ -18,12 +18,7 @@
 | `--fixture` | 直接使用模拟快照，不启动真实采集器或采集侧的服务客户端 |
 | `--startup-trace` | 在诊断日志中记录启动的固定阶段，用于诊断启动冻结 |
 
-`--fixture` 可用于独立检查图形初始化。
-
-> [!IMPORTANT]
-> 不要在性能测量中使用 `--startup-trace`：该模式会增加启动与首次采样耗时。
-
-`--startup-trace` 在现有诊断日志中记录固定阶段名、适配器／查询编号和原生返回码，并逐条同步到磁盘。重复查询只记录首次调用；诊断写入失败时，实例以退出码 74 停止。
+`--fixture` 可用于独立检查图形初始化。`--startup-trace` 在现有诊断日志中记录固定阶段名、适配器／查询编号和原生返回码并逐条同步到磁盘（会增加启动与首次采样耗时，不用于性能测量）；重复查询只记录首次调用，诊断写入失败时以退出码 74 停止。
 
 追加该参数后，主窗口仍按 `--hidden`、测试标识等参数启动。采集与图形初始化的记录可交错出现，应按阶段、实例和操作编号配对。
 
@@ -37,9 +32,7 @@
 
 ## 界面冒烟检查
 
-`node scripts/ui-smoke.mjs <标签>` 用固定样本检查各页面、主题、语言和窄窗口，覆盖表头排序与窗口命中区域。它还核对性能页各设备的概览：默认尺寸下完整显示，多核视图在 1240×800 的窗口内核对；最小尺寸下纵向滚动。
-
-`--dev` 使用开发构建，`--live --fluid --move` 检查实际呈现节拍与连续移动、隐藏和恢复。结果在 `target/native-validation`。
+`node scripts/ui-smoke.mjs <标签>` 用固定样本检查各页面、主题、语言、窄窗口与性能页概览，输出到 `target/native-validation`。全部参数与绘制路径对照场景见[界面对照场景](../performance/scenarios.md)。
 
 ## 截图与录制
 
@@ -106,6 +99,7 @@ cargo build --release -p argus-window-probe --features capture
 - `"live": true`：使用实时数据。
 - `"env"`：测试实例的环境变量，仅限 `ARGUS_` 开头的名称。
 - `"settings"`：实例启动时已保存的设置，按顶层键覆盖每次运行写入的设置与模拟快照中的设置。用于检查启动时按设置执行的行为，例如 `desk-start.json` 以已开启的桌面监控启动。
+- `"files"`：启动前放入实例本机数据目录的文件，键为相对路径，值为仓库中的文件，或以 `null` 表示空文件。用于检查启动时读取的数据，例如 `language-plugin.json` 使用已添加的语言插件启动。
 - `"parity"`：一组环境变量，表示设了它们之后每张截图都应与不设时逐像素相同，由 `ui-steps.mjs` 负责对照，见[环境变量的对照运行](#环境变量的对照运行)。
 - `"audit": false`：关闭整个步骤文件的文字审计。
 
@@ -141,7 +135,7 @@ cargo build --release -p argus-window-probe --features capture
 - `expectNot`：如 `{ "state.scroll.y": 0 }`，只知道状态必须已经离开某个值时使用。
 - `expectSame`：如 `{ "state.visible.0.width": "folded-widths" }`，值为之前某次检查的 `label`。用于随机器而变、只需保持不变的值，例如随系统字体变化的列宽。
 - `captureFlyout`：捕获的是测试实例的可见工具窗口。
-- `captureWindow`：`{ "name", "class", "title"? }`，捕获指定窗口类、标题含 `title` 的可见窗口。例如桌面监控（`Zed::Window`，标题为界面语言的“桌面监控”）与替身任务栏（`ArgusTestTaskbar`）。
+- `captureWindow`：`{ "name", "class", "title"? }`，捕获指定窗口类、标题含 `title` 的可见窗口，标题与 `title` 完全相同的窗口优先。例如桌面监控（`Zed::Window`，标题为界面语言的“桌面监控”）、监控的编辑窗口（标题为“编辑桌面监控”）与替身任务栏（`ArgusTestTaskbar`）。
 - `audit`：`true` 或 `false`。已等待空闲的截图步骤默认执行文字审计；无截图的步骤写 `true` 时以 `step-<序号>` 为标签执行一次文字审计；模拟快照下写了 `"settle": false` 的步骤写 `true` 时照常审计，用于有意持续转动的画面（如挂起请求的加载图标）。
 - `crop`：`{ "from", "name", "region": [x, y, 宽, 高], "scale"? }`。
 - `sheet`：`{ "name", "from", "region", "columns"?, "scale"?, "every"?, "limit"? }`。
@@ -218,7 +212,7 @@ cargo build --release -p argus-window-probe --features capture
 
 ### 运行全部步骤文件
 
-`node scripts/ui-steps.mjs [名称…]` 依次运行 `tools/window-probe/steps` 下的步骤文件，省略名称时运行全部（96 个文件，开发构建约 35 分钟）。每个文件使用独立的测试窗口。
+`node scripts/ui-steps.mjs [名称…]` 依次运行 `tools/window-probe/steps` 下的步骤文件，省略名称时运行全部步骤文件（可用 `--list` 查看完整清单）。每个文件使用独立的测试窗口。
 
 每个文件的输出在 `target/native-validation/steps-<名称>`，运行结束后删去其中的程序副本。各文件的结果与 `findings` 计数汇总在 `target/native-validation/steps/summary.json`，结尾输出各文件 `error`、`allowed`、`note` 的统计及 `*` 豁免条目的过期判断。
 

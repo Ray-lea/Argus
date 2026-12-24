@@ -485,8 +485,9 @@ impl Desktop {
         let busiest = hw
             .disks
             .iter()
-            .filter(|disk| disk.active.is_some())
-            .max_by(|a, b| a.active.unwrap_or(0.).total_cmp(&b.active.unwrap_or(0.)));
+            .filter_map(|disk| Some((disk, disk.active?)))
+            .max_by(|(_, a), (_, b)| a.total_cmp(b))
+            .map(|(disk, _)| disk);
         // The busiest GPU; the first one listed while they are equally busy.
         let gpu =
             hw.gpus.iter().fold(

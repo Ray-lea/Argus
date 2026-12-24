@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+pub mod memory;
 mod startup;
 pub use startup::{startup_native, startup_phase, startup_query};
 

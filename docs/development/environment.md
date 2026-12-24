@@ -14,9 +14,6 @@
 
 本节的变量输出渲染器的诊断，或切换渲染路径。用法与各事件的字段见[帧跟踪与资源计数](performance/frame-trace.md)。
 
-> [!IMPORTANT]
-> 渲染开关仅用于定位与同一程序上的对照。正式的跨版本对照记录开关状态，并使用默认配置。
-
 | 变量 | 取值 | 作用 |
 | --- | --- | --- |
 | `ARGUS_GPUI_DIAGNOSTICS` | 设置即开启 | 向标准输出逐行输出渲染器的 JSON 诊断事件 |
@@ -25,9 +22,12 @@
 | `ARGUS_GPUI_VIEW_TRACE` | 设置即开启 | 仅测试实例：每次桌面渲染输出 `ui-render-cost` |
 | `ARGUS_GPUI_GPU_TIMING` | 设置即开启 | 启用 D3D11 GPU 时间戳抽样，输出 `gpu-timing` |
 | `ARGUS_GPUI_OPAQUE_WINDOW` | `1` 或 `true` | 与启动参数 `--opaque-window` 相同：窗口使用不透明的交换链，不经 DirectComposition，背景为实色 |
+| `ARGUS_GPUI_DISABLE_MICA_CLEARTYPE` | 设置即开启 | 云母窗口的文字退回灰阶抗锯齿，不按主题的窗口底色预先合成 RGB 子像素的笔画边缘，用于对照，见[窗口外观](../design/window.md#云母窗口的-cleartype) |
 | `ARGUS_GPUI_COMPOSED_PRESENT` | 设置即开启 | 每帧复制到 DirectComposition 位图后提交，不翻转交换链，见[窗口外观](../design/window.md) |
+| `ARGUS_GPUI_FULL_PRESENT` | 设置即开启 | 交换链每次翻转都向系统报告整个窗口，不报告脏矩形；仍只重画变化的区域。用于判断屏幕上的残影是否来自局部呈现，见[曲线与时间轴](../design/charts.md#根节点与背景位图) |
 | `ARGUS_GPUI_USE_DWM_FLUSH` | 设置即开启 | 显示同步改用 `DwmFlush`，不使用合成器时钟 |
 | `ARGUS_GPUI_DEFER_RESIZE_PAINT` | 设置即开启 | 窗口缩放时不预先绘制新尺寸，恢复为 `WM_SIZE` 之后才绘制 |
+| `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` | 设置即开启 | 仅带 `--test` 的实例使用无显示输出显卡的窗口缩放路径，验证大幅缩放时的缓冲区调整时机 |
 | `ARGUS_GPUI_DISABLE_CHART_LAYERS` | 设置即开启 | 关闭图表合成图层，曲线经交换链逐帧绘制 |
 | `ARGUS_GPUI_DISABLE_CHART_BACKDROP_CACHE` | 设置即开启 | 填充曲线不交给合成图层，在窗口内逐帧合成 |
 | `ARGUS_GPUI_DISABLE_SCENE_CACHE` | 设置即开启 | 关闭静态画面缓存与局部绘制，每帧完整绘制；滚动复制随之关闭 |
@@ -38,6 +38,7 @@
 | `ARGUS_GPUI_TEST_DYNAMIC_CHARTS` | 设置即开启 | 仅带 `--test` 的实例：强制使用局部重绘表面的路径 |
 | `ARGUS_GPUI_TEST_MAX_CHART_BUDGET` | 设置即开启 | 带 `--test` 的实例使用 256 MiB 合成树预算，便于在小显存设备上复查大预算下的图层选择 |
 | `ARGUS_GPUI_TEST_STALL_COMPOSITOR_CLOCK` | 设置即开启 | 仅开发构建且带 `--test` 的实例：模拟合成器时钟等待超时，验证 `DwmFlush` 回退 |
+| `ARGUS_GPUI_TEST_FAIL_RENDERER` | `hardware` | 仅开发构建且带 `--test` 的实例：使硬件显卡上的窗口渲染器创建按设备移除失败，验证回退路径 |
 | `ARGUS_TABLE_ROWS` | `component` | 表格的行改由组件库绘制，用于与 Argus 自行绘制的行逐像素对照，见[表格行的两种绘制](performance/scenarios.md#表格行的两种绘制) |
 
 诊断变量输出的事件：
@@ -79,15 +80,19 @@
 | 变量 | 取值 | 作用 |
 | --- | --- | --- |
 | `ARGUS_TEST_HISTORY` | `1` | 允许测试实例记录历史 |
+| `ARGUS_TEST_SIGNATURES` | `1` | 允许测试实例校验程序文件的数字签名 |
 | `ARGUS_TEST_TRAY_DELAY_MS` | 1–10000 的整数 | 故障注入：每次托盘调用改为等待该毫秒数后报告成功 |
 | `ARGUS_TEST_BACKDROP_BUILD` | Windows 构建号 | 仅开发构建的独立测试实例：以该构建号判定系统背景材质的支持情况 |
+| `ARGUS_TEST_SYSTEM_ANIMATIONS` | `1` 或 `0` | 仅开发构建的独立测试实例：以此代替 Windows 的**动画效果**设置，`1` 为开启 |
 | `ARGUS_TEST_DATA_ROOT` | 文件夹路径 | 独立测试标识的配置与本地数据改放在该文件夹下 |
 
 各变量的补充说明：
 
 - `ARGUS_TEST_HISTORY`：带 `--test` 或 `--fixture` 的实例默认不写历史；`perf-native.mjs --history` 自动设置该变量。
+- `ARGUS_TEST_SIGNATURES`：带 `--test` 的实例默认不在后台校验，以免读取文件的开销混入测量；选中进程时仍校验该程序。带 `--fixture` 的实例从不校验。
 - `ARGUS_TEST_TRAY_DELAY_MS`：仅限带 `--test` 与独立测试标识的实例；`resilience-native.mjs --tray-delay` 自动设置。
 - `ARGUS_TEST_BACKDROP_BUILD`：`backdrop-fallback.json` 自带此设置。
+- `ARGUS_TEST_SYSTEM_ANIMATIONS`：托管的 CI 运行器关闭了动画效果，读数卡片随之不淡入、不滑动；`desk-detail.json` 与 `taskbar-detail.json` 自带 `1`。未在设置页单独设定的三项动画也按此取默认值。
 
 `ARGUS_TEST_DATA_ROOT` 用于无法写入用户目录的沙箱，例如设为 `target\test-profiles`。独立测试标识（`dev.argus.taskmanager.test.<标签>`）的配置与本地数据改放在 `<路径>\APPDATA\<标识>` 与 `<路径>\LOCALAPPDATA\<标识>`。
 
@@ -138,8 +143,10 @@
 
 | 变量 | 取值 | 包 | 测试 |
 | --- | --- | --- | --- |
+| `ARGUS_FUZZ_SECONDS` | 秒数，默认 2 | `argus-plugin` | `no_file_breaks_the_reader` |
 | `ARGUS_SERVICE_SOAK_SECONDS` | 5–300 的整数 | `argus-service` | `slow_native_reads_leave_the_pipe_responsive_and_keep_recent_snapshots` |
 | `ARGUS_TASKBAR_SAMPLES` | PNG 输出路径 | `argus` | `cargo test -p argus --lib taskbar_samples -- --ignored` |
+| `ARGUS_TASKBAR_PARTS` | 正整数（采样次数） | `argus` | `cargo test -p argus --lib read_this_desktops_taskbars -- --ignored` |
 | `ARGUS_TASKS_HOST` | 已构建的 `argus.exe` | `argus-app` | `live_shell_helper` |
 | `ARGUS_TEST_LAUNCHER` | 已构建的发布版启动器 | `argus-service` | `release_launcher_runs_normally_and_after_debug_detachment` |
 | `ARGUS_PAWNIO_SAMPLES` | 解压后的官方安装包样本目录 | `argus-service` | `official_driver_samples` |
@@ -154,8 +161,10 @@
 
 各变量在测试中的作用：
 
+- `ARGUS_FUZZ_SECONDS`：语言插件解析的变异测试持续的秒数，每晚的工作流设为 300。
 - `ARGUS_SERVICE_SOAK_SECONDS`：慢读取阶段持续的秒数。
 - `ARGUS_TASKBAR_SAMPLES`：测试输出任务栏监控各样式的样张，另存一张放大 4 倍的图。
+- `ARGUS_TASKBAR_PARTS`：只读读取当前桌面各任务栏的部件位置与耗时，不修改任务栏。
 - `ARGUS_TASKS_HOST`：测试经桌面外壳启动其辅助进程。
 - `ARGUS_VM_ACCOUNT`：`vm_ambiguous_account_principal` 要求该账户名与计算机名相同。
 - `vm_reads_the_other_accounts_loaded_environment` 在普通权限下运行。保持目标实验账户的配置已加载，用户环境变量 `ARGUS_VM_PROFILE` 设为 `loaded`，通过标准输入传入一次性口令。

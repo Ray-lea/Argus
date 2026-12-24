@@ -17,7 +17,7 @@
     {"control":{"dialog":"task"},"inspect":"layout","label":"form-visible","expect":{"dialog.kind":"task","dialog.ready":true}},
     {"control":{"keys":["escape"]},"inspect":"layout","label":"form-closed","expect":{"dialog":null}},
     {"probe":"size 1496 1035","control":{"contentZoom":1.515},"wait":600},
-    {"control":{"dialog":"whatsnew"},"inspect":"layout","label":"fractional-notes-open","expect":{"dialog.ready":true,"dialog.scrollY":0}},
+    {"note":"Notes since 0.8.0, open: taller than the window, whatever the length of the newest release's.","control":{"dialog":"whatsnew","args":{"from":"0.8.0"}},"inspect":"layout","label":"fractional-notes-open","expect":{"dialog.ready":true,"dialog.scrollY":0}},
     {"control":{"wheel":{"x":350,"y":180,"lines":-4}},"inspect":"layout","label":"fractional-notes-scrolled","expect":{"dialog.kind":"whatsnew"},"expectNot":{"dialog.scrollY":0}},
     {"control":{"wheel":{"x":350,"y":180,"lines":600}},"inspect":"layout","label":"fractional-notes-top","expect":{"dialog.scrollY":0}},
     {"control":{"keys":["escape"]}},

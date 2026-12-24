@@ -35,18 +35,36 @@ pub(super) fn lines_text(
         .join("\n")
 }
 
-/// Where a row menu takes more copy items: after its last copy item (a copy
-/// action, or the process list's copy submenu), else at its end.
-pub(super) fn copy_position(items: &[MenuItem]) -> usize {
-    items
+/// Prefer the existing field when it already copies the displayed cell.
+/// A column can differ from the corresponding field on groups and selections.
+pub(super) fn add_column(items: &mut Vec<MenuItem>, name: &str, value: String, disabled: bool) {
+    // Process rows already have a copy submenu. Window rows have a single
+    // title action. Batch menus pass their copy list as it is built.
+    let copies = match items
         .iter()
-        .rposition(|item| {
-            matches!(
-                item.action,
-                FrontendAction::Copy(..) | FrontendAction::CopyAs(..)
-            ) || (!item.children.is_empty() && item.icon == Some("CopyIcon"))
-        })
-        .map_or(items.len(), |at| at + 1)
+        .position(|item| item.children.iter().any(is_copy))
+    {
+        Some(index) => &mut items[index].children,
+        None => items,
+    };
+    if copies.iter().any(|item| {
+        item.label == name
+            && matches!(&item.action, FrontendAction::Copy(text, _) if *text == value)
+    }) {
+        return;
+    }
+    let at = copies
+        .iter()
+        .rposition(is_copy)
+        .map_or(copies.len(), |index| index + 1);
+    copies.insert(
+        at,
+        MenuItem::new(
+            tr!("processes.menu.copyColumn", column = name),
+            FrontendAction::CopyAs(value, tr!("processes.menu.columnWhat", column = name)),
+        )
+        .disabled(disabled),
+    );
 }
 
 /// Whether a menu item copies text.
@@ -102,7 +120,7 @@ impl Desktop {
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{
-        FrontendAction, MenuItem, Page, cell_lines, copies_cells, copy_position, gather_copies,
+        FrontendAction, MenuItem, Page, add_column, cell_lines, copies_cells, gather_copies,
         lines_text,
     };
 
@@ -150,8 +168,6 @@ mod tests {
             ["service name", "late copy", "display name", "", "details"]
         );
         assert!(submenu.children.iter().all(|child| child.icon.is_none()));
-        // The cell's own copy then follows the submenu.
-        assert_eq!(copy_position(&menu), 3);
         // A menu without copies takes the submenu at its end.
         let plain = gather_copies(
             vec![item("a", FrontendAction::CloseOverlay)],
@@ -197,7 +213,7 @@ mod tests {
     fn copy_items_join_the_menu_after_its_last_copy() {
         let item = |action| MenuItem::new("item", action);
         let copy = || item(FrontendAction::Copy("x".into(), "actions.copyWhat.name"));
-        let menu = [
+        let mut menu = vec![
             item(FrontendAction::CloseOverlay),
             copy(),
             item(FrontendAction::CloseOverlay),
@@ -205,16 +221,38 @@ mod tests {
             MenuItem::separator(),
             item(FrontendAction::CloseOverlay),
         ];
-        assert_eq!(copy_position(&menu), 4);
-        let submenu = [
+        add_column(&mut menu, "column", "value".into(), false);
+        assert!(matches!(menu[4].action, FrontendAction::CopyAs(..)));
+        let mut submenu = vec![
             item(FrontendAction::CloseOverlay),
             item(FrontendAction::CloseOverlay)
                 .icon("CopyIcon")
                 .submenu(vec![copy()]),
             MenuItem::separator(),
         ];
-        assert_eq!(copy_position(&submenu), 2);
-        let none = [item(FrontendAction::CloseOverlay), MenuItem::separator()];
-        assert_eq!(copy_position(&none), 2);
+        add_column(&mut submenu, "column", "value".into(), false);
+        assert_eq!(submenu.len(), 3);
+        assert!(matches!(
+            submenu[1].children[1].action,
+            FrontendAction::CopyAs(..)
+        ));
+    }
+
+    #[test]
+    fn matching_column_copies_share_one_action_but_different_values_survive() {
+        let mut copies = vec![
+            MenuItem::new(
+                "field",
+                FrontendAction::Copy("a".into(), "actions.copyWhat.name"),
+            ),
+            MenuItem::separator(),
+        ];
+        super::add_column(&mut copies, "field", "a".into(), false);
+        assert_eq!(copies.len(), 2);
+        super::add_column(&mut copies, "field", "b".into(), false);
+        super::add_column(&mut copies, "other", "a".into(), false);
+        assert_eq!(copies.len(), 4);
+        assert!(copies[3].separator);
+        assert!(matches!(&copies[1].action, FrontendAction::CopyAs(value, _) if value == "b"));
     }
 }

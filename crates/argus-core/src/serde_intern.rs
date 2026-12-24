@@ -76,7 +76,8 @@ pub(crate) const CPU_INSTRUCTIONS: &[&str] = &[
 ];
 pub(crate) const CPU_BASE_SOURCES: &[&str] = &["windows", "cpuid"];
 pub(crate) const DISK_BUSES: &[&str] = &[
-    "scsi", "ata", "usb", "raid", "sas", "sata", "sd", "mmc", "virtual", "spaces", "nvme", "other",
+    "scsi", "iscsi", "ata", "usb", "raid", "sas", "sata", "sd", "mmc", "virtual", "spaces", "nvme",
+    "other",
 ];
 pub(crate) const NIC_KINDS: &[&str] = &["ethernet", "wifi", "virtual", "other"];
 pub(crate) const SERVICE_STATES: &[&str] = &[
@@ -109,6 +110,8 @@ pub(crate) const STARTUP_LOCATIONS: &[&str] = &[
     "otherTask",
 ];
 pub(crate) const STARTUP_BLOCKED: &[&str] = &["managed", "unavailable"];
+pub(crate) const STARTUP_TRIGGERS: &[&str] =
+    &["boot", "logon", "time", "daily", "weekly", "monthly"];
 pub(crate) const CONNECTION_PROTOCOLS: &[&str] = &["tcp", "udp"];
 pub(crate) const CONNECTION_STATES: &[&str] = &[
     "closed",

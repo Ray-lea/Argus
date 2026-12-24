@@ -9,6 +9,9 @@
 //! a development build never stops an installed one's session.
 
 mod flush;
+mod traffic;
+
+pub use traffic::NetworkBytes;
 
 use std::cell::{Cell, UnsafeCell};
 use std::collections::HashMap;
@@ -430,7 +433,7 @@ fn quota_counts(name: &str, provider: bool) -> String {
 }
 
 /// Bytes since the last read, by PID.
-type Totals = Mutex<HashMap<u32, (u64, u64)>>;
+type Totals = Mutex<HashMap<u32, NetworkBytes>>;
 
 /// Per-consumer-thread context owned exclusively by `argus-etw` while
 /// `ProcessTrace` runs. Accumulating events locally and flushing in batches or
@@ -438,7 +441,7 @@ type Totals = Mutex<HashMap<u32, (u64, u64)>>;
 /// 10-100GbE links.
 struct ConsumerContext {
     shared: Arc<Totals>,
-    local: UnsafeCell<HashMap<u32, (u64, u64)>>,
+    local: UnsafeCell<HashMap<u32, NetworkBytes>>,
     pending_events: Cell<u32>,
 }
 
@@ -467,17 +470,18 @@ impl ConsumerContext {
 
     /// SAFETY: Must only be called on the single `ProcessTrace` consumer thread.
     unsafe fn flush_local(&self) {
+        use crate::diagnostics::memory::{ETW_BATCH, ETW_TOTALS, Estimate};
         let local = unsafe { &mut *self.local.get() };
         if local.is_empty() {
             self.pending_events.set(0);
             return;
         }
         if let Ok(mut shared) = self.shared.lock() {
-            for (pid, (sent, recv)) in local.drain() {
-                let entry = shared.entry(pid).or_default();
-                entry.0 = entry.0.saturating_add(sent);
-                entry.1 = entry.1.saturating_add(recv);
+            ETW_BATCH.publish(Estimate::map(local));
+            for (pid, bytes) in local.drain() {
+                shared.entry(pid).or_default().merge(bytes);
             }
+            ETW_TOTALS.publish(Estimate::map(&shared));
         } else {
             local.clear();
         }
@@ -497,7 +501,7 @@ const MAX_RATE_INTERVAL: Duration = Duration::from_secs(35);
 struct RateWindow {
     last: Option<Instant>,
     identities: HashMap<u32, ProcessBirthMs>,
-    values: HashMap<u32, (ProcessBirthMs, u64, u64)>,
+    values: HashMap<u32, (ProcessBirthMs, NetworkBytes)>,
 }
 
 impl RateWindow {
@@ -505,7 +509,7 @@ impl RateWindow {
         &mut self,
         now: Instant,
         identities: impl Iterator<Item = (u32, ProcessBirthMs)>,
-        take: impl FnOnce() -> HashMap<u32, (u64, u64)>,
+        take: impl FnOnce() -> HashMap<u32, NetworkBytes>,
     ) {
         let Some(last) = self.last else {
             take();
@@ -527,27 +531,24 @@ impl RateWindow {
             return;
         }
         let current: HashMap<_, _> = identities.collect();
-        let rate = |bytes: u64| {
-            (u128::from(bytes) * 1_000_000 / elapsed.as_micros()).min(u64::MAX as u128) as u64
-        };
         self.values = take()
             .into_iter()
-            .filter_map(|(pid, (sent, received))| {
+            .filter_map(|(pid, bytes)| {
                 let &created = current
                     .get(&pid)
                     .filter(|created| self.identities.get(&pid) == Some(*created))?;
-                Some((pid, (created, rate(sent), rate(received))))
+                Some((pid, (created, bytes.per_second(elapsed.as_micros()))))
             })
             .collect();
         self.identities = current;
         self.last = Some(now);
     }
 
-    fn value(&self, pid: u32, created: ProcessBirthMs) -> (u64, u64) {
+    fn value(&self, pid: u32, created: ProcessBirthMs) -> NetworkBytes {
         self.values
             .get(&pid)
             .filter(|value| value.0 == created)
-            .map_or((0, 0), |value| (value.1, value.2))
+            .map_or_else(NetworkBytes::default, |value| value.1)
     }
 }
 
@@ -702,6 +703,7 @@ impl NetworkTracker {
     /// Apply a complete network measurement, retaining it between faster UI
     /// samples. Process identity prevents reuse of a previous PID's reading.
     pub fn apply_rates(&mut self, processes: &mut [crate::process::ProcessRow]) {
+        use crate::diagnostics::memory::{ETW_IDS, ETW_RATES, Estimate};
         self.flusher.observe_read();
         self.report_health();
         let totals = &self.totals;
@@ -710,15 +712,20 @@ impl NetworkTracker {
             processes.iter().map(|p| (p.pid, p.create_time)),
             || std::mem::take(&mut *totals.lock().unwrap()),
         );
+        ETW_IDS.publish(Estimate::map(&self.rates.identities));
+        ETW_RATES.publish(Estimate::map(&self.rates.values));
         for process in processes {
-            (process.net_sent, process.net_received) =
-                self.rates.value(process.pid, process.create_time);
+            let rate = self.rates.value(process.pid, process.create_time);
+            process.net_sent = rate.sent;
+            process.net_received = rate.received;
+            process.net_loopback_sent = Some(rate.loopback_sent);
+            process.net_loopback_received = Some(rate.loopback_received);
         }
     }
 
     /// Raw deltas for a service that maintains non-destructive cumulative
     /// counters for multiple readers. Only the tracker owner drains these.
-    pub fn take_bytes(&mut self) -> HashMap<u32, (u64, u64)> {
+    pub fn take_bytes(&mut self) -> HashMap<u32, NetworkBytes> {
         self.flusher.observe_read();
         self.report_health();
         std::mem::take(&mut *self.totals.lock().unwrap())
@@ -784,6 +791,10 @@ impl Drop for NetworkTracker {
         }
         if let Some(consumer) = self.consumer.take() {
             let _ = consumer.join();
+        }
+        use crate::diagnostics::memory::{ETW_BATCH, ETW_IDS, ETW_RATES, ETW_TOTALS};
+        for gauge in [&ETW_BATCH, &ETW_TOTALS, &ETW_IDS, &ETW_RATES] {
+            gauge.clear();
         }
     }
 }
@@ -863,7 +874,7 @@ unsafe extern "system" fn on_buffer(logfile: *mut EVENT_TRACE_LOGFILEW) -> u32 {
 }
 
 /// TCP and UDP, IPv4 and IPv6 data events all start with the process ID and
-/// the byte count (UInt32 each).
+/// the byte count (UInt32 each), then the two addresses (`traffic`).
 unsafe extern "system" fn on_event(record: *mut EVENT_RECORD) {
     if record.is_null() {
         return;
@@ -872,7 +883,7 @@ unsafe extern "system" fn on_event(record: *mut EVENT_RECORD) {
     if r.UserDataLength < 8 || r.UserData.is_null() || r.UserContext.is_null() {
         return;
     }
-    let Some(sent) = direction(
+    let Some(Transfer { sent, v6 }) = transfer(
         r.EventHeader.ProviderId,
         r.EventHeader.EventDescriptor.Id,
         r.EventHeader.EventDescriptor.Opcode,
@@ -880,18 +891,16 @@ unsafe extern "system" fn on_event(record: *mut EVENT_RECORD) {
     ) else {
         return;
     };
-    let data = unsafe { std::slice::from_raw_parts(r.UserData as *const u8, 8) };
+    let data = unsafe {
+        std::slice::from_raw_parts(r.UserData as *const u8, usize::from(r.UserDataLength))
+    };
     let pid = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
     let size = u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as u64;
     let ctx = unsafe { &*(r.UserContext as *const ConsumerContext) };
     {
         let local = unsafe { &mut *ctx.local.get() };
-        let entry = local.entry(pid).or_default();
-        if sent {
-            entry.0 = entry.0.saturating_add(size);
-        } else {
-            entry.1 = entry.1.saturating_add(size);
-        }
+        let loopback = traffic::is_loopback(data, v6);
+        local.entry(pid).or_default().count(sent, loopback, size);
     }
     let pending = ctx.pending_events.get().saturating_add(1);
     if pending >= LOCAL_FLUSH_BATCH {
@@ -901,27 +910,49 @@ unsafe extern "system" fn on_event(record: *mut EVENT_RECORD) {
     }
 }
 
-fn direction(provider: GUID, id: u16, opcode: u8, version: u8) -> Option<bool> {
-    if provider == KERNEL_NETWORK {
+/// What a data event moved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Transfer {
+    sent: bool,
+    /// Its addresses are IPv6.
+    v6: bool,
+}
+
+/// None for events that are not data moved, or in an unknown layout.
+fn transfer(provider: GUID, id: u16, opcode: u8, version: u8) -> Option<Transfer> {
+    let (sent, v6) = if provider == KERNEL_NETWORK {
         match id {
-            10 | 26 | 42 | 58 => Some(true),
-            11 | 27 | 43 | 59 => Some(false),
-            _ => None,
+            10 | 42 => (true, false),
+            26 | 58 => (true, true),
+            11 | 43 => (false, false),
+            27 | 59 => (false, true),
+            _ => return None,
         }
     } else if (provider == TCP_IP || provider == UDP_IP) && version >= 2 {
         match opcode {
-            10 | 26 => Some(true),
-            11 | 27 => Some(false),
-            _ => None,
+            10 => (true, false),
+            26 => (true, true),
+            11 => (false, false),
+            27 => (false, true),
+            _ => return None,
         }
     } else {
-        None
-    }
+        return None;
+    };
+    Some(Transfer { sent, v6 })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn moved(sent: u64, received: u64) -> NetworkBytes {
+        NetworkBytes {
+            sent,
+            received,
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn start_errors_distinguish_the_two_session_limits_and_provider_slots() {
@@ -1126,12 +1157,24 @@ mod tests {
     fn both_sources_decode_tcp_udp_ipv4_ipv6_without_counting_retransmits() {
         let totals: Arc<Totals> = Arc::default();
         let ctx = ConsumerContext::new(totals.clone());
-        let mut payload = [42u32.to_le_bytes(), 512u32.to_le_bytes()].concat();
         let mut record = EVENT_RECORD {
             UserContext: (&ctx as *const ConsumerContext).cast_mut().cast(),
-            UserData: payload.as_mut_ptr().cast(),
-            UserDataLength: payload.len() as u16,
             ..Default::default()
+        };
+        // The destination is the loopback address, the source is another one.
+        let payload = |size: u32, v6: bool, loopback: bool| {
+            let mut data = [42u32.to_le_bytes(), size.to_le_bytes()].concat();
+            let mut destination = if v6 { vec![0; 16] } else { vec![127, 0, 0, 1] };
+            if v6 {
+                destination[15] = 1;
+            }
+            let source = vec![2; destination.len()];
+            if !loopback {
+                destination.fill(3);
+            }
+            data.extend(destination);
+            data.extend(source);
+            data
         };
         for (provider, version, ids) in [
             (KERNEL_NETWORK, 0, vec![10, 11, 26, 27, 42, 43, 58, 59]),
@@ -1145,25 +1188,40 @@ mod tests {
                 record.EventHeader.EventDescriptor.Id =
                     if provider == KERNEL_NETWORK { *id } else { 0 };
                 record.EventHeader.EventDescriptor.Opcode = *id as u8;
-                unsafe { on_event(&mut record) };
+                let v6 = matches!(id, 26 | 27 | 58 | 59);
+                for (size, loopback) in [(512, false), (64, true)] {
+                    let mut data = payload(size, v6, loopback);
+                    record.UserData = data.as_mut_ptr().cast();
+                    record.UserDataLength = data.len() as u16;
+                    unsafe { on_event(&mut record) };
+                }
             }
             unsafe { ctx.flush_local() };
-            let expected = (ids.len() / 2) as u64 * 512;
-            assert_eq!(totals.lock().unwrap().get(&42), Some(&(expected, expected)));
+            let events = (ids.len() / 2) as u64;
+            let expected = NetworkBytes {
+                sent: events * 512,
+                received: events * 512,
+                loopback_sent: events * 64,
+                loopback_received: events * 64,
+            };
+            assert_eq!(totals.lock().unwrap().get(&42), Some(&expected));
+            let mut data = payload(512, false, false);
+            record.UserData = data.as_mut_ptr().cast();
+            record.UserDataLength = data.len() as u16;
             for opcode in [12, 13, 14, 15, 18, 28, 29, 30, 34] {
                 record.EventHeader.EventDescriptor.Id = opcode;
                 record.EventHeader.EventDescriptor.Opcode = opcode as u8;
                 unsafe { on_event(&mut record) };
             }
             unsafe { ctx.flush_local() };
-            assert_eq!(totals.lock().unwrap().get(&42), Some(&(expected, expected)));
+            assert_eq!(totals.lock().unwrap().get(&42), Some(&expected));
         }
     }
 
     #[test]
     fn unrelated_and_incomplete_events_do_not_create_process_counters() {
-        assert_eq!(direction(GUID::default(), 10, 10, 2), None);
-        assert_eq!(direction(TCP_IP, 0, 10, 1), None);
+        assert_eq!(transfer(GUID::default(), 10, 10, 2), None);
+        assert_eq!(transfer(TCP_IP, 0, 10, 1), None);
         let totals: Arc<Totals> = Arc::default();
         let ctx = ConsumerContext::new(totals.clone());
         let mut payload = [42u32.to_le_bytes(), 512u32.to_le_bytes()].concat();
@@ -1201,23 +1259,23 @@ mod tests {
             panic!("early read drained the ETW buffer")
         });
         rates.sample(at + Duration::from_millis(500), ids.into_iter(), || {
-            HashMap::from([(42, (1000, 2000))])
+            HashMap::from([(42, moved(1000, 2000))])
         });
-        assert_eq!(rates.value(42, b10), (2000, 4000));
+        assert_eq!(rates.value(42, b10), moved(2000, 4000));
         rates.sample(at + Duration::from_millis(750), ids.into_iter(), || {
             panic!("early read drained the ETW buffer")
         });
-        assert_eq!(rates.value(42, b10), (2000, 4000));
+        assert_eq!(rates.value(42, b10), moved(2000, 4000));
         rates.sample(at + Duration::from_secs(1), ids.into_iter(), || {
-            HashMap::from([(42, (2000, 4000))])
+            HashMap::from([(42, moved(2000, 4000))])
         });
-        assert_eq!(rates.value(42, b10), (4000, 8000));
+        assert_eq!(rates.value(42, b10), moved(4000, 8000));
         rates.sample(
             at + Duration::from_millis(1500),
             ids.into_iter(),
             HashMap::new,
         );
-        assert_eq!(rates.value(42, b10), (0, 0));
+        assert_eq!(rates.value(42, b10), moved(0, 0));
     }
 
     #[test]
@@ -1228,13 +1286,13 @@ mod tests {
         let ids = [(42, b10)];
         rates.sample(at, ids.into_iter(), HashMap::new);
         rates.sample(at + Duration::from_millis(999), ids.into_iter(), || {
-            HashMap::from([(42, (999_000, 1_998_000))])
+            HashMap::from([(42, moved(999_000, 1_998_000))])
         });
-        assert_eq!(rates.value(42, b10), (1_000_000, 2_000_000));
+        assert_eq!(rates.value(42, b10), moved(1_000_000, 2_000_000));
         rates.sample(at + Duration::from_millis(5999), ids.into_iter(), || {
-            HashMap::from([(42, (5000, 10000))])
+            HashMap::from([(42, moved(5000, 10000))])
         });
-        assert_eq!(rates.value(42, b10), (1000, 2000));
+        assert_eq!(rates.value(42, b10), moved(1000, 2000));
     }
 
     #[test]
@@ -1245,18 +1303,18 @@ mod tests {
         let b20 = ProcessBirthMs::from_raw(20);
         rates.sample(at, [(42, b10)].into_iter(), HashMap::new);
         rates.sample(at + Duration::from_secs(1), [(42, b10)].into_iter(), || {
-            HashMap::from([(42, (1000, 2000))])
+            HashMap::from([(42, moved(1000, 2000))])
         });
-        assert_eq!(rates.value(42, b10), (1000, 2000));
-        assert_eq!(rates.value(42, b20), (0, 0));
+        assert_eq!(rates.value(42, b10), moved(1000, 2000));
+        assert_eq!(rates.value(42, b20), moved(0, 0));
         rates.sample(at + Duration::from_secs(2), [(42, b20)].into_iter(), || {
-            HashMap::from([(42, (90000, 180000))])
+            HashMap::from([(42, moved(90000, 180000))])
         });
-        assert_eq!(rates.value(42, b20), (0, 0));
+        assert_eq!(rates.value(42, b20), moved(0, 0));
         rates.sample(at + Duration::from_secs(3), [(42, b20)].into_iter(), || {
-            HashMap::from([(42, (1000, 2000))])
+            HashMap::from([(42, moved(1000, 2000))])
         });
-        assert_eq!(rates.value(42, b20), (1000, 2000));
-        assert_eq!(rates.value(42, b10), (0, 0));
+        assert_eq!(rates.value(42, b20), moved(1000, 2000));
+        assert_eq!(rates.value(42, b10), moved(0, 0));
     }
 }

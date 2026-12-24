@@ -37,7 +37,8 @@
   "search": "Search name, publisher or command",
   "column": {
     "publisher": "Publisher",
-    "location": "Location"
+    "location": "Location",
+    "trigger": "Trigger"
   },
   "missing": {
     "label": "File missing",
@@ -55,7 +56,6 @@
     }
   },
   "blocked": {
-    "managed": "This app does not allow manual changes to this startup task.",
     "unavailable": "The state of this startup task could not be read. No changes were made."
   },
   "stateUnavailable": "Unavailable",
@@ -69,5 +69,13 @@
     "folder": "Startup folder",
     "package": "App package",
     "task": "Scheduled task"
+  },
+  "trigger": {
+    "boot": "Boot",
+    "logon": "Logon",
+    "time": "Timed",
+    "daily": "Daily",
+    "weekly": "Weekly",
+    "monthly": "Monthly"
   }
 }

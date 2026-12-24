@@ -1034,12 +1034,12 @@ export default function Performance(p: Props) {
     const figures: Figure[] = g.integrated
       ? [
           ["GPU 温度", Math.round(r.temperature), "°C"],
-          ["核心频率", thousands(r.clock), "MHz", undefined, "内核读数按倍率和标称步进换算。核心休眠或关闭时可显示 0 MHz。最低工作频率为硬件规格。"],
-          ["共享内存频率", "2,800", "MHz", undefined, "内核读数按内存控制器配置和标称基准时钟换算。DDR 传输率约为此频率的两倍。"],
-          ["共享逻辑频率", thousands(Math.round((r.clock * 0.8 + 150) / 50) * 50), "MHz", undefined, "核显非切片部分（Unslice）的时钟，与图形计算切片可分别停钟。"],
+          ["核心频率", thousands(r.clock), "MHz", undefined, "内核读数按倍率和标称步进换算，核心休眠时可显示 0 MHz。"],
+          ["共享内存频率", "2,800", "MHz", undefined, "按内存控制器配置换算的频率，DDR 传输率约为其两倍。"],
+          ["共享逻辑频率", thousands(Math.round((r.clock * 0.8 + 150) / 50) * 50), "MHz", undefined, "核显非切片部分（Unslice）的时钟频率。"],
           ["核心 VID", (0.58 + r.clock / 5000 + noise(291, p.tick) * 0.01).toFixed(3), "V", undefined, "核显请求的目标供电电压（VID）。"],
-          ["GT 活动率", r.engines[0].toFixed(1), "%", undefined, "硬件活动率与 Windows 引擎利用率的统计范围不同。"],
-          ["媒体活动率", (r.engines[2] + r.engines[3] * 0.5).toFixed(1), "%", undefined, "硬件活动率与 Windows 引擎利用率的统计范围不同。"],
+          ["GT 活动率", r.engines[0].toFixed(1), "%", undefined, "统计口径与 Windows 引擎利用率不同。"],
+          ["媒体活动率", (r.engines[2] + r.engines[3] * 0.5).toFixed(1), "%", undefined, "统计口径与 Windows 引擎利用率不同。"],
           ["功耗", wattsText(r.power), "W"],
         ]
       : [
@@ -1182,7 +1182,7 @@ export default function Performance(p: Props) {
         </div>
         <Stats
           figures={[
-            ["利用率", Math.round(r.util), "%", "Windows 引擎", "整体占用取最忙引擎，并参考进程和驱动读数。各来源的统计范围和时段可能不同。"],
+            ["利用率", Math.round(r.util), "%", "Windows 引擎", "取最忙引擎并结合进程与驱动读数。"],
             ["专用 GPU 内存", `${gb(r.dedicated)} / ${gb(g.dedicated)}`, "GB"],
             ["共享 GPU 内存", `${gb(r.shared)} / ${gb(g.shared)}`, "GB"],
             ...figures,

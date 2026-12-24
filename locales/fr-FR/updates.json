@@ -46,6 +46,7 @@
     "hint": "L’installation nécessite l’autorisation de l’administrateur. Argus se ferme brièvement et rouvre sur la même page une fois l’installation terminée.",
     "portable": "La version portable ne se met pas à jour automatiquement. Téléchargez la nouvelle version depuis la page de publication.",
     "github": "Voir sur GitHub",
+    "website": "Voir toutes les modifications sur le site Web",
     "install": "Redémarrer et mettre à jour",
     "starting": "Démarrage…",
     "download": "Télécharger",
@@ -55,7 +56,7 @@
   "service": {
     "title": "Mettre à jour le service privilégié ?",
     "body": "Le service privilégié est la version {serviceVersion}, qui ne correspond pas à Argus {version}. Certaines fonctionnalités peuvent ne pas fonctionner. La mise à jour nécessite l’autorisation de l’administrateur.",
-    "bodyOlder": "Le service privilégié est une ancienne version qui n’est pas compatible avec Argus {version}. Jusqu’à ce qu’il soit mis à jour, les actions nécessitant des droits d’administrateur (fin des processus d’administrateurs ou d’autres comptes, gestion des services système, fermeture des connexions réseau, etc.) ne peuvent pas être effectuées et les données fournies par le service, telles que le trafic réseau par processus, ne sont pas affichées. La mise à jour nécessite l’autorisation de l’administrateur.",
+    "bodyOlder": "Le service privilégié est trop ancien et incompatible avec Argus {version}. Les actions et données dépendant du service restent indisponibles jusqu’à sa mise à jour. Autorisation d’administrateur requise.",
     "confirm": "Mettre le service à jour"
   },
   "notification": {

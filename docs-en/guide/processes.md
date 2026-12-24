@@ -9,19 +9,43 @@ For how each column's readings are calculated, see [Metrics](metrics.md).
 <img src="../../docs/images/guide/processes-en-light.png" alt="Processes page in Tree view: expanded Windows Explorer lists child processes including Paint, Calculator, and Microsoft Edge; with Microsoft Edge selected, the Details pane on the right displays its CPU and memory curves, PID, parent process, user, integrity level, and priority">
 </picture>
 
-## Three Views
+## Four Views
 
-The Processes page provides three views switched from the page bar: **Apps** merges multiple processes of the same program into one row, **Tree** arranges processes by parent-child hierarchy, and **List** shows a flat list of all processes. Columns such as CPU, Memory, I/O, and GPU are sortable, and search works in all three views.
+The Processes page provides four views switched from the page bar: **Apps** merges multiple processes of the same program into one row, **Tree** arranges processes by parent-child hierarchy, **List** shows a flat list of all processes, and **Distribution** compares each program's usage by area. Columns such as CPU, Memory, I/O, and GPU are sortable in the first three views, and search works in all four views.
 
 Even when the overview band is set to **Always show**, the Processes page reserves space for the table header, a group header, and at least one process row. If remaining height is insufficient, the overview band temporarily collapses and restores automatically when the window grows.
 
-Short and narrow windows switch to a compact page bar, and also do so whenever the regular page bar would leave less than one row of height for the table. The view switcher, system-process filter, and details-pane controls move into **More actions → Processes**, and return to the page bar once the window is larger.
+Whenever the regular page bar would leave less than one row of height for the table, the Processes page switches to a compact page bar. The view switcher, featured and system-process filters, and details-pane controls move into **More actions → Processes**, and return to the page bar once the window is larger.
 
 ### Apps
 
-The **Apps** view groups processes by executable path, so programs with the same filename in different folders appear separately. WebView2 child processes launched by other apps are grouped by host and runtime instance; expand a group to inspect renderer, GPU, network, and other roles, or search by host name.
+The **Apps** view merges processes using the same rules as Windows Task Manager:
+
+- Core system hosts (`explorer.exe`, `svchost.exe`, `services.exe`, `conhost.exe`, `WerFault.exe`, and critical system processes) neither merge into their parent nor merge the child processes they start.
+- Packaged apps (MSIX) merge by app: helper processes running under that app identity (such as Terminal's console host or in-app WebView2 processes) join the same row, while distinct apps within the same package appear separately. A package's Runtime Broker and its own Windows services join the app when only one app from that package is running.
+- Other programs merge by launch hierarchy: while the parent is still running, same-named child processes and helper processes without their own taskbar window (including embedded WebView2, renderer processes, language servers, and multi-process background services) join the starter's row; apps started by another program that own their own taskbar window get their own row.
+- WebView2 processes whose host has exited, or that were started directly by a core system host such as `explorer.exe`, are grouped into one row per runtime instance. Expand a host or WebView2 row to see page titles and renderer, GPU, network, and other roles.
 
 Service hosts (`svchost.exe`) display the services they host. For other processes whose host is not recognized, check parent-child relationships in **Tree** view.
+
+Apps that own taskbar windows can be expanded to show window rows—including single-process apps; multi-process app groups list window rows first, followed by child processes. Each window row shows only the app icon and window title (falling back to the app name when untitled), leaves numeric columns such as CPU, Memory, and PID blank, and always sorts alphabetically by title regardless of the active table sort column. A single-process app's expanded state persists while that process runs and clears when it exits.
+
+Search also matches window titles: matching apps appear expanded to reveal the matching window, and multi-process app groups list only the member process that owns that window alongside it. Window rows do not represent processes, so selecting one shows **This PC** in the Details pane; **Tree** view, **List** view, and the History page omit window rows. For window row actions, see [Window rows](#window-rows).
+
+### Distribution
+
+The **Distribution** view draws each program as a rectangle whose area is its share of usage, showing what is using the processor or memory. Each block corresponds to a row in the **Apps** view, with the same grouping, name, and selection; search, **Show only featured processes**, **Hide system processes**, and grouping by user apply as well. Categories and users collapsed in the list still appear on the chart.
+
+The drop-down button to the left of the view buttons in the page bar (at the end of that row of buttons in narrow windows) chooses the metric: **CPU**, **Memory**, or both at once arranged **Side by side** or **Stacked**. When the window is short and the page bar hides these buttons, the metric is in the **More actions → Processes** menu.
+
+Besides programs, the chart may include the following blocks so that all areas together add up to the whole computer:
+
+- **Idle**: processor time not in use on the CPU chart, and available memory on the memory chart.
+- **Unattributed**: only on the memory chart; memory in use that does not belong to any program's private working set, such as the kernel, cache, and shared pages.
+- **Not matched**: processes hidden by search or filters.
+- **Other**: blocks smaller than 0.4% of the largest block, merged together.
+
+A block shows text only when the full name and value fit; otherwise it shows only the icon. When the pointer rests on a block, a card shows the name, value, and process count. Click a block to select the corresponding row; you can also move to the block with Tab and press Enter or Space to select it.
 
 ### Tree
 
@@ -37,13 +61,11 @@ Expanded states are kept for the current session and reset to collapsed on resta
 
 ### Selecting Processes
 
-Click an app or process in the list to select it, and click it again to deselect it. Double-clicking only expands or collapses rows with children—namely app groups and parent processes in Tree view.
-
-When you click an already-selected parent or group row, Argus waits for the system double-click interval before deselecting it. Double-clicking to expand or collapse keeps the row selected so the Details pane does not collapse or switch back to This PC.
+Click any row in the list to select it, and click it again to clear selection. Double-clicking a row with children (expandable apps and parent processes in Tree view) expands or collapses its children; double-clicking a window row brings that window to the front. Window rows do not participate in multi-select—Ctrl+click, Shift selection, and Ctrl+A all skip them.
 
 ## Multi-Select and Batch Actions
 
-You can select multiple apps or processes at once to end them, change their priority, or copy their information in one step. Multi-select works in all three views; category headers are excluded from selection.
+You can select multiple apps or processes at once to end them, change their priority, or copy their information in one step. Multi-select works in the Apps, Tree, and List views; category headers and window rows are excluded from selection. The Distribution view supports single selection only; switching to it from another view keeps only the currently selected item.
 
 ### Selecting Multiple Items
 
@@ -62,12 +84,12 @@ Items hidden by searching, collapsing, or process exit are automatically removed
 
 Right-click any selected item to apply actions to the entire selection:
 
-- **End N selected processes**: Ends all selected processes after confirmation; Delete or Alt+E also works, and Shift+Delete skips confirmation.
-- **Set priority**, **I/O priority**, **Memory priority**, and **Efficiency mode**: If all selected processes share the same value, that value is checked in the menu. Setting **Realtime** asks for confirmation first.
+- **End N selected processes**: Ends all selected processes after confirmation; Delete or Alt+E also works, and Shift+Delete skips confirmation. Turning off **Confirm before ending a task** in **Settings → Language and appearance** ends processes and process trees immediately without prompting.
+- **Priority and cores** (**Set priority** on homogeneous-core processors) and **Efficiency mode**: If all selected processes share the same value, that value is checked in the menu. Setting **Realtime** asks for confirmation first.
 - **Suspend process** and **Resume process**: Apply to the running and suspended processes in the selection respectively; see [Suspending and resuming processes](#suspending-and-resuming-processes).
 - **Copy**: Name, image name, PID, image path, or details, one item per line; right-clicking on a specific column also offers copying that column's displayed value for each selected item.
 
-Selecting an app group targets every process in that group; if both a group and its member processes are selected, each process is counted once. End process tree, Create memory dump file, Debug, Add rule, and Watch process are available only for a single process; Window actions are available only for a single process with a taskbar window (or an app group containing a single windowed process).
+Selecting an app group targets every process in that group; if both a group and its member processes are selected, each process is counted once. End process tree, Create memory dump file, Debug, Add rule, and Watch process are available only for a single process. Window actions are available for window rows, a single process owning a taskbar window, and an app group containing only one windowed process.
 
 Right-clicking an unselected item selects only that item and opens its context menu.
 
@@ -75,37 +97,57 @@ Right-clicking an unselected item selects only that item and opens its context m
 
 In all three views, the **Name** column prefers the app name or file description with the executable filename as secondary text, while the **Image name** column always shows the executable filename. When an app group is expanded, child processes keep their executable filenames so members are easy to distinguish.
 
-Packaged apps (MSIX) display their app name in the Windows display language just like Windows Task Manager (for example, "Terminal"). Helper processes started by packaged apps (such as Console Host or background task hosts) keep their own descriptions.
+Packaged apps (MSIX) and desktop programs registered with a path identifier in the Start menu (such as "File Explorer") prefer the Windows shell's app name, in the Windows display language; other programs show their file description. Helper processes started by packaged apps (such as Console Host or background task hosts) keep their own descriptions. App groups are preferably named after the app process that owns a window—even if a packaged service or Runtime Broker started before the app—while other groups take the name of their earliest-started non-WebView2 process.
+
+Child processes of browsers and multi-process apps also display their tab titles, extensions, Service Workers, or process roles (such as GPU, network, or audio service) in the **Name** column. Microsoft Edge and WebView2 show live page and task titles, while other Chromium- and Firefox-based programs identify roles from startup arguments. These descriptions appear on expanded child rows in **Apps**, child nodes in **Tree**, and rows in **List**; the main browser process in **Tree** keeps its application name.
 
 ### Apps, Background Processes, and Windows Processes
 
-When sorted by Name, the Apps and List views divide processes into three categories:
+When sorted by Name, the Apps and List views divide processes into three categories following Windows Task Manager's rules:
 
-- **Apps**: Programs that own a taskbar window.
-- **Background processes**: Other programs that are neither Apps nor Windows processes.
-- **Windows processes**: Remaining processes in system directories with Windows component version metadata, plus kernel system processes.
+- **Apps**: Programs that own a taskbar window, plus Start-menu packaged apps suspended by Windows whose windows have left the taskbar (such as minimized Settings).
+- **Background processes**: Other programs that belong to neither Apps nor Windows processes, including most Windows components such as Runtime Broker and WMI Provider Host.
+- **Windows processes**: Critical system processes (ending them stops Windows immediately), kernel system processes, and core system programs always classified as Windows processes by Task Manager—such as `svchost.exe`, `csrss.exe`, `dwm.exe`, `conhost.exe`, and `explorer.exe`.
+
+In **Apps** view, if any process in a row qualifies as an App, the entire row belongs to **Apps**; if every process in the row (excluding merged WebView2 helpers) is a Windows process, the row belongs to **Windows processes**. Identifying critical system processes requires opening the process, so critical processes that cannot be opened with standard permissions (such as `LsaIso.exe`) appear under Background processes when running unprivileged.
+
+Across all three views, apps display a short blue bar beneath their icon, matching running apps on the Windows taskbar—making apps easy to spot even when sorting by numeric columns or viewing **Tree** ungrouped. When an app group is expanded, only member processes owning taskbar windows carry this mark (window rows do not), and packaged apps suspended by Windows use a dimmer bar. Hover over the icon to see the app's taskbar window count.
+
+The optional **Type** column labels each row's category by the same rule with a colored dot matching its category header; sorting ascending orders rows as App, Background process, and Windows process.
+
+**Hide system processes** matches Windows components more broadly than the **Windows processes** category; see [Hiding system processes](#hiding-system-processes).
 
 Each category header shows its item count and resource totals; click the header to collapse or expand it. The count reflects top-level visible entries under the current filter (expanding child rows does not increase the count), and empty categories are hidden.
 
-Sorting by numeric columns such as CPU or Memory uses a global sort across all processes so the heaviest consumers always appear at the top. Grouping is for readability only—always verify a process's purpose before ending it.
+Sorting by numeric columns such as CPU or Memory uses a global sort across all processes so the heaviest consumers always appear at the top.
 
-### Collapsing Groups
+### Marks Beside Names
 
-Category collapse states are preserved across restarts. Pressing ← on a top-level item moves focus to its category header.
+The following marks appear after the name and executable filename, in this order: first the amber alerts, namely "Not responding", "Invalid signature", and [resource leak](#resource-leak-alerts) badges; then states, namely the [efficiency mode](#priority-and-efficiency-mode) leaf and ["Suspended"](#suspending-and-resuming-processes); and last the program's traits:
 
-During search, all matching items are shown and categories cannot be collapsed; clearing the search restores previous collapse states. Jumping to a process from Services, Connections, or another page automatically expands its category.
+- **Not responding**: the process's taskbar window has stopped responding, judged the same way as when Windows shows "Not responding" in the title bar. Hover to see roughly how long it has lasted. Suspended processes and processes frozen by Windows are not marked.
+- **Invalid signature**: the program file has a digital signature that failed verification, for example because the file was modified after signing, or the certificate has expired or is not trusted by this computer. Hover to see the reason.
+- **Shield**: the process runs as administrator. Only non-system processes in a user's session are marked; services and system processes already run with high privileges and are not marked.
+- **32-bit**: the process runs as a 32-bit program, including x86 programs emulated on Arm devices.
+- **Unsigned**: the program file has no digital signature, so its publisher cannot be confirmed. Many open-source tools and self-compiled programs are unsigned; being unsigned does not mean a program is harmful.
 
-### Group Colors and Indicators
+In the **Apps** view, a mark shows on the whole row when any process in the group qualifies, and hovering shows how many processes qualify; for "Not responding", the tooltip names the process when only one in the group qualifies, or gives the process count and the longest duration among them when several do. Window rows and user group headers show no marks; when an app group is expanded, "Not responding" appears on the process that owns the window. Processes whose architecture or privileges have not been read yet, or whose signature check has not finished, are not marked. When the Name column is narrow, the executable filename is shortened first and then the name; marks do not shrink, and those beyond the column width are clipped from the end. Hovering over the name lists all of the row's marks in the last line of the tooltip.
 
-Categories and user groups are color-coded: **Apps** is blue, **Background processes** is rose, **Windows processes** and **System** are slate gray, and non-System user groups cycle through teal, lime, and indigo. Group headers carry a matching light tint, category headers show a color bar on the left, the count badge and trailing rule use the same color, and user headers color their avatar accordingly.
+In **Settings → Language and appearance → Marks beside names**, click **Expand** to turn off each mark individually; "Invalid signature" and "Unsigned" share the **Digital signature** switch. The **Architecture**, **Elevated**, and **Digital signature** columns and the Details pane still show this information.
 
-While scrolling, the current group's header stays pinned below the table header with its count and totals until the next group's header pushes it out; when grouping by user, the user header and category header stack together. Clicking a pinned header collapses that group as well.
+### Digital Signature Verification
 
-Thin color segments along the outer edge of the scrollbar mark each group's position and span, with the group at the top of the viewport shaded darker. While scrolling, a pill beside the scrollbar thumb shows the current group and position (such as `Windows processes 23 / 56`, or `User · Category` when grouped by user), fading out 1 second after scrolling stops.
+Argus verifies the program files of running processes one by one in the background; on first use, larger files may take a few minutes to get a result. Results are saved on this computer, and files that have not changed are not read again.
+
+Verification runs only on this computer without going online, so it does not check whether a certificate has been revoked; when this computer lacks the issuing certificates needed to decide, the Details pane shows "Can’t be confirmed" and no mark appears after the name. Programs without an embedded signature are also looked up in system catalog signatures; programs larger than 16 MiB outside the Windows folder are not looked up, and a lookup error also leaves the result undetermined, so these programs are not marked "Unsigned". Programs that come with Windows are signed by system catalogs, and app packages are verified by Windows at installation, so both count as signed. A signature only shows where a file came from and that it is intact; it does not mean the program is safe.
+
+### Collapsing and Navigating Groups
+
+Category collapse states are preserved across restarts, and pressing ← on a top-level item moves focus to its category header. While scrolling, the current category header stays pinned below the table header and can still be clicked to collapse that group. During search, all matching items are shown and collapsing is paused until the search is cleared; jumping to a process from Services or Connections automatically expands its category.
 
 ## Sorting Rules
 
-When sorting by Name, Chinese locales sort Chinese characters by pinyin before Latin letters, while English locales sort Latin letters first; embedded numbers compare numerically, ignoring case and diacritics. Text columns on the Services, Startup, and Connections pages follow the same rules.
+Sorting by Name follows the Windows NLS rules used by Windows Task Manager and File Explorer: punctuation and digits come first (digits compare numerically), Latin letters sort before Chinese characters, Chinese characters sort by pinyin in the Simplified Chinese UI, and case and diacritics are ignored. Text columns on the Services, Startup, and Connections pages follow the same rules.
 
 Clearing the active sort column returns the process list to ascending Name order.
 
@@ -123,13 +165,25 @@ When the process list, a button, or empty space on the Processes page has focus,
 
 With an IME (such as Chinese input), composition starts on the first keystroke and filters the list once text is committed; Enter, arrow keys, and Esc during composition are handled by the IME.
 
+Separate multiple keywords in the search box with `|` to match any of them—for example, `argus|claude` lists processes for both. Leading/trailing spaces and empty segments are ignored, and all-digit keywords also match PID prefixes. Search on the Processes page matches executable filenames, window titles, full command lines, and browser subprocess page titles and task roles; all-digit keywords do not match command lines. Search boxes on the Services, Startup, Connections, and History process tables support `|` multi-keyword queries as well.
+
 While the list is filtered, the table border, header, and search box highlight in the accent color, and a funnel icon appears before the process count in the Name column header with a tooltip. Starting a filter triggers a single border glow pulse, respecting **Interface animations**.
+
+## Featured Processes
+
+Featured processes is a saved watchlist of programs independent of the search box, handy for keeping target apps in view during desktop development or troubleshooting.
+
+- **Manage list**: Choose **More actions → Featured Processes…** to open the **Featured processes** dialog. Enter an executable filename or substring and click **Add** (or press Enter); separate multiple entries with `|` to add several at once. Each entry shows how many running processes currently match (or "Not running"), and clicking the delete button on the right removes it immediately.
+- **Add from a process**: Right-click a process and choose **Add to featured** to add its executable filename (or every executable in an app group). If already listed, the menu item changes to **Remove from featured**.
+- **Show only featured processes**: Click the star button in the page bar to filter the list to featured processes (highlighted in the accent color); click again to show all processes. It works across all four views and combines with temporary search queries; if the list is empty, clicking the star opens the dialog.
+
+A process matches whenever its executable filename contains an entry (case-insensitive)—for example, `argus` matches both `argus.exe` and `argus-helper.exe`, whereas `argus.exe` matches only that executable. Up to 100 entries are saved alongside the toggle in interface preferences across restarts. When no featured processes are running, an empty-state prompt offers **Show all processes** to turn off the filter. Navigating to a non-featured process from Services or Connections—or removing the last entry—turns off the filter automatically. When the page bar collapses, the toggle moves into the **Processes** submenu under **More actions**.
 
 ## Hiding System Processes
 
 The Processes page bar provides a **Hide system processes** button (off by default, highlighted in the accent color when active). The button shows an icon only, with a tooltip on hover. The Connections page has its own toggle saved separately; on Processes, it applies to Apps, Tree, and List views alike.
 
-Hiding affects only the displayed list—the overview band, data collection, history, and rules continue tracking all processes. When enabled on Processes, the count above the Name header displays as `607 processes (27 hidden)`, showing total processes first and hidden count in parentheses.
+Hiding affects only the displayed list—the overview band, data collection, history, and rules continue tracking all processes. When enabled on Processes, the count above the Name header displays as `607 (27 hidden)`, showing total processes first and hidden count in parentheses.
 
 Hiding a parent process still allows its remaining non-hidden child processes to appear. Navigating to a hidden process from Services, Connections, or another entry point automatically turns off **Hide system processes** on the Processes page so the target is visible.
 
@@ -172,23 +226,17 @@ Right-clicking a user group header offers two actions in addition to collapse/ex
 > [!CAUTION]
 > Save your work before signing out: signing out closes programs running in that user's sessions and unsaved data may be lost.
 
-Signing out the current user behaves like signing out from the **Start** menu—programs can prompt to save and Argus exits with the session. Signing out another user requires administrator permissions and is available only when Argus runs as administrator; otherwise it is disabled and labeled "Requires administrator". The **System** group can only be collapsed or expanded.
+Signing out the current user behaves like signing out from the **Start** menu—programs can prompt to save and Argus exits with the session. Signing out another user requires administrator permissions and is available only when Argus runs as administrator; otherwise it is disabled and labeled "Administrator rights required". The **System** group can only be collapsed or expanded.
 
 ## Choosing Process Columns
 
-Right-click the process table header to open the column menu. The upper section acts on the clicked column: sort ascending or descending, hide the column (except Name), and **Auto-size this column**. The lower section offers **Select columns**, **Auto-fit width**, **Full width**, and **Restore default columns**.
-
-To show or hide other columns:
-
-1. Right-click the table header.
-2. Click **Select columns**.
-3. Choose the columns to display in the dialog and click **OK**.
+Right-click the process table header to open the column menu, where you can sort or hide the clicked column, choose **Auto-fit this column**, open the **Select columns** dialog, toggle **Automatic widths** and **Full width**, or choose **Restore default columns**.
 
 ### Select Columns Dialog
 
 The left side lists properties and descriptions grouped by category. You can filter by category or search by column name or description; **Select all** and **Clear** beside a category header apply to the currently listed properties in that category.
 
-The **Display order** list on the right shows selected columns in table order. Drag an item to reorder it (it lifts under the pointer while other items make room), or hover to move it up, move it down, or remove it.
+The **Column order** list on the right shows selected columns in table order. Drag an item to reorder it (it lifts under the pointer while other items make room), or hover to move it up, move it down, or remove it.
 
 Click **OK** to apply and save changes, or **Cancel** / Esc to keep previous settings. The **Name** column stays fixed at the front. Selected columns are shared across Apps, Tree, and List views and preserved across restarts.
 
@@ -200,54 +248,18 @@ Column order is saved, and temporarily hidden columns return to their saved posi
 
 ## Column Widths
 
-**Auto-fit width** is enabled by default: widths are computed from headers, summary totals, row contents, and font size so each column takes only the space it needs, leaving any extra width on the right edge of the table.
+**Automatic widths** is enabled by default, sizing columns from headers and content (numeric columns reserve room for typical values, while text columns fit content and truncate long outliers with an ellipsis whose full text appears on hover); window titles are excluded from automatic width measurement.
 
-Width changes animate smoothly according to **Interface animations**. Resizing the window updates widths directly; changing font size or display language recalculates widths.
-
-### Numeric and Text Columns
-
-Numeric columns (percentages, memory, rates, and so on) and their summaries reserve width for typical maximum values in their format, so they start near their final width and do not jitter as values change. They grow only, in 8 px increments.
-
-Text columns (Name, Image path, Description, and so on) are measured across all processes, including collapsed groups and rows hidden by search, so scrolling, expanding/collapsing groups, or searching never shifts column widths.
-
-When table width is tight, text columns size to fit most processes completely (at least 95% of rows), truncating unusually long outliers with an ellipsis (hover to read the full text). When width is plentiful, text columns expand to fit all content completely. Text columns narrow only after content shrinks by more than one step to avoid oscillation.
-
-In the **Name** column, the executable filename truncates before the process name; efficiency mode, suspended, resource leak, and pin badges stay right after the text.
-
-### Manual Column Resizing
-
-Hovering over a header column divider displays an accent vertical line and, after a brief pause, the tooltip "Drag to resize; double-click to auto-fit". While dragging, the line extends to the bottom of the list and headers do not show hover highlights or tooltips.
-
-With **Auto-fit width** on, dragging a column divider pins only that column to the dragged width so it stops resizing with content. Columns to its right shift accordingly, while all other columns continue auto-fitting.
-
-Double-click a manually resized column's divider, or choose **Auto-size this column** from the header menu, to return it to auto-fit. Columns already using auto-fit disable that menu item.
-
-When **Auto-fit width** is off, all columns use manual widths and dragging saves the new width immediately. Double-clicking a divider or choosing **Auto-size this column** sizes that column to fit its header and currently listed rows completely.
-
-When a column returns to auto-fit or fits to content, the entire column flashes an accent highlight that fades out with the width transition.
-
-Toggling **Auto-fit width** follows these rules:
-
-- Turning it off for the first time, or after **Restore default columns**, keeps the currently displayed widths and saves them as manual widths.
-- Turning it back on returns all columns—including previously dragged ones—to auto-fit, while keeping saved manual widths intact.
-- Turning it off again later restores the saved manual widths rather than the widths displayed just before toggling.
-
-### Full Width and Horizontal Scrolling
-
-**Full width** is off by default and available while Auto-fit width is on: it stretches the **Name** column to fill the table with no trailing gap, unless Name has been manually resized.
-
-When columns exceed available width, scroll horizontally while keeping the **Name** column pinned on the left. Horizontal wheel, Shift+wheel, and clicking the scrollbar track animate smoothly according to **Interface animations**.
-
-**Restore default columns** resets column selection, order, Auto-fit width, and Full width together.
+Drag any header column divider to resize manually: while **Automatic widths** is on, only the dragged column is pinned (double-click its divider or choose **Auto-fit this column** to return it to automatic sizing); when **Automatic widths** is off, all columns keep manual widths. **Full width** (off by default) stretches the **Name** column to fill any trailing space on the right, scrolling horizontally with **Name** pinned on the left when space runs out. **Restore default columns** resets column selection, order, Automatic widths, and Full width together.
 
 ## Optional Columns
 
 The **Select columns** dialog organizes optional columns by category:
 
-- **General**: Parent PID, Image name, Image path, Description, Company, File version, Architecture, Elevated, Command line, Session ID, Start time, Run time, Child processes, Status, Power usage and Power usage trend, Peak threads.
-- **CPU**: Total CPU time, Kernel CPU and User CPU usage, Context switches, Priority.
-- **Memory**: Working set and peak, Shared working set, Commit size and peak, Virtual size and peak, Paged pool and Non-paged pool, Page faults and Hard faults, Memory priority.
-- **Disk & I/O**: Total disk read/write bytes and request counts, Total I/O read/write/other bytes and operation counts, I/O priority.
+- **General**: Parent PID, Image name and path, Type, Description, Company, File version, Digital signature, Architecture, Elevated, Command line, Session ID, Start time, Running time, Child processes, Suspended, Efficiency mode, Power usage and Power usage trend, Peak threads.
+- **CPU**: CPU time, Kernel CPU and User CPU usage, Context switches, Base priority.
+- **Memory**: Working set and peak, Shared working set, Commit size and peak, Virtual address space and peak, Paged pool and Non-paged pool, Page faults and Hard faults, Memory priority.
+- **Disk and I/O**: Total disk read/write bytes and request counts, Total I/O read/write/other bytes and operation counts, I/O priority.
 - **Network**: Network send and receive.
 - **GPU**: GPU engine and GPU memory usage.
 
@@ -255,11 +267,11 @@ Counter columns also have per-second rate variants. Kernel CPU and User CPU spli
 
 ### App Group Aggregation
 
-App groups sum current resource counts as well as total CPU time, I/O bytes, and operation counts. Virtual size, peak values, run time, and child process count apply to individual processes—expand the app group to view them.
+App groups sum current resource counts as well as total CPU time, I/O bytes, and operation counts. Virtual address space, peak values, running time, and child process count apply to individual processes—expand the app group to view them.
 
-Per-instance properties such as PID, Start time, Priority, and Status appear only on single-process rows; text fields such as Image path and Company show the shared value when all members match. Peaks, address-space ranges, and cumulative totals use neutral cell backgrounds.
+Per-instance properties such as PID, Start time, Base priority, and status appear only on single-process rows; text fields such as Image path and Company show the shared value when all members match. Peaks, address-space ranges, and cumulative totals use neutral cell backgrounds.
 
-Virtual size includes both reserved and committed address space, so browsers and similar programs may reserve several terabytes; check **Commit size** for actual private committed memory.
+Virtual address space includes both reserved and committed address ranges, so browsers and similar programs may reserve several terabytes; check **Commit size** for actual private committed memory.
 
 ### Power Usage
 
@@ -281,7 +293,7 @@ The Details pane button in the page bar cycles through three modes on click, or 
 | --- | --- | --- |
 | **Always show** | Pane icon, accent color | Docked on the right; shows This PC when nothing is selected |
 | **Show when a process is selected** | Pane icon with right arrow, accent color | Slides open when a process is clicked; slides closed when deselected or closed via the top-right close button |
-| **Hide** | Pane icon | Hidden; pressing Enter or opening a process's details from another page switches to **Always show** |
+| **Hide** | Pane icon | Hidden; pressing Enter or opening a process's details from another page shows the pane temporarily only while that process stays selected, sliding closed once another process is selected or selection clears without changing the button state |
 
 The chosen mode is preserved across restarts. Drag the pane's left edge to resize it, or double-click the left edge to restore the default width.
 
@@ -289,33 +301,33 @@ The chosen mode is preserved across restarts. Drag the pane's left edge to resiz
 
 When no process is selected, the pane shows **This PC**: processor, memory, storage, network, graphics, and battery. Click any hardware item to jump to that device on the **Performance** page.
 
-The show/hide toggle beside the **This PC** heading hides only the hardware list while keeping the tips section and remembering its state; it does not affect viewing process details when a process is selected. Click the **Tips** heading to collapse or expand tips (also preserved across restarts).
+The show/hide toggle beside the **This PC** heading hides only the hardware list while keeping the tips section and remembering its state; it does not affect viewing process details when a process is selected. After you click the close button at the top right of the tips, they no longer appear.
 
-Click **Copy specs as text** to copy the current hardware specifications even when the list is hidden. When submitting a GitHub inaccurate-reading report, paste this into **Related hardware** (or **References & notes** in feature requests).
+Click **Copy PC specifications as text** to copy the current hardware specifications even when the list is hidden. When submitting a GitHub inaccurate-reading report, paste this into **Related hardware** (or **References & notes** in feature requests).
 
 ### Single Process Details
 
-Selecting a single process displays these sections in order:
+Selecting a single process first lists **Running services** (when hosted) and browser subprocess **Tasks** (such as multiple tabs, subframes, or extensions hosted by the process) beneath the charts, followed by these sections in order:
 
-- **Process**: PID, parent process, child processes, start time, run time, user, integrity level, architecture, priority, I/O and memory priority, efficiency mode, suspended state, and session.
-- **Resources**: Kernel and user CPU portions, context switches/s, private working set, working set, shared working set, commit size, virtual size, paged and non-paged pool, page faults/s and hard faults/s; followed by disk read/write rates and requests/s, I/O total/read/write/other rates and ops/s, GPU and GPU memory, network, power usage and trend, threads, and handles. Working set, commit size, virtual size, and threads include their peaks.
-- **Totals**: Total CPU time (user and kernel), context switches, page faults and hard faults, and cumulative bytes and counts for disk read/write and I/O read/write/other.
+- **Process**: PID, parent process, child processes, start time, running time, user name, integrity, architecture, priority, I/O and memory priority, efficiency mode, suspended state, and session.
+- **Resources**: Kernel and user CPU portions, context switches/s, private working set, working set, shared working set, commit size, virtual address space, paged and non-paged pool, page faults/s and hard faults/s; followed by disk read/write rates and ops/s, I/O total/read/write/other rates and ops/s, GPU and GPU memory, network, power usage and trend, threads, and handles. Working set, commit size, virtual address space, and threads include their peaks.
+- **Totals**: CPU time (user and kernel), context switches, page faults and hard faults, and cumulative bytes and counts for disk read/write and I/O read/write/other.
 
-The final three sections are **File location**, **Command line**, and **File version**. All readings match the optional process columns described in **Select columns**; when disk readings are temporarily unavailable, hover to see the reason.
+The final three sections are **File location**, **Command line**, and **Version and signature**. The digital signature row shows the signer or why verification failed; if the selected program has not been verified yet, verification starts right away. All readings match the optional process columns described in **Select columns**; when disk readings are temporarily unavailable, hover to see the reason.
 
-User, integrity level, and product name are queried on demand when a process is selected (including via right-click).
+User name, integrity, and product name are queried on demand when a process is selected (including via right-click).
 
 ### App Group Details
 
 Selecting an app group displays:
 
 - CPU and memory curves for the group
-- Combined resource totals (per-process fields such as peaks, virtual size, child count, and run time are omitted)
-- Earliest start time
+- Combined resource totals (per-process fields such as peaks, virtual address space, child count, and running time are omitted)
+- First started time
 - Summed cumulative totals
-- Member processes sorted by CPU, plus file location
+- Member processes sorted by CPU (including browser subprocess task descriptions), plus file location
 
-Click a member to inspect that individual process. Ending, changing priority, or toggling efficiency mode on an app group affects every member process of that group—including members hidden by search—without affecting same-named programs at different paths, other WebView2 runtime instances, or other users' processes when grouped by user.
+Click a member to inspect that individual process. Ending, changing priority, or toggling efficiency mode on an app group affects every member process of that group—including members hidden by search—without affecting separately launched instances on other rows, WebView2 processes started by that app, or other users' processes when grouped by user.
 
 ### Multi-Selection Details
 
@@ -323,13 +335,36 @@ When [multiple items are selected](#multi-select-and-batch-actions), the Details
 
 **End all** at the bottom terminates all selected processes after confirmation. The top-right copy button copies details for every selected item, and the close button clears selection.
 
+## Inspect Process
+
+Choose **Advanced → Inspect process** from a single process's context menu, or click the inspect button in the Details pane, to open four read-only tabs:
+
+- **Handles**: Handle value, object type, object name, and access mask.
+- **Files**: Currently open disk-backed file handles, including directory handles, showing path, handle value, and access mask. NT paths convert to drive-letter or network paths when possible, keeping the raw path otherwise.
+- **DLLs / modules**: Base address, image size, and full path of loaded modules.
+- **Threads**: TID, start address, priority, NT state code, wait reason code, cumulative CPU time, and context switches.
+
+Each tab reads once when opened or switched to. Click **Refresh** on the right of the tab bar to re-read, or **Copy** to export all rows on the current tab (hover icons for tooltips). Tables support resizing columns, selecting rows with arrow keys, scrolling, and hovering long text for full content. Numbers use regional formatting and tabular digits. The footer displays the entry count, and narrow windows scroll horizontally across columns.
+
+Refreshing preserves manual column widths on the active tab. Updating results or switching tabs clears row selection, which can be restored with the arrow keys.
+
+Thread CPU time is cumulative milliseconds, and wait reasons apply only while a thread is waiting; start addresses are not resolved to symbols or call stacks. The module list excludes DLLs mapped strictly as data files and modules already unloaded.
+
+The **Files** tab scans File objects on demand and verifies disk file type without querying names on pipes or character devices. Each handle appears on its own row, so multiple handles to the same file produce multiple rows. An open handle does not imply an exclusive lock, nor is every memory-mapped file or loaded module guaranteed to appear here—check **DLLs / modules** for loaded modules.
+
+## Inspect Process Copy Format and Limits
+
+Copied output begins with a single-line JSON query metadata header, followed by tab-separated column headers and rows.
+
+Inspection runs with Argus's current permissions without elevating or installing the service automatically. If the target has exited, permissions are insufficient, or some handle/module metadata fails to read, Argus keeps already-collected entries and marks the results as incomplete. Each query is capped at 10 seconds and 20,000 entries, returning partial results with a notice on timeout or limit.
+
 ## Copying
 
 The copy button in the top-right corner of the Details pane (Ctrl+Shift+C) copies all listed pane contents as structured text grouped into sections such as `[Process]` and `[Resources]`, omitting unavailable fields.
 
 When the process list has focus, Ctrl+C copies the selected item's name as shown in the Name column. With multiple items selected, names are placed one per line, and Ctrl+Shift+C separates each item's details with a blank line. If text is selected inside the Details pane or elsewhere, both shortcuts copy the highlighted text instead.
 
-In a process's context menu, the **Copy** submenu copies Name, Image name, PID, Image path, Command line, or Details. Right-clicking on a specific column also offers **Copy "Column"** (for example, **Copy "CPU"**) to copy that cell's displayed text. If any selected process exits while the menu is open, **Details** copies only items still visibly selected; if none remain, nothing is copied, the clipboard is untouched, and a notification states that the process instance information is no longer valid.
+In a process's context menu, the **Copy** submenu copies Name, Image name, PID, Image path, Command line, Details, or the displayed value of the right-clicked column.
 
 Lists on the Services, Startup, and Connections pages support the same copying shortcuts:
 
@@ -339,17 +374,13 @@ Lists on the Services, Startup, and Connections pages support the same copying s
 
 ## Query Delay and Faded Readings
 
-If a process query takes longer than usual, the table keeps the last valid readings (hover for update status) and dims readings older than 10 seconds. Once fresh data arrives, values update automatically without double-counting held values in curves or history. System-wide and device readings continue updating independently.
-
-On systems supporting lightweight process enumeration, the process list updates independently: even when full counter queries are slow, new processes appear and exited processes disappear promptly. New processes show "—" until their counters arrive, preserving selection when populated. Other systems fall back automatically to full snapshots.
-
-End task, priority, and efficiency mode actions remain disabled until a process's identity is confirmed.
+When a process query takes longer than usual, the table keeps the last valid readings and dims readings older than 10 seconds without double-counting held values in curves or history; updates resume automatically once fresh readings arrive.
 
 ## Disk Read and Write Columns
 
 **Disk read** and **Disk write** show each process's disk read and write rates separately, while **I/O** also includes network and device I/O. For how these counters are attributed, see [Disk read and write attribution](metrics.md#disk-read-and-write-attribution).
 
-Windows 11 24H2 and later prefer standard process queries; earlier versions collect per-process disk data via the privileged service or administrator permissions. Cumulative disk bytes, request counts, and requests/s come from the same source. Privileged service versions 0.6.0 and earlier do not report request counts—click **Update service** in **Settings → Permissions → Privileged service** to enable them.
+Windows 11 24H2 and later prefer standard process queries; earlier versions collect per-process disk data via the privileged service or administrator permissions. Cumulative disk bytes, request counts, and ops/s come from the same source. Privileged service versions 0.6.0 and earlier do not report request counts—click **Update service** in **Settings → Permissions → Privileged service** to enable them.
 
 Idle processes show "0" and unavailable readings show "—" (hover for the reason). Table headers and app groups sum available readings and show "—" only when all readings are unavailable.
 
@@ -372,16 +403,18 @@ When network collection is temporarily unavailable, the Network column is hidden
 > [!IMPORTANT]
 > Modifying system processes or processes owned by other users requires enabling the [Privileged service](settings/permissions.md#privileged-service) or running Argus as administrator.
 
-Right-click a process or an app group in Apps view for these options:
+Right-click a process or app group and choose **Priority and cores** (shown as **Set priority** on processors where all cores share the same type). The **Process** tab opens by default; click tabs along the top to switch categories, or use ← and → with the keyboard, ↓ to enter options, Enter to apply, and Esc to return to the main menu:
 
-- **Set priority**: **Realtime**, **High**, **Above normal**, **Normal**, **Below normal**, and **Low**. Setting Realtime asks for confirmation; with standard permissions, Windows downgrades Realtime to High and Argus notifies you.
-- **I/O priority**: **Very low**, **Low**, and **Normal**. Lowering I/O priority schedules a process's disk reads and writes behind other programs, keeping the desktop responsive during heavy background archiving, indexing, syncing, or downloads. High and Critical are reserved by Windows and cannot be set.
-- **Memory priority**: **Very low**, **Low**, **Medium**, **Below normal**, and **Normal**. Under memory pressure, Windows reclaims pages from lower-priority processes first, making it useful for seldom-used background programs.
-- **Efficiency mode**: Matches Windows Task Manager, steering Windows to schedule the process on efficiency cores and lower clocks while lowering priority to Low; turning it off restores Normal priority. Processes in Efficiency mode display a leaf badge after their name.
-- **Suspend process** and **Resume process**: See [Suspending and resuming processes](#suspending-and-resuming-processes).
-- **Add rule**: Creates a rule for the program so these settings apply automatically whenever it launches; see [Rules](settings/rules.md).
+- **Process**: **Realtime**, **High**, **Above normal**, **Normal**, **Below normal**, and **Low**. Setting Realtime asks for confirmation; with standard permissions, Windows downgrades Realtime to High and Argus notifies you.
+- **I/O**: **Very low**, **Low**, and **Normal**. Lowering I/O priority schedules a process's disk reads and writes behind other programs, keeping foreground apps responsive during heavy background archiving, indexing, syncing, or downloads. High and Critical are reserved by Windows and cannot be set.
+- **Memory**: **Very low**, **Low**, **Medium**, **Below normal**, and **Normal**. Under memory pressure, Windows reclaims pages from lower-priority processes first, useful for seldom-used background programs.
+- **CPU cores**: Shown only on hybrid processors (with both performance and efficiency cores), offering **All cores**, **P-cores only**, and **E-cores only** (including LP E-cores). Argus sets default cores through Windows CPU Sets rather than hard thread affinity, making it friendlier to games and anti-cheat software that check affinity; thread-level CPU Sets chosen by the application itself take precedence. Custom sets configured by external tools appear as "Custom" and can be reset to the options above. Settings apply until the process exits.
 
 Current I/O and memory priorities can also be inspected and sorted in the **I/O priority** and **Memory priority** columns.
+
+**Efficiency mode** in the context menu matches Windows Task Manager, steering Windows to schedule the process on efficiency cores and lower clocks while lowering priority to Low; turning it off restores Normal priority. Processes in Efficiency mode display a leaf badge after their name.
+
+Choose **Advanced → Add rule** to create a [rule](settings/rules.md) applied automatically whenever the program starts.
 
 ## Suspending and Resuming Processes
 
@@ -404,25 +437,23 @@ When Argus runs as administrator, the file manager still launches with standard 
 
 ## Window Actions
 
-The Processes page can control foreground windows via the context menu and locate the owning process of any window on screen using the crosshair picker.
+The Processes page can control foreground windows via the context menu and locate the owning process of any window on screen using the crosshair picker in the page bar.
 
 ### Window Context Menu
 
 Right-clicking a foreground process that owns a taskbar window reveals the **Window** submenu. In Apps view, an app group with exactly one windowed member process also shows it; background processes, Windows system processes, and app groups with multiple independent windowed processes hide it.
 
-The **Window** submenu provides these actions (items matching the window's current state are disabled):
-
-- **Bring to front**: Activates the window and brings it to the foreground, restoring it first if minimized.
-- **Restore**: Restores a minimized or maximized window to normal size.
-- **Minimize**: Minimizes the window to the taskbar.
-- **Maximize**: Maximizes the window.
-- **Close**: Sends a close message so the program can prompt to save unsaved work.
+The **Window** submenu offers **Bring to front** (restoring first if minimized), **Restore**, **Minimize**, **Maximize**, and **Close window** (sending a close message so the program can prompt to save); items matching the window's current state are disabled.
 
 Window actions run with Argus's own permissions. Controlling an elevated process's window (restore, minimize, maximize, or close) requires running Argus as administrator.
 
+### Window Rows
+
+Right-clicking a window row in **Apps** view provides the same actions as the [Window context menu](#window-context-menu), plus **Copy title** (Ctrl+C). Double-clicking a window row or pressing Enter brings that window to the front; because a window row does not represent a process, pressing Delete or Alt+E does not end the process.
+
 ### Finding a Window's Process
 
-To the left of **More actions** at the top right of the page bar is a crosshair button (**Find window's process**), available on every page.
+To the left of **More actions** at the top right of the page bar is a crosshair button (**Find window’s process**), available on every page.
 
 Press and drag the crosshair onto any window on screen: Argus temporarily drops behind other windows so it does not obstruct the target, and highlights the window under the pointer. Releasing the left mouse button switches to **Processes**, clears any active search, expands the target's group or parent, and selects the owning process. If the target is a hidden system process, **Hide system processes** turns off automatically. Press Esc or right-click while dragging to cancel.
 
@@ -430,7 +461,7 @@ Packaged app (MSIX) windows and unresponsive windows resolve to their actual app
 
 ## Memory Dumps and Debugging
 
-Right-clicking a single process offers **Create memory dump file** and **Debug**. In Apps view, expand an app group first to right-click an individual process.
+Right-click a single process and choose **Advanced → Create memory dump file** or **Advanced → Debug**. In Apps view, expand an app group first to right-click an individual process.
 
 ### Creating a Memory Dump File
 
@@ -444,7 +475,7 @@ Local Security Authority (`lsass.exe`) holds sign-in credentials and reading its
 
 ### Debugging
 
-**Debug** appears in the context menu when a just-in-time debugger is registered on the system (for example, after installing Visual Studio or registering WinDbg with `windbg -I`). The debugger is read from the `Debugger` value under `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AeDebug`.
+**Debug** appears when a just-in-time debugger is registered on the system (for example, after installing Visual Studio or registering WinDbg with `windbg -I`). The debugger is read from the `Debugger` value under `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AeDebug`.
 
 > [!CAUTION]
 > Save the program's work before debugging: the process may pause during debugging and exit when debugging ends, losing unsaved data.
@@ -464,8 +495,8 @@ Both actions execute with Argus's own permissions and do not go through the priv
 Every 30 seconds, Argus records each process's handle count, live child process count, and CPU time for the last 60 minutes to flag three potential leaks:
 
 - **Handle leak**: A process holds over 100,000 handles (excluding the System process), or after 10 minutes of observation its handle floor keeps climbing by at least 1,000 handles and at least 50% of its starting value. One-time spikes such as opening many windows do not trigger it.
-- **Child process buildup**: A process's live child count climbs steadily during observation, gaining at least 10 children and currently holding at least 15.
-- **Leftover processes**: More than 5 processes of the same program have an exited parent and have used no CPU for at least 10 minutes. Processes with taskbar windows and Windows components are excluded.
+- **Piling children**: A process's live child count climbs steadily during observation, gaining at least 10 children and currently holding at least 15.
+- **Leftover process**: More than 5 processes of the same program have an exited parent and have used no CPU for at least 10 minutes. Processes with taskbar windows and Windows components are excluded.
 
 Detection starts when Argus launches; the two growth-based checks require at least 10 minutes of observation.
 
@@ -473,7 +504,7 @@ Detection starts when Argus launches; the two growth-based checks require at lea
 
 When an issue is detected, an amber badge with the alert count appears beside the process count in the Name header. Click the badge to list all flagged processes and jump directly to any of them.
 
-Flagged processes show a "Handle leak", "Child buildup", or "Leftover" tag after their name (hover for evidence), and handle-leak processes also highlight their handle count in amber. Selecting a flagged process displays the evidence, recent trend, and suggested actions at the top of the Details pane.
+Flagged processes show a "Handle leak", "Piling children", or "Leftover process" tag after their name (hover for evidence), and handle-leak processes also highlight their handle count in amber. Selecting a flagged process displays the evidence, recent trend, and suggested actions at the top of the Details pane.
 
 ### Ignoring Alerts
 

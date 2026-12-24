@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use argus_core::{ProcessRow, Snapshot};
@@ -8,11 +8,13 @@ use super::process_tree::tree_rows;
 use super::user_groups::{USER_SECTION, UserGroup, UserGroups};
 use super::{
     AppKeys, GroupKind, ProcessOptions, Row, RowKind, SectionKind, lead_order, process_detail,
-    service_title, title, web_role,
+    service_title, subprocess_label, subprocess_role_text, subprocess_static_role, title, web_role,
 };
 use crate::collation::{self, SortKey};
 use crate::columns::{self, Format, ProcessColumn};
+use crate::cores;
 use crate::gpu_usage::{self, GpuUsage};
+use crate::signatures;
 use crate::views::ProcessView;
 
 /// "DNS Client, DHCP Client and 3 more services": at most two names.
@@ -31,12 +33,28 @@ pub fn summarize_services(names: &[String]) -> String {
 
 /// The Name column prefers the application/file description in every view.
 /// Expanded app members retain their executable identities below the app row.
+///
+/// The treemap draws the rows of the apps view as blocks: the same groups,
+/// keys, names and search, but with nothing folded away, since a fold it does
+/// not show would take a program off the map.
 pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Vec<Row> {
-    let keys = (options.mode == ProcessView::Apps).then(|| AppKeys::of(&snapshot.processes));
+    let unfolded = HashSet::new();
+    let options = if options.mode == ProcessView::Treemap {
+        ProcessOptions {
+            expanded: &unfolded,
+            sections: &unfolded,
+            user_folds: &unfolded,
+            ..options
+        }
+    } else {
+        options
+    };
+    let by_app = matches!(options.mode, ProcessView::Apps | ProcessView::Treemap);
+    let keys = by_app
+        .then(|| AppKeys::of_shown(&snapshot.processes, |p| super::shown_process(&options, p)));
     // The widths measured with every row open leave the windows out: a
     // long title would widen the Name column for every row.
-    let windows =
-        (options.mode == ProcessView::Apps && !options.open).then(|| Windows::of(snapshot));
+    let windows = (by_app && !options.open).then(|| Windows::of(snapshot));
     let mut rows = match options.users {
         Some(users) => user_rows(snapshot, users, &options, keys.as_ref(), windows.as_ref()),
         None => {
@@ -67,7 +85,7 @@ pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Ve
             };
             if !names.is_empty() && p.name.eq_ignore_ascii_case("svchost.exe") {
                 row.detail = p.name.as_ref().to_owned();
-            } else if !(options.mode == ProcessView::Apps && row.depth == 0) {
+            } else if !(by_app && row.depth == 0) {
                 row.detail = summarize_services(names);
             }
         }
@@ -163,6 +181,9 @@ pub(super) fn compare_rows(a: &Row, b: &Row, sort: ProcessColumn, descending: bo
         col if col.format() == Format::Text => match (a.column_text(col), b.column_text(col)) {
             (Some(a), Some(b)) => direct(match (col.rank(a), col.rank(b)) {
                 (Some(a), Some(b)) => a.cmp(&b),
+                _ if col == ProcessColumn::Signature => signatures::column_place(a)
+                    .cmp(&signatures::column_place(b))
+                    .then_with(|| collation::compare(&col.shown(a), &col.shown(b))),
                 _ => collation::compare(&col.shown(a), &col.shown(b)),
             }),
             (None, None) => Ordering::Equal,
@@ -173,6 +194,13 @@ pub(super) fn compare_rows(a: &Row, b: &Row, sort: ProcessColumn, descending: bo
         // By the level shown, like the other figures at their precision.
         col if col.format() == Format::Power => match (a.metric_value(col), b.metric_value(col)) {
             (Some(a), Some(b)) => direct(columns::power_level(a).cmp(&columns::power_level(b))),
+            (None, None) => Ordering::Equal,
+            (None, _) => Ordering::Greater,
+            (_, None) => Ordering::Less,
+        }
+        .then_with(by_name),
+        ProcessColumn::Cores => match (a.core_limits(), b.core_limits()) {
+            (Some(a), Some(b)) => direct(cores::compare(a, b)),
             (None, None) => Ordering::Equal,
             (None, _) => Ordering::Greater,
             (_, None) => Ordering::Less,
@@ -236,7 +264,7 @@ fn user_rows(
     for (idx, process) in snapshot.processes.iter().enumerate() {
         parts[users.group_of(process)].push(idx as u32);
     }
-    let searching = !options.query.trim().is_empty();
+    let searching = !crate::search_fold::Query::parse(options.query).is_empty();
     let mut out = Vec::with_capacity(snapshot.processes.len() + users.groups.len());
     for (group, part) in users.groups.iter().zip(parts) {
         if part.is_empty() {
@@ -308,31 +336,36 @@ pub(super) fn group_rows(
     user: Option<&UserGroup>,
 ) -> Listed {
     let processes = &snapshot.processes;
-    let visible = |idx: u32| {
-        options
-            .visibility
-            .is_none_or(|rules| !rules.hides_process(&processes[idx as usize]))
-    };
+    let visible = |idx: u32| super::shown_process(options, &processes[idx as usize]);
     // Inside a user's group, keys shared between groups name the group too.
     let scoped = |key: String| match user {
         Some(group) => scoped_key(&key, &group.id),
         None => key,
     };
-    let query = crate::search_fold::fold(options.query.trim());
-    let numeric = !query.is_empty() && query.bytes().all(|b| b.is_ascii_digit());
+    let query = crate::search_fold::Query::parse(options.query);
     let matches = |p: &ProcessRow| {
-        let contains = |value: &str| super::contains_folded(value, &query);
+        let contains = |value: &str| query.finds(value);
         query.is_empty()
-            || (numeric && super::pid_starts_with(p.pid, &query))
+            || query.finds_pid(p.pid)
             || contains(&p.name)
             || p.description.as_deref().is_some_and(contains)
             || p.company.as_deref().is_some_and(contains)
             || p.path.as_deref().is_some_and(contains)
+            // Digits alone ask for a process ID; command lines are full of
+            // numbers that would match unrelated processes.
+            || p.facts.command_line.as_deref().is_some_and(|line| query.finds_text(line))
             || p.web_view.as_deref().is_some_and(|w| {
                 w.host_name.as_deref().is_some_and(contains)
                     || w.host_description.as_deref().is_some_and(contains)
             })
             || web_role(p).is_some_and(|role| contains(&role))
+            || p.subprocess.as_deref().is_some_and(|sub| {
+                sub.work_units.iter().any(|u| contains(&u.title))
+                    || sub
+                        .role
+                        .and_then(subprocess_role_text)
+                        .is_some_and(|role| contains(&role))
+            })
             || options
                 .hosted
                 .get(&u64::from(p.pid))
@@ -343,17 +376,37 @@ pub(super) fn group_rows(
     let titled = |idx: u32| {
         !query.is_empty()
             && windows.is_some_and(|windows| {
-                windows.of_process(idx).iter().any(|&window| {
-                    super::contains_folded(&snapshot.windows[window as usize].title, &query)
-                })
+                windows
+                    .of_process(idx)
+                    .iter()
+                    .any(|&window| query.finds(&snapshot.windows[window as usize].title))
             })
     };
     let named_process = |idx: u32, depth: usize| {
         let p = &processes[idx as usize];
         let name = p.name.as_ref();
+        if !options.open
+            && p.web_view.is_none()
+            && let Some(sub) = p.subprocess.as_deref()
+            && let Some(label) = subprocess_label(p)
+        {
+            // A browser launched by another application is still the host,
+            // even several levels down the process tree.
+            if !sub.is_browser_host() && (depth > 0 || !sub.work_units.is_empty()) {
+                return Row::labeled(Arc::clone(snapshot), idx, depth, label, name.to_owned());
+            }
+            let primary = service_title(p, options.hosted).unwrap_or_else(|| title(p));
+            return Row::labeled(
+                Arc::clone(snapshot),
+                idx,
+                depth,
+                primary,
+                format!("{name} · {label}"),
+            );
+        }
         let primary = service_title(p, options.hosted).unwrap_or_else(|| title(p));
         let detail = if p.web_view.is_some() {
-            process_detail(p)
+            process_detail(p, options.open)
         } else if primary != name {
             name.to_owned()
         } else {
@@ -363,12 +416,12 @@ pub(super) fn group_rows(
     };
     let mut top = Vec::new();
     match options.mode {
-        ProcessView::Apps => {
+        ProcessView::Apps | ProcessView::Treemap => {
             let computed;
             let keys = match keys {
                 Some(keys) => keys,
                 None => {
-                    computed = AppKeys::of(processes);
+                    computed = AppKeys::of_shown(processes, |p| super::shown_process(options, p));
                     &computed
                 }
             };
@@ -407,10 +460,7 @@ pub(super) fn group_rows(
                     String::new()
                 };
                 // A search that names the app shows all of it; otherwise only the matches.
-                let shown = if !query.is_empty()
-                    && !super::contains_folded(&label, &query)
-                    && !super::contains_folded(name, &query)
-                {
+                let shown = if !query.is_empty() && !query.finds(&label) && !query.finds(name) {
                     let shown: Vec<u32> = members
                         .iter()
                         .copied()
@@ -427,7 +477,7 @@ pub(super) fn group_rows(
                     let detail = if first.web_view.is_none() {
                         detail
                     } else {
-                        process_detail(first)
+                        process_detail(first, options.open)
                     };
                     let mut row = Row::labeled(Arc::clone(snapshot), first_idx, 0, label, detail);
                     // An app of one process unfolds to its windows.
@@ -583,11 +633,11 @@ pub(super) fn group_rows(
             };
             out.push(heading);
             if expanded {
-                append_groups(snapshot, grouped, &compare, windows, &mut out);
+                append_groups(snapshot, grouped, &compare, windows, options.open, &mut out);
             }
         }
     } else {
-        append_groups(snapshot, top, &compare, windows, &mut out);
+        append_groups(snapshot, top, &compare, windows, options.open, &mut out);
     }
     Listed {
         rows: out,
@@ -694,6 +744,7 @@ fn append_groups(
     rows: Vec<Row>,
     compare: &impl Fn(&Row, &Row) -> Ordering,
     windows: Option<&Windows>,
+    open_for_width: bool,
     out: &mut Vec<Row>,
 ) {
     for row in rows {
@@ -714,6 +765,10 @@ fn append_groups(
                 ) => windows.rows(snapshot, visible.as_deref().unwrap_or(indices)),
                 _ => Vec::new(),
             };
+            let webview_group = row
+                .primary_process()
+                .is_some_and(|lead| lead.web_view.is_some());
+            let group_title = row.title.as_str();
             let mut children: Vec<_> = match &row.kind {
                 RowKind::ProcessGroup {
                     indices, visible, ..
@@ -723,11 +778,32 @@ fn append_groups(
                     .iter()
                     .map(|&idx| {
                         let p = &snapshot.processes[idx as usize];
-                        let label = web_role(p).unwrap_or_else(|| p.name.as_ref().to_owned());
-                        let detail = if p.web_view.is_none() {
-                            String::new()
+                        let sub = if open_for_width {
+                            subprocess_static_role(p)
                         } else {
-                            title(p)
+                            subprocess_label(p)
+                        };
+                        let (label, detail) = if let Some(sub) = sub {
+                            let detail = if p.web_view.is_some() && webview_group {
+                                title(p)
+                            } else {
+                                p.name.as_ref().to_owned()
+                            };
+                            (sub, detail)
+                        } else {
+                            let label = web_role(p).unwrap_or_else(|| p.name.as_ref().to_owned());
+                            let detail = if p.web_view.is_none() {
+                                p.description
+                                    .as_deref()
+                                    .filter(|d| !d.is_empty() && *d != group_title && *d != label)
+                                    .unwrap_or("")
+                                    .to_owned()
+                            } else if webview_group {
+                                title(p)
+                            } else {
+                                p.name.as_ref().to_owned()
+                            };
+                            (label, detail)
                         };
                         Row::labeled(Arc::clone(snapshot), idx, 1, label, detail)
                     })
@@ -802,6 +878,7 @@ mod tests {
                 sections: &none,
                 hosted: &hosted,
                 visibility: None,
+                featured: None,
                 users,
                 user_folds: &none,
                 open: false,
@@ -1085,9 +1162,16 @@ mod tests {
                 process(11, 0, 1, "session", 0.),
                 json!({"windowsProcess": true, "windowsCore": true}),
             ),
-            // Windows' suspended app, listed in Start, without its window.
+            // Windows' minimized suspended app, still visible for switching on
+            // the taskbar (`appWindow: true`, `frozen: true`).
             with(
                 process(12, 0, 1, "settings", 0.),
+                json!({"appWindow": true, "frozen": true, "listedApp": true}),
+            ),
+            // A prelaunched or closed suspended UWP app cached in memory with
+            // no taskbar/switcher window stays under Background processes.
+            with(
+                process(16, 0, 1, "prelaunched", 0.),
                 json!({"frozen": true, "listedApp": true}),
             ),
             // A suspended shell part that Start does not list.
@@ -1115,11 +1199,12 @@ mod tests {
         assert_eq!(heading(10), Some("s:background"));
         assert_eq!(heading(11), Some("s:windows"));
         assert_eq!(heading(12), Some("s:apps"));
+        assert_eq!(heading(16), Some("s:background"));
         assert_eq!(heading(13), Some("s:background"));
         assert_eq!(heading(14), Some("s:windows"));
         // Explorer's WebView2 is a row of its own, as Task Manager shows it.
         assert_eq!(heading(15), Some("s:background"));
-        assert_eq!(rows.iter().filter(|row| row.section.is_none()).count(), 6);
+        assert_eq!(rows.iter().filter(|row| row.section.is_none()).count(), 7);
     }
 
     #[test]
@@ -1166,6 +1251,7 @@ mod tests {
                     pid,
                     handle,
                     title: title.into(),
+                    hung_since: None,
                 },
             )
             .collect();
@@ -1188,6 +1274,7 @@ mod tests {
                 sections: &none,
                 hosted: &hosted,
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &none,
                 open: false,
@@ -1268,8 +1355,12 @@ mod tests {
         let mut browser = process(40, 1, 4, "browser", 0.);
         browser["appWindow"] = json!(true);
         let mut settings = process(60, 1, 7, "settings", 0.);
+        settings["appWindow"] = json!(true);
         settings["frozen"] = json!(true);
         settings["listedApp"] = json!(true);
+        let mut prelaunched = process(61, 1, 7, "prelaunched", 0.);
+        prelaunched["frozen"] = json!(true);
+        prelaunched["listedApp"] = json!(true);
         let mut core = process(70, 1, 8, "core", 0.);
         core["windowsCore"] = json!(true);
         let snapshot = windowed(
@@ -1279,6 +1370,7 @@ mod tests {
                 process(41, 40, 5, "browser", 0.),
                 process(50, 1, 6, "service", 0.),
                 settings,
+                prelaunched,
                 core,
             ],
             &[
@@ -1300,6 +1392,7 @@ mod tests {
         assert_eq!(kind("30:3"), Some("apps"));
         assert_eq!(kind("50:6"), Some("background"));
         assert_eq!(kind("60:7"), Some("apps"));
+        assert_eq!(kind("61:7"), Some("background"));
         assert_eq!(kind("70:8"), Some("windows"));
         assert_eq!(kind("w:64"), None);
 
@@ -1308,6 +1401,7 @@ mod tests {
         assert_eq!(row("41:5").app_mark(), None);
         assert_eq!(row("50:6").app_mark(), None);
         assert_eq!(row("60:7").app_mark(), Some(AppMark::Suspended));
+        assert_eq!(row("61:7").app_mark(), None);
         assert_eq!(row("w:64").app_mark(), None);
         assert_eq!(row("30:3").app_window_count(), 2);
         assert_eq!(row(&browser_key).app_window_count(), 1);
@@ -1384,6 +1478,69 @@ mod tests {
         assert!(!shown.contains(&"20:2") && !shown.contains(&"10:1"));
     }
 
+    /// The rows a view shows for `query`, sorted by CPU.
+    fn searched_in(snapshot: &Arc<Snapshot>, mode: ProcessView, query: &str) -> Vec<Row> {
+        let none = HashSet::new();
+        let hosted = HashMap::new();
+        process_rows(
+            snapshot,
+            ProcessOptions {
+                mode,
+                query,
+                sort: ProcessColumn::Cpu,
+                descending: true,
+                expanded: &none,
+                tree_expanded: &none,
+                sections: &none,
+                hosted: &hosted,
+                visibility: None,
+                featured: None,
+                users: None,
+                user_folds: &none,
+                open: false,
+            },
+        )
+    }
+
+    #[test]
+    fn a_search_finds_a_process_by_its_command_line() {
+        let with_line = |mut p: Value, line: &str| {
+            p["commandLine"] = json!(line);
+            p
+        };
+        let snapshot = snapshot(&[
+            with_line(
+                process(10, 1, 1, "shell", 0.),
+                r"C:\Windows\System32\cmd.exe",
+            ),
+            with_line(
+                process(20, 10, 2, "node", 3.),
+                r#""C:\Program Files\nodejs\node.exe" mcp-server.js --stdio"#,
+            ),
+            with_line(
+                process(21, 10, 3, "node", 1.),
+                r#""C:\Program Files\nodejs\node.exe" build.js --port 2000"#,
+            ),
+            process(30, 1, 4, "editor", 0.),
+        ]);
+        let pids = |rows: Vec<Row>| -> Vec<u32> { rows.iter().filter_map(Row::pid).collect() };
+        // The list keeps only the process whose arguments match, ignoring case.
+        let rows = searched_in(&snapshot, ProcessView::List, "MCP-SERVER");
+        assert_eq!(pids(rows), [20]);
+        // The tree keeps the ancestors of the match, and no other process.
+        let rows = searched_in(&snapshot, ProcessView::Tree, "mcp-server");
+        assert_eq!(pids(rows), [10, 20]);
+        // A process without a command line is found by the other fields only.
+        let rows = searched_in(&snapshot, ProcessView::List, "editor");
+        assert_eq!(pids(rows), [30]);
+        assert!(pids(searched_in(&snapshot, ProcessView::List, "nonexistent")).is_empty());
+        // Digits alone find process IDs, not the numbers in a command line.
+        let rows = searched_in(&snapshot, ProcessView::List, "20");
+        assert_eq!(pids(rows), [20]);
+        let rows = searched_in(&snapshot, ProcessView::List, "port 2000");
+        assert_eq!(pids(rows), [21]);
+    }
+
     #[test]
     fn the_widths_measured_with_everything_open_leave_the_windows_out() {
         let snapshot = windowed(
@@ -1408,11 +1565,193 @@ mod tests {
                 sections: &none,
                 hosted: &hosted,
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &none,
                 open: true,
             },
         );
         assert!(rows.iter().all(|row| row.window().is_none()));
+    }
+
+    #[test]
+    fn browser_subprocesses_display_work_units_and_roles_across_views_and_search() {
+        crate::catalog::register();
+        let with = |mut p: Value, fields: Value| {
+            p.as_object_mut()
+                .unwrap()
+                .extend(fields.as_object().unwrap().clone());
+            p
+        };
+        let snapshot = snapshot(&[
+            with(
+                process(10, 1, 1, "msedge", 0.),
+                json!({
+                    "description": "Contoso Browser",
+                    "appWindow": true,
+                    "subprocess": {
+                        "workUnits": [{"kind": 1000, "title": "Browser"}],
+                        "role": "browser"
+                    }
+                }),
+            ),
+            with(
+                process(11, 10, 2, "msedge", 0.),
+                json!({
+                    "description": "Contoso Browser",
+                    "subprocess": {
+                        "workUnits": [
+                            {"kind": 1005, "title": "Tab: Docs"},
+                            {"kind": 1023, "title": "Subframe: https://cdn.example/"}
+                        ],
+                        "role": "renderer"
+                    }
+                }),
+            ),
+            with(
+                process(12, 10, 3, "msedge", 0.),
+                json!({
+                    "description": "Contoso Browser",
+                    "subprocess": {
+                        "workUnits": [{"kind": 1001, "title": "Extension: Contoso Adblock"}],
+                        "role": "extension"
+                    }
+                }),
+            ),
+            with(
+                process(20, 1, 4, "chrome", 0.),
+                json!({
+                    "description": "Other Browser",
+                    "appWindow": true,
+                    "subprocess": {"role": "browser"}
+                }),
+            ),
+            with(
+                process(21, 20, 5, "chrome", 0.),
+                json!({
+                    "description": "Other Browser",
+                    "subprocess": {"role": "extension"}
+                }),
+            ),
+            process(1, 0, 1, "launcher", 0.),
+            with(
+                process(30, 1, 6, "msedgewebview2", 0.),
+                json!({
+                    "webView": {"browserPid": 30, "hostName": "Contoso", "role": "renderer"},
+                    "subprocess": {
+                        "workUnits": [{"kind": 1005, "title": "Embedded document"}]
+                    }
+                }),
+            ),
+            with(
+                process(31, 999, 7, "msedgewebview2", 0.),
+                json!({
+                    "webView": {"browserPid": 31, "hostName": "Orphan", "role": "renderer"},
+                    "subprocess": {
+                        "workUnits": [{"kind": 1005, "title": "Orphaned document"}]
+                    }
+                }),
+            ),
+        ]);
+
+        // Apps view: group header stays the browser name; expanded children show tasks/roles.
+        let group_key = app_key(&snapshot.processes, &snapshot.processes[0]);
+        let chrome_key = app_key(&snapshot.processes, &snapshot.processes[3]);
+        let launcher_key = app_key(&snapshot.processes, &snapshot.processes[5]);
+        let expanded: HashSet<String> =
+            [group_key.clone(), chrome_key.clone(), launcher_key].into();
+        let rows = listed(&snapshot, ProcessView::Apps, ProcessColumn::Pid, &expanded);
+        let by_pid = |pid: u32| {
+            rows.iter()
+                .find(|r| r.member_count() == 1 && r.pid() == Some(pid))
+                .unwrap()
+        };
+        let header = rows.iter().find(|r| r.key == group_key).unwrap();
+        assert_eq!(header.title, "Contoso Browser");
+        assert_eq!(by_pid(10).title, "Browser");
+        assert_eq!(by_pid(10).detail, "msedge.exe");
+        assert!(by_pid(11).title.contains("Tab: Docs"));
+        assert!(by_pid(11).title.contains("+1"));
+        assert_eq!(by_pid(12).title, "Extension: Contoso Adblock");
+        assert_eq!(by_pid(12).detail, "msedge.exe");
+        assert_ne!(by_pid(21).title, "chrome.exe");
+        assert_eq!(by_pid(21).detail, "chrome.exe");
+        // Hosted WebView2 unfolds under its launcher; orphaned WebView2 stays a lone row.
+        assert_eq!(by_pid(30).title, "Embedded document");
+        assert_eq!(by_pid(30).detail, "msedgewebview2.exe");
+        assert!(by_pid(31).detail.contains("Orphaned document"));
+
+        // Both kinds of host keep the app name under a launcher.
+        let tree_expanded: HashSet<String> = ["1:1".into(), "10:1".into(), "20:4".into()].into();
+        let hosted = HashMap::new();
+        let none = HashSet::new();
+        let tree = process_rows(
+            &snapshot,
+            ProcessOptions {
+                mode: ProcessView::Tree,
+                query: "",
+                sort: ProcessColumn::Pid,
+                descending: false,
+                expanded: &none,
+                tree_expanded: &tree_expanded,
+                sections: &none,
+                hosted: &hosted,
+                visibility: None,
+                featured: None,
+                users: None,
+                user_folds: &none,
+                open: false,
+            },
+        );
+        let t_by_pid = |pid: u32| tree.iter().find(|r| r.pid() == Some(pid)).unwrap();
+        assert_eq!(t_by_pid(10).depth, 1);
+        assert_eq!(t_by_pid(20).depth, 1);
+        assert_eq!(t_by_pid(10).title, "Contoso Browser");
+        assert!(t_by_pid(10).detail.contains("Browser"));
+        assert_eq!(t_by_pid(12).title, "Extension: Contoso Adblock");
+        assert_eq!(t_by_pid(12).detail, "msedge.exe");
+        assert_eq!(t_by_pid(20).title, "Other Browser");
+        assert_ne!(t_by_pid(21).title, "Other Browser");
+        assert_eq!(t_by_pid(21).detail, "chrome.exe");
+
+        // List view: non-host Work Units surface directly; browser host & fallback role keep browser title.
+        let flat = listed(&snapshot, ProcessView::List, ProcessColumn::Pid, &none);
+        let f_by_pid = |pid: u32| flat.iter().find(|r| r.pid() == Some(pid)).unwrap();
+        assert_eq!(f_by_pid(10).title, "Contoso Browser");
+        assert_eq!(f_by_pid(12).title, "Extension: Contoso Adblock");
+        assert_eq!(f_by_pid(21).title, "Other Browser");
+        assert!(f_by_pid(21).detail.starts_with("chrome.exe · "));
+
+        // Search finds secondary Work Units (not just the first) and unfolds the group.
+        let found = searched(&snapshot, "cdn.example", &none);
+        let found_keys = keys(&found);
+        assert!(found_keys.contains(&"11:2"), "{found_keys:?}");
+        assert!(!found_keys.contains(&"12:3"), "{found_keys:?}");
+
+        // Width measurement (`open: true`) skips dynamic Work Unit titles.
+        let measured = process_rows(
+            &snapshot,
+            ProcessOptions {
+                mode: ProcessView::Apps,
+                query: "",
+                sort: ProcessColumn::Pid,
+                descending: false,
+                expanded: &none,
+                tree_expanded: &none,
+                sections: &none,
+                hosted: &hosted,
+                visibility: None,
+                featured: None,
+                users: None,
+                user_folds: &none,
+                open: true,
+            },
+        );
+        assert!(
+            measured
+                .iter()
+                .all(|r| !r.title.contains("Extension: Contoso Adblock")
+                    && !r.detail.contains("Embedded document"))
+        );
     }
 }

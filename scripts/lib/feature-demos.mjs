@@ -54,12 +54,16 @@ export const KEYS = [
   "processes:column.cpu.label",
   "processes:column.mem.label",
   "processes:menu.setPriority",
-  "processes:menu.addRule",
+  "processes:menu.suspend",
+  "processes:menu.priorityAndCores",
+  "processes:menu.advanced",
+  "processes:menu.cores",
+  "processes:column.io.label",
+  "details:section.process",
   ...["realtime", "high", "aboveNormal", "normal", "belowNormal", "idle"].map((k) => `processes:priority.${k}`),
   "common:endProcess",
   "common:endProcessTree",
   "common:efficiencyMode",
-  "common:openFileLocation",
   "common:resource.memory",
   "common:resource.temperature",
   "common:status",
@@ -431,10 +435,13 @@ function columnHeads(c, y, cols) {
 
 // A flyout menu sized to its labels. Items: a label, "-" for a separator, or
 // {label, hint, sub, danger, checked}. `x` is clamped into the image.
-function menu(c, x, y, items) {
+function menu(c, x, y, items, tabs = []) {
   const { t, w } = c;
+  const tabWidths = tabs.map((label) => w(label, 10.5) + 10);
+  const tabsWidth = 8 + tabWidths.reduce((a, b) => a + b, 0);
   const width = Math.max(
     120,
+    tabsWidth,
     ...items.filter((it) => it !== "-").map((it) => {
       const o = typeof it === "string" ? { label: it } : it;
       return 30 + w(o.label, 12) + (o.hint ? w(o.hint, 11) + 24 : o.sub ? 30 : 16);
@@ -444,6 +451,17 @@ function menu(c, x, y, items) {
   let cy = y + 4;
   const rows = [];
   const body = [];
+  if (tabs.length) {
+    let left = mx + 4;
+    const extra = (width - tabsWidth) / tabs.length;
+    tabs.forEach((label, i) => {
+      const span = tabWidths[i] + extra;
+      body.push(text(left + span / 2, cy + 15, label, { size: 10.5, fill: i ? t.ink2 : t.ink, anchor: "middle" }));
+      if (!i) body.push(rect(left + 4, cy + 22, span - 8, 2, { rx: 1, fill: t.accent }));
+      left += span;
+    });
+    cy += 24;
+  }
   for (const it of items) {
     if (it === "-") {
       body.push(`<path d="M${n(mx + 1)} ${n(cy + 4.5)}h${n(width - 2)}" stroke="${t.stroke}"/>`);
@@ -1098,7 +1116,7 @@ function files(c, m) {
 
 // Rules: lower a process's priority, then turn on Efficiency mode.
 function rules(c, m) {
-  const { t, tr, w, L } = c;
+  const { t, tr, L } = c;
   const p = [chrome(c, 0)];
   p.push(columnHeads(c, 50, [[18, tr("processes:column.name.label"), 200], [330, tr("processes:column.cpu.label"), 50, "end"], [420, tr("processes:column.mem.label"), 82, "end"]]));
   p.push(rect(8, 58, 424, 28, { rx: 4, fill: t.hoverStrong, cls: m.shown([[1.4, 3.4], [5.1, 6.1]]) }));
@@ -1123,17 +1141,16 @@ function rules(c, m) {
     [8.5, { o: 0, s: 1 }],
   ]);
   p.push(group(leafShown, leaf(leafAt, 65, t.accent), { rest: 0 }));
-  const PX = 100;
   const PY = 72;
-  const items = [{ label: tr("common:endProcess"), hint: "Del", danger: true }, tr("common:endProcessTree"), "-", { label: tr("processes:menu.setPriority"), sub: true }, tr("common:efficiencyMode"), tr("processes:menu.addRule"), "-", tr("common:openFileLocation")];
-  const mn = menu(c, PX + 4, 76, items);
-  const prio = mn.rows[2];
-  const eff = mn.rows[3];
+  const items = [{ label: tr("common:endProcess"), hint: "Del", danger: true }, tr("common:endProcessTree"), "-", tr("processes:menu.suspend"), tr("common:efficiencyMode"), { label: tr("processes:menu.priorityAndCores"), sub: true }, { label: tr("processes:menu.advanced"), sub: true }];
+  const tabs = [tr("details:section.process"), tr("processes:column.io.label"), tr("common:resource.memory"), tr("processes:menu.cores")];
   const levels = ["realtime", "high", "aboveNormal", "normal", "belowNormal", "idle"].map((k) => tr(`processes:priority.${k}`));
-  const subWidth = Math.max(100, ...levels.map((l) => 46 + w(l, 12)));
-  const subX = Math.min(mn.x + mn.w - 4, W - subWidth - 6);
-  const subH = 6 * 24 + 8;
-  const sub = menu(c, subX, Math.min(prio.y - 4, H - subH - 4), levels.map((l, i) => (i === 3 ? { label: l, checked: true } : l)));
+  const mainWidth = menu(c, 0, 76, items).w;
+  const sub = menu(c, 100 + mainWidth, H - 7 * 24 - 12, levels.map((l, i) => (i === 3 ? { label: l, checked: true } : l)), tabs);
+  const mn = menu(c, sub.x - mainWidth + 4, 76, items);
+  const PX = mn.x - 4;
+  const prio = mn.rows[4];
+  const eff = mn.rows[3];
   const low = sub.rows[5];
   const open1 = m.cls([
     [1.38, { o: 0, y: -4 }, "out"],

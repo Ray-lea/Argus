@@ -22,10 +22,16 @@ pub(super) struct TableLayout<'a> {
     pub(super) measured: Option<Arc<Vec<WidthRow>>>,
     /// Active leak annotations for rows not yet covered by `WidthRows`.
     pub(super) leaks: &'a Arc<crate::frontend::leaks::LeakAnnotations>,
+    /// The marks after process names that the settings show.
+    pub(super) marks: name_marks::Shown,
     /// A service or startup list as loaded, which its column widths
     /// measure, and the widths its columns were dragged to (`fills`).
     pub(super) entries: Option<ListEntries<'a>>,
     pub(super) list_widths: BTreeMap<String, f32>,
+    /// Whether the columns ease to the widths other `available` room gives
+    /// them, as when the details pane has gone. A window size takes effect
+    /// at once.
+    pub(super) eased: bool,
 }
 /// A column easing from one width to another.
 #[derive(Clone, Copy)]
@@ -139,8 +145,10 @@ impl NativeTable {
             scope,
             measured,
             leaks,
+            marks,
             entries,
             list_widths,
+            eased,
         } = layout;
         let rows_changed = !Arc::ptr_eq(&self.rows, &rows);
         let had_rows = !self.rows.is_empty();
@@ -150,9 +158,10 @@ impl NativeTable {
             .as_ref()
             .is_some_and(|measured| !Arc::ptr_eq(&self.measured, measured));
         let totals_changed = self.totals != totals;
-        let locale = argus_core::i18n::locale();
+        let language = argus_core::i18n::revision();
         let byte_unit = ByteUnit::current();
-        self.cell_values.configure(&rows, page, bits, leaks, cx);
+        self.cell_values
+            .configure(&rows, page, bits, leaks, marks, cx);
         if rows_changed || self.page != page {
             self.group_view.groups = Rc::new(if page == Page::Processes {
                 groups::groups(&rows)
@@ -177,7 +186,7 @@ impl NativeTable {
             && self.available == available
             && self.font_size == font_size
             && self.font_epoch == font_epoch
-            && self.locale == locale
+            && self.language == language
             && self.byte_unit == byte_unit
             && self.scope.0 == scope.0
             && self.scope.1 == scope.1
@@ -208,12 +217,12 @@ impl NativeTable {
         // effect at once, as do a list's first rows.
         let restyled = self.font_size != font_size
             || self.font_epoch != font_epoch
-            || self.locale != locale
+            || self.language != language
             || self.byte_unit != byte_unit;
         let animate = (page == Page::Processes || (fills(page) && had_rows))
             && self.page == page
             && !self.columns.is_empty()
-            && self.available == available
+            && (self.available == available || eased)
             && !restyled
             && !cx.reduce_motion();
         let shown: HashMap<&'static str, f32> = self
@@ -229,7 +238,7 @@ impl NativeTable {
             self.auto_widths.reset();
             self.fitted.clear();
         }
-        self.locale = locale;
+        self.language = language;
         self.byte_unit = byte_unit;
         self.scope = (scope.0.into(), scope.1.into());
         self.available = available;
@@ -242,13 +251,9 @@ impl NativeTable {
         if page == Page::Processes && preferences.auto_width {
             self.measured = match measured {
                 Some(measured) => measured,
-                // Until the list is built, the rows shown stand in for it.
-                None if rows_changed || self.measured.is_empty() => Arc::new(
-                    self.rows
-                        .iter()
-                        .map(|row| widths::WidthRow::of(row, &fields, bits, leaks))
-                        .collect(),
-                ),
+                // Until the static list is ready, measured_widths falls back
+                // to row_width, which excludes live tab titles.
+                None if rows_changed || self.measured.is_empty() => Arc::default(),
                 None => self.measured.clone(),
             };
             let visible = self.visible_range();
@@ -735,10 +740,22 @@ impl Desktop {
         // The groups, the headings held at the top and the name beside the scrollbar.
         let groups = table.map(|table| {
             let delegate = table.read(cx).delegate();
-            delegate.group_view.diagnostics(&delegate.rows)
+            delegate.group_diagnostics(cx)
+        });
+        // The figures the header draws above the labels of the columns it shows.
+        let totals = table.map(|table| {
+            let delegate = table.read(cx).delegate();
+            delegate
+                .fields
+                .iter()
+                .filter_map(|field| {
+                    let total = delegate.totals.get(field.key)?;
+                    Some((field.key.to_string(), json!(total)))
+                })
+                .collect::<serde_json::Map<_, _>>()
         });
         json!({"page":page,"listWidths":self.list_widths(page),
-            "preferences":columns::Preferences::load(&self.prefs),"visible":visible,"anchors":anchors,
+            "preferences":columns::Preferences::load(&self.prefs),"totals":totals,"visible":visible,"anchors":anchors,
             "scroll":scroll,"sort":{"key":self.sort_report().0,"desc":self.sort_report().1},"groups":groups,
             "popup":self.overlay.popup.is_some(),"modal":self.overlay.modal.as_ref().filter(|modal|modal.kind == dialogs::ModalKind::Columns).map(|modal|&modal.args)})
     }

@@ -23,6 +23,7 @@ import {
   noise,
   percent,
   rate,
+  sampleAt,
   sessionOf,
   thousands,
   transferred,
@@ -89,43 +90,44 @@ export const COLUMNS: ColumnDef[] = [
   col("description", "general", "text", 220, false, "描述", "可执行文件描述或打包应用名称。"),
   col("company", "general", "text", 200, false, "公司名称", "可执行文件版本信息中的公司名称。"),
   col("version", "general", "text", 130, false, "文件版本", "可执行文件版本信息中的文件版本。"),
+  col("signature", "general", "text", 180, false, "数字签名", "程序文件的签名者；未签名或签名未通过验证时标明。"),
   col("architecture", "general", "text", 110, false, "架构", "进程运行的处理器架构。"),
   col("elevated", "general", "bool", 90, false, "已提升", "进程是否以管理员权限运行。"),
   col("commandLine", "general", "text", 360, false, "命令行", "启动进程时使用的完整命令行，包括参数。"),
   col("sessionId", "general", "id", 80, false, "会话 ID", "进程所属的 Windows 会话编号。"),
   col("createTime", "general", "time", 160, false, "启动时间", "进程创建时间，以本地时间显示。"),
   col("threads", "general", "count", 76, true, "线程", "线程数"),
-  col("peakThreads", "general", "count", 100, false, "线程峰值", "单进程自启动以来同时存在的最多线程数；展开应用分组查看各进程。"),
+  col("peakThreads", "general", "count", 100, false, "线程峰值", "进程自启动以来同时存在的最多线程数。"),
   col("handles", "general", "count", 86, true, "句柄", "句柄数"),
-  col("children", "general", "count", 90, false, "子进程", "由该进程启动、仍在运行的进程数；展开应用分组查看各进程。"),
-  col("runtime", "general", "duration", 110, false, "运行时长", "单进程自启动以来经过的时间；展开应用分组查看各进程。"),
+  col("children", "general", "count", 90, false, "子进程", "由该进程启动且仍在运行的子进程数。"),
+  col("runtime", "general", "duration", 110, false, "运行时长", "进程自启动以来经过的时间。"),
   col("suspended", "general", "bool", 90, false, "已暂停", "进程的全部线程处于暂停等待状态。"),
   col("efficiency", "general", "bool", 100, false, "效率模式", "进程的 EcoQoS 节能状态。"),
-  col("power", "general", "power", 120, true, "电源使用情况", "按 CPU、GPU 与磁盘活动估算的当前耗电水平；分组显示成员合计。", "power"),
-  col("powerTrend", "general", "power", 140, true, "电源使用情况趋势", "最近约两分钟的平均耗电水平，按 CPU、GPU 与磁盘活动估算；分组显示成员合计。", "power"),
+  col("power", "general", "power", 120, true, "电源使用情况", "按 CPU、GPU 与磁盘活动估算的当前耗电水平。", "power"),
+  col("powerTrend", "general", "power", 140, true, "电源使用情况趋势", "最近约两分钟的估算平均耗电水平。", "power"),
   col("cpu", "cpu", "percent", 70, true, "CPU", "占全部处理器能力的百分比", "percent"),
-  col("cpuKernel", "cpu", "percent", 90, true, "内核 CPU", "CPU 占用中内核态的部分，按本次刷新间隔内核态与用户态 CPU 时间之比拆分；分组显示成员合计。", "percent"),
-  col("cpuUser", "cpu", "percent", 90, true, "用户 CPU", "CPU 占用中用户态的部分，按本次刷新间隔内核态与用户态 CPU 时间之比拆分；分组显示成员合计。", "percent"),
-  col("cpuTime", "cpu", "duration", 100, true, "CPU 时间", "累计用户态与内核态 CPU 时间；分组显示成员合计。"),
+  col("cpuKernel", "cpu", "percent", 90, true, "内核 CPU", "CPU 占用中的内核态部分。", "percent"),
+  col("cpuUser", "cpu", "percent", 90, true, "用户 CPU", "CPU 占用中的用户态部分。", "percent"),
+  col("cpuTime", "cpu", "duration", 100, true, "CPU 时间", "累计用户态与内核态 CPU 时间。"),
   col("cpuUserTime", "cpu", "duration", 115, true, "用户 CPU 时间", "进程累计使用的用户态 CPU 时间。"),
   col("cpuKernelTime", "cpu", "duration", 115, true, "内核 CPU 时间", "进程累计使用的内核态 CPU 时间。"),
   col("basePriority", "cpu", "id", 100, false, "基本优先级", "通常显示优先级类别，介于两类之间的基本优先级显示为数值。"),
-  col("contextSwitchRate", "cpu", "events", 130, true, "每秒上下文切换", "进程各线程每秒的上下文切换次数；分组显示成员合计。"),
-  col("contextSwitches", "cpu", "count", 120, true, "上下文切换次数", "进程现有线程累计的上下文切换次数，不含已退出的线程；分组显示成员合计。"),
+  col("contextSwitchRate", "cpu", "events", 130, true, "每秒上下文切换", "进程各线程每秒的上下文切换次数。"),
+  col("contextSwitches", "cpu", "count", 120, true, "上下文切换次数", "进程现有线程累计的上下文切换次数。"),
   col("mem", "memory", "memory", 96, true, "内存", "专用工作集：进程独占的物理内存", "memory"),
-  col("workingSet", "memory", "memory", 110, true, "工作集", "当前驻留的物理内存，含共享页面；分组为成员工作集之和。", "memory"),
-  col("sharedWs", "memory", "memory", 120, true, "共享工作集", "工作集中可与其他进程共享的部分，即工作集减去专用工作集；分组为成员之和。"),
-  col("peakWorkingSet", "memory", "memory", 125, false, "工作集峰值", "单进程自启动以来的工作集峰值；展开应用分组查看各进程。"),
+  col("workingSet", "memory", "memory", 110, true, "工作集", "当前驻留的物理内存（含共享页面）。", "memory"),
+  col("sharedWs", "memory", "memory", 120, true, "共享工作集", "工作集中可与其他进程共享的部分。"),
+  col("peakWorkingSet", "memory", "memory", 125, false, "工作集峰值", "进程自启动以来的工作集峰值。"),
   col("commit", "memory", "memory", 110, true, "提交大小", "进程专用的已提交内存。", "memory"),
-  col("peakCommit", "memory", "memory", 125, false, "提交大小峰值", "单进程自启动以来专用已提交内存的峰值；展开应用分组查看各进程。"),
+  col("peakCommit", "memory", "memory", 125, false, "提交大小峰值", "进程自启动以来专用已提交内存的峰值。"),
   col("virtualSize", "memory", "space", 150, false, "虚拟地址空间", "单进程预留与已提交的虚拟地址范围；已提交内存见“提交大小”。"),
-  col("peakVirtualSize", "memory", "space", 160, false, "虚拟地址空间峰值", "单进程自启动以来预留与已提交虚拟地址范围的峰值；展开应用分组查看各进程。"),
-  col("pagedPool", "memory", "memory", 100, true, "分页池", "记在该进程名下的内核分页池内存；分组显示成员合计。"),
-  col("nonPagedPool", "memory", "memory", 110, true, "非分页池", "记在该进程名下的内核非分页池内存，始终驻留物理内存；分组显示成员合计。"),
+  col("peakVirtualSize", "memory", "space", 160, false, "虚拟地址空间峰值", "进程自启动以来虚拟地址空间的峰值。"),
+  col("pagedPool", "memory", "memory", 100, true, "分页池", "记在该进程名下的内核分页池内存。"),
+  col("nonPagedPool", "memory", "memory", 110, true, "非分页池", "记在该进程名下的内核非分页池内存（常驻物理内存）。"),
   col("pageFaults", "memory", "count", 110, true, "缺页次数", "累计缺页次数，包含软缺页与硬缺页。"),
-  col("pageFaultRate", "memory", "events", 120, true, "每秒缺页次数", "每秒缺页次数，包含软缺页与硬缺页；分组显示成员合计。"),
-  col("hardFaults", "memory", "count", 110, true, "硬缺页次数", "累计硬缺页次数，即需从磁盘读入页面的缺页；分组显示成员合计。"),
-  col("hardFaultRate", "memory", "events", 130, true, "每秒硬缺页次数", "每秒需从磁盘读入页面的缺页次数，持续偏高通常表示物理内存不足；分组显示成员合计。"),
+  col("pageFaultRate", "memory", "events", 120, true, "每秒缺页次数", "每秒缺页次数（含软缺页与硬缺页）。"),
+  col("hardFaults", "memory", "count", 110, true, "硬缺页次数", "累计硬缺页次数（需从磁盘读入页面）。"),
+  col("hardFaultRate", "memory", "events", 130, true, "每秒硬缺页次数", "每秒硬缺页次数，持续偏高通常表示物理内存不足。"),
   col("memoryPriority", "memory", "text", 120, false, "内存优先级", "内存紧张时回收该进程内存页的先后，越低越先回收。"),
   col("diskRead", "io", "rate", 104, true, "磁盘读取", "每秒磁盘读取字节数，不包含网络及其他设备 I/O", "rate"),
   col("diskWrite", "io", "rate", 104, true, "磁盘写入", "每秒磁盘写入字节数，不包含网络及其他设备 I/O", "rate"),
@@ -149,13 +151,14 @@ export const COLUMNS: ColumnDef[] = [
   col("ioWriteOpsTotal", "io", "count", 150, true, "累计 I/O 写入次数", "进程生存期内累计的 I/O 写入操作数。"),
   col("ioOtherOpsTotal", "io", "count", 150, true, "累计其他 I/O 次数", "进程生存期内累计的其他 I/O 操作数。"),
   col("ioPriority", "io", "text", 110, false, "I/O 优先级", "进程磁盘与其他 I/O 请求的优先级提示。"),
-  col("net", "network", "rate", 92, true, "网络", "每秒发送和接收的字节数", "rate"),
-  col("netReceived", "network", "rate", 110, true, "网络接收", "进程每秒接收的网络流量。", "rate"),
-  col("netSent", "network", "rate", 110, true, "网络发送", "进程每秒发送的网络流量。", "rate"),
+  col("net", "network", "rate", 92, true, "网络", "每秒发送和接收的字节数，不含本机回环", "rate"),
+  col("netReceived", "network", "rate", 110, true, "网络接收", "进程每秒接收的网络流量，不含本机回环。", "rate"),
+  col("netSent", "network", "rate", 110, true, "网络发送", "进程每秒发送的网络流量，不含本机回环。", "rate"),
+  col("netLoopback", "network", "rate", 110, true, "本机回环", "进程与本机程序之间每秒收发的字节数，不经过网络适配器，也不计入网络列。", "rate"),
   col("gpu", "gpu", "percent", 70, true, "GPU", "进程在最忙的 GPU 引擎上占用的时间比例", "percent"),
   col("gpuEngine", "gpu", "text", 140, false, "GPU 引擎", "进程当前最忙的 GPU 引擎。"),
-  col("gpuDedicated", "gpu", "memory", 130, true, "专用 GPU 内存", "进程当前的专用显存驻留读数；分组显示成员计数合计。", "memory"),
-  col("gpuShared", "gpu", "memory", 130, true, "共享 GPU 内存", "进程当前的共享 GPU 内存驻留读数；分组显示成员计数合计。", "memory"),
+  col("gpuDedicated", "gpu", "memory", 130, true, "专用 GPU 内存", "进程当前的专用显存驻留量。", "memory"),
+  col("gpuShared", "gpu", "memory", 130, true, "共享 GPU 内存", "进程当前的共享 GPU 内存驻留量。", "memory"),
 ];
 const byKey = new Map(COLUMNS.map((c) => [c.key, c]));
 export const columnDef = (key: string) => byKey.get(key);
@@ -268,9 +271,13 @@ const companies: Record<string, string> = {
   "IntelCpHDCPSvc.exe": "Intel Corporation",
   "WMIRegistrationService.exe": "Intel Corporation",
   "ContosoSync.exe": "Contoso Ltd.",
+  "Notes.exe": "Contoso Ltd.",
+  "Player.exe": "Contoso Ltd.",
 };
 export const company = (p: Process) =>
   p.glyph === "kernel" || isQuiet(p) ? "" : (companies[p.exe] ?? "Microsoft Corporation");
+export const signatureOf = (p: Process) =>
+  p.signature === "invalid" ? "签名无效" : p.signature === "unsigned" ? "未签名" : company(p);
 // Version resources: Windows' own programs share the system's, build tools
 // carry none (made-up but plausible numbers).
 const products: Record<string, [string, string]> = {
@@ -311,12 +318,14 @@ const products: Record<string, [string, string]> = {
   "IntelCpHDCPSvc.exe": ["Intel(R) Content Protection HDCP Service", "32.0.101.6299"],
   "WMIRegistrationService.exe": ["Intel(R) Management Engine Components", "2406.5.5.0"],
   "ContosoSync.exe": ["Contoso Sync", "2.4.0.0"],
+  "Notes.exe": ["Contoso Notes", "1.2.0.0"],
+  "Player.exe": ["Contoso Player", "3.0.1.0"],
 };
 export const versionInfo = (p: Process): [string, string] | null =>
   p.glyph === "kernel" || isQuiet(p)
     ? null
     : (products[p.exe] ?? (p.path.startsWith("C:\\Windows\\") ? ["Microsoft® Windows® Operating System", "10.0.26100.2605"] : null));
-export const architecture = (p: Process) => (p.glyph === "kernel" ? "" : "64 位 (x64)");
+export const architecture = (p: Process) => (p.glyph === "kernel" ? "" : p.x86 ? "32 位 (x86)" : "64 位 (x64)");
 /** The demo runs as administrator: Argus and the system's accounts hold elevated tokens. */
 export const elevatedOf = (p: Process) => (p.glyph === "kernel" ? "" : p.exe === "argus.exe" || p.user.startsWith("NT AUTHORITY") ? "是" : "否");
 export const commandLine = (p: Process) =>
@@ -354,6 +363,25 @@ function runtimeOf(p: Process, tick: number) {
 }
 const dedicated = (p: Process) => (p.gpu ? Math.round(p.gpu * 24 + 12) * MB : 0);
 const sharedGpu = (p: Process) => (p.gpu ? Math.round(p.gpu * 5 + 6) * MB : 0);
+/** Traffic between programs on this computer: the browser's network service loading pages from the local development server. */
+const devServer = 13729,
+  devClient = 9940;
+export function loopback(pids: number[], tick: number) {
+  const pages = (48 + 96 * noise(devServer, tick)) * 1024,
+    requests = pages * 0.04;
+  let sent = 0,
+    received = 0;
+  for (const pid of pids) {
+    if (pid === devServer) {
+      sent += pages;
+      received += requests;
+    } else if (pid === devClient) {
+      sent += requests;
+      received += pages;
+    }
+  }
+  return { sent, received };
+}
 /** The power estimates the demo makes up: now from a row's readings, the trend from its processes' steady loads. */
 export const powerEstimate = (v: Reading) =>
   v.cpu * 0.2 + v.gpu * 0.04 + Math.min(1.5, (v.read + v.write) / (512 * 1024 ** 2));
@@ -411,6 +439,7 @@ export function cellOf(c: ColumnDef, row: Row, ctx: CellContext): Cell {
     case "description": value = common(describe); break;
     case "company": value = common(company); break;
     case "version": value = common((p) => versionInfo(p)?.[1] ?? ""); break;
+    case "signature": value = common(signatureOf); break;
     case "architecture": value = common(architecture); break;
     case "elevated": value = instance(elevatedOf); break;
     case "commandLine": value = instance(commandLine); break;
@@ -488,8 +517,17 @@ export function cellOf(c: ColumnDef, row: Row, ctx: CellContext): Cell {
     case "ioWriteOpsTotal": value = total((p) => Math.round(ioTotal(p, ctx.tick, 2, 0.55) / (12 * 1024))); break;
     case "ioOtherOpsTotal": value = total((p) => Math.round(ioTotal(p, ctx.tick, 3, 0.12) / 512)); break;
     case "net": value = v.net; break;
-    case "netReceived": value = v.net * 0.78; break;
-    case "netSent": value = v.net * 0.22; break;
+    case "netReceived":
+    case "netSent": {
+      const { rx, tx } = sampleAt(ctx.tick);
+      value = v.net * (c.key === "netReceived" ? rx : tx) / (rx + tx || 1);
+      break;
+    }
+    case "netLoopback": {
+      const { sent, received } = loopback(row.pids, ctx.tick);
+      value = sent + received;
+      break;
+    }
     case "gpu": value = v.gpu; break;
     case "gpuEngine": value = !heading && v.gpu >= 0.05 ? gpuEngine(row.pids) : null; break;
     case "gpuDedicated": value = total(dedicated); break;
@@ -581,7 +619,7 @@ export function headerMenu(o: {
     );
   }
   items.push(
-    { label: "选择列…", icon: "columns", run: o.onChoose },
+    { label: "选择列", icon: "columns", run: o.onChoose },
     { label: "自动宽度", checked: o.prefs.autoWidth, run: o.onAutoWidth },
     // Widths set by hand are kept as they are.
     { label: "全宽", checked: o.prefs.fullWidth, disabled: !o.prefs.autoWidth, run: o.onFullWidth },
@@ -711,6 +749,12 @@ function nameNeed(row: Row, ctx: CellContext, scale: number) {
   let need = edges + inset + row.depth * 20 + 14 + GAP + 16 + GAP + title;
   if (row.count > 1) need += GAP + Math.max(20, 12 + textWidth(String(row.count), scale, 11));
   if (row.detail) need += GAP + textWidth(translate(row.detail), scale);
+  const marks = row.marks;
+  if (marks?.hung) need += GAP + 14 + textWidth(translate("未响应"), scale, 11);
+  if (marks?.invalid) need += GAP + 14 + textWidth(translate("签名无效"), scale, 11);
+  if (marks?.elevated) need += GAP + 12;
+  if (marks?.x86) need += GAP + 10 + textWidth(translate("32 位"), scale, 11);
+  if (marks?.unsigned) need += GAP + 10 + textWidth(translate("未签名"), scale, 11);
   if (row.pids.some((pid) => ctx.efficiency.has(pid))) need += GAP + 12;
   if (row.suspended) need += GAP + 14 + textWidth(translate("已暂停"), scale, 11);
   if (row.pids.some((pid) => ctx.leaks?.has(pid))) need += GAP + 14 + textWidth(translate("句柄泄漏"), scale, 11);
@@ -767,7 +811,7 @@ export function useColumnWidths(
   // the list as it is with every group open and nothing searched.
   const latest = useRef({ rows, ctx });
   latest.current = { rows, ctx };
-  const shape = fitting ? rows.map((r) => r.key + (r.suspended ? "~" : "")).join() + "|" + columns.map((c) => c.key).join() : "";
+  const shape = fitting ? rows.map(r => r.key + (r.suspended ? "~" : "") + (r.marks ? Object.values(r.marks).map(Boolean).join() : "")).join() + "|" + columns.map(c => c.key).join() : "";
   const lang = language();
   const needs = useMemo(() => {
     const out = new Map<string, [number, number]>();

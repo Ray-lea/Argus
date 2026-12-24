@@ -9,8 +9,14 @@ use std::time::{Duration, Instant};
 pub(in crate::frontend) const HIDDEN: &str = "perfHiddenDevices";
 /// Hides or shows one device: `{"key": <stable key>, "hidden": bool}`.
 pub(in crate::frontend) const HIDE: &str = "perfDeviceHidden";
-/// Shows every device again.
+/// Shows every device again, with its name.
 pub(in crate::frontend) const RESTORE: &str = "perfDevicesRestore";
+/// The saved keys of the devices listed without their names (`stable_key`):
+/// every device shows its name until it is turned off here.
+pub(in crate::frontend) const NAMELESS: &str = "perfHiddenDeviceNames";
+/// Shows or leaves out one device's name:
+/// `{"key": <stable key>, "hidden": bool}`.
+pub(in crate::frontend) const HIDE_NAME: &str = "perfDeviceNameHidden";
 
 /// The devices' order as arranged by dragging, by stable key (`stable_key`).
 pub(in crate::frontend) const ORDER: &str = "perfDeviceOrder";

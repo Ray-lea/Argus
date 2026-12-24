@@ -27,53 +27,64 @@
 
 <a href="https://argustask.com/uk/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/uk-dark.svg"><img src="../docs/images/website/uk-light.svg" alt="Офіційний сайт та інтерактивна демонстрація"></picture></a>
 
-На [офіційному сайті](https://argustask.com/uk/) можна випробувати інтерактивний інтерфейс і ознайомитися з функціями без завантаження та встановлення програми. Сайт містить інтерактивну демонстрацію та відомості про можливості програми.
-
 [![Остання версія](https://img.shields.io/github/v/release/Ray-lea/Argus?include_prereleases&sort=semver&label=версія&color=2f80ed)](https://github.com/Ray-lea/Argus/releases)
 [![Завантаження](https://img.shields.io/github/downloads/Ray-lea/Argus/total?label=завантаження&color=2ea44f)](https://github.com/Ray-lea/Argus/releases)
-[![Платформа](https://img.shields.io/badge/Windows-10%20%2F%2011%20(x64%20%C2%B7%20ARM64)-0078D4)](#-системні-вимоги)
+[![Платформа](https://img.shields.io/badge/Windows-10%20%2F%2011%20(x64%20%C2%B7%20ARM64)-0078D4)](#system-requirements)
 [![Ліцензія](https://img.shields.io/badge/ліцензія-AGPL--3.0--or--later-A42E2B?logo=gnu&logoColor=white)](../LICENSE)
 
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily" alt="Ray-lea/Argus | Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: Argus — проєкт дня в категорії Windows, 6 грудня 2026 року" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
-[Можливості](#-можливості) · [Завантаження](#-завантаження) · [Збирання з вихідного коду](#-збирання-з-вихідного-коду) · [Клавіатурні скорочення](#-клавіатурні-скорочення) · [Документація](#-документація) · [Спільнота](#-спільнота)
+<!-- sponsors:start · node scripts/sponsors.mjs -->
+<p align="center">
+  <b>Спонсори</b> · <a href="mailto:contact@argustask.com">Стати спонсором</a>
+  <br>
+  <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/sponsors/zhenapi-en-dark.svg"><img src="../docs/images/sponsors/zhenapi-en-light.svg" width="332" height="84" alt="ZhenAPI — Real official LLM APIs, clear pricing."></picture></a>
+</p>
+<!-- sponsors:end -->
+
+[Можливості](#features) · [Порівняння](#comparison) · [Завантаження](#download) · [Документація](#documentation) · [Спільнота](#community)
 
 </div>
-
-<br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/images/screenshot-en-dark.png">
   <img src="../docs/images/screenshot-en-light.png" alt="Сторінка процесів Argus: застосунки впорядковано за назвою, угорі показано графіки використання ЦП, пам’яті, дисків, мережі та графічного процесора за останню хвилину.">
 </picture>
 
+<sub>На знімку показано англійський інтерфейс.</sub>
+
 <br>
 
 Argus безпосередньо звертається до нативних API Windows за допомогою Rust. Інтерфейс побудовано на нативних компонентах GPUI Kit, а графіки оновлюються плавно відповідно до частоти оновлення екрана. Назва проєкту походить від Аргуса Панопта — стоокого велетня з давньогрецької міфології.
 
-## ⭐ Історія зірок GitHub
+<a id="comparison"></a>
 
-Якщо Argus корисний тобі в повсякденній роботі, підтримай проєкт зірочкою (Star) на GitHub. Це простий спосіб подякувати розробникам і допомогти іншим користувачам дізнатися про програму.
+## ⚡ Порівняння з Диспетчером завдань Windows
 
-<a href="https://www.star-history.com/#Ray-lea/Argus&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date&theme=dark">
-    <img src="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date" alt="Зміна кількості зірок репозиторію Argus у часі">
-  </picture>
-</a>
+| | Argus | Диспетчер завдань Windows |
+| --- | --- | --- |
+| Перемикання сторінок і сортування | 28–52 мс | 127–871 мс |
+| Холодний запуск | 739 мс | 2970 мс |
+| Історія використання ресурсів | 30 днів за замовчуванням; показує найбільш завантажені процеси в будь-який минулий момент | Графіки продуктивності охоплюють останні 60 секунд |
+| Показники обладнання | Температура ЦП (потрібні датчики ядра) й потужність, стан дисків та атрибути SMART | Немає температури ЦП і стану дисків |
+| Діагностика | Зайняті файли, підключення та порти, сповіщення про витоки ресурсів | Немає; підключення й дескриптори файлів доступні лише через Монітор ресурсів |
+
+Час є медіаною на незавантаженому ПК від клацання мишею (під час холодного запуску — від запуску програми) до повної появи цільового екрана у вікні. На завантаженому ПК різниця зростає: сортування в Диспетчері завдань Windows триває 2,5 секунди, тоді як Argus залишається в межах 100 мс. Повне порівняння й умови вимірювань наведено на сторінці [Порівняння з Диспетчером завдань Windows](../docs-en/start/comparison.md) (англійською).
+
+<a id="features"></a>
 
 ## ✨ Можливості
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="Сторінка процесів: перемикання між застосунками та деревом процесів, пошук процесів Visual Studio Code"></picture><br><b>Процеси</b>: перегляд за застосунками, деревом процесів або списком; пошук, сортування й завершення дерева процесів. Можна вибрати кілька процесів, завершити їх або змінити пріоритет одночасно.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-en-dark.svg"><img src="../docs/images/features/performance-en-light.svg" width="390" alt="Сторінка продуктивності: завантаження ЦП, частота, температура, енергоспоживання та графіки продуктивних і енергоефективних ядер"></picture><br><b>Продуктивність</b>: завантаження кожного ядра ЦП, частота, температура, енергоспоживання, а також дані про пам’ять, диски, мережу та графічний процесор.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="Сторінка процесів: перемикання між застосунками та деревом процесів, пошук процесів Visual Studio Code"></picture><br><b>Процеси</b>: перегляд за застосунками, деревом процесів, списком або розподілом; пошук, сортування й завершення всього дерева. Групове завершення та зміна пріоритету, вибір ядер CPU, перевірка процесу (дескриптори, модулі, потоки). Позначки біля назви показують 32-бітні, непідписані програми й ті, що не відповідають, а також можливі витоки ресурсів.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-en-dark.svg"><img src="../docs/images/features/performance-en-light.svg" width="390" alt="Сторінка продуктивності: завантаження ЦП, частота, температура, енергоспоживання та графіки продуктивних і енергоефективних ядер"></picture><br><b>Продуктивність</b>: навантаження кожного ядра ЦП, частота, температура й енергоспоживання, мережевий обмін, а також докладні дані про пам’ять, диски (SMART) та GPU</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-en-dark.svg"><img src="../docs/images/features/history-en-light.svg" width="390" alt="Історія: вибір триденного проміжку й перегляд процесів, які найбільше використовували ресурси в обрані моменти"></picture><br><b>Історія</b>: вибери часовий проміжок і клацни будь-який момент на графіку, щоб побачити процеси, які тоді найбільше навантажували систему.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/files-en-dark.svg"><img src="../docs/images/features/files-en-light.svg" width="390" alt="Перетягнутий у вікно файл: Argus визначає, які процеси його використовують"></picture><br><b>Зайняті файли</b>: перетягни файл або папку у вікно, щоб переглянути процеси, які їх використовують.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-en-dark.svg"><img src="../docs/images/features/history-en-light.svg" width="390" alt="Історія: вибір триденного проміжку й перегляд процесів, які найбільше використовували ресурси в обрані моменти"></picture><br><b>Історія</b>: після вибору часового проміжку клацання будь-якого моменту на графіку показує процеси, які тоді найбільше навантажували систему</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/files-en-dark.svg"><img src="../docs/images/features/files-en-light.svg" width="390" alt="Перетягнутий у вікно файл: Argus визначає, які процеси його використовують"></picture><br><b>Зайняті файли</b>: перетягніть файл або папку у вікно, щоб переглянути процеси, які їх використовують</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-en-dark.svg"><img src="../docs/images/features/rules-en-light.svg" width="390" alt="Контекстне меню процесу HandBrake: змінення пріоритету та ввімкнення режиму ефективності"></picture><br><b>Контекстне меню</b>: зміна пріоритету, увімкнення режиму ефективності або створення правила, що застосовуватиметься під час кожного запуску процесу.</td>
@@ -91,50 +102,31 @@ Argus безпосередньо звертається до нативних AP
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Заміна Диспетчера завдань</b><br>Argus може <a href="../docs-en/architecture/task-manager.md">замінити стандартний Диспетчер завдань Windows</a> і відкриватися за <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>. Можна запускати нові завдання та перезапускати Провідник Windows; для запуску завдань доступні п’ять варіантів облікових даних.</td>
-<td width="50%" valign="top"><b>Оформлення й мови</b><br>Ефект Mica, використання системного кольору акценту та світлої чи темної теми; підтримка багатьох мов інтерфейсу, зокрема української.</td>
+<td width="50%" valign="top"><b>Оформлення й мови</b><br>Ефект Mica, використання системного кольору акценту та світлої чи темної теми; 14 мов інтерфейсу</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Оновлення в застосунку</b><br>Стабільний і бета-канали, фонове завантаження оновлень та перегляд приміток до випуску в програмі.</td>
-<td width="50%" valign="top"><b>Права доступу</b><br>Звичайний користувач бачить усі процеси; служба з підвищеними привілеями та запуск від імені адміністратора необов’язкові.</td>
+<td width="50%" valign="top"><b>Оновлення в застосунку</b><br>Стабільний і бета-канали, фонове завантаження оновлень та перегляд приміток до випуску в програмі</td>
+<td width="50%" valign="top"><b>Права доступу й конфіденційність</b><br>Звичайний користувач бачить усі процеси; служба з підвищеними привілеями та запуск від імені адміністратора необов’язкові. Без телеметрії використання та автоматичних звітів про збої (<a href="../PRIVACY.md#english">політика конфіденційності</a>, англійською)</td>
 </tr>
 </table>
 
-<details>
-<summary><b>Як підключити Argus до клієнта ШІ</b></summary>
+<sub>Наведені вище демонстрації є ілюстративними анімаціями (англійською); випробувати інтерактивний інтерфейс можна на [офіційному сайті](https://argustask.com/uk/).</sub>
 
-У розділі налаштувань **Доступ для ШІ** увімкни параметр **Дозволити клієнтам ШІ**, після чого вибери один зі способів:
-
-- **Автоматичне налаштування клієнтом ШІ**: натисни **Копіювати інструкцію** на картці **Дозволити клієнту ШІ налаштувати підключення** та надішли скопійований текст клієнту, який уміє виконувати команди або редагувати файли (наприклад, помічнику для програмування). Він сам додасть Argus до своєї конфігурації MCP.
-- **Ручне налаштування**: натисни **Копіювати конфігурацію** на картці **Налаштування клієнта** та об’єднай її з конфігураційним файлом MCP клієнта ШІ. Приклад наведено нижче; фактичний шлях до програми дивись на картці.
-
-```json
-{
-  "mcpServers": {
-    "argus": {
-      "command": "C:\\Program Files\\Argus\\argus.exe",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
-Клієнти ШІ мають лише доступ до читання: вони не можуть завершувати процеси або змінювати налаштування. Їм не передаються командні рядки процесів, заголовки вікон, імена облікових записів, мережеві з’єднання та адреси. Водночас клієнт ШІ може передавати результати запитів зовнішньому постачальнику моделі, тому перед увімкненням функції перевір його умови конфіденційності. Докладніше — у [посібнику з доступу для ШІ](../docs-en/guide/settings/ai-access.md) (англійською).
-
-</details>
-
-<sub>Через обмеження формату README і форматів зображень наведені демонстрації є спрощеними відтвореннями інтерфейсу Argus із прикладами процесів і показників. Вони мають довідковий характер; фактичний вигляд і робота програми можуть відрізнятися. Поки немає українських ілюстрацій, використано англійські.</sub>
+<a id="download"></a>
 
 ## 📦 Завантаження
 
-Завантаж останню стабільну версію та контрольні суми SHA-256 на [офіційній сторінці завантаження](https://argustask.com/uk/download/). Усі випуски доступні в [GitHub Releases](https://github.com/Ray-lea/Argus/releases).
+Останню версію можна отримати в [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) або на [офіційній сторінці завантаження](https://argustask.com/uk/download/).
 
-| Файл | Опис |
-| --- | --- |
-| `Argus_<version>_x64-setup.exe` / `Argus_<version>_arm64-setup.exe` | **Версія зі встановленням (рекомендовано).** Встановлюється для всіх користувачів до `Program Files`; встановлення й оновлення потребують дозволу адміністратора. Підтримує оновлення безпосередньо з програми. |
-| `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **Портативна версія.** Запускається як окремий виконуваний файл, використовує спільні налаштування та історію з установленою версією; автоматичне оновлення не підтримується. |
-| `SHA256SUMS.txt` | Контрольні суми SHA-256 перелічених файлів випуску. |
+Відмінності між установленою та портативною версіями, перевірку завантажень і оновлення описано на сторінці [Встановлення й оновлення](../docs-en/start/install.md) (англійською).
 
-[Політика підписування коду](#code-signing-policy) · [Політика конфіденційності](../PRIVACY.md#english) (англійською)
+## 🔒 Політика конфіденційності
+
+Argus локально обробляє дані про процеси, обладнання, мережеві підключення й використання ресурсів. Налаштування, історія та журнали діагностики зберігаються на пристрої. Argus не збирає телеметрію використання, не відстежує рекламу й не надсилає звіти про збої автоматично.
+
+Про обробку даних під час оновлення, завантаження драйверів, роботи зі сторонніми сервісами й надсилання відгуків див. [політику конфіденційності](../PRIVACY.md#english) ([简体中文](../PRIVACY.md#简体中文)).
+
+<a id="system-requirements"></a>
 
 ## 💻 Системні вимоги
 
@@ -143,23 +135,7 @@ Argus безпосередньо звертається до нативних AP
 
 Відомості про перевірені версії Windows, відмінності у функціях і вимоги до прав доступу наведено в розділі [Сумісність](../docs-en/guide/hardware-data.md#system-compatibility) (англійською).
 
-## 🔧 Збирання з вихідного коду
-
-Перед збиранням підготуй:
-
-- Інструментарій Rust `stable-x86_64-pc-windows-msvc` або `stable-aarch64-pc-windows-msvc` (версія 1.100.0 або новіша).
-- Node.js 26.x від 26.15.0 (також підтримується Node.js 24.x LTS від 24.24.0) і pnpm 12.29.0.
-- Visual Studio Build Tools із компонентом **Desktop development with C++** («Розробка класичних програм із C++»).
-
-Виконай у PowerShell із кореневої папки репозиторію:
-
-```powershell
-.\start.bat           # Режим розробки: зміни Rust і ресурсів запускають перебудову та перезапуск;
-                      # якщо збирання завершиться з помилкою, поточний екземпляр залишиться працювати
-.\start.bat build     # Збирання випуску: результат у target\release\argus.exe
-```
-
-Додаткові команди для перевірки коду, створення інсталятора й очищення кешів описано в [посібнику розробника](../docs-en/development/README.md) (англійською).
+<a id="keyboard-shortcuts"></a>
 
 ## 🔑 Клавіатурні скорочення
 
@@ -167,13 +143,15 @@ Argus безпосередньо звертається до нативних AP
 | --- | --- |
 | Перемикання сторінок | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | Наступна / попередня сторінка | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| Пошук процесів | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
-| Тимчасове призупинення оновлення | Утримуй <kbd>Ctrl</kbd>; відпусти, щоб відновити (на сторінках «Процеси» й «Продуктивність») |
+| Пошук на поточній сторінці | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Тимчасове призупинення оновлення | Утримувати <kbd>Ctrl</kbd>; відпустити, щоб відновити (на сторінках «Процеси» й «Продуктивність») |
 | Відкрити подробиці | <kbd>Enter</kbd> |
 | Завершити завдання | <kbd>Alt</kbd>+<kbd>E</kbd> або <kbd>Delete</kbd> (<kbd>Shift</kbd>+<kbd>Delete</kbd> — без підтвердження) |
 | Показати або приховати вікно (глобально) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
 
 Усі скорочення перелічено в **Налаштування → Клавіатурні скорочення → Переглянути скорочення**; додаткові пояснення є в [посібнику користувача](../docs-en/guide/README.md) (англійською).
+
+<a id="documentation"></a>
 
 ## 📚 Документація
 
@@ -187,17 +165,40 @@ Argus безпосередньо звертається до нативних AP
 | [Архітектура](../docs-en/architecture/README.md) | Рівні системи й потоки даних, вибір технологій, відповідальність модулів |
 | [Дизайн](../docs-en/design/README.md) | Принципи оформлення, анімація графіків, зовнішній вигляд вікон і матеріали |
 | [Відомі проблеми](../docs-en/known-issues.md) | Поточні відомі обмеження |
-| [Журнал змін](../changelog/uk-UA.md) | Докладна історія випусків: новіші записи українською, давніші — англійською |
+| [Журнал змін](../changelog/uk-UA.md) | Докладна історія змін у кожному випуску |
+
+<a id="community"></a>
 
 ## 💬 Спільнота
 
-[![Група QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Канал Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Офіційний сервер Discord](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![Група QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Канал Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
-Долучайся до китайськомовної групи QQ, щоб повідомляти про проблеми, пропонувати нові функції й обговорювати використання програми. У Telegram-каналі публікують новини про випуски та проєкт. Обидва посилання також доступні в Argus у розділі **Про програму**.
+Запитання щодо використання можна поставити в [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). На [офіційному сервері Discord](https://discord.gg/DUJzvrTNDq) та в китайськомовній групі QQ можна повідомляти про проблеми, пропонувати функції й обговорювати використання програми. У Telegram-каналі публікують новини про випуски та проєкт. Усі три посилання також доступні в Argus у розділі **Про програму** (**Приєднатися до сервера**, **Приєднатися до групи QQ** та **Приєднатися до каналу**).
+
+<a id="build-from-source"></a>
+
+## 🔧 Збирання з вихідного коду
+
+Вимоги для збирання:
+
+- Інструментарій Rust `stable-x86_64-pc-windows-msvc` або `stable-aarch64-pc-windows-msvc` (версія 1.100.0 або новіша).
+- Node.js 26.x від 26.15.0 (також підтримується Node.js 24.x LTS від 24.24.0) і pnpm 12.30.1.
+- Visual Studio Build Tools із компонентом **Desktop development with C++** («Розробка класичних програм із C++»).
+
+Виконайте в PowerShell із кореневої папки репозиторію:
+
+```powershell
+.\start.bat           # Режим розробки: зміни Rust і ресурсів запускають перебудову та перезапуск; у разі помилки поточний екземпляр продовжує роботу
+.\start.bat build     # Збирання випуску: результат у target\release\argus.exe
+```
+
+Додаткові команди для перевірки коду, створення інсталятора й очищення кешів описано в [посібнику розробника](../docs-en/development/README.md) (англійською).
+
+<a id="contributing"></a>
 
 ## 🤝 Участь у розробці
 
-Розробники приймають повідомлення про проблеми (Issues) та запити на внесення змін (Pull Requests). Перед участю ознайомся з [правилами внесення змін](../.github/contributing/CONTRIBUTING.en.md) (англійською). Про вразливості безпеки повідомляй приватно відповідно до [політики безпеки](../.github/SECURITY.md) (китайською).
+Повідомлення про проблеми (Issues) та запити на внесення змін (Pull Requests) вітаються. Перед участю ознайомтеся з [правилами внесення змін](../.github/contributing/CONTRIBUTING.en.md) (англійською). Про вразливості безпеки повідомляйте приватно відповідно до [політики безпеки](../.github/SECURITY.md) (китайською).
 
 ## 🧭 Плани розвитку
 
@@ -205,22 +206,6 @@ Argus безпосередньо звертається до нативних AP
 
 - [ ] **Розширення підтримки апаратних датчиків**: подальше збільшення переліку підтримуваних датчиків споживчого обладнання за допомогою офіційного драйвера PawnIO (див. [підтримуване обладнання](../docs-en/guide/hardware-data.md)).
 - [ ] **Розширення клавіатурних скорочень**: розрізнення лівих і правих клавіш-модифікаторів, підтримка комбінацій лише з модифікаторів або двох звичайних клавіш.
-
-<a id="code-signing-policy"></a>
-
-## 🔐 Політика підписування коду
-
-Безкоштовне підписування коду забезпечує [SignPath.io](https://about.signpath.io/), а сертифікат надає [SignPath Foundation](https://signpath.org/).
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-Наразі налаштовано тестове підписування; офіційні випуски ще поширюються без підпису Windows Authenticode. Після впровадження підписування випусків воно охоплюватиме застосунок Argus, допоміжні компоненти заміни Диспетчера завдань, деінсталятор та інсталятор, зібрані через GitHub Actions із вихідного коду цього репозиторію. Сторонні програми, які входять до комплекту, зберігатимуть власні підписи.
-
-- **Автор комітів і рецензент (Committers and reviewers)**: [@Ray-lea](https://github.com/Ray-lea), супроводжує код і перевіряє зовнішні внески.
-- **Особа, що затверджує підписування (Approvers)**: [@Ray-lea](https://github.com/Ray-lea), вручну підтверджує кожне підписування офіційного випуску.
-- **Політика конфіденційності**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Описує перевірку оновлень, увімкнену типово, резервні проксі-сервери, завантаження PawnIO за потреби, добровільне надсилання відгуків та обробку даних сторонніми службами.
-
-Для оновлень усередині програми застосовується окремий ключ випусків Minisign, що перевіряє інсталятори й номери версій. Windows Authenticode використовується для підтвердження видавця виконуваних файлів.
 
 ## 🙏 Подяки
 
@@ -246,9 +231,20 @@ Argus створено на основі наведених нижче проє�
 </p>
 <!-- supporters:end -->
 
-## 📄 Ліцензія
+<a id="star-history"></a>
 
-Argus — вільне програмне забезпечення, що поширюється за ліцензією [GNU Affero General Public License](../LICENSE) версії 3 або (на твій вибір) будь-якої новішої версії (`AGPL-3.0-or-later`).
+## ⭐ Історія зірок і визнання
+
+Якщо Argus корисний у повсякденній роботі, зірочка (Star) на GitHub безпосередньо підтримає проєкт і допоможе більшій кількості користувачів дізнатися про програму.
+
+<a href="https://www.star-history.com/#Ray-lea/Argus&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date&theme=dark">
+    <img src="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date" alt="Зміна кількості зірок репозиторію Argus у часі">
+  </picture>
+</a>
+
+Застосунок представлено в [офіційній добірці GPUI Kit](https://gpui-kit.com/apps/) та у [випуску 422 щотижневика Жуань Іфена «Tech Enthusiast Weekly»](https://www.ruanyifeng.com/blog/2026/12/weekly-issue-422.html) (китайською).
 
 <a href="https://next.ossinsight.io/widgets/official/compose-recent-active-contributors?repo_id=1415551131&limit=30" target="_blank" style="display: block" align="center">
   <picture>
@@ -258,6 +254,12 @@ Argus — вільне програмне забезпечення, що пош�
 </a>
 
 <!-- Made with [OSS Insight](https://ossinsight.io/) -->
+
+<a id="license"></a>
+
+## 📄 Ліцензія
+
+Argus — вільне програмне забезпечення, що поширюється за ліцензією [GNU Affero General Public License](../LICENSE) версії 3 або (на вибір користувача) будь-якої новішої версії (`AGPL-3.0-or-later`).
 
 <div align="center">
 <br>

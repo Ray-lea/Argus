@@ -142,8 +142,9 @@ export function compare(pairs) {
         change: median(changes),
         least: changes.length ? Math.min(...changes) : null,
         most: changes.length ? Math.max(...changes) : null,
-        lower: changes.filter((change) => change < 0).length,
-        higher: changes.filter((change) => change > 0).length,
+        // Direction is defined even when the baseline has no percentage delta.
+        lower: used.filter((index) => fresh[index].figures[key] < base[index].figures[key]).length,
+        higher: used.filter((index) => fresh[index].figures[key] > base[index].figures[key]).length,
       };
     });
     return { phase, pairs: pairs.length, unmatched: matched.filter((value) => !value).length, busy: busy.length ? [Math.min(...busy), Math.max(...busy)] : null, rows };

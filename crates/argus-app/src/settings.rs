@@ -9,6 +9,7 @@
 //! shrink to that with their next save, and every version saves on its first
 //! start (`seen_version`).
 
+mod closing;
 mod graphics;
 mod monitors;
 mod store;
@@ -20,6 +21,7 @@ use std::time::Duration;
 use argus_core::history::{HistoryDetail, HistoryLimit, HistoryOptions, RecordGroups, Recording};
 use argus_core::i18n::Locale;
 use argus_core::rules::ProcessRule;
+pub use closing::ShownMonitors;
 pub use graphics::{GraphicsAdapter, SelectedAdapter, adapter_ordinals};
 pub use monitors::{DesktopMonitorPatch, TaskbarMonitorPatch, ThresholdsPatch};
 use serde::{Deserialize, Serialize};
@@ -184,10 +186,13 @@ pub struct TrayPatch {
 }
 
 pub use argus_core::monitors::{
-    Decimals, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE,
-    MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading, TaskbarMonitor,
-    TaskbarOffsets, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family,
-    lenient_metrics, lenient_monitor, lenient_order, taskbar_name, taskbar_names, taskbar_swapped,
+    ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_TILES_WIDTH, DEFAULT_VALUE_COLOR, DESK_ZOOM, Decimals,
+    DeskColumns, DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS,
+    Limit, MAX_AVERAGE, MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading,
+    TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarMonitor, TaskbarOffsets, TaskbarPlace, TaskbarSize,
+    TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family, lenient_metrics,
+    lenient_monitor, lenient_order, normalize_hex_color, parse_hex_color, taskbar_name,
+    taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -219,6 +224,11 @@ pub enum UpdateRoute {
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub language: Language,
+    /// The language plugin whose texts stand in front of `language`'s, by
+    /// its id. What is not in this field or cannot be used leaves
+    /// `language`.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub language_plugin: Option<String>,
     pub theme: Theme,
     /// The onboarding version last completed or skipped; 0 before the first.
     /// The UI owns the numbering (`onboardingVersion` in resources/desktop.json).
@@ -247,7 +257,10 @@ pub struct Settings {
     pub tray_interval: u64,
     #[serde(deserialize_with = "lenient_monitor")]
     pub desktop_monitor: DesktopMonitor,
-    #[serde(deserialize_with = "lenient_monitor")]
+    #[serde(
+        deserialize_with = "read_taskbar_monitor",
+        serialize_with = "write_taskbar_monitor"
+    )]
     pub taskbar_monitor: TaskbarMonitor,
     /// When the readings of the monitors and the tray icon count as high or
     /// critical; only the limits changed from the built-in ones.
@@ -259,7 +272,7 @@ pub struct Settings {
     pub hotkey: String,
     /// Whether `hotkey` is registered; turning it off keeps the combination.
     pub hotkey_enabled: bool,
-    /// Priority and efficiency mode rules, applied as programs start.
+    /// The priorities, efficiency mode and cores programs get as they start.
     pub rules: Vec<ProcessRule>,
     /// Record history for the history page.
     pub history: bool,
@@ -302,6 +315,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             language: Language::default(),
+            language_plugin: None,
             theme: Theme::default(),
             onboarding: 0,
             seen_version: String::new(),
@@ -338,6 +352,26 @@ impl Default for Settings {
             graphics_adapter: GraphicsAdapter::default(),
         }
     }
+}
+
+fn read_taskbar_monitor<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<TaskbarMonitor, D::Error> {
+    let mut raw = serde_json::Value::deserialize(d)?;
+    // Earlier versions kept this choice even while another style was selected.
+    if raw.get("valueColorMode").is_none() && raw["colored"].as_bool() == Some(true) {
+        raw["valueColorMode"] = "colored".into();
+    }
+    Ok(serde_json::from_value(raw).unwrap_or_default())
+}
+
+fn write_taskbar_monitor<S: serde::Serializer>(
+    monitor: &TaskbarMonitor,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let mut raw = serde_json::to_value(monitor).map_err(serde::ser::Error::custom)?;
+    raw["colored"] = (monitor.value_color_mode == argus_core::monitors::ColorMode::Colored).into();
+    raw.serialize(serializer)
 }
 
 /// A missing limit is unchanged. An explicit JSON null clears that limit.
@@ -465,6 +499,7 @@ impl Settings {
         if !MONITOR_OPACITIES.contains(&self.desktop_monitor.opacity) {
             self.desktop_monitor.opacity = 100;
         }
+        self.desktop_monitor.sanitize();
         if !MONITOR_OPACITIES.contains(&self.taskbar_monitor.opacity) {
             self.taskbar_monitor.opacity = 100;
         }
@@ -472,7 +507,18 @@ impl Settings {
         self.taskbar_monitor.format = self.taskbar_monitor.format.sanitized();
         self.taskbar_monitor.names = taskbar_names(&self.taskbar_monitor.names);
         self.taskbar_monitor.swapped = taskbar_swapped(&self.taskbar_monitor.swapped);
+        let norm_or =
+            |s: &str, fallback: &str| normalize_hex_color(s).unwrap_or_else(|| fallback.to_owned());
+        self.desktop_monitor.value_color =
+            norm_or(&self.desktop_monitor.value_color, DEFAULT_VALUE_COLOR);
         self.taskbar_monitor.font = font_family(&self.taskbar_monitor.font).unwrap_or_default();
+        self.taskbar_monitor.label_color =
+            norm_or(&self.taskbar_monitor.label_color, DEFAULT_LABEL_COLOR);
+        self.taskbar_monitor.value_color =
+            norm_or(&self.taskbar_monitor.value_color, DEFAULT_VALUE_COLOR);
+        if !TASKBAR_FONT_WEIGHTS.contains(&self.taskbar_monitor.font_weight) {
+            self.taskbar_monitor.font_weight = 0;
+        }
         // A hand edit to a limit: values that cannot be used, holds on offer
         // nowhere.
         self.thresholds = std::mem::take(&mut self.thresholds).sanitized();
@@ -643,6 +689,119 @@ mod tests {
     }
 
     #[test]
+    fn taskbar_font_weight_defaults_and_accepts_partial_updates() {
+        let mut settings: Settings =
+            serde_json::from_str(r#"{"taskbarMonitor":{"fontWeight":350}}"#).unwrap();
+        settings.migrate();
+        assert_eq!(settings.taskbar_monitor.font_weight, 0);
+
+        let mut patch = TaskbarMonitorPatch {
+            font_weight: Some(700),
+            ..Default::default()
+        };
+        assert!(patch.valid());
+        patch.merge(TaskbarMonitorPatch {
+            rows: Some(1),
+            ..Default::default()
+        });
+        patch.apply(&mut settings.taskbar_monitor);
+        assert_eq!(settings.taskbar_monitor.font_weight, 700);
+        assert_eq!(settings.taskbar_monitor.rows, 1);
+
+        let invalid = TaskbarMonitorPatch {
+            font_weight: Some(350),
+            ..Default::default()
+        };
+        assert!(!invalid.valid());
+
+        TaskbarMonitorPatch {
+            font_weight: Some(0),
+            ..Default::default()
+        }
+        .apply(&mut settings.taskbar_monitor);
+        assert_eq!(settings.taskbar_monitor.font_weight, 0);
+    }
+
+    #[test]
+    fn legacy_colored_only_sets_a_missing_value_mode() {
+        for (input, expected) in [
+            (r#"{"colored":false}"#, ColorMode::Monochrome),
+            (r#"{"colored":true}"#, ColorMode::Colored),
+            (
+                r#"{"style":"curves","colored":true,"valueColorMode":"monochrome"}"#,
+                ColorMode::Monochrome,
+            ),
+            (
+                r#"{"colored":true,"valueColorMode":"system"}"#,
+                ColorMode::Monochrome,
+            ),
+            (
+                r#"{"colored":true,"valueColorMode":"custom"}"#,
+                ColorMode::Custom,
+            ),
+        ] {
+            let settings: Settings =
+                serde_json::from_str(&format!(r#"{{"taskbarMonitor":{input}}}"#)).unwrap();
+            let monitor = settings.taskbar_monitor;
+            assert_eq!(monitor.value_color_mode, expected);
+            assert!(
+                serde_json::to_value(monitor)
+                    .unwrap()
+                    .get("colored")
+                    .is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_color_survives_an_unrelated_save_and_return_to_labels() {
+        for style in ["labels", "curves", "capsules", "figures"] {
+            let mut settings: Settings = serde_json::from_value(serde_json::json!({
+                "taskbarMonitor": {"style": style, "colored": true}
+            }))
+            .unwrap();
+            settings.migrate();
+            settings.close_to_tray = !settings.close_to_tray;
+            let mut restored: Settings =
+                serde_json::from_slice(&saved(&settings).unwrap()).unwrap();
+            TaskbarMonitorPatch {
+                style: Some(TaskbarStyle::Labels),
+                ..Default::default()
+            }
+            .apply(&mut restored.taskbar_monitor);
+            assert_eq!(
+                restored.taskbar_monitor.value_color_mode,
+                ColorMode::Colored,
+                "{style}"
+            );
+        }
+    }
+
+    #[test]
+    fn saved_color_keeps_the_old_version_setting() {
+        for (mode, old_colored) in [
+            (ColorMode::Monochrome, false),
+            (ColorMode::Colored, true),
+            (ColorMode::Custom, false),
+        ] {
+            let mut settings = Settings::default();
+            settings.taskbar_monitor.value_color_mode = mode;
+            let saved = serde_json::to_value(&settings).unwrap();
+            assert_eq!(saved["taskbarMonitor"]["colored"], old_colored);
+            let read: Settings = serde_json::from_value(saved).unwrap();
+            assert_eq!(read.taskbar_monitor.value_color_mode, mode);
+            let stored: serde_json::Value =
+                serde_json::from_slice(&super::store::saved(&settings).unwrap()).unwrap();
+            assert_eq!(
+                stored["taskbarMonitor"]["colored"]
+                    .as_bool()
+                    .unwrap_or(false),
+                old_colored
+            );
+        }
+    }
+
+    #[test]
     fn monitors_start_off_and_keep_what_they_know() {
         // Settings saved before the monitors existed.
         let old: Settings = serde_json::from_str(r#"{"closeToTray": false}"#).unwrap();
@@ -650,7 +809,7 @@ mod tests {
         assert_eq!(old.taskbar_monitor, TaskbarMonitor::default());
         assert!(!old.desktop_monitor.enabled && !old.taskbar_monitor.enabled);
         // Unknown and repeated metrics drop out; an unknown place reads as
-        // the tray; the rest of the monitor stays.
+        // none chosen; the rest of the monitor stays.
         let newer: Settings = serde_json::from_str(
             r#"{"desktopMonitor": {"enabled": true, "metrics": ["fps", "network", "cpu", "network"], "position": [-1200, 40]},
                 "taskbarMonitor": {"enabled": true, "metrics": [], "place": "middle"}}"#,
@@ -666,7 +825,7 @@ mod tests {
         assert!(newer.taskbar_monitor.enabled);
         assert!(newer.taskbar_monitor.metrics.is_empty());
         assert!(newer.desktop_monitor.order.is_empty() && newer.taskbar_monitor.order.is_empty());
-        assert_eq!(newer.taskbar_monitor.place, TaskbarPlace::Tray);
+        assert_eq!(newer.taskbar_monitor.place, None);
         // An arrangement keeps the metrics it knows, each once.
         let arranged: Settings = serde_json::from_str(
             r#"{"taskbarMonitor": {"order": ["disk", "fps", "cpuPower", "disk", 3, "cpu"]}}"#,
@@ -680,7 +839,6 @@ mod tests {
         // Settings without the later appearance fields show the defaults.
         assert_eq!(newer.taskbar_monitor.size, TaskbarSize::Medium);
         assert_eq!(newer.taskbar_monitor.rows, 2);
-        assert!(!newer.taskbar_monitor.colored);
         assert_eq!(newer.taskbar_monitor.opacity, 100);
         assert!(newer.taskbar_monitor.display.is_empty());
         let styled: Settings =
@@ -692,7 +850,8 @@ mod tests {
         .unwrap();
         assert_eq!(sized.taskbar_monitor.size, TaskbarSize::Large);
         assert_eq!(sized.taskbar_monitor.rows, 1);
-        assert!(sized.taskbar_monitor.colored);
+        assert_eq!(sized.taskbar_monitor.label_color_mode, ColorMode::Colored);
+        assert_eq!(sized.taskbar_monitor.value_color_mode, ColorMode::Colored);
         assert_eq!(sized.taskbar_monitor.opacity, 70);
         let unnamed: Settings =
             serde_json::from_str(r#"{"taskbarMonitor": {"size": "huge"}}"#).unwrap();
@@ -763,7 +922,7 @@ mod tests {
         let mut sparse = Settings::default();
         sparse.taskbar_monitor.size = TaskbarSize::Small;
         sparse.taskbar_monitor.rows = 1;
-        sparse.taskbar_monitor.colored = true;
+        sparse.taskbar_monitor.value_color_mode = ColorMode::Colored;
         sparse.taskbar_monitor.opacity = 60;
         sparse.taskbar_monitor.format.average = 3;
         sparse
@@ -803,7 +962,20 @@ mod tests {
                 topmost: false,
                 locked: true,
                 click_through: true,
+                card: false,
+                value_color_mode: ColorMode::Custom,
+                value_color: "#46CFF4".into(),
                 opacity: 70,
+                background: 45,
+                zoom: 120,
+                tiles_width: 500,
+                columns: DeskColumns::Double,
+                graph: DeskGraph::Bar,
+                graphs: [("memory".into(), DeskGraph::None)].into(),
+                wide: ["cpu".into()].into(),
+                titles: [("network".into(), "宽带".into())].into(),
+                names: [("+network".into(), "发".into())].into(),
+                swapped: ["network".into()].into(),
                 position: Some([10, 20]),
             },
             taskbar_monitor: TaskbarMonitor {
@@ -816,7 +988,7 @@ mod tests {
                     .unwrap(),
                 ],
                 order: vec![Metric::Network, Metric::Memory],
-                place: TaskbarPlace::Start,
+                place: Some(TaskbarPlace::Start),
                 offsets: TaskbarOffsets {
                     tray: 24,
                     start: 112,
@@ -824,8 +996,12 @@ mod tests {
                 style: TaskbarStyle::Curves,
                 size: TaskbarSize::Large,
                 rows: 1,
-                colored: true,
+                label_color_mode: ColorMode::Custom,
+                label_color: "#111111".into(),
+                value_color_mode: ColorMode::Custom,
+                value_color: "#4FD18B".into(),
                 opacity: 70,
+                card: false,
                 display: r"\\?\DISPLAY#ACM0001#5&1&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}"
                     .into(),
                 format: ValueFormat {
@@ -838,6 +1014,7 @@ mod tests {
                 names: std::collections::BTreeMap::from([("gpuTemperature".into(), "显卡".into())]),
                 swapped: std::collections::BTreeSet::from(["disk".into()]),
                 font: "Contoso Sans".into(),
+                font_weight: 700,
             },
             ..Settings::default()
         };
@@ -1079,12 +1256,13 @@ mod tests {
             ..Default::default()
         };
         taskbar.merge(TaskbarMonitorPatch {
-            colored: Some(true),
+            value_color_mode: Some(ColorMode::Colored),
             ..Default::default()
         });
         let mut tb_state = TaskbarMonitor::default();
         taskbar.apply(&mut tb_state);
-        assert!(tb_state.enabled && tb_state.colored && tb_state.rows == 2);
+        assert!(tb_state.enabled && tb_state.rows == 2);
+        assert_eq!(tb_state.value_color_mode, ColorMode::Colored);
         // Names replace those saved, cut as kept.
         tb_state.names.insert("memory".into(), "RAM".into());
         TaskbarMonitorPatch {
@@ -1138,6 +1316,28 @@ mod tests {
     }
 
     #[test]
+    fn a_taskbar_place_is_saved_once_chosen_whichever_it_is() {
+        // None chosen: nothing saved, so the monitor goes by its taskbar.
+        let mut settings = Settings::default();
+        assert_eq!(settings.taskbar_monitor.place, None);
+        let file: serde_json::Value = serde_json::from_slice(&saved(&settings).unwrap()).unwrap();
+        assert!(file.get("taskbarMonitor").is_none());
+        // Either place chosen is saved, and stays the one chosen.
+        for (place, name) in [(TaskbarPlace::Tray, "tray"), (TaskbarPlace::Start, "start")] {
+            let patch = TaskbarMonitorPatch {
+                place: Some(place),
+                ..Default::default()
+            };
+            patch.apply(&mut settings.taskbar_monitor);
+            let file = saved(&settings).unwrap();
+            let value: serde_json::Value = serde_json::from_slice(&file).unwrap();
+            assert_eq!(value["taskbarMonitor"], serde_json::json!({"place": name}));
+            let read: Settings = serde_json::from_slice(&file).unwrap();
+            assert_eq!(read.taskbar_monitor.place, Some(place));
+        }
+    }
+
+    #[test]
     fn taskbar_offsets_change_one_side_at_a_time_and_save_only_when_set() {
         let mut state = TaskbarMonitor::default();
         let mut patch = TaskbarMonitorPatch::offset(TaskbarPlace::Start, 112);
@@ -1171,6 +1371,7 @@ mod tests {
             high: Some(85.),
             critical: Some(95.),
             hold: 5,
+            ..Default::default()
         };
         let mut patch = ThresholdsPatch {
             limits: [("cpuTemperature".to_owned(), Some(hot))].into(),
@@ -1267,6 +1468,7 @@ mod tests {
                 high: Some(90.),
                 critical: None,
                 hold: 0,
+                ..Default::default()
             }
         );
         assert!(!loaded.close_to_tray);

@@ -138,6 +138,42 @@ impl<T: Send + Sync + 'static> Reader<T> {
         self.request(false)
     }
 
+    /// An explicit table sample needs a contemporary reference. Keep the
+    /// normal reader's cadence and share any read that is already pending.
+    /// Only the report thread waits, never holding the PCI bus or the mutex.
+    pub fn near(&self, at: Instant, tolerance: Duration) -> Option<(Instant, Arc<T>)> {
+        let deadline = at + tolerance;
+        let mut state = self.shared.0.lock().unwrap();
+        if state.stop
+            || self
+                .thread
+                .as_ref()
+                .is_none_or(|thread| thread.is_finished())
+        {
+            return None;
+        }
+        state.last_request = Some(Instant::now());
+        loop {
+            if state.stop {
+                return None;
+            }
+            if let Some((completed, value)) = &state.frame
+                && at.saturating_duration_since(*completed) <= tolerance
+            {
+                return (*completed <= deadline).then(|| (*completed, value.clone()));
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return None;
+            }
+            if !state.requested {
+                state.requested = true;
+                self.shared.1.notify_all();
+            }
+            state = self.shared.1.wait_timeout(state, deadline - now).unwrap().0;
+        }
+    }
+
     fn request(&self, wait: bool) -> Option<Arc<T>> {
         let now = Instant::now();
         let mut state = self.shared.0.lock().unwrap();
@@ -255,6 +291,26 @@ pub(crate) mod tests {
         max_age: Duration::from_secs(3),
         idle: Duration::from_secs(15),
     };
+
+    #[test]
+    fn table_reference_waits_for_a_new_frame_instead_of_returning_the_warm_cache() {
+        let mut reader = Reader::spawn("snapshot-reference", POLICY, || {
+            let mut count = 0;
+            Callback(move || {
+                count += 1;
+                count
+            })
+        });
+        assert_eq!(reader.snapshot().as_deref(), Some(&1));
+        let at = Instant::now();
+        assert_eq!(*reader.near(at, Duration::from_millis(200)).unwrap().1, 1);
+        std::thread::sleep(Duration::from_millis(120));
+        let at = Instant::now();
+        let (completed, value) = reader.near(at, Duration::from_millis(100)).unwrap();
+        assert!(completed >= at && *value == 2);
+        assert!(reader.near(at, Duration::ZERO).is_none());
+        reader.stop_and_join();
+    }
 
     #[test]
     fn slow_refresh_is_coalesced_and_does_not_block_cached_reads() {
@@ -376,6 +432,47 @@ pub(crate) mod tests {
         assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), "idle");
         assert_eq!(reader.snapshot().as_deref(), Some(&1));
         assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), "read");
+        reader.stop_and_join();
+    }
+
+    #[test]
+    fn requests_within_the_lease_keep_the_source_and_a_lapse_starts_it_over() {
+        // Each value counts the reads since the source last went idle.
+        struct Counting(u32, mpsc::Sender<()>);
+        impl Source for Counting {
+            type Value = u32;
+            fn read(&mut self) -> u32 {
+                self.0 += 1;
+                self.0
+            }
+            fn idle(&mut self) {
+                self.0 = 0;
+                let _ = self.1.send(());
+            }
+        }
+        let (tx, idled) = mpsc::channel();
+        let lease = Duration::from_secs(1);
+        let mut reader = Reader::spawn(
+            "snapshot-lease-test",
+            Policy {
+                idle: lease,
+                ..POLICY
+            },
+            move || Counting(0, tx),
+        );
+        // Requests well within the lease read on from the same source.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while reader.snapshot().is_none_or(|count| *count < 5) {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(POLICY.period * 2);
+        }
+        assert!(idled.try_recv().is_err());
+        // Nobody asks: the source is released once the lease is over, not
+        // before, and the next request starts it over.
+        let quiet = Instant::now();
+        idled.recv_timeout(lease * 3).unwrap();
+        assert!(quiet.elapsed() >= lease / 2);
+        assert_eq!(reader.snapshot().as_deref(), Some(&1));
         reader.stop_and_join();
     }
 }
