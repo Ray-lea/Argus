@@ -1,0 +1,8 @@
+[
+  {"name":"processes-seen","seconds":12,"state":{"page":"processes","view":"apps","details":"closed","motion":"fluid"}},
+  {"name":"processes-unseen","seconds":12,"state":{"desktopUnseen":true}},
+  {"name":"processes-returned","seconds":12,"state":{"desktopUnseen":false}},
+  {"name":"performance-seen","seconds":12,"state":{"page":"performance","cpuMode":"overall","motion":"fluid"}},
+  {"name":"performance-unseen","seconds":12,"state":{"desktopUnseen":true}},
+  {"name":"performance-returned","seconds":12,"state":{"desktopUnseen":false}}
+]

@@ -145,7 +145,13 @@ fn run_inner() -> Result<()> {
             "name":name,"exitCode":status.code(),"timedOut":timed_out,
             "activeSamples":active.len(),
             "availableSamples":active.iter().filter(|row| row["available"] == true).count(),
-            "zeroSamples":active.iter().filter(|row| row["sentRate"] == 0 && row["receivedRate"] == 0).count(),
+            // The probe's own traffic is loopback, which an older service counts
+            // with the rest.
+            "zeroSamples":active.iter().filter(|row| {
+                ["sentRate", "receivedRate", "loopbackSentRate", "loopbackReceivedRate"]
+                    .iter()
+                    .all(|key| row[key].as_u64().unwrap_or(0) == 0)
+            }).count(),
             "localUnavailable":rows.iter().any(|row| row["event"] == "local-unavailable"),
         });
         report(&mut log, &result.to_string())?;

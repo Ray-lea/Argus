@@ -108,6 +108,7 @@ Get-FileHash .\Argus_<版本>_arm64-setup.exe -Algorithm SHA256
 | --- | --- |
 | 设置与界面偏好 | `%APPDATA%\dev.argus.taskmanager` |
 | 历史记录 | `%LOCALAPPDATA%\dev.argus.taskmanager\history`，可在设置中更改 |
+| 语言插件 | `%LOCALAPPDATA%\dev.argus.taskmanager\plugins\language` |
 | 数字签名的校验结果 | `%LOCALAPPDATA%\dev.argus.taskmanager\signatures.json` |
 | 诊断日志 | `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics` |
 

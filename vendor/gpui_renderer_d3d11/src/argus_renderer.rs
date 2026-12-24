@@ -248,7 +248,7 @@ impl D3D11Renderer {
     }
 
     #[inline]
-    pub(super) fn present(&mut self) -> Result<PresentOutcome> {
+    pub(super) fn present(&mut self, animation: bool) -> Result<PresentOutcome> {
         crate::frame_trace::record(3, 0);
         if composed_present_requested()
             && self
@@ -274,15 +274,39 @@ impl D3D11Renderer {
                 .unwrap_or_default()
         };
         let resources = self.resources.as_ref().expect("resources missing");
-        let parameters = present_parameters(resources);
+        let animation = animation
+            && resources.do_not_wait_supported
+            && self
+                .direct_composition
+                .as_ref()
+                .is_some_and(|c| c.swap_visual.is_some());
+        // DWM may coalesce queued flips at interval zero. Supply every pixel
+        // of the latest frame and refresh its older buffers on subsequent flips.
+        let catch_up = resources.frames.catch_up(animation);
+        let parameters = if catch_up {
+            DXGI_PRESENT_PARAMETERS::default()
+        } else {
+            present_parameters(resources)
+        };
         let (flags, used_do_not_wait) = if resources.do_not_wait_supported {
             (DXGI_PRESENT_DO_NOT_WAIT, true)
         } else {
             (DXGI_PRESENT(0), false)
         };
         let presenting = crate::ui_activity::enter(crate::ui_activity::Stage::Present);
-        let mut result = unsafe { resources.swap_chain.Present1(1, flags, &parameters) };
+        if catch_up {
+            crate::frame_trace::record(31, 0);
+        }
+        let mut result = unsafe {
+            resources
+                .swap_chain
+                .Present1(u32::from(!catch_up), flags, &parameters)
+        };
         crate::memory_stats::present(result);
+        if catch_up && result == DXGI_ERROR_INVALID_CALL {
+            result = unsafe { resources.swap_chain.Present1(1, flags, &parameters) };
+            crate::memory_stats::present(result);
+        }
         if result == DXGI_ERROR_INVALID_CALL && used_do_not_wait {
             if let Some(r) = self.resources.as_mut() {
                 r.do_not_wait_supported = false;
@@ -298,6 +322,9 @@ impl D3D11Renderer {
         }
         drop(presenting);
         if result == DXGI_ERROR_WAS_STILL_DRAWING {
+            if let Some(r) = &mut self.resources {
+                r.frames.deferred(animation);
+            }
             // DXGI did not flip or rotate the back buffer, so `r.frames`
             // remains valid: buffer 0 still holds the drawn frame and
             // `unpresented` keeps the dirty rects for the next vblank.
@@ -312,6 +339,9 @@ impl D3D11Renderer {
             if result == S_OK {
                 r.frames.flipped();
                 r.frames.presented();
+                if catch_up {
+                    r.frames.showing_again();
+                }
             } else {
                 r.frames.forget();
             }
@@ -659,6 +689,7 @@ impl D3D11Renderer {
         {
             return self.finish_composition_overlay(scene, background_appearance);
         }
+        let uploaded = !self.fresh.is_empty();
         let force = scene.force_full_redraw.replace(false) || self.fresh.len() > 4096;
         if force {
             self.fresh.clear();
@@ -751,7 +782,16 @@ impl D3D11Renderer {
                 0,
             );
         }
-        let installed = if moving {
+        let deferred = self.resources.as_ref().is_some_and(|r| {
+            matches!(
+                r.last,
+                Some(Last::Cached {
+                    deferred: Some(_),
+                    ..
+                })
+            )
+        });
+        let installed = if moving && !deferred {
             self.install_chart_tree_cached(scene, background_appearance, &mut frame_stationary)
         } else {
             Ok(false)
@@ -769,7 +809,7 @@ impl D3D11Renderer {
             }
             Ok(false) => {}
         }
-        match self.present_chart_frame(scene) {
+        match self.present_chart_frame(scene, uploaded) {
             Ok(true) => {
                 self.restore_root_pending = false;
                 self.note_presented();
@@ -790,7 +830,12 @@ impl D3D11Renderer {
             }
         }
         let started = self.gpu_timing.as_ref().map(|_| std::time::Instant::now());
-        let outcome = self.present();
+        let outcome = self.present(
+            !software
+                && !restore_root
+                && !self.swapchain_bind_pending
+                && scene.animated_order.is_some(),
+        );
         if let (Some(timing), Some(started)) = (&mut self.gpu_timing, started) {
             timing.present(started.elapsed().as_secs_f64() * 1_000_000.);
         }
@@ -803,6 +848,9 @@ impl D3D11Renderer {
         let waited = (restore_root || self.swapchain_bind_pending)
             .then(|| self.wait_for_presented_frame())
             .flatten();
+        if let Some(elapsed) = waited {
+            crate::frame_trace::record(23, elapsed.as_micros() as u64);
+        }
         // A changed device takes the window once it has presented a frame;
         // after a failed or deferred present the old frame stays until recovery.
         self.finish_device_change()?;

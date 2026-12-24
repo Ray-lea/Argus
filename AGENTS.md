@@ -84,7 +84,7 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 ## 约定
 
 - 与用户交流使用用户语言；代码注释用英文。
-- 用户可见文字写入 `locales/`（`node scripts/locale-keys.mjs add <文案文件>` 同步全部语言），界面用 `theme::label` 或 `argus_core::tr!`（详见 `docs/development/i18n.md`）；日志、panic 与注释不翻译。中文文案与文档遵循书面语与用词规范（见 `docs/development/docs-style.md`）。
+- 用户可见文字写入 `locales/`（`node scripts/locale-keys.mjs add <文案文件>` 同步全部语言；不属于已有分组的新键先在 `resources/plugin-policy.json` 归类），界面用 `theme::label` 或 `argus_core::tr!`（详见 `docs/development/i18n.md`）；日志、panic 与注释不翻译。中文文案与文档遵循书面语与用词规范（见 `docs/development/docs-style.md`）。
 - Rust 测试不断言具体文案、不调用 `set_locale`；CI 英文 1024×768 限制见 `.github/AGENTS.md`，本地可用 `ARGUS_LOCALE=en-US cargo test --workspace` 模拟。
 - 改了行为要同步对应中文文档（`docs/`），日常不自动同步 `docs-en/`（见 `docs/AGENTS.md`）。
 - 改设置或偏好默认值不写迁移（`settings.json` 只存非默认值，分组结构体加 `#[serde(default)]`）；已保存值须随升级变更时在 `crates/argus-view-logic/src/prefs.rs` 的 `MIGRATIONS` 末尾追加一步，格式或含义变化在读取处转换，`Settings::migrate` 只放幂等修正。

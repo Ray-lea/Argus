@@ -23,6 +23,8 @@ use windows_numerics::Vector2;
 
 use gpui::*;
 
+#[path = "direct_write_fallbacks.rs"]
+mod direct_write_fallbacks;
 #[path = "direct_write_fonts.rs"]
 mod direct_write_fonts;
 use direct_write_fonts::{rasterizing_mode, variable_weight, weight_axis};
@@ -121,6 +123,7 @@ struct DirectWriteState {
     custom_font_collection: IDWriteFontCollection1,
     fonts: Vec<FontInfo>,
     font_to_font_id: FxHashMap<Font, FontId>,
+    fallback_maps: FxHashMap<FontFallbacks, IDWriteFontFallback>,
     font_info_cache: FxHashMap<usize, FontId>,
     tab_intervals: FxHashMap<(FontId, Pixels), Pixels>,
     layout_line_scratch: Vec<u16>,
@@ -175,6 +178,7 @@ impl DirectWriteTextSystem {
                 custom_font_collection,
                 fonts: Vec::new(),
                 font_to_font_id: FxHashMap::default(),
+                fallback_maps: FxHashMap::default(),
                 font_info_cache: FxHashMap::default(),
                 tab_intervals: FxHashMap::default(),
                 layout_line_scratch: Vec::new(),
@@ -300,18 +304,20 @@ impl DirectWriteState {
         font: &Font,
     ) -> Option<FontId> {
         let select_font = |this: &mut DirectWriteState, font: &Font| -> Option<FontId> {
-            let info = [&this.custom_font_collection, &this.system_font_collection]
+            let mut info = [&this.custom_font_collection, &this.system_font_collection]
                 .into_iter()
                 .find_map(|font_collection| unsafe {
                     DirectWriteState::make_font_from_font_collection(
                         font,
                         font_collection,
                         &components.factory,
-                        &this.system_font_collection,
                         &components.system_ui_font_name,
                     )
                 })?;
 
+            if let Some(list) = &font.fallbacks {
+                info.fallbacks = this.shared_fallback(list, &components.factory);
+            }
             let font_id = FontId(this.fonts.len());
             let font_face_key = info.font_face.cast::<IUnknown>().unwrap().as_raw().addr();
             this.fonts.push(info);
@@ -331,6 +337,7 @@ impl DirectWriteState {
             .log_err()
             .is_some();
             if font_collection_updated && let Some(collection) = collection {
+                self.fallback_maps.clear();
                 self.system_font_collection = collection;
             }
             font_id = select_font(self, font);
@@ -449,13 +456,12 @@ impl DirectWriteState {
         &Font {
             ref family,
             ref features,
-            ref fallbacks,
             weight,
             style,
+            ..
         }: &Font,
         collection: &IDWriteFontCollection1,
         factory: &IDWriteFactory5,
-        system_font_collection: &IDWriteFontCollection1,
         system_ui_font_name: &SharedString,
     ) -> Option<FontInfo> {
         const SYSTEM_UI_FONT_NAME: &str = ".SystemUIFont";
@@ -483,11 +489,6 @@ impl DirectWriteState {
                 let font_face = unsafe { font_face_ref.CreateFontFace().log_err()? };
                 let direct_write_features =
                     unsafe { Self::generate_font_features(factory, features).log_err()? };
-                let fallbacks = fallbacks.as_ref().and_then(|fallbacks| {
-                    Self::generate_font_fallbacks(fallbacks, factory, system_font_collection)
-                        .log_err()
-                        .flatten()
-                });
                 // Between the named instances of a variable font, lay out on its
                 // weight axis (see `weight_axis`). Other fonts and weights keep
                 // DirectWrite's own matching, for fallback fonts too.
@@ -502,7 +503,7 @@ impl DirectWriteState {
                     weight_axis: exact,
                     font_face,
                     features: direct_write_features,
-                    fallbacks,
+                    fallbacks: None,
                     font_collection: collection.clone(),
                 };
                 Some(font_info)

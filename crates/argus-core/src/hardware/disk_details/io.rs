@@ -87,6 +87,7 @@ pub(super) fn query(index: u32) -> DiskDetails {
     let native_nvme = bus == "nvme";
     let usb = bus == "usb";
     let controller = super::pcie::controller(index);
+    result.driver = super::super::disk::controller::shown(controller.as_deref());
     if probe_nvme(bus, result.solid_state, controller.as_deref()) {
         let identity = nvme_query(native_nvme, |scope| {
             protocol(handle.0, scope, NVMeDataTypeIdentify.0 as u32, 1, 4096)

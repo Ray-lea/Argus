@@ -1190,7 +1190,8 @@ impl Drop for JournalSlotReadGuard<'_> {
 }
 
 struct JournalRing {
-    slots: Box<[JournalSlot]>,
+    slots: std::sync::OnceLock<Box<[JournalSlot]>>,
+    capacity: usize,
     finalized: AtomicU64,
     offered: AtomicU64,
 }
@@ -1199,24 +1200,30 @@ impl JournalRing {
     fn new(capacity: usize) -> Self {
         let capacity = capacity.max(1);
         Self {
-            slots: (0..capacity).map(|_| JournalSlot::new()).collect(),
+            slots: std::sync::OnceLock::new(),
+            capacity,
             finalized: AtomicU64::new(0),
             offered: AtomicU64::new(0),
         }
     }
 
     fn capacity(&self) -> usize {
-        self.slots.len()
+        self.capacity
+    }
+
+    fn slots(&self) -> &[JournalSlot] {
+        self.slots
+            .get_or_init(|| (0..self.capacity).map(|_| JournalSlot::new()).collect())
     }
 
     fn try_publish(&self, sequence: u64, entry: ForegroundJournalEntry) -> bool {
-        let index = (sequence % self.slots.len() as u64) as usize;
-        self.slots[index].try_publish(sequence, entry)
+        let index = (sequence % self.capacity as u64) as usize;
+        self.slots()[index].try_publish(sequence, entry)
     }
 
     fn read(&self, sequence: u64) -> Option<ForegroundJournalEntry> {
-        let index = (sequence % self.slots.len() as u64) as usize;
-        self.slots[index].try_read(sequence)
+        let index = (sequence % self.capacity as u64) as usize;
+        self.slots()[index].try_read(sequence)
     }
 }
 
@@ -1245,6 +1252,11 @@ impl JournalPublisher {
     }
 
     fn publish(&mut self, entries: impl IntoIterator<Item = ForegroundJournalEntry>) {
+        // Collectors start at the next offer. Until one subscribes there is
+        // no cursor to serve. Never wait for the first reader's allocation.
+        if self.ring.slots.get().is_none() {
+            return;
+        }
         for entry in entries {
             self.flush_pending();
             self.publish_one(entry);
@@ -1323,6 +1335,7 @@ impl ForegroundJournal {
     /// Creates an independent collector that observes entries offered after
     /// this call.
     pub fn collector(&self) -> ForegroundJournalCollector {
+        self.ring.slots();
         ForegroundJournalCollector {
             cursor: self.ring.offered.load(Ordering::Acquire),
             ring: Arc::clone(&self.ring),
@@ -3161,7 +3174,7 @@ mod tests {
                     RingOperation::Pin(slot) => {
                         let index = usize::from(slot) % capacity;
                         if pins[index].is_none() {
-                            pins[index] = JournalSlotReadGuard::try_new(&journal.ring.slots[index]);
+                            pins[index] = JournalSlotReadGuard::try_new(&journal.ring.slots()[index]);
                             prop_assert!(pins[index].is_some());
                             model.pinned[index] = true;
                         }

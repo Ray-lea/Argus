@@ -101,7 +101,7 @@ export default async function Page({ params }: Props) {
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(articleSchema(page, "en")) }} />
       )}
       <span id={page.data.anchor} />
-      <h1 className="text-[1.75em] font-semibold">{page.data.heading}</h1>
+      <h1 className="text-[1.75rem] leading-[1.3] font-bold sm:text-[2rem]">{page.data.heading}</h1>
       {home && <p className="mb-2 text-lg text-fd-muted-foreground">{editionSummary(edition, "en")}</p>}
       {!home && (
         <div className="mb-6 flex flex-row flex-wrap items-center gap-2 border-b pb-6">

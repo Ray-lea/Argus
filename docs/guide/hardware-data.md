@@ -1,6 +1,6 @@
 # 硬件数据的来源与限制
 
-本页列出性能页各项硬件数据的来源、统计方法与限制，以及 Argus 支持的系统版本与消费级硬件范围。
+本页列出性能页各项硬件数据的来源、统计方法与限制，以及 Argus 支持的系统版本。已适配的硬件型号见[支持的硬件](hardware-support/supported.md)。
 
 ## 数据来源
 
@@ -18,7 +18,7 @@ CPU 与主板各项数据的来源如下：
 | CPU 频率 | 性能计数器 `Processor Information`；内核 MSR | 整体、逻辑处理器与每核的频率，见[CPU 频率](#cpu-频率) |
 | CPU 基准速度 | Windows 处理器电源接口，缺失时使用 CPUID `0x16` | 指针悬停在读数上可查看来源 |
 | CPU 空闲状态 | Windows `Processor Information`、已映射的 AMD SMU 表 | Windows 的 C1／C2／C3 表示系统空闲类别；支持的 AMD 处理器另列 SMU 的 C0／C1／CC6 |
-| CPU 限制状态 | Intel `IA32_THERM_STATUS`、封装热状态 MSR 与核心性能限制原因 MSR | 温度、PROCHOT、临界温度、功耗及支持的电流／跨域限制；支持的型号另分 PL1、PL2 等原因，见 [Intel 处理器](#intel-处理器)。当前位与历史锁存位分别呈现，读取不清除记录 |
+| CPU 限制状态 | Intel `IA32_THERM_STATUS`、封装热状态 MSR 与核心性能限制原因 MSR | 温度、PROCHOT、临界温度、功耗及支持的电流／跨域限制；支持的型号另分 PL1、PL2 等原因，见 [Intel 处理器](hardware-support/supported.md#intel-处理器)。当前位与历史锁存位分别呈现，读取不清除记录 |
 | CPU 温度 | 处理器内部传感器（PawnIO） | 需启用内核传感器，优先采用封装温度，缺失时取最高核心温度 |
 | CPU 功耗 | Windows `Energy Meter`、内核传感器提供的 RAPL／AMD 能量计数器 | 封装与核心功耗，见[CPU 功耗](#cpu-功耗) |
 | 每核温度、CPU 电压 | PawnIO 固定 CPU／SMU 模块，经特权服务读取 | Intel DTS 与 AMD SMU 表的读数，见[内核传感器读数](#内核传感器读数) |
@@ -69,7 +69,7 @@ AMD Ryzen 和 Threadripper 的封装、控制及各 CCD 温度短暂缺测时，
 
 #### CPU 功耗
 
-系统挂起时，Argus [暂停采样](settings/data.md#刷新间隔)。支持现代待机的电脑在屏幕关闭时提前暂停。恢复后，Windows 能量计量需要重新建立基线，期间这部分功耗读数可能暂时缺失。
+系统挂起时，Argus [暂停采样](settings/data.md#刷新间隔)。支持现代待机的电脑在屏幕关闭时提前暂停，通过远程桌面使用时除外。恢复后，Windows 能量计量需要重新建立基线，期间这部分功耗读数可能暂时缺失。
 
 概览优先显示封装功耗，缺测时显示核心功耗。CPU 详情分别绘制封装与核心曲线，核显功耗在对应 GPU 页查看。休眠和异常能量差会重建基线，零瓦读数与缺测分开处理。
 
@@ -88,7 +88,7 @@ AMD 扩展数据来自 SMU 表，按精确版本匹配，包括核心、SoC、Mi
 
 #### 主板传感器
 
-主板传感器按硬件通道编号显示风扇转速，支持 Nuvoton NCT6779／NCT679x 与 ITE IT8728F；ITE 芯片只读取转速。ROG STRIX X670E-A / NCT6799D 另提供 +5 V、+12 V、+3.3 V、AVCC、待机电压、已启用的电池电压，以及主板与供电温度。
+主板传感器按硬件通道编号显示风扇转速，支持的芯片见[主板传感器芯片](hardware-support/supported.md#主板传感器芯片)；ITE 芯片只读取转速。ROG STRIX X670E-A / NCT6799D 另提供 +5 V、+12 V、+3.3 V、AVCC、待机电压、已启用的电池电压，以及主板与供电温度。
 
 未知主板不套用分压与接线，不将未确认的通道标为 CPU 或水泵接口。
 
@@ -142,16 +142,16 @@ NVMe 磁盘不应答 Windows 的温度查询时，Argus 改从其健康日志读
 
 序列号优先显示厂商 SN。各类磁盘提供的详情如下：
 
-- NVMe：健康日志与 PCIe 链路，支持控制器级和设备级标准查询回退。由厂商存储驱动管理的磁盘不发送 NVMe 协议查询。
+- NVMe：健康日志与 PCIe 链路，支持控制器级和设备级标准查询回退。由厂商存储驱动管理的磁盘不发送 NVMe 协议查询，详情页注明驱动的名称与原因。
 - ATA／SATA 机械盘与 SSD、支持 SAT 的 USB／RAID 桥接设备：身份、SMART 属性与阈值、ATA 标准、SATA 链路、PATA UDMA 模式及设备报告的功能和转速。
 - 已适配的 SATA SSD：按型号解析剩余寿命、累计读写、通电与异常断电统计。
 - HDD：通电、启停、磁头加载、扇区异常和接口 CRC 计数。
 - SCSI／SAS：健康状态、温度与读写错误统计。
 - USB 磁盘：向所在集线器端口查询协商速率，打开集线器时不申请读写权限，无需管理员权限。USB 3.2 的 10 Gbps 以上链路按每通道速率与通道数显示为 Gen 2、Gen 1×2 或 Gen 2×2。集线器驱动不提供通道信息时，只显示为 10 Gbps 及以上。
 - Thunderbolt 与 USB4 硬盘盒：NVMe 硬盘经 PCIe 隧道连接，按 PCIe 设备读取并标注外部连接。传输模式是硬盘盒内的 PCIe 链路，不含线缆的链路速率。插入普通 USB 接口时，硬盘盒以 USB 方式连接，按 USB 磁盘显示。
-- USB 硬盘盒中的 NVMe 硬盘：经桥接芯片的专用命令读取 NVMe 身份与健康日志。支持 Realtek RTL9210／9211／9220、JMicron JMS583／581 与 ASMedia ASM2362／2364／2464，以及采用这些芯片的部分品牌移动固态硬盘。只向型号表中的 USB 设备发送，表外设备仍按 SAT 读取。
+- USB 硬盘盒中的 NVMe 硬盘：经桥接芯片的专用命令读取 NVMe 身份与健康日志。只向型号表中的 USB 设备发送，表外设备仍按 SAT 读取。
 
-SATA SSD 与 HDD 读数的型号与单位见[ATA 健康数据](../architecture/core/disk-details.md#ata-健康数据)。扩展数据需要已运行且协议兼容的特权服务，设备和驱动需开放对应查询；USB 桥接的型号表见[USB 桥接](../architecture/core/disk-details.md#usb-桥接)，其余厂商专用协议见[路线图](../roadmap.md)。界面展示与自动读取规则见[磁盘详情](performance.md#磁盘详情)。
+已适配的 SATA 硬盘与 USB 硬盘盒见[支持的硬件](hardware-support/supported.md#硬盘)，读数的单位见[ATA 健康数据](../architecture/core/disk-details.md#ata-健康数据)。扩展数据需要已运行且协议兼容的特权服务，设备和驱动需开放对应查询；其余厂商专用协议见[路线图](../roadmap.md)。界面展示与自动读取规则见[磁盘详情](performance.md#磁盘详情)。
 
 #### 每进程磁盘读写
 
@@ -202,7 +202,7 @@ NVML、ADL2 与 IGCL 均从 System32 加载厂商库，按 PCI 总线、设备�
 
 - NVML 提供板卡功耗和限制。支持时，详情页以实线显示 1 秒平均功耗，虚线显示瞬时功耗。仅有一项时使用实线。
 - AMD 独显优先显示板卡功耗，其次为芯片功耗。AMD 核显只显示驱动单独报告的图形核心功耗，缺少可靠瓦数读数（如部分 Ryzen 7000/9000 核显）时仅显示 Windows 提供的 TDP 百分比。
-- IGCL 优先对单一 GPU 电源域的微焦耳计数与设备时间求差，并读取启用的持续功耗限制。电源域不可用时，可由受支持的 GPU 芯片能量和时间差分补充。核显不采用 IGCL 功耗，见 [Intel 显卡](#intel-显卡)。
+- IGCL 优先对单一 GPU 电源域的微焦耳计数与设备时间求差，并读取启用的持续功耗限制。电源域不可用时，可由受支持的 GPU 芯片能量和时间差分补充。核显不采用 IGCL 功耗，见 [Intel 显卡](hardware-support/supported.md#intel-显卡)。
 
 界面分别标明电源域与芯片来源，缺测或计数重置后重新建立基线。
 
@@ -215,11 +215,11 @@ NVML、ADL2 与 IGCL 均从 System32 加载厂商库，按 PCI 总线、设备�
 | 电池 | 电池类驱动（`powercfg /batteryreport` 背后的接口） | 电量、充放电功率、电压、设计 / 完全充电容量、健康度、循环次数 |
 | 内存条 | SMBIOS | 速率、插槽、外形规格、DDR 代数和[内存条参数](#内存条参数) |
 | 网络 | 接口表与适配器地址 | 吞吐量、IP 地址 |
-| 每进程网络 | 内核网络事件（ETW 提供程序 `Microsoft-Windows-Kernel-Network`，与资源监视器同源） | TCP 与 UDP 的发送、接收字节数 |
+| 每进程网络 | 内核网络事件（ETW 提供程序 `Microsoft-Windows-Kernel-Network`，与资源监视器同源） | TCP 与 UDP 的发送、接收字节数，本机回环单独统计 |
 
 #### 每进程网络速率
 
-每进程网络的速率使用约一秒的统计窗口，0.5 秒刷新期间复用最近完整测量。整窗无流量时归零。
+每进程网络的速率使用约一秒的统计窗口，0.5 秒刷新期间复用最近完整测量。整窗无流量时归零。本机回环与对外流量按事件中的地址区分，范围见[进程网络流量的统计范围](metrics.md#进程网络流量的统计范围)。
 
 每进程网络的会话可由管理员权限的 Argus 或已授权的特权服务启动；本地与服务采集都不可用时，不显示这项数据。
 
@@ -229,7 +229,7 @@ NVML、ADL2 与 IGCL 均从 System32 加载厂商库，按 PCI 总线、设备�
 
 速率单位为 MT/s。已配置速率与配置电压是固件报告的设置，最高支持速率是内存条规格。Rank 数表示内存条的排数。数据位宽与总位宽分别表示数据位数和包含校验位的位数，ECC 工作状态需另行确认。
 
-**实时内存时序**来自内存控制器当前编程的寄存器，单位为时钟周期。MC 和 CH 分别表示 Intel 控制器和通道，UMC 表示 AMD 内存控制器。tCL、tRCD、tRP 和 tRAS 分别为列访问延迟、行激活至列访问延迟、行预充电时间和最短行激活时间。读写延迟不同的通道分别显示 tRCDRD 与 tRCDWR。其他时序按支持情况显示。详见[控制器适配范围](../architecture/core/hardware.md#内存控制器)。
+**实时内存时序**来自内存控制器当前编程的寄存器，单位为时钟周期。MC 和 CH 分别表示 Intel 控制器和通道，UMC 表示 AMD 内存控制器。tCL、tRCD、tRP 和 tRAS 分别为列访问延迟、行激活至列访问延迟、行预充电时间和最短行激活时间。读写延迟不同的通道分别显示 tRCDRD 与 tRCDWR。其他时序按支持情况显示。支持的处理器与内存类型见[内存控制器](hardware-support/supported.md#内存控制器)。
 
 **内存温度**由 DDR4 内存条的 TSOD 或 DDR5 的 SPD5118 温度传感器提供。地址与固件中的插槽编号没有通用对应关系，温度按传感器类型与地址列出。板载内存、未装温度传感器、固件关闭测温或总线不可用时，仍可查阅固件提供的插槽信息。
 
@@ -257,55 +257,9 @@ ARM64 系统使用 Windows 标准接口与特权服务，不提供内核传感�
 
 ## 消费级硬件兼容范围
 
-兼容目标为 2010 年后发布的消费级产品，按接口能力与处理器代际选择采集方法。
+已适配的处理器、主板传感器芯片、内存控制器、硬盘与显卡见[支持的硬件](hardware-support/supported.md)，未列出的硬件可[提交适配数据](hardware-support.md#提交适配数据)。
 
-各产品范围的采集方法如下，边界与例外见后文各节：
-
-| 产品范围 | 采集方法 | 说明 |
-| --- | --- | --- |
-| Intel Core / Pentium / Celeron / Atom | DTS、封装温度与 RAPL MSR | 请求电压仅对已明确编码的型号开放，见[Intel 处理器](#intel-处理器) |
-| AMD Phenom II / Athlon / FX / A 系列及早期 APU | PCI / SMU 温度接口与 COFVID | 旧式 Tctl 标为“控制温度”，见[AMD 早期处理器](#amd-早期处理器) |
-| AMD Ryzen / Threadripper，含 Ryzen 9 9950X | SMN 温度、每核及封装能量、APERF／MPERF 与 SMU 表 | 每核字段需映射到已校验的 SMU 槽位，见[AMD Ryzen 与 Threadripper](#amd-ryzen-与-threadripper) |
-| AMD Radeon / 集成显卡 | ADL2 PMLog；接口缺失时使用 Overdrive 6／5 | 见[AMD 显卡](#amd-显卡) |
-| Intel HD / UHD / Iris / Arc | D3DKMT 与 IGCL；Comet Lake S/H 另用 IntelMCHBAR 模块 | 见[Intel 显卡](#intel-显卡) |
-
-### Intel 处理器
-
-支持的 Family 6 处理器使用 DTS、封装温度与 RAPL MSR。Argus 校验温度有效位和温度目标；Atom 部分代际使用不同能量单位。请求电压仅对已明确编码的型号开放。
-
-Skylake 至 Raptor Lake 的客户端型号另读取核心性能限制原因寄存器 `0x64F`。Argus 按 Intel SDM 列出的位区分 PL1、PL2、睿频倍率上限、睿频切换衰减、供电温度告警、电流（VR TDC）、平均温度限制、驻留状态调节与其他限制。PL1 与 PL2 取代封装热状态中笼统的功耗限制。其他型号的位定义尚未核实，只显示热状态。
-
-Ring 与图形域的限制原因、硬件核心／封装 C-state 计数器、笔记本 EC 风扇与供电控制器遥测不以估算值代替。
-
-### AMD 早期处理器
-
-Family 10h–16h 使用对应模块的 PCI / SMU 温度接口与 COFVID。旧式 Tctl 按其控制用途标为“控制温度”。
-
-### AMD Ryzen 与 Threadripper
-
-Family 17h–1Ah 使用 SMN 温度、每核及封装能量、APERF／MPERF 与 SMU 表；Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。
-
-支持的 Ryzen 与 Threadripper 型号按精确匹配的 SMU 表版本读取供电、PPT／TDC／EDC 上限与每核指标；存在禁用核心的型号（如 6 核或 12 核配置）自动跳过禁用槽位，不将无效槽位计作真实核心读数。未知表版本保留 MSR／SMN 基础读数，不套用相邻版本的布局。精确 SMU 版本清单与位图实现见[硬件采集](../architecture/core/hardware.md)与[特权服务](../architecture/privileged-service.md#smu-与主板传感器)。
-
-### AMD 显卡
-
-AMD 显卡使用 ADL2 PMLog。独显可用 Overdrive 6 补充芯片功耗，核显采用 PMLog 的图形核心读数。温度、频率与电压可由 Overdrive 5 补充。更早驱动或不提供这些接口的型号保留 D3DKMT 数据。
-
-### Intel 显卡
-
-Intel HD、UHD、Iris 与 Arc 以 D3DKMT 为基础；支持 IGCL 的设备按各字段的支持标记补充温度、频率、电压与功耗。IGCL 不支持第 10 代 Core。
-
-温度等 IGCL 遥测不要求存在电源域，多个未标明范围的电源域不求和。未开放的字段保持不可用，不以 CPU 温度或封装功耗代替核显数据。
-
-核显与 CPU 核心同在处理器封装内，IGCL 报告的 GPU 芯片能量包含 CPU 核心在内的整个封装（第 13 代 Core 上与 RAPL 封装读数一致），电源域也未标明范围，因此核显不采用 IGCL 功耗。单插槽 Intel 处理器的核显功耗取自 RAPL PP1：开启内核传感器时优先直接读取，否则使用 Windows 能量计量；两者均不可用时缺测。
-
-### Comet Lake 核显
-
-单插槽第 10 代 Intel Core（Comet Lake S/H，如 UHD 630）开启内核传感器后，通过 IntelMCHBAR 模块读取 GT 温度、频率、请求电压 VID、GT／媒体活动率与性能限制状态。核显功耗按 RAPL PP1 显示，缺失时回退 Windows 计数器。
-
-RC6 休眠或切片关闭时，当前频率可显示为有效的 0 MHz；最低／最高工作频率为硬件能力范围，共享内存频率对应 DDR 传输率约两倍。寄存器定义与换算细节见[Comet Lake 核显的寄存器](../architecture/privileged-service.md#comet-lake-核显的寄存器)。
-
-### 采集与重试
+## 采集与重试
 
 AMD／Intel SDK 在独立线程采集，界面与主采样线程读取有时效的缓存。内核传感器停用或连续 65 秒无人读取后，特权服务释放模块句柄，系统保留共享的 PawnIO 驱动。
 

@@ -151,7 +151,6 @@
     "source": "出典：{source}",
     "smuPending": "拡張センサーの読み取り",
     "smuUnavailable": "拡張センサーは使用不可",
-    "smuUnsupported": "未認識センサーテーブル：{version}",
     "columnCore": "コア",
     "columnClock": "クロック",
     "columnEffective": "実効クロック",
@@ -413,6 +412,7 @@
       "serviceOutdated": "追加の SMART 情報を表示するには、「設定 → 権限」で特権サービスを更新します。",
       "smartDisabled": "このデバイスでは SMART が無効になっています。"
     },
+    "vendorDriver": "このディスクはメーカー製のストレージドライバー（{driver}）で管理されています。一部のメーカー製ドライバーは正常性の照会によってシステムを不安定にするため、Argus は Windows 標準の NVMe ドライバーからのみ正常性情報と温度を読み取ります。",
     "device": "デバイス情報",
     "model": "モデル",
     "firmware": "ファームウェア",

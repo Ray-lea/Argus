@@ -1,0 +1,362 @@
+//! The desktop monitor's matrix: a line a device, its name and its first
+//! value in columns that end together, its other readings right after; no
+//! curves and no bars. It is as wide as its readings at their widest: with
+//! the first two of each device, with all of them, or with all in two
+//! columns; in a strip each device takes two lines. A device's mark turns
+//! into a ▲ once one of its readings is past a limit.
+use super::blocks::{
+    Inks, MARK_GAP, REST, Shown, figures, flow, reserved, rest, rest_width, shared_unit, warning,
+    written, written_width,
+};
+use super::*;
+use crate::settings::DeskColumns;
+use argus_view_logic::desk_blocks::{Block, Cell as Value};
+
+/// A line's height, and around the lines.
+const LINE: f32 = 22.;
+const SIDE: f32 = 12.;
+const EDGE: f32 = 6.;
+/// Between columns, and between the two halves of the double form.
+const GAP: f32 = 8.;
+const HALVES: f32 = 22.;
+/// A device's mark, and what lies between it and its name.
+const MARK: f32 = 9.;
+/// The names' column: as wide as the longest, within these. A name of one's
+/// own always fits; only an adapter's may be cut short.
+const NAMES: std::ops::RangeInclusive<f32> = 24.0..=160.0;
+const TITLE: f32 = 12.5;
+
+const MAIN: Face = Face {
+    figure: 13.5,
+    unit: 11.,
+    display: false,
+};
+const SMALL: Face = Face {
+    figure: 12.5,
+    unit: 11.,
+    display: false,
+};
+const STRIP: Face = Face {
+    figure: 14.,
+    unit: 11.5,
+    display: false,
+};
+
+/// The columns of some of the devices: how wide the names and the first
+/// values are, and what the lines take in all.
+struct Columns {
+    names: f32,
+    main: f32,
+    width: f32,
+}
+
+/// The values of `block` after its first in the form shown.
+fn others(block: &Block, form: DeskColumns) -> Vec<&Value> {
+    let rest = block.main.iter().skip(1).chain(&block.rest);
+    match form {
+        DeskColumns::Brief => rest.take(1).collect(),
+        _ => rest.collect(),
+    }
+}
+
+/// The room the second of a pair takes: as the first is written, and a
+/// reading like any other for the rest.
+fn other_width(block: &Block, value: &Value, window: &Window, cx: &App) -> f32 {
+    if block.main.iter().any(|main| main.key == value.key) {
+        mark_width(value, window, cx) + reserved(value, MAIN, FontWeight::SEMIBOLD, window, cx)
+    } else {
+        rest_width(value, SMALL, window, cx)
+    }
+}
+
+fn mark_width(value: &Value, window: &Window, cx: &App) -> f32 {
+    if value.mark.is_empty() {
+        0.
+    } else {
+        MARK_GAP + text_width(&value.mark, 11.5, FontWeight::NORMAL, false, window, cx)
+    }
+}
+
+/// The first value of `block` as written, its unit left to the second of a
+/// pair that shares it; and the room it keeps.
+fn leading(block: &Block, window: &Window, cx: &App) -> (String, f32) {
+    let first = &block.main[0];
+    let pair = block.main.len() > 1;
+    let text = if pair && shared_unit(&block.main).is_some() {
+        figures(&first.text)
+    } else {
+        first.text.clone()
+    };
+    let widest = if pair {
+        figures(&first.widest)
+    } else {
+        first.widest.clone()
+    };
+    let room = [&text, &widest]
+        .map(|text| written_width(text, MAIN, FontWeight::SEMIBOLD, window, cx))
+        .into_iter()
+        .fold(0., f32::max);
+    (text, mark_width(first, window, cx) + room)
+}
+
+fn columns(blocks: &[Block], form: DeskColumns, window: &Window, cx: &App) -> Columns {
+    let names = blocks
+        .iter()
+        .map(|block| text_width(&block.brief, TITLE, FontWeight::MEDIUM, false, window, cx))
+        .fold(*NAMES.start(), f32::max)
+        .min(*NAMES.end());
+    let main = blocks
+        .iter()
+        .map(|block| leading(block, window, cx).1)
+        .fold(0., f32::max);
+    let after = blocks
+        .iter()
+        .map(|block| {
+            others(block, form)
+                .into_iter()
+                .map(|value| GAP + other_width(block, value, window, cx))
+                .sum::<f32>()
+        })
+        .fold(0., f32::max);
+    let scale = window.scale_factor();
+    let (names, main) = (whole_pixels(names, scale), whole_pixels(main, scale));
+    Columns {
+        names,
+        main,
+        width: MARK + names + GAP + main + after,
+    }
+}
+
+/// `blocks` as the form shows them: in one column, or in two of which the
+/// first is the longer.
+fn halves(blocks: &[Block], form: DeskColumns) -> Vec<&[Block]> {
+    match form {
+        DeskColumns::Double if blocks.len() > 1 => {
+            let (one, two) = blocks.split_at(blocks.len().div_ceil(2));
+            vec![one, two]
+        }
+        _ => vec![blocks],
+    }
+}
+
+/// How wide the matrix is in `form`.
+pub(super) fn width(blocks: &[Block], form: DeskColumns, window: &Window, cx: &App) -> f32 {
+    let halves = halves(blocks, form);
+    let gaps = HALVES * (halves.len() - 1) as f32;
+    let lines = halves
+        .into_iter()
+        .map(|half| columns(half, form, window, cx).width)
+        .sum::<f32>();
+    whole_pixels(2. * SIDE + gaps + lines, window.scale_factor())
+}
+
+/// How wide each form is, for an edge dragged from one to another.
+pub(in crate::frontend) fn widths(
+    blocks: &[Block],
+    window: &Window,
+    cx: &App,
+) -> [(DeskColumns, f32); 3] {
+    [DeskColumns::Brief, DeskColumns::Full, DeskColumns::Double]
+        .map(|form| (form, width(blocks, form, window, cx)))
+}
+
+/// A device's mark: a stroke in its colour, a ▲ once a reading of it is
+/// past a limit.
+fn mark(block: &Block, height: f32, i: &Inks, p: &Palette) -> Div {
+    let level = block
+        .main
+        .iter()
+        .chain(&block.rest)
+        .map(|value| value.level)
+        .max_by_key(|level| match level {
+            Level::Normal => 0,
+            Level::High => 1,
+            Level::Critical => 2,
+        })
+        .unwrap_or_default();
+    let stroke = || {
+        div()
+            .w(px(3.))
+            .h(px(height))
+            .rounded(px(1.5))
+            .bg(metric_color(block.metric, *p))
+    };
+    div()
+        .flex_none()
+        .w(px(MARK))
+        .flex()
+        .items_center()
+        .child(warning(level, 7., i).unwrap_or_else(stroke))
+}
+
+/// A value of the first size: its mark, then `text`.
+fn first(value: &Value, text: &str, size: Face, i: &Inks) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_baseline()
+        .when(!value.mark.is_empty(), |line| {
+            line.child(
+                i.write(value.mark.clone(), 11.5, FontWeight::NORMAL, i.title())
+                    .mr(px(MARK_GAP)),
+            )
+        })
+        .child(written(text, value, size, FontWeight::SEMIBOLD, i))
+}
+
+/// The matrix in the form chosen.
+pub(super) fn panel(shown: &Shown, p: &Palette, window: &Window, cx: &App) -> Div {
+    let form = shown.look.columns;
+    let i = &shown.inks;
+    let line = |block: &Block, columns: &Columns| {
+        let (text, _) = leading(block, window, cx);
+        div()
+            .relative()
+            .flex()
+            .items_baseline()
+            .gap(px(GAP))
+            .line_height(theme::font(LINE))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .w(px(MARK + columns.names))
+                    .child(mark(block, 11., i, p))
+                    .child(i.cut(i.write(
+                        block.brief.clone(),
+                        TITLE,
+                        FontWeight::MEDIUM,
+                        i.title(),
+                    ))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .justify_end()
+                    .min_w(px(columns.main))
+                    .child(first(&block.main[0], &text, MAIN, i)),
+            )
+            .children(others(block, form).into_iter().map(|value| {
+                let room = other_width(block, value, window, cx);
+                if block.main.iter().any(|main| main.key == value.key) {
+                    first(value, &value.text, MAIN, i).min_w(px(room))
+                } else {
+                    // Its ▲ is the device's: here the colour is enough.
+                    let plain = Value {
+                        level: Level::Normal,
+                        ..value.clone()
+                    };
+                    match i.level(value.level) {
+                        Some(_) => first(value, &value.text, SMALL, i),
+                        None => rest(&plain, SMALL, i),
+                    }
+                    .min_w(px(room))
+                }
+            }))
+            .when_some(shown.spots.as_ref(), |line, spots| {
+                line.child(spot_probe(spots, block.first.clone()))
+            })
+    };
+    let halves = halves(shown.blocks, form);
+    div()
+        .w(px(width(shown.blocks, form, window, cx)))
+        .flex()
+        .items_start()
+        .gap(px(HALVES))
+        .px(px(SIDE))
+        .py(px(EDGE))
+        .children(halves.into_iter().map(|half| {
+            let columns = columns(half, form, window, cx);
+            div()
+                .flex()
+                .flex_none()
+                .flex_col()
+                .w(px(columns.width))
+                .children(half.iter().map(|block| line(block, &columns)))
+        }))
+}
+
+/// The matrix in a strip: each device its name over its first value or
+/// pair, then its other readings over one another, two to a column.
+pub(super) fn strip(
+    shown: &Shown,
+    room: f32,
+    extent: Rc<Cell<Option<(f32, f32)>>>,
+    p: &Palette,
+    window: &Window,
+    cx: &App,
+) -> Div {
+    let i = &shown.inks;
+    let small = REST;
+    let upper = || {
+        div()
+            .flex()
+            .items_baseline()
+            .gap(px(6.))
+            .h(theme::font(17.))
+            .line_height(theme::font(17.))
+    };
+    let lower = || {
+        div()
+            .flex()
+            .items_baseline()
+            .gap(px(GAP))
+            .h(theme::font(18.))
+            .line_height(theme::font(18.))
+    };
+    let blocks = shown
+        .blocks
+        .iter()
+        .map(|block| {
+            let unit = shared_unit(&block.main);
+            let head = upper()
+                .child(i.write(block.brief.clone(), 12., FontWeight::MEDIUM, i.title()))
+                .children(
+                    unit.clone()
+                        .map(|unit| i.write(unit, 11., FontWeight::NORMAL, i.faint())),
+                );
+            let main = lower().children(block.main.iter().map(|value| {
+                let (text, widest) = if unit.is_some() {
+                    (figures(&value.text), figures(&value.widest))
+                } else {
+                    (value.text.clone(), value.widest.clone())
+                };
+                let room = written_width(&widest, STRIP, FontWeight::SEMIBOLD, window, cx);
+                first(value, &text, STRIP, i).min_w(px(mark_width(value, window, cx) + room))
+            }));
+            let other = |value: &Value| {
+                rest(value, small, i).min_w(px(rest_width(value, small, window, cx)))
+            };
+            let others = block.rest.chunks(2).map(|pair| {
+                // One left over stands beside the first value.
+                let (over, under) = match pair {
+                    [over, under] => (Some(over), Some(under)),
+                    rest => (None, rest.first()),
+                };
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(upper().children(over.map(other)))
+                    .child(lower().children(under.map(other)))
+            });
+            div()
+                .flex()
+                .items_center()
+                .px(px(4.))
+                .child(mark(block, 29., i, p))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(GAP))
+                        .child(div().flex().flex_col().child(head).child(main))
+                        .children(others),
+                )
+                .when_some(shown.spots.as_ref(), |group, spots| {
+                    group.child(spot_probe(spots, block.first.clone()))
+                })
+        })
+        .collect();
+    flow(blocks, room, GAP, EDGE, extent)
+}

@@ -95,7 +95,7 @@
     },
     "net": {
       "label": "网络",
-      "title": "每秒发送和接收的字节数"
+      "title": "每秒发送和接收的字节数，不含本机回环"
     },
     "threads": {
       "label": "线程",
@@ -235,11 +235,11 @@
     },
     "netReceived": {
       "label": "网络接收",
-      "title": "进程每秒接收的网络流量。"
+      "title": "进程每秒接收的网络流量，不含本机回环。"
     },
     "netSent": {
       "label": "网络发送",
-      "title": "进程每秒发送的网络流量。"
+      "title": "进程每秒发送的网络流量，不含本机回环。"
     },
     "gpuEngine": {
       "label": "GPU 引擎",
@@ -368,12 +368,22 @@
     "signature": {
       "label": "数字签名",
       "title": "程序文件的签名者；未签名或签名未通过验证时标明。"
+    },
+    "netLoopback": {
+      "label": "本机回环",
+      "title": "进程与本机程序之间每秒收发的字节数，不经过网络适配器，也不计入网络列。"
+    },
+    "cores": {
+      "label": "CPU 核心",
+      "title": "进程可使用的核心，受 CPU 集或 CPU 相关性限制；没有限制时为全部核心。"
     }
   },
   "noMatch": "没有与“{query}”匹配的进程",
   "efficiencyCount": "{count} 个进程处于效率模式",
   "suspended": "已暂停",
   "netRates": "发送 {sent}，接收 {received}",
+  "netLoopbackRates": "本机回环：发送 {sent}，接收 {received}",
+  "netLoopbackUnavailable": "特权服务版本较旧，本机回环流量仍计入网络列。请在设置中更新后单独查看。",
   "section": {
     "apps": "应用",
     "background": "后台进程",
@@ -421,12 +431,6 @@
     "belowNormal": "低于正常",
     "normal": "正常"
   },
-  "cpuSets": {
-    "all": "全部核心",
-    "performance": "仅性能核",
-    "efficient": "仅能效核",
-    "custom": "自定义"
-  },
   "power": {
     "veryLow": "非常低",
     "low": "低",
@@ -440,7 +444,7 @@
     "priorityAndCores": "优先级与核心",
     "ioPriority": "I/O 优先级",
     "memoryPriority": "内存优先级",
-    "cpuSets": "CPU 核心",
+    "cores": "CPU 核心",
     "suspend": "暂停进程",
     "resume": "恢复进程",
     "advanced": "高级",
@@ -615,5 +619,57 @@
     "unsigned": "未签名",
     "unsignedHint": "程序文件没有数字签名，无法确认发布者",
     "unsignedCount": "{count} 个进程的程序文件没有数字签名"
+  },
+  "cores": {
+    "all": "全部核心",
+    "performance": "仅性能核",
+    "efficient": "仅能效核",
+    "cache": "缓存组 {index}",
+    "group": "处理器组 {index}",
+    "large": "大缓存",
+    "current": "当前：{cores}",
+    "currentAffinity": "相关性：{cores}",
+    "choose": "选择核心…",
+    "title": "选择 CPU 核心",
+    "recommended": "推荐",
+    "sets": {
+      "name": "CPU 集",
+      "desc": "由 Windows 优先安排在所选核心上运行。不改变程序查询到的相关性，也不影响程序自行绑定的线程。"
+    },
+    "affinity": {
+      "name": "CPU 相关性",
+      "desc": "强制限制可用的核心。程序能查询到这一限制，之后启动的子进程也会继承。"
+    },
+    "invert": "反选",
+    "single": "每核一个线程",
+    "numbers": "CPU 编号",
+    "none": "未选择核心",
+    "chosen": "已选 {cores}",
+    "hint": "拖动可连续选择，按住 Alt 单选线程",
+    "hintCores": "拖动可连续选择",
+    "note": {
+      "all": "不限制核心，由 Windows 在全部核心上调度。",
+      "sets": "通常只在所选核心上运行，进程退出后失效。",
+      "affinity": "程序自行绑定的线程会改用所选核心，恢复默认后也不会还原其原有绑定。",
+      "group": "CPU 相关性只能在同一处理器组内选择。设置后，进程重新启动前无法再使用其他处理器组。",
+      "differ": "这些进程当前使用的核心各不相同，应用后将统一。",
+      "unread": "无法读取当前使用的核心。"
+    },
+    "other": {
+      "affinity": "另有 CPU 相关性限制：{cores}。实际只使用两者共有的核心。",
+      "affinityOnly": "另有 CPU 相关性限制：{cores}。与所选核心没有重合，CPU 集不会生效。",
+      "sets": "另有 CPU 集限制：{cores}。实际只使用两者共有的核心。",
+      "setsIgnored": "另有 CPU 集限制：{cores}。与所选核心没有重合，将以 CPU 相关性为准。",
+      "liftAffinity": "同时取消相关性限制",
+      "liftSets": "同时取消 CPU 集限制"
+    },
+    "error": {
+      "unreadable": "请输入编号或范围，例如 0–7, 16。",
+      "beyond": "最大编号为 {most}。",
+      "groups": "CPU 相关性只能在同一处理器组内选择。",
+      "none": "至少选择一个核心。"
+    },
+    "reset": "恢复默认",
+    "apply": "应用"
   }
 }

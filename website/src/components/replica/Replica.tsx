@@ -293,7 +293,7 @@ export default function Replica({
   // When the details pane shows, as the app's toolbar button cycles it:
   // always, while a process is selected, or never.
   const [detailsMode, setDetailsMode] = useState<DetailsMode>("open");
-  // The pane slides in when it is opened, not when the page is shown again.
+  // The pane fades in when it is opened, not when the page is shown again.
   const [paneEnters, setPaneEnters] = useState(false);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [closed, setClosed] = useState<Set<string>>(() => new Set());

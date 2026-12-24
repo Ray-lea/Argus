@@ -76,6 +76,7 @@
   "workingSet": "작업 집합",
   "commit": "커밋 크기",
   "peak": " (최대 {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "컨텍스트 전환",
   "pageFaults": "페이지 폴트",
   "eventRate": "{value}회/초",

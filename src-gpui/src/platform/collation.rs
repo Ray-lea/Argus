@@ -2,7 +2,6 @@
 //! `argus_view_logic::collation`. Matches Windows Task Manager and File
 //! Explorer ordering: numeric sequences by value, Latin letters before CJK
 //! ideographs, and Chinese ideographs in Pinyin order under `zh-CN`.
-use argus_core::i18n::Locale;
 use argus_view_logic::collation::CollationProvider;
 use std::sync::Arc;
 use windows::core::{PCWSTR, w};
@@ -34,34 +33,32 @@ const SORT_FLAGS: u32 = LCMAP_SORTKEY
     | NORM_LINGUISTIC_CASING
     | SORT_DIGITSASNUMBERS;
 
-fn locale_name(locale: Locale) -> PCWSTR {
-    match locale {
-        Locale::ZhCn => w!("zh-CN"),
-        Locale::ZhTw => w!("zh-TW"),
-        Locale::EnUs => w!("en-US"),
-        Locale::EsEs => w!("es-ES"),
-        Locale::DeDe => w!("de-DE"),
-        Locale::JaJp => w!("ja-JP"),
-        Locale::KoKr => w!("ko-KR"),
-        Locale::FrFr => w!("fr-FR"),
-        Locale::RuRu => w!("ru-RU"),
-        Locale::TrTr => w!("tr-TR"),
-        Locale::PtBr => w!("pt-BR"),
-        Locale::HeIl => w!("he-IL"),
-        Locale::UkUa => w!("uk-UA"),
-        Locale::ArSa => w!("ar-SA"),
+/// `language` as Windows takes a locale's name, with its terminating zero.
+fn locale_name(language: &str) -> [u16; 36] {
+    let mut name = [0; 36];
+    // The last unit stays zero; tags are ASCII and at most 35 long.
+    for (slot, unit) in name[..35].iter_mut().zip(language.encode_utf16()) {
+        *slot = unit;
     }
+    name
 }
 
 /// Stateless Win32 NLS collation provider backed by `kernel32!LCMapStringEx`.
 pub(crate) struct Win32CollationProvider;
 
 impl CollationProvider for Win32CollationProvider {
-    fn sort_key(&self, locale: &Locale, text: &str) -> Option<Arc<[u8]>> {
+    fn sort_key(&self, language: &str, text: &str) -> Option<Arc<[u8]>> {
         if text.is_empty() {
             return Some(Arc::default());
         }
-        let name = locale_name(*locale);
+        // Windows orders by no language's rules where it does not know one.
+        sort_key_in(PCWSTR(locale_name(language).as_ptr()), text)
+            .or_else(|| sort_key_in(w!(""), text))
+    }
+}
+
+fn sort_key_in(name: PCWSTR, text: &str) -> Option<Arc<[u8]>> {
+    {
         let mut stack_utf16 = [0u16; 128];
         let mut heap_utf16 = Vec::new();
         let utf16: &[u16] = {
@@ -142,7 +139,8 @@ impl CollationProvider for Win32CollationProvider {
 
 #[cfg(test)]
 mod tests {
-    use super::{Locale, Win32CollationProvider};
+    use super::Win32CollationProvider;
+    use argus_core::i18n::Locale;
     use argus_view_logic::collation::key_with;
 
     /// Sorts `names` in `locale` without touching the process-wide locale.
@@ -150,7 +148,7 @@ mod tests {
         let provider = Win32CollationProvider;
         let mut names: Vec<_> = names
             .iter()
-            .map(|name| (key_with(&provider, &locale, name), name.to_string()))
+            .map(|name| (key_with(&provider, locale.tag(), name), name.to_string()))
             .collect();
         names.sort_by(|a, b| a.0.cmp(&b.0));
         names.into_iter().map(|(_, name)| name).collect()
@@ -224,27 +222,29 @@ mod tests {
     fn case_and_accents_do_not_order_names() {
         let provider = Win32CollationProvider;
         assert_eq!(
-            key_with(&provider, &Locale::EnUs, ""),
-            key_with(&provider, &Locale::ZhCn, "")
+            key_with(&provider, Locale::EnUs.tag(), ""),
+            key_with(&provider, Locale::ZhCn.tag(), "")
         );
-        for locale in Locale::ALL {
+        // One Windows has no rules for is ordered by no language's.
+        let others = ["nl-NL", "sr-Latn-RS", "tlh"];
+        for language in Locale::ALL.map(Locale::tag).into_iter().chain(others) {
             for (a, b) in [("Résumé", "RESUME"), ("Zeta", "zeta"), ("ärger", "Arger")] {
                 assert_eq!(
-                    key_with(&provider, &locale, a),
-                    key_with(&provider, &locale, b),
+                    key_with(&provider, language, a),
+                    key_with(&provider, language, b),
                     "{a} {b}"
                 );
             }
             assert!(
-                key_with(&provider, &locale, "item09") < key_with(&provider, &locale, "item10")
+                key_with(&provider, language, "item09") < key_with(&provider, language, "item10")
             );
-            assert!(key_with(&provider, &locale, "a2b") < key_with(&provider, &locale, "a10b"));
+            assert!(key_with(&provider, language, "a2b") < key_with(&provider, language, "a10b"));
         }
         let long_a = format!("{}9", "东方财富终端".repeat(40));
         let long_b = format!("{}10", "东方财富终端".repeat(40));
         assert!(
-            key_with(&provider, &Locale::ZhCn, &long_a)
-                < key_with(&provider, &Locale::ZhCn, &long_b)
+            key_with(&provider, Locale::ZhCn.tag(), &long_a)
+                < key_with(&provider, Locale::ZhCn.tag(), &long_b)
         );
     }
 }

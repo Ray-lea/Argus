@@ -155,7 +155,6 @@
     "source": "Source: {source}",
     "smuPending": "Reading extended sensors",
     "smuUnavailable": "Extended sensors unavailable",
-    "smuUnsupported": "Unrecognized sensor table: {version}",
     "columnCore": "Core",
     "columnClock": "Clock",
     "columnEffective": "Effective clock",
@@ -417,6 +416,7 @@
       "serviceOutdated": "Update the privileged service in Settings → Permissions for more SMART data.",
       "smartDisabled": "SMART is disabled on this device."
     },
+    "vendorDriver": "This disk is served by the vendor’s storage driver ({driver}). Health queries can make some vendor drivers destabilize Windows, so Argus reads health and temperature only through the NVMe driver included with Windows.",
     "device": "Device information",
     "model": "Model",
     "firmware": "Firmware",

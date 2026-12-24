@@ -222,11 +222,7 @@ impl Desktop {
             .cloned()
             .collect();
         if kind == RegionKind::Details {
-            self.charts
-                .pane_motion
-                .borrow_mut()
-                .charts
-                .clone_from(&added);
+            self.charts.pane_fade.charts.borrow_mut().clone_from(&added);
         }
         self.nav.regions.charts.insert(kind, added);
         self.prune_inactive_charts();
@@ -238,17 +234,26 @@ impl Desktop {
     /// moved parts of it with live transforms), or the whole desktop when the
     /// page is not a region of its own.
     pub(super) fn render_page_later(&self, cx: &Context<Self>) -> impl FnOnce(&mut App) + 'static {
-        let page = self
+        self.render_region_later(RegionKind::Page, cx)
+    }
+
+    /// `render_page_later` for one region alone.
+    pub(super) fn render_region_later(
+        &self,
+        kind: RegionKind,
+        cx: &Context<Self>,
+    ) -> impl FnOnce(&mut App) + 'static {
+        let region = self
             .nav
             .regions
             .views
-            .get(&RegionKind::Page)
-            .map(|page| page.downgrade());
+            .get(&kind)
+            .map(|region| region.downgrade());
         let desktop = cx.entity().downgrade();
         move |cx| {
-            let rendered = page
-                .and_then(|page| page.upgrade())
-                .map(|page| cx.notify(page.entity_id()))
+            let rendered = region
+                .and_then(|region| region.upgrade())
+                .map(|region| cx.notify(region.entity_id()))
                 .is_some();
             if !rendered {
                 let _ = desktop.update(cx, |_, cx| cx.notify());
@@ -259,7 +264,7 @@ impl Desktop {
     /// Stops drawing the charts a region built (it renders them again, or is gone).
     fn forget_region_charts(&mut self, kind: RegionKind) {
         if kind == RegionKind::Details {
-            self.charts.pane_motion.borrow_mut().charts.clear();
+            self.charts.pane_fade.charts.borrow_mut().clear();
         }
         if let Some(ids) = self.nav.regions.charts.remove(&kind) {
             let mut active = self.charts.active.borrow_mut();
