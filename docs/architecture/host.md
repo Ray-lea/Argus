@@ -277,6 +277,8 @@ Shell 报告 `NIN_POPUPOPEN` 后，主窗口的原生计时器（`SetTimer`）�
 
 `WM_MOUSELEAVE` 照常交给 GPUI，卡片不随之关闭。界面读取指针位置，指针离开小窗口与卡片 350 ms 后关闭卡片（`Desktop::watch_monitor_card`）。左键或右键按下时以 `DesktopMonitorEvent::Press` 立即关闭。鼠标穿透时窗口收不到指针消息，不打开卡片。
 
+两个监控各有一项 `card` 设置（`DesktopMonitor::card`、`TaskbarMonitor::card`，默认开启），决定悬停是否打开卡片。宿主照常报告停留，两个监控的请求都在 `Desktop::open_monitor_card` 按各自的设置判断；关闭时按没有卡片的读数处理，已打开的卡片随之关闭。
+
 ## 任务栏监控
 
 任务栏监控（`shell/taskbar.rs`）是所选显示器任务栏的分层子窗口，运行在独立线程 `argus-taskbar` 的消息循环中。单独的线程使界面线程繁忙时不阻塞任务栏，Explorer 卡顿也只影响这个线程。窗口带 `WS_EX_NOPARENTNOTIFY`，创建与销毁不向 Explorer 发送通知。
@@ -373,7 +375,7 @@ Windows 11 原生任务栏也保留经典任务栏的按钮区窗口：条带（
 
 #### 悬停与读数卡片
 
-相邻且属同一设备的读数合并为同一悬停块（`Spot::target`），悬停时整块高亮并居中锚定卡片（电池与正常运行时间无卡片）。卡片内容由 `argus_view_logic::reading_card` 算出主读数、三项指标、60 点时间线与按应用聚合的前 5 名占用（GPU 按单适配器最忙引擎聚合，磁盘与网络注明整机口径或未连接状态）。
+相邻且属同一设备的读数合并为同一悬停块（`Spot::target`），悬停时整块高亮并居中锚定卡片（电池与正常运行时间无卡片）。高亮表示该处有卡片，因此关闭**悬停时显示读数卡片**（`Look::card`）后均不高亮。卡片内容由 `argus_view_logic::reading_card` 算出主读数、三项指标、60 点时间线与按应用聚合的前 5 名占用（GPU 按单适配器最忙引擎聚合，磁盘与网络注明整机口径或未连接状态）。
 
 #### 切换与关闭卡片
 

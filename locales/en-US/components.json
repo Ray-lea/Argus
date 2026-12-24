@@ -291,6 +291,10 @@
     },
     "devices": {
       "swap": "Swap the two readings"
+    },
+    "card": {
+      "title": "Reading card on hover",
+      "desc": "While the pointer rests on a group of readings, shows an overview of its device and the busiest apps beside it. Not shown while “Click-through” is on."
     }
   },
   "taskbar": {
@@ -480,6 +484,10 @@
       "fromTop": "From the taskbar's top",
       "hint": "Drag the monitor to move it; it snaps to the edge and to the farthest point that shows every reading. Clicking elsewhere also finishes.",
       "done": "Done"
+    },
+    "card": {
+      "title": "Reading card on hover",
+      "desc": "While the pointer rests on a reading, shows an overview of its device and the busiest apps; on “+N”, lists the readings not shown."
     }
   },
   "planned": {

@@ -1,5 +1,5 @@
 {
-  "about": "核对指针在任务栏监控上时的悬停底色：只点亮指针所在、有读数卡片的那一块，指针移到另一块时底色随之移动。相邻且属于同一设备的读数（打开同一张卡片）合为一块，单独一项读数自成一块。测试实例不接收系统的指针，测试控制 `taskbarHover` 取读数的键（如 `cpu`）或 true（“+N”）时如同指针移到该处，false 如同指针离开任务栏监控；检查字段 `monitors.taskbarLit` 给出当前点亮的块（以块中第一项读数的键表示，“+N”为 true）、它在监控窗口中的范围与各部分（`parts`），未点亮时为 null。两行标签中每项读数点亮自己那一行，宽出本列少许；一对速率（接收与发送）作为一项点亮两行，单行标签中则跨两列点亮；电池电量与运行时间没有卡片，指针停在其上时不点亮。同一块的各行连同其间的空隙连成一片圆角底色，如 CPU 及其温度占满一列、功耗在下一列的上行时点亮为 L 形，功耗下方的内存不点亮。胶囊与曲线样式点亮读数自身的胶囊与卡片底色，同一块的各自一起点亮；数字样式点亮读数所在的整段高度，同一块连成一片；“+N”点亮自身的底色；左侧垂直任务栏上，读数点亮整列宽度的一段。依次捕获上述各种情形。替身任务栏的颜色随系统的任务栏，不随应用主题。",
+  "about": "核对指针在任务栏监控上时的悬停底色：只点亮指针所在、有读数卡片的那一块，指针移到另一块时底色随之移动。相邻且属于同一设备的读数（打开同一张卡片）合为一块，单独一项读数自成一块。测试实例不接收系统的指针，测试控制 `taskbarHover` 取读数的键（如 `cpu`）或 true（“+N”）时如同指针移到该处，false 如同指针离开任务栏监控；检查字段 `monitors.taskbarLit` 给出当前点亮的块（以块中第一项读数的键表示，“+N”为 true）、它在监控窗口中的范围与各部分（`parts`），未点亮时为 null。两行标签中每项读数点亮自己那一行，宽出本列少许；一对速率（接收与发送）作为一项点亮两行，单行标签中则跨两列点亮；电池电量与运行时间没有卡片，指针停在其上时不点亮；关闭**悬停时显示读数卡片**（`card` 为 false）后均不点亮。同一块的各行连同其间的空隙连成一片圆角底色，如 CPU 及其温度占满一列、功耗在下一列的上行时点亮为 L 形，功耗下方的内存不点亮。胶囊与曲线样式点亮读数自身的胶囊与卡片底色，同一块的各自一起点亮；数字样式点亮读数所在的整段高度，同一块连成一片；“+N”点亮自身的底色；左侧垂直任务栏上，读数点亮整列宽度的一段。依次捕获上述各种情形。替身任务栏的颜色随系统的任务栏，不随应用主题。",
   "window": [1100, 900],
   "steps": [
     {"note":"two rows of labels: CPU over memory, GPU over the disk, the rates in a column of their own, the battery over the uptime"},
@@ -25,6 +25,13 @@
     {"inspect":"layout","label":"gpu","expect":{"monitors.taskbarLit.target":"gpu"}},
     {"control":{"taskbarHover":false},"wait":400},
     {"inspect":"layout","label":"left","expect":{"monitors.taskbarLit":null}},
+    {"note":"with the cards turned off nothing lights up; turned on again, the reading under the pointer does"},
+    {"control":{"taskbarMonitor":{"card":false}},"wait":600},
+    {"control":{"taskbarHover":"gpu"},"wait":400,"captureWindow":{"name":"labels-cards-off","class":"ArgusTestTaskbar"}},
+    {"inspect":"layout","label":"cards-off","expect":{"monitors.taskbarLit":null}},
+    {"control":{"taskbarMonitor":{"card":true}},"wait":600},
+    {"inspect":"layout","label":"cards-on","expect":{"monitors.taskbarLit.target":"gpu"}},
+    {"control":{"taskbarHover":false},"wait":400},
     {"note":"one row of labels: the rates' two columns light up as one"},
     {"control":{"taskbarMonitor":{"rows":1}},"wait":1200},
     {"control":{"taskbarHover":"network"},"wait":400,"captureWindow":{"name":"one-row-network","class":"ArgusTestTaskbar"}},

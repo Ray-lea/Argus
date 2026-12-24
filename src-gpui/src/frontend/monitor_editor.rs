@@ -615,7 +615,9 @@ impl Desktop {
             (Tab::Content, Monitor::Desktop) => self.device_list(monitor, two, window, cx),
             (Tab::Content, Monitor::Taskbar) => {
                 let (devices, _) = self.device_list(monitor, false, window, cx);
-                (devices, self.format_cards(cx))
+                let mut second = self.format_cards(cx);
+                second.push(self.bar_card_card(window, cx));
+                (devices, second)
             }
             (Tab::Look, Monitor::Desktop) => self.desk_look_cards(window, cx),
             (Tab::Look, Monitor::Taskbar) => self.bar_look_cards(window, cx),

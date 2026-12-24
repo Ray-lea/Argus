@@ -45,6 +45,27 @@ impl Desktop {
         )
     }
 
+    /// What the taskbar monitor shows of a reading the pointer rests on.
+    pub(super) fn bar_card_card(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let title = "components.taskbar.card.title";
+        let toggle = self.setting_toggle(
+            "editor-taskbarCard",
+            title,
+            self.held.settings.taskbar_monitor.card,
+            |on| {
+                AppCommand::SetTaskbarMonitor(TaskbarMonitorPatch {
+                    card: Some(on),
+                    ..Default::default()
+                })
+            },
+            window,
+            cx,
+        );
+        let desc = label("components.taskbar.card.desc");
+        let row = self.editor_row(label(title), Some(desc), vec![toggle]);
+        self.editor_card(None, vec![row])
+    }
+
     /// The taskbar monitor's look: its style and text first, then its
     /// colours.
     pub(super) fn bar_look_cards(

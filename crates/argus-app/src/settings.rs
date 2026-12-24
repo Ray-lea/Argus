@@ -962,6 +962,7 @@ mod tests {
                 topmost: false,
                 locked: true,
                 click_through: true,
+                card: false,
                 value_color_mode: ColorMode::Custom,
                 value_color: "#46CFF4".into(),
                 opacity: 70,
@@ -1000,6 +1001,7 @@ mod tests {
                 value_color_mode: ColorMode::Custom,
                 value_color: "#4FD18B".into(),
                 opacity: 70,
+                card: false,
                 display: r"\\?\DISPLAY#ACM0001#5&1&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}"
                     .into(),
                 format: ValueFormat {

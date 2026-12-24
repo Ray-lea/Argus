@@ -485,6 +485,9 @@ pub struct DesktopMonitor {
     pub locked: bool,
     /// Clicks pass through it to the windows below.
     pub click_through: bool,
+    /// The pointer resting on a group of readings opens the card of its
+    /// device beside the window.
+    pub card: bool,
     /// Normal value color mode (`system` or `custom`).
     #[serde(deserialize_with = "lenient_monitor")]
     pub value_color_mode: ColorMode,
@@ -549,6 +552,7 @@ impl Default for DesktopMonitor {
             topmost: true,
             locked: false,
             click_through: false,
+            card: true,
             value_color_mode: ColorMode::Monochrome,
             value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
@@ -998,6 +1002,9 @@ pub struct TaskbarMonitor {
     /// How opaque the monitor is, percent; one of `MONITOR_OPACITIES`. The
     /// taskbar's own background always shows through.
     pub opacity: u8,
+    /// The pointer resting on it opens a card: of the device whose readings
+    /// it is on, or of the readings with no room.
+    pub card: bool,
     /// The display whose taskbar it sits on, by what keeps that display
     /// apart across restarts (its monitor's device path); empty for the
     /// primary display, whichever that is. While that display is away or
@@ -1099,6 +1106,7 @@ impl Default for TaskbarMonitor {
             value_color_mode: ColorMode::Monochrome,
             value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
+            card: true,
             display: String::new(),
             format: ValueFormat::default(),
             names: BTreeMap::new(),

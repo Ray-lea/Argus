@@ -1870,7 +1870,10 @@ impl Worker {
             self.placed = Some(placed);
         }
         pass_pointer(window, tucked_away(host, bar));
-        if changed && !drawn {
+        // Turning the cards on or off under the pointer changes nothing but
+        // what lights up.
+        let relit = self.lit() != *LIT.lock().unwrap();
+        if (changed || relit) && !drawn {
             self.draw(window, scale);
         }
         self.shown(self.readings_rect(window));
@@ -1956,9 +1959,10 @@ impl Worker {
     /// What lights up under the pointer: the block of readings it is on
     /// (a device's, all of them at once) when that has a card (a battery's
     /// charge and the time since Windows started have none), or the mark
-    /// counting the readings cut.
+    /// counting the readings cut. Nothing does while the cards are turned
+    /// off.
     fn lit(&self) -> Option<Glow> {
-        if !self.hover {
+        if !self.hover || !self.shared.state.lock().unwrap().look.card {
             return None;
         }
         let target = self.under.as_ref()?;
