@@ -380,6 +380,10 @@
     "netLoopback": {
       "label": "Bucle invertido",
       "title": "Bytes intercambiados por segundo con programas de este equipo. Este tráfico no pasa por ningún adaptador de red y la columna Red no lo incluye."
+    },
+    "cores": {
+      "label": "Núcleos de CPU",
+      "title": "Núcleos que puede usar el proceso, limitados por conjuntos de CPU o por la afinidad de CPU; todos si no hay límite."
     }
   },
   "noMatch": "Ningún proceso coincide con “{query}”",

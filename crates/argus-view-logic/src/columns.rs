@@ -30,6 +30,9 @@ pub enum Format {
     /// An estimate shown as one of `argus_core::power::LEVELS`, summed over
     /// a group's members and sorted by the level it shows.
     Power,
+    /// The logical processors a process is kept to, drawn and by name
+    /// (`Row::core_limits`); an app shows what all its processes share.
+    Cores,
 }
 
 #[repr(u8)]
@@ -68,6 +71,7 @@ pub enum ProcessColumn {
     CpuUserTime,
     CpuKernelTime,
     BasePriority,
+    Cores,
     ContextSwitchRate,
     ContextSwitches,
     Mem,
@@ -171,6 +175,7 @@ impl ProcessColumn {
             "cpuUserTime" => Some(Self::CpuUserTime),
             "cpuKernelTime" => Some(Self::CpuKernelTime),
             "basePriority" => Some(Self::BasePriority),
+            "cores" => Some(Self::Cores),
             "contextSwitchRate" => Some(Self::ContextSwitchRate),
             "contextSwitches" => Some(Self::ContextSwitches),
             "mem" => Some(Self::Mem),
@@ -332,6 +337,7 @@ impl ProcessColumn {
                 | Self::Signature
                 | Self::Architecture
                 | Self::CommandLine
+                | Self::Cores
                 | Self::MemoryPriority
                 | Self::IoPriority
                 | Self::GpuEngine
@@ -456,6 +462,7 @@ impl ProcessColumn {
             | Self::Signature
             | Self::Architecture
             | Self::CommandLine
+            | Self::Cores
             | Self::MemoryPriority
             | Self::IoPriority
             | Self::GpuEngine
@@ -725,6 +732,7 @@ pub const DEFINITIONS: &[Definition] = &[
         100.,
         false,
     ),
+    column(ProcessColumn::Cores, "cores", "cpu", Cores, 180., false),
     column(
         ProcessColumn::ContextSwitchRate,
         "contextSwitchRate",

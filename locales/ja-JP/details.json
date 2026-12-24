@@ -82,6 +82,7 @@
   "workingSet": "ワーキング セット",
   "commit": "コミット サイズ",
   "peak": "（最大 {value}）",
+  "inBrackets": "（{text}）",
   "contextSwitches": "コンテキスト スイッチ",
   "pageFaults": "ページ フォールト",
   "eventRate": "{value} 回/秒",

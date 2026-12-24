@@ -4,7 +4,8 @@
 use super::*;
 use argus_core::ProcessRow;
 use argus_core::actions::{CoreChange, CoreLimits, Processors};
-use argus_view_logic::cores::{Layout, Means, Part, Preset, ranges};
+use argus_view_logic::cores::{Layout, Lit, Means, Part, Preset, ranges, shared};
+use argus_view_logic::model::Row;
 
 /// What a menu item has to do with the processor's cores.
 #[derive(Clone)]
@@ -95,13 +96,65 @@ fn quick(layout: &Layout, preset: &Preset) -> CoreChange {
     }
 }
 
-/// What every process is kept to; `None` when they differ or one can't be
-/// read.
-pub(super) fn shared<'a>(
-    mut limits: impl Iterator<Item = Option<&'a CoreLimits>>,
-) -> Option<&'a CoreLimits> {
-    let first = limits.next()??;
-    limits.all(|other| other == Some(first)).then_some(first)
+/// What a row of the process list is kept to, and the processor it is of.
+pub(super) fn of_row(row: &Row) -> Option<(Rc<Layout>, &CoreLimits)> {
+    let limits = row.core_limits()?;
+    Some((Layout::shared(&row.snapshot()?.hardware.cpu)?, limits))
+}
+
+/// What a process is kept to, in the few words of a cell: the cores left, and
+/// that an affinity has a part in it.
+pub(super) fn brief_limits(layout: &Layout, limits: &CoreLimits) -> String {
+    if limits.is_free() {
+        return label("processes.cores.all");
+    }
+    let cores = named(layout, &layout.effective(limits));
+    if limits.affinity.is_empty() {
+        cores
+    } else {
+        tr!("processes.cores.currentAffinity", cores = cores)
+    }
+}
+
+/// What one of the means keeps a process to, in full: a part of the processor
+/// by its name or else every number, and how many threads those are; nothing
+/// is limited without the second.
+pub(super) fn told(layout: &Layout, processors: &Processors) -> (String, Option<String>) {
+    if processors.is_empty() {
+        return (label("processes.cores.all"), None);
+    }
+    let numbers = layout.numbers(processors);
+    let cores = layout
+        .named(&numbers)
+        .map_or_else(|| ranges(&numbers), |preset| choice_name(&preset));
+    (cores, Some(threads(numbers.len())))
+}
+
+/// The name of a means, as the picker has it.
+pub(super) fn means_name(means: Means) -> String {
+    label(match means {
+        Means::Sets => "processes.cores.sets.name",
+        Means::Affinity => "processes.cores.affinity.name",
+    })
+}
+
+/// Each means that limits a process and what to, a line apiece; `None` where
+/// neither does.
+pub(super) fn limits_hint(layout: &Layout, limits: &CoreLimits) -> Option<String> {
+    let lines: Vec<String> = [Means::Sets, Means::Affinity]
+        .into_iter()
+        .filter(|means| !means.of(limits).is_empty())
+        .map(|means| {
+            let (cores, count) = told(layout, means.of(limits));
+            let value = [Some(cores), count].into_iter().flatten();
+            tr!(
+                "details.copy.field",
+                name = means_name(means),
+                value = value.collect::<Vec<_>>().join(" · ")
+            )
+        })
+        .collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 /// The page of a process menu that chooses the cores of `members`.
@@ -207,10 +260,66 @@ pub(super) fn strip(layout: &Layout, shown: &[usize], p: Palette) -> Div {
         }))
 }
 
+/// The room of a strip in a cell, and the space between it and its text.
+pub(super) const CELL_STRIP: f32 = 76.;
+pub(super) const CELL_STRIP_GAP: f32 = 8.;
+/// The least room worth sharing with a strip: with less, the text needs all
+/// of it.
+pub(super) const CELL_WITH_STRIP: f32 = CELL_STRIP + CELL_STRIP_GAP + 64.;
+const CELL_STRIP_HEIGHT: f32 = 10.;
+
+/// `strip` for a cell of a list: one element that fills the cells itself, on
+/// whole device pixels, where a box for each would be too many and too fine.
+pub(super) fn cell_strip(
+    layout: &Layout,
+    shown: &[usize],
+    p: Palette,
+    window: &Window,
+) -> impl IntoElement + use<> {
+    let scale = window.scale_factor();
+    let device = move |length: f32| (length * scale).floor().max(1.) as u32;
+    let (width, runs) = layout.strip(shown, device(CELL_STRIP), device(1.));
+    let length = move |device: u32| px(device as f32 / scale);
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let origin = window.pixel_snap_point(bounds.origin);
+            for run in &runs {
+                // As the interface reads: a canvas does not mirror by itself.
+                let start = if gpui_kit::gpui::is_right_to_left_interface() {
+                    width - run.start - run.width
+                } else {
+                    run.start
+                };
+                let cell = |top: Pixels| {
+                    Bounds::new(
+                        origin + point(length(start), top),
+                        size(length(run.width), bounds.size.height - top),
+                    )
+                };
+                let lit = color(run.part, p);
+                match run.lit {
+                    Lit::All => window.paint_quad(fill(cell(px(0.)), lit)),
+                    Lit::None => window.paint_quad(fill(cell(px(0.)), p.stroke_strong)),
+                    // Filled halfway, as a gauge would be.
+                    Lit::Part => {
+                        let middle = length(device(CELL_STRIP_HEIGHT / 2.));
+                        window.paint_quad(fill(cell(px(0.)), p.stroke_strong));
+                        window.paint_quad(fill(cell(middle), lit));
+                    }
+                }
+            }
+        },
+    )
+    .w(length(width))
+    .h(px(CELL_STRIP_HEIGHT))
+    .flex_shrink_0()
+}
+
 impl Desktop {
     /// The processor's cores; `None` before the first sample.
     pub(super) fn processor_layout(&self) -> Option<Rc<Layout>> {
-        Layout::of(&self.snapshot.as_deref()?.hardware.cpu).map(Rc::new)
+        Layout::shared(&self.snapshot.as_deref()?.hardware.cpu)
     }
 
     /// What a process of the list is kept to; `None` when it is gone or that

@@ -380,6 +380,10 @@
     "netLoopback": {
       "label": "Loopback",
       "title": "Bytes trocados por segundo com programas deste computador. Esse tráfego não passa por nenhum adaptador de rede e não entra na coluna Rede."
+    },
+    "cores": {
+      "label": "Núcleos da CPU",
+      "title": "Núcleos que o processo pode usar, limitados por conjuntos de CPU ou pela afinidade da CPU; todos quando não há limite."
     }
   },
   "noMatch": "Nenhum processo corresponde a “{query}”",

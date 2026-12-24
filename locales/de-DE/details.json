@@ -85,6 +85,7 @@
   "workingSet": "Arbeitssatz",
   "commit": "Zugesicherte Größe",
   "peak": " (max. {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "Kontextwechsel",
   "pageFaults": "Seitenfehler",
   "eventRate": "{value}/s",

@@ -88,6 +88,7 @@
   "workingSet": "ערכת עבודה",
   "commit": "גודל הקצאה",
   "peak": " (שיא {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "החלפות הקשר",
   "pageFaults": "שגיאות דף",
   "eventRate": "{value}/s",

@@ -9,7 +9,7 @@ use crate::frontend::cores::{self, choice_name, part_name, threads};
 use crate::frontend::layout::anchor_probe;
 use argus_core::actions::CoreLimits;
 use argus_view_logic::cores::{
-    Extent, Layout, Means, NARROWEST, Part, Picker, Preset, RangeError, Step, ranges,
+    Extent, Layout, Means, NARROWEST, Part, Picker, Preset, RangeError, Step, ranges, shared,
 };
 use gpui_kit::component::dialog::Dialog;
 use widgets::{ButtonExt, Tone};
@@ -191,7 +191,7 @@ impl Desktop {
                 )
             })
             .collect();
-        let shared = cores::shared(limits.iter().copied()).cloned();
+        let shared = shared(limits.iter().copied()).cloned();
         let known = match &shared {
             Some(_) => Known::Shared,
             None if limits.iter().all(Option::is_some) => Known::Differ,

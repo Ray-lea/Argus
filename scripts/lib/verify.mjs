@@ -69,7 +69,7 @@ export const STEP_RULES = [
   // The mark under an app's icon and the type column's cells.
   [/^src-gpui\/src\/frontend\/tables\/(cells|schema|widths)\.rs$/, ["process-app-marker"]],
   [/^src-gpui\/src\/frontend\/tables\/export\.rs$|^src-gpui\/src\/frontend\/list_copy\.rs$/, ["table-csv", "process-copy"]],
-  [/^src-gpui\/src\/frontend\/columns|^crates\/argus-view-logic\/src\/columns\.rs$/, ["list-columns", "column-drag", "process-facts", "process-counters", "power-columns", "header-menu", "process-no-gpu", "process-app-marker", "process-network-slots", "process-network-loopback"]],
+  [/^src-gpui\/src\/frontend\/columns|^crates\/argus-view-logic\/src\/columns\.rs$/, ["list-columns", "column-drag", "process-facts", "process-counters", "power-columns", "header-menu", "process-no-gpu", "process-app-marker", "process-network-slots", "process-network-loopback", "process-cores-column"]],
   [/^src-gpui\/src\/frontend\/menus(\.rs$|\/)/, ["header-menu", "performance-menus", "history-menus", "process-tree", "process-dump", "process-copy", "process-window", "process-window-rows", "process-menu-overflow", "process-priority", "process-selection", "process-suspend"]],
   [/^src-gpui\/src\/platform\/collation\.rs$/, ["process-groups", "process-selection", "process-copy", "details-peek"]],
   [/^src-gpui\/src\/frontend\/(lists|collation|type_search)\.rs$|^crates\/argus-view-logic\/src\/collation\.rs$/, ["process-tree", "process-groups", "process-order-held", "process-visibility"]],
@@ -95,7 +95,9 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/dialogs\/process_actions\.rs$/, ["process-suspend", "criticality-unknown", "process-dump"]],
   [/^src-gpui\/src\/frontend\/dialogs\/service_actions\.rs$/, ["delete-entries"]],
   // The cores a process may use: the page of its menu and the picker.
-  [/^src-gpui\/src\/frontend\/(cores\.rs|dialogs\/core_(picker|change)\.rs)$|^crates\/argus-view-logic\/src\/cores\.rs$/, ["process-cores", "process-priority"]],
+  [/^src-gpui\/src\/frontend\/(cores\.rs|dialogs\/core_(picker|change)\.rs)$|^crates\/argus-view-logic\/src\/cores(\.rs$|\/)/, ["process-cores", "process-priority"]],
+  // And where they are told: the column of the list and the details.
+  [/^src-gpui\/src\/frontend\/(cores\.rs|tables\/(cells|display|schema|sorting|widths)\.rs|pages\/details(\/sheet)?\.rs)$|^crates\/argus-view-logic\/src\/cores(\.rs$|\/)/, ["process-cores-column"]],
   // The rules window; it draws the core picker's map too.
   [/^src-gpui\/src\/frontend\/(rules(\.rs$|\/)|pages\/settings\/rules\.rs$|dialogs\/core_picker\.rs$)|^crates\/(argus-view-logic\/src\/rules\.rs$|argus-core\/src\/rules(\.rs$|\/))/, ["rules-window"]],
   [/^src-gpui\/src\/frontend\/dialogs\/hide_tray\.rs$/, ["tray-hide"]],

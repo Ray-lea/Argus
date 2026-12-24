@@ -88,6 +88,7 @@
   "workingSet": "Plage de travail",
   "commit": "Taille de validation",
   "peak": " (max. {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "Changements de contexte",
   "pageFaults": "Défauts de page",
   "eventRate": "{value}/s",

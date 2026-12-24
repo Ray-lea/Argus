@@ -198,6 +198,7 @@
     "details.handles",
     "details.hardFaultRate",
     "details.hardFaults",
+    "details.inBrackets",
     "details.inspector.",
     "details.integrity",
     "details.netNeedsAdmin",

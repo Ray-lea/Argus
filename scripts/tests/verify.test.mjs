@@ -171,6 +171,8 @@ test("the interface's logic outside GPUI runs the step files of the module that 
   ])
     assert.deepEqual(stepFilesFor(moved), stepFilesFor(old), moved);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/core_grid.rs"), ["cpu-cores"]);
+  for (const file of ["cores.rs", "cores/reading.rs"])
+    assert.deepEqual(stepFilesFor(`crates/argus-view-logic/src/${file}`), ["process-cores", "process-priority", "process-cores-column"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/process_tree.rs"), ["process-tree"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/user_groups.rs"), ["process-users"]);
   assert.deepEqual(

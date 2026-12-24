@@ -378,6 +378,10 @@
     "netLoopback": {
       "label": "Loopback",
       "title": "Pro Sekunde mit Programmen auf diesem Computer ausgetauschte Bytes. Dieser Datenverkehr läuft über keinen Netzwerkadapter und ist in der Spalte „Netzwerk“ nicht enthalten."
+    },
+    "cores": {
+      "label": "CPU-Kerne",
+      "title": "Kerne, die der Prozess verwenden darf, begrenzt durch CPU-Sets oder CPU-Zugehörigkeit; ohne Begrenzung alle Kerne."
     }
   },
   "noMatch": "Keine Prozesse stimmen mit „{query}“ überein.",

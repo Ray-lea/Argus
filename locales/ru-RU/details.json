@@ -91,6 +91,7 @@
   "workingSet": "Рабочий набор",
   "commit": "Объём выделенной памяти",
   "peak": " (пик {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "Переключения контекста",
   "pageFaults": "Ошибки страниц",
   "eventRate": "{value}/с",

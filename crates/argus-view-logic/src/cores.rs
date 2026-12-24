@@ -6,6 +6,9 @@
 use argus_core::actions::{CoreChange, CoreLimits, Processors};
 use argus_core::hardware::CpuInfo;
 
+mod reading;
+pub use reading::{Lit, Run, compare, kept_to, shared};
+
 /// What a part of the processor is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
@@ -282,17 +285,9 @@ impl Layout {
             .unwrap_or(1)
     }
 
-    /// What a process kept to `limits` has left: what both means hold, or the
-    /// affinity alone where they have nothing in common.
+    /// The numbers of what a process kept to `limits` has left (`kept_to`).
     pub fn effective(&self, limits: &CoreLimits) -> Vec<usize> {
-        let affinity = self.numbers(&limits.affinity);
-        let sets = self.numbers(&limits.sets);
-        let both: Vec<usize> = affinity
-            .iter()
-            .copied()
-            .filter(|number| sets.binary_search(number).is_ok())
-            .collect();
-        if both.is_empty() { affinity } else { both }
+        self.numbers(&kept_to(limits))
     }
 
     /// The processor groups, where there is more than one.
@@ -956,7 +951,7 @@ mod tests {
     use argus_core::hardware::{CpuThread, L3Cache};
 
     /// Runs of cores: (cores, threads each, kind, cache). Groups of `split`.
-    fn cpu(
+    pub(super) fn cpu(
         runs: &[(usize, usize, u8, Option<u16>)],
         caches: &[(u64, bool)],
         split: usize,
@@ -986,7 +981,7 @@ mod tests {
         cpu
     }
 
-    fn hybrid() -> Layout {
+    pub(super) fn hybrid() -> Layout {
         Layout::of(&cpu(
             &[(6, 2, 0, Some(0)), (8, 1, 1, Some(0)), (2, 1, 2, None)],
             &[(24, false)],
@@ -995,7 +990,7 @@ mod tests {
         .unwrap()
     }
 
-    fn two_ccds() -> Layout {
+    pub(super) fn two_ccds() -> Layout {
         Layout::of(&cpu(
             &[(8, 2, 0, Some(0)), (8, 2, 0, Some(1))],
             &[(96, true), (32, true)],

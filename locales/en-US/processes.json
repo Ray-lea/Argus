@@ -378,6 +378,10 @@
     "netLoopback": {
       "label": "Loopback",
       "title": "Bytes exchanged with programs on this computer per second. This traffic passes no network adapter, and the Network column leaves it out."
+    },
+    "cores": {
+      "label": "CPU cores",
+      "title": "The cores the process may use, as limited by CPU Sets or CPU affinity; all cores when nothing limits it."
     }
   },
   "noMatch": "No processes match “{query}”",

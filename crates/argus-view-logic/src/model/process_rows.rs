@@ -12,6 +12,7 @@ use super::{
 };
 use crate::collation::{self, SortKey};
 use crate::columns::{self, Format, ProcessColumn};
+use crate::cores;
 use crate::gpu_usage::{self, GpuUsage};
 use crate::signatures;
 use crate::views::ProcessView;
@@ -193,6 +194,13 @@ pub(super) fn compare_rows(a: &Row, b: &Row, sort: ProcessColumn, descending: bo
         // By the level shown, like the other figures at their precision.
         col if col.format() == Format::Power => match (a.metric_value(col), b.metric_value(col)) {
             (Some(a), Some(b)) => direct(columns::power_level(a).cmp(&columns::power_level(b))),
+            (None, None) => Ordering::Equal,
+            (None, _) => Ordering::Greater,
+            (_, None) => Ordering::Less,
+        }
+        .then_with(by_name),
+        ProcessColumn::Cores => match (a.core_limits(), b.core_limits()) {
+            (Some(a), Some(b)) => direct(cores::compare(a, b)),
             (None, None) => Ordering::Equal,
             (None, _) => Ordering::Greater,
             (_, None) => Ordering::Less,

@@ -380,6 +380,10 @@
     "netLoopback": {
       "label": "Bouclage",
       "title": "Octets échangés par seconde avec des programmes de cet ordinateur. Ce trafic ne passe par aucune carte réseau et n’est pas compris dans la colonne Réseau."
+    },
+    "cores": {
+      "label": "Cœurs du CPU",
+      "title": "Cœurs que le processus peut utiliser, limités par les ensembles de CPU ou l’affinité du CPU ; tous les cœurs sans limite."
     }
   },
   "noMatch": "Aucun processus ne correspond à « {query} »",

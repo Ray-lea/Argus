@@ -378,6 +378,10 @@
     "netLoopback": {
       "label": "Geri döngü",
       "title": "Bu bilgisayardaki programlarla saniyede alınıp verilen bayt. Bu trafik hiçbir ağ bağdaştırıcısından geçmez ve Ağ sütununa dahil değildir."
+    },
+    "cores": {
+      "label": "CPU çekirdekleri",
+      "title": "İşlemin kullanabileceği çekirdekler; CPU kümeleri veya CPU benzeşimi ile sınırlanır, sınır yoksa tüm çekirdekler."
     }
   },
   "noMatch": "“{query}” ile eşleşen işlem yok",

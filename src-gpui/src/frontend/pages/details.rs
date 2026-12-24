@@ -867,6 +867,7 @@ impl Desktop {
         let rows = facts
             .into_iter()
             .map(|fact| {
+                let mut below = Vec::new();
                 let value = match fact.look {
                     Look::Plain => fact.text.into_any_element(),
                     Look::Selectable(id) => selectable(id, fact.text),
@@ -894,6 +895,16 @@ impl Desktop {
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .into_any_element()
                     }
+                    Look::Cores(cores) => {
+                        if let Some((layout, shown)) = &cores.strip {
+                            let strip = crate::frontend::cores::strip(layout, shown, p);
+                            below.push(strip.h(px(10.)).into_any_element());
+                        }
+                        if let Some(args) = cores.choose {
+                            below.push(self.choose_cores_link(args, cx));
+                        }
+                        selectable(cores.id, fact.text)
+                    }
                 };
                 let value = match fact.quiet {
                     // Wrapped as a whole after the reading when the pane is narrow.
@@ -905,10 +916,46 @@ impl Desktop {
                         .into_any_element(),
                     None => value,
                 };
+                let value = if below.is_empty() {
+                    value
+                } else {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .gap(px(5.))
+                        .child(value)
+                        .children(below)
+                        .into_any_element()
+                };
                 (fact.label, value)
             })
             .collect();
         self.details_facts(rows, names)
+    }
+
+    /// Opens the core picker for the process of `args`, as its menu does.
+    fn choose_cores_link(&self, args: Value, cx: &Context<Self>) -> AnyElement {
+        div()
+            .relative()
+            .child(
+                Button::new("details-choose-cores")
+                    .justify_start()
+                    .line_height(relative(1.4))
+                    .text_color(self.nav.palette.accent)
+                    .hover(|style| style.underline())
+                    .child(label("processes.cores.choose"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let open = FrontendAction::Dialog("corePicker".into(), args.clone());
+                        this.act(open, window, cx)
+                    }))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+            )
+            .child(crate::frontend::layout::anchor_probe(
+                "details-choose-cores",
+                self.nav.anchors.clone(),
+            ))
+            .into_any_element()
     }
 
     /// Why a process shows no disk reading, of `requests` or of bytes.
