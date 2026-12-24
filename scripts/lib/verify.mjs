@@ -234,6 +234,10 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
   // (scripts/module-cycles.mjs): read from the sources, in well under a second.
   add("module cycles", "node", ["scripts/module-cycles.mjs"], why((f) => /\.rs$/.test(f) && CRATES.some((crate) => f.startsWith(`${crate}/src/`))));
 
+  // A manifest can give one member features the others lack, and split the
+  // compiled dependencies (scripts/feature-sharing.mjs): the graph alone, in seconds.
+  add("feature sharing", "node", ["scripts/feature-sharing.mjs"], why((f) => /(^|\/)Cargo\.toml$|^Cargo\.lock$/.test(f)));
+
   // Rust: format the changed packages, Clippy them with what depends on them,
   // test the changed ones. Vendored GPUI is checked through Argus.
   const changed = new Set();

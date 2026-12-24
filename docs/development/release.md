@@ -30,6 +30,7 @@
 - Biome、文档检查（`pnpm docs:lint`）、文案检查与脚本测试
 - rustfmt、x64 与 ARM64 的 Clippy，以及 Rust 测试
 - `argus-plugin`、`argus-core`、`argus-view-logic` 与 `argus-app` 在 macOS 目标下的 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)
+- 依赖特性是否与整个工作区一致，见[依赖特性对齐](build.md#依赖特性对齐)
 - 第三方许可声明是否最新
 
 ### package

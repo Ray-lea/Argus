@@ -43,9 +43,14 @@ futures-util = "0.3"
 time = { version = "0.3", features = ["parsing", "local-offset"] }
 rfd = "0.18"
 tempfile = "3"
+# Not used directly: with the features other members ask for, building argus
+# alone shares its dependencies with the workspace (scripts/feature-sharing.mjs).
+digest = { version = "0.11", features = ["mac"] }
 
 [target.'cfg(windows)'.dependencies]
 gpui_windows = { package = "gpui_platform_windows", version = "=0.3.0", default-features = false, features = ["d3d11"] }
+# Not used directly, as `digest` above.
+windows-sys = { version = "0.61.2", features = ["Win32_System_SystemServices"] }
 
 [dev-dependencies]
 argus-update-signature = { path = "../crates/argus-update-signature", features = ["sign"] }

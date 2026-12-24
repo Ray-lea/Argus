@@ -95,6 +95,8 @@ jobs:
       # the restored cache only when an earlier run left them there.
       - name: Fetch crate sources
         run: cargo fetch --locked --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc
+      - name: Dependency feature sharing
+        run: node scripts/feature-sharing.mjs
       - name: Third-party notices
         run: node scripts/notices.mjs --check
       - name: Clippy (ARM64)

@@ -193,7 +193,8 @@ test("the interface's logic outside GPUI runs the step files of the module that 
 
 test("the lock file checks the whole workspace and the notices", () => {
   const result = plan(["Cargo.lock"]);
-  assert.deepEqual(names(result), ["rustfmt", "clippy", "portable clippy", "rust tests", "third-party notices"]);
+  assert.deepEqual(names(result), ["feature sharing", "rustfmt", "clippy", "portable clippy", "rust tests", "third-party notices"]);
+  assert(names(plan(["tools/window-probe/Cargo.toml"])).includes("feature sharing"));
   assert(find(result, "clippy").args.includes("--workspace"));
   assert(names(plan(["resources/tray/runner/manifest.json"])).includes("third-party notices"));
 });

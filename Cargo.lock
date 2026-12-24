@@ -322,6 +322,7 @@ dependencies = [
  "argus-update-signature",
  "argus-view-logic",
  "base64 0.23.1",
+ "digest",
  "embed-resource",
  "futures-util",
  "gpui",
@@ -345,6 +346,7 @@ dependencies = [
  "url",
  "windows 0.101.0",
  "windows-core 0.101.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
