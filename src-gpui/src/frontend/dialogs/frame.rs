@@ -49,6 +49,7 @@ pub(in crate::frontend) enum ModalKind {
     PortableCleanup,
     HardwareSupport,
     CloseQuit,
+    CorePicker,
 }
 
 impl ModalKind {
@@ -86,6 +87,7 @@ impl ModalKind {
             "portableCleanup" => Some(Self::PortableCleanup),
             "hardwareSupport" => Some(Self::HardwareSupport),
             "closeQuit" => Some(Self::CloseQuit),
+            "corePicker" => Some(Self::CorePicker),
             _ => None,
         }
     }
@@ -124,6 +126,7 @@ impl ModalKind {
             Self::PortableCleanup => "portableCleanup",
             Self::HardwareSupport => "hardwareSupport",
             Self::CloseQuit => "closeQuit",
+            Self::CorePicker => "corePicker",
         }
     }
 
@@ -409,6 +412,9 @@ impl Desktop {
             if modal.kind == ModalKind::HistoryRange {
                 self.history_picker_closed();
             }
+            if modal.kind == ModalKind::CorePicker {
+                self.overlay.core_picker = None;
+            }
             self.forget_dialog(modal.id);
         }
     }
@@ -462,6 +468,9 @@ impl Desktop {
                 self.overlay.forms.remove("taskPassword");
                 self.overlay.forms.remove("taskUser");
             }
+        }
+        if closed.kind == ModalKind::CorePicker {
+            self.overlay.core_picker = None;
         }
         if closed.kind == ModalKind::HistoryRange {
             self.history_picker_closed();
@@ -671,6 +680,7 @@ impl Desktop {
         });
         json!({"kind":modal.kind,"title":modal.title,"step":modal.args.get("step"),"stepScrollY":step_scroll,"ready":frame.is_some() && self.overlay.dialog_shown.borrow().contains_key(&modal.id),
             "hasError":modal.error.is_some(),
+            "cores":self.overlay.core_picker.as_ref().map(|open| open.test_state()),
             "identity":modal.args.get("identity"),
             "allPrivileges":modal.args.get("allPrivileges"),
             "identitySummary":modal.args.get("identitySummary"),
@@ -1007,6 +1017,10 @@ impl Desktop {
             ModalKind::CloseQuit => {
                 let dialog = self.surface(dialog, id, 480., 16., window, cx);
                 self.close_quit_dialog(dialog, &modal, cx)
+            }
+            ModalKind::CorePicker => {
+                let dialog = self.surface(dialog, id, 760., 16., window, cx);
+                self.core_picker_dialog(dialog, &modal, window, cx)
             }
             ModalKind::PortableCleanup => {
                 let dialog = self.surface(dialog, id, 520., 16., window, cx);

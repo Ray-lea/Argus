@@ -57,7 +57,7 @@ export const KEYS = [
   "processes:menu.suspend",
   "processes:menu.priorityAndCores",
   "processes:menu.advanced",
-  "processes:menu.cpuSets",
+  "processes:menu.cores",
   "processes:column.io.label",
   "details:section.process",
   ...["realtime", "high", "aboveNormal", "normal", "belowNormal", "idle"].map((k) => `processes:priority.${k}`),
@@ -1143,7 +1143,7 @@ function rules(c, m) {
   p.push(group(leafShown, leaf(leafAt, 65, t.accent), { rest: 0 }));
   const PY = 72;
   const items = [{ label: tr("common:endProcess"), hint: "Del", danger: true }, tr("common:endProcessTree"), "-", tr("processes:menu.suspend"), tr("common:efficiencyMode"), { label: tr("processes:menu.priorityAndCores"), sub: true }, { label: tr("processes:menu.advanced"), sub: true }];
-  const tabs = [tr("details:section.process"), tr("processes:column.io.label"), tr("common:resource.memory"), tr("processes:menu.cpuSets")];
+  const tabs = [tr("details:section.process"), tr("processes:column.io.label"), tr("common:resource.memory"), tr("processes:menu.cores")];
   const levels = ["realtime", "high", "aboveNormal", "normal", "belowNormal", "idle"].map((k) => tr(`processes:priority.${k}`));
   const mainWidth = menu(c, 0, 76, items).w;
   const sub = menu(c, 100 + mainWidth, H - 7 * 24 - 12, levels.map((l, i) => (i === 3 ? { label: l, checked: true } : l)), tabs);

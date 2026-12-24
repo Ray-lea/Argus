@@ -1,5 +1,7 @@
 use super::*;
 mod close_quit;
+mod core_change;
+mod core_picker;
 mod file_lock;
 mod frame;
 pub(in crate::frontend) mod hide_tray;
@@ -14,6 +16,7 @@ mod service_actions;
 mod support_report;
 mod toasts;
 
+pub(super) use core_picker::CorePicker;
 pub(super) use frame::{Ask, DialogFrame, Modal, ModalKind};
 pub(in crate::frontend) use outcomes::deleted_name;
 pub(in crate::frontend::dialogs) use outcomes::{
@@ -161,8 +164,12 @@ impl Desktop {
                 self.process_batch("priority", &args, window, cx);
                 return;
             }
-            "efficiency" | "ioPriority" | "memoryPriority" | "cpuSets" => {
+            "efficiency" | "ioPriority" | "memoryPriority" => {
                 self.process_batch(kind, &args, window, cx);
+                return;
+            }
+            "cores" => {
+                self.set_cores(&args, window, cx);
                 return;
             }
             // Resuming is harmless; suspending asks first.
@@ -415,6 +422,15 @@ impl Desktop {
                 String::new(),
                 None,
             ),
+            "corePicker" => (
+                label("processes.cores.title"),
+                if count == 1 && !picked {
+                    format!("{name} · PID {pid}")
+                } else {
+                    format!("{name} · {}", tr!("processes.total", count = count))
+                },
+                None,
+            ),
             "onboarding" => (
                 label("settings.about.onboarding.title"),
                 String::new(),
@@ -482,6 +498,11 @@ impl Desktop {
                     ));
                 }
                 ModalKind::Task => self.init_task_forms(&mut args, window, cx),
+                ModalKind::CorePicker => {
+                    if !self.init_core_picker(&args, window, cx) {
+                        return;
+                    }
+                }
                 ModalKind::Fonts => self.init_font_dialog(&mut args, window, cx),
                 ModalKind::Note => self.form(
                     "value",

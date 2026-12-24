@@ -439,12 +439,6 @@
     "belowNormal": "Por debajo de lo normal",
     "normal": "Normal"
   },
-  "cpuSets": {
-    "all": "Todos los núcleos",
-    "performance": "Solo núcleos P",
-    "efficient": "Solo núcleos E",
-    "custom": "Personalizado"
-  },
   "power": {
     "veryLow": "Muy bajo",
     "low": "Bajo",
@@ -462,7 +456,7 @@
     "priorityAndCores": "Prioridad y núcleos",
     "ioPriority": "Prioridad de I/O",
     "memoryPriority": "Prioridad de memoria",
-    "cpuSets": "Núcleos de CPU",
+    "cores": "Núcleos de CPU",
     "suspend": "Suspender proceso",
     "resume": "Reanudar proceso",
     "advanced": "Avanzado",
@@ -677,5 +671,57 @@
       "many": "{count} procesos cuyos archivos de programa no tienen firma digital",
       "other": "{count} procesos cuyos archivos de programa no tienen firma digital"
     }
+  },
+  "cores": {
+    "all": "Todos los núcleos",
+    "performance": "Solo núcleos P",
+    "efficient": "Solo núcleos E",
+    "cache": "Grupo de caché {index}",
+    "group": "Grupo de procesadores {index}",
+    "large": "Caché ampliada",
+    "current": "Actual: {cores}",
+    "currentAffinity": "Afinidad: {cores}",
+    "choose": "Elegir núcleos…",
+    "title": "Elegir núcleos de CPU",
+    "recommended": "Recomendado",
+    "sets": {
+      "name": "Conjuntos de CPU",
+      "desc": "Windows da prioridad a los núcleos elegidos. La afinidad que ve el programa no cambia y los subprocesos que él mismo ha asignado no se ven afectados."
+    },
+    "affinity": {
+      "name": "Afinidad de CPU",
+      "desc": "Limita estrictamente los núcleos utilizables. El programa puede ver el límite y los procesos secundarios que inicie después lo heredan."
+    },
+    "invert": "Invertir",
+    "single": "Un subproceso por núcleo",
+    "numbers": "Números de CPU",
+    "none": "Ningún núcleo elegido",
+    "chosen": "Elegidos: {cores}",
+    "hint": "Arrastre para elegir varios; Alt: un subproceso",
+    "hintCores": "Arrastre para elegir varios",
+    "note": {
+      "all": "Sin límite: Windows usa todos los núcleos.",
+      "sets": "Normalmente se ejecuta solo en los núcleos elegidos. Dura hasta que el proceso finaliza.",
+      "affinity": "Los subprocesos que el programa ha asignado por sí mismo pasan a los núcleos elegidos; restaurar el valor predeterminado no recupera sus asignaciones.",
+      "group": "La afinidad de CPU se limita a un solo grupo de procesadores. Una vez establecida, el proceso no podrá usar otros grupos hasta que se reinicie.",
+      "differ": "Estos procesos usan ahora núcleos distintos; al aplicar serán los mismos.",
+      "unread": "No se pueden leer los núcleos en uso."
+    },
+    "other": {
+      "affinity": "También hay una afinidad de CPU: {cores}. Solo se usan los núcleos comunes.",
+      "affinityOnly": "También hay una afinidad de CPU: {cores}. Sin núcleos comunes, los conjuntos de CPU no tendrían efecto.",
+      "sets": "También hay conjuntos de CPU: {cores}. Solo se usan los núcleos comunes.",
+      "setsIgnored": "También hay conjuntos de CPU: {cores}. Sin núcleos comunes, prevalece la afinidad.",
+      "liftAffinity": "Quitar también la afinidad",
+      "liftSets": "Quitar también los conjuntos de CPU"
+    },
+    "error": {
+      "unreadable": "Escriba números o intervalos, por ejemplo 0–7, 16.",
+      "beyond": "El número más alto es {most}.",
+      "groups": "La afinidad de CPU solo admite núcleos de un grupo de procesadores.",
+      "none": "Elija al menos un núcleo."
+    },
+    "reset": "Restaurar valor predeterminado",
+    "apply": "Aplicar"
   }
 }

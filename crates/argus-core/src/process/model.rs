@@ -114,8 +114,8 @@ pub struct ProcessRow {
     /// None when the process can't be queried.
     pub io_priority: Option<super::priority::IoPriority>,
     pub memory_priority: Option<super::priority::MemoryPriority>,
-    /// None on CPUs without a choice of cores, or when unreadable.
-    pub cpu_sets: Option<super::cpu_sets::CpuSets>,
+    /// The processors it is kept to; None when they can't be read.
+    pub core_limits: Option<super::cores::CoreLimits>,
     /// Owns a taskbar window, which puts it under "Apps" (see `app_windows`).
     pub app_window: bool,
     /// A Windows component by its location and version information: what
@@ -212,7 +212,7 @@ impl Clone for ProcessRow {
             efficiency: self.efficiency,
             io_priority: self.io_priority,
             memory_priority: self.memory_priority,
-            cpu_sets: self.cpu_sets,
+            core_limits: self.core_limits.clone(),
             app_window: self.app_window,
             windows_process: self.windows_process,
             windows_core: self.windows_core,
@@ -285,7 +285,7 @@ impl Clone for ProcessRow {
             efficiency,
             io_priority,
             memory_priority,
-            cpu_sets,
+            core_limits,
             app_window,
             windows_process,
             windows_core,
@@ -348,7 +348,7 @@ impl Clone for ProcessRow {
         self.efficiency = *efficiency;
         self.io_priority = *io_priority;
         self.memory_priority = *memory_priority;
-        self.cpu_sets = *cpu_sets;
+        self.core_limits.clone_from(core_limits);
         self.app_window = *app_window;
         self.windows_process = *windows_process;
         self.windows_core = *windows_core;
@@ -435,7 +435,7 @@ struct ProcessRowWire {
     efficiency: bool,
     io_priority: Option<super::priority::IoPriority>,
     memory_priority: Option<super::priority::MemoryPriority>,
-    cpu_sets: Option<super::cpu_sets::CpuSets>,
+    core_limits: Option<super::cores::CoreLimits>,
     app_window: bool,
     windows_process: bool,
     windows_core: bool,
@@ -584,7 +584,7 @@ impl<'de> Deserialize<'de> for ProcessRow {
             efficiency: w.efficiency,
             io_priority: w.io_priority,
             memory_priority: w.memory_priority,
-            cpu_sets: w.cpu_sets,
+            core_limits: w.core_limits,
             app_window: w.app_window,
             windows_process: w.windows_process,
             windows_core: w.windows_core,
@@ -779,7 +779,7 @@ mod tests {
     use super::{Facts, ProcessCounters, ProcessExtra, ProcessRow};
     use crate::gpu_process::GpuEngineUsage;
     use crate::identity::ProcessBirthMs;
-    use crate::process::{CpuSets, IoPriority, MemoryPriority};
+    use crate::process::{CoreLimits, IoPriority, MemoryPriority, Processors};
     use crate::webview::WebViewInfo;
 
     /// A row with no field at its default. Written out in full, so that a
@@ -865,7 +865,10 @@ mod tests {
             efficiency: true,
             io_priority: Some(IoPriority::Low),
             memory_priority: Some(MemoryPriority::BelowNormal),
-            cpu_sets: Some(CpuSets::Performance),
+            core_limits: Some(CoreLimits {
+                sets: Processors::of_group(0, 0b1100),
+                affinity: Processors::of_group(0, 0b1111),
+            }),
             app_window: true,
             windows_process: true,
             windows_core: true,

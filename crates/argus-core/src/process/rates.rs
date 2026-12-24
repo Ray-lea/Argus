@@ -201,7 +201,7 @@ pub(super) struct Tracked {
     efficiency: bool,
     io_priority: Option<super::priority::IoPriority>,
     memory_priority: Option<super::priority::MemoryPriority>,
-    cpu_sets: Option<super::cpu_sets::CpuSets>,
+    core_limits: Option<super::cores::CoreLimits>,
     web_view: Option<Box<webview::State>>,
     /// Parsed once from `facts.command_line` (`None` until a command line arrives).
     cmd_role: Option<Option<SubprocessRole>>,
@@ -485,7 +485,7 @@ impl ProcessTracker {
         self.cycle_deltas.clear();
         self.kernel_shares.clear();
         self.webviews.clear();
-        let cpu_sets = super::cpu_sets::hybrid_sets();
+        let core_map = super::cores::core_map();
 
         for ProcessEntry { info: p, threads } in ProcessIter::new(buf) {
             let pid = p.unique_process_id.0 as usize as u32;
@@ -579,7 +579,7 @@ impl ProcessTracker {
                             efficiency: false,
                             io_priority: None,
                             memory_priority: None,
-                            cpu_sets: None,
+                            core_limits: None,
                             web_view: runtime,
                             cmd_role: None,
                             subprocess: None,
@@ -604,7 +604,7 @@ impl ProcessTracker {
                 entry.efficiency = false;
                 entry.io_priority = None;
                 entry.memory_priority = None;
-                entry.cpu_sets = None;
+                entry.core_limits = None;
                 entry.priorities_read = true;
             } else if !self.background || !entry.priorities_read {
                 entry.efficiency = entry.handle.as_ref().is_some_and(|h| efficiency_mode(h.0));
@@ -616,11 +616,11 @@ impl ProcessTracker {
                     .handle
                     .as_ref()
                     .and_then(|h| super::priority::memory_priority(h.0));
-                entry.cpu_sets = entry
+                entry.core_limits = entry
                     .handle
                     .as_ref()
-                    .zip(cpu_sets.as_deref())
-                    .and_then(|(h, sets)| super::cpu_sets::read_cpu_sets(h.0, sets));
+                    .zip(core_map.as_deref())
+                    .and_then(|(h, map)| super::cores::read_limits(h.0, map));
                 entry.priorities_read = true;
             }
             if !entry.critical
@@ -786,7 +786,7 @@ impl ProcessTracker {
                 efficiency: entry.efficiency,
                 io_priority: entry.io_priority,
                 memory_priority: entry.memory_priority,
-                cpu_sets: entry.cpu_sets,
+                core_limits: entry.core_limits.clone(),
                 app_window: false,
                 windows_process: meta.is_some_and(|m| m.windows_component) || kernel,
                 windows_core: kernel || entry.critical || entry.core_listed == Some(true),

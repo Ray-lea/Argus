@@ -11,7 +11,7 @@
 - 结束进程或进程树
 - 设置优先级
 - 设置 I/O 优先级（`ProcessIoPriority`，仅非常低、低与正常）与内存优先级（`ProcessMemoryPriority`）
-- 混合架构处理器上设置 CPU 集（`SetProcessDefaultCpuSets`）：全部核心、仅性能核或仅能效核；其他处理器不提供，由其他程序设置的组合（`Custom`）不能设置
+- 设置可用的核心（CPU 集与 CPU 相关性），见[可用的核心](#可用的核心)
 - 开关效率模式（EcoQoS 加低优先级，与系统任务管理器相同）
 - 暂停与恢复进程（`NtSuspendProcess`／`NtResumeProcess` 各调用一次，并等待至多 250 ms 确认线程状态）
 
@@ -20,6 +20,19 @@
 - 结束和暂停时，拦截关键系统进程。
 - 暂停时，另拒绝 `dwm.exe` 与 Argus 特权服务。
 - Windows 冻结的进程（`PROCESS_EXTENDED_BASIC_INFORMATION` 的 `IsFrozen`，如后台的应用包），暂停与恢复两个方向都拒绝。
+
+### 可用的核心
+
+`set_cores` 按 `CoreChange` 更改进程的默认 CPU 集（`SetProcessDefaultCpuSets`）与相关性，返回更改后回读的 `CoreLimits`。`CoreChange` 中未列出的一项保持不变，列出但为空的一项取消限制。核心以“每个处理器组一个掩码”表示（`Processors`），空值表示不限制。
+
+更改前核对请求：相关性跨处理器组，或含有不存在的逻辑处理器时拒绝。Windows 对不存在的 CPU 集 ID 同样返回成功，因此不能依赖调用结果判断。
+
+- 相关性：单个处理器组的电脑使用 `SetProcessAffinityMask`。有多个处理器组时，使用 `NtSetInformationProcess(ProcessAffinityMask)` 传入 `GROUP_AFFINITY`，以便选择进程当前所在组之外的处理器组。
+- 设置过相关性的进程只留在一个处理器组中。取消限制只能恢复为该组的全部处理器，其他组在进程重新启动后才可用。
+- 作业对象限制了相关性时，`SetProcessAffinityMask` 返回成功但不生效。界面比较请求与回读结果，据此提示实际可用的核心。
+- 同时设有两种限制时，线程只在交集上运行；交集为空时以相关性为准。
+
+设置 CPU 集只需 `PROCESS_SET_LIMITED_INFORMATION`，设置相关性需要 `PROCESS_SET_INFORMATION`。
 
 ### 内存转储
 

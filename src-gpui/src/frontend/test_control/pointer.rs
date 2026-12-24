@@ -361,8 +361,9 @@ impl Desktop {
                 }
             }
         }
-        // `modifiers` ("ctrl", "shift" or "ctrl-shift"): the keys held through
-        // the step, as a Ctrl or Shift click on the process list picks rows.
+        // `modifiers` ("ctrl", "shift", "ctrl-shift" or "alt"): the keys held
+        // through the step, as a Ctrl or Shift click on the process list picks
+        // rows and an Alt click in the core picker a single thread.
         // They are let go after what the step's input set off has run, as a
         // key's release comes as input of its own: a table reports a click to
         // the desktop after the input that made it.
@@ -380,6 +381,7 @@ impl Desktop {
             let modifiers = Modifiers {
                 control: keys.contains("ctrl"),
                 shift: keys.contains("shift"),
+                alt: keys.contains("alt"),
                 ..Default::default()
             };
             for input in &mut pointer {

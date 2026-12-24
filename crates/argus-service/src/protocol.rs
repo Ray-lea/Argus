@@ -2,7 +2,9 @@
 //! pairs of the two that clients use. Carrying a request out is in
 //! `operations`.
 
-use argus_core::actions::{ActionError, CpuSets, IoPriority, MemoryPriority, Priority};
+use argus_core::actions::{
+    ActionError, CoreChange, CoreLimits, IoPriority, MemoryPriority, Priority,
+};
 use argus_core::services::{ServiceAction, StartType};
 use argus_core::{BirthTime, ProcessBirthMs};
 use serde::{Deserialize, Serialize};
@@ -57,10 +59,10 @@ pub enum Operation {
         create_time: ProcessBirthMs,
         priority: MemoryPriority,
     },
-    CpuSets {
+    Cores {
         pid: u32,
         create_time: ProcessBirthMs,
-        sets: CpuSets,
+        change: CoreChange,
     },
     Suspend {
         pid: u32,
@@ -122,6 +124,8 @@ pub enum Reply {
     SmuTable(Box<argus_core::hardware::SmuTableSample>),
     Handles(argus_core::handles::HandleReport),
     Priority(Priority),
+    /// What the process is kept to after the change.
+    Cores(CoreLimits),
     Error(ActionError),
     ProtocolMismatch {
         protocol: u32,
@@ -129,7 +133,7 @@ pub enum Reply {
 }
 
 /// Typed binding between a wire `Operation` and the `Reply` variant expected
-/// from the service (`PROTOCOL = 14`).
+/// from the service (`crate::PROTOCOL`).
 pub trait RpcOperation {
     type Output;
     fn into_operation(self) -> Operation;
@@ -263,16 +267,16 @@ impl Operation {
                     return Err(ActionError::Refused);
                 }
             }
-            // A custom set is only read, never sent.
-            Self::CpuSets {
+            // Whether the processors exist is for the action to check.
+            Self::Cores {
                 pid,
                 create_time,
-                sets,
+                change,
             } => {
                 if *pid <= 4
                     || *pid == std::process::id()
                     || !matches!(create_time.birth(), BirthTime::Verified(_))
-                    || !sets.settable()
+                    || !change.acceptable()
                 {
                     return Err(ActionError::Refused);
                 }
@@ -441,35 +445,58 @@ mod tests {
     }
 
     #[test]
-    fn cpu_sets_refuse_custom_sets_and_protected_targets() {
-        let sets = |pid, create_time, sets| Operation::CpuSets {
+    fn cores_refuse_empty_changes_and_protected_targets() {
+        use argus_core::actions::Processors;
+        let cores = |pid, create_time, change: CoreChange| Operation::Cores {
             pid,
             create_time: ProcessBirthMs::from_raw(create_time),
-            sets,
+            change,
         };
+        let sets = |processors| CoreChange {
+            sets: Some(processors),
+            affinity: None,
+        };
+        let affinity = |processors| CoreChange {
+            sets: None,
+            affinity: Some(processors),
+        };
+        let some = Processors::of_group(0, 0b1100);
         for (pid, create_time) in [(0, 1), (4, 1), (std::process::id(), 1), (1234, 0)] {
             assert!(matches!(
-                sets(pid, create_time, CpuSets::Performance).validate(),
+                cores(pid, create_time, sets(some.clone())).validate(),
                 Err(ActionError::Refused)
             ));
         }
-        assert!(matches!(
-            sets(1234, 1, CpuSets::Custom).validate(),
-            Err(ActionError::Refused)
-        ));
-        for choice in [CpuSets::All, CpuSets::Performance, CpuSets::Efficient] {
-            assert!(sets(1234, 1, choice).validate().is_ok());
+        for change in [
+            CoreChange::default(),
+            // An affinity across processor groups, which no process has.
+            affinity(Processors::from(vec![1, 1])),
+        ] {
+            assert!(matches!(
+                cores(1234, 1, change).validate(),
+                Err(ActionError::Refused)
+            ));
         }
-        assert!(
-            serde_json::from_str::<Operation>(
-                r#"{"op":"cpuSets","pid":1234,"create_time":1,"sets":"efficient"}"#
-            )
-            .is_ok()
-        );
+        for change in [
+            sets(some.clone()),
+            sets(Processors::from(vec![1, 1])),
+            sets(Processors::default()),
+            affinity(some),
+            affinity(Processors::default()),
+        ] {
+            let sent = serde_json::to_string(&cores(1234, 1, change.clone())).unwrap();
+            let Operation::Cores { change: read, .. } = serde_json::from_str(&sent).unwrap() else {
+                panic!("wrong operation");
+            };
+            // Lifting a limit must not arrive as leaving it alone.
+            assert_eq!(read, change);
+            assert!(cores(1234, 1, read).validate().is_ok());
+        }
         for invalid in [
-            r#"{"op":"cpuSets","pid":1234,"create_time":1,"sets":"pCores"}"#,
-            r#"{"op":"cpuSets","pid":1234,"create_time":1,"sets":[1,2]}"#,
-            r#"{"op":"cpuSets","pid":1234,"create_time":1,"sets":"all","mask":3}"#,
+            r#"{"op":"cores","pid":1234,"create_time":1}"#,
+            r#"{"op":"cores","pid":1234,"create_time":1,"change":{"sets":"all"}}"#,
+            r#"{"op":"cores","pid":1234,"create_time":1,"change":{"sets":[-1]}}"#,
+            r#"{"op":"cores","pid":1234,"create_time":1,"change":{"sets":[1],"mask":3}}"#,
         ] {
             assert!(serde_json::from_str::<Operation>(invalid).is_err());
         }

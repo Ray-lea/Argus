@@ -3,7 +3,7 @@
 //! replies themselves are in `app_command`, which names nothing here.
 
 use crate::app_command::{
-    AppCommand, AppReply, BatchItemResult, BatchItemValue, BatchOperation, BatchReply,
+    AppCommand, AppReply, BatchItemResult, BatchItemValue, BatchOperation, BatchReply, CoreReply,
     HostActionError,
 };
 use crate::commands;
@@ -491,6 +491,14 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::finish_config_import(host, *previous_settings, prefs_write)?;
             Ok(AppReply::Unit)
         }
+        AppCommand::SetCores(request) => {
+            let results = request
+                .edits
+                .iter()
+                .map(|edit| commands::set_cores(app, edit.pid, edit.create_time, &edit.change))
+                .collect();
+            Ok(AppReply::Cores(CoreReply { request, results }))
+        }
         AppCommand::ProcessBatch(batch) => {
             let command_name = batch.operation.command_name().to_owned();
             let results = batch
@@ -529,10 +537,6 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
                                 *priority,
                             )
                             .map(|()| BatchItemValue::Done)
-                        }
-                        BatchOperation::SetCpuSets(sets) => {
-                            commands::set_cpu_sets(app, target.pid, target.create_time, *sets)
-                                .map(|()| BatchItemValue::Done)
                         }
                         BatchOperation::SetSuspended(suspend) => {
                             commands::set_suspended(app, target.pid, target.create_time, *suspend)

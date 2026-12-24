@@ -1,6 +1,8 @@
 //! Strongly typed host commands, request metadata, replies, and errors.
 //! `commands::execute` carries a command out.
 
+mod core_request;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -17,9 +19,7 @@ use crate::tasks::{TaskError, TaskOptions};
 use crate::updater::{InstallError, UpdateStatus};
 use argus_app::preferences::Preferences;
 use argus_app::settings::transfer::{ImportedConfig, TransferError, TransferOp};
-use argus_core::actions::{
-    ActionError, CpuSets, IoPriority, MemoryPriority, Priority, TreeKillReport,
-};
+use argus_core::actions::{ActionError, IoPriority, MemoryPriority, Priority, TreeKillReport};
 use argus_core::app_windows::WindowAction;
 use argus_core::connections::Connection;
 use argus_core::details::ProcessDetails;
@@ -31,6 +31,8 @@ use argus_core::services::{ServiceAction, ServiceInfo, StartType};
 use argus_core::startup::StartupItem;
 use argus_core::watch::{WatchAction, WatchView};
 use argus_service::ServiceStatus;
+
+pub use core_request::{CoreEdit, CoreReply, CoreRequest};
 
 /// Host-level command failure, wrapping core action errors together with
 /// host-only escalation/service mismatch variants and task/hotkey/updater errors.
@@ -413,7 +415,6 @@ pub enum BatchOperation {
     SetEfficiencyMode(bool),
     SetIoPriority(IoPriority),
     SetMemoryPriority(MemoryPriority),
-    SetCpuSets(CpuSets),
     SetSuspended(bool),
 }
 
@@ -426,7 +427,6 @@ impl BatchOperation {
             Self::SetEfficiencyMode(_) => "set_efficiency_mode",
             Self::SetIoPriority(_) => "set_io_priority",
             Self::SetMemoryPriority(_) => "set_memory_priority",
-            Self::SetCpuSets(_) => "set_cpu_sets",
             Self::SetSuspended(_) => "set_suspended",
         }
     }
@@ -453,9 +453,6 @@ impl BatchOperation {
                     .map(Self::SetMemoryPriority)
                     .map_err(|_| invalid())
             }
-            "set_cpu_sets" => serde_json::from_value(priority.cloned().unwrap_or(Value::Null))
-                .map(Self::SetCpuSets)
-                .map_err(|_| invalid()),
             "set_suspended" => Ok(Self::SetSuspended(on.unwrap_or(false))),
             _ => Err(invalid()),
         }
@@ -850,6 +847,7 @@ pub enum AppCommand {
         prefs_write: std::sync::mpsc::Receiver<std::io::Result<()>>,
     },
     ProcessBatch(ProcessBatchRequest),
+    SetCores(CoreRequest),
 }
 
 /// Password-free representation stored in `Desktop::pending` for completion matching.
@@ -959,6 +957,7 @@ pub enum AppReply {
     Connections(Vec<Connection>),
     LockReport(LockReport),
     Batch(BatchReply),
+    Cores(CoreReply),
     /// Preparing the kernel sensors stopped at a PawnIO registration other
     /// software made outside the official folders: the message, and the card
     /// asks whether to replace it.
@@ -1022,6 +1021,7 @@ impl AppReply {
             Self::PortableCleanup(v) => {
                 serde_json::to_value(v).expect("serializable portable cleanup report")
             }
+            Self::Cores(v) => v.into_value(),
             Self::Batch(v) => json!({
                 "kind": v.kind,
                 "command": v.command,
@@ -1156,6 +1156,7 @@ impl AppReply {
                 .map(Self::Connections)
                 .map_err(|_| decode_err()),
             "batch" => BatchReply::from_resolve(value).map(Self::Batch),
+            "set_cores" => CoreReply::from_resolve(command, value).map(Self::Cores),
             "rule_stats" => serde_json::from_value(value)
                 .map(Self::RuleStats)
                 .map_err(|_| decode_err()),
@@ -1284,6 +1285,7 @@ impl AppCommand {
             Self::ApplyImportedSettings { .. } => "apply_imported_settings",
             Self::FinishConfigImport { .. } => "finish_config_import",
             Self::ProcessBatch(_) => "batch",
+            Self::SetCores(_) => "set_cores",
         }
     }
 
@@ -1822,6 +1824,7 @@ impl AppCommand {
                 picked: None,
                 targets: Vec::new(),
             }),
+            "set_cores" => Self::SetCores(CoreRequest::default()),
             "portable_cleanup" => Self::PortableCleanup {
                 delete_data: arg_or_default(args, "deleteData"),
             },

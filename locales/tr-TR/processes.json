@@ -436,12 +436,6 @@
     "belowNormal": "Normalin altında",
     "normal": "Normal"
   },
-  "cpuSets": {
-    "all": "Tüm çekirdekler",
-    "performance": "Yalnızca P çekirdekleri",
-    "efficient": "Yalnızca E çekirdekleri",
-    "custom": "Özel"
-  },
   "power": {
     "veryLow": "Çok düşük",
     "low": "Düşük",
@@ -458,7 +452,7 @@
     "priorityAndCores": "Öncelik ve çekirdekler",
     "ioPriority": "I/O önceliği",
     "memoryPriority": "Bellek önceliği",
-    "cpuSets": "CPU çekirdekleri",
+    "cores": "CPU çekirdekleri",
     "suspend": "İşlemi askıya al",
     "resume": "İşlemi sürdür",
     "advanced": "Gelişmiş",
@@ -663,5 +657,57 @@
       "one": "Program dosyasında dijital imza olmayan {count} işlem",
       "other": "Program dosyasında dijital imza olmayan {count} işlem"
     }
+  },
+  "cores": {
+    "all": "Tüm çekirdekler",
+    "performance": "Yalnızca P çekirdekleri",
+    "efficient": "Yalnızca E çekirdekleri",
+    "cache": "Önbellek grubu {index}",
+    "group": "İşlemci grubu {index}",
+    "large": "Büyük önbellek",
+    "current": "Geçerli: {cores}",
+    "currentAffinity": "Benzeşim: {cores}",
+    "choose": "Çekirdekleri seç…",
+    "title": "CPU çekirdeklerini seç",
+    "recommended": "Önerilen",
+    "sets": {
+      "name": "CPU kümeleri",
+      "desc": "Windows seçilen çekirdekleri tercih eder. Programın gördüğü benzeşim değişmez ve kendi bağladığı iş parçacıkları etkilenmez."
+    },
+    "affinity": {
+      "name": "CPU benzeşimi",
+      "desc": "Kullanılabilecek çekirdekleri kesin olarak sınırlar. Program bu sınırı görebilir ve sonradan başlattığı alt işlemler sınırı devralır."
+    },
+    "invert": "Tersine çevir",
+    "single": "Çekirdek başına bir iş parçacığı",
+    "numbers": "CPU numaraları",
+    "none": "Çekirdek seçilmedi",
+    "chosen": "Seçilen: {cores}",
+    "hint": "Çoklu seçim için sürükleyin; Alt: tek iş parçacığı",
+    "hintCores": "Çoklu seçim için sürükleyin",
+    "note": {
+      "all": "Sınır yok: Windows tüm çekirdekleri kullanır.",
+      "sets": "Normalde yalnızca seçilen çekirdeklerde çalışır. İşlem sona erene kadar geçerlidir.",
+      "affinity": "Programın kendi bağladığı iş parçacıkları seçilen çekirdeklere geçer; varsayılana dönmek bu bağlantıları geri getirmez.",
+      "group": "CPU benzeşimi tek bir işlemci grubunda kalır. Ayarlandıktan sonra işlem, yeniden başlatılana kadar diğer grupları kullanamaz.",
+      "differ": "Bu işlemler şu anda farklı çekirdekler kullanıyor; uygulandığında aynı olur.",
+      "unread": "Şu anda kullanılan çekirdekler okunamıyor."
+    },
+    "other": {
+      "affinity": "CPU benzeşimi de geçerli: {cores}. Yalnızca ortak çekirdekler kullanılır.",
+      "affinityOnly": "CPU benzeşimi de geçerli: {cores}. Ortak çekirdek olmadığından CPU kümeleri etkisiz kalır.",
+      "sets": "CPU kümeleri de geçerli: {cores}. Yalnızca ortak çekirdekler kullanılır.",
+      "setsIgnored": "CPU kümeleri de geçerli: {cores}. Ortak çekirdek olmadığından benzeşim önceliklidir.",
+      "liftAffinity": "Benzeşim sınırını da kaldır",
+      "liftSets": "CPU kümesi sınırını da kaldır"
+    },
+    "error": {
+      "unreadable": "Numara veya aralık girin; örneğin 0–7, 16.",
+      "beyond": "En yüksek numara {most}.",
+      "groups": "CPU benzeşimi yalnızca tek bir işlemci grubunun çekirdeklerini içerebilir.",
+      "none": "En az bir çekirdek seçin."
+    },
+    "reset": "Varsayılanı geri yükle",
+    "apply": "Uygula"
   }
 }

@@ -651,12 +651,15 @@ pub(crate) mod tests {
                 "MemoryPriority",
             ),
             (
-                Operation::CpuSets {
+                Operation::Cores {
                     pid: 5,
                     create_time: ProcessBirthMs::from_raw(1),
-                    sets: argus_core::actions::CpuSets::Efficient,
+                    change: argus_core::actions::CoreChange {
+                        sets: Some(Default::default()),
+                        affinity: None,
+                    },
                 },
-                "CpuSets",
+                "Cores",
             ),
         ] {
             let name = name();

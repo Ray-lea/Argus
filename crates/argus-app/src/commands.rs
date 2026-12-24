@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(windows)]
 use argus_core::actions;
 use argus_core::actions::{
-    ActionError, CpuSets, IoPriority, MemoryPriority, Priority, TreeKillReport,
+    ActionError, CoreChange, CoreLimits, IoPriority, MemoryPriority, Priority, TreeKillReport,
 };
 #[cfg(windows)]
 use argus_core::app_windows;
@@ -300,7 +300,7 @@ fn operation_name(operation: &PrivilegedOperation) -> &'static str {
         PrivilegedOperation::Efficiency { .. } => "set process efficiency",
         PrivilegedOperation::IoPriority { .. } => "set process I/O priority",
         PrivilegedOperation::MemoryPriority { .. } => "set process memory priority",
-        PrivilegedOperation::CpuSets { .. } => "set process CPU sets",
+        PrivilegedOperation::Cores { .. } => "set process cores",
         PrivilegedOperation::Suspend { .. } => "suspend or resume process",
         PrivilegedOperation::ControlService { .. } => "control Windows service",
         PrivilegedOperation::ServiceStartType { .. } => "set service start type",
@@ -353,7 +353,7 @@ fn guards_itself(operation: &PrivilegedOperation) -> bool {
         | PrivilegedOperation::Efficiency { .. }
         | PrivilegedOperation::IoPriority { .. }
         | PrivilegedOperation::MemoryPriority { .. }
-        | PrivilegedOperation::CpuSets { .. }
+        | PrivilegedOperation::Cores { .. }
         | PrivilegedOperation::Suspend { .. }
         | PrivilegedOperation::ControlService { .. }
         | PrivilegedOperation::ServiceStartType { .. }
@@ -653,32 +653,37 @@ pub fn set_memory_priority(
     result
 }
 
-pub fn set_cpu_sets(
+/// Changes the processors a process is kept to and answers with what it ended
+/// up with, which Windows does not always make what was asked.
+pub fn set_cores(
     elevated: bool,
     sampler: &Sampler,
     router: &dyn PrivilegeRouter,
     pid: u32,
     create_time: i64,
-    sets: CpuSets,
-) -> Result<(), AppActionError> {
+    change: &CoreChange,
+) -> Result<CoreLimits, AppActionError> {
     let create_time = ProcessBirthMs::from_raw(create_time);
     let result = privileged(
         elevated,
         router,
-        PrivilegedOperation::CpuSets {
+        PrivilegedOperation::Cores {
             pid,
             create_time,
-            sets,
+            change: change.clone(),
         },
-        done,
+        |reply| match reply {
+            PrivilegedReply::Cores(limits) => Some(limits),
+            _ => None,
+        },
         || {
             #[cfg(windows)]
             {
-                actions::set_cpu_sets(pid, create_time, sets).map(|_| ())
+                actions::set_cores(pid, create_time, change)
             }
             #[cfg(not(windows))]
             {
-                let _ = (pid, create_time, sets);
+                let _ = (pid, create_time);
                 unsupported()
             }
         },
@@ -1963,10 +1968,10 @@ mod tests {
                 create_time: birth,
                 priority: MemoryPriority::Low,
             },
-            PrivilegedOperation::CpuSets {
+            PrivilegedOperation::Cores {
                 pid: 4,
                 create_time: birth,
-                sets: CpuSets::Performance,
+                change: CoreChange::default(),
             },
             PrivilegedOperation::Suspend {
                 pid: 4,

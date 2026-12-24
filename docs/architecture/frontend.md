@@ -251,6 +251,8 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 进程优先级与核心共用一个子菜单。`menus/tabs.rs` 按所有页签中最宽和最高的内容确定面板位置，切换时保留页签栏的位置，面板高度随当前选项数变化。单选、应用组与多选共用 `Desktop::batch_items` 生成的选项。
 
+“CPU 核心”页签由 `frontend/cores.rs` 生成，首项是不可选中的核心条，按指针所在的选项预览核心。处理器的划分、快捷选项、编号解析与对话框的选择规则在 `argus-view-logic` 的 `cores` 模块，不依赖界面库。`dialogs/core_picker.rs` 只负责绘制与输入，`dialogs/core_change.rs` 提交更改、比较回读结果并提供撤销。
+
 菜单及其子菜单关闭时直接消失，不播放退出动画；菜单打开期间，表格与控件的悬停提示都不显示。
 
 ## 区域绘制与曲线

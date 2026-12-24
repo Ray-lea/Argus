@@ -9,6 +9,7 @@ mod charts;
 mod collation;
 mod columns;
 mod command_backend;
+mod cores;
 mod crop;
 mod diagnostic_summary;
 mod dialogs;
@@ -297,6 +298,7 @@ pub(in crate::frontend) struct MenuItem {
     /// Children are tab headers, each with its own list of choices.
     tabbed: bool,
     children: Vec<MenuItem>,
+    cores: Option<cores::CoreItem>,
 }
 impl MenuItem {
     fn new(label: impl Into<String>, action: FrontendAction) -> Self {
@@ -314,6 +316,7 @@ impl MenuItem {
             separator: false,
             tabbed: false,
             children: Vec::new(),
+            cores: None,
         }
     }
     fn checked(mut self, checked: bool) -> Self {

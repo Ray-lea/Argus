@@ -131,6 +131,11 @@ impl Desktop {
                     self.batch_done(batch);
                 }
             }
+            PendingCommand::Unit("set_cores") => {
+                if let AppReply::Cores(cores) = reply {
+                    self.cores_done(cores);
+                }
+            }
             PendingCommand::Unit("pick_path") => {
                 self.overlay.busy.remove("pick");
                 let AppReply::OptionalText(Some(path)) = reply else {

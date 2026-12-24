@@ -153,11 +153,16 @@ pub fn execute(operation: Operation, context: &Context, client_pid: u32) -> Repl
             create_time,
             priority,
         } => actions::set_memory_priority(pid, create_time, priority).map(|_| ()),
-        Operation::CpuSets {
+        Operation::Cores {
             pid,
             create_time,
-            sets,
-        } => actions::set_cpu_sets(pid, create_time, sets).map(|_| ()),
+            change,
+        } => {
+            return match actions::set_cores(pid, create_time, &change) {
+                Ok(limits) => Reply::Cores(limits),
+                Err(e) => Reply::Error(e),
+            };
+        }
         // Suspending the host would freeze the window that asked.
         Operation::Suspend { pid, .. } if pid == client_pid => Err(ActionError::Refused),
         Operation::Suspend {
