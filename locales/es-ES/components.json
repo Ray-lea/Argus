@@ -212,6 +212,21 @@
       "numbered": "Vent. {index}",
       "short": "Vent.",
       "option": "Ventilador"
+    },
+    "swap": {
+      "name": "Uso de swap",
+      "short": "Intercambio",
+      "option": "Uso de swap"
+    },
+    "ipAddress": {
+      "name": "Dirección IP",
+      "short": "IP",
+      "option": "Dirección IP"
+    },
+    "localIp": {
+      "name": "Dirección IP local",
+      "short": "IP local",
+      "option": "IP local"
     }
   },
   "desktop": {

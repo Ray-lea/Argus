@@ -23,7 +23,7 @@ pub(in crate::frontend) use argus_view_logic::monitor_projection::*;
 pub(in crate::frontend) fn metric_color(metric: Metric, p: Palette) -> Hsla {
     match metric {
         Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => p.cpu,
-        Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => p.memory,
+        Metric::Memory | Metric::MemoryUsed | Metric::Swap | Metric::MemoryTemperature => p.memory,
         Metric::Gpu
         | Metric::GpuTemperature
         | Metric::GpuHotspot
@@ -33,7 +33,7 @@ pub(in crate::frontend) fn metric_color(metric: Metric, p: Palette) -> Hsla {
         | Metric::GpuPower
         | Metric::GpuFan => p.gpu,
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => p.io,
-        Metric::Network => p.network,
+        Metric::Network | Metric::IpAddress | Metric::LocalIp => p.network,
         Metric::Battery | Metric::BatteryPower => p.battery,
         Metric::BoardFan | Metric::Uptime => p.muted,
     }
@@ -358,6 +358,19 @@ fn gauges_visually_equal(a: &[Gauge], b: &[Gauge], layout: DeskLayout, style: De
             || left.bar != right.bar
             || left.level != right.level
             || left.trend.is_some() != right.trend.is_some()
+        {
+            return false;
+        }
+        if draws_bars
+            && matches!((layout, style), (DeskLayout::Panel, DeskStyle::List))
+            && left
+                .part_fractions
+                .iter()
+                .map(|fraction| quantized_fraction(*fraction))
+                .ne(right
+                    .part_fractions
+                    .iter()
+                    .map(|fraction| quantized_fraction(*fraction)))
         {
             return false;
         }
@@ -1891,6 +1904,7 @@ mod tests {
             }],
             fraction,
             bar: fraction.is_some(),
+            part_fractions: Vec::new(),
             level: Level::Normal,
             value: None,
             bounds: None,
@@ -1943,6 +1957,33 @@ mod tests {
         assert!(gauges_visually_equal(
             &a,
             &c,
+            DeskLayout::Panel,
+            DeskStyle::Curves
+        ));
+
+        // A pair's direction bars in the panel's list layout also redraw on
+        // real movement only, never on sub-pixel jitter.
+        let mut pair_a = sample_gauge("network", "1 MB/s", None);
+        pair_a.bar = false;
+        pair_a.part_fractions = vec![Some(0.250_00), Some(0.500_00)];
+        let mut pair_b = pair_a.clone();
+        pair_b.part_fractions = vec![Some(0.250_18), Some(0.500_12)];
+        assert!(gauges_visually_equal(
+            std::slice::from_ref(&pair_a),
+            std::slice::from_ref(&pair_b),
+            DeskLayout::Panel,
+            DeskStyle::List
+        ));
+        pair_b.part_fractions = vec![Some(0.260_0), Some(0.500_0)];
+        assert!(!gauges_visually_equal(
+            std::slice::from_ref(&pair_a),
+            std::slice::from_ref(&pair_b),
+            DeskLayout::Panel,
+            DeskStyle::List
+        ));
+        assert!(gauges_visually_equal(
+            std::slice::from_ref(&pair_a),
+            std::slice::from_ref(&pair_b),
             DeskLayout::Panel,
             DeskStyle::Curves
         ));

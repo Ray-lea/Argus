@@ -212,6 +212,21 @@
       "numbered": "Fan {index}",
       "short": "Fan",
       "option": "Fan"
+    },
+    "swap": {
+      "name": "Swap usage",
+      "short": "Swap",
+      "option": "Swap usage"
+    },
+    "ipAddress": {
+      "name": "IP address",
+      "short": "IP",
+      "option": "IP address"
+    },
+    "localIp": {
+      "name": "Local IP address",
+      "short": "LAN IP",
+      "option": "LAN IP"
     }
   },
   "desktop": {

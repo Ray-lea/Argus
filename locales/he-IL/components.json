@@ -212,6 +212,21 @@
       "numbered": "מאוורר {index}",
       "short": "מאוורר",
       "option": "מאוורר"
+    },
+    "swap": {
+      "name": "שימוש בהחלפה",
+      "short": "החלפה",
+      "option": "שימוש בהחלפה"
+    },
+    "ipAddress": {
+      "name": "כתובת IP",
+      "short": "IP",
+      "option": "כתובת IP"
+    },
+    "localIp": {
+      "name": "כתובת IP מקומית",
+      "short": "IP מקומי",
+      "option": "IP מקומי"
     }
   },
   "desktop": {

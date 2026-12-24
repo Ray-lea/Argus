@@ -485,12 +485,15 @@ impl Desktop {
         // before, and so is a row left without any.
         let offer = |mut row: OptionRow| {
             row.metrics.retain(|metric| {
-                offered(snapshot, *metric, row.device.as_deref())
-                    || chosen.iter().any(|reading| {
-                        reading.metric == *metric
-                            && (reading.device == row.device
-                                || reading.device.is_some() && reading.device == row.alias)
-                    })
+                // A reading of the machine as a whole (public IP) belongs only
+                // on the default row, never on each device's row.
+                (metric.per_device() || row.device.is_none())
+                    && (offered(snapshot, *metric, row.device.as_deref())
+                        || chosen.iter().any(|reading| {
+                            reading.metric == *metric
+                                && (reading.device == row.device
+                                    || reading.device.is_some() && reading.device == row.alias)
+                        }))
             });
             (!row.metrics.is_empty()).then_some(row)
         };
@@ -615,7 +618,7 @@ impl Desktop {
     ) -> (Reading, bool, Vec<String>) {
         let reading = Reading {
             metric,
-            device: row.device.clone(),
+            device: row.device.clone().filter(|_| metric.per_device()),
         };
         let alias = row.alias.clone().map(|device| Reading {
             metric,

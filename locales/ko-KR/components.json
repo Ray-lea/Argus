@@ -212,6 +212,21 @@
       "numbered": "팬 {index}",
       "short": "팬",
       "option": "팬 속도"
+    },
+    "swap": {
+      "name": "스왑 사용률",
+      "short": "스왑",
+      "option": "스왑 사용률"
+    },
+    "ipAddress": {
+      "name": "IP 주소",
+      "short": "IP",
+      "option": "IP 주소"
+    },
+    "localIp": {
+      "name": "로컬 IP 주소",
+      "short": "LAN IP",
+      "option": "LAN IP"
     }
   },
   "desktop": {

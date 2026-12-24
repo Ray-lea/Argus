@@ -46,6 +46,25 @@ pub const SYSTEM_BASIC_PROCESS_INFORMATION: SYSTEM_INFORMATION_CLASS =
 pub const SYSTEM_EXTENDED_HANDLE_INFORMATION: SYSTEM_INFORMATION_CLASS =
     SYSTEM_INFORMATION_CLASS(64);
 pub const SYSTEM_MEMORY_LIST_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(80);
+/// `SystemPageFileInformation`; on current builds the class is 18, in older
+/// headers 17 (the query is tried under both and its answer validated).
+pub const SYSTEM_PAGEFILE_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(18);
+pub const SYSTEM_PAGEFILE_INFORMATION_LEGACY: SYSTEM_INFORMATION_CLASS =
+    SYSTEM_INFORMATION_CLASS(17);
+
+#[repr(C)]
+pub struct SystemPageFileInformation {
+    pub next_entry_offset: u32,
+    /// Size of the page file, pages.
+    pub total_size: u32,
+    /// Pages of it in use.
+    pub total_in_use: u32,
+    pub peak_usage: u32,
+    pub page_file_name: UnicodeString,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<SystemPageFileInformation>() == 32);
 
 #[repr(C)]
 #[derive(Default)]

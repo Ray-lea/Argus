@@ -181,16 +181,19 @@ impl ByteUnit {
         }
     }
 
-    /// A rate with its unit even when idle: whole kilobytes, then tenths of
-    /// a megabyte and hundredths of a gigabyte or terabyte: "0 KB/s", "312 KB/s",
-    /// "1.2 MB/s", "1.25 TB/s".
+    /// A rate with its unit even when idle: whole bytes below a kilobyte,
+    /// whole kilobytes, then tenths of a megabyte and hundredths of a
+    /// gigabyte or terabyte: "0 B/s", "512 B/s", "312 KB/s", "1.2 MB/s",
+    /// "1.25 TB/s".
     pub fn rate_shown_with(
         self,
         bytes: f64,
         format_number: impl FnOnce(String) -> String,
     ) -> String {
         if bytes < 1. {
-            format!("0 {}", self.rate_symbol(KILO))
+            format!("0 {}", self.rate_symbol(0))
+        } else if bytes < self.multiple(KILO) && !self.reaches_next(bytes, 0, 0) {
+            format!("{} {}", bytes.round(), self.rate_symbol(0))
         } else if bytes < self.multiple(MEGA) && !self.reaches_next(bytes, KILO, 0) {
             format!(
                 "{} {}",
@@ -328,8 +331,10 @@ mod tests {
         assert_eq!(unit.size_with(12. * 1024., id), "12 KB");
         assert_eq!(unit.size_with(2. * GIB * 1024., id), "2.0 TB");
         assert_eq!(unit.rate_with(0.5, id), "0");
-        assert_eq!(unit.rate_shown_with(0., id), "0 KB/s");
-        assert_eq!(unit.rate_shown_with(10., id), "1 KB/s");
+        assert_eq!(unit.rate_shown_with(0., id), "0 B/s");
+        assert_eq!(unit.rate_shown_with(10., id), "10 B/s");
+        assert_eq!(unit.rate_shown_with(512., id), "512 B/s");
+        assert_eq!(unit.rate_shown_with(300., id), "300 B/s");
         assert_eq!(unit.rate_shown_with(1_000_000., id), "977 KB/s");
         assert_eq!(unit.rate_shown_with(3. * MIB, id), "3.0 MB/s");
         assert_eq!(unit.rate_shown_with(2. * GIB, id), "2.00 GB/s");
@@ -347,7 +352,8 @@ mod tests {
         let id = |s: String| s;
         assert_eq!(unit.memory_with(16. * GIB, id), "16.0 GiB");
         assert_eq!(unit.size_with(12. * 1024., id), "12 KiB");
-        assert_eq!(unit.rate_shown_with(0., id), "0 KiB/s");
+        assert_eq!(unit.rate_shown_with(0., id), "0 B/s");
+        assert_eq!(unit.rate_shown_with(512., id), "512 B/s");
         assert_eq!(unit.rate_shown_with(3. * MIB, id), "3.0 MiB/s");
         assert_eq!(unit.capacity_with(2e12, id), "1.8 TiB");
         assert_eq!(unit.block(4096), "4 KiB");
@@ -384,6 +390,14 @@ mod tests {
     fn extreme_terabyte_memory_rates_and_gigabyte_caches_promote_units() {
         let id = |s: String| s;
         let tib = GIB * 1024.;
+        // Whole bytes below a kilobyte, promoted where they would round up to it.
+        assert_eq!(
+            ByteUnit::Traditional.rate_shown_with(1023.4, id),
+            "1023 B/s"
+        );
+        assert_eq!(ByteUnit::Traditional.rate_shown_with(1023.6, id), "1 KB/s");
+        assert_eq!(ByteUnit::Si.rate_shown_with(999., id), "999 B/s");
+        assert_eq!(ByteUnit::Si.rate_shown_with(999.6, id), "1 KB/s");
         assert_eq!(ByteUnit::Traditional.memory_with(1.5 * tib, id), "1.50 TB");
         assert_eq!(ByteUnit::Traditional.memory_with(12.3 * tib, id), "12.3 TB");
         assert_eq!(ByteUnit::Iec.memory_with(2. * tib, id), "2.00 TiB");

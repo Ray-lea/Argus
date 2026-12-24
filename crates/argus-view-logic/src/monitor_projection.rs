@@ -146,6 +146,7 @@ pub fn metric_key(metric: Metric) -> &'static str {
         Metric::CpuPower => "cpuPower",
         Metric::Memory => "memory",
         Metric::MemoryUsed => "memoryUsed",
+        Metric::Swap => "swap",
         Metric::MemoryTemperature => "memoryTemperature",
         Metric::Gpu => "gpu",
         Metric::GpuTemperature => "gpuTemperature",
@@ -159,6 +160,8 @@ pub fn metric_key(metric: Metric) -> &'static str {
         Metric::DiskActive => "diskActive",
         Metric::DiskTemperature => "diskTemperature",
         Metric::Network => "network",
+        Metric::IpAddress => "ipAddress",
+        Metric::LocalIp => "localIp",
         Metric::BoardFan => "boardFan",
         Metric::Battery => "battery",
         Metric::BatteryPower => "batteryPower",
@@ -179,7 +182,7 @@ pub fn device_kind(metric: Metric) -> Option<&'static str> {
         | Metric::GpuPower
         | Metric::GpuFan => Some("gpu"),
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => Some("disk"),
-        Metric::Network => Some("network"),
+        Metric::Network | Metric::LocalIp => Some("network"),
         Metric::BoardFan => Some("fan"),
         _ => None,
     }
@@ -517,6 +520,7 @@ pub const KINDS: [(&str, &[Metric]); 7] = [
         &[
             Metric::Memory,
             Metric::MemoryUsed,
+            Metric::Swap,
             Metric::MemoryTemperature,
         ],
     ),
@@ -537,7 +541,10 @@ pub const KINDS: [(&str, &[Metric]); 7] = [
         "disk",
         &[Metric::Disk, Metric::DiskActive, Metric::DiskTemperature],
     ),
-    ("network", &[Metric::Network]),
+    (
+        "network",
+        &[Metric::Network, Metric::IpAddress, Metric::LocalIp],
+    ),
     ("board", &[Metric::BoardFan]),
     (
         "other",
@@ -717,6 +724,10 @@ pub struct Gauge {
     /// The reading has a scale, and a bar on the desktop monitor (shown
     /// empty while it is unknown, so that the window keeps its height).
     pub bar: bool,
+    /// How far each direction of a pair fills its own bar (0–1), where the
+    /// desktop monitor's list draws a bar per rate (network receive and
+    /// send); empty when only single values draw bars.
+    pub part_fractions: Vec<Option<f64>>,
     /// How its value shows: amber when high, red when critical. As
     /// `gauges` makes it, the level its value reaches at once; `settle`
     /// holds it as its limits say.
@@ -780,12 +791,36 @@ struct Shown {
     parts: Vec<Part>,
     fraction: Option<f64>,
     bar: bool,
+    part_fractions: Vec<Option<f64>>,
     /// What its limits are measured against, as read (`measured` writes it
     /// as they are written for `Gauge::value`).
     value: Option<f64>,
     /// Its high limit when none is set: 80, a disk's warning temperature,
     /// a low battery's charge; none for a rate.
     built_in: Option<f64>,
+}
+
+/// Link capacity of `nic` for a bar's scale: receive capacity when `!send`,
+/// transmit capacity when `send`, each in bytes a second (bits divided by
+/// eight) and never below `RATE_FLOOR`.
+fn link_scale(nic: &argus_core::hardware::NicInfo, send: bool) -> f64 {
+    let bps = if send {
+        if nic.transmit_link_speed > 0 {
+            nic.transmit_link_speed
+        } else {
+            nic.link_speed
+        }
+    } else if nic.receive_link_speed > 0 {
+        nic.receive_link_speed
+    } else {
+        nic.link_speed
+    };
+    (bps as f64 / 8.).max(RATE_FLOOR)
+}
+
+fn link_bytes_per_second(list: &[&argus_core::hardware::NicStats], send: bool) -> f64 {
+    let sum: f64 = list.iter().map(|nic| link_scale(&nic.info, send)).sum();
+    if sum > 0. { sum } else { RATE_FLOOR }
 }
 
 /// The readings `readings` name in `snapshot`; rates in bits when `bits`,
@@ -819,6 +854,7 @@ pub fn gauges(
             }],
             fraction: fraction.map(|fraction| fraction.clamp(0., 1.)),
             bar,
+            part_fractions: Vec::new(),
             value,
             built_in,
         }
@@ -924,6 +960,7 @@ pub fn gauges(
             .collect(),
         fraction: None,
         bar: false,
+        part_fractions: Vec::new(),
         // The faster of the two, in bytes a second.
         value: rates
             .into_iter()
@@ -1035,6 +1072,18 @@ pub fn gauges(
                         .unwrap_or(0.)
                         .total_cmp(&b.temperature.unwrap_or(0.))
                 });
+            // An adapter's address: its first routed IPv4 (an automatic
+            // 169.254 one is no address to show), else any IPv4 it has,
+            // else its first global IPv6.
+            fn address_of<'a>(nic: &'a argus_core::hardware::NicStats) -> Option<&'a str> {
+                nic.info
+                    .ipv4
+                    .iter()
+                    .find(|ip| !ip.starts_with("169.254."))
+                    .map(String::as_str)
+                    .or_else(|| nic.info.ipv4.first().map(String::as_str))
+                    .or_else(|| nic.info.ipv6.first().map(String::as_str))
+            }
             let shown = match metric {
                 Metric::Cpu => percent(system.map(|s| f64::from(s.cpu))),
                 Metric::CpuTemperature => celsius(hardware.and_then(model::cpu_temperature), HIGH),
@@ -1063,6 +1112,10 @@ pub fn gauges(
                         Some(HIGH),
                     )
                 }
+                Metric::Swap => percent(system.and_then(|s| {
+                    let limit = s.commit_limit as f64;
+                    (limit > 0.).then(|| s.commit_used as f64 / limit * 100.)
+                })),
                 Metric::MemoryTemperature => celsius(hardware.and_then(memory_temperature), HIGH),
                 Metric::Gpu => percent(gpu.map(|gpu| f64::from(gpu.util))),
                 Metric::GpuTemperature => {
@@ -1139,13 +1192,46 @@ pub fn gauges(
                         .filter(|warning| *warning > 0.)
                         .unwrap_or(DISK_WARNING),
                 ),
-                Metric::Network => pair(
-                    ["↓".into(), "↑".into()],
-                    [
+                Metric::Network => {
+                    let rates = [
                         sum_opt(&nic_list, |n| Some(n.rx as f64)),
                         sum_opt(&nic_list, |n| Some(n.tx as f64)),
-                    ],
-                    true,
+                    ];
+                    let mut shown = pair(["↓".into(), "↑".into()], rates, true);
+                    // Each direction's bar fills against the link speed of
+                    // its direction in bytes a second (never below 1 MB/s so
+                    // a half-duplex or unknown link still has a sane scale).
+                    let scales = [
+                        link_bytes_per_second(&nic_list, false),
+                        link_bytes_per_second(&nic_list, true),
+                    ];
+                    shown.part_fractions = rates
+                        .into_iter()
+                        .zip(scales)
+                        .map(|(rate, scale)| {
+                            rate.filter(|rate| rate.is_finite())
+                                .map(|rate| (rate / scale).clamp(0., 1.))
+                        })
+                        .collect();
+                    shown
+                }
+                Metric::IpAddress => single(
+                    system.and_then(|s| s.public_ip.clone()),
+                    "255.255.255.255".into(),
+                    None,
+                    false,
+                    None,
+                    None,
+                ),
+                Metric::LocalIp => single(
+                    nic_list
+                        .iter()
+                        .find_map(|nic| address_of(nic).map(str::to_owned)),
+                    "255.255.255.255".into(),
+                    None,
+                    false,
+                    None,
+                    None,
                 ),
                 // Low is what needs attention: amber at 20 % and below, on
                 // battery power; plugged in, it has no level.
@@ -1224,6 +1310,10 @@ pub fn gauges(
                 Metric::Memory | Metric::MemoryUsed => Some(Trend::one(
                     SeriesKey::SystemMemUsed,
                     Scale::Of(system.map_or(0., |s| s.mem_total as f64)),
+                )),
+                Metric::Swap => Some(Trend::one(
+                    SeriesKey::SystemCommitUsed,
+                    Scale::Of(system.map_or(0., |s| s.commit_limit as f64)),
                 )),
                 Metric::MemoryTemperature => {
                     Some(Trend::one(SeriesKey::MemoryTemperature, Scale::Percent))
@@ -1334,7 +1424,7 @@ pub fn gauges(
                 Metric::BatteryPower => hardware
                     .is_some_and(|h| !h.batteries.is_empty())
                     .then(|| Trend::one(SeriesKey::TotalsBatteryPower, Scale::Span)),
-                Metric::Uptime => None,
+                Metric::IpAddress | Metric::LocalIp | Metric::Uptime => None,
             };
             let pair = match metric {
                 Metric::Disk => Some([
@@ -1382,6 +1472,7 @@ pub fn gauges(
                 parts: shown.parts,
                 fraction: shown.fraction,
                 bar: shown.bar,
+                part_fractions: shown.part_fractions,
                 level,
                 value,
                 bounds,
@@ -1640,7 +1731,9 @@ pub fn tone(metric: Metric) -> TaskbarTone {
         Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => {
             TaskbarTone::Cpu
         }
-        Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => TaskbarTone::Memory,
+        Metric::Memory | Metric::MemoryUsed | Metric::Swap | Metric::MemoryTemperature => {
+            TaskbarTone::Memory
+        }
         Metric::Gpu
         | Metric::GpuTemperature
         | Metric::GpuHotspot
@@ -1650,7 +1743,7 @@ pub fn tone(metric: Metric) -> TaskbarTone {
         | Metric::GpuPower
         | Metric::GpuFan => TaskbarTone::Gpu,
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => TaskbarTone::Disk,
-        Metric::Network => TaskbarTone::Network,
+        Metric::Network | Metric::IpAddress | Metric::LocalIp => TaskbarTone::Network,
         Metric::Battery | Metric::BatteryPower => TaskbarTone::Battery,
         Metric::BoardFan | Metric::Uptime => TaskbarTone::Plain,
     }
@@ -1916,7 +2009,7 @@ pub fn panel_width(style: DeskStyle) -> f32 {
 fn family(metric: Metric) -> u8 {
     match metric {
         Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => 0,
-        Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => 1,
+        Metric::Memory | Metric::MemoryUsed | Metric::Swap | Metric::MemoryTemperature => 1,
         Metric::BoardFan => 5,
         Metric::Battery | Metric::BatteryPower => 6,
         Metric::Uptime => 7,
@@ -2040,6 +2133,10 @@ mod tests {
                 cpu: 83.6,
                 mem_used: 4_294_967_296,
                 mem_total: 17_179_869_184,
+                commit_used: 4_294_967_296,
+                commit_limit: 17_179_869_184,
+                pagefile_total: 8_589_934_592,
+                pagefile_used: 536_870_912,
                 uptime_ms: 90_061_000,
                 ..Default::default()
             },
@@ -2091,6 +2188,14 @@ mod tests {
                     },
                 ],
                 nics: vec![NicStats {
+                    info: {
+                        let mut info = NicInfo::default();
+                        info.id = "1".into();
+                        info.name = "Ethernet".into();
+                        info.ipv4 = vec!["192.0.2.10".into()];
+                        info.link_speed = 1_000_000_000;
+                        Arc::new(info)
+                    },
                     rx: 2048,
                     tx: 0,
                     ..Default::default()
@@ -2262,8 +2367,18 @@ mod tests {
         assert_eq!(texts(by(Metric::GpuMemory)), ["25%"]);
         assert!(high(by(Metric::GpuTemperature)));
         assert!((by(Metric::CpuTemperature).fraction.unwrap() - 0.612).abs() < 1e-6);
-        assert_eq!(texts(by(Metric::Disk))[1], "1 KB/s");
-        assert_eq!(texts(by(Metric::Network)), ["2 KB/s", "0 KB/s"]);
+        assert_eq!(texts(by(Metric::Disk))[1], "512 B/s");
+        assert_eq!(texts(by(Metric::Network)), ["2 KB/s", "0 B/s"]);
+        // Swap follows commit charge (4 GiB of 16 GiB = 25%), not pagefile
+        // usage on disk (512 MiB of 8 GiB = 6%).
+        assert_eq!(texts(by(Metric::Swap)), ["25%"]);
+        assert_eq!(by(Metric::Swap).fraction, Some(0.25));
+        assert_eq!(
+            by(Metric::IpAddress).parts[0].text,
+            argus_core::i18n::text("format.missing")
+        );
+        assert_eq!(texts(by(Metric::LocalIp)), ["192.0.2.10"]);
+        assert_eq!(by(Metric::Network).part_fractions.len(), 2);
         assert_eq!(
             texts(&gauges(Some(&snap), &plain(&[Metric::Network]), true)[0])[1],
             "0 Kbps"
@@ -2276,6 +2391,8 @@ mod tests {
             Metric::GpuFan,
             Metric::BoardFan,
             Metric::BatteryPower,
+            Metric::IpAddress,
+            Metric::LocalIp,
             Metric::Uptime,
         ];
         assert!(
@@ -2327,6 +2444,61 @@ mod tests {
             texts(&gauges(Some(&budget), &plain(&[Metric::GpuPower]), false)[0])[0]
                 .ends_with("% TDP")
         );
+    }
+
+    #[test]
+    fn a_local_address_prefers_a_routed_ipv4_and_public_ip_follows_the_wan_lookup() {
+        let mut snap = snapshot();
+        let local =
+            |snap: &Snapshot| texts(&gauges(Some(snap), &plain(&[Metric::LocalIp]), false)[0]);
+        assert_eq!(local(&snap), ["192.0.2.10"]);
+        snap.system.public_ip = Some("203.0.113.10".into());
+        let public =
+            |snap: &Snapshot| texts(&gauges(Some(snap), &plain(&[Metric::IpAddress]), false)[0]);
+        assert_eq!(public(&snap), ["203.0.113.10"]);
+        // Public IP is machine-wide: a saved per-adapter suffix is dropped,
+        // and an unknown public address never falls back to the LAN address.
+        let reading = Reading::parse("ipAddress@nic:Ethernet").unwrap();
+        assert_eq!(reading.device, None);
+        snap.system.public_ip = None;
+        assert_eq!(public(&snap)[0], argus_core::i18n::text("format.missing"));
+
+        let rates_snap = snapshot();
+        let shown = &gauges(Some(&rates_snap), &plain(&[Metric::Network]), false)[0].part_fractions;
+        // rx = 2048 B/s on a 1 Gbps (125 MB/s) link.
+        assert!((shown[0].unwrap() - 2048. / 125_000_000.).abs() < 1e-9);
+        assert_eq!(shown[1], Some(0.0));
+
+        snap.hardware.nics[0].rx = 6_250_000;
+        let mut half = NicInfo::default();
+        half.receive_link_speed = 100_000_000;
+        half.transmit_link_speed = 50_000_000;
+        snap.hardware.nics[0].info = Arc::new(half);
+        snap.hardware.nics[0].tx = 3_125_000;
+        assert_eq!(
+            gauges(Some(&snap), &plain(&[Metric::Network]), false)[0].part_fractions,
+            vec![Some(0.5), Some(0.5)]
+        );
+    }
+
+    #[test]
+    fn local_addresses_ignore_apipa_until_it_is_all_that_exists() {
+        let mut snap = snapshot();
+        let shown =
+            |snap: &Snapshot| texts(&gauges(Some(snap), &plain(&[Metric::LocalIp]), false)[0]);
+        let set_addresses = |snap: &mut Snapshot, ipv4: &[&str], ipv6: &[&str]| {
+            let mut info = NicInfo::default();
+            info.ipv4 = ipv4.iter().map(|ip| (*ip).to_owned()).collect();
+            info.ipv6 = ipv6.iter().map(|ip| (*ip).to_owned()).collect();
+            snap.hardware.nics[0].info = Arc::new(info);
+        };
+        set_addresses(&mut snap, &["169.254.1.2", "10.0.0.5"], &[]);
+        assert_eq!(shown(&snap), ["10.0.0.5"]);
+        set_addresses(&mut snap, &["169.254.1.2"], &["2001:db8::1"]);
+        // An automatic address still stands where it is the only IPv4.
+        assert_eq!(shown(&snap), ["169.254.1.2"]);
+        set_addresses(&mut snap, &[], &["2001:db8::1"]);
+        assert_eq!(shown(&snap), ["2001:db8::1"]);
     }
 
     #[test]
@@ -2895,7 +3067,7 @@ mod tests {
         assert_eq!(shown[0].short, "#1");
         assert_eq!(shown[1].name, "C:");
         assert!(texts(&shown[1])[0].ends_with("MB/s"));
-        assert_eq!(texts(&shown[1])[1], "0 KB/s");
+        assert_eq!(texts(&shown[1])[1], "0 B/s");
         assert_eq!(
             shown[1].parts[0].mark,
             argus_core::i18n::text("components.metric.read")
@@ -2917,7 +3089,7 @@ mod tests {
         );
         assert_eq!(texts(&shown[2]), ["7%"]);
         assert_eq!(shown[2].short, gpus[1].short);
-        assert_eq!(texts(&shown[3]), ["2 KB/s", "0 KB/s"]);
+        assert_eq!(texts(&shown[3]), ["2 KB/s", "0 B/s"]);
         assert_eq!(texts(&shown[4]), ["60%"]);
         assert_eq!(texts(&shown[5]), ["40%"]);
         assert_eq!(texts(&shown[6]), [argus_core::i18n::text("format.missing")]);

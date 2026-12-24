@@ -60,7 +60,9 @@ fn reading_names(metric: Metric) -> (String, String) {
         Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => {
             label("components.metrics.group.cpu")
         }
-        Metric::Memory | Metric::MemoryTemperature => label("components.metrics.group.memory"),
+        Metric::Memory | Metric::Swap | Metric::MemoryTemperature => {
+            label("components.metrics.group.memory")
+        }
         Metric::Gpu
         | Metric::GpuTemperature
         | Metric::GpuHotspot
@@ -72,7 +74,9 @@ fn reading_names(metric: Metric) -> (String, String) {
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => {
             label("components.metrics.group.disk")
         }
-        Metric::Network => label("components.metrics.group.network"),
+        Metric::Network | Metric::IpAddress | Metric::LocalIp => {
+            label("components.metrics.group.network")
+        }
         Metric::BoardFan => label("components.metrics.group.board"),
         _ => label("components.metric.battery.name"),
     };

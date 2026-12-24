@@ -212,6 +212,21 @@
       "numbered": "ファン {index}",
       "short": "ファン",
       "option": "ファン"
+    },
+    "swap": {
+      "name": "スワップ使用率",
+      "short": "スワップ",
+      "option": "スワップ使用率"
+    },
+    "ipAddress": {
+      "name": "IP アドレス",
+      "short": "IP",
+      "option": "IP アドレス"
+    },
+    "localIp": {
+      "name": "ローカル IP アドレス",
+      "short": "LAN IP",
+      "option": "LAN IP"
     }
   },
   "desktop": {

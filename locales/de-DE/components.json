@@ -212,6 +212,21 @@
       "numbered": "Lüfter {index}",
       "short": "Lüfter",
       "option": "Lüfter"
+    },
+    "swap": {
+      "name": "Swap-Auslastung",
+      "short": "Swap",
+      "option": "Swap-Auslastung"
+    },
+    "ipAddress": {
+      "name": "IP-Adresse",
+      "short": "IP",
+      "option": "IP-Adresse"
+    },
+    "localIp": {
+      "name": "Lokale IP-Adresse",
+      "short": "LAN-IP",
+      "option": "LAN-IP"
     }
   },
   "desktop": {

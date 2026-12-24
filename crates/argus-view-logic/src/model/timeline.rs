@@ -45,6 +45,8 @@ pub enum SeriesKey {
     CoreCpu(usize),
     CoreKernel(usize),
     SystemMemUsed,
+    SystemSwapUsed,
+    SystemCommitUsed,
     TotalsDisk,
     TotalsNetwork,
     TotalsGpu,
@@ -140,6 +142,8 @@ impl SeriesKey {
             "system.cpu" => Some(Self::SystemCpu),
             "system.cpuKernel" => Some(Self::SystemCpuKernel),
             "system.memUsed" => Some(Self::SystemMemUsed),
+            "system.swapUsed" => Some(Self::SystemSwapUsed),
+            "system.commitUsed" => Some(Self::SystemCommitUsed),
             "totals.disk" => Some(Self::TotalsDisk),
             "totals.network" => Some(Self::TotalsNetwork),
             "totals.gpu" => Some(Self::TotalsGpu),
@@ -531,6 +535,12 @@ impl Timeline {
             }
         }
         push_some(SeriesKey::SystemMemUsed, sys.mem_used as f64);
+        if sys.pagefile_total > 0 {
+            push_some(SeriesKey::SystemSwapUsed, sys.pagefile_used as f64);
+        }
+        if sys.commit_limit > 0 {
+            push_some(SeriesKey::SystemCommitUsed, sys.commit_used as f64);
+        }
 
         let hw = &snapshot.hardware;
         if let Some(v) = hw.cpu_mhz.map(f64::from) {

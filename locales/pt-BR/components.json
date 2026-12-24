@@ -212,6 +212,21 @@
       "numbered": "Vent. {index}",
       "short": "Vent.",
       "option": "Ventoinha"
+    },
+    "swap": {
+      "name": "Uso de swap",
+      "short": "Swap",
+      "option": "Uso de swap"
+    },
+    "ipAddress": {
+      "name": "Endereço IP",
+      "short": "IP",
+      "option": "Endereço IP"
+    },
+    "localIp": {
+      "name": "Endereço IP local",
+      "short": "IP local",
+      "option": "IP local"
     }
   },
   "desktop": {

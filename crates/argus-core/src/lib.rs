@@ -48,6 +48,8 @@ pub mod power;
 #[cfg(windows)]
 pub mod privilege;
 pub mod process;
+#[cfg(windows)]
+pub(crate) mod public_ip;
 pub mod rules;
 mod serde_intern;
 pub mod services;
@@ -75,6 +77,6 @@ pub use identity::{BirthTime, NtBirthTicks, ProcessBirthMs, UnixBirthMs};
 pub use meta::MetaStore;
 pub use process::{ExtraCounters, ProcessExtra, ProcessRow};
 pub use signatures::{Signature, SignatureStore};
-pub use system::SystemStats;
+pub use system::{SystemStats, set_public_ip_lookup_enabled};
 pub use webview::{WebViewInfo, WebViewRole};
 pub use work_units::{SubprocessInfo, SubprocessRole, WorkUnit};

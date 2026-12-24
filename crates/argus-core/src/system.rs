@@ -4,6 +4,20 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::cycles::CycleUsage;
 
+/// Whether any shown monitor lists the public IP reading. The lookup contacts
+/// an external HTTPS endpoint, so it stays off until a monitor asks for it.
+static PUBLIC_IP_LOOKUP_ENABLED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Opts in to (or out of) the background public IPv4 lookup.
+pub fn set_public_ip_lookup_enabled(enabled: bool) {
+    PUBLIC_IP_LOOKUP_ENABLED.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn public_ip_lookup_enabled() -> bool {
+    PUBLIC_IP_LOOKUP_ENABLED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SystemStats {
@@ -28,6 +42,17 @@ pub struct SystemStats {
     pub commit_used: u64,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub commit_limit: u64,
+    /// Total size of the page files (swap), bytes; 0 when none is reported.
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    pub pagefile_total: u64,
+    /// Page-file bytes in use; part of `commit_used`, not of `mem_used`.
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    pub pagefile_used: u64,
+    /// Public IPv4 address last seen by the background lookup; `None` until
+    /// the first lookup answers. Never queried from an external service when
+    /// the caller supplies its own `SystemStats`.
+    #[serde(default)]
+    pub public_ip: Option<String>,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub cached: u64,
     /// Disjoint memory lists; None when the native query is unavailable.
@@ -240,6 +265,84 @@ mod native {
         MemoryLists::from_native(&lists, page, total)
     }
 
+    /// Sums the page files `buf` lists, in bytes: `(total, in use)`.
+    /// Sizes are in pages. An entry whose in-use pages exceed its size, a
+    /// zero size, a stride leaving the buffer or arithmetic overflow all
+    /// make the whole answer unusable: the buffer came from a class this
+    /// version does not know, or was cut short.
+    pub(super) fn parse_pagefiles(buf: &[u8], page: u64) -> Option<(u64, u64)> {
+        use crate::nt::SystemPageFileInformation;
+        if page == 0 {
+            return None;
+        }
+        let entry = size_of::<SystemPageFileInformation>();
+        let (mut total, mut used, mut offset) = (0u64, 0u64, 0usize);
+        loop {
+            let at = buf.get(offset..offset.checked_add(entry)?)?;
+            // The slice holds the entry whole; its name past it is not read.
+            let info = unsafe {
+                std::ptr::read_unaligned(at.as_ptr().cast::<SystemPageFileInformation>())
+            };
+            if info.total_size == 0 || info.total_in_use > info.total_size {
+                return None;
+            }
+            total = total.checked_add((info.total_size as u64).checked_mul(page)?)?;
+            used = used.checked_add((info.total_in_use as u64).checked_mul(page)?)?;
+            if info.next_entry_offset == 0 {
+                break;
+            }
+            offset = offset.checked_add(info.next_entry_offset as usize)?;
+        }
+        (total > 0 && used <= total).then_some((total, used))
+    }
+
+    /// The page files' total and in-use bytes, summed over every page file.
+    /// `expected_total` is the page-file total the commit limit implies
+    /// (commit limit minus physical memory, 0 when unknown): a class number
+    /// another build uses for something else answers with another struct,
+    /// whose numbers the sum's own check may pass, so an answer far from
+    /// the expected total is passed over for the next class.
+    fn pagefile_usage(page: u64, expected_total: u64) -> Option<(u64, u64)> {
+        use crate::nt::{SYSTEM_PAGEFILE_INFORMATION, SYSTEM_PAGEFILE_INFORMATION_LEGACY};
+        for class in [
+            SYSTEM_PAGEFILE_INFORMATION,
+            SYSTEM_PAGEFILE_INFORMATION_LEGACY,
+        ] {
+            let mut buf = crate::util::AlignedBuf::try_with_capacity(4096)?;
+            loop {
+                let mut returned = 0u32;
+                let status = unsafe {
+                    NtQuerySystemInformation(
+                        class,
+                        buf.as_mut_ptr().cast(),
+                        buf.len() as u32,
+                        &mut returned,
+                    )
+                };
+                if status.is_ok() {
+                    let len = (returned as usize).min(buf.len());
+                    if let Some(sum) = parse_pagefiles(
+                        unsafe { std::slice::from_raw_parts(buf.as_ptr(), len) },
+                        page,
+                    ) && (expected_total == 0
+                        || sum.0.abs_diff(expected_total) <= (expected_total / 4).max(512 << 20))
+                    {
+                        return Some(sum);
+                    }
+                    break;
+                }
+                if status.0 != crate::nt::STATUS_INFO_LENGTH_MISMATCH
+                    || returned == 0
+                    || returned as usize <= buf.len()
+                    || !buf.try_grow_to(returned as usize)
+                {
+                    break;
+                }
+            }
+        }
+        None
+    }
+
     type Address = (u16, u8);
     type Readings = Vec<(Address, Option<CpuReading>)>;
 
@@ -264,6 +367,7 @@ mod native {
         pub(super) scratch: Vec<(Address, CpuReading)>,
         pub(super) readings: Readings,
         pub(super) precise_idle_fraction: Option<f64>,
+        pub(super) public_ip: crate::public_ip::PublicIpTracker,
     }
 
     impl SystemTracker {
@@ -395,9 +499,16 @@ mod native {
                     }
                     s.kernel_paged = (pi.KernelPaged as u64).saturating_mul(page);
                     s.kernel_nonpaged = (pi.KernelNonpaged as u64).saturating_mul(page);
+                    if let Some((total, used)) =
+                        pagefile_usage(page, s.commit_limit.saturating_sub(s.mem_total))
+                    {
+                        s.pagefile_total = total;
+                        s.pagefile_used = used;
+                    }
                 }
                 s.uptime_ms = GetTickCount64();
             }
+            s.public_ip = self.public_ip.poll(super::public_ip_lookup_enabled());
             s
         }
     }
@@ -531,6 +642,33 @@ mod tests {
                 free: 30 * 4096
             }
         );
+    }
+
+    #[test]
+    fn pagefiles_sum_over_entries_and_reject_unusable_answers() {
+        // Two entries: (total, in use) pages, stride 48 (entry plus its name).
+        let mut buf = vec![0u8; 96];
+        let put = |buf: &mut [u8], at: usize, offset: u32, total: u32, used: u32| {
+            buf[at..at + 4].copy_from_slice(&offset.to_ne_bytes());
+            buf[at + 4..at + 8].copy_from_slice(&total.to_ne_bytes());
+            buf[at + 8..at + 12].copy_from_slice(&used.to_ne_bytes());
+        };
+        put(&mut buf, 0, 48, 100, 25);
+        put(&mut buf, 48, 0, 50, 50);
+        assert_eq!(parse_pagefiles(&buf, 4096), Some((150 * 4096, 75 * 4096)));
+        // A stride leaving the buffer, in use above total, a zero size and a
+        // zero page size are all unusable rather than a wrong sum.
+        let mut bad = buf.clone();
+        put(&mut bad, 0, 4096, 100, 25);
+        assert_eq!(parse_pagefiles(&bad, 4096), None);
+        let mut bad = buf.clone();
+        put(&mut bad, 0, 48, 100, 101);
+        assert_eq!(parse_pagefiles(&bad, 4096), None);
+        let mut bad = buf.clone();
+        put(&mut bad, 48, 0, 0, 0);
+        assert_eq!(parse_pagefiles(&bad, 4096), None);
+        assert_eq!(parse_pagefiles(&buf, 0), None);
+        assert_eq!(parse_pagefiles(&buf[..40], 4096), None);
     }
 
     #[test]

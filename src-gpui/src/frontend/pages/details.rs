@@ -2165,8 +2165,9 @@ mod tests {
 
     #[test]
     fn rates_match_the_table_formats() {
-        assert_eq!(byte_rate(0.), "0 KB/s");
-        assert_eq!(byte_rate(10.), "1 KB/s");
+        assert_eq!(byte_rate(0.), "0 B/s");
+        assert_eq!(byte_rate(10.), "10 B/s");
+        assert_eq!(byte_rate(512.), "512 B/s");
         assert_eq!(byte_rate(3. * MB), regional::numeric("3.0 MB/s".into()));
         assert_eq!(bit_rate(0.), "0 Kbps");
         assert_eq!(bit_rate(1000.), regional::numeric("8.0 Kbps".into()));

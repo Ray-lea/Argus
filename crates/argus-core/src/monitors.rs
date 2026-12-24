@@ -19,6 +19,9 @@ pub enum Metric {
     Memory,
     /// Memory in use, bytes.
     MemoryUsed,
+    /// Swap in use, percent of commit charge (commit / commit limit, as
+    /// Rainmeter's `SwapMemory` measure reports it).
+    Swap,
     /// The hottest memory module's temperature.
     MemoryTemperature,
     Gpu,
@@ -39,6 +42,11 @@ pub enum Metric {
     DiskTemperature,
     /// Receive and send rates of all adapters.
     Network,
+    /// The public IPv4 address of the Internet connection, looked up in the
+    /// background.
+    IpAddress,
+    /// An adapter's local IPv4 address (its first global IPv6 where it has none).
+    LocalIp,
     /// The fastest motherboard fan's speed.
     BoardFan,
     /// The battery's charge.
@@ -52,13 +60,14 @@ pub enum Metric {
 impl Metric {
     /// Every metric, in the order the components page offers them and the
     /// monitors show them: by device.
-    pub const ALL: [Metric; 23] = [
+    pub const ALL: [Metric; 26] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
         Metric::CpuPower,
         Metric::Memory,
         Metric::MemoryUsed,
+        Metric::Swap,
         Metric::MemoryTemperature,
         Metric::Gpu,
         Metric::GpuTemperature,
@@ -72,6 +81,8 @@ impl Metric {
         Metric::DiskActive,
         Metric::DiskTemperature,
         Metric::Network,
+        Metric::IpAddress,
+        Metric::LocalIp,
         Metric::BoardFan,
         Metric::Battery,
         Metric::BatteryPower,
@@ -95,6 +106,7 @@ impl Metric {
                 | Metric::DiskActive
                 | Metric::DiskTemperature
                 | Metric::Network
+                | Metric::LocalIp
                 | Metric::BoardFan
         )
     }
@@ -115,12 +127,13 @@ impl Metric {
 
     /// The metrics with limits of their own, in the order the thresholds
     /// list them.
-    pub const LIMITED: [Metric; 20] = [
+    pub const LIMITED: [Metric; 21] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
         Metric::CpuPower,
         Metric::Memory,
+        Metric::Swap,
         Metric::MemoryTemperature,
         Metric::Gpu,
         Metric::GpuTemperature,
@@ -139,7 +152,7 @@ impl Metric {
     ];
 
     /// The metric whose limits colour it: memory in use (bytes) follows the
-    /// share of memory in use. None for uptime.
+    /// share of memory in use. None for uptime and IP addresses.
     pub fn limited_by(self) -> Option<Metric> {
         match self {
             Metric::MemoryUsed => Some(Metric::Memory),
@@ -652,8 +665,9 @@ impl From<TaskbarSize> for String {
 #[serde(from = "String", into = "String")]
 pub enum Decimals {
     /// As everywhere else in Argus: whole percents and degrees, and rates
-    /// to their unit's own (whole kilobytes, tenths of a megabyte,
-    /// hundredths of a gigabyte; tenths of every bit rate).
+    /// to their unit's own (whole bytes below a kilobyte, whole kilobytes,
+    /// tenths of a megabyte, hundredths of a gigabyte; tenths of every
+    /// bit rate).
     #[default]
     Auto,
     /// Whole numbers.
@@ -1103,6 +1117,8 @@ mod tests {
             assert_eq!(metric.limited_by(), Some(metric), "{metric:?}");
         }
         assert_eq!(Metric::Uptime.limited_by(), None);
+        assert_eq!(Metric::IpAddress.limited_by(), None);
+        assert_eq!(Metric::Swap.limited_by(), Some(Metric::Swap));
     }
 
     #[test]

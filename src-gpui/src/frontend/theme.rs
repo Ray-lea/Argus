@@ -861,7 +861,7 @@ pub fn bytes(value: f64, rate: bool) -> String {
         ByteUnit::current().size(value)
     }
 }
-/// An idle rate with its unit: "0 KB/s", or "0 Kbps" in bits.
+/// An idle rate with its unit: "0 B/s", or "0 Kbps" in bits.
 pub fn idle_rate(bits: bool) -> String {
     if bits {
         "0 Kbps".into()

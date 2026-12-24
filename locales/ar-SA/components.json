@@ -212,6 +212,21 @@
       "numbered": "مروحة {index}",
       "short": "المروحة",
       "option": "المروحة"
+    },
+    "swap": {
+      "name": "استخدام التبديل",
+      "short": "التبادل",
+      "option": "استخدام التبديل"
+    },
+    "ipAddress": {
+      "name": "عنوان IP",
+      "short": "IP",
+      "option": "عنوان IP"
+    },
+    "localIp": {
+      "name": "عنوان IP المحلي",
+      "short": "IP محلي",
+      "option": "IP المحلي"
     }
   },
   "desktop": {

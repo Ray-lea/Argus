@@ -212,6 +212,21 @@
       "numbered": "风扇{index}",
       "short": "风扇",
       "option": "风扇"
+    },
+    "swap": {
+      "name": "交换占用",
+      "short": "交换",
+      "option": "交换占用"
+    },
+    "ipAddress": {
+      "name": "IP 地址",
+      "short": "IP",
+      "option": "IP 地址"
+    },
+    "localIp": {
+      "name": "本地 IP 地址",
+      "short": "LAN IP",
+      "option": "本地 IP"
     }
   },
   "desktop": {

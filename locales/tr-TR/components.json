@@ -212,6 +212,21 @@
       "numbered": "Fan {index}",
       "short": "Fan",
       "option": "Fan"
+    },
+    "swap": {
+      "name": "Takas kullanımı",
+      "short": "Takas",
+      "option": "Takas kullanımı"
+    },
+    "ipAddress": {
+      "name": "IP adresi",
+      "short": "IP",
+      "option": "IP adresi"
+    },
+    "localIp": {
+      "name": "Yerel IP adresi",
+      "short": "LAN IP",
+      "option": "LAN IP"
     }
   },
   "desktop": {

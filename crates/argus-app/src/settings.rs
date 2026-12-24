@@ -456,6 +456,14 @@ impl HistoryOptionsPatch {
 }
 
 impl Settings {
+    /// Whether a shown desktop or enabled taskbar monitor lists the public IP
+    /// reading. The external HTTPS lookup runs only while this holds.
+    pub fn public_ip_monitor_wanted(&self) -> bool {
+        let has_ip = |metrics: &[Reading]| metrics.iter().any(|r| r.metric == Metric::IpAddress);
+        (self.desktop_monitor.shown() && has_ip(&self.desktop_monitor.metrics))
+            || (self.taskbar_monitor.enabled && has_ip(&self.taskbar_monitor.metrics))
+    }
+
     pub fn history_options(&self) -> HistoryOptions {
         HistoryOptions {
             limit: HistoryLimit {
@@ -537,6 +545,29 @@ fn lenient_hotkey<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::E
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn public_ip_lookup_follows_shown_monitors_only() {
+        let mut settings = Settings::default();
+        assert!(!settings.public_ip_monitor_wanted());
+
+        settings.desktop_monitor.enabled = true;
+        settings.desktop_monitor.metrics = vec![Reading::from(Metric::IpAddress)];
+        assert!(settings.public_ip_monitor_wanted());
+
+        settings.desktop_monitor.enabled = false;
+        assert!(!settings.public_ip_monitor_wanted());
+
+        settings.taskbar_monitor.enabled = true;
+        settings.taskbar_monitor.metrics = vec![Reading::from(Metric::LocalIp)];
+        assert!(!settings.public_ip_monitor_wanted());
+
+        settings
+            .taskbar_monitor
+            .metrics
+            .push(Reading::from(Metric::IpAddress));
+        assert!(settings.public_ip_monitor_wanted());
+    }
 
     #[test]
     fn failed_save_does_not_enable_kernel_sensors_in_memory() {

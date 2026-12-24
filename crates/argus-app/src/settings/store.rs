@@ -180,6 +180,7 @@ impl SettingsStore {
 
     /// A store of `current` that saves to `path`.
     pub(super) fn holding(path: PathBuf, current: Settings) -> Self {
+        argus_core::set_public_ip_lookup_enabled(current.public_ip_monitor_wanted());
         Self {
             path,
             current: Mutex::new(Current {
@@ -240,6 +241,7 @@ impl SettingsStore {
         for change in current.since_copy.drain(..) {
             change(&mut next);
         }
+        argus_core::set_public_ip_lookup_enabled(next.public_ip_monitor_wanted());
         current.settings = next.clone();
         Ok(next)
     }
@@ -250,6 +252,7 @@ impl SettingsStore {
     pub fn change(&self, f: impl Fn(&mut Settings) + Send + 'static) -> Unsaved {
         let mut current = self.current.lock().unwrap();
         f(&mut current.settings);
+        argus_core::set_public_ip_lookup_enabled(current.settings.public_ip_monitor_wanted());
         if !self.unread() {
             current.since_copy.push(Box::new(f));
         }
@@ -286,6 +289,7 @@ impl SettingsStore {
     pub fn amend(&self, f: impl Fn(&mut Settings) + Send + 'static) {
         let mut current = self.current.lock().unwrap();
         f(&mut current.settings);
+        argus_core::set_public_ip_lookup_enabled(current.settings.public_ip_monitor_wanted());
         if !self.unread() {
             current.since_copy.push(Box::new(f));
         }

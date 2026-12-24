@@ -212,6 +212,21 @@
       "numbered": "Вент. {index}",
       "short": "Вент.",
       "option": "Вентилятор"
+    },
+    "swap": {
+      "name": "Использование свопа",
+      "short": "Своп",
+      "option": "Использование свопа"
+    },
+    "ipAddress": {
+      "name": "IP-адрес",
+      "short": "IP",
+      "option": "IP-адрес"
+    },
+    "localIp": {
+      "name": "Локальный IP-адрес",
+      "short": "LAN IP",
+      "option": "LAN IP"
     }
   },
   "desktop": {

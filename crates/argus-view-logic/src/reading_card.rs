@@ -33,7 +33,9 @@ impl Device {
     pub fn of(metric: Metric) -> Option<Self> {
         Some(match metric {
             Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => Self::Cpu,
-            Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => Self::Memory,
+            Metric::Memory | Metric::MemoryUsed | Metric::Swap | Metric::MemoryTemperature => {
+                Self::Memory
+            }
             Metric::Gpu
             | Metric::GpuTemperature
             | Metric::GpuHotspot
@@ -43,7 +45,7 @@ impl Device {
             | Metric::GpuPower
             | Metric::GpuFan => Self::Gpu,
             Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => Self::Disk,
-            Metric::Network => Self::Network,
+            Metric::Network | Metric::IpAddress | Metric::LocalIp => Self::Network,
             Metric::BoardFan | Metric::Battery | Metric::BatteryPower | Metric::Uptime => {
                 return None;
             }

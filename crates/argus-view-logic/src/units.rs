@@ -123,8 +123,9 @@ mod tests {
         assert_eq!(unit.size(12. * 1024.), "12 KB");
         assert_eq!(unit.size(2. * GIB * 1024.), numeric("2.0 TB".into()));
         assert_eq!(unit.rate(0.5), "0");
-        assert_eq!(unit.rate_shown(0.), "0 KB/s");
-        assert_eq!(unit.rate_shown(10.), "1 KB/s");
+        assert_eq!(unit.rate_shown(0.), "0 B/s");
+        assert_eq!(unit.rate_shown(10.), "10 B/s");
+        assert_eq!(unit.rate_shown(512.), "512 B/s");
         assert_eq!(unit.rate_shown(1_000_000.), "977 KB/s");
         assert_eq!(unit.rate_shown(3. * MIB), numeric("3.0 MB/s".into()));
         assert_eq!(unit.rate_shown(2. * GIB), numeric("2.00 GB/s".into()));
@@ -141,7 +142,8 @@ mod tests {
         let unit = ByteUnit::Iec;
         assert_eq!(unit.memory(16. * GIB), numeric("16.0 GiB".into()));
         assert_eq!(unit.size(12. * 1024.), "12 KiB");
-        assert_eq!(unit.rate_shown(0.), "0 KiB/s");
+        assert_eq!(unit.rate_shown(0.), "0 B/s");
+        assert_eq!(unit.rate_shown(512.), "512 B/s");
         assert_eq!(unit.rate_shown(3. * MIB), numeric("3.0 MiB/s".into()));
         assert_eq!(unit.capacity(2e12), numeric("1.8 TiB".into()));
         assert_eq!(unit.block(4096), "4 KiB");

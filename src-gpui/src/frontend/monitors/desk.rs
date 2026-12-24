@@ -309,6 +309,47 @@ fn bar(gauge: &Gauge, height: f32, p: &Palette) -> Div {
         )
 }
 
+/// A pair direction's bar filled to its own fraction. Any non-zero rate keeps
+/// a 3 px sliver so slow traffic still shows on a fast link.
+fn part_bar(gauge: &Gauge, at: usize, height: f32, p: &Palette) -> Div {
+    let fraction = gauge
+        .part_fractions
+        .get(at)
+        .copied()
+        .flatten()
+        .unwrap_or(0.) as f32;
+    div()
+        .flex_1()
+        .min_w(px(28.))
+        .h(px(height))
+        .rounded(px(height / 2.))
+        .bg(p.stroke_strong)
+        .overflow_hidden()
+        .when(fraction > 0., |track| {
+            track.child(
+                div()
+                    .h_full()
+                    .w(relative(fraction))
+                    .min_w(px(3.))
+                    .rounded(px(height / 2.))
+                    .bg(tint(gauge, p)),
+            )
+        })
+}
+
+/// A direction's name beside its bar ("Receive", "Send" on the network).
+fn direction_label(gauge: &Gauge, at: usize) -> String {
+    if gauge.reading.metric == Metric::Network {
+        argus_core::i18n::text(if at == 0 {
+            "performance.network.receive"
+        } else {
+            "performance.network.send"
+        })
+    } else {
+        gauge.parts[at].mark.clone()
+    }
+}
+
 /// Rate `at` of a pair: its mark in the device's colour, then its value,
 /// coloured when it is the faster past a limit (`pair_level`).
 fn rate(gauge: &Gauge, at: usize, size: Face, p: &Palette) -> Div {
@@ -475,60 +516,107 @@ pub(in crate::frontend) fn panel(
         }))
 }
 
-/// A group of the list: its first reading's name, bar and value; a row
-/// with a bar for each other reading that has a scale, the bars starting
-/// and ending together; the rest in three columns under them.
+/// A group of the list: rows of label, bar and value with bars starting and
+/// ending together — single-value bars, and each direction of a pair with
+/// bars of its own (network Receive and Send). Address readings get a
+/// full-width label-left value-right line (like Rainmeter's `IP Address`);
+/// the remaining readings sit in three columns under them.
 fn list_group(gauges: &[Gauge], inner: f32, p: &Palette, window: &Window, cx: &App) -> Div {
     let first = &gauges[0];
-    let barred = |gauge: &&Gauge| gauge.bar && gauge.parts.len() == 1;
-    let rows = gauges[1..].iter().filter(barred).collect::<Vec<_>>();
+    let pair_barred = |gauge: &Gauge| gauge.parts.len() == 2 && gauge.part_fractions.len() == 2;
+    let single_barred = |gauge: &Gauge| gauge.bar && gauge.parts.len() == 1;
+    let is_ip = |gauge: &Gauge| matches!(gauge.reading.metric, Metric::IpAddress | Metric::LocalIp);
+    // (gauge index, direction index for a pair bar).
+    let mut bars: Vec<(usize, Option<usize>)> = Vec::new();
+    let mut push_bars = |index: usize, gauge: &Gauge| {
+        if pair_barred(gauge) {
+            bars.push((index, Some(0)));
+            bars.push((index, Some(1)));
+        } else if single_barred(gauge) {
+            bars.push((index, None));
+        }
+    };
+    push_bars(0, first);
+    for (index, gauge) in gauges[1..].iter().enumerate() {
+        push_bars(index + 1, gauge);
+    }
+    drop(push_bars);
+    let ips = gauges[1..]
+        .iter()
+        .filter(|gauge| is_ip(gauge) && !pair_barred(gauge))
+        .collect::<Vec<_>>();
     let rest = gauges[1..]
         .iter()
-        .filter(|gauge| !barred(gauge))
+        .filter(|gauge| !single_barred(gauge) && !pair_barred(gauge) && !is_ip(gauge))
         .collect::<Vec<_>>();
-    let mut group = div().flex().flex_col();
-    if let [one, two] = first.parts.as_slice() {
-        group = group.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .h(theme::font(28.))
-                .child(name(first.name.clone(), 13., p).flex_1())
-                .children([one, two].into_iter().enumerate().map(|(at, part)| {
-                    rate(first, at, RATE, p).min_w(px(rate_width(part, RATE, window, cx)))
-                })),
-        );
-    }
-    let single = first.parts.len() == 1;
+
+    let part_label_width = |gauge: &Gauge, at: usize| {
+        text_width(
+            &gauge.parts[at].mark,
+            12.,
+            FontWeight::SEMIBOLD,
+            false,
+            window,
+            cx,
+        ) + 4.
+            + text_width(
+                &direction_label(gauge, at),
+                12.,
+                FontWeight::NORMAL,
+                false,
+                window,
+                cx,
+            )
+    };
+    let label_width = |(index, part): &(usize, Option<usize>)| {
+        let gauge = &gauges[*index];
+        match part {
+            Some(at) => part_label_width(gauge, *at),
+            None if *index == 0 => {
+                text_width(&first.name, 13., FontWeight::NORMAL, false, window, cx)
+            }
+            None => text_width(&option(gauge), 12., FontWeight::NORMAL, false, window, cx),
+        }
+    };
     // The names before bars share a column, and the values another of at
     // least 64 px, so that the panel's bars end together.
     let names = whole_pixels(
-        rows.iter()
-            .map(|gauge| text_width(&option(gauge), 12., FontWeight::NORMAL, false, window, cx))
-            .chain(
-                single.then(|| text_width(&first.name, 13., FontWeight::NORMAL, false, window, cx)),
-            )
+        bars.iter()
+            .map(label_width)
+            .chain(ips.iter().map(|gauge| {
+                text_width(&option(gauge), 12., FontWeight::NORMAL, false, window, cx)
+            }))
             .fold(0., f32::max),
         window.scale_factor(),
     )
     .min(inner * 0.5);
-    let values = rows
+    let part_value_width = |gauge: &Gauge, at: usize| {
+        let part = &gauge.parts[at];
+        value_width(&part.widest, SMALL, window, cx).max(value_width(&part.text, SMALL, window, cx))
+    };
+    let values = bars
         .iter()
-        .map(|gauge| reserve(gauge, SMALL, window, cx))
-        .chain(single.then(|| reserve(first, BIG, window, cx)))
+        .map(|(index, part)| {
+            let gauge = &gauges[*index];
+            match part {
+                Some(at) => part_value_width(gauge, *at),
+                None if *index == 0 => reserve(gauge, BIG, window, cx),
+                None => reserve(gauge, SMALL, window, cx),
+            }
+        })
+        .chain(ips.iter().map(|gauge| reserve(gauge, SMALL, window, cx)))
         .fold(64., f32::max);
-    let line = |label: Div, gauge: &Gauge, height: f32, value: Div, bar_height: f32| {
+
+    let line = |label: Div, middle: Option<Div>, value: Div, height: f32| {
         div()
             .flex()
             .items_center()
             .gap(px(10.))
             .h(theme::font(height))
             .child(label.w(px(names)).flex_none())
-            .child(if gauge.bar {
-                bar(gauge, bar_height, p)
-            } else {
-                div().flex_1()
+            .child(match middle {
+                Some(bar) => bar,
+                None => div().flex_1(),
             })
             .child(
                 div()
@@ -539,22 +627,82 @@ fn list_group(gauges: &[Gauge], inner: f32, p: &Palette, window: &Window, cx: &A
                     .child(value),
             )
     };
-    if single {
+    let mut group = div().flex().flex_col();
+    if first.parts.len() == 1 && !single_barred(first) {
+        // A single value without a scale (such as an IP address on its own)
+        // is not in `bars`; draw its label-left value-right line first.
         group = group.child(line(
             name(first.name.clone(), 13., p),
-            first,
-            28.,
+            None,
             reading(first, BIG, p),
-            6.,
+            28.,
         ));
+    } else if first.parts.len() == 2 {
+        if pair_barred(first) {
+            group = group.child(div().flex().items_center().h(theme::font(24.)).child(name(
+                first.name.clone(),
+                13.,
+                p,
+            )));
+        } else if let [one, two] = first.parts.as_slice() {
+            group = group.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .h(theme::font(28.))
+                    .child(name(first.name.clone(), 13., p).flex_1())
+                    .children([one, two].into_iter().enumerate().map(|(at, part)| {
+                        rate(first, at, RATE, p).min_w(px(rate_width(part, RATE, window, cx)))
+                    })),
+            );
+        }
     }
-    for gauge in rows {
+    for (index, part) in &bars {
+        let gauge = &gauges[*index];
+        if let Some(at) = part {
+            let label = div()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .min_w_0()
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(theme::font(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(metric_color(gauge.reading.metric, *p))
+                        .child(gauge.parts[*at].mark.clone()),
+                )
+                .child(name(direction_label(gauge, *at), 12., p));
+            group = group.child(line(
+                label,
+                Some(part_bar(gauge, *at, 5., p)),
+                leveled(&gauge.parts[*at].text, pair_level(gauge, *at), SMALL, p),
+                22.,
+            ));
+        } else if *index == 0 {
+            group = group.child(line(
+                name(first.name.clone(), 13., p),
+                Some(bar(gauge, 6., p)),
+                reading(gauge, BIG, p),
+                28.,
+            ));
+        } else {
+            group = group.child(line(
+                name(option(gauge), 12., p),
+                Some(bar(gauge, 5., p)),
+                reading(gauge, SMALL, p),
+                22.,
+            ));
+        }
+    }
+    for gauge in ips {
         group = group.child(line(
             name(option(gauge), 12., p),
-            gauge,
-            22.,
+            None,
             reading(gauge, SMALL, p),
-            5.,
+            22.,
         ));
     }
     group.when(!rest.is_empty(), |group| {

@@ -329,7 +329,7 @@ pub(in crate::frontend) fn watts_tenths(value: f64) -> String {
         format!("{}", value.round())
     }
 }
-/// A byte rate with its unit always shown: "0 KB/s", "312 KB/s", "1.2 MB/s".
+/// A byte rate with its unit always shown: "0 B/s", "512 B/s", "312 KB/s", "1.2 MB/s".
 pub(in crate::frontend) fn byte_rate(bytes: f64) -> String {
     ByteUnit::current().rate_shown(bytes)
 }
