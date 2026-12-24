@@ -117,7 +117,7 @@ impl Fixture {
             .collect();
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
-                place: TaskbarPlace::Tray,
+                place: Some(TaskbarPlace::Tray),
                 offsets: TaskbarOffsets::default(),
                 look: Look {
                     style: TaskbarStyle::Curves,
@@ -209,7 +209,7 @@ impl Fixture {
     }
 
     fn place_at_start(&self) {
-        self.worker.shared.state.lock().unwrap().place = TaskbarPlace::Start;
+        self.worker.shared.state.lock().unwrap().place = Some(TaskbarPlace::Start);
     }
 
     fn gap(&self) -> i32 {
@@ -394,7 +394,7 @@ fn classic_bar_holds_its_place_while_the_shell_nudges_the_narrowed_buttons() {
 #[test]
 fn classic_bar_takes_the_space_before_a_centred_start_button_without_narrowing() {
     let mut bar = Fixture::new(false);
-    bar.worker.shared.state.lock().unwrap().place = TaskbarPlace::Start;
+    bar.worker.shared.state.lock().unwrap().place = Some(TaskbarPlace::Start);
     register(START_CLASS, Some(stand_in_procedure), None);
     let start = window(START_CLASS, Some(bar.host), [400, 0, 45, 48]);
     // StartAllBack keeps the weather at the taskbar's start, shown (on a
@@ -668,7 +668,7 @@ fn classic_bar_gives_the_buttons_one_edge_back_before_it_takes_the_other() {
     assert!(at_start.0 > natural.0);
     assert_eq!(at_start.1, natural.1);
 
-    bar.worker.shared.state.lock().unwrap().place = TaskbarPlace::Tray;
+    bar.worker.shared.state.lock().unwrap().place = Some(TaskbarPlace::Tray);
     bar.refresh();
     let by_tray = bar.span();
     assert_eq!(by_tray.0, natural.0);

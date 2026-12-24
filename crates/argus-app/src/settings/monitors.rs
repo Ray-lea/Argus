@@ -400,7 +400,7 @@ impl TaskbarMonitorPatch {
             monitor.order = distinct(order);
         }
         if let Some(place) = self.place {
-            monitor.place = place;
+            monitor.place = Some(place);
         }
         if let Some(offset) = self.tray_offset {
             monitor.offsets = monitor.offsets.with(TaskbarPlace::Tray, offset);

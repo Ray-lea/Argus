@@ -809,7 +809,7 @@ mod tests {
         assert_eq!(old.taskbar_monitor, TaskbarMonitor::default());
         assert!(!old.desktop_monitor.enabled && !old.taskbar_monitor.enabled);
         // Unknown and repeated metrics drop out; an unknown place reads as
-        // the tray; the rest of the monitor stays.
+        // none chosen; the rest of the monitor stays.
         let newer: Settings = serde_json::from_str(
             r#"{"desktopMonitor": {"enabled": true, "metrics": ["fps", "network", "cpu", "network"], "position": [-1200, 40]},
                 "taskbarMonitor": {"enabled": true, "metrics": [], "place": "middle"}}"#,
@@ -825,7 +825,7 @@ mod tests {
         assert!(newer.taskbar_monitor.enabled);
         assert!(newer.taskbar_monitor.metrics.is_empty());
         assert!(newer.desktop_monitor.order.is_empty() && newer.taskbar_monitor.order.is_empty());
-        assert_eq!(newer.taskbar_monitor.place, TaskbarPlace::Tray);
+        assert_eq!(newer.taskbar_monitor.place, None);
         // An arrangement keeps the metrics it knows, each once.
         let arranged: Settings = serde_json::from_str(
             r#"{"taskbarMonitor": {"order": ["disk", "fps", "cpuPower", "disk", 3, "cpu"]}}"#,
@@ -987,7 +987,7 @@ mod tests {
                     .unwrap(),
                 ],
                 order: vec![Metric::Network, Metric::Memory],
-                place: TaskbarPlace::Start,
+                place: Some(TaskbarPlace::Start),
                 offsets: TaskbarOffsets {
                     tray: 24,
                     start: 112,
@@ -1311,6 +1311,28 @@ mod tests {
         assert_eq!(tb_state.font, "Contoso Sans");
         font("", &mut tb_state);
         assert_eq!(tb_state.font, "");
+    }
+
+    #[test]
+    fn a_taskbar_place_is_saved_once_chosen_whichever_it_is() {
+        // None chosen: nothing saved, so the monitor goes by its taskbar.
+        let mut settings = Settings::default();
+        assert_eq!(settings.taskbar_monitor.place, None);
+        let file: serde_json::Value = serde_json::from_slice(&saved(&settings).unwrap()).unwrap();
+        assert!(file.get("taskbarMonitor").is_none());
+        // Either place chosen is saved, and stays the one chosen.
+        for (place, name) in [(TaskbarPlace::Tray, "tray"), (TaskbarPlace::Start, "start")] {
+            let patch = TaskbarMonitorPatch {
+                place: Some(place),
+                ..Default::default()
+            };
+            patch.apply(&mut settings.taskbar_monitor);
+            let file = saved(&settings).unwrap();
+            let value: serde_json::Value = serde_json::from_slice(&file).unwrap();
+            assert_eq!(value["taskbarMonitor"], serde_json::json!({"place": name}));
+            let read: Settings = serde_json::from_slice(&file).unwrap();
+            assert_eq!(read.taskbar_monitor.place, Some(place));
+        }
     }
 
     #[test]

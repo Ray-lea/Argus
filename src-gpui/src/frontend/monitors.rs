@@ -1822,7 +1822,7 @@ impl Desktop {
             // Where it lies, as the components page offers its offset
             // (`shell::taskbar_reach`), pixels at 100 % scale.
             "taskbarReach": crate::shell::taskbar_reach().map(|reach| json!({
-                "side": String::from(reach.side),
+                "side": reach.side,
                 "vertical": reach.vertical,
                 "offset": reach.offset,
                 "whole": reach.whole,

@@ -417,7 +417,7 @@ impl Desktop {
         let light = crate::shell::taskbar_light();
         let monitor = &self.held.settings.taskbar_monitor;
         let reach = crate::shell::taskbar_reach();
-        let side = reach.map_or(monitor.place, |reach| reach.side);
+        let side = reach.map_or_else(|| crate::shell::taskbar_place(monitor), |reach| reach.side);
         let offset = f32::from(monitor.offsets.of(side)).min(MOST_OFFSET);
         let stand_in = if light {
             hsla(0., 0., 0., 0.16)

@@ -3,7 +3,7 @@
   "window": [1100, 900],
   "steps": [
     {"control":{"taskbarEdge":"left"}},
-    {"control":{"taskbarMonitor":{"enabled":true}},"wait":1500},
+    {"control":{"taskbarMonitor":{"enabled":true,"place":"tray"}},"wait":1500},
     {"inspect":"layout","label":"left","expect":{"monitors.taskbar.0":0}},
     {"captureWindow":{"name":"left-tray-dark","class":"ArgusTestTaskbar"}},
     {"control":{"taskbarMonitor":{"place":"start"}},"wait":1200,"captureWindow":{"name":"left-labels-dark","class":"ArgusTestTaskbar"}},

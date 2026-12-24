@@ -4,7 +4,7 @@
   "run": { "env": { "ARGUS_TEST_SYSTEM_ANIMATIONS": "1" } },
   "steps": [
     {"note":"labels on the stand-in taskbar: CPU, memory, GPU, network, disk and battery"},
-    {"control":{"taskbarMonitor":{"enabled":true,"style":"labels","metrics":["cpu","memory","gpu","network","diskActive","battery"]}},"wait":1500},
+    {"control":{"taskbarMonitor":{"enabled":true,"place":"tray","style":"labels","metrics":["cpu","memory","gpu","network","diskActive","battery"]}},"wait":1500},
     {"note":"a few made-up samples before, for the cards' curves; the last puts back the fixture's values"},
     {"control":{"sample":{"at":-7000,"set":{"/system/cpu":38,"/system/memUsed":23700000000,"/hardware/gpus/0/util":5,"/hardware/disks/0/active":8,"/hardware/nics/0/rx":300000,"/hardware/nics/0/tx":90000}}},"wait":150},
     {"control":{"sample":{"at":-6000,"set":{"/system/cpu":52,"/system/memUsed":24000000000,"/hardware/gpus/0/util":22,"/hardware/disks/0/active":35,"/hardware/nics/0/rx":850000,"/hardware/nics/0/tx":120000}}},"wait":150},

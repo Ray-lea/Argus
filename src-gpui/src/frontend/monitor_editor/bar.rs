@@ -222,7 +222,7 @@ impl Desktop {
         let choices = display_choices(&monitor.display, true);
         let chosen = choices.iter().position(|(key, _)| *key == monitor.display);
         let (keys, names): (Vec<_>, Vec<_>) = choices.into_iter().unzip();
-        let place = monitor.place;
+        let place = crate::shell::taskbar_place(monitor);
         let display = self.select(
             "components-taskbar-display",
             label("components.taskbar.display.title"),

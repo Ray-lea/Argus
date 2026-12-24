@@ -3,7 +3,7 @@
   "window": [1100, 900],
   "steps": [
     {"note":"two rows of labels: CPU over memory, GPU over the disk, the rates in a column of their own, the battery over the uptime"},
-    {"control":{"taskbarMonitor":{"enabled":true,"style":"labels","rows":2,"metrics":["cpu","memory","gpu","diskActive","network","battery","uptime"]}},"wait":1500},
+    {"control":{"taskbarMonitor":{"enabled":true,"place":"tray","style":"labels","rows":2,"metrics":["cpu","memory","gpu","diskActive","network","battery","uptime"]}},"wait":1500},
     {"captureWindow":{"name":"labels","class":"ArgusTestTaskbar"}},
     {"inspect":"layout","label":"labels","expect":{"monitors.taskbarLit":null}},
     {"note":"the pointer on CPU lights up its row only"},

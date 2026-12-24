@@ -347,6 +347,8 @@ Windows 11 原生任务栏的按钮、小组件与时钟由 XAML 绘制，无独
 
 ### Windows 11 与 Windows 10 上的位置
 
+停靠位置（`TaskbarMonitor::place`）只在用户选择后保存，未选择时为空，由所在任务栏决定（`TaskbarPlace::usual`）：Windows 11 原生任务栏按钮居中时为任务栏左侧，其余为托盘旁。监控线程按读到的任务栏布局判断（`Geometry::place`），界面在监控关闭时也要显示该位置，经 `shell::taskbar_place` 查询。
+
 Windows 11 原生任务栏位置参考 `TaskbarAl`、`TaskbarDa`、组策略 `AllowNewsAndInterests` 与小组件包状态，通过 `RegNotifyChangeKeyValue` 与 `WM_SETTINGCHANGE` 监视变更。
 
 经典任务栏（Windows 10、StartAllBack 等无 XAML 容器）收窄按钮区（`MSTaskSwWClass` / `MSTaskListWClass`）腾出空间，并避开 Windows 10 资讯和兴趣子窗口（`DynamicContent2`）。按钮区所在条带中排在按钮之后的其他工具栏也会避开，例如停靠于任务栏的语言栏（`CiceroUIWndFrame`）。
