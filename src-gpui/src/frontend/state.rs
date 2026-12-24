@@ -288,7 +288,6 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub located: Option<(String, Instant)>,
     /// Whether the settings card of the marks beside names shows its switches.
     pub name_marks_open: bool,
-    pub focus_rule: Option<(String, Instant)>,
     /// Page epoch when the About page last polled privileged service status.
     pub about_epoch: Option<u64>,
     /// A check for updates asked for on the About page, followed until its

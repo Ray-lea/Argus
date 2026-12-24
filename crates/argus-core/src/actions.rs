@@ -805,7 +805,7 @@ pub fn terminate_tree_with<E: From<ActionError>>(
 }
 
 #[cfg(all(test, windows))]
-mod tests {
+pub(crate) mod tests {
     /// Waits up to two seconds for the suspend APCs to reach every thread.
     fn settles(pid: u32, created: crate::identity::UnixBirthMs, want: bool) -> bool {
         use crate::process::{Suspension, suspension};
@@ -825,7 +825,7 @@ mod tests {
 
     /// Ends the child however the test ends: `Child` doesn't on drop, and a
     /// suspended one would never finish on its own.
-    struct KillOnDrop(std::process::Child);
+    pub(crate) struct KillOnDrop(std::process::Child);
 
     impl Drop for KillOnDrop {
         fn drop(&mut self) {
@@ -835,7 +835,7 @@ mod tests {
     }
 
     /// A child that does nothing for half a minute, with its birth.
-    fn idle_child() -> (KillOnDrop, u32, super::ProcessBirthMs) {
+    pub(crate) fn idle_child() -> (KillOnDrop, u32, super::ProcessBirthMs) {
         use std::os::windows::process::CommandExt;
         let child = KillOnDrop(
             std::process::Command::new("ping")

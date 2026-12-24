@@ -188,10 +188,7 @@ impl Desktop {
     ) {
         match held {
             settings_edit::Held::Same => {}
-            settings_edit::Held::Rule(id) => {
-                self.nav.focus_rule = Some((id, Instant::now()));
-                cx.notify();
-            }
+            settings_edit::Held::Rule(id) => self.show_rule(id, cx),
             settings_edit::Held::Open(name) => self.add_rule_for(&name, window, cx),
         }
     }
@@ -230,7 +227,8 @@ impl Desktop {
     pub(in crate::frontend) fn quit_when_settled(&mut self, cx: &mut Context<Self>) {
         let asked = *self.quit_asked.get_or_insert_with(Instant::now);
         let in_flight = self.awaits(&Answer::Settings);
-        let waiting = self.settings_queue.waiting();
+        // Cores just chosen for a rule are on their way there.
+        let waiting = self.settings_queue.waiting() + usize::from(self.rules.unsaved());
         match settings_edit::quit(in_flight, waiting, asked.elapsed()) {
             Quit::Wait => {}
             Quit::Now => cx.quit(),
@@ -504,6 +502,7 @@ impl Desktop {
                 HostEvent::LanguageChanged => {
                     changed = true;
                     self.restyle_monitors(cx);
+                    self.restyle_rules(cx);
                 }
                 HostEvent::Blur => {
                     self.set_control_paused(false, window, cx);
@@ -699,17 +698,16 @@ impl Desktop {
     }
 
     /// List data arrives through its own command/row notifications. A sample
-    /// only changes the uncached status bar on these pages. Settings also read
-    /// sensor state and live process icons for rules, so the page is drawn
-    /// again there, as on the pages that show the sample. Only a change of
-    /// sensor state, an open dialog, menu or drag, and a hidden window draw
-    /// everything.
+    /// only changes the uncached status bar on these pages; the rules window
+    /// follows every one. Only a change of sensor state, an open dialog, menu
+    /// or drag, and a hidden window draw everything.
     pub(in crate::frontend) fn notify_snapshot(
         &self,
         full: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.notify_rules(cx);
         let status_only = matches!(
             self.nav.page,
             Page::Services
@@ -718,8 +716,8 @@ impl Desktop {
                 | Page::Components
                 | Page::About
                 | Page::History
-        ) || (self.nav.page == Page::Settings
-            && self.held.settings.rules.is_empty());
+                | Page::Settings
+        );
         let visible = self.host.get_window("main").is_some_and(|window| {
             window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
         });

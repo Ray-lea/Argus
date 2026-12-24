@@ -4,7 +4,7 @@
 
 use argus_core::actions::{self, ActionError};
 use argus_core::connections;
-use argus_core::rules::{self, ProcessRule};
+use argus_core::rules::{self, RuleActions};
 use argus_core::services::ServiceCatalog;
 
 use crate::protocol::{Operation, Reply};
@@ -106,17 +106,23 @@ pub fn execute(operation: Operation, context: &Context, client_pid: u32) -> Repl
             create_time,
             priority,
             efficiency,
-        } => rules::apply_rule(
-            &ProcessRule {
-                id: String::new(),
-                name: String::new(),
-                enabled: true,
+            io_priority,
+            memory_priority,
+            cores,
+        } => {
+            let rule = RuleActions {
                 priority,
                 efficiency,
-            },
-            pid,
-            create_time,
-        ),
+                io_priority,
+                memory_priority,
+                cores,
+            };
+            return match rules::apply_rule(&rule, pid, create_time) {
+                Ok(Some(limits)) => Reply::Cores(limits),
+                Ok(None) => Reply::Done,
+                Err(e) => Reply::Error(e),
+            };
+        }
         Operation::Ping => {
             return Reply::Pong {
                 version: crate::VERSION.into(),

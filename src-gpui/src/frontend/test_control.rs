@@ -153,6 +153,26 @@ impl Desktop {
         .detach();
     }
 
+    /// `"in": "rules"`: the control's text, pointer and keys go to the rules
+    /// window.
+    fn control_rules(&mut self, control: &Value, cx: &mut Context<Self>) {
+        let Some(handle) = self.rules.window() else {
+            panic!("the rules window is not open");
+        };
+        let control = control.clone();
+        let owner = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| {
+                let _ = owner.update(cx, |this, cx| {
+                    this.control_forms(&control, window, cx);
+                    this.control_pointer(&control, window, cx);
+                    this.control_keys(&control, window, cx);
+                    this.notify_rules(cx);
+                });
+            });
+        });
+    }
+
     pub(in crate::frontend) fn test_control(
         &mut self,
         control: &Value,
@@ -170,6 +190,10 @@ impl Desktop {
         // before it left.
         if let Some(label) = control["inspectText"].as_str() {
             self.inspect_text(label.to_owned(), window, cx);
+            return;
+        }
+        if control["in"].as_str() == Some("rules") {
+            self.control_rules(control, cx);
             return;
         }
         self.control_forms(control, window, cx);

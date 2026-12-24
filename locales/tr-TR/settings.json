@@ -465,28 +465,15 @@
     }
   },
   "rules": {
-    "title": "Bir program başladığında öncelik veya verimlilik modu ayarla",
-    "desc": "Kaydedilen kurallar çalışan işlemlere hemen uygulanır. Kurallar, listede bir işleme sağ tıklayıp Kural ekle seçilerek de eklenebilir.",
-    "placeholder": "Program adı, ör. chrome.exe",
-    "add": "Ekle",
-    "exists": "{name} için zaten bir kural var.",
     "error": "Kurallar kaydedilemedi: {error}",
-    "priority": {
-      "label": "{name} önceliği",
-      "keep": "Önceliği koru",
-      "option": "Öncelik: {priority}"
-    },
     "efficiency": {
-      "label": "{name} verimlilik modu",
-      "keep": "Verimlilik modunu koru",
-      "on": "Verimlilik modu açık",
-      "off": "Verimlilik modu kapalı"
+      "off": "Verimlilik modu kapalı",
+      "desc": "Güç tasarrufu sağlar ve yukarıda seçilmediyse CPU önceliğini düşürür."
     },
     "toggle": "{name} kuralını etkinleştir",
     "delete": "Kuralı sil",
     "deleteLabel": "{name} kuralını sil",
     "summary": {
-      "noAction": "Uygulanacak bir öncelik veya verimlilik modu seçin.",
       "disabled": "Devre dışı.",
       "notSeen": "Program henüz algılanmadı.",
       "applied": {
@@ -502,7 +489,47 @@
         "other": "{count} işleme uygulanamadı; ayrıcalıklı hizmetin durumunu denetleyin, ardından kuralları yeniden kaydedin"
       },
       "separator": ". ",
-      "sentence": "{parts}."
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} işlem başka bir nedenle farklı çekirdeklerle sınırlı",
+        "other": "{count} işlem başka bir nedenle farklı çekirdeklerle sınırlı"
+      },
+      "noAction": "Aşağıdan uygulanacakları seçin."
+    },
+    "window": "İşlem kuralları",
+    "title": "Bir program başladığında öncelikleri, verimlilik modunu ve CPU çekirdeklerini uygula",
+    "none": "Henüz kural yok.",
+    "count": {
+      "one": "{count} kural, {enabled} açık.",
+      "other": "{count} kural, {enabled} açık."
+    },
+    "manage": "Kuralları yönet…",
+    "filter": "Kuralları filtrele",
+    "noMatch": "Eşleşen kural yok.",
+    "keep": "Değiştirme",
+    "cpu": "CPU önceliği",
+    "io": "Düşürüldüğünde disk okuma ve yazmaları diğer programlara öncelik verir.",
+    "memory": "Düşürüldüğünde bellek azaldığında bu programın belleği daha önce geri alınır.",
+    "cores": {
+      "custom": "Özel",
+      "missing": "Bu işlemcide kuralın istediği çekirdekler yok, bu yüzden uygulanmıyor.",
+      "elsewhere": "Bu çekirdekler başka bir işlemcide seçildi ve burada geçerli değil. Yeniden seçin."
+    },
+    "brief": {
+      "priority": "Öncelik: {level}",
+      "io": "I/O: {level}",
+      "memory": "Bellek: {level}",
+      "none": "Ayar yok",
+      "off": "Kapalı"
+    },
+    "shared": "{name} birçok program tarafından paylaşılır. Bu kural aynı adlı tüm işlemlere uygulanır.",
+    "note": "Kural, program her başladığında ve değiştirildiğinde çalışan işlemlere uygulanır. Kapatmak veya silmek yapılanı geri almaz; programı yeniden başlatmak alır.",
+    "removed": "{name} kuralı silindi.",
+    "programs": {
+      "hint": "Çalışan bir program seçin veya ad yazın. Kural, yürütülebilir dosyanın adına göre çalışır ve o adı taşıyan tüm işlemlere uygulanır.",
+      "placeholder": "Program adı veya yolu, ör. chrome.exe",
+      "none": "Eşleşen program yok.",
+      "ruled": "Kuralı var"
     }
   },
   "update": {

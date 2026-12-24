@@ -453,35 +453,56 @@
     }
   },
   "rules": {
-    "title": "程序启动时自动设置优先级或效率模式",
-    "desc": "保存后对正在运行的进程立即生效。也可在进程列表中右键单击进程，选择“添加规则”。",
-    "placeholder": "程序名，例如 chrome.exe",
-    "add": "添加",
-    "exists": "{name} 的规则已存在。",
     "error": "无法保存规则：{error}",
-    "priority": {
-      "label": "{name} 的优先级",
-      "keep": "不改变优先级",
-      "option": "优先级：{priority}"
-    },
     "efficiency": {
-      "label": "{name} 的效率模式",
-      "keep": "不改变效率模式",
-      "on": "开启效率模式",
-      "off": "关闭效率模式"
+      "off": "关闭效率模式",
+      "desc": "降低能耗，同时调低 CPU 优先级；已在上方选择优先级时以其为准。"
     },
     "toggle": "启用 {name} 的规则",
     "delete": "删除规则",
     "deleteLabel": "删除 {name} 的规则",
     "summary": {
-      "noAction": "选择要应用的优先级或效率模式。",
       "disabled": "已停用。",
       "notSeen": "尚未检测到该程序。",
       "applied": "已应用于 {count} 个进程",
       "denied": "{count} 个权限不足，可启用特权服务",
       "failed": "{count} 个未能应用，请检查特权服务状态后重新保存规则",
       "separator": "，",
-      "sentence": "{parts}。"
+      "sentence": "{parts}。",
+      "limited": "{count} 个受其他限制，未能只使用所选核心",
+      "noAction": "在下方选择要应用的设置。"
+    },
+    "window": "进程规则",
+    "title": "程序启动时自动应用优先级、效率模式与 CPU 核心",
+    "none": "尚未添加规则。",
+    "count": "共 {count} 条，已启用 {enabled} 条。",
+    "manage": "管理规则…",
+    "filter": "筛选规则",
+    "noMatch": "没有匹配的规则。",
+    "keep": "不更改",
+    "cpu": "CPU 优先级",
+    "io": "调低后，磁盘读写会为其他程序让行。",
+    "memory": "调低后，内存不足时会优先回收其占用的内存。",
+    "cores": {
+      "custom": "自定义",
+      "missing": "当前处理器没有此规则指定的核心，核心设置未生效。",
+      "elsewhere": "这些核心是在另一处理器上选择的，在当前处理器上不生效。请重新选择。"
+    },
+    "brief": {
+      "priority": "优先级：{level}",
+      "io": "I/O：{level}",
+      "memory": "内存：{level}",
+      "none": "未设置",
+      "off": "已停用"
+    },
+    "shared": "许多程序共用 {name}，此规则会作用于所有同名进程。",
+    "note": "规则在程序每次启动时应用，修改后也会立即应用于正在运行的进程。停用或删除规则不会还原已更改的进程，重新启动程序后恢复。",
+    "removed": "已删除 {name} 的规则。",
+    "programs": {
+      "hint": "选择正在运行的程序，或输入程序名称。规则按可执行文件名匹配，作用于所有同名进程。",
+      "placeholder": "程序名称或路径，例如 chrome.exe",
+      "none": "没有匹配的程序。",
+      "ruled": "已有规则"
     }
   },
   "update": {

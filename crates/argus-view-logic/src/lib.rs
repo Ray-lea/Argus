@@ -34,6 +34,7 @@ pub mod rate_scale;
 pub mod reading_card;
 pub mod regional;
 pub mod report_text;
+pub mod rules;
 pub mod search_fold;
 pub mod section_search;
 pub mod selection;

@@ -431,35 +431,56 @@
     }
   },
   "rules": {
-    "title": "程式啟動時自動設定優先順序或效率模式",
-    "desc": "儲存後對執行中的處理程序立即生效。亦可在處理程序清單中按一下滑鼠右鍵，選取「新增規則」。",
-    "placeholder": "程式名稱，例如 chrome.exe",
-    "add": "新增",
-    "exists": "{name} 的規則已存在。",
     "error": "無法儲存規則：{error}",
-    "priority": {
-      "label": "{name} 的優先順序",
-      "keep": "不改變優先順序",
-      "option": "優先順序：{priority}"
-    },
     "efficiency": {
-      "label": "{name} 的效率模式",
-      "keep": "不改變效率模式",
-      "on": "開啟效率模式",
-      "off": "關閉效率模式"
+      "off": "關閉效率模式",
+      "desc": "降低能耗，同時調低 CPU 優先順序；已在上方選擇優先順序時以其為準。"
     },
     "toggle": "啟用 {name} 的規則",
     "delete": "刪除規則",
     "deleteLabel": "刪除 {name} 的規則",
     "summary": {
-      "noAction": "選擇要套用的優先順序或效率模式。",
       "disabled": "已停用。",
       "notSeen": "尚未偵測到該程式。",
       "applied": "已套用於 {count} 個處理程序",
       "denied": "{count} 個權限不足，可啟用特殊權限服務",
       "failed": "{count} 個未能套用，請檢查特殊權限服務狀態後重新儲存規則",
       "separator": "，",
-      "sentence": "{parts}。"
+      "sentence": "{parts}。",
+      "limited": "{count} 個受其他限制，未能只使用所選核心",
+      "noAction": "在下方選擇要套用的設定。"
+    },
+    "window": "處理程序規則",
+    "title": "程式啟動時自動套用優先順序、效率模式與 CPU 核心",
+    "none": "尚未新增規則。",
+    "count": "共 {count} 條，已啟用 {enabled} 條。",
+    "manage": "管理規則…",
+    "filter": "篩選規則",
+    "noMatch": "沒有符合的規則。",
+    "keep": "不變更",
+    "cpu": "CPU 優先順序",
+    "io": "調低後，磁碟讀寫會讓其他程式優先。",
+    "memory": "調低後，記憶體不足時會優先回收其佔用的記憶體。",
+    "cores": {
+      "custom": "自訂",
+      "missing": "目前的處理器沒有此規則指定的核心，核心設定未生效。",
+      "elsewhere": "這些核心是在另一個處理器上選擇的，在目前的處理器上不生效。請重新選擇。"
+    },
+    "brief": {
+      "priority": "優先順序：{level}",
+      "io": "I/O：{level}",
+      "memory": "記憶體：{level}",
+      "none": "未設定",
+      "off": "已停用"
+    },
+    "shared": "許多程式共用 {name}，此規則會作用於所有同名處理程序。",
+    "note": "規則在程式每次啟動時套用，修改後也會立即套用於正在執行的處理程序。停用或刪除規則不會還原已變更的處理程序，重新啟動程式後恢復。",
+    "removed": "已刪除 {name} 的規則。",
+    "programs": {
+      "hint": "選擇正在執行的程式，或輸入程式名稱。規則依可執行檔名稱比對，作用於所有同名處理程序。",
+      "placeholder": "程式名稱或路徑，例如 chrome.exe",
+      "none": "沒有符合的程式。",
+      "ruled": "已有規則"
     }
   },
   "update": {

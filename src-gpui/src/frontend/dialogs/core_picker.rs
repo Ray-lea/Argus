@@ -1,6 +1,8 @@
-//! The core picker (`ModalKind::CorePicker`): the processor drawn core by
-//! core with its live load, chosen by clicking and painting, by the parts it
-//! has or by number, and the means that keep a process to the choice.
+//! The core picker: the processor drawn core by core with its live load,
+//! chosen by clicking and painting, by the parts it has or by number, and the
+//! means that keep a process to the choice. It is a dialog of its own for
+//! running processes (`ModalKind::CorePicker`), and a part of the rules window
+//! for the cores of a rule.
 use super::super::*;
 use super::{Modal, ModalKind};
 use crate::frontend::cores::{self, choice_name, part_name, threads};
@@ -17,8 +19,17 @@ const NUMBERS: &str = "coreNumbers";
 /// The height of a thread's cell, and where there are too many to number.
 const CELL: f32 = 40.;
 const DENSE_CELL: f32 = 20.;
-/// How wide the map is, for what its headings have room for.
+/// How wide the dialog's map is, for what its headings have room for.
 const MAP_WIDTH: f32 = 712.;
+
+/// Where a picker is open; each place has its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::frontend) enum CoreHost {
+    /// The dialog, for running processes.
+    Dialog,
+    /// The rules window, for the cores of a rule.
+    Rules,
+}
 
 /// A cache, if there is one, and the blocks over it, each with how many of
 /// its cores go in a line.
@@ -35,7 +46,8 @@ enum Known {
 }
 
 pub(in crate::frontend) struct CorePicker {
-    picker: Picker,
+    host: CoreHost,
+    pub(in crate::frontend) picker: Picker,
     presets: Vec<Preset>,
     known: Known,
     /// Whether the press under way adds cores or removes them, and the thread
@@ -47,8 +59,12 @@ pub(in crate::frontend) struct CorePicker {
     cursor: usize,
     /// The map takes the keys as one control.
     map: FocusHandle,
+    /// The text box with the chosen numbers.
+    numbers: Entity<InputState>,
     /// Why the numbers as typed can't be chosen.
     refused: Option<RangeError>,
+    /// About how wide the map is.
+    pub(in crate::frontend) width: f32,
     _typed: Subscription,
 }
 
@@ -81,6 +97,28 @@ impl CorePicker {
         true
     }
 
+    /// What the numbers as typed are refused for, as the note tells it.
+    pub(in crate::frontend) fn refusal(&self) -> Option<String> {
+        self.refused.map(|error| match error {
+            RangeError::Unreadable => label("processes.cores.error.unreadable"),
+            RangeError::Beyond(most) => tr!("processes.cores.error.beyond", most = most),
+            RangeError::Groups => label("processes.cores.error.groups"),
+        })
+    }
+
+    /// The parts of the processor to choose at once.
+    pub(in crate::frontend) fn presets(&self) -> &[Preset] {
+        &self.presets
+    }
+
+    /// Where tests take hold of a control of this picker.
+    fn anchor(&self, name: &str) -> SharedString {
+        match self.host {
+            CoreHost::Dialog => name.to_owned().into(),
+            CoreHost::Rules => format!("rules-{name}").into(),
+        }
+    }
+
     fn can_apply(&self) -> bool {
         self.refused.is_none() && self.picker.changes()
     }
@@ -108,7 +146,7 @@ fn thread_text(layout: &Layout, thread: usize, part: Part) -> String {
 }
 
 /// A part of the processor as the picker's choices name it.
-fn chip_name(preset: &Preset) -> String {
+pub(in crate::frontend) fn chip_name(preset: &Preset) -> String {
     match preset.part {
         None => label("performance.cpu.filterAll"),
         Some(part @ (Part::Performance | Part::Efficient | Part::LowPower)) => part_name(part),
@@ -161,67 +199,112 @@ impl Desktop {
         };
         let picker = Picker::new(Layout::clone(&layout), shared);
         self.form(NUMBERS, &picker.text(), window, cx);
-        let input = self.overlay.forms[NUMBERS].clone();
-        let typed = cx.subscribe_in(&input, window, |this, input, event, window, cx| {
+        let numbers = self.overlay.forms[NUMBERS].clone();
+        let mut open = self.new_core_picker(CoreHost::Dialog, picker, numbers, window, cx);
+        open.known = known;
+        self.overlay.core_picker = Some(open);
+        true
+    }
+
+    /// A picker on what `picker` has chosen, with its text box `numbers`.
+    pub(in crate::frontend) fn new_core_picker(
+        &self,
+        host: CoreHost,
+        picker: Picker,
+        numbers: Entity<InputState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> CorePicker {
+        let typed = cx.subscribe_in(&numbers, window, move |this, input, event, window, cx| {
             match event {
                 InputEvent::Change => {
                     let text = input.read(cx).value().to_string();
-                    let Some(open) = &mut this.overlay.core_picker else {
+                    let Some(open) = this.core_picker(host) else {
                         return;
                     };
                     // What a choice wrote here itself reads as that choice.
                     open.refused = open.picker.set_text(&text).err();
-                    window.refresh();
-                    cx.notify();
+                    if host == CoreHost::Rules && open.refused.is_none() {
+                        this.rule_cores_changed(cx);
+                    }
+                    this.core_picker_drawn(host, window, cx);
                 }
-                InputEvent::PressEnter { .. } => this.apply_core_picker(window, cx),
+                InputEvent::PressEnter { .. } if host == CoreHost::Dialog => {
+                    this.apply_core_picker(window, cx)
+                }
                 _ => {}
             }
         });
-        self.overlay.core_picker = Some(CorePicker {
+        CorePicker {
+            host,
             presets: picker.layout.presets(),
-            cursor: layout.blocks.first().map_or(0, |block| block.cores[0]),
+            cursor: picker
+                .layout
+                .blocks
+                .first()
+                .map_or(0, |block| block.cores[0]),
             picker,
-            known,
+            known: Known::Shared,
             painting: None,
             pointed: None,
             map: cx.focus_handle().tab_stop(true),
+            numbers,
             refused: None,
+            width: MAP_WIDTH,
             _typed: typed,
-        });
-        true
+        }
+    }
+
+    fn core_picker(&mut self, host: CoreHost) -> Option<&mut CorePicker> {
+        match host {
+            CoreHost::Dialog => self.overlay.core_picker.as_mut(),
+            CoreHost::Rules => self.rules.cores.as_mut(),
+        }
     }
 
     /// Changes the choice and writes its numbers.
-    fn choose_cores(
+    pub(in crate::frontend) fn choose_cores(
         &mut self,
+        host: CoreHost,
         change: impl FnOnce(&mut CorePicker),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(open) = &mut self.overlay.core_picker else {
+        let Some(open) = self.core_picker(host) else {
             return;
         };
         change(open);
         open.refused = None;
         let text = open.picker.text();
-        if let Some(input) = self.overlay.forms.get(NUMBERS).cloned()
-            && input.read(cx).value() != text.as_str()
-        {
+        let input = open.numbers.clone();
+        if input.read(cx).value() != text.as_str() {
             input.update(cx, |state, cx| state.set_value(text, window, cx));
         }
+        if host == CoreHost::Rules {
+            self.rule_cores_changed(cx);
+        }
+        self.core_picker_drawn(host, window, cx);
+    }
+
+    /// The picker shows something else now: its window draws again, and only
+    /// that one.
+    fn core_picker_drawn(&self, host: CoreHost, window: &mut Window, cx: &mut Context<Self>) {
         window.refresh();
-        cx.notify();
+        if host == CoreHost::Dialog {
+            cx.notify();
+        }
     }
 
     fn press_core(
         &mut self,
+        host: CoreHost,
         thread: usize,
         alone: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.choose_cores(
+            host,
             |open| {
                 let core = open.picker.layout.core_of(thread);
                 let on = if alone {
@@ -238,7 +321,7 @@ impl Desktop {
             window,
             cx,
         );
-        if let Some(open) = &self.overlay.core_picker {
+        if let Some(open) = self.core_picker(host) {
             let map = open.map.clone();
             map.focus(window, cx);
         }
@@ -247,12 +330,13 @@ impl Desktop {
     /// The pointer moves over a thread: with the button held it paints.
     fn pass_core(
         &mut self,
+        host: CoreHost,
         thread: usize,
         event: &MouseMoveEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(open) = &mut self.overlay.core_picker else {
+        let Some(open) = self.core_picker(host) else {
             return;
         };
         if event.pressed_button != Some(MouseButton::Left) {
@@ -262,10 +346,9 @@ impl Desktop {
         open.pointed = Some(thread);
         if open.painting.is_some_and(|(_, last)| last != thread) {
             let alone = event.modifiers.alt;
-            self.choose_cores(|open| open.paint(thread, alone), window, cx);
+            self.choose_cores(host, |open| open.paint(thread, alone), window, cx);
         } else if entered {
-            window.refresh();
-            cx.notify();
+            self.core_picker_drawn(host, window, cx);
         }
     }
 
@@ -334,7 +417,7 @@ impl Desktop {
                     Tone::Plain,
                 )
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.choose_cores(|open| open.picker.reset(), window, cx);
+                    this.choose_cores(CoreHost::Dialog, |open| open.picker.reset(), window, cx);
                 })),
             )
             .child(div().flex_1())
@@ -348,7 +431,7 @@ impl Desktop {
                 .min_w(px(96.))
                 .track_focus(&self.primary_focus(id, cx))
                 .inert_dimmed(!can_apply)
-                .children(self.core_anchor("core-apply"))
+                .children(self.core_anchor(open, "core-apply"))
                 .on_click(cx.listener(|this, _, window, cx| this.apply_core_picker(window, cx))),
             )
             .child(
@@ -367,10 +450,14 @@ impl Desktop {
     }
 
     /// Where tests take hold of a control of the picker.
-    fn core_anchor(&self, name: impl Into<SharedString>) -> Option<AnyElement> {
-        self.options
-            .test
-            .then(|| anchor_probe(name, self.nav.anchors.clone()).into_any_element())
+    pub(in crate::frontend) fn core_anchor(
+        &self,
+        open: &CorePicker,
+        name: impl AsRef<str>,
+    ) -> Option<AnyElement> {
+        self.options.test.then(|| {
+            anchor_probe(open.anchor(name.as_ref()), self.nav.anchors.clone()).into_any_element()
+        })
     }
 
     /// What it is for, and the processor.
@@ -472,10 +559,15 @@ impl Desktop {
                                 .child(label(&format!("processes.cores.{key}.desc"))),
                         ),
                 )
-                .children(self.core_anchor(format!("core-means-{key}")))
+                .children(self.core_anchor(open, format!("core-means-{key}")))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.choose_cores(|open| open.picker.set_means(means), window, cx);
+                    this.choose_cores(
+                        CoreHost::Dialog,
+                        |open| open.picker.set_means(means),
+                        window,
+                        cx,
+                    );
                 }))
         };
         div()
@@ -489,6 +581,7 @@ impl Desktop {
     /// and one thread a core.
     fn core_choices(&self, open: &CorePicker, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let p = self.nav.palette;
+        let host = open.host;
         let chips = open.presets.iter().enumerate().map(|(index, preset)| {
             let on = open.picker.is_preset(preset);
             self.btn(
@@ -507,9 +600,10 @@ impl Desktop {
                     .font_features(theme::tabular())
                     .child(preset.threads.len().to_string()),
             )
-            .children(self.core_anchor(format!("core-preset-{index}")))
+            .children(self.core_anchor(open, format!("core-preset-{index}")))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.choose_cores(
+                    host,
                     |open| {
                         if let Some(preset) = open.presets.get(index) {
                             open.picker.apply_preset(preset);
@@ -527,6 +621,22 @@ impl Desktop {
             .flex_wrap()
             .gap(px(6.))
             .children(chips.collect::<Vec<_>>());
+        div()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .child(chips)
+            .children(self.core_tools(open, window, cx))
+    }
+
+    /// The rest of a choice, and one thread a core where cores have several.
+    pub(in crate::frontend) fn core_tools(
+        &self,
+        open: &CorePicker,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let host = open.host;
         let invert = self
             .btn(
                 "core-invert",
@@ -534,10 +644,11 @@ impl Desktop {
                 None,
                 Tone::Ghost,
             )
-            .children(self.core_anchor("core-invert"))
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.choose_cores(|open| open.picker.invert(), window, cx);
-            }));
+            .children(self.core_anchor(open, "core-invert"))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.choose_cores(host, |open| open.picker.invert(), window, cx);
+            }))
+            .into_any_element();
         let single = open.picker.layout.threaded().then(|| {
             let name = label("processes.cores.single");
             div()
@@ -551,24 +662,25 @@ impl Desktop {
                     name,
                     open.picker.single(),
                     false,
-                    |this, on, window, cx| {
-                        this.choose_cores(|open| open.picker.set_single(on), window, cx);
+                    move |this, on, window, cx| {
+                        this.choose_cores(host, |open| open.picker.set_single(on), window, cx);
                     },
                     window,
                     cx,
                 ))
+                .into_any_element()
         });
-        div()
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .child(chips)
-            .child(invert)
-            .children(single)
+        std::iter::once(invert).chain(single).collect()
     }
 
     /// The processor, core by core.
-    fn core_map(&self, open: &CorePicker, window: &Window, cx: &Context<Self>) -> AnyElement {
+    pub(in crate::frontend) fn core_map(
+        &self,
+        open: &CorePicker,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let host = open.host;
         let layout = &open.picker.layout;
         let keys = open.map.is_focused(window) && window.last_input_was_keyboard();
         let gap = px(12.);
@@ -582,7 +694,7 @@ impl Desktop {
         };
         let shelves = layout.shelves();
         let full: Vec<usize> = shelves.first().into_iter().flatten().map(width).collect();
-        let unit = (MAP_WIDTH - f32::from(gap) * full.len().saturating_sub(1) as f32)
+        let unit = (open.width - f32::from(gap) * full.len().saturating_sub(1) as f32)
             / full.iter().sum::<usize>().max(1) as f32;
         let shelves = shelves.into_iter().map(|shelf| {
             // Where a row has fewer blocks, theirs stay as wide.
@@ -648,17 +760,17 @@ impl Desktop {
             .flex_col()
             .gap(gap)
             .children(shelves)
-            .on_hover(cx.listener(|this, over: &bool, window, cx| {
-                if !*over && let Some(open) = &mut this.overlay.core_picker {
+            .on_hover(cx.listener(move |this, over: &bool, window, cx| {
+                if !*over && let Some(open) = this.core_picker(host) {
                     open.pointed = None;
-                    window.refresh();
-                    cx.notify();
+                    this.core_picker_drawn(host, window, cx);
                 }
             }))
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 let key = mirror::logical_key(&event.keystroke.key).to_owned();
                 if key == "space" {
                     this.choose_cores(
+                        host,
                         |open| {
                             let core = open.cursor;
                             let on = open.picker.core_extent(core) == Extent::None;
@@ -667,17 +779,11 @@ impl Desktop {
                         window,
                         cx,
                     );
-                } else if !this
-                    .overlay
-                    .core_picker
-                    .as_mut()
-                    .is_some_and(|open| open.step(&key))
-                {
+                } else if !this.core_picker(host).is_some_and(|open| open.step(&key)) {
                     return;
                 }
                 cx.stop_propagation();
-                window.refresh();
-                cx.notify();
+                this.core_picker_drawn(host, window, cx);
             }))
             .into_any_element()
     }
@@ -720,6 +826,7 @@ impl Desktop {
         cx: &Context<Self>,
     ) -> Div {
         let p = self.nav.palette;
+        let host = open.host;
         let layout = &open.picker.layout;
         let block = &layout.blocks[index];
         let extent = open.picker.block_extent(index);
@@ -776,10 +883,10 @@ impl Desktop {
                     .text_size(theme::font(12.))
                     .child(tag)
             }))
-            .children(self.core_anchor(format!("core-block-{index}")))
+            .children(self.core_anchor(open, format!("core-block-{index}")))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.choose_cores(|open| open.picker.toggle_block(index), window, cx);
+                this.choose_cores(host, |open| open.picker.toggle_block(index), window, cx);
             }));
         let dense = layout.dense();
         // How many there are, as far as the heading leaves room for it.
@@ -857,6 +964,7 @@ impl Desktop {
         cx: &Context<Self>,
     ) -> Stateful<Div> {
         let p = self.nav.palette;
+        let host = open.host;
         let on = open.picker.chosen(thread);
         let dense = open.picker.layout.dense();
         let color = cores::color(part, p);
@@ -920,17 +1028,17 @@ impl Desktop {
                         .child(thread.to_string()),
                 )
             })
-            .children(self.core_anchor(format!("core-cell-{thread}")))
+            .children(self.core_anchor(open, format!("core-cell-{thread}")))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    this.press_core(thread, event.modifiers.alt, window, cx);
+                    this.press_core(host, thread, event.modifiers.alt, window, cx);
                 }),
             )
             .on_mouse_move(
                 cx.listener(move |this, event: &MouseMoveEvent, window, cx| {
-                    this.pass_core(thread, event, window, cx);
+                    this.pass_core(host, thread, event, window, cx);
                 }),
             )
     }
@@ -947,7 +1055,12 @@ impl Desktop {
     }
 
     /// How much is chosen, by number too, and what the pointer is on.
-    fn core_summary(&self, open: &CorePicker, window: &Window, cx: &Context<Self>) -> Div {
+    pub(in crate::frontend) fn core_summary(
+        &self,
+        open: &CorePicker,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Div {
         let p = self.nav.palette;
         let (cores, count) = open.picker.counts();
         let chosen = if open.picker.is_all() {
@@ -977,20 +1090,18 @@ impl Desktop {
             None if layout.threaded() => label("processes.cores.hint"),
             None => label("processes.cores.hintCores"),
         };
-        let numbers = self.overlay.forms.get(NUMBERS).map(|state| {
-            div()
-                .relative()
-                .w(px(176.))
-                .child(self.text_field(
-                    state,
-                    widgets::input(state),
-                    label("processes.cores.numbers").into(),
-                    true,
-                    window,
-                    cx,
-                ))
-                .children(self.core_anchor("core-numbers"))
-        });
+        let numbers = div()
+            .relative()
+            .w(px(176.))
+            .child(self.text_field(
+                &open.numbers,
+                widgets::input(&open.numbers),
+                label("processes.cores.numbers").into(),
+                true,
+                window,
+                cx,
+            ))
+            .children(self.core_anchor(open, "core-numbers"));
         div()
             .flex()
             .items_center()
@@ -1003,7 +1114,7 @@ impl Desktop {
                     .font_features(theme::tabular())
                     .child(chosen),
             )
-            .children(numbers)
+            .child(numbers)
             .child(
                 div()
                     .flex_1()
@@ -1022,11 +1133,7 @@ impl Desktop {
         let p = self.nav.palette;
         let picker = &open.picker;
         let affinity = picker.means() == Means::Affinity;
-        let refused = open.refused.map(|error| match error {
-            RangeError::Unreadable => label("processes.cores.error.unreadable"),
-            RangeError::Beyond(most) => tr!("processes.cores.error.beyond", most = most),
-            RangeError::Groups => label("processes.cores.error.groups"),
-        });
+        let refused = open.refusal();
         let note = match &refused {
             Some(text) => text.clone(),
             None if picker.numbers().is_empty() => label("processes.cores.error.none"),
@@ -1065,10 +1172,11 @@ impl Desktop {
                 } else {
                     "processes.cores.other.liftAffinity"
                 }))
-                .children(self.core_anchor("core-lift-other"))
+                .children(self.core_anchor(open, "core-lift-other"))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.choose_cores(
+                        CoreHost::Dialog,
                         |open| open.picker.lift_other = !open.picker.lift_other,
                         window,
                         cx,

@@ -469,28 +469,15 @@
     }
   },
   "rules": {
-    "title": "Définir automatiquement la priorité ou le mode d’efficacité au démarrage d’un programme",
-    "desc": "Les règles enregistrées s’appliquent immédiatement aux processus en cours d’exécution. Des règles peuvent également être ajoutées en cliquant avec le bouton droit sur un processus dans la liste et en sélectionnant Ajouter une règle.",
-    "placeholder": "Nom du programme, par ex. chrome.exe",
-    "add": "Ajouter",
-    "exists": "Une règle pour {name} existe déjà.",
     "error": "Impossible d’enregistrer les règles : {error}",
-    "priority": {
-      "label": "Priorité pour {name}",
-      "keep": "Conserver la priorité",
-      "option": "Priorité : {priority}"
-    },
     "efficiency": {
-      "label": "Mode d’efficacité pour {name}",
-      "keep": "Conserver le mode d’efficacité",
-      "on": "Mode d’efficacité activé",
-      "off": "Mode d’efficacité désactivé"
+      "off": "Mode d’efficacité désactivé",
+      "desc": "Économise l’énergie et abaisse la priorité du CPU, sauf si une est choisie ci-dessus."
     },
     "toggle": "Activer la règle pour {name}",
     "delete": "Supprimer la règle",
     "deleteLabel": "Supprimer la règle pour {name}",
     "summary": {
-      "noAction": "Choisissez la priorité ou le mode d’efficacité à appliquer.",
       "disabled": "Désactivé.",
       "notSeen": "Le programme n’a pas encore été détecté.",
       "applied": {
@@ -509,7 +496,49 @@
         "other": "Impossible d’appliquer la règle à {count} processus. Vérifiez le service privilégié, puis enregistrez à nouveau les règles"
       },
       "separator": ". ",
-      "sentence": "{parts}."
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} processus limité à d’autres cœurs par ailleurs",
+        "many": "{count} processus limités à d’autres cœurs par ailleurs",
+        "other": "{count} processus limités à d’autres cœurs par ailleurs"
+      },
+      "noAction": "Choisissez ci-dessous ce qu’il faut appliquer."
+    },
+    "window": "Règles des processus",
+    "title": "Appliquer les priorités, le mode d’efficacité et les cœurs du CPU au démarrage d’un programme",
+    "none": "Aucune règle pour l’instant.",
+    "count": {
+      "one": "{count} règle, dont {enabled} activée.",
+      "many": "{count} règles, dont {enabled} activées.",
+      "other": "{count} règles, dont {enabled} activées."
+    },
+    "manage": "Gérer les règles…",
+    "filter": "Filtrer les règles",
+    "noMatch": "Aucune règle correspondante.",
+    "keep": "Inchangé",
+    "cpu": "Priorité du CPU",
+    "io": "Plus basse, elle laisse passer les accès disque des autres programmes.",
+    "memory": "Plus basse, sa mémoire est récupérée plus tôt en cas de manque.",
+    "cores": {
+      "custom": "Personnalisé",
+      "missing": "Ce processeur n’a pas les cœurs demandés par cette règle ; ils ne sont pas appliqués.",
+      "elsewhere": "Ces cœurs ont été choisis sur un autre processeur et ne s’appliquent pas ici. Choisissez-les à nouveau."
+    },
+    "brief": {
+      "priority": "Priorité : {level}",
+      "io": "I/O : {level}",
+      "memory": "Mémoire : {level}",
+      "none": "Aucun réglage",
+      "off": "Désactivée"
+    },
+    "shared": "De nombreux programmes partagent {name}. Cette règle touche tous les processus de ce nom.",
+    "note": "Une règle s’applique à chaque démarrage du programme et, une fois modifiée, aux processus en cours. La désactiver ou la supprimer n’annule rien ; redémarrer le programme, si.",
+    "removed": "Règle pour {name} supprimée.",
+    "programs": {
+      "hint": "Choisissez un programme en cours ou saisissez un nom. Une règle se fie au nom de l’exécutable et touche tous les processus qui le portent.",
+      "placeholder": "Nom ou chemin du programme, par ex. chrome.exe",
+      "none": "Aucun programme correspondant.",
+      "ruled": "A déjà une règle"
     }
   },
   "update": {

@@ -465,28 +465,15 @@
     }
   },
   "rules": {
-    "title": "Priorität oder Effizienzmodus beim Programmstart automatisch festlegen",
-    "desc": "Gespeicherte Regeln gelten sofort für laufende Prozesse. Regeln können auch hinzugefügt werden, indem Sie mit der rechten Maustaste auf einen Prozess in der Liste klicken und Regel hinzufügen auswählen.",
-    "placeholder": "Programmname, z. B. chrome.exe",
-    "add": "Hinzufügen",
-    "exists": "Eine Regel für {name} existiert bereits.",
     "error": "Die Regeln konnten nicht gespeichert werden: {error}",
-    "priority": {
-      "label": "Priorität für {name}",
-      "keep": "Priorität beibehalten",
-      "option": "Priorität: {priority}"
-    },
     "efficiency": {
-      "label": "Effizienzmodus für {name}",
-      "keep": "Effizienzmodus beibehalten",
-      "on": "Effizienzmodus eingeschaltet",
-      "off": "Effizienzmodus aus"
+      "off": "Effizienzmodus aus",
+      "desc": "Spart Energie und senkt die CPU-Priorität, sofern oben keine gewählt ist."
     },
     "toggle": "Regel für {name} aktivieren",
     "delete": "Regel löschen",
     "deleteLabel": "Regel für {name} löschen",
     "summary": {
-      "noAction": "Wählen Sie die anzuwendende Priorität oder den Effizienzmodus.",
       "disabled": "Deaktiviert.",
       "notSeen": "Das Programm wurde noch nicht erkannt.",
       "applied": {
@@ -502,7 +489,47 @@
         "other": "Anwendung auf {count} Prozesse fehlgeschlagen. Den privilegierten Dienst prüfen und die Regeln erneut speichern"
       },
       "separator": ". ",
-      "sentence": "{parts}."
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} Prozess anderweitig auf andere Kerne beschränkt",
+        "other": "{count} Prozesse anderweitig auf andere Kerne beschränkt"
+      },
+      "noAction": "Unten auswählen, was angewendet werden soll."
+    },
+    "window": "Prozessregeln",
+    "title": "Prioritäten, Effizienzmodus und CPU-Kerne beim Programmstart automatisch anwenden",
+    "none": "Noch keine Regeln.",
+    "count": {
+      "one": "{count} Regel, davon {enabled} aktiv.",
+      "other": "{count} Regeln, davon {enabled} aktiv."
+    },
+    "manage": "Regeln verwalten…",
+    "filter": "Regeln filtern",
+    "noMatch": "Keine passenden Regeln.",
+    "keep": "Unverändert",
+    "cpu": "CPU-Priorität",
+    "io": "Niedriger eingestellt, haben Datenträgerzugriffe anderer Programme Vorrang.",
+    "memory": "Niedriger eingestellt, wird sein Speicher bei Speichermangel früher freigegeben.",
+    "cores": {
+      "custom": "Benutzerdefiniert",
+      "missing": "Dieser Prozessor hat die Kerne dieser Regel nicht; sie werden nicht angewendet.",
+      "elsewhere": "Diese Kerne wurden auf einem anderen Prozessor ausgewählt und gelten hier nicht. Bitte neu auswählen."
+    },
+    "brief": {
+      "priority": "Priorität: {level}",
+      "io": "I/O: {level}",
+      "memory": "Speicher: {level}",
+      "none": "Nichts festgelegt",
+      "off": "Deaktiviert"
+    },
+    "shared": "Viele Programme nutzen {name}. Diese Regel gilt für alle Prozesse dieses Namens.",
+    "note": "Eine Regel gilt bei jedem Start des Programms und nach einer Änderung auch für laufende Prozesse. Deaktivieren oder Löschen macht nichts rückgängig; ein Neustart des Programms schon.",
+    "removed": "Regel für {name} gelöscht.",
+    "programs": {
+      "hint": "Laufendes Programm auswählen oder Namen eingeben. Eine Regel gilt für alle Prozesse mit dem Namen der Programmdatei.",
+      "placeholder": "Programmname oder Pfad, z. B. chrome.exe",
+      "none": "Keine passenden Programme.",
+      "ruled": "Hat eine Regel"
     }
   },
   "update": {

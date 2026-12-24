@@ -44,6 +44,7 @@ mod regions;
 mod release_notes;
 mod reorder;
 mod row_click;
+mod rules;
 mod scrollbar;
 mod sensor_hint;
 use mirror::{PlacedAt, left_to_right, physical};
@@ -365,6 +366,8 @@ struct WorkCounters {
 struct Desktop {
     // ---- Core runtime, host & sampler -----------------------------------------
     host: Host,
+    /// The main window, for what another window of Argus asks of it.
+    main_window: AnyWindowHandle,
     options: Options,
     backend: Box<dyn command_backend::CommandBackend>,
     prefs: prefs::Prefs,
@@ -414,6 +417,8 @@ struct Desktop {
     tray: tray::Flyouts,
     /// The desktop monitor's window (`monitors`).
     monitors: monitors::Monitors,
+    /// The rules window (`rules`).
+    rules: rules::Rules,
 
     // ---- Seven inline UI sub-structs (zero extra Entity<T> allocations) ----
     process: state::ProcessPageState,
@@ -549,6 +554,7 @@ impl Desktop {
         let interval = prefs.get("interval", 1000);
         let mut this = Self {
             host: host.clone(),
+            main_window: window.window_handle(),
             options: options.clone(),
             backend,
             prefs,
@@ -582,6 +588,7 @@ impl Desktop {
             view_trace: None,
             tray: tray::Flyouts::default(),
             monitors: monitors::Monitors::default(),
+            rules: rules::Rules::default(),
             process: state::ProcessPageState {
                 view,
                 treemap_mode,
@@ -729,7 +736,6 @@ impl Desktop {
                 ticks: 0,
                 located: None,
                 name_marks_open: false,
-                focus_rule: None,
                 about_epoch: None,
                 update_check: Default::default(),
                 settings_epoch: None,
@@ -1031,6 +1037,9 @@ pub(crate) fn run(
                 let on_top = prefs.get(caption::KEEP_ON_TOP, false) && !options.test;
                 let view =
                     cx.new(|cx| Desktop::new(host.clone(), options.clone(), prefs, window, cx));
+                // The rules window draws the same state; its tasks and
+                // commands stay with this one.
+                cx.keep_in_window(view.entity_id(), window.window_handle().window_id());
                 // The rows carry the counters of the saved columns from the start.
                 view.read(cx).sync_extra_counters(true);
                 // Apply platform integration after the component root is constructed.

@@ -31,7 +31,7 @@
   - [动画](guide/settings/animation.md)：窗口过渡、界面与曲线动画，以及硬件加速和渲染 GPU
   - [数据与历史](guide/settings/data.md)：刷新间隔、单位，以及历史记录的内容、上限与保存位置
   - [AI 访问](guide/settings/ai-access.md)：AI 客户端经 MCP 只读查询、客户端配置、可查询与不提供的数据
-  - [规则](guide/settings/rules.md)：程序启动时自动设置优先级或效率模式
+  - [规则](guide/settings/rules.md)：程序启动时自动应用优先级、效率模式与 CPU 核心
   - [更新](guide/settings/updates.md)：检查与安装更新、新版本的提示、Star 提醒与旧版升级
 - [常见报错](guide/troubleshooting.md)：目录权限、特权服务与管理员运行的报错，以及 NVIDIA 驱动配置引起的录制与启动问题的处理方法
 - [统计口径](guide/metrics.md)：内存、GPU、磁盘计数与电源使用情况的统计方法

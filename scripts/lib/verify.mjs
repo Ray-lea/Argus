@@ -96,6 +96,8 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/dialogs\/service_actions\.rs$/, ["delete-entries"]],
   // The cores a process may use: the page of its menu and the picker.
   [/^src-gpui\/src\/frontend\/(cores\.rs|dialogs\/core_(picker|change)\.rs)$|^crates\/argus-view-logic\/src\/cores\.rs$/, ["process-cores", "process-priority"]],
+  // The rules window; it draws the core picker's map too.
+  [/^src-gpui\/src\/frontend\/(rules(\.rs$|\/)|pages\/settings\/rules\.rs$|dialogs\/core_picker\.rs$)|^crates\/(argus-view-logic\/src\/rules\.rs$|argus-core\/src\/rules(\.rs$|\/))/, ["rules-window"]],
   [/^src-gpui\/src\/frontend\/dialogs\/hide_tray\.rs$/, ["tray-hide"]],
   [/^src-gpui\/src\/frontend\/dialogs\/close_quit\.rs$|^src-gpui\/src\/shell\/main_wndproc\.rs$|^crates\/argus-app\/src\/settings\/closing\.rs$/, ["tray-close-quit"]],
   [/^src-gpui\/src\/(portable_cleanup\.rs$|frontend\/dialogs\/portable_cleanup\.rs$)|^crates\/argus-service\/src\/portable_cleanup\.rs$/, ["portable-cleanup"]],
@@ -122,6 +124,8 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/backend\.rs$/, ["empty-list-navigation"]],
   [/^src-gpui\/src\/frontend\/(backend\.rs$|pages\/(section_rail\.rs$|history\/(mod|table)\.rs$))|^crates\/argus-view-logic\/src\/page\.rs$/, ["search-shortcut"]],
   [/^src-gpui\/src\/frontend\/(pages|layout)\.rs$|^src-gpui\/src\/frontend\/tables\/filters\.rs$/, ["reveal-filtered-service"]],
+  // The more menu, its items checked by position.
+  [/^src-gpui\/src\/frontend\/layout\.rs$/, ["table-csv", "history-menus"]],
   // The startup page's failure notices: the reason chosen in the backend and
   // its wording.
   [/^src-gpui\/src\/frontend\/backend\.rs$|^locales\/[^/]+\/startup\.json$/, ["startup-tasks", "delete-entries"]],

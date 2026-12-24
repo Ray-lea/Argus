@@ -657,6 +657,7 @@ impl Desktop {
                 window.defer(cx, move |window, cx| {
                     appearance::apply_scale(scale, window, cx)
                 });
+                self.restyle_rules(cx);
                 cx.notify();
                 return;
             }

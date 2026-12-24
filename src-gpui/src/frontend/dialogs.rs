@@ -16,12 +16,10 @@ mod service_actions;
 mod support_report;
 mod toasts;
 
-pub(super) use core_picker::CorePicker;
+pub(super) use core_picker::{CoreHost, CorePicker, chip_name};
 pub(super) use frame::{Ask, DialogFrame, Modal, ModalKind};
-pub(in crate::frontend) use outcomes::deleted_name;
-pub(in crate::frontend::dialogs) use outcomes::{
-    PRIORITIES, SHARED_HOSTS, hex_code, name_of, runs_from_windows, valid_task,
-};
+pub(in crate::frontend) use outcomes::{SHARED_HOSTS, deleted_name};
+pub(in crate::frontend::dialogs) use outcomes::{hex_code, name_of, runs_from_windows, valid_task};
 pub(super) use scrim::{Scrim, ScrimState};
 
 pub(super) use gpui_kit::component::WindowExt;
@@ -192,7 +190,7 @@ impl Desktop {
                 return;
             }
             "rule" => {
-                self.set_settings_section("rules", window, cx);
+                self.open_rules(rules::Show::Rules, window, cx);
                 return;
             }
             "proxy" => {

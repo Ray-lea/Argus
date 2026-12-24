@@ -135,6 +135,7 @@ impl Desktop {
             frame.update(cx, |_, cx| cx.notify());
         }
         self.restyle_monitors(cx);
+        self.restyle_rules(cx);
         cx.notify();
     }
     /// A saved or dragged navigation width within its limits.
@@ -1371,6 +1372,11 @@ impl Desktop {
             )
             .icon("LockIcon")
             .detail(label("shell.more.fileLockDetail")),
+            MenuItem::new(
+                label("shell.more.rules"),
+                FrontendAction::Dialog("rule".into(), json!({})),
+            )
+            .icon("RulesIcon"),
         ];
         if self.compact_process_toolbar(window) {
             let mut controls = ProcessView::ALL

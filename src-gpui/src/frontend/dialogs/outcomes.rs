@@ -36,17 +36,8 @@ pub(in crate::frontend) fn deleted_name(
     }
 }
 
-pub(in crate::frontend::dialogs) const PRIORITIES: [&str; 6] = [
-    "idle",
-    "belowNormal",
-    "normal",
-    "aboveNormal",
-    "high",
-    "realtime",
-];
-
 /// Executables that host other programs; a rule on one reaches them all.
-pub(in crate::frontend::dialogs) const SHARED_HOSTS: [&str; 21] = [
+pub(in crate::frontend) const SHARED_HOSTS: [&str; 21] = [
     "msedgewebview2.exe",
     "svchost.exe",
     "dllhost.exe",

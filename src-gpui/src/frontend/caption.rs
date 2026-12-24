@@ -43,19 +43,11 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        div()
-            .id("title-bar")
+        drags_window(div().id("title-bar"))
             .h(height)
             .flex_shrink_0()
             .flex()
             .flex_row()
-            // A press here moves the window; it never starts a text
-            // selection. A press on the caption arrives through the hit
-            // test, and the move loop swallows its release, so a selection
-            // started by it would follow the pointer afterwards.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                GlobalState::suppress_text_selection(cx)
-            })
             .child(
                 div()
                     .h_full()
@@ -84,36 +76,8 @@ impl Desktop {
     }
 
     /// Keep on top, minimize, maximize (restore while maximized) and close.
-    /// Their colours are the component library's caption roles: the
-    /// secondary fill, and Windows red under a white glyph for close.
     fn caption_buttons(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let theme = cx.theme();
-        let ink = theme.foreground;
-        let plain = (
-            theme.secondary_hover,
-            theme.secondary_active,
-            theme.secondary_foreground,
-        );
-        let close = (theme.danger, theme.danger_active, theme.danger_foreground);
-        let button = move |id: &'static str, (hover, press, hover_ink): (Hsla, Hsla, Hsla)| {
-            div()
-                .id(id)
-                .relative()
-                .flex_shrink_0()
-                .w(px(BUTTON_WIDTH))
-                .h(px(BUTTON_HEIGHT))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(ink)
-                .hover(move |s| s.bg(hover).text_color(hover_ink))
-                .active(move |s| s.bg(press).text_color(hover_ink))
-        };
-        let native = |id, area, glyph: IconName, colors| {
-            button(id, colors)
-                .window_control_area(area)
-                .child(Icon::new(glyph).small())
-        };
+        let ink = cx.theme().foreground;
         let on_top = self.keeps_on_top();
         let control: SharedString = KEEP_ON_TOP_BUTTON.into();
         let title = label(if on_top {
@@ -122,7 +86,7 @@ impl Desktop {
             "shell.window.onTop"
         });
         let p = self.nav.palette;
-        let keep = button(KEEP_ON_TOP_BUTTON, plain)
+        let keep = caption_button(KEEP_ON_TOP_BUTTON, plain(cx), cx)
             .role(Role::Button)
             .aria_label(label("shell.window.onTop"))
             .aria_toggled(if on_top {
@@ -151,32 +115,77 @@ impl Desktop {
             .flex()
             .h(px(BUTTON_HEIGHT))
             .child(keep)
-            .child(native(
-                "minimize",
-                WindowControlArea::Min,
-                IconName::WindowMinimize,
-                plain,
-            ))
-            .child(if window.is_maximized() {
-                native(
-                    "restore",
-                    WindowControlArea::Max,
-                    IconName::WindowRestore,
-                    plain,
-                )
-            } else {
-                native(
-                    "maximize",
-                    WindowControlArea::Max,
-                    IconName::WindowMaximize,
-                    plain,
-                )
-            })
-            .child(native(
-                "close",
-                WindowControlArea::Close,
-                IconName::WindowClose,
-                close,
-            ))
+            .children(window_buttons(window, cx))
     }
+}
+
+/// A caption's fill under the pointer and pressed, and its glyph then.
+type Colors = (Hsla, Hsla, Hsla);
+
+fn plain(cx: &App) -> Colors {
+    let theme = cx.theme();
+    (
+        theme.secondary_hover,
+        theme.secondary_active,
+        theme.secondary_foreground,
+    )
+}
+
+fn caption_button(id: &'static str, (hover, press, hover_ink): Colors, cx: &App) -> Stateful<Div> {
+    div()
+        .id(id)
+        .relative()
+        .flex_shrink_0()
+        .w(px(BUTTON_WIDTH))
+        .h(px(BUTTON_HEIGHT))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(cx.theme().foreground)
+        .hover(move |s| s.bg(hover).text_color(hover_ink))
+        .active(move |s| s.bg(press).text_color(hover_ink))
+}
+
+/// Minimize, maximize (restore while maximized) and close, for every window
+/// that draws its own title. Their colours are the component library's
+/// caption roles: the secondary fill, and Windows red under a white glyph
+/// for close.
+pub(super) fn window_buttons(window: &Window, cx: &App) -> [Stateful<Div>; 3] {
+    let native = |id, area, glyph: IconName, colors| {
+        caption_button(id, colors, cx)
+            .window_control_area(area)
+            .child(Icon::new(glyph).small())
+    };
+    let theme = cx.theme();
+    let close = (theme.danger, theme.danger_active, theme.danger_foreground);
+    let (size, glyph) = if window.is_maximized() {
+        ("restore", IconName::WindowRestore)
+    } else {
+        ("maximize", IconName::WindowMaximize)
+    };
+    [
+        native(
+            "minimize",
+            WindowControlArea::Min,
+            IconName::WindowMinimize,
+            plain(cx),
+        ),
+        native(size, WindowControlArea::Max, glyph, plain(cx)),
+        native(
+            "close",
+            WindowControlArea::Close,
+            IconName::WindowClose,
+            close,
+        ),
+    ]
+}
+
+/// A press on `row` moves the window; it never starts a text selection. A
+/// press on the caption arrives through the hit test, and the move loop
+/// swallows its release, so a selection started by it would follow the
+/// pointer afterwards.
+pub(super) fn drags_window(row: Stateful<Div>) -> Stateful<Div> {
+    row.on_mouse_down(MouseButton::Left, |_, _, cx| {
+        GlobalState::suppress_text_selection(cx)
+    })
 }

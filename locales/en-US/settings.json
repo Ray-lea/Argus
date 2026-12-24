@@ -465,28 +465,15 @@
     }
   },
   "rules": {
-    "title": "Set priority or efficiency mode when a program starts",
-    "desc": "Saved rules apply to running processes right away. Rules can also be added by right-clicking a process in the list and selecting Add rule.",
-    "placeholder": "Program name, e.g. chrome.exe",
-    "add": "Add",
-    "exists": "A rule for {name} already exists.",
     "error": "Couldn't save the rules: {error}",
-    "priority": {
-      "label": "Priority for {name}",
-      "keep": "Keep priority",
-      "option": "Priority: {priority}"
-    },
     "efficiency": {
-      "label": "Efficiency mode for {name}",
-      "keep": "Keep efficiency mode",
-      "on": "Efficiency mode on",
-      "off": "Efficiency mode off"
+      "off": "Efficiency mode off",
+      "desc": "Saves power and lowers the CPU priority, unless one is chosen above."
     },
     "toggle": "Enable the rule for {name}",
     "delete": "Delete rule",
     "deleteLabel": "Delete the rule for {name}",
     "summary": {
-      "noAction": "Choose a priority or efficiency mode to apply.",
       "disabled": "Disabled.",
       "notSeen": "The program hasn't been detected yet.",
       "applied": {
@@ -502,7 +489,47 @@
         "other": "Couldn't apply to {count} processes; check the privileged service status, then save the rules again"
       },
       "separator": ". ",
-      "sentence": "{parts}."
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} process kept to other cores by something else",
+        "other": "{count} processes kept to other cores by something else"
+      },
+      "noAction": "Choose below what to apply."
+    },
+    "window": "Process rules",
+    "title": "Apply priorities, efficiency mode and CPU cores when a program starts",
+    "none": "No rules yet.",
+    "count": {
+      "one": "{count} rule, {enabled} on.",
+      "other": "{count} rules, {enabled} on."
+    },
+    "manage": "Manage rules…",
+    "filter": "Filter rules",
+    "noMatch": "No matching rules.",
+    "keep": "No change",
+    "cpu": "CPU priority",
+    "io": "When lower, its disk reads and writes give way to other programs.",
+    "memory": "When lower, its memory is reclaimed sooner when memory runs short.",
+    "cores": {
+      "custom": "Custom",
+      "missing": "This processor doesn't have the cores this rule asks for, so they aren't applied.",
+      "elsewhere": "These cores were chosen on another processor and don't apply here. Choose them again."
+    },
+    "brief": {
+      "priority": "Priority: {level}",
+      "io": "I/O: {level}",
+      "memory": "Memory: {level}",
+      "none": "Nothing set",
+      "off": "Off"
+    },
+    "shared": "Many programs share {name}. This rule reaches every process with that name.",
+    "note": "A rule applies each time its program starts and, once changed, to processes already running. Turning it off or deleting it doesn't undo what it did; restarting the program does.",
+    "removed": "Deleted the rule for {name}.",
+    "programs": {
+      "hint": "Choose a running program or type a name. A rule goes by the executable's name and reaches every process that has it.",
+      "placeholder": "Program name or path, e.g. chrome.exe",
+      "none": "No matching programs.",
+      "ruled": "Has a rule"
     }
   },
   "update": {

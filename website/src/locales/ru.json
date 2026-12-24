@@ -107,7 +107,6 @@
   "Window fades, page and dialog transitions, and the sliding selection marker. Follows the Windows Animation effects setting by default.": "Плавное появление окон, переходы страниц и диалогов, перемещение индикатора выбора. По умолчанию следует настройкам анимации Windows.",
   "Bytes per second": "Байт в секунду",
   "Bits per second": "Бит в секунду",
-  "Program name for the new rule": "Имя программы для нового правила",
   "Memory composition": "Состав памяти",
   "Engine chart layout": "Расположение графиков механизмов",
   "Disk pages": "Страницы диска",

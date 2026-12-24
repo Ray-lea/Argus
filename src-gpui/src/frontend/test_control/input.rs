@@ -20,7 +20,8 @@ impl Desktop {
                     .forms
                     .get(key)
                     .or_else(|| self.overlay.inputs.get(key))
-                    .cloned();
+                    .cloned()
+                    .or_else(|| self.rules.text_box(key));
                 if let (Some(input), Some(value)) = (input, value.as_str()) {
                     input.update(cx, |state, cx| state.set_value(value, window, cx));
                 }

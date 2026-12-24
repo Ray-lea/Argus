@@ -107,7 +107,6 @@
   "Window fades, page and dialog transitions, and the sliding selection marker. Follows the Windows Animation effects setting by default.": "ウィンドウのフェード、ページやダイアログの切り替え、選択マーカーの移動。既定では Windows のアニメーション設定に従います。",
   "Bytes per second": "バイト毎秒",
   "Bits per second": "ビット毎秒",
-  "Program name for the new rule": "新しいルールのプログラム名",
   "Memory composition": "メモリ構成",
   "Engine chart layout": "エンジングラフの配置",
   "Disk pages": "ディスクのページ",

@@ -5,6 +5,7 @@
 use argus_core::actions::{
     ActionError, CoreChange, CoreLimits, IoPriority, MemoryPriority, Priority,
 };
+use argus_core::rules::RuleActions;
 use argus_core::services::{ServiceAction, StartType};
 use argus_core::{BirthTime, ProcessBirthMs};
 use serde::{Deserialize, Serialize};
@@ -29,11 +30,19 @@ pub enum Operation {
     FindHandles {
         paths: Vec<String>,
     },
+    /// What a rule asks of a process. Answered with `Reply::Cores` where it
+    /// sets the cores, and `Reply::Done` otherwise.
     ApplyRule {
         pid: u32,
         create_time: ProcessBirthMs,
         priority: Option<Priority>,
         efficiency: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        io_priority: Option<IoPriority>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        memory_priority: Option<MemoryPriority>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cores: Option<CoreChange>,
     },
     Terminate {
         pid: u32,
@@ -213,22 +222,26 @@ impl RpcOperation for DiskSnapshotOp {
 pub(crate) struct ApplyRuleOp {
     pub pid: u32,
     pub create_time: ProcessBirthMs,
-    pub priority: Option<Priority>,
-    pub efficiency: Option<bool>,
+    pub actions: RuleActions,
 }
 impl RpcOperation for ApplyRuleOp {
-    type Output = Result<(), ActionError>;
+    /// The cores the process is kept to, where the rule sets them.
+    type Output = Result<Option<CoreLimits>, ActionError>;
     fn into_operation(self) -> Operation {
         Operation::ApplyRule {
             pid: self.pid,
             create_time: self.create_time,
-            priority: self.priority,
-            efficiency: self.efficiency,
+            priority: self.actions.priority,
+            efficiency: self.actions.efficiency,
+            io_priority: self.actions.io_priority,
+            memory_priority: self.actions.memory_priority,
+            cores: self.actions.cores,
         }
     }
     fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
         match reply {
-            Reply::Done => Ok(Ok(())),
+            Reply::Done => Ok(Ok(None)),
+            Reply::Cores(limits) => Ok(Ok(Some(limits))),
             Reply::Error(e) => Ok(Err(e)),
             _ => Err(crate::util::INCOMPATIBLE),
         }
@@ -244,10 +257,7 @@ impl Operation {
                 }
             }
             Self::FindHandles { paths } => argus_core::handles::validate_paths(paths)?,
-            Self::ApplyRule {
-                pid, create_time, ..
-            }
-            | Self::Terminate { pid, create_time }
+            Self::Terminate { pid, create_time }
             | Self::Priority {
                 pid, create_time, ..
             }
@@ -263,6 +273,23 @@ impl Operation {
                 if *pid <= 4
                     || *pid == std::process::id()
                     || !matches!(create_time.birth(), BirthTime::Verified(_))
+                {
+                    return Err(ActionError::Refused);
+                }
+            }
+            // As the operations of its parts below.
+            Self::ApplyRule {
+                pid,
+                create_time,
+                io_priority,
+                cores,
+                ..
+            } => {
+                if *pid <= 4
+                    || *pid == std::process::id()
+                    || !matches!(create_time.birth(), BirthTime::Verified(_))
+                    || io_priority.is_some_and(|priority| !priority.settable())
+                    || cores.as_ref().is_some_and(|change| !change.acceptable())
                 {
                     return Err(ActionError::Refused);
                 }
@@ -442,6 +469,42 @@ mod tests {
         ] {
             assert!(serde_json::from_str::<Operation>(invalid).is_err());
         }
+    }
+
+    #[test]
+    fn a_rule_is_held_to_what_its_parts_are_and_an_earlier_one_reads() {
+        use argus_core::actions::Processors;
+        let rule = |io_priority, cores| Operation::ApplyRule {
+            pid: 1234,
+            create_time: ProcessBirthMs::from_raw(1),
+            priority: None,
+            efficiency: None,
+            io_priority,
+            memory_priority: None,
+            cores,
+        };
+        let affinity = |masks: Vec<u64>| {
+            Some(CoreChange {
+                sets: None,
+                affinity: Some(Processors::from(masks)),
+            })
+        };
+        assert!(
+            rule(Some(IoPriority::Low), affinity(vec![0, 1]))
+                .validate()
+                .is_ok()
+        );
+        for refused in [
+            rule(Some(IoPriority::High), None),
+            rule(None, affinity(vec![1, 1])),
+            rule(None, Some(CoreChange::default())),
+        ] {
+            assert!(matches!(refused.validate(), Err(ActionError::Refused)));
+        }
+        // A rule without the parts added later is sent as it was before them.
+        let sent = serde_json::to_string(&rule(None, None)).unwrap();
+        assert!(!sent.contains("io_priority") && !sent.contains("cores"));
+        assert!(serde_json::from_str::<Operation>(&sent).is_ok());
     }
 
     #[test]

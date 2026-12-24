@@ -107,7 +107,6 @@
   "Window fades, page and dialog transitions, and the sliding selection marker. Follows the Windows Animation effects setting by default.": "Згасання вікон, переходи між сторінками й діалогами та ковзання індикатора вибору. Типово використовуються системні параметри анімації Windows.",
   "Bytes per second": "Байтів за секунду",
   "Bits per second": "Бітів за секунду",
-  "Program name for the new rule": "Назва програми для нового правила",
   "Memory composition": "Склад пам’яті",
   "Engine chart layout": "Розташування графіків рушіїв",
   "Disk pages": "Сторінки дисків",

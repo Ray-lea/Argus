@@ -107,7 +107,6 @@
   "Window fades, page and dialog transitions, and the sliding selection marker. Follows the Windows Animation effects setting by default.": "視窗淡入淡出、頁面與對話方塊轉場，以及滑動的選取標記。預設跟隨 Windows 的動畫效果設定。",
   "Bytes per second": "每秒位元組",
   "Bits per second": "每秒位元",
-  "Program name for the new rule": "新規則的程式名稱",
   "Memory composition": "記憶體組成",
   "Engine chart layout": "引擎圖表配置",
   "Disk pages": "磁碟頁面",

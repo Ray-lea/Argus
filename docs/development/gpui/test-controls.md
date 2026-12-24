@@ -6,7 +6,7 @@
 
 带 `--test` 的实例可设置 `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` 验证无显示输出显卡的缩放路径，见[帧跟踪记录](../performance/frame-trace.md#帧跟踪记录)。
 
-步骤的 `control` 向测试实例发送控制，写法见[步骤的键](verification.md#步骤的键)。一个控制是一个 JSON 对象，可同时带多个键；未知的键被忽略，不报错。以下各节按类别列出控制，表格之后是取值与限制。
+步骤的 `control` 向测试实例发送控制，写法见[步骤的键](verification.md#步骤的键)。一个控制是一个 JSON 对象，可同时带多个键；未知的键被忽略，不报错。以下各节按类别列出控制，表格之后是取值与限制。`"in": "rules"` 把同一控制中的 `formValues`、指针与 `keys` 类控制发送到已打开的规则窗口，其中元素的名称以 `rules-` 开头。
 
 同一控制中各键的处理顺序由程序固定，与书写顺序无关。检查类的键（`inspectLayout` 等）先于同一控制中的 `data`、`sample`、`page` 和 `theme` 处理，因此核对结果时，把检查放在改动之后的步骤里。顺序即 `src-gpui/src/frontend/test_control.rs` 中 `Desktop::test_control` 依次调用各组键的顺序，各组的实现在 `test_control/` 下按类别分文件。
 
@@ -396,12 +396,13 @@
 
 `sections.atTop` 为两页视野顶部所在的分组（`key`）及其顶边高出视野顶边的距离（`above`，保留一位小数），首个分组滚到顶时为负值。视野上方的内容变高或变矮时，页面保持该分组的位置，两项不变。
 
-### 监控、托盘与历史页字段
+### 规则窗口、监控、托盘与历史页字段
 
-`monitors`、`tray` 与 `history.pickerState` 导出监控、托盘浮层与历史范围对话框的诊断状态。完整字段定义见 `src-gpui/src/frontend/inspect.rs`（以及 `shell/taskbar.rs` 的投影），常用组摘要如下：
+`rules`、`monitors`、`tray` 与 `history.pickerState` 导出规则窗口、监控、托盘浮层与历史范围对话框的诊断状态。完整字段定义见 `src-gpui/src/frontend/inspect.rs`（以及 `shell/taskbar.rs` 的投影），常用组摘要如下：
 
 | 组 | 主要字段 |
 | --- | --- |
+| `rules` | 是否打开（`open`）、添加视图（`adding`）、所示规则（`shown`）、核心（`chosen`/`cores`/`map`）与刚删除的规则（`removed`） |
 | `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称弹窗与 `desktop.spots` |
 | `tray` | 浮层状态（`adjust`/`cut`/`detail`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
 | `history.pickerState` | 自定义范围对话框状态：`range`、`column`、`picking` 与 `overview` |

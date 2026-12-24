@@ -368,20 +368,25 @@ pub fn apply_theme(app: &Host, theme: Theme) {
     RUNTIME
         .system_dark
         .store(if is_dark { 2 } else { 1 }, Ordering::Relaxed);
-    let dark = i32::from(is_dark);
     if let Some(window) = app.get_window("main")
         && let Ok(hwnd) = window.hwnd()
     {
-        unsafe {
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_USE_IMMERSIVE_DARK_MODE,
-                (&dark as *const i32).cast(),
-                4,
-            );
-        }
+        dark_frame(hwnd, is_dark);
     }
     app.emit(HostEvent::ThemeChanged { dark: is_dark });
+}
+
+/// Has Windows draw the window's frame and backdrop dark, or light.
+pub(crate) fn dark_frame(hwnd: HWND, dark: bool) {
+    let dark = i32::from(dark);
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            (&dark as *const i32).cast(),
+            4,
+        );
+    }
 }
 
 /// Re-evaluates system theme on `WM_SETTINGCHANGE`, skipping GPUI wakeups when

@@ -272,7 +272,7 @@ pub struct Settings {
     pub hotkey: String,
     /// Whether `hotkey` is registered; turning it off keeps the combination.
     pub hotkey_enabled: bool,
-    /// Priority and efficiency mode rules, applied as programs start.
+    /// The priorities, efficiency mode and cores programs get as they start.
     pub rules: Vec<ProcessRule>,
     /// Record history for the history page.
     pub history: bool,

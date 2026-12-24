@@ -469,28 +469,15 @@
     }
   },
   "rules": {
-    "title": "Establecer automáticamente la prioridad o el modo de eficiencia al iniciar un programa",
-    "desc": "Las reglas guardadas se aplican de inmediato a los procesos en ejecución. También puede hacer clic derecho en un proceso y seleccionar «Añadir regla».",
-    "placeholder": "Nombre del programa, p. ej., chrome.exe",
-    "add": "Añadir",
-    "exists": "Ya existe una regla para {name}.",
     "error": "No se pudieron guardar las reglas: {error}",
-    "priority": {
-      "label": "Prioridad para {name}",
-      "keep": "Mantener prioridad",
-      "option": "Prioridad: {priority}"
-    },
     "efficiency": {
-      "label": "Modo de eficiencia para {name}",
-      "keep": "Mantener el modo de eficiencia",
-      "on": "Modo de eficiencia activado",
-      "off": "Modo de eficiencia desactivado"
+      "off": "Modo de eficiencia desactivado",
+      "desc": "Ahorra energía y reduce la prioridad de CPU, salvo que se elija una arriba."
     },
     "toggle": "Habilitar la regla de {name}",
     "delete": "Eliminar regla",
     "deleteLabel": "Eliminar la regla para {name}",
     "summary": {
-      "noAction": "Elija la prioridad o el modo de eficiencia que se aplicará.",
       "disabled": "Deshabilitado.",
       "notSeen": "El programa aún no ha sido detectado.",
       "applied": {
@@ -509,7 +496,49 @@
         "other": "No se pudo aplicar a {count} procesos. Compruebe el servicio privilegiado y vuelva a guardar las reglas"
       },
       "separator": ". ",
-      "sentence": "{parts}."
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} proceso limitado a otros núcleos por otra causa",
+        "many": "{count} procesos limitados a otros núcleos por otra causa",
+        "other": "{count} procesos limitados a otros núcleos por otra causa"
+      },
+      "noAction": "Elija abajo qué aplicar."
+    },
+    "window": "Reglas de procesos",
+    "title": "Aplicar prioridades, modo de eficiencia y núcleos de CPU al iniciar un programa",
+    "none": "Aún no hay reglas.",
+    "count": {
+      "one": "{count} regla, {enabled} habilitadas.",
+      "many": "{count} reglas, {enabled} habilitadas.",
+      "other": "{count} reglas, {enabled} habilitadas."
+    },
+    "manage": "Administrar reglas…",
+    "filter": "Filtrar reglas",
+    "noMatch": "No hay reglas coincidentes.",
+    "keep": "Sin cambios",
+    "cpu": "Prioridad de CPU",
+    "io": "Si es menor, sus lecturas y escrituras en disco ceden el paso a otros programas.",
+    "memory": "Si es menor, su memoria se recupera antes cuando escasea.",
+    "cores": {
+      "custom": "Personalizado",
+      "missing": "Este procesador no tiene los núcleos que pide la regla, por lo que no se aplican.",
+      "elsewhere": "Estos núcleos se eligieron en otro procesador y no se aplican aquí. Elíjalos de nuevo."
+    },
+    "brief": {
+      "priority": "Prioridad: {level}",
+      "io": "I/O: {level}",
+      "memory": "Memoria: {level}",
+      "none": "Sin ajustes",
+      "off": "Deshabilitada"
+    },
+    "shared": "Muchos programas comparten {name}. Esta regla afecta a todos los procesos con ese nombre.",
+    "note": "La regla se aplica cada vez que se inicia el programa y, al cambiarla, también a los procesos en ejecución. Deshabilitarla o eliminarla no deshace lo aplicado; reiniciar el programa sí.",
+    "removed": "Se eliminó la regla de {name}.",
+    "programs": {
+      "hint": "Elija un programa en ejecución o escriba un nombre. La regla se guía por el nombre del ejecutable y afecta a todos los procesos que lo tienen.",
+      "placeholder": "Nombre o ruta del programa, p. ej., chrome.exe",
+      "none": "No hay programas coincidentes.",
+      "ruled": "Con regla"
     }
   },
   "update": {
