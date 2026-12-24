@@ -102,7 +102,7 @@ Argus は Rust から Windows のネイティブ API を直接呼び出し、GPU
 </tr>
 <tr>
 <td width="50%" valign="top"><b>タスク マネージャーの置き換え</b><br><a href="../docs-en/architecture/task-manager.md">Windows タスク マネージャーを置き換え</a>（説明は英語）、<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> で開けます。新しいタスクの実行とエクスプローラーの再起動にも対応。「新しいタスクの実行」では「実行する資格情報」を 5 種類から選べます。</td>
-<td width="50%" valign="top"><b>外観と言語</b><br>Mica 背景。アクセント カラーとライト・ダーク テーマは Windows に連動。14 言語に対応</td>
+<td width="50%" valign="top"><b>外観と言語</b><br>Mica 背景。アクセント カラーとライト・ダーク テーマは Windows に連動。15 言語に対応</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>アプリ内更新</b><br>安定版とベータ版のチャネル、バックグラウンドでのダウンロード、アプリ内での更新内容の確認</td>

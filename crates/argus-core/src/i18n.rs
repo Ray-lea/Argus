@@ -43,6 +43,8 @@ pub enum Locale {
     TrTr,
     #[serde(rename = "pt-BR")]
     PtBr,
+    #[serde(rename = "it-IT")]
+    ItIt,
     #[serde(rename = "he-IL")]
     HeIl,
     #[serde(rename = "uk-UA")]
@@ -55,7 +57,7 @@ impl Locale {
     /// The catalog every other one is translated from, and the fallback for a
     /// missing key.
     pub const SOURCE: Locale = Locale::ZhCn;
-    pub const ALL: [Locale; 14] = [
+    pub const ALL: [Locale; 15] = [
         Self::ZhCn,
         Self::ZhTw,
         Self::EnUs,
@@ -67,6 +69,7 @@ impl Locale {
         Self::RuRu,
         Self::TrTr,
         Self::PtBr,
+        Self::ItIt,
         Self::HeIl,
         Self::UkUa,
         Self::ArSa,
@@ -85,6 +88,7 @@ impl Locale {
             Locale::RuRu => "ru-RU",
             Locale::TrTr => "tr-TR",
             Locale::PtBr => "pt-BR",
+            Locale::ItIt => "it-IT",
             Locale::HeIl => "he-IL",
             Locale::UkUa => "uk-UA",
             Locale::ArSa => "ar-SA",
@@ -139,6 +143,7 @@ impl Locale {
             0x19 => Some(Self::RuRu),
             0x1f => Some(Self::TrTr),
             0x16 => Some(Self::PtBr),
+            0x10 => Some(Self::ItIt),
             0x0d => Some(Self::HeIl),
             0x22 => Some(Self::UkUa),
             0x01 => Some(Self::ArSa),
@@ -204,6 +209,7 @@ impl Locale {
                 Locale::RuRu => include_str!("../../../locales/ru-RU/native.json"),
                 Locale::TrTr => include_str!("../../../locales/tr-TR/native.json"),
                 Locale::PtBr => include_str!("../../../locales/pt-BR/native.json"),
+                Locale::ItIt => include_str!("../../../locales/it-IT/native.json"),
                 Locale::HeIl => include_str!("../../../locales/he-IL/native.json"),
                 Locale::UkUa => include_str!("../../../locales/uk-UA/native.json"),
                 Locale::ArSa => include_str!("../../../locales/ar-SA/native.json"),
@@ -535,13 +541,13 @@ fn plural(locale: Locale, count: &str) -> &'static str {
             _ => "other",
         },
         Locale::FrFr | Locale::PtBr if integer <= 1 => "one",
-        Locale::FrFr | Locale::EsEs | Locale::PtBr
+        Locale::FrFr | Locale::EsEs | Locale::PtBr | Locale::ItIt
             if n != 0. && !fraction && n.fract() == 0. && integer.is_multiple_of(1_000_000) =>
         {
             "many"
         }
         Locale::EsEs | Locale::TrTr if n == 1. => "one",
-        Locale::EnUs | Locale::DeDe if n == 1. && !fraction => "one",
+        Locale::EnUs | Locale::DeDe | Locale::ItIt if n == 1. && !fraction => "one",
         _ => "other",
     }
 }
@@ -671,6 +677,8 @@ mod tests {
             ("uk", Locale::UkUa),
             ("ar", Locale::ArSa),
             ("AR_eg", Locale::ArSa),
+            ("it", Locale::ItIt),
+            ("it-CH", Locale::ItIt),
             ("zh-Hant-TW", Locale::ZhTw),
             ("zh_HK", Locale::ZhTw),
             ("zh-MO", Locale::ZhTw),
@@ -686,7 +694,7 @@ mod tests {
         ] {
             assert_eq!(Locale::from_tag(tag), Some(locale));
         }
-        for tag in ["", "system", "des", "it-IT"] {
+        for tag in ["", "system", "des", "nl-NL"] {
             assert_eq!(Locale::from_tag(tag), None);
         }
         for (id, locale) in [
@@ -704,6 +712,8 @@ mod tests {
             (0x0422, Locale::UkUa),
             (0x0401, Locale::ArSa),
             (0x0c01, Locale::ArSa),
+            (0x0410, Locale::ItIt),
+            (0x0810, Locale::ItIt),
             (0x0404, Locale::ZhTw),
             (0x0c04, Locale::ZhTw),
             (0x1404, Locale::ZhTw),
@@ -721,6 +731,19 @@ mod tests {
 
     #[test]
     fn cardinal_rules_cover_zero_teens_decimals_and_millions() {
+        for (count, form) in [
+            ("0", "other"),
+            ("1", "one"),
+            ("1.0", "other"),
+            ("0.5", "other"),
+            ("1.5", "other"),
+            ("2", "other"),
+            ("11", "other"),
+            ("1000000", "many"),
+            ("1000001", "other"),
+        ] {
+            assert_eq!(plural(Locale::ItIt, count), form, "{count}");
+        }
         for (count, form) in [
             ("0", "many"),
             ("1", "one"),
