@@ -980,6 +980,18 @@ mod tests {
     }
 
     #[test]
+    fn exec_action_keeps_the_whole_path_of_a_missing_unquoted_program() {
+        for (path, args) in [
+            (r"C:\Contoso Missing\tool.exe", "--minimized"),
+            (r"C:\Contoso Missing\tool.exe --minimized", ""),
+        ] {
+            let (command, exe) = resolve_exec_command(path, args, "").unwrap();
+            assert_eq!(command, r"C:\Contoso Missing\tool.exe --minimized");
+            assert_eq!(exe.as_deref(), Some(r"C:\Contoso Missing\tool.exe"));
+        }
+    }
+
+    #[test]
     fn exec_actions_and_names_keep_script_task_titles_and_program_descriptions() {
         let (cmd, exe) =
             resolve_exec_command(r#""C:\Program Files\Contoso\agent.exe""#, "--minimized", "")
