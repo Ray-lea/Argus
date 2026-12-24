@@ -20,16 +20,18 @@ impl Desktop {
             )
             .collect::<Vec<_>>();
         let plugins = self.plugin_choices();
+        let built_in = languages
+            .iter()
+            .position(|language| *language == self.held.settings.language);
         let current = match &self.held.settings.language_plugin {
-            // One that could not be used leaves the built-in language.
+            // One that could not be used leaves the built-in language, and so
+            // does one still being read (`language_plugins::Loading`).
             Some(id) if crate::language_plugins::problem().is_none() => plugins
                 .iter()
                 .position(|(plugin, _)| plugin == id)
-                .map(|index| languages.len() + index),
-            _ => {
-                let current = self.held.settings.language;
-                languages.iter().position(|language| *language == current)
-            }
+                .map(|index| languages.len() + index)
+                .or(built_in),
+            _ => built_in,
         };
         self.select(
             id.to_owned(),
