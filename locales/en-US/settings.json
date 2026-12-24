@@ -968,7 +968,7 @@
     "followHint": "For translators: choose the plugin file you are editing. The interface updates as soon as you save it."
   },
   "typeGroups": {
-    "title": "Task Manager grouping",
+    "title": "Group processes by type",
     "desc": "In the Apps and List views, groups processes into apps, background processes and Windows processes. Automatic mode groups only when sorted by name.",
     "auto": "Automatic",
     "on": "Always group",

@@ -978,7 +978,7 @@
     "followHint": "Para traductores: elija el archivo de complemento que está editando. La interfaz se actualiza en cuanto lo guarda."
   },
   "typeGroups": {
-    "title": "Agrupación del Administrador de tareas",
+    "title": "Agrupar procesos por tipo",
     "desc": "En las vistas Aplicaciones y Lista, agrupa los procesos en aplicaciones, procesos en segundo plano y procesos de Windows. El modo automático solo agrupa al ordenar por nombre.",
     "auto": "Automático",
     "on": "Agrupar siempre",

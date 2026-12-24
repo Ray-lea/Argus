@@ -978,8 +978,8 @@
     "followHint": "Pour les traducteurs : choisissez le fichier d’extension que vous modifiez. L’interface est mise à jour dès que vous l’enregistrez."
   },
   "typeGroups": {
-    "title": "Groupement comme dans le Gestionnaire des tâches",
-    "desc": "Dans les vues Applications et Liste, regroupe les processus en applications, processus en arrière-plan et processus Windows. Le mode automatique ne regroupe que lors d'un tri par nom.",
+    "title": "Grouper les processus par type",
+    "desc": "Dans les vues Applications et Liste, regroupe les processus en applications, processus en arrière-plan et processus Windows. Le mode automatique ne regroupe que lors d’un tri par nom.",
     "auto": "Automatique",
     "on": "Toujours grouper",
     "off": "Ne jamais grouper"

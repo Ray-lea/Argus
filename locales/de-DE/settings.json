@@ -968,7 +968,7 @@
     "followHint": "Für Übersetzer: Wählen Sie die Plug-in-Datei, die Sie gerade bearbeiten. Beim Speichern wird die Oberfläche sofort aktualisiert."
   },
   "typeGroups": {
-    "title": "Gruppierung wie im Task-Manager",
+    "title": "Prozesse nach Typ gruppieren",
     "desc": "In den Ansichten „Apps“ und „Liste“ werden Prozesse in Apps, Hintergrundprozesse und Windows-Prozesse gruppiert. Der automatische Modus gruppiert nur, wenn nach Namen sortiert wird.",
     "auto": "Automatisch",
     "on": "Immer gruppieren",

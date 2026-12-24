@@ -968,7 +968,7 @@
     "followHint": "Çevirmenler için: Düzenlediğiniz eklenti dosyasını seçin. Dosyayı kaydettiğinizde arayüz hemen güncellenir."
   },
   "typeGroups": {
-    "title": "Görev Yöneticisi gruplaması",
+    "title": "İşlemleri türe göre grupla",
     "desc": "Uygulamalar ve Liste görünümlerinde işlemleri uygulamalar, arka plan işlemleri ve Windows işlemleri olarak gruplar. Otomatik mod yalnızca ada göre sıralandığında gruplar.",
     "auto": "Otomatik",
     "on": "Her zaman grupla",
