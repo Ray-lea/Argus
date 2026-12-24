@@ -52,7 +52,7 @@ The table below highlights differences in information and actions between the tw
 | Resource leaks | Highlights programs that may be leaking handles or leaving stray processes | Not available |
 | Persistent monitors | Tray icon, hover card, desktop monitor, and taskbar monitor | No desktop or taskbar monitor |
 | Automatic rules | Automatically applies priority and other settings each time a program starts | Not available |
-| Display language | 14 languages, selectable independently of Windows display language | Follows Windows display language |
+| Display language | 15 languages, selectable independently of Windows display language | Follows Windows display language |
 | Availability | Download installed or portable version | Included with Windows |
 
 See the [User guide](../guide/README.md) for how each feature works and [Hardware data sources and limits](../guide/hardware-data.md) for data sources and limitations.

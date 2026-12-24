@@ -6,7 +6,7 @@ This section contains the following settings:
 
 | Setting | Values | Effect |
 | --- | --- | --- |
-| Display language | Same as Windows (default) or one of 14 interface languages | Language used for the interface |
+| Display language | Same as Windows (default) or one of 15 interface languages | Language used for the interface |
 | Theme | Same as Windows (default), Light, Dark | Light or dark appearance for the window, tray hover card, and quick panel |
 | Navigation position | Top (default), Side | Placement of the page navigation bar |
 | Interface scale | 80%–150%, default 100% | Overall size of text, icons, and controls |
@@ -23,7 +23,7 @@ This section contains the following settings:
 
 ## Display language
 
-The interface supports Simplified Chinese, Traditional Chinese, English, Spanish, German, Japanese, Korean, French, Russian, Turkish, Brazilian Portuguese, Ukrainian, Arabic, and Hebrew. Each option is always shown in its native name. Switching takes effect immediately, updating the tray hover card, quick panel, tray menu, window title, and error notices as well.
+The interface supports Simplified Chinese, Traditional Chinese, English, Spanish, German, Japanese, Korean, French, Russian, Turkish, Brazilian Portuguese, Ukrainian, Arabic, Hebrew, and Persian. Each option is always shown in its native name. Switching takes effect immediately, updating the tray hover card, quick panel, tray menu, window title, and error notices as well.
 
 When **Same as Windows** is selected, Argus chooses the interface language in the following order:
 
@@ -36,7 +36,7 @@ Regional variants of the same language share translations, such as Mexican Spani
 - Traditional script, or Taiwan, Hong Kong, or Macao regions, use Traditional Chinese.
 - Simplified script, or other Chinese regions, use Simplified Chinese.
 
-The privileged service and elevated maintenance helper use the Windows display language. The installer and uninstaller also support all 14 languages. Windows file dialogs, administrator elevation prompts, and process names or service descriptions supplied by other apps keep their own source language.
+The privileged service and elevated maintenance helper use the Windows display language. The installer and uninstaller also support all 15 languages. Windows file dialogs, administrator elevation prompts, and process names or service descriptions supplied by other apps keep their own source language.
 
 ## Regional formats
 
