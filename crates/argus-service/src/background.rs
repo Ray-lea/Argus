@@ -7,11 +7,12 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use argus_core::actions::ActionError;
+use argus_core::actions::{ActionError, CoreLimits};
 use argus_core::collector::LocalNetworkState;
+use argus_core::hardware::CpuInfo;
 use argus_core::net_process::NetworkBytes;
 use argus_core::process::ProcessRow;
-use argus_core::rules::{self, ProcessRule, RuleEngine, RuleStats};
+use argus_core::rules::{self, ProcessRule, RuleActions, RuleEngine, RuleOutcome, RuleStats};
 use argus_core::{ProcessBirthMs, Snapshot};
 
 use crate::NetworkFrame;
@@ -25,10 +26,10 @@ trait Executor: Send + 'static {
     fn refresh(&mut self) -> u64;
     fn apply(
         &mut self,
-        rule: &ProcessRule,
+        rule: &RuleActions,
         pid: u32,
         created: ProcessBirthMs,
-    ) -> Result<(), ActionError>;
+    ) -> Result<RuleOutcome, ActionError>;
 }
 
 struct ServiceExecutor {
@@ -61,14 +62,14 @@ impl Executor for ServiceExecutor {
 
     fn apply(
         &mut self,
-        rule: &ProcessRule,
+        rule: &RuleActions,
         pid: u32,
         created: ProcessBirthMs,
-    ) -> Result<(), ActionError> {
+    ) -> Result<RuleOutcome, ActionError> {
         // The rule's count needs no more than that it failed.
         let server = self.route.as_ref().map_err(|_| ActionError::Failed)?;
         let Some((server, handle)) = server.as_ref() else {
-            return rules::apply_rule(rule, pid, created);
+            return apply_here(rule, pid, created);
         };
         let server = *server;
         match crate::pipe::call_pinned(
@@ -78,19 +79,18 @@ impl Executor for ServiceExecutor {
             ApplyRuleOp {
                 pid,
                 create_time: created,
-                priority: rule.priority,
-                efficiency: rule.efficiency,
+                actions: rule.clone(),
             },
             TIMEOUT,
         ) {
-            Ok(result) => result,
+            Ok(result) => result.map(|limits| outcome(rule, limits.as_ref())),
             // Nothing ran. The next refresh reports a local executor, so the
             // engine checks every process again.
             Err(crate::util::INCOMPATIBLE) => {
                 self.outdated = Some(server);
                 crate::service().mark_outdated(server, handle);
                 self.route = Ok(None);
-                rules::apply_rule(rule, pid, created)
+                apply_here(rule, pid, created)
             }
             Err(e) => {
                 if crate::verified::should_invalidate(e) {
@@ -107,6 +107,23 @@ impl Executor for ServiceExecutor {
     }
 }
 
+/// What a rule came to in a process it left with `limits`.
+fn outcome(rule: &RuleActions, limits: Option<&CoreLimits>) -> RuleOutcome {
+    if rule.kept(limits) {
+        RuleOutcome::Applied
+    } else {
+        RuleOutcome::Limited
+    }
+}
+
+fn apply_here(
+    rule: &RuleActions,
+    pid: u32,
+    created: ProcessBirthMs,
+) -> Result<RuleOutcome, ActionError> {
+    rules::apply_rule(rule, pid, created).map(|limits| outcome(rule, limits.as_ref()))
+}
+
 #[derive(Clone)]
 struct Target {
     pid: u32,
@@ -117,6 +134,9 @@ struct Target {
 #[derive(Default)]
 struct RuleControl {
     rules: Arc<Vec<ProcessRule>>,
+    /// The processor the rules find their cores on, as the samples have it.
+    processor: Option<Arc<CpuInfo>>,
+    /// Counts the changes of the two.
     version: u64,
     pending: Option<Vec<Target>>,
     stats: HashMap<String, RuleStats>,
@@ -158,7 +178,7 @@ impl RuleRunner {
                 let mut version = u64::MAX;
                 let mut previous_executor = None;
                 loop {
-                    let (rules, current) = {
+                    let (rules, processor, current) = {
                         let mut control = state.0.lock().unwrap();
                         while !control.stop
                             && control.pending.is_none()
@@ -172,17 +192,18 @@ impl RuleRunner {
                         if let Some(pending) = control.pending.take() {
                             targets = pending;
                         }
-                        (control.rules.clone(), control.version)
+                        (
+                            control.rules.clone(),
+                            control.processor.clone(),
+                            control.version,
+                        )
                     };
                     if current != version {
-                        engine.set_rules((*rules).clone());
+                        engine.set_rules((*rules).clone(), processor.as_deref());
                         engine.reset_executor();
                         version = current;
                     }
-                    if rules
-                        .iter()
-                        .any(|r| r.enabled && (r.priority.is_some() || r.efficiency.is_some()))
-                    {
+                    if rules.iter().any(ProcessRule::is_active) {
                         let identity = executor.refresh();
                         if previous_executor != Some(identity) {
                             engine.reset_executor();
@@ -216,9 +237,7 @@ impl RuleRunner {
     }
 
     pub fn set_rules(&self, rules: Vec<ProcessRule>) {
-        let has_active = rules
-            .iter()
-            .any(|r| r.enabled && (r.priority.is_some() || r.efficiency.is_some()));
+        let has_active = rules.iter().any(ProcessRule::is_active);
         let mut control = self.shared.0.lock().unwrap();
         self.shared.2.store(has_active, Ordering::Release);
         control.rules = Arc::new(rules);
@@ -234,10 +253,11 @@ impl RuleRunner {
         self.shared.0.lock().unwrap().stats.clone()
     }
 
-    pub fn observe(&self, processes: &[ProcessRow]) {
+    pub fn observe(&self, processes: &[ProcessRow], processor: &CpuInfo) {
         if self.thread.is_none() || !self.shared.2.load(Ordering::Acquire) {
             return;
         }
+        self.know(processor);
         self.submit(
             processes
                 .iter()
@@ -249,6 +269,19 @@ impl RuleRunner {
                 })
                 .collect(),
         );
+    }
+
+    /// Takes up the processor with the first sample, and again should its
+    /// cores change (virtual machines can be given more while they run).
+    fn know(&self, processor: &CpuInfo) {
+        let mut control = self.shared.0.lock().unwrap();
+        let known = control.processor.as_ref().is_some_and(|known| {
+            known.threads == processor.threads && known.name == processor.name
+        });
+        if !known {
+            control.processor = Some(Arc::new(processor.clone()));
+            control.version += 1;
+        }
     }
 
     fn submit(&self, targets: Vec<Target>) {
@@ -500,13 +533,13 @@ mod tests {
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::mpsc;
 
-    fn rule(id: &str) -> ProcessRule {
+    fn rule(id: &str, priority: Priority) -> ProcessRule {
         ProcessRule {
             id: id.into(),
             name: "example.exe".into(),
             enabled: true,
-            priority: Some(Priority::Idle),
-            efficiency: None,
+            priority: Some(priority),
+            ..Default::default()
         }
     }
 
@@ -544,10 +577,7 @@ mod tests {
             outdated: None,
         };
         // No action: applying it here changes nothing, and succeeds.
-        let rule = ProcessRule {
-            priority: None,
-            ..rule("noop")
-        };
+        let rule = RuleActions::default();
         executor
             .apply(&rule, service, ProcessBirthMs::KERNEL_BOOT)
             .unwrap();
@@ -561,7 +591,7 @@ mod tests {
 
     struct FakeExecutor {
         backend: Arc<AtomicU64>,
-        calls: mpsc::Sender<(String, u32)>,
+        calls: mpsc::Sender<(RuleActions, u32)>,
         gate: Option<mpsc::Receiver<()>>,
     }
     impl Executor for FakeExecutor {
@@ -570,20 +600,26 @@ mod tests {
         }
         fn apply(
             &mut self,
-            rule: &ProcessRule,
+            rule: &RuleActions,
             pid: u32,
             _: ProcessBirthMs,
-        ) -> Result<(), ActionError> {
-            self.calls.send((rule.id.clone(), pid)).unwrap();
+        ) -> Result<RuleOutcome, ActionError> {
+            self.calls.send((rule.clone(), pid)).unwrap();
             if let Some(gate) = self.gate.take() {
                 gate.recv_timeout(Duration::from_secs(5)).unwrap();
             }
             if self.backend.load(Ordering::Relaxed) == 0 {
                 Err(ActionError::AccessDenied)
             } else {
-                Ok(())
+                Ok(RuleOutcome::Applied)
             }
         }
+    }
+
+    /// The priority asked for, and of which process.
+    fn asked(calls: &mpsc::Receiver<(RuleActions, u32)>) -> (Option<Priority>, u32) {
+        let (rule, pid) = calls.recv_timeout(Duration::from_secs(5)).unwrap();
+        (rule.priority, pid)
     }
 
     #[test]
@@ -595,19 +631,16 @@ mod tests {
             calls: tx,
             gate: Some(gate),
         }));
-        runner.set_rules(vec![rule("old")]);
+        runner.set_rules(vec![rule("old", Priority::Idle)]);
         runner.submit(vec![target(101), target(102)]);
-        assert_eq!(
-            calls.recv_timeout(Duration::from_secs(5)).unwrap(),
-            ("old".into(), 101)
-        );
+        assert_eq!(asked(&calls), (Some(Priority::Idle), 101));
         let (done, changed) = mpsc::channel();
         let setter = {
             let runner = runner.clone();
             std::thread::spawn(move || {
                 runner.submit(vec![target(203)]);
                 runner.submit(vec![target(204)]);
-                runner.set_rules(vec![rule("new")]);
+                runner.set_rules(vec![rule("new", Priority::High)]);
                 assert!(runner.stats().is_empty());
                 done.send(()).unwrap();
             })
@@ -616,10 +649,7 @@ mod tests {
         release.send(()).unwrap();
         assert!(responsive, "settings waited for an in-flight service call");
         setter.join().unwrap();
-        assert_eq!(
-            calls.recv_timeout(Duration::from_secs(5)).unwrap(),
-            ("new".into(), 204)
-        );
+        assert_eq!(asked(&calls), (Some(Priority::High), 204));
         wait_for(|| runner.stats().get("new").is_some_and(|s| s.applied == 1));
         assert!(calls.try_recv().is_err());
         assert!(!runner.stats().contains_key("old"));
@@ -634,7 +664,7 @@ mod tests {
             calls: tx,
             gate: None,
         });
-        runner.set_rules(vec![rule("one")]);
+        runner.set_rules(vec![rule("one", Priority::Idle)]);
         runner.submit(vec![target(101)]);
         calls.recv_timeout(Duration::from_secs(5)).unwrap();
         wait_for(|| runner.stats().get("one").is_some_and(|s| s.denied == 1));
@@ -652,6 +682,51 @@ mod tests {
         });
         runner.submit(vec![target(101)]);
         assert!(calls.recv_timeout(Duration::from_millis(50)).is_err());
+    }
+
+    #[test]
+    fn cores_are_looked_up_on_the_processor_of_the_samples() {
+        use argus_core::hardware::CpuThread;
+        use argus_core::rules::{CoreChoice, RuleCores};
+        let (tx, calls) = mpsc::channel();
+        let runner = RuleRunner::with_executor(FakeExecutor {
+            backend: Arc::new(AtomicU64::new(1)),
+            calls: tx,
+            gate: None,
+        });
+        let cpu = |logical: u8| {
+            let mut cpu = CpuInfo::default();
+            cpu.threads = (0..logical)
+                .map(|processor| CpuThread {
+                    processor,
+                    core: processor.into(),
+                    efficient: processor > 1,
+                    ..Default::default()
+                })
+                .collect();
+            cpu
+        };
+        runner.set_rules(vec![ProcessRule {
+            priority: None,
+            cores: Some(RuleCores {
+                affinity: false,
+                choice: CoreChoice::Efficient,
+            }),
+            ..rule("one", Priority::Idle)
+        }]);
+        let asked = || {
+            let (rule, _) = calls.recv_timeout(Duration::from_secs(5)).unwrap();
+            let sets = rule.cores.unwrap().sets.unwrap();
+            sets.iter().map(|(_, number)| number).collect::<Vec<_>>()
+        };
+        let processes = [process(101, 10)];
+        runner.observe(&processes, &cpu(4));
+        assert_eq!(asked(), [2, 3]);
+        // The same processor again changes nothing; one with more cores does.
+        runner.observe(&processes, &cpu(4));
+        assert!(calls.recv_timeout(Duration::from_millis(50)).is_err());
+        runner.observe(&processes, &cpu(5));
+        assert_eq!(asked(), [2, 3, 4]);
     }
 
     fn process(pid: u32, created: i64) -> ProcessRow {

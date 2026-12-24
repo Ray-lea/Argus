@@ -117,6 +117,9 @@ fn cell(row: &Row, field: &Field) -> String {
             .map(|v| theme::bytes(v, true))
             .unwrap_or_else(missing),
         CellKind::Power => metric().map(columns::power_label).unwrap_or_else(missing),
+        CellKind::Cores => cores::of_row(row)
+            .map(|(layout, limits)| cores::brief_limits(&layout, limits))
+            .unwrap_or_else(missing),
         _ => ListEntry::from_row(row)
             .map(|entry| entry_cell(entry, field))
             .unwrap_or_default(),

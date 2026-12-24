@@ -45,6 +45,7 @@
     "runTask": "新しいタスクの実行…",
     "fileLock": "ファイルを使用しているプロセスを検索…",
     "fileLockDetail": "ドロップも可",
+    "rules": "プロセスのルール…",
     "exportCsv": "現在のページを CSV としてエクスポート…",
     "csvFile": "CSV ファイル",
     "csvSaved": "CSV ファイルをエクスポートしました。",

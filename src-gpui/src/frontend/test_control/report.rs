@@ -234,6 +234,8 @@ impl Desktop {
                 "aboutScroll":{"max":about_max,"offset":about_offset,"canScroll":about_max > 0.5,
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
                 "settingsScrollY":f32::from(self.nav.settings_rail.scroll.max_offset().y),"settingsTop":self.nav.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
+            layout["rules"] = self.rules_state();
+            layout["editor"] = self.editor_state(cx);
             layout["keyboardFocus"] = json!(self.keyboard_focus_state(window, cx));
             // The details pane's saved mode, and whether it shows now: a
             // hidden one shows for a row whose details were asked for. What
@@ -272,6 +274,7 @@ impl Desktop {
                 Value::Null
             };
             layout["watchAction"] = json!(self.trace.watch_action);
+            layout["languagePlugins"] = self.overlay.plugins.test_state();
             layout["inspector"] = self.inspector_test_state(cx);
             // What a copy put in place of the clipboard (`Desktop::copy_text`).
             layout["lastCopy"] = json!(
@@ -302,6 +305,7 @@ impl Desktop {
                     f32::from(pick.right()) <= f32::from(more.left()) + 0.5
                         && (f32::from(pick.top()) - f32::from(more.top())).abs() < 0.5
                 });
+            layout["pageDirection"] = json!(self.nav.page_direction);
             layout["pageBar"] = json!({
                 "level": level,
                 "tabIcons": tab_icons,

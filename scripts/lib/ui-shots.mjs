@@ -211,18 +211,24 @@ export function aboutOf(plan) {
 export function runOptions(plan) {
   const run = Array.isArray(plan) ? {} : (plan.run ?? {});
   assert(run && typeof run === "object" && !Array.isArray(run), "run must be an object");
-  for (const key of Object.keys(run)) assert(["live", "env", "parity", "settings", "audit"].includes(key), `run: unknown "${key}"`);
+  for (const key of Object.keys(run)) assert(["live", "env", "parity", "settings", "files", "audit"].includes(key), `run: unknown "${key}"`);
   assert(run.live === undefined || typeof run.live === "boolean", "run.live is true or false");
   assert(run.audit === undefined || typeof run.audit === "boolean", "run.audit is true or false");
   const settings = run.settings ?? {};
   assert(settings && typeof settings === "object" && !Array.isArray(settings), "run.settings is an object of settings");
+  const files = run.files ?? {};
+  assert(files && typeof files === "object" && !Array.isArray(files), "run.files maps paths to files");
+  for (const [to, from] of Object.entries(files)) {
+    assert(/^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(to), `run.files: ${to} is not a path below the data folder`);
+    assert(from === null || typeof from === "string", `run.files: ${to} comes from a file or is null`);
+  }
   const switches = (key) => {
     const value = run[key] ?? {};
     assert(value && typeof value === "object" && !Array.isArray(value), `run.${key} maps names to values`);
     for (const [name, text] of Object.entries(value)) assert(/^ARGUS_[A-Z0-9_]+$/.test(name) && typeof text === "string", `run.${key}: ${name} must be an ARGUS_ switch with a string value`);
     return value;
   };
-  return { live: run.live === true, audit: run.audit !== false, env: switches("env"), parity: switches("parity"), settings };
+  return { live: run.live === true, audit: run.audit !== false, env: switches("env"), parity: switches("parity"), settings, files };
 }
 
 /**

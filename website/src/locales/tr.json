@@ -107,7 +107,6 @@
   "Window fades, page and dialog transitions, and the sliding selection marker. Follows the Windows Animation effects setting by default.": "Pencere solmaları, sayfa ve iletişim kutusu geçişleri ile kayan seçim işaretçisi. Varsayılan olarak Windows Animasyon efektleri ayarını izler.",
   "Bytes per second": "Saniyede bayt",
   "Bits per second": "Saniyede bit",
-  "Program name for the new rule": "Yeni kural için program adı",
   "Memory composition": "Bellek bileşimi",
   "Engine chart layout": "Altyapı grafiği düzeni",
   "Disk pages": "Disk sayfaları",
@@ -612,5 +611,13 @@
   "Turned off, AI clients can no longer connect": "Kapatıldığında yapay zekâ istemcileri artık bağlanamaz",
   "Sponsors": "Sponsorlar",
   "Become a sponsor": "Sponsor olun",
-  "All {count} sponsors": "Tüm {count} sponsor"
+  "All {count} sponsors": "Tüm {count} sponsor",
+  "How the List and Curves styles set each device’s readings apart.": "Liste ve Eğriler stillerinin her cihazın değerlerini nasıl ayırdığı.",
+  "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.": "Sırayı değiştirmek için bir kategoriyi veya değeri sürükleyin. Birden fazla GPU, disk veya ağ bağdaştırıcısı varsa değerler her cihaz için ayrı seçilebilir.",
+  "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.": "Eğriler, iki satır eğri, kapsüller ve büyük rakamlar iki satır metin için yer ister; daha alçak bir görev çubuğunda etiket olarak gösterilirler.",
+  "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.": "Panel, cihaz gruplarını dikey olarak üst üste dizer; şerit onları yatay olarak sıralar ve yer kalmadığında gruplar arasında alt satıra geçer.",
+  "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.": "Yatay görev çubuğunda etiketleri iki veya tek satırda düzenler; alçak bir görev çubuğu her zaman tek satır kullanır.",
+  "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through.": "İzleyicinin metin ve kutucuklarının opaklığı. Penceresi arka plan çizmediğinden görev çubuğu her zaman arkadan görünür.",
+  "Component settings…": "Bileşen ayarları…",
+  "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page.": "Tıklamalar ve sürüklemeler alttaki pencereye gider. Açıldıktan sonra yalnızca bu sayfadan kapatılabilir."
 }

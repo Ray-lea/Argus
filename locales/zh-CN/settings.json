@@ -453,35 +453,56 @@
     }
   },
   "rules": {
-    "title": "程序启动时自动设置优先级或效率模式",
-    "desc": "保存后对正在运行的进程立即生效。也可在进程列表中右键单击进程，选择“添加规则”。",
-    "placeholder": "程序名，例如 chrome.exe",
-    "add": "添加",
-    "exists": "{name} 的规则已存在。",
     "error": "无法保存规则：{error}",
-    "priority": {
-      "label": "{name} 的优先级",
-      "keep": "不改变优先级",
-      "option": "优先级：{priority}"
-    },
     "efficiency": {
-      "label": "{name} 的效率模式",
-      "keep": "不改变效率模式",
-      "on": "开启效率模式",
-      "off": "关闭效率模式"
+      "off": "关闭效率模式",
+      "desc": "降低能耗，同时调低 CPU 优先级；已在上方选择优先级时以其为准。"
     },
     "toggle": "启用 {name} 的规则",
     "delete": "删除规则",
     "deleteLabel": "删除 {name} 的规则",
     "summary": {
-      "noAction": "选择要应用的优先级或效率模式。",
       "disabled": "已停用。",
       "notSeen": "尚未检测到该程序。",
       "applied": "已应用于 {count} 个进程",
       "denied": "{count} 个权限不足，可启用特权服务",
       "failed": "{count} 个未能应用，请检查特权服务状态后重新保存规则",
       "separator": "，",
-      "sentence": "{parts}。"
+      "sentence": "{parts}。",
+      "limited": "{count} 个受其他限制，未能只使用所选核心",
+      "noAction": "在下方选择要应用的设置。"
+    },
+    "window": "进程规则",
+    "title": "程序启动时自动应用优先级、效率模式与 CPU 核心",
+    "none": "尚未添加规则。",
+    "count": "共 {count} 条，已启用 {enabled} 条。",
+    "manage": "管理规则…",
+    "filter": "筛选规则",
+    "noMatch": "没有匹配的规则。",
+    "keep": "不更改",
+    "cpu": "CPU 优先级",
+    "io": "调低后，磁盘读写会为其他程序让行。",
+    "memory": "调低后，内存不足时会优先回收其占用的内存。",
+    "cores": {
+      "custom": "自定义",
+      "missing": "当前处理器没有此规则指定的核心，核心设置未生效。",
+      "elsewhere": "这些核心是在另一处理器上选择的，在当前处理器上不生效。请重新选择。"
+    },
+    "brief": {
+      "priority": "优先级：{level}",
+      "io": "I/O：{level}",
+      "memory": "内存：{level}",
+      "none": "未设置",
+      "off": "已停用"
+    },
+    "shared": "许多程序共用 {name}，此规则会作用于所有同名进程。",
+    "note": "规则在程序每次启动时应用，修改后也会立即应用于正在运行的进程。停用或删除规则不会还原已更改的进程，重新启动程序后恢复。",
+    "removed": "已删除 {name} 的规则。",
+    "programs": {
+      "hint": "选择正在运行的程序，或输入程序名称。规则按可执行文件名匹配，作用于所有同名进程。",
+      "placeholder": "程序名称或路径，例如 chrome.exe",
+      "none": "没有匹配的程序。",
+      "ruled": "已有规则"
     }
   },
   "update": {
@@ -867,5 +888,53 @@
     "kept": "报告含 {groups} 组原始数据，帧数为 {frames}。",
     "retryFailed": "本次采样失败，已保留之前的原始数据。",
     "recopy": "报告已更新，请核对后重新复制。"
+  },
+  "plugins": {
+    "title": "语言插件",
+    "desc": "第三方提供的界面翻译，未经 Argus 审核。插件只替换界面文字，不能运行程序；授权、删除等重要提示始终显示 Argus 自带的文字。",
+    "add": "添加…",
+    "template": "导出模板…",
+    "follow": "实时预览…",
+    "use": "使用",
+    "stop": "停用",
+    "inUse": "使用中",
+    "export": "导出副本…",
+    "copyReport": "复制检查结果",
+    "choice": "{name}（语言插件）",
+    "details": "作者：{authors} · 版本：{version} · 语言：{tag} · 已翻译 {percent}%",
+    "refused": "未通过检查、不会显示的译文：{texts} 条",
+    "stale": "原文已更改、需要核对的译文：{texts} 条",
+    "unreadable": "无法使用的插件",
+    "interrupted": "上次使用语言插件启动时未能完成，本次已跳过。可以重新使用该插件，或将其删除。",
+    "unusable": "未能使用所选的语言插件，已显示内置语言。{error}",
+    "followTitle": "正在预览插件文件",
+    "following": "保存文件后，界面文字随之更新。退出 Argus 后不再使用此文件。",
+    "unfollow": "停止预览",
+    "filter": "Argus 语言插件",
+    "askTitle": "使用“{name}”？",
+    "askBody": "此插件由第三方编写，未经 Argus 审核，译文可能有误。插件只替换界面文字，不能运行程序。",
+    "keepTitle": "保留这种语言？",
+    "keepBody": "如果不保留，{seconds} 秒后恢复之前的语言。",
+    "keep": "保留",
+    "removeTitle": "删除“{name}”？",
+    "removeBody": "插件将从 Argus 中删除，您保存的原文件不受影响。",
+    "templateName": "文件名应为语言标签，例如 nl-NL.argusplugin。",
+    "exported": "已导出插件文件。",
+    "reportCopied": "已复制检查结果。",
+    "error": {
+      "tooLarge": "文件超过 1 MB。",
+      "encoding": "文件不是不带 BOM 的 UTF-8 编码。",
+      "malformed": "文件不是有效的 JSON，错误位于第 {line} 行第 {column} 列。",
+      "newer": "此插件需要更高版本的 Argus。",
+      "kind": "此文件不是语言插件。",
+      "field": "插件信息中的“{field}”缺失或无效。",
+      "tooMany": "译文条数过多。",
+      "duplicate": "同一条译文出现了多次。",
+      "missing": "找不到此插件。",
+      "full": "最多可以添加 {most} 个插件，请先删除不用的插件。",
+      "linked": "插件文件夹或文件是链接，为安全起见未使用。"
+    },
+    "templateHint": "供翻译者使用：导出一份待填写的插件文件。",
+    "followHint": "供翻译者使用：选择正在编辑的插件文件，保存后界面立即更新。"
   }
 }

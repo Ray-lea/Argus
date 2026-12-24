@@ -378,6 +378,10 @@
     "netLoopback": {
       "label": "Loopback",
       "title": "Bytes exchanged with programs on this computer per second. This traffic passes no network adapter, and the Network column leaves it out."
+    },
+    "cores": {
+      "label": "CPU cores",
+      "title": "The cores the process may use, as limited by CPU Sets or CPU affinity; all cores when nothing limits it."
     }
   },
   "noMatch": "No processes match “{query}”",
@@ -436,12 +440,6 @@
     "belowNormal": "Below normal",
     "normal": "Normal"
   },
-  "cpuSets": {
-    "all": "All cores",
-    "performance": "P-cores only",
-    "efficient": "E-cores only",
-    "custom": "Custom"
-  },
   "power": {
     "veryLow": "Very low",
     "low": "Low",
@@ -458,7 +456,7 @@
     "priorityAndCores": "Priority and cores",
     "ioPriority": "I/O priority",
     "memoryPriority": "Memory priority",
-    "cpuSets": "CPU cores",
+    "cores": "CPU cores",
     "suspend": "Suspend process",
     "resume": "Resume process",
     "advanced": "Advanced",
@@ -663,5 +661,57 @@
       "one": "{count} process whose program file has no digital signature",
       "other": "{count} processes whose program files have no digital signature"
     }
+  },
+  "cores": {
+    "all": "All cores",
+    "performance": "P-cores only",
+    "efficient": "E-cores only",
+    "cache": "Cache group {index}",
+    "group": "Processor group {index}",
+    "large": "Larger cache",
+    "current": "Now: {cores}",
+    "currentAffinity": "Affinity: {cores}",
+    "choose": "Choose cores…",
+    "title": "Choose CPU cores",
+    "recommended": "Recommended",
+    "sets": {
+      "name": "CPU Sets",
+      "desc": "Windows prefers the chosen cores. The affinity the program sees stays the same, and threads it has bound itself are left alone."
+    },
+    "affinity": {
+      "name": "CPU affinity",
+      "desc": "Strictly limits the cores that can be used. The program can see the limit, and child processes it starts later inherit it."
+    },
+    "invert": "Invert",
+    "single": "One thread per core",
+    "numbers": "CPU numbers",
+    "none": "No cores chosen",
+    "chosen": "Chosen: {cores}",
+    "hint": "Drag to choose several; hold Alt for a single thread",
+    "hintCores": "Drag to choose several",
+    "note": {
+      "all": "No limit: Windows schedules on all cores.",
+      "sets": "Normally runs only on the chosen cores. Lasts until the process exits.",
+      "affinity": "Threads the program has bound itself move to the chosen cores, and restoring the default does not bring their bindings back.",
+      "group": "CPU affinity stays within one processor group. Once set, the process can’t use other groups until it is restarted.",
+      "differ": "These processes now use different cores; applying makes them the same.",
+      "unread": "The cores in use now can’t be read."
+    },
+    "other": {
+      "affinity": "CPU affinity also applies: {cores}. Only cores in both are used.",
+      "affinityOnly": "CPU affinity also applies: {cores}. It shares no cores with your choice, so CPU Sets would have no effect.",
+      "sets": "CPU Sets also apply: {cores}. Only cores in both are used.",
+      "setsIgnored": "CPU Sets also apply: {cores}. They share no cores with your choice, so the affinity takes precedence.",
+      "liftAffinity": "Also remove the affinity limit",
+      "liftSets": "Also remove the CPU Sets limit"
+    },
+    "error": {
+      "unreadable": "Enter numbers or ranges, such as 0–7, 16.",
+      "beyond": "The highest number is {most}.",
+      "groups": "CPU affinity can only hold cores of one processor group.",
+      "none": "Choose at least one core."
+    },
+    "reset": "Restore default",
+    "apply": "Apply"
   }
 }

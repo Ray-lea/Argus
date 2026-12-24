@@ -469,28 +469,15 @@
     }
   },
   "rules": {
-    "title": "Definir prioridade ou modo de eficiência ao iniciar um programa",
-    "desc": "As regras salvas entram em vigor imediatamente nos processos em execução. Também é possível adicionar regras clicando com o botão direito em um processo na lista e selecionando “Adicionar regra”.",
-    "placeholder": "Nome do programa, ex.: chrome.exe",
-    "add": "Adicionar",
-    "exists": "Já existe uma regra para {name}.",
     "error": "Não foi possível salvar as regras: {error}",
-    "priority": {
-      "label": "Prioridade para {name}",
-      "keep": "Manter prioridade",
-      "option": "Prioridade: {priority}"
-    },
     "efficiency": {
-      "label": "Modo de eficiência para {name}",
-      "keep": "Manter modo de eficiência",
-      "on": "Ativar modo de eficiência",
-      "off": "Desativar modo de eficiência"
+      "off": "Desativar modo de eficiência",
+      "desc": "Economiza energia e reduz a prioridade da CPU, a menos que uma seja escolhida acima."
     },
     "toggle": "Ativar regra para {name}",
     "delete": "Excluir regra",
     "deleteLabel": "Excluir regra para {name}",
     "summary": {
-      "noAction": "Escolha uma prioridade ou um modo de eficiência para aplicar.",
       "disabled": "Desativada.",
       "notSeen": "O programa ainda não foi detectado.",
       "applied": {
@@ -509,7 +496,49 @@
         "other": "Não foi possível aplicar a {count} processos; verifique o status do serviço privilegiado e salve as regras novamente"
       },
       "separator": ". ",
-      "sentence": "{parts}."
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} processo limitado a outros núcleos por outro motivo",
+        "many": "{count} processos limitados a outros núcleos por outro motivo",
+        "other": "{count} processos limitados a outros núcleos por outro motivo"
+      },
+      "noAction": "Escolha abaixo o que aplicar."
+    },
+    "window": "Regras de processos",
+    "title": "Aplicar prioridades, modo de eficiência e núcleos da CPU ao iniciar um programa",
+    "none": "Ainda não há regras.",
+    "count": {
+      "one": "{count} regra, {enabled} ativada.",
+      "many": "{count} regras, {enabled} ativadas.",
+      "other": "{count} regras, {enabled} ativadas."
+    },
+    "manage": "Gerenciar regras…",
+    "filter": "Filtrar regras",
+    "noMatch": "Nenhuma regra correspondente.",
+    "keep": "Sem alteração",
+    "cpu": "Prioridade da CPU",
+    "io": "Se for menor, suas leituras e gravações em disco dão lugar a outros programas.",
+    "memory": "Se for menor, sua memória é recuperada antes quando falta memória.",
+    "cores": {
+      "custom": "Personalizada",
+      "missing": "Este processador não tem os núcleos pedidos pela regra, por isso eles não são aplicados.",
+      "elsewhere": "Estes núcleos foram escolhidos em outro processador e não se aplicam aqui. Escolha-os novamente."
+    },
+    "brief": {
+      "priority": "Prioridade: {level}",
+      "io": "I/O: {level}",
+      "memory": "Memória: {level}",
+      "none": "Nada definido",
+      "off": "Desativada"
+    },
+    "shared": "Muitos programas compartilham {name}. Esta regra afeta todos os processos com esse nome.",
+    "note": "A regra é aplicada sempre que o programa inicia e, ao ser alterada, também aos processos em execução. Desativá-la ou excluí-la não desfaz o que foi aplicado; reiniciar o programa, sim.",
+    "removed": "Regra para {name} excluída.",
+    "programs": {
+      "hint": "Escolha um programa em execução ou digite um nome. A regra usa o nome do executável e afeta todos os processos que o têm.",
+      "placeholder": "Nome ou caminho do programa, ex.: chrome.exe",
+      "none": "Nenhum programa correspondente.",
+      "ruled": "Tem regra"
     }
   },
   "update": {
@@ -899,5 +928,53 @@
     "kept": "Amostras brutas no relatório: {groups}. Quadros por amostra: {frames}.",
     "retryFailed": "A coleta falhou. Os dados brutos anteriores foram mantidos no relatório.",
     "recopy": "O relatório mudou. Confira e copie novamente."
+  },
+  "plugins": {
+    "title": "Plug-ins de idioma",
+    "desc": "Traduções da interface feitas por terceiros e não revisadas pelo Argus. Um plug-in só substitui textos e não pode executar nada. Avisos importantes, como os que concedem acesso ou excluem algo, sempre mostram o texto do próprio Argus.",
+    "add": "Adicionar…",
+    "template": "Exportar modelo…",
+    "follow": "Prévia ao vivo…",
+    "use": "Usar",
+    "stop": "Parar de usar",
+    "inUse": "Em uso",
+    "export": "Exportar uma cópia…",
+    "copyReport": "Copiar resultado da verificação",
+    "choice": "{name} (plug-in de idioma)",
+    "details": "Por {authors} · Versão {version} · Idioma {tag} · {percent}% traduzido",
+    "refused": "Traduções reprovadas na verificação e não exibidas: {texts}",
+    "stale": "Traduções a revisar porque o texto em inglês mudou: {texts}",
+    "unreadable": "Plug-in inutilizável",
+    "interrupted": "A última inicialização com o plug-in de idioma não foi concluída, por isso ele foi ignorado desta vez. Você pode usá-lo novamente ou excluí-lo.",
+    "unusable": "Não foi possível usar o plug-in de idioma escolhido, e um idioma integrado está sendo exibido. {error}",
+    "followTitle": "Prévia de um arquivo de plug-in",
+    "following": "Ao salvar o arquivo, a interface é atualizada. O arquivo deixa de ser usado quando você sai do Argus.",
+    "unfollow": "Encerrar prévia",
+    "filter": "Plug-in de idioma do Argus",
+    "askTitle": "Usar “{name}”?",
+    "askBody": "Este plug-in foi escrito por terceiros e não foi revisado pelo Argus, portanto pode conter erros de tradução. Um plug-in só substitui textos da interface e não pode executar nada.",
+    "keepTitle": "Manter este idioma?",
+    "keepBody": "Se você não o mantiver, o idioma anterior voltará em {seconds} s.",
+    "keep": "Manter",
+    "removeTitle": "Excluir “{name}”?",
+    "removeBody": "O plug-in é excluído do Argus. Seu arquivo original não é afetado.",
+    "templateName": "Dê ao arquivo o nome da marca de idioma, por exemplo nl-NL.argusplugin.",
+    "exported": "Arquivo de plug-in exportado.",
+    "reportCopied": "Resultado da verificação copiado.",
+    "error": {
+      "tooLarge": "O arquivo tem mais de 1 MB.",
+      "encoding": "O arquivo não está codificado em UTF-8 sem BOM.",
+      "malformed": "O arquivo não é um JSON válido. O erro está na linha {line}, coluna {column}.",
+      "newer": "Este plug-in precisa de uma versão mais recente do Argus.",
+      "kind": "Este arquivo não é um plug-in de idioma.",
+      "field": "“{field}” está ausente ou é inválido nas informações do plug-in.",
+      "tooMany": "Há traduções demais.",
+      "duplicate": "A mesma tradução aparece mais de uma vez.",
+      "missing": "O plug-in não foi encontrado.",
+      "full": "Você pode adicionar até {most} plug-ins. Exclua antes um que não use.",
+      "linked": "A pasta ou o arquivo do plug-in é um link e não foi usado por motivos de segurança."
+    },
+    "templateHint": "Para tradutores: exporte um arquivo de plug-in para preencher.",
+    "followHint": "Para tradutores: escolha o arquivo de plug-in que você está editando. A interface é atualizada assim que você o salva."
   }
 }

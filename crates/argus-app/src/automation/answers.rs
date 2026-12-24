@@ -422,13 +422,19 @@ fn processes(
         "matched": matched,
     });
     if by_name {
-        // name (lower case) → (shown name, processes, sums)
+        // Keep the first spelling for display and group by the same key as search.
         let mut groups: Vec<(String, Vec<&ProcessRow>)> = Vec::new();
-        rows.sort_by_key(|p| p.name.to_lowercase());
+        rows.sort_by_cached_key(|p| p.name.to_lowercase());
+        let mut previous = None;
         for p in rows {
-            match groups.last_mut() {
-                Some((key, members)) if key.eq_ignore_ascii_case(&p.name) => members.push(p),
-                _ => groups.push((p.name.to_string(), vec![p])),
+            let key = p.name.to_lowercase();
+            if let Some((_, members)) = groups.last_mut()
+                && previous.as_ref() == Some(&key)
+            {
+                members.push(p);
+            } else {
+                previous = Some(key);
+                groups.push((p.name.to_string(), vec![p]));
             }
         }
         let total = |members: &[&ProcessRow], f: &dyn Fn(&ProcessRow) -> f64| {
@@ -501,8 +507,8 @@ fn process(sources: &dyn Sources, pid: u32) -> Result<Value, Refused> {
         .filter(|q| q.ppid == p.pid && q.create_time.0 >= p.create_time.0 && q.pid != p.pid)
         .collect();
     let mut child_names: Vec<&str> = children.iter().map(|q| &*q.name).collect();
-    child_names.sort_unstable_by_key(|n| n.to_lowercase());
-    child_names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    child_names.sort_by_cached_key(|n| n.to_lowercase());
+    child_names.dedup_by(|a, b| a.to_lowercase() == b.to_lowercase());
     child_names.truncate(10);
     let windows: Vec<&str> = snapshot
         .windows

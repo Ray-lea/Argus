@@ -364,8 +364,7 @@ mod tests {
             id: "private-rule".into(),
             name: "private-rule.exe".into(),
             enabled: true,
-            priority: None,
-            efficiency: None,
+            ..Default::default()
         }];
         let mut replacement = argus_service::taskmgr::Status::default();
         replacement.state = TaskmgrState::Conflict;
