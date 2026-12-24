@@ -26,6 +26,7 @@ body:
         - עברית (he-IL)
         - Українська (uk-UA)
         - العربية (ar-SA)
+        - فارسی (fa-IR)
         - 简体中文 (zh-CN)
     validations:
       required: true

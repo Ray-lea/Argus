@@ -76,7 +76,7 @@ mod tests {
             assert_eq!(tag.as_str(), locale.tag());
             assert_eq!(
                 tag.script().right_to_left(),
-                matches!(locale, Locale::HeIl | Locale::ArSa)
+                matches!(locale, Locale::HeIl | Locale::ArSa | Locale::FaIr)
             );
         }
     }

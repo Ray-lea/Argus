@@ -73,7 +73,8 @@
     "ptBR": "Português (Brasil)",
     "heIL": "עברית",
     "ukUA": "Українська",
-    "arSA": "العربية"
+    "arSA": "العربية",
+    "faIR": "فارسی"
   },
   "build": {
     "development": "Entwicklungsversion",

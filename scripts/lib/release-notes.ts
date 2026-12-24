@@ -95,6 +95,7 @@ export const FULL_NOTES_LABEL: Record<string, string> = {
   "he-IL": "רשימת השינויים המלאה:",
   "uk-UA": "Повний список змін:",
   "ar-SA": "ملاحظات الإصدار الكاملة:",
+  "fa-IR": "یادداشت‌های کامل انتشار:",
 };
 
 /** The website's changelog, at the entry of `version`, in `locale` or else in English. */

@@ -21,7 +21,7 @@ test("native and desktop catalogs cannot define the same key", () => {
   assert.deepEqual(sharedKeys(["startup.changed", "startup.blocked.unavailable"], ["startup.changed.title", "startup.unavailable"]), []);
 });
 test("singular words cannot stand in for every French, Portuguese or Russian one count", () => {
-  for (const locale of ["fr-FR", "pt-BR", "ru-RU", "ja-JP", "zh-CN"]) assert.equal(maySpellOne(locale), false);
+  for (const locale of ["fa-IR", "fr-FR", "pt-BR", "ru-RU", "ja-JP", "zh-CN"]) assert.equal(maySpellOne(locale), false);
   for (const locale of ["en-US", "de-DE", "es-ES", "tr-TR", "ar-SA"]) assert.equal(maySpellOne(locale), true);
 });
 test("Arabic may spell out the counts one, zero and two but no other form", () => {

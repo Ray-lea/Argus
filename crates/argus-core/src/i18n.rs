@@ -49,13 +49,15 @@ pub enum Locale {
     UkUa,
     #[serde(rename = "ar-SA")]
     ArSa,
+    #[serde(rename = "fa-IR")]
+    FaIr,
 }
 
 impl Locale {
     /// The catalog every other one is translated from, and the fallback for a
     /// missing key.
     pub const SOURCE: Locale = Locale::ZhCn;
-    pub const ALL: [Locale; 14] = [
+    pub const ALL: [Locale; 15] = [
         Self::ZhCn,
         Self::ZhTw,
         Self::EnUs,
@@ -70,6 +72,7 @@ impl Locale {
         Self::HeIl,
         Self::UkUa,
         Self::ArSa,
+        Self::FaIr,
     ];
 
     pub fn tag(self) -> &'static str {
@@ -88,6 +91,7 @@ impl Locale {
             Locale::HeIl => "he-IL",
             Locale::UkUa => "uk-UA",
             Locale::ArSa => "ar-SA",
+            Locale::FaIr => "fa-IR",
         }
     }
 
@@ -142,6 +146,7 @@ impl Locale {
             0x0d => Some(Self::HeIl),
             0x22 => Some(Self::UkUa),
             0x01 => Some(Self::ArSa),
+            0x29 => Some(Self::FaIr),
             _ => None,
         }
     }
@@ -207,6 +212,7 @@ impl Locale {
                 Locale::HeIl => include_str!("../../../locales/he-IL/native.json"),
                 Locale::UkUa => include_str!("../../../locales/uk-UA/native.json"),
                 Locale::ArSa => include_str!("../../../locales/ar-SA/native.json"),
+                Locale::FaIr => include_str!("../../../locales/fa-IR/native.json"),
             };
             let mut map = HashMap::new();
             // The catalogs are checked by scripts/i18n.mjs; a broken one only
@@ -526,6 +532,7 @@ fn plural(locale: Locale, count: &str) -> &'static str {
         Locale::HeIl if !fraction && n.fract() == 0. && integer == 1 => "one",
         Locale::HeIl if !fraction && n.fract() == 0. && integer == 2 => "two",
         Locale::HeIl if integer == 0 && fraction => "one",
+        Locale::FaIr if integer == 0 || n == 1. => "one",
         Locale::ArSa if n.fract() == 0. => match integer {
             0 => "zero",
             1 => "one",
@@ -671,6 +678,8 @@ mod tests {
             ("uk", Locale::UkUa),
             ("ar", Locale::ArSa),
             ("AR_eg", Locale::ArSa),
+            ("fa", Locale::FaIr),
+            ("FA_ir", Locale::FaIr),
             ("zh-Hant-TW", Locale::ZhTw),
             ("zh_HK", Locale::ZhTw),
             ("zh-MO", Locale::ZhTw),
@@ -704,6 +713,7 @@ mod tests {
             (0x0422, Locale::UkUa),
             (0x0401, Locale::ArSa),
             (0x0c01, Locale::ArSa),
+            (0x0429, Locale::FaIr),
             (0x0404, Locale::ZhTw),
             (0x0c04, Locale::ZhTw),
             (0x1404, Locale::ZhTw),
@@ -755,6 +765,12 @@ mod tests {
             assert_eq!(plural(locale, "1000000.0"), "other");
         }
         assert_eq!(plural(Locale::RuRu, "9007199254741021"), "one");
+        for count in ["0", "0.5", "1", "1.0", "-1"] {
+            assert_eq!(plural(Locale::FaIr, count), "one", "{count}");
+        }
+        for count in ["1.5", "2", "11", "21"] {
+            assert_eq!(plural(Locale::FaIr, count), "other", "{count}");
+        }
         assert_eq!(plural(Locale::EsEs, "1.0"), "one");
         for (count, form) in [
             ("0", "zero"),

@@ -1,0 +1,64 @@
+{
+  "filter": {
+    "all": {
+      "label": "همه"
+    },
+    "listen": {
+      "label": "در حال گوش دادن"
+    },
+    "established": {
+      "label": "برقرار"
+    }
+  },
+  "protocolFilter": {
+    "tcp": "TCP",
+    "tcp6": "TCPv6",
+    "udp": "UDP",
+    "udp6": "UDPv6"
+  },
+  "state": {
+    "listen": "در حال گوش دادن",
+    "established": "برقرار",
+    "synSent": "SYN ارسال شد",
+    "synReceived": "SYN دریافت شد",
+    "finWait1": "در حال بسته شدن",
+    "finWait2": "در حال بسته شدن",
+    "closeWait": "انتظار برای بستن",
+    "closing": "در حال بسته شدن",
+    "lastAck": "در حال بسته شدن",
+    "timeWait": "انتظار زمانی",
+    "closed": "بسته"
+  },
+  "menu": {
+    "end": "پایان دادن به {name}",
+    "close": "بستن این اتصال",
+    "copyLocal": "کپی نشانی محلی",
+    "copyRemote": "کپی نشانی راه دور"
+  },
+  "copied": {
+    "local": "نشانی محلی",
+    "remote": "نشانی راه دور"
+  },
+  "search": "درگاه، نشانی یا پردازش، مثلاً 8080",
+  "column": {
+    "process": "پردازش",
+    "protocol": "پروتکل",
+    "localAddress": "نشانی محلی",
+    "localPort": "درگاه محلی",
+    "remoteAddress": "نشانی راه دور",
+    "remotePort": "درگاه راه دور"
+  },
+  "exited": "پایان‌یافته",
+  "unowned": "بدون پردازش مالک",
+  "loading": "در حال خواندن اتصال‌ها…",
+  "noMatch": "اتصال مطابقی پیدا نشد",
+  "noMatchPort": "هیچ برنامه‌ای از درگاه {port} استفاده نمی‌کند",
+  "clearFilter": "پاک کردن فیلترها",
+  "note": "برای رفتن به پردازش مربوطه روی اتصال دوبار کلیک کنید.",
+  "close": {
+    "failed": "اتصال از {local} به {remote} بسته نشد. {error}",
+    "error": {
+      "accessDeniedPrivileged": "ویندوز حتی با دسترسی مدیر اجازهٔ این کار را نداد."
+    }
+  }
+}
