@@ -24,6 +24,8 @@
 
 Intel 的能效核与低功耗能效核（LP E-core）可属于同一效率类别。采集器使用 Windows 报告的三级缓存拓扑，在性能核有三级缓存时，将三级缓存覆盖范围之外的 Intel 能效核标为低功耗能效核。该判断沿用 Intel 对 Meteor Lake 的说明，其他厂商的紧凑核心按能效核显示。依据见 [Intel 对 LP E-core 的说明](https://community.intel.com/t/detecting-lp-e-cores-on-meteor-lake-in-software/121766)。
 
+`cpu/caches.rs` 记录每个逻辑处理器所属的三级缓存，并判断一组共用缓存的核心是否恰好为一个 AMD CCD。判断依据是 CPUID 报告的芯粒编号：每个芯粒只含一组三级缓存时标为 CCD；处理器不提供该编号时，仅对已知每个 CCD 只有一组三级缓存的 Zen 3 作同样标记。Zen 2 等一个 CCD 含两组缓存的处理器，以及无法判断的处理器，界面显示为“缓存组”。
+
 CPU 虚拟化状态优先使用 Windows 的可用标志。Hyper-V 或 VBS 占用虚拟化扩展时，结合 `Hv#1` 接口的 `CreatePartitions` 权限识别宿主；普通虚拟机客体继续按其可用的虚拟化扩展判断。权限位定义见 [Hyper-V 分区权限](https://learn.microsoft.com/en-us/virtualization/hyper-v-on-windows/tlfs/datatypes/hv_partition_privilege_mask)。
 
 ## CPU 频率
@@ -78,7 +80,7 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 ## 内存控制器
 
-内核传感器开启后，采样器通过 [MemorySnapshot](../privileged-service.md#内存传感器) 定期获取当前时序与温度，内存详情直接显示最近的有效快照。控制器的硬件编号、温度传感器的总线地址和 SMBIOS 插槽名称分别保留。单插槽 x64 平台按处理器家族、型号和固件报告的内存代际选择布局。具体组合见 [Intel 适配表](../../../crates/argus-service/src/sensors/cpu/memory/intel.rs)和 [AMD 适配表](../../../crates/argus-service/src/sensors/cpu/memory/amd.rs)。
+内核传感器开启后，采样器通过 [MemorySnapshot](../privileged-service/sensors.md#内存传感器) 定期获取当前时序与温度，内存详情直接显示最近的有效快照。控制器的硬件编号、温度传感器的总线地址和 SMBIOS 插槽名称分别保留。单插槽 x64 平台按处理器家族、型号和固件报告的内存代际选择布局。具体组合见 [Intel 适配表](../../../crates/argus-service/src/sensors/cpu/memory/intel.rs)和 [AMD 适配表](../../../crates/argus-service/src/sensors/cpu/memory/amd.rs)。
 
 | 控制器 | 读取方式与字段 |
 | --- | --- |
@@ -87,7 +89,7 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 | Intel Alder Lake、Raptor Lake 与部分 Core Ultra | 分别读取两个控制器，按代际区分激活、预充电和刷新字段。参照 [Intel 第 12 代数据手册卷二](https://cdrdv2-public.intel.com/742459/742459-001.pdf#page=81)及 [CoreFreq 的控制器布局](https://github.com/cyring/CoreFreq/blob/94e1fb699b44a31a44a1cb480eaa5982c0e20d0a/x86_64/intel_reg.h)。 |
 | AMD Family 17h、19h、1Ah 的部分 Ryzen 客户端型号 | 在节点 0 检查两个 UMC 的禁用位和片选。参照 [CoreFreq 的 UMC 定义](https://github.com/cyring/CoreFreq/blob/94e1fb699b44a31a44a1cb480eaa5982c0e20d0a/x86_64/amd_reg.h)、[ZenStates 的 DDR4 定义](https://github.com/irusanov/ZenStates-Core/blob/aeeabc00b48456e0bf4013667a542c2352ffec58/Dictionaries/DDR4Dictionary.cs)和 [DDR5 状态选择](https://github.com/irusanov/ZenStates-Core/blob/aeeabc00b48456e0bf4013667a542c2352ffec58/Hardware/DRAM/Ddr5Timings.cs)。 |
 
-Intel 在读数前后核对通道容量与预充电寄存器。AMD 按内存性能状态选择时序组，读后复核状态及主要时序。刷新参数按已启用的片选读取，多个值不一致时省略 tRFC。字段越界或读取中发生切换时舍弃对应读数。未知布局保留缺测。读取与时间开销控制见[内存传感器](../privileged-service.md#内存传感器)。
+Intel 在读数前后核对通道容量与预充电寄存器。AMD 按内存性能状态选择时序组，读后复核状态及主要时序。刷新参数按已启用的片选读取，多个值不一致时省略 tRFC。字段越界或读取中发生切换时舍弃对应读数。未知布局保留缺测。读取与时间开销控制见[内存传感器](../privileged-service/sensors.md#内存传感器)。
 
 DDR4 的 TSE2004 类器件按大端温度字和 1/16 °C 步长解码。DDR5 SPD5118 按 MR49、MR50 和 1/4 °C 步长解码。设备类型、能力和工作状态检查参照 [STTS2004 手册](https://www.st.com/resource/en/datasheet/stts2004.pdf)及 Linux 的 [JC42](https://github.com/torvalds/linux/blob/master/drivers/hwmon/jc42.c) 和 [SPD5118](https://github.com/torvalds/linux/blob/master/drivers/hwmon/spd5118.c) 驱动。
 
@@ -127,7 +129,7 @@ DDR4 的 TSE2004 类器件按大端温度字和 1/16 °C 步长解码。DDR5 SPD
 - **温度查询**：只发给 `stornvme`、`storahci` 与 `atapi` 之上的 NVMe、SATA、ATA 磁盘。
 - **NVMe 协议查询**：只发给 `stornvme` 之上的磁盘，以及 USB 存储驱动（`USBSTOR`、`UASPStor`）之上的桥接设备。
 
-其他驱动之上或读不到驱动名的磁盘，温度与 NVMe 健康信息保持未知。每块磁盘的总线、驱动名和是否查询温度，在首次发现时写入诊断日志。
+其他驱动之上或读不到驱动名的磁盘，温度与 NVMe 健康信息保持未知。每块磁盘的总线、驱动名和是否查询温度，在首次发现时写入诊断日志。驱动名另随磁盘信息返回（`driver`），用于诊断信息。NVMe 或 RAID 总线的磁盘因此缺少健康信息时，详情页注明驱动名与原因（`DiskDetails::unasked_driver`）。
 
 ## 设备移除
 

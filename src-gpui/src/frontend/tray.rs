@@ -230,6 +230,17 @@ enum Ask {
     End(String, String),
 }
 
+impl Ask {
+    /// Whether it opens a page of the main window: that page stays when
+    /// the window comes back from the tray for it.
+    fn opens_page(&self) -> bool {
+        matches!(
+            self,
+            Self::Settings | Self::Device(_) | Self::Reveal(..) | Self::History | Self::Sensors(_)
+        )
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Phase {
     /// Not on screen; the window waits for the next flyout.
@@ -822,7 +833,9 @@ impl Flyout {
         // A program's folder opens in Explorer, leaving the window as it is.
         let shows = !matches!(ask, Ask::Pause | Ask::Quit | Ask::Locate(_));
         let closes = !matches!(ask, Ask::Pause | Ask::Quit);
-        if shows {
+        if ask.opens_page() {
+            crate::shell::show_main_at_page(&host);
+        } else if shows {
             crate::shell::show_main(&host);
         }
         match &ask {
@@ -916,12 +929,12 @@ impl Flyout {
         ];
         let size = theme::font(12.);
         thread_local! {
-            static CARD_NAME_WIDTH: Cell<Option<(&'static str, u32, Pixels)>> =
+            static CARD_NAME_WIDTH: Cell<Option<(argus_core::i18n::Revision, u32, Pixels)>> =
                 const { Cell::new(None) };
         }
-        let key = (argus_core::i18n::locale().tag(), f32::from(size).to_bits());
+        let key = (argus_core::i18n::revision(), f32::from(size).to_bits());
         let name_width = CARD_NAME_WIDTH.with(|slot| match slot.get() {
-            Some((locale, bits, width)) if locale == key.0 && bits == key.1 => width,
+            Some((language, bits, width)) if language == key.0 && bits == key.1 => width,
             _ => {
                 let width = names
                     .iter()
@@ -1877,7 +1890,7 @@ impl Desktop {
         mut window: Option<&mut Window>,
         cx: &mut Context<Self>,
     ) {
-        self.release_monitor_caches(false, window.as_deref_mut(), cx);
+        self.release_monitor_caches(window.as_deref_mut(), cx);
         if !crate::shell::flyout_open() {
             self.process.icons.borrow_mut().release_hidden(window, cx);
         }
@@ -2300,7 +2313,8 @@ impl Desktop {
     /// (`Kind::Detail`), or, for the taskbar monitor's mark, the readings it
     /// has no room for (`Kind::Cut`). It takes the place of a card of a
     /// monitor that shows, at once; another flyout keeps its place. Resting
-    /// where no card opens (a battery's charge) sends the one there away.
+    /// where no card opens (a battery's charge, a monitor whose cards are
+    /// turned off) sends the one there away.
     fn open_monitor_card(
         &mut self,
         target: crate::shell::TaskbarTarget,
@@ -2308,7 +2322,14 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let settings = &self.held.settings;
+        // Only the desktop monitor's cards open beside its window.
+        let wanted = match anchor.aside {
+            Some(_) => settings.desktop_monitor.card,
+            None => settings.taskbar_monitor.card,
+        };
         let card = match target {
+            _ if !wanted => None,
             crate::shell::TaskbarTarget::More => Some(self.cut_readings())
                 .filter(|readings| !readings.cut.is_empty())
                 .map(|readings| (Kind::Cut, readings)),

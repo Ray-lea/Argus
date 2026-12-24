@@ -1,5 +1,5 @@
 {
-  "about": "详细信息面板设为“隐藏”时查看某个进程的详细信息（#551，模拟快照）。列表视图按名称排序，面板为隐藏：选中一行不显示面板；按 Enter 后面板显示，保存的模式仍为 closed；选中另一行后面板滑回隐藏，再选回原来那一行也不再显示；截取 Enter 后显示的面板。核对 inspectLayout 的 details.mode 与 details.shown。",
+  "about": "详细信息面板设为“隐藏”时查看某个进程的详细信息（#551，模拟快照）。列表视图按名称排序，面板为隐藏：选中一行不显示面板；按 Enter 后面板显示，保存的模式仍为 closed；选中另一行后面板淡出隐藏，再选回原来那一行也不再显示；截取 Enter 后显示的面板。核对 inspectLayout 的 details.mode 与 details.shown。",
   "window": [1500, 900],
   "steps": [
     {"control":{"page":"processes","view":"list","details":"closed","motion":"off","uiMotion":"off","sort":"name","pointerOutside":true},"wait":1200},

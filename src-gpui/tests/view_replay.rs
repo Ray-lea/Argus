@@ -883,3 +883,201 @@ fn a_following_view_renders_with_the_view_around_it_and_alone_when_isolated() {
     cx.run_until_parked();
     assert_eq!(renders(&counts), (2, 2, 4));
 }
+
+/// A row as wide as its view, filled under the pointer, and a box beside it.
+struct Wide {
+    renders: Rc<Cell<usize>>,
+}
+impl Render for Wide {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        bump(&self.renders);
+        div()
+            .size_full()
+            .hover_fills_in_place()
+            .child(
+                div()
+                    .id("row")
+                    .w_full()
+                    .h(px(40.))
+                    .bg(rgb(0x223344))
+                    .hover(|style| style.bg(rgb(0x334455))),
+            )
+            .child(div().w(px(20.)).h(px(20.)).bg(rgb(0x556677)))
+    }
+}
+
+#[test]
+fn one_side_of_a_replayed_view_fades_alone_across_its_fills() {
+    use gpui_test::{LiveTransform, LiveTransformValue};
+
+    /// The view, the part of it from `EDGE` on at the opacity of `fade`.
+    struct Page {
+        fade: LiveTransform,
+        fading: bool,
+        wide: Entity<Wide>,
+    }
+    const EDGE: f32 = 100.;
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let wide = self
+                .wide
+                .clone()
+                .cached(StyleRefinement::default().size_full());
+            div().size_full().child(Banded {
+                child: wide.into_any_element(),
+                fade: self.fading.then(|| self.fade.clone()),
+            })
+        }
+    }
+    struct Banded {
+        child: gpui_test::AnyElement,
+        fade: Option<LiveTransform>,
+    }
+    impl gpui_test::Element for Banded {
+        type RequestLayoutState = ();
+        type PrepaintState = ();
+        fn id(&self) -> Option<gpui_test::ElementId> {
+            None
+        }
+        fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+            None
+        }
+        fn request_layout(
+            &mut self,
+            _: Option<&gpui_test::GlobalElementId>,
+            _: Option<&gpui_test::InspectorElementId>,
+            window: &mut Window,
+            cx: &mut gpui_test::App,
+        ) -> (gpui_test::LayoutId, ()) {
+            (self.child.request_layout(window, cx), ())
+        }
+        fn prepaint(
+            &mut self,
+            _: Option<&gpui_test::GlobalElementId>,
+            _: Option<&gpui_test::InspectorElementId>,
+            _: gpui_test::Bounds<gpui_test::Pixels>,
+            _: &mut (),
+            window: &mut Window,
+            cx: &mut gpui_test::App,
+        ) {
+            self.child.prepaint(window, cx);
+        }
+        fn paint(
+            &mut self,
+            _: Option<&gpui_test::GlobalElementId>,
+            _: Option<&gpui_test::InspectorElementId>,
+            bounds: gpui_test::Bounds<gpui_test::Pixels>,
+            _: &mut (),
+            _: &mut (),
+            window: &mut Window,
+            cx: &mut gpui_test::App,
+        ) {
+            match self.fade.take() {
+                Some(fade) => window.with_live_band(&fade, px(EDGE), bounds.right(), |window| {
+                    self.child.paint(window, cx)
+                }),
+                None => self.child.paint(window, cx),
+            }
+        }
+    }
+
+    /// What the scene shows of `fill`: each part's visible left and right
+    /// edge in logical pixels, and its opacity.
+    fn parts(window: &Window, fill: u32) -> Vec<(f32, f32, f32)> {
+        let color = gpui_test::Hsla::from(rgb(fill));
+        let mut parts: Vec<_> = window
+            .rendered_scene()
+            .quads
+            .iter()
+            .filter_map(|quad| {
+                let shown = quad.background.as_solid()?;
+                (shown.opacity(1.) == color.opacity(shown.a)).then(|| {
+                    let seen = quad.bounds.intersect(&quad.content_mask.bounds);
+                    let scale = window.scale_factor();
+                    (seen.left().0 / scale, seen.right().0 / scale, shown.a)
+                })
+            })
+            .collect();
+        parts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        parts
+    }
+
+    let mut cx = TestAppContext::single();
+    let renders = Rc::new(Cell::new(0));
+    let faded = |opacity: f32| LiveTransformValue {
+        opacity,
+        ..LiveTransformValue::default()
+    };
+    let fade = LiveTransform::new(faded(0.25));
+    let window = cx.add_window({
+        let (renders, fade) = (renders.clone(), fade.clone());
+        |_, cx| Page {
+            fade,
+            fading: true,
+            wide: cx.new(|_| Wide { renders }),
+        }
+    });
+    cx.run_until_parked();
+    // The pointer rests at the window's corner, on the row.
+    let mut visual = VisualTestContext::from_window(window.into(), &cx);
+    visual.simulate_mouse_move(point(px(10.), px(200.)), None, Modifiers::default());
+    let settled = renders.get();
+    let width = window
+        .update(&mut cx, |_, window, cx| {
+            let width = f32::from(window.viewport_size().width);
+            assert_eq!(
+                parts(window, 0x223344),
+                [(0., EDGE, 1.), (EDGE, width, 0.25)]
+            );
+            // What lies on one side is drawn whole.
+            assert_eq!(parts(window, 0x556677), [(0., 20., 1.)]);
+            fade.set(faded(0.75));
+            cx.notify();
+            width
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .update(&mut cx, |_, window, _| {
+            assert_eq!(
+                parts(window, 0x223344),
+                [(0., EDGE, 1.), (EDGE, width, 0.75)]
+            );
+        })
+        .unwrap();
+    assert_eq!(
+        renders.get(),
+        settled,
+        "a new opacity rendered the view again"
+    );
+
+    // A hover cannot fill one quad in place there: the view draws again, and
+    // both sides show the fill.
+    let mut visual = VisualTestContext::from_window(window.into(), &cx);
+    visual.simulate_mouse_move(point(px(10.), px(10.)), None, Modifiers::default());
+    window
+        .update(&mut cx, |page, window, cx| {
+            assert_eq!(
+                parts(window, 0x334455),
+                [(0., EDGE, 1.), (EDGE, width, 0.75)]
+            );
+            page.fading = false;
+            cx.notify();
+        })
+        .unwrap();
+    // Drawn whole again, it changes in place as before.
+    cx.run_until_parked();
+    let settled = renders.get();
+    let mut visual = VisualTestContext::from_window(window.into(), &cx);
+    visual.simulate_mouse_move(point(px(10.), px(200.)), None, Modifiers::default());
+    window
+        .update(&mut cx, |_, window, _| {
+            assert_eq!(parts(window, 0x223344), [(0., width, 1.)]);
+        })
+        .unwrap();
+    assert_eq!(
+        renders.get(),
+        settled,
+        "a hover fill rendered the view again"
+    );
+}

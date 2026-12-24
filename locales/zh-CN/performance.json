@@ -143,7 +143,6 @@
     "source": "来源：{source}",
     "smuPending": "正在读取扩展传感器",
     "smuUnavailable": "扩展传感器暂不可用",
-    "smuUnsupported": "未识别的传感器表：{version}",
     "columnCore": "核心",
     "columnClock": "频率",
     "columnEffective": "有效频率",
@@ -405,6 +404,7 @@
       "serviceOutdated": "在“设置 → 权限”中更新特权服务，可查看更多 SMART 信息。",
       "smartDisabled": "设备的 SMART 功能已停用。"
     },
+    "vendorDriver": "此磁盘由厂商的存储驱动（{driver}）管理。部分厂商驱动处理健康查询时会影响系统稳定，因此 Argus 只向 Windows 自带的 NVMe 驱动查询健康信息与温度。",
     "device": "设备信息",
     "model": "型号",
     "firmware": "固件版本",

@@ -54,7 +54,7 @@
       "control": { "clickAnchor": "menu-tab-3" },
       "inspect": "menu",
       "label": "cores-by-mouse",
-      "expect": { "state.focus.item.label": "CPU 核心", "state.submenuItems.2.label": "仅能效核" },
+      "expect": { "state.focus.item.label": "CPU 核心", "state.submenuItems.3.label": "仅能效核" },
       "capture": "overflow-cores"
     },
     { "control": { "keys": ["escape"], "pointerOutside": true } },

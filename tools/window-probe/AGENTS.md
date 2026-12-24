@@ -26,7 +26,7 @@
 
 - 本机不复现的分数缩放/像素问题，先查诊断信息里的系统缩放与界面缩放，用 `contentZoom`（仅模拟快照）或 `uiScale` 复现。
 - 判断画面是否变化用 `node scripts/compare-shots.mjs` 对照多次旧运行，排除模拟快照曲线随真实时间移动的噪声。
-- 探针报告 `owned test became foreground` 即应用自身取得前台（`--test` 忽略系统指针，见 `docs/development/gpui/verification.md`），不必重跑确认。
+- 探针报告 `owned test became foreground` 即应用自身取得前台（`--test` 忽略系统指针，见 `docs/development/gpui/verification.md`），不必重跑确认。`results.json` 的 `focusViolation` 事件写明该窗口的标题；`previous` 为 `closed`、`hidden` 或 `minimized` 时，是原前台窗口关闭或最小化后由系统转交，二级窗口须经 `show_beneath` 显示以免接手。
 - 高磁盘或编译负载下开发构建首帧着色器编译可能超时，负载过去后重跑确认，不要据此加长等待。`0xc0000409` 为 panic，查输出目录 `logs/argus.log` 的 `panic at`。
 - `cargo test -p argus` 会覆盖 `target/debug/argus.exe`；需留作基准副本时加 `--keep-executable`。读 `results.json` 按字段名取（`inspections[label]`、`captures`，见 `docs/development/gpui/verification.md#输出与结果`）；沙箱写不了 `%APPDATA%` 时设 `ARGUS_TEST_DATA_ROOT`。
 - 性能对照与 quick/release 选用规则见 `docs/development/performance.md`。结论须以 `perf-ab.mjs` 各对方向一致且帧率匹配为准；编译基准期间不改源文件；验证环境为 165 Hz，实际呈现帧率以探针 QPC/WGC 为准；详细测量数据按需留在回复中，不追加到 `docs/`。

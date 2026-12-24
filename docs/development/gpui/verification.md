@@ -99,6 +99,7 @@ cargo build --release -p argus-window-probe --features capture
 - `"live": true`：使用实时数据。
 - `"env"`：测试实例的环境变量，仅限 `ARGUS_` 开头的名称。
 - `"settings"`：实例启动时已保存的设置，按顶层键覆盖每次运行写入的设置与模拟快照中的设置。用于检查启动时按设置执行的行为，例如 `desk-start.json` 以已开启的桌面监控启动。
+- `"files"`：启动前放入实例本机数据目录的文件，键为相对路径，值为仓库中的文件，或以 `null` 表示空文件。用于检查启动时读取的数据，例如 `language-plugin.json` 使用已添加的语言插件启动。
 - `"parity"`：一组环境变量，表示设了它们之后每张截图都应与不设时逐像素相同，由 `ui-steps.mjs` 负责对照，见[环境变量的对照运行](#环境变量的对照运行)。
 - `"audit": false`：关闭整个步骤文件的文字审计。
 
@@ -134,7 +135,7 @@ cargo build --release -p argus-window-probe --features capture
 - `expectNot`：如 `{ "state.scroll.y": 0 }`，只知道状态必须已经离开某个值时使用。
 - `expectSame`：如 `{ "state.visible.0.width": "folded-widths" }`，值为之前某次检查的 `label`。用于随机器而变、只需保持不变的值，例如随系统字体变化的列宽。
 - `captureFlyout`：捕获的是测试实例的可见工具窗口。
-- `captureWindow`：`{ "name", "class", "title"? }`，捕获指定窗口类、标题含 `title` 的可见窗口。例如桌面监控（`Zed::Window`，标题为界面语言的“桌面监控”）与替身任务栏（`ArgusTestTaskbar`）。
+- `captureWindow`：`{ "name", "class", "title"? }`，捕获指定窗口类、标题含 `title` 的可见窗口，标题与 `title` 完全相同的窗口优先。例如桌面监控（`Zed::Window`，标题为界面语言的“桌面监控”）、监控的编辑窗口（标题为“编辑桌面监控”）与替身任务栏（`ArgusTestTaskbar`）。
 - `audit`：`true` 或 `false`。已等待空闲的截图步骤默认执行文字审计；无截图的步骤写 `true` 时以 `step-<序号>` 为标签执行一次文字审计；模拟快照下写了 `"settle": false` 的步骤写 `true` 时照常审计，用于有意持续转动的画面（如挂起请求的加载图标）。
 - `crop`：`{ "from", "name", "region": [x, y, 宽, 高], "scale"? }`。
 - `sheet`：`{ "name", "from", "region", "columns"?, "scale"?, "every"?, "limit"? }`。

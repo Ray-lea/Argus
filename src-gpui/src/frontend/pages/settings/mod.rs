@@ -19,6 +19,7 @@ mod fonts;
 mod hotkey;
 mod language;
 mod name_marks;
+mod plugins;
 mod privilege;
 mod results;
 mod rules;
@@ -26,9 +27,11 @@ mod shortcuts;
 mod startup;
 mod transfer;
 mod update;
+pub(in crate::frontend) use fonts::FontTarget;
 
 pub(in crate::frontend) use animation::AdapterListing;
 pub(in crate::frontend) use cards::BODY_INDENT;
+pub(in crate::frontend) use plugins::PluginPanel;
 
 pub(super) const SECTIONS: [&str; 10] = [
     "language",
@@ -51,7 +54,7 @@ fn section_icon(section: &str) -> &'static str {
         "motion" => "SparkleIcon",
         "data" => "HistoryIcon",
         "ai" => "BotIcon",
-        "rules" => "BoltIcon",
+        "rules" => "RulesIcon",
         "update" => "UpdateIcon",
         "transfer" => "ArchiveIcon",
         _ => "InfoIcon",
@@ -75,8 +78,7 @@ pub(super) fn short_time(ms: i64) -> String {
 }
 
 impl Desktop {
-    /// Settings polls once on arrival; only the rule statistics and the
-    /// state of AI access follow.
+    /// Settings polls once on arrival; only the state of AI access follows.
     pub(in crate::frontend) fn poll_settings(
         &mut self,
         window: &mut Window,
@@ -121,14 +123,8 @@ impl Desktop {
                 cx,
             );
             self.read_graphics_adapters(cx);
+            self.read_plugins(window, cx);
         }
-        self.request(
-            crate::app_command::AppCommand::RuleStats,
-            Some(Answer::RuleStats),
-            crate::app_command::RequestMeta::default(),
-            window,
-            cx,
-        );
         self.request(
             crate::app_command::AppCommand::AiAccessStatus,
             Some(Answer::AiAccess),
@@ -175,15 +171,6 @@ impl Desktop {
             self.nav.located = None;
             changed = true;
         }
-        if self
-            .nav
-            .focus_rule
-            .as_ref()
-            .is_some_and(|(_, at)| at.elapsed() > Duration::from_millis(1600))
-        {
-            self.nav.focus_rule = None;
-            changed = true;
-        }
         changed
     }
 
@@ -192,7 +179,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.nav.located.is_some() || self.nav.focus_rule.is_some() {
+        if self.nav.located.is_some() {
             window.request_animation_frame();
         }
         let pending_update = self.held.updates.get().is_some_and(|status| {
@@ -202,6 +189,7 @@ impl Desktop {
         let sections = SECTIONS
             .into_iter()
             .map(|section| RailSection {
+                headed: true,
                 entry: RailEntry {
                     key: section,
                     name: label(&format!("settings.sections.{section}")),
@@ -242,6 +230,7 @@ impl Desktop {
                     ),
                     [lang_title],
                 ));
+                cards.push(self.plugins_setting(cx));
                 let themes = ["system", "light", "dark"]
                     .map(|value| (value, label(&format!("settings.theme.{value}"))));
                 let theme = String::from(self.held.settings.theme);
@@ -577,7 +566,7 @@ impl Desktop {
             }
             "data" => self.data_cards(&mut cards, window, cx),
             "ai" => self.ai_cards(&mut cards, window, cx),
-            "rules" => self.rule_cards(&mut cards, window, cx),
+            "rules" => cards.push(self.rules_setting(cx)),
             "update" => self.update_cards(&mut cards, window, cx),
             "transfer" => self.transfer_cards(&mut cards, cx),
             _ => {}

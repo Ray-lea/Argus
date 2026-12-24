@@ -97,6 +97,7 @@
   "workingSet": "مجموعة العمل",
   "commit": "حجم الالتزام",
   "peak": " (الذروة {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "تبديلات السياق",
   "pageFaults": "أخطاء الصفحات",
   "eventRate": "{value}/ث",

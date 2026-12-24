@@ -76,6 +76,7 @@
   "workingSet": "工作集",
   "commit": "提交大小",
   "peak": "（峰值 {value}）",
+  "inBrackets": "（{text}）",
   "contextSwitches": "上下文切换",
   "pageFaults": "缺页",
   "eventRate": "{value} 次/秒",

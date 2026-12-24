@@ -307,6 +307,9 @@ pub fn index_memory() -> Option<crate::diagnostics::memory::Estimate> {
     let cache = INDEXES.try_lock().ok()?;
     let mut size = crate::diagnostics::memory::Estimate::map(&cache);
     size.bytes += cache.values().map(|entry| entry.cost).sum::<usize>();
+    // Index::heap_cost counts the slots, but their shared contents are
+    // populated lazily and charged to the decoded cache only once.
+    size.bytes += decoded_sys::CACHED_DECODED_SYS_BYTES.load(Ordering::Relaxed);
     drop(cache);
     let recent = RECENT_HIST_BYTES.try_lock().ok()?;
     size.bytes += recent.iter().map(|entry| entry.bytes.len()).sum::<usize>();
@@ -377,22 +380,28 @@ pub(in crate::history) fn read_or_cached_hist_slice(
 
 /// Drops cached day indexes that have not been queried for `INDEX_IDLE_TTL`.
 pub fn sweep_index_cache() {
-    sweep_idle(Instant::now(), None);
+    if let Some(cutoff) = Instant::now().checked_sub(INDEX_IDLE_TTL) {
+        release_indexes_before(cutoff);
+    }
+}
+
+/// Release indexes last used before the history view was left. Readers
+/// retain their own Arc, and a later query keeps its cache entry.
+pub fn release_indexes_before(cutoff: Instant) {
+    sweep_idle(cutoff, None);
 }
 
 /// The sweep as it would run at `now`, for the days of `dir` only: tests
 /// running alongside keep their cached indexes.
 #[cfg(test)]
 pub(in crate::history) fn sweep_index_cache_in_at(dir: &Path, now: Instant) {
-    sweep_idle(now, Some(dir));
+    sweep_idle(now - INDEX_IDLE_TTL, Some(dir));
 }
 
-/// Drops what has not been used for `INDEX_IDLE_TTL` at `now`, of the days
-/// in `dir` or of all. Skips a turn while another thread holds a lock.
-fn sweep_idle(now: Instant, dir: Option<&Path>) {
+/// Skips a turn while another thread holds a lock.
+fn sweep_idle(cutoff: Instant, dir: Option<&Path>) {
     let stale = |path: &Path, accessed_at: Instant| {
-        dir.is_none_or(|d| path.parent() == Some(d))
-            && now.saturating_duration_since(accessed_at) > INDEX_IDLE_TTL
+        dir.is_none_or(|d| path.parent() == Some(d)) && accessed_at < cutoff
     };
     if let Ok(mut recent) = RECENT_HIST_BYTES.try_lock() {
         recent.retain(|s| !stale(&s.path, s.accessed_at));
@@ -559,6 +568,29 @@ mod tests {
         }
         assert_eq!(cached_after, 0);
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_query_after_leaving_keeps_the_index() {
+        let (dir, path) = cached_day("index-after-leaving");
+        let mut checked = false;
+        for _ in 0..1000 {
+            let cutoff = Instant::now();
+            let reader = index(&path).unwrap();
+            sweep_idle(cutoff, Some(&dir));
+            if !is_cached(&path) {
+                continue;
+            }
+            sweep_idle(Instant::now(), Some(&dir));
+            if !is_cached(&path) {
+                assert!(reader.frame_len() > 0);
+                checked = true;
+                break;
+            }
+            std::thread::yield_now();
+        }
+        let _ = fs::remove_dir_all(dir);
+        assert!(checked);
     }
 
     #[test]

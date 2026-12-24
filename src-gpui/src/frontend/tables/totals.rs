@@ -73,6 +73,13 @@ impl Desktop {
             "net" => self.network_total(processes, |p| p.net_sent + p.net_received),
             "netReceived" => self.network_total(processes, |p| p.net_received),
             "netSent" => self.network_total(processes, |p| p.net_sent),
+            // Unknown from a privileged service that does not tell it apart.
+            "netLoopback" if processes.iter().all(|p| p.net_loopback_sent.is_none()) => {
+                label("format.missing")
+            }
+            "netLoopback" => self.network_total(processes, |p| {
+                p.net_loopback_sent.unwrap_or(0) + p.net_loopback_received.unwrap_or(0)
+            }),
             "threads" => theme::count(f64::from(sys.thread_count)),
             "handles" => theme::count(f64::from(sys.handle_count)),
             _ => String::new(),

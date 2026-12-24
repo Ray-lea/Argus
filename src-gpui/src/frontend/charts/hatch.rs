@@ -104,7 +104,7 @@ pub(in crate::frontend) fn label_image(
     let key = super::hash_of((
         text,
         family.as_ref(),
-        argus_core::i18n::locale().tag(),
+        argus_core::i18n::shown_tag(),
         device.to_bits(),
         [rgba.r, rgba.g, rgba.b, rgba.a].map(f32::to_bits),
     ));

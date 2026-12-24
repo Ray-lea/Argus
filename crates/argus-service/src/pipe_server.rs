@@ -651,12 +651,15 @@ pub(crate) mod tests {
                 "MemoryPriority",
             ),
             (
-                Operation::CpuSets {
+                Operation::Cores {
                     pid: 5,
                     create_time: ProcessBirthMs::from_raw(1),
-                    sets: argus_core::actions::CpuSets::Efficient,
+                    change: argus_core::actions::CoreChange {
+                        sets: Some(Default::default()),
+                        affinity: None,
+                    },
                 },
-                "CpuSets",
+                "Cores",
             ),
         ] {
             let name = name();
@@ -749,6 +752,9 @@ pub(crate) mod tests {
                 create_time: ProcessBirthMs::from_raw(1),
                 priority: None,
                 efficiency: None,
+                io_priority: None,
+                memory_priority: None,
+                cores: None,
             },
         ] {
             let raw = v13.connect();
@@ -812,6 +818,9 @@ pub(crate) mod tests {
                 create_time: ProcessBirthMs::from_raw(1),
                 priority: None,
                 efficiency: None,
+                io_priority: None,
+                memory_priority: None,
+                cores: None,
             },
         ] {
             assert_eq!(
@@ -1115,6 +1124,7 @@ pub(crate) mod tests {
             counters: (0..8192)
                 .map(|pid| (pid, 1, 0, 1_000_000, 2_000_000))
                 .collect(),
+            loopback: vec![(3_000_000, 4_000_000); 8192],
         };
         let reply = Reply::Network(Some(frame));
         assert!(serde_json::to_vec(&reply).unwrap().len() > MAX_FRAME);
@@ -1290,7 +1300,10 @@ pub(crate) mod tests {
                     pid,
                     create_time: ProcessBirthMs::from_raw(time.raw() + 1),
                     priority: Some(argus_core::actions::Priority::AboveNormal),
-                    efficiency: Some(true)
+                    efficiency: Some(true),
+                    io_priority: None,
+                    memory_priority: None,
+                    cores: None
                 })
                 .unwrap(),
             Reply::Error(argus_core::actions::ActionError::NotFound)
@@ -1302,11 +1315,33 @@ pub(crate) mod tests {
                     pid,
                     create_time: time,
                     priority: Some(argus_core::actions::Priority::AboveNormal),
-                    efficiency: Some(true)
+                    efficiency: Some(true),
+                    io_priority: Some(argus_core::actions::IoPriority::Low),
+                    memory_priority: None,
+                    cores: None
                 })
                 .unwrap(),
             Reply::Done
         ));
+        let first = argus_core::actions::Processors::of_group(0, 1);
+        let Reply::Cores(limits) = server
+            .call(Operation::ApplyRule {
+                pid,
+                create_time: time,
+                priority: None,
+                efficiency: None,
+                io_priority: None,
+                memory_priority: Some(argus_core::actions::MemoryPriority::Low),
+                cores: Some(argus_core::actions::CoreChange {
+                    sets: Some(first.clone()),
+                    affinity: None,
+                }),
+            })
+            .unwrap()
+        else {
+            panic!("a rule that sets the cores tells them");
+        };
+        assert_eq!(limits.sets, first);
         assert_eq!(
             unsafe { GetPriorityClass(handle) },
             windows::Win32::System::Threading::ABOVE_NORMAL_PRIORITY_CLASS.0
@@ -1658,6 +1693,7 @@ pub(crate) mod tests {
                     counters: (0..512)
                         .map(|pid| (pid + 42, 1, 0, serial * 100, serial * 200))
                         .collect(),
+                    loopback: vec![(0, 0); 512],
                 })
             })
         };
@@ -1862,6 +1898,7 @@ pub(crate) mod tests {
                         epoch: "cold-test".into(),
                         elapsed_us: 1,
                         counters: vec![],
+                        loopback: vec![],
                     })
                 }),
                 crate::sensors::SensorMonitor::with_reader(move || {

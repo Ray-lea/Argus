@@ -159,7 +159,6 @@
     "source": "Source : {source}",
     "smuPending": "Lecture des capteurs étendus",
     "smuUnavailable": "Capteurs étendus indisponibles",
-    "smuUnsupported": "Table de capteurs non reconnue : {version}",
     "columnCore": "Cœur",
     "columnClock": "Fréquence",
     "columnEffective": "Fréquence effective",
@@ -421,6 +420,7 @@
       "serviceOutdated": "Pour afficher plus de données SMART, mettez à jour le service privilégié dans Paramètres → Autorisations.",
       "smartDisabled": "SMART est désactivé sur cet appareil."
     },
+    "vendorDriver": "Ce disque est géré par le pilote de stockage du fabricant ({driver}). Les requêtes d’état peuvent amener certains de ces pilotes à déstabiliser Windows ; Argus ne lit donc l’état et la température que par le pilote NVMe fourni avec Windows.",
     "device": "Informations sur le périphérique",
     "model": "Modèle",
     "firmware": "Micrologiciel",

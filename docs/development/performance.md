@@ -105,7 +105,7 @@ cargo build --release -p argus-window-probe --features capture
 
 ### 测量场景
 
-`tools/window-probe/scenarios` 提供八个预设场景文件。以下五个场景配合 `--fixture tools/window-probe/fixtures/desktop.json --stream-fixture` 使用：
+`tools/window-probe/scenarios` 提供九个预设场景文件。以下五个场景配合 `--fixture tools/window-probe/fixtures/desktop.json --stream-fixture` 使用：
 
 - `process-scroll.json`：在进程页的应用视图与列表视图中，用滚轮连续上下滚动并在半程推进采样。
 - `sampling.json`：在进程页、CPU 总览和多核视图中，每秒推进一次采样。
@@ -113,10 +113,11 @@ cargo build --release -p argus-window-probe --features capture
 - `stationary-pages.json`：在进程页、性能页各设备、历史页、服务页与设置页停留，每秒推进一次采样。
 - `high-speed-scroll.json`：在进程页两种视图与注入 240 行合成数据的服务页高速纵向滚动，并在历史页横向平移曲线与纵向滚动进程表。
 
-以下三个场景使用实时采样，不传 `--fixture`：
+以下四个场景使用实时采样，不传 `--fixture`：
 
 - `live-history-glide.json`：配合 `--history` 保留历史写入，依次测量进程页流畅曲线、服务页高速滚动，以及历史页在 5 分钟范围下跟随采样的曲线平移。
 - `tray-monitors.json`：将隐藏后释放内存设为 1 分钟，对照前台、最小化、进入托盘、等待内存回收与恢复显示，再组合启停**桌面监控**与**任务栏监控**测量前台与托盘开销。
+- `desktop-unseen.json`：在进程页与 CPU 总览依次测量正常显示、以 `desktopUnseen` 模拟锁屏或熄屏，以及恢复显示。
 - `page-churn.json`：将隐藏后释放内存设为 1 分钟，执行三轮跨页面、设备、视图、列表滚动、列配置对话框、深浅主题、组件预览及两个监控的切换与短时隐藏，最后测量静置与托盘回收后的内存。
 
 窗口缩放与长时驻留场景由 `chart-memory.mjs` 生成，用法见[曲线尺寸与图集](performance/scenarios.md#曲线尺寸与图集)。

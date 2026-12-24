@@ -1,6 +1,7 @@
 //! The desktop monitor's window, as the system sees it: never activated by
 //! a click, dragged by any point unless locked and never past its
-//! display's work area, a double click showing
+//! display's work area, or made wider or narrower by its left or right edge
+//! in the styles that can be; a double click showing
 //! Argus and a right click opening its menu; above other windows or among
 //! them, translucent or not, and passing clicks through when asked. The
 //! interface draws its content (`frontend::monitors`).
@@ -15,6 +16,7 @@ mod hover;
 pub(crate) use hover::{Placed, Spot, hovered, set_spots, shown_rect, spot, spot_count};
 
 use super::{RUNTIME, show_main, wide};
+use crate::native_runtime::{DesktopMonitorEvent, Fixed, Stretch};
 use crate::settings::{DeskLayout, DesktopMonitor};
 use argus_core::tr;
 use std::sync::Mutex;
@@ -32,10 +34,15 @@ use windows::core::PCWSTR;
 
 /// The window cannot be dragged.
 static LOCKED: AtomicBool = AtomicBool::new(false);
+/// Its left and right edges can be (`DesktopMonitor::stretches`).
+static STRETCHES: AtomicBool = AtomicBool::new(false);
+/// How far from an edge the pointer takes hold of it, pixels at 100 %.
+const GRIP: i32 = 6;
 /// Last layered alpha applied to the desktop monitor window (`0` when unset).
 static APPLIED_ALPHA: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 /// A press on the window: where the pointer and the window's client area
-/// were (screen pixels), and whether it has moved the window yet.
+/// were (screen pixels), the edge it took hold of, and whether it has moved
+/// the window or the edge yet.
 static PRESS: Mutex<Option<Press>> = Mutex::new(None);
 /// When the last click without a drag ended, for a double click.
 static CLICKED: Mutex<Option<Instant>> = Mutex::new(None);
@@ -47,7 +54,61 @@ static DISPLAY_CHANGES: Mutex<Option<(isize, smol::channel::Sender<()>)>> = Mute
 struct Press {
     pointer: POINT,
     origin: POINT,
+    /// The edge across from the one held, and how wide the window was.
+    held: Option<(Fixed, i32)>,
     moved: bool,
+}
+
+impl Press {
+    /// The edge held as the pointer is at `x`: no further than the edges of
+    /// the display it is on.
+    fn stretch(&self, x: i32, done: bool) -> Option<Stretch> {
+        let (fixed, width) = self.held?;
+        let travel = x - self.pointer.x;
+        let work = work_area(self.origin.x + width / 2, self.origin.y)?;
+        let (wanted, room) = match fixed {
+            Fixed::Left(left) => (width + travel, work.right - left),
+            Fixed::Right(right) => (width - travel, right - work.left),
+        };
+        Some(Stretch {
+            fixed,
+            width: wanted.min(room).max(1),
+            done,
+        })
+    }
+}
+
+/// The edge of the window the pointer at `x` would take hold of, `width`
+/// wide at `left`, by the edge across from it.
+fn grip(x: i32, left: i32, width: i32, reach: i32) -> Option<Fixed> {
+    let within = x - left;
+    if !(0..width).contains(&within) || width < 4 * reach {
+        None
+    } else if within < reach {
+        Some(Fixed::Right(left + width))
+    } else if within >= width - reach {
+        Some(Fixed::Left(left))
+    } else {
+        None
+    }
+}
+
+/// The edge under the pointer, if it can be dragged, and how wide the
+/// window is.
+fn grip_under(hwnd: HWND) -> Option<(Fixed, i32)> {
+    if !STRETCHES.load(Ordering::Relaxed) {
+        return None;
+    }
+    let mut client = RECT::default();
+    unsafe { GetClientRect(hwnd, &mut client) }.ok()?;
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd) }.max(96) as i32;
+    let edge = grip(
+        cursor().x,
+        client_origin(hwnd).x,
+        client.right,
+        GRIP * dpi / 96,
+    )?;
+    Some((edge, client.right))
 }
 
 /// How far the pointer travels before a press becomes a drag.
@@ -73,7 +134,7 @@ fn client_origin(hwnd: HWND) -> POINT {
     origin
 }
 
-fn emit(event: crate::native_runtime::DesktopMonitorEvent) {
+fn emit(event: DesktopMonitorEvent) {
     if let Some(app) = RUNTIME.host.get() {
         app.emit(crate::native_runtime::HostEvent::DesktopMonitor(event));
     }
@@ -115,10 +176,18 @@ unsafe extern "system" fn procedure(
             *PRESS.lock().unwrap() = Some(Press {
                 pointer: cursor(),
                 origin: client_origin(hwnd),
+                held: grip_under(hwnd),
                 moved: false,
             });
             unsafe { SetCapture(hwnd) };
             return LRESULT(0);
+        }
+        // Over an edge that can be dragged, the arrows that say so.
+        WM_SETCURSOR if u32::from(l.0 as u16) == HTCLIENT && grip_under(hwnd).is_some() => {
+            if let Ok(arrows) = unsafe { LoadCursorW(None, IDC_SIZEWE) } {
+                unsafe { SetCursor(Some(arrows)) };
+                return LRESULT(1);
+            }
         }
         // Without a press, GPUI sees the move first: the request for the
         // pointer resting comes after its own for the pointer leaving.
@@ -135,7 +204,14 @@ unsafe extern "system" fn procedure(
                 let now = cursor();
                 let (dx, dy) = (now.x - press.pointer.x, now.y - press.pointer.y);
                 let (tx, ty) = drag_threshold();
-                if (press.moved || dx.abs() >= tx || dy.abs() >= ty)
+                if press.held.is_some() {
+                    if press.moved || dx.abs() >= tx {
+                        press.moved = true;
+                        if let Some(stretch) = press.stretch(now.x, false) {
+                            emit(DesktopMonitorEvent::Stretch(stretch));
+                        }
+                    }
+                } else if (press.moved || dx.abs() >= tx || dy.abs() >= ty)
                     && let Some(work) = work_area(now.x, now.y)
                 {
                     press.moved = true;
@@ -160,12 +236,7 @@ unsafe extern "system" fn procedure(
                 let _ = ReleaseCapture();
             }
             match press {
-                Some(press) if press.moved => {
-                    let origin = client_origin(hwnd);
-                    emit(crate::native_runtime::DesktopMonitorEvent::Moved([
-                        origin.x, origin.y,
-                    ]));
-                }
+                Some(press) if press.moved => released(hwnd, &press),
                 Some(_) => {
                     let mut clicked = CLICKED.lock().unwrap();
                     let double = unsafe { GetDoubleClickTime() } as u128;
@@ -188,10 +259,7 @@ unsafe extern "system" fn procedure(
             if let Some(press) = PRESS.lock().unwrap().take()
                 && press.moved
             {
-                let origin = client_origin(hwnd);
-                emit(crate::native_runtime::DesktopMonitorEvent::Moved([
-                    origin.x, origin.y,
-                ]));
+                released(hwnd, &press);
             }
         }
         WM_RBUTTONDOWN => {
@@ -240,6 +308,76 @@ unsafe extern "system" fn procedure(
     unsafe { DefSubclassProc(hwnd, message, w, l) }
 }
 
+/// The end of a drag: where the window is, or how wide it is to be.
+fn released(hwnd: HWND, press: &Press) {
+    let event = match press.stretch(cursor().x, true) {
+        Some(stretch) => DesktopMonitorEvent::Stretch(stretch),
+        None => {
+            let origin = client_origin(hwnd);
+            DesktopMonitorEvent::Moved([origin.x, origin.y])
+        }
+    };
+    emit(event);
+}
+
+/// Has the system draw the window's edge and shadow, or nothing of it: a
+/// caption, which a pop-up of GPUI's has under its content, shows along the
+/// top of one that lets what lies behind it through. The content stays
+/// where it is on the screen.
+pub(crate) fn set_framed(window: super::WindowHandle, on: bool) {
+    let hwnd = window.0;
+    super::set_edge(hwnd, on);
+    let caption = WS_CAPTION.0 as isize;
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let wanted = if on {
+            style | caption
+        } else {
+            style & !caption
+        };
+        if wanted == style {
+            return;
+        }
+        let kept = client_origin(hwnd);
+        let mut size = RECT::default();
+        let _ = GetClientRect(hwnd, &mut size);
+        SetWindowLongPtrW(hwnd, GWL_STYLE, wanted);
+        let flags = SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER;
+        let _ = SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            0,
+            0,
+            flags | SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE,
+        );
+        // The frame around the content is another now: put it back.
+        let (mut frame, mut client) = (RECT::default(), RECT::default());
+        let _ = GetWindowRect(hwnd, &mut frame);
+        let _ = GetClientRect(hwnd, &mut client);
+        let origin = client_origin(hwnd);
+        let _ = SetWindowPos(
+            hwnd,
+            None,
+            kept.x - (origin.x - frame.left),
+            kept.y - (origin.y - frame.top),
+            size.right + (frame.right - frame.left) - client.right,
+            size.bottom + (frame.bottom - frame.top) - client.bottom,
+            flags,
+        );
+    }
+}
+
+/// Where a client area of `width` × `height` goes whose left edge is to be
+/// at `x`: inside the display's work area.
+pub(crate) fn stretched(x: i32, y: i32, width: i32, height: i32) -> (i32, i32) {
+    match work_area(x + width / 2, y) {
+        Some(work) => inside(x, y, width, height, work),
+        None => (x, y),
+    }
+}
+
 /// Moves the window so that its client area's top-left corner is at (x, y).
 fn move_client(hwnd: HWND, x: i32, y: i32) {
     let origin = client_origin(hwnd);
@@ -276,11 +414,13 @@ fn menu(hwnd: HWND) {
             return;
         };
         let look_items = [
-            (10, tr!("components.desktop.menu.list"), MF_STRING),
-            (11, tr!("components.desktop.menu.curves"), MF_STRING),
-            (12, tr!("components.desktop.menu.gauges"), MF_STRING),
+            (10, tr!("components.desktop.menu.tiles"), MF_STRING),
+            (11, tr!("components.desktop.menu.matrix"), MF_STRING),
+            (12, tr!("components.desktop.menu.list"), MF_STRING),
+            (13, tr!("components.desktop.menu.curves"), MF_STRING),
+            (14, tr!("components.desktop.menu.gauges"), MF_STRING),
             (0, String::new(), MF_SEPARATOR),
-            (13, tr!("components.desktop.menu.strip"), MF_STRING),
+            (15, tr!("components.desktop.menu.strip"), MF_STRING),
         ];
         let look_texts: Vec<Vec<u16>> = look_items.iter().map(|(_, text, _)| wide(text)).collect();
         for ((id, _, flags), text) in look_items.iter().zip(&look_texts) {
@@ -292,12 +432,14 @@ fn menu(hwnd: HWND) {
             let _ = AppendMenuW(looks, *flags, *id, text);
         }
         let chosen = match (monitor.layout, monitor.style) {
-            (DeskLayout::Strip, _) => 13,
-            (DeskLayout::Panel, DeskStyle::List) => 10,
-            (DeskLayout::Panel, DeskStyle::Curves) => 11,
-            (DeskLayout::Panel, DeskStyle::Gauges) => 12,
+            (DeskLayout::Strip, _) => 15,
+            (DeskLayout::Panel, DeskStyle::Tiles) => 10,
+            (DeskLayout::Panel, DeskStyle::Matrix) => 11,
+            (DeskLayout::Panel, DeskStyle::List) => 12,
+            (DeskLayout::Panel, DeskStyle::Curves) => 13,
+            (DeskLayout::Panel, DeskStyle::Gauges) => 14,
         };
-        let _ = CheckMenuRadioItem(looks, 10, 13, chosen, MF_BYCOMMAND.0);
+        let _ = CheckMenuRadioItem(looks, 10, 15, chosen, MF_BYCOMMAND.0);
         let items = [
             (1, tr!("components.desktop.menu.open"), MF_STRING),
             (0, String::new(), MF_SEPARATOR),
@@ -355,13 +497,15 @@ fn menu(hwnd: HWND) {
             3 => DeskMenuAction::Locked,
             4 => DeskMenuAction::Settings,
             5 => DeskMenuAction::Hide,
-            10 => DeskMenuAction::LookPanel(DeskStyle::List),
-            11 => DeskMenuAction::LookPanel(DeskStyle::Curves),
-            12 => DeskMenuAction::LookPanel(DeskStyle::Gauges),
-            13 => DeskMenuAction::LookStrip,
+            10 => DeskMenuAction::LookPanel(DeskStyle::Tiles),
+            11 => DeskMenuAction::LookPanel(DeskStyle::Matrix),
+            12 => DeskMenuAction::LookPanel(DeskStyle::List),
+            13 => DeskMenuAction::LookPanel(DeskStyle::Curves),
+            14 => DeskMenuAction::LookPanel(DeskStyle::Gauges),
+            15 => DeskMenuAction::LookStrip,
             _ => return,
         };
-        emit(crate::native_runtime::DesktopMonitorEvent::Menu(item));
+        emit(DesktopMonitorEvent::Menu(item));
     }
 }
 
@@ -550,6 +694,7 @@ pub(crate) fn show(
 ) {
     let hwnd = window.0;
     LOCKED.store(monitor.locked, Ordering::Relaxed);
+    STRETCHES.store(monitor.stretches(), Ordering::Relaxed);
     let alpha = (f32::from(monitor.opacity.clamp(10, 100)) * 2.55).round() as u8;
     unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
@@ -633,7 +778,7 @@ pub(crate) fn visible(window: super::WindowHandle) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{after_display_change, client_size, inside, kept};
+    use super::{Fixed, after_display_change, client_size, grip, inside, kept};
     use windows::Win32::Foundation::RECT;
 
     const WORK: RECT = RECT {
@@ -720,6 +865,19 @@ mod tests {
             bottom: 984,
         };
         assert_eq!(inside(-100, 20, 264, 300, left), (-264, 20));
+    }
+
+    #[test]
+    fn an_edge_is_held_from_a_few_pixels_inside_it() {
+        // At the left the right edge stays, at the right the left one.
+        assert_eq!(grip(100, 100, 336, 6), Some(Fixed::Right(436)));
+        assert_eq!(grip(105, 100, 336, 6), Some(Fixed::Right(436)));
+        assert_eq!(grip(106, 100, 336, 6), None);
+        assert_eq!(grip(430, 100, 336, 6), Some(Fixed::Left(100)));
+        assert_eq!(grip(436, 100, 336, 6), None);
+        assert_eq!(grip(99, 100, 336, 6), None);
+        assert_eq!(Fixed::Right(436).left(200), 236);
+        assert_eq!(Fixed::Left(100).left(200), 100);
     }
 
     #[test]

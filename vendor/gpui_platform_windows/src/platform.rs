@@ -700,6 +700,7 @@ impl WindowsPlatform {
                     if stop.load(Ordering::Acquire) {
                         break;
                     }
+                    let continuing = invalidated;
                     invalidated = false;
                     for hwnd in windows.read().iter() {
                         if !hwnd.is_presented() {
@@ -712,6 +713,22 @@ impl WindowsPlatform {
                         invalidated = true;
                         if let Some(signal_at) = signal_at {
                             hwnd.frame_signal.record(signal_at, signal_source);
+                        }
+                        // WM_PAINT can wait behind a stream of ordinary messages.
+                        // Keep the initial invalidation, then queue at most one
+                        // animation frame while this clock is running.
+                        if continuing
+                            && hwnd.frame_demand.post_frame(|| unsafe {
+                                PostMessageW(
+                                    Some(hwnd.as_raw()),
+                                    WM_GPUI_FRAME_READY,
+                                    WPARAM(validation_number),
+                                    LPARAM(0),
+                                )
+                                .is_ok()
+                            })
+                        {
+                            continue;
                         }
                         unsafe {
                             RedrawWindow(Some(hwnd.as_raw()), None, None, RDW_INVALIDATE)

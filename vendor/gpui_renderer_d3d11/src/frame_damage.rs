@@ -68,6 +68,56 @@ impl Damage {
         }
     }
 
+    /// Clip only the prefix-to-buffer copies. The repair itself will be
+    /// cleared and drawn from scratch. Keep presentation damage unchanged.
+    pub(super) fn omit_repair(
+        &mut self,
+        repair: RECT,
+        expand: bool,
+        width: u32,
+        height: u32,
+    ) -> RECT {
+        let Self::Rects(rects) = self else {
+            // A stale swap-chain buffer needs every pixel restored, but a
+            // complete scissored draw supplies the repair itself. Keep the
+            // surrounding strips separate even when they touch.
+            let viewport = RECT {
+                left: 0,
+                top: 0,
+                right: width as i32,
+                bottom: height as i32,
+            };
+            if overlaps(&viewport, &repair) {
+                *self = Self::Rects(subtract_rect(viewport, repair).collect());
+            }
+            return repair;
+        };
+        // The repair normally covers a single merged region. Avoid both
+        // allocation for the exact match and splitting unrelated rectangles.
+        if let Some(i) = rects.iter().position(|r| *r == repair) {
+            rects.swap_remove(i);
+            return repair;
+        }
+        let Some(i) = rects.iter().position(|r| {
+            r.left <= repair.left
+                && r.top <= repair.top
+                && r.right >= repair.right
+                && r.bottom >= repair.bottom
+        }) else {
+            return repair;
+        };
+        let outer = rects.swap_remove(i);
+        // On a full prefix draw, extending the scissor over a few thin
+        // strips saves up to four copies. Never expand into composed sprites.
+        let area = |r: RECT| (r.right - r.left) as u64 * (r.bottom - r.top) as u64;
+        if expand && area(outer) - area(repair) <= (area(repair) / 8).min(128 * 1024) {
+            return outer;
+        }
+        // Merging the strips would reintroduce the pixels just removed.
+        rects.extend(subtract_rect(outer, repair));
+        repair
+    }
+
     pub(super) fn pixels(&self, width: u32, height: u32) -> u64 {
         match self {
             Self::Full => u64::from(width) * u64::from(height),
@@ -105,6 +155,8 @@ pub(super) struct Frames {
     pub(super) unpresented: Damage,
     /// Flips still to report the whole window (`showing_again`).
     whole_flips: u8,
+    /// Consecutive animated flips declined without rotating buffer zero.
+    busy_flips: u8,
 }
 
 /// How many flips report the whole window after the swap chain shows the
@@ -124,6 +176,7 @@ impl Frames {
             changes: VecDeque::new(),
             unpresented: Damage::Full,
             whole_flips: 0,
+            busy_flips: 0,
         }
     }
 
@@ -172,7 +225,22 @@ impl Frames {
 
     /// The last drawn frame reached the screen.
     pub(super) fn presented(&mut self) {
+        self.busy_flips = 0;
         self.unpresented = Damage::NONE;
+    }
+
+    pub(super) fn deferred(&mut self, animation: bool) {
+        self.busy_flips = if animation {
+            self.busy_flips.saturating_add(1)
+        } else {
+            0
+        };
+    }
+
+    /// A single missed slot is common on a busy desktop. Only let a newer
+    /// animation supersede queued frames after missing two in succession.
+    pub(super) fn catch_up(&self, animation: bool) -> bool {
+        animation && self.busy_flips >= 2
     }
 
     /// The swap chain presented its back buffer and returns the next one.
@@ -182,6 +250,7 @@ impl Frames {
     }
 
     pub(super) fn forget(&mut self) {
+        self.busy_flips = 0;
         self.buffers.fill(None);
         self.changes.clear();
         self.unpresented = Damage::Full;
@@ -216,4 +285,101 @@ pub(super) fn passes(rects: &[RECT]) -> Vec<RECT> {
         right: a.right.max(r.right),
         bottom: a.bottom.max(r.bottom),
     })]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Damage, RECT};
+
+    #[test]
+    fn busy_animation_keeps_damage_and_resets_after_delivery() {
+        let mut frames = super::Frames::new(3);
+        frames.presented();
+        frames.drew(Damage::Rects(vec![RECT {
+            left: 1,
+            top: 2,
+            right: 5,
+            bottom: 6,
+        }]));
+        frames.deferred(true);
+        assert!(!frames.catch_up(true));
+        frames.deferred(true);
+        assert!(frames.catch_up(true));
+        assert!(!frames.catch_up(false));
+        assert_eq!(frames.unpresented.pixels(8, 8), 16);
+        assert_eq!(frames.stale().pixels(8, 8), 0);
+        frames.flipped();
+        frames.presented();
+        assert!(!frames.catch_up(true));
+        frames.deferred(true);
+        frames.deferred(false);
+        frames.deferred(true);
+        assert!(!frames.catch_up(true));
+        frames.deferred(true);
+        frames.forget();
+        assert!(!frames.catch_up(true));
+    }
+
+    #[test]
+    fn restore_excludes_just_the_repaint_and_preserves_unrelated_damage() {
+        let rect = |left, top, right, bottom| RECT {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        let outer = rect(1, 2, 101, 102);
+        let separate = rect(125, 12, 135, 22);
+        for repair in [outer, rect(1, 2, 100, 97), rect(3, 5, 95, 98)] {
+            let mut copies = Damage::Rects(vec![outer, separate]);
+            assert_eq!(copies.omit_repair(repair, false, 150, 120), repair);
+            assert!(!copies.reaches(&[repair]));
+            assert!(copies.reaches(&[separate]));
+            let cleared = Damage::Rects(vec![repair]);
+            assert_eq!(copies.pixels(150, 120) + cleared.pixels(150, 120), 10100);
+        }
+        let mut copies = Damage::Rects(vec![outer, separate]);
+        assert_eq!(
+            copies.omit_repair(rect(3, 4, 99, 100), true, 150, 120),
+            outer
+        );
+        assert_eq!(copies, Damage::Rects(vec![separate]));
+        let mut copies = Damage::Rects(vec![outer, separate]);
+        let small = rect(20, 22, 80, 82);
+        assert_eq!(copies.omit_repair(small, true, 150, 120), small);
+        assert_eq!(copies.pixels(150, 120), 6500);
+    }
+
+    #[test]
+    fn full_restore_and_scissor_cover_every_pixel_exactly_once() {
+        for (left, top, right, bottom) in [
+            (2, 1, 9, 7),
+            (0, 0, 11, 8),
+            (0, 1, 11, 6),
+            (9, 6, 11, 8),
+            (-1, -2, 5, 6),
+            (4, 3, 14, 12),
+            (12, 3, 14, 9),
+        ] {
+            let repair = RECT {
+                left,
+                top,
+                right,
+                bottom,
+            };
+            let mut copies = Damage::Full;
+            assert_eq!(copies.omit_repair(repair, true, 11, 8), repair);
+            for y in 0..8 {
+                for x in 0..11 {
+                    let inside =
+                        |r: &RECT| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+                    let copied = match &copies {
+                        Damage::Full => 1,
+                        Damage::Rects(rects) => rects.iter().filter(|r| inside(r)).count(),
+                    };
+                    assert_eq!(copied + usize::from(inside(&repair)), 1);
+                }
+            }
+        }
+    }
 }

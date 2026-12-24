@@ -27,7 +27,8 @@ fn main() {
         while *ptr.add(len) != 0 { len += 1; }
         String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len))
     };
-    let directory = PathBuf::from(command.split_once("_?=").expect("NSIS install argument").1);
+    // Windows PowerShell's Start-Process ends the command line with a space; NSIS trims it from $INSTDIR.
+    let directory = PathBuf::from(command.split_once("_?=").expect("NSIS install argument").1.trim_end_matches(' '));
     let executable = std::env::current_exe().unwrap();
     assert_ne!(executable.parent(), Some(directory.as_path()));
     fs::write(directory.join("executed-copy.txt"), executable.to_str().unwrap()).unwrap();

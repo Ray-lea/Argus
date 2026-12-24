@@ -1,0 +1,12 @@
+{
+  "about": "检查设置指定的语言插件不存在时：本次启动显示设置中的内置语言，语言插件卡片说明原因，单击“停用”后说明消失、设置不再指定插件。",
+  "window": [900, 700],
+  "run": { "settings": { "languagePlugin": "contoso.absent" } },
+  "steps": [
+    { "control": { "page": "settings", "settingsSection": "language", "pointerOutside": true }, "wait": 600,
+      "inspect": "layout", "label": "missing",
+      "expect": { "languagePlugins.shown": null, "languagePlugins.problem": "missing", "languagePlugins.listed": [] }, "capture": "missing" },
+    { "control": { "clickAnchor": "plugin-give-up", "pointerOutside": true }, "wait": 600, "inspect": "layout", "label": "given-up",
+      "expect": { "languagePlugins.problem": null }, "capture": "given-up" }
+  ]
+}
