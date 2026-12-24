@@ -957,6 +957,147 @@ fn historical_memory_ranking_selects_before_the_500_row_limit() {
     assert_eq!(result["processes"][0]["memoryPeakMiB"], 800.);
 }
 
+fn follow(pid: u32, metrics: &[ProcessMetric], from: i64, points: usize) -> Query {
+    Query::ProcessHistory {
+        pid,
+        metrics: metrics.to_vec(),
+        from,
+        to: NOW,
+        points,
+    }
+}
+
+#[test]
+fn one_process_is_followed_while_it_was_recorded() {
+    let from = NOW - 20_000;
+    let query = follow(7, &[ProcessMetric::Memory, ProcessMetric::Cpu], from, 4);
+    let result = recorded_answer("follow", query, |rec| {
+        for i in 0..4 {
+            let mut sample = Snapshot {
+                timestamp: from + i * 5000,
+                processes: vec![row(8, 0, "other.exe", 50., 900)],
+                ..Default::default()
+            };
+            // Gone in the third sample.
+            if i != 2 {
+                let grown = 100 * (i as u64 + 1);
+                sample
+                    .processes
+                    .push(row(7, 0, "grows.exe", 2. * i as f32, grown));
+            }
+            rec.record(&sample);
+        }
+        rec.stop(false);
+    });
+    assert_eq!(result["bucketSeconds"], 5);
+    assert_eq!(result["at"].as_array().unwrap().len(), 4);
+    assert_eq!(result["found"], 1);
+    let process = &result["processes"][0];
+    assert_eq!(process["name"], "grows.exe");
+    assert_eq!(process["memoryPeakMiB"], 400.);
+    assert_eq!(
+        process["series"],
+        serde_json::json!({
+            "memoryMiB": [100., 200., null, 400.],
+            "cpuPercent": [0., 2., null, 6.],
+        })
+    );
+}
+
+#[test]
+fn a_process_is_followed_no_further_than_the_end_asked_for() {
+    let from = NOW - 20_000;
+    // Three buckets of whole seconds go on for 2.3 s after the end, into the
+    // third sample.
+    let query = Query::ProcessHistory {
+        pid: 7,
+        metrics: vec![ProcessMetric::Memory],
+        from,
+        to: from + 9700,
+        points: 3,
+    };
+    let result = recorded_answer("follow-end", query, |rec| {
+        for i in 0..4 {
+            let grown = 100 * (i as u64 + 1);
+            rec.record(&Snapshot {
+                timestamp: from + i * 5000,
+                processes: vec![row(7, 0, "grows.exe", 5., grown)],
+                ..Default::default()
+            });
+        }
+        rec.stop(false);
+    });
+    assert_eq!(result["bucketSeconds"], 4);
+    assert_eq!(result["at"].as_array().unwrap().len(), 3);
+    assert_eq!(result["recordedSeconds"], 9);
+    let process = &result["processes"][0];
+    assert_eq!(process["memoryPeakMiB"], 200.);
+    assert_eq!(process["lastSeen"], iso(from + 5000, 8 * 3600));
+    assert_eq!(process["series"]["memoryMiB"][2], 200.);
+}
+
+#[test]
+fn a_reused_process_id_is_told_apart_newest_first() {
+    let from = NOW - 15_000;
+    let query = follow(7, &[ProcessMetric::Memory], from, 3);
+    let result = recorded_answer("reused", query, |rec| {
+        for (i, name) in ["same.exe", "same.exe", "other.exe"]
+            .into_iter()
+            .enumerate()
+        {
+            let started = from + i as i64 * 5000;
+            let mut process = row(7, 0, name, 5., 100 * (i as u64 + 1));
+            process.create_time = ProcessBirthMs(started);
+            rec.record(&Snapshot {
+                timestamp: started,
+                processes: vec![process],
+                ..Default::default()
+            });
+        }
+        rec.stop(false);
+    });
+    assert_eq!(result["found"], 3);
+    let told: Vec<_> = result["processes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["name"].clone(), p["series"]["memoryMiB"].clone()))
+        .collect();
+    use serde_json::json;
+    assert_eq!(
+        told,
+        [
+            (json!("other.exe"), json!([null, null, 300.])),
+            (json!("same.exe"), json!([null, 200., null])),
+            (json!("same.exe"), json!([100., null, null])),
+        ]
+    );
+}
+
+#[test]
+fn an_unrecorded_process_is_refused_as_unavailable() {
+    let dir = std::env::temp_dir().join(format!("argus-mcp-unseen-{}", std::process::id()));
+    history::prepare_directory(&dir, None).unwrap();
+    let mut fake = machine();
+    fake.history = Some(dir.clone());
+    let query = follow(7, &[ProcessMetric::Cpu], NOW - 10_000, 2);
+    let (reason, message) = ask(&fake, query.clone()).unwrap_err();
+    assert_eq!(reason, Refusal::Unavailable);
+    assert!(message.starts_with("Nothing was recorded"), "{message}");
+    let mut recorder = history::HistoryRecorder::new(dir.clone());
+    record_cpu(&mut recorder, NOW - 10_000, 5.);
+    recorder.stop(false);
+    let (reason, message) = ask(&fake, query).unwrap_err();
+    assert_eq!(reason, Refusal::Unavailable);
+    assert!(message.starts_with("Process 7 is not"), "{message}");
+    for (metrics, points) in [(&[][..], 2), (&[ProcessMetric::Cpu][..], 0)] {
+        let refused = ask(&fake, follow(7, metrics, NOW - 10_000, points));
+        assert_eq!(refused.unwrap_err().0, Refusal::Invalid);
+    }
+    drop(recorder);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn an_empty_history_folder_answers_with_nothing_recorded() {
     let dir = std::env::temp_dir().join(format!("argus-automation-{}", std::process::id()));

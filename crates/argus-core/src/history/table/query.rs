@@ -1,4 +1,4 @@
-//! A table query: per instance, the totals over the range and its trend,
+//! A table query: per instance, the totals over the range and its trends,
 //! folded day by day from summaries and frames.
 use super::prepared::PreparedDayTable;
 use super::*;
@@ -7,6 +7,8 @@ use super::*;
 pub(in crate::history) struct TableBinning {
     pub(super) from: i64,
     pub(super) to: i64,
+    /// Where the last bin ends: `to`, or after it for bins of a given width.
+    pub(super) end: i64,
     pub(super) points: usize,
 }
 
@@ -14,7 +16,7 @@ impl TableBinning {
     #[inline]
     pub(in crate::history) fn bin(self, ts: i64) -> usize {
         (((i128::from(ts) - i128::from(self.from)) * self.points as i128
-            / (i128::from(self.to) - i128::from(self.from))) as usize)
+            / (i128::from(self.end) - i128::from(self.from))) as usize)
             .min(self.points.saturating_sub(1))
     }
 
@@ -23,7 +25,7 @@ impl TableBinning {
         if self.points == 0 {
             return finish;
         }
-        let delta = i128::from(self.to) - i128::from(self.from);
+        let delta = i128::from(self.end) - i128::from(self.from);
         let bound = i128::from(self.from)
             + (delta * (bin as i128 + 1) + self.points as i128 - 1) / self.points as i128;
         finish.min(bound as i64)
@@ -66,6 +68,7 @@ impl TrendKey {
 }
 
 /// The sums of one observation that a trend can follow.
+#[derive(Clone, Copy)]
 pub(in crate::history) struct Observed {
     cpu: f64,
     gpu: f64,
@@ -74,6 +77,61 @@ pub(in crate::history) struct Observed {
     net_ms: i64,
     disk: f64,
     disk_ms: i64,
+}
+
+impl Observed {
+    /// Those of a summary, which is an observation of `t.seen` ms.
+    #[inline]
+    pub(super) fn of(t: &Totals) -> Self {
+        Self {
+            cpu: t.cpu,
+            gpu: t.gpu,
+            mem_sum: t.mem_sum,
+            net: t.net,
+            net_ms: t.net_ms,
+            disk: t.disk,
+            disk_ms: t.disk_ms,
+        }
+    }
+
+    /// The point of each of `keys`: a sum, and the milliseconds it is over,
+    /// none of either where that use was not recorded.
+    #[inline]
+    pub(super) fn points(
+        &self,
+        keys: &[TrendKey],
+        span: i64,
+    ) -> impl ExactSizeIterator<Item = (f64, i64)> + Clone {
+        keys.iter().map(move |key| {
+            let (v, n) = key.of_observed(self, span);
+            if n > 0 { (v, n) } else { (0., 0) }
+        })
+    }
+}
+
+/// Whether an observation has nothing to add to any trend.
+#[inline]
+pub(super) fn nothing_measured(mut points: impl Iterator<Item = (f64, i64)>) -> bool {
+    points.all(|(_, n)| n <= 0)
+}
+
+/// Adds an observation's points to the last ones of `trend`, which holds one
+/// of every key for each bin, if those are of `bin`.
+#[inline]
+pub(super) fn add_to_last<B: Copy + PartialEq>(
+    trend: &mut [(B, f64, i64)],
+    bin: B,
+    points: impl ExactSizeIterator<Item = (f64, i64)>,
+) -> bool {
+    let last = trend.len().saturating_sub(points.len());
+    if trend.get(last).is_none_or(|point| point.0 != bin) {
+        return false;
+    }
+    for (point, (v, n)) in trend[last..].iter_mut().zip(points) {
+        point.1 += v;
+        point.2 += n;
+    }
+    true
 }
 
 /// `t.merge(Totals::observation(*m, ts, span))` without building the
@@ -192,11 +250,12 @@ impl<'a> DayFrames<'a> {
 }
 
 pub(in crate::history) struct TableQuery<'a> {
-    from: i64,
-    to: i64,
-    key: &'a str,
-    trend_key: TrendKey,
-    points: usize,
+    pub(super) from: i64,
+    pub(super) to: i64,
+    /// `TableBinning::end`.
+    pub(super) bins_end: i64,
+    pub(super) trend_keys: &'a [TrendKey],
+    pub(super) points: usize,
     pub(in crate::history) recorded: i64,
     pub(in crate::history) rows: Vec<(Identity, Instance)>,
     id_to_row: quant::FastMap<Identity, u32>,
@@ -207,6 +266,8 @@ pub(in crate::history) struct TableQuery<'a> {
     /// numbers by channel of the day being read (`day`).
     pub(super) adapters: Vec<String>,
     numbers: Vec<Option<u16>>,
+    /// Only the instances of this process ID; every process without it.
+    pub(super) only: Option<u32>,
     roll_lz_buf: Vec<u8>,
     roll_batch: Vec<(usize, Totals)>,
 }
@@ -214,16 +275,23 @@ pub(in crate::history) struct TableQuery<'a> {
 #[derive(Default)]
 pub(in crate::history) struct Instance {
     pub(in crate::history) totals: Totals,
+    /// For each bin the instance was measured in, in order, a point of every
+    /// key of the query: the bin, the sum and the milliseconds it is over.
     pub(super) trend: Vec<(usize, f64, i64)>,
 }
 
 impl TableQuery<'_> {
-    pub(in crate::history) fn new(from: i64, to: i64, key: &str, points: usize) -> TableQuery<'_> {
+    pub(in crate::history) fn new(
+        from: i64,
+        to: i64,
+        trend_keys: &[TrendKey],
+        points: usize,
+    ) -> TableQuery<'_> {
         TableQuery {
             from,
             to,
-            key,
-            trend_key: TrendKey::of(key),
+            bins_end: to,
+            trend_keys,
             points,
             cells: 0,
             name_bytes: 0,
@@ -233,6 +301,7 @@ impl TableQuery<'_> {
             id_to_row: quant::FastMap::default(),
             adapters: Vec::new(),
             numbers: Vec::new(),
+            only: None,
             roll_lz_buf: Vec::with_capacity(16 * 1024),
             roll_batch: Vec::with_capacity(256),
         }
@@ -260,6 +329,7 @@ impl TableQuery<'_> {
         TableBinning {
             from: self.from,
             to: self.to,
+            end: self.bins_end,
             points: self.points,
         }
     }
@@ -270,6 +340,11 @@ impl TableQuery<'_> {
 
     pub(in crate::history) fn bin_end(&self, bin: usize, finish: i64) -> i64 {
         self.binning().bin_end(bin, finish)
+    }
+
+    #[inline]
+    fn wants(&self, id: &Identity) -> bool {
+        self.only.is_none_or(|pid| id.pid == pid)
     }
 
     #[inline]
@@ -304,29 +379,50 @@ impl TableQuery<'_> {
         let t = self.renumbered(t);
         self.rows[slot].1.totals.merge(t);
         if self.points != 0 {
-            let (v, n) = t.trend(self.key);
-            self.add_trend(slot, bin, v, n);
+            self.follow(slot, bin, Observed::of(&t), t.seen);
         }
     }
 
-    /// Adds `v` over `n` ms to the trend of row `slot` in `bin`; `false`
-    /// when the query has no room left for another trend point.
+    /// Adds an observation to the trends of row `slot` in `bin`.
     #[inline]
-    fn add_trend(&mut self, slot: usize, bin: usize, v: f64, n: i64) -> bool {
-        if n <= 0 {
+    fn follow(&mut self, slot: usize, bin: usize, o: Observed, span: i64) {
+        // Every table but those of one process ID has one trend. Its point is
+        // worked out once, before the row is looked at: a loop over the keys
+        // here made tables read frame by frame a tenth slower.
+        if let [key] = *self.trend_keys {
+            let point = key.of_observed(&o, span);
+            self.add_trends(slot, bin, std::iter::once(point));
+        } else {
+            self.follow_all(slot, bin, o, span);
+        }
+    }
+
+    /// `follow` for any number of keys, out of the way of the usual one.
+    #[inline(never)]
+    fn follow_all(&mut self, slot: usize, bin: usize, o: Observed, span: i64) {
+        self.add_trends(slot, bin, o.points(self.trend_keys, span));
+    }
+
+    /// Adds an observation's points, one of each key, to the trends of row
+    /// `slot` in `bin`; `false` when the query has no room left for more.
+    #[inline]
+    fn add_trends(
+        &mut self,
+        slot: usize,
+        bin: usize,
+        points: impl ExactSizeIterator<Item = (f64, i64)> + Clone,
+    ) -> bool {
+        if nothing_measured(points.clone()) {
             return true;
         }
-        let row = &mut self.rows[slot].1;
-        if let Some(last) = row.trend.last_mut().filter(|last| last.0 == bin) {
-            last.1 += v;
-            last.2 += n;
-        } else {
-            if self.cells >= MAX_QUERY_CELLS {
+        let trend = &mut self.rows[slot].1.trend;
+        if !add_to_last(trend, bin, points.clone()) {
+            if self.cells + points.len() > MAX_QUERY_CELLS {
                 self.exhausted = true;
                 return false;
             }
-            self.cells += 1;
-            row.trend.push((bin, v, n));
+            self.cells += points.len();
+            trend.extend(points.map(|(v, n)| (bin, v, n)));
         }
         true
     }
@@ -337,6 +433,9 @@ impl TableQuery<'_> {
         let mapped = day_map[day_id];
         if mapped != u32::MAX {
             return Some(mapped as usize);
+        }
+        if !self.wants(&ids[day_id]) {
+            return None;
         }
         let s = self.resolve_row_slot(&ids[day_id])?;
         day_map[day_id] = s as u32;
@@ -386,8 +485,7 @@ impl TableQuery<'_> {
         match merge_observation(&mut self.rows[slot].1.totals, m, ts, span) {
             Some(o) => {
                 if self.points != 0 {
-                    let (v, n) = self.trend_key.of_observed(&o, span);
-                    self.add_trend(slot, bin, v, n);
+                    self.follow(slot, bin, o, span);
                 }
             }
             None => self.merge_into_slot(slot, Totals::observation(*m, ts, span), bin),
@@ -397,7 +495,7 @@ impl TableQuery<'_> {
     /// Adds a summary of the day being read: its GPU shares in the day's
     /// channel numbers.
     pub(in crate::history) fn add(&mut self, id: &Identity, t: Totals, bin: usize) {
-        if self.exhausted {
+        if self.exhausted || !self.wants(id) {
             return;
         }
         let Some(slot) = self.resolve_row_slot(id) else {
@@ -417,8 +515,10 @@ impl TableQuery<'_> {
             };
             let totals = self.renumbered(row.totals);
             self.rows[slot].1.totals.merge(totals);
-            for (bin, v, n) in row.trend {
-                if !self.add_trend(slot, usize::from(bin), v, n) {
+            // A row has points only in a query with keys.
+            for bin in row.trend.chunks(self.trend_keys.len().max(1)) {
+                let points = bin.iter().map(|&(_, v, n)| (v, n));
+                if !self.add_trends(slot, usize::from(bin[0].0), points) {
                     return false;
                 }
             }

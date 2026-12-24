@@ -24,7 +24,7 @@ use argus_core::startup::StartupItem;
 use serde_json::{Map, Value, json};
 
 use super::format::{iso, kibps, mib, path, round1};
-use super::protocol::{HistorySort, ProcessSort, Query, Refusal, SeriesMetrics};
+use super::protocol::{HistorySort, ProcessMetric, ProcessSort, Query, Refusal, SeriesMetrics};
 
 /// What answers are made of. The host gives the instance's own state.
 pub trait Sources {
@@ -138,6 +138,13 @@ pub fn answer(query: &Query, sources: &dyn Sources) -> Result<Value, Refused> {
             sort,
             limit,
         } => history_processes(sources, *from, *to, *sort, *limit),
+        Query::ProcessHistory {
+            pid,
+            metrics,
+            from,
+            to,
+            points,
+        } => process_history(sources, *pid, metrics, *from, *to, *points),
         Query::HistoryMoment { at, limit } => moment(sources, *at, *limit),
         Query::Services { state, name, limit } => {
             services(sources, state.as_deref(), name.as_deref(), *limit)
@@ -815,6 +822,24 @@ fn events(sources: &dyn Sources, from: i64, to: i64, limit: usize) -> Result<Val
     }))
 }
 
+fn history_row(p: &history::TableProcess, time: &Times<'_>) -> Value {
+    json!({
+        "name": p.name,
+        "pid": p.pid,
+        "startedAt": p.create_time.map(|t| time.at(t)),
+        "cpuAveragePercent": round1(p.cpu),
+        "cpuPeakPercent": round1(p.cpu_max),
+        "memoryPeakMiB": mib(p.mem),
+        "diskReadMiB": p.disk_read.map(mib),
+        "diskWriteMiB": p.disk_write.map(mib),
+        "networkMiB": p.net.map(mib),
+        "gpuAveragePercent": round1(p.gpu),
+        "gpuMemoryPeakMiB": p.gpu_mem.map(mib),
+        "firstSeen": time.at(p.first),
+        "lastSeen": time.at(p.last),
+    })
+}
+
 fn history_processes(
     sources: &dyn Sources,
     from: i64,
@@ -831,23 +856,7 @@ fn history_processes(
         .processes
         .iter()
         .take(limit)
-        .map(|p| {
-            json!({
-                "name": p.name,
-                "pid": p.pid,
-                "startedAt": p.create_time.map(|t| time.at(t)),
-                "cpuAveragePercent": round1(p.cpu),
-                "cpuPeakPercent": round1(p.cpu_max),
-                "memoryPeakMiB": mib(p.mem),
-                "diskReadMiB": p.disk_read.map(mib),
-                "diskWriteMiB": p.disk_write.map(mib),
-                "networkMiB": p.net.map(mib),
-                "gpuAveragePercent": round1(p.gpu),
-                "gpuMemoryPeakMiB": p.gpu_mem.map(mib),
-                "firstSeen": time.at(p.first),
-                "lastSeen": time.at(p.last),
-            })
-        })
+        .map(|p| history_row(p, &time))
         .collect();
     Ok(json!({
         "recordedSeconds": table.recorded / 1000,
@@ -855,6 +864,89 @@ fn history_processes(
         "listed": table.processes.len(),
         "processes": shown,
         "note": "CPU and GPU are averaged over the recorded time; disk and network are totals over the range; memory is the peak.",
+    }))
+}
+
+/// The most processes that shared an ID an answer lists.
+const MAX_REUSED: usize = 5;
+
+fn process_history(
+    sources: &dyn Sources,
+    pid: u32,
+    metrics: &[ProcessMetric],
+    from: i64,
+    to: i64,
+    points: usize,
+) -> Result<Value, Refused> {
+    range(from, to)?;
+    if !(1..=5).contains(&metrics.len()) {
+        return Err(invalid("Ask for one to five metrics."));
+    }
+    if !(1..=200).contains(&points) {
+        return Err(invalid("`points` is 1 to 200."));
+    }
+    // Whole seconds, so that the buckets' times say where they start. The
+    // last one can be shorter: like the totals, it ends at `to`.
+    let bucket = to
+        .abs_diff(from)
+        .div_ceil(points as u64)
+        .next_multiple_of(1000);
+    let points = to.abs_diff(from).div_ceil(bucket);
+    let keys: Vec<_> = metrics
+        .iter()
+        .map(|metric| match metric {
+            ProcessMetric::Cpu => "cpu",
+            ProcessMetric::Memory => "mem",
+            ProcessMetric::Disk => "disk",
+            ProcessMetric::Network => "net",
+            ProcessMetric::Gpu => "gpu",
+        })
+        .collect();
+    let tables = with_history(sources, |dir| {
+        history::tables_of_pid(dir, from, to, &keys, bucket, pid)
+    })?;
+    let recorded = tables[0].recorded;
+    if recorded == 0 {
+        return Err(unavailable("Nothing was recorded in this range."));
+    }
+    // Every metric's table has the same rows in the same order.
+    let mut instances: Vec<_> = tables[0].processes.iter().enumerate().collect();
+    if instances.is_empty() {
+        return Err(unavailable(format!(
+            "Process {pid} is not in the history of this range: it was not running, or used too little to be recorded. get_history_processes lists the recorded processes."
+        )));
+    }
+    instances.sort_by_key(|(_, p)| std::cmp::Reverse((p.last, p.create_time)));
+    let time = Times(sources);
+    let shown: Vec<_> = instances
+        .iter()
+        .take(MAX_REUSED)
+        .map(|&(row, p)| {
+            let mut series = Map::new();
+            for (metric, table) in metrics.iter().zip(&tables) {
+                let (name, scale): (_, fn(f64) -> f64) = match metric {
+                    ProcessMetric::Cpu => ("cpuPercent", round1),
+                    ProcessMetric::Memory => ("memoryMiB", |v| mib(v as u64)),
+                    ProcessMetric::Disk => ("diskKiBps", kibps),
+                    ProcessMetric::Network => ("networkKiBps", kibps),
+                    ProcessMetric::Gpu => ("gpuPercent", round1),
+                };
+                let trend = &table.processes[row].trend;
+                let means: Vec<_> = trend.iter().map(|mean| mean.map(scale)).collect();
+                series.insert(name.to_owned(), json!(means));
+            }
+            let mut row = history_row(p, &time);
+            row["series"] = Value::Object(series);
+            row
+        })
+        .collect();
+    Ok(json!({
+        "recordedSeconds": recorded / 1000,
+        "bucketSeconds": bucket / 1000,
+        "at": (0..points as i64).map(|i| time.at(from + i * bucket as i64)).collect::<Vec<_>>(),
+        "found": instances.len(),
+        "processes": shown,
+        "note": "Series values are averages over the part of each bucket the process was recorded in; cpuAveragePercent and gpuAveragePercent are over all the recorded time of the range, so they are far lower for a process that ran for a short part of it. null means it was not recorded then: not running, Argus not recording, or using too little to be among the processes history keeps. Disk and network are also null while recording them for processes is turned off in Argus's settings. Network use that Argus could not measure is recorded as 0.",
     }))
 }
 
