@@ -325,6 +325,13 @@ impl Desktop {
                     "settings.userGroups.desc",
                     vec![self.user_grouping_setting(cx)],
                 ));
+                cards.push(self.setting_text(
+                    "groupByType",
+                    "LayersIcon",
+                    "settings.typeGroups.title",
+                    "settings.typeGroups.desc",
+                    vec![self.type_grouping_setting(cx)],
+                ));
                 let hold = self.toggle(
                     "holdOrder",
                     label("settings.holdOrder.title"),

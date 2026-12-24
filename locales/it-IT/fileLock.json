@@ -1,0 +1,60 @@
+{
+  "title": "Cosa sta usando il file",
+  "intro": "Trascinare un file o una cartella nella finestra per controllarlo.",
+  "dropZone": "Trascinare file o cartelle nella finestra oppure",
+  "pickFile": "Scegli file",
+  "pickFolder": "Scegli cartella",
+  "recheck": "Ricontrolla",
+  "checking": "Controllo in corso…",
+  "error": {
+    "notFound": "Impossibile trovare il file o la cartella.",
+    "failed": "Controllo non riuscito: {error}"
+  },
+  "none": "Nessun processo trovato che utilizza questo percorso.",
+  "found": {
+    "one": "Trovato {count} processo che utilizza questi file o cartelle.",
+    "many": "Trovati {count} di processi che utilizzano questi file o cartelle.",
+    "other": "Trovati {count} processi che utilizzano questi file o cartelle."
+  },
+  "kind": {
+    "service": "Servizio",
+    "explorer": "Esplora file",
+    "console": "Console",
+    "critical": "Critico di sistema"
+  },
+  "service": "Servizio {name}",
+  "handleCount": {
+    "one": "{count} handle",
+    "many": "{count} di handle",
+    "other": "{count} handle"
+  },
+  "showProcess": "Mostra in Processi",
+  "end": "Termina attività",
+  "checked": {
+    "one": "Controllato {count} file. {handles}",
+    "many": "Controllati {count} di file. {handles}",
+    "other": "Controllati {count} file. {handles}"
+  },
+  "handles": {
+    "service": {
+      "one": "Il servizio privilegiato ha controllato {count} handle.",
+      "many": "Il servizio privilegiato ha controllato {count} di handle.",
+      "other": "Il servizio privilegiato ha controllato {count} handle."
+    },
+    "local": {
+      "one": "Controllato {count} handle localmente.",
+      "many": "Controllati {count} di handle localmente.",
+      "other": "Controllati {count} handle localmente."
+    },
+    "unfinished": "La query degli handle non è stata completata."
+  },
+  "incomplete": "I risultati sono incompleti. Processi inaccessibili: {denied}; handle illeggibili: {skipped}; query scadute: {timeouts}. {limit}",
+  "limitReached": "È stato raggiunto il limite di query.",
+  "serviceHint": "Abilitare il servizio privilegiato in Impostazioni per controllare più processi di sistema.",
+  "unchecked": {
+    "one": "Impossibile controllare {count} altro file.",
+    "many": "Impossibile controllare {count} di altri file.",
+    "other": "Impossibile controllare {count} altri file."
+  },
+  "truncated": "La cartella contiene troppi file; sono stati controllati solo i primi {count}."
+}

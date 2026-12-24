@@ -8,7 +8,9 @@ use argus_core::{ProcessBirthMs, ProcessRow, Snapshot, SystemStats};
 
 use super::{Block, Metric, Share, blocks};
 use crate::columns::ProcessColumn;
-use crate::model::{ProcessOptions, Row, UserGroups, identity, process_rows, scoped_key};
+use crate::model::{
+    ProcessOptions, Row, TypeGrouping, UserGroups, identity, process_rows, scoped_key,
+};
 use crate::views::ProcessView;
 
 fn process(pid: u32, ppid: u32, name: &str, cpu: f32, private_ws: u64) -> ProcessRow {
@@ -64,6 +66,7 @@ fn listed(snapshot: &Arc<Snapshot>, mode: ProcessView, view: &View<'_>) -> Vec<R
             featured: None,
             users: view.users,
             user_folds: &folded,
+            type_grouping: TypeGrouping::Auto,
             open: false,
         },
     )
