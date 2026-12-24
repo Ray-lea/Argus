@@ -11,7 +11,7 @@
 - `columns` 的列定义与列偏好（`ProcessColumn`）
 - `visibility` 的系统进程筛选规则、`featured` 的关注进程匹配、`search_fold` 与 `type_ahead` 的列表搜索和直接键入，以及 `selection` 的多选（Ctrl、Shift 与全选）
 - `section_search`（设置页与组件页的分组和设置项搜索）与 `inspector`（进程检查页签与导出格式）
-- `history_series`（历史曲线分桶）与 `taskbar_layout`（任务栏监控排版）
+- `history_series`（历史曲线分桶）、`held_order`（暂停排序时历史页进程表的行序）与 `taskbar_layout`（任务栏监控排版）
 - `rate_scale`（磁盘、网络吞吐量图表的纵轴上限和单位标签）
 - `disk_health_sheet`（磁盘健康评估与多表响应式 `Sheet` 布局求解）
 - `monitor_projection`（桌面监控、任务栏监控与设备列表共用的仪表、曲线与设备键投影，以及读数在任务栏上的名称）与 `heat`（读数的偏高与严重等级及其持续判定）

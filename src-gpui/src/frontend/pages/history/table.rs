@@ -7,6 +7,7 @@ use super::marks::{MarkHints, mark_elements};
 use super::state::{Section, TableMode};
 use super::*;
 use argus_core::history::{FrameProcess, GpuAdapterUse, HistoryFrame, HistoryTable, TableProcess};
+use argus_view_logic::held_order::{keep_listed, keep_places};
 use argus_view_logic::name_marks;
 use widgets::Tone;
 mod trends;
@@ -25,13 +26,6 @@ const LIVE_GROUPS: usize = 40;
 
 /// The instances an open group lists; the rest share one row.
 const OPEN_INSTANCES: usize = 4;
-
-/// Moves the `items` that `held` lists to the front, in its order; the others
-/// follow in the order they have.
-fn keep_places<T, K: Eq + std::hash::Hash>(items: &mut [T], held: &[K], key: impl Fn(&T) -> K) {
-    let places: HashMap<&K, usize> = held.iter().enumerate().map(|(i, k)| (k, i)).collect();
-    items.sort_by_cached_key(|item| places.get(&key(item)).copied().unwrap_or(usize::MAX));
-}
 
 /// The header and every virtual row share this minimum. The vertical
 /// scrollbar has its own gutter outside the horizontal viewport.
@@ -382,6 +376,8 @@ struct Places {
     groups: Vec<String>,
     /// The instances listed under each open group.
     instances: HashMap<String, Vec<Instance>>,
+    /// Holding them lists other rows, or in another order, than sorting anew.
+    out_of_order: bool,
 }
 
 /// A line of the table: a category's heading (its groups, whether it is
@@ -608,16 +604,26 @@ impl Desktop {
             + 2.
     }
 
-    /// The groups the table lists, in order, for the test controls.
-    pub(super) fn history_table_groups(&self) -> Vec<&str> {
+    /// The groups the table lists, in order, and the PIDs under those open,
+    /// for the test controls.
+    pub(super) fn history_table_rows(&self) -> (Vec<&str>, Vec<&str>) {
         let cached = self.perf.history.table_cache.iter();
-        cached
-            .flat_map(|cached| &cached.data.rows)
-            .filter_map(|row| match row {
-                PreparedRow::Group { name, .. } => Some(name.as_str()),
-                _ => None,
-            })
-            .collect()
+        let (mut groups, mut instances) = (Vec::new(), Vec::new());
+        for row in cached.flat_map(|cached| &cached.data.rows) {
+            match row {
+                PreparedRow::Group { name, .. } => groups.push(name.as_str()),
+                PreparedRow::Instance { pid, .. } => instances.push(pid.as_str()),
+                PreparedRow::Heading { .. } | PreparedRow::Rest { .. } => {}
+            }
+        }
+        (groups, instances)
+    }
+
+    /// Whether the table lists the running processes out of the order it
+    /// sorts by, held there (`holds_order`).
+    pub(in crate::frontend) fn history_order_held(&self) -> bool {
+        let cached = self.perf.history.table_cache.as_ref();
+        cached.is_some_and(|cached| cached.places.out_of_order)
     }
 
     pub(in crate::frontend) fn history_table_redraw(
@@ -837,6 +843,7 @@ impl Desktop {
                         && cached.key.search == search
                 })
                 .map(|cached| cached.places.clone());
+            let held_groups = held.as_ref().map_or(&[][..], |held| &held.groups);
             let mut places = Places::default();
             let live_slice = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
             let recorded = |process| ProcRef::Recorded(process);
@@ -919,10 +926,10 @@ impl Desktop {
                 groups.sort_by(|a, b| busy(b).total_cmp(&busy(a)));
                 // Those listed stay listed: others only take the places of
                 // processes that exited.
-                if let Some(held) = &held {
-                    keep_places(&mut groups, &held.groups, |group| group.name_lower.clone());
-                }
-                groups.truncate(LIVE_GROUPS);
+                places.out_of_order |=
+                    keep_listed(&mut groups, LIVE_GROUPS, held_groups, |group| {
+                        group.name_lower.clone()
+                    });
             }
             groups.sort_by(|a, b| {
                 let order = match sort_index {
@@ -933,12 +940,14 @@ impl Desktop {
                 };
                 if descending { order.reverse() } else { order }
             });
-            if let Some(held) = &held {
-                keep_places(&mut groups, &held.groups, |group| group.name_lower.clone());
-            }
-            if live {
-                places.groups = groups.iter().map(|g| g.name_lower.clone()).collect();
-            }
+            // Each group in its place among those listed beside it.
+            let mut place = |members: &mut [usize]| {
+                let name = |index: &usize| groups[*index].name_lower.clone();
+                places.out_of_order |= keep_places(members, held_groups, name);
+                if live {
+                    places.groups.extend(members.iter().map(name));
+                }
+            };
             let section_of = |group: &Group<'_>| {
                 if live {
                     Section::of(
@@ -952,12 +961,13 @@ impl Desktop {
             let mut entries = Vec::new();
             if sort_index.is_none() {
                 for section in Section::ALL {
-                    let members = (0..groups.len())
+                    let mut members = (0..groups.len())
                         .filter(|i| section_of(&groups[*i]) == section)
                         .collect::<Vec<_>>();
                     if members.is_empty() {
                         continue;
                     }
+                    place(&mut members);
                     let open = searching || !self.perf.history.folded.contains(section.key());
                     entries.push(Entry::Heading(section, members.clone(), open));
                     if open {
@@ -965,7 +975,9 @@ impl Desktop {
                     }
                 }
             } else {
-                entries.extend((0..groups.len()).map(Entry::Row));
+                let mut members = (0..groups.len()).collect::<Vec<_>>();
+                place(&mut members);
+                entries.extend(members.into_iter().map(Entry::Row));
             }
             let missing_label: SharedString = label("format.missing").into();
             let format = |column: &Column, value: Option<f64>| -> SharedString {
@@ -1119,7 +1131,8 @@ impl Desktop {
                                 .as_ref()
                                 .and_then(|held| held.instances.get(&group.name_lower))
                             {
-                                keep_places(&mut instances, held, |process| process.instance());
+                                places.out_of_order |=
+                                    keep_places(&mut instances, held, |process| process.instance());
                             }
                             let rest = instances.split_off(instances.len().min(OPEN_INSTANCES));
                             if live {
@@ -1180,29 +1193,38 @@ impl Desktop {
         } else {
             None
         };
+        let was_held = self.history_order_held();
         self.perf.history.table_cache = Some(CachedHistoryTable {
             key: cache_key,
             data: prepared.clone(),
             places,
             lines: lines.clone(),
         });
+        if self.history_order_held() != was_held {
+            // The status bar says so too, and was drawn before the table.
+            let desktop = cx.entity_id();
+            window.defer(cx, move |window, _| window.request_view_redraw(desktop));
+        }
         let net_missing = prepared.net_missing;
         let net_shown = shown.iter().any(|c| c.key == "net");
         let column_name = |key: &str| label(&format!("history.column.{mode_key}.{key}"));
         // Each column as wide as set, or as its heading with the sort arrow
-        // and padding where that is wider: a heading in a longer language is
-        // not cut short, and the column keeps its width as the order changes.
+        // (or the pause mark in its place) and padding where that is wider: a
+        // heading in a longer language is not cut short, and the column keeps
+        // its width as the order changes.
         let widths: Rc<[f32]> = shown
             .iter()
             .map(|column| {
-                let heading = format!("{} ↓", column_name(column.key));
-                let text = theme::text_width(&heading, theme::font(12.), window, cx);
+                let name = column_name(column.key);
+                let text =
+                    |text: &str| f32::from(theme::text_width(text, theme::font(12.), window, cx));
+                let heading = text(&format!("{name} ↓")).max(text(&name) + 4. + 12.);
                 let mark = if column.key == "net" && net_missing {
                     12. + 4.
                 } else {
                     0.
                 };
-                column.width.max((f32::from(text) + 16. + mark).ceil())
+                column.width.max((heading + 16. + mark).ceil())
             })
             .collect();
         let min_width = columns_min_width(&widths, has_trend);
@@ -1706,6 +1728,9 @@ impl Desktop {
         let table = div()
             .id("history-processes")
             .relative()
+            // A key press (Esc closing a menu, the arrows) ends no hover here:
+            // the pointer is still on the list, and its rows stay held.
+            .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
             .on_hover(cx.listener(|this, hovered, window, cx| {
                 if *hovered {
                     this.table_chrome.pointer_in_table = true;
@@ -2231,7 +2256,9 @@ impl Desktop {
     ) -> AnyElement {
         let p = self.nav.palette;
         let active = key == sort_key;
-        let arrow = if !active {
+        // Rows held out of this order: `order_held_mark` takes the arrow's place.
+        let held = active && self.history_order_held();
+        let arrow = if !active || held {
             ""
         } else if descending {
             " ↓"
@@ -2260,6 +2287,7 @@ impl Desktop {
                 d.child(icon("ShieldAlertIcon", p.io).size(px(12.)))
             })
             .child(div().truncate().child(format!("{name}{arrow}")))
+            .when(held, |d| d.child(tables::order_held_mark(p.accent)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 if let Some(key) = column {
                     let order = tables::Sort {
@@ -2316,8 +2344,8 @@ fn sparkline(trend: Option<Vec<Option<f64>>>, color: Hsla) -> AnyElement {
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{
-        FrameProcess, MOMENT, Page, RANGE, TableProcess, columns_min_width, keep_places,
-        local_span, process_value, px, tables,
+        FrameProcess, MOMENT, Page, RANGE, TableProcess, columns_min_width, local_span,
+        process_value, px, tables,
     };
     use time::{Date, Month, PrimitiveDateTime, Time, UtcOffset};
 
@@ -2337,20 +2365,6 @@ mod tests {
         };
         assert_eq!(process_value(&row, "cpuTemp", Some(60.)), None);
         assert_eq!(process_value(&row, "disk", Some(60.)), Some(100.));
-    }
-
-    #[test]
-    fn held_rows_keep_their_places_and_new_ones_follow() {
-        let held = ["alpha", "gone", "beta", "gamma"];
-        // As sorted now: another order, two new, one gone.
-        let mut rows = vec!["new", "gamma", "alpha", "newer", "beta"];
-        keep_places(&mut rows, &held, |row| *row);
-        assert_eq!(rows, ["alpha", "beta", "gamma", "new", "newer"]);
-        // Cut to the rows there is room for, the held ones stay.
-        assert_eq!(rows[..3], ["alpha", "beta", "gamma"]);
-        let mut rows = vec!["beta", "alpha"];
-        keep_places(&mut rows, &[], |row| *row);
-        assert_eq!(rows, ["beta", "alpha"]);
     }
 
     #[test]

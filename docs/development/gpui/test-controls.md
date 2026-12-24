@@ -357,7 +357,6 @@
 | `performanceCardHeight` | 性能页详情卡片的内容高度，首次布局前为 `null` |
 | `cpuTemperatureHistory` | CPU 温度曲线最近 60 个样本的个数、其中缺测的个数与最新读数 |
 | `history` | 历史页的范围、视图、选区、曲线、数据点与悬停处，进程表选中行与焦点（`tableSelected`、`tableFocused`），范围对话框（`pickerState`） |
-| `history.tableGroups` | 历史页进程表中各分组的进程名，按显示的顺序；只含分组行，展开的分组下的进程实例行不计入 |
 | `watch` | 进程观察的 PID、状态、运行次数、数据点与缺测数，以及历史页上的曲线 |
 | `watchAction` | 仅模拟快照：最近一次发出的进程观察操作 |
 | `sections` | 两页列表中标出的分组、卡片的左侧位置与宽度，搜索后可见的分组与卡片数（`search`），收起的卡片（`folded`）与视野顶部的分组（`atTop`） |
@@ -411,5 +410,7 @@
 | `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称与 `desktop.spots` |
 | `tray` | 浮层状态（`adjust`/`cut`/`detail`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
 | `history.pickerState` | 自定义范围对话框状态：`range`、`column`、`picking` 与 `overview` |
+
+`history.tableGroups` 为历史页进程表各分组行的进程名，`history.tableInstances` 为展开的分组下各实例的 PID，均按显示的顺序。`history.heldOrder` 表示排序是否暂停，即所列各行与重新排序的结果不同。
 
 `monitors.taskbarReach` 按 100% 缩放像素报告监控位置，首次读取会触发监控此后 5 秒内计算，经一次刷新后为当前值。`monitors.taskbarLit` 报告物理像素高亮区；编辑窗口中名称框的输入在 `formValues` 中为 `name-<读数>`，设备的名称为 `name-<设备>-device`，输入后立即保存。

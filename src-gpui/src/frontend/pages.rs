@@ -351,6 +351,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         if self.set_history_page(next) && self.nav.page == Page::History {
+            // The process list goes, or comes anew, without a word of the pointer.
+            self.table_chrome.pointer_in_table = false;
             self.release_hidden_input_focus(window, cx);
             self.load_history(window, cx);
         }
