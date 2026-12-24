@@ -22,6 +22,7 @@ pub(crate) struct HostSnapshotPoller<T> {
     signal: Option<Signal>,
     cache: Arc<Mutex<Option<CachedSnapshot<T>>>>,
     last: Option<CachedSnapshot<T>>,
+    cleared: Option<Instant>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -37,7 +38,9 @@ impl<T: Send + 'static> HostSnapshotPoller<T> {
             .name(name.into())
             .spawn(move || {
                 while rx.recv().is_ok() {
-                    let value = read();
+                    let Some(value) = argus_core::standby::read(&mut read) else {
+                        continue;
+                    };
                     *shared.lock().unwrap_or_else(|p| p.into_inner()) = Some(CachedSnapshot {
                         value,
                         received: Instant::now(),
@@ -55,6 +58,7 @@ impl<T: Send + 'static> HostSnapshotPoller<T> {
             signal: thread.is_some().then_some(Signal::Trigger(tx)),
             cache,
             last: None,
+            cleared: None,
             thread,
         }
     }
@@ -70,7 +74,11 @@ impl<T: Send + 'static> HostSnapshotPoller<T> {
             .name(name.into())
             .spawn(move || {
                 cadence::run(rx, || {
-                    let value = read();
+                    // The host sampler can still be blocked in a driver when
+                    // the window receives the suspend notification.
+                    let Some(value) = argus_core::standby::read(&mut read) else {
+                        return;
+                    };
                     if let Ok(mut guard) = shared.lock() {
                         *guard = Some(CachedSnapshot {
                             value,
@@ -90,6 +98,7 @@ impl<T: Send + 'static> HostSnapshotPoller<T> {
             signal: thread.is_some().then_some(Signal::Cadence(tx)),
             cache,
             last: None,
+            cleared: None,
             thread,
         }
     }
@@ -115,6 +124,7 @@ impl<T> HostSnapshotPoller<T> {
     {
         if let Ok(guard) = self.cache.try_lock()
             && let Some(snapshot) = guard.as_ref()
+            && self.cleared.is_none_or(|at| snapshot.received >= at)
         {
             self.last = Some(snapshot.clone());
         }
@@ -123,6 +133,7 @@ impl<T> HostSnapshotPoller<T> {
 
     pub(crate) fn clear_last(&mut self) {
         self.last = None;
+        self.cleared = Some(Instant::now());
     }
 
     #[cfg(test)]

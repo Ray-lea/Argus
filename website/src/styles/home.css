@@ -177,8 +177,8 @@
   justify-content: center;
   gap: 6px;
   color: var(--ink-3);
-  font-size: 0.75rem;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 20px;
 }
 .hero-sponsors-head a {
   color: var(--accent-text);
@@ -192,19 +192,19 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
-  margin-top: 8px;
+  gap: 12px;
+  margin-top: 10px;
 }
 .hero-sponsor-card {
   position: relative;
   display: grid;
   align-content: space-between;
-  gap: 6px;
-  width: 260px;
-  min-height: 60px;
-  padding: 9px 14px 8px;
+  gap: 8px;
+  width: 288px;
+  min-height: 74px;
+  padding: 12px 16px 11px;
   border: 1px solid var(--stroke);
-  border-radius: 10px;
+  border-radius: 11px;
   background: var(--surface);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
   color: var(--ink);
@@ -214,8 +214,8 @@
     border-color 180ms ease,
     background-color 180ms ease,
     transform 220ms var(--ease);
-  --sponsor-lh: 20px;
-  --sponsor-lw: 136px;
+  --sponsor-lh: 24px;
+  --sponsor-lw: 156px;
 }
 .hero-sponsor-card:hover {
   border-color: var(--stroke-2);
@@ -226,17 +226,17 @@
   margin: 0;
   overflow: hidden;
   color: var(--ink-2);
-  font-size: 0.78125rem;
-  line-height: 1.35;
+  font-size: 0.8125rem;
+  line-height: 1.4;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .hero-sponsor-go {
   position: absolute;
-  top: 10px;
-  right: 12px;
-  width: 13px;
-  height: 13px;
+  top: 12px;
+  right: 14px;
+  width: 14px;
+  height: 14px;
   fill: none;
   stroke: var(--ink-3);
   stroke-width: 1.6;

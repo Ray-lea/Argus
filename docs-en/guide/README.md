@@ -29,7 +29,7 @@ With top navigation, the page bar sits to the right of the tabs. With side navig
 
 | Page | Page bar controls |
 | --- | --- |
-| Processes | View switcher (**Apps**, **Tree**, **List**, icons only), **Show only featured processes**, **Hide system processes**, and the **Details pane** button |
+| Processes | View switcher (**Apps**, **Tree**, **List**, **Distribution**, icons only), the distribution view's measure picker, **Show only featured processes**, **Hide system processes**, and the **Details pane** button |
 | Services | **Start**, **Stop**, and **Restart** for the selected service |
 | Connections | View switcher (**Apps**, **List**, icons only) and **Hide system processes** |
 | History | **Live** or **Back to latest** |
@@ -80,7 +80,7 @@ Onboarding walks through the following steps:
 
 1. Choose the display language and theme.
 2. Configure navigation position, interface animations, curve animations, and refresh rate.
-3. Configure **Start when signing in to Windows**, **Keep in the system tray when closed**, and view the shortcut to show or hide the window.
+3. Configure **Start when signing in to Windows**, **Keep running in the background when closed**, and view the shortcut to show or hide the window.
 4. Choose the [tray icon](resident-mode.md#tray-icon) style and turn [Taskbar monitor](resident-mode.md#taskbar-monitor) and [Desktop monitor](resident-mode.md#desktop-monitor) on or off. Displayed readings, styles, and thresholds can be customized on the [Components page](resident-mode.md#components-page).
 5. Configure automatic update checks, update notifications, update channel, and download route.
 6. Optional: Enable **Run as administrator**. After authorization, permissions switch when onboarding finishes.
@@ -215,7 +215,7 @@ Standard permissions are sufficient to view all processes. When higher privilege
 
 ## About
 
-The About page sits after **Settings** in the navigation bar. It shows the version, current permission level, and license, and provides entry points for release notes, exiting Argus, and reopening first-run onboarding.
+The About page sits after **Settings** in the navigation bar. It shows the version, current permission level, and license, and provides entry points for release notes, [checking for updates](settings/updates.md#checking-for-updates-from-the-about-page), exiting Argus, and reopening first-run onboarding.
 
 ### Version and Links
 

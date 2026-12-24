@@ -3,19 +3,23 @@ mod answers;
 mod appearance;
 mod assets;
 mod backend;
+mod bounce;
 mod caption;
 mod charts;
 mod collation;
 mod columns;
 mod command_backend;
+mod cores;
 mod crop;
 mod diagnostic_summary;
 mod dialogs;
+mod fade;
 mod featured;
 mod file_picker;
 mod fixture;
 mod flip;
 mod gpu_usage;
+mod hardware_support;
 mod held;
 mod hundred;
 mod icon_motion;
@@ -27,6 +31,7 @@ mod lists;
 mod menus;
 mod mirror;
 mod model;
+mod monitor_editor;
 mod monitors;
 mod motion;
 mod pages;
@@ -40,6 +45,7 @@ mod regions;
 mod release_notes;
 mod reorder;
 mod row_click;
+mod rules;
 mod scrollbar;
 mod sensor_hint;
 use mirror::{PlacedAt, left_to_right, physical};
@@ -51,6 +57,7 @@ mod test_control;
 mod theme;
 mod tips;
 mod tray;
+mod treemap;
 mod type_search;
 mod units;
 mod users;
@@ -62,7 +69,7 @@ use answers::Answer;
 use argus_core::tr;
 pub(in crate::frontend) use argus_view_logic::page::Page;
 pub(in crate::frontend) use argus_view_logic::views::{
-    ConnectionView, CpuMode, DevicePage, ProcessView,
+    ConnectionView, CpuMode, DevicePage, ProcessView, TreemapMode,
 };
 use gpui_kit::base::Button;
 use gpui_kit::component::{
@@ -111,13 +118,17 @@ fn start_page(saved: &Value) -> Page {
     Page::at_start(saved.as_str())
 }
 /// Only a subsequent return from the tray can override the current page.
-/// The first show keeps startup's choice, including an update's saved page.
+/// The first show keeps startup's choice, including an update's saved page,
+/// and a return for a page the user asked for stays on that page.
 fn tray_page(
     mode: &str,
     saved: &Value,
     restored: &crate::native_runtime::RestoredInfo,
 ) -> Option<Page> {
-    (mode == "default" && restored.from == "tray" && restored.first_show == Some(false))
+    (mode == "default"
+        && restored.from == "tray"
+        && restored.first_show == Some(false)
+        && !restored.page_asked)
         .then(|| start_page(saved))
 }
 #[derive(Clone)]
@@ -126,7 +137,12 @@ pub(in crate::frontend) enum FrontendAction {
     /// round when it is ordered by it already.
     Sort(tables::SortColumn),
     Page(Page),
+    /// Opens a page already in place, without the slide and the navigation
+    /// mark's glide: the window is only just appearing.
+    PageInPlace(Page),
     View(ProcessView),
+    /// What the distribution view measures, or that it shows both.
+    TreemapMode(TreemapMode),
     ConnectionView(ConnectionView),
     Select(String),
     /// Process rows picked with Ctrl or Shift, or all of them (`picks`).
@@ -143,6 +159,9 @@ pub(in crate::frontend) enum FrontendAction {
     CpuMode(CpuMode),
     CpuPage(DevicePage),
     Invoke(crate::app_command::UiCommand),
+    /// Writes the taskbar monitor's readings this way, or shows what a
+    /// format of one's own is made of.
+    TaskbarFormat(Option<crate::settings::ValueFormat>),
     Dialog(String, Value),
     Popup(Vec<MenuItem>),
     /// Persisted preference key and new value.
@@ -284,6 +303,7 @@ pub(in crate::frontend) struct MenuItem {
     /// Children are tab headers, each with its own list of choices.
     tabbed: bool,
     children: Vec<MenuItem>,
+    cores: Option<cores::CoreItem>,
 }
 impl MenuItem {
     fn new(label: impl Into<String>, action: FrontendAction) -> Self {
@@ -301,6 +321,7 @@ impl MenuItem {
             separator: false,
             tabbed: false,
             children: Vec::new(),
+            cores: None,
         }
     }
     fn checked(mut self, checked: bool) -> Self {
@@ -349,6 +370,8 @@ struct WorkCounters {
 struct Desktop {
     // ---- Core runtime, host & sampler -----------------------------------------
     host: Host,
+    /// The main window, for what another window of Argus asks of it.
+    main_window: AnyWindowHandle,
     options: Options,
     backend: Box<dyn command_backend::CommandBackend>,
     prefs: prefs::Prefs,
@@ -398,6 +421,10 @@ struct Desktop {
     tray: tray::Flyouts,
     /// The desktop monitor's window (`monitors`).
     monitors: monitors::Monitors,
+    /// The monitors' editor (`monitor_editor`).
+    editor: monitor_editor::Editor,
+    /// The rules window (`rules`).
+    rules: rules::Rules,
 
     // ---- Seven inline UI sub-structs (zero extra Entity<T> allocations) ----
     process: state::ProcessPageState,
@@ -515,6 +542,7 @@ impl Desktop {
         // default of each.
         let saved = |key: &str| prefs.get::<String>(key, String::new());
         let view = ProcessView::saved(&saved("view"));
+        let treemap_mode = TreemapMode::saved(&saved("treemapMode"));
         let connection_view = ConnectionView::saved(&saved("connectionView"));
         let connection_folds: HashSet<String> = prefs
             .get::<Vec<String>>("openedConnectionApps", vec![])
@@ -532,6 +560,7 @@ impl Desktop {
         let interval = prefs.get("interval", 1000);
         let mut this = Self {
             host: host.clone(),
+            main_window: window.window_handle(),
             options: options.clone(),
             backend,
             prefs,
@@ -565,8 +594,13 @@ impl Desktop {
             view_trace: None,
             tray: tray::Flyouts::default(),
             monitors: monitors::Monitors::default(),
+            editor: monitor_editor::Editor::default(),
+            rules: rules::Rules::default(),
             process: state::ProcessPageState {
                 view,
+                treemap_mode,
+                treemap_area: Rc::default(),
+                treemap_hovered: Rc::default(),
                 sorts,
                 query: String::new(),
                 queries: HashMap::new(),
@@ -586,7 +620,6 @@ impl Desktop {
                 selected: HashMap::new(),
                 picks: Default::default(),
                 details_hold: None,
-                closing_details: None,
                 details_mode,
                 details_peek: None,
                 details_width,
@@ -644,11 +677,12 @@ impl Desktop {
                 clock: Rc::new(RefCell::new(motion::Clock::new(motion::Mode::Off))),
                 entries: RefCell::new(HashMap::new()),
                 preview_count: Cell::new(0),
+                page_reclaim: None,
                 layer: None,
                 active: Rc::new(RefCell::new(HashSet::new())),
                 placements: Rc::new(RefCell::new(HashMap::new())),
                 page_shift: Rc::new(Cell::new(Point::default())),
-                pane_motion: Rc::default(),
+                pane_fade: Rc::default(),
                 slide: None,
                 captions_inside: Default::default(),
                 lives: Default::default(),
@@ -708,8 +742,9 @@ impl Desktop {
                 system_motion: None,
                 ticks: 0,
                 located: None,
-                focus_rule: None,
+                name_marks_open: false,
                 about_epoch: None,
+                update_check: Default::default(),
                 settings_epoch: None,
             },
             overlay: state::OverlayModalState::default(),
@@ -897,7 +932,11 @@ impl Desktop {
         this
     }
 }
-pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
+pub(crate) fn run(
+    host: Host,
+    options: Options,
+    language_plugin: Option<crate::language_plugins::Loading>,
+) -> anyhow::Result<()> {
     let open_error: Arc<std::sync::Mutex<Option<anyhow::Error>>> =
         Arc::new(std::sync::Mutex::new(None));
     let run_open_error = open_error.clone();
@@ -944,7 +983,38 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 ..TitleBar::window_options()
             };
             let owner = host.clone();
-            if let Err(error) = gpui_kit::open_window(opts, cx, move |window, cx| {
+            // GPUI makes the window in a task: the quit handler is in place
+            // before it, so that a quit meanwhile (the end of the Windows
+            // session) still saves. A window that could not be made leaves the
+            // exit code at 1, as no handler ran then.
+            let failed = Rc::new(Cell::new(false));
+            cx.on_app_quit({
+                let owner = owner.clone();
+                let failed = failed.clone();
+                move |_| {
+                    if !failed.get() {
+                        crate::memory_report::finish();
+                        owner.exit(0);
+                        // A quit and the end of the Windows session both come here.
+                        crate::disk_reads::finish();
+                        if !crate::portable_cleanup::data_deleted() {
+                            crate::window_state::flush();
+                            // Preferences are written in the background: finish before exit.
+                            prefs::flush(Duration::from_secs(2));
+                            // So are the settings changed on the interface thread.
+                            crate::flush_settings(&owner);
+                        }
+                    }
+                    async {}
+                }
+            })
+            .detach();
+            let opened = gpui_kit::open_window(opts, cx, move |window, cx| {
+                // The interface's first texts come after this. The plugin was read
+                // while the sampler and the window were made.
+                if let Some(plugin) = language_plugin {
+                    plugin.settle(&host);
+                }
                 window.set_window_title(&argus_app::config::app_title());
                 let mut prefs = prefs::Prefs::load(
                     host.path()
@@ -974,6 +1044,9 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 let on_top = prefs.get(caption::KEEP_ON_TOP, false) && !options.test;
                 let view =
                     cx.new(|cx| Desktop::new(host.clone(), options.clone(), prefs, window, cx));
+                // The rules window and the monitors' editor draw the same
+                // state; their tasks and commands stay with this one.
+                cx.keep_in_window(view.entity_id(), window.window_handle().window_id());
                 // The rows carry the counters of the saved columns from the start.
                 view.read(cx).sync_extra_counters(true);
                 // Apply platform integration after the component root is constructed.
@@ -987,7 +1060,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 let clock = view.read(cx).charts.clock.clone();
                 let active = view.read(cx).charts.active.clone();
                 let shift = view.read(cx).charts.page_shift.clone();
-                let pane = view.read(cx).charts.pane_motion.clone();
+                let pane = view.read(cx).charts.pane_fade.clone();
                 let motions = view.read(cx).charts.live_motions.clone();
                 let charts = cx.new(|_| {
                     charts::ChartLayer::new(placements, clock, active, shift, pane, motions)
@@ -1008,27 +1081,18 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                     hundred,
                     scrim,
                 })
-            }) {
-                argus_core::diagnostics::warn(
-                    "native window creation",
-                    argus_core::diagnostics::error_chain(error.as_ref()),
-                );
-                *run_open_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
-                owner.exit(1);
-                cx.quit();
-                return;
-            }
-            cx.on_app_quit(move |_| {
-                crate::memory_report::finish();
-                owner.exit(0);
-                // A quit and the end of the Windows session both come here.
-                crate::disk_reads::finish();
-                crate::window_state::flush();
-                // Preferences are written in the background: finish before exit.
-                prefs::flush(Duration::from_secs(2));
-                // So are the settings changed on the interface thread.
-                crate::flush_settings(&owner);
-                async {}
+            });
+            cx.spawn(async move |cx| {
+                if let Err(error) = opened.await {
+                    argus_core::diagnostics::warn(
+                        "native window creation",
+                        argus_core::diagnostics::error_chain(error.as_ref()),
+                    );
+                    *run_open_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
+                    failed.set(true);
+                    owner.exit(1);
+                    cx.update(|cx| cx.quit());
+                }
             })
             .detach();
         });
@@ -1157,8 +1221,14 @@ mod tests {
     }
 
     #[test]
-    fn tray_page_preserves_initial_update_and_minimized_restores() {
+    fn tray_page_preserves_initial_update_minimized_and_asked_restores() {
         for restored in [
+            crate::native_runtime::RestoredInfo {
+                from: "tray".into(),
+                first_show: Some(false),
+                page_asked: true,
+                ..Default::default()
+            },
             crate::native_runtime::RestoredInfo {
                 from: "tray".into(),
                 first_show: Some(true),

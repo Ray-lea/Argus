@@ -56,6 +56,28 @@ const UPDATES_DIR: &str = "updates";
 const PENDING: &str = "pending.json";
 
 const FIRST_CHECK: Duration = Duration::from_secs(60);
+
+/// Whether a check the user did not ask for may run: the daily one, or one
+/// after a channel change. Only once the user has been through onboarding at
+/// least once (finished or skipped) and left automatic checks on. Any
+/// finished onboarding counts, not only the current version: a later
+/// onboarding version must not stop the checks of a user who stays in the
+/// tray and does not open the window to see it. "Check now" does not use
+/// this, so it still runs during onboarding and with automatic checks off.
+pub(crate) fn unasked_checks_allowed(update_check: bool, onboarding_completed: u32) -> bool {
+    update_check && onboarding_completed > 0
+}
+
+/// A background check runs when checks unasked for may, and its time has come.
+fn background_check_due(
+    update_check: bool,
+    onboarding_completed: u32,
+    now_ms: i64,
+    next_check_ms: i64,
+) -> bool {
+    unasked_checks_allowed(update_check, onboarding_completed) && now_ms >= next_check_ms
+}
+
 const TICK: Duration = Duration::from_secs(3600);
 const CHECK_EVERY_MS: i64 = 24 * 3600 * 1000;
 const RETRY_AFTER_MS: i64 = 6 * 3600 * 1000;
@@ -140,7 +162,8 @@ const INSTALLER: Artifact = Artifact::Installer(Arch::current());
 /// the installed argus.exe, or a copy made from it (an administrator start's,
 /// or the Task Manager replacement's), neither of which has the uninstaller
 /// beside it. A portable download stays portable wherever it runs, even beside
-/// another installation's uninstaller.
+/// another installation's uninstaller, and so does the Task Manager copy of
+/// one when Argus is not installed.
 fn is_portable(id: &str) -> bool {
     let Ok(exe) = std::env::current_exe() else {
         return true;
@@ -157,9 +180,11 @@ fn is_portable(id: &str) -> bool {
     )
 }
 
-/// `exe` is the installed image, a Task Manager interface copy (only an
-/// installation sets the replacement up), or an administrator copy of the
-/// installed image.
+/// `exe` is the installed image, an administrator copy of it, or a Task
+/// Manager interface copy while Argus is installed. A portable download sets
+/// the replacement up too: with no installation, the copy is the portable
+/// download's, and its installer would put a second Argus in Program Files
+/// while the portable download stays as it was.
 fn installed_image(
     exe: &Path,
     installed: Option<&Path>,
@@ -172,10 +197,11 @@ fn installed_image(
             .to_string_lossy()
             .eq_ignore_ascii_case(&full(b).to_string_lossy())
     };
-    task_manager_copy
-        || installed.is_some_and(|installed| {
-            same(exe, installed) || admin_source.is_some_and(|source| same(source, installed))
-        })
+    installed.is_some_and(|installed| {
+        task_manager_copy
+            || same(exe, installed)
+            || admin_source.is_some_and(|source| same(source, installed))
+    })
 }
 
 /// Read-only package check, before single-instance routing or a window.
@@ -253,8 +279,14 @@ pub fn start(app: &Host) {
             }
             std::thread::sleep(FIRST_CHECK);
             loop {
-                let due = app.settings().get().update_check
-                    && now_ms() >= app.updates().0.lock().unwrap().next_check;
+                let settings = app.settings().get();
+                let next_check = app.updates().0.lock().unwrap().next_check;
+                let due = background_check_due(
+                    settings.update_check,
+                    settings.onboarding,
+                    now_ms(),
+                    next_check,
+                );
                 if due {
                     crate::async_runtime::block_on(check(&app));
                 }
@@ -278,7 +310,7 @@ fn spawn_worker(
 }
 
 pub fn status(app: &Host) -> UpdateStatus {
-    app.updates().0.lock().unwrap().status.clone()
+    app.updates().0.lock().unwrap().told()
 }
 
 fn publish(app: &Host, status: &UpdateStatus) {
@@ -295,7 +327,7 @@ fn update_status(app: &Host, f: impl FnOnce(&mut Inner)) {
     let status = {
         let mut inner = updates.0.lock().unwrap();
         f(&mut inner);
-        inner.status.clone()
+        inner.told()
     };
     publish(app, &status);
 }
@@ -310,14 +342,15 @@ fn update_found(app: &Host, generation: u64, f: impl FnOnce(&mut Inner)) -> bool
             return false;
         }
         f(&mut inner);
-        inner.status.clone()
+        inner.told()
     };
     publish(app, &status);
     true
 }
 
 /// Forgets a downloaded update, e.g. after switching channels; a check under
-/// way drops what it finds and looks again.
+/// way drops what it finds, and looks again only if a check is asked for
+/// meanwhile (`Inner::begin_check`).
 pub fn reset(app: &Host) {
     let mut forgot = false;
     update_status(app, |inner| forgot = inner.reset());
@@ -893,18 +926,34 @@ fn offers(channel: UpdateChannel, version: &str) -> bool {
 /// another check, download or install is under way. With an update already
 /// downloaded the check runs quietly: that update stays offered unless a
 /// newer one replaces it. What it finds after a reset (another channel) is
-/// dropped, and it looks again; nothing it finds changes a starting install.
+/// dropped; it looks again only if a check was asked for since
+/// (`Inner::begin_check`). Nothing it finds changes a starting install.
 pub async fn check(app: &Host) {
     restored(app.updates()).await;
     // A quiet check leaves the state as it is, so the state alone cannot keep
     // two checks from running at once. Release builds abort on a panic, so
     // `checking` needs no guard against unwinding.
-    let Some(mut generation) = app.updates().0.lock().unwrap().begin_check() else {
+    let (begun, queued) = {
+        let mut inner = app.updates().0.lock().unwrap();
+        let before = inner.status.state;
+        let begun = inner.begin_check();
+        // Behind a check of the channel before, which looks again once it
+        // ends: the state says checking.
+        let queued = (inner.status.state != before).then(|| inner.told());
+        (begun, queued)
+    };
+    if let Some(status) = queued {
+        publish(app, &status);
+    }
+    let Some(mut generation) = begun else {
         return;
     };
     loop {
         check_once(app, generation).await;
-        let again = app.updates().0.lock().unwrap().end_check(generation);
+        // Told even when nothing else changed: a check asked for knows by
+        // the count that it has ended (`UpdateStatus::checks_ended`).
+        let mut again = None;
+        update_status(app, |inner| again = inner.end_check(generation));
         match again {
             Some(next) => generation = next,
             None => break,
@@ -926,12 +975,11 @@ async fn check_once(app: &Host, generation: u64) {
     let mut busy = false;
     let mut quiet = false;
     update_status(app, |inner| {
-        // `checking` (a reset during the last pass) and `downloading` are this
-        // check's own: `begin_check` lets only one run.
-        busy = matches!(
-            inner.status.state,
-            UpdatePhase::Disabled | UpdatePhase::Installing
-        );
+        // `checking` (asked for during the last pass) and `downloading` are
+        // this check's own: `begin_check` lets only one run. After a reset
+        // since this pass began (another channel) there is nothing to look
+        // for, nor may the state say checking: nothing would end that.
+        busy = inner.status.state == UpdatePhase::Disabled || !inner.current(generation);
         quiet = inner.ready.is_some();
         if !busy && !quiet {
             inner.status = UpdateStatus {
@@ -1115,7 +1163,8 @@ async fn check_once(app: &Host, generation: u64) {
                         } else if app.updates().0.lock().unwrap().generation != generation {
                             // Of the channel before a reset, which removed
                             // the folder already; only this check wrote it
-                            // since, and it runs again (`check`).
+                            // since, and a pass for the new channel, if
+                            // any, starts only after this one (`check`).
                             discard(app);
                         }
                         return;
@@ -1431,7 +1480,7 @@ pub fn install(app: &Host) -> Result<(), InstallError> {
         let ready = inner
             .start_install()
             .ok_or_else(|| InstallError::failed(tr!("updater.nothingReady")))?;
-        let status = inner.status.clone();
+        let status = inner.told();
         drop(inner);
         publish(app, &status);
         ready
@@ -1762,6 +1811,37 @@ pub fn open_release_page(version: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// The first automatic check waits until onboarding is finished, and a
+    /// user who turned checks off never gets one. A manual check does not
+    /// use this.
+    #[test]
+    fn automatic_checks_wait_for_onboarding_and_the_users_answer() {
+        assert!(!background_check_due(true, 0, 1_000, 0));
+        assert!(background_check_due(true, 1, 1_000, 0));
+        assert!(!background_check_due(false, 1, 1_000, 0));
+        assert!(!background_check_due(true, 1, 1_000, 2_000));
+    }
+
+    /// A newer onboarding version does not hold back the checks of someone
+    /// who already went through an earlier one.
+    #[test]
+    fn an_earlier_onboarding_still_allows_automatic_checks() {
+        assert!(background_check_due(true, 1, 1_000, 0));
+        assert!(background_check_due(true, 3, 1_000, 0));
+    }
+
+    /// Changing the channel looks now only where the daily check would run:
+    /// automatic checks on, and onboarding finished or skipped. Not while
+    /// onboarding first shows, though checks are on by default there.
+    #[test]
+    fn a_channel_change_looks_only_where_automatic_checks_may_run() {
+        assert!(!unasked_checks_allowed(true, 0), "during first onboarding");
+        assert!(!unasked_checks_allowed(false, 1), "automatic checks off");
+        assert!(!unasked_checks_allowed(false, 0));
+        assert!(unasked_checks_allowed(true, 1));
+        assert!(unasked_checks_allowed(true, 3));
+    }
+
     #[test]
     fn copies_of_the_installation_update_through_the_installer() {
         let installed = Path::new(r"C:Program FilesArgusargus.exe");
@@ -1788,7 +1868,17 @@ mod tests {
             Some(portable),
             false
         ));
-        assert!(installed_image(copy, None, None, true));
+        let interface = Path::new(r"C:\Program Files\Argus Privileged\argus-taskmgr-ui.exe");
+        assert!(installed_image(interface, Some(installed), None, true));
+    }
+
+    /// A portable download sets the Task Manager replacement up as well. With
+    /// no installation, its copy is told to download the new version rather
+    /// than run an installer that would put another Argus in Program Files.
+    #[test]
+    fn the_task_manager_copy_of_a_portable_download_stays_portable() {
+        let interface = Path::new(r"C:\Program Files\Argus Privileged\argus-taskmgr-ui.exe");
+        assert!(!installed_image(interface, None, None, true));
     }
 
     /// Settings that could not be read at start keep a release build from
@@ -2348,17 +2438,25 @@ mod tests {
         inner
     }
 
+    /// Switching channels while a check fetches, with a check of the new
+    /// channel asked for (automatic checks on, or "Check now"): the check
+    /// drops what it found for the old channel and looks again.
     #[test]
     fn a_check_drops_what_it_finds_after_a_channel_switch_and_looks_again() {
         let mut inner = ready("0.2.0");
         let first = inner.begin_check().unwrap();
         assert_eq!(inner.begin_check(), None, "one check at a time");
-        // Switching channels while it fetches: the kept update goes, and the
-        // check's result for the old channel no longer applies.
+        assert_eq!(inner.status.state, UpdatePhase::Ready, "answered by it");
+        // The kept update goes, and the check's result for the old channel
+        // no longer applies.
         assert!(inner.reset());
         assert!(inner.ready.is_none());
-        assert_eq!(inner.status.state, UpdatePhase::Checking);
+        assert_eq!(inner.status.state, UpdatePhase::Idle);
         assert!(!inner.current(first));
+        // The new channel is asked for: it follows the running check.
+        assert_eq!(inner.begin_check(), None);
+        assert_eq!(inner.status.state, UpdatePhase::Checking);
+        assert_eq!(inner.begin_check(), None, "asked for once");
         // It runs again for the new channel, then ends.
         let second = inner.end_check(first).unwrap();
         assert!(inner.current(second));
@@ -2368,6 +2466,50 @@ mod tests {
         // With no check running, a reset just goes idle.
         assert!(inner.reset());
         assert_eq!(inner.status.state, UpdatePhase::Idle);
+    }
+
+    /// Switching channels while a check fetches, with nothing asked for
+    /// since (automatic checks off, or onboarding not yet behind): the
+    /// check drops what it found for the old channel and ends there, with
+    /// no second request.
+    #[test]
+    fn a_channel_switch_unasked_for_ends_the_check_under_way() {
+        let mut inner = Inner::new(UpdateStatus::default());
+        let first = inner.begin_check().unwrap();
+        inner.status.state = UpdatePhase::Checking;
+        assert!(inner.reset());
+        assert_eq!(inner.status.state, UpdatePhase::Idle);
+        assert!(!inner.current(first));
+        assert_eq!(inner.end_check(first), None, "no check of the new channel");
+        assert_eq!(inner.status.state, UpdatePhase::Idle);
+        // "Check now" afterwards checks the new channel.
+        let second = inner.begin_check().unwrap();
+        assert_ne!(second, first);
+        assert!(inner.current(second));
+        assert_eq!(inner.end_check(second), None);
+
+        // Asked for, then switched again with nothing asked for: the request
+        // was for a channel left behind too.
+        let third = inner.begin_check().unwrap();
+        assert!(inner.reset());
+        assert_eq!(inner.begin_check(), None);
+        assert_eq!(inner.status.state, UpdatePhase::Checking);
+        assert!(inner.reset());
+        assert_eq!(inner.status.state, UpdatePhase::Idle);
+        assert_eq!(inner.end_check(third), None);
+        assert!(inner.begin_check().is_some(), "none running");
+    }
+
+    /// A check asked for while one of the same channel runs is answered by
+    /// that one: it neither says anything new nor runs twice.
+    #[test]
+    fn a_check_asked_for_during_one_of_its_channel_is_answered_by_it() {
+        let mut inner = Inner::new(UpdateStatus::default());
+        let first = inner.begin_check().unwrap();
+        inner.status.state = UpdatePhase::Checking;
+        assert_eq!(inner.begin_check(), None);
+        assert_eq!(inner.status.state, UpdatePhase::Checking);
+        assert_eq!(inner.end_check(first), None);
     }
 
     #[test]

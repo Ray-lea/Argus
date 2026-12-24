@@ -45,9 +45,9 @@
 
 `model/timeline.rs` 以强类型 `SeriesKey` 管理曲线时间线，跳过空可选传感器的键构造，并在进程突发退出或降频采样后收缩缓冲区高水位容量。`model/sensor_layout.rs` 的 `SensorFieldMask` 仅记录出现过的传感器字段而非数值，在采样短暂缺测时保留卡片结构。`frontend/leaks.rs` 从 `Snapshot::leaks` 与过滤规则计算不可变的 `LeakAnnotations` 侧表，无泄漏或关闭检测时走零分配快速路径。
 
-`collation` 经 `CollationProvider` 在 Windows 上调用 ICU 按界面语言生成排序键并缓存，数字按数值比较，字母忽略大小写与重音；列表搜索提供零分配 ASCII 大小写折叠匹配与栈上 PID 前缀匹配。
+`collation` 经 `CollationProvider` 在 Windows 上调用 Win32 NLS（`LCMapStringEx`）按界面语言生成排序键并缓存：数字按数值比较，拉丁字母排在汉字之前，忽略大小写与重音。使用语言插件时按插件的语言标签排序，Windows 不认识该标签时采用不区分语言的顺序。列表搜索提供零分配 ASCII 大小写折叠匹配与栈上 PID 前缀匹配。
 
-暂停排序期间行位置固定，数值继续更新；展开或折叠时同样保持，新显示的行跟在所属条目之后（`Desktop::holds_order`）。新出现的进程仅在同一层级中排位，不插入其他条目的子树（`Row::keep_places`）。在指针处打开的右键菜单或对话框会结束表格的悬停，但不算指针离开列表：此后指针是否离开，由表格区域外的鼠标移动或指针移出窗口判断（`Desktop::leave_watch`），菜单关闭时指针仍在列表上则继续保持行位置。
+暂停排序期间行位置固定，数值继续更新；展开或折叠时同样保持，新显示的行跟在所属条目之后（`Desktop::holds_order`）。新出现的进程仅在同一层级中排位，不插入其他条目的子树（`Row::keep_places`）。在指针处打开的右键菜单或对话框会结束表格的悬停，但不算指针离开列表：此后指针是否离开，由表格区域外的鼠标移动或指针移出窗口判断（`Desktop::leave_watch`），菜单关闭时指针仍在列表上则继续保持行位置。直接移出窗口时，平台补丁补发窗口外的移动。
 
 ### 宿主的回答
 
@@ -63,9 +63,17 @@
 
 单击选中的可展开行时，`frontend/row_click.rs` 立即清除选择。双击间隔从首次按下起算。第二次按下命中同一行时恢复选中，松开时展开或折叠。`Desktop::details_target` 在双击范围内暂时保留进程标识，用于常显面板和恢复临时查看。
 
-自动显示和临时查看的面板由 `Desktop::details_visible_key` 决定是否收起。开启动画时，分隔线随取消选择开始移动，先用面板内边距容纳短距离移动，随后滑出。收起期间 `closing_details` 保留原进程内容，第二次按下可反向播放同一段过渡。关闭动画时，面板最多等待 100 ms 合并快速双击，系统的双击识别时限照常生效。
+自动显示和临时查看的面板由 `Desktop::details_visible_key` 决定是否收起，`frontend/fade.rs` 的 `PaneFade` 让面板在原位淡入淡出。淡入淡出期间，列表延伸到面板下方，面板区域内的部分按与面板互补的不透明度显示（`PaneFade::under`），因此不会出现空白，淡出结束时画面也不会突变。整行底色跨越面板边缘，由 `Window::with_live_band` 在边缘处分开绘制；滚动条与分组条在面板旁和卡片边缘各画一份，同样交叉淡化。
+
+列宽按面板是否占位（`PaneFade::placed`）分配：选中时立即让出宽度，面板完全淡出后才过渡到新的宽度，因此淡出期间各列的位置不变。分布视图的图块按可用宽度的比例排布，淡入淡出期间同时绘制面板旁与铺满卡片的两种宽度并交叉淡化（`Desktop::treemap_beside`）。
+
+淡出的面板继续显示原来的内容（`PaneFade::subject`）；此时重新选中一行，面板从当前不透明度淡入。淡出起步平缓，快速双击的第二次按下时面板只略微变淡；其余变化均匀展开，面板不会骤然消失。
+
+面板停留时改选其他行，只有内容重新淡入；上一次淡入尚未结束时，新内容从当前不透明度继续，连续切换不会闪烁。关闭动画时，面板最多等待 100 ms 合并快速双击，系统的双击识别时限照常生效。
 
 行重建后只保留仍显示的行（`Desktop::follow_picks`），批量操作的进程按 PID 与创建时间去重，再逐个执行。桌面把选中行同步回表格组件时按顺序记下行号（`NativeTable::echo`），组件随后报告的选中事件逐一认领，不当作新的单击。
+
+分布视图的行还包括图上没有单独图块的行，如零占用或并入“其他”的程序，以及搜索展开的子进程。因此 `ProcessView::picks_together` 对该视图为假，`Desktop::picking` 恒为假，批量操作只作用于选中行。切换到该视图时只保留选中行；在该视图中，`Desktop::pick` 与 Ctrl+A 不再多选，按住 Shift 的方向键与单独的方向键相同。
 
 ### 服务、启动项与连接的行
 
@@ -98,6 +106,8 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 | `services.filter` | 服务按状态的筛选条件 |
 | `connections.filter` | 连接按状态的筛选条件 |
 | `connections.protocolFilter` | 连接按协议的筛选条件 |
+| `view` | 进程页的视图：`apps`、`tree`、`list` 或 `treemap` |
+| `treemapMode` | 分布视图的度量：`cpu`、`memory`、`sideBySide` 或 `stacked` |
 | `connectionView` | 连接页的视图：`list`，或按应用分组的 `apps` |
 | `openedConnectionApps` | 按应用视图中展开的分组 |
 | `processes.featured`、`processes.featuredOnly` | 关注的进程列表，以及是否仅显示关注的进程 |
@@ -135,7 +145,9 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 `tables::groups` 由进程行求出用户与分类分组的行范围和颜色（`Tone`，色值为主题的 `group-*`）。它在列表之上、页面绘制的滚动条之下，绘制固定在顶部的分组标题、滚动条旁的分组标记与组名。
 
-这些内容由表格行所在的视图画在列表之外，不随行重排；该视图为 `TableBody`，组件绘制行时为表格框架 `TableFrame`。滚轮平滑滚动在列表自身的预绘制阶段推进偏移，固定标题与组名在各自的预绘制阶段按推进后的偏移重新定位（`Follow`），与行在同一帧对齐。
+这些内容画在列表之外，不随行重排。固定标题由表格行所在的视图绘制，该视图为 `TableBody`，组件绘制行时为表格框架 `TableFrame`；它与行按同一种像素取整排在表头之下（`process_list_top`），与列表顶边对齐。分组标记与组名由页面与滚动条一起绘制（`Rail`），详情窗格滑动时与滚动条一同停在列表露出的边缘。
+
+滚轮平滑滚动在列表自身的预绘制阶段推进偏移，固定标题在其预绘制阶段按推进后的偏移重新定位（`Follow`）；`Rail` 在列表之后预绘制，按此时的行数、偏移与可滚动范围排布，展开、折叠与滑动的当帧即与行和滚动条滑块一致。组名在最后一次滚动后保留一秒再淡出，计时结束时通知绘制它的视图。
 
 固定标题以不透明底色遮住下方的行，阻止其悬停与点按，但保留滚轮。
 
@@ -205,7 +217,27 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 `scrollbar` 从滚动句柄取得范围与偏移，在内容边缘绘制滑块。拖动可直接定位，单击轨道翻过 87.5% 的视口。
 
-虚拟表格的纵向滚轮、横向滚轮和 Shift+滚轮共用平滑滚动，内层到达边缘后再由外层处理。实现见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md)。
+虚拟表格的纵向滚轮、横向滚轮和 Shift+滚轮共用平滑滚动，内层到达边缘后再由外层处理。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。
+
+### 滚动手感
+
+滚轮的滑行曲线由 `charts.rs` 的 `apply_motion` 随**界面动画**选择（`smooth_scroll::set_curve`）。开启时用三阶临界阻尼曲线（`WheelCurve::Spring`），参照 Apple 界面的物理动画：内容前往的点按 UIKit 的减速方式指数地趋近滚轮目标，内容再以同一速率的临界阻尼弹簧跟随该点。关闭时不滑行（`WheelCurve::Immediate`），滚轮与按页滚动都在下一帧到位。
+
+一格 100 px 从静止起步，速度与加速度都从零开始，但立即移动：最初 16 ms 移动 6 px，约 36 ms 时最快（约 1500 px/s），170 ms 内停在半像素以内。WebKit 的动画滚动最长 200 ms，曲线的停稳时间落在其中。
+
+曲线是线性的：滑行中再转一格，这一格的运动叠加在进行中的滑行上，速度与加速度都不跳变。按曲线计算，每 20–40 ms 转一格时速度起伏在 2%–16% 以内，最后一格之后约 160 ms 停在 1 px 以内，与转动多快无关。参数的取舍见 `smooth_scroll.rs` 中 `SPRING_OMEGA` 的说明。
+
+高速连转时曲线一直在滑行。`quick` 构建、固定快照、每 16 ms 转 15 行时（`high-speed-scroll.json`），之前的 impulse 曲线使进程页的呈现帧率从缓入缓出曲线的 72–76 fps 升到约 100 fps，进程 CPU 时间随之增加三到四成。三阶曲线同样一直在滑行，帧率约 93 fps，每帧开销与 impulse 曲线相差不到一成。普通速度的滚动（`process-scroll.json`）开销不变。
+
+触控板与触摸滑过两端时，内容被拉出一段后弹回（gpui-base 的 `ScrollBounce`），拉伸量取其触控板默认值：跟随约 7.5% 的滑动距离，最多 36 px。启用的范围与原因如下：
+
+- 各表格：`ScrollBounce` 自行处理纵向滚动；滚轮先经 `scrollbar::wheel_glide` 滑行，不受影响。
+- 设置页、组件页（`section_rail`）与关于页：由 `bounce::bouncing` 包裹，滚动容器自行滚动与滑行，只有滚不动的触控板增量才拉伸。这需要手指抬起时的结束事件，由 Windows 平台补丁在进入惯性时发出（[GPUI 补丁](../../vendor/gpui_platform_windows/ARGUS-PATCHES.md)）。
+- 性能页、历史页进程表与详情窗格含图表层，对话框正文按子元素位置测量高度，均不拉伸。
+
+拉伸平移的是滚动句柄的边界，滚动条与进程页的分组标记据此定位，因此扣除拉伸量（`bounce::Stretch`）：表格在列表布局后记下拉伸距离，滚动条画在后面；页面容器在内容平移前记下未拉伸的顶边，滚动条画在容器内。滚动条与分组标记因此停在原处。
+
+表格的 PageUp、PageDown、Home 与 End 以滚轮的滑行曲线滚到所选行（`tables::paging`），从进行中的滑行的终点算起，连按时依次接续，关闭界面动画时直接定位；↑ ↓ 每次一行，直接定位。行数自上次布局后变化时，按原方式直接定位。
 
 ### 悬停提示
 
@@ -219,7 +251,30 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 进程优先级与核心共用一个子菜单。`menus/tabs.rs` 按所有页签中最宽和最高的内容确定面板位置，切换时保留页签栏的位置，面板高度随当前选项数变化。单选、应用组与多选共用 `Desktop::batch_items` 生成的选项。
 
+“CPU 核心”页签由 `frontend/cores.rs` 生成，首项是不可选中的核心条，按指针所在的选项预览核心。处理器的划分、快捷选项、编号解析与对话框的选择规则在 `argus-view-logic` 的 `cores` 模块，不依赖界面库。`dialogs/core_picker.rs` 只负责绘制与输入，`dialogs/core_change.rs` 提交更改、比较回读结果并提供撤销。规则窗口与该对话框共用核心图，由 `CoreHost` 区分所在的窗口。
+
+进程列表的“CPU 核心”列与详细信息面板读取采样结果中的 `core_limits`，不另外查询进程。`cores/reading.rs` 比较各进程的限制并计算单元格内核心条的几何：以整设备像素分配每格的宽度，线程过多时改为每核或每几个核心一格，同一格只有部分线程可用时标为 `Lit::Part`。整条核心条由一个 `canvas` 绘制，不为每格创建元素。
+
 菜单及其子菜单关闭时直接消失，不播放退出动画；菜单打开期间，表格与控件的悬停提示都不显示。
+
+### 规则窗口
+
+`frontend/rules.rs` 管理独立的规则窗口，`rules/` 下的 `list`、`editor` 与 `programs` 分别绘制规则列表、编辑区与可添加的程序。可选程序的排序与筛选、核心选择与规则之间的换算在 `argus-view-logic` 的 `rules` 模块。
+
+- 状态保存在 `Desktop` 的 `rules` 中，窗口的视图只负责绘制；文本框属于该窗口，窗口关闭时一并释放。
+- 命令一律经主窗口发出（`in_main`），窗口提前关闭时仍能收到回复。规则窗口绘制时也读取 `Desktop`，因此 `Desktop` 以 `App::keep_in_window` 固定在主窗口中更新；否则 GPUI 会改用最后绘制它的窗口，后台任务随该窗口关闭而终止。
+- 连续选择核心时合并为一次保存，停止操作 400 ms 后写入；切换规则、关闭窗口与退出前先写入尚未保存的选择。
+- 每次采样只通知该窗口重绘，不影响主窗口的缓存区域；主题、语言与界面缩放变化时同步更新该窗口。
+
+### 监控的编辑窗口
+
+`frontend/monitor_editor.rs` 管理桌面监控与任务栏监控共用的编辑窗口，命令的发出、重绘通知与窗口关闭的处理与规则窗口相同，状态保存在 `Desktop` 的 `editor` 中。各部分在 `monitor_editor/` 下：
+
+- `stage`：预览。绘制与监控自身共用同一函数（`monitors/desk` 与 `shell::taskbar_preview`），预览区域的位置与大小只取决于窗口，不随设置改变。背景只是绘制的示意，不读取桌面。
+- `content`：设备列表。`option_rows` 给出的选项按 `desk_blocks::block_key` 归并为设备，与桌面监控的分块一致；`names` 为展开的设备准备名称输入框，未在输入时与已保存的名称保持同步。
+- `look`、`bar`：桌面监控与任务栏监控的外观及窗口、位置；`font`、`offset`、`value_format` 与 `color_picker` 为其中较大的控件。
+
+组件页的监控卡片（`pages/components/monitors.rs`）绘制同一预览的一部分。编辑窗口中的设置在该文件的 `DESKTOP` 与 `TASKBAR` 两张表中登记所在的标签页，组件页的搜索据此列出结果；编辑窗口新增设置时，在表中增加一项。
 
 ## 区域绘制与曲线
 
@@ -235,17 +290,19 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 **历史**页进程表在独立的 `HistoryTable` 区域内以 `uniform_list` 与 `isolate_glides` 按视口虚拟化渲染，不包裹弹性越界变换，使纵向滚轮保持整设备像素偏移。表格经 `ProcRef` 统一读取实时 `ProcessRow` 与历史记录中的 `FrameProcess` 或 `TableProcess`，暂停态平移或缩放未改变采样时刻时直接复用已缓存区域（`CachedHistoryTable`）。
 
+各行外层是持有键盘焦点的列表（`Role::List`），每行是带位置与名称的列表项，选中行标出选中状态，并在列表持有焦点时作为辅助技术跟随的活动后代。↑ ↓ 与 Enter 由 `history_key` 交给 `history_table_step` 与 `history_table_enter`，按缓存的行在同名进程的行之间移动选择，并滚动到可见位置。
+
 ### 表格滚动的重绘
 
-表格纵向平滑滚动的各帧只重建行所在的视图：行、固定分组标题与组名，其他表格连同纵向滚动条。表头、页面区域和桌面不重建自身的元素树，重放上一帧的绘制结果，行在原位置重新绘制。横向滚动的各帧重建整张表格。
+表格纵向平滑滚动的各帧只重建行所在的视图：行、固定分组标题，其他表格连同纵向滚动条。表头、页面区域和桌面不重建自身的元素树，重放上一帧的绘制结果，行在原位置重新绘制。横向滚动的各帧重建整张表格。
 
 这由表格两个滚动句柄的 `isolate_glides` 请求（`Window::request_isolated_animation_frame`）。纵向滑动只重绘 `TableBody`（组件绘制行时为 `TableFrame`），横向滑动重绘 `TableFrame`，外层把它拼回原位置。
 
-固定分组标题、组名与非进程页的纵向滚动条因此画在 `TableBody` 里。`TableBody` 以 `following` 缓存，随表格渲染，自身不保存状态。
+固定分组标题与非进程页的纵向滚动条因此画在 `TableBody` 里。`TableBody` 以 `following` 缓存，随表格渲染，自身不保存状态。
 
 在这些视图之外按滚动偏移绘制的内容（如由别的视图绘制的 `scrollbar::Scrollbar`）在滑动期间自行请求隔离帧，否则停在滑动开始时的位置。
 
-滚轮每转一格的那一帧仍完整重建。进程页的纵向滚动条由页面区域绘制，滑动期间页面区域随之逐帧重建。
+滚轮每转一格的那一帧仍完整重建。进程页的纵向滚动条与其旁的分组标记、组名由页面区域绘制，滑动期间页面区域随之逐帧重建。
 
 ### 采样后的重建范围
 
@@ -263,15 +320,15 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 表格和详情窗格以 `hover_fills_in_place` 标记：其中悬停样式只改变底色的元素（列表行、详情条目和按钮）直接修改已呈现画面中的底色并提交，不重建视图。
 
-这两处随指针变化的内容自行请求重绘：单元格提示由 `tips` 在指针停稳后请求，带动效的图标由 `icon_probe` 自带的悬停样式触发。实现见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md)。
+这两处随指针变化的内容自行请求重绘：单元格提示由 `tips` 在指针停稳后请求，带动效的图标由 `icon_probe` 自带的悬停样式触发。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。
 
 ### 页面切换
 
-切换页面和性能设备时，先按目标位置布局，绘制时再滑入。页面与导航选中标记的移动都用 250 ms。
+切换页面和性能设备时，先按目标位置布局，绘制时再滑入。页面与导航选中标记的移动都用 250 ms。从托盘恢复并打开默认页时，窗口本身刚刚出现，页面、选中标记与顶部选项卡直接就位（`FrontendAction::PageInPlace`）。
 
 页面滑入从新页面首次呈现的那一帧起计时。新页面的第一帧要完整布局与绘制，性能页还要先测量布局而不呈现；若从切换时刻计时，页面一出现就已滑过大半距离。
 
-页面不淡入，曲线取 ease-out cubic；Fluent 的入场曲线把位移集中在开头，交给淡入掩盖。详情窗格和多核网格用实时变换重放画面，图表与所属区域在同一帧移动和裁剪。
+页面不淡入，曲线取 ease-out cubic；Fluent 的入场曲线把位移集中在开头，交给淡入掩盖。多核网格用实时变换重放画面，图表与所属区域在同一帧移动和裁剪；详细信息面板用同样的方式淡入淡出，其中的曲线取相同的不透明度。
 
 ### 图表层
 
@@ -302,7 +359,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 对话框从首个可见帧起由 96% 放大到原尺寸（250 ms，曲线 `cubic-bezier(0, 0, 0, 1)`），前 83 ms 线性淡入。关闭时从当时的尺寸和透明度开始，向 96% 缩小（167 ms，同一曲线），100 ms 内线性淡出后移除（`dialogs/presence.rs`）。
 
-组件以自身的不透明度与投影覆盖表面样式，缩放和淡入淡出因此放进样式携带的变换（`Styled::paint_transform`，见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md)）。表面的投影、底色、边框与内容一同变换；静止时不带变换，文字按整像素绘制。
+组件以自身的不透明度覆盖表面样式，投影则沿用 Argus 设置的浮层投影（`widgets::flyout_shadow`）；缩放和淡入淡出因此放进样式携带的变换（`Styled::paint_transform`，见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)）。表面的投影、底色、边框与内容一同变换；静止时不带变换，文字按整像素绘制。
 
 关闭**界面动画**后，对话框与遮罩直接出现和消失。
 
@@ -346,7 +403,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 各字体列表取本机已安装的第一项。设置中选定的界面字体（偏好 `fontFamily`）取代 `sans`、`display` 与 `tooltip` 列表的首选，等宽字体（`monoFontFamily`）取代 `mono`。两项按 DirectWrite 的英文家族名保存，空值为主题字体。
 
-选定字体缺少字符时，先尝试同一列表中的其余字体。`argus_view_logic::fonts::fallbacks` 再按界面语言选择 `japanese`、`korean`、`traditionalChinese`、`hebrew`、`arabic` 或 `fallback` 列表。
+选定字体缺少字符时，先尝试同一列表中的其余字体。`argus_view_logic::fonts::fallbacks` 再按界面语言选择 `japanese`、`korean`、`traditionalChinese`、`hebrew`、`arabic` 或 `fallback` 列表。语言插件的文字不属于内置语言时，由 `catalog::script_fonts` 按语言标签对应的文字选择列表，如泰文、老挝文与高棉文使用 `southeastAsian`，天城文、泰米尔文等使用 `indic`。
 
 保存的字体未安装、为符号字体或不含拉丁字母时（`system_fonts`），沿用主题字体并在设置卡片上说明原因，偏好保持不变。GPUI 把找不到的字体固定解析为回退字体，之后安装的同名字体在重新启动后才生效。
 
@@ -364,15 +421,17 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 行的上伸与下伸取文字所请求字体的度量，不取回退字体，纯中文、纯西文与中西混排在相同行高中基线一致。
 
+主窗口的文字按系统设置取 RGB 子像素覆盖率；云母窗口的每个像素只有一个 alpha，笔画边缘按主题的窗口底色预先合成。系统设置为灰阶抗锯齿，或文字位于曲线上方时，取 DirectWrite 的灰阶覆盖率（每个像素横向、纵向各采样 4 次），笔画边缘的过渡宽度与 Direct2D 的灰阶文字相同。任务栏监控的文字同样取灰阶覆盖率。
+
 文字抗锯齿采用 DirectWrite 的亮度自适应对比度校正：额外增强在前景亮度 50%–75% 之间逐渐减弱，更亮的文字保留原始覆盖率与 Gamma 校正。深色背景上的浅色文字据此避免边缘额外加厚，Markdown 的加粗字重和强调层级保持原设定。参考 [DirectWrite 混合实现](https://github.com/microsoft/terminal/blob/1283c0f5b99a2961673249fa77c6b986efb5086c/src/renderer/atlas/dwrite.hlsl)。
 
-云母与实色窗口的灰阶 / RGB ClearType 策略及曲线前景文字规则分别见[按区域使用 ClearType 的方案](../design/window.md#按区域使用-cleartype-的方案)与[静态前景](../design/charts.md#静态前景)。
+云母窗口使用 RGB 子像素抗锯齿的做法与曲线前景文字的规则分别见[云母窗口的 ClearType](../design/window.md#云母窗口的-cleartype)与[静态前景](../design/charts.md#静态前景)；此前评估过的按区域方案见[按区域使用 ClearType 的方案](../design/window.md#按区域使用-cleartype-的方案)。
 
 ### 行内控件
 
 `inline` 用等宽占位将按钮和键帽嵌入一行文字，使控件随文本整体换行。数字与单位、标题与型号按首行基线对齐，基线取整到设备像素。
 
-`vendor/gpui-pre` 中的独立扩展包括像素对齐辅助 `argus_layout.rs`、文本排版扩展 `argus_text.rs` 与零克隆样式栈 `text_style_stack.rs`。图像侧另有单通道覆盖率 `argus_coverage.rs` 与解码缓存只读查询 `argus_cached_image.rs`。相关补丁见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md) 与 [Windows 平台层补丁](../../vendor/gpui-pre-windows/ARGUS-PATCHES.md)。
+`vendor/gpui` 中的独立扩展包括像素对齐辅助 `argus_layout.rs`、文本排版扩展 `argus_text.rs` 与零克隆样式栈 `text_style_stack.rs`。图像侧另有单通道覆盖率 `argus_coverage.rs` 与解码缓存只读查询 `argus_cached_image.rs`。相关补丁见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)、[Windows 平台层补丁](../../vendor/gpui_platform_windows/ARGUS-PATCHES.md) 与 [Windows 渲染器补丁](../../vendor/gpui_renderer_d3d11/ARGUS-PATCHES.md)。
 
 ## 辅助技术
 
@@ -396,4 +455,4 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 区域重放的帧不携带辅助功能节点，这样的帧不发送树。辅助技术保留上一棵完整的树，随后补绘一帧完整画面：停顿后立即补绘，动画持续时至多每 250 ms 一次。焦点变化本身就完整重绘。
 
-辅助技术读取窗口期间，表格行由组件绘制（`NativeTable::draws_rows`），单元格以文字为名称。实现见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md)。
+辅助技术读取窗口期间，表格行由组件绘制（`NativeTable::draws_rows`），单元格以显示的文字为名称（`cell_label`）。行以名称列的文字开头，其后依次为其余各列的列名与读数，略去缺失的读数（`row_label`）；选中行在表格持有焦点时作为活动后代。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。

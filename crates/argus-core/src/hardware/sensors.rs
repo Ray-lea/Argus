@@ -10,8 +10,6 @@ mod energy;
 mod hybrid;
 #[cfg(windows)]
 mod worker;
-#[cfg(windows)]
-pub use energy::set_energy_meter_paused;
 
 use serde::{Deserialize, Serialize};
 #[cfg(windows)]
@@ -836,7 +834,7 @@ fn finish_clocks_each<'a>(
 
 impl super::Hardware {
     /// Resolve the speed before supplementing the sensor detail rows with
-    /// Windows readings. Never mix partial active-clock ratios into a frame.
+    /// Windows readings. Never mix Windows clocks into a hybrid active frame.
     pub fn supplement_cpu_clocks(&mut self) {
         let Some(frame) = self
             .cpu_sensors
@@ -846,9 +844,12 @@ impl super::Hardware {
             return;
         };
         let threads = &self.cpu.threads;
-        if let Some(clocks) = hybrid::active(&self.cpu, &frame.cores) {
-            clocks.apply(&self.cpu, &mut self.core_mhz, &mut self.cpu_mhz);
-            return;
+        match hybrid::active(&self.cpu, &frame.cores) {
+            Ok(clocks) => {
+                clocks.apply(&self.cpu, &mut self.core_mhz, &mut self.cpu_mhz);
+                return;
+            }
+            Err(reason) => reason.log(),
         }
         if threads.is_empty()
             || frame.cores.is_empty()

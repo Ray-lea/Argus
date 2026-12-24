@@ -51,6 +51,14 @@
 .w-styles:has([data-kind="desktop"]) > button {
   flex-basis: 180px;
 }
+.w-styles:not(:has([data-kind="desktop"])) > button {
+  flex: 1 0 max(160px, calc(50% - 3px));
+  min-width: 160px;
+}
+.w-styles:not(:has([data-kind="desktop"])) > button:nth-child(n + 3) {
+  flex: 1 0 max(160px, calc(33.333% - 4px));
+  min-width: 160px;
+}
 .w-preview {
   display: flex;
   align-items: center;
@@ -132,6 +140,9 @@
 }
 .w-unit + .w-fig {
   margin-left: 2px;
+}
+.w-value[data-high="critical"] {
+  --w-high: var(--a-danger, #ff6a5c);
 }
 .w-value[data-high] :is(.w-fig, .w-unit) {
   color: var(--w-high);
@@ -542,12 +553,36 @@
   margin-left: 12px;
 }
 .w-tb-column .w-tb-row {
+  position: relative;
   display: flex;
   justify-content: space-between;
   gap: 7px;
   height: min(22px, round(20px * var(--tb-scale, 1), 1px));
   font-size: round(15px * var(--tb-scale, 1), 1px);
   line-height: min(22px, round(20px * var(--tb-scale, 1), 1px));
+}
+.w-tb-column .w-tb-row > :not(.w-tb-behind) {
+  position: relative;
+  z-index: 1;
+}
+.w-tb-behind {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.w-tb-behind .w-tb-curve {
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+}
+.w-tb-behind .w-tb-curve polygon {
+  fill-opacity: 0.14;
+}
+.w-tb-behind .w-tb-curve polyline {
+  stroke-opacity: 0.56;
 }
 .w-tb-tile {
   position: relative;

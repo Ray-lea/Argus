@@ -34,6 +34,7 @@
     "show": {
       "title": "Symbol im Infobereich anzeigen",
       "desc": "Ausgeschaltet läuft Argus im Hintergrund weiter; Messung, Verlauf und Regeln bleiben aktiv.",
+      "exits": "Das Ausblenden des Symbols wirkt sich nicht auf Messung, Verlauf und Regeln aus. Das Schließen des Fensters beendet Argus, statt es im Hintergrund weiterlaufen zu lassen.",
       "onlyRelaunch": "Globale Tastenkombination, Taskleistenanzeige und Desktopanzeige sind aus: Nach dem Schließen öffnet nur ein erneuter Start von Argus das Fenster."
     },
     "hide": {
@@ -41,12 +42,21 @@
       "confirm": "Symbol ausblenden",
       "body": "Nach dem Ausblenden lässt sich das Fenster nur durch erneutes Starten von Argus öffnen. Datenerfassung und Regeln laufen im Hintergrund weiter.",
       "toast": "Tray-Symbol ausgeblendet. Es lässt sich unter „Komponenten“ jederzeit wieder einblenden."
+    },
+    "closeQuit": {
+      "title": "Argus beenden?",
+      "body": {
+        "both": "Die Taskleistenanzeige und die Desktopanzeige werden mit Argus geschlossen. „Weiterlaufen“ schaltet „Nach dem Schließen im Hintergrund weiterlaufen“ ein.",
+        "taskbar": "Die Taskleistenanzeige wird mit Argus geschlossen. „Weiterlaufen“ schaltet „Nach dem Schließen im Hintergrund weiterlaufen“ ein.",
+        "desktop": "Die Desktopanzeige wird mit Argus geschlossen. „Weiterlaufen“ schaltet „Nach dem Schließen im Hintergrund weiterlaufen“ ein."
+      },
+      "keep": "Weiterlaufen",
+      "quit": "Trotzdem beenden",
+      "dontAsk": "Nicht mehr fragen"
     }
   },
   "metrics": {
     "title": "Angezeigte Werte",
-    "desc": "Ziehen Sie eine Kategorie oder einen Wert, um die Reihenfolge zu ändern. Bei mehreren GPUs, Datenträgern oder Netzwerkadaptern lassen sich die Werte für jedes Gerät einzeln auswählen.",
-    "taskbarDesc": "Kategorien oder Werte zum Sortieren ziehen; über einen gewählten Wert fahren, um ihn umzubenennen oder Lesen/Schreiben zu tauschen.",
     "group": {
       "cpu": "CPU",
       "memory": "Speicher",
@@ -214,19 +224,20 @@
     },
     "layout": {
       "title": "Darstellung",
-      "desc": "Ein Bereich zeigt die Gerätegruppen untereinander; eine Leiste ordnet sie nebeneinander an und bricht bei Platzmangel zwischen den Gruppen um.",
       "panel": "Bereich",
       "strip": "Leiste"
     },
     "style": {
       "title": "Stil",
+      "tiles": "Kacheln",
+      "matrix": "Matrix",
       "list": "Liste",
       "curves": "Kurven",
-      "gauges": "Anzeigen"
+      "gauges": "Anzeigen",
+      "classic": "Klassisch"
     },
     "grouping": {
       "title": "Gruppierung",
-      "desc": "Wie die Stile „Liste“ und „Kurven“ die Werte der einzelnen Geräte voneinander abheben.",
       "cards": "Karten",
       "stripes": "Farbstreifen",
       "rules": "Trennlinien"
@@ -239,7 +250,7 @@
     },
     "clickThrough": {
       "title": "Klicks durchlassen",
-      "desc": "Klicks und Ziehen wirken auf das Fenster darunter. Einmal aktiviert, lässt sich die Option nur auf dieser Seite wieder ausschalten."
+      "desc": "Klicks und Ziehen wirken auf das Fenster darunter. Einmal aktiviert, lässt sich die Option im Argus-Fenster wieder ausschalten."
     },
     "opacity": {
       "title": "Deckkraft"
@@ -248,13 +259,42 @@
       "open": "Argus öffnen",
       "topmost": "Immer im Vordergrund",
       "locked": "Position sperren",
-      "settings": "Komponenteneinstellungen…",
+      "settings": "Desktopanzeige bearbeiten…",
       "hide": "Desktopanzeige ausschalten",
       "look": "Darstellung",
+      "tiles": "Bereich: Kacheln",
+      "matrix": "Bereich: Matrix",
       "list": "Bereich: Liste",
       "curves": "Bereich: Kurven",
       "gauges": "Bereich: Anzeigen",
       "strip": "Leiste"
+    },
+    "background": {
+      "title": "Deckkraft des Hintergrunds",
+      "fixed": "Argus läuft mit undurchsichtigen Fenstern; diese Einstellung bleibt ohne Wirkung."
+    },
+    "zoom": {
+      "title": "Zoom"
+    },
+    "width": {
+      "title": "Breite",
+      "brief": "Knapp",
+      "full": "Vollständig",
+      "double": "Zwei Spalten"
+    },
+    "graph": {
+      "title": "Grafik",
+      "desc": "Was die Kacheln neben ihren Werten zeigen. Eine Änderung gilt für alle Geräte; für einzelne lässt sich unter „Inhalt“ etwas anderes wählen.",
+      "curve": "Kurve",
+      "bar": "Balken",
+      "none": "Keine"
+    },
+    "devices": {
+      "swap": "Die beiden Werte tauschen"
+    },
+    "card": {
+      "title": "Messwertkarte beim Daraufzeigen",
+      "desc": "Ruht der Mauszeiger auf einer Gruppe von Werten, erscheint daneben eine Übersicht des Geräts mit den Apps mit der höchsten Auslastung. Nicht verfügbar, solange „Klicks durchlassen“ aktiviert ist."
     }
   },
   "taskbar": {
@@ -276,20 +316,19 @@
     },
     "style": {
       "title": "Stil",
-      "desc": "Kurven, Kapseln und große Zahlen brauchen Platz für zwei Textzeilen; auf einer niedrigeren Taskleiste erscheinen sie als Beschriftungen.",
       "labels": "Beschriftungen",
+      "graphs": "Zweizeilige Kurven",
       "curves": "Kurven",
       "capsules": "Kapseln",
       "figures": "Große Zahlen"
     },
     "panel": {
-      "settings": "Komponenteneinstellungen…",
+      "settings": "Taskleistenanzeige bearbeiten…",
       "adjust": "Position anpassen",
       "hide": "Taskleistenanzeige ausschalten"
     },
     "rows": {
       "title": "Zeilen",
-      "desc": "Ordnet Beschriftungen auf einer horizontalen Taskleiste in zwei Zeilen oder einer an; eine niedrige Taskleiste zeigt immer eine.",
       "two": "Zwei Zeilen",
       "one": "Eine Zeile"
     },
@@ -303,7 +342,6 @@
     },
     "labelColor": {
       "title": "Beschriftungsfarbe",
-      "desc": "Farbe für Gerätenamen wie CPU, RAM und GPU. Schwellenwerte ändern ihre Farbe nicht.",
       "system": "Einfarbig",
       "device": "Farbig",
       "custom": "Benutzerdefiniert",
@@ -316,8 +354,7 @@
       "large": "Groß"
     },
     "opacity": {
-      "title": "Deckkraft",
-      "desc": "Deckkraft von Text und Kacheln der Taskleistenanzeige; das Fenster zeichnet keinen Hintergrund, die Taskleiste scheint durch."
+      "title": "Deckkraft"
     },
     "format": {
       "title": "Zahlenformat",
@@ -334,8 +371,6 @@
         "desc": "Mittelwert der letzten 3 Messwerte"
       },
       "custom": "Benutzerdefiniert",
-      "unfold": "Optionen anzeigen",
-      "fold": "Optionen ausblenden",
       "brief": {
         "title": "Schreibweise der Datenraten",
         "desc": "Die Kurzform lässt B und /s weg und behält nur den Anfangsbuchstaben der Einheit."
@@ -371,14 +406,6 @@
         "tenths": "1 Nachkommastelle",
         "bare": "Ohne %-Zeichen"
       }
-    },
-    "name": {
-      "open": "Auf der Taskleiste umbenennen",
-      "label": "Name auf der Taskleiste",
-      "hint": "Gilt nur für die Taskleistenanzeige, höchstens {max} Zeichen. Ohne Eingabe wird der Standardname verwendet.",
-      "preview": "Vorschau",
-      "reset": "Standardnamen wiederherstellen",
-      "shown": "„{name}“"
     },
     "cut": {
       "title": {
@@ -422,17 +449,12 @@
       "performance": "In Leistung öffnen",
       "history": "Verlauf anzeigen"
     },
-    "swap": {
-      "label": "Reihenfolge tauschen",
-      "undo": "Standardreihenfolge wiederherstellen"
-    },
     "font": {
       "title": "Schriftart",
       "unsuitable": "Die Schriftart {name} kann die Werte nicht darstellen. Die Standardschriftart wird verwendet."
     },
     "fontWeight": {
       "title": "Schriftstärke",
-      "desc": "Standard nutzt normale Beschriftungen und mittlere Werte. Fett setzt den gesamten Text der Taskleistenanzeige fett.",
       "standard": "Standard",
       "bold": "Fett"
     },
@@ -462,6 +484,10 @@
       "fromTop": "Vom oberen Rand",
       "hint": "Ziehen Sie die Anzeige, um sie zu verschieben; sie rastet am Rand und an der entferntesten Stelle ein, an der alle Werte sichtbar sind. Ein Klick an eine andere Stelle schließt ebenfalls ab.",
       "done": "Fertig"
+    },
+    "card": {
+      "title": "Messwertkarte beim Daraufzeigen",
+      "desc": "Ruht der Mauszeiger auf einem Wert, erscheint eine Übersicht des Geräts mit den Apps mit der höchsten Auslastung; auf „+N“ werden die nicht angezeigten Werte aufgelistet."
     }
   },
   "planned": {
@@ -501,5 +527,58 @@
     "reset": "Standardwerte wiederherstellen",
     "resetAll": "Alle zurücksetzen",
     "note": "Datenträgertemperatur nutzt standardmäßig die gemeldete Warntemperatur (sonst 70 °C); der Akkustand zählt nur im Akkubetrieb."
+  },
+  "editor": {
+    "edit": "Bearbeiten…",
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names} u. a. ({count} Element)",
+      "other": "{style} · {names} u. a. ({count} Elemente)"
+    },
+    "at": "{monitor} › {tab}",
+    "openAt": "Im Editor öffnen",
+    "tab": {
+      "content": "Inhalt",
+      "look": "Darstellung",
+      "window": "Fenster",
+      "place": "Position"
+    },
+    "show": "Anzeigen",
+    "nothing": "Keine Werte angezeigt",
+    "remove": "Entfernen",
+    "empty": "Es werden keine Geräte angezeigt. Fügen Sie unten eines hinzu.",
+    "add": "Gerät hinzufügen",
+    "back": "Zurück",
+    "device": {
+      "readings": "Werte",
+      "names": "Namen",
+      "graph": "Grafik",
+      "device": "Gerät",
+      "single": "Standard",
+      "double": "Doppelt"
+    },
+    "look": {
+      "size": "Größe",
+      "colors": "Farbe und Deckkraft",
+      "text": "Text"
+    },
+    "place": {
+      "end": "Seite",
+      "drag": "Auf der Taskleiste ziehen",
+      "adjust": "Position anpassen"
+    },
+    "stage": {
+      "zoomed": "Zoom {zoom} %",
+      "width": "Originalgröße · Breite {width}",
+      "actual": "Originalgröße",
+      "night": "Dunkler Hintergrund",
+      "day": "Heller Hintergrund",
+      "white": "Weißer Hintergrund",
+      "taskbar": "Taskleiste · {display}"
+    },
+    "title": {
+      "desktop": "Desktopanzeige bearbeiten",
+      "taskbar": "Taskleistenanzeige bearbeiten"
+    }
   }
 }

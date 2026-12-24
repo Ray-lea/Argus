@@ -52,6 +52,9 @@ pub mod rules;
 mod serde_intern;
 pub mod services;
 pub mod sessions;
+pub mod signatures;
+#[cfg(windows)]
+pub mod standby;
 pub mod startup;
 pub mod system;
 pub mod theme;
@@ -71,6 +74,7 @@ pub use collector::{
 pub use identity::{BirthTime, NtBirthTicks, ProcessBirthMs, UnixBirthMs};
 pub use meta::MetaStore;
 pub use process::{ExtraCounters, ProcessExtra, ProcessRow};
+pub use signatures::{Signature, SignatureStore};
 pub use system::SystemStats;
 pub use webview::{WebViewInfo, WebViewRole};
 pub use work_units::{SubprocessInfo, SubprocessRole, WorkUnit};

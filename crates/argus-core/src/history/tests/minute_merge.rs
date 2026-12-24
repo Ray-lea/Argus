@@ -161,3 +161,31 @@ fn merged_process_blocks_split_by_size_and_are_checked_before_replacing_the_day(
     let _ = fs::remove_dir_all(&dir);
     let _ = fs::remove_dir_all(&dir2);
 }
+
+#[test]
+fn a_day_ended_before_it_sealed_process_rows_merges_from_its_tail() {
+    // Five frames that only reached `.tail`: the writer creates `.proc` with the first
+    // process rows it seals, so a day that ended before then has none.
+    let src = temp_dir("merge-without-proc-src");
+    let mut rec = HistoryRecorder::new(src.clone());
+    segment(&mut rec, seg(0), 6, 600);
+    assert!(!day_path(&src, SEG_DAY).with_extension("proc").exists());
+    let dir = temp_dir("merge-without-proc");
+    copy_day(&src, &dir, &WITH_TAILS);
+    drop(rec);
+    let _ = fs::remove_dir_all(&src);
+
+    let path = day_path(&dir, SEG_DAY);
+    assert!(path.with_extension("tail").exists());
+    minute::merge(&dir, SEG_DAY, 20).expect("a day without .proc merges");
+    assert!(minute::is_merged(&path).unwrap());
+    assert!(!path.with_extension("tail").exists());
+    forget(&dir);
+    let merged = frame(&dir, SEG_BASE).expect("the tail's frames are kept");
+    assert!(
+        merged.processes.iter().any(|p| p.name == "Contoso.exe"),
+        "{:?}",
+        merged.processes
+    );
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -29,6 +29,7 @@
   "ArgusUninstalling": "正在卸载 Argus…",
   "ArgusUninstalled": "卸载完成",
   "ArgusUninstalledText": "Argus 已从本机移除。",
+  "ArgusPawnIOKept": "PawnIO 是共享驱动，可能仍供其他软件使用，因此未随 Argus 卸载。如不再需要，可在 Windows 的“设置 → 应用”中单独卸载。",
   "appRunningOkKill": "{product} 正在运行。\n单击“确定”以结束程序。",
   "failedToKillApp": "无法终止 {product}。请关闭后再试。",
   "silentDowngrades": "不支持降级安装。如需安装旧版本，请先卸载当前版本。\n",

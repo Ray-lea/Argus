@@ -16,9 +16,9 @@
   },
   "delete": {
     "title": "Excluir item de inicialização {name}?",
-    "registry": "“{entry}” será removido de {location}. Esta ação não pode ser desfeita; o programa em si será mantido.",
-    "file": "“{entry}” em {location} será movido para a Lixeira; o programa em si será mantido.",
-    "program": "“{entry}” em {location} será movido para a Lixeira. Este arquivo é o programa ou script executado na inicialização.",
+    "registry": "“{entry}” será removido do {location}. Esta ação não pode ser desfeita; o programa em si será mantido.",
+    "file": "“{entry}” na {location} será movido para a Lixeira; o programa em si será mantido.",
+    "program": "“{entry}” na {location} será movido para a Lixeira. Este arquivo é o programa ou script executado na inicialização.",
     "task": "A tarefa agendada “{entry}” será removida do Agendador de Tarefas. Esta ação não pode ser desfeita; o programa em si será mantido.",
     "done": "Item de inicialização {name} excluído.",
     "error": {
@@ -29,7 +29,7 @@
       "refused": "Não é possível excluir o item de inicialização {name}. Tarefas de inicialização de pacotes de aplicativos só podem ser desativadas.",
       "generic": "Não foi possível excluir o item de inicialização {name}: {error}"
     },
-    "disableOnly": "Somente desativável"
+    "disableOnly": "Só pode ser desativado"
   },
   "copied": {
     "command": "comando"
@@ -37,7 +37,8 @@
   "search": "Pesquisar nome, editor ou comando",
   "column": {
     "publisher": "Editor",
-    "location": "Local"
+    "location": "Local",
+    "trigger": "Gatilho"
   },
   "missing": {
     "label": "Arquivo ausente",
@@ -68,5 +69,13 @@
     "folder": "Pasta de inicialização",
     "package": "Pacote de aplicativo",
     "task": "Tarefa agendada"
+  },
+  "trigger": {
+    "boot": "Inicialização",
+    "logon": "Logon",
+    "time": "Agendado",
+    "daily": "Diário",
+    "weekly": "Semanal",
+    "monthly": "Mensal"
   }
 }

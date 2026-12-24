@@ -28,6 +28,7 @@
   "ArgusUninstalling": "Удаление Argus…",
   "ArgusUninstalled": "Argus удалён",
   "ArgusUninstalledText": "Argus удалён с этого компьютера.",
+  "ArgusPawnIOKept": "Общий драйвер PawnIO остаётся установленным: его могут использовать другие программы. Если он больше не нужен, удалите его отдельно в «Параметры Windows → Приложения».",
   "appRunning": "{product} запущен. Закройте программу и повторите попытку.",
   "appRunningOkKill": "{product} запущен.\nНажмите OK, чтобы завершить программу.",
   "failedToKillApp": "Не удалось завершить {product}. Закройте программу и повторите попытку.",

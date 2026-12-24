@@ -28,6 +28,7 @@
   "ArgusUninstalling": "Désinstallation d’Argus…",
   "ArgusUninstalled": "Argus est désinstallé",
   "ArgusUninstalledText": "Argus a été supprimé de cet ordinateur.",
+  "ArgusPawnIOKept": "Le pilote partagé PawnIO reste installé, car d’autres logiciels peuvent l’utiliser. S’il n’est plus nécessaire, désinstallez-le séparément dans Paramètres Windows → Applications.",
   "appRunning": "{product} est en cours d’exécution. Fermez-le et réessayez.",
   "appRunningOkKill": "{product} est en cours d’exécution.\nCliquez sur OK pour le terminer.",
   "failedToKillApp": "Impossible de terminer {product}. Fermez-le et réessayez.",

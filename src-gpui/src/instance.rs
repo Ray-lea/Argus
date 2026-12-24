@@ -33,6 +33,8 @@ use windows::core::{Error, PCWSTR, Result};
 const MESSAGE: usize = 1542;
 const MAX_MESSAGE: usize = 64 * 1024;
 const RETIRING: LRESULT = LRESULT(2);
+/// How long the running instance has to answer a forwarded launch.
+const REPLY_WAIT: Duration = Duration::from_millis(250);
 
 // A retiring owner refused the packet before calling the handler, or its
 // HWND disappeared between discovery and send. Neither case delivered it.
@@ -141,13 +143,14 @@ fn failure(id: &str, operation: &'static str, error: Error, started: Instant) ->
 }
 
 pub(crate) fn acquire(id: &str, args: &[String]) -> std::result::Result<Option<Owner>, Failure> {
-    acquire_with_timeout(id, args, Duration::from_secs(12))
+    acquire_with_timeout(id, args, Duration::from_secs(12), REPLY_WAIT)
 }
 
 fn acquire_with_timeout(
     id: &str,
     args: &[String],
     timeout: Duration,
+    reply_wait: Duration,
 ) -> std::result::Result<Option<Owner>, Failure> {
     let started = Instant::now();
     let failed = |operation, error| failure(id, operation, error, started);
@@ -227,7 +230,7 @@ fn acquire_with_timeout(
                     WPARAM(0),
                     LPARAM((&packet as *const COPYDATASTRUCT) as isize),
                     SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT,
-                    250,
+                    reply_wait.as_millis() as u32,
                     Some(&mut reply),
                 )
             };
@@ -468,7 +471,7 @@ mod tests {
         })
         .join()
         .unwrap();
-        let owner = acquire_with_timeout(&id, &[], Duration::from_millis(100))
+        let owner = acquire_with_timeout(&id, &[], Duration::from_millis(100), REPLY_WAIT)
             .unwrap()
             .unwrap();
         let worker_id = id.clone();
@@ -476,7 +479,8 @@ mod tests {
             std::thread::spawn(move || acquire_with_timeout(
                 &worker_id,
                 &[],
-                Duration::from_millis(50)
+                Duration::from_millis(50),
+                REPLY_WAIT
             )
             .is_err())
             .join()
@@ -485,7 +489,7 @@ mod tests {
         drop(owner);
         drop(retained);
         assert!(
-            acquire_with_timeout(&id, &[], Duration::from_millis(50))
+            acquire_with_timeout(&id, &[], Duration::from_millis(50), REPLY_WAIT)
                 .unwrap()
                 .is_some()
         );
@@ -521,13 +525,20 @@ mod tests {
     }
     #[test]
     fn concurrent_launches_wait_for_the_receiving_window_and_forward_once() {
+        use std::sync::mpsc::RecvTimeoutError;
         use windows::Win32::UI::WindowsAndMessaging::{
             DispatchMessageW, MSG, PM_REMOVE, PeekMessageW,
         };
+        // Only ends a hung test. A window can be found before its creation has
+        // returned, so on a busy machine the launches wait for the rest of the
+        // creation too, and for each other's turn: longer than `REPLY_WAIT`.
+        const HUNG: Duration = Duration::from_secs(60);
         let id = name();
         let primary_id = id.clone();
         let (ready, wait_ready) = std::sync::mpsc::channel();
         let (activated, messages) = std::sync::mpsc::channel();
+        // Dropped once every launch has returned, or when one of them failed.
+        let (launching, launched) = std::sync::mpsc::channel::<()>();
         let primary = std::thread::spawn(move || {
             let _owner = acquire(&primary_id, &[]).unwrap().unwrap();
             ready.send(()).unwrap();
@@ -540,15 +551,14 @@ mod tests {
                 }),
             )
             .unwrap();
-            let start = Instant::now();
-            while start.elapsed() < Duration::from_millis(800) {
+            while launched.recv_timeout(Duration::from_millis(2)) == Err(RecvTimeoutError::Timeout)
+            {
                 let mut msg = MSG::default();
                 unsafe {
                     while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                         DispatchMessageW(&msg);
                     }
                 }
-                std::thread::sleep(Duration::from_millis(2));
             }
             unsafe {
                 DestroyWindow(HWND(window as *mut _)).unwrap();
@@ -558,12 +568,17 @@ mod tests {
         let launches: Vec<_> = (0..4)
             .map(|i| {
                 let id = id.clone();
-                std::thread::spawn(move || acquire(&id, &[format!("argus-{i}")]).unwrap().is_none())
+                std::thread::spawn(move || {
+                    acquire_with_timeout(&id, &[format!("argus-{i}")], HUNG, HUNG)
+                        .unwrap()
+                        .is_none()
+                })
             })
             .collect();
         for launch in launches {
             assert!(launch.join().unwrap());
         }
+        drop(launching);
         primary.join().unwrap();
         let mut received: Vec<_> = messages.try_iter().map(|a| a[0].clone()).collect();
         received.sort();

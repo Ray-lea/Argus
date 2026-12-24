@@ -241,6 +241,7 @@
     "moment": "{time} anındaki işlemler",
     "range": "{range} aralığındaki işlemler",
     "pid": "PID {pid}",
+    "lastSeen": "Argus son çalışırken gördüğünde: {mark}",
     "loading": "Okunuyor…",
     "modeMoment": "An",
     "modeRange": "Aralık",

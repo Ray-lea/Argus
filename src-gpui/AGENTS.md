@@ -15,7 +15,7 @@
 - 表格与详情窗格标了 `hover_fills_in_place`（只改底色的悬停不重绘视图）：随指针变化的内容自行请求重绘（如 `tips`）或设不止改底色的悬停样式（如 `icon_probe`）；标题栏与导航状态变化通知桌面或刷新对应区域；跟随父视图变化的缓存视图用 `ViewElement::following`。核对重绘范围用 `ARGUS_GPUI_FRAME_TRACE=1` 与带 `passive` 的指针控制（见 `docs/development/gpui/test-controls.md#指针键盘与触摸`）。
 - 改动曲线、帧调度或缓存（保持采集时间戳与未知/暂停语义，不在每帧复制快照或重建表格）后，用窗口探针核对呈现与隐藏开销（见 `docs/development/performance.md`）。
 - 有移动曲线的页面不用 `window.paint_path`（小图用 `charts::sparkline_image`），曲线底色不透明（`chart_surface`），压在曲线上的内容交给 `charts::Overlay`。改动图表层绘制顺序、背景或合成后，用 `ARGUS_GPUI_DIAGNOSTICS=1` 核对 `gpu-chart-handoff` 且无 `gpu-chart-backdrop-limit`（`translucent-prefix`）与 `gpu-chart-foreground-reject`；不要让小图像随曲线逐帧移动。
-- 曲线之上的文字用 `layered_text` 或 `layered` 包住（灰阶绘制），避免实色背景窗口（`--opaque-window`、Win10）下 RGB 子像素字形破坏整页图表合成（机制见 `docs/design/charts.md`）；核对运行 `node scripts/ui-smoke.mjs <标签> --retained --require-chart-layers --opaque-window`（新增浮层再加 `--hover-retained`），确保无 `gpu-chart-foreground-subpixel`。
+- 曲线之上的文字用 `layered_text` 或 `layered` 包住（灰阶绘制），避免 RGB 子像素字形破坏整页图表合成（云母窗口与实色背景窗口都使用这种字形，机制见 `docs/design/charts.md`）；核对运行 `node scripts/ui-smoke.mjs <标签> --retained --require-chart-layers`，云母窗口一次、加 `--opaque-window` 一次（新增浮层再加 `--hover-retained`），确保无 `gpu-chart-foreground-subpixel`。
 
 **文字、图标与浮层**
 - 自行排版绘制文字的 `impl Element` 须在 prepaint 中调 `window.report_a11y_text` 并接入文字审计（`TextLayout::audit` 或 `window.audit_text`，参照 `tables/cell_text.rs`）；可滚动裁切用 `window.with_scroll_mask`，有意局部显示用 `crop::partly_shown`，测宽占位用 `window.with_a11y_text_hidden`，不可见占位用 `invisible()`，与控件重名的可见文字用 `Text::new_inaccessible`。核对用 PowerShell 5.1 `UIAutomationClient` 遍历测试窗口，确认首次激活后采样/动画期间树完整。

@@ -79,7 +79,7 @@ Les durées sont des médianes sur un PC au repos, du clic (pour un démarrage �
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-fr-dark.svg"><img src="../docs/images/features/processes-fr-light.svg" width="390" alt="La page Processus passe de l’affichage par application à l’arborescence, puis une recherche de code ne garde que Visual Studio Code et ses processus enfants"></picture><br><b>Processus</b> : affichage par application, arborescence ou liste ; rechercher, trier et terminer une arborescence entière. Arrêt ou changement de priorité groupé, choix des cœurs du CPU, inspection du processus (handles, modules, threads) et repérage des fuites de ressources.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-fr-dark.svg"><img src="../docs/images/features/processes-fr-light.svg" width="390" alt="La page Processus passe de l’affichage par application à l’arborescence, puis une recherche de code ne garde que Visual Studio Code et ses processus enfants"></picture><br><b>Processus</b> : affichage par application, arborescence, liste ou répartition ; rechercher, trier et terminer une arborescence entière. Arrêt ou changement de priorité groupé, choix des cœurs du CPU et inspection du processus (handles, modules, threads). Des marques à côté du nom signalent les programmes 32 bits, non signés ou qui ne répondent pas, ainsi que les fuites de ressources.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-fr-dark.svg"><img src="../docs/images/features/performance-fr-light.svg" width="390" alt="La page Performances affiche l’utilisation, la vitesse, la température et la puissance du CPU, avec un graphique par cœur P et E"></picture><br><b>Performances</b> : charge par cœur, vitesse, température et puissance du CPU, débit réseau, ainsi que détails de la mémoire, des disques (SMART) et du GPU</td>
 </tr>
 <tr>
@@ -119,6 +119,12 @@ Les durées sont des médianes sur un PC au repos, du clic (pour un démarrage �
 La dernière version est disponible sur [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) ou sur la [page officielle de téléchargement](https://argustask.com/fr/download/).
 
 Les différences entre la version installée et la version portable, la vérification des téléchargements et les mises à jour sont décrites dans [Installation et mises à jour](../docs-en/start/install.md), en anglais.
+
+## 🔒 Politique de confidentialité
+
+Argus traite localement les données sur les processus, le matériel, les connexions réseau et les ressources utilisées. Les paramètres, l’historique et les journaux de diagnostic restent sur l’appareil. Argus ne collecte aucune télémétrie d’utilisation, ne pratique pas de suivi publicitaire et n’envoie pas automatiquement de rapports de plantage.
+
+Le traitement des données lors des mises à jour, du téléchargement de pilotes, de l’utilisation de services externes et de l’envoi de commentaires est décrit dans la [politique de confidentialité](../PRIVACY.md#english) ([简体中文](../PRIVACY.md#简体中文)).
 
 <a id="system-requirements"></a>
 
@@ -176,7 +182,7 @@ Les questions d’utilisation peuvent être posées dans [GitHub Discussions](ht
 Prérequis :
 
 - Chaîne d’outils Rust `stable-x86_64-pc-windows-msvc` ou `stable-aarch64-pc-windows-msvc`, version 1.100.0 ou ultérieure.
-- Node.js 26.x à partir de 26.15.0, ou 24.x LTS à partir de 24.24.0, et pnpm 12.29.0.
+- Node.js 26.x à partir de 26.15.0, ou 24.x LTS à partir de 24.24.0, et pnpm 12.30.1.
 - Visual Studio Build Tools avec la charge de travail « Développement Desktop en C++ ».
 
 Exécuter dans PowerShell à la racine du dépôt :
@@ -202,22 +208,6 @@ Les changements publiés figurent dans le [journal des modifications](../changel
 
 - [ ] **Davantage de capteurs matériels** : élargir la prise en charge du matériel grand public à l’aide du pilote officiel PawnIO ; voir le [matériel pris en charge](../docs-en/guide/hardware-data.md), en anglais.
 - [ ] **Raccourcis étendus** : distinguer les modificateurs gauches et droits et accepter les combinaisons composées uniquement de modificateurs ou de deux touches ordinaires.
-
-<a id="code-signing-policy"></a>
-
-## 🔐 Politique de signature du code
-
-Le service gratuit de signature du code est fourni par [SignPath.io](https://about.signpath.io/) et le certificat par [SignPath Foundation](https://signpath.org/).
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-La signature de test est intégrée. Les versions officielles sont actuellement distribuées sans signature Windows Authenticode. Lorsque la signature de production sera activée, elle couvrira l’application Argus, les auxiliaires du Gestionnaire des tâches, le désinstallateur et l’installateur compilés depuis ce dépôt par GitHub Actions. Les programmes tiers inclus conserveront leurs signatures d’origine.
-
-- **Maintenance du code et revue** : [@Ray-lea](https://github.com/Ray-lea), responsable de la maintenance du code et de la revue des contributions externes.
-- **Approbation** : [@Ray-lea](https://github.com/Ray-lea), responsable de l’approbation manuelle de chaque demande de signature de production.
-- **Politique de confidentialité** : [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Elle décrit les vérifications de mises à jour activées par défaut, le recours aux proxys, les téléchargements de PawnIO à la demande, les retours volontaires et le traitement des données par des tiers.
-
-Les mises à jour intégrées utilisent une clé de publication Minisign distincte pour vérifier les installateurs et les numéros de version. Windows Authenticode identifie le signataire d’un exécutable.
 
 <a id="acknowledgements"></a>
 

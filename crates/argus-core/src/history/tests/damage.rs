@@ -378,6 +378,40 @@ fn days_of_other_versions_are_neither_read_nor_merged() {
 }
 
 #[test]
+fn a_day_whose_records_cannot_be_merged_is_read_again_only_once_it_changes() {
+    let dir = temp_dir("unmergeable-day");
+    fs::create_dir_all(&dir).unwrap();
+    let path = day_path(&dir, DAY);
+    // The v3 header over a name record of a layout no release wrote, without sidecars.
+    let bytes = b"ARGH\x03\x01\x02\x00\x0bContoso.exe".to_vec();
+    fs::write(&path, &bytes).unwrap();
+    assert!(minute::is_current(&path));
+    let maintain = || {
+        maintenance::MERGE_ATTEMPTS.with(|n| n.set(0));
+        maintenance::maintain_at(
+            &dir,
+            HistoryOptions {
+                detail: HistoryDetail::Minute7,
+                ..Default::default()
+            },
+            DAY + 8,
+            DAY + 8,
+            || false,
+        )
+        .unwrap();
+        maintenance::MERGE_ATTEMPTS.with(|n| n.get())
+    };
+    assert_eq!(maintain(), 1);
+    assert_eq!(maintain(), 0, "the same bytes fail the same way");
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert!(!path.with_extension("merge-tmp").exists());
+    // Any change to the day is worth another try.
+    fs::write(&path, [bytes.as_slice(), b"\x00"].concat()).unwrap();
+    assert_eq!(maintain(), 1);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn damaged_files_through_queries_and_reopen() {
     let disk_only = std::env::var("ARGUS_HISTORY_TEST_REAL_FILES").is_ok_and(|v| v == "1");
     std::thread::scope(|scope| {

@@ -60,8 +60,13 @@ const TIMEOUT: u32 = 1_000;
 pub(crate) struct Parts {
     /// From the start button to the last task button (or the button that
     /// opens those that do not fit), with the search and task view buttons
-    /// between.
+    /// between; only those past `kept` where it is known.
     pub buttons: Option<[i32; 4]>,
+    /// The start button and those beside it (the search, task view and
+    /// widgets buttons may be), where a tool such as Windhawk's "Start button
+    /// always on the left" keeps them at the start of a taskbar whose other
+    /// buttons are centred, apart from those (#656).
+    pub kept: Option<[i32; 4]>,
     /// The start button itself. The shell's `Start` window, meant to lie
     /// over it, may lie at the taskbar's start instead for a while
     /// (26300.10251, on another display's taskbar).
@@ -82,6 +87,10 @@ struct Ask {
     content: isize,
     wake: isize,
     message: u32,
+    /// Where the taskbar lies, screen pixels, when its buttons are centred:
+    /// a start button read at its start may be kept apart from them
+    /// (`Parts::kept`).
+    centred: Option<[i32; 4]>,
     /// Search for the elements now rather than read those found.
     fresh: bool,
     quit: bool,
@@ -107,11 +116,13 @@ pub(super) struct Reader {
 
 impl Reader {
     /// Asks for the parts of the taskbar whose content window is `content`
-    /// (none: no taskbar to read), waking `wake` with `message` when they
-    /// changed; the parts as last read of that taskbar, if any yet.
+    /// (none: no taskbar to read), lying at `centred` when its buttons are
+    /// centred, waking `wake` with `message` when they changed; the parts as
+    /// last read of that taskbar, if any yet.
     pub(super) fn watch(
         &mut self,
         content: Option<HWND>,
+        centred: Option<[i32; 4]>,
         wake: HWND,
         message: u32,
     ) -> Option<Parts> {
@@ -122,6 +133,7 @@ impl Reader {
                 content,
                 wake: wake.0 as isize,
                 message,
+                centred,
                 fresh: ask.fresh || ask.content != content,
                 quit: false,
             };
@@ -185,7 +197,10 @@ fn run(inner: &Inner) {
         if ask.quit {
             break;
         }
-        let Some(automation) = automation.as_ref().filter(|_| ask.content != 0) else {
+        let Some(automation) = automation
+            .as_ref()
+            .filter(|_| ask.content != 0 && argus_core::standby::active().is_some())
+        else {
             found = None;
             *inner.read.lock().unwrap() = None;
             ask = inner.asked.wait(ask).unwrap();
@@ -194,7 +209,7 @@ fn run(inner: &Inner) {
         let asked = *ask;
         ask.fresh = false;
         drop(ask);
-        let parts = automation.read(&mut found, asked.content, asked.fresh);
+        let parts = automation.read(&mut found, asked.content, asked.centred, asked.fresh);
         let next = parts.map(|parts| (asked.content, parts));
         let changed = {
             let mut read = inner.read.lock().unwrap();
@@ -303,19 +318,25 @@ impl Automation {
     /// Reads the parts of the taskbar content window `content`, with the
     /// elements `found` before, searched for anew when asked (`search`), when
     /// due, or when one went away; none when it could not be read.
-    fn read(&self, found: &mut Option<Found>, content: isize, search: bool) -> Option<Parts> {
+    fn read(
+        &self,
+        found: &mut Option<Found>,
+        content: isize,
+        centred: Option<[i32; 4]>,
+        search: bool,
+    ) -> Option<Parts> {
         let due = found
             .as_ref()
             .is_none_or(|found| found.content != content || found.readings >= SEARCH_EVERY);
         if search || due {
             *found = self.search(content);
         }
-        if let Some(parts) = found.as_mut().and_then(|found| self.parts(found)) {
+        if let Some(parts) = found.as_mut().and_then(|found| self.parts(found, centred)) {
             return Some(parts);
         }
         // One went away: search once more.
         *found = self.search(content);
-        found.as_mut().and_then(|found| self.parts(found))
+        found.as_mut().and_then(|found| self.parts(found, centred))
     }
 
     fn search(&self, content: isize) -> Option<Found> {
@@ -356,8 +377,9 @@ impl Automation {
         unsafe { within.FindFirstBuildCache(scope, condition, &self.raw) }.ok()
     }
 
-    /// Where the elements found lie now; none when one went away.
-    fn parts(&self, found: &mut Found) -> Option<Parts> {
+    /// Where the elements found lie now, on a taskbar lying at `centred`
+    /// when its buttons are centred; none when one went away.
+    fn parts(&self, found: &mut Found, centred: Option<[i32; 4]>) -> Option<Parts> {
         found.readings += 1;
         if !found.merged && found.readings.is_multiple_of(TRAY_EVERY) {
             found.tray = found
@@ -368,30 +390,43 @@ impl Automation {
         let group = place(found.buttons.as_ref())?;
         let widgets = place(found.widgets.as_ref())?;
         let start = place(found.start.as_ref())?;
-        if found.merged {
+        let mut parts = if found.merged {
             let (buttons, tray) = match (found.buttons.as_ref(), group) {
                 (Some(within), Some(bounds)) => self.split(within, bounds, widgets)?,
                 _ => (None, None),
             };
-            return Some(Parts {
+            Parts {
                 buttons,
                 start,
                 widgets,
                 tray,
-            });
-        }
-        let buttons = match (&found.buttons, group, widgets) {
-            (Some(within), Some(_), Some(widgets)) => {
-                self.buttons_beside(found, within, widgets)?
+                kept: None,
             }
-            (_, group, _) => group,
+        } else {
+            let buttons = match (&found.buttons, group, widgets) {
+                (Some(within), Some(_), Some(widgets)) => {
+                    self.buttons_beside(found, within, widgets)?
+                }
+                (_, group, _) => group,
+            };
+            Parts {
+                buttons,
+                start,
+                widgets,
+                tray: place(found.tray.as_ref())?,
+                kept: None,
+            }
         };
-        Some(Parts {
-            buttons,
-            start,
-            widgets,
-            tray: place(found.tray.as_ref())?,
-        })
+        // Only a start button at a centred taskbar's start may be kept apart
+        // from the others: the group's children are read then alone.
+        if let (Some(bar), Some(start), Some(within)) = (centred, start, found.buttons.as_ref())
+            && let Some(axis) = at_start(bar, start)
+            && let Some((kept, others)) = self.kept_apart(within, start, axis)?
+        {
+            parts.kept = Some(kept);
+            parts.buttons = Some(others);
+        }
+        Some(parts)
     }
 }
 
@@ -457,6 +492,89 @@ impl Automation {
             Some(split_group(bounds, widgets, children))
         }
     }
+
+    /// Where the buttons of the group `within` lie when its start button
+    /// (`start`) is kept apart from the others along `axis`: those kept
+    /// with it, and the others (`split_kept`); none when nothing parts
+    /// them, none twice when a child could not be read.
+    fn kept_apart(
+        &self,
+        within: &IUIAutomationElement,
+        start: [i32; 4],
+        axis: usize,
+    ) -> Option<Option<([i32; 4], [i32; 4])>> {
+        unsafe {
+            let all = within
+                .FindAllBuildCache(TreeScope_Children, &self.any, &self.placed)
+                .ok()?;
+            let count = all.Length().ok()?;
+            let mut children = Vec::with_capacity(usize::try_from(count).unwrap_or(0));
+            for index in 0..count {
+                let child = all.GetElement(index).ok()?;
+                let class = child.CachedClassName().ok()?;
+                if String::from_utf16_lossy(&class).starts_with(TRAY_PREFIX) {
+                    continue;
+                }
+                let RECT {
+                    left,
+                    top,
+                    right,
+                    bottom,
+                } = child.CachedBoundingRectangle().ok()?;
+                children.push([left, top, right, bottom]);
+            }
+            Some(split_kept(start, axis, children))
+        }
+    }
+}
+
+/// The axis along a centred taskbar lying at `bar` (0 across, 1 down) when
+/// its start button lies at its start (`start`): no further from it than
+/// the button is long, as where a tool keeps it there.
+fn at_start(bar: [i32; 4], start: [i32; 4]) -> Option<usize> {
+    let axis = usize::from(bar[3] - bar[1] > bar[2] - bar[0]);
+    (start[axis] - bar[axis] < start[axis + 2] - start[axis]).then_some(axis)
+}
+
+/// Splits the buttons of a group whose start button (`start`) a tool may
+/// keep at the taskbar's start, apart from the others centred (the group's
+/// children, `children`, where each lies along `axis`): those from the start
+/// button to the first gap after it, and those past that gap, each as one
+/// span; none when no gap parts them, as when the tool lets the others
+/// push the start button along, or keeps nothing apart. Buttons in a row
+/// may leave a few pixels between them: a gap narrower than half the start
+/// button parts nothing (such a tool keeps the start button apart only with
+/// room for it to spare).
+fn split_kept(
+    start: [i32; 4],
+    axis: usize,
+    children: impl IntoIterator<Item = [i32; 4]>,
+) -> Option<([i32; 4], [i32; 4])> {
+    let join = |a: [i32; 4], b: [i32; 4]| {
+        [
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ]
+    };
+    let mut children: Vec<_> = children
+        .into_iter()
+        .filter(|rect| rect[2] > rect[0] && rect[3] > rect[1])
+        .collect();
+    children.sort_by_key(|rect| rect[axis]);
+    let slack = (start[axis + 2] - start[axis]) / 2;
+    let mut kept = start;
+    let mut others = children.into_iter().skip_while(|&rect| {
+        let beside = rect[axis] <= kept[axis + 2] + slack;
+        if beside {
+            kept = join(kept, rect);
+        }
+        beside
+    });
+    let first = others.next()?;
+    let others = others.fold(first, join);
+    Some((kept, others))
 }
 
 /// The prefix of the classes of the notification area's buttons, the clock
@@ -516,7 +634,7 @@ fn place(element: Option<&IUIAutomationElement>) -> Option<Option<[i32; 4]>> {
 
 #[cfg(test)]
 mod tests {
-    use super::split_group;
+    use super::{at_start, split_group, split_kept};
 
     /// A child along a taskbar 2112 to 2160 down the screen.
     fn at(tray: bool, from: i32, to: i32) -> (bool, [i32; 4]) {
@@ -584,6 +702,62 @@ mod tests {
         assert_eq!(split_group(bounds, None, []), (None, None));
     }
 
+    /// A button along a taskbar 1392 to 1440 down the screen.
+    fn button(from: i32, to: i32) -> [i32; 4] {
+        [from, 1392, to, 1440]
+    }
+
+    #[test]
+    fn a_start_button_kept_at_the_start_splits_from_the_centred_buttons() {
+        // Windhawk's "Start button always on the left" (#656): the start
+        // button at the taskbar's start, the widgets button pinned after
+        // it, the search button and six task buttons centred; children read
+        // out of order.
+        let start = button(0, 48);
+        let mut children = vec![button(1124, 1168), start, button(48, 208)];
+        children.extend((0..6).map(|i| button(1168 + 48 * i, 1216 + 48 * i)));
+        let split = split_kept(start, 0, children.clone());
+        assert_eq!(split, Some((button(0, 208), button(1124, 1456))));
+        // The search and task view buttons kept beside the start button
+        // too, a pixel apart.
+        children.extend([button(209, 253), button(253, 297)]);
+        assert_eq!(
+            split_kept(start, 0, children).map(|(kept, _)| kept),
+            Some(button(0, 297))
+        );
+    }
+
+    #[test]
+    fn buttons_in_a_row_keep_nothing_apart() {
+        // The tool lets crowded buttons push the start button along, or
+        // the buttons lie at the taskbar's start of their own: a few pixels
+        // between, or none.
+        let start = button(0, 48);
+        let row = (0..20).map(|i| button(48 + 50 * i, 96 + 50 * i));
+        assert_eq!(split_kept(start, 0, row.chain([start])), None);
+        // Nothing but the start button, or nothing that shows.
+        assert_eq!(split_kept(start, 0, [start, button(600, 600)]), None);
+        // Down a vertical taskbar, along the other axis.
+        let down = |from, to| [0, from, 48, to];
+        assert_eq!(
+            split_kept(down(0, 48), 1, [down(0, 48), down(400, 448)]),
+            Some((down(0, 48), down(400, 448)))
+        );
+    }
+
+    #[test]
+    fn only_a_start_button_at_the_taskbars_start_may_be_kept() {
+        let bar = [0, 1392, 2560, 1440];
+        assert_eq!(at_start(bar, button(0, 48)), Some(0));
+        assert_eq!(at_start(bar, button(12, 60)), Some(0));
+        // Centred with the others.
+        assert_eq!(at_start(bar, button(1076, 1124)), None);
+        // Down a vertical taskbar on a display to the right.
+        let bar = [2560, 0, 2608, 1440];
+        assert_eq!(at_start(bar, [2560, 4, 2608, 52]), Some(1));
+        assert_eq!(at_start(bar, [2560, 700, 2608, 748]), None);
+    }
+
     /// Reads this desktop's taskbars (`ARGUS_TASKBAR_PARTS=<readings>`):
     /// how long a search and a reading take and what they found, for a
     /// look at a taskbar the tests cannot stand in for. Only reads.
@@ -592,8 +766,9 @@ mod tests {
     fn read_this_desktops_taskbars() {
         use super::Automation;
         use std::time::Instant;
+        use windows::Win32::Foundation::RECT;
         use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
-        use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
+        use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowRect};
         use windows::core::{PCWSTR, w};
         let Some(count) = std::env::var("ARGUS_TASKBAR_PARTS")
             .ok()
@@ -628,11 +803,19 @@ mod tests {
             let at = Instant::now();
             let mut found = automation.search(content.0 as isize);
             let searched = ms(at);
+            // Read as a centred taskbar's: a start button kept at its start
+            // is read apart.
+            let mut rect = RECT::default();
+            let centred = unsafe { GetWindowRect(bar, &mut rect) }
+                .ok()
+                .map(|()| [rect.left, rect.top, rect.right, rect.bottom]);
             let mut took = Vec::new();
             let mut parts = None;
             for _ in 0..count.max(1) {
                 let at = Instant::now();
-                parts = found.as_mut().and_then(|found| automation.parts(found));
+                parts = found
+                    .as_mut()
+                    .and_then(|found| automation.parts(found, centred));
                 took.push(ms(at));
             }
             took.sort_by(f64::total_cmp);

@@ -27,6 +27,17 @@
 
 客户端使用 `resources/app.json` 中的公钥（及可选后量子公钥）验证更新包和更新说明的签名与版本号，密钥管理与签名流程见[更新签名密钥](release.md#更新签名密钥)。
 
+### 语言插件
+
+[语言插件](../guide/settings/language-plugins.md)来自第三方，一律视为不可信的数据。边界如下：
+
+- **只有数据**：`crates/argus-plugin` 把字节解析为校验过的文字，不访问文件、网络与系统接口，禁止 `unsafe`。依赖范围由 `scripts/tests/plugin-policy.test.mjs` 固定。
+- **每次加载完整校验**：文件大小、条数、字段与每条译文在每次读取时重新检查，不信任此前的结果。
+- **受保护的文字**：授权、删除、结束进程与信任状态的文字不接受插件的译文，未分类的键视为受保护，见[语言插件可以替换的文案](i18n.md#语言插件可以替换的文案)。
+- **文件位置**：插件保存在本机应用数据目录中，文件名由标识的摘要生成，不使用插件提供的文字。目录与文件为链接时拒绝使用。
+- **恢复**：新启用的插件须在 15 秒内确认；使用插件启动时未能完成，下次启动跳过该插件。
+- **其他进程**：特权服务、安装程序与 AI 只读查询不使用插件的文字。日志只记录语言标签与数量。
+
 ### 诊断日志
 
 诊断日志仅记录失败阶段、系统错误码与直接参与失败的路径并按类限频，机制见[采集层](../architecture/core.md)。
@@ -41,10 +52,10 @@
 
 | 依赖 | 当前引入路径 | 维护公告 | 后续方向 |
 | --- | --- | --- | --- |
-| `instant 0.1.13` | `gpui-base`、`gpui-component` | [RUSTSEC-2024-0384](https://rustsec.org/advisories/RUSTSEC-2024-0384.html) | 跟进上游，评估改用 `web-time`，核对动画、光标与撤销记录的计时行为 |
 | `paste 1.0.15` | `gpui-component` | [RUSTSEC-2024-0436](https://rustsec.org/advisories/RUSTSEC-2024-0436.html) | 评估维护中的 `pastey`，复核宏展开 |
-| `chrono 0.4.45` | `gpui-pre`、`gpui-pre-scheduler` | [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) | 跟进上游改用 `jiff` 或 `time`，本地补丁不新增对 `chrono` 的使用 |
-| `ttf-parser 0.25.1` | `gpui-pre` | [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192.html) | 跟进上游迁移直接字体查询，评估 Skrifa／Fontations，保留字体覆盖检查 |
+| `ttf-parser 0.25.1` | `gpui` | [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192.html) | 跟进上游迁移直接字体查询，评估 Skrifa／Fontations，保留字体覆盖检查 |
+
+2026-12-18 迁移到 GPUI Kit 1.0 与官方 `gpui` 0.3.0 后，`instant 0.1.13`（[RUSTSEC-2024-0384](https://rustsec.org/advisories/RUSTSEC-2024-0384.html)）与 `chrono 0.4.45`（[RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)）已不在依赖树中。上表只余 GPUI Kit 引入的 `paste` 与 vendored GPUI 引入的 `ttf-parser`。
 
 2026-12-05 升级到 GPUI Kit 0.12.0 后，GPUI Kit 仍引入 `instant` 与 `paste`，vendored GPUI 引入 `chrono` 与 `ttf-parser`。SVG 依赖 `usvg` 0.49 改用 HarfRust，`rustybuzz`（[RUSTSEC-2026-0206](https://rustsec.org/advisories/RUSTSEC-2026-0206.html)）已不在依赖树中。迁移需与现有的本地 GPUI 补丁一并评估。
 

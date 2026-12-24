@@ -37,7 +37,8 @@
   "search": "Ad, yayımcı veya komut ara",
   "column": {
     "publisher": "Yayımcı",
-    "location": "Konum"
+    "location": "Konum",
+    "trigger": "Tetikleyici"
   },
   "missing": {
     "label": "Dosya eksik",
@@ -68,5 +69,13 @@
     "folder": "Başlangıç klasörü",
     "package": "Uygulama paketi",
     "task": "Zamanlanmış görev"
+  },
+  "trigger": {
+    "boot": "Önyükleme",
+    "logon": "Oturum açma",
+    "time": "Zamanlanmış",
+    "daily": "Günlük",
+    "weekly": "Haftalık",
+    "monthly": "Aylık"
   }
 }

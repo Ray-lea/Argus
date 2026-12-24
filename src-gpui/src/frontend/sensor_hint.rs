@@ -79,8 +79,20 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.locate_setting("privilege", sensor_card(gap), window, cx);
-        cx.notify();
+        if window.window_handle() == self.main_window {
+            self.locate_setting("privilege", sensor_card(gap), window, cx);
+            cx.notify();
+            return;
+        }
+        // Asked from a window beside the main one, which has the page.
+        crate::shell::show_main_at_page(&self.host);
+        self.in_main(
+            move |this, window, cx| {
+                this.locate_setting("privilege", sensor_card(gap), window, cx);
+                cx.notify();
+            },
+            cx,
+        );
     }
 
     /// The performance page's bar under the CPU's figures while the sensors

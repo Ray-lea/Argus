@@ -88,8 +88,27 @@ pub fn show_main(app: &Host) {
     show_with(app, crate::window_motion::show);
 }
 
-pub(crate) fn show_task_manager(app: &Host) {
-    show_with(app, crate::window_motion::show_immediately);
+/// `show_main` for a page the caller opens, before or after this call: a
+/// return from the tray stays on it, whatever page `trayPage` opens. The
+/// interface hears of the return only later, once both are done. On the
+/// window's thread, where showing it reports the return at once.
+pub fn show_main_at_page(app: &Host) {
+    RUNTIME.page_asked.store(true, Ordering::Relaxed);
+    show_main(app);
+    RUNTIME.page_asked.store(false, Ordering::Relaxed);
+}
+
+/// Shows the window for a Task Manager entry: at once, or with a fade in
+/// when `fade` (the `motion.taskManager` preference) asks for one.
+pub(crate) fn show_task_manager(app: &Host, fade: bool) {
+    show_with(
+        app,
+        if fade {
+            crate::window_motion::show_guarded
+        } else {
+            crate::window_motion::show_immediately
+        },
+    );
 }
 
 fn show_with(app: &Host, show: fn(HWND)) {
@@ -298,6 +317,7 @@ pub fn resync_visibility(hwnd: HWND) {
                     .and_then(|a| a.1)
                     .map_or(0, |i| i.elapsed().as_millis() as u64),
                 first_show: Some(first_show),
+                page_asked: RUNTIME.page_asked.load(Ordering::Relaxed),
             }));
         }
     } else {

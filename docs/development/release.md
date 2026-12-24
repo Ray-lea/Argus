@@ -4,12 +4,13 @@
 
 ## 持续集成
 
-以下 GitHub Actions 工作流分别负责检查、发布、官网部署、评论区防护和 issue 整理。Windows 构建与测试使用 stable MSVC Rust。另有独立的 [SignPath 测试签名流程](signing.md#测试工作流)。
+以下 GitHub Actions 工作流分别负责检查、发布、代码签名验证、官网部署、评论区防护和 issue 整理。Windows 构建与测试使用 stable MSVC Rust。
 
 | 工作流 | 触发方式 | 作用 |
 | --- | --- | --- |
 | [`check.yml`](#check) | 拉取请求、手动运行、nightly 与发布时调用 | 检查提交信息、依赖安全、文档、格式与文案，运行 Clippy 与测试 |
 | [`package.yml`](#package) | 手动运行、nightly 调用 | 构建未签名的测试安装包与免安装程序 |
+| [`signing.yml`](signing.md#验证工作流) | `main` 手动运行、发布工作流调用 | 双架构构建、Authenticode 签名、安装与特权副本验证 |
 | [`nightly.yml`](#nightly) | 每天 18:23 UTC（北京时间 02:23）、手动运行 | 对 `main` 运行开发机上不能运行的检查 |
 | [`release.yml`](#release) | 推送 `v*` 标签 | 核对标签，构建、签名并发布 GitHub Release |
 | [`website.yml`](#website) | 手动运行、发布完成后调用 | 以已发布的稳定版构建并部署官网 |
@@ -28,12 +29,12 @@
 - 依赖的安全审计：`pnpm audit --audit-level low` 与 `cargo audit`
 - Biome、文档检查（`pnpm docs:lint`）、文案检查与脚本测试
 - rustfmt、x64 与 ARM64 的 Clippy，以及 Rust 测试
-- `argus-core`、`argus-view-logic` 与 `argus-app` 在 macOS 目标下的 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)
+- `argus-plugin`、`argus-core`、`argus-view-logic` 与 `argus-app` 在 macOS 目标下的 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)
 - 第三方许可声明是否最新
 
 ### package
 
-[`package.yml`](../../.github/workflows/package.yml) 可手动运行（`gh workflow run package.yml -f arch=arm64`），也由 nightly 调用。工作流在 `windows-11-arm` 或 `windows-latest` 上直接构建未签名的测试安装包与免安装程序，执行静默安装／卸载冒烟检查，并上传制品；不附带测试证书，也不发布 Release。
+[`package.yml`](../../.github/workflows/package.yml) 可手动运行（`gh workflow run package.yml -f arch=arm64`），也由 nightly 调用。工作流在 `windows-11-arm` 或 `windows-latest` 上直接构建未签名的测试安装包与免安装程序，执行静默安装／卸载冒烟检查，将制品上传至本次运行。
 
 ### nightly
 
@@ -114,7 +115,8 @@ node scripts/live-tests.mjs [组名…]   # --list 列出各组
 
 - 核对标签、版本号、`changelog/zh-CN.md`、其他语言已译完的条目与更新公钥，并确认标签在 `main` 上。
 - 运行 `check.yml` 的检查。
-- 在 x64 与 ARM64 运行器上分别构建，并为应用内更新签名，再用仓库里的公钥校验签名和其中的版本号。配置了[后量子公钥](#后量子签名)时，同时生成并校验 ML-DSA 签名。
+- 调用 `signing.yml`，在 x64 与 ARM64 原生运行器上构建并完成 [Windows 代码签名](signing.md)，核对安装后的各个副本。
+- 在新的运行器上复验安装包与免安装程序的 Authenticode 签名，再为安装包生成应用内更新签名，核对签名与版本号。配置了[后量子公钥](#后量子签名)时，同时生成并校验 ML-DSA 签名。
 - 在各架构的原生系统上静默安装，核对卸载项，以及安装文件、运行副本与免安装下载的更新类型，再静默卸载。
 - 为更新对话框显示的更新内容签名并校验。
 - 生成双架构的更新清单。
@@ -133,14 +135,17 @@ node scripts/live-tests.mjs [组名…]   # --list 列出各组
 
 ### comment-guard
 
-[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) 检查外部账号在他人 issue、拉取请求或讨论下发表/编辑的评论（排除成员、贡献者、机器人与作者本人）。脚本识别伪装成排查建议的“下载并直接执行”恶意命令（如 `irm … | iex`，排除引用行、安全提示及 Scoop/uv/Chocolatey 官方命令）。命中后折叠评论并在该处发一次双语警告，误判可手动 **Unhide**。匹配规则见 `scripts/lib/comment-guard.mjs`，本地验证运行 `node scripts/comment-guard.mjs <文件>`。
+[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) 检查外部账号在他人 issue、拉取请求或讨论下发表/编辑的评论（排除成员、贡献者、机器人与作者本人）。脚本识别伪装成排查建议的“下载并直接执行”恶意命令（如 `irm … | iex`，排除引用行、安全提示及 Scoop/uv/Chocolatey 官方命令）。命中后折叠评论并在该处发一次双语警告，误判可手动 **Unhide**。
+
+脚本在匹配命令前解码 HTML 数字字符引用，遇到空字符、代理码点或越界值时用 `U+FFFD` 替换并继续检查。匹配规则见 `scripts/lib/comment-guard.mjs`，本地验证运行 `node scripts/comment-guard.mjs <文件>`。
 
 ### issue-triage
 
 [`issue-triage.yml`](../../.github/workflows/issue-triage.yml) 与 `nightly.yml` 的 `triage` 任务按 `scripts/lib/issue-triage.mjs` 维护状态标签、响应维护者评论指令并做每晚巡检（仅从默认分支稀疏检出脚本，不运行 PR 代码）：
 
 - **状态与检查标签**：自动流转 `needs-triage`、`needs-info`、`waiting-for-author`、`confirmed`/`planned` 与关闭结论标签。非草稿 PR 改动界面、文案或官网且未附截图/豁免说明时加 `needs-screenshot`，新增文件与其他打开 PR 重叠时留言提示。
-- **维护者斜杠指令**：评论中支持 `/dup <号>`、`/info [logs|steps|diag|shot|perfmon]`、`/scope`、`/wontfix`、`/confirm`、`/plan`，成功加 `+1` 反应，失败加 `confused`。
+- **硬件适配**：带 `hardware-support` 标签的新 issue 按特征码（如 `amd-smu:004C0007`，取自标题或表单的“特征码”一栏）查找同一硬件的 issue 并留言给出链接，不自动关闭。等待数据的 issue 用 `confirmed` 与 `help wanted`，不用 `needs-info`，以免超时关闭。
+- **维护者斜杠指令**：评论中支持 `/dup <号>`、`/info [logs|steps|diag|shot|perfmon|report]`、`/scope`、`/wontfix`、`/confirm`、`/plan`，成功加 `+1` 反应，失败加 `confused`。
 - **每晚巡检与周报**：对超期无回复项提醒并关闭（30 天内有活动自动重开），90 天无活动的已关闭项按 `resolved` 锁定，每周一在讨论区 **General** 更新维护周报。
 
 本地演练或回填可加 `--dry-run`（需 `GH_TOKEN`）：
@@ -330,7 +335,7 @@ pnpm commitlint --message "feat(ui): 新功能"  # 检查一条信息
 
 按以下顺序准备：
 
-1. 审查代码：逐项查看本周期的改动，找出回归、半途的改动、遗留的调试代码与未同步的文档，修复后按类型分别提交。改动面大时另请一次独立审查。
+1. 审查代码：逐项查看本周期的改动，找出回归、半途的改动、遗留的调试代码与未同步的文档，修复后按类型分别提交。改动面大时另请一次独立审查。另运行 `node scripts/smu-upstream.mjs` 与 `node scripts/drivedb-upstream.mjs`，分别按[核对上游布局](hardware-support.md#核对上游布局)与[核对 smartmontools 数据库](hardware-support.md#核对-smartmontools-数据库)处理差异。
 2. 更新文档：`docs/guide/` 与 `docs/architecture/` 按本周期的行为变化更新，包括快捷键、设置项、默认值与模块职责；`docs/known-issues.md` 与 `docs/roadmap.md` 去掉已解决的条目。随后对照本周期的 `docs/` 改动集中同步英文文档 `docs-en/`。
 3. 核对 README：各语言版本的特性列表、快捷键表与系统要求保持一致。界面有明显变化时，重新生成预览图、特性演示与使用指南截图，并逐张核对各语言：
 
@@ -508,17 +513,15 @@ GitHub Release 包含以下文件：
 
 下载文件说明以对照表逐项比较推荐的 `setup` 安装版与免安装 EXE，包括使用方式、版本更新、快捷方式与卸载入口，以及特权服务和任务管理器替换的同步方式。正式版与预发布版共用此生成入口；应用内更新内容继续取自更新日志的版本条目。
 
-GitHub Release 正文还包含中英文[代码签名策略](../../README.md#code-signing-policy)链接。
-
 ## 更新签名密钥
 
-以下密钥用于应用内更新的验证，与 Windows 代码签名证书分开管理。Windows Authenticode 的测试接入见 [Windows 代码签名](signing.md)，测试签名工作流独立于正式发布。
+以下密钥用于应用内更新的验证，与 Windows 代码签名证书分开管理。Windows Authenticode 代码签名的配置与验证流程见 [Windows 代码签名](signing.md)。
 
 应用内更新只安装用这把密钥签名的安装包。签名同时覆盖版本号（可信注释中的 `version:` 字段，安装前再次校验）。这与代码签名无关，消除不了 SmartScreen 提示。
 
 仓库继续使用现有的发布密钥、公钥与 Actions Secrets，迁移不生成新密钥。发布工作流将已有 Secrets 映射为 `ARGUS_SIGNING_PRIVATE_KEY` 与 `ARGUS_SIGNING_PRIVATE_KEY_PASSWORD`，仅在签名工具进程内读取。签名工具接收既有的 Base64 私钥文本，环境变量须保存密钥的 Base64 内容。
 
-签名私钥（包括后量子私钥 `ARGUS_PQ_SIGNING_KEY`）只设在单独的签名步骤上。构建步骤不带私钥，编译应用与签名工具、运行依赖的构建脚本、打包与 NSIS 都在其中进行。签名步骤只运行构建步骤编好的 `target/debug/argus-update-signer.exe`，不编译，也不运行其他程序。`scripts/tests/release-workflow.test.mjs` 核对 `.github/workflows/release.yml` 保持这一安排。
+应用内更新私钥（包括后量子私钥 `ARGUS_PQ_SIGNING_KEY`）仅传给独立的更新签名步骤。该步骤只运行预先编译的 `target/debug/argus-update-signer.exe`。Windows 代码签名和应用内更新签名分别在不同的运行器上执行。`scripts/tests/release-workflow.test.mjs` 核对两个工作流的调用顺序和密钥使用范围。
 
 ### 安装包的签名
 

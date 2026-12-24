@@ -28,6 +28,7 @@
   "ArgusUninstalling": "Uninstalling Argus…",
   "ArgusUninstalled": "Argus is uninstalled",
   "ArgusUninstalledText": "Argus has been removed from this PC.",
+  "ArgusPawnIOKept": "The shared PawnIO driver stays installed, as other software may use it. If it is no longer needed, uninstall it separately in Windows Settings → Apps.",
   "appRunning": "{product} is running. Close it and try again.",
   "appRunningOkKill": "{product} is running.\nClick OK to end it.",
   "failedToKillApp": "Couldn't end {product}. Close it and try again.",

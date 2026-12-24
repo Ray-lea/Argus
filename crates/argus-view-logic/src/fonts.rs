@@ -191,6 +191,14 @@ pub fn script_sample(locale: Locale) -> &'static str {
     }
 }
 
+/// The same for the texts on screen, a language plugin's among them.
+pub fn shown_sample() -> String {
+    argus_core::i18n::overlay().map_or_else(
+        || script_sample(argus_core::i18n::locale()).to_owned(),
+        |overlay| overlay.letters(12),
+    )
+}
+
 /// Basic Latin letters and digits: a family without them (symbol, icon and
 /// single-script fonts) cannot show the interface, whose figures, units and
 /// names are written in them in every language.

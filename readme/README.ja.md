@@ -79,7 +79,7 @@ Argus は Rust から Windows のネイティブ API を直接呼び出し、GPU
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ja-dark.svg"><img src="../docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧で表示。検索、並べ替え、ツリー全体の終了、複数プロセスの一括終了や優先度変更、CPU コアの選択、プロセス検査（ハンドル・モジュール・スレッド）、リソース リークの検出に対応。</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ja-dark.svg"><img src="../docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧、分布で表示。検索、並べ替え、ツリー全体の終了、複数プロセスの一括終了や優先度変更、CPU コアの選択、プロセス検査（ハンドル・モジュール・スレッド）に対応。32 ビット、署名なし、応答なしのプログラムとリソース リークの疑いを名前の横に表示。</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ja-dark.svg"><img src="../docs/images/features/performance-ja-light.svg" width="390" alt="パフォーマンス ページに CPU の使用率、速度、温度、消費電力と、P コア・E コアごとのグラフが表示される"></picture><br><b>パフォーマンス</b>：CPU のコア別負荷、速度、温度、消費電力、ネットワーク通信量に加え、メモリ、ディスク（SMART）、GPU の詳細</td>
 </tr>
 <tr>
@@ -119,6 +119,12 @@ Argus は Rust から Windows のネイティブ API を直接呼び出し、GPU
 最新版は [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) または[公式ダウンロード ページ](https://argustask.com/ja/download/)から取得できます。
 
 インストール版とポータブル版の違い、ダウンロードの検証、更新方法は [インストールと更新](../docs-en/start/install.md)（英語）を参照してください。
+
+## 🔒 プライバシーポリシー
+
+Argus はプロセス、ハードウェア、ネットワーク接続、リソース使用量のデータを端末内で処理します。設定、履歴、診断ログも端末内に保存します。利用状況の収集、広告追跡、クラッシュの自動報告は行いません。
+
+自動更新、ドライバーのダウンロード、外部サービス、フィードバックに関するデータの取り扱いについては、[プライバシーポリシー](../PRIVACY.md#english)（[简体中文](../PRIVACY.md#简体中文)）をご覧ください。
 
 <a id="system-requirements"></a>
 
@@ -176,7 +182,7 @@ Argus は Rust から Windows のネイティブ API を直接呼び出し、GPU
 必要な環境：
 
 - Rust `stable-x86_64-pc-windows-msvc` または `stable-aarch64-pc-windows-msvc` ツールチェーン（1.100.0 以降）。
-- Node.js 26.15.0 以降の 26.x、または 24.24.0 以降の 24.x LTS、および pnpm 12.29.0。
+- Node.js 26.15.0 以降の 26.x、または 24.24.0 以降の 24.x LTS、および pnpm 12.30.1。
 - Visual Studio Build Tools の「C++ によるデスクトップ開発」ワークロード。
 
 リポジトリのルート ディレクトリで PowerShell から実行します。
@@ -202,22 +208,6 @@ Issue や Pull Request を歓迎します。[貢献ガイド](../.github/contrib
 
 - [ ] **ハードウェア センサーの拡充**：公式 PawnIO ドライバーを利用して、コンシューマー向けハードウェアの対応範囲を拡大。[現在の対応範囲](../docs-en/guide/hardware-data.md)（英語）を参照。
 - [ ] **ショートカットの拡張**：左右の修飾キーの区別、修飾キーのみの組み合わせ、通常キー 2 つの組み合わせに対応。
-
-<a id="code-signing-policy"></a>
-
-## 🔐 コード署名ポリシー
-
-無料のコード署名サービスは [SignPath.io](https://about.signpath.io/)、証明書は [SignPath Foundation](https://signpath.org/) から提供されています。
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-テスト署名は導入済みです。現在の正式リリースには Windows Authenticode 署名がありません。正式署名の有効化後は、このリポジトリのソースから GitHub Actions でビルドする Argus 本体、タスク マネージャー補助プログラム、アンインストーラー、インストーラーが対象になります。同梱する第三者のプログラムは元の署名を維持します。
-
-- **コードの管理とレビュー**：[@Ray-lea](https://github.com/Ray-lea)。コードの保守と外部からの貢献のレビューを担当します。
-- **署名の承認**：[@Ray-lea](https://github.com/Ray-lea)。正式署名のリクエストを毎回手動で承認します。
-- **プライバシー ポリシー**：[English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文)。既定で有効な更新確認、プロキシへの切り替え、必要時の PawnIO ダウンロード、任意のフィードバック、第三者によるデータの取り扱いを説明しています。
-
-アプリ内更新では、独立した Minisign リリース キーでインストーラーとバージョン番号を検証します。Windows Authenticode は実行ファイルの署名者を確認するための仕組みです。
 
 <a id="acknowledgements"></a>
 

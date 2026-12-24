@@ -13,7 +13,7 @@ pub(in crate::frontend) struct NativeTable {
     pub(super) font_size: Pixels,
     /// The families in use when the widths were measured (`theme::font_epoch`).
     pub(super) font_epoch: u32,
-    pub(super) locale: argus_core::i18n::Locale,
+    pub(super) language: argus_core::i18n::Revision,
     pub(super) byte_unit: ByteUnit,
     pub(super) bits: bool,
     pub(super) scope: (String, String),
@@ -49,6 +49,12 @@ pub(in crate::frontend) struct NativeTable {
     pub(super) list: Option<ScrollHandle>,
     /// The list's handle as the rows are scrolled to with (`body`).
     pub(super) vertical: Option<UniformListScrollHandle>,
+    /// How far the rows are stretched past an end (`ScrollBounce`), which
+    /// moves the list's bounds; the bar and the group rail leave it out.
+    pub(super) stretch: Rc<Cell<Pixels>>,
+    /// How many rows the list was last laid out with: a page key glides by
+    /// that layout's rows (`paging`).
+    pub(super) laid_rows: usize,
     /// The view that draws the rows Argus draws (`body::TableBody`).
     pub(super) body: Option<Entity<body::TableBody>>,
     /// Whether Argus draws this frame's rows (`body`), settled by the frame
@@ -102,6 +108,8 @@ impl NativeTable {
             pressed_at: None,
             list: None,
             vertical: None,
+            stretch: Rc::default(),
+            laid_rows: 0,
             body: None,
             own_rows: false,
             selected_row: None,
@@ -129,7 +137,7 @@ impl NativeTable {
             process_columns: columns::Preferences::default(),
             font_size: px(0.),
             font_epoch: 0,
-            locale: argus_core::i18n::locale(),
+            language: argus_core::i18n::revision(),
             byte_unit: ByteUnit::current(),
             bits: false,
             scope: (String::new(), String::new()),
@@ -224,6 +232,37 @@ impl TableDelegate for NativeTable {
     fn rows_count(&self, _cx: &App) -> usize {
         if self.own_rows { 0 } else { self.rows.len() }
     }
+    /// The text a cell shows, which names it for assistive technology. Only
+    /// the component's rows are read: Argus draws none while assistive
+    /// technology reads the window (`draws_rows`).
+    fn cell_label(&self, row_ix: usize, col_ix: usize, _cx: &App) -> Option<SharedString> {
+        let text = display_cell(self.rows.get(row_ix)?, self.fields.get(col_ix)?, self.bits);
+        (!text.is_empty()).then(|| text.into())
+    }
+    /// The row as a screen reader reads it once selected (GitHub issue 713):
+    /// its first cell, the name, then each other cell after its column's
+    /// name, so that a figure is not read without what it measures. Cells
+    /// with no reading are left out; read one by one, they say so.
+    fn row_label(&self, row_ix: usize, _cx: &App) -> Option<SharedString> {
+        let row = self.rows.get(row_ix)?;
+        let missing = label("format.missing");
+        let parts: Vec<String> = self
+            .fields
+            .iter()
+            .enumerate()
+            .filter_map(|(index, field)| {
+                let text = display_cell(row, field, self.bits);
+                (!text.is_empty() && text != missing).then(|| {
+                    if index == 0 || field.label.is_empty() {
+                        text
+                    } else {
+                        format!("{} {text}", field.label)
+                    }
+                })
+            })
+            .collect();
+        (!parts.is_empty()).then(|| parts.join(", ").into())
+    }
     fn column(&self, index: usize, _cx: &App) -> Column {
         self.columns[index].clone()
     }
@@ -278,13 +317,17 @@ impl TableDelegate for NativeTable {
         }
         // When a search filters the process list, tint the header with the
         // card's accent ring, rounded into the card's top corners (including
-        // the right corner while the details pane is closed).
+        // the right corner unless the list ends at the details pane).
         let filtered = (self.page == Page::Processes)
             .then(|| self.owner.upgrade())
             .flatten()
             .map(|owner| {
                 let app = owner.read(cx);
-                (app.process.searching(), app.details_shown())
+                let charts = &app.charts;
+                (
+                    app.process.searching(),
+                    charts.pane_fade.beside(&charts.live_motions),
+                )
             });
         let p = Palette::current(cx);
         let now = Instant::now();
@@ -559,6 +602,7 @@ impl TableDelegate for NativeTable {
                     })
                     .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
             });
+            let room = theme::font(15.) * FIGURES_ROOM;
             cell = cell.child(
                 div()
                     .flex()
@@ -571,6 +615,8 @@ impl TableDelegate for NativeTable {
                     .whitespace_nowrap()
                     .max_w_full()
                     .overflow_hidden()
+                    .py(room)
+                    .my(-room)
                     .when(field.key == "name" && app.process.searching(), |d| {
                         let tip = label("processes.filtered");
                         d.child(
@@ -742,7 +788,7 @@ impl TableDelegate for NativeTable {
                 self.tips
                     .row_under(list, ROW_HEIGHT, self.rows.len(), window)
                     // Under a held heading, the row is out of sight.
-                    .filter(|_| !self.group_view.covers(list, window))
+                    .filter(|_| !self.group_view.covers(list, self.stretch.get(), window))
             });
         }
         let p = Palette::current(cx);
@@ -860,18 +906,7 @@ impl TableDelegate for NativeTable {
             .when_some(tint, |d, tint| d.bg(tint))
             .when(fresh, |d| d.bg(p.network.opacity(0.15)))
             .when_some(picked_fill, |d, fill| d.bg(fill))
-            .when(selected, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(px(8.))
-                        .bottom(px(8.))
-                        .w(px(3.))
-                        .rounded(px(2.))
-                        .bg(p.accent),
-                )
-            })
+            .when(selected, |d| d.child(widgets::selection_mark(p.accent)))
             .when(last_pinned, |d| {
                 d.child(
                     div()
@@ -900,6 +935,12 @@ impl TableDelegate for NativeTable {
 /// the baseline as they do around lowercase text, and hang under the
 /// figures and the Chinese text between them. Raised, they centre on both.
 const BRACKET_RAISE: f32 = 0.08;
+/// Room above and below a process header's figures, in em, inside the box
+/// that cuts a long count short at its end: raised, the brackets' line
+/// reaches above the 1.25 em line box (by two pixels at 100% scale), which
+/// would cut them off too. Padding inside equal negative margins: nothing
+/// moves.
+const FIGURES_ROOM: f32 = 0.2;
 /// `text` set in `size` with its brackets raised (`BRACKET_RAISE`).
 fn raised_brackets(text: String, size: Pixels) -> AnyElement {
     if !text.contains(['(', ')']) {

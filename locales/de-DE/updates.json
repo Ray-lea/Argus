@@ -45,6 +45,7 @@
     "hint": "Für die Installation ist eine Administratorberechtigung erforderlich. Argus wird kurz geschlossen und nach Abschluss der Installation auf derselben Seite erneut geöffnet.",
     "portable": "Die portable Version wird nicht automatisch aktualisiert. Laden Sie die neue Version von der Release-Seite herunter.",
     "github": "Auf GitHub anzeigen",
+    "website": "Alle Änderungen auf der Website anzeigen",
     "install": "Neu starten und aktualisieren",
     "starting": "Wird gestartet…",
     "download": "Herunterladen",

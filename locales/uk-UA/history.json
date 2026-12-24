@@ -247,6 +247,7 @@
     "moment": "Процеси станом на {time}",
     "range": "Процеси за проміжок {range}",
     "pid": "PID {pid}",
+    "lastSeen": "Під час останнього запуску, який бачив Argus: {mark}",
     "loading": "Зчитування…",
     "modeMoment": "Момент часу",
     "modeRange": "Проміжок",

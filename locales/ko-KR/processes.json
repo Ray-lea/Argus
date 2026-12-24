@@ -1,4 +1,16 @@
 {
+  "treemap": {
+    "unattributed": "미귀속(커널 / 캐시 / 공유)",
+    "idle": "유휴",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "메모리",
+      "sideBySide": "나란히",
+      "stacked": "위아래"
+    },
+    "other": "기타",
+    "filtered": "일치하지 않음"
+  },
   "visibility": {
     "toggle": "시스템 프로세스 숨기기",
     "show": "시스템 프로세스 표시",
@@ -83,7 +95,7 @@
     },
     "net": {
       "label": "네트워크",
-      "title": "초당 송수신 바이트 수"
+      "title": "초당 송수신 바이트 수(루프백 제외)"
     },
     "threads": {
       "label": "스레드",
@@ -223,11 +235,11 @@
     },
     "netReceived": {
       "label": "네트워크 수신",
-      "title": "이 프로세스가 초당 수신한 네트워크 트래픽"
+      "title": "이 프로세스가 초당 수신한 네트워크 트래픽(루프백 제외)"
     },
     "netSent": {
       "label": "네트워크 송신",
-      "title": "이 프로세스가 초당 송신한 네트워크 트래픽"
+      "title": "이 프로세스가 초당 송신한 네트워크 트래픽(루프백 제외)"
     },
     "gpuEngine": {
       "label": "GPU 엔진",
@@ -352,12 +364,26 @@
     "type": {
       "label": "유형",
       "title": "작업 관리자의 분류(앱, 백그라운드 프로세스, Windows 프로세스)입니다."
+    },
+    "signature": {
+      "label": "디지털 서명",
+      "title": "프로그램 파일의 서명자입니다. 서명이 없거나 확인에 실패하면 이를 표시합니다."
+    },
+    "netLoopback": {
+      "label": "루프백",
+      "title": "이 PC의 다른 프로그램과 초당 주고받은 바이트 수. 네트워크 어댑터를 거치지 않으며 네트워크 열에는 포함되지 않습니다."
+    },
+    "cores": {
+      "label": "CPU 코어",
+      "title": "프로세스가 사용할 수 있는 코어로, CPU 집합이나 CPU 선호도로 제한됩니다. 제한이 없으면 모든 코어를 사용합니다."
     }
   },
   "noMatch": "‘{query}’ 검색 결과에 해당하는 프로세스가 없습니다",
   "efficiencyCount": "효율성 모드인 프로세스 {count}개",
   "suspended": "일시 중단됨",
   "netRates": "송신 {sent}, 수신 {received}",
+  "netLoopbackRates": "루프백: 송신 {sent}, 수신 {received}",
+  "netLoopbackUnavailable": "특권 서비스가 이전 버전이어서 루프백 트래픽이 네트워크 열에 포함됩니다. 따로 보려면 설정에서 서비스를 업데이트하세요.",
   "section": {
     "apps": "앱",
     "background": "백그라운드 프로세스",
@@ -405,12 +431,6 @@
     "belowNormal": "보통 이하",
     "normal": "보통"
   },
-  "cpuSets": {
-    "all": "모든 코어",
-    "performance": "P 코어만",
-    "efficient": "E 코어만",
-    "custom": "사용자 지정"
-  },
   "power": {
     "veryLow": "매우 낮음",
     "low": "낮음",
@@ -424,7 +444,7 @@
     "priorityAndCores": "우선 순위 및 코어",
     "ioPriority": "I/O 우선 순위",
     "memoryPriority": "메모리 우선 순위",
-    "cpuSets": "CPU 코어",
+    "cores": "CPU 코어",
     "suspend": "프로세스 일시 중단",
     "resume": "프로세스 실행 재개",
     "advanced": "고급",
@@ -581,5 +601,75 @@
       "media": "미디어 서비스",
       "plugin": "플러그인 프로세스"
     }
+  },
+  "marks": {
+    "hung": "응답 없음",
+    "hungFor": "창이 약 {span} 동안 응답하지 않음",
+    "hungMember": "{name}의 창이 약 {span} 동안 응답하지 않음",
+    "hungCount": "창이 응답하지 않는 프로세스 {count}개(최장 약 {span})",
+    "x86": "32비트",
+    "x86Hint": "32비트 프로그램",
+    "x86Count": "32비트 프로그램인 프로세스 {count}개",
+    "elevated": "관리자 권한으로 실행 중",
+    "elevatedCount": "관리자 권한으로 실행 중인 프로세스 {count}개",
+    "invalid": "서명 무효",
+    "invalidHint": "디지털 서명 확인에 실패했습니다",
+    "invalidReason": "디지털 서명 확인 실패: {reason}",
+    "invalidCount": "디지털 서명 확인에 실패한 프로세스 {count}개",
+    "unsigned": "서명 없음",
+    "unsignedHint": "프로그램 파일에 디지털 서명이 없어 게시자를 확인할 수 없습니다",
+    "unsignedCount": "프로그램 파일에 디지털 서명이 없는 프로세스 {count}개"
+  },
+  "cores": {
+    "all": "모든 코어",
+    "performance": "P 코어만",
+    "efficient": "E 코어만",
+    "cache": "캐시 그룹 {index}",
+    "group": "프로세서 그룹 {index}",
+    "large": "대용량 캐시",
+    "current": "현재: {cores}",
+    "currentAffinity": "선호도: {cores}",
+    "choose": "코어 선택…",
+    "title": "CPU 코어 선택",
+    "recommended": "권장",
+    "sets": {
+      "name": "CPU 집합",
+      "desc": "Windows가 선택한 코어를 우선 사용합니다. 프로그램이 확인하는 선호도는 바뀌지 않으며, 프로그램이 직접 지정한 스레드에도 영향을 주지 않습니다."
+    },
+    "affinity": {
+      "name": "CPU 선호도",
+      "desc": "사용할 수 있는 코어를 엄격히 제한합니다. 프로그램이 이 제한을 확인할 수 있으며, 이후 시작하는 자식 프로세스에도 상속됩니다."
+    },
+    "invert": "선택 반전",
+    "single": "코어당 스레드 1개",
+    "numbers": "CPU 번호",
+    "none": "선택한 코어 없음",
+    "chosen": "선택: {cores}",
+    "hint": "끌어서 연속 선택, Alt를 누른 채 스레드 하나만 선택",
+    "hintCores": "끌어서 연속 선택",
+    "note": {
+      "all": "제한 없음: Windows가 모든 코어에 예약합니다.",
+      "sets": "보통 선택한 코어에서만 실행됩니다. 프로세스가 끝나면 해제됩니다.",
+      "affinity": "프로그램이 직접 지정한 스레드도 선택한 코어로 옮겨지며, 기본값으로 복원해도 원래 지정은 돌아오지 않습니다.",
+      "group": "CPU 선호도는 한 프로세서 그룹 안에서만 선택할 수 있습니다. 설정하면 프로세스를 다시 시작할 때까지 다른 그룹을 사용할 수 없습니다.",
+      "differ": "이 프로세스들은 현재 서로 다른 코어를 사용하며, 적용하면 같아집니다.",
+      "unread": "현재 사용하는 코어를 읽을 수 없습니다."
+    },
+    "other": {
+      "affinity": "CPU 선호도도 설정되어 있습니다: {cores}. 둘 다에 포함된 코어만 사용합니다.",
+      "affinityOnly": "CPU 선호도도 설정되어 있습니다: {cores}. 선택한 코어와 겹치지 않아 CPU 집합은 적용되지 않습니다.",
+      "sets": "CPU 집합도 설정되어 있습니다: {cores}. 둘 다에 포함된 코어만 사용합니다.",
+      "setsIgnored": "CPU 집합도 설정되어 있습니다: {cores}. 선택한 코어와 겹치지 않아 CPU 선호도가 우선합니다.",
+      "liftAffinity": "선호도 제한도 해제",
+      "liftSets": "CPU 집합 제한도 해제"
+    },
+    "error": {
+      "unreadable": "번호나 범위를 입력하세요(예: 0–7, 16).",
+      "beyond": "가장 큰 번호는 {most}입니다.",
+      "groups": "CPU 선호도는 한 프로세서 그룹 안에서만 선택할 수 있습니다.",
+      "none": "코어를 하나 이상 선택하세요."
+    },
+    "reset": "기본값 복원",
+    "apply": "적용"
   }
 }

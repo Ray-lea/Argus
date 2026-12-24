@@ -45,6 +45,7 @@
     "runTask": "Run new task…",
     "fileLock": "Find processes using a file…",
     "fileLockDetail": "Or drop files",
+    "rules": "Process rules…",
     "exportCsv": "Export current page as CSV…",
     "csvFile": "CSV files",
     "csvSaved": "CSV file exported.",
@@ -78,6 +79,9 @@
     },
     "list": {
       "label": "List"
+    },
+    "treemap": {
+      "label": "Distribution"
     }
   },
   "status": {
@@ -104,7 +108,7 @@
   },
   "portable": {
     "title": "This is the portable version",
-    "body": "The portable build has no in-app updates, no Start menu shortcut or uninstall entry, and doesn't update the service automatically. The installed version is recommended for daily use (your settings and history are preserved).",
+    "body": "The portable build has no in-app updates, Start menu shortcut, or Windows uninstall entry. If you enable the privileged service, administrator startup, or Task Manager replacement, clean them up in Settings before deleting the executable; the installer is recommended for daily use (settings and history are preserved).",
     "website": "Download from the website",
     "github": "Download from GitHub"
   },

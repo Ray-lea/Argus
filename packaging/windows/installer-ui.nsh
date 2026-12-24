@@ -917,7 +917,18 @@ Function un.ArgusPageDone
   !insertmacro ArgusLogo $1 dialog 34 64
   !insertmacro ArgusText $1 dialog 110 36 "$(ArgusUninstalled)" $ArgusFontTitle ink
   !insertmacro ArgusText $1 dialog 150 22 "$(ArgusUninstalledText)" $ArgusFontBody ink2
-  !insertmacro ArgusButton $1 228 176 "$(ArgusClose)" 1
+  ; Kernel sensors install PawnIO, a driver other hardware monitors share:
+  ; the uninstall removes only its setup leftovers (installer-hooks.nsh), so
+  ; say that the driver stays and where to remove it. Up to three lines; the
+  ; button moves down to make room.
+  ClearErrors
+  ReadRegStr $2 HKLM "SYSTEM\CurrentControlSet\Services\PawnIO" "ImagePath"
+  ${If} ${Errors}
+    !insertmacro ArgusButton $1 228 176 "$(ArgusClose)" 1
+  ${Else}
+    !insertmacro ArgusText $1 dialog 180 52 "$(ArgusPawnIOKept)" $ArgusFontSmall ink3
+    !insertmacro ArgusButton $1 248 176 "$(ArgusClose)" 1
+  ${EndIf}
   ${NSD_OnClick} $1 un.ArgusNext
 
   Call un.ArgusHideButtons

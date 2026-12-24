@@ -4,7 +4,8 @@
   "steps": [
     { "note": "Run on a machine with a graphics card: without one the first device is already the software one." },
     { "control": { "page": "performance", "motion": "fluid", "pointerOutside": true }, "capture": "hardware-performance" },
-    { "control": { "page": "settings", "settingsSection": "motion", "pointerOutside": true }, "inspect": "layout", "label": "hardware",
+    { "note": "Window motion on, so the graphics card is the first card folded (window motion off folds the Task Manager fade)." },
+    { "control": { "page": "settings", "settingsSection": "motion", "windowMotion": "on", "pointerOutside": true }, "inspect": "layout", "label": "hardware",
       "expect": { "graphics.softwareRequested": false, "graphics.software": false, "graphics.requestedAdapter": "auto" }, "capture": "hardware-settings" },
     { "note": "Off: the open window moves to the software rasterizer in place." },
     { "record": { "name": "to-software", "ms": 2400 }, "wait": 800 },

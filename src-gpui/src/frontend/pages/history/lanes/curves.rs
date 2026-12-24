@@ -40,6 +40,7 @@ pub(super) fn history_curve(
         readout: Default::default(),
         captions: None,
         redraw_alone: true,
+        prewarming: false,
         raster_span: drawn.1,
         corner: STEP_CORNER,
     }

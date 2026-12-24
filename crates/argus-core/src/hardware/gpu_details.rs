@@ -35,7 +35,8 @@ pub struct GpuDetails {
 }
 
 /// Seconds the driver held the clocks down for each reason since Argus began
-/// sampling the GPU; none where the driver keeps no count.
+/// sampling the GPU; none where the driver keeps no count. Counting that the
+/// driver's current reasons contradict for a sustained period is left out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct GpuSlowdown {

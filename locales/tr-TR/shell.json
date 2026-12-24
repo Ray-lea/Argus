@@ -45,6 +45,7 @@
     "runTask": "Yeni görev çalıştır…",
     "fileLock": "Bir dosyayı kullanan işlemleri bul…",
     "fileLockDetail": "Ya da dosyaları bırakın",
+    "rules": "İşlem kuralları…",
     "exportCsv": "Geçerli sayfayı CSV olarak dışa aktar…",
     "csvFile": "CSV dosyaları",
     "csvSaved": "CSV dosyası dışa aktarıldı.",
@@ -78,6 +79,9 @@
     },
     "list": {
       "label": "Liste"
+    },
+    "treemap": {
+      "label": "Dağılım"
     }
   },
   "status": {
@@ -104,7 +108,7 @@
   },
   "portable": {
     "title": "Bu, taşınabilir sürüm",
-    "body": "Taşınabilir sürümde uygulama içi güncelleme, Başlat menüsü kısayolu ve kaldırma girdisi yoktur; hizmet de otomatik güncellenmez. Günlük kullanım için yüklü sürüm önerilir (ayarlar ve geçmiş korunur).",
+    "body": "Taşınabilir sürümde uygulama içi güncelleme, Başlat kısayolu ve Windows kaldırma girdisi yoktur. Ayrıcalıklı hizmeti, yönetici başlatmayı veya Görev Yöneticisi değiştirmesini açtıysanız dosyayı silmeden önce Ayarlar'dan temizleyin; günlük kullanım için yüklü sürüm önerilir (ayarlar ve geçmiş korunur).",
     "website": "Web sitesinden indir",
     "github": "GitHub'dan indir"
   },

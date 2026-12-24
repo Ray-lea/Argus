@@ -108,7 +108,8 @@ impl Desktop {
                     .map(theme::memory)
                     .unwrap_or_else(|| label("format.missing")),
             ));
-        let sheet = self.details_sheet(&picked, None);
+        // Only what the rows add up to is shown, nothing asked for a row's key.
+        let sheet = self.details_sheet("", &picked, None);
         let names = self.fact_name_width(
             sheet
                 .resources

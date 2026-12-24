@@ -31,6 +31,10 @@ impl Desktop {
                     println!("{}", refused.event("data", key));
                 }
             }
+            // The updater tells its state as it changes (`HostEvent::UpdateStatus`).
+            if data.contains_key("updates") {
+                self.follow_update_check(window, cx);
+            }
         }
         // A sample made up from the current one (fixture only), accepted as a
         // collected one: taken `at` ms from now on the wall clock, with `set`

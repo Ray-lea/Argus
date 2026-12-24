@@ -1,19 +1,21 @@
 # 貢献ガイド
 
-[简体中文](../CONTRIBUTING.md) · [繁體中文](CONTRIBUTING.zh-TW.md) · [English](CONTRIBUTING.en.md) · [Español](CONTRIBUTING.es.md) · [Deutsch](CONTRIBUTING.de.md) · **日本語** · [한국어](CONTRIBUTING.ko.md) · [Français](CONTRIBUTING.fr.md) · [Русский](CONTRIBUTING.ru.md) · [Türkçe](CONTRIBUTING.tr.md)
+[简体中文](../CONTRIBUTING.md) · [繁體中文](CONTRIBUTING.zh-TW.md) · [English](CONTRIBUTING.en.md) · [Español](CONTRIBUTING.es.md) · [Deutsch](CONTRIBUTING.de.md) · **日本語** · [한국어](CONTRIBUTING.ko.md) · [Français](CONTRIBUTING.fr.md) · [Русский](CONTRIBUTING.ru.md) · [Türkçe](CONTRIBUTING.tr.md) · [Português (Brasil)](CONTRIBUTING.pt-BR.md)
 
 Argus へのご関心ありがとうございます。Issue や Pull Request を作成する前に、本ガイドをお読みください。
 
 ## 問題の報告
 
-- Issue テンプレートは不具合報告、計測値の異常、機能提案、翻訳の問題に分かれています。使い方の質問は [Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a) に投稿してください。1 つの Issue には 1 つの問題または要望のみ記載してください。
+- Issue テンプレートは不具合報告、計測値の異常、ハードウェア対応、機能提案、翻訳の問題に分かれています。使い方の質問は [Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a) に投稿してください。1 つの Issue には 1 つの問題または要望のみ記載してください。
+- 機能を提案する前に、[計画に含まれない要望](../../docs/not-planned.md)（中国語）を確認してください。
 - 不具合報告および計測値の異常には診断情報が必要です。**バージョン情報**ページで**診断情報をコピー**をクリックして貼り付けてください（バージョン、実行状態、ハードウェア、ディスプレイ設定が含まれます）。このボタンがない旧バージョンや Argus が起動しない場合は、Argus の完全なバージョン、Windows のバージョン、インストール方法を記載してください。
 - 不具合報告および計測値の異常には診断ログの添付が必須です。ログがない Issue はそのままクローズされます。診断ログは**バージョン情報 → ログフォルダーを開く**にあります。起動できない場合は、エクスプローラーのアドレスバーに `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics` と入力してください。発生時刻をカバーするログを添付し、発生時刻とタイムゾーンを明記してください。システム全体のフリーズやブルースクリーンについては既存のログを使用し、フォーム記入のために再発させないでください。
+- ハードウェアが未対応であると Argus に表示された場合は、ハードウェア対応テンプレートを使用してください。**バージョン情報 → ハードウェア対応**で**表示**をクリックし、続けて**レポートをコピー**をクリックして貼り付けます。ログの添付は不要です。レポートの内容とその後の流れは[ハードウェア対応](../../docs/guide/hardware-support.md)（中国語）を参照してください。対応コードを自分で書く前に[新しいハードウェアへの対応](../../docs/development/hardware-support.md)（中国語）をお読みください。
 - セキュリティの脆弱性は公開せず、[セキュリティ ポリシー](../SECURITY.md)（中国語）に従って非公開で報告してください。
 
 ## Pull Request
 
-- 規模の大きい変更（新機能、アーキテクチャ変更、新規依存関係の追加）は、事前に Issue を開いて方針を議論してください。
+- 規模の大きい変更（新機能、アーキテクチャ変更、新規依存関係の追加）は、事前に[計画に含まれない要望](../../docs/not-planned.md)（中国語）を確認したうえで、Issue を開いて方針を議論してください。
 - 1 つの Pull Request では 1 つの内容のみ扱ってください。
 - 管理者権限またはカーネルドライバーを必要とする機能は、事前に Issue で必要性とセキュリティ境界を説明してください。
 

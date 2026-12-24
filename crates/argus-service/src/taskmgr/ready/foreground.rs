@@ -1,6 +1,6 @@
-//! The process that signals ready owns the UI; the launcher's child may
-//! already have forwarded the request and exited. Windows supplies the
-//! connected PID. The pipe carries no data and never waits for a peer.
+//! Pass foreground permission to the process signaling readiness (the UI
+//! or the administrator bootstrap). Windows supplies the connected PID.
+//! The pipe carries no data and never waits for a peer.
 use crate::{security::Descriptor, util::Handle};
 use windows::Win32::{
     Storage::FileSystem::{
@@ -16,7 +16,7 @@ fn name(id: &str) -> HSTRING {
     HSTRING::from(format!(r"\\.\pipe\Argus.Taskmgr.{id}.foreground"))
 }
 
-pub(super) fn listen(id: &str, security: &Descriptor) -> Option<Handle> {
+pub(crate) fn listen(id: &str, security: &Descriptor) -> Option<Handle> {
     let pipe = unsafe {
         CreateNamedPipeW(
             &name(id),
@@ -32,7 +32,7 @@ pub(super) fn listen(id: &str, security: &Descriptor) -> Option<Handle> {
     (!pipe.is_invalid()).then_some(Handle(pipe))
 }
 
-pub(super) fn connect(id: &str) -> Option<Handle> {
+pub(crate) fn connect(id: &str) -> Option<Handle> {
     unsafe {
         CreateFileW(
             &name(id),
@@ -48,13 +48,13 @@ pub(super) fn connect(id: &str) -> Option<Handle> {
     .map(Handle)
 }
 
-pub(super) fn client(pipe: &Handle) -> Option<u32> {
+pub(crate) fn client(pipe: &Handle) -> Option<u32> {
     let mut pid = 0;
     unsafe { GetNamedPipeClientProcessId(pipe.0, &mut pid) }.ok()?;
     (pid != 0).then_some(pid)
 }
 
-pub(super) fn grant(pipe: &Handle) {
+pub(crate) fn grant(pipe: &Handle) {
     if let Some(pid) = client(pipe) {
         let _ = unsafe { AllowSetForegroundWindow(pid) };
     }

@@ -257,6 +257,7 @@ pub fn link(rate: Option<PcieLinkRate>) -> Option<String> {
 pub fn interface(bus: &str) -> String {
     match bus {
         "nvme" => "NVMe".into(),
+        "iscsi" => "iSCSI".into(),
         "sata" => "SATA".into(),
         "ata" => "ATA".into(),
         "usb" => "USB".into(),
@@ -801,6 +802,11 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn iscsi_bus_has_its_interface_name() {
+        assert_eq!(interface("iscsi"), "iSCSI");
+    }
+
+    #[test]
     fn a_usb_link_names_the_fastest_only_when_running_slower() {
         let link = |speed, capable| UsbLink {
             speed,
@@ -1203,6 +1209,53 @@ mod tests {
             remaining_life_percent: Some(percent),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn su650_confirmed_firmware_reports_raw_life() {
+        let mut disk: DiskDetails = serde_json::from_value(json!({
+            "index": 0,
+            "queriedAt": 0,
+            "volumes": ["C:"],
+            "viaService": true,
+            "queries": [],
+            "solidState": true,
+            "identity": {
+                "model": "ADATA SU650",
+                "firmwareRevision": "XD0R024F",
+                "bus": "sata",
+                "busCode": 11,
+                "removable": false
+            },
+            "smartHealth": {
+                "source": "ata",
+                "predictFailure": false,
+                "attributes": [
+                    { "id": 1, "flags": 0, "current": 100, "worst": 100, "threshold": 50, "raw": [0, 0, 0, 0, 0, 0], "failing": false },
+                    { "id": 5, "flags": 0, "current": 100, "worst": 100, "threshold": 10, "raw": [64, 3, 0, 0, 0, 0], "failing": false },
+                    { "id": 9, "flags": 0, "current": 100, "worst": 100, "threshold": 0, "raw": [250, 6, 0, 0, 0, 0], "failing": false },
+                    { "id": 12, "flags": 0, "current": 100, "worst": 100, "threshold": 0, "raw": [180, 3, 0, 0, 0, 0], "failing": false },
+                    { "id": 160, "flags": 0, "current": 100, "worst": 100, "threshold": 50, "raw": [64, 3, 0, 0, 0, 0], "failing": false },
+                    { "id": 161, "flags": 0, "current": 100, "worst": 100, "threshold": 50, "raw": [98, 0, 0, 0, 0, 0], "failing": false },
+                    { "id": 169, "flags": 0, "current": 100, "worst": 100, "threshold": 0, "raw": [98, 0, 0, 0, 0, 0], "failing": false },
+                    { "id": 241, "flags": 0, "current": 100, "worst": 100, "threshold": 0, "raw": [200, 63, 2, 0, 0, 0], "failing": false },
+                    { "id": 242, "flags": 0, "current": 100, "worst": 100, "threshold": 0, "raw": [132, 51, 4, 0, 0, 0], "failing": false }
+                ],
+                "counters": []
+            }
+        }))
+        .unwrap();
+        disk.refresh_ata_health();
+        let summary = disk.ata_health.as_ref().unwrap();
+        assert_eq!(summary.remaining_life_percent, Some(98));
+        assert_eq!(
+            summary.host_read_bytes.map(|count| count.0),
+            Some(275_332 * 32 * 1024 * 1024)
+        );
+        assert_eq!(
+            summary.host_written_bytes.map(|count| count.0),
+            Some(147_400 * 32 * 1024 * 1024)
+        );
     }
 
     #[test]

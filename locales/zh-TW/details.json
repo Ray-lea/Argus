@@ -11,8 +11,7 @@
     "selectTip": "點選應用程式或處理程序可檢視詳細資料，再次點選可取消選取。",
     "closeTip": "按一下頁面列的 {icon} 可收合面板。",
     "tips": "操作提示",
-    "tipsCollapse": "收合操作提示",
-    "tipsExpand": "展開操作提示",
+    "tipsDismiss": "不再顯示操作提示",
     "cpu": "處理器",
     "cores": "{count} 核心",
     "hybrid": "（{performance} 效能核心 + {efficiency} 效率核心）",
@@ -46,7 +45,7 @@
     "totals": "累計",
     "location": "檔案位置",
     "commandLine": "命令列",
-    "version": "檔案版本"
+    "version": "版本與簽章"
   },
   "parent": "父處理程序",
   "parentLink": "{name}（{pid}）",
@@ -77,6 +76,7 @@
   "workingSet": "工作集",
   "commit": "認可大小",
   "peak": "（尖峰 {value}）",
+  "inBrackets": "（{text}）",
   "contextSwitches": "內容切換",
   "pageFaults": "分頁錯誤",
   "eventRate": "{value} 次/秒",
@@ -123,5 +123,22 @@
     "wait": "等待原因碼",
     "cpu": "CPU 時間（毫秒）",
     "switches": "內容切換"
+  },
+  "signature": {
+    "verified": "已驗證",
+    "signed": "已驗證 · {signer}",
+    "catalog": "（Windows 系統類別目錄簽章）",
+    "package": "應用程式套件",
+    "packageOf": "應用程式套件 · {signer}",
+    "installed": "（由 Windows 安裝時驗證）",
+    "offline": "簽章與檔案內容相符，憑證受此電腦信任。驗證在本機進行，不連網查詢憑證是否已被撤銷。",
+    "invalid": "簽章無效：{reason}",
+    "modified": "檔案在簽署後遭修改",
+    "untrusted": "憑證不受此電腦信任",
+    "expired": "憑證已過期",
+    "damaged": "簽章資料或憑證不符合要求",
+    "unconfirmed": "無法確認",
+    "unconfirmedHint": "檔案帶有數位簽章，但此電腦缺少確認其憑證所需的上層憑證，Argus 不會連網取得。",
+    "checking": "正在驗證…"
   }
 }

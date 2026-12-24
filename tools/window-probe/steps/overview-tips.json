@@ -1,0 +1,14 @@
+{
+  "about": "详细信息面板未选中进程时本机配置上方的操作提示（模拟快照）：标题行右侧有关闭按钮，指针悬停时显示“不再显示操作提示”；单击后提示框消失、硬件列表上移，选中再取消选中进程后仍不显示。截取深色主题下关闭前、悬停与关闭后的面板，以及浅色主题下关闭后的面板。",
+  "window": [1500, 900],
+  "steps": [
+    {"control":{"page":"processes","view":"list","details":"open","motion":"off","uiMotion":"off","sort":"name","pointerOutside":true},"capture":"tips"},
+    {"control":{"hoverAnchor":"overview-tips-close"},"wait":600,"capture":"close-hover"},
+    {"control":{"clickAnchor":"overview-tips-close","pointerOutside":true},"capture":"dismissed"},
+    {"control":{"pointer":{"at":"row:1","event":"down"}}},
+    {"control":{"pointer":{"event":"up"}},"inspect":"layout","label":"selected","expect":{"selectedRow":"Argus"}},
+    {"control":{"pointer":{"at":"row:1","event":"down"}}},
+    {"control":{"pointer":{"event":"up"}},"inspect":"layout","label":"cleared","expect":{"selectedRow":null}},
+    {"control":{"theme":"light","pointerOutside":true},"capture":"dismissed-light"}
+  ]
+}

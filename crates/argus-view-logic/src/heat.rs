@@ -238,6 +238,7 @@ mod tests {
                 high: Some(85.),
                 critical: Some(95.),
                 hold: 0,
+                ..Default::default()
             },
         );
         let bounds = Bounds::of(Metric::CpuTemperature, &set, Some(HIGH)).unwrap();

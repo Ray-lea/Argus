@@ -439,8 +439,17 @@ pub(super) unsafe extern "system" fn procedure(
     _data: usize,
 ) -> LRESULT {
     let _work = gpui_windows::ui_activity::subclass_dispatch(message);
-    crate::memory_report::message(hwnd, message, w, l);
+    let transition = crate::memory_report::message(hwnd, message, w, l);
     if let Some(app) = RUNTIME.host.get() {
+        if let Some(paused) = transition {
+            app.app().sampler.send(Control::Standby(paused));
+            if let Some(worker) = RUNTIME.tray.lock().unwrap().as_ref() {
+                worker.set_standby(paused);
+            }
+            if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
+                monitor.power_changed();
+            }
+        }
         if message != 0
             && message == taskbar_created_message()
             && let Some(worker) = RUNTIME.tray.lock().unwrap().clone()
@@ -462,10 +471,16 @@ pub(super) unsafe extern "system" fn procedure(
             return LRESULT(0);
         }
         if message == WM_CLOSE {
-            if app.settings().get().close_to_tray {
+            let settings = app.settings().get();
+            let takes = settings.closing_takes();
+            if settings.close_to_tray {
                 if let Some(window) = app.get_window("main") {
                     hide_main(&window);
                 }
+            } else if takes.any() {
+                // The monitors would go with Argus: the interface asks
+                // whether to keep it running instead.
+                app.emit(HostEvent::CloseQuits(takes));
             } else {
                 app.exit(0);
             }

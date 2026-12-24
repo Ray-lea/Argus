@@ -264,6 +264,7 @@ impl DiskWorkerOps for NativeDiskOps {
                 if !path.is_empty() {
                     info.history_id = path.clone();
                 }
+                info.driver = super::controller::shown(controller.as_deref());
                 let phase = Some(handle.phase_watch());
                 let disk = Disk::new(Some(handle), info.clone(), controller.clone());
                 let temperature_supported = disk.temperature_supported;
@@ -327,6 +328,7 @@ impl DiskWorkerOps for NativeDiskOps {
         if !disk.info.history_id.is_empty() {
             info.history_id = disk.info.history_id.clone();
         }
+        info.driver = super::controller::shown(disk.controller.as_deref());
         disk.info = std::sync::Arc::new(info.clone());
         disk.arm_temperature();
         let temperature_supported = disk.temperature_supported;
@@ -503,11 +505,14 @@ impl DiskSlot {
                             let ready = || {
                                 let _ = sink.send(wrap(id, WorkerMessage::PrimingTemperature));
                             };
-                            let mut output = ops.sample(
-                                fallback_volumes.as_deref(),
-                                arm_temperature,
-                                priming.then_some(&ready as &dyn Fn()),
-                            );
+                            let mut output = crate::standby::read(|| {
+                                ops.sample(
+                                    fallback_volumes.as_deref(),
+                                    arm_temperature,
+                                    priming.then_some(&ready as &dyn Fn()),
+                                )
+                            })
+                            .unwrap_or_default();
                             let observed = Instant::now();
                             let elapsed = observed.saturating_duration_since(started);
                             // A stalled read must never compute rates across a long
@@ -608,7 +613,8 @@ impl DiskSlot {
     pub(super) fn apply_init(&mut self, reply: InitReply) {
         self.delay_logged = false;
         match reply.outcome {
-            InitOutcome::Ready(ready) => {
+            InitOutcome::Ready(mut ready) => {
+                ready.info.instance = self.id;
                 self.needs_describe = ready.info.size == 0 && ready.geometry_error.is_some();
                 self.index = Some(ready.index);
                 self.info = Some(std::sync::Arc::new(ready.info));
@@ -672,6 +678,7 @@ impl DiskSlot {
                 geometry_error,
                 temperature_supported,
             } => {
+                info.instance = self.id;
                 if let Some(existing) = self.info.as_deref() {
                     info.volumes = existing.volumes.clone();
                 }

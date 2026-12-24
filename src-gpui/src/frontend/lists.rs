@@ -11,7 +11,6 @@ use super::theme::label;
 use super::*;
 use argus_core::ProcessRow;
 use argus_core::connections::Connection;
-use argus_core::i18n::Locale;
 use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
 use std::cmp::Ordering;
@@ -108,7 +107,7 @@ pub(super) struct ListSpec {
     /// The page's row marks (notes and pins), by mark key.
     pub marks: Value,
     /// Titles and the collation order follow the interface language.
-    pub locale: Locale,
+    pub language: Language,
     pub visibility: Option<visibility::Rules>,
     /// Connections gather under their programs (`group_connections`), with
     /// the programs whose connections show, by `app_key`.
@@ -189,21 +188,47 @@ fn service_order(s: &ServiceInfo, column: tables::ServiceSort) -> Order {
     }
 }
 
-fn startup_order(
-    s: &StartupItem,
-    column: tables::StartupSort,
-    locale: argus_core::i18n::Locale,
-) -> Order {
+/// The language a list's rows are ordered in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Language {
+    Shown(argus_core::i18n::Revision),
+    /// Whatever the process's is.
+    #[cfg(test)]
+    Named(argus_core::i18n::Locale),
+}
+
+impl Language {
+    pub(super) fn shown() -> Self {
+        Self::Shown(argus_core::i18n::revision())
+    }
+    /// How the text for `key` compares.
+    fn order(self, texts: &[String]) -> Order {
+        let text = |key: &String| match self {
+            Self::Shown(_) => argus_core::i18n::text(key),
+            #[cfg(test)]
+            Self::Named(locale) => argus_core::i18n::text_in(locale, key),
+        };
+        let shown = texts.iter().map(text).collect::<Vec<_>>().join(" · ");
+        Order::Key(match self {
+            Self::Shown(_) => collation::key(&shown),
+            #[cfg(test)]
+            Self::Named(locale) => collation::key_for(locale.tag(), &shown),
+        })
+    }
+}
+
+fn startup_order(s: &StartupItem, column: tables::StartupSort, language: Language) -> Order {
     use tables::StartupSort as By;
     match column {
         // The first column: the row's title.
         By::Name => Order::Key(collation::key(&s.name)),
         By::Publisher => Order::Key(collation::key(s.publisher.as_deref().unwrap_or(""))),
         By::Enabled => Order::Bool(s.enabled),
-        By::Location => {
-            let shown =
-                argus_core::i18n::text_in(locale, &format!("startup.location.{}", s.location));
-            Order::Key(collation::key_for(&locale, &shown))
+        By::Location => language.order(&[format!("startup.location.{}", s.location)]),
+        By::Trigger => {
+            let triggers = s.triggers.iter();
+            let keys = triggers.map(|trigger| format!("startup.trigger.{trigger}"));
+            language.order(&keys.collect::<Vec<_>>())
         }
     }
 }
@@ -308,7 +333,7 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                     let title = s.name.clone();
                     let order = match column {
                         Some(tables::SortColumn::Startup(column)) => {
-                            startup_order(s, column, spec.locale)
+                            startup_order(s, column, spec.language)
                         }
                         _ => Order::Missing,
                     };
@@ -594,7 +619,7 @@ impl Desktop {
                 .collect(),
             sort: self.process.sorts.of(page),
             marks: self.marks_of(page),
-            locale: argus_core::i18n::locale(),
+            language: Language::shown(),
             visibility: self.visibility_rules(page),
             grouped: page == Page::Network
                 && self.net_lists.connection_view == ConnectionView::Apps,
@@ -806,7 +831,7 @@ impl Desktop {
 mod tests {
     // Not the glob: the frontend's imports bring GPUI's own `test` attribute.
     use super::tables::{ServiceSort, Sort, SortColumn, StartupSort};
-    use super::{ListSource, ListSpec, Page, Row, collation, list_rows, owners};
+    use super::{Language, ListSource, ListSpec, Page, Row, collation, list_rows, owners};
     use argus_core::ProcessRow;
     use argus_core::connections::Connection;
     use argus_core::services::ServiceInfo;
@@ -824,7 +849,7 @@ mod tests {
             filters: Vec::new(),
             sort: Some(Sort { key, descending }),
             marks,
-            locale: argus_core::i18n::locale(),
+            language: Language::shown(),
             visibility: None,
             grouped: false,
             opened: Default::default(),
@@ -1249,7 +1274,7 @@ mod tests {
             .collect();
         let mut orders = Vec::new();
         for locale in Locale::ALL {
-            list_spec.locale = locale;
+            list_spec.language = Language::Named(locale);
             let rows = list_rows(
                 &list_spec,
                 ListSource::Startup(&source),
@@ -1262,7 +1287,7 @@ mod tests {
                 let shown =
                     argus_core::i18n::text_in(locale, &format!("startup.location.{location}"));
                 (
-                    collation::key_for(&locale, &shown),
+                    collation::key_for(locale.tag(), &shown),
                     format!("{location}|Contoso"),
                 )
             });
@@ -1276,5 +1301,56 @@ mod tests {
                 !keys.is_sorted_by(|a, b| a.split('|').next() <= b.split('|').next())
             })
         );
+    }
+
+    #[test]
+    fn startup_trigger_sort_follows_the_shown_trigger_text() {
+        use argus_core::i18n::Locale;
+        crate::catalog::register();
+        let mut list_spec = spec("name", false, "", json!({}));
+        list_spec.page = Page::Startup;
+        list_spec.sort = Some(Sort {
+            key: SortColumn::Startup(StartupSort::Trigger),
+            descending: false,
+        });
+        let source: Vec<Arc<StartupItem>> = [
+            json!({"id": "userTask|\\Time", "name": "Time", "location": "userTask", "triggers": ["time"]}),
+            json!({"id": "userTask|\\Logon", "name": "Logon", "location": "userTask", "triggers": ["logon"]}),
+            json!({"id": "hkcuRun|None", "name": "None", "location": "hkcuRun"}),
+        ]
+        .into_iter()
+        .map(|value| Arc::new(serde_json::from_value(value).unwrap()))
+        .collect();
+        for locale in Locale::ALL {
+            list_spec.language = Language::Named(locale);
+            let rows = list_rows(
+                &list_spec,
+                ListSource::Startup(&source),
+                &Default::default(),
+            );
+            let keys: Vec<_> = rows.iter().map(|row| row.key.to_string()).collect();
+            let logon = argus_core::i18n::text_in(locale, "startup.trigger.logon");
+            let time = argus_core::i18n::text_in(locale, "startup.trigger.time");
+            let mut expected = vec![
+                (
+                    collation::key_for(locale.tag(), ""),
+                    "hkcuRun|None".to_owned(),
+                ),
+                (
+                    collation::key_for(locale.tag(), &logon),
+                    "userTask|\\Logon".to_owned(),
+                ),
+                (
+                    collation::key_for(locale.tag(), &time),
+                    "userTask|\\Time".to_owned(),
+                ),
+            ];
+            expected.sort_by(|(a, _), (b, _)| a.cmp(b));
+            assert_eq!(
+                keys,
+                expected.into_iter().map(|(_, key)| key).collect::<Vec<_>>(),
+                "{locale:?}"
+            );
+        }
     }
 }

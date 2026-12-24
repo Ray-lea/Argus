@@ -1,6 +1,7 @@
 use super::*;
 use argus_core::monitors::TaskbarStyle;
 use argus_view_logic::taskbar_layout::Cell;
+use std::sync::MutexGuard;
 
 thread_local! {
     static RESIZES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -69,6 +70,9 @@ struct Fixture {
     buttons: HWND,
     worker: Worker,
     axis: usize,
+    /// Held once the monitor is being moved (`begin_adjusting`). Let go
+    /// after `drop` detached the worker, which writes `ADJUSTED` once more.
+    adjusting: Option<MutexGuard<'static, ()>>,
 }
 
 impl Fixture {
@@ -95,6 +99,10 @@ impl Fixture {
         let end = length - (clock * scale).round() as i32;
         let strip = window(strip, Some(host), along(0, end));
         let buttons = window(buttons, Some(strip), along(end - 196, 196));
+        // A classic taskbar shows the list that draws its buttons, as
+        // Windows 11's own taskbar does not (`laid_out_classic`). The hidden
+        // root keeps it off the screen.
+        let _ = unsafe { ShowWindow(buttons, SW_SHOWNA) };
         let groups = (0..6)
             .map(|i| Group {
                 cells: vec![Cell {
@@ -109,7 +117,7 @@ impl Fixture {
             .collect();
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
-                place: TaskbarPlace::Tray,
+                place: Some(TaskbarPlace::Tray),
                 offsets: TaskbarOffsets::default(),
                 look: Look {
                     style: TaskbarStyle::Curves,
@@ -142,7 +150,19 @@ impl Fixture {
             buttons,
             worker,
             axis: usize::from(vertical),
+            adjusting: None,
         }
+    }
+
+    /// The monitor begins being moved. What the interface hears of that
+    /// (`ADJUSTED`) is the whole process's, and tests run side by side: one
+    /// test at a time moves its monitor, until its fixture goes.
+    fn begin_adjusting(&mut self) {
+        static SERIAL: Mutex<()> = Mutex::new(());
+        // A test that failed holding it leaves nothing to mend.
+        self.adjusting
+            .get_or_insert_with(|| SERIAL.lock().unwrap_or_else(|e| e.into_inner()));
+        self.worker.adjusting = Some(adjust::Adjusting::default());
     }
 
     // Keep the simulated bar 48 DIPs thick so it draws curves even at
@@ -179,7 +199,7 @@ impl Fixture {
             self.host,
             &state,
             Instant::now(),
-            argus_core::i18n::locale().tag(),
+            argus_core::i18n::shown_tag(),
         );
     }
 
@@ -189,7 +209,7 @@ impl Fixture {
     }
 
     fn place_at_start(&self) {
-        self.worker.shared.state.lock().unwrap().place = TaskbarPlace::Start;
+        self.worker.shared.state.lock().unwrap().place = Some(TaskbarPlace::Start);
     }
 
     fn gap(&self) -> i32 {
@@ -374,7 +394,7 @@ fn classic_bar_holds_its_place_while_the_shell_nudges_the_narrowed_buttons() {
 #[test]
 fn classic_bar_takes_the_space_before_a_centred_start_button_without_narrowing() {
     let mut bar = Fixture::new(false);
-    bar.worker.shared.state.lock().unwrap().place = TaskbarPlace::Start;
+    bar.worker.shared.state.lock().unwrap().place = Some(TaskbarPlace::Start);
     register(START_CLASS, Some(stand_in_procedure), None);
     let start = window(START_CLASS, Some(bar.host), [400, 0, 45, 48]);
     // StartAllBack keeps the weather at the taskbar's start, shown (on a
@@ -463,6 +483,59 @@ fn classic_bar_follows_the_tray_and_restores_within_the_strip() {
     bar.refresh();
     bar.worker.detach();
     assert_eq!(rect_of(bar.buttons).unwrap()[2], rect_of(strip).unwrap()[2]);
+}
+
+#[test]
+fn classic_bar_without_a_tray_ends_by_the_clock_while_it_shows() {
+    use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNA, ShowWindow};
+    // Another display's classic taskbar: no notification area, only the
+    // clock's window after the buttons' strip, unless it is turned off.
+    for shown in [false, true] {
+        let mut bar = Fixture::new(false);
+        let scale = unsafe { GetDpiForWindow(bar.host) }.max(96) as f32 / 96.;
+        let length = {
+            let host = rect_of(bar.host).unwrap();
+            host[2] - host[0]
+        };
+        let reserve = (160. * scale).round() as i32;
+        let clock_at = length - (75. * scale).round() as i32;
+        register(w!("ClockButton"), Some(stand_in_procedure), None);
+        let clock = window(
+            w!("ClockButton"),
+            Some(bar.host),
+            [clock_at, 0, length - clock_at, 48],
+        );
+        if shown {
+            unsafe {
+                let _ = ShowWindow(clock, SW_SHOWNA);
+            }
+        }
+        let strip = unsafe { GetParent(bar.buttons) }.unwrap();
+        unsafe {
+            SetWindowPos(
+                strip,
+                None,
+                0,
+                0,
+                clock_at,
+                48,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+            .unwrap();
+        }
+        let start = bar.span().0;
+        bar.lay((start, clock_at));
+        bar.refresh();
+        let monitor = bar.monitor();
+        if shown {
+            assert_eq!(monitor.1, clock_at - bar.gap());
+        } else {
+            assert!(monitor.1 <= length - reserve);
+        }
+        assert!(bar.span().1 < monitor.0);
+        bar.worker.detach();
+        assert_eq!(bar.span(), (start, clock_at));
+    }
 }
 
 #[test]
@@ -595,7 +668,7 @@ fn classic_bar_gives_the_buttons_one_edge_back_before_it_takes_the_other() {
     assert!(at_start.0 > natural.0);
     assert_eq!(at_start.1, natural.1);
 
-    bar.worker.shared.state.lock().unwrap().place = TaskbarPlace::Tray;
+    bar.worker.shared.state.lock().unwrap().place = Some(TaskbarPlace::Tray);
     bar.refresh();
     let by_tray = bar.span();
     assert_eq!(by_tray.0, natural.0);
@@ -796,6 +869,42 @@ impl Other {
 }
 
 #[test]
+fn classic_bar_turned_off_and_on_beside_another_program_comes_back_where_it_was() {
+    let mut bar = Fixture::new(false);
+    Arc::make_mut(&mut bar.worker.shared.state.lock().unwrap().groups).truncate(1);
+    let natural = bar.span();
+    let mut other = Other {
+        at_end: true,
+        own: (natural.1 - natural.0) / 6,
+        set: None,
+    };
+    assert!(other.own > 2 * bar.gap());
+    // The other program there first, as when Argus starts after it.
+    other.check(&bar);
+    let alone = bar.span();
+    assert_eq!(alone, (natural.0, natural.1 - other.own));
+    let settle = |bar: &mut Fixture, other: &mut Other| {
+        for _ in 0..3 {
+            bar.refresh();
+            other.check(bar);
+        }
+        bar.monitor()
+    };
+    let first = settle(&mut bar, &mut other);
+    assert!(first.1 <= alone.1);
+    // Each time it goes, the monitor gives back the other program's share
+    // too: taking it again, the other program leaves the buttons as it did
+    // alone, not its share shorter each time, nor the monitor further from
+    // the tray each time it comes back (#708).
+    for _ in 0..3 {
+        bar.worker.detach();
+        other.check(&bar);
+        assert_eq!(bar.span(), alone);
+        assert_eq!(settle(&mut bar, &mut other), first);
+    }
+}
+
+#[test]
 fn classic_bar_at_the_start_shares_the_buttons_with_another_program_narrowing_them() {
     for at_end in [true, false] {
         let mut bar = Fixture::new(false);
@@ -861,7 +970,7 @@ fn classic_bar_moved_by_hand_at_the_start_lies_where_it_was_moved_to() {
     // One reading, as long wherever it lies.
     Arc::make_mut(&mut bar.worker.shared.state.lock().unwrap().groups).truncate(1);
     let natural = bar.span();
-    bar.worker.adjusting = Some(adjust::Adjusting::default());
+    bar.begin_adjusting();
     bar.refresh();
     let adjusting = bar.worker.adjusting.as_ref().unwrap();
     assert_eq!(adjusting.side, Some(TaskbarPlace::Start));
@@ -900,7 +1009,7 @@ fn toggles(host: HWND) -> usize {
 #[test]
 fn a_click_begun_on_the_monitor_being_moved_lets_the_pointer_go_and_shows_nothing() {
     let mut bar = Fixture::new(false);
-    bar.worker.adjusting = Some(adjust::Adjusting::default());
+    bar.begin_adjusting();
     bar.refresh();
     let window = bar.worker.window.unwrap();
     toggles(bar.host);

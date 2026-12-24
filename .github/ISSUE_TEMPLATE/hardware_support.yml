@@ -1,0 +1,67 @@
+name: 硬件适配 / Hardware support
+description: Argus 提示硬件尚未适配，或缺少某个型号的读数 / Argus says that hardware is not supported yet, or does not read a model
+title: "[硬件适配] "
+labels: ["hardware-support", "area:hardware", "needs-triage"]
+type: Feature
+body:
+  - type: markdown
+    attributes:
+      value: |
+        用于提供尚未适配的处理器、主板、内存、硬盘和显卡的数据。已经显示但数值错误的读数请使用“读数异常”。笔记本 EC 控制的风扇等项目[不在计划内](https://github.com/Ray-lea/Argus/blob/main/docs/not-planned.md)。可使用中文或英文。
+
+        **提交前请搜索特征码（例如 `amd-smu:004C0007`）。已有相同的 Issue 时，请在其中回复并附上报告，多份数据有助于核对。**
+
+        Use this form to give data for a processor, motherboard, memory, disk or graphics card that Argus does not support yet. If a value shows but is wrong, use "Incorrect reading". Some items, for example fans that a laptop EC controls, are [not planned](https://github.com/Ray-lea/Argus/blob/main/docs/not-planned.md) (in Chinese). Write in Chinese or English.
+
+        **Search for the hardware code first (for example `amd-smu:004C0007`). If an issue has the same code, reply there with your report. More data helps to check the values.**
+  - type: dropdown
+    id: category
+    attributes:
+      label: 硬件类别 / Hardware category
+      options:
+        - 处理器 / Processor
+        - 主板 / Motherboard
+        - 内存 / Memory
+        - 固态硬盘或机械硬盘 / SSD or hard disk
+        - USB 硬盘盒 / USB disk enclosure
+        - 显卡 / Graphics card
+        - 其他 / Other
+    validations:
+      required: true
+  - type: input
+    id: code
+    attributes:
+      label: 特征码 / Hardware code
+      description: |
+        由 Argus 打开此表单时自动填写。手动填写时，从界面提示或报告中复制；没有特征码时留空。
+        Argus fills this in when it opens this form. If you fill in the form yourself, copy the code from the message in Argus or from the report. Leave it empty if there is no code.
+      placeholder: amd-smu:004C0007
+  - type: textarea
+    id: report
+    attributes:
+      label: 硬件适配报告 / Hardware support report
+      description: |
+        在“关于”页的“硬件适配”中单击“查看”，再单击“复制报告”，然后粘贴到此处。报告不含序列号、账户名和路径，提交前可在 Argus 中预览全部内容。
+        没有“硬件适配”的旧版本：在“关于”页单击“复制诊断信息”并粘贴，写明主板或笔记本型号与 BIOS 版本，再附上 `argus.log` 和显示该提示的截图。
+
+        On the About page, find "Hardware support", click "View", then click "Copy report" and paste the result here. The report has no serial numbers, account names or paths, and Argus shows all of it before you copy it.
+        If your version does not have "Hardware support": click "Copy diagnostic information" on the About page and paste the result. Give the motherboard or laptop model and the BIOS version. Then attach `argus.log` and a screenshot of the message.
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: 对照读数（选填）/ Reference readings (optional)
+      description: |
+        HWiNFO 等工具在同一时间的截图，注明工具名称和版本。空闲与高负载各一张更有帮助。截图可直接拖入此处，请先遮盖序列号。
+        Screenshots from a tool such as HWiNFO at the same time. Give the tool name and version. One screenshot at idle and one under high load help the most. Drag screenshots here. Hide serial numbers first.
+  - type: dropdown
+    id: testing
+    attributes:
+      label: 能否协助测试 / Help with testing
+      description: 适配完成后，需要在同型号的硬件上确认读数。/ After support is added, the values must be checked on the same hardware.
+      options:
+        - 可以测试开发构建 / I can test a development build
+        - 只能提供数据 / I can only give data
+    validations:
+      required: true

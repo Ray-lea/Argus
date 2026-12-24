@@ -1,6 +1,8 @@
 /** @jsxImportSource @/components/replica/i18n */
 "use client";
 import { store, useShared } from "./store";
+import { Alerts, nameMarks, Traits, type Marks } from "./NameMarks";
+import type { MarkPrefs } from "./store";
 import { dateLocale } from "@/lib/languages";
 import {
   memo,
@@ -22,8 +24,11 @@ import {
   cellOf,
   columnDef,
   company,
+  commandLine,
+  signatureOf,
   MISSING,
   NAME_MIN,
+  loopback,
   POWER_LEVELS,
   powerEstimate,
   powerLevel,
@@ -102,12 +107,13 @@ import { scaleOf, slideIn, useIsoLayoutEffect } from "./widgets";
 /** The memory card's and the column's scope (processes.memoryScope). */
 const MEMORY_SCOPE = "整机已用物理内存为总量减去可用内存，包括使用中和已修改的内存。";
 
-export type View = "apps" | "tree" | "list";
+export type View = "apps" | "tree" | "list" | "treemap";
 /** A process column's key (Columns.tsx). */
 export type SortKey = string;
 export type Device = "cpu" | "memory" | "disk" | "disk1" | "wifi" | "wsl" | "gpu" | "gpu1" | "npu" | "battery";
 
 export interface Row {
+  marks?: Marks;
   key: string;
   /** A category heading, a user's heading (grouped by user), or a process or app. */
   kind: "group" | "user" | "unit";
@@ -168,11 +174,38 @@ function matches(proc: Process, query: string) {
     translate(proc.name).toLowerCase().includes(q) ||
     proc.exe.toLowerCase().includes(q) ||
     proc.path.toLowerCase().includes(q) ||
+    commandLine(proc).toLowerCase().includes(q) ||
     hostedServices(proc.pid).some((s) => s.toLowerCase().includes(q))
   );
 }
 
+// The fixture's parent processes precede their helpers. An independent
+// application window and Windows core hosts start a new group (app_keys.rs).
+const applications = new WeakMap<Process[], Process[][]>();
+function appGroups(list: Process[]) {
+  const cached = applications.get(list);
+  if (cached) return cached;
+  const roots = new Map<number, Process[]>();
+  const groups: Process[][] = [];
+  const core = (p: Process) => p.group === "windows" || p.exe === "explorer.exe";
+  const parents = new Map<number, Process>();
+  for (const p of list) {
+    const parent = parents.get(p.ppid);
+    const window = p.group === "app" && p.exe !== "msedgewebview2.exe";
+    const owner = parent && !core(parent) && !core(p) && (parent.exe === p.exe || !window)
+      ? roots.get(p.ppid) : undefined;
+    const members = owner ?? [];
+    if (!owner) groups.push(members);
+    members.push(p);
+    parents.set(p.pid, p);
+    roots.set(p.pid, members);
+  }
+  applications.set(list, groups);
+  return groups;
+}
+
 interface BuildOptions {
+  marks: MarkPrefs;
   view: View;
   sort: SortKey;
   descending: boolean;
@@ -274,6 +307,7 @@ export function buildRows(o: BuildOptions): Row[] {
     return {
       key,
       kind: "unit",
+      marks: nameMarks(pids.map(pid => byPid.get(pid)!), o.marks),
       depth,
       label,
       detail,
@@ -328,27 +362,21 @@ export function buildRows(o: BuildOptions): Row[] {
     return out;
   }
   let units: Row[];
-  if (o.view === "apps") {
-    const byApp = new Map<string, Process[]>();
-    for (const proc of o.list) {
-      const key = proc.group + "/" + proc.exe + "/" + (proc.exe === "svchost.exe" ? proc.pid : "");
-      const list = byApp.get(key);
-      if (list) list.push(proc);
-      else byApp.set(key, [proc]);
-    }
+  if (o.view === "apps" || o.view === "treemap") {
     units = [];
-    for (const members of byApp.values()) {
-      const root = members.find((m) => !members.some((n) => n.pid === m.ppid)) ?? members[0];
+    for (const members of appGroups(o.list)) {
+      const root = members[0];
       const q = o.query.trim().toLowerCase();
       // A search that names the app shows all of it; otherwise only the matches.
-      const named = !q || root.name.toLowerCase().includes(q) || root.exe.toLowerCase().includes(q);
+      const named = !q || (!/^\d+$/.test(q) && (root.name.toLowerCase().includes(q) ||
+        translate(root.name).toLowerCase().includes(q) || root.exe.toLowerCase().includes(q)));
       const shown = named ? members : members.filter((m) => matches(m, o.query));
       if (!shown.length) continue;
-      const pids = [root.pid, ...members.filter((m) => m !== root).map((m) => m.pid)];
+      const pids = members.map(m => m.pid);
       const row = unit("a:" + root.exe + ":" + root.pid, pids, 0, root.name, root.name !== root.exe ? root.exe : undefined);
       row.expandable = pids.length > 1;
-      row.expanded = row.expandable && (o.openAll || o.open.has(row.key) || shown.length < members.length);
-      (row as Row & { shown?: number[] }).shown = shown.map((m) => m.pid);
+      row.expanded = o.view !== "treemap" && row.expandable && (o.openAll || o.open.has(row.key) || shown.length < members.length);
+      if (row.expanded) (row as Row & { shown?: number[] }).shown = shown.map((m) => m.pid);
       units.push(row);
     }
   } else {
@@ -1090,6 +1118,8 @@ export function ProcessTable(t: TableProps) {
                 </span>
                 {row.count > 1 && <span className="a-count">{row.count}</span>}
                 {row.detail && <span className="a-exe">{row.detail}</span>}
+                {row.marks && <Alerts marks={row.marks} />}
+                {leaking(row) && <span className="a-tag is-warn" title={LEAK.describe}>句柄泄漏</span>}
                 {efficient(row) > 0 && (
                   <span
                     title={row.count > 1 ? `${efficient(row)} 个进程处于效率模式` : "效率模式"}
@@ -1099,12 +1129,7 @@ export function ProcessTable(t: TableProps) {
                   </span>
                 )}
                 {row.suspended && <span className="a-tag">已暂停</span>}
-                {/* A leak alert: the kind in amber, what it rests on under the pointer. */}
-                {leaking(row) && (
-                  <span className="a-tag is-warn" title={LEAK.describe}>
-                    句柄泄漏
-                  </span>
-                )}
+                {row.marks && <Traits marks={row.marks} />}
               </span>
               {others.map((c) => {
                 const cell = cellOf(c, row, ctx);
@@ -1119,8 +1144,10 @@ export function ProcessTable(t: TableProps) {
                     : c.key === "gpu" && row.values.gpu >= 0.05
                       ? gpuEngine(row.pids)
                       : c.key === "net"
-                        ? `发送 ${byteRate(row.values.net * 0.22)}，接收 ${byteRate(row.values.net * 0.78)}`
-                        : undefined;
+                        ? `发送 ${byteRate(row.values.net * 0.22)}，接收 ${byteRate(row.values.net * 0.78)}` + loopbackLine(row.pids, ctx.tick)
+                        : c.key === "netLoopback"
+                          ? loopbackLine(row.pids, ctx.tick, true).trim()
+                          : undefined;
                 return (
                   <span
                     role="gridcell"
@@ -1186,6 +1213,14 @@ function totalText(column: string, tick: number, list: Process[], total: number,
       return Math.round(s.gpu) + "%";
     case "net":
       return rate(s.rx + s.tx);
+    case "netReceived":
+      return s.rx < 1 ? "0" : rate(s.rx);
+    case "netSent":
+      return s.tx < 1 ? "0" : rate(s.tx);
+    case "netLoopback": {
+      const { sent, received } = loopback(list.map((p) => p.pid), tick);
+      return sent + received < 1 ? "0" : rate(sent + received);
+    }
     case "threads":
       return thousands(listSums(list).threads);
     case "handles":
@@ -1209,6 +1244,11 @@ export function columnUnder(target: Element) {
 }
 /** A rate as the details write it: an idle reading in kilobytes too (details.rs `byte_rate`). */
 const byteRate = (value: number) => (value < 1 ? "0 KB/s" : rate(value));
+/** The hint's line for traffic within this computer, which the network figure leaves out: only where there is some, unless asked (tables/cells.rs). */
+function loopbackLine(pids: number[], tick: number, always = false) {
+  const { sent, received } = loopback(pids, tick);
+  return always || sent + received > 0 ? `\n本机回环：发送 ${byteRate(sent)}，接收 ${byteRate(received)}` : "";
+}
 
 // The demo's one leak finding (leaks.rs): a fictional utility whose handles keep rising.
 export const LEAK_PID = 18340;
@@ -1470,6 +1510,7 @@ function detailsSheet(row: Row, proc: Process, ctx: SheetContext): Sheet {
   const perSecond = (key: string) => `（${cell(key)} 次/秒）`;
   // A rate column's cell, written as the pane's other rates when idle.
   const rateOf = (key: string) => (cell(key) === "0" ? byteRate(0) : cell(key));
+  const local = loopback(row.pids, ctx.tick);
   const resources: Fact[] = [
     { name: "内核 CPU", value: cell("cpuKernel") },
     { name: "用户 CPU", value: cell("cpuUser") },
@@ -1493,6 +1534,7 @@ function detailsSheet(row: Row, proc: Process, ctx: SheetContext): Sheet {
     { name: "专用 GPU 内存", value: cell("gpuDedicated") },
     { name: "共享 GPU 内存", value: cell("gpuShared") },
     { name: "网络", value: `发送 ${byteRate(v.net * 0.22)}，接收 ${byteRate(v.net * 0.78)}` },
+    { name: "本机回环", value: `发送 ${byteRate(local.sent)}，接收 ${byteRate(local.received)}`, hint: "进程与本机程序之间每秒收发的字节数，不经过网络适配器，也不计入网络列。" },
     {
       name: "电源使用情况",
       value: `${POWER_LEVELS[powerLevel(powerEstimate(v))]} · 趋势：${POWER_LEVELS[powerLevel(members.reduce((a, p) => a + trendEstimate(p), 0))]}`,
@@ -1539,6 +1581,16 @@ function detailsSheet(row: Row, proc: Process, ctx: SheetContext): Sheet {
     { name: "其他 I/O", value: cell("ioOtherTotal"), quiet: operations("ioOtherOpsTotal") },
   ];
   const version = versionInfo(proc);
+  const signer = signatureOf(proc);
+  const packaged = proc.path.includes("\\WindowsApps\\");
+  const signature = !signer ? [] : [{
+    name: "数字签名",
+    value: proc.signature === "invalid" ? "签名无效：文件在签名后被修改"
+      : proc.signature === "unsigned" ? "未签名"
+      : packaged ? `应用包 · ${signer}` : `已验证 · ${signer}`,
+    quiet: packaged ? "（由 Windows 安装时验证）" : undefined,
+    hint: proc.signature || packaged ? undefined : "签名与文件内容相符，证书受此计算机信任。校验在本机进行，不联网查询证书是否已被吊销。",
+  }];
   return {
     process,
     resources,
@@ -1549,8 +1601,9 @@ function detailsSheet(row: Row, proc: Process, ctx: SheetContext): Sheet {
       ? [
           { name: "产品", value: version[0] },
           { name: "版本", value: version[1] },
+          ...signature,
         ]
-      : [],
+      : signature,
   };
 }
 /** The row's details as text, as the pane lists them ("Copy details", Ctrl+Shift+C). */
@@ -1586,7 +1639,7 @@ export function detailsText(row: Row, ctx: SheetContext) {
       : []),
     ["文件位置", sheet.paths],
     ["命令行", sheet.command ? [sheet.command] : []],
-    ["文件版本", lines(sheet.version)],
+    ["版本与签名", lines(sheet.version)],
   ];
   const head = [translate(row.label), [translate(group ? `${proc.exe} · ${row.count} 个进程` : proc.exe), company(proc)].filter(Boolean).join(" · ")];
   return [
@@ -1630,8 +1683,9 @@ function PathRow({ path, onCopy }: { path: string; onCopy: (text: string, what: 
     </div>
   );
 }
-// A details card settles into place as it opens: up from 6 px below, fading in.
-const settle = (el: HTMLDivElement | null) => slideIn(el, { y: 6, fade: true });
+// What the pane shows fades in where it is, as the pane does: going through
+// rows quickly moves nothing (fade.rs).
+const fadeIn = (el: HTMLElement | null) => slideIn(el, { duration: 167, fade: true });
 /** The pane's width: 348 px at first, dragged between 300 and 560 (details.rs). */
 const DETAILS_WIDTH = 348;
 const DETAILS_MIN = 300;
@@ -1640,10 +1694,10 @@ let detailsWidth = DETAILS_WIDTH;
 export function Details(d: DetailsProps) {
   const row = d.row;
   const proc = row ? d.list.find((p) => p.pid === row.pids[0]) : undefined;
-  // The pane, opened, moves in from the right.
+  // The pane, opened, fades in.
   const pane = useRef<HTMLElement>(null);
   useIsoLayoutEffect(() => {
-    if (d.entering) slideIn(pane.current, { x: 24 });
+    if (d.entering) fadeIn(pane.current);
   }, [d.entering]);
   // The handle on the pane's left edge: drag it, use the arrow keys, Home or
   // End, or double-click to go back to the default. Never more than 45% of
@@ -1759,7 +1813,7 @@ function ProcessDetails(d: DetailsProps & { row: Row; proc: Process }) {
     el.style.setProperty("--a-fact-name", Math.ceil(widest) + "px");
   }, [lang, group, row.key]);
   return (
-    <div className="a-details-body" ref={settle}>
+    <div className="a-details-body" ref={fadeIn}>
       <div className="a-details-scroll a-scroll" ref={scroll}>
         <header className="a-details-head">
           <span className="a-head-glyph">
@@ -1869,7 +1923,7 @@ function ProcessDetails(d: DetailsProps & { row: Row; proc: Process }) {
         )}
         {sheet.version.length > 0 && (
           <>
-            <h4>文件版本</h4>
+            <h4>版本与签名</h4>
             <Facts facts={sheet.version} />
           </>
         )}
@@ -1953,12 +2007,15 @@ const parts: { device: Device; icon: UiIcon; color: string; kind: string; name: 
   })),
   { device: "battery", icon: "battery", color: "var(--a-bat)", kind: "电池", name: "Contoso CT-4410", detail: "设计容量 80 Wh · 健康度 90%" },
 ];
+// The tips show until closed, as the app's do; closed, they stay away while
+// the page stays open, the overview shown again or not.
+let tipsDismissed = false;
 function Overview({ onDevice, onCopy }: { onDevice: (device: Device) => void; onCopy: (text: string, what: string) => void }) {
   const [visible, setVisible] = useState(true);
-  const [tipsOpen, setTipsOpen] = useState(true);
+  const [tipsShown, setTipsShown] = useState(() => !tipsDismissed);
   const text = ["本机配置", ...parts.map((p) => `${p.kind}：${p.name}\n${p.detail}`)].join("\n\n");
   return (
-    <div className="a-details-body" ref={settle}>
+    <div className="a-details-body" ref={fadeIn}>
       <div className="a-details-scroll a-scroll">
         <header className="a-details-head is-center">
           <span className="a-head-glyph">
@@ -1983,19 +2040,24 @@ function Overview({ onDevice, onCopy }: { onDevice: (device: Device) => void; on
             </button>
           </div>
         </header>
-        <div className="a-tips">
-          <button
-            type="button"
-            className="a-tips-head"
-            aria-label={tipsOpen ? "收起操作提示" : "展开操作提示"}
-            aria-expanded={tipsOpen}
-            onClick={() => setTipsOpen(!tipsOpen)}
-          >
-            <Icon name="tip" size={14} />
-            <span>操作提示</span>
-            <Icon name={tipsOpen ? "chevronUp" : "chevronDown"} size={14} />
-          </button>
-          {tipsOpen && (
+        {tipsShown && (
+          <div className="a-tips">
+            <div className="a-tips-head">
+              <Icon name="tip" size={14} />
+              <span>操作提示</span>
+              <button
+                type="button"
+                className="a-icon-btn"
+                title="不再显示操作提示"
+                aria-label="不再显示操作提示"
+                onClick={() => {
+                  tipsDismissed = true;
+                  setTipsShown(false);
+                }}
+              >
+                <Icon name="dismiss" size={14} />
+              </button>
+            </div>
             <div className="a-tips-body">
               <p>
                 <Icon name="pointer" size={14} />
@@ -2012,8 +2074,8 @@ function Overview({ onDevice, onCopy }: { onDevice: (device: Device) => void; on
                 </span>
               </p>
             </div>
-          )}
-        </div>
+          </div>
+        )}
         {visible && (
           <ul className="a-hardware">
             {parts.map((part) => (

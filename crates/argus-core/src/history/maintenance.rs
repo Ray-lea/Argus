@@ -148,18 +148,84 @@ pub fn maintain_at(
             forget(dir);
         }
     }
-    for day in candidates {
+    let candidates: Vec<_> = candidates
+        .into_iter()
+        .map(|d| (d, day_path(dir, d)))
+        .collect();
+    Unmergeable::keep_only(dir, candidates.iter().map(|(_, path)| path));
+    for (day, path) in candidates {
         if cancelled() {
             return Ok(());
         }
-        let path = day_path(dir, day);
-        if path.try_exists()?
-            && let Err(e) = minute::merge(dir, day, options.recording.processes)
-        {
-            crate::diagnostics::file_failure("history minute merge", &path, &e);
+        let source = match fs::metadata(&path) {
+            Ok(meta) => Unmergeable::new(path, &meta),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
+        };
+        if source.known() {
+            continue;
+        }
+        #[cfg(test)]
+        MERGE_ATTEMPTS.with(|n| n.set(n.get() + 1));
+        if let Err(e) = minute::merge(dir, day, options.recording.processes) {
+            crate::diagnostics::file_failure("history minute merge", &source.path, &e);
+            if e.kind() == io::ErrorKind::InvalidData {
+                source.remember();
+            }
         }
     }
     Ok(())
+}
+
+/// A raw day whose merge found its records invalid, with the primary's length
+/// and modification time then. Unchanged, it fails the same way again, so later
+/// runs in this process skip it rather than read it in full each time; it stays
+/// readable and retention removes it in time. Failures of another kind, such as
+/// a sharing violation, are tried again.
+#[derive(PartialEq)]
+struct Unmergeable {
+    path: PathBuf,
+    len: u64,
+    modified: Option<SystemTime>,
+}
+
+static UNMERGEABLE: Mutex<Vec<Unmergeable>> = Mutex::new(Vec::new());
+
+impl Unmergeable {
+    fn new(path: PathBuf, meta: &fs::Metadata) -> Self {
+        Self {
+            path,
+            len: meta.len(),
+            modified: meta.modified().ok(),
+        }
+    }
+    fn known(&self) -> bool {
+        UNMERGEABLE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(self)
+    }
+    fn remember(self) {
+        UNMERGEABLE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(self);
+    }
+    /// Forgets the days of `dir` that are no longer merge candidates.
+    fn keep_only<'a>(dir: &Path, candidates: impl Iterator<Item = &'a PathBuf> + Clone) {
+        UNMERGEABLE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|day| {
+                day.path.parent() != Some(dir) || candidates.clone().any(|p| *p == day.path)
+            });
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Merges `maintain_at` started on this thread.
+    pub(super) static MERGE_ATTEMPTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 pub(super) fn remove_if_exists(path: &Path) -> io::Result<()> {

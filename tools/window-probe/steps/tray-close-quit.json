@@ -1,0 +1,27 @@
+{
+  "about": "检查“关闭窗口后继续在后台运行”关闭、任务栏监控正在显示时关闭窗口的确认框（`closeQuit`）：探针命令 `close` 发出与标题栏关闭按钮相同的 `WM_CLOSE`，宿主不退出而是请界面询问；确认框注明随之关闭的监控，Esc 取消；Enter 即“继续运行”，发出 `set_close_to_tray`（`enabled: true`），保存成功后才隐藏窗口（模拟快照不执行命令，因此窗口仍在）；“仍然退出”发出 `quit`；勾选“不再询问”后再选“仍然退出”，以后关闭窗口直接退出、不再询问。宿主按实例真实的设置判断，因此以 `run.settings` 开启任务栏监控（测试实例使用替身，不挂进真实任务栏）。收尾时脚本先以 `exit` 退出，不经过这一询问。",
+  "window": [1100, 760],
+  "run": { "settings": { "taskbarMonitor": { "enabled": true } } },
+  "steps": [
+    {"control":{"page":"processes","pointerOutside":true}},
+    {"note":"Closing the window would exit with the taskbar monitor on screen: the interface asks instead."},
+    {"probe":"close","wait":600,"inspect":"layout","label":"asked","expect":{"dialog.kind":"closeQuit","dialog.title":"退出 Argus？","skippedRequest":null},"capture":"close-quit-dark"},
+    {"note":"Closing again while it asks opens no second dialog."},
+    {"probe":"close","wait":400,"inspect":"layout","label":"asked-once","expect":{"dialog.kind":"closeQuit","skippedRequest":null}},
+    {"control":{"keys":["escape"]},"inspect":"layout","label":"cancelled","expect":{"dialog":null,"skippedRequest":null}},
+    {"note":"Enter keeps Argus running: the setting turns on, and the window would close once it is saved."},
+    {"probe":"close","wait":600},
+    {"control":{"keys":["enter"]},"inspect":"layout","label":"kept-running","expect":{"dialog":null,"skippedRequest.command":"set_close_to_tray","skippedRequest.args.enabled":true}},
+    {"note":"Exit anyway, still asked next time."},
+    {"control":{"data":{"skippedRequest":{"command":"none"}}}},
+    {"probe":"close","wait":600},
+    {"control":{"clickAnchor":"close-quit-exit"},"inspect":"layout","label":"exit-anyway","expect":{"dialog":null,"skippedRequest.command":"quit"}},
+    {"control":{"data":{"skippedRequest":{"command":"none"}},"theme":"light"},"wait":700},
+    {"probe":"close","wait":600,"inspect":"layout","label":"asked-again","expect":{"dialog.kind":"closeQuit","skippedRequest.command":"none"}},
+    {"control":{"clickAnchor":"close-quit-ask","pointerOutside":true},"wait":300,"capture":"close-quit-dont-ask-light"},
+    {"control":{"clickAnchor":"close-quit-exit"},"inspect":"layout","label":"exit-quietly","expect":{"dialog":null,"skippedRequest.command":"quit"}},
+    {"note":"Told not to ask: closing the window exits at once."},
+    {"control":{"data":{"skippedRequest":{"command":"none"}}}},
+    {"probe":"close","wait":600,"inspect":"layout","label":"not-asked","expect":{"dialog":null,"skippedRequest.command":"quit"}}
+  ]
+}

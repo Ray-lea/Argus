@@ -11,6 +11,19 @@ use crate::frontend::layout::anchor_probe;
 pub(in crate::frontend) const BODY_INDENT: f32 = 36.;
 
 impl Desktop {
+    /// A button tests reach by its id (`clickAnchor`).
+    pub(super) fn anchored(
+        &self,
+        id: impl Into<SharedString>,
+        button: impl IntoElement,
+    ) -> AnyElement {
+        div()
+            .relative()
+            .child(button)
+            .child(anchor_probe(id, self.nav.anchors.clone()))
+            .into_any_element()
+    }
+
     /// A card glyph at the cards' 20 px.
     pub(in crate::frontend) fn glyph(&self, name: &str) -> AnyElement {
         icon(name, self.nav.palette.ink)
@@ -189,6 +202,33 @@ impl Desktop {
         body: Option<AnyElement>,
     ) -> AnyElement {
         let p = self.nav.palette;
+        let body = body.map(|body| {
+            div()
+                .pt(px(10.))
+                .pl(px(BODY_INDENT))
+                .text_size(theme::font(13.))
+                .text_color(p.ink)
+                .child(body)
+                .into_any_element()
+        });
+        self.setting_frame(id, glyph, title, desc, error, controls, body)
+    }
+
+    /// A setting's card with `below` under its header, up to the card's sides:
+    /// what sits there keeps its own room and indent, so that it can fold away
+    /// with them.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn setting_frame(
+        &self,
+        id: &str,
+        glyph: AnyElement,
+        title: impl IntoElement,
+        desc: Option<AnyElement>,
+        error: Option<AnyElement>,
+        controls: Vec<AnyElement>,
+        below: Option<AnyElement>,
+    ) -> AnyElement {
+        let p = self.nav.palette;
         let tint = self.located_tint(id);
         let (border, fill) = self.located_colors(tint);
         let description = div()
@@ -267,16 +307,7 @@ impl Desktop {
             .bg(fill)
             .children(self.located_ring(tint))
             .child(header)
-            .when_some(body, |card, body| {
-                card.child(
-                    div()
-                        .pt(px(10.))
-                        .pl(px(BODY_INDENT))
-                        .text_size(theme::font(13.))
-                        .text_color(p.ink)
-                        .child(body),
-                )
-            })
+            .children(below)
             .into_any_element()
     }
 

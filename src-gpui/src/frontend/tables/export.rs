@@ -2,6 +2,8 @@
 use super::{
     CellKind, Desktop, Field, NativeTable, Page, Row, copied_cell, label, widgets::ToastKind,
 };
+use crate::frontend::file_picker::file_name_part;
+use crate::platform::file_picker::Pick;
 use gpui_kit::{App, Context, Window};
 use std::{
     io::{self, BufWriter, Write},
@@ -19,16 +21,18 @@ struct CsvTable {
 impl CsvTable {
     fn write_to(&self, out: &mut impl Write) -> io::Result<()> {
         out.write_all(b"\xef\xbb\xbf")?;
-        write_record(out, self.fields.iter().map(|field| &field.label))?;
+        write_record(
+            out,
+            self.fields.iter().map(|field| inert(field.label.clone())),
+        )?;
         for row in self.rows.iter() {
             write_record(
                 out,
                 self.fields.iter().map(|field| {
                     // As copied: the protocol keeps its IPv6 tag ("TCPv6"), which
                     // the table shows as a separate mark.
-                    let mut value = copied_cell(row, field, self.bits);
-                    // Names, descriptions and command lines are external text. Keep a
-                    // spreadsheet from executing a formula when it opens the export.
+                    let value = copied_cell(row, field, self.bits);
+                    // Names, descriptions and command lines are external text.
                     if matches!(
                         field.kind,
                         CellKind::Name
@@ -36,12 +40,11 @@ impl CsvTable {
                             | CellKind::Mono
                             | CellKind::MonoDim
                             | CellKind::ProcessText
-                    ) && (value.starts_with(['\t', '\r', '\n'])
-                        || value.trim_start().starts_with(['=', '+', '-', '@']))
-                    {
-                        value.insert(0, '\'');
+                    ) {
+                        inert(value)
+                    } else {
+                        value
                     }
-                    value
                 }),
             )?;
         }
@@ -58,6 +61,16 @@ impl CsvTable {
         file.persist(path)?;
         Ok(())
     }
+}
+
+/// Text a spreadsheet opens as text: one that would start a formula there gets
+/// a leading apostrophe. For the headers too, which are interface text and
+/// need not come from Argus's own catalogs.
+fn inert(mut text: String) -> String {
+    if text.starts_with(['\t', '\r', '\n']) || text.trim_start().starts_with(['=', '+', '-', '@']) {
+        text.insert(0, '\'');
+    }
+    text
 }
 
 fn write_record(
@@ -84,7 +97,8 @@ fn suggested_name(page: Page, view: &str, rows: usize, now: OffsetDateTime) -> S
         name.push('-');
         name.push_str(&label(&format!("shell.viewMode.{view}.label")));
     }
-    let count = argus_core::tr!("shell.more.csvRows", count = rows);
+    let name = file_name_part(&name);
+    let count = file_name_part(&argus_core::tr!("shell.more.csvRows", count = rows));
     format!(
         "Argus-{name}-{}_{:02}-{:02}-{:02}-{count}.csv",
         now.date(),
@@ -128,7 +142,7 @@ impl Desktop {
         let dialog = rfd::FileDialog::new()
             .add_filter(label("shell.more.csvFile"), &["csv"])
             .set_file_name(name);
-        let Some(picker) = self.start_picker(window, cx, "csv", dialog, true) else {
+        let Some(picker) = self.start_picker(window, cx, "csv", dialog, Pick::Save) else {
             return;
         };
         cx.spawn(async move |this, cx| {
@@ -227,6 +241,28 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(path).unwrap(),
             "\u{feff}command,name\r\n"
+        );
+    }
+
+    #[test]
+    fn headers_cannot_start_a_formula() {
+        let field = |label: &str| Field {
+            key: "name",
+            kind: CellKind::Name,
+            label: label.into(),
+            track: Track::Fixed(80.),
+            end: false,
+        };
+        let table = CsvTable {
+            fields: vec![field("=1+1"), field(" @a"), field("-b"), field("CPU")],
+            rows: Arc::new(Vec::new()),
+            bits: false,
+        };
+        let mut out = Vec::new();
+        table.write_to(&mut out).unwrap();
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "\u{feff}'=1+1,' @a,'-b,CPU\r\n"
         );
     }
 

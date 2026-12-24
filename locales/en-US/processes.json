@@ -1,4 +1,16 @@
 {
+  "treemap": {
+    "unattributed": "Unattributed (kernel / cache / shared)",
+    "idle": "Idle",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Memory",
+      "sideBySide": "Side by side",
+      "stacked": "Stacked"
+    },
+    "other": "Other",
+    "filtered": "Not matched"
+  },
   "visibility": {
     "toggle": "Hide system processes",
     "show": "Show system processes",
@@ -89,7 +101,7 @@
     },
     "net": {
       "label": "Network",
-      "title": "Bytes sent and received per second"
+      "title": "Bytes sent and received per second, excluding loopback"
     },
     "threads": {
       "label": "Threads",
@@ -229,11 +241,11 @@
     },
     "netReceived": {
       "label": "Network receive",
-      "title": "Network traffic received by the process per second."
+      "title": "Network traffic received by the process per second, excluding loopback."
     },
     "netSent": {
       "label": "Network send",
-      "title": "Network traffic sent by the process per second."
+      "title": "Network traffic sent by the process per second, excluding loopback."
     },
     "gpuEngine": {
       "label": "GPU engine",
@@ -358,6 +370,18 @@
     "type": {
       "label": "Type",
       "title": "Task Manager's classification: app, background process or Windows process."
+    },
+    "signature": {
+      "label": "Digital signature",
+      "title": "Who signed the program file, or that it is unsigned or its signature failed verification."
+    },
+    "netLoopback": {
+      "label": "Loopback",
+      "title": "Bytes exchanged with programs on this computer per second. This traffic passes no network adapter, and the Network column leaves it out."
+    },
+    "cores": {
+      "label": "CPU cores",
+      "title": "The cores the process may use, as limited by CPU Sets or CPU affinity; all cores when nothing limits it."
     }
   },
   "noMatch": "No processes match “{query}”",
@@ -367,6 +391,8 @@
   },
   "suspended": "Suspended",
   "netRates": "Send {sent}, receive {received}",
+  "netLoopbackRates": "Loopback: send {sent}, receive {received}",
+  "netLoopbackUnavailable": "The privileged service is too old to tell loopback traffic apart, so the Network column includes it. Update the service in Settings to view it separately.",
   "section": {
     "apps": "Apps",
     "background": "Background processes",
@@ -414,12 +440,6 @@
     "belowNormal": "Below normal",
     "normal": "Normal"
   },
-  "cpuSets": {
-    "all": "All cores",
-    "performance": "P-cores only",
-    "efficient": "E-cores only",
-    "custom": "Custom"
-  },
   "power": {
     "veryLow": "Very low",
     "low": "Low",
@@ -436,7 +456,7 @@
     "priorityAndCores": "Priority and cores",
     "ioPriority": "I/O priority",
     "memoryPriority": "Memory priority",
-    "cpuSets": "CPU cores",
+    "cores": "CPU cores",
     "suspend": "Suspend process",
     "resume": "Resume process",
     "advanced": "Advanced",
@@ -608,5 +628,90 @@
       "media": "Media service",
       "plugin": "Plugin process"
     }
+  },
+  "marks": {
+    "hung": "Not responding",
+    "hungFor": "Window not responding for about {span}",
+    "hungMember": "A window of {name} not responding for about {span}",
+    "hungCount": {
+      "one": "{count} process with a window not responding, the longest for about {span}",
+      "other": "{count} processes with a window not responding, the longest for about {span}"
+    },
+    "x86": "32-bit",
+    "x86Hint": "32-bit program",
+    "x86Count": {
+      "one": "{count} 32-bit process",
+      "other": "{count} 32-bit processes"
+    },
+    "elevated": "Running as administrator",
+    "elevatedCount": {
+      "one": "{count} process running as administrator",
+      "other": "{count} processes running as administrator"
+    },
+    "invalid": "Invalid signature",
+    "invalidHint": "The digital signature failed verification",
+    "invalidReason": "The digital signature failed verification: {reason}",
+    "invalidCount": {
+      "one": "{count} process whose digital signature failed verification",
+      "other": "{count} processes whose digital signature failed verification"
+    },
+    "unsigned": "Unsigned",
+    "unsignedHint": "The program file has no digital signature, so its publisher can’t be confirmed",
+    "unsignedCount": {
+      "one": "{count} process whose program file has no digital signature",
+      "other": "{count} processes whose program files have no digital signature"
+    }
+  },
+  "cores": {
+    "all": "All cores",
+    "performance": "P-cores only",
+    "efficient": "E-cores only",
+    "cache": "Cache group {index}",
+    "group": "Processor group {index}",
+    "large": "Larger cache",
+    "current": "Now: {cores}",
+    "currentAffinity": "Affinity: {cores}",
+    "choose": "Choose cores…",
+    "title": "Choose CPU cores",
+    "recommended": "Recommended",
+    "sets": {
+      "name": "CPU Sets",
+      "desc": "Windows prefers the chosen cores. The affinity the program sees stays the same, and threads it has bound itself are left alone."
+    },
+    "affinity": {
+      "name": "CPU affinity",
+      "desc": "Strictly limits the cores that can be used. The program can see the limit, and child processes it starts later inherit it."
+    },
+    "invert": "Invert",
+    "single": "One thread per core",
+    "numbers": "CPU numbers",
+    "none": "No cores chosen",
+    "chosen": "Chosen: {cores}",
+    "hint": "Drag to choose several; hold Alt for a single thread",
+    "hintCores": "Drag to choose several",
+    "note": {
+      "all": "No limit: Windows schedules on all cores.",
+      "sets": "Normally runs only on the chosen cores. Lasts until the process exits.",
+      "affinity": "Threads the program has bound itself move to the chosen cores, and restoring the default does not bring their bindings back.",
+      "group": "CPU affinity stays within one processor group. Once set, the process can’t use other groups until it is restarted.",
+      "differ": "These processes now use different cores; applying makes them the same.",
+      "unread": "The cores in use now can’t be read."
+    },
+    "other": {
+      "affinity": "CPU affinity also applies: {cores}. Only cores in both are used.",
+      "affinityOnly": "CPU affinity also applies: {cores}. It shares no cores with your choice, so CPU Sets would have no effect.",
+      "sets": "CPU Sets also apply: {cores}. Only cores in both are used.",
+      "setsIgnored": "CPU Sets also apply: {cores}. They share no cores with your choice, so the affinity takes precedence.",
+      "liftAffinity": "Also remove the affinity limit",
+      "liftSets": "Also remove the CPU Sets limit"
+    },
+    "error": {
+      "unreadable": "Enter numbers or ranges, such as 0–7, 16.",
+      "beyond": "The highest number is {most}.",
+      "groups": "CPU affinity can only hold cores of one processor group.",
+      "none": "Choose at least one core."
+    },
+    "reset": "Restore default",
+    "apply": "Apply"
   }
 }

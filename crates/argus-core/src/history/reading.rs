@@ -573,6 +573,7 @@ impl DayRead {
     pub(super) fn visit_v5_system_frames(
         &self,
         want: &[usize],
+        cache_frames: bool,
         mut visit: impl FnMut(i64, &[f64]),
     ) {
         let Some(chunks) = self.v5_chunk_span() else {
@@ -607,7 +608,7 @@ impl DayRead {
                         .map(|&j| vals.get(j).copied().unwrap_or(f64::NEG_INFINITY)),
                 );
             };
-            let cols = slot.and_then(|_| {
+            let cols = slot.filter(|_| cache_frames).and_then(|_| {
                 index::cached_sys_columns(kept.as_ref().map(|d| &d.data.cols[..]), &want)
             });
             let Some((slot, cols)) = slot.zip(cols) else {

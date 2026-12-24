@@ -1,0 +1,20 @@
+{
+  "about": "检查关闭界面动画后滚动不再滑行（#582）。以 `ARGUS_TEST_SYSTEM_ANIMATIONS=0`（仅开发构建）代替关闭了动画效果的 Windows，界面动画随之关闭（`animations.ui` 为 false）。各步不等空闲，只等 150 ms 即检查：开启界面动画时的曲线此时一格还差约 1 px，长距离差约百分之一；修复前关闭动画时用的缓入缓出曲线短距离要 200 ms；关闭后应已整段到位。进程列表上滚轮转 6 行（200 px）再转回 3 行，以 `inspect columns` 的 `state.scroll.y` 核对每次都到位。按 Home 选中首行，再按 End、两次 PageUp 与 Home，以 `processTree.selectedInView` 核对所选行已整行可见。关于页的滚动容器由 GPUI 自身处理滚轮，放大到 150% 使其可以滚动，转 6 行后以 `aboutScroll.offset` 核对。滚动距离取 200 px 与 100 px，在 100%–200% 间以 25% 为步长的各缩放下都落在整设备像素上。最后单独开启界面动画（`animations.ui` 为 true），一格滚轮停稳后同样整格到位。",
+  "window": [1000, 680],
+  "run": { "env": { "ARGUS_TEST_SYSTEM_ANIMATIONS": "0" } },
+  "steps": [
+    {"control":{"page":"processes","view":"list","details":"closed","motion":"off","pointerOutside":true},"inspect":"layout","label":"follows-windows","expect":{"animations.ui":false}},
+    {"inspect":"columns","label":"top","expect":{"state.scroll.y":0}},
+    {"control":{"wheel":{"x":300,"y":300,"lines":-6}},"settle":false,"wait":150,"inspect":"columns","label":"wheel","expect":{"state.scroll.y":-200}},
+    {"control":{"wheel":{"x":300,"y":300,"lines":3}},"settle":false,"wait":150,"inspect":"columns","label":"wheel-back","expect":{"state.scroll.y":-100}},
+    {"control":{"keys":["home"]},"settle":false,"wait":150,"inspect":"layout","label":"first-selected","expect":{"processTree.selectedInView":true},"expectNot":{"selectedRow":null}},
+    {"control":{"keys":["end"]},"settle":false,"wait":150,"inspect":"layout","label":"end","expect":{"processTree.selectedInView":true}},
+    {"inspect":"columns","label":"end-scrolled","expectNot":{"state.scroll.y":0}},
+    {"control":{"keys":["pageup","pageup"]},"settle":false,"wait":150,"inspect":"layout","label":"page-up","expect":{"processTree.selectedInView":true}},
+    {"control":{"keys":["home"]},"settle":false,"wait":150,"inspect":"layout","label":"home","expect":{"processTree.selectedInView":true},"expectSame":{"selectedRow":"first-selected"}},
+    {"control":{"page":"about","preference":{"uiScale":150},"pointerOutside":true},"wait":700,"inspect":"layout","label":"about-top","expect":{"aboutScroll.canScroll":true,"aboutScroll.offset":0}},
+    {"control":{"wheel":{"x":420,"y":250,"lines":-6}},"settle":false,"wait":150,"inspect":"layout","label":"about-wheel","expect":{"aboutScroll.offset":200}},
+    {"control":{"uiMotion":"on","preference":{"uiScale":100},"page":"processes","pointerOutside":true},"wait":500,"inspect":"layout","label":"motion-on","expect":{"animations.ui":true}},
+    {"control":{"wheel":{"x":300,"y":300,"lines":-3}},"inspect":"columns","label":"glided","expect":{"state.scroll.y":-100}}
+  ]
+}

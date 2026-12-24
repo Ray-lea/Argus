@@ -5,7 +5,7 @@ import { isLanguage, languages, localized, preferredLanguage, rememberLanguage, 
 import type { Motion } from "./Curve";
 import Hundred from "./Hundred";
 import { language, translate } from "./i18n";
-import { Icon, type UiIcon } from "./icons";
+import { Icon, Logo, type UiIcon } from "./icons";
 import { appVersion } from "./model";
 import type { ThemeChoice } from "./Pages";
 import { setMonitor, setWidgets, useShared } from "./store";
@@ -88,6 +88,43 @@ function Rich({ text, parts }: { text: string; parts: Record<string, ReactNode> 
     </>
   );
 }
+// Where Argus comes from (welcome/sources.rs): the declaration, its first
+// sentence in ink, and the project's two places, each opening the address it
+// shows.
+function Sources() {
+  const [lead, rest] = translate("<b>Argus 开源免费。</b>它能结束进程、控制服务，并可取得管理员权限，请只从以下两处官方来源下载。").replace("<b>", "").split("</b>");
+  return (
+    <>
+      <p className="a-onboarding-body" translate="no">
+        <strong>{lead}</strong>
+        {rest}
+      </p>
+      <div className="a-onboarding-sources">
+        <a className="a-onboarding-source" href={"https://argustask.com" + localized(language(), "/")} target="_blank" rel="noopener">
+          <Logo size={36} className="a-link-mark" />
+          <span className="a-link-name">
+            <strong>Argus 官网</strong>
+            <span className="a-link-address">argustask.com</span>
+          </span>
+          <Icon name="external" size={14} />
+        </a>
+        <a className="a-onboarding-source is-repo" href="https://github.com/Ray-lea/Argus" target="_blank" rel="noopener">
+          <span className="a-link-mark">
+            <Icon name="github" size={22} />
+          </span>
+          <span className="a-link-name">
+            <strong>GitHub 仓库</strong>
+            <span className="a-link-address">github.com/Ray-lea/Argus</span>
+          </span>
+          <Icon name="external" size={14} />
+        </a>
+        <p>
+          <Rich text="{site} 是唯一官网，没有其他域名，也未与任何第三方网站合作分发。" parts={{ site: "argustask.com" }} />
+        </p>
+      </div>
+    </>
+  );
+}
 const seconds = (ms: number) => `每 ${ms / 1000} 秒`;
 const trayIcons = ["应用图标", "走势", "占比", "数字", "奔跑"].map((icon) => ({ value: icon, label: icon }));
 
@@ -145,9 +182,7 @@ export default function Welcome({
         <h3 id="a-dialog-title" className="a-onboarding-title">
           欢迎使用 Argus
         </h3>
-        <p className="a-onboarding-body">
-          Argus 是一款现代的 Windows 任务管理器，可以查看进程、性能、服务、启动项与网络连接，并记录资源占用的历史。接下来用几步完成常用设置；每一步都可以跳过，之后也能在设置中修改。
-        </p>
+        <Sources />
         <Row title="界面语言">
           <span className="a-onboarding-language">
             <Icon name="globe" />
@@ -220,8 +255,8 @@ export default function Welcome({
         <Row title="登录 Windows 时启动" hint="在托盘中静默启动，不显示窗口。">
           <Switch state label="登录 Windows 时启动" checked={values.autostart} onChange={(v) => set("autostart", v)} />
         </Row>
-        <Row title="关闭窗口时保留在托盘">
-          <Switch state label="关闭窗口时保留在托盘" checked={widgets.closeToTray} onChange={(closeToTray) => setWidgets({ closeToTray })} />
+        <Row title="关闭窗口后继续在后台运行">
+          <Switch state label="关闭窗口后继续在后台运行" checked={widgets.closeToTray} onChange={(closeToTray) => setWidgets({ closeToTray })} />
         </Row>
         <p className="a-onboarding-note is-rich">
           <Rich text="按 {hotkey} 可随时显示或隐藏 Argus，可在设置中更改。" parts={{ hotkey: <Keycaps keys={["Ctrl", "Alt", "Esc"]} /> }} />

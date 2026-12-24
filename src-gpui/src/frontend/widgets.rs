@@ -42,6 +42,8 @@ pub(in crate::frontend) struct Toast {
 #[derive(Clone)]
 pub(in crate::frontend) struct OpenSelect {
     pub id: SharedString,
+    /// The window it opened in, which alone draws it.
+    pub window: WindowId,
     pub options: Vec<String>,
     pub selected: Option<usize>,
     pub active: usize,
@@ -288,7 +290,6 @@ pub(in crate::frontend) fn service_connected(status: &argus_service::ServiceStat
         && status.error.is_none()
 }
 
-/// The colour without its transparency (surfaces drawn without blur).
 /// The app's mark, `size` across. `img` would rasterize the SVG at twice its
 /// own size and sample that texture down without mipmaps, breaking its edges
 /// into steps; this draws a raster made for the window's scale, on whole
@@ -365,6 +366,27 @@ fn logo_source(pixels: i32) -> (&'static [u8], i32) {
     (source, *size)
 }
 
+/// GitHub's mark on an ink tile, `size` across: beside the app's own mark
+/// where the project's website and repository are shown together.
+pub(in crate::frontend) fn github_mark(size: f32, p: &Palette) -> Div {
+    div()
+        .size(px(size))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(9.))
+        .bg(p.ink)
+        // The page colour, opaque: the window's own background shows through Mica.
+        .child(icon("GithubIcon", solid(theme::token("window-bg", p.dark))).size(px(size * 0.6)))
+}
+
+/// A web address as shown to be read: without its scheme and closing slash.
+pub(in crate::frontend) fn shown_address(url: &str) -> &str {
+    url.trim_start_matches("https://").trim_end_matches('/')
+}
+
+/// The colour without its transparency (surfaces drawn without blur).
 pub(in crate::frontend) fn solid(color: Hsla) -> Hsla {
     Hsla { a: 1., ..color }
 }
@@ -410,6 +432,52 @@ pub(in crate::frontend) fn focus_ring(color: Hsla, border: Pixels) -> Div {
         .border_2()
         .border_color(color)
         .rounded(px(7.))
+}
+
+/// How much of the accent tints a selected row of a list on a page or in a
+/// dialog (`selection_mark`); the component tables' `table_active` too.
+pub(in crate::frontend) const SELECTED_TINT: f32 = 0.15;
+
+/// The mark at the start of a selected row, option or current item: a 3 by
+/// 16 px bar in `color` (the accent), centred on the row, as Fluent's list
+/// selection indicator. The mark is what sets the selection apart, at over
+/// 3:1 against the row and the surface in either theme; a tint or a raised
+/// face alone stays near 1:1 on the light theme's near-white surfaces. The row
+/// must be `relative`; callers may move the mark (`left`).
+pub(in crate::frontend) fn selection_mark(color: Hsla) -> Div {
+    div()
+        .absolute()
+        .left_0()
+        .top_0()
+        .bottom_0()
+        .flex()
+        .items_center()
+        .child(div().w(px(3.)).h(px(16.)).rounded(px(2.)).bg(color))
+}
+
+/// The chosen option of a segmented control whose options do not slide (the
+/// tray monitor's tabs), drawn as `Desktop::segments` draws its pill: the
+/// raised face inside a 1 px `Palette::stroke` ring, with the light theme's
+/// shadow, so that it stands out of the track as that pill does rather than
+/// by a face all but as light as the track. Laid first in the option, which
+/// must be `relative` with 4 px corners; it leaves the option's size alone.
+pub(in crate::frontend) fn segment_face(p: Palette) -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(p.stroke)
+        .child(div().size_full().rounded(px(3.)).bg(p.control_checked))
+        .when(p.control_checked.a >= 1., |face| {
+            face.shadow(vec![BoxShadow {
+                color: hsla(0., 0., 0., 0.08),
+                offset: point(px(0.), px(1.)),
+                blur_radius: px(2.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
+        })
 }
 
 /// A text box's placeholder: `Palette::faint` in the interface face at the
@@ -602,6 +670,18 @@ impl Desktop {
         choices: Vec<(String, Option<&str>, FrontendAction, bool)>,
         cx: &Context<Self>,
     ) -> AnyElement {
+        self.segments_moved_by(&self.charts.live_motions, id, choices, cx)
+    }
+
+    /// `segments` in a window that steps `motions` as it draws: the main
+    /// window steps its own alone, and none while it is hidden.
+    pub(in crate::frontend) fn segments_moved_by(
+        &self,
+        motions: &super::shift::LiveMotions,
+        id: impl Into<SharedString>,
+        choices: Vec<(String, Option<&str>, FrontendAction, bool)>,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let id: SharedString = id.into();
         let p = self.nav.palette;
         let selected = choices.iter().position(|choice| choice.3).unwrap_or(0);
@@ -632,7 +712,7 @@ impl Desktop {
                 slide.epoch = epoch;
                 slide.live = None;
                 slide.selected = selected;
-                self.charts.live_motions.stop(&glide);
+                motions.stop(&glide);
             } else if slide.selected != selected {
                 slide.selected = selected;
                 slide.live = None;
@@ -649,7 +729,7 @@ impl Desktop {
                     let stepped = transform.clone();
                     let slides = self.nav.slides.clone();
                     let key = id.clone();
-                    self.charts.live_motions.start(
+                    motions.start(
                         glide,
                         SLIDE,
                         move |elapsed| {
@@ -982,6 +1062,41 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let switch = self.switch(id, name, value, disabled, on_change, window, cx);
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .flex_shrink_0()
+            .child(
+                div()
+                    .min_w(px(26.))
+                    .flex()
+                    .justify_end()
+                    .text_color(self.nav.palette.muted)
+                    .child(label(if value {
+                        "settings.toggle.on"
+                    } else {
+                        "settings.toggle.off"
+                    })),
+            )
+            .child(switch)
+            .into_any_element()
+    }
+
+    /// A `toggle` without its state in words, where the words beside it
+    /// say what is on.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::frontend) fn switch(
+        &self,
+        id: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        value: bool,
+        disabled: bool,
+        on_change: impl Fn(&mut Desktop, bool, &mut Window, &mut Context<Desktop>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let id: SharedString = id.into();
         let p = self.nav.palette;
         let offset = gpui_kit::base::motion::transition(
@@ -995,80 +1110,61 @@ impl Desktop {
         let thumb = if value { p.on_accent } else { p.muted };
         let anchors = self.nav.anchors.clone();
         let anchor_id = id.clone();
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
+        gpui_kit::base::Button::new(ElementId::Name(id.clone()))
+            .group(group.clone())
+            .role(Role::Switch)
+            .accessibility_label(name.into())
+            .relative()
+            .when(self.options.test, |button| {
+                button.child(
+                    canvas(
+                        move |bounds, _, _| {
+                            anchors.borrow_mut().insert(anchor_id.clone(), bounds);
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
+            })
+            .w(px(40.))
+            .h(px(20.))
             .flex_shrink_0()
+            .rounded(px(10.))
+            .border_1()
+            .border_color(if value { p.accent } else { p.muted })
+            .bg(if value {
+                p.accent
+            } else {
+                p.background.opacity(0.)
+            })
+            .when(value, |b| b.hover(move |s| s.bg(brighter(p.accent))))
             .child(
                 div()
-                    .min_w(px(26.))
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(offset))
+                    .w(px(18.))
                     .flex()
-                    .justify_end()
-                    .text_color(p.muted)
-                    .child(label(if value {
-                        "settings.toggle.on"
-                    } else {
-                        "settings.toggle.off"
-                    })),
-            )
-            .child(
-                gpui_kit::base::Button::new(ElementId::Name(id.clone()))
-                    .group(group.clone())
-                    .role(Role::Switch)
-                    .accessibility_label(name.into())
-                    .relative()
-                    .when(self.options.test, |button| {
-                        button.child(
-                            canvas(
-                                move |bounds, _, _| {
-                                    anchors.borrow_mut().insert(anchor_id.clone(), bounds);
-                                },
-                                |_, _, _, _| {},
-                            )
-                            .absolute()
-                            .inset_0(),
-                        )
-                    })
-                    .w(px(40.))
-                    .h(px(20.))
-                    .flex_shrink_0()
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(if value { p.accent } else { p.muted })
-                    .bg(if value {
-                        p.accent
-                    } else {
-                        p.background.opacity(0.)
-                    })
-                    .when(value, |b| b.hover(move |s| s.bg(brighter(p.accent))))
+                    .items_center()
+                    .justify_center()
                     .child(
                         div()
-                            .absolute()
-                            .top_0()
-                            .bottom_0()
-                            .left(px(offset))
-                            .w(px(18.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                div()
-                                    .id("switch-thumb")
-                                    .size(px(12.))
-                                    .rounded_full()
-                                    .bg(thumb)
-                                    .group_hover(group.clone(), |s| s.size(px(14.)))
-                                    .group_active(group, |s| s.w(px(17.)).h(px(14.))),
-                            ),
-                    )
-                    .inert(disabled)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        on_change(this, !value, window, cx);
-                        cx.notify();
-                    }))
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+                            .id("switch-thumb")
+                            .size(px(12.))
+                            .rounded_full()
+                            .bg(thumb)
+                            .group_hover(group.clone(), |s| s.size(px(14.)))
+                            .group_active(group, |s| s.w(px(17.)).h(px(14.))),
+                    ),
             )
+            .inert(disabled)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_change(this, !value, window, cx);
+                cx.notify();
+            }))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .into_any_element()
     }
 
@@ -1334,7 +1430,14 @@ impl Desktop {
                 if this.overlay.select.as_ref().is_some_and(|s| s.id == id) {
                     this.close_select();
                 } else {
-                    this.open_select(id.clone(), options.clone(), selected, None, pick.clone());
+                    this.open_select(
+                        id.clone(),
+                        options.clone(),
+                        selected,
+                        None,
+                        pick.clone(),
+                        window,
+                    );
                     if let Some(opening) = &opening {
                         opening(this, window, cx);
                     }
@@ -1527,6 +1630,7 @@ impl Desktop {
         selected: Option<usize>,
         again: Option<usize>,
         pick: Pick,
+        window: &Window,
     ) {
         let id = id.into();
         let anchor = self
@@ -1538,6 +1642,7 @@ impl Desktop {
             .unwrap_or_default();
         let mut open = OpenSelect {
             id,
+            window: window.window_handle().window_id(),
             options,
             selected,
             active: 0,
@@ -1550,6 +1655,14 @@ impl Desktop {
         };
         open.activate(selected.unwrap_or(0));
         self.overlay.select = Some(open);
+    }
+
+    /// Whether a drop-down is open in `window`.
+    pub(in crate::frontend) fn select_in(&self, window: &Window) -> bool {
+        self.overlay
+            .select
+            .as_ref()
+            .is_some_and(|open| open.window == window.window_handle().window_id())
     }
 
     /// The keys of an open drop-down whose control does not hold the focus
@@ -1638,12 +1751,18 @@ impl Desktop {
                 theme::ease_out((elapsed / 0.167).min(1.))
             }
         };
+        let here = window.window_handle().window_id();
         let leaving = self.overlay.select_leaving.as_ref().and_then(|(open, at)| {
+            if open.window != here {
+                return None;
+            }
             let left = 1. - at.elapsed().as_secs_f32() / 0.083;
             (!reduce && left > 0.).then(|| (open, left * unrolled(open, *at)))
         });
-        let interactive = self.overlay.select.is_some();
-        let (open, shown) = match (&self.overlay.select, leaving) {
+        let open = self.overlay.select.as_ref();
+        let open = open.filter(|open| open.window == here);
+        let interactive = open.is_some();
+        let (open, shown) = match (open, leaving) {
             (Some(open), _) => (open, unrolled(open, Instant::now())),
             (None, Some((open, shown))) => (open, shown),
             (None, None) => return None,
@@ -1703,18 +1822,9 @@ impl Desktop {
                     .whitespace_nowrap()
                     .when(index == open.active, |d| d.bg(p.hover))
                     .active(move |s| s.bg(p.press))
-                    .when(selected, |d| {
-                        d.child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .top(px((ITEM - 16.) / 2.))
-                                .w(px(3.))
-                                .h(px(16.))
-                                .rounded(px(2.))
-                                .bg(p.accent),
-                        )
-                    })
+                    // A drop-down's fill follows the pointer and the keys; the
+                    // option chosen keeps the mark alone.
+                    .when(selected, |d| d.child(selection_mark(p.accent)))
                     .child(option.clone())
                     .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, window, cx| {
                         if let Some(open) = &mut this.overlay.select
@@ -1840,6 +1950,9 @@ impl Desktop {
             if this.nav.page_unseen.replace(false) {
                 this.hold_entrance(window, cx);
             }
+            if this.nav.page == Page::History {
+                this.history_entrance_restarted(window, cx);
+            }
         });
     }
     /// Whether the page is still entering after a page change.
@@ -1847,6 +1960,15 @@ impl Desktop {
         !cx.reduce_motion()
             && self.nav.page_direction != 0.
             && self.nav.page_switched.elapsed() < PAGE_ENTER
+    }
+    /// How much of the page's slide is still to come: nothing once it is
+    /// over, or when pages do not slide.
+    pub(in crate::frontend) fn entrance_left(&self, cx: &App) -> Duration {
+        if self.page_entering(cx) {
+            PAGE_ENTER.saturating_sub(self.nav.page_switched.elapsed())
+        } else {
+            Duration::ZERO
+        }
     }
 }
 
@@ -1908,6 +2030,7 @@ mod select_tests {
     fn active_option_scrolls_into_view_on_open_and_keyboard_moves() {
         let mut cx = TestAppContext::single();
         let mut open = OpenSelect {
+            window: Default::default(),
             id: "select".into(),
             options: (0..9).map(|i| i.to_string()).collect(),
             selected: Some(8),

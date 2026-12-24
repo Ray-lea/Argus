@@ -13,7 +13,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `disk_details.rs` | 返回结构与查询入口：`query` 只做本地读取，`query_privileged` 另加特权服务的固定查询 |
-| `io.rs` | 以零访问权限句柄执行本地查询：存储属性、NVMe 协议查询与 PCIe 链路 |
+| `io.rs` | 以零访问权限句柄执行本地查询：存储属性、NVMe 协议查询与 PCIe 链路；`HealthLog` 供周期采样改读健康日志温度（见[磁盘的计数与温度](hardware.md#磁盘的计数与温度)） |
 | `nvme.rs` | 解析 NVMe Identify Controller 与健康日志（02h） |
 | `pcie.rs` | 读取匹配的磁盘控制器的 PnP 链路属性（不读取 PCI 寄存器），并给出磁盘控制器的驱动服务名 |
 | `legacy.rs` | 固定的只读健康查询：Windows 故障预测，以及 ATA、SAT 与 SCSI 命令；按 USB 设备的型号表安排 USB 桥接查询的顺序 |
@@ -120,7 +120,7 @@ USB 硬盘盒中的 NVMe 硬盘经 USB→PCIe 桥接芯片连接。Windows 的 U
 - 三星 SD 读卡器与 T9 移动固态硬盘共用 `04e8:61fd`，读卡器收到 ASMedia 命令后断开。版本号 `0005` 的设备不发送任何透传命令。
 - JMS581 `152d:0581` 先发 NVMe 命令可能挂起至超时，因此先用 SAT；RTL9211／9220 与 JMS581 的 `a581`／`b581` 既可接 NVMe 也可接 SATA，先用桥接命令，被拒绝后改用 SAT。
 
-型号表以外的 USB 设备只发送 SAT 与 SCSI 命令，与此前相同。
+型号表以外的 USB 设备只发送 SAT 与 SCSI 命令，与此前相同。这类设备不是可移动介质，并明确拒绝 ATA 身份查询且没有其他健康信息时，标为尚未适配的桥接芯片。查询被拒绝访问、超时或未发送时不作判断。
 
 ### 失败记录
 
@@ -142,15 +142,29 @@ USB 硬盘盒中的 NVMe 硬盘经 USB→PCIe 桥接芯片连接。Windows 的 U
 
 `ata_health` 按型号与固件，从原始属性解析剩余寿命、温度、累计主机读写、通电时间、通电次数、异常断电和不可校正错误；Intel 的已适配型号还提供备用空间比例与阈值。
 
-未识别的型号保留原始属性，寿命与累计读写保持未知。客户端收到旧服务的原始属性后，也执行相同的解析。厂商专用 USB／RAID 命令及其余型号的映射见[路线图](../../roadmap.md)。
+未识别的型号保留原始属性，寿命与累计读写保持未知，固态硬盘另由 `DiskDetails::unsupported` 标为尚未适配，见[适配新硬件](../../development/hardware-support.md#增加-sata-固态硬盘)。客户端收到旧服务的原始属性后，也执行相同的解析。厂商专用 USB／RAID 命令及其余型号的映射见[路线图](../../roadmap.md)。
 
 ### 适配范围与换算原则
 
-`ata_health.rs` 与 `ata_health/hdd.rs` 按厂商大类与已确认的属性布局解析读数，未识别型号保留原始属性、不猜测单位：
+`ata_health.rs` 及 `ata_health/` 下的 `hdd.rs`、`oem.rs` 按厂商大类与已确认的属性布局解析读数，未识别型号保留原始属性、不猜测单位：
 
 - **固态硬盘大类**：覆盖 Samsung、Crucial/Micron、Intel/Solidigm、Kingston、WD/SanDisk、SMI 主控、Plextor、东芝/铠侠、Seagate 与 SK hynix（仅解析寿命）。采用 SMI 映射（ADATA、HP 与部分 Crucial）须同时报告 160、161 与 169 号属性，防止同名换主控误判。
+- **共用主控的品牌**：`oem.rs` 覆盖联芸（Maxio）与群联（Phison）主控的多品牌型号，规则见[共用主控的品牌](#共用主控的品牌)。
 - **主机读写单位与寿命**：主机读写按厂商/主控大类分别以 512 字节、32 MiB 或 GiB 换算；寿命按已确认属性的归一化值或原始字节解析，零寿命保留为 0%，缺失或无效保持 `null`。具体型号与固件例外映射见 `crates/argus-core/src/hardware/disk_details/ata_health.rs`。
 - **机械硬盘大类**：覆盖 Seagate ST、WD/HGST/Ultrastar、东芝及部分旧式 Samsung/Maxtor/Fujitsu/Hitachi ATA 系列，显示运行与扇区计数。存在重映射、待映射或离线不可校正扇区时显示“注意”；特定旧型号的时间、温度与扇区换算见 `ata_health/hdd.rs`。
+
+### 共用主控的品牌
+
+致态、梵想、SPCC、PNY 等品牌的部分型号使用相同的主控，同一型号名也可能先后使用不同主控。`oem.rs` 要求型号与主控特有的属性编号同时相符，名称过于笼统的型号另须固件版本相符，如“SPCC Solid State Disk”。含有 SMI 主控的 160 或 161 号属性时不采用。
+
+| 主控 | 剩余寿命 | 主机读写的单位 |
+| --- | --- | --- |
+| 联芸，致态 SC001 | 231 号的归一化值 | 512 字节 |
+| 联芸 MAS0902、MAS1102 的多数型号 | 231 号的归一化值 | GiB |
+| 联芸，Lexar NS100 | 不提供 | 32 MiB |
+| 群联 S10、S11 | 231 号的原始值 | GiB |
+
+smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未知，例如固件以 `S9` 开头的群联型号。SMI 主控的其他贴牌型号在两份资料中的单位与寿命含义不一致，暂不解析。
 
 ### 映射依据
 

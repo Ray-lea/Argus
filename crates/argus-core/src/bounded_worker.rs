@@ -187,7 +187,8 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
                 }
                 while let Ok(req) = request_rx.recv() {
                     let started = Instant::now();
-                    let outcome = sample(&mut state, req);
+                    let outcome = crate::standby::read(|| sample(&mut state, req))
+                        .unwrap_or_else(|| SampleOutcome::keep(None));
                     let observed = Instant::now();
                     let elapsed = observed.saturating_duration_since(started);
                     let stop = outcome.stop;

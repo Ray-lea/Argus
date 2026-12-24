@@ -1,0 +1,110 @@
+[
+  {
+    "name": "processes-apps",
+    "seconds": 15,
+    "state": {
+      "page": "processes",
+      "view": "apps",
+      "details": "closed",
+      "motion": "fluid"
+    },
+    "repeat": [
+      {
+        "app": {
+          "sample": {
+            "at": 0,
+            "set": {}
+          }
+        },
+        "waitMs": 1000
+      }
+    ]
+  },
+  {
+    "name": "processes-list",
+    "seconds": 15,
+    "state": {
+      "page": "processes",
+      "view": "list",
+      "details": "closed",
+      "motion": "fluid"
+    },
+    "repeat": [
+      {
+        "app": {
+          "sample": {
+            "at": 0,
+            "set": {}
+          }
+        },
+        "waitMs": 1000
+      }
+    ]
+  },
+  {
+    "name": "treemap-memory",
+    "seconds": 15,
+    "state": {
+      "page": "processes",
+      "view": "treemap",
+      "treemapMode": "memory",
+      "details": "closed",
+      "motion": "fluid"
+    },
+    "repeat": [
+      {
+        "app": {
+          "sample": {
+            "at": 0,
+            "set": {}
+          }
+        },
+        "waitMs": 1000
+      }
+    ]
+  },
+  {
+    "name": "treemap-cpu",
+    "seconds": 15,
+    "state": {
+      "page": "processes",
+      "view": "treemap",
+      "treemapMode": "cpu",
+      "details": "closed",
+      "motion": "fluid"
+    },
+    "repeat": [
+      {
+        "app": {
+          "sample": {
+            "at": 0,
+            "set": {}
+          }
+        },
+        "waitMs": 1000
+      }
+    ]
+  },
+  {
+    "name": "treemap-side-by-side",
+    "seconds": 15,
+    "state": {
+      "page": "processes",
+      "view": "treemap",
+      "treemapMode": "sideBySide",
+      "details": "closed",
+      "motion": "fluid"
+    },
+    "repeat": [
+      {
+        "app": {
+          "sample": {
+            "at": 0,
+            "set": {}
+          }
+        },
+        "waitMs": 1000
+      }
+    ]
+  }
+]

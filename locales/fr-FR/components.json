@@ -34,6 +34,7 @@
     "show": {
       "title": "Afficher l’icône dans la zone de notification",
       "desc": "Désactivé, Argus continue de s’exécuter en arrière-plan ; l’échantillonnage, l’historique et les règles se poursuivent.",
+      "exits": "Masquer l’icône n’affecte ni l’échantillonnage, ni l’historique, ni les règles. La fermeture de la fenêtre quitte Argus au lieu de le laisser en arrière-plan.",
       "onlyRelaunch": "Le raccourci global, le moniteur de barre des tâches et le moniteur de bureau sont désactivés : une fois la fenêtre fermée, seul un nouveau lancement d’Argus la rouvre."
     },
     "hide": {
@@ -41,12 +42,21 @@
       "confirm": "Masquer l’icône",
       "body": "Une fois masquée, relancez Argus pour rouvrir la fenêtre. L’échantillonnage et les règles continuent en arrière-plan.",
       "toast": "Icône masquée. Vous pouvez la réafficher à tout moment dans Composants."
+    },
+    "closeQuit": {
+      "title": "Quitter Argus ?",
+      "body": {
+        "both": "Le moniteur de barre des tâches et le moniteur de bureau se fermeront avec Argus. « Continuer » active « Continuer en arrière-plan après la fermeture ».",
+        "taskbar": "Le moniteur de barre des tâches se fermera avec Argus. « Continuer » active « Continuer en arrière-plan après la fermeture ».",
+        "desktop": "Le moniteur de bureau se fermera avec Argus. « Continuer » active « Continuer en arrière-plan après la fermeture »."
+      },
+      "keep": "Continuer",
+      "quit": "Quitter quand même",
+      "dontAsk": "Ne plus demander"
     }
   },
   "metrics": {
     "title": "Mesures affichées",
-    "desc": "Faites glisser une catégorie ou une mesure pour changer l’ordre. Avec plusieurs GPU, disques ou adaptateurs réseau, les mesures peuvent être choisies pour chaque périphérique.",
-    "taskbarDesc": "Faites glisser les catégories ou mesures pour les réordonner ; survolez une mesure sélectionnée pour la renommer ou inverser lecture et écriture.",
     "group": {
       "cpu": "CPU",
       "memory": "Mémoire",
@@ -214,19 +224,20 @@
     },
     "layout": {
       "title": "Disposition",
-      "desc": "Un panneau empile les groupes de périphériques ; une bande les dispose horizontalement et passe à la ligne entre les groupes si la place manque.",
       "panel": "Panneau",
       "strip": "Bande"
     },
     "style": {
       "title": "Style",
+      "tiles": "Vignettes",
+      "matrix": "Matrice",
       "list": "Liste",
       "curves": "Courbes",
-      "gauges": "Jauges"
+      "gauges": "Jauges",
+      "classic": "Classique"
     },
     "grouping": {
       "title": "Regroupement",
-      "desc": "Façon dont les styles Liste et Courbes séparent les mesures de chaque appareil.",
       "cards": "Cartes",
       "stripes": "Bandes de couleur",
       "rules": "Séparateurs"
@@ -239,7 +250,7 @@
     },
     "clickThrough": {
       "title": "Laisser passer les clics",
-      "desc": "Les clics et les glissements atteignent la fenêtre située en dessous. Une fois activée, cette option ne peut être désactivée que sur cette page."
+      "desc": "Les clics et les glissements atteignent la fenêtre située en dessous. Une fois activée, cette option se désactive depuis la fenêtre d’Argus."
     },
     "opacity": {
       "title": "Opacité"
@@ -248,13 +259,42 @@
       "open": "Ouvrir Argus",
       "topmost": "Toujours au premier plan",
       "locked": "Verrouiller la position",
-      "settings": "Paramètres des composants…",
+      "settings": "Modifier le moniteur de bureau…",
       "hide": "Désactiver le moniteur de bureau",
       "look": "Disposition",
+      "tiles": "Panneau de vignettes",
+      "matrix": "Panneau matriciel",
       "list": "Panneau en liste",
       "curves": "Panneau de courbes",
       "gauges": "Panneau de jauges",
       "strip": "Bande"
+    },
+    "background": {
+      "title": "Opacité de l’arrière-plan",
+      "fixed": "Argus s’exécute avec des fenêtres opaques ; ce réglage est sans effet."
+    },
+    "zoom": {
+      "title": "Zoom"
+    },
+    "width": {
+      "title": "Largeur",
+      "brief": "Réduit",
+      "full": "Complet",
+      "double": "Deux colonnes"
+    },
+    "graph": {
+      "title": "Graphique",
+      "desc": "Ce que les vignettes affichent avec leurs valeurs. Le changement s’applique à tous les appareils ; choisissez-en un autre pour un seul sous Contenu.",
+      "curve": "Courbe",
+      "bar": "Barre",
+      "none": "Aucun"
+    },
+    "devices": {
+      "swap": "Permuter les deux mesures"
+    },
+    "card": {
+      "title": "Fiche de mesure au survol",
+      "desc": "Lorsque le pointeur reste sur un groupe de mesures, affiche à côté un aperçu du périphérique et les applications les plus actives. Ne s’affiche pas si « Laisser passer les clics » est activé."
     }
   },
   "taskbar": {
@@ -276,20 +316,19 @@
     },
     "style": {
       "title": "Style",
-      "desc": "Les courbes, les pastilles et les grands chiffres demandent la hauteur de deux lignes de texte ; sur une barre des tâches plus basse, ils s’affichent en étiquettes.",
       "labels": "Étiquettes",
+      "graphs": "Courbes sur deux lignes",
       "curves": "Courbes",
       "capsules": "Pastilles",
       "figures": "Grands chiffres"
     },
     "panel": {
-      "settings": "Paramètres des composants…",
+      "settings": "Modifier le moniteur de barre des tâches…",
       "adjust": "Ajuster la position",
       "hide": "Désactiver le moniteur de barre des tâches"
     },
     "rows": {
       "title": "Lignes",
-      "desc": "Dispose les étiquettes sur deux lignes ou une sur une barre des tâches horizontale ; une barre basse n’en affiche qu’une.",
       "two": "Deux lignes",
       "one": "Une ligne"
     },
@@ -303,7 +342,6 @@
     },
     "labelColor": {
       "title": "Couleur des libellés",
-      "desc": "Couleur des libellés comme CPU, RAM et GPU. Les seuils ne changent pas leur couleur.",
       "system": "Monochrome",
       "device": "Coloré",
       "custom": "Personnalisé",
@@ -316,8 +354,7 @@
       "large": "Grande"
     },
     "opacity": {
-      "title": "Opacité",
-      "desc": "Opacité du texte et des tuiles du moniteur ; la fenêtre ne dessine pas de fond, la barre des tâches reste donc visible."
+      "title": "Opacité"
     },
     "format": {
       "title": "Format des valeurs",
@@ -334,8 +371,6 @@
         "desc": "Moyenne des 3 dernières mesures"
       },
       "custom": "Personnalisé",
-      "unfold": "Afficher les options",
-      "fold": "Masquer les options",
       "brief": {
         "title": "Écriture des débits",
         "desc": "La forme courte omet B et /s et ne garde que l’initiale de l’unité."
@@ -371,14 +406,6 @@
         "tenths": "1 décimale",
         "bare": "Sans signe %"
       }
-    },
-    "name": {
-      "open": "Renommer dans la barre des tâches",
-      "label": "Nom dans la barre des tâches",
-      "hint": "Uniquement pour le moniteur de barre des tâches, {max} caractères au plus. Laissez vide pour utiliser le nom par défaut.",
-      "preview": "Aperçu",
-      "reset": "Rétablir le nom par défaut",
-      "shown": "« {name} »"
     },
     "cut": {
       "title": {
@@ -425,17 +452,12 @@
       "performance": "Ouvrir dans Performances",
       "history": "Voir l’historique"
     },
-    "swap": {
-      "label": "Intervertir l’ordre",
-      "undo": "Rétablir l’ordre par défaut"
-    },
     "font": {
       "title": "Police",
       "unsuitable": "La police {name} ne peut pas afficher les mesures. La police par défaut est utilisée."
     },
     "fontWeight": {
       "title": "Graisse du texte",
-      "desc": "Standard utilise des libellés de graisse normale et des valeurs de graisse moyenne. Gras s’applique à tout le texte du moniteur.",
       "standard": "Standard",
       "bold": "Gras"
     },
@@ -466,6 +488,10 @@
       "fromTop": "Depuis le bord supérieur",
       "hint": "Faites glisser le moniteur pour le déplacer ; il s’aimante au bord et au point le plus éloigné qui affiche toutes les valeurs. Un clic ailleurs termine aussi.",
       "done": "Terminé"
+    },
+    "card": {
+      "title": "Fiche de mesure au survol",
+      "desc": "Lorsque le pointeur reste sur une mesure, affiche un aperçu du périphérique et les applications les plus actives ; sur « +N », énumère les mesures non affichées."
     }
   },
   "planned": {
@@ -505,5 +531,59 @@
     "reset": "Rétablir les valeurs par défaut",
     "resetAll": "Tout rétablir",
     "note": "La température du disque utilise par défaut son seuil d’alerte (ou 70 °C) ; la batterie ne s’applique que sur batterie."
+  },
+  "editor": {
+    "edit": "Modifier…",
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names}, etc. ({count} élément)",
+      "many": "{style} · {names}, etc. ({count} éléments)",
+      "other": "{style} · {names}, etc. ({count} éléments)"
+    },
+    "at": "{monitor} › {tab}",
+    "openAt": "Ouvrir dans l’éditeur",
+    "tab": {
+      "content": "Contenu",
+      "look": "Apparence",
+      "window": "Fenêtre",
+      "place": "Position"
+    },
+    "show": "Afficher",
+    "nothing": "Aucune mesure affichée",
+    "remove": "Retirer",
+    "empty": "Aucun appareil n’est affiché. Ajoutez-en un ci-dessous.",
+    "add": "Ajouter un appareil",
+    "back": "Retour",
+    "device": {
+      "readings": "Mesures",
+      "names": "Noms",
+      "graph": "Graphique",
+      "device": "Appareil",
+      "single": "Standard",
+      "double": "Double"
+    },
+    "look": {
+      "size": "Taille",
+      "colors": "Couleur et opacité",
+      "text": "Texte"
+    },
+    "place": {
+      "end": "Côté",
+      "drag": "Glisser sur la barre des tâches",
+      "adjust": "Ajuster la position"
+    },
+    "stage": {
+      "zoomed": "Zoom {zoom} %",
+      "width": "Taille réelle · largeur {width}",
+      "actual": "Taille réelle",
+      "night": "Arrière-plan sombre",
+      "day": "Arrière-plan clair",
+      "white": "Arrière-plan blanc",
+      "taskbar": "Barre des tâches · {display}"
+    },
+    "title": {
+      "desktop": "Modifier le moniteur de bureau",
+      "taskbar": "Modifier le moniteur de barre des tâches"
+    }
   }
 }

@@ -66,15 +66,19 @@ function vendorPaths(args) {
   }).flat();
 }
 
-/** The upstream versions the vendored manifests are at: in the working tree, or at `rev`. */
-function vendoredVersions(rev) {
+/**
+ * The upstream versions the vendored manifests are at: in the working tree, or
+ * at `rev`. With `optional`, null where a package is missing, as in the
+ * branch's commits from before the packages were renamed (gpui-pre).
+ */
+function vendoredVersions(rev, { optional = false } = {}) {
   const versions = {};
   for (const spec of VENDORED) {
     const path = `vendor/${spec.name}/Cargo.toml`;
     const manifest = rev ? tryGit(["show", `${rev}:${path}`]) : existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : null;
     const version = manifest && manifestVersion(manifest);
-    if (!version) fail(`${rev ?? "工作区"} 的 ${path} 中没有版本号`, `${path} has no version in ${rev ?? "the working tree"}`);
-    versions[spec.name] = version;
+    if (!version && !optional) fail(`${rev ?? "工作区"} 的 ${path} 中没有版本号`, `${path} has no version in ${rev ?? "the working tree"}`);
+    versions[spec.name] = version ?? null;
   }
   return versions;
 }
@@ -92,7 +96,7 @@ const requireBranch = () =>
 /** The commit of `vendor-upstream` (first parents from its tip) holding `versions`. */
 function upstreamCommit(versions) {
   requireBranch();
-  for (const commit of git(["rev-list", "--first-parent", ref]).split(/\s+/).filter(Boolean)) if (same(vendoredVersions(commit), versions)) return commit;
+  for (const commit of git(["rev-list", "--first-parent", ref]).split(/\s+/).filter(Boolean)) if (same(vendoredVersions(commit, { optional: true }), versions)) return commit;
   return fail(
     `${UPSTREAM_BRANCH} 中没有 ${describe(versions)}：用 import 加入该版本`,
     `${UPSTREAM_BRANCH} has no commit with ${describe(versions)}: add it with import`,
@@ -148,6 +152,19 @@ function commitUpstream(version, parent) {
       }
       console.log(`${spec.name} ${version}: ${t(`${files.length} 个文件`, `${files.length} files`)}`);
     }
+    // Packages of the parent that are no longer vendored under these names
+    // (before a rename) stay while HEAD still vendors them, so that checkouts
+    // not yet past the rename keep finding their upstream version.
+    if (parent) {
+      const names = new Set(VENDORED.map((spec) => spec.name));
+      const folders = git(["ls-tree", "-d", "--name-only", parent, "--", "vendor/"]).split("\n").filter(Boolean);
+      for (const folder of folders) {
+        if (names.has(folder.slice("vendor/".length)) || !tryGit(["rev-parse", "--verify", "--quiet", `HEAD:${folder}`])) continue;
+        const kept = git(["ls-tree", "-r", "--full-tree", parent, "--", `${folder}/`]).split("\n").filter(Boolean);
+        lines.push(...kept.map((line) => line.replace(/^(\d+) blob /, "$1 ")));
+        console.log(t(`保留 ${folder}（HEAD 仍在使用）`, `keeping ${folder} (HEAD still vendors it)`));
+      }
+    }
     git(["update-index", "--add", "--index-info"], { input: `${lines.join("\n")}\n`, env });
     const tree = git(["write-tree"], { env }).trim();
     const message = [
@@ -185,7 +202,7 @@ function init(argv) {
     fail(`各包的版本不一致（${describe(versions)}），init 只建立同一版本`, `the packages are at different versions (${describe(versions)}); init takes one version for all`);
   const tip = branchTip();
   if (tip && !options.force) {
-    const held = vendoredVersions(tip);
+    const held = vendoredVersions(tip, { optional: true });
     if (same(held, versions)) {
       console.log(t(`${UPSTREAM_BRANCH} 已是 ${describe(held)}`, `${UPSTREAM_BRANCH} already holds ${describe(held)}`));
       return;
@@ -203,7 +220,7 @@ function init(argv) {
 /** Puts `version` on top of the branch, unless the tip holds it; the commit holding it. */
 function importVersion(version) {
   const tip = requireBranch();
-  const held = vendoredVersions(tip);
+  const held = vendoredVersions(tip, { optional: true });
   if (VENDORED.every((spec) => held[spec.name] === version)) {
     console.log(t(`${UPSTREAM_BRANCH} 已是 ${describe(held)}`, `${UPSTREAM_BRANCH} already holds ${describe(held)}`));
     return tip;

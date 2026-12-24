@@ -28,6 +28,7 @@
   "ArgusUninstalling": "جارٍ إلغاء تثبيت Argus…",
   "ArgusUninstalled": "تم إلغاء تثبيت Argus",
   "ArgusUninstalledText": "تمت إزالة Argus من هذا الكمبيوتر.",
+  "ArgusPawnIOKept": "يبقى برنامج التشغيل المشترك PawnIO مثبتًا لأن برامج أخرى قد تستخدمه. إذا لم تعد بحاجة إليه، أزله منفصلًا من إعدادات Windows ← التطبيقات.",
   "appRunning": "{product} قيد التشغيل. أغلقه وأعد المحاولة.",
   "appRunningOkKill": "{product} قيد التشغيل.\nانقر فوق «موافق» لإنهائه.",
   "failedToKillApp": "تعذّر إنهاء {product}. أغلقه وأعد المحاولة.",

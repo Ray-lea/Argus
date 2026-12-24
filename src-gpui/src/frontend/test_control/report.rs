@@ -190,7 +190,7 @@ impl Desktop {
                     }).collect::<std::collections::BTreeSet<_>>()},
                 "processTree":{"view":self.process.view,"visibleRows":self.process.rows.len(),"visibleChildren":self.process.rows.iter().filter(|row|row.depth > 0).count(),"expandedParents":self.process.rows.iter().filter(|row|row.section.is_none() && row.expandable && row.expanded).count(),"searching":self.process.searching(),"titles":self.process.rows.iter().map(|row|row.title.as_str()).collect::<Vec<_>>(),"heldOrder":self.table_chrome.held_order,"selectedInView":self.selected_row_in_view(cx)},
                 "selectedRow":self.process.rows.iter().find(|row|self.process.selected.get(&self.nav.page)==Some(&row.key)).map(|row|row.title.as_str()),
-                "animations":{"ui":!cx.reduce_motion(),"window":crate::window_motion::enabled(),"charts":format!("{:?}",self.charts.clock.borrow().mode)},
+                "animations":{"ui":!cx.reduce_motion(),"window":crate::window_motion::enabled(),"taskManager":self.prefs.get::<bool>(crate::frontend::backend::TASK_MANAGER_FADE, false),"charts":format!("{:?}",self.charts.clock.borrow().mode)},
                 "cpuTemperatureHistory":{"recentSamples":temperature.len().min(60),"recentMissing":temperature.iter().rev().take(60).filter(|(_,value)|value.is_none()).count(),"last":temperature.last().and_then(|(_,value)|*value)},
                 "systemBackdrop":crate::platform::supports_backdrop(),"backgroundAlpha":theme::Palette::current(cx).background.a,
                 "graphics":{"softwareRequested":gpui_kit::gpui::windows_software_rendering_requested(),
@@ -223,7 +223,7 @@ impl Desktop {
                 "skippedRequest":self.trace.skipped_request,
                 "performance":self.performance_test_state(),
                 "star":self.star_test_state(),
-                "history":self.history_inspect(cx),
+                "history":self.history_inspect(window, cx),
                 "sequence":self.sequence,"timestamp":self.snapshot.as_deref().map(|s| s.timestamp),"processIcons":self.process.icons.borrow().len(),
                 "allocationHeadroomBytes":crate::memory_pressure::available_memory(),
                 "nativeWindow":native_window,
@@ -234,12 +234,19 @@ impl Desktop {
                 "aboutScroll":{"max":about_max,"offset":about_offset,"canScroll":about_max > 0.5,
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
                 "settingsScrollY":f32::from(self.nav.settings_rail.scroll.max_offset().y),"settingsTop":self.nav.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
+            layout["rules"] = self.rules_state();
+            layout["editor"] = self.editor_state(cx);
             layout["keyboardFocus"] = json!(self.keyboard_focus_state(window, cx));
             // The details pane's saved mode, and whether it shows now: a
-            // hidden one shows for a row whose details were asked for.
+            // hidden one shows for a row whose details were asked for. What
+            // it is about and how opaque, while it takes its place: it keeps
+            // both until it has faded out.
+            let fade = &self.charts.pane_fade;
             layout["details"] = json!({
                 "mode": self.process.details_mode.key(),
                 "shown": self.details_shown(),
+                "opacity": fade.pane_opacity(),
+                "subject": fade.subject().map(|subject| subject.id().to_owned()),
             });
             // The rows picked together with the selected one (`picks`).
             layout["pickedRows"] = json!(
@@ -267,6 +274,7 @@ impl Desktop {
                 Value::Null
             };
             layout["watchAction"] = json!(self.trace.watch_action);
+            layout["languagePlugins"] = self.overlay.plugins.test_state();
             layout["inspector"] = self.inspector_test_state(cx);
             // What a copy put in place of the clipboard (`Desktop::copy_text`).
             layout["lastCopy"] = json!(
@@ -297,12 +305,18 @@ impl Desktop {
                     f32::from(pick.right()) <= f32::from(more.left()) + 0.5
                         && (f32::from(pick.top()) - f32::from(more.top())).abs() < 0.5
                 });
+            layout["pageDirection"] = json!(self.nav.page_direction);
             layout["pageBar"] = json!({
                 "level": level,
                 "tabIcons": tab_icons,
                 "pickingWindow": self.process.picking_window,
                 "pickWindowLeftOfMore": pick_left_of_more,
+                "viewsLeft": anchors
+                    .get("seg:process-view")
+                    .filter(|_| self.nav.page == Page::Processes)
+                    .map(|views| f32::from(views.left())),
             });
+            layout["treemap"] = self.treemap_state(window, cx);
             let rect = |b: Bounds<Pixels>| {
                 [
                     f32::from(b.left()),

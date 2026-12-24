@@ -13,7 +13,7 @@ The responsibilities of `hardware/disk_details.rs` and the files under `hardware
 | File | Responsibility |
 | --- | --- |
 | `disk_details.rs` | Return structures and entry points: `query` performs local reads only; `query_privileged` adds fixed queries via the privileged service |
-| `io.rs` | Executes local queries with a zero-access handle: storage properties, NVMe protocol queries, and PCIe link |
+| `io.rs` | Executes local queries with a zero-access handle: storage properties, NVMe protocol queries, and PCIe link; `HealthLog` lets periodic sampling read the health-log temperature instead (see [Disk counters and temperature](hardware.md#disk-counters-and-temperature)) |
 | `nvme.rs` | Parses NVMe Identify Controller and health log (02h) |
 | `pcie.rs` | Reads PnP link properties of the matching disk controller (without reading PCI registers) and returns the controller's driver service name |
 | `legacy.rs` | Fixed read-only health queries: Windows failure prediction and ATA, SAT, and SCSI commands; orders USB bridge queries according to the USB device model table |
