@@ -11,8 +11,7 @@
     "selectTip": "Select an app or process to see its details. Select it again to clear the selection.",
     "closeTip": "Use {icon} in the page toolbar to collapse the pane.",
     "tips": "Tips",
-    "tipsCollapse": "Collapse tips",
-    "tipsExpand": "Expand tips",
+    "tipsDismiss": "Don't show tips again",
     "cpu": "Processor",
     "cores": {
       "one": "{count} core",
@@ -48,13 +47,14 @@
     "open": "Show the details of PID {pid}"
   },
   "services": "Running services ({count})",
+  "tasks": "Tasks ({count})",
   "section": {
     "process": "Process",
     "resources": "Resources",
     "totals": "Totals",
     "location": "File location",
     "commandLine": "Command line",
-    "version": "File version"
+    "version": "Version and signature"
   },
   "parent": "Parent process",
   "parentLink": "{name} ({pid})",
@@ -85,6 +85,7 @@
   "workingSet": "Working set",
   "commit": "Commit size",
   "peak": " (peak {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "Context switches",
   "pageFaults": "Page faults",
   "eventRate": "{value}/s",
@@ -131,5 +132,22 @@
     "wait": "Wait reason code",
     "cpu": "CPU time (ms)",
     "switches": "Context switches"
+  },
+  "signature": {
+    "verified": "Verified",
+    "signed": "Verified · {signer}",
+    "catalog": " (Windows catalog signature)",
+    "package": "App package",
+    "packageOf": "App package · {signer}",
+    "installed": " (verified by Windows on installation)",
+    "offline": "The signature matches the file, and this computer trusts the certificate. The check runs on this computer and does not look up online whether the certificate was revoked.",
+    "invalid": "Invalid: {reason}",
+    "modified": "the file was changed after signing",
+    "untrusted": "this computer does not trust the certificate",
+    "expired": "the certificate has expired",
+    "damaged": "the signature data or certificate is not acceptable",
+    "unconfirmed": "Can’t be confirmed",
+    "unconfirmedHint": "The file has a digital signature, but this computer lacks the issuing certificates needed to confirm it. Argus does not fetch them online.",
+    "checking": "Checking…"
   }
 }

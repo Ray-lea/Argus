@@ -16,6 +16,30 @@ export const MINIMUM_OS_VERSION = "10.0.19045.0";
 export const SCOOP_NAME = "argus";
 export const WINGET_MAX_RELEASE_NOTES = 10_000;
 
+// Some hosted validators compare schema URLs against an older embedded schema.
+// Accept only the four exact header diagnostics, after independently checking
+// the generated files. Any additional warning or unrecognized output fails.
+export function onlyWingetSchemaWarnings(result, readManifest) {
+  if (result.error || result.signal || result.status !== 0x8a150028) return false;
+  const lines = [result.stdout, result.stderr].join("\n").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (lines.length !== 5 || lines.shift() !== "Manifest validation succeeded with warnings.") return false;
+  const diagnostics = new Set(lines);
+  for (const [suffix, type] of [
+    ["", "version"],
+    [".installer", "installer"],
+    [".locale.en-US", "defaultLocale"],
+    [".locale.zh-CN", "locale"],
+  ]) {
+    const name = `${WINGET_ID}${suffix}.yaml`;
+    const header = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.${type}.${WINGET_SCHEMA}.schema.json`;
+    const warning = `Manifest Warning: The schema header URL does not match the expected pattern. Value: ${header} Line: 1, Column: 25 File: ${name}`;
+    if (!diagnostics.delete(warning)) return false;
+    const file = readManifest(name).split(/\r?\n/);
+    if (file[0] !== header || !file.includes(`ManifestType: ${type}`) || !file.includes(`ManifestVersion: ${WINGET_SCHEMA}`)) return false;
+  }
+  return diagnostics.size === 0;
+}
+
 const STABLE_SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const SHA256_HEX = /^[a-f0-9]{64}$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,12 +55,12 @@ const WINGET_DESCRIPTIONS = {
       "- Performance: per-core CPU (P-cores/E-cores, frequency, temperature, power), memory, disks, network, GPU, and battery.",
       "- History: record and inspect resource usage and top processes over custom time ranges.",
       "- Tools: file lock lookup, TCP/UDP port connections, Windows services, startup apps and scheduled tasks, and optional read-only MCP access for local AI clients.",
-      "- Integration: system tray, desktop and taskbar monitors, Mica backdrop, 11 interface languages, optional privileged service, and optional Task Manager replacement.",
+      "- Integration: system tray, desktop and taskbar monitors, Mica backdrop, 14 interface languages, optional privileged service, and optional Task Manager replacement.",
     ].join("\n"),
     packageUrl: `${PACKAGE_ORIGIN}/en/`,
     privacyUrl: `${PACKAGE_ORIGIN}/en/privacy/`,
     docLabel: "Documentation",
-    docUrl: (tag) => `${PACKAGE_REPO}/blob/${tag}/readme/README.en.md`,
+    docUrl: () => `${PACKAGE_ORIGIN}/en/docs/`,
   },
   "zh-CN": {
     shortDescription: "快速、现代、信息丰富的 Windows 任务管理器",
@@ -48,7 +72,7 @@ const WINGET_DESCRIPTIONS = {
       "- 性能：展示 CPU 每核心（性能核／能效核、频率、温度、功耗）、内存、磁盘、网络、GPU 与电池数据。",
       "- 历史回溯：持续记录资源负载，可按时间范围查看任意时段最忙的进程。",
       "- 实用工具：文件占用查询、连接与端口管理、服务与启动项（含计划任务）管理，以及可选的本机 AI 客户端只读 MCP 访问。",
-      "- 系统集成：托盘图标、桌面与任务栏监控、Mica 材质、11 种界面语言、可选特权服务与系统任务管理器替换。",
+      "- 系统集成：托盘图标、桌面与任务栏监控、Mica 材质、14 种界面语言、可选特权服务与系统任务管理器替换。",
     ].join("\n"),
     packageUrl: `${PACKAGE_ORIGIN}/`,
     privacyUrl: `${PACKAGE_ORIGIN}/privacy/`,

@@ -1,0 +1,14 @@
+{
+  "about": "核对进程页搜索匹配命令行参数：注入带命令行参数的进程，搜索参数名列出对应的进程，并核对多个关键字、按名称搜索与无匹配。",
+  "window": [1200, 760],
+  "steps": [
+    {"control":{"page":"processes","view":"list","details":"closed","motion":"off","pointerOutside":true,"sample":{"set":{"/processes":[{"pid":20,"ppid":0,"name":"node.exe","createTime":20,"windowsProcess":false,"cpu":4,"path":"C:\\Program Files\\nodejs\\node.exe","privateWs":67108864,"commandLine":"\"C:\\Program Files\\nodejs\\node.exe\" mcp-server.js --stdio"},{"pid":21,"ppid":0,"name":"node.exe","createTime":21,"windowsProcess":false,"cpu":2,"path":"C:\\Program Files\\nodejs\\node.exe","privateWs":33554432,"commandLine":"\"C:\\Program Files\\nodejs\\node.exe\" build.js"},{"pid":30,"ppid":0,"name":"notepad.exe","createTime":30,"windowsProcess":false,"cpu":1,"path":"C:\\Windows\\System32\\notepad.exe","privateWs":8388608,"commandLine":"notepad.exe C:\\Users\\Contoso\\notes.txt"},{"pid":40,"ppid":0,"name":"explorer.exe","createTime":40,"windowsProcess":false,"cpu":3,"path":"C:\\Windows\\explorer.exe","privateWs":16777216,"commandLine":"C:\\Windows\\explorer.exe"}],"/system/processCount":4}}},"wait":500},
+    {"control":{"query":"mcp-server"},"inspect":"layout","label":"command-line-argument","expect":{"visibility.pids":[20]},"capture":"search-command-line"},
+    {"control":{"query":"stdio"},"inspect":"layout","label":"option","expect":{"visibility.pids":[20]}},
+    {"control":{"query":"build.js"},"inspect":"layout","label":"other-argument","expect":{"visibility.pids":[21]}},
+    {"control":{"query":"notes.txt"},"inspect":"layout","label":"path-argument","expect":{"visibility.pids":[30]}},
+    {"control":{"query":"notepad"},"inspect":"layout","label":"by-name","expect":{"visibility.pids":[30]}},
+    {"control":{"query":"mcp-server|explorer"},"inspect":"layout","label":"two-terms","expect":{"visibility.pids":[20,40]}},
+    {"control":{"query":"missing-argument"},"inspect":"layout","label":"no-match","expect":{"visibility.pids":[]}}
+  ]
+}

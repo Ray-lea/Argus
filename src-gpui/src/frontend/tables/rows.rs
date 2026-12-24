@@ -34,6 +34,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         self.table_chrome.pointer_in_table = false;
+        self.release_details(cx);
         self.table_chrome.tips.dismiss(window, cx);
         if self.nav.page == Page::Processes && !self.holds_order() {
             self.rebuild_rows(false, cx);
@@ -90,6 +91,7 @@ impl Desktop {
                         sections: &self.process.sections,
                         hosted: &self.hosted_services(),
                         visibility: self.visibility_rules(Page::Processes).as_ref(),
+                        featured: self.featured_filter().as_ref(),
                         users: users.as_ref(),
                         user_folds: &self.process.user_folds,
                         open: false,

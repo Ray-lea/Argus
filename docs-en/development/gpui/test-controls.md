@@ -4,6 +4,8 @@ This page lists the test controls accepted by test instances by category, descri
 
 When verifying the actual presentation path of charts, layout receipts can be aligned with renderer events from `ARGUS_GPUI_CHART_DECISIONS`; see [Foreground and surface reclamation](../performance/frame-trace.md#foreground-and-surface-reclamation).
 
+Instances launched with `--test` can set `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` to verify the outputless-adapter resize path; see [Frame trace records](../performance/frame-trace.md#frame-trace-records).
+
 The `control` key of a step sends a test control to the test instance; see [Step keys](verification.md#step-keys). A control is a JSON object that may carry multiple keys at once; unknown keys are ignored without error. The sections below list controls by category, followed by their values and constraints.
 
 Processing order within a single control is fixed by the program regardless of key order in JSON. Inspection keys (`inspectLayout`, etc.) are processed before `data`, `sample`, `page`, and `theme` in the same control, so place inspections in a step after the change being checked. The exact order is the sequence of category handlers called by `Desktop::test_control` in `src-gpui/src/frontend/test_control.rs`, with each category implemented in a separate file under `test_control/`.
@@ -21,6 +23,7 @@ Every control triggers a full-window redraw when finished, except controls carry
 | `page` | Switch the active page |
 | `theme`, `language` | Switch theme or UI language through the settings command |
 | `view` | Switch the Processes page view |
+| `treemapMode` | Switch the Distribution view metric |
 | `connectionView` | Switch the Connections page view |
 | `device`, `deviceKind` | Select a device on the Performance page and switch to it |
 | `cpuMode` | Switch the CPU overview mode or open the CPU details view |
@@ -45,7 +48,8 @@ Values for each control:
 
 - `page`: `processes`, `performance`, `services`, `startup`, `network`, `history`, `components`, `settings`, or `about`.
 - `theme`, `language`: execute under mock fixtures as well, changing only the test instance's own settings.
-- `view`: `apps`, `tree`, or `list`.
+- `view`: `apps`, `tree`, `list`, or `treemap`.
+- `treemapMode`: `cpu`, `memory`, `sideBySide` (side by side), or `stacked` (stacked).
 - `connectionView`: `apps` (by app) or `list` (flat list).
 - `device`: device identifier, one of `cpu`, `memory`, `gpu:<id>`, `disk:<index>`, `nic:<id>`, or `npu:<id>`.
 - `deviceKind`: `cpu`, `memory`, `gpu`, `npu`, `disk`, or `network`, selecting the first device of that kind in the snapshot.
@@ -84,14 +88,17 @@ Row indices for `selectRow`, `foldRow`, and `rowMenu` are 0-based indices in the
 | `pointer` | Hover, press, drag, or release; fixture only except hover |
 | `touch` | Send raw touch events; fixture only |
 | `mouse` | Send a single raw mouse event at window coordinates |
-| `wheel` | Scroll a number of lines at window coordinates; when `pages` is given, scroll by pages (matching "one screen at a time"), with negative values scrolling down |
+| `wheel` | Scroll a number of lines at window coordinates; when `pages` is given, scroll by pages (matching "one screen at a time"), with negative values scrolling down; when `pixels` or `pixelsX` is given, send precise touchpad pixel deltas |
+| `pinch` | Send one touchpad pinch at window coordinates |
 | `menuWheel` | Dispatch a wheel event at the center of a scrollable menu; fixture only |
 | `menuClick` | Click an item in a scrollable menu; fixture only |
 | `hoverChart`, `hoverHeader` (with `hoverAt`) | Move the pointer to a relative position inside that chart or column header |
 | `pointerOutside` | `true`: move the pointer outside the window |
 | `passive` | `true`: dispatch only the input in the same control without requesting an extra full-window redraw |
 
-`dragAnchor` is `[source, target, fraction]`, dragging from one element to `fraction` of the target element's height (default 0.5). `hoverAt` for `hoverChart` and `hoverHeader` is `[fx, fy]` (default center). `wheel` takes `{ "x", "y", "lines" | "pages", "linesX"?, "shift"? }`. `menuWheel` takes `{ "surface": "menu" | "submenu", "lines" }`. `menuClick` takes `{ "surface": "menu" | "submenu", "index" }`.
+`dragAnchor` is `[source, target, fraction]`, dragging from one element to `fraction` of the target element's height (default 0.5). `hoverAt` for `hoverChart` and `hoverHeader` is `[fx, fy]` (default center). `menuWheel` takes `{ "surface": "menu" | "submenu", "lines" }`. `menuClick` takes `{ "surface": "menu" | "submenu", "index" }`.
+
+### Pointer and touch
 
 `pointer` takes `{ "at"?, "fraction"?, "event", "dx"?, "dy"?, "clicks"?, "modifiers"? }`, with fields as follows:
 
@@ -109,6 +116,10 @@ Row indices for `selectRow`, `foldRow`, and `rowMenu` are 0-based indices in the
 `mouse` takes `{ "type", "x", "y", "button"? }`. `type` is `down`, `up`, or `drag` (move while pressed), or any other value for move; `button: "right"` uses the right mouse button.
 
 `passive` takes effect when sent together with `mouse`, `wheel`, `hoverChart`, `hoverHeader`, or `pointerOutside`, allowing frame traces to reflect the redraw region triggered by real input. `hoverAnchor`, `pointer`, and `touch` always request a redraw and do not support `passive`.
+
+### Wheel and pinch
+
+`wheel` takes `{ "x", "y", "lines" | "pages" | "pixels" | "pixelsX", "linesX"?, "shift"?, "phase"? }`. `phase` is `started`, `moved` (default), or `ended`, meaning the finger touches down, moves, and lifts; bounce and touchpad gestures use it to tell where a swipe starts and ends. `pinch` takes `{ "x", "y", "delta", "phase"? }`, where a `delta` of 0.1 means the two fingers spread by 10%.
 
 ## Data and commands
 
@@ -135,12 +146,12 @@ Values for each control:
 - Queries targeting a single timestamp, channel, or range on the History page cannot be provided via `data` and are rejected: `historyTip`, `historyOverview`, `historyTrends`, `historyAhead.<range>`, and `historyCurve.<metric>`.
 - `data` also accepts four UI-internal states: `diskReadsHeld`, `skippedRequest`, `historyMoveTo`, and `historyMoveRecords`.
 - Top-level keys in mock fixture files follow the same rules as `data`. Script-only keys (such as `historySeries`) are ignored; rejected keys also emit `ui-control-refused` with `control` set to `fixture`.
-- `sample`: `{ "at"?, "set"? }`. `at` is milliseconds relative to the current time; `set` patches fields keyed by JSON Pointer, ignoring unresolved paths. In mock fixtures, processes with `appWindow: true` may also set `windowState` (`normal`, `minimized`, or `maximized`; defaults to `normal`) to test the **Window** submenu in the process context menu.
+- `sample`: `{ "at"?, "set"? }`. `at` is milliseconds relative to the current time; `set` patches fields keyed by JSON Pointer, filling in fields omitted from the snapshot while ignoring paths whose parent also does not exist. In mock fixtures, processes with `appWindow: true` may also set `windowState` (`normal`, `minimized`, or `maximized`; defaults to `normal`) to test the **Window** submenu in the process context menu.
 - `hold`: `{ "command", "cache"?, "args"? }`. `cache` is the answer storage key, using the same names as `data`; `resolve` uses the same `cache`.
 - `resolve`: `{ "command", "ok", "value", "args"?, "cache"? }`, updating the UI through the normal completion path. On success, `value` is decoded as that command's reply type with omitted fields taking type defaults; commands without a return value accept only `null`.
 - Commands that `hold` can suspend are limited to those used by step files, listed in `AppCommand::from_test_control` (`src-gpui/src/app_command.rs`). When no matching command is pending, commands constructed on the fly by `resolve` are subject to the same list; any pending command issued by the UI itself can be completed by `resolve`.
 - To suspend or construct another command, add it to that function; unit tests verify that every command referenced in step files can be constructed. If a command is not listed, the test instance emits `ui-control-refused` and ignores the key.
-- `restored`: `{ "from", "firstShow", "awayMs" }`, used to verify page retention policies.
+- `restored`: `{ "from", "firstShow", "awayMs", "backgroundIntervalMs" }`, used to verify page retention policies and restore notices. `backgroundIntervalMs` is the unified sampling interval actually used in the background; omitting it suppresses the notice.
 - `chartTime`: numeric timestamp; emits `ui-chart-step`.
 - `freezeChartGroups`: group names are `vitals`, `details`, and `other`.
 
@@ -180,10 +191,11 @@ The test instance emits `tray-flyout` events, where `frames` is the number of fr
 | `desktopCard` | Open or close the reading card for a metric group on the desktop monitor |
 | `taskbarPanel` | Open, close, or interact with the taskbar monitor panel |
 | `taskbarPanelDrag` | Drag an item in the taskbar monitor panel; fixture only |
+| `taskbarAdjust` | Interact with the floating bar while adjusting position, or drag the monitor along the taskbar |
 | `taskbarDisplays` | Replace system displays with synthetic test displays |
 | `taskbarEdge` | Place the stand-in taskbar along an edge of the primary display |
 | `taskbarLength` | Change the length of the stand-in taskbar |
-| `taskbarWork` | Change the work-area height used by taskbar monitor cards |
+| `taskbarWork` | Change the work-area height used by taskbar monitor cards and the panel |
 | `taskbarCard` | Open or close a taskbar monitor reading card or the overflow card listing hidden metrics |
 | `taskbarCardWheel` | Simulate scrolling the mouse wheel over the list in the overflow card |
 | `taskbarCardMenu` | Open or close the menu for an app inside a reading card |
@@ -197,6 +209,7 @@ Values and constraints:
 - `desktopMonitor`, `taskbarMonitor`: modify settings via `set_desktop_monitor` and `set_taskbar_monitor` used by the Components page, such as `{ "enabled": true }`, `{ "metrics": ["cpu", "network"] }`, or `{ "opacity": 70 }`. Active under mock fixtures as well, affecting only the test instance's own settings and windows.
 - `format` on `taskbarMonitor` replaces the taskbar monitor's number format as a whole, with omitted fields taking defaults, such as `{ "format": { "brief": true, "average": 3 } }`.
 - `names` on `taskbarMonitor` replaces custom taskbar metric names as a whole, keyed by persisted metric name, such as `{ "names": { "cpuTemperature": "Core" } }`. Names are normalized the same way as in the name input box: leading and trailing whitespace trimmed, maximum 12 characters; empty names and unrecognized metrics are discarded.
+- `trayOffset` and `startOffset` on `taskbarMonitor` set the offsets beside the tray and from the left edge of the taskbar respectively, in pixels at 100% scale up to 4000, such as `{ "trayOffset": 120 }`.
 - `thresholds`: saves via `set_thresholds` just like editing the threshold table on the Components page, updating the table inputs accordingly. Example: `{ "limits": { "cpu": { "high": 30, "critical": 60, "hold": 3 } } }`; setting a metric to `null` restores its default, and `{ "reset": true }` restores all defaults. `hold` must be 0, 3, 5, or 10; invalid metric names or values abort the test instance. Active under mock fixtures as well.
 - `desktopMonitorMenu`: `topmost`, `locked`, `hide`, or `look:list`, `look:curves`, `look:gauges`, `look:strip`.
 - `desktopCard`: persisted name of the group's first metric (such as `cpu` or `memory`), opening that device's reading card beside the desktop monitor as if hovering over the group. Other behavior matches `taskbarCard`: does not take foreground focus, replaces an existing monitor card in place, and closes the card for groups without one. `false` closes the card as if clicking on the mini-window. Aborts the test instance if the monitor is not displaying that group.
@@ -207,7 +220,7 @@ Values and constraints:
 - `taskbarCard`: opens a card without taking foreground focus as if hovering over the taskbar monitor; does not open if another flyout is visible, and replaces an existing taskbar monitor card in place. `false` closes the card. Because test instances ignore system pointers, real hovering never opens cards.
   - Persisted metric name (such as `cpu` or `network`): opens that device's reading card above the block (adjacent metrics of the same device) containing the metric. Aligns to the whole monitor if the metric is not shown, and closes the card for metrics without cards (battery, uptime). When a card is already open and moves elsewhere, it glides to the new position just like real pointer movement.
   - `true`: opens the overflow card listing hidden metrics above "+N"; does nothing if no metrics are hidden.
-- `taskbarWork`: height of the work area used for cards opened by `taskbarCard`, in logical pixels from 200 to 4000; preserves the edge adjacent to the taskbar (top edge for a top taskbar, bottom edge otherwise) without exceeding the display's work area. This makes the number of metrics that fit in a card independent of the test machine's monitor. `null` restores the display's work area.
+- `taskbarWork`: height of the work area used for cards opened by `taskbarCard` and the panel opened by `taskbarPanel`, in logical pixels from 200 to 4000; preserves the edge adjacent to the taskbar (top edge for a top taskbar, bottom edge otherwise) without exceeding the display's work area. This makes the number of metrics that fit in a card and whether the panel needs scrolling independent of the test machine's monitor. `null` restores the display's work area.
 - `taskbarCardWheel`: number of lines, simulating scrolling the mouse wheel in the middle of the overflow card's list (negative scrolls down); aborts the test instance if that card is not visible.
 - `taskbarCardMenu`: 0-based index of an app in the reading card, simulating clicking "⋯" on that row to open its menu; `null` closes the menu.
 - `taskbarHover`: persisted metric name (such as `cpu`) or `true` ("+N"), simulating moving the pointer there: metrics with cards highlight along with their block and "+N", while battery and uptime do not highlight. `false` simulates leaving the monitor. Changes only the monitor's appearance without opening cards (use `taskbarCard` for cards); resets to unhighlighted when the monitor hides and reappears.
@@ -215,16 +228,26 @@ Values and constraints:
 - `restoreWindow`: `{ "rect": [left, top, right, bottom], "maximized" }`; the main window must still be hidden.
 - `pickWindow`: `start` (or `true`), `cancel` (or `false`), `clicked`, or `{ "pid", "createTime"? }`. Mock fixtures do not enable native mouse capture or window lowering, allowing tests to verify crosshair button state, click prompts, and cross-page navigation.
 
+### Taskbar monitor panel
+
 In `taskbarPanelDrag`, a category name is written `["kinds", "name", <category>]`, a full category row is `["kinds", "", <category>]`, and a metric is `["chips/<category>", <device-tab-index>, <metric>]`.
 
 Values for `taskbarPanel`:
 
 - `open`: open the taskbar monitor panel above the stand-in taskbar's monitor without taking foreground focus; `close` closes the panel.
-- `style:<style>`, `reading:<metric>`, `settings`, or `hide`: simulate clicking the corresponding control in the panel.
+- `style:<style>`, `reading:<metric>`, `settings`, `adjust`, or `hide`: simulate clicking the corresponding control in the panel. `adjust` enters position-adjustment mode, replacing the panel with the floating bar once the monitor reports its position.
 - `kinds:<category>,…`, `metrics:<metric>,…`: simulate dragging categories or metrics within a category into that order in the panel.
 - `display:<display>`: simulate selecting that display in the panel, or empty for the primary display.
 
 Sending `open` when the taskbar monitor is hidden, or naming a control absent from the panel, aborts the test instance.
+
+### Adjusting position
+
+Values for `taskbarAdjust` (the floating bar must already be visible, or the test instance aborts):
+
+- `reset`, `cancel`, `done`: simulate clicking **Restore default**, **Cancel**, or **Done** on the floating bar.
+- `{ "by": pixels }`: simulate pressing arrow keys, in pixels at 100% scale (positive values increase the offset).
+- `{ "drag": pixels }`: simulate dragging the monitor along the taskbar by that distance, in pixels at 100% scale (positive values move right, or down on a vertical taskbar), with the same snapping behavior. Because test instances ignore system pointers, real dragging must be verified manually.
 
 ## Inspection and diagnostics
 
@@ -236,6 +259,7 @@ Each inspection control takes a label string, and the reply event carries the sa
 | `inspectColumns` | Emit `ui-process-columns`: columns, scroll position, sort, and grouping on the current page |
 | `inspectMenu` | Emit menu state and items |
 | `inspectVitals` | Emit `ui-vitals`: bounds of each reading in the overview band |
+| `inspectText` | Emit `ui-text`: text across windows that overflows, is clipped, or is truncated |
 | `inspectProcessSampling` (with `pids`) | Emit `process-sampling`: sample sequence, list/counter completion state, and per-PID details for `pids` |
 | `dumpRows` | Emit `rows`: key, title, depth, member count, and readings of each row on the current page |
 | `scrollTrace` | Emit per-frame `scroll` events for every scrollbar over a time window |
@@ -247,12 +271,36 @@ Additional details:
 
 - `inspectLayout`: also emits `ui-conditions`, `ui-retained-frames`, `ui-work`, `ui-chart-work`, and `ui-memory`. Window details also include `ui-caption`, `ui-frame-duration`, and `ui-render-counts`. When chart layers are present, `ui-chart-states` is emitted as well. See [Layout inspection fields](#layout-inspection-fields) for `ui-layout` fields.
 - `inspectColumns`: includes width, resizability, reorderability, required width, and bounds for each column.
-- `inspectMenu`: reports whether the menu is open, holds keyboard focus, the active item, open submenu, and item states. `items` records text, with empty strings for separators. `menuScroll` and `submenuScroll` report viewport bounds, `withinViewport`, offset, and max offset. `hovered` reports the currently hovered item. `submenuItems` reports submenu state.
+- `inspectMenu`: reports open state, keyboard focus, hovered item (`hovered`), main menu (`items`, with empty strings for separators), and active submenu page (`submenuItems`). `menuScroll` and `submenuScroll` report bounds, `withinViewport`, offset, and max offset. Priority tabs report `focus.in` as `tab` with 0-based `focus.index`, clickable via `clickAnchor` on `menu-tab-<index>`.
 - `inspectVitals`: readings are recorded elements whose names start with `vital-`.
+- `inspectText`: checks laid-out text across all visible windows and reports only items flagged as issues; see [Text inspection fields](#text-inspection-fields).
 - `dumpRows`: used to verify titles and sort order.
 - `scrollTrace`: duration in milliseconds. During this period each scrollbar emits a `scroll` event every frame (offset, range, and thumb position) while also recording when `wheel` events are dispatched.
 - `delayProcessQuery`: delay in milliseconds, up to 30 seconds.
 - `settle`: idle means no commands awaiting replies and no windows with pending draw or presentation demand (`Window::has_frame_demand`) across three consecutive checks. `ui-settled` carries `settled` and `ms`; if still busy after `within` milliseconds (default 5000), it replies with `settled: false`. Timers are not counted.
+
+### Text inspection fields
+
+`ui-text` carries the matching `label`, a `windows` array, and `missing`. Each visible window repaints one frame and records its text; windows that do not finish painting within 3 seconds are omitted from `windows` and counted in `missing`. Each window entry includes `main` (whether it is the main window), window `title`, `scale` (logical pixels multiplied by `scale` yield device pixels), logical viewport `size` (`[width, height]`), number of inspected text runs `texts`, and `findings`.
+
+Text is reported by both GPUI text elements and Argus custom-drawn text elements (table cells and `plain` text). `key` matches against the active language's catalog: exact matches first, followed by matching templates whose literal segments outside placeholders appear in order (templates with fewer than two literal letters, such as quotes or separators alone, are excluded). Text inside `invisible` or fully transparent elements and text exposing only line-height whitespace are skipped; overflowing a scroll container along its scroll axis does not count as clipping, and intentionally partial boxes (sticky floating headers, truncated previews) are treated the same way.
+
+Fields of each item in `findings`:
+
+| Field | Contents |
+| --- | --- |
+| `kind` | Issue kind: `overflow` (exceeds its own layout box without truncation), `clipped` (clipped by a non-scrolling container or window edge), or `truncated` (ellipsized) |
+| `text` | Full original text |
+| `shown` | Actual text shown after truncation (including ellipsis); provided only for `truncated` |
+| `key` | Locale catalog key when the text matches a UI string, or `null` for dynamic data |
+| `filled` | `true` when the text came from a template populated with runtime values whose length varies with data |
+| `role` | `cell` for text inside a table cell, or `null` otherwise |
+| `bounds` | Element layout box `[x, y, width, height]` in logical pixels (window client coordinates) |
+| `ink` | Actual painted text bounds `[x, y, width, height]` in logical pixels: line widths horizontally, and font ascent plus descent vertically (excluding leading, or line height when smaller) |
+| `clip` | Effective clip rectangle `[x, y, width, height]` for `clipped`, or `null` otherwise |
+| `edges` | Overflowed or clipped edges, drawn from `left`, `right`, `top`, `bottom` |
+
+### Memory inspection fields
 
 `ui-memory` reads entry counts and buffer capacities from existing caches; byte fields end with `Bytes`:
 
@@ -277,27 +325,30 @@ All top-level fields of `ui-layout` (other than `event` and `label`) are listed 
 | Field | Contents |
 | --- | --- |
 | `page` | Current page, matching the values of the `page` control |
+| `keyboardFocus` | Keyboard focus: `titleSearch` for the title-bar search box, `<page>Search` for per-page search boxes, `page` for the page itself, `other` for anything else, or `null` when unfocused |
 | `selectedRow` | Title of the selected row on the current page, or `null` if none |
+| `inspector` | Fixture only: `opening` window sequence, `rows` count, `selectedRow` index, and `columnWidths`; preserved when replaced, `null` once closed |
 | `pickedRows` | Titles of all multi-selected rows on the Processes page in list order; empty array when zero or one row is selected |
 | `processTree` | Processes page view, visible row and child counts, expanded parent count, search state, row titles, whether sorting is paused, and whether the selected row is fully in view (`selectedInView`) |
+| `treemap` | Distribution view metric (`mode`), chart size (`panel`), blocks (`blocks`), and the block the hover card points to (`card`); `null` in other views |
 | `visibility` | Whether **Hide system processes** is enabled on the current page, plus PIDs of listed processes |
 | `userGroups` | User-grouping mode, whether grouping is active, session users, and group titles |
 | `vitals` | Whether the Processes overview band is shown, its height (`height`), target height (`target`), and whether its transition has finished (`settled`; see [rounding](#units-and-fixture-values)) |
 | `dialog` | Kind, title, position, and scroll state of the topmost dialog, or `null` when no dialog is open |
 | `toasts` | Text of currently visible toast notifications |
 | `star` | Whether the Star prompt card is visible and whether reminders are enabled |
-| `pageBar` | Compactness level of the page bar, whether top tabs show icons only, whether window picking is active, whether the crosshair button sits to the left of **More actions**, and sidebar `sideMarker` |
+| `pageBar` | Compactness level of the page bar, whether top tabs show icons only, whether window picking is active, whether the crosshair button sits to the left of **More actions**, the left edge of the view buttons `viewsLeft`, and sidebar `sideMarker` |
 | `caption` | Whether **Always on top** is enabled, whether the pin button is in the client area, and whether dragging works beneath title-bar buttons |
 | `device` | Selected device identifier on the Performance page |
-| `performance` | Listed and hidden devices and their order on the Performance page, CPU chart mode and core grid, kernel time, and disk details |
+| `performance` | Listed and hidden devices, devices showing names (`named`), and their order on the Performance page, CPU chart mode and core grid, kernel time, and disk details |
 | `cpuPlot` | Bounds array `[left, top, width, height]` of the CPU overview plot area, or `null` if not drawn |
 | `performanceScrollY` | Vertical scroll range of the Performance details card; 0 when content fits without scrolling |
 | `performanceCardHeight` | Content height of the Performance details card, or `null` before first layout |
 | `cpuTemperatureHistory` | Count of the latest 60 CPU temperature samples, missing-sample count, and latest reading |
-| `history` | History page time range, viewport span, selection, curves, data points, hover position, and custom-range dialog state (`pickerState`) |
+| `history` | History page range, view, selection, curves, data points, and hover position, process-table selected row and focus (`tableSelected`, `tableFocused`), and range dialog (`pickerState`) |
 | `watch` | Process watch PID, status, run count, data points, missing count, and curves on the History page |
 | `watchAction` | Fixture only: most recently issued process-watch action |
-| `sections` | Highlighted section in the Settings and Components left list, card left offset and width on both pages, and visible section and card counts after search filtering (`search`) |
+| `sections` | Highlighted section in both pages' lists, card left offset and width, visible section and card counts after search (`search`), collapsed cards (`folded`), and the section at the top of the viewport (`atTop`) |
 | `settingsScrollY` | Vertical scroll range of the Settings page |
 | `settingsTop` | 0-based index of the section at the top of the Settings viewport |
 | `aboutScroll` | Scroll range, current offset, scrollability, and at-bottom flag of the About page |
@@ -309,7 +360,7 @@ All top-level fields of `ui-layout` (other than `event` and `label`) are listed 
 | `width`, `height` | Viewport width and height |
 | `scaleFactor` | Effective scale factor (product of system scale and UI scale) |
 | `remSize` | Root `rem` size |
-| `animations` | Whether **Interface animations** and **Window transitions** are enabled, plus the chart animation mode |
+| `animations` | Whether **Interface animations** and **Window transitions** are enabled, whether Task Manager entry points fade in (`taskManager`, the preference), plus the chart animation mode |
 | `graphics` | Requested rendering mode and adapter from settings, plus the adapter and software flag actually used by the window |
 | `systemBackdrop` | Whether system backdrop material is available, used to verify solid-color fallback; see [Related tests and tools](probe.md#related-tests-and-tools) |
 | `backgroundAlpha` | Opacity of the window background color; 1 under solid-color fallback |
@@ -320,6 +371,7 @@ All top-level fields of `ui-layout` (other than `event` and `label`) are listed 
 | `skippedRequest` | Fixture only: most recently skipped command and its arguments, excluding periodic polling reads |
 | `lastCopy` | Fixture only: most recently copied text |
 | `tableCsv` | Fixture only: default filename `name` and full CSV text `content` for table export |
+| `configTransfer` | Fixture only: configuration export or import `action`, filename or version, and configuration JSON `content` |
 
 </details>
 
@@ -331,24 +383,18 @@ At fractional scaling, element bounds round to device pixels, so logical-pixel r
 
 Under mock fixtures, copy operations (menus, shortcuts, and copy buttons in the details pane) do not write to the system clipboard and instead store the text in `lastCopy`. `tableCsv` is used to verify filenames, headers, filtering, and row order.
 
-### Monitor and tray fields
+`settings` and `components` under `sections.folded` list keys of cards collapsed because their parent feature is turned off (`SectionCard::folded`), in page order, such as `aiAccessStatus`. Cards mid-collapse animation are already included; both lists are empty while searching.
 
-In `monitors`, `taskbarFormat` is the taskbar monitor's number format and `taskbarValues` holds the formatted values passed to the taskbar monitor, one group per metric. `taskbarFont` is the saved taskbar monitor font, or an empty string when using the default; the font dialog is opened via `dialog` with `{"role":"taskbar"}`.
+`sections.atTop` reports the section at the top of the viewport on both pages (`key`) and how far its top edge sits above the viewport top (`above`, rounded to one decimal place; negative when the first section is scrolled to the top). When content above the viewport grows or shrinks, the page preserves that section's position so both values remain unchanged.
 
-`monitors.taskbarNames` holds custom taskbar metric names, and `taskbarSwapped` lists paired rate metrics whose top and bottom lines are swapped on the taskbar (by persisted metric name). `taskbarLabels` holds the latest labels sent to the taskbar monitor, one group per metric and one pair per value: label and parameter name (empty when there is no parameter name). `naming` describes the open name box on the Components page (`reading`, `title`, and `typed`), or `null` when closed.
+### Monitor, tray, and History page fields
 
-`monitors.taskbarCut` lists metrics hidden from the taskbar monitor due to insufficient space in metric order, or an empty array when all fit. `cut` on each metric option in `monitors.taskbarPanel` indicates that the metric is selected but hidden. `monitors.desktop.spots` is the number of hoverable groups the desktop monitor reported to the host and should match `groups` after painting.
+`monitors`, `tray`, and `history.pickerState` export diagnostic state for monitors, tray flyouts, and the History custom-range dialog. Full field definitions live in `src-gpui/src/frontend/inspect.rs` (and projections in `shell/taskbar.rs`); common groups are summarized below:
 
-`monitors.taskbarLit` is the region highlighted during the taskbar monitor's last paint, or `null` when nothing is highlighted. `target` is the persisted name of the first metric in the highlighted block (or `true` for "+N"); for example, hovering temperature when CPU usage, temperature, and power are adjacent still yields `cpu`. `rect` is the highlighted bounding rectangle in monitor-window physical pixels (`left`, `top`, `right`, `bottom`), and `parts` lists its component rectangles (each line of a two-line label and the gap between them).
+| Group | Key fields |
+| --- | --- |
+| `monitors` | Number format, readings, overflow, offsets, position adjustment, hover highlight, rename popup, and `desktop.spots` |
+| `tray` | Flyout state (`adjust` / `cut` / `detail`), glide position (`gliding` / `rect`), and work-area scrolling |
+| `history.pickerState` | Custom-range dialog state: `range`, `column`, `picking`, and `overview` |
 
-The name-box text input is named `taskbarName` in `formValues`. The anchor for "⋯" is the metric option's anchor plus `-name` (such as `taskbarMetrics-cpu-cpuTemperature-name`), and "Restore default name" is `taskbarName-reset`.
-
-`tray.cut` indicates whether the overflow card listing hidden metrics is visible, and `tray.detailMenu` indicates whether an app menu inside a reading card is open. `tray.detail` describes the reading card's contents (`null` when hidden): `reading`, `device`, primary `figure`, `stats` count, `listed` apps, and `rest` process count. `unknown` indicates missing per-process disk or network readings, and `page` is the target device for **Open in Performance** (empty when a selected network adapter is disconnected, hiding the button).
-
-`tray.gliding` indicates that the card is gliding from one block to another, and `tray.rect` is its current screen rectangle in physical pixels (`left`, `top`, `right`, `bottom`); pair with `settle: false` when inspecting mid-animation.
-
-`tray.inWork` indicates that the flyout lies entirely within its display's work area (or the work area set by `taskbarWork`). `tray.cutScrolls` indicates that the overflow card's metric list is scrollable because the card height is clamped to the work area; `tray.cutEnd` indicates that the list has scrolled to the end with the last metric fully visible inside both the list and the flyout. Both `tray.cutScrolls` and `tray.cutEnd` are `false` when the card is hidden.
-
-### History page fields
-
-`history.pickerState` describes the custom-range dialog state, or `null` when closed: `range` is the pending range (start and end millisecond timestamps), `column` is the calendar column of the range's first day (0 for Monday), `picking` indicates that the start day has been clicked and the end day is awaited, and `overview` indicates whether the 30-day overview and events are shown.
+`monitors.taskbarReach` reports monitor reach in pixels at 100% scale; the first read triggers calculation for the next 5 seconds and reflects the current value after one refresh. `monitors.taskbarLit` reports the highlighted region in physical pixels; the name-box input is `taskbarName` in `formValues`, and the restore-default anchor is `taskbarName-reset`.

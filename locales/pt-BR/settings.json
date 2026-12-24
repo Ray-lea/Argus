@@ -60,11 +60,11 @@
     "autostart": {
       "title": "Iniciar ao entrar no Windows",
       "desc": "Inicia discretamente na bandeja do sistema.",
+      "portableNote": "A versão portátil grava o caminho deste executável na inicialização; desative antes de movê-lo ou excluí-lo.",
       "error": "Não foi possível alterar a inicialização automática: {error}"
     },
     "startPage": {
-      "title": "Página padrão",
-      "desc": "Página exibida quando a janela abre pela primeira vez após iniciar o Argus."
+      "title": "Página padrão"
     },
     "trayPage": {
       "title": "Reabrir pela bandeja do sistema",
@@ -73,8 +73,9 @@
       "default": "Abrir a página padrão"
     },
     "closeToTray": {
-      "title": "Manter na bandeja do sistema ao fechar",
-      "desc": "Enquanto oculto, o histórico e as regras continuam funcionando.",
+      "title": "Continuar em segundo plano ao fechar a janela",
+      "desc": "Ao fechar a janela, o Argus continua em segundo plano; o monitor da barra de tarefas, o monitor da área de trabalho, o histórico e as regras continuam funcionando.",
+      "off": "Fechar a janela encerra o Argus; o monitor da barra de tarefas, o monitor da área de trabalho, o histórico e as regras param junto.",
       "error": "Não foi possível salvar a configuração: {error}"
     }
   },
@@ -104,12 +105,12 @@
     "selectAll": "Processos: selecionar tudo",
     "pickRow": "Processos: adicionar ou remover o item da seleção",
     "pickRange": "Processos: selecionar todos os itens desde o último clicado até este",
-    "expand": "Processos: recolher / expandir um grupo ou categoria, ou selecionar o pai / filho",
+    "expand": "Processos: recolher / expandir um grupo ou categoria, ou selecionar o processo pai / filho",
     "details": "Processos: abrir detalhes",
     "copyName": "Copiar o nome da seleção",
     "copyDetails": "Copiar os detalhes da seleção",
-    "endTable": "Processos: encerrar a seleção, com confirmação",
-    "endDirect": "Processos: encerrar a seleção sem confirmação",
+    "endTable": "Processos: finalizar os itens selecionados, com confirmação",
+    "endDirect": "Processos: finalizar os itens selecionados sem confirmação",
     "clear": "Limpar seleção; limpa a pesquisa de processos primeiro se houver uma ativa. Sem nada para limpar, minimiza a janela para a barra de tarefas.",
     "scrollSideways": "Com o ponteiro sobre uma lista, rolar horizontalmente para ver as outras colunas",
     "history": "Quando o gráfico de histórico está em foco",
@@ -140,7 +141,7 @@
       "shiftClick": "Shift + clique",
       "double": "Duplo clique no gráfico",
       "doubleText": "Mostrar todo o intervalo",
-      "navigator": "Arrastar o navegador",
+      "navigator": "Arrastar a barra de navegação",
       "navigatorText": "Deslocar ou aplicar zoom; apenas pausa as atualizações e não volta automaticamente às mais recentes",
       "divider": "Arrastar a divisória entre faixas",
       "dividerText": "Ajustar a altura das faixas",
@@ -152,7 +153,6 @@
   },
   "hotkey": {
     "title": "Mostrar ou ocultar o Argus",
-    "desc": "Funciona na maioria dos programas.",
     "help": "Pressione e solte uma combinação de teclas para salvar. Esc cancela; Backspace desativa o atalho.",
     "recording": "Pressione uma nova combinação de teclas…",
     "change": "Alterar",
@@ -162,7 +162,7 @@
     "rerecord": "Gravar novamente",
     "done": {
       "saved": "Salvo. O atalho agora é {keys}",
-      "off": "O atalho foi desativado; reative-o usando o botão."
+      "off": "O atalho foi desativado; reative-o usando o interruptor."
     },
     "unknownKey": "Esta tecla",
     "hint": {
@@ -186,7 +186,7 @@
     },
     "issue": {
       "invalid": "A combinação não foi reconhecida.",
-      "noKey": "Apenas teclas modificadoras não podem formar um atalho; adicione uma tecla comum.",
+      "noKey": "Teclas modificadoras sozinhas não formam um atalho; adicione uma tecla comum.",
       "unsupported": "{key} não pode ser usada em um atalho global.",
       "lockKey": "Caps Lock, Num Lock e Scroll Lock não podem fazer parte de uma combinação.",
       "needsModifier": "A combinação precisa incluir Ctrl, Alt ou Win (exceto F13–F24 e Shift+F1–F11). Outras combinações apenas com Shift interfeririam na digitação em todos os aplicativos.",
@@ -217,17 +217,19 @@
     "incompatible": "Clique em “Atualizar serviço” para instalar a versão compatível com o Argus e conectar-se.",
     "install": {
       "title": "Ativar o serviço privilegiado?",
-      "body": "Após a instalação, a conta atual do Windows poderá usar o serviço em segundo plano, sem pedir permissão novamente, para:\n· encerrar, suspender ou retomar processos de qualquer usuário (exceto processos críticos do sistema) e definir prioridade, prioridade de I/O, prioridade de memória e modo de eficiência;\n· iniciar, parar e excluir qualquer serviço do Windows e alterar seu tipo de inicialização, incluindo serviços de software de segurança e do Windows Update;\n· encerrar qualquer conexão IPv4 TCP e consultar arquivos em uso, tráfego de rede e leituras e gravações em disco de todos os processos;\n· consultar identidade de discos, atributos SMART e registros de integridade por meio de comandos fixos somente leitura;\n· ler dados de sensores da CPU e velocidades das ventoinhas da placa-mãe por módulos fixos quando o PawnIO estiver instalado.\n\nOutros programas executados como usuário padrão nesta conta também podem invocar essas operações, o que efetivamente concede à conta parte das permissões de administrador. Instale apenas em uma conta usada por você. O serviço inicia com o Windows; a instalação requer permissão de administrador e pode ser desinstalada depois em Configurações.",
+      "body": "O serviço em segundo plano inicia com o Windows e permite que a conta atual do Windows, sem pedir permissão novamente, possa:\n· encerrar, suspender ou retomar processos de qualquer usuário (exceto processos críticos do sistema) e alterar sua prioridade, núcleos da CPU e modo de eficiência;\n· iniciar, parar e excluir qualquer serviço do Windows e alterar seu tipo de inicialização, incluindo serviços de software de segurança e do Windows Update;\n· encerrar qualquer conexão IPv4 TCP e consultar arquivos em uso, tráfego de rede e leituras e gravações em disco de todos os processos;\n· consultar, somente para leitura, dados SMART dos discos e dos sensores do kernel.\n\nOutros programas nesta conta também podem chamar o serviço, concedendo parte dos direitos de administrador; instale apenas em uma conta pessoal. A instalação exige permissão de administrador e pode ser desinstalada a qualquer momento em Configurações.",
+      "portableWarning": "Você está usando a versão portátil, que não tem entrada de desinstalação no Windows. A instalação registra um serviço de início automático em Program Files\\Argus Privileged; desinstale o serviço ou use “Limpar componentes do sistema” nas configurações antes de excluir este arquivo. O instalador é recomendado para uso diário.",
       "action": "Instalar e ativar"
     },
     "uninstall": {
       "title": "Desinstalar o serviço privilegiado?",
-      "body": "O Gerenciador de Tarefas do Windows será restaurado primeiro e, em seguida, o serviço em segundo plano será parado e removido. Depois disso, as ações em processos e serviços do sistema ficarão limitadas às permissões atuais. A desinstalação requer permissão de administrador.",
-      "bodyNative": "O serviço em segundo plano será parado e removido. Depois disso, as ações em processos e serviços do sistema ficarão limitadas às permissões atuais. A desinstalação requer permissão de administrador.",
-      "bodyOther": "O serviço em segundo plano será parado e removido; a configuração feita por outro programa para os pontos de entrada do Gerenciador de Tarefas permanecerá inalterada. Depois disso, as ações em processos e serviços do sistema ficarão limitadas às permissões atuais. A desinstalação requer permissão de administrador.",
-      "bodyUnknown": "Se o Argus tiver substituído o Gerenciador de Tarefas, o Gerenciador de Tarefas do Windows será restaurado primeiro e, em seguida, o serviço em segundo plano será parado e removido. Depois disso, as ações em processos e serviços do sistema ficarão limitadas às permissões atuais. A desinstalação requer permissão de administrador.",
+      "body": "{lead} Depois disso, as ações em processos e serviços do sistema ficarão limitadas às permissões atuais. A desinstalação requer permissão de administrador.",
       "confirm": "Desinstalar serviço",
-      "action": "Desinstalar"
+      "action": "Desinstalar",
+      "leadRestore": "O Gerenciador de Tarefas do Windows será restaurado primeiro e, em seguida, o serviço em segundo plano será parado e removido.",
+      "leadNative": "O serviço em segundo plano será parado e removido.",
+      "leadOther": "O serviço em segundo plano será parado e removido; a configuração do Gerenciador de Tarefas de outro programa permanecerá inalterada.",
+      "leadUnknown": "Se o Argus tiver substituído o Gerenciador de Tarefas, ele será restaurado primeiro e, em seguida, o serviço em segundo plano será parado e removido."
     },
     "start": "Iniciar serviço",
     "update": "Atualizar serviço",
@@ -243,7 +245,7 @@
     "deletePending": "O serviço foi desinstalado. O Windows concluirá a remoção assim que programas que exibem o serviço, como o console Serviços, forem fechados; atualize o status para verificar. Reiniciar o Windows também conclui a remoção.",
     "repair": {
       "title": "Reparar o serviço privilegiado?",
-      "body": "O registro de autorização foi perdido, portanto não é possível confirmar para qual conta o serviço estava autorizado. O reparo reinstala os arquivos do serviço e autoriza o serviço para a conta atual do Windows; se a substituição do Gerenciador de Tarefas estiver ativada, o Gerenciador de Tarefas do Windows será restaurado primeiro.",
+      "body": "O registro de autorização está ausente e não é possível confirmar a conta autorizada originalmente. O reparo reinstala os arquivos do serviço e o autoriza para a conta atual do Windows (outros programas nesta conta também podem chamá-lo; prossiga apenas em uma conta pessoal). Se o Gerenciador de Tarefas estiver substituído, ele será restaurado primeiro. Requer permissão de administrador.",
       "confirm": "Reparar e ativar",
       "action": "Reparar serviço"
     }
@@ -253,7 +255,8 @@
     "desc": "Faz com que Ctrl+Shift+Esc e outros atalhos do Gerenciador de Tarefas abram o Argus.",
     "confirm": {
       "title": "Substituir o Gerenciador de Tarefas?",
-      "body": "Ctrl+Shift+Esc e outras formas de abrir o Gerenciador de Tarefas passarão a abrir o Argus. Esta alteração vale para todo o computador; outras contas continuarão abrindo o Gerenciador de Tarefas do Windows. A ativação requer permissão de administrador. Se o Argus falhar ao iniciar, ele tentará abrir o Gerenciador de Tarefas nativo. Mantenha a ferramenta de recuperação independente para desfazer a alteração caso a interface ou o serviço não consigam ser executados."
+      "body": "Ctrl+Shift+Esc e outras formas de abrir o Gerenciador de Tarefas passarão a abrir o Argus. Esta alteração vale para todo o computador; outras contas continuarão abrindo o Gerenciador de Tarefas do Windows. A ativação requer permissão de administrador. Se o Argus falhar ao iniciar, ele tentará abrir o Gerenciador de Tarefas nativo. Mantenha a ferramenta de recuperação independente para desfazer a alteração caso a interface ou o serviço não consigam ser executados.",
+      "portableWarning": "Você está usando a versão portátil, sem entrada de desinstalação no Windows. Não exclua este executável nem a pasta Argus Privileged enquanto a substituição estiver ativa, ou os atalhos do Gerenciador de Tarefas falharão; restaure primeiro o Gerenciador de Tarefas do Windows ou use “Limpar componentes do sistema”."
     },
     "enable": "Ativar substituição",
     "restore": "Restaurar o Gerenciador de Tarefas do Windows",
@@ -306,20 +309,25 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (indisponível)",
       "error": "Não foi possível alterar a GPU de renderização: {error}"
+    },
+    "taskManager": {
+      "title": "Esmaecer ao abrir pelo Gerenciador de Tarefas",
+      "desc": "Esmaece a janela ao abrir o Argus por Ctrl+Shift+Esc, pelo menu da barra de tarefas ou por outro atalho do Gerenciador de Tarefas. Desativado, a janela aparece na hora, mesmo com o sistema sobrecarregado."
     }
   },
   "data": {
     "intervalDesc": "Intervalos mais curtos produzem gráficos mais detalhados, mas fazem o próprio Argus consumir mais recursos.",
     "minimized": {
       "title": "Taxa de atualização quando minimizado",
-      "desc": "Intervalos mais longos reduzem o consumo em segundo plano, mas as regras podem levar até um intervalo para entrar em vigor em programas recém-iniciados; acima de 5 segundos, o histórico também fica mais esparso. Enquanto o monitor da área de trabalho ou o monitor da barra de tarefas estiver visível, a amostragem segue a taxa de atualização."
+      "desc": "Vale enquanto a janela está minimizada na barra de tarefas. Intervalos maiores reduzem o uso em segundo plano, mas atrasam regras para novos processos e a amostragem do histórico."
     },
     "tray": {
       "title": "Taxa de atualização na bandeja do sistema",
-      "desc": "Intervalos mais longos reduzem o consumo em segundo plano, mas as regras podem levar até um intervalo para entrar em vigor em programas recém-iniciados; acima de 5 segundos, o histórico também fica mais esparso. Enquanto o monitor da área de trabalho ou o monitor da barra de tarefas estiver visível, a amostragem segue a taxa de atualização."
+      "desc": "Vale enquanto o Argus roda em segundo plano com a janela fechada ou a janela está oculta na bandeja do sistema, não quando minimizada. Intervalos maiores reduzem o uso em segundo plano, mas atrasam regras para novos processos e a amostragem do histórico."
     },
     "background": {
-      "error": "Não foi possível salvar a taxa de atualização: {error}"
+      "error": "Não foi possível salvar a taxa de atualização: {error}",
+      "fastHint": "Intervalos menores que 5 segundos aumentam o uso de CPU e o consumo de energia em segundo plano."
     },
     "releaseHidden": {
       "title": "Liberar memória quando oculto",
@@ -362,11 +370,11 @@
         "alwaysDesc": "Totais de CPU, memória, discos, rede, GPU e bateria",
         "alwaysBadge": "Sempre gravado",
         "cpuExtra": "Processador",
-        "cpuExtraDesc": "Tempo de kernel, frequência, energia do pacote",
+        "cpuExtraDesc": "Tempo de kernel, frequência, potência do pacote",
         "sensors": "Sensores",
         "sensorsDesc": "Temperatura da CPU, tensão dos núcleos, velocidade das ventoinhas e temperaturas dos dispositivos",
         "memoryDetail": "Detalhes de memória",
-        "memoryDetailDesc": "Confirmada, em cache, compactada, pool paginável e não paginável",
+        "memoryDetailDesc": "Confirmada, em cache, compactada, pool paginado e não paginado",
         "counts": "Contadores do sistema",
         "countsDesc": "Processos, threads, identificadores",
         "disks": "Cada disco",
@@ -433,6 +441,7 @@
         "default": "(padrão)",
         "open": "Abrir",
         "change": "Alterar…",
+        "pick": "Escolha uma pasta para o histórico",
         "reset": "Restaurar padrão",
         "new": "Novo local",
         "records": "Mover também os registros existentes ({size}); caso contrário, a gravação começará do zero no novo local",
@@ -460,28 +469,15 @@
     }
   },
   "rules": {
-    "title": "Definir prioridade ou modo de eficiência ao iniciar um programa",
-    "desc": "As regras salvas entram em vigor imediatamente nos processos em execução. Também é possível adicionar regras clicando com o botão direito em um processo na lista e selecionando “Adicionar regra”.",
-    "placeholder": "Nome do programa, ex.: chrome.exe",
-    "add": "Adicionar",
-    "exists": "Já existe uma regra para {name}.",
     "error": "Não foi possível salvar as regras: {error}",
-    "priority": {
-      "label": "Prioridade para {name}",
-      "keep": "Manter prioridade",
-      "option": "Prioridade: {priority}"
-    },
     "efficiency": {
-      "label": "Modo de eficiência para {name}",
-      "keep": "Manter modo de eficiência",
-      "on": "Ativar modo de eficiência",
-      "off": "Desativar modo de eficiência"
+      "off": "Desativar modo de eficiência",
+      "desc": "Economiza energia e reduz a prioridade da CPU, a menos que uma seja escolhida acima."
     },
     "toggle": "Ativar regra para {name}",
     "delete": "Excluir regra",
     "deleteLabel": "Excluir regra para {name}",
     "summary": {
-      "noAction": "Escolha uma prioridade ou um modo de eficiência para aplicar.",
       "disabled": "Desativada.",
       "notSeen": "O programa ainda não foi detectado.",
       "applied": {
@@ -490,9 +486,9 @@
         "other": "Aplicada a {count} processos"
       },
       "denied": {
-        "one": "Acesso negado para {count} processo; ative o serviço privilegiado, embora processos protegidos ainda possam ficar restritos",
-        "many": "Acesso negado para {count} processos; ative o serviço privilegiado, embora processos protegidos ainda possam ficar restritos",
-        "other": "Acesso negado para {count} processos; ative o serviço privilegiado, embora processos protegidos ainda possam ficar restritos"
+        "one": "acesso negado para {count} processo; ative o serviço privilegiado",
+        "many": "acesso negado para {count} processos; ative o serviço privilegiado",
+        "other": "acesso negado para {count} processos; ative o serviço privilegiado"
       },
       "failed": {
         "one": "Não foi possível aplicar a {count} processo; verifique o status do serviço privilegiado e salve as regras novamente",
@@ -500,14 +496,56 @@
         "other": "Não foi possível aplicar a {count} processos; verifique o status do serviço privilegiado e salve as regras novamente"
       },
       "separator": ". ",
-      "sentence": "{parts}."
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} processo limitado a outros núcleos por outro motivo",
+        "many": "{count} processos limitados a outros núcleos por outro motivo",
+        "other": "{count} processos limitados a outros núcleos por outro motivo"
+      },
+      "noAction": "Escolha abaixo o que aplicar."
+    },
+    "window": "Regras de processos",
+    "title": "Aplicar prioridades, modo de eficiência e núcleos da CPU ao iniciar um programa",
+    "none": "Ainda não há regras.",
+    "count": {
+      "one": "{count} regra, {enabled} ativada.",
+      "many": "{count} regras, {enabled} ativadas.",
+      "other": "{count} regras, {enabled} ativadas."
+    },
+    "manage": "Gerenciar regras…",
+    "filter": "Filtrar regras",
+    "noMatch": "Nenhuma regra correspondente.",
+    "keep": "Sem alteração",
+    "cpu": "Prioridade da CPU",
+    "io": "Se for menor, suas leituras e gravações em disco dão lugar a outros programas.",
+    "memory": "Se for menor, sua memória é recuperada antes quando falta memória.",
+    "cores": {
+      "custom": "Personalizada",
+      "missing": "Este processador não tem os núcleos pedidos pela regra, por isso eles não são aplicados.",
+      "elsewhere": "Estes núcleos foram escolhidos em outro processador e não se aplicam aqui. Escolha-os novamente."
+    },
+    "brief": {
+      "priority": "Prioridade: {level}",
+      "io": "I/O: {level}",
+      "memory": "Memória: {level}",
+      "none": "Nada definido",
+      "off": "Desativada"
+    },
+    "shared": "Muitos programas compartilham {name}. Esta regra afeta todos os processos com esse nome.",
+    "note": "A regra é aplicada sempre que o programa inicia e, ao ser alterada, também aos processos em execução. Desativá-la ou excluí-la não desfaz o que foi aplicado; reiniciar o programa, sim.",
+    "removed": "Regra para {name} excluída.",
+    "programs": {
+      "hint": "Escolha um programa em execução ou digite um nome. A regra usa o nome do executável e afeta todos os processos que o têm.",
+      "placeholder": "Nome ou caminho do programa, ex.: chrome.exe",
+      "none": "Nenhum programa correspondente.",
+      "ruled": "Tem regra"
     }
   },
   "update": {
     "error": "Não foi possível salvar as configurações de atualização: {error}",
     "status": {
       "loading": "Lendo status da atualização…",
-      "disabled": "Não verificar atualizações",
+      "disabled": "Verificação de atualizações desativada",
       "idle": "Ainda não verificado",
       "checking": "Verificando atualizações…",
       "upToDate": "O Argus está atualizado",
@@ -521,9 +559,8 @@
     "current": "Versão atual {version} · {build}",
     "detail": {
       "ready": "A instalação requer permissão de administrador. O Argus será fechado durante a instalação e reiniciado automaticamente ao concluir.",
-      "portable": "A versão portátil não atualiza automaticamente. Baixe a nova versão na página de lançamentos.",
       "downloaded": "Baixado {received} de {source}.",
-      "downloadedOf": "Baixado {received} de {total} de {source}.",
+      "downloadedOf": "{received} de {total} baixados ({source}).",
       "checked": "Última verificação: {time}.",
       "checkedFrom": "Última verificação: {time}, de {source}.",
       "source": "As atualizações vêm do GitHub Releases ou do espelho oficial do Argus. O Argus verifica a assinatura do instalador antes de instalar."
@@ -566,13 +603,14 @@
       "save": "Salvar"
     },
     "star": {
-      "title": "Lembrete de Star",
+      "title": "Lembrete de estrela",
       "desc": "Exibe uma vez por dia, no canto inferior direito da janela, um cartão convidando a dar uma estrela ao Argus no GitHub."
     },
     "notify": {
       "title": "Notificar quando houver uma nova versão",
       "desc": "Quando a janela está oculta na bandeja do sistema ou em segundo plano, uma notificação do Windows avisa sobre novas versões. Clique nela para ver as novidades. Quando desativado, o aviso aparece apenas na janela.",
-      "trayHidden": "O ícone da bandeja está oculto: as novas versões são avisadas na janela quando ela for aberta."
+      "manual": "A verificação automática de atualizações está desativada: novas versões só são informadas depois de clicar em “Verificar atualizações”.",
+      "trayHidden": "O ícone da bandeja está oculto: novas versões serão informadas na janela quando ela for aberta."
     }
   },
   "about": {
@@ -604,6 +642,7 @@
     },
     "community": {
       "title": "Feedback e comunidade",
+      "groupTitle": "Grupo do QQ (chinês)",
       "desc": "Entre no grupo do QQ {group} para relatar problemas, sugerir recursos ou trocar experiências com outros usuários (em chinês).",
       "join": "Entrar no grupo do QQ",
       "copy": "Copiar número do grupo",
@@ -623,7 +662,6 @@
     },
     "notices": {
       "title": "Componentes de terceiros",
-      "desc": "Componentes de código aberto incluídos no Argus, com suas licenças e avisos de direitos autorais.",
       "view": "Ver avisos",
       "dialog": "Avisos de componentes de terceiros"
     },
@@ -649,6 +687,7 @@
       "standard": "Usuário padrão",
       "sampleTime": "Hora do instantâneo (UTC)",
       "cpuCores": "Núcleos / threads da CPU",
+      "board": "Placa-mãe e BIOS",
       "display": "Resolução do monitor atual",
       "window": "Área cliente da janela",
       "systemScale": "Escala do Windows",
@@ -658,19 +697,31 @@
       "paused": "Amostragem pausada",
       "sensorReadings": "Status dos sensores no instantâneo",
       "row": "{name}: {value}"
+    },
+    "discord": {
+      "title": "Servidor oficial do Discord",
+      "join": "Entrar no servidor",
+      "link": "link de convite do Discord"
     }
   },
   "sensors": {
     "title": "Sensores do kernel",
-    "desc": "Lê a temperatura da CPU, as frequências e tensões por núcleo, os limites de potência e a velocidade das ventoinhas da placa-mãe. Ative o serviço privilegiado primeiro. Instalar, atualizar ou iniciar o driver PawnIO requer permissão de administrador. Desativar esta opção interrompe a coleta de sensores do kernel pelo Argus e mantém o driver instalado.",
+    "desc": "Lê temperatura da CPU, frequências e tensão por núcleo, limites de energia e ventoinhas da placa-mãe (requer o driver PawnIO; desativar mantém o driver instalado).",
     "off": "Desativado; os sensores do Windows continuam disponíveis.",
     "resume": "A instalação do PawnIO está incompleta. Outros aplicativos também podem perder leituras. Após reiniciar o Windows, ative os sensores do kernel novamente.",
     "driver": "Site do PawnIO",
+    "repair": "Reparar driver",
     "preparing": "Preparando o driver. Conclua a solicitação de permissão de administrador, se exibida; a primeira instalação requer o download de arquivos.",
-    "needService": "Instale primeiro o serviço privilegiado e depois ative esta opção."
+    "needService": "Instale primeiro o serviço privilegiado e depois ative esta opção.",
+    "driverUnavailable": "Driver PawnIO indisponível ou inacessível. Clique em “Reparar driver” para verificar novamente, reinstalar ou iniciar o driver.",
+    "moduleRejected": "O PawnIO rejeitou o módulo de sensor. Clique em “Reparar driver” para verificar ou atualizar o driver oficial.",
+    "portableConfirm": {
+      "title": "Ativar sensores do kernel na versão portátil?",
+      "body": "Ativar os sensores do kernel instala o driver compartilhado do sistema PawnIO quando necessário. Como outros monitores de hardware podem usá-lo, desativar a opção ou excluir o arquivo portátil não remove o PawnIO; desinstale-o separadamente em Configurações do Windows → Aplicativos se não precisar mais.",
+      "confirm": "Continuar"
+    }
   },
   "administrator": {
-    "development": "A autorização persistente de administrador não está disponível no modo de recarga rápida de desenvolvimento. Use uma compilação de lançamento.",
     "title": "Executar como administrador",
     "allow": "Permitir execução como administrador",
     "desc": "Autorize uma vez para executar o Argus como administrador na inicialização do sistema, por atalhos e pelos pontos de entrada do Gerenciador de Tarefas.",
@@ -682,7 +733,11 @@
     "currentStandard": "Processo atual: permissões padrão",
     "restart": "O Argus será reiniciado após a alteração, mantendo configurações e histórico.",
     "afterOnboarding": "Após autorizar, continue o guia de boas-vindas. O Argus será reiniciado com as permissões selecionadas ao final.",
-    "standardAccount": "Esta conta não possui privilégios de administrador, portanto a inicialização automática como administrador não está disponível. O serviço privilegiado pode realizar as ações administrativas suportadas."
+    "portableConfirm": {
+      "title": "Ativar execução como administrador na versão portátil?",
+      "body": "Isso registra uma tarefa persistente no Agendador de Tarefas e mantém uma cópia protegida em Program Files\\Argus Privileged. A versão portátil não tem entrada de desinstalação; desative esta opção ou use “Limpar componentes do sistema” antes de mover ou excluir este arquivo. O instalador é recomendado para uso diário.",
+      "confirm": "Ativar mesmo assim"
+    }
   },
   "appearance": {
     "scaleTitle": "Escala da interface",
@@ -710,7 +765,7 @@
   },
   "ai": {
     "title": "Permitir clientes de IA",
-    "desc": "Clientes de IA neste computador podem consultar processos, desempenho, histórico, serviços e itens de inicialização somente leitura via MCP. Eles não podem encerrar processos nem alterar configurações.",
+    "desc": "Clientes de IA neste computador podem consultar processos, desempenho, histórico, serviços e itens de inicialização em modo somente leitura via MCP. Eles não podem encerrar processos nem alterar configurações.",
     "scope": "Linhas de comando, nomes de conta, conexões de rede e endereços não são fornecidos; pastas de usuário nos caminhos aparecem como variáveis de ambiente.",
     "guide": "Guia",
     "error": "Não foi possível salvar a configuração: {error}",
@@ -745,16 +800,14 @@
     }
   },
   "fonts": {
-    "interfaceDesc": "Escolha a fonte para o texto da interface. Ela entra em vigor ao clicar em “Aplicar”.",
     "monoDesc": "Escolha a fonte para caminhos, linhas de comando e endereços de rede. Apenas fontes monoespaçadas são listadas.",
-    "taskbarDesc": "Escolha a fonte para o texto do monitor da barra de tarefas. Ela entra em vigor ao clicar em “Aplicar”.",
     "search": "Pesquisar fontes",
     "loading": "Lendo fontes instaladas…",
     "noMatch": "Nenhuma fonte correspondente",
     "sampleTitle": "Processos e desempenho",
     "sample": "Acompanhe processos, desempenho e histórico em tempo real e identifique os programas que consomem recursos.",
     "lacksScript": "Esta fonte não possui todos os caracteres do idioma da interface. Os ausentes usam as fontes do sistema.",
-    "proportionalDigits": "Os dígitos desta fonte têm larguras diferentes, portanto leituras em mudança podem oscilar lateralmente.",
+    "proportionalDigits": "Os dígitos desta fonte têm larguras diferentes, portanto os valores podem oscilar lateralmente ao mudar.",
     "notMonospaced": "Esta fonte não é monoespaçada, portanto os caracteres de caminhos e endereços não ficam alinhados em colunas.",
     "apply": "Aplicar"
   },
@@ -763,13 +816,13 @@
     "notice": "Esta sessão usa as configurações padrão e não salvará alterações; o histórico, o atalho de teclado e a verificação de atualizações estão pausados. Feche o programa que está usando o arquivo e reinicie o Argus para restaurar suas configurações."
   },
   "search": {
-    "placeholder": "Pesquisar ajustes",
+    "placeholder": "Pesquisar configurações",
     "noMatch": "Nenhuma configuração correspondente"
   },
   "transfer": {
     "title": "Arquivo de configuração",
     "desc": "Exporta as configurações e preferências da interface para um arquivo para importar em outro computador ou após reinstalar. O Argus será reiniciado após a importação.",
-    "excluded": "Não inclui o histórico gravado, a inicialização ao entrar, a execução como administrador, os sensores do kernel, o acesso de IA, a pasta de histórico, a aceleração de hardware e a seleção de placa gráfica, nem a posição na tela da janela e do monitor da área de trabalho.",
+    "excluded": "Não inclui histórico nem itens específicos deste computador (inicialização ao entrar, permissões, acesso de IA, GPU, pastas e posições das janelas).",
     "export": "Exportar…",
     "import": "Importar…",
     "filter": "Configuração do Argus",
@@ -792,7 +845,136 @@
     }
   },
   "confirmEnd": {
-    "title": "Confirmar antes de finalizar uma tarefa",
-    "desc": "Quando desativado, finalizar uma tarefa ou árvore de processos tem efeito imediato, sem perguntar."
+    "title": "Confirmar antes de finalizar uma tarefa"
+  },
+  "portable": {
+    "useInstaller": "Obter instalador"
+  },
+  "portableCleanup": {
+    "title": "Remover versão portátil",
+    "desc": "Antes de excluir o executável, restaure o Gerenciador de Tarefas, desinstale o serviço privilegiado e remova a tarefa agendada e a inicialização automática em uma etapa.",
+    "activeSummary": "Ativos no momento: {items}. Limpe-os antes de excluir o arquivo para evitar serviços residuais ou atalhos quebrados do Gerenciador de Tarefas.",
+    "cleanSummary": "Nenhum componente do sistema está ativo. Você pode encerrar o Argus e excluir o arquivo diretamente.",
+    "open": "Limpar componentes do sistema",
+    "dialogTitle": "Limpar componentes do sistema da versão portátil",
+    "dialogLead": "Os itens ativos serão restaurados e removidos em ordem segura (um único aviso de administrador aparecerá se necessário):",
+    "sharedScope": "A substituição do Gerenciador de Tarefas e o serviço privilegiado se aplicam a todo o computador, então são removidos mesmo que outra conta ou um Argus instalado os tenha ativado. Executar como administrador e iniciar ao entrar no Windows são limpos apenas para esta conta.",
+    "statusWillRestore": "Restaurará o Gerenciador de Tarefas do Windows",
+    "statusWillUninstall": "Parará e removerá o serviço e os arquivos protegidos",
+    "statusWillRemove": "Será removido",
+    "statusDeletePending": "Aguardando o Windows concluir a remoção",
+    "statusNotEnabled": "Não ativado",
+    "statusChecking": "Verificando…",
+    "statusUnknown": "Não foi possível verificar",
+    "pawnioNote": "O driver compartilhado PawnIO não é removido aqui; se nenhum outro programa o usar, desinstale-o separadamente em Configurações do Windows → Aplicativos.",
+    "openApps": "Abrir Aplicativos",
+    "deleteData": "Excluir também configurações, histórico e logs de diagnóstico",
+    "deleteDataHint": "Remove permanentemente as pastas de configuração e histórico desta conta.",
+    "run": "Limpar",
+    "running": "Limpando componentes do sistema; aprove o aviso de administrador se exibido…",
+    "doneTitle": "Componentes do sistema limpos",
+    "doneBody": "Agora você pode encerrar o Argus e excluir o executável portátil.",
+    "doneDeletePending": "O serviço privilegiado foi marcado para remoção e será concluído ao fechar programas que o inspecionam ou reiniciar o Windows. Agora você pode encerrar e excluir o arquivo.",
+    "doneCopyLocked": "O serviço, a tarefa agendada e a substituição do Gerenciador de Tarefas foram removidos; a cópia protegida em execução será excluída na próxima reinicialização do Windows. Agora você pode encerrar e excluir o arquivo.",
+    "doneDataLeft": "Alguns arquivos nestas pastas ainda estão em uso e podem ser excluídos após encerrar o Argus: {paths}",
+    "nothingToClean": "Nenhum componente do sistema precisa ser limpo. Você pode encerrar e excluir o arquivo diretamente.",
+    "uncertain": "Não foi possível verificar o status de alguns componentes do sistema. Execute a limpeza antes de excluir o arquivo; ela verifica novamente e remove os que ainda estiverem ativos.",
+    "revealAndQuit": "Mostrar arquivo e sair",
+    "quitOnly": "Sair do Argus",
+    "failed": "Falha na limpeza: {error}"
+  },
+  "nameMarks": {
+    "title": "Marcas ao lado dos nomes",
+    "desc": "Marca nas páginas Processos e Histórico, após o nome, o estado e o tipo de programa.",
+    "hung": "Programas que não respondem",
+    "hungDesc": "Quando uma janela do processo para de responder. Processos suspensos não são marcados.",
+    "x86": "Programas de 32 bits",
+    "elevated": "Executados como administrador",
+    "elevatedDesc": "Somente processos em sessões de usuário que não são processos do sistema.",
+    "signature": "Assinatura digital",
+    "signatureDesc": "Marca programas não assinados ou com assinatura inválida. Quando desativado, as assinaturas só são verificadas enquanto a coluna “Assinatura digital” é exibida ou os detalhes estão abertos.",
+    "summary": "{on} de {total} ativadas"
+  },
+  "hardwareSupport": {
+    "title": "Suporte a hardware",
+    "none": "Nenhum hardware sem suporte encontrado.",
+    "found": "Ainda sem suporte: {items}",
+    "idle": "Processadores, placas-mãe e memórias sem suporte são identificados quando os sensores do kernel estão conectados.",
+    "disks": "Os discos são verificados quando a página de detalhes deles é aberta.",
+    "view": "Ver",
+    "submit": "Enviar dados do hardware",
+    "table": "Os sensores estendidos deste processador ainda não têm suporte ({version}). Faltam limites de energia, alimentação e frequências de memória; as outras leituras não são afetadas.",
+    "tableModel": "Os sensores estendidos ({version}) foram verificados apenas em outros modelos de processador; este modelo ainda não tem suporte. Faltam limites de energia, alimentação e frequências de memória; as outras leituras não são afetadas.",
+    "vendor": "Os processadores deste fabricante ainda não têm suporte. Leituras como temperatura e tensão não estão disponíveis.",
+    "module": "Leituras como temperatura e tensão não estão disponíveis em processadores Hygon: o módulo de driver PawnIO necessário atualmente só dá suporte a processadores AMD.",
+    "family": "Esta família de processadores ainda não tem suporte. Leituras como temperatura e tensão não estão disponíveis.",
+    "sockets": "Sistemas com mais de um processador ainda não têm suporte. Leituras como temperatura e tensão não estão disponíveis.",
+    "boardChip": "O chip de sensores desta placa-mãe ainda não tem suporte ({id}). Faltam as velocidades das ventoinhas da placa-mãe; as outras leituras não são afetadas.",
+    "memory": "O controlador de memória desta plataforma ainda não tem suporte ({kind}). Faltam as temporizações da memória; as outras leituras não são afetadas.",
+    "disk": "Este modelo de SSD ainda não tem suporte ({model}). Faltam dados como a vida útil restante e o total lido e gravado; os atributos SMART continuam visíveis.",
+    "usbBridge": "O chip de ponte deste disco USB ainda não tem suporte ({id}). As informações de saúde da unidade não podem ser lidas.",
+    "intro": "Este é o relatório completo. Ele não contém números de série, nomes de conta nem caminhos. O Argus não envia nada: copie o relatório e cole-o no formulário do GitHub.",
+    "load": "Colete novamente sob carga alta: o relatório mantém os dois conjuntos, o que facilita verificar os valores em repouso e sob carga.",
+    "sampling": "Coletando…",
+    "resample": "Coletar novamente",
+    "copy": "Copiar relatório",
+    "open": "Abrir formulário do GitHub",
+    "report": "Relatório de suporte a hardware",
+    "updateService": "O serviço privilegiado não está na mesma versão do Argus. Atualize primeiro o serviço em Configurações → Permissões.",
+    "updateArgus": "Há uma versão mais recente que talvez já ofereça suporte a este hardware. Atualize o Argus primeiro.",
+    "sampleMissing": "O relatório não contém dados brutos dos sensores, mas ainda pode ser enviado.",
+    "sampleBusy": "Aguarde 10 segundos entre as coletas e tente novamente.",
+    "clear": "Limpar amostras",
+    "kept": "Amostras brutas no relatório: {groups}. Quadros por amostra: {frames}.",
+    "retryFailed": "A coleta falhou. Os dados brutos anteriores foram mantidos no relatório.",
+    "recopy": "O relatório mudou. Confira e copie novamente."
+  },
+  "plugins": {
+    "title": "Plug-ins de idioma",
+    "desc": "Traduções da interface feitas por terceiros e não revisadas pelo Argus. Um plug-in só substitui textos e não pode executar nada. Avisos importantes, como os que concedem acesso ou excluem algo, sempre mostram o texto do próprio Argus.",
+    "add": "Adicionar…",
+    "template": "Exportar modelo…",
+    "follow": "Prévia ao vivo…",
+    "use": "Usar",
+    "stop": "Parar de usar",
+    "inUse": "Em uso",
+    "export": "Exportar uma cópia…",
+    "copyReport": "Copiar resultado da verificação",
+    "choice": "{name} (plug-in de idioma)",
+    "details": "Por {authors} · Versão {version} · Idioma {tag} · {percent}% traduzido",
+    "refused": "Traduções reprovadas na verificação e não exibidas: {texts}",
+    "stale": "Traduções a revisar porque o texto em inglês mudou: {texts}",
+    "unreadable": "Plug-in inutilizável",
+    "interrupted": "A última inicialização com o plug-in de idioma não foi concluída, por isso ele foi ignorado desta vez. Você pode usá-lo novamente ou excluí-lo.",
+    "unusable": "Não foi possível usar o plug-in de idioma escolhido, e um idioma integrado está sendo exibido. {error}",
+    "followTitle": "Prévia de um arquivo de plug-in",
+    "following": "Ao salvar o arquivo, a interface é atualizada. O arquivo deixa de ser usado quando você sai do Argus.",
+    "unfollow": "Encerrar prévia",
+    "filter": "Plug-in de idioma do Argus",
+    "askTitle": "Usar “{name}”?",
+    "askBody": "Este plug-in foi escrito por terceiros e não foi revisado pelo Argus, portanto pode conter erros de tradução. Um plug-in só substitui textos da interface e não pode executar nada.",
+    "keepTitle": "Manter este idioma?",
+    "keepBody": "Se você não o mantiver, o idioma anterior voltará em {seconds} s.",
+    "keep": "Manter",
+    "removeTitle": "Excluir “{name}”?",
+    "removeBody": "O plug-in é excluído do Argus. Seu arquivo original não é afetado.",
+    "templateName": "Dê ao arquivo o nome da marca de idioma, por exemplo nl-NL.argusplugin.",
+    "exported": "Arquivo de plug-in exportado.",
+    "reportCopied": "Resultado da verificação copiado.",
+    "error": {
+      "tooLarge": "O arquivo tem mais de 1 MB.",
+      "encoding": "O arquivo não está codificado em UTF-8 sem BOM.",
+      "malformed": "O arquivo não é um JSON válido. O erro está na linha {line}, coluna {column}.",
+      "newer": "Este plug-in precisa de uma versão mais recente do Argus.",
+      "kind": "Este arquivo não é um plug-in de idioma.",
+      "field": "“{field}” está ausente ou é inválido nas informações do plug-in.",
+      "tooMany": "Há traduções demais.",
+      "duplicate": "A mesma tradução aparece mais de uma vez.",
+      "missing": "O plug-in não foi encontrado.",
+      "full": "Você pode adicionar até {most} plug-ins. Exclua antes um que não use.",
+      "linked": "A pasta ou o arquivo do plug-in é um link e não foi usado por motivos de segurança."
+    },
+    "templateHint": "Para tradutores: exporte um arquivo de plug-in para preencher.",
+    "followHint": "Para tradutores: escolha o arquivo de plug-in que você está editando. A interface é atualizada assim que você o salva."
   }
 }

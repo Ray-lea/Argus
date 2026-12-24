@@ -98,6 +98,8 @@ unsafe extern "system" fn main(_: u32, _: *mut PWSTR) {
         // Ensure the kernel ETW session is stopped even if a detached IPC worker
         // still holds `Arc<Context>` when reporting SERVICE_STOPPED.
         argus_core::net_process::stop_session(crate::network::SESSION);
+        // A stop, also at shutdown, clears the hardware probes still settling.
+        crate::sensors::guard::stopped();
         serve_result
     })();
     report(handle, SERVICE_STOPPED, result.err().unwrap_or(0));

@@ -3,7 +3,7 @@
 //! replies themselves are in `app_command`, which names nothing here.
 
 use crate::app_command::{
-    AppCommand, AppReply, BatchItemResult, BatchItemValue, BatchOperation, BatchReply,
+    AppCommand, AppReply, BatchItemResult, BatchItemValue, BatchOperation, BatchReply, CoreReply,
     HostActionError,
 };
 use crate::commands;
@@ -38,6 +38,14 @@ pub fn execute_on_main(host: &Host, command: AppCommand) -> OnMain {
                 reply: Ok(AppReply::Settings(view)),
                 unsaved,
                 command: "set_language",
+            }
+        }
+        AppCommand::SetLanguagePlugin { id } => {
+            let (view, unsaved) = commands::set_language_plugin(host, id);
+            OnMain::Saving {
+                reply: Ok(AppReply::Settings(view)),
+                unsaved,
+                command: "set_language_plugin",
             }
         }
         AppCommand::SetTheme { theme } => {
@@ -92,6 +100,7 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
     let dir = host.history_dir();
     match command {
         command @ (AppCommand::SetLanguage { .. }
+        | AppCommand::SetLanguagePlugin { .. }
         | AppCommand::SetTheme { .. }
         | AppCommand::SetHotkey { .. }
         | AppCommand::SetHotkeyEnabled { .. }) => execute_on_main(host, command).complete(host),
@@ -143,9 +152,15 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             create_time,
             path,
         ))),
+        AppCommand::CheckSignature { path } => {
+            Ok(AppReply::Signature(commands::check_signature(app, &path)))
+        }
         AppCommand::InspectProcess(request) => Ok(AppReply::Inspection(
             argus_service::inspector::query(request),
         )),
+        AppCommand::SmuTableSample => Ok(AppReply::SmuTableSample(Box::new(
+            argus_service::smu_table_sample(),
+        ))),
         AppCommand::DiskDetails { index } => Ok(AppReply::DiskDetails(Box::new(
             commands::disk_details(index),
         ))),
@@ -373,6 +388,10 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::open_project_page(page)?;
             Ok(AppReply::Unit)
         }
+        AppCommand::OpenHardwareIssue { title, code } => {
+            commands::open_hardware_issue(&title, &code)?;
+            Ok(AppReply::Unit)
+        }
         AppCommand::OpenHelp { help } => {
             commands::open_help(help)?;
             Ok(AppReply::Unit)
@@ -391,6 +410,17 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         }
         AppCommand::OpenLogDir => {
             commands::open_log_dir(host)?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::PortableCleanup { delete_data } => Ok(AppReply::PortableCleanup(
+            crate::portable_cleanup::run(host, delete_data)?,
+        )),
+        AppCommand::RevealPortableAndQuit => {
+            crate::portable_cleanup::reveal_and_quit(host)?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::OpenWindowsAppsSettings => {
+            crate::portable_cleanup::open_windows_apps_settings()?;
             Ok(AppReply::Unit)
         }
         AppCommand::ListServices => Ok(AppReply::Services(commands::list_services(app)?)),
@@ -460,6 +490,14 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         } => {
             commands::finish_config_import(host, *previous_settings, prefs_write)?;
             Ok(AppReply::Unit)
+        }
+        AppCommand::SetCores(request) => {
+            let results = request
+                .edits
+                .iter()
+                .map(|edit| commands::set_cores(app, edit.pid, edit.create_time, &edit.change))
+                .collect();
+            Ok(AppReply::Cores(CoreReply { request, results }))
         }
         AppCommand::ProcessBatch(batch) => {
             let command_name = batch.operation.command_name().to_owned();

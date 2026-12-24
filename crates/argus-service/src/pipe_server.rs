@@ -650,6 +650,17 @@ pub(crate) mod tests {
                 },
                 "MemoryPriority",
             ),
+            (
+                Operation::Cores {
+                    pid: 5,
+                    create_time: ProcessBirthMs::from_raw(1),
+                    change: argus_core::actions::CoreChange {
+                        sets: Some(Default::default()),
+                        affinity: None,
+                    },
+                },
+                "Cores",
+            ),
         ] {
             let name = name();
             let server = dropping_server(&name, crate::PROTOCOL - 1, 2);
@@ -728,9 +739,10 @@ pub(crate) mod tests {
             }
         ));
 
-        // 3. v14 client -> v13 server returns Reply::ProtocolMismatch { protocol: 13 }
-        //    directly without Ping(v1), and v13 client maps ProtocolMismatch directly
-        //    to INCOMPATIBLE in a single RTT (even for periodic snapshots & ApplyRule).
+        // 3. A newer client -> this server returns Reply::ProtocolMismatch with
+        //    its own protocol directly without Ping(v1), and a v13+ client maps
+        //    ProtocolMismatch directly to INCOMPATIBLE in a single RTT (even for
+        //    periodic snapshots & ApplyRule).
         for op in [
             Operation::NetworkSnapshot,
             Operation::DiskSnapshot {},
@@ -740,13 +752,16 @@ pub(crate) mod tests {
                 create_time: ProcessBirthMs::from_raw(1),
                 priority: None,
                 efficiency: None,
+                io_priority: None,
+                memory_priority: None,
+                cores: None,
             },
         ] {
             let raw = v13.connect();
             send(
                 raw.0,
                 &Request {
-                    protocol: 14,
+                    protocol: crate::PROTOCOL + 1,
                     operation: op,
                 },
                 None,
@@ -803,6 +818,9 @@ pub(crate) mod tests {
                 create_time: ProcessBirthMs::from_raw(1),
                 priority: None,
                 efficiency: None,
+                io_priority: None,
+                memory_priority: None,
+                cores: None,
             },
         ] {
             assert_eq!(
@@ -1106,6 +1124,7 @@ pub(crate) mod tests {
             counters: (0..8192)
                 .map(|pid| (pid, 1, 0, 1_000_000, 2_000_000))
                 .collect(),
+            loopback: vec![(3_000_000, 4_000_000); 8192],
         };
         let reply = Reply::Network(Some(frame));
         assert!(serde_json::to_vec(&reply).unwrap().len() > MAX_FRAME);
@@ -1281,7 +1300,10 @@ pub(crate) mod tests {
                     pid,
                     create_time: ProcessBirthMs::from_raw(time.raw() + 1),
                     priority: Some(argus_core::actions::Priority::AboveNormal),
-                    efficiency: Some(true)
+                    efficiency: Some(true),
+                    io_priority: None,
+                    memory_priority: None,
+                    cores: None
                 })
                 .unwrap(),
             Reply::Error(argus_core::actions::ActionError::NotFound)
@@ -1293,11 +1315,33 @@ pub(crate) mod tests {
                     pid,
                     create_time: time,
                     priority: Some(argus_core::actions::Priority::AboveNormal),
-                    efficiency: Some(true)
+                    efficiency: Some(true),
+                    io_priority: Some(argus_core::actions::IoPriority::Low),
+                    memory_priority: None,
+                    cores: None
                 })
                 .unwrap(),
             Reply::Done
         ));
+        let first = argus_core::actions::Processors::of_group(0, 1);
+        let Reply::Cores(limits) = server
+            .call(Operation::ApplyRule {
+                pid,
+                create_time: time,
+                priority: None,
+                efficiency: None,
+                io_priority: None,
+                memory_priority: Some(argus_core::actions::MemoryPriority::Low),
+                cores: Some(argus_core::actions::CoreChange {
+                    sets: Some(first.clone()),
+                    affinity: None,
+                }),
+            })
+            .unwrap()
+        else {
+            panic!("a rule that sets the cores tells them");
+        };
+        assert_eq!(limits.sets, first);
         assert_eq!(
             unsafe { GetPriorityClass(handle) },
             windows::Win32::System::Threading::ABOVE_NORMAL_PRIORITY_CLASS.0
@@ -1536,6 +1580,72 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn memory_snapshot_roundtrip_is_coalesced_across_clients() {
+        use argus_core::hardware::{MemorySensors, MemoryTemperature, MemoryTiming, SensorState};
+        let reads = Arc::new(AtomicU32::new(0));
+        let count = reads.clone();
+        let sensors = crate::sensors::SensorMonitor::with_memory_reader(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            MemorySensors {
+                timings: vec![MemoryTiming {
+                    controller: 1,
+                    cl: 40,
+                    rcd: 38,
+                    rp: 38,
+                    ras: 76,
+                    ..Default::default()
+                }],
+                temperatures: vec![MemoryTemperature {
+                    address: 0x52,
+                    celsius: 45.75,
+                }],
+                timing_state: SensorState::Ready,
+                temperature_state: SensorState::Ready,
+            }
+        });
+        let server = TestServer::with_context(
+            security::current_sid().unwrap(),
+            Context::with_readers(
+                crate::network::NetworkMonitor::disabled(),
+                sensors,
+                crate::disk::DiskMonitor::disabled(),
+            ),
+        );
+        for _ in 0..3 {
+            let Reply::Memory(Some(frame)) = server.call(Operation::MemorySnapshot {}).unwrap()
+            else {
+                panic!("missing memory snapshot")
+            };
+            assert_eq!(frame.timings[0].cl, 40);
+            assert_eq!(frame.temperatures[0].celsius, 45.75);
+        }
+        assert_eq!(reads.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    #[ignore = "runs the memory sensor worker on a disposable Windows machine without PawnIO"]
+    fn memory_snapshot_without_driver() {
+        assert!(crate::driver::device_version().is_none());
+        let server = TestServer::with_context(
+            security::current_sid().unwrap(),
+            Context::with_readers(
+                crate::network::NetworkMonitor::disabled(),
+                crate::sensors::SensorMonitor::spawn(),
+                crate::disk::DiskMonitor::disabled(),
+            ),
+        );
+        let Reply::Memory(Some(frame)) = server.call(Operation::MemorySnapshot {}).unwrap() else {
+            panic!("no reply")
+        };
+        assert!(frame.timings.is_empty() && frame.temperatures.is_empty());
+        assert_ne!(frame.timing_state, argus_core::hardware::SensorState::Ready);
+        assert_ne!(
+            frame.temperature_state,
+            argus_core::hardware::SensorState::Ready
+        );
+    }
+
+    #[test]
     fn slow_native_reads_leave_the_pipe_responsive_and_keep_recent_snapshots() {
         use argus_core::{
             disk_process::DiskSnapshot,
@@ -1583,6 +1693,7 @@ pub(crate) mod tests {
                     counters: (0..512)
                         .map(|pid| (pid + 42, 1, 0, serial * 100, serial * 200))
                         .collect(),
+                    loopback: vec![(0, 0); 512],
                 })
             })
         };
@@ -1787,6 +1898,7 @@ pub(crate) mod tests {
                         epoch: "cold-test".into(),
                         elapsed_us: 1,
                         counters: vec![],
+                        loopback: vec![],
                     })
                 }),
                 crate::sensors::SensorMonitor::with_reader(move || {

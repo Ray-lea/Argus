@@ -75,18 +75,34 @@ pub fn manage_privileged_service(
     Ok(status)
 }
 
-/// Switches the language at once; the change is returned to save off the
-/// interface thread ([`save_change`]).
+/// Updates the catalog locale and returns the new view; save with
+/// [`save_change`]. See [`app_commands::set_language`].
 pub fn set_language(app: &Host, language: Language) -> (SettingsView, Unsaved) {
     let unsaved =
         app_commands::set_language(app.settings(), &HostShellPort(Some(app)), language, |loc| {
-            crate::catalog::set_locale(loc);
+            crate::language_plugins::leave(loc);
         });
+    // The offered release's notes, in the new language where it has them.
+    crate::updater::language_changed(app);
     (settings_view(app), unsaved)
 }
 
-/// Switches the theme at once; the change is returned to save off the
-/// interface thread ([`save_change`]).
+/// Makes the language plugin with this id, whose texts already show, the one
+/// Argus starts with; none goes back to the built-in language. Save with
+/// [`save_change`].
+pub fn set_language_plugin(app: &Host, id: Option<String>) -> (SettingsView, Unsaved) {
+    let stop = id.is_none();
+    let unsaved = app
+        .settings()
+        .change(move |s| s.language_plugin.clone_from(&id));
+    if stop {
+        crate::language_plugins::show(app, None);
+    }
+    (settings_view(app), unsaved)
+}
+
+/// Applies the theme and returns the new view; save with [`save_change`].
+/// See [`app_commands::set_theme`].
 pub fn set_theme(app: &Host, theme: Theme) -> (SettingsView, Unsaved) {
     let unsaved = app_commands::set_theme(app.settings(), &HostShellPort(Some(app)), theme);
     (settings_view(app), unsaved)
@@ -170,7 +186,8 @@ pub fn set_close_to_tray(app: &Host, value: bool) -> Result<SettingsView, String
     Ok(settings_view(app))
 }
 
-/// Turns AI access on or off: the pipe opens or closes at once.
+/// Updates AI access and toggles the automation pipe. See
+/// [`app_commands::set_ai_access`].
 pub fn set_ai_access(app: &Host, value: bool) -> Result<SettingsView, String> {
     app_commands::set_ai_access(app.settings(), value, |on| {
         crate::automation::apply(app, on)
@@ -182,8 +199,7 @@ pub fn ai_access_status(app: &Host) -> argus_app::automation::AccessStatus {
     crate::automation::status(app)
 }
 
-/// Whether the tray icon shows, its look, its hover card and what a right
-/// click opens; each one given changes, and the icon follows at once.
+/// See [`app_commands::set_tray`].
 pub fn set_tray(app: &Host, patch: TrayPatch) -> Result<SettingsView, String> {
     app_commands::set_tray(app.settings(), &HostShellPort(Some(app)), patch)?;
     Ok(settings_view(app))
@@ -307,7 +323,8 @@ pub fn set_kernel_sensors(
     Ok(settings_view(app))
 }
 
-/// Serializes current in-memory settings and preferences to `path`.
+/// Stamps local time and exports settings and preferences. See
+/// [`app_commands::export_config`].
 pub fn export_config(
     app: &Host,
     path: PathBuf,
@@ -324,14 +341,14 @@ pub fn export_config(
     .map_err(|(op, error)| HostActionError::Transfer { op, error })
 }
 
-/// Reads and validates a configuration file off the UI thread.
+/// See [`app_commands::read_config_import`].
 pub fn read_config_import(path: PathBuf) -> Result<ImportedConfig, HostActionError> {
     app_commands::read_config_import(&path)
         .map_err(|(op, error)| HostActionError::Transfer { op, error })
 }
 
-/// Applies imported settings while keeping local-only fields, returning the
-/// pre-import copy for rollback if preference persistence subsequently fails.
+/// Flushes pending host settings before applying imported ones. See
+/// [`app_commands::apply_imported_settings`].
 pub fn apply_imported_settings(
     app: &Host,
     imported: Settings,

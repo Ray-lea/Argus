@@ -44,11 +44,21 @@ pub trait PreferenceStore: Send + Sync + 'static {
 /// values that must change as well: a choice that lost its meaning, or a
 /// value an earlier version saved but never restored. Only append: a step's
 /// place is its number.
-const MIGRATIONS: [Migration; 1] = [
+const MIGRATIONS: [Migration; 2] = [
     // Releases up to 0.5.0 saved the history range a click picked but always
     // opened the page at an hour. The page restores what is saved now, which
     // would open it at whatever was clicked last back then.
     |_| vec![("historyRange".into(), None)],
+    // Releases up to 0.9.1 folded the details pane's tips under their
+    // heading; they now show until closed for good. Folded tips were tips
+    // the user no longer needed.
+    |values| {
+        let mut changes = vec![("overviewTipsExpanded".into(), None)];
+        if values.get("overviewTipsExpanded") == Some(&Value::Bool(false)) {
+            changes.push(("overviewTipsDismissed".into(), Some(Value::Bool(true))));
+        }
+        changes
+    },
 ];
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -505,6 +515,26 @@ mod tests {
         assert_eq!(restored.get::<String>("historyRange", "5m".into()), "3d");
         assert_eq!(restored.get::<String>("netUnit", String::new()), "bits");
         assert_eq!(restored.get::<usize>(MIGRATED, 0), MIGRATIONS.len());
+    }
+
+    /// Tips an earlier release left folded stay away; tips left open still
+    /// show. The folding choice itself goes either way.
+    #[test]
+    fn folded_tips_left_by_an_earlier_release_read_as_closed() {
+        for (expanded, dismissed) in [(false, true), (true, false)] {
+            let store = MemoryStore::with(BTreeMap::from([
+                (MIGRATED.into(), Value::from(1)),
+                ("overviewTipsExpanded".into(), Value::from(expanded)),
+            ]));
+            let mut prefs = Prefs::with_store(store.clone());
+            prefs.migrate();
+            assert_eq!(prefs.get("overviewTipsDismissed", false), dismissed);
+            flush(Duration::from_secs(2));
+            let saved = store.snapshot();
+            assert!(!saved.contains_key("overviewTipsExpanded"));
+            assert_eq!(saved.contains_key("overviewTipsDismissed"), dismissed);
+            assert_eq!(saved[MIGRATED], MIGRATIONS.len());
+        }
     }
 
     #[test]

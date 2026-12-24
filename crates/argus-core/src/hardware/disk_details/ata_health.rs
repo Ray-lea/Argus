@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{AtaAttribute, DiskCounter, DiskDetails};
 mod hdd;
+mod oem;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,7 +65,9 @@ enum Profile {
     SamsungEnterprise,
     Micron,
     Intel,
-    KingstonA400 { normalized: bool },
+    KingstonA400 {
+        normalized: bool,
+    },
     KingstonUv,
     KingstonPhison,
     KingstonKc600,
@@ -72,11 +75,20 @@ enum Profile {
     SiliconMotion,
     Plextor,
     Toshiba,
-    Hynix { raw_life: bool },
+    Hynix {
+        raw_life: bool,
+    },
     Seagate,
+    /// `unit` is None where the unit of the host counters is not certain.
+    Maxio {
+        unit: Option<u64>,
+    },
+    Phison {
+        unit: Option<u64>,
+    },
 }
 
-fn profile(model: &str, firmware: &str) -> Option<Profile> {
+fn profile(model: &str, firmware: &str, attributes: &[AtaAttribute]) -> Option<Profile> {
     let model = model
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -265,7 +277,7 @@ fn profile(model: &str, firmware: &str) -> Option<Profile> {
     {
         return Some(Profile::Seagate);
     }
-    None
+    oem::profile(&model, firmware, attributes)
 }
 
 fn raw(attribute: &AtaAttribute, bytes: usize) -> Option<u128> {
@@ -290,28 +302,9 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
     if details.nvme_health.is_some() || health.attributes.is_empty() {
         return None;
     }
-    // An ATA identity belongs to the device behind a bridge; its model wins.
-    let model = details
-        .ata_identity
-        .as_ref()
-        .and_then(|i| i.model.as_deref())
-        .or_else(|| details.identity.as_ref().and_then(|i| i.model.as_deref()))?;
-    let firmware = details
-        .ata_identity
-        .as_ref()
-        .and_then(|i| i.firmware_revision.as_deref())
-        .or_else(|| {
-            details
-                .identity
-                .as_ref()
-                .and_then(|i| i.firmware_revision.as_deref())
-        })
-        .unwrap_or("");
-    let solid_state = details
-        .ata_identity
-        .as_ref()
-        .and_then(|i| i.solid_state)
-        .or(details.solid_state);
+    let model = details.drive_model()?;
+    let firmware = details.drive_firmware().unwrap_or("");
+    let solid_state = details.is_solid_state();
     if solid_state != Some(true)
         && let Some(summary) = hdd::decode(details, model)
     {
@@ -320,7 +313,7 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
     if solid_state == Some(false) {
         return None;
     }
-    let profile = profile(model, firmware)?;
+    let profile = profile(model, firmware, &health.attributes)?;
     // Retail names can span controller revisions. The SMI layout establishes
     // both the 32 MiB host counter unit and attribute 169's lifetime meaning.
     if matches!(profile, Profile::SiliconMotion)
@@ -358,6 +351,7 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
             match profile {
                 Profile::KingstonA400 { normalized: false }
                 | Profile::Hynix { raw_life: true }
+                | Profile::Phison { .. }
                 | Profile::Seagate => raw(attribute, 1)
                     .filter(|value| *value <= 100)
                     .map(|value| value as u8),
@@ -369,6 +363,19 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
                 // WD/SanDisk encode the whole percentage used in raw byte 1.
                 Profile::WdSandisk => {
                     raw(attribute, 2).map(|value| 100u8.saturating_sub((value >> 8) as u8))
+                }
+                // This SU800 firmware leaves normalized A9 at 100. Other SMI
+                // drives may report wear used or a multi-byte counter instead.
+                Profile::SiliconMotion
+                    if attribute.id == 169
+                        && attribute.current == 100
+                        && firmware.trim().eq_ignore_ascii_case("02K0S86D")
+                        && model.trim().eq_ignore_ascii_case("ADATA SU800") =>
+                {
+                    raw(attribute, 6)
+                        .filter(|value| (1..=99).contains(value))
+                        .map(|value| value as u8)
+                        .or_else(|| normalized(attribute))
                 }
                 _ => normalized(attribute),
             }
@@ -394,7 +401,10 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
         Profile::Micron | Profile::KingstonUv | Profile::WdSandisk => &[174],
         Profile::Intel => &[174, 192],
         Profile::KingstonA400 { .. } | Profile::KingstonKc600 | Profile::KingstonPhison => &[192],
-        Profile::SiliconMotion | Profile::Toshiba => &[192],
+        Profile::SiliconMotion
+        | Profile::Toshiba
+        | Profile::Maxio { .. }
+        | Profile::Phison { .. } => &[192],
         Profile::Hynix { .. } => &[174],
         Profile::Seagate => &[192, 174],
         Profile::Plextor => &[],
@@ -411,26 +421,30 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
         .and_then(|attribute| raw(attribute, 6))
         .map(DiskCounter);
     let unit = match profile {
-        Profile::Samsung | Profile::SamsungEnterprise | Profile::Micron => 512,
+        Profile::Samsung | Profile::SamsungEnterprise | Profile::Micron => Some(512),
         Profile::Intel
         | Profile::KingstonKc600
         | Profile::SiliconMotion
         | Profile::Plextor
-        | Profile::Toshiba => 32 * 1024 * 1024,
-        _ => 1024 * 1024 * 1024,
+        | Profile::Toshiba => Some(32 * 1024 * 1024),
+        // Hynix generations use different host-counter units; keep them raw until resolved.
+        Profile::Hynix { .. } => None,
+        Profile::Maxio { unit } | Profile::Phison { unit } => unit,
+        _ => Some(1024 * 1024 * 1024),
+    };
+    let Some(unit) = unit.map(u128::from) else {
+        return Some(result);
     };
     let write_ids: &[u8] = match profile {
         Profile::Micron => &[246],
         Profile::Intel => &[241, 225],
-        // Hynix generations use different host-counter units; keep them raw until resolved.
-        Profile::Hynix { .. } => &[],
         _ => &[241],
     };
     result.host_written_bytes = find(write_ids, AtaMetric::HostWritten)
         .and_then(|attribute| raw(attribute, 6))
         .map(|value| DiskCounter(value * unit));
     // These Micron families expose host writes but no total host reads.
-    if !matches!(profile, Profile::Micron | Profile::Hynix { .. }) {
+    if !matches!(profile, Profile::Micron) {
         result.host_read_bytes = find(&[242], AtaMetric::HostRead)
             .and_then(|attribute| raw(attribute, 6))
             .map(|value| DiskCounter(value * unit));
@@ -462,6 +476,38 @@ mod tests {
             "identity":{"model":model,"bus":"sata","busCode":11,"removable":false},
             "smartHealth":{"source":"ata","predictFailure":false,"attributes":attributes,"counters":[]}
         })).unwrap()
+    }
+
+    #[test]
+    fn su800_uses_only_the_confirmed_firmwares_complete_raw_a9() {
+        for (model, firmware, current, value, expected) in [
+            ("ADATA SU800", "02K0S86D", 100, 77, 77),
+            ("ADATA SU800", "02K0S86D", 86, 14, 86),
+            ("ADATA SU800", "02K0S86D", 100, 0, 100),
+            ("ADATA SU800", "02K0S86D", 100, 100, 100),
+            ("ADATA SU800", "02K0S86D", 100, (1 << 40) | 77, 100),
+            ("ADATA SU800", "", 100, 77, 100),
+            ("ADATA SU800", "OTHER", 100, 77, 100),
+            ("ADATA SU650", "XD0R3C0A", 100, 77, 100),
+            ("ADATA SU900", "02K0S86D", 100, 77, 100),
+        ] {
+            let mut drive = details(
+                model,
+                vec![
+                    attribute(160, 100, 0),
+                    attribute(161, 100, 0),
+                    attribute(231, 100, 55),
+                    attribute(169, current, value),
+                ],
+            );
+            drive.identity.as_mut().unwrap().firmware_revision = Some(firmware.into());
+            assert_eq!(
+                decode(&drive).unwrap().remaining_life_percent,
+                Some(expected)
+            );
+            drive.smart_health.as_mut().unwrap().attributes.pop();
+            assert!(decode(&drive).is_none());
+        }
     }
 
     #[test]

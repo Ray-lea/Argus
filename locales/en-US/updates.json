@@ -45,6 +45,7 @@
     "hint": "Installing requires administrator permission. Argus closes briefly and reopens on the same page when the installation finishes.",
     "portable": "The portable version doesn't update automatically. Download the new version from the release page.",
     "github": "View on GitHub",
+    "website": "View the full changelog on the website",
     "install": "Restart and update",
     "starting": "Starting…",
     "download": "Download",
@@ -54,7 +55,7 @@
   "service": {
     "title": "Update the privileged service?",
     "body": "The privileged service is version {serviceVersion}, which doesn't match Argus {version}. Some features may not work. Updating requires administrator permission.",
-    "bodyOlder": "The privileged service is an older version that isn't compatible with Argus {version}. Until it's updated, actions that need administrator rights (ending processes of administrators or other accounts, managing system services, closing network connections and so on) can't be completed, and data the service provides, such as per-process network traffic, isn't shown. Updating requires administrator permission.",
+    "bodyOlder": "The privileged service is older and incompatible with Argus {version}. Service-backed actions and data are unavailable until updated. Updating requires administrator permission.",
     "confirm": "Update service"
   },
   "notification": {

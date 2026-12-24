@@ -54,6 +54,139 @@ export function strayHeadings(markdown: string): { line: number; text: string }[
     .flatMap((text, i) => (LEVEL_2.test(text) && !HEADING.test(text) ? [{ line: i + 1, text }] : []));
 }
 
+// ---- Notes the updater shows -------------------------------------------------
+
+/**
+ * The languages the manifest of the copies released before 0.9 (`argus` in
+ * latest.json) always carries in full. The others are in full where the
+ * 512 KiB those copies take leave room (`fullWhereRoom`), else their summary
+ * and links to the full text.
+ */
+export const FULL_IN_MANIFEST = ["zh-CN", "zh-TW", "en-US"];
+
+/**
+ * The path of each language's edition of the website (website/src/lib/languages.ts);
+ * a language without one links the English edition.
+ */
+export const SITE_PATHS: Record<string, string> = {
+  "zh-CN": "",
+  "zh-TW": "/zh-TW",
+  "en-US": "/en",
+  "es-ES": "/es",
+  "de-DE": "/de",
+  "ja-JP": "/ja",
+  "ko-KR": "/ko",
+  "fr-FR": "/fr",
+  "ru-RU": "/ru",
+  "tr-TR": "/tr",
+  "uk-UA": "/uk",
+};
+
+/** What leads the links to the full notes, in each language that the manifest summarizes. */
+export const FULL_NOTES_LABEL: Record<string, string> = {
+  "es-ES": "Notas completas de la versión:",
+  "de-DE": "Vollständige Versionshinweise:",
+  "ja-JP": "すべての変更内容：",
+  "ko-KR": "전체 변경 내용:",
+  "fr-FR": "Notes de version complètes :",
+  "ru-RU": "Полный список изменений:",
+  "tr-TR": "Tüm sürüm notları:",
+  "pt-BR": "Notas completas da versão:",
+  "he-IL": "רשימת השינויים המלאה:",
+  "uk-UA": "Повний список змін:",
+  "ar-SA": "ملاحظات الإصدار الكاملة:",
+};
+
+/** The website's changelog, at the entry of `version`, in `locale` or else in English. */
+export function changelogUrl(locale: string, version: string): string {
+  return `https://argustask.com${SITE_PATHS[locale] ?? SITE_PATHS["en-US"]}/changelog/#v${version}`;
+}
+
+/**
+ * What of an entry a reader must not miss: the part before its first `###`
+ * section (the notice and the introduction), and the sections whose heading
+ * is one of `kept` (compared in lower case), such as the upgrade notes.
+ */
+export function summary(notes: string, kept: string[] = []): string {
+  const wanted = new Set(kept.map((heading) => heading.trim().toLowerCase()));
+  const out: string[] = [];
+  let keep = true;
+  for (const line of notes.replace(/\r\n/g, "\n").split("\n")) {
+    const heading = /^###[ \t]+(.*)$/.exec(line);
+    if (heading) keep = wanted.has(heading[1].trim().toLowerCase());
+    if (keep) out.push(line);
+  }
+  return out.join("\n").trim();
+}
+
+/**
+ * An entry's translation into `locale` cut to its summary (`kept`: as
+ * `summary` takes it), followed by links to the full text on the website and
+ * on the GitHub release of `version`; null when the entry has no summary.
+ */
+export function summarized(locale: string, notes: string, version: string, repo: string, kept: string[] = []): string | null {
+  const head = summary(notes, kept);
+  if (!head) return null;
+  const label = FULL_NOTES_LABEL[locale] ?? "Full release notes:";
+  const links = `[argustask.com](${changelogUrl(locale, version)}) · [GitHub](${repo}/releases/tag/v${version})`;
+  return `${head}\n\n${label} ${links}`;
+}
+
+/**
+ * The text of `release` the app shows in `locale` (notes_in in
+ * src-gpui/src/frontend/welcome.rs): its translation; for languages other
+ * than Chinese the English one next; then the source.
+ */
+export function notesIn(locale: string, release: Release): string {
+  const translated = (other: string) => {
+    const text = release.translations?.[other];
+    return text?.trim() ? text : undefined;
+  };
+  return translated(locale) ?? (locale.startsWith("zh-") ? undefined : translated("en-US")) ?? release.notes;
+}
+
+/**
+ * The longest run of `releases` (newest first) whose `render`ed text fits in
+ * `limit` bytes, dropping the oldest first; null when not even the first fits.
+ */
+export function fitting<T>(releases: T[], render: (releases: T[]) => string, limit: number): { text: string; kept: number } | null {
+  for (let kept = releases.length; kept > 0; kept--) {
+    const text = render(releases.slice(0, kept));
+    if (new TextEncoder().encode(text).length <= limit) return { text, kept };
+  }
+  return null;
+}
+
+/**
+ * As many releases as `fitting` keeps of `brief` (newest first), each then
+ * taken from `full` instead, newest first, while the text still fits: the
+ * same releases, in full where the room allows. Null when not even the first
+ * brief one fits.
+ */
+export function fullWhereRoom<T>(
+  full: T[],
+  brief: T[],
+  render: (releases: T[]) => string,
+  limit: number,
+): { text: string; kept: number; releases: T[]; inFull: boolean[] } | null {
+  const fit = fitting(brief, render, limit);
+  if (!fit) return null;
+  const chosen = brief.slice(0, fit.kept);
+  let text = fit.text;
+  const inFull = chosen.map(() => false);
+  const size = (value: string) => new TextEncoder().encode(value).length;
+  for (let i = 0; i < chosen.length; i++) {
+    const candidate = chosen.with(i, full[i]);
+    const rendered = render(candidate);
+    if (size(rendered) <= limit) {
+      chosen[i] = full[i];
+      text = rendered;
+      inFull[i] = true;
+    }
+  }
+  return { text, kept: fit.kept, releases: chosen, inFull };
+}
+
 // ---- Translations ------------------------------------------------------------
 
 /**

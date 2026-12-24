@@ -21,6 +21,7 @@ mod pipe;
 mod pipe_server;
 pub mod platform;
 mod poller;
+pub mod portable_cleanup;
 mod protocol;
 mod registration;
 mod security;
@@ -70,7 +71,7 @@ const REMOVE_ARG: &str = "--argus-service-remove";
 /// installed service in the same elevation.
 const REFRESH_ARG: &str = "--argus-service-refresh";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const PROTOCOL: u32 = 13;
+const PROTOCOL: u32 = 15;
 
 /// Handle service/helper modes before starting the native UI, its singleton or sampler.
 pub fn run_mode() -> Option<i32> {
@@ -244,6 +245,18 @@ impl Fallback {
 /// On-demand disk reads reuse only an already-running, authenticated service.
 /// Basic identity and NVMe data remain available without it.
 pub fn disk_details(index: u32) -> argus_core::hardware::disk_details::DiskDetails {
+    use argus_core::hardware::SupportLog;
+    use std::sync::{LazyLock, Mutex, PoisonError};
+    static SUPPORT: LazyLock<Mutex<SupportLog>> = LazyLock::new(Default::default);
+    let details = read_disk_details(index);
+    SUPPORT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .note_disk(&details);
+    details
+}
+
+fn read_disk_details(index: u32) -> argus_core::hardware::disk_details::DiskDetails {
     use argus_core::hardware::disk_details::{self, DiskQuery, DiskQueryState, DiskQueryStatus};
     let mut local = disk_details::query(index);
     if !local.needs_smart_supplement() {
@@ -268,6 +281,25 @@ pub fn disk_details(index: u32) -> argus_core::hardware::disk_details::DiskDetai
         win32_error: None,
     });
     local
+}
+
+/// Frames of a power table that is not decoded, for a support report. Asked
+/// for by the user only; it takes a second or two.
+pub fn smu_table_sample() -> argus_core::hardware::SmuTableSample {
+    use argus_core::hardware::{SmuSampleState, SmuTableSample};
+    let state = match route(Operation::SmuTableSample {}) {
+        Ok(Routed::Replied(reply)) => match *reply {
+            Reply::SmuTable(sample) => return sensors::with_candidates(*sample),
+            _ => SmuSampleState::Unavailable,
+        },
+        Ok(Routed::Absent) => SmuSampleState::ServiceUnavailable,
+        Ok(Routed::Outdated) => SmuSampleState::ServiceOutdated,
+        Err(_) => SmuSampleState::Unavailable,
+    };
+    SmuTableSample {
+        state,
+        ..Default::default()
+    }
 }
 
 /// None means no service is installed. Once connected, never retry a mutation

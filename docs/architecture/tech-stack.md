@@ -2,37 +2,13 @@
 
 本页列出 Argus 各层采用的语言、框架、平台接口与工具。各目录的职责见[架构](README.md)。
 
-| 层 | 技术 |
-| --- | --- |
-| [桌面界面](#桌面界面) | Rust、GPUI Kit、`argus-view-logic`、Direct3D 11、DirectComposition、DirectWrite、WARP |
-| [进程表与实时图表](#进程表与实时图表) | `DataTable`、`TimePlot`、tiny-skia |
-| [采集与系统操作](#采集与系统操作) | `argus-core`、`argus-app`、`argus-service`，NT 与 Win32 接口 |
-| [本地存储](#本地存储) | `settings.json`、`preferences.json`、按日写入的历史记录 |
-| [应用内更新](#应用内更新) | reqwest、系统 TLS、Minisign |
-| [构建与发布](#构建与发布) | Rust stable 的 MSVC 工具链、NSIS、Node.js、pnpm |
+| 层 | 技术 | 说明 |
+| --- | --- | --- |
+| 桌面界面 | Rust、GPUI Kit、`argus-view-logic`、D3D11、DirectComposition、DirectWrite、WARP | 纯逻辑位于 `argus-view-logic`；D3D11/DirectComposition 合成，关闭硬件加速由 WARP 绘制 |
+| 进程表与实时图表 | `DataTable`、`TimePlot`、tiny-skia | `DataTable` 提供表头与列框架，可见行由 Argus 自行虚拟化绘制；`TimePlot` 用 tiny-skia 栅格化曲线并在滚动时平移缓存纹理 |
+| 采集与系统操作 | `argus-core`、`argus-app`、`argus-service`，NT 与 Win32 接口 | `argus-core` 经 NT/Win32 采集（见[采集层](core.md)），`argus-app` 编排用例与调度，可选的[特权服务](privileged-service.md)执行已授权操作 |
+| 本地存储 | `settings.json`、`preferences.json`、按日历史文件 | 分别保存非默认设置、界面偏好与窗口位置，以及本地数据目录中的按日历史与观察文件 |
+| 应用内更新 | reqwest、系统 TLS、Minisign、ML-DSA-65 | 系统 TLS 下载清单与程序包，内置公钥校验 Minisign 版本签名及 ML-DSA-65 后量子签名（见[后量子签名](../development/release.md#后量子签名)） |
+| 构建与发布 | Rust stable（MSVC）、NSIS、Node.js、pnpm | 构建 Windows x64/ARM64 程序与安装包（跨平台层检查 macOS），Node/pnpm 运行开发与发布脚本 |
 
-Rust 的依赖版本见 [Cargo.lock](../../Cargo.lock)，脚本依赖见 [pnpm-lock.yaml](../../pnpm-lock.yaml)。构建命令见[开发指南](../development/README.md)。
-
-## 桌面界面
-
-桌面界面使用 Rust 与 GPUI Kit，不依赖框架和系统接口的视图逻辑抽离在 `argus-view-logic`。Windows 平台层使用 Direct3D 11 和 DirectComposition 绘制与合成，DirectWrite 负责文字。关闭**硬件加速**后，同一套绘制由 WARP 在 CPU 上执行。
-
-## 进程表与实时图表
-
-`DataTable` 提供表头与列框架，可见行由 Argus 自行虚拟化与绘制。`TimePlot` 实现 GPUI 的 `Plot` 接口，曲线用 tiny-skia 栅格化，滚动时平移缓存纹理。
-
-## 采集与系统操作
-
-`argus-core` 通过 NT 与 Win32 接口读取系统状态，见[采集层 argus-core](core.md)。`argus-app` 编排应用层用例、调度采样和规则，可选的 `argus-service` 执行已授权的操作，见[特权服务](privileged-service.md)。
-
-## 本地存储
-
-`settings.json` 保存应用设置，`preferences.json` 保存界面偏好与窗口位置，历史记录按日写入本地数据目录。
-
-## 应用内更新
-
-reqwest 使用系统 TLS 下载清单和程序包。客户端用内置公钥校验 Minisign 签名及对应的版本，并校验 ML-DSA-65 后量子签名。后量子签名的启用阶段见[后量子签名](../development/release.md#后量子签名)。
-
-## 构建与发布
-
-Rust stable 的 MSVC 工具链构建 Windows x64 与 ARM64 程序，NSIS 生成安装包；`argus-core`、`argus-view-logic` 与 `argus-app` 同时支持 `aarch64-apple-darwin` 目标的编译检查。Node.js 与 pnpm 运行开发、检查、官网构建和发布脚本。
+Rust 依赖版本见 [Cargo.lock](../../Cargo.lock)，脚本依赖见 [pnpm-lock.yaml](../../pnpm-lock.yaml)，构建命令见[开发指南](../development/README.md)。

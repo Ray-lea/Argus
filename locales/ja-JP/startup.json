@@ -37,7 +37,8 @@
   "search": "名前、発行者、またはコマンドを検索します",
   "column": {
     "publisher": "発行元",
-    "location": "場所"
+    "location": "場所",
+    "trigger": "トリガー"
   },
   "missing": {
     "label": "ファイルがありません",
@@ -55,7 +56,6 @@
     }
   },
   "blocked": {
-    "managed": "このアプリでは、この起動タスクを手動で変更することはできません。",
     "unavailable": "この起動タスクの状態を読み取れませんでした。変更は行われませんでした。"
   },
   "stateUnavailable": "利用不可",
@@ -69,5 +69,13 @@
     "folder": "スタートアップフォルダー",
     "package": "アプリパッケージ",
     "task": "スケジュールされたタスク"
+  },
+  "trigger": {
+    "boot": "起動時",
+    "logon": "ログオン時",
+    "time": "定刻",
+    "daily": "毎日",
+    "weekly": "毎週",
+    "monthly": "毎月"
   }
 }

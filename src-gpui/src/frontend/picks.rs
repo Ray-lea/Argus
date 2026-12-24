@@ -71,9 +71,12 @@ impl Desktop {
             .filter(|key| !key.is_empty())
     }
 
-    /// Whether two or more process rows are picked together.
+    /// Whether two or more process rows are picked together. Never in the
+    /// distribution view (`ProcessView::picks_together`): there what acts on
+    /// the picks (Delete, the details pane, the copies) acts on the selected
+    /// row alone, should any picks be left.
     pub(super) fn picking(&self) -> bool {
-        self.process.picks.holds(self.process_focus())
+        self.process.view.picks_together() && self.process.picks.holds(self.process_focus())
     }
 
     /// Whether the row `key` is one of several picked together.
@@ -84,21 +87,30 @@ impl Desktop {
     /// The rows picked together, with their places in the list, in its
     /// order; none unless two or more are.
     fn picked_places(&self) -> impl Iterator<Item = (usize, &Row)> {
-        let picked: HashSet<&str> = if self.nav.page == Page::Processes && self.picking() {
-            self.process
-                .picks
-                .keys()
-                .iter()
-                .map(String::as_str)
-                .collect()
+        self.places_of(self.picked_keys())
+    }
+
+    /// The keys of the rows picked together; none unless two or more are.
+    pub(super) fn picked_keys(&self) -> &[String] {
+        if self.nav.page == Page::Processes && self.picking() {
+            self.process.picks.keys()
         } else {
-            HashSet::new()
-        };
+            &[]
+        }
+    }
+
+    fn places_of<'a>(&'a self, keys: &'a [String]) -> impl Iterator<Item = (usize, &'a Row)> {
+        let keys: HashSet<&str> = keys.iter().map(String::as_str).collect();
         self.process
             .rows
             .iter()
             .enumerate()
-            .filter(move |(_, row)| row.section.is_none() && picked.contains(row.key.as_str()))
+            .filter(move |(_, row)| row.section.is_none() && keys.contains(row.key.as_str()))
+    }
+
+    /// The listed rows among `keys`, in the list's order.
+    pub(super) fn rows_of<'a>(&'a self, keys: &'a [String]) -> Vec<&'a Row> {
+        self.places_of(keys).map(|(_, row)| row).collect()
     }
 
     /// The rows picked together, in the list's order; none unless two or
@@ -120,9 +132,10 @@ impl Desktop {
     }
 
     /// Picks process rows as `pick` says, and selects the row it leaves
-    /// selected.
+    /// selected. The distribution view picks nothing together: its rows
+    /// include programs it draws no block for.
     pub(super) fn pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
-        if self.nav.page != Page::Processes {
+        if self.nav.page != Page::Processes || !self.process.view.picks_together() {
             return;
         }
         let order = pickable(&self.process.rows);
@@ -144,9 +157,7 @@ impl Desktop {
                 .range(focus.as_deref(), &order, key, *add),
             Pick::All => self.process.picks.all(focus.as_deref(), &order),
         };
-        // A click that picks is never the first of a click that deselects.
-        self.process.deselect_due = None;
-        self.process.last_select = None;
+        self.process.details_hold = None;
         match &next {
             Some(key) => {
                 self.process.selected.insert(Page::Processes, key.clone());
@@ -267,7 +278,13 @@ impl Desktop {
             .danger(),
             MenuItem::separator(),
         ];
-        items.extend(Self::batch_items(&members, &args, identity_ready));
+        let cores = self.processor_layout();
+        items.extend(Self::batch_items(
+            &members,
+            &args,
+            identity_ready,
+            cores.as_ref(),
+        ));
         items.push(MenuItem::separator());
         let lines = |text: &dyn Fn(&Row) -> Option<String>| Self::picked_lines(&rows, text);
         let copy = |name: &str, value: String, what: &'static str| {
@@ -319,16 +336,7 @@ impl Desktop {
                 &label("format.missing"),
             );
             let disabled = value.is_none();
-            copies.push(
-                MenuItem::new(
-                    tr!("processes.menu.copyColumn", column = name),
-                    FrontendAction::CopyAs(
-                        value.unwrap_or_default(),
-                        tr!("processes.menu.columnWhat", column = name),
-                    ),
-                )
-                .disabled(disabled),
-            );
+            list_copy::add_column(&mut copies, name, value.unwrap_or_default(), disabled);
         }
         copies.push(MenuItem::separator());
         // Each row's details are put together only if this is chosen.

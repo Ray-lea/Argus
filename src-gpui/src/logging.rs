@@ -3,7 +3,10 @@ use std::{
     fs::{File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use time::{OffsetDateTime, UtcOffset};
@@ -101,6 +104,21 @@ struct LogState {
     reopen_retry_at: Option<Instant>,
 }
 
+static CLOSED: AtomicBool = AtomicBool::new(false);
+static ACTIVE: OnceLock<&'static Logger> = OnceLock::new();
+
+/// Closes the active diagnostic log file and stops further file writes so the
+/// local data folder can be removed cleanly before exit.
+pub fn close() {
+    CLOSED.store(true, Ordering::Release);
+    if let Some(logger) = ACTIVE.get() {
+        let mut state = logger.state.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(mut file) = state.file.take() {
+            let _ = file.flush();
+        }
+    }
+}
+
 struct Logger {
     state: Mutex<LogState>,
     path: PathBuf,
@@ -108,7 +126,8 @@ struct Logger {
 }
 impl log::Log for Logger {
     fn enabled(&self, metadata: &log::Metadata) -> bool {
-        metadata.target().starts_with("argus")
+        !CLOSED.load(Ordering::Acquire)
+            && metadata.target().starts_with("argus")
             && metadata.level() <= log::Level::Info
             && (metadata.target() != "argus_startup" || self.startup_trace)
     }
@@ -117,6 +136,9 @@ impl log::Log for Logger {
             return;
         }
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if CLOSED.load(Ordering::Acquire) {
+            return;
+        }
         let now_instant = Instant::now();
         if state.file.is_none() {
             if !self.startup_trace && state.reopen_retry_at.is_some_and(|at| now_instant < at) {
@@ -213,7 +235,7 @@ pub fn init(directory: PathBuf, startup_trace: bool) -> anyhow::Result<()> {
         Err(error) if startup_trace => return Err(error.into()),
         Err(_) => (None, None, Some(Instant::now() + IO_RETRY_BACKOFF)),
     };
-    log::set_boxed_logger(Box::new(Logger {
+    let logger: &'static Logger = Box::leak(Box::new(Logger {
         state: Mutex::new(LogState {
             file,
             rotate_retry_at: None,
@@ -221,7 +243,9 @@ pub fn init(directory: PathBuf, startup_trace: bool) -> anyhow::Result<()> {
         }),
         path: path.clone(),
         startup_trace,
-    }))?;
+    }));
+    let _ = ACTIVE.set(logger);
+    log::set_logger(logger)?;
     log::set_max_level(log::LevelFilter::Info);
     if let Some(error) = archive_error {
         argus_core::diagnostics::file_failure("diagnostic log format archive", &path, &error);

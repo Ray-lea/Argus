@@ -13,7 +13,7 @@ pub(crate) use windows::*;
 pub(crate) fn register_view_providers() {
     #[cfg(target_os = "windows")]
     {
-        argus_view_logic::collation::set_provider(collation::Win32CollationProvider::default());
+        argus_view_logic::collation::set_provider(collation::Win32CollationProvider);
         argus_view_logic::regional::set_provider(regional::Win32RegionalProvider);
     }
 }

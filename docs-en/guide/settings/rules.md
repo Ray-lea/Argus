@@ -2,7 +2,7 @@
 
 Rules automatically set process priority or Efficiency mode when a program starts. This page describes how to create rules in the **Rules** section on the Settings page, what each rule contains, how matching works, and how execution results are reported.
 
-Enter a program name at the top of the section (for example, `chrome.exe`) and click **Add** to create a rule. You can also right-click a process in the process list and choose **Add rule** to create one prefilled with that process's priority and Efficiency mode.
+Enter a program name at the top of the section (for example, `chrome.exe`) and click **Add** to create a rule. You can also right-click a process in the process list and choose **Advanced → Add rule** to create one prefilled with that process's priority and Efficiency mode.
 
 Each rule includes:
 

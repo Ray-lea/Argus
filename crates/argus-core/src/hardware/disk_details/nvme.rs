@@ -147,6 +147,40 @@ pub(super) fn health(data: &[u8], version: Option<NvmeVersion>) -> Option<NvmeHe
     })
 }
 
+/// The composite temperature (Kelvin) of a SMART / Health log, with the
+/// checks `health` makes on the page.
+#[cfg(any(windows, test))]
+pub(super) fn composite_kelvin(data: &[u8]) -> Option<u16> {
+    let data = data.get(..512)?;
+    if data.iter().all(|b| *b == 0) || data.iter().all(|b| *b == 255) {
+        return None;
+    }
+    reported(u16_at(data, 1))
+}
+
+/// The warning composite temperature threshold (WCTEMP, Kelvin) of an
+/// Identify Controller page, with the checks `identify` makes on the page.
+#[cfg(any(windows, test))]
+pub(super) fn warning_kelvin(data: &[u8]) -> Option<u16> {
+    let data = data.get(..4096)?;
+    if data.iter().all(|b| *b == 0) || data.iter().all(|b| *b == 255) {
+        return None;
+    }
+    reported(u16_at(data, 266))
+}
+
+/// Whole degrees Celsius, as Windows reports an NVMe drive's Kelvin through
+/// `StorageDeviceTemperatureProperty`.
+#[cfg(any(windows, test))]
+pub(super) fn whole_celsius(kelvin: u16) -> i32 {
+    i32::from(kelvin) - 273
+}
+
+#[cfg(any(windows, test))]
+fn reported(kelvin: u16) -> Option<u16> {
+    (kelvin != 0 && kelvin != u16::MAX).then_some(kelvin)
+}
+
 #[cfg(any(windows, test))]
 fn temperature(kelvin: u16) -> NvmeTemperature {
     NvmeTemperature {
@@ -253,6 +287,29 @@ mod tests {
         assert!(value.available_spare_percent.is_none());
         assert!(value.spare_threshold_percent.is_none());
         assert!(value.temperature.celsius.is_none());
+    }
+
+    #[test]
+    fn the_sampler_reads_the_same_composite_temperature_and_threshold() {
+        assert_eq!(composite_kelvin(&sample()), Some(323));
+        assert_eq!(whole_celsius(323), 50);
+        for len in 0..512 {
+            assert!(composite_kelvin(&sample()[..len]).is_none());
+        }
+        assert!(composite_kelvin(&[0; 512]).is_none());
+        assert!(composite_kelvin(&[255; 512]).is_none());
+        let mut data = sample();
+        data[1..3].copy_from_slice(&0u16.to_le_bytes());
+        assert!(composite_kelvin(&data).is_none());
+
+        let mut data = [0; 4096];
+        data[24..32].copy_from_slice(b"Example ");
+        assert!(warning_kelvin(&data).is_none());
+        data[266..268].copy_from_slice(&357u16.to_le_bytes());
+        assert_eq!(warning_kelvin(&data), Some(357));
+        assert_eq!(whole_celsius(357), 84);
+        assert!(warning_kelvin(&data[..4095]).is_none());
+        assert!(warning_kelvin(&[255; 4096]).is_none());
     }
 
     #[test]

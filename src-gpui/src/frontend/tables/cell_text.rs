@@ -135,6 +135,29 @@ impl ShapePool {
 pub(super) struct ShapePoolHandle(Rc<RefCell<ShapePool>>);
 
 impl ShapePoolHandle {
+    pub(super) fn retained(&self) -> argus_core::diagnostics::memory::Estimate {
+        use argus_core::diagnostics::memory::Estimate;
+        let pool = self.0.borrow();
+        let mut total = Estimate::default();
+        for map in [&pool.active, &pool.warm] {
+            total += Estimate::map(map);
+            // Bound glyph sampling independently of table size.
+            let mut bytes = 0;
+            for (key, shape) in map.iter().take(32) {
+                let line = &shape.line.unwrapped_layout;
+                bytes += key.text.len()
+                    + line.runs.capacity() * size_of::<gpui_kit::gpui::ShapedRun>()
+                    + line
+                        .runs
+                        .iter()
+                        .map(|r| r.glyphs.capacity() * size_of::<gpui_kit::gpui::ShapedGlyph>())
+                        .sum::<usize>();
+            }
+            total.bytes += bytes * map.len() / map.len().clamp(1, 32);
+        }
+        total
+    }
+
     pub(super) fn run_buffer_bytes(
         &self,
         seen: &mut std::collections::HashSet<*const gpui_kit::gpui::LineLayout>,
@@ -612,6 +635,13 @@ impl CellPaint {
     }
 }
 
+/// Whether text at the start or the `end` of its cell is on the right: a
+/// right-to-left interface is the mirror image of the other, and text placed
+/// here does not go through the layout that mirrors the elements beside it.
+fn at_right(end: bool, mirrored: bool) -> bool {
+    end != mirrored
+}
+
 impl CellText {
     /// Where the `div`'s flex layout and the device-pixel snapping put the
     /// text's box (`gpui::taffy`), and the line it shows. In device pixels:
@@ -694,7 +724,8 @@ impl CellText {
         } else {
             snapped.width
         };
-        let x = if self.end {
+        let mirrored = gpui_kit::gpui::is_right_to_left_interface();
+        let x = if at_right(self.end, mirrored) {
             width - padding - box_width
         } else {
             padding
@@ -728,6 +759,13 @@ mod tests {
             font_family: None,
             max_width: max_width.map(px),
         }
+    }
+
+    #[test]
+    fn cells_keep_to_the_side_of_their_header_in_either_direction() {
+        // Text at the start and figures at the end, then their mirror image.
+        assert!(!super::at_right(false, false) && super::at_right(true, false));
+        assert!(super::at_right(false, true) && !super::at_right(true, true));
     }
 
     #[test]

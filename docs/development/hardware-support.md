@@ -1,0 +1,160 @@
+# 适配新硬件
+
+本页面向贡献者，说明如何根据用户提交的硬件适配报告增加处理器、主板、内存、固态硬盘与 USB 硬盘盒的支持，以及合并前需要的依据。用户提交报告的方法见[硬件适配](../guide/hardware-support.md)。
+
+## 报告的格式
+
+报告由摘要与一段 JSON 组成，由 `crates/argus-view-logic/src/hardware_report.rs` 生成。JSON 的主要字段如下：
+
+| 字段 | 内容 |
+| --- | --- |
+| `format` | 格式版本，字段含义改变时递增 |
+| `cpu`、`board`、`memory` | 硬件的型号信息 |
+| `items` | 特征码与原因，原因取自 `SupportGap::reason` |
+| `disks` | 未适配的磁盘，字段见表后 |
+| `sampleState` | 最近一次采样的结果，如 `sampled`、`sizeUnknown` |
+| `samples` | 首次与最近一次成功采样，每组 1 至 3 帧，间隔约 500 ms。最近一次尝试失败时保留已有的成功样本 |
+
+报告只含打开它的页面所对应的硬件；从**关于**页打开时包含全部。磁盘的 `smart` 逐条列出 SMART 属性，依次为编号、标志、当前值、最差值、阈值与六字节原始值，标志与原始值为十六进制，原始值保持设备返回的字节顺序。`usb` 为硬盘盒的厂商 ID、产品 ID 与版本号，`queries` 为各项查询的状态。
+
+每帧的 `table` 是 SMU 表的 Base64，解码后为小端序的 32 位浮点数，长度不超过首个 4 KiB 页面。`readings` 是其他传感器的对照读数，`unverified` 是按候选布局试算的数值。
+
+`ms` 是从本组开始采样到读完该帧的毫秒数。`referenceOffsetMs` 是对照读数完成时刻减去该帧读完时刻的毫秒数，负值表示对照读数较早。`packageIntervalMs` 是封装功耗所用的两次能量计数之间的毫秒数。旧报告缺少这两个可选字段时，时间关系标为未知。
+
+报告的字段逐项列出，不整体写入快照。新增字段时，更新[报告的内容](../guide/hardware-support.md#报告的内容)与 `PRIVACY.md`，并补充隐私测试。快照的字段用 `nothing_private_of_the_snapshot_gets_in`，磁盘的字段用 `a_disk_brings_its_attributes_and_nothing_of_its_owner`。
+
+## 核对报告
+
+`scripts/hardware-report.mjs` 逐份检查 Issue 或文件中的报告。遇到格式错误时指出来源，继续核对其他报告，最后以退出码 1 结束并暂停导出。
+
+```powershell
+node scripts/hardware-report.mjs 123                   # 读取 Issue 的正文与评论，需登录 gh
+node scripts/hardware-report.mjs report.md             # 读取保存的报告
+node scripts/hardware-report.mjs 123 --fixtures <目录>  # 另把采样写成测试数据
+```
+
+SMU 表按本地的布局或候选布局解码，逐字段列出每帧的数值与结论：
+
+| 结论 | 含义 |
+| --- | --- |
+| 相符 | 与独立的读数一致：内存频率对照内存速率，供电轨的功耗之和对照封装功耗 |
+| 不符 | 与独立的读数不一致，偏移可能有误 |
+| 超出范围 | 该位置不是这一字段 |
+| 无对照 | 数值合理，但报告中没有可对照的读数，需用其他工具的截图核对 |
+| 此型号待核对 | 布局仅在其他处理器型号上核对过，列出的数值供试算 |
+
+对照时间差的绝对值超过 250 ms 或未知时，跳过该帧的同期对照，仍可查看表内字段。封装功耗的计量间隔超过 1 秒或未知时，跳过功耗对照。比较空闲与负载两组数据前，先核对帧数和最近一次采样的状态。
+
+脚本另在整张表中查找随其他传感器同步变化的位置，例如封装功耗、每核功耗与频率。结果只是确定偏移的线索，仍需对照其他资料。读数在各帧之间变化太小时无法判断，应请报告者在高负载时重新采样。
+
+磁盘列出 SMART 属性，末列为原始值换算的十进制数。
+
+`--fixtures` 写出最后一份报告中每组采样的最后一帧（`.bin`）与对照读数（`.json`）。读数文件另含处理器的家族、型号与核心数、内存速率和相对时间，不含报告者的信息。特征码、处理器型号、表版本、本地大小和实际帧长都须匹配。任一目标文件已存在时停止写入。
+
+## 增加 SMU 表布局
+
+`crates/argus-service/vendor/cpu-layouts/` 中有两份布局：
+
+- `amd-smu.json`：已核对的布局，用于界面显示。
+- `amd-smu-candidates.json`：公开资料给出的表大小与少量偏移，只用于限定采样长度和生成 `unverified`，不用于界面显示。
+
+一个版本从候选变为正式支持的步骤如下：
+
+1. 用[核对脚本](#核对报告)对照报告中的空闲与负载两组数据，确认各字段与同一时刻的读数相符。
+2. 对照 HWiNFO 等工具的截图，确认单位与供电轨的名称。
+3. 把布局写入 `amd-smu.json`，只写已确认的字段。同一版本用于多个处理器型号时，用 `processor` 中的 `family`、`first` 和 `last` 限定家族与型号范围，含首尾两个型号。服务和核对脚本共用此条件。
+4. 从 `amd-smu-candidates.json` 删除该版本，更新 `manifest.json` 中的校验值与来源。
+5. 用 `--fixtures` 写出的数据增加测试，不写入报告者的其他信息。
+6. 在同型号的硬件上测试开发构建，确认读数后再合并。
+
+候选布局不直接作为正式布局使用。公开项目之间的偏移可能不一致，同一版本在不同型号上的字段也可能不同。
+
+候选中没有的版本不读取表的内容，报告的 `sampleState` 为 `sizeUnknown`。先从可靠来源确认表的大小，写入候选后发布，再请报告者采样。
+
+## 核对上游布局
+
+`scripts/smu-upstream.mjs` 比较上游项目与本地的 SMU 表布局，用于在用户反馈之前备好候选布局与表的大小。发布准备时手动运行：
+
+```powershell
+node scripts/smu-upstream.mjs        # 列出差异
+node scripts/smu-upstream.mjs --all  # 同时列出已接受的差异与原因
+node scripts/smu-upstream.mjs --json # 以 JSON 输出
+```
+
+脚本读取各项目默认分支的最新提交，并输出提交号。ZenStates-Core 提供表的大小与偏移，RyzenAdj 与 ryzen_smu 只用于核对大小。报告分为以下几类：
+
+| 类别 | 处理方法 |
+| --- | --- |
+| 本地没有的表版本 | 确认大小不是占位值后，写入 `amd-smu-candidates.json` |
+| 表大小与上游不同 | 改为各来源中的最小值；另有依据时保留，并写明原因 |
+| 候选布局的偏移与上游不同 | 按上游更新候选 |
+| 已适配布局的偏移与上游不同 | 对照实测数据，确认本地的偏移是否有误 |
+| 上游之间表大小不一致 | 确认本地取的是最小值，然后记为已接受的差异 |
+| ZenStates-Core 中已没有的版本 | 查看上游移除的原因 |
+
+脚本只输出报告，不修改布局。更新布局后，同时更新 `manifest.json` 中的校验值与来源。
+
+确认无需处理的差异记入 `scripts/smu-upstream.json`：从 `--json` 输出的 `open` 中复制该项，去掉 `changed`，并用 `reason` 写明原因。此后只有上游或本地的数值再次变化时，脚本才重新列出该项。
+
+网络请求失败或上游的格式无法解析时，脚本指出对应的项目与位置，以退出码 1 结束，不输出比较结果。上游的格式变化后，更新 `scripts/lib/smu-upstream.mjs` 中的解析。仅存在差异时，退出码为 0。
+
+## 核对 smartmontools 数据库
+
+`scripts/drivedb-upstream.mjs` 比较 smartmontools 的磁盘数据库（`drivedb.h`）与本地的型号，发布准备时手动运行：
+
+```powershell
+node scripts/drivedb-upstream.mjs        # 列出差异
+node scripts/drivedb-upstream.mjs --all  # 同时列出已接受的差异与原因
+node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"  # 查询一块磁盘
+```
+
+比较的内容分为两部分：
+
+- **USB-NVMe 桥接**：与 `usb_bridge.rs` 的型号表逐项比较。无需增加的设备记入 `scripts/drivedb-upstream.json` 的 `bridges`，并写明原因。
+- **磁盘系列**：列出上次核对以来上游增加、修改与删除的系列。处理完毕后，把脚本输出的提交号写入同一文件的 `commit`。
+
+`--model` 列出匹配该型号的系列、限定的固件与属性名称，`*` 标出 smartctl 采用的一项。同一型号匹配多个系列时，说明它使用过不同的主控。
+
+网络请求失败或上游的格式无法解析时，脚本以退出码 1 结束；仅存在差异时，退出码为 0。
+
+## 增加主板传感器芯片
+
+特征码 `superio:` 后为芯片的 ID。报告只含芯片 ID，不含寄存器内容：读取未知芯片的寄存器可能改变芯片的状态。
+
+增加芯片时，以数据手册或 Linux 内核的 hwmon 驱动为依据，确认进入配置模式的方法、监测基址与寄存器。访问规则见[SMU 与主板传感器](../architecture/privileged-service/sensors.md#smu-与主板传感器)。主板电压的分压与接线因型号而异，未确认的不显示。
+
+## 增加处理器系列
+
+处理器的支持范围由 `crates/argus-service/src/sensors/cpu.rs` 的 `module_for` 决定。新系列需要已签名的 PawnIO 模块支持，并确认温度与能量寄存器的含义。Argus 只读取模块开放的寄存器，不自行编写或签名驱动模块。
+
+海光处理器（`HygonGenuine`）沿用 AMD 的架构，但 PawnIO 的 `AMDFamily17` 模块只接受厂商为 AMD 的处理器。支持海光需要上游先放开这一限制并重新签名，提交适配数据没有帮助，因此界面只说明原因，不提供提交入口（`SupportGap::reportable`）。
+
+## 增加内存控制器
+
+特征码 `memory:` 后为处理器的厂商、家族与型号，以及内存类型。支持范围由 `crates/argus-service/src/sensors/cpu/memory/` 下的 `intel.rs` 与 `amd.rs` 按这三项共同决定。
+
+以处理器数据手册或 Linux 内核的 EDAC 驱动为依据，确认时序寄存器的偏移与位段，再与报告者提供的时序截图核对。服务器平台有多个内存控制器节点，不套用客户端平台的偏移。
+
+## 增加 SATA 固态硬盘
+
+特征码 `disk:` 后为型号，空格等字符改为连字符。型号与 SMART 属性的对应关系在 `crates/argus-core/src/hardware/disk_details/ata_health.rs` 的 `profile` 中，已适配的型号与单位见[ATA 健康数据](../architecture/core/disk-details.md#ata-健康数据)。
+
+1. 查找该型号所属的产品系列与主控。厂商文档或 smartmontools 的 `drivedb.h` 有说明时，以其为依据，后者可用[核对脚本](#核对-smartmontools-数据库)查询。
+2. 用报告中 `smart` 的原始值，与厂商工具显示的剩余寿命和累计读写核对，确定属性编号与单位。
+3. 同名型号可能使用不同主控。仅凭型号无法区分时，另以固件版本或特有的属性编号限定范围。多个品牌共用主控的型号写在 `ata_health/oem.rs` 中，同时核对型号、固件与属性编号。
+4. 用报告中的属性值增加测试，不写入报告者的其他信息。
+
+无法确认单位的属性不解析，界面仍显示原始属性表。
+
+## 增加 USB 桥接芯片
+
+特征码 `usb-bridge:` 后为厂商 ID 与产品 ID。型号表在 `crates/argus-core/src/hardware/disk_details/usb_bridge.rs` 的 `TABLE` 中，匹配规则见[USB 桥接](../architecture/core/disk-details.md#usb-桥接)。
+
+只增加芯片型号已确认的设备，以 smartmontools 的 `drivedb.h` 或厂商资料为依据。不请报告者逐个尝试专用命令：同一命令在不同芯片上含义不同，可能使设备复位或断开。同一 ID 用于多种芯片时，另以报告中的 `revision` 限定版本号。
+
+## 适用于所有适配的要求
+
+- 只增加只读操作。需要写入寄存器、新的驱动模块或更高权限时，先在 Issue 中讨论。
+- 写明每个字段的来源，例如数据手册、内核驱动或报告编号。
+- 无法确认的字段保留缺失，界面显示“—”。
+- 在同一提交中更新[支持的硬件](../guide/hardware-support/supported.md)：按产品系列填写，不列 SMU 表版本号、偏移与设备 ID。

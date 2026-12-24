@@ -902,6 +902,71 @@
 .footer-links a:hover {
   color: var(--ink);
 }
+.footer-sponsors {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--stroke);
+  --sponsor-lh: 18px;
+  --sponsor-lw: 96px;
+}
+.footer-sponsors > span {
+  color: var(--ink-3);
+  font-size: 0.78125rem;
+}
+.footer-sponsors ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 26px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.footer-sponsors li a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  transition: transform 200ms var(--ease);
+}
+.footer-sponsors li a:hover {
+  transform: translateY(-1px);
+}
+.footer-sponsors-cta {
+  margin-left: auto;
+  color: var(--ink-2);
+  font-size: 0.78125rem;
+  text-decoration: none;
+  transition: color 160ms ease;
+}
+.footer-sponsors-cta:hover {
+  color: var(--accent-text);
+}
+
+/* Shared inline sponsor SVG sizing & theme switching */
+.sponsor-logo {
+  display: inline-flex;
+  align-items: center;
+}
+.sponsor-logo svg {
+  display: block;
+  width: auto;
+  height: var(--sponsor-lh, 20px);
+  max-width: var(--sponsor-lw, 136px);
+}
+.sponsor-logo-dark {
+  display: none;
+}
+:root[data-theme="dark"] .sponsor-logo-light {
+  display: none;
+}
+:root[data-theme="dark"] .sponsor-logo-dark {
+  display: inline-flex;
+}
+
 .footer-fine {
   grid-column: 1 / -1;
   color: var(--ink-3);
@@ -988,6 +1053,10 @@
 .site-prose th {
   font-weight: 600;
 }
+/* Policies read in a narrower column whose panel the text and the privacy
+   table fill, instead of a 72ch measure inside a site-wide panel. */
+.policy { --max: 960px; }
+.policy .site-prose { max-width: none; }
 .privacy-content table { table-layout: fixed; }
 .privacy-content th:first-child { width: 20%; }
 .privacy-content th:nth-child(2) { width: 45%; }

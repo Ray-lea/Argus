@@ -62,6 +62,20 @@ test("sides take turns and assignments split at the first equals sign", () => {
   assert.throws(() => assignments(["NOVALUE"]), /NAME=VALUE/);
 });
 
+test("a zero baseline still contributes to direction, but has no percentage change", () => {
+  const pair = (a, b) => ({
+    base: phaseFigures(result(1e9, 100, { gpuBusiestEnginePercent: a })),
+    new: phaseFigures(result(1e9, 100, { gpuBusiestEnginePercent: b })),
+  });
+  const report = compare([pair(0, 2)]);
+  const gpu = (phases) => phases[0].rows.find((row) => row.key === "gpuBusiestEnginePercent");
+  assert.equal(gpu(report).higher, 1);
+  assert.equal(gpu(report).change, null);
+  assert.match(format(report).join("\n"), /GPU busiest engine %.*higher/m);
+  const mixed = gpu(compare([pair(0, 2), pair(2, 1), pair(0, 0)]));
+  assert.deepEqual([mixed.higher, mixed.lower, mixed.change], [1, 1, -0.5]);
+});
+
 test("pairs are compared by the median of their changes", () => {
   const pair = (base, fresh, frames = [1200, 1200]) => ({ base: phaseFigures(result(base, frames[0])), new: phaseFigures(result(fresh, frames[1])) });
   const [phase] = compare([pair(12e9, 9e9), pair(10e9, 8e9), pair(12e9, 9.6e9)]);

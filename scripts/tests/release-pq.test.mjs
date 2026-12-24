@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
@@ -27,6 +27,8 @@ test("statements and artifact names follow the Rust crate", () => {
   assert.equal(artifactOf("Argus_1.2.3-beta.1_x64-setup.exe"), "windows-x86_64-installer");
   assert.equal(artifactOf("Argus_1.2.3_arm64-setup.exe"), "windows-aarch64-installer");
   assert.equal(artifactOf("release-notes.json"), "release-notes");
+  assert.equal(artifactOf("release-notes.uk-UA.json"), "release-notes");
+  assert.equal(artifactOf("release-notes.uk.json"), null);
   assert.equal(artifactOf("Argus_1.2.3_x64.exe"), null);
   assert.equal(artifactOf("stable-notes.json"), null);
   const sha512 = createHash("sha512").update("x").digest("hex");
@@ -54,19 +56,40 @@ test("check-signature and manifest require the ML-DSA signature once keys are li
   await writeFile(join(f.root, installer), body);
   await writeFile(join(f.root, `${installer}.sig`), f.minisign(body, "1.2.3"));
   await writeFile(join(f.root, `${installer}.pqsig`), pqSign("windows-x86_64-installer", "1.2.3", body));
-  f.run("release-notes", "1.2.3", "release-notes.json");
-  const notes = readFileSync(join(f.root, "release-notes.json"));
-  await writeFile(join(f.root, "release-notes.json.sig"), f.minisign(notes, "1.2.3"));
-  await writeFile(join(f.root, "release-notes.json.pqsig"), pqSign("release-notes", "1.2.3", notes));
+  f.run("release-notes", "1.2.3", "notes");
+  const signNotes = async (name) => {
+    const notes = readFileSync(join(f.root, "notes", name));
+    await writeFile(join(f.root, "notes", `${name}.sig`), f.minisign(notes, "1.2.3"));
+    await writeFile(join(f.root, "notes", `${name}.pqsig`), pqSign("release-notes", "1.2.3", notes));
+  };
+  const byLanguage = readdirSync(join(f.root, "notes")).filter((name) => /^release-notes\.[\w-]+\.json$/.test(name));
+  assert(byLanguage.includes("release-notes.en-US.json"));
+  for (const name of ["release-notes.json", ...byLanguage]) await signNotes(name);
 
   assert.match(f.run("check-signature", "1.2.3", installer, `${installer}.sig`), new RegExp(fixture.keyId));
-  assert.match(f.run("check-signature", "1.2.3", "release-notes.json", "release-notes.json.sig"), /release-notes/);
+  assert.match(f.run("check-signature", "1.2.3", "notes/release-notes.json", "notes/release-notes.json.sig"), /release-notes/);
+  assert.match(
+    f.run("check-signature", "1.2.3", "notes/release-notes.en-US.json", "notes/release-notes.en-US.json.sig"),
+    /release-notes/,
+  );
   const manifest = () =>
-    JSON.parse(f.run("manifest", "1.2.3", installer, `${installer}.sig`, "release-notes.json", "release-notes.json.sig"));
+    JSON.parse(f.run("manifest", "1.2.3", installer, `${installer}.sig`, "notes/release-notes.json", "notes/release-notes.json.sig"));
   const listed = manifest();
   for (const key of ["windows-x86_64", "windows-x86_64-nsis"])
     assert.equal(listed.platforms[key].pqSignature, readFileSync(join(f.root, `${installer}.pqsig`), "utf8"));
-  assert.equal(listed.argus.pqSignature, readFileSync(join(f.root, "release-notes.json.pqsig"), "utf8"));
+  assert.equal(listed.argus.pqSignature, readFileSync(join(f.root, "notes/release-notes.json.pqsig"), "utf8"));
+  // The manifest of 0.9.0 and later lists the files by language, without the notes.
+  const split = JSON.parse(f.run("manifest", "1.2.3", installer, `${installer}.sig`, "--split-notes", "notes"));
+  assert.equal(split.argus, undefined);
+  assert.deepEqual([...split.notes].sort(), byLanguage.map((name) => name.split(".")[1]).sort());
+  assert.equal(split.notes[0], "zh-CN");
+  // Each file the app downloads: the text as signed, with both signatures.
+  f.run("notes-envelopes", "1.2.3", "notes", "assets");
+  const envelope = JSON.parse(readFileSync(join(f.root, "assets/release-notes.en-US.json"), "utf8"));
+  assert.equal(envelope.releaseNotes, readFileSync(join(f.root, "notes/release-notes.en-US.json"), "utf8"));
+  assert.equal(envelope.signature, readFileSync(join(f.root, "notes/release-notes.en-US.json.sig"), "utf8").trim());
+  assert.equal(envelope.pqSignature, readFileSync(join(f.root, "notes/release-notes.en-US.json.pqsig"), "utf8"));
+  assert(!existsSync(join(f.root, "assets/release-notes.json")));
 
   // Signed for the other architecture: refused.
   await writeFile(join(f.root, `${installer}.pqsig`), pqSign("windows-aarch64-installer", "1.2.3", body));
@@ -79,7 +102,7 @@ test("check-signature and manifest require the ML-DSA signature once keys are li
 
   // Before keys are listed, releases are signed and checked as before.
   await f.configure({});
-  assert.doesNotMatch(f.run("check-signature", "1.2.3", "release-notes.json", "release-notes.json.sig"), /Post-quantum signature by/);
+  assert.doesNotMatch(f.run("check-signature", "1.2.3", "notes/release-notes.json", "notes/release-notes.json.sig"), /Post-quantum signature by/);
   const plain = manifest();
   assert.equal(plain.platforms["windows-x86_64"].pqSignature, undefined);
   assert.equal(plain.argus.pqSignature, undefined);

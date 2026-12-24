@@ -6,37 +6,19 @@
   "saveFailed": "Couldn't save the setting: {error}",
   "welcome": {
     "title": "Welcome to Argus",
-    "body": "Argus is a modern task manager for Windows. It shows processes, performance, services, startup apps and network connections, and keeps a history of resource usage. The next few steps set up the essentials. Every step can be skipped, and everything can be changed later in Settings.",
-    "language": "Display language"
-  },
-  "portable": {
-    "title": "This is the portable version",
-    "update": "No in-app updates: new versions are downloaded and replaced by hand",
-    "shortcuts": "No Start menu shortcut or uninstall entry",
-    "service": "The privileged service and Task Manager replacement don't update automatically",
-    "advice": "The installed version is recommended for everyday use.",
-    "website": "Download from the website",
-    "github": "Download from GitHub"
+    "intro": "<b>Argus is free and open source.</b> It can end processes, control services and obtain administrator rights, so download it only from these two official sources.",
+    "only": "{site} is the only official website, with no other domains or distribution partners."
   },
   "display": {
     "title": "Display and refresh",
-    "body": "Choose the navigation position, animations and refresh rate.",
-    "nav": "Navigation position",
     "navHint": "The side pane shows only icons by default and expands to show page names.",
-    "motion": "Interface animations",
     "motionHint": "Transitions when switching pages and opening menus and dialogs.",
-    "chart": "Chart animations",
-    "chartHint": "Higher frame rates are smoother but use more resources.",
-    "interval": "Refresh rate",
     "intervalHint": "Shorter intervals keep data more current but make Argus itself use more resources."
   },
   "background": {
     "title": "Stay in the background",
     "body": "Argus can stay in the tray, recording history and applying rules, ready when needed.",
-    "autostart": "Start when signing in to Windows",
     "autostartHint": "Starts silently in the system tray, without a window.",
-    "closeToTray": "Keep in the system tray when closed",
-    "closeToTrayHint": "When this is off, closing the window exits Argus.",
     "hotkey": "Press {hotkey} anytime to show or hide Argus; it can be changed in Settings.",
     "hotkeyOff": "The shortcut for showing or hiding Argus is turned off. It can be turned back on in Settings.",
     "hotkeyTaken": "{shortcut} is in use by Windows or another app (possibly another running Argus). Choose a different combination in Settings.",
@@ -53,18 +35,10 @@
   "update": {
     "title": "Stay up to date",
     "body": "Argus gets new versions from GitHub Releases. Installers must pass a signature check, and nothing is installed without confirmation.",
-    "check": "Check for updates automatically",
     "checkHint": "About a minute after start, then once a day.",
     "notifyHint": "Uses Windows notifications while Argus is hidden or inactive.",
-    "channel": "Update channel",
-    "stable": "Stable",
-    "beta": "Beta",
     "betaHint": "Beta also receives pre-releases: new features sooner, but possibly less stable.",
-    "route": "Download source",
     "routeAuto": "Automatic",
-    "routeDirect": "GitHub only",
-    "routeProxy": "GitHub proxy only",
-    "proxyNotice": "GitHub proxies are run by third parties and can see this PC's IP address and the files it downloads. Installers must pass signature and version checks.",
     "unavailable": "This version can't update itself."
   },
   "privilege": {
@@ -79,7 +53,6 @@
       "sensors": "Provide access to kernel sensors (the driver is enabled separately)"
     },
     "risk": "The permission belongs to the current Windows account: any program running under it can use these functions, which amounts to partial administrator rights. Only install it on an account you use yourself.",
-    "later": "Installing requires administrator permission. Skip this step to install or uninstall it later in Settings → Permissions.",
     "replace": "The following steps offer kernel sensors and Task Manager replacement.",
     "manage": "See the details, update or reinstall it in Settings → Permissions."
   },
@@ -93,7 +66,6 @@
     "needsService": "Install and start the privileged service first. An existing service that cannot connect can be updated in Settings.",
     "configureService": "Set up service",
     "enable": "Enable kernel sensors",
-    "later": "Off by default. Select Next to skip this option and enable it later in Settings → Permissions.",
     "manage": "View readings on the Performance page and turn sensors off in Settings → Permissions. Turning them off does not uninstall the shared driver."
   },
   "taskManager": {
@@ -101,7 +73,6 @@
     "body": "When on, Ctrl+Shift+Esc, Task Manager in the taskbar's context menu and the other ways to open Task Manager open Argus.",
     "scope": "This applies to the whole PC; other accounts still open Windows Task Manager. If Argus can't start, Windows Task Manager opens instead.",
     "undo": "It can be turned off anytime in Settings → Permissions, and a standalone recovery tool works even when the interface or the service can't run.",
-    "later": "Turning it on requires administrator permission. It can also be skipped and turned on later in Settings → Permissions.",
     "needsService": "The replacement relies on the privileged service; install and start it in the Privileged service step first."
   },
   "tips": {
@@ -114,6 +85,5 @@
     "history": "The History page records resource usage and the busiest processes at each moment; Watch process in a process's context menu keeps recording that program's readings",
     "ai": "Turn on Settings → AI access to let AI clients on this computer read processes, performance and history through MCP",
     "reopen": "This guide can be reopened anytime from the About page."
-  },
-  "administrator": "Allow Argus to run automatically as administrator to manage other users’ processes and startup items. Off by default; Windows requests authorization when first enabled."
+  }
 }

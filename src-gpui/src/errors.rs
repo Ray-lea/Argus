@@ -1,19 +1,19 @@
 //! Translates structured core and service errors into localized UI strings at
 //! the host/frontend boundary.
 
+use argus_app::plugins::PluginFailure;
 use argus_app::settings::transfer::{TransferError, TransferOp};
 use argus_core::actions::ActionError;
 use argus_core::filelock::RestartManagerError;
 use argus_core::handles::{HandleFailure, HandleScanIssue};
 use argus_core::{os_message, tr};
+use argus_plugin::PluginError;
 use argus_service::taskmgr::{self, Cause, ConflictDebugger, ConflictKind, TaskmgrDetail};
 use argus_service::{AdminError, DriverError, ForeignDriverReason, ServiceIssue, UnsafeReason};
 
 use crate::help::{Guided, Help};
 
-/// Windows's words for a Win32 code in the interface language where Windows
-/// has them, with the code after them; the code alone where the system has
-/// no message for it (`os_message::win32_text`).
+/// See [`os_message::win32_text`].
 pub(crate) fn win32_message(code: u32) -> String {
     os_message::win32_text(code)
 }
@@ -30,6 +30,41 @@ pub(crate) fn format_handle_scan_issue(issue: &HandleScanIssue) -> String {
         HandleScanIssue::UnresolvedName => tr!("core.handles.unresolvedName"),
         HandleScanIssue::UnknownTable => tr!("core.handles.unknownTable"),
         HandleScanIssue::UnknownFileType => tr!("core.handles.unknownFileType"),
+    }
+}
+
+/// Why a language plugin cannot be used, added or removed. Nothing of the
+/// plugin's own text is in it.
+pub(crate) fn plugin_failure(failure: &PluginFailure) -> String {
+    let invalid = |error: &PluginError| match error {
+        PluginError::TooLarge => tr!("settings.plugins.error.tooLarge"),
+        PluginError::NotUtf8 | PluginError::ByteOrderMark => {
+            tr!("settings.plugins.error.encoding")
+        }
+        PluginError::Malformed { line, column } => {
+            tr!(
+                "settings.plugins.error.malformed",
+                line = line,
+                column = column
+            )
+        }
+        PluginError::UnknownFormat => tr!("settings.plugins.error.newer"),
+        PluginError::UnknownKind => tr!("settings.plugins.error.kind"),
+        PluginError::Field(field) => {
+            tr!("settings.plugins.error.field", field = field.name())
+        }
+        PluginError::TooManyTexts => tr!("settings.plugins.error.tooMany"),
+        PluginError::DuplicateKey => tr!("settings.plugins.error.duplicate"),
+    };
+    match failure {
+        PluginFailure::Invalid(error) => invalid(error),
+        PluginFailure::Missing => tr!("settings.plugins.error.missing"),
+        PluginFailure::Full => tr!(
+            "settings.plugins.error.full",
+            most = argus_app::plugins::MAX_PLUGINS
+        ),
+        PluginFailure::Linked => tr!("settings.plugins.error.linked"),
+        PluginFailure::Io(error) => os_message::io_error(error),
     }
 }
 
@@ -58,10 +93,8 @@ pub(crate) fn format_action_error(error: &ActionError) -> Option<String> {
     }
 }
 
-/// Windows's own words for an HRESULT with the code after them, as
-/// `windows::core::Error` prints itself; the code alone where the system has
-/// no message for it. Looked up here, so in the interface language where
-/// Windows has it and never in that of the service's account.
+/// Resolved in the host's UI language rather than the service's account.
+/// See [`os_message::hresult_text`].
 pub(crate) fn hresult_message(code: u32) -> String {
     os_message::hresult_text(code)
 }
@@ -163,37 +196,68 @@ pub(crate) fn format_transfer_error(op: TransferOp, error: &TransferError) -> St
     }
 }
 
+fn format_unsafe_path(
+    target: String,
+    reason: Option<UnsafeReason>,
+    item: Option<bool>,
+    path: Option<&str>,
+) -> String {
+    match (reason, item, path) {
+        (Some(UnsafeReason::Writable), Some(true), Some(path)) => {
+            tr!(
+                "security.unsafePath.itemWritable",
+                target = target,
+                path = path
+            )
+        }
+        (Some(UnsafeReason::Owner), Some(true), Some(path)) => {
+            tr!(
+                "security.unsafePath.itemOwner",
+                target = target,
+                path = path
+            )
+        }
+        (Some(UnsafeReason::ReparsePoint), Some(true), Some(path)) => {
+            tr!("security.unsafePath.itemLink", target = target, path = path)
+        }
+        (Some(UnsafeReason::Permissions), Some(true), Some(path)) => {
+            tr!(
+                "security.unsafePath.itemPermissions",
+                target = target,
+                path = path
+            )
+        }
+        (Some(UnsafeReason::Writable), Some(false), Some(path)) => {
+            tr!("security.unsafePath.writable", target = target, path = path)
+        }
+        (Some(UnsafeReason::Owner), Some(false), Some(path)) => {
+            tr!("security.unsafePath.owner", target = target, path = path)
+        }
+        (Some(UnsafeReason::ReparsePoint), Some(false), Some(path)) => {
+            tr!("security.unsafePath.link", target = target, path = path)
+        }
+        (Some(UnsafeReason::Permissions), Some(false), Some(path)) => {
+            tr!(
+                "security.unsafePath.permissions",
+                target = target,
+                path = path
+            )
+        }
+        _ => tr!("security.unsafePath.general", target = target),
+    }
+}
+
 pub(crate) fn format_service_issue(issue: &ServiceIssue) -> String {
     match issue {
         ServiceIssue::Busy => tr!("service.busy"),
         ServiceIssue::UnsafePath {
-            reason,
-            item,
-            path: Some(path),
-            ..
-        } if reason.is_some() && item.is_some() => {
-            let reason = reason.unwrap();
-            let item = item.unwrap();
-            match (item, reason) {
-                (true, UnsafeReason::Writable) => {
-                    tr!("service.unsafePathItemWritable", path = path)
-                }
-                (true, UnsafeReason::Owner) => tr!("service.unsafePathItemOwner", path = path),
-                (true, UnsafeReason::ReparsePoint) => {
-                    tr!("service.unsafePathItemLink", path = path)
-                }
-                (true, UnsafeReason::Permissions) => {
-                    tr!("service.unsafePathItemPermissions", path = path)
-                }
-                (false, UnsafeReason::Writable) => tr!("service.unsafePathWritable", path = path),
-                (false, UnsafeReason::Owner) => tr!("service.unsafePathOwner", path = path),
-                (false, UnsafeReason::ReparsePoint) => tr!("service.unsafePathLink", path = path),
-                (false, UnsafeReason::Permissions) => {
-                    tr!("service.unsafePathPermissions", path = path)
-                }
-            }
-        }
-        ServiceIssue::UnsafePath { .. } => tr!("service.unsafePath"),
+            reason, item, path, ..
+        } => format_unsafe_path(
+            tr!("security.target.service"),
+            *reason,
+            *item,
+            path.as_deref(),
+        ),
         ServiceIssue::OtherOwner => tr!("service.otherOwner"),
         ServiceIssue::Incompatible => tr!("service.incompatible"),
         ServiceIssue::ForeignService => tr!("service.foreignService"),
@@ -253,37 +317,13 @@ pub(crate) fn format_driver_error(error: &DriverError) -> String {
         },
         DriverError::NotReady => tr!("sensorSetup.notReady"),
         DriverError::UnsafeDriverPath {
-            reason: Some(reason),
-            item: Some(item),
-            path: Some(path),
-            ..
-        } => match (*item, *reason) {
-            (true, UnsafeReason::Writable) => {
-                tr!("sensorSetup.unsafeDriverPathItemWritable", path = path)
-            }
-            (true, UnsafeReason::Owner) => {
-                tr!("sensorSetup.unsafeDriverPathItemOwner", path = path)
-            }
-            (true, UnsafeReason::ReparsePoint) => {
-                tr!("sensorSetup.unsafeDriverPathItemLink", path = path)
-            }
-            (true, UnsafeReason::Permissions) => {
-                tr!("sensorSetup.unsafeDriverPathItemPermissions", path = path)
-            }
-            (false, UnsafeReason::Writable) => {
-                tr!("sensorSetup.unsafeDriverPathWritable", path = path)
-            }
-            (false, UnsafeReason::Owner) => {
-                tr!("sensorSetup.unsafeDriverPathOwner", path = path)
-            }
-            (false, UnsafeReason::ReparsePoint) => {
-                tr!("sensorSetup.unsafeDriverPathLink", path = path)
-            }
-            (false, UnsafeReason::Permissions) => {
-                tr!("sensorSetup.unsafeDriverPathPermissions", path = path)
-            }
-        },
-        DriverError::UnsafeDriverPath { .. } => tr!("sensorSetup.unsafeDriverPath"),
+            reason, item, path, ..
+        } => format_unsafe_path(
+            tr!("security.target.driver"),
+            *reason,
+            *item,
+            path.as_deref(),
+        ),
         DriverError::WritableDriverStore => tr!("sensorSetup.writableDriverStore"),
         DriverError::UnsafeSetupPath => tr!("sensorSetup.unsafeSetupPath"),
         DriverError::LegacyLayout => tr!("sensorSetup.legacyLayout"),
@@ -759,7 +799,7 @@ mod tests {
                 });
                 assert!(text.contains(target), "missing path in: {text}");
                 assert!(
-                    !text.contains("sensorSetup."),
+                    !text.contains("sensorSetup.") && !text.contains("security."),
                     "unresolved locale key: {text}"
                 );
                 assert!(
@@ -774,7 +814,7 @@ mod tests {
             path: None,
             code: Some(0x2000_0106),
         });
-        assert!(!fallback.contains("sensorSetup."));
+        assert!(!fallback.contains("sensorSetup.") && !fallback.contains("security."));
         assert!(seen.insert(fallback));
 
         let missing_file = r"C:\Windows\System32\drivers\PawnIO.sys";

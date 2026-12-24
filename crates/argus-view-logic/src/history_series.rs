@@ -38,7 +38,7 @@ pub const BANDED: i64 = 10 * SECOND;
 pub const STEP_CORNER: f32 = 2.5;
 /// The widest spacing of readings recorded while running: the slowest background
 /// refresh plus a frame. Points further apart than this break the line.
-const MAX_CADENCE: i64 = 35 * SECOND;
+const MAX_CADENCE: i64 = argus_core::history::MAX_CADENCE_MS;
 
 /// The bucket for a window of `span` drawn `width` pixels wide.
 pub fn bucket_for(span: i64, width: f32) -> i64 {
@@ -119,12 +119,33 @@ pub struct Gap {
     pub reason: GapReason,
 }
 
+/// A finite reading or a missing sample in one word. History already treats
+/// non-finite inputs as missing. Keep their sentinel private so arithmetic,
+/// interpolation and display always go through the optional value.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sample(u64);
+
+impl Sample {
+    const MISSING: Self = Self(f64::NAN.to_bits());
+
+    fn new(value: Option<f64>) -> Self {
+        match value {
+            Some(v) if v.is_finite() => Self(v.to_bits()),
+            _ => Self::MISSING,
+        }
+    }
+
+    fn get(self) -> Option<f64> {
+        (self != Self::MISSING).then(|| f64::from_bits(self.0))
+    }
+}
+
 /// One reading's values, one per point.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Column {
-    pub mean: Vec<Option<f64>>,
-    pub low: Vec<Option<f64>>,
-    pub high: Vec<Option<f64>>,
+    pub mean: Vec<Sample>,
+    pub low: Vec<Sample>,
+    pub high: Vec<Sample>,
 }
 
 /// Which of a column's values.
@@ -181,14 +202,11 @@ impl Points {
         keys: Vec<String>,
     ) -> Self {
         let n = answer.ts.len();
-        let fit = |mut list: Vec<Option<f64>>| {
-            for slot in &mut list {
-                if slot.is_some_and(|v| !v.is_finite()) {
-                    *slot = None;
-                }
-            }
-            list.resize(n, None);
-            list
+        let fit = |list: Vec<Option<f64>>| {
+            let mut values = Vec::with_capacity(n);
+            values.extend(list.into_iter().take(n).map(Sample::new));
+            values.resize(n, Sample::MISSING);
+            values
         };
         let bucket = if answer.bucket > 0 {
             answer.bucket
@@ -283,9 +301,9 @@ impl Points {
         let added = newer.ts.len();
         for (key, column) in &newer.columns {
             let entry = self.columns.entry(key.clone()).or_insert_with(|| Column {
-                mean: vec![None; keep],
-                low: vec![None; keep],
-                high: vec![None; keep],
+                mean: vec![Sample::MISSING; keep],
+                low: vec![Sample::MISSING; keep],
+                high: vec![Sample::MISSING; keep],
             });
             entry.mean.extend_from_slice(&column.mean);
             entry.low.extend_from_slice(&column.low);
@@ -293,9 +311,9 @@ impl Points {
         }
         for (key, column) in self.columns.iter_mut() {
             if !newer.columns.contains_key(key) {
-                column.mean.resize(keep + added, None);
-                column.low.resize(keep + added, None);
-                column.high.resize(keep + added, None);
+                column.mean.resize(keep + added, Sample::MISSING);
+                column.low.resize(keep + added, Sample::MISSING);
+                column.high.resize(keep + added, Sample::MISSING);
             }
         }
         self.ts.extend_from_slice(&newer.ts);
@@ -336,7 +354,6 @@ impl Points {
             .chain((0..fine.ts.len()).map(|i| (fine, i)))
             .chain((after..coarse.ts.len()).map(|i| (coarse, i)))
             .collect();
-        let value = |points: &Points, key: &str, part: Part, i: usize| points.value(key, part, i);
         let mut columns = HashMap::new();
         for key in coarse.columns.keys().chain(fine.columns.keys()) {
             if columns.contains_key(key) {
@@ -345,7 +362,7 @@ impl Points {
             let part = |part: Part| {
                 picks
                     .iter()
-                    .map(|(points, i)| value(points, key, part, *i))
+                    .map(|(points, i)| Sample::new(points.value(key, part, *i)))
                     .collect::<Vec<_>>()
             };
             columns.insert(
@@ -397,7 +414,7 @@ impl Points {
     /// a range in buckets: the bucket still filling left out (its value moved
     /// with every reading), and one coming in cut short there, its values
     /// eased in from those before it as far as it has come.
-    pub fn until(&self, cutoff: i64) -> Points {
+    pub fn until(&self, cutoff: i64) -> std::borrow::Cow<'_, Points> {
         let keep = self.ts.partition_point(|at| *at < cutoff);
         let whole = keep == self.ts.len()
             && self
@@ -406,7 +423,7 @@ impl Points {
                 .zip(self.span.last())
                 .is_none_or(|(at, span)| at + span <= cutoff);
         if whole {
-            return self.clone();
+            return std::borrow::Cow::Borrowed(self);
         }
         let mut out = self.clone();
         out.ts.truncate(keep);
@@ -434,14 +451,14 @@ impl Points {
                 let eased = 1. - (1. - come.clamp(0., 1.)).powi(3);
                 for column in out.columns.values_mut() {
                     for list in [&mut column.mean, &mut column.low, &mut column.high] {
-                        if let (Some(was), Some(is)) = (list[before], list[last]) {
-                            list[last] = Some(was + (is - was) * eased);
+                        if let (Some(was), Some(is)) = (list[before].get(), list[last].get()) {
+                            list[last] = Sample::new(Some(was + (is - was) * eased));
                         }
                     }
                 }
             }
         }
-        out
+        std::borrow::Cow::Owned(out)
     }
 
     /// Forgets points that ended before `before`, so a window following the
@@ -520,13 +537,13 @@ impl Points {
             Part::Low => &column.low,
             Part::High => &column.high,
         };
-        list.get(i).copied().flatten()
+        list.get(i)?.get()
     }
 
     pub fn has(&self, key: &str) -> bool {
         self.columns
             .get(key)
-            .is_some_and(|column| column.mean.iter().any(Option::is_some))
+            .is_some_and(|column| column.mean.iter().any(|v| v.get().is_some()))
     }
 
     /// Whether the line joins point `i` to the next: not across a recorded gap,
@@ -1028,6 +1045,30 @@ mod tests {
     }
 
     #[test]
+    fn sample_preserves_finite_bits_and_reserves_one_word_for_missing_values() {
+        use super::Sample;
+        assert_eq!(size_of::<Sample>(), size_of::<f64>());
+        for v in [
+            0.,
+            -0.,
+            f64::MIN,
+            f64::MAX,
+            f64::from_bits(1),
+            -12.345678901234,
+        ] {
+            assert_eq!(Sample::new(Some(v)).get().unwrap().to_bits(), v.to_bits());
+        }
+        for v in [
+            None,
+            Some(f64::NAN),
+            Some(f64::INFINITY),
+            Some(f64::NEG_INFINITY),
+        ] {
+            assert_eq!(Sample::new(v).get(), None);
+        }
+    }
+
+    #[test]
     fn a_newer_answer_replaces_the_points_from_its_start_on() {
         let first = json!({"bucket": 1000, "ts": [0, 1000, 2000], "span": [1000, 1000, 1000],
             "frame": [0, 0, 0], "series": {"cpu": {"mean": [1, 2, 3]}}, "settled": 2000});
@@ -1037,7 +1078,9 @@ mod tests {
         points.merge(Points::parse(&newer, &args(2000, 4000, 1000)));
         assert_eq!(points.ts, vec![0, 1000, 2000, 3000]);
         assert_eq!(
-            points.columns["cpu"].mean,
+            (0..4)
+                .map(|i| points.value("cpu", Part::Mean, i))
+                .collect::<Vec<_>>(),
             vec![Some(1.), Some(2.), Some(4.), Some(5.)]
         );
         assert_eq!(points.settled, 3000);

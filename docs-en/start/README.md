@@ -6,7 +6,7 @@ Argus is an open-source Windows task manager for viewing and managing processes,
 
 Argus is designed to be fast, modern, and information-rich: most page switches and sorts take a fraction of the time Windows Task Manager requires (see [Responsiveness](comparison.md#responsiveness)). It covers everyday Task Manager features and adds usage history, hardware sensors, disk health, network connections, and file lock detection, making it suitable for both daily monitoring and troubleshooting freezes, overheating, and resource leaks.
 
-The interface uses the Mica material, follows the Windows accent color and light or dark theme, and renders smooth charts synchronized to the display refresh rate. It is available in 9 languages: Simplified Chinese, Traditional Chinese, English, Spanish, German, Japanese, Korean, French, and Russian.
+The interface uses the Mica material, follows the Windows accent color and light or dark theme, and renders smooth charts synchronized to the display refresh rate. It is available in 14 languages: Simplified Chinese, Traditional Chinese, English, Spanish, German, Japanese, Korean, French, Russian, Turkish, Brazilian Portuguese, Ukrainian, Arabic, and Hebrew.
 
 ## Main features
 
@@ -14,7 +14,7 @@ The table below lists Argus's main features and where to learn more:
 
 | Feature | Description | Details |
 | --- | --- | --- |
-| Processes | View by apps, process tree, or flat list with search, sorting, and ending process trees | [Processes](../guide/processes.md) |
+| Processes | View by apps, process tree, flat list, or distribution with search, sorting, and ending process trees; marks 32-bit, not-responding, and signature-problem programs beside their names | [Processes](../guide/processes.md) |
 | Performance | Per-core CPU usage, clock speed, temperature, and power, plus memory, disk, network, and GPU | [Performance](../guide/performance.md) |
 | History | Pick a time range and click any point on the chart to inspect the busiest processes at that moment | [History](../guide/history.md) |
 | Services and startup | Start, stop, and delete services, change startup types; enable, disable, or delete startup apps | [Services and startup](../guide/services.md) |

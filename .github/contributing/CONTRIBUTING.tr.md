@@ -1,19 +1,21 @@
 # Katkıda Bulunma
 
-[简体中文](../CONTRIBUTING.md) · [繁體中文](CONTRIBUTING.zh-TW.md) · [English](CONTRIBUTING.en.md) · [Español](CONTRIBUTING.es.md) · [Deutsch](CONTRIBUTING.de.md) · [日本語](CONTRIBUTING.ja.md) · [한국어](CONTRIBUTING.ko.md) · [Français](CONTRIBUTING.fr.md) · [Русский](CONTRIBUTING.ru.md) · **Türkçe**
+[简体中文](../CONTRIBUTING.md) · [繁體中文](CONTRIBUTING.zh-TW.md) · [English](CONTRIBUTING.en.md) · [Español](CONTRIBUTING.es.md) · [Deutsch](CONTRIBUTING.de.md) · [日本語](CONTRIBUTING.ja.md) · [한국어](CONTRIBUTING.ko.md) · [Français](CONTRIBUTING.fr.md) · [Русский](CONTRIBUTING.ru.md) · **Türkçe** · [Português (Brasil)](CONTRIBUTING.pt-BR.md)
 
 Argus'a gösterdiğiniz ilgi için teşekkür ederiz. Bir sorun bildirimi (issue) veya çekme isteği (pull request) açmadan önce lütfen bu kılavuzu okuyun.
 
 ## Sorun Bildirme
 
-- Issue şablonları hata raporları, hatalı okumalar, özellik istekleri ve çeviri sorunlarını kapsar; kullanım soruları için [Tartışmalar](https://github.com/Ray-lea/Argus/discussions/categories/q-a) bölümünü kullanın. Her issue içinde yalnızca tek bir soruna veya isteğe yer verin.
+- Issue şablonları hata raporları, hatalı okumalar, donanım desteği, özellik istekleri ve çeviri sorunlarını kapsar; kullanım soruları için [Tartışmalar](https://github.com/Ray-lea/Argus/discussions/categories/q-a) bölümünü kullanın. Her issue içinde yalnızca tek bir soruna veya isteğe yer verin.
+- Özellik önermeden önce [planlanmayan isteklere](../../docs/not-planned.md) (Çince) bakın.
 - Hata raporları ve okuma anomalileri tanılama bilgisi gerektirir: **Hakkında** sayfasını açın, **Tanılama bilgilerini kopyala** düğmesine tıklayın ve sonucu (sürüm, çalışma durumu, donanım ve ekran ayarları) yapıştırın. Eski bir derlemede bu düğme yoksa veya Argus başlatılamıyorsa, tam Argus sürümünü, Windows sürümünü ve kurulum yöntemini belirtin.
 - Hata raporları ve okuma anomalileri mutlaka tanılama günlüklerini içermelidir; günlük içermeyen issue'lar doğrudan kapatılır. Günlükler **Hakkında → Günlük klasörünü aç** yolunda bulunur. Argus başlatılamıyorsa, Dosya Gezgini adres çubuğuna `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics` yazın. Olayı kapsayan günlükleri ekleyin ve saat ile saat dilimini belirtin. Sistem donmaları veya mavi ekranlar (BSOD) için, formu doldurmak amacıyla çökertmeyi yeniden tetiklemek yerine mevcut günlükleri ekleyin.
+- Argus bir donanımın henüz desteklenmediğini bildirirse donanım desteği şablonunu kullanın: **Hakkında → Donanım desteği** bölümünde **Görüntüle** düğmesine, ardından **Raporu kopyala** düğmesine tıklayın ve sonucu yapıştırın. Günlük eklemek gerekmez. Raporun içeriği ve sonraki adımlar için [donanım desteği](../../docs/guide/hardware-support.md) (Çince) sayfasına bakın. Destek kodunu kendiniz yazmadan önce [yeni donanım ekleme](../../docs/development/hardware-support.md) (Çince) sayfasını okuyun.
 - Güvenlik açıklarını herkese açık şekilde paylaşmayın; bunları [güvenlik politikasına](../SECURITY.md) (Çince) göre gizli olarak bildirin.
 
 ## Çekme İstekleri (Pull Requests)
 
-- Daha büyük değişiklikler (yeni özellikler, mimari değişiklikler, yeni bağımlılıklar) için yönü tartışmak üzere önce bir issue açın.
+- Daha büyük değişiklikler (yeni özellikler, mimari değişiklikler, yeni bağımlılıklar) için önce [planlanmayan isteklere](../../docs/not-planned.md) (Çince) bakın, ardından yönü tartışmak üzere bir issue açın.
 - Her çekme isteğini tek bir konuya odaklı tutun.
 - Yönetici ayrıcalıkları veya bir çekirdek sürücüsü gerektiren özellikler için gereksinimi ve güvenlik sınırını açıklayan bir issue açarak başlayın.
 

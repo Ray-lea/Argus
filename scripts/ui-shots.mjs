@@ -5,10 +5,10 @@
 //   node scripts/ui-shots.mjs <label> <steps.json> [--live | --fixture PATH]
 //     [--release | --executable PATH] [--probe PATH] [--width W --height H (logical)]
 //     [--theme dark|light] [--language <locale tag>] [--keep-executable]
-//     [--no-audit] [--audit-report-only]
+//     [--no-audit] [--audit-report-only] [--legacy-controls]
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 import { cleanupTestProfile, panics, testDirectories } from "./lib/owned-test.mjs";
@@ -54,17 +54,24 @@ const stepFileName = basename(stepsFile, ".json");
 const allowlist = loadAllowlist();
 const auditEnabled = !flag("--no-audit") && needs.audit;
 const auditReportOnly = flag("--audit-report-only");
+const legacyControls = flag("--legacy-controls");
 const auditsForSteps = stepAudits(steps, live);
 const output = resolve("target/native-validation", label);
 mkdirSync(output, { recursive: true });
 const metadata = JSON.parse(readFileSync("resources/app.json"));
 const identifier = `${metadata.identifier}.test.${label}`;
-const [config] = testDirectories(identifier);
+const [config, localData] = testDirectories(identifier);
 mkdirSync(config, { recursive: true });
 writeFileSync(
   resolve(config, "settings.json"),
   JSON.stringify({ language, theme: option("--theme", "dark"), closeToTray: false, updateCheck: false, ...needs.settings }),
 );
+for (const [to, from] of Object.entries(needs.files)) {
+  const path = resolve(localData, to);
+  mkdirSync(dirname(path), { recursive: true });
+  if (from === null) writeFileSync(path, "");
+  else copyFileSync(from, path);
+}
 // The development build is enough to look at the interface; measure with --release.
 const source = option("--executable", flag("--release") ? "target/release/argus.exe" : "target/debug/argus.exe");
 assert(existsSync(source), `${source} is missing: build it first`);
@@ -102,6 +109,8 @@ let exited = false;
 let exitCode;
 let error = "";
 child.stderr.on("data", (b) => (error += b));
+// A step sent after the probe ended: why it ended is told below.
+child.stdin.on("error", () => {});
 child.on("error", (e) => {
   error += e.message;
   exited = true;
@@ -137,13 +146,17 @@ const tool = (...toolArgs) => {
 };
 const recorded = (name) => events.find((e) => e.event === "recorded" && String(e.dir).endsWith(name));
 // Waits until the instance has nothing left to draw and no command pending
-// (test control `settle`). A build from before that control never answers:
-// after the first silence every settle is a fixed pause instead.
-let answersSettle;
+// (test control `settle`). With `--legacy-controls`, builds from before
+// `settle`/`inspectText` fall back after the first timeout to fixed pauses
+// and skip text audits; otherwise any timeout fails the run.
+let answersSettle = legacyControls ? undefined : true;
 const unsettled = [];
 const settle = async (name, within = 5000) => {
   if (answersSettle === false) return sleep(600);
-  const pending = next((e) => e.event === "ui-settled" && e.label === name, answersSettle ? within + 20000 : Math.max(within, 15000) + 5000);
+  const pending = next(
+    (e) => e.event === "ui-settled" && e.label === name,
+    answersSettle ? within + 20000 : Math.max(within, 15000) + 5000,
+  );
   send({ settle: name, within });
   try {
     const event = await pending;
@@ -154,14 +167,14 @@ const settle = async (name, within = 5000) => {
     }
     return event;
   } catch (cause) {
-    if (answersSettle) throw cause;
+    if (!legacyControls || answersSettle) throw cause;
     answersSettle = false;
     console.log("this build does not answer settle: fixed pauses instead");
     return sleep(600);
   }
 };
 
-let answersText;
+let answersText = legacyControls ? undefined : true;
 const textAudits = [];
 const inspectText = async (name) => {
   if (answersText === false) return null;
@@ -172,7 +185,7 @@ const inspectText = async (name) => {
     answersText = true;
     return event;
   } catch (cause) {
-    if (answersText) throw cause;
+    if (!legacyControls || answersText) throw cause;
     answersText = false;
     console.log("this build does not answer inspectText: text audit skipped");
     return null;
@@ -283,6 +296,9 @@ try {
 } catch (cause) {
   failures.push(String(cause?.message ?? cause));
 } finally {
+  // Exit as Argus's own exit does: closing the window would ask first while
+  // a monitor of the run is on screen (or keep running, as a run may set).
+  if (!exited) send({ exit: true });
   child.stdin.write("stop\n");
   for (let i = 0; i < 400 && !exited; i++) await sleep(50);
   if (!exited) {

@@ -46,6 +46,7 @@
     "hint": "La instalación requiere permiso de administrador. Argus se cierra brevemente y se vuelve a abrir en la misma página cuando finaliza la instalación.",
     "portable": "La versión portátil no se actualiza automáticamente. Descargue la nueva versión desde la página de lanzamiento.",
     "github": "Ver en GitHub",
+    "website": "Ver todos los cambios en el sitio web",
     "install": "Reiniciar y actualizar",
     "starting": "Iniciando…",
     "download": "Descargar",
@@ -55,7 +56,7 @@
   "service": {
     "title": "¿Actualizar el servicio privilegiado?",
     "body": "El servicio privilegiado es la versión {serviceVersion}, que no coincide con Argus {version}. Es posible que algunas funciones no funcionen. La actualización requiere permiso de administrador.",
-    "bodyOlder": "El servicio privilegiado es una versión anterior que no es compatible con Argus {version}. Hasta que se actualice, las acciones que necesitan derechos de administrador (finalizar procesos de administradores u otras cuentas, administrar servicios del sistema, cerrar conexiones de red, etc.) no se pueden completar y los datos que proporciona el servicio, como el tráfico de red por proceso, no se muestran. La actualización requiere permiso de administrador.",
+    "bodyOlder": "El servicio privilegiado es más antiguo y no es compatible con Argus {version}. Las acciones y datos que dependen del servicio no estarán disponibles hasta actualizarlo. Requiere autorización de administrador.",
     "confirm": "Actualizar servicio"
   },
   "notification": {

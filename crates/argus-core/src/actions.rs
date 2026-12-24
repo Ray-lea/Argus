@@ -26,12 +26,14 @@ use windows::Win32::System::Threading::{
 #[cfg(windows)]
 use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs, UnixBirthMs};
 #[cfg(windows)]
-use crate::process::{io_priority, list_lineage, memory_priority};
+use crate::process::{
+    core_map, io_priority, list_lineage, memory_priority, read_limits, set_affinity, set_sets,
+};
 #[cfg(windows)]
 use crate::util::{OwnedHandle, filetime_ticks};
 
 pub use crate::error::ActionError;
-pub use crate::process::{IoPriority, MemoryPriority};
+pub use crate::process::{CoreChange, CoreLimits, IoPriority, MemoryPriority, Processors};
 
 /// Identity verification policy when opening a process handle.
 #[cfg(windows)]
@@ -316,6 +318,46 @@ pub fn set_memory_priority(
         )
     }?;
     Ok(memory_priority(handle.0).unwrap_or(priority))
+}
+
+/// Changes the processors a process instance is kept to and returns what it
+/// ended up with, which can differ from what was asked: inside a job that
+/// limits the affinity, Windows reports success and changes nothing. Refused
+/// for processors the system does not have.
+#[cfg(windows)]
+pub fn set_cores(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    change: &CoreChange,
+) -> Result<CoreLimits, ActionError> {
+    use windows::Win32::System::Threading::PROCESS_SET_LIMITED_INFORMATION;
+    if !change.acceptable() {
+        return Err(ActionError::Refused);
+    }
+    let map = core_map().ok_or(ActionError::Failed)?;
+    if ![&change.sets, &change.affinity]
+        .into_iter()
+        .flatten()
+        .all(|processors| map.has(processors))
+    {
+        return Err(ActionError::Refused);
+    }
+    let mut access = PROCESS_ACCESS_RIGHTS::default();
+    if change.sets.is_some() {
+        access |= PROCESS_SET_LIMITED_INFORMATION;
+    }
+    if change.affinity.is_some() {
+        access |= PROCESS_SET_INFORMATION;
+    }
+    let policy = InstancePolicy::from_birth(create_time)?;
+    let handle = open_with_policy(pid, policy, access)?;
+    if let Some(affinity) = &change.affinity {
+        set_affinity(handle.0, &map, affinity)?;
+    }
+    if let Some(sets) = &change.sets {
+        set_sets(handle.0, &map, sets)?;
+    }
+    read_limits(handle.0, &map).ok_or(ActionError::Failed)
 }
 
 /// Turns efficiency mode on or off the way Task Manager does: EcoQoS (the
@@ -763,7 +805,7 @@ pub fn terminate_tree_with<E: From<ActionError>>(
 }
 
 #[cfg(all(test, windows))]
-mod tests {
+pub(crate) mod tests {
     /// Waits up to two seconds for the suspend APCs to reach every thread.
     fn settles(pid: u32, created: crate::identity::UnixBirthMs, want: bool) -> bool {
         use crate::process::{Suspension, suspension};
@@ -783,7 +825,7 @@ mod tests {
 
     /// Ends the child however the test ends: `Child` doesn't on drop, and a
     /// suspended one would never finish on its own.
-    struct KillOnDrop(std::process::Child);
+    pub(crate) struct KillOnDrop(std::process::Child);
 
     impl Drop for KillOnDrop {
         fn drop(&mut self) {
@@ -792,9 +834,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn io_and_memory_priorities_are_set_on_the_instance_and_read_back() {
-        use super::{IoPriority, MemoryPriority};
+    /// A child that does nothing for half a minute, with its birth.
+    pub(crate) fn idle_child() -> (KillOnDrop, u32, super::ProcessBirthMs) {
         use std::os::windows::process::CommandExt;
         let child = KillOnDrop(
             std::process::Command::new("ping")
@@ -810,6 +851,150 @@ mod tests {
             .find(|&(p, ..)| p == pid)
             .unwrap()
             .2;
+        (child, pid, created)
+    }
+
+    /// The first and the last logical processor, apart where there are two.
+    fn two_processors() -> Option<[super::Processors; 2]> {
+        let threads = crate::hardware::cpu_info().threads;
+        let one =
+            |t: &crate::hardware::CpuThread| super::Processors::from_iter([(t.group, t.processor)]);
+        (threads.len() > 1).then(|| [one(threads.first().unwrap()), one(threads.last().unwrap())])
+    }
+
+    #[test]
+    fn cores_are_set_on_the_instance_by_either_means_and_read_back() {
+        use super::{ActionError, CoreChange, CoreLimits, Processors, set_cores};
+        let Some([first, last]) = two_processors() else {
+            return;
+        };
+        let (_child, pid, created) = idle_child();
+        let sets = |processors: &Processors| CoreChange {
+            sets: Some(processors.clone()),
+            affinity: None,
+        };
+        let affinity = |processors: &Processors| CoreChange {
+            sets: None,
+            affinity: Some(processors.clone()),
+        };
+        let free = Processors::default();
+        // What runs the tests may keep its children to some processors: only
+        // what is changed here is known.
+        let limits = set_cores(pid, created, &sets(&last)).unwrap();
+        assert_eq!(limits.sets, last);
+        // Each means is changed alone, and both at once.
+        let limits = set_cores(pid, created, &affinity(&last)).unwrap();
+        assert_eq!((&limits.sets, &limits.affinity), (&last, &last));
+        let limits = set_cores(pid, created, &sets(&free)).unwrap();
+        assert_eq!((&limits.sets, &limits.affinity), (&free, &last));
+        let both = CoreChange {
+            sets: Some(last.clone()),
+            affinity: Some(first.clone()),
+        };
+        let limits = set_cores(pid, created, &both).unwrap();
+        assert!(both.fulfilled_by(&limits), "{limits:?}");
+        let lifted = CoreChange {
+            sets: Some(free.clone()),
+            affinity: Some(free.clone()),
+        };
+        let limits = set_cores(pid, created, &lifted).unwrap();
+        let groups = crate::hardware::cpu_info().threads.last().unwrap().group;
+        if groups == 0 {
+            assert_eq!(limits, CoreLimits::default());
+        } else {
+            // Where Windows has no way back to the other groups, it says so.
+            assert_eq!(limits.sets, free);
+            assert!(limits.affinity.groups().count() <= 1);
+        }
+
+        // Another instance under the same PID is never touched.
+        let other = super::ProcessBirthMs::from_raw(created.raw() + 1);
+        assert_eq!(
+            set_cores(pid, other, &sets(&last)),
+            Err(ActionError::NotFound)
+        );
+        // Windows would take these without a word, or not at all.
+        for refused in [
+            CoreChange::default(),
+            sets(&Processors::of_group(63, 1)),
+            affinity(&Processors::of_group(63, 1)),
+        ] {
+            assert_eq!(set_cores(pid, created, &refused), Err(ActionError::Refused));
+        }
+    }
+
+    /// Lifting a limit nothing has set must not leave one behind: a process
+    /// running in every processor group would be confined to a single one.
+    #[test]
+    fn lifting_an_affinity_that_limits_nothing_changes_nothing() {
+        use super::{CoreChange, Processors, set_cores};
+        let (_child, pid, created) = idle_child();
+        let policy = super::InstancePolicy::from_birth(created).unwrap();
+        let handle =
+            super::open_with_policy(pid, policy, super::PROCESS_QUERY_LIMITED_INFORMATION).unwrap();
+        let before = super::read_limits(handle.0, &super::core_map().unwrap()).unwrap();
+        let change = CoreChange {
+            sets: None,
+            affinity: Some(Processors::default()),
+        };
+        let limits = set_cores(pid, created, &change).unwrap();
+        if before.affinity.is_empty() {
+            assert_eq!(limits, before);
+        }
+    }
+
+    #[test]
+    fn a_job_that_limits_the_affinity_shows_in_what_is_read_back() {
+        use super::{CoreChange, set_cores};
+        use crate::util::OwnedHandle;
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::System::JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_AFFINITY,
+            JOBOBJECT_BASIC_LIMIT_INFORMATION, JobObjectBasicLimitInformation,
+            SetInformationJobObject,
+        };
+        let Some([first, last]) = two_processors() else {
+            return;
+        };
+        // A job names no group: of a machine with several, it is the
+        // process's own, which is not known here.
+        let (Some((0, first_mask)), Some((0, _))) = (first.groups().next(), last.groups().next())
+        else {
+            return;
+        };
+        let (child, pid, created) = idle_child();
+        let job = OwnedHandle(unsafe { CreateJobObjectW(None, None) }.unwrap());
+        let limit = JOBOBJECT_BASIC_LIMIT_INFORMATION {
+            LimitFlags: JOB_OBJECT_LIMIT_AFFINITY,
+            Affinity: first_mask as usize,
+            ..Default::default()
+        };
+        unsafe {
+            SetInformationJobObject(
+                job.0,
+                JobObjectBasicLimitInformation,
+                (&limit as *const JOBOBJECT_BASIC_LIMIT_INFORMATION).cast(),
+                size_of::<JOBOBJECT_BASIC_LIMIT_INFORMATION>() as u32,
+            )
+            .unwrap();
+            AssignProcessToJobObject(job.0, HANDLE(child.0.as_raw_handle())).unwrap();
+        }
+        let change = CoreChange {
+            sets: None,
+            affinity: Some(last),
+        };
+        // Refused outright would be as good; success must not hide it.
+        if let Ok(limits) = set_cores(pid, created, &change) {
+            assert_eq!(limits.affinity, first);
+            assert!(!change.fulfilled_by(&limits));
+        }
+    }
+
+    #[test]
+    fn io_and_memory_priorities_are_set_on_the_instance_and_read_back() {
+        use super::{IoPriority, MemoryPriority};
+        let (_child, pid, created) = idle_child();
         let policy = super::InstancePolicy::from_birth(created).unwrap();
         let handle =
             super::open_with_policy(pid, policy, super::PROCESS_QUERY_LIMITED_INFORMATION).unwrap();

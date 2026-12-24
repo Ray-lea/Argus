@@ -18,7 +18,7 @@ The `probe` key of a step sends one command line to the probe; see [Step keys](v
 | `move <dx> <dy>` | Move the window by up to 32 pixels in each direction |
 | `hide` | Hide the window |
 | `show` | Show the window at the bottom of the z-order without activating it, emitting `restoring` |
-| `close` | Send `WM_CLOSE` as if clicking the close button |
+| `close` | Send `WM_CLOSE` as if clicking the close button; when a monitor is showing and closing is set to exit, a confirmation appears instead of exiting (see below) |
 | `minimize` | Minimize the window without activating another window |
 | `begin-move`, `end-move` | Send `WM_ENTERSIZEMOVE` and `WM_EXITSIZEMOVE` to simulate starting and ending a window drag |
 | `preview-active`, `preview-inactive` | Send `WM_NCACTIVATE` on a Mica window to toggle border appearance without moving input focus, emitting an event of the same name |
@@ -33,13 +33,15 @@ The `probe` key of a step sends one command line to the probe; see [Step keys](v
 
 Older probe binaries interpret `size` as physical pixels and omit `logicalSize` from `started`. Scripts such as `ui-shots.mjs` and `perf-native.mjs` require rebuilding when they encounter such a probe. When a worktree lacks its own probe, scripts borrow the main checkout's probe (`scripts/lib/window-probe.mjs`), which must likewise be rebuilt if outdated.
 
-`record` and `stop` are sent by the scripts themselves and are not accepted by a step's `probe` key. The recording command is `record [--from-first-frame] <dir> <ms> [left top width height]`. Starting a new recording writes the previous one out in the background.
+`record` and `stop` are sent by the scripts themselves and are not accepted by a step's `probe` key. `stop` closes the instance via `WM_CLOSE`, which shows a confirmation when a monitor is showing (as with `close`), so `ui-shots.mjs` sends the `exit` test control first. The recording command is `record [--from-first-frame] <dir> <ms> [left top width height]`. Starting a new recording writes the previous one out in the background.
 
 Screenshot and image commands (`capture`, `capture-flyout`, `capture-window`, `capture-preview`, `compare`, `crop`, `sheet`, `frame-contrast`, `track-chart`) can be run standalone as subcommands. Process inspection commands (`inspect`, `startup`, and `latency`) can also be run standalone as subcommands.
 
 Recording starts timing from capture-session creation by default. With `--from-first-frame`, the probe emits `recording-ready` carrying the directory and the first frame's `qpc100ns` once that frame is received and saved, and measures duration from that frame. Waiting for the first frame after starting the capture session times out after 5 seconds.
 
 ## Related tests and tools
+
+With `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` set on a test instance, alternate `size` commands can verify large and small resizes on outputless adapters; see [Frame trace records](../performance/frame-trace.md#frame-trace-records) for stage timestamps.
 
 The following tests and tools verify UI platform paths or generate UI assets:
 
@@ -55,13 +57,7 @@ The following tests and tools verify UI platform paths or generate UI assets:
 | `tools/window-probe/steps/backdrop-fallback.json` | Simulate Windows 11 21H2 backdrop capability detection and verify solid-color fallback in light and dark themes |
 | `pnpm test:startup` | Run the dev script on an isolated Windows desktop to check window visibility for default launch and `--hidden` |
 | `pnpm test:hold` | Run the dev script with a hidden isolated instance to check that file changes during hold do not trigger rebuilds, releasing triggers a single rebuild, and subsequent changes rebuild immediately |
-| `node scripts/readme-previews.mjs` | Generate the four README preview images |
-| `node scripts/guide-shots.mjs` | Generate light and dark screenshots for the user guide |
 
-`image_atlas_edges` places high-contrast colors around test tiles to verify that linear sampling stays inside tile bounds and prevents upscaled image edges from bleeding into adjacent icons. The `display_reentry` example keeps its window hidden and does not change display settings.
+`image_atlas_edges` places high-contrast colors around test tiles to verify that linear sampling stays inside tile bounds and prevents upscaled image edges from bleeding into adjacent icons. The `display_reentry` example keeps its window hidden and does not change display settings. `backdrop-fallback.json` uses `ARGUS_TEST_BACKDROP_BUILD=22000` (see [Environment Variables](../environment.md#test-instances)), and `inspectLayout` outputs `systemBackdrop` and `backgroundAlpha`. `pnpm test:hold` temporarily writes a marker file under `vendor/` that is excluded from builds.
 
-`backdrop-fallback.json` sets `ARGUS_TEST_BACKDROP_BUILD=22000`; isolated debug-build tests can also set this variable directly. The variable applies only to debug instances launched with both `--test` and an isolated test identifier, preserving the normal composition rendering path; `inspectLayout` outputs `systemBackdrop` and `backgroundAlpha`.
-
-`pnpm test:hold` temporarily writes a marker file under `vendor/` that is excluded from builds.
-
-README preview images are lossless 1600×1000 PNGs. An isolated instance renders text and icons directly at 125% UI scale, calibrates client dimensions against the capture border, and exports native pixels. Previews show Name, PID, CPU, Memory, Disk read/write, Network, and GPU columns and verify that all columns display in full alongside the hardware details pane without horizontal scrolling.
+For usage and generation rules of the README preview and user-guide screenshot scripts, see [README Assets](../README.md#readme-assets) and [User Guide Screenshots](../README.md#user-guide-screenshots).

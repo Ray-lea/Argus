@@ -17,7 +17,7 @@
     "start": "עקוב אחר תהליך",
     "stop": "הפסק רישום",
     "delete": "מחק רישום",
-    "note": "כל הפעלה מאותו נתיב נרשמת בנפרד. הנתונים נשמרים עד 7 ימים. נתונים ישנים נמחקים מוקדם יותר אם האחסון מתמלא. הפסקת הרישום שומרת את הנתונים. מחיקה מסיימת את המעקב ומוחקת את הרישום. לאחר הפעלה מחדש של Argus יש להתחיל את המעקב מחדש.",
+    "note": "הרשומות נשמרות עד 7 ימים; יש להפעיל מחדש את המעקב לאחר הפעלה מחדש של Argus.",
     "metric": {
       "memory": "ערכת עבודה פרטית",
       "commit": "הקצאה פרטית"
@@ -122,6 +122,7 @@
       "memCompressed": "זיכרון דחוס",
       "pagedPool": "מאגר מדופדף",
       "nonpagedPool": "מאגר לא מדופדף",
+      "memoryTemp": "טמפרטורת הזיכרון",
       "batteryRate": "הספק טעינה ופריקה של הסוללה",
       "batteryVoltage": "מתח הסוללה",
       "batteryTemp": "טמפרטורת הסוללה",
@@ -140,6 +141,7 @@
       "memCompressed": "דחוס",
       "pagedPool": "מאגר מדופדף",
       "nonpagedPool": "מאגר לא מדופדף",
+      "memoryTemp": "טמפ׳ זיכרון",
       "batteryRate": "הספק סוללה",
       "batteryVoltage": "מתח סוללה",
       "batteryTemp": "טמפ׳ סוללה"
@@ -157,6 +159,8 @@
     "gpuShared": "זיכרון GPU משותף של {name}",
     "gpuPower": "הספק {name}",
     "gpuClock": "מהירות {name}",
+    "gpuHotspot": "טמפרטורת הנקודה החמה ב־{name}",
+    "gpuMemoryTemp": "טמפרטורת VRAM ב־{name}",
     "gpuFan": "מאוורר {name}"
   },
   "part": {
@@ -222,6 +226,7 @@
     "frame": "רשומה של 5 שניות",
     "average": "ממוצע",
     "allGpus": "שימוש בכל יחידות ה-GPU (לא נרשם לכל GPU בנפרד)",
+    "gpuMemoryPeaks": "כל יחידות ה־GPU · סכום שיאי ה־VRAM של התהליכים",
     "hint": "לחיצה להצמדה · לחיצה ימנית לנתונים העדכניים · Esc לניקוי",
     "otherPrograms": {
       "one": "{count} תוכנית נוספת",
@@ -239,6 +244,7 @@
     "moment": "תהליכים ב-{time}",
     "range": "תהליכים בטווח {range}",
     "pid": "PID {pid}",
+    "lastSeen": "כאשר Argus ראה אותה פועלת לאחרונה: {mark}",
     "loading": "קורא…",
     "modeMoment": "רגע",
     "modeRange": "טווח",
@@ -399,6 +405,8 @@
     "gpuShared": "זיכרון GPU משותף",
     "gpuPower": "הספק",
     "gpuClock": "מהירות",
+    "gpuHotspot": "טמפרטורת הנקודה החמה",
+    "gpuMemoryTemp": "טמפרטורת VRAM",
     "gpuFan": "מאוורר"
   },
   "page": {

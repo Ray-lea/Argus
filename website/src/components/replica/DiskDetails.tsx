@@ -134,14 +134,23 @@ function balance(weights: number[], columns: number): [number, number[]] {
   return best;
 }
 
+// How many rows each table of a band takes when a group of `rows` is laid
+// across `tables` tables: no table of a single row while another has several.
+function bandRows(rows: number, tables: number): number {
+  const used = Math.max(1, Math.min(tables, Math.ceil(rows / 2)));
+  return Math.max(1, Math.ceil(rows / used));
+}
+
 // How groups of rows share the tables that fit side by side: whole groups
-// in each column where that leaves the columns about even (how many each
+// in each column where that leaves the columns about even, or where laying
+// each group's rows across the width would come out taller (how many each
 // takes), otherwise null, for each group's rows across the width, so that a
 // short group does not leave the space under it empty.
 function arrange(rows: number[], tables: number): number[] | null {
   if (tables <= 1 || rows.length <= 1) return [rows.length];
   // Each group's rows plus its header and the gap under it.
   const weights = rows.map((count) => count + 2);
+  const bands = rows.reduce((sum, count) => sum + bandRows(count, tables) + 2, 0);
   const [tallest, runs] = balance(weights, tables);
   let taken = 0;
   const heights = runs.map((run) => {
@@ -150,7 +159,8 @@ function arrange(rows: number[], tables: number): number[] | null {
     return height;
   });
   const [part, whole] = EVEN_COLUMNS;
-  return runs.length === tables && Math.min(...heights) * whole >= tallest * part ? runs : null;
+  const even = Math.min(...heights) * whole >= tallest * part;
+  return runs.length === tables && (even || tallest < bands) ? runs : null;
 }
 // How tables are drawn in the width there is: how many stand side by side,
 // the widest one is drawn, how wide each column of figures is, and whether
@@ -738,9 +748,7 @@ function NvmeDetails({ read, interval, hex, onHex }: DetailsProps) {
             // The groups one under another, each one's rows across the tables.
             <div className="a-smart-bands">
               {groups.map(([group, rows]) => {
-                // No table of a single row while another has several.
-                const tables = Math.max(1, Math.min(sheet.tables, Math.ceil(rows.length / 2)));
-                const size = Math.max(1, Math.ceil(rows.length / tables));
+                const size = bandRows(rows.length, sheet.tables);
                 // Every band keeps the same columns.
                 return (
                   <div className="a-smart-lanes" key={group}>

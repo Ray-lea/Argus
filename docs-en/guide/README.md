@@ -13,11 +13,7 @@ The Argus window has a title bar at the top, followed by the navigation bar, the
 
 ### Title Bar
 
-The title bar shows the Argus icon and name on the left, the search box for the current page in the middle, and the minimize, maximize, and close buttons on the right. Hovering over the maximize button on Windows 11 shows Snap Layouts.
-
-The search box is about 30% of the window width, no narrower than its placeholder text and no wider than 480 px. When space allows and the box is empty, the Ctrl+F shortcut appears at its right end. It stays centered in the window when there is room on both sides, and otherwise follows immediately after the title on the left.
-
-Empty space in the title bar can be dragged to move the window or double-clicked to maximize it. The pin button to the left of the minimize button toggles **Always on top**: when enabled, the window stays above other windows and the pin is filled with the accent color; click it again to turn it off. This state is preserved across restarts.
+The title bar shows the icon and name on the left, the search box for the current page in the center (press Ctrl+F to focus), and the **Always on top** pin button next to the minimize button on the right (preserved across restarts).
 
 ### Navigation Bar
 
@@ -29,16 +25,16 @@ Click the ☰ button at the top of the side navigation bar to expand it and show
 
 ### Page Bar
 
-With top navigation, the page bar sits to the right of the tabs. With side navigation, it sits at the top of the page with the page title on the left. The page bar holds the controls for the current page followed by the **More actions** button:
+With top navigation, the page bar sits to the right of the tabs. With side navigation, it sits at the top of the page with the page title on the left. The page bar holds the controls for the current page, followed by **Find window’s process** and **More actions**:
 
 | Page | Page bar controls |
 | --- | --- |
-| Processes | View switcher (**Apps**, **Tree**, **List**, icons only), **Hide system processes**, and the **Details pane** button |
+| Processes | View switcher (**Apps**, **Tree**, **List**, **Distribution**, icons only), the distribution view's measure picker, **Show only featured processes**, **Hide system processes**, and the **Details pane** button |
 | Services | **Start**, **Stop**, and **Restart** for the selected service |
 | Connections | View switcher (**Apps**, **List**, icons only) and **Hide system processes** |
 | History | **Live** or **Back to latest** |
 
-**More actions** is always at the far right of every page and contains **Run new task…** (Ctrl+N), **Find processes using a file…**, **Open Windows Services** on the Services page, and **Keyboard shortcuts**.
+**Find window’s process** (see [Finding a window's process](processes.md#finding-a-windows-process)) and **More actions** sit at the far right of every page. **More actions** contains **Run new task…** (Ctrl+N), **Find processes using a file…**, **Open Windows Services** on the Services page, and **Keyboard shortcuts**.
 
 Empty space between the tabs (or page title) and the controls can also be dragged to move the window or double-clicked to maximize it. In top navigation, if the controls still do not fit after the tabs collapse to icons, the page controls move onto a separate row below, while keeping button tooltips on hover.
 
@@ -50,6 +46,8 @@ The status bar shows the version number on the left, followed by system readings
 - **System readings**: Threads, handles, cached memory, paged pool, and system up time. In narrow windows, items hide from the last one backward.
 - **Refresh controls**: The left side displays the current refresh status, such as "Updates every 1 s" or "Updates paused"; click to choose a refresh rate, and click again to close the menu. The button on the right pauses or resumes updates across all pages, keeping a fixed position regardless of status text length.
 - **Permission badge**: **Administrator** means Argus is running elevated; **Privileged service** means Argus is running as a standard user and delegates operations requiring administrator rights to the connected privileged service; **Standard user** means neither is active. Hover for details.
+
+When space is still tight after all system readings hide, the refresh controls show only a dot, an arrow, and the pause button (click the dot or arrow to choose a refresh rate), and the permission badge shows only an icon while keeping its tooltip on hover.
 
 ### Overview Band
 
@@ -63,15 +61,11 @@ The Processes page can display an overview band above the list showing CPU, Memo
 | Network | Receive and send rates |
 | GPU | Temperature and power of the busiest GPU |
 
-Missing readings are omitted. In narrower cards, the numbers and secondary readings scale down automatically. Each curve fills its card and fades out beneath the text. A thin top rule marks the upper scale limit, labeled in the top-right corner: 100% for utilization, total capacity for memory, and the current scale tier for disk and network.
+Missing readings are omitted. In narrower cards, the numbers and secondary readings scale down automatically. When the Memory card cannot fit `/ total`, the unit shows only `GB`, while total capacity remains in the upper-right scale label. Each curve fills its card and fades out beneath the text. A thin top rule marks the upper scale limit, labeled in the top-right corner: 100% for utilization, total capacity for memory, and the current scale tier for disk and network.
 
 Hover over CPU temperature and power to see their sources. GPU power prefers watts and falls back to "% TDP" when only relative readings are available. Click any card to jump to the corresponding device on the **Performance** page.
 
-**Settings → Language and appearance → Process overview band** offers **Automatic** (default), **Always show**, and **Hidden**. Automatic mode reserves a fixed height budget for the overview band, table header, scrollbar, and 10 virtual process rows, collapsing the band when window height is insufficient.
-
-Automatic mode calculates against the full page height, independent of the actual process count, collapsed groups, active search filter, scroll position, or whether the band is currently shown, so collapsing never frees space that causes it to bounce back open.
-
-Expanding and collapsing smoothly transitions the band height and shifts the list with it, or switches immediately when interface animations are off. While hidden, Argus continues collecting data and maintaining curve history.
+**Settings → Language and appearance → Process overview band** offers **Automatic** (default), **Always show**, and **Hidden**. Automatic mode collapses the band against a fixed height budget when window space is tight, while data collection continues in the background when hidden.
 
 ## First Run
 
@@ -86,7 +80,7 @@ Onboarding walks through the following steps:
 
 1. Choose the display language and theme.
 2. Configure navigation position, interface animations, curve animations, and refresh rate.
-3. Configure **Start when signing in to Windows**, **Keep in the system tray when closed**, and view the shortcut to show or hide the window.
+3. Configure **Start when signing in to Windows**, **Keep running in the background when closed**, and view the shortcut to show or hide the window.
 4. Choose the [tray icon](resident-mode.md#tray-icon) style and turn [Taskbar monitor](resident-mode.md#taskbar-monitor) and [Desktop monitor](resident-mode.md#desktop-monitor) on or off. Displayed readings, styles, and thresholds can be customized on the [Components page](resident-mode.md#components-page).
 5. Configure automatic update checks, update notifications, update channel, and download route.
 6. Optional: Enable **Run as administrator**. After authorization, permissions switch when onboarding finishes.
@@ -95,17 +89,11 @@ Onboarding walks through the following steps:
 9. Choose whether to replace Windows Task Manager with Argus.
 10. Review common tips: shortcuts for switching pages and searching, context menus and multi-select, picking a window to locate its process, dropping files to check file locks, History and process observation, and AI access.
 
-Minimized and tray refresh intervals are not part of onboarding; both default to 5 seconds and can be adjusted in [Data and history](settings/data.md#refresh-intervals) and [Components](resident-mode.md#refresh-interval-in-the-tray).
+Minimized and tray refresh intervals default to 5 seconds and can be adjusted in [Data and history](settings/data.md#refresh-intervals) and on the [Components page](resident-mode.md#components-page).
 
 ### Portable Version Notice
 
-In the portable version, a note below **Display language** in step 1 explains what is missing compared to the installed version: in-app updates, Start menu shortcuts and an uninstall entry, and automatic updates of the privileged service and Task Manager replacement alongside Argus. **Download from the website** opens the official download page, and **Download from GitHub** opens the latest GitHub release.
-
-After first-run onboarding finishes, a toast in the bottom-right corner shows the same notice and both download links for about 30 seconds (staying open while hovered). Accounts that previously completed onboarding see this notice the next time they start the portable version and open the window.
-
-This notice appears only once per Windows account: reopening onboarding from the About page does not show it again, and the GitHub star reminder is suppressed on the run where this notice appears. Launches triggered via Task Manager replacement skip the notice and defer it to the next normal launch.
-
-The installed and portable versions share settings and history data, so switching to the installed version requires no reconfiguration.
+The portable version shows a one-time notice about edition differences and download links below **Display language** in step 1 of onboarding and on each Windows account's first normal entry into the main window. For the full comparison with the installed version and shared data details, see [Install and update](../start/install.md).
 
 ## Pages
 
@@ -114,7 +102,7 @@ The navigation bar lists the following pages in order:
 | Page | Shortcut | Contents |
 | --- | --- | --- |
 | Processes | Ctrl+1 | Running processes, the details pane, and process actions; see [Processes](processes.md) |
-| Performance | Ctrl+2 | Live readings, curves, specifications, and disk details per device; see [Performance](performance.md) |
+| Performance | Ctrl+2 | Live readings, curves, and specifications per device, plus memory, disk, and GPU details; see [Performance](performance.md) |
 | Services | Ctrl+3 | Start and stop services and change startup types; see [Services](services.md#services-page) |
 | Startup | Ctrl+4 | Enable or disable programs that start at sign-in; see [Startup](services.md#startup-page) |
 | Connections | Ctrl+5 | TCP / UDP endpoints and their owning processes; see [Connections](connections.md) |
@@ -125,7 +113,7 @@ The navigation bar lists the following pages in order:
 
 ## History
 
-The History page displays system readings recorded every 5 seconds while Argus runs, along with the busiest processes at each moment. Records are stored by default in `%LOCALAPPDATA%\dev.argus.taskmanager\history`; back up that folder if you need to keep older recordings. For recorded metrics, chart controls, retention policies, and file formats, see [History](history.md).
+The History page displays system readings recorded while Argus runs, along with the busiest processes at each moment. For chart controls and page usage, see [History](history.md); for the default storage location, retention limits, and merging rules, see [Data and history](settings/data.md).
 
 ## Run New Task
 
@@ -137,46 +125,22 @@ Selecting **Other user…** expands **User name**, **Password**, and **Run as ad
 
 Checking **Enable all privileges** enables all system privileges held by the target token; checking it while using the standard identity automatically switches to **Current user (administrator)**. When **SYSTEM**, **TrustedInstaller**, or **Enable all privileges** is selected, clicking **Run** displays a red **High-privilege warning** confirmation overlay before launching. If authorization is canceled or launch fails, your input is preserved so you can edit and retry.
 
-When opening a document or URI (such as `https://…` or `ms-settings:`) as another user, SYSTEM, TrustedInstaller, or with **Enable all privileges**, Argus launches a hidden `cmd.exe` under that identity and uses its `start` command to open the item via that identity's file associations. The target and arguments are passed through environment variables `ARGUS_OPEN_TARGET` and `ARGUS_OPEN_ARGS` without re-parsing by `cmd.exe`, and the launched program inherits those variables. If `start` reports a failure, the launch is treated as failed.
+When opening a document or URI (such as `https://…` or `ms-settings:`) as another user, SYSTEM, TrustedInstaller, or with **Enable all privileges**, Argus opens the target using that identity's file associations; a failure to open is reported as a launch failure.
 
 ## Restarting Windows Explorer
 
 > [!WARNING]
 > Make sure no file operations are in progress before restarting: restarting may affect Explorer windows and ongoing file operations.
 
-On the Processes page, right-click the current desktop's Windows Explorer process, select **Restart**, and confirm to restore the desktop and taskbar.
+On the Processes page, right-click the current desktop's Windows Explorer process, select **Restart**, and confirm to restore the desktop and taskbar. This action applies only to the instance hosting the current desktop and preserves its original account and elevation level (restarting an elevated instance requires running Argus as administrator). Choosing **End task** or **End process tree** on that instance is blocked with a prompt to use **Restart** instead.
 
-This action supports both standard and elevated Explorer instances and preserves the original account and elevation level after restarting. Restarting an elevated instance requires Argus to run as administrator. It applies only to the Explorer instance hosting the current desktop, including when **Restart** is chosen on the Explorer app group.
-
-Choosing **End task** or **End process tree** on that instance does not terminate any process; instead, a notification directs you to use **Restart**. Ending an app group that includes this instance terminates the other processes in the group while keeping the desktop Explorer instance intact.
-
-Before restarting, Argus checks permissions and prepares a replacement process. If the old Explorer hangs during shutdown cleanup or error reporting, Argus terminates the verified old instance after a timeout and restores the desktop once it exits; if Windows has already restored the desktop, Argus uses the existing instance. Completion is reported only after both the desktop and taskbar are responsive.
-
-If Windows Explorer has already exited, open **Run new task…** and enter `explorer.exe` to start it again.
+If the old instance takes too long to exit and the restart times out, click **Run Explorer** in the failure notification, or open **Run new task…** and enter `explorer.exe` to restore the desktop.
 
 ## File Locks
 
-Choose **Find processes using a file…** from the **More actions** menu, or drag and drop a file or folder directly onto the Argus window to inspect file locks. While the dialog is open, you can drag additional files or folders into it to update the target. An elevated Argus window also accepts files dragged from a standard-permission file manager.
+Choose **Find processes using a file…** from the **More actions** menu, or drag and drop a file or folder directly onto the window or dialog to inspect file locks (an elevated window also accepts files dragged from a standard-permission file manager).
 
-### Query Sources
-
-Results combine two sources: Restart Manager finds file references and loaded modules, while handle scanning adds open files, directories, and descendants—including command-line processes whose current working directory is the selected folder. File IDs detect the same file opened through hard links.
-
-When an authorized privileged service is available, handle scanning is delegated to the service; otherwise, Argus queries using the current account's permissions, which still finds many processes owned by the current user.
-
-### Query Results
-
-Each entry shows the matching path and handle count, merging duplicate sources by PID and start time. The results also report inaccessible processes, skipped handles, and timeouts.
-
-"None found" means no matches were found within the query scope. If a query stalls, already-discovered results are preserved; if a time or count limit is reached, partial results are returned. Handles opened with delete-sharing enabled may also appear.
-
-Handle scanning uses absolute local-disk paths. For symbolic links, directory junctions, network drives, and SUBST paths, Restart Manager results are kept, and specifying the actual target path allows handle scanning as well. Protected processes and mappings whose handles have already been closed may be missed; see [Known issues](../known-issues.md).
-
-### Releasing Locks
-
-When the locking process is the current desktop's Windows Explorer, the action button shows **Restart**; confirming restores the desktop and taskbar and then re-checks the file locks. Other processes can be closed with **End** to release the lock.
-
-**End** always asks for confirmation and verifies the exact process instance to avoid terminating another process if the PID is reused.
+Queries combine Restart Manager and handle scanning, deduplicating by process to show the matching path and handle count. Handle scanning runs through the authorized privileged service when available, or falls back to the current account's permissions. Symbolic links, network drives, and protected processes may return partial results; see [Known issues](../known-issues.md). When the locking process is the current desktop's Windows Explorer, the action button shows **Restart**; other processes can be closed with **End** to release the lock.
 
 ## Exporting the Current Page as CSV
 
@@ -187,6 +151,8 @@ The Processes, Services, Startup, and Connections pages can export their current
 3. Choose a save location and optionally edit the filename.
 
 The exported file preserves the active filter, sort order, column order, display units, and group expand states at the moment of export, including rows outside the scrolled viewport. If the filter yields no rows, the file contains only the header row.
+
+When running as administrator, the main window remains interactive while choosing a save location. Save or cancel the current dialog and wait for writing to finish before starting another export.
 
 The default filename includes the page name, local export date and time, and row count (excluding the header); on the Processes page it also includes the view name, for example `Argus-Processes-List-2026-11-21_13-35-42-128rows.csv`.
 
@@ -224,7 +190,7 @@ Common shortcuts are listed below:
 | --- | --- |
 | Switch pages | Ctrl+1 … Ctrl+9 |
 | Next / previous page | Ctrl+Tab / Ctrl+Shift+Tab (wraps around at both ends) |
-| Search processes | Ctrl+F or /; on the Processes page, start typing letters or digits directly, see [Search and filtering](processes.md#search-and-filtering) |
+| Search | Ctrl+F or / (jumps to Processes when the current page has no search box); on the Processes page, start typing letters or digits directly, see [Search and filtering](processes.md#search-and-filtering) |
 | Run new task | Ctrl+N (inactive while typing in text fields) |
 | Temporarily pause updates | Hold Ctrl on the Processes or Performance page, release to resume; see [Pausing updates](#pausing-updates) |
 | Select | ↑ ↓ |
@@ -234,37 +200,22 @@ Common shortcuts are listed below:
 | Copy name / details | Ctrl+C / Ctrl+Shift+C on Processes, Services, Startup, and Connections; copies selected text if text is highlighted |
 | Scroll list horizontally | Shift+wheel (with pointer over the list) |
 | End task | Alt+E on the Processes page; Delete also works when the list has focus (Shift+Delete skips confirmation) |
+| Cancel / minimize | Esc: closes menus or dialogs, clears search, or clears selection in order; minimizes the window to the taskbar when nothing remains to clear |
 | Show / hide window (global) | Ctrl+Alt+Esc, customizable in Settings |
 
 Alt+E uses the same confirmation and permission handling as the context menu, acts on the whole app group when a group is selected, and acts on all selected items during multi-select; it does not trigger while a text field, dialog, or menu is open. For the complete shortcut reference, open **Settings → Keyboard shortcuts → View shortcuts**.
 
 ## Touch Controls
 
-On Windows touchscreens, you can tap buttons, select list items, and double-tap to expand or collapse process tree branches. Swipe vertically or horizontally over lists or page content to scroll, with inertial scrolling after a fast swipe that stops on touch.
-
-Long-press a process, table header, device, or chart to open its context menu; list context menus target the item under your finger when pressed. Tap a menu item to run it, or tap outside the menu to dismiss it. Scrollbar thumbs can be dragged directly.
-
-Text fields support tap-to-place cursor, long-press text selection, and requesting the Windows touch keyboard in the foreground window. Interface sizing can be adjusted in **Settings → Language and appearance**; see [Interface scale and font size](settings/appearance.md#interface-scale-and-font-size).
+Touchscreens support long-pressing a process, table header, device, or chart to open its context menu, and text fields automatically request the Windows touch keyboard. Interface sizing can be adjusted in [Interface scale and font size](settings/appearance.md#interface-scale-and-font-size).
 
 ## Permissions
 
-Enable **Run as administrator** in [Settings → Permissions](settings/permissions.md#run-as-administrator) or during first-run onboarding. After authorizing once, all launch entry points follow the same policy: sign-in autostart stays hidden, and the global shortcut shows the running administrator instance. This mode is off by default and managed separately from the privileged service.
-
-When launched under a different administrator account, settings, history, and logs are stored in that administrator account's profile, and interface preferences such as process views and column widths are saved separately.
-
-When starting as administrator while Windows Explorer is not running, Argus asks whether to restore the desktop first. If confirmed, Argus launches Explorer with standard permissions under the original desktop account before continuing; choosing **No** cancels startup.
-
-Standard permissions can read paths and resource usage for ordinary processes, though some details of protected processes may be unavailable. Operations assisted by the privileged service are listed in [Privileged service](settings/permissions.md#privileged-service). Process details, memory dumps, debugging, and modifying all-users startup items always use the UI process's own permissions. Check the permission badge in the [Status bar](#status-bar) for the current status.
+Standard permissions are sufficient to view all processes. When higher privileges are needed, enable **Run as administrator** or install the **Privileged service** on demand in [Settings → Permissions](settings/permissions.md); check the permission badge in the [Status bar](#status-bar) for the current status. When starting as administrator while the desktop Explorer has exited, Argus asks whether to restore the desktop first with standard permissions under the original desktop account.
 
 ## About
 
-The About page sits after **Settings** in the navigation bar. It shows the version, current permission level, and license, and provides entry points for release notes, exiting Argus, and reopening first-run onboarding.
-
-### Dot Matrix
-
-When opening the About page or step 1 of onboarding, a 10 × 10 dot matrix first forms the letter A, then transitions into a live chart of the last 10 CPU usage samples. Each column represents one sample, lighting from bottom to top according to usage, with the topmost lit dot brightest and the rightmost column newest; columns reaching 80% turn amber.
-
-Each new sample shifts all columns left by one cell while dot positions stay fixed. When **Interface animations** is off, the dot matrix displays directly.
+The About page sits after **Settings** in the navigation bar. It shows the version, current permission level, and license, and provides entry points for release notes, [checking for updates](settings/updates.md#checking-for-updates-from-the-about-page), exiting Argus, and reopening first-run onboarding.
 
 ### Version and Links
 
@@ -272,10 +223,18 @@ Release builds show the release version number. Test builds built from unrelease
 
 Two cards below the version info link to the [Argus website](https://argustask.com/) and the [GitHub repository](https://github.com/Ray-lea/Argus). Clicking a card opens its homepage, and the buttons at the bottom jump directly to common pages:
 
-- **Website**: **Download**, **User Guide**, and **Changelog**. Download and Changelog follow the interface language; the User Guide is currently Chinese-only.
-- **GitHub**: **Report an issue** (issue template chooser), **Discussions**, and **Releases**.
+- **Argus website**: **Download**, **User guide**, and **Changelog**. Download and Changelog follow the display language, and the User guide is available in English and Chinese.
+- **GitHub repository**: **Issues** (issue template chooser), **Discussions**, and **Releases**.
 
-**Community & feedback** opens the QQ group invite or copies group number `453803497`; **Telegram channel** opens the channel page or copies [t.me/argustask](https://t.me/argustask). **Third-party components** lists open-source components and their licenses.
+Under **Project and support**, three community cards open the invite or channel page, or copy the group number or full link:
+
+| Community | Number or link | Purpose |
+| --- | --- | --- |
+| QQ group (Chinese) | `453803497` | Share tips and report feedback (in Chinese) |
+| Official Discord server | [discord.gg/DUJzvrTNDq](https://discord.gg/DUJzvrTNDq) | Click **Join server** to open the invite page and confirm in Discord |
+| Telegram channel | [t.me/argustask](https://t.me/argustask) | Release updates and project news |
+
+**Third-party components** lists open-source components and their licenses.
 
 ### Logs
 

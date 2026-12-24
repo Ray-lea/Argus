@@ -17,15 +17,9 @@ impl Desktop {
         match self.process.details_mode {
             DetailsMode::Open => true,
             DetailsMode::Closed => self
-                .process
-                .details_peek
-                .as_ref()
-                .is_some_and(|peek| self.process.selected.get(&Page::Processes) == Some(peek)),
-            DetailsMode::Auto => self
-                .process
-                .selected
-                .get(&Page::Processes)
-                .is_some_and(|key| !key.is_empty()),
+                .details_visible_key()
+                .is_some_and(|key| self.process.details_peek.as_deref() == Some(key)),
+            DetailsMode::Auto => self.details_visible_key().is_some(),
         }
     }
     /// Sets when the details pane shows, and keeps the choice.
@@ -105,16 +99,20 @@ const FACT_NAME_SHARE: f32 = 0.4;
 const KEY_STEP: f32 = 16.;
 /// Largest share of the window the pane takes.
 const WINDOW_SHARE: f32 = 0.45;
-/// The overview tips' text (`.overview-tips`).
+/// Overview tip text size and line height.
 const TIP_SIZE: f32 = 12.;
 const TIP_LINE_HEIGHT: f32 = 1.5;
 /// The tips' heading row: 6 px above and below one line of tip text, the
 /// same space the tips keep between themselves.
 const TIP_HEADING_HEIGHT: f32 = 30.;
-/// The toolbar's panel button drawn in a tip (`.overview-key`): its box, the
-/// margin on either side, its glyph, how far below its top its baseline lies
-/// (the bottom of the glyph, centred inside the 1 px border), and how far that
-/// sits below the text's baseline (`vertical-align: -4px`).
+/// Space right of the tips' 24 px close button, which puts its 14 px glyph
+/// 12 px in from the box, as far as the tips' own icons sit from the left.
+const TIP_CLOSE_INSET: f32 = 7.;
+/// Preference set once the tips are closed: they do not show again.
+const TIPS_DISMISSED: &str = "overviewTipsDismissed";
+/// Inline panel-button badge drawn inside the overview tip: its box, horizontal
+/// margin, glyph size, baseline offset from top (bottom of the glyph centred
+/// inside the 1 px border), and drop below the surrounding text baseline.
 const KEY_WIDTH: f32 = 20.;
 const KEY_HEIGHT: f32 = 18.;
 const KEY_MARGIN: f32 = 2.;
@@ -146,70 +144,49 @@ impl Desktop {
             .max(1.)
     }
 
-    /// The pane at its open place on the card's right, drawn `width` wide:
-    /// moved by the difference and clipped to the `width` at the card's edge,
-    /// so it replays its last paint while it opens, closes or eases to a new
-    /// width. Opening also slides it
-    /// in from the right as it fades in, again whenever
-    /// it was not drawn the frame before.
-    pub(super) fn details_pane(
-        &mut self,
-        width: Pixels,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let pane = px(self.details_display_width(window));
-        let opened = *window
-            .use_keyed_state("details-panel-in", cx, |_, _| Instant::now())
-            .read(cx);
-        let entering = if cx.reduce_motion() {
-            1.
-        } else {
-            (opened.elapsed().as_secs_f32() / duration_of("t-slow").as_secs_f32()).min(1.)
-        };
-        if entering < 1. {
-            window.request_animation_frame();
-        }
-        let progress = ease_out()(entering);
-        let offset = point(pane - width + px((1. - progress) * 24.), px(0.));
-        {
-            let mut motion = self.charts.pane_motion.borrow_mut();
-            motion.offset = offset;
-            motion.opacity = progress;
-        }
+    /// Whether the pane takes its place beside the list: while it shows, and
+    /// until it has faded out. Fades it when that changed.
+    pub(super) fn details_present(&self, cx: &Context<Self>) -> bool {
+        self.charts.pane_fade.show(
+            self.details_shown(),
+            !cx.reduce_motion(),
+            &self.charts.live_motions,
+            self.render_page_later(cx),
+        )
+    }
+
+    /// The pane, `width` wide at the card's right. It replays its last paint
+    /// while it fades in or out (`details_present`).
+    pub(super) fn details_pane(&mut self, width: Pixels, cx: &mut Context<Self>) -> AnyElement {
         let region = self.region(
             regions::RegionKind::Details,
-            StyleRefinement::default().w(pane).h_full(),
+            StyleRefinement::default().w(width).h_full(),
             cx,
         );
-        let wider = (width - pane).max(px(0.));
-        let motion = self.charts.pane_motion.clone();
-        super::super::shift::clipped(
-            super::super::shift::shifted(
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .right_0()
-                    .w(pane)
-                    // Over the list, which keeps the whole card while the pane moves.
-                    .occlude()
-                    // The clip below, for the chart layer: the charts' own
-                    // clips are their frames, which move with the pane.
-                    .on_prepaint(move |bounds, _, _| {
-                        motion.borrow_mut().clip = Some(Bounds::new(
-                            point(bounds.left() - wider, bounds.top()),
-                            size(bounds.size.width + wider, bounds.size.height),
-                        ));
-                    })
-                    .child(region),
-                offset,
-                progress,
-            ),
-            -wider,
-            px(0.),
-        )
-        .into_any_element()
+        let (fade, motions) = (&self.charts.pane_fade, &self.charts.live_motions);
+        let pane = div()
+            .flex_shrink_0()
+            .w(width)
+            .h_full()
+            // The list runs on under a pane that fades, out of the pointer's reach.
+            .when(fade.crossing(motions), |pane| pane.occlude())
+            .child(region);
+        fade.draw_pane(pane, motions)
+    }
+
+    /// What the pane is about: the selected row, the rows picked together, or
+    /// this computer. A pane fading out keeps what it showed, although the
+    /// selection is gone or another row's by then.
+    fn details_subject(&self) -> fade::Subject {
+        if !self.details_shown()
+            && let Some(last) = self.charts.pane_fade.subject()
+        {
+            return last;
+        }
+        fade::Subject {
+            key: self.details_target().unwrap_or_default().to_owned(),
+            picks: self.picked_keys().to_vec(),
+        }
     }
 
     /// Whether the row `key` can stand for processes: a category or user
@@ -278,13 +255,22 @@ impl Desktop {
         })
     }
 
-    /// Tells the sampler which process rows need the counters only some
+    /// Tells the sampler what the lists and this pane need beyond the usual
+    /// readings: the programs' signatures, and the counters only some
     /// optional columns and this pane show: every row's for such a column,
     /// else those of the processes the pane shows. With `fill`, rows that
     /// join are sampled at once; not for the pane while paused, as that
     /// would move the list held still.
     pub(in crate::frontend) fn sync_extra_counters(&self, fill: bool) {
-        let rows = if columns::Preferences::load(&self.prefs).needs_extra_counters() {
+        let shown = columns::Preferences::load(&self.prefs);
+        // Every program is checked while the lists show what that tells; the
+        // pane has the selected one checked itself (`details_track`).
+        crate::commands::set_signature_checks(
+            self.host.app(),
+            shown.shows_signatures()
+                || argus_view_logic::name_marks::Shown::load(&self.prefs).signature,
+        );
+        let rows = if shown.needs_extra_counters() {
             ExtraCounters::All
         } else if self.nav.page == Page::Processes && self.details_shown() {
             let pids = |members: &mut dyn Iterator<Item = &argus_core::ProcessRow>| {
@@ -295,14 +281,9 @@ impl Desktop {
             if !picked.is_empty() {
                 ExtraCounters::processes(pids(&mut picked.iter().flat_map(|row| row.members())))
             } else {
-                let key = self
-                    .process
-                    .selected
-                    .get(&Page::Processes)
-                    .cloned()
-                    .unwrap_or_default();
                 ExtraCounters::processes(
-                    self.details_pick(&key)
+                    self.details_target()
+                        .and_then(|key| self.details_pick(key))
                         .map(|picked| pids(&mut picked.members.into_iter()))
                         .unwrap_or_default(),
                 )
@@ -329,11 +310,24 @@ impl Desktop {
         let target = self
             .details_pick(key)
             .and_then(|picked| picked.process)
-            .map(|p| (p.pid, p.create_time.0, p.path.as_deref().map(str::to_owned)));
-        if let Some((pid, create_time, path)) = target {
+            .map(|p| {
+                let path = p.path.as_deref().map(str::to_owned);
+                (p.pid, p.create_time.0, path, p.signature.is_none())
+            });
+        if let Some((pid, create_time, path, unchecked)) = target {
             // Past the latest few, only this row's details stay.
             if self.held.details.len() > 8 {
                 self.held.details.retain(|held, _| held == key);
+                self.held.signatures.retain(|held, _| held == key);
+            }
+            if unchecked && let Some(path) = path.clone() {
+                self.request(
+                    crate::app_command::AppCommand::CheckSignature { path },
+                    Some(Answer::Signature(key.to_owned())),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
             }
             self.request(
                 crate::app_command::AppCommand::ProcessDetails {
@@ -355,12 +349,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let key = self
-            .process
-            .selected
-            .get(&Page::Processes)
-            .cloned()
-            .unwrap_or_default();
+        let mut subject = self.details_subject();
+        let key = subject.key.clone();
         let picked = self.details_pick(&key);
         let scroll = window
             .use_keyed_state("details-scroll", cx, |_, _| {
@@ -370,18 +360,14 @@ impl Desktop {
             })
             .read(cx)
             .clone();
-        // Rows picked together show as one selection, which settles in once
+        // Rows picked together show as one selection, which fades in once
         // rather than with each row picked.
-        let picks = self.picked_rows();
-        let key = if picks.is_empty() {
-            key
-        } else {
-            "picks".into()
-        };
-        let (body, actions, motion) = match picked {
-            _ if !picks.is_empty() => {
-                let (body, actions) = self.details_picks(&picks, window, cx);
-                (body, Some(actions), duration_of("details"))
+        let picks = std::mem::take(&mut subject.picks);
+        let rows = self.rows_of(&picks);
+        let (body, actions) = match picked {
+            _ if !rows.is_empty() => {
+                let (body, actions) = self.details_picks(&rows, window, cx);
+                (body, Some(actions))
             }
             Some(picked) if picked.process.is_some() => {
                 let args = json!({
@@ -397,19 +383,27 @@ impl Desktop {
                     tree,
                     cx,
                 );
-                (
-                    self.details_body(&key, &picked, window, cx),
-                    Some(actions),
-                    duration_of("details"),
-                )
+                (self.details_body(&key, &picked, window, cx), Some(actions))
             }
-            Some(_) => (self.details_exited(cx), None, motion_duration()),
-            None => (self.overview_view(cx), None, motion_duration()),
+            Some(_) => (self.details_exited(cx), None),
+            None => (self.overview_view(cx), None),
         };
+        // Rows a filter has hidden since leave the selected one alone.
+        if !rows.is_empty() {
+            subject.picks = picks;
+        }
+        // Each selection's elements keep a state of their own (selected text).
+        let content_id = {
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            subject.id().hash(&mut hasher);
+            ElementId::NamedInteger("details-content".into(), hasher.finish())
+        };
+        let outgoing = !self.details_shown() || (self.process_focus().is_none() && !key.is_empty());
         let chart_layer = self.charts.layer.as_ref().map(|layer| layer.entity_id());
-        let pane_motion = self.charts.pane_motion.clone();
+        let fade = self.charts.pane_fade.clone();
         let glide = scroll.clone();
         let content = div()
+            .id(content_id)
             .relative()
             .flex_1()
             .min_h_0()
@@ -419,7 +413,7 @@ impl Desktop {
                 // Curve placement is painted by a sibling of the pane. Give
                 // it the same glide steps when the pane has charts of its own.
                 if glide.gliding()
-                    && !pane_motion.borrow().charts.is_empty()
+                    && !fade.charts.borrow().is_empty()
                     && let Some(layer) = chart_layer
                 {
                     window
@@ -441,20 +435,15 @@ impl Desktop {
                     .child(scrollbar::scrollbar("details-scrollbar", &scroll, p.dark)),
             )
             .children(actions);
-        // Another selection settles in where the last one was.
-        let content = if cx.reduce_motion() {
-            content.into_any_element()
-        } else {
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            key.hash(&mut hasher);
-            content
-                .with_animation(
-                    ElementId::NamedInteger("details-content".into(), hasher.finish()),
-                    Animation::new(motion).with_easing(ease_out()),
-                    |element, progress| element.opacity(progress).top(px((1. - progress) * 6.)),
-                )
-                .into_any_element()
-        };
+        // Another selection fades in where the last one was.
+        let motions = &self.charts.live_motions;
+        self.charts.pane_fade.show_subject(
+            subject,
+            !cx.reduce_motion(),
+            motions,
+            self.render_region_later(regions::RegionKind::Details, cx),
+        );
+        let content = self.charts.pane_fade.draw_content(content, motions);
         let panel = div()
             .id("process-details")
             // The pane's rows and buttons take their hover fills in place:
@@ -472,8 +461,11 @@ impl Desktop {
             .line_height(relative(1.4))
             .aria_label(label("shell.details.label"))
             .child(content)
-            .child(self.details_splitter(window, cx));
-        // Its entrance is drawn around the region (`details_pane`).
+            .child(self.details_splitter(window, cx))
+            // The outgoing content is visual only: its controls keep their
+            // hit boxes while the pane fades out.
+            .when(outgoing, |d| d.child(div().absolute().inset_0().occlude()));
+        // Its fade is drawn around the region (`details_pane`).
         panel.into_any_element()
     }
 
@@ -578,6 +570,14 @@ impl Desktop {
                 process.name,
                 tr!("details.group.count", count = picked.members.len())
             )
+        } else if let Some(role) = process
+            .subprocess
+            .as_deref()
+            .filter(|s| s.work_units.is_empty())
+            .and_then(|s| s.role)
+            .and_then(model::subprocess_role_text)
+        {
+            format!("{} · {role}", process.name)
         } else {
             process.name.to_string()
         });
@@ -720,8 +720,19 @@ impl Desktop {
                 .child(self.details_section_title(tr!("details.services", count = hosted.len())))
                 .child(self.details_services(&hosted, cx));
         }
+        if !picked.group
+            && let Some(units) = process
+                .subprocess
+                .as_deref()
+                .map(|s| s.work_units.as_slice())
+                .filter(|u| !u.is_empty())
+        {
+            body = body
+                .child(self.details_section_title(tr!("details.tasks", count = units.len())))
+                .child(self.details_tasks(units));
+        }
 
-        let sheet = self.details_sheet(picked, info);
+        let sheet = self.details_sheet(key, picked, info);
         // One name width for every section, so the readings line up.
         let names = self.fact_name_width(
             [
@@ -811,14 +822,14 @@ impl Desktop {
         window: &Window,
         cx: &App,
     ) -> f32 {
-        type LabelStyleSig = (argus_core::i18n::Locale, u32, SharedString);
+        type LabelStyleSig = (argus_core::i18n::Revision, u32, SharedString);
         type LabelWidthCache = (Option<LabelStyleSig>, HashMap<String, f32>);
         thread_local! {
             static LABEL_WIDTHS: RefCell<LabelWidthCache> = RefCell::new((None, HashMap::new()));
         }
         let size = theme::font(13.);
         let style_key = (
-            argus_core::i18n::locale(),
+            argus_core::i18n::revision(),
             f32::from(size).to_bits(),
             cx.theme().font_family.clone(),
         );
@@ -856,6 +867,7 @@ impl Desktop {
         let rows = facts
             .into_iter()
             .map(|fact| {
+                let mut below = Vec::new();
                 let value = match fact.look {
                     Look::Plain => fact.text.into_any_element(),
                     Look::Selectable(id) => selectable(id, fact.text),
@@ -863,6 +875,7 @@ impl Desktop {
                         .text_color(p.faint)
                         .child(fact.text)
                         .into_any_element(),
+                    Look::Alert => div().text_color(p.io).child(fact.text).into_any_element(),
                     Look::Hinted(id, tip) => div()
                         .id(SharedString::from(id))
                         .child(fact.text)
@@ -882,6 +895,16 @@ impl Desktop {
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .into_any_element()
                     }
+                    Look::Cores(cores) => {
+                        if let Some((layout, shown)) = &cores.strip {
+                            let strip = crate::frontend::cores::strip(layout, shown, p);
+                            below.push(strip.h(px(10.)).into_any_element());
+                        }
+                        if let Some(args) = cores.choose {
+                            below.push(self.choose_cores_link(args, cx));
+                        }
+                        selectable(cores.id, fact.text)
+                    }
                 };
                 let value = match fact.quiet {
                     // Wrapped as a whole after the reading when the pane is narrow.
@@ -893,10 +916,46 @@ impl Desktop {
                         .into_any_element(),
                     None => value,
                 };
+                let value = if below.is_empty() {
+                    value
+                } else {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .gap(px(5.))
+                        .child(value)
+                        .children(below)
+                        .into_any_element()
+                };
                 (fact.label, value)
             })
             .collect();
         self.details_facts(rows, names)
+    }
+
+    /// Opens the core picker for the process of `args`, as its menu does.
+    fn choose_cores_link(&self, args: Value, cx: &Context<Self>) -> AnyElement {
+        div()
+            .relative()
+            .child(
+                Button::new("details-choose-cores")
+                    .justify_start()
+                    .line_height(relative(1.4))
+                    .text_color(self.nav.palette.accent)
+                    .hover(|style| style.underline())
+                    .child(label("processes.cores.choose"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let open = FrontendAction::Dialog("corePicker".into(), args.clone());
+                        this.act(open, window, cx)
+                    }))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+            )
+            .child(crate::frontend::layout::anchor_probe(
+                "details-choose-cores",
+                self.nav.anchors.clone(),
+            ))
+            .into_any_element()
     }
 
     /// Why a process shows no disk reading, of `requests` or of bytes.
@@ -996,6 +1055,25 @@ impl Desktop {
         list.into_any_element()
     }
 
+    fn details_tasks(&self, units: &[argus_core::WorkUnit]) -> AnyElement {
+        let p = self.nav.palette;
+        let mut list = div().flex().flex_col().gap(px(2.));
+        for unit in units {
+            list = list.child(
+                div()
+                    .w_full()
+                    .px(px(8.))
+                    .py(px(3.))
+                    .rounded(px(4.))
+                    .text_size(theme::font(13.))
+                    .line_height(relative(1.4))
+                    .text_color(p.ink)
+                    .child(unit.title.to_string()),
+            );
+        }
+        list.into_any_element()
+    }
+
     /// An app group's processes, busiest first; a click opens one on its own.
     fn details_members(
         &self,
@@ -1021,8 +1099,31 @@ impl Desktop {
         let mut list = div().flex().flex_col().gap(px(2.)).font_features(tabular());
         for member in sorted {
             let pid = member.pid;
-            let tip = tr!("details.group.open", pid = pid);
+            let pid_text = format!("{} {pid}", label("processes.column.pid.label"));
+            let sub = model::subprocess_label(member);
+            let open_tip = tr!("details.group.open", pid = pid);
+            let tip = match &sub {
+                Some(sub) => format!("{sub} · {open_tip}"),
+                None => open_tip,
+            };
             let target = json!({"pid": pid, "createTime": member.create_time.0});
+            let lead = match sub {
+                Some(sub) => div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_baseline()
+                    .gap(px(6.))
+                    .child(div().flex_1().min_w_0().truncate().child(sub))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(theme::font(12.))
+                            .text_color(p.faint)
+                            .child(pid_text),
+                    ),
+                None => div().flex_1().min_w_0().overflow_hidden().child(pid_text),
+            };
             list = list.child(
                 Button::new(SharedString::from(format!(
                     "group-member-{}",
@@ -1039,13 +1140,7 @@ impl Desktop {
                 .hover(move |style| style.bg(p.hover))
                 .accessibility_label(tip.clone())
                 .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .child(format!("{} {pid}", label("processes.column.pid.label"))),
-                )
+                .child(lead)
                 .child(
                     div()
                         .w(px(56.))
@@ -1486,84 +1581,96 @@ impl Desktop {
                 )
                 .child(div().flex_1().min_w_0().child(content))
         };
-        // The tips fold under their own heading, which stays as one line;
-        // the choice is kept like the hardware list's.
-        let expanded = self.prefs.get("overviewTipsExpanded", true);
-        let toggle = SharedString::from("overview-tips");
-        let heading = Button::new(toggle.clone())
-            .relative()
-            .w_full()
-            .h(px(TIP_HEADING_HEIGHT))
-            .line_height(relative(TIP_LINE_HEIGHT))
-            .px(px(12.))
-            .gap(px(8.))
-            .justify_start()
-            // Inside the box's 1 px border.
-            .rounded(px(5.))
-            .hover(move |style| style.bg(p.hover))
-            .active(move |style| style.bg(p.press))
-            .accessibility_label(label(if expanded {
-                "details.overview.tipsCollapse"
-            } else {
-                "details.overview.tipsExpand"
-            }))
-            .child(
-                div()
-                    .w(px(14.))
-                    .flex_shrink_0()
-                    .child(icon("TipIcon", accent).w(px(14.)).h(px(14.))),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(theme::LABEL_WEIGHT)
-                    .child(label("details.overview.tips")),
-            )
-            .child(self.moving_icon(
-                &toggle,
-                if expanded { "ChevronUp" } else { "ChevronDown" },
-                Some(p.muted),
-                Some(px(14.)),
-            ))
-            .child(self.icon_probe(&toggle))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.act(
-                    FrontendAction::Preference("overviewTipsExpanded".into(), json!(!expanded)),
-                    window,
-                    cx,
-                )
-            }))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
-        let tips = div()
-            .mt(px(16.))
-            .flex()
-            .flex_col()
-            .border_1()
-            .border_dashed()
-            .border_color(design_color("stroke-strong", cx))
-            .rounded(px(6.))
-            .text_color(p.muted)
-            .text_size(theme::font(TIP_SIZE))
-            .line_height(relative(TIP_LINE_HEIGHT))
-            .child(heading)
-            .when(expanded, |tips| {
-                tips.child(
+        let mut body = div().flex().flex_col().child(head);
+        // The tips show until closed, then stay away for good.
+        if !self.prefs.get(TIPS_DISMISSED, false) {
+            let name = label("details.overview.tipsDismiss");
+            let tip_name = name.clone();
+            let close = SharedString::from("overview-tips-close");
+            let anchors = self.nav.anchors.clone();
+            let anchor = close.clone();
+            let heading = div()
+                .flex()
+                .items_center()
+                .h(px(TIP_HEADING_HEIGHT))
+                .pl(px(12.))
+                .pr(px(TIP_CLOSE_INSET))
+                .gap(px(8.))
+                .child(
                     div()
-                        .px(px(12.))
-                        .pb(px(10.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .child(tip(
-                            "PointerIcon",
-                            label("details.overview.selectTip").into_any_element(),
-                        ))
-                        .child(tip("PanelIcon", self.overview_close_tip())),
+                        .w(px(14.))
+                        .flex_shrink_0()
+                        .child(icon("TipIcon", accent).w(px(14.)).h(px(14.))),
                 )
-            });
-        let mut body = div().flex().flex_col().child(head).child(tips);
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .font_weight(theme::LABEL_WEIGHT)
+                        .child(label("details.overview.tips")),
+                )
+                .child(
+                    Button::new(close)
+                        .relative()
+                        .size(px(24.))
+                        .flex_shrink_0()
+                        .rounded(px(4.))
+                        .hover(move |style| style.bg(p.hover))
+                        .active(move |style| style.bg(p.press))
+                        .accessibility_label(name)
+                        .tooltip(move |window, cx| widgets::tooltip(tip_name.clone(), window, cx))
+                        .child(icon("DismissIcon", p.muted).w(px(14.)).h(px(14.)))
+                        // Where tests press it (`clickAnchor`).
+                        .when(self.options.test, |button| {
+                            button.child(
+                                canvas(
+                                    move |bounds, _, _| {
+                                        anchors.borrow_mut().insert(anchor.clone(), bounds);
+                                    },
+                                    |_, _, _, _| {},
+                                )
+                                .absolute()
+                                .inset_0(),
+                            )
+                        })
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.act(
+                                FrontendAction::Preference(TIPS_DISMISSED.into(), json!(true)),
+                                window,
+                                cx,
+                            )
+                        }))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+                );
+            body = body.child(
+                div()
+                    .mt(px(16.))
+                    .flex()
+                    .flex_col()
+                    .border_1()
+                    .border_dashed()
+                    .border_color(design_color("stroke-strong", cx))
+                    .rounded(px(6.))
+                    .text_color(p.muted)
+                    .text_size(theme::font(TIP_SIZE))
+                    .line_height(relative(TIP_LINE_HEIGHT))
+                    .child(heading)
+                    .child(
+                        div()
+                            .px(px(12.))
+                            .pb(px(10.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .child(tip(
+                                "PointerIcon",
+                                label("details.overview.selectTip").into_any_element(),
+                            ))
+                            .child(tip("PanelIcon", self.overview_close_tip())),
+                    ),
+            );
+        }
         if visible {
             let ink = p.ink;
             let mut list = div().mt(px(16.)).flex().flex_col().gap(px(4.));
@@ -1626,8 +1733,8 @@ impl Desktop {
         body.into_any_element()
     }
 
-    /// The second tip, with the toolbar's panel button set in the sentence
-    /// like the interface's inline `.overview-key`.
+    /// The second tip, with the toolbar's panel button rendered inline inside
+    /// the sentence.
     fn overview_close_tip(&self) -> AnyElement {
         let p = self.nav.palette;
         const MARK: char = '\u{FFFC}';
@@ -1667,13 +1774,11 @@ impl Desktop {
             return false;
         }
         use std::hash::{Hash, Hasher};
-        let key = self
-            .process
-            .selected
-            .get(&Page::Processes)
-            .cloned()
-            .unwrap_or_default();
-        if self.details_pick(&key).is_some() {
+        if self
+            .details_target()
+            .and_then(|key| self.details_pick(key))
+            .is_some()
+        {
             return true;
         }
         let mut digest = std::collections::hash_map::DefaultHasher::new();
@@ -1946,39 +2051,6 @@ fn tabular() -> FontFeatures {
     FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
 }
 
-/// The theme's decelerating curve (`--ease-out`).
-fn ease_out() -> impl Fn(f32) -> f32 {
-    let curve = theme::design()["light"]["ease-out"]
-        .as_str()
-        .and_then(|css| css.strip_prefix("cubic-bezier(")?.strip_suffix(')'))
-        .map(|points| {
-            points
-                .split(',')
-                .filter_map(|point| point.trim().parse::<f32>().ok())
-                .collect::<Vec<_>>()
-        })
-        .filter(|points| points.len() == 4)
-        .unwrap_or_else(|| vec![0.1, 0.9, 0.2, 1.]);
-    gpui_kit::base::animation::cubic_bezier(curve[0], curve[1], curve[2], curve[3])
-}
-
-fn motion_duration() -> Duration {
-    theme::motion_duration()
-}
-
-/// A theme duration such as `t-slow`; "details" is the 200 ms settle of
-/// another selection.
-fn duration_of(key: &str) -> Duration {
-    if key == "details" {
-        return Duration::from_millis(200);
-    }
-    theme::design()["light"][key]
-        .as_str()
-        .and_then(|value| value.trim_end_matches("ms").parse().ok())
-        .map(Duration::from_millis)
-        .unwrap_or_else(theme::motion_duration)
-}
-
 /// CPU time as h:mm:ss.
 pub(in crate::frontend) fn cpu_time(milliseconds: f64) -> String {
     let seconds = (milliseconds.max(0.) / 1000.) as u64;
@@ -2013,6 +2085,7 @@ fn capacity(bytes: f64) -> String {
 fn disk_kind(info: &argus_core::hardware::DiskInfo) -> String {
     let bus = match info.bus {
         "nvme" => "NVMe",
+        "iscsi" => "iSCSI",
         "usb" => "USB",
         "sata" => "SATA",
         "ata" => "ATA",
@@ -2079,6 +2152,12 @@ mod tests {
         disk.ssd = Some(true);
         disk.removable = false;
         assert_eq!(disk_kind(&disk), "SSD (NVMe)");
+        disk.bus = "iscsi";
+        assert_eq!(disk_kind(&disk), "SSD (iSCSI)");
+        disk.ssd = Some(false);
+        assert_eq!(disk_kind(&disk), "HDD (iSCSI)");
+        disk.ssd = None;
+        assert_eq!(disk_kind(&disk), "(iSCSI)");
         assert_eq!(joined(["a".into(), String::new(), "b".into()]), "a · b");
     }
 }

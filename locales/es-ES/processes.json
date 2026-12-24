@@ -1,4 +1,16 @@
 {
+  "treemap": {
+    "unattributed": "No atribuido (núcleo / caché / compartido)",
+    "idle": "Inactivo",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Memoria",
+      "sideBySide": "Lado a lado",
+      "stacked": "Apilados"
+    },
+    "other": "Otros",
+    "filtered": "Sin coincidencia"
+  },
   "visibility": {
     "toggle": "Ocultar procesos del sistema",
     "show": "Mostrar procesos del sistema",
@@ -91,7 +103,7 @@
     },
     "net": {
       "label": "Red",
-      "title": "Bytes enviados y recibidos por segundo"
+      "title": "Bytes enviados y recibidos por segundo, sin el bucle invertido"
     },
     "threads": {
       "label": "Subprocesos",
@@ -155,15 +167,15 @@
     },
     "power": {
       "label": "Consumo de energía",
-      "title": "Consumo de energía actual estimado a partir de la actividad de CPU, GPU y disco; los grupos muestran la suma de sus miembros."
+      "title": "Consumo de energía actual estimado a partir de la actividad de CPU, GPU y disco."
     },
     "powerTrend": {
       "label": "Tendencia de consumo de energía",
-      "title": "Consumo de energía medio de los últimos dos minutos aproximadamente, estimado a partir de la actividad de CPU, GPU y disco; los grupos muestran la suma de sus miembros."
+      "title": "Consumo de energía medio estimado de los últimos dos minutos aproximadamente."
     },
     "cpuTime": {
       "label": "Tiempo de CPU",
-      "title": "Tiempo acumulado de CPU en modo de usuario y de kernel; los grupos muestran la suma de sus miembros."
+      "title": "Tiempo acumulado de CPU en modo de usuario y de kernel."
     },
     "cpuUserTime": {
       "label": "Tiempo de CPU de usuario",
@@ -179,11 +191,11 @@
     },
     "workingSet": {
       "label": "Conjunto de trabajo",
-      "title": "Memoria física residente, incluidas páginas compartidas. Los grupos suman conjuntos de trabajo de miembros."
+      "title": "Memoria física residente, incluidas páginas compartidas."
     },
     "peakWorkingSet": {
       "label": "Máximo conjunto de trabajo",
-      "title": "Conjunto de trabajo máximo de un proceso desde el inicio. Expanda un grupo de aplicaciones para ver sus procesos."
+      "title": "Conjunto de trabajo máximo del proceso desde el inicio."
     },
     "commit": {
       "label": "Tamaño de confirmación",
@@ -231,11 +243,11 @@
     },
     "netReceived": {
       "label": "Recepción de red",
-      "title": "Tráfico de red recibido por el proceso por segundo."
+      "title": "Tráfico de red recibido por el proceso por segundo, sin el bucle invertido."
     },
     "netSent": {
       "label": "Envío de red",
-      "title": "Tráfico de red enviado por el proceso por segundo."
+      "title": "Tráfico de red enviado por el proceso por segundo, sin el bucle invertido."
     },
     "gpuEngine": {
       "label": "Motor de GPU",
@@ -243,71 +255,71 @@
     },
     "gpuDedicated": {
       "label": "Memoria dedicada de GPU",
-      "title": "Memoria GPU dedicada residente actual atribuida al proceso. Los grupos suman contadores de miembros."
+      "title": "Memoria GPU dedicada residente actual del proceso."
     },
     "gpuShared": {
       "label": "Memoria compartida de GPU",
-      "title": "Lectura actual de memoria compartida de GPU residente atribuida al proceso; los grupos muestran la suma de sus miembros."
+      "title": "Memoria GPU compartida residente actual del proceso."
     },
     "peakThreads": {
       "label": "Máximo de subprocesos",
-      "title": "Máximo de subprocesos simultáneos de un proceso desde el inicio. Expanda un grupo de aplicaciones para ver sus procesos."
+      "title": "Máximo de subprocesos simultáneos del proceso desde el inicio."
     },
     "children": {
       "label": "Procesos secundarios",
-      "title": "Procesos en ejecución iniciados por este proceso. Expanda un grupo de aplicaciones para ver sus procesos."
+      "title": "Procesos en ejecución iniciados por este proceso."
     },
     "runtime": {
       "label": "Tiempo en ejecución",
-      "title": "Tiempo transcurrido desde el inicio de un proceso. Expanda un grupo de aplicaciones para ver sus procesos."
+      "title": "Tiempo transcurrido desde el inicio del proceso."
     },
     "cpuKernel": {
       "label": "CPU del kernel",
-      "title": "Parte de uso de CPU en modo de kernel, según la proporción de tiempo de CPU de kernel y de usuario en el último intervalo de actualización; los grupos muestran la suma de sus miembros."
+      "title": "Parte de uso de CPU en modo de kernel."
     },
     "cpuUser": {
       "label": "CPU de usuario",
-      "title": "Parte de uso de CPU en modo de usuario, según la proporción de tiempo de CPU de kernel y de usuario en el último intervalo de actualización; los grupos muestran la suma de sus miembros."
+      "title": "Parte de uso de CPU en modo de usuario."
     },
     "contextSwitchRate": {
       "label": "Cambios de contexto/s",
-      "title": "Cambios de contexto por segundo de los subprocesos del proceso; los grupos muestran la suma de sus miembros."
+      "title": "Cambios de contexto por segundo de los subprocesos del proceso."
     },
     "contextSwitches": {
       "label": "Cambios de contexto",
-      "title": "Cambios de contexto acumulados de los subprocesos actuales del proceso, sin los subprocesos que ya terminaron; los grupos muestran la suma de sus miembros."
+      "title": "Cambios de contexto acumulados de los subprocesos actuales del proceso."
     },
     "sharedWs": {
       "label": "Conjunto de trabajo compartido",
-      "title": "Parte del conjunto de trabajo que otros procesos pueden compartir: el conjunto de trabajo menos el privado. Los grupos suman sus miembros."
+      "title": "Parte del conjunto de trabajo compartible con otros procesos."
     },
     "peakCommit": {
       "label": "Máximo tamaño de confirmación",
-      "title": "Memoria privada confirmada máxima de un proceso desde el inicio. Expanda un grupo de aplicaciones para ver sus procesos."
+      "title": "Memoria privada confirmada máxima del proceso desde el inicio."
     },
     "peakVirtualSize": {
       "label": "Máximo espacio de direcciones virtuales",
-      "title": "Máximo de rangos de direcciones virtuales reservados y confirmados de un proceso desde el inicio. Expanda un grupo de aplicaciones para ver sus procesos."
+      "title": "Máximo de espacio de direcciones reservado y confirmado desde el inicio."
     },
     "pagedPool": {
       "label": "Grupo paginado",
-      "title": "Memoria del grupo paginado del kernel atribuida al proceso; los grupos muestran la suma de sus miembros."
+      "title": "Memoria del grupo paginado del kernel atribuida al proceso."
     },
     "nonPagedPool": {
       "label": "Grupo no paginado",
-      "title": "Memoria del grupo no paginado del kernel atribuida al proceso, siempre residente en memoria física; los grupos muestran la suma de sus miembros."
+      "title": "Memoria del grupo no paginado del kernel atribuida al proceso (siempre residente en memoria física)."
     },
     "pageFaultRate": {
       "label": "Errores de página/s",
-      "title": "Fallos de página por segundo, incluidos fallos leves y graves; los grupos muestran la suma de sus miembros."
+      "title": "Fallos de página por segundo (leves y graves)."
     },
     "hardFaults": {
       "label": "Errores de página graves",
-      "title": "Fallos de página graves acumulados: los que se resuelven leyendo del disco. Los grupos muestran la suma de sus miembros."
+      "title": "Fallos de página graves acumulados resueltos desde el disco."
     },
     "hardFaultRate": {
       "label": "Errores de página graves/s",
-      "title": "Fallos de página resueltos desde el disco por segundo. Unos valores altos y persistentes suelen indicar falta de memoria física. Los grupos muestran la suma de sus miembros."
+      "title": "Fallos de página graves por segundo; valores altos sostenidos suelen indicar falta de memoria física."
     },
     "diskReadOps": {
       "label": "Lecturas de disco/s",
@@ -360,6 +372,18 @@
     "type": {
       "label": "Tipo",
       "title": "Clasificación del Administrador de tareas: aplicación, proceso en segundo plano o proceso de Windows."
+    },
+    "signature": {
+      "label": "Firma digital",
+      "title": "Quién firmó el archivo del programa, o si no tiene firma o la firma no ha superado la comprobación."
+    },
+    "netLoopback": {
+      "label": "Bucle invertido",
+      "title": "Bytes intercambiados por segundo con programas de este equipo. Este tráfico no pasa por ningún adaptador de red y la columna Red no lo incluye."
+    },
+    "cores": {
+      "label": "Núcleos de CPU",
+      "title": "Núcleos que puede usar el proceso, limitados por conjuntos de CPU o por la afinidad de CPU; todos si no hay límite."
     }
   },
   "noMatch": "Ningún proceso coincide con “{query}”",
@@ -370,6 +394,8 @@
   },
   "suspended": "Suspendido",
   "netRates": "Envío {sent}, recepción {received}",
+  "netLoopbackRates": "Bucle invertido: envío {sent}, recepción {received}",
+  "netLoopbackUnavailable": "El servicio privilegiado es demasiado antiguo para distinguir el tráfico de bucle invertido, por lo que la columna Red lo incluye. Actualícelo en Configuración para verlo por separado.",
   "section": {
     "apps": "Aplicaciones",
     "background": "Procesos en segundo plano",
@@ -431,10 +457,13 @@
       "other": "Finalizar los {count} procesos"
     },
     "setPriority": "Establecer prioridad",
+    "priorityAndCores": "Prioridad y núcleos",
     "ioPriority": "Prioridad de I/O",
     "memoryPriority": "Prioridad de memoria",
+    "cores": "Núcleos de CPU",
     "suspend": "Suspender proceso",
     "resume": "Reanudar proceso",
+    "advanced": "Avanzado",
     "addRule": "Añadir regla",
     "debug": "Depurar",
     "createDump": "Crear archivo de volcado de memoria",
@@ -581,5 +610,122 @@
       "other": "Aplicación: {count} ventanas en la barra de tareas"
     },
     "suspended": "Aplicación: suspendida por Windows"
+  },
+  "featured": {
+    "title": "Procesos destacados",
+    "description": "Añada uno a uno los programas que desea vigilar. Un proceso queda destacado si su nombre de archivo contiene una entrada, sin distinguir mayúsculas: argus abarca argus.exe y argus-helper.exe.",
+    "entryHint": "Nombre de archivo o parte de él; separe varios con |, p. ej. argus|code.exe",
+    "addEntry": "Añadir",
+    "removeEntry": "Quitar «{name}»",
+    "emptyList": "Aún no hay procesos destacados",
+    "notRunning": "Sin ejecutar",
+    "duplicate": "Esta entrada ya está en la lista.",
+    "full": "Se pueden destacar hasta 100 entradas.",
+    "done": "Listo",
+    "showOnly": "Mostrar solo procesos destacados",
+    "showAll": "Mostrar todos los procesos",
+    "manage": "Procesos destacados…",
+    "manageHint": "Gestione los procesos destacados desde el menú Más acciones.",
+    "addProcess": "Añadir a destacados",
+    "removeProcess": "Quitar de destacados",
+    "none": "Ninguno de los procesos destacados está en ejecución."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Proceso de extensión",
+      "media": "Servicio de medios",
+      "plugin": "Proceso de complemento"
+    }
+  },
+  "marks": {
+    "hung": "No responde",
+    "hungFor": "La ventana no responde desde hace unos {span}",
+    "hungMember": "Una ventana de {name} no responde desde hace unos {span}",
+    "hungCount": {
+      "one": "{count} proceso con una ventana que no responde, la que más desde hace unos {span}",
+      "many": "{count} procesos con ventanas que no responden, la que más desde hace unos {span}",
+      "other": "{count} procesos con ventanas que no responden, la que más desde hace unos {span}"
+    },
+    "x86": "32 bits",
+    "x86Hint": "Programa de 32 bits",
+    "x86Count": {
+      "one": "{count} proceso de 32 bits",
+      "many": "{count} procesos de 32 bits",
+      "other": "{count} procesos de 32 bits"
+    },
+    "elevated": "Se ejecuta como administrador",
+    "elevatedCount": {
+      "one": "{count} proceso ejecutado como administrador",
+      "many": "{count} procesos ejecutados como administrador",
+      "other": "{count} procesos ejecutados como administrador"
+    },
+    "invalid": "Firma no válida",
+    "invalidHint": "La firma digital no ha superado la comprobación",
+    "invalidReason": "La firma digital no ha superado la comprobación: {reason}",
+    "invalidCount": {
+      "one": "{count} proceso cuya firma digital no ha superado la comprobación",
+      "many": "{count} procesos cuya firma digital no ha superado la comprobación",
+      "other": "{count} procesos cuya firma digital no ha superado la comprobación"
+    },
+    "unsigned": "Sin firma",
+    "unsignedHint": "El archivo del programa no tiene firma digital, por lo que no se puede confirmar el editor",
+    "unsignedCount": {
+      "one": "{count} proceso cuyo archivo de programa no tiene firma digital",
+      "many": "{count} procesos cuyos archivos de programa no tienen firma digital",
+      "other": "{count} procesos cuyos archivos de programa no tienen firma digital"
+    }
+  },
+  "cores": {
+    "all": "Todos los núcleos",
+    "performance": "Solo núcleos P",
+    "efficient": "Solo núcleos E",
+    "cache": "Grupo de caché {index}",
+    "group": "Grupo de procesadores {index}",
+    "large": "Caché ampliada",
+    "current": "Actual: {cores}",
+    "currentAffinity": "Afinidad: {cores}",
+    "choose": "Elegir núcleos…",
+    "title": "Elegir núcleos de CPU",
+    "recommended": "Recomendado",
+    "sets": {
+      "name": "Conjuntos de CPU",
+      "desc": "Windows da prioridad a los núcleos elegidos. La afinidad que ve el programa no cambia y los subprocesos que él mismo ha asignado no se ven afectados."
+    },
+    "affinity": {
+      "name": "Afinidad de CPU",
+      "desc": "Limita estrictamente los núcleos utilizables. El programa puede ver el límite y los procesos secundarios que inicie después lo heredan."
+    },
+    "invert": "Invertir",
+    "single": "Un subproceso por núcleo",
+    "numbers": "Números de CPU",
+    "none": "Ningún núcleo elegido",
+    "chosen": "Elegidos: {cores}",
+    "hint": "Arrastre para elegir varios; Alt: un subproceso",
+    "hintCores": "Arrastre para elegir varios",
+    "note": {
+      "all": "Sin límite: Windows usa todos los núcleos.",
+      "sets": "Normalmente se ejecuta solo en los núcleos elegidos. Dura hasta que el proceso finaliza.",
+      "affinity": "Los subprocesos que el programa ha asignado por sí mismo pasan a los núcleos elegidos; restaurar el valor predeterminado no recupera sus asignaciones.",
+      "group": "La afinidad de CPU se limita a un solo grupo de procesadores. Una vez establecida, el proceso no podrá usar otros grupos hasta que se reinicie.",
+      "differ": "Estos procesos usan ahora núcleos distintos; al aplicar serán los mismos.",
+      "unread": "No se pueden leer los núcleos en uso."
+    },
+    "other": {
+      "affinity": "También hay una afinidad de CPU: {cores}. Solo se usan los núcleos comunes.",
+      "affinityOnly": "También hay una afinidad de CPU: {cores}. Sin núcleos comunes, los conjuntos de CPU no tendrían efecto.",
+      "sets": "También hay conjuntos de CPU: {cores}. Solo se usan los núcleos comunes.",
+      "setsIgnored": "También hay conjuntos de CPU: {cores}. Sin núcleos comunes, prevalece la afinidad.",
+      "liftAffinity": "Quitar también la afinidad",
+      "liftSets": "Quitar también los conjuntos de CPU"
+    },
+    "error": {
+      "unreadable": "Escriba números o intervalos, por ejemplo 0–7, 16.",
+      "beyond": "El número más alto es {most}.",
+      "groups": "La afinidad de CPU solo admite núcleos de un grupo de procesadores.",
+      "none": "Elija al menos un núcleo."
+    },
+    "reset": "Restaurar valor predeterminado",
+    "apply": "Aplicar"
   }
 }

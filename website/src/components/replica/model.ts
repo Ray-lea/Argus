@@ -39,6 +39,9 @@ export interface Process {
   net?: number;
   gpu?: number;
   suspended?: boolean;
+  x86?: boolean;
+  hungSeconds?: number;
+  signature?: "invalid" | "unsigned";
   path: string;
   user: string;
   integrity: string;
@@ -324,6 +327,12 @@ export const processes: Process[] = [
   // Background processes
   // One fictional utility illustrates the resource-leak warning.
   p(18340, 6120, "Contoso Sync", "ContosoSync.exe", "background", "app", 42, { cpu: 0.2, handles: 38240, path: "C:\\Program Files\\Contoso\\ContosoSync.exe" }),
+  p(18348, 6120, "Contoso Notes", "Notes.exe", "app", "note", 69, {
+    path: "C:\\Program Files (x86)\\Contoso\\Notes.exe", x86: true, signature: "unsigned", cpu: 0.3,
+  }),
+  p(18352, 6120, "Contoso Player", "Player.exe", "app", "app", 126, {
+    path: "C:\\Program Files\\Contoso\\Player.exe", hungSeconds: 18, signature: "invalid", cpu: 0.8,
+  }),
   p(13004, 12880, "PowerShell 7", "pwsh.exe", "background", "pwsh", 78, { cpu: 0.1, path: "C:\\Program Files\\PowerShell\\7\\pwsh.exe" }),
   p(13010, 13004, "控制台窗口主进程", "conhost.exe", "background", "console", 3.1, { path: win + "conhost.exe" }),
   p(12920, 12880, "Console Window Host", "OpenConsole.exe", "background", "console", 4.6, { path: terminalPackage + "OpenConsole.exe" }),
@@ -571,7 +580,7 @@ export function readings(tick: number, list: Process[]) {
     write = share("write", s.write, 5),
     net = share("net", s.rx + s.tx, 3),
     gpu = share("gpu", s.gpu, 4);
-  const inbound = s.rx / (s.rx + s.tx);
+  const inbound = s.rx / (s.rx + s.tx || 1);
   const out = new Map<number, Reading>();
   const driftTick = Math.floor(tick / 4);
   for (let i = 0; i < list.length; i++) {
@@ -777,6 +786,7 @@ export const startLabel = {
 };
 
 export interface StartupItem {
+  triggers?: string[];
   name: string;
   publisher: string;
   enabled: boolean;
@@ -790,6 +800,9 @@ export interface StartupItem {
   blocked?: "managed" | "unavailable";
 }
 export const startupItems: StartupItem[] = [
+  { name: "Contoso Backup", publisher: "Contoso Ltd.", enabled: true, location: "计划任务（当前用户）", triggers: ["每天"], command: '"C:\\Program Files\\Contoso\\backup.exe" /daily', glyph: "app" },
+  { name: "Contoso Maintenance", publisher: "Contoso Ltd.", enabled: false, location: "计划任务（所有用户）", triggers: ["开机", "每周"], command: '"C:\\Program Files\\Contoso\\maintenance.exe" /check', glyph: "gear" },
+  { name: "Contoso Report", publisher: "Contoso Ltd.", enabled: true, location: "计划任务（当前用户）", triggers: ["定时"], command: '"C:\\Program Files\\Contoso\\report.exe" /export', glyph: "app" },
   { name: "Argus", publisher: "Argus contributors", enabled: true, location: "注册表（当前用户）", command: '"C:\\Program Files\\Argus\\argus.exe" --hidden', glyph: "argus" },
   { name: "Contoso Updater", publisher: "—", enabled: true, location: "注册表（所有用户，32 位）", command: '"C:\\Program Files (x86)\\Contoso\\updater.exe" /silent', missing: true, glyph: "app" },
   { name: "OneDrive", publisher: "Microsoft Corporation", enabled: true, location: "注册表（当前用户）", command: '"C:\\Users\\demo\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe" /background', glyph: "cloud" },

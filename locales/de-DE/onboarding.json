@@ -6,37 +6,19 @@
   "saveFailed": "Die Einstellung konnte nicht gespeichert werden: {error}",
   "welcome": {
     "title": "Willkommen bei Argus",
-    "body": "Argus ist ein moderner Task-Manager für Windows. Er zeigt Prozesse, Leistung, Dienste, Autostart-Apps und Netzwerkverbindungen an und zeichnet die Ressourcennutzung auf. Die folgenden Schritte richten die wichtigsten Optionen ein. Jeder Schritt kann übersprungen und jede Einstellung später geändert werden.",
-    "language": "Anzeigesprache"
-  },
-  "portable": {
-    "title": "Dies ist die portable Version",
-    "update": "Keine Updates in der Anwendung: Neue Versionen werden manuell ersetzt",
-    "shortcuts": "Keine Startmenüverknüpfung und kein Deinstallationseintrag",
-    "service": "Privilegierter Dienst und Task-Manager-Ersetzung werden nicht automatisch aktualisiert",
-    "advice": "Für den täglichen Gebrauch wird die installierte Version empfohlen.",
-    "website": "Von der Website herunterladen",
-    "github": "Von GitHub herunterladen"
+    "intro": "<b>Argus ist kostenlos und quelloffen.</b> Es kann Prozesse beenden und Administratorrechte erhalten. Laden Sie es nur aus diesen beiden offiziellen Quellen herunter.",
+    "only": "{site} ist die einzige offizielle Website, ohne weitere Domains oder Vertriebspartner."
   },
   "display": {
     "title": "Anzeige und Aktualisierung",
-    "body": "Position der Navigation, Animationen und Aktualisierungsintervall auswählen.",
-    "nav": "Navigationsposition",
     "navHint": "Die Seitenleiste zeigt zunächst nur Symbole. Im erweiterten Zustand erscheinen auch die Seitennamen.",
-    "motion": "Oberflächenanimationen",
     "motionHint": "Übergänge beim Seitenwechsel und beim Öffnen von Menüs und Dialogen.",
-    "chart": "Diagrammanimationen",
-    "chartHint": "Höhere Bildraten wirken flüssiger und benötigen mehr Ressourcen.",
-    "interval": "Aktualisierungsintervall",
     "intervalHint": "Kürzere Intervalle liefern aktuellere Daten und erhöhen den Ressourcenbedarf von Argus."
   },
   "background": {
     "title": "Im Hintergrund verfügbar",
     "body": "Argus kann im Infobereich weiterlaufen, den Verlauf aufzeichnen und Regeln anwenden. Das Fenster lässt sich bei Bedarf öffnen.",
-    "autostart": "Bei Windows-Anmeldung starten",
     "autostartHint": "Startet ohne Fenster im Infobereich.",
-    "closeToTray": "Beim Schließen im Infobereich behalten",
-    "closeToTrayHint": "Wenn deaktiviert, wird Argus beim Schließen des Fensters beendet.",
     "hotkey": "Mit {hotkey} lässt sich Argus jederzeit ein- oder ausblenden. Die Tastenkombination kann in den Einstellungen geändert werden.",
     "hotkeyOff": "Die Tastenkombination zum Ein- und Ausblenden von Argus ist deaktiviert. Sie kann in den Einstellungen wieder aktiviert werden.",
     "hotkeyTaken": "{shortcut} wird von Windows oder einer anderen Anwendung verwendet, möglicherweise von einer weiteren Argus-Instanz. In den Einstellungen eine andere Kombination wählen.",
@@ -53,18 +35,10 @@
   "update": {
     "title": "Aktuell bleiben",
     "body": "Argus bezieht neue Versionen aus GitHub Releases. Installationspakete müssen die Signaturprüfung bestehen und werden erst nach Bestätigung installiert.",
-    "check": "Automatisch nach Updates suchen",
     "checkHint": "Etwa eine Minute nach dem Start, danach einmal täglich.",
     "notifyHint": "Per Windows-Benachrichtigung, wenn Argus im Hintergrund ist.",
-    "channel": "Updatekanal",
-    "stable": "Stabil",
-    "beta": "Beta",
     "betaHint": "Beta erhält auch Vorabversionen: neue Funktionen früher, aber möglicherweise weniger stabil.",
-    "route": "Downloadquelle",
     "routeAuto": "Automatisch",
-    "routeDirect": "Nur GitHub",
-    "routeProxy": "Nur über GitHub-Proxy",
-    "proxyNotice": "GitHub-Proxys werden von Dritten betrieben. Sie können die IP-Adresse dieses PCs und die heruntergeladenen Dateien sehen. Installationspakete müssen die Signatur- und Versionsprüfung bestehen.",
     "unavailable": "Diese Version kann sich nicht selbst aktualisieren."
   },
   "privilege": {
@@ -79,7 +53,6 @@
       "sensors": "Zugriff auf Kernelsensoren bereitstellen; der Treiber wird separat aktiviert"
     },
     "risk": "Die Berechtigung gilt für das aktuelle Windows-Konto. Jedes unter diesem Konto ausgeführte Programm kann diese Funktionen nutzen und erhält damit einen Teil der Administratorrechte. Den Dienst nur für ein selbst genutztes Konto installieren.",
-    "later": "Die Installation erfordert Administratorrechte. Der Dienst kann später unter Einstellungen → Berechtigungen installiert oder deinstalliert werden.",
     "replace": "In den nächsten Schritten können Kernelsensoren und die Task-Manager-Ersetzung eingerichtet werden.",
     "manage": "Details anzeigen oder den Dienst aktualisieren bzw. neu installieren unter Einstellungen → Berechtigungen."
   },
@@ -93,7 +66,6 @@
     "needsService": "Zuerst den privilegierten Dienst installieren und starten. Ein vorhandener Dienst ohne Verbindung kann in den Einstellungen aktualisiert werden.",
     "configureService": "Dienst einrichten",
     "enable": "Kernelsensoren aktivieren",
-    "later": "Standardmäßig deaktiviert. Mit Weiter überspringen und später unter Einstellungen → Berechtigungen aktivieren.",
     "manage": "Messwerte werden unter Leistung angezeigt. Die Sensoren lassen sich unter Einstellungen → Berechtigungen deaktivieren; der gemeinsam genutzte Treiber bleibt installiert."
   },
   "taskManager": {
@@ -101,7 +73,6 @@
     "body": "Nach der Aktivierung öffnen Ctrl+Shift+Esc, der Task-Manager-Eintrag im Kontextmenü der Taskleiste und die anderen Task-Manager-Aufrufe Argus.",
     "scope": "Die Einstellung gilt für den gesamten PC. Andere Konten öffnen weiterhin den Windows-Task-Manager. Kann Argus nicht starten, wird der Windows-Task-Manager geöffnet.",
     "undo": "Die Ersetzung kann jederzeit unter Einstellungen → Berechtigungen deaktiviert werden. Ein eigenständiges Wiederherstellungsprogramm funktioniert auch, wenn Oberfläche oder Dienst nicht starten.",
-    "later": "Die Aktivierung erfordert Administratorrechte. Sie kann übersprungen und später unter Einstellungen → Berechtigungen vorgenommen werden.",
     "needsService": "Die Ersetzung benötigt den privilegierten Dienst. Diesen zuerst im Schritt Privilegierter Dienst installieren und starten."
   },
   "tips": {
@@ -114,6 +85,5 @@
     "history": "Der Verlauf enthält die Ressourcennutzung und die jeweils aktivsten Prozesse; „Prozess beobachten“ im Kontextmenü eines Prozesses zeichnet dessen Werte laufend auf",
     "ai": "Unter Einstellungen → KI-Zugriff lässt sich KI-Clients auf diesem Computer erlauben, Prozesse, Leistung und Verlauf über MCP zu lesen",
     "reopen": "Diese Einführung lässt sich jederzeit auf der Seite Info erneut öffnen."
-  },
-  "administrator": "Argus automatisch als Administrator ausführen, um Prozesse und Autostart-Einträge anderer Benutzer zu verwalten. Standardmäßig deaktiviert; bei der ersten Aktivierung fordert Windows eine Freigabe an."
+  }
 }

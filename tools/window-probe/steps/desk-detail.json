@@ -1,6 +1,7 @@
 {
-  "about": "核对指针停在桌面监控的读数组上时打开的读数卡片。测试控制 `desktopCard` 取某组第一项读数的键（如 `cpu`、`memory`）时，如同指针停在该组上，在监控旁打开其设备的卡片：面板右侧有空位时开在右侧、否则在左侧，与该组顶端对齐；横条下方有空位时开在下方、否则在上方，与该组居中对齐。卡片内容与任务栏监控的读数卡片相同（见 `taskbar-detail.json`）。卡片打开时再停在另一组上，卡片换为该组的，并滑到与该组对齐的位置（以 `settle: false` 在途中检查 `tray.gliding`）；停在没有卡片的组（电池）上时卡片关闭；`desktopCard` 取 false 时如同在监控上按下按钮，卡片关闭。依次在列表、曲线、仪表与横条下捕获监控和卡片，并以 `monitors.desktop.spots` 核对每组都记下了位置。模拟快照只有一次采样，开头先以 `sample` 喂入几次虚构的采样，使卡片的曲线有内容，最后一次恢复模拟快照的数值。",
+  "about": "核对指针停在桌面监控的读数组上时打开的读数卡片。测试控制 `desktopCard` 取某组第一项读数的键（如 `cpu`、`memory`）时，如同指针停在该组上，在监控旁打开其设备的卡片：面板右侧有空位时开在右侧、否则在左侧，与该组顶端对齐；横条下方有空位时开在下方、否则在上方，与该组居中对齐。卡片内容与任务栏监控的读数卡片相同（见 `taskbar-detail.json`）。卡片打开时再停在另一组上，卡片换为该组的，并滑到与该组对齐的位置（以 `settle: false` 在途中检查 `tray.gliding`）；停在没有卡片的组（电池）上时卡片关闭；`desktopCard` 取 false 时如同在监控上按下按钮，卡片关闭；桌面监控的 `card` 为 false（关闭**悬停时显示读数卡片**）时，停在组上不打开卡片，已打开的卡片关闭，任务栏监控的同名设置不影响桌面监控。依次在列表、曲线、仪表与横条下捕获监控和卡片，并以 `monitors.desktop.spots` 核对每组都记下了位置。模拟快照只有一次采样，开头先以 `sample` 喂入几次虚构的采样，使卡片的曲线有内容，最后一次恢复模拟快照的数值。卡片只在开启 Windows 动画效果时滑动，托管的 CI 运行器关闭了动画效果，因此以 `ARGUS_TEST_SYSTEM_ANIMATIONS=1`（仅开发构建）按开启处理。",
   "window": [1100, 900],
+  "run": { "env": { "ARGUS_TEST_SYSTEM_ANIMATIONS": "1" } },
   "steps": [
     {"note":"a panel listing CPU, memory, GPU, disk, network and battery, a group each"},
     {"control":{"desktopMonitor":{"enabled":true,"layout":"panel","style":"list","grouping":"cards","metrics":["cpu","cpuTemperature","memory","memoryUsed","gpu","gpuTemperature","diskActive","network","battery"]}},"wait":1800},
@@ -52,6 +53,13 @@
     {"control":{"theme":"light"},"wait":1200},
     {"control":{"desktopCard":"cpu"},"wait":1000,"captureFlyout":"strip-cpu-light"},
     {"inspect":"layout","label":"strip-cpu-light","expect":{"tray.detail.device":"cpu"}},
+    {"note":"with the monitor's cards turned off, resting on a group opens none and sends the one there away; the taskbar monitor's setting is its own"},
+    {"control":{"desktopMonitor":{"card":false}},"wait":300},
+    {"control":{"desktopCard":"memory"},"wait":600},
+    {"inspect":"layout","label":"cards-off","expect":{"monitors.desktop.visible":true,"tray.detail":null}},
+    {"control":{"desktopMonitor":{"card":true},"taskbarMonitor":{"card":false}},"wait":300},
+    {"control":{"desktopCard":"memory"},"wait":1000},
+    {"inspect":"layout","label":"cards-on","expect":{"tray.detail.device":"memory"}},
     {"control":{"desktopCard":false},"wait":600},
     {"control":{"desktopMonitor":{"enabled":false}},"wait":900},
     {"inspect":"layout","label":"off","expect":{"monitors.desktop":null,"tray.detail":null}}

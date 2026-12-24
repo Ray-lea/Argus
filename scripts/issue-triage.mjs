@@ -26,8 +26,11 @@ import {
   evaluatePrScreenshot,
   evaluateTimeout,
   findDuplicateAddedFiles,
+  findHardwareIssue,
   formatUtcDate,
   hadNeedsInfoRemoved,
+  hardwareCode,
+  hardwareMessage,
   hasBotMarker,
   hasMediaAttachment,
   hasUiExemption,
@@ -228,6 +231,8 @@ export function createTriageClient({
     listOpenItems: () => paginate(`/repos/${owner}/${name}/issues?state=open&per_page=100`),
     listIssuesByLabel: (label) =>
       paginate(`/repos/${owner}/${name}/issues?state=open&labels=${encodeURIComponent(label)}&per_page=100`),
+    listHardwareIssues: () =>
+      paginate(`/repos/${owner}/${name}/issues?state=all&labels=${encodeURIComponent(LABELS.HARDWARE)}&per_page=100`),
     listOpenPrs: (limit = 100) => paginate(`/repos/${owner}/${name}/pulls?state=open&per_page=100`, limit),
     listAllOpenPrs: () => paginate(`/repos/${owner}/${name}/pulls?state=open&per_page=100`),
     listPrFiles: (number) => paginate(`/repos/${owner}/${name}/pulls/${number}/files?per_page=100`),
@@ -597,6 +602,11 @@ export async function handleEvent(
         })
       ) {
         await client.addLabels(issue.number, [LABELS.NEEDS_TRIAGE]);
+      }
+      const code = labelNames(issue.labels).includes(LABELS.HARDWARE) ? hardwareCode(issue) : null;
+      if (code) {
+        const existing = findHardwareIssue(code, issue.number, await client.listHardwareIssues());
+        if (existing) await client.addComment(issue.number, hardwareMessage(existing));
       }
       return { ok: true };
     }

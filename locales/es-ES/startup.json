@@ -37,7 +37,8 @@
   "search": "Buscar nombre, editor o comando",
   "column": {
     "publisher": "Editor",
-    "location": "Ubicación"
+    "location": "Ubicación",
+    "trigger": "Desencadenador"
   },
   "missing": {
     "label": "Falta el archivo",
@@ -55,7 +56,6 @@
     }
   },
   "blocked": {
-    "managed": "Esta aplicación no permite cambios manuales en esta tarea de inicio.",
     "unavailable": "No se pudo leer el estado de esta tarea de inicio. No se realizaron cambios."
   },
   "stateUnavailable": "No disponible",
@@ -69,5 +69,13 @@
     "folder": "Carpeta de inicio",
     "package": "Paquete de aplicación",
     "task": "Tarea programada"
+  },
+  "trigger": {
+    "boot": "Arranque",
+    "logon": "Inicio de sesión",
+    "time": "Programado",
+    "daily": "Diario",
+    "weekly": "Semanal",
+    "monthly": "Mensual"
   }
 }

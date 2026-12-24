@@ -139,6 +139,14 @@ struct Reservation {
     /// monitor last wanted the buttons to take; none before it narrowed
     /// them, and once it gave the space back.
     asked: Option<i32>,
+    /// By the tray: how much shorter than asked another program left the
+    /// buttons, as last seen (`narrow_end`). Given back with the monitor's
+    /// own share: a program that takes its share off whatever length it
+    /// finds (TrafficMonitor) would take it once more each time the monitor
+    /// goes, its own share counted in the buttons' length as the monitor
+    /// found them, and the monitor, coming back, would lie that much further
+    /// from the tray (#708).
+    others: i32,
 }
 
 impl Reservation {
@@ -210,6 +218,7 @@ impl ClassicSpace {
             far: bounds.end(band.axis),
             minimum: 1,
             asked: None,
+            others: 0,
         };
         let edge = fresh.edge(bounds);
         let previous = self
@@ -256,6 +265,11 @@ impl ClassicSpace {
             let claimed = bounds.size[axis] < wanted - gap
                 && saved.asked.is_some_and(|asked| wanted <= asked);
             saved.asked = Some(wanted);
+            saved.others = if claimed {
+                wanted - bounds.size[axis]
+            } else {
+                0
+            };
             // Buttons at most a gap shorter than asked still clear the
             // monitor: asked again, Explorer would only lay them out so again.
             let before = bounds;
@@ -366,7 +380,15 @@ impl ClassicSpace {
             }
             saved.applied = edge;
             if saved.at_end {
-                let length = saved.natural.min(bounds.strip) - bounds.start;
+                // Another program's share too (`others`), as far as the
+                // strip and its next band leave the buttons room.
+                let room = super::next_band(saved.band.strip, saved.band.tasks, axis)
+                    .map_or(bounds.strip, |next| {
+                        (next[axis] - bounds.origin).min(bounds.strip)
+                    });
+                let own = saved.natural.min(bounds.strip);
+                let end = own.max((saved.natural + saved.others).min(room));
+                let length = end - bounds.start;
                 if length > bounds.size[axis] {
                     let Some(restored) = saved.band.resize(bounds, length) else {
                         return;
@@ -390,6 +412,7 @@ impl ClassicSpace {
             saved.natural = saved.applied;
         }
         saved.asked = None;
+        saved.others = 0;
         self.reservation = Some(saved);
     }
 

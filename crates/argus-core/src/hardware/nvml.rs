@@ -19,6 +19,9 @@ use windows::Win32::System::Memory::{
 use windows::Win32::System::ProcessStatus::{EnumProcessModules, GetModuleInformation, MODULEINFO};
 use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::core::{PCSTR, s, w};
+mod details;
+mod slowdown;
+pub(super) use details::Throughput;
 
 type Device = *mut c_void;
 type Return = i32;
@@ -56,8 +59,9 @@ pub(crate) struct Nvml {
     count: DeviceCount,
     by_index: DeviceByIndex,
     pci_info: DevicePciInfo,
-    power_usage: Query,
-    power_limit: Query,
+    power_usage: Option<Query>,
+    power_limit: Option<Query>,
+    details: details::Queries,
     utilization: Option<UtilizationQuery>,
     /// PCI bus and device number of each GPU NVML manages.
     devices: Vec<(u32, u32, u32, Device)>,
@@ -89,8 +93,8 @@ impl Nvml {
                 export(module, s!("nvmlDeviceGetHandleByIndex_v2"))?;
             let pci_info: unsafe extern "C" fn(Device, *mut PciInfo) -> Return =
                 export(module, s!("nvmlDeviceGetPciInfo_v3"))?;
-            let power_usage: Query = export(module, s!("nvmlDeviceGetPowerUsage"))?;
-            let power_limit: Query = export(module, s!("nvmlDeviceGetEnforcedPowerLimit"))?;
+            let power_usage = export(module, s!("nvmlDeviceGetPowerUsage"));
+            let power_limit = export(module, s!("nvmlDeviceGetEnforcedPowerLimit"));
             let utilization = export(module, s!("nvmlDeviceGetUtilizationRates"));
             // Initialized for the rest of the process; NVML is never shut down.
             if startup_native("nvml.init", 0, 0, || init()) != SUCCESS {
@@ -105,6 +109,7 @@ impl Nvml {
                 pci_info,
                 power_usage,
                 power_limit,
+                details: details::Queries::load(module),
                 utilization,
                 devices,
                 gpu_lost: AtomicBool::new(false),
@@ -178,8 +183,9 @@ impl Nvml {
                 .then(|| milliwatts as f32 / 1000.0)
         };
         (
-            read("nvml.power", self.power_usage, true),
-            read("nvml.power-limit", self.power_limit, false),
+            self.power_usage.and_then(|q| read("nvml.power", q, true)),
+            self.power_limit
+                .and_then(|q| read("nvml.power-limit", q, false)),
         )
     }
 }
@@ -331,8 +337,9 @@ mod tests {
             count: zero_count,
             by_index: no_device,
             pci_info: no_pci,
-            power_usage: unavailable,
-            power_limit: unavailable,
+            power_usage: None,
+            power_limit: Some(unavailable),
+            details: Default::default(),
             utilization: Some(sample),
             devices: vec![(1, 0, 0, 100usize as Device)],
             gpu_lost: AtomicBool::new(false),

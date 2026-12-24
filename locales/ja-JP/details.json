@@ -11,8 +11,7 @@
     "selectTip": "アプリまたはプロセスをクリックすると詳細が表示されます。もう一度クリックすると選択が解除されます。",
     "closeTip": "ページのツールバーにある {icon} でパネルを折りたためます。",
     "tips": "操作のヒント",
-    "tipsCollapse": "操作のヒントを折りたたむ",
-    "tipsExpand": "操作のヒントを展開",
+    "tipsDismiss": "操作のヒントを今後表示しない",
     "cpu": "プロセッサー",
     "cores": {
       "other": "{count} コア"
@@ -45,13 +44,14 @@
     "open": "PID {pid} の詳細を表示"
   },
   "services": "実行中のサービス（{count}）",
+  "tasks": "タスク（{count}）",
   "section": {
     "process": "プロセス",
     "resources": "リソース",
     "totals": "累計",
     "location": "ファイルの場所",
     "commandLine": "コマンドライン",
-    "version": "ファイルバージョン"
+    "version": "バージョンと署名"
   },
   "parent": "親プロセス",
   "parentLink": "{name}（{pid}）",
@@ -82,6 +82,7 @@
   "workingSet": "ワーキング セット",
   "commit": "コミット サイズ",
   "peak": "（最大 {value}）",
+  "inBrackets": "（{text}）",
   "contextSwitches": "コンテキスト スイッチ",
   "pageFaults": "ページ フォールト",
   "eventRate": "{value} 回/秒",
@@ -128,5 +129,22 @@
     "wait": "待機理由コード",
     "cpu": "CPU 時間（ms）",
     "switches": "コンテキスト切り替え"
+  },
+  "signature": {
+    "verified": "検証済み",
+    "signed": "検証済み · {signer}",
+    "catalog": "（Windows カタログ署名）",
+    "package": "アプリ パッケージ",
+    "packageOf": "アプリ パッケージ · {signer}",
+    "installed": "（インストール時に Windows が検証）",
+    "offline": "署名はファイルの内容と一致し、証明書はこのコンピューターで信頼されています。検証はこのコンピューター上で行い、証明書の失効はオンラインで確認しません。",
+    "invalid": "署名が無効: {reason}",
+    "modified": "署名後にファイルが変更されています",
+    "untrusted": "証明書がこのコンピューターで信頼されていません",
+    "expired": "証明書の有効期限が切れています",
+    "damaged": "署名データまたは証明書が要件を満たしていません",
+    "unconfirmed": "確認できません",
+    "unconfirmedHint": "ファイルにはデジタル署名がありますが、証明書の確認に必要な上位の証明書がこのコンピューターにありません。Argus はオンラインで取得しません。",
+    "checking": "検証中…"
   }
 }

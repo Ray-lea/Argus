@@ -60,11 +60,11 @@
     "autostart": {
       "title": "Start when signing in to Windows",
       "desc": "Starts quietly in the system tray.",
+      "portableNote": "The portable build writes this executable's path to startup; turn this off before moving or deleting it.",
       "error": "Couldn't change the startup setting: {error}"
     },
     "startPage": {
-      "title": "Default page",
-      "desc": "The page shown when the window first opens after Argus starts."
+      "title": "Default page"
     },
     "trayPage": {
       "title": "Reopen from tray",
@@ -73,8 +73,9 @@
       "default": "Open default page"
     },
     "closeToTray": {
-      "title": "Keep in the system tray when closed",
-      "desc": "While hidden, history and rules keep working.",
+      "title": "Keep running in the background when closed",
+      "desc": "Closing the window leaves Argus in the background; the taskbar monitor, desktop monitor, history and rules keep working.",
+      "off": "Closing the window exits Argus; the taskbar monitor, desktop monitor, history and rules stop with it.",
       "error": "Couldn't save the setting: {error}"
     }
   },
@@ -152,7 +153,6 @@
   },
   "hotkey": {
     "title": "Show or hide Argus",
-    "desc": "Works in most programs.",
     "help": "Press and release a key combination to save it. Esc cancels; Backspace turns the shortcut off.",
     "recording": "Press a new key combination…",
     "change": "Change",
@@ -217,17 +217,19 @@
     "incompatible": "Click Update service to install the version that matches Argus; Argus then connects to it.",
     "install": {
       "title": "Enable the privileged service?",
-      "body": "Once it's installed, the current Windows account can use the background service, without asking for permission again, to:\n· end, suspend or resume processes of any user (except critical system processes) and set their priority, I/O priority, memory priority and efficiency mode;\n· start, stop and delete any Windows service and change its startup type, including services of security software and Windows Update;\n· close any IPv4 TCP connection, and see every process's file locks, network traffic, and disk reads and writes;\n· query disk identity, SMART attributes, and health logs using fixed read-only commands;\n· read CPU sensor data and motherboard fan speeds through fixed modules when PawnIO is installed.\n\nOther programs running as a standard user under this account can use these operations too, which effectively gives the account some administrator rights. Install it only on an account that you use yourself. The service starts with Windows. Installing requires administrator permission; the service can be uninstalled in Settings later.",
+      "body": "The background service starts with Windows and lets the current Windows account, without asking for permission again:\n· end, suspend or resume processes of any user (except critical system processes) and change their priority, CPU cores and efficiency mode;\n· start, stop and delete any Windows service and change its startup type, including services of security software and Windows Update;\n· close any IPv4 TCP connection, and see every process's file locks, network traffic, and disk reads and writes;\n· query disk SMART and kernel sensor data, read-only.\n\nOther programs under this account can also call the service, effectively granting partial administrator rights. Install it only on a personal account. Installation requires administrator permission and can be uninstalled anytime in Settings.",
+      "portableWarning": "You are running the portable build, which has no Windows uninstall entry. Installing registers an auto-start service under Program Files\\Argus Privileged; uninstall the service or use “Clean up system components” in Settings before deleting this file. The installer is recommended for daily use.",
       "action": "Install and enable"
     },
     "uninstall": {
       "title": "Uninstall the privileged service?",
-      "body": "Windows Task Manager is restored first, then the background service is stopped and removed. Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
-      "bodyNative": "The background service is stopped and removed. Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
-      "bodyOther": "The background service is stopped and removed. The configuration another program made for Task Manager entry points stays unchanged. Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
-      "bodyUnknown": "If Argus has replaced Task Manager, Windows Task Manager is restored first, then the background service is stopped and removed. Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
+      "body": "{lead} Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
       "confirm": "Uninstall service",
-      "action": "Uninstall"
+      "action": "Uninstall",
+      "leadRestore": "Windows Task Manager is restored first, then the background service is stopped and removed.",
+      "leadNative": "The background service is stopped and removed.",
+      "leadOther": "The background service is stopped and removed; another program's Task Manager configuration stays unchanged.",
+      "leadUnknown": "If Argus has replaced Task Manager, Windows Task Manager is restored first, then the background service is stopped and removed."
     },
     "start": "Start service",
     "update": "Update service",
@@ -243,7 +245,7 @@
     "deletePending": "The service has been uninstalled. Windows finishes removing it once programs that show the service, such as the Services console, are closed; refresh the status to check. Restarting Windows also completes the removal.",
     "repair": {
       "title": "Repair the privileged service?",
-      "body": "The authorization record is lost, so the account that the service was authorized for can't be confirmed. Repairing reinstalls the service files and authorizes the service for the current Windows account; an enabled Task Manager replacement is first restored to Windows Task Manager.",
+      "body": "The authorization record is missing, so the previously authorized account cannot be verified. Repair reinstalls the service files and authorizes the current Windows account (other programs under this account can call it too; proceed only on a personal account). Any active Task Manager replacement is restored first. Requires administrator permission.",
       "confirm": "Repair and enable",
       "action": "Repair service"
     }
@@ -253,7 +255,8 @@
     "desc": "Makes Ctrl+Shift+Esc and other Task Manager shortcuts open Argus.",
     "confirm": {
       "title": "Replace Task Manager?",
-      "body": "Ctrl+Shift+Esc and other ways of opening Task Manager will open Argus. The change applies to the whole PC; other accounts still open Windows Task Manager. Turning it on requires administrator permission. If Argus fails to start, it attempts to open the built-in Task Manager. Keep the standalone recovery tool so the change can be undone if the interface or the service can't run."
+      "body": "Ctrl+Shift+Esc and other ways of opening Task Manager will open Argus. The change applies to the whole PC; other accounts still open Windows Task Manager. Turning it on requires administrator permission. If Argus fails to start, it attempts to open the built-in Task Manager. Keep the standalone recovery tool so the change can be undone if the interface or the service can't run.",
+      "portableWarning": "You are running the portable build, which has no Windows uninstall entry. Do not delete this executable or the Argus Privileged folder while replacement is active, or Task Manager shortcuts will fail to open; restore Windows Task Manager or use “Clean up system components” first."
     },
     "enable": "Enable replacement",
     "restore": "Restore Windows Task Manager",
@@ -306,20 +309,25 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (unavailable)",
       "error": "Couldn't change the rendering GPU: {error}"
+    },
+    "taskManager": {
+      "title": "Fade in from Task Manager shortcuts",
+      "desc": "Fade the window in when Ctrl+Shift+Esc, the taskbar menu or another Task Manager shortcut opens Argus. When off, the window appears at once, even while the system is slow."
     }
   },
   "data": {
     "intervalDesc": "Shorter intervals give finer charts but make Argus itself use more resources.",
     "minimized": {
       "title": "Refresh rate while minimized",
-      "desc": "Longer intervals cost less in the background, but rules can take up to one interval to apply to newly started programs, and above 5 seconds history is recorded more sparsely. While the desktop or taskbar monitor is shown, sampling follows the refresh rate."
+      "desc": "Applies while the window is minimized to the taskbar. Longer intervals reduce background overhead, while rules for new processes and history sampling slow down accordingly."
     },
     "tray": {
       "title": "Refresh rate in the tray",
-      "desc": "Longer intervals cost less in the background, but rules can take up to one interval to apply to newly started programs, and above 5 seconds history is recorded more sparsely. While the desktop or taskbar monitor is shown, sampling follows the refresh rate."
+      "desc": "Applies while Argus runs in the background with the window closed or hidden in the tray, not while the window is minimized. Longer intervals reduce background overhead, while rules for new processes and history sampling slow down accordingly."
     },
     "background": {
-      "error": "Couldn't save the refresh rate: {error}"
+      "error": "Couldn't save the refresh rate: {error}",
+      "fastHint": "Intervals shorter than 5 seconds increase background CPU usage and power draw."
     },
     "releaseHidden": {
       "title": "Free memory when hidden",
@@ -430,6 +438,7 @@
         "default": "(default)",
         "open": "Open",
         "change": "Change…",
+        "pick": "Choose a folder for the history",
         "reset": "Restore default",
         "new": "New location",
         "records": "Move the existing records ({size}) as well; otherwise recording starts afresh in the new location",
@@ -456,28 +465,15 @@
     }
   },
   "rules": {
-    "title": "Set priority or efficiency mode when a program starts",
-    "desc": "Saved rules apply to running processes right away. Rules can also be added by right-clicking a process in the list and selecting Add rule.",
-    "placeholder": "Program name, e.g. chrome.exe",
-    "add": "Add",
-    "exists": "A rule for {name} already exists.",
     "error": "Couldn't save the rules: {error}",
-    "priority": {
-      "label": "Priority for {name}",
-      "keep": "Keep priority",
-      "option": "Priority: {priority}"
-    },
     "efficiency": {
-      "label": "Efficiency mode for {name}",
-      "keep": "Keep efficiency mode",
-      "on": "Efficiency mode on",
-      "off": "Efficiency mode off"
+      "off": "Efficiency mode off",
+      "desc": "Saves power and lowers the CPU priority, unless one is chosen above."
     },
     "toggle": "Enable the rule for {name}",
     "delete": "Delete rule",
     "deleteLabel": "Delete the rule for {name}",
     "summary": {
-      "noAction": "Choose a priority or efficiency mode to apply.",
       "disabled": "Disabled.",
       "notSeen": "The program hasn't been detected yet.",
       "applied": {
@@ -485,15 +481,55 @@
         "other": "Applied to {count} processes"
       },
       "denied": {
-        "one": "Access denied for {count} process; enable the privileged service, though protected processes may still be restricted",
-        "other": "Access denied for {count} processes; enable the privileged service, though protected processes may still be restricted"
+        "one": "{count} process denied access; turn on the privileged service",
+        "other": "{count} processes denied access; turn on the privileged service"
       },
       "failed": {
         "one": "Couldn't apply to {count} process; check the privileged service status, then save the rules again",
         "other": "Couldn't apply to {count} processes; check the privileged service status, then save the rules again"
       },
       "separator": ". ",
-      "sentence": "{parts}."
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} process kept to other cores by something else",
+        "other": "{count} processes kept to other cores by something else"
+      },
+      "noAction": "Choose below what to apply."
+    },
+    "window": "Process rules",
+    "title": "Apply priorities, efficiency mode and CPU cores when a program starts",
+    "none": "No rules yet.",
+    "count": {
+      "one": "{count} rule, {enabled} on.",
+      "other": "{count} rules, {enabled} on."
+    },
+    "manage": "Manage rules…",
+    "filter": "Filter rules",
+    "noMatch": "No matching rules.",
+    "keep": "No change",
+    "cpu": "CPU priority",
+    "io": "When lower, its disk reads and writes give way to other programs.",
+    "memory": "When lower, its memory is reclaimed sooner when memory runs short.",
+    "cores": {
+      "custom": "Custom",
+      "missing": "This processor doesn't have the cores this rule asks for, so they aren't applied.",
+      "elsewhere": "These cores were chosen on another processor and don't apply here. Choose them again."
+    },
+    "brief": {
+      "priority": "Priority: {level}",
+      "io": "I/O: {level}",
+      "memory": "Memory: {level}",
+      "none": "Nothing set",
+      "off": "Off"
+    },
+    "shared": "Many programs share {name}. This rule reaches every process with that name.",
+    "note": "A rule applies each time its program starts and, once changed, to processes already running. Turning it off or deleting it doesn't undo what it did; restarting the program does.",
+    "removed": "Deleted the rule for {name}.",
+    "programs": {
+      "hint": "Choose a running program or type a name. A rule goes by the executable's name and reaches every process that has it.",
+      "placeholder": "Program name or path, e.g. chrome.exe",
+      "none": "No matching programs.",
+      "ruled": "Has a rule"
     }
   },
   "update": {
@@ -514,7 +550,6 @@
     "current": "Current version {version} · {build}",
     "detail": {
       "ready": "Installing requires administrator permission. Argus exits during the installation and restarts when it's done.",
-      "portable": "The portable version doesn't update automatically. Download the new version from the release page.",
       "downloaded": "Downloaded {received} from {source}.",
       "downloadedOf": "Downloaded {received} of {total} from {source}.",
       "checked": "Last checked: {time}.",
@@ -565,6 +600,7 @@
     "notify": {
       "title": "Notify me when an update is available",
       "desc": "While the window is hidden in the system tray or not in front, a Windows notification announces new versions. Click it to see what's new. When off, only the window shows the notice.",
+      "manual": "Automatic update checks are off: new versions are announced only after Check for updates is clicked.",
       "trayHidden": "The tray icon is hidden: new versions are announced in the window once it opens."
     }
   },
@@ -597,6 +633,7 @@
     },
     "community": {
       "title": "Feedback and community",
+      "groupTitle": "QQ group (Chinese)",
       "desc": "Join the QQ group {group} to report problems, suggest features or share experiences with other users (in Chinese).",
       "join": "Join QQ group",
       "copy": "Copy group number",
@@ -616,7 +653,6 @@
     },
     "notices": {
       "title": "Third-party components",
-      "desc": "Open-source components included in Argus, with their licenses and copyright notices.",
       "view": "View notices",
       "dialog": "Third-party notices"
     },
@@ -642,6 +678,7 @@
       "standard": "Standard user",
       "sampleTime": "Snapshot time (UTC)",
       "cpuCores": "CPU cores / threads",
+      "board": "Motherboard and BIOS",
       "display": "Current display resolution",
       "window": "Window client area",
       "systemScale": "Windows scaling",
@@ -651,19 +688,31 @@
       "paused": "Sampling paused",
       "sensorReadings": "Sensor state in snapshot",
       "row": "{name}: {value}"
+    },
+    "discord": {
+      "title": "Official Discord server",
+      "join": "Join server",
+      "link": "Discord invite link"
     }
   },
   "sensors": {
     "title": "Kernel sensors",
-    "desc": "Reads the CPU temperature, per-core clocks and voltages, power limits and motherboard fan speeds. Enable the privileged service first. Installing, updating or starting the PawnIO driver requires administrator permission. Turning this off stops Argus's kernel sensor collection and leaves the driver installed.",
+    "desc": "Reads CPU temperature, per-core clocks and voltage, power limits and motherboard fan speeds (requires the PawnIO driver; turning off keeps the driver installed).",
     "off": "Off; Windows sensors remain available.",
     "resume": "PawnIO setup is incomplete. Other apps may also lose sensor readings. After restarting Windows, turn on kernel sensors again.",
     "driver": "PawnIO website",
+    "repair": "Repair driver",
     "preparing": "Preparing the driver. Complete the administrator prompt if shown; the first installation downloads a package.",
-    "needService": "Install the privileged service first, then turn this on."
+    "needService": "Install the privileged service first, then turn this on.",
+    "driverUnavailable": "PawnIO driver unavailable or inaccessible. Click “Repair driver” to recheck, reinstall, or start it.",
+    "moduleRejected": "PawnIO rejected the sensor module. Click “Repair driver” to check or update the official driver.",
+    "portableConfirm": {
+      "title": "Enable kernel sensors in portable build?",
+      "body": "Enabling kernel sensors installs the shared system driver PawnIO when needed. Because other hardware monitors may share it, turning this off or deleting the portable file will not remove PawnIO; uninstall it separately from Windows Settings → Apps if no longer needed.",
+      "confirm": "Continue"
+    }
   },
   "administrator": {
-    "development": "Persistent administrator authorization is unavailable with development hot reload. Use a release build.",
     "title": "Run as administrator",
     "allow": "Allow running as administrator",
     "desc": "Authorize once to run Argus as administrator from sign-in, shortcuts, and Task Manager entry points.",
@@ -675,7 +724,11 @@
     "currentStandard": "Current process: standard permissions",
     "restart": "Argus restarts after switching, keeping settings and history.",
     "afterOnboarding": "Continue setup after authorizing. Argus restarts with the selected permissions when setup finishes.",
-    "standardAccount": "This account has no administrator identity, so automatic administrator startup is unavailable. The privileged service can perform supported administrative actions."
+    "portableConfirm": {
+      "title": "Enable running as administrator in portable build?",
+      "body": "This registers a persistent Task Scheduler entry and keeps a protected copy under Program Files\\Argus Privileged. The portable build has no Windows uninstall entry; turn this off or use “Clean up system components” before moving or deleting this file. The installer is recommended for daily use.",
+      "confirm": "Enable anyway"
+    }
   },
   "appearance": {
     "scaleTitle": "Interface scale",
@@ -737,9 +790,7 @@
     }
   },
   "fonts": {
-    "interfaceDesc": "Choose the font for interface text. It takes effect when you click Apply.",
     "monoDesc": "Choose the font for paths, command lines and network addresses. Only monospaced fonts are listed.",
-    "taskbarDesc": "Choose the font for the taskbar monitor's text. It takes effect when you click Apply.",
     "search": "Search fonts",
     "loading": "Reading installed fonts…",
     "noMatch": "No matching fonts",
@@ -761,7 +812,7 @@
   "transfer": {
     "title": "Configuration file",
     "desc": "Export settings and interface preferences to a file to import on another computer or after reinstalling. Argus restarts after importing.",
-    "excluded": "Excludes recorded history, startup at sign-in, running as administrator, kernel sensors, AI access, the history folder, hardware acceleration and graphics adapter selection, and the on-screen positions of the window and desktop monitor.",
+    "excluded": "Excludes history and machine-specific items (startup at sign-in, permissions, AI access, GPU, folders and window positions).",
     "export": "Export…",
     "import": "Import…",
     "filter": "Argus configuration",
@@ -784,7 +835,136 @@
     }
   },
   "confirmEnd": {
-    "title": "Confirm before ending a task",
-    "desc": "When off, ending a task or process tree takes effect at once without asking."
+    "title": "Confirm before ending a task"
+  },
+  "portable": {
+    "useInstaller": "Get installer"
+  },
+  "portableCleanup": {
+    "title": "Remove portable build",
+    "desc": "Before deleting the standalone executable, restore Task Manager, uninstall the privileged service, and remove the scheduled task and startup entry in one step.",
+    "activeSummary": "Currently active: {items}. Clean these up before deleting the file to avoid leftover services or broken Task Manager shortcuts.",
+    "cleanSummary": "No system-level components are active. You can quit and delete the executable directly.",
+    "open": "Clean up system components",
+    "dialogTitle": "Clean up portable system components",
+    "dialogLead": "Active system items will be restored and removed in safe order (a single administrator prompt appears if needed):",
+    "sharedScope": "The Task Manager replacement and the privileged service apply to the whole PC, so they are removed even if another account or an installed Argus turned them on. Running as administrator and starting at sign-in are cleaned up for this account only.",
+    "statusWillRestore": "Will restore Windows Task Manager",
+    "statusWillUninstall": "Will stop and remove service and protected files",
+    "statusWillRemove": "Will remove",
+    "statusDeletePending": "Waiting for Windows to finish removal",
+    "statusNotEnabled": "Not enabled",
+    "statusChecking": "Checking…",
+    "statusUnknown": "Couldn't check",
+    "pawnioNote": "The shared PawnIO driver is not removed here; if no other software uses it, uninstall it separately in Windows Settings → Apps.",
+    "openApps": "Open Apps settings",
+    "deleteData": "Also delete settings, history, and diagnostic logs",
+    "deleteDataHint": "Removes this account's configuration and history folders permanently.",
+    "run": "Clean up",
+    "running": "Cleaning up system components; approve the administrator prompt if shown…",
+    "doneTitle": "System components cleaned up",
+    "doneBody": "You can now quit Argus and delete the portable executable.",
+    "doneDeletePending": "The privileged service is marked for removal and will finish clearing once programs inspecting it close or Windows restarts. You can now quit and delete the portable executable.",
+    "doneCopyLocked": "The service, scheduled task, and Task Manager replacement have been removed; the protected copy currently running is scheduled for deletion on the next Windows restart. You can now quit and delete the portable executable.",
+    "doneDataLeft": "Some files in these data folders are still in use and can be deleted after quitting Argus: {paths}",
+    "nothingToClean": "No system components need cleanup. You can quit and delete the executable directly.",
+    "uncertain": "Some system components couldn't be checked. Run the cleanup before deleting the file; it checks them again and removes any that are still active.",
+    "revealAndQuit": "Show file & quit",
+    "quitOnly": "Quit Argus",
+    "failed": "Cleanup failed: {error}"
+  },
+  "nameMarks": {
+    "title": "Marks beside names",
+    "desc": "Marks the state of a program and what it is after its name on the Processes and History pages.",
+    "hung": "Programs not responding",
+    "hungDesc": "When a window of the process stops responding. Suspended processes are left out.",
+    "x86": "32-bit programs",
+    "elevated": "Running as administrator",
+    "elevatedDesc": "Only processes in a user's session that are not system processes.",
+    "signature": "Digital signature",
+    "signatureDesc": "Marks programs that are unsigned or whose signature is invalid. When this is off, signatures are checked only while the Digital signature column is shown or details are open.",
+    "summary": "{on} of {total} on"
+  },
+  "hardwareSupport": {
+    "title": "Hardware support",
+    "none": "No unsupported hardware found.",
+    "found": "Not supported yet: {items}",
+    "idle": "Unsupported processors, motherboards and memory can be identified once the kernel sensors are connected.",
+    "disks": "Disks are checked when their details page is opened.",
+    "view": "View",
+    "submit": "Submit hardware data",
+    "table": "The extended sensors of this processor are not supported yet ({version}). Power limits, supply rails and memory clocks are missing; other readings are not affected.",
+    "tableModel": "The extended sensors ({version}) were checked on other processor models only; this model is not supported yet. Power limits, supply rails and memory clocks are missing; other readings are not affected.",
+    "vendor": "Processors from this vendor are not supported yet. Readings such as temperature and voltage are unavailable.",
+    "module": "Readings such as temperature and voltage are unavailable on Hygon processors: the PawnIO driver module they need currently supports AMD processors only.",
+    "family": "This processor family is not supported yet. Readings such as temperature and voltage are unavailable.",
+    "sockets": "Systems with more than one processor are not supported yet. Readings such as temperature and voltage are unavailable.",
+    "boardChip": "The sensor chip of this motherboard is not supported yet ({id}). Motherboard fan speeds are missing; other readings are not affected.",
+    "memory": "The memory controller of this platform is not supported yet ({kind}). Memory timings are missing; other readings are not affected.",
+    "disk": "This SSD model is not supported yet ({model}). Figures such as remaining life and total data read and written are missing; the SMART attributes are still shown.",
+    "usbBridge": "The bridge chip of this USB disk is not supported yet ({id}). The health information of the drive cannot be read.",
+    "intro": "This is the whole report. It has no serial numbers, account names or paths. Argus uploads nothing: copy the report and paste it into the GitHub form.",
+    "load": "Sample again under high load: the report keeps both sets, and values at idle and under load are easier to check.",
+    "sampling": "Sampling…",
+    "resample": "Sample again",
+    "copy": "Copy report",
+    "open": "Open the GitHub form",
+    "report": "Hardware support report",
+    "updateService": "The privileged service is not the same version as Argus. Update the service in Settings → Permissions first.",
+    "updateArgus": "A newer version is available and may already support this hardware. Update Argus first.",
+    "sampleMissing": "The report has no raw sensor data. It can still be submitted.",
+    "sampleBusy": "Wait 10 seconds between samples, then try again.",
+    "clear": "Clear samples",
+    "kept": "Raw samples in this report: {groups}. Frames per sample: {frames}.",
+    "retryFailed": "Sampling failed. The report still includes the previous raw data.",
+    "recopy": "The report changed. Review it and copy it again."
+  },
+  "plugins": {
+    "title": "Language plugins",
+    "desc": "Interface translations by third parties, not reviewed by Argus. A plugin only replaces interface text and cannot run anything. Important prompts, such as those that grant access or delete, always show Argus’s own text.",
+    "add": "Add…",
+    "template": "Export template…",
+    "follow": "Live preview…",
+    "use": "Use",
+    "stop": "Stop using",
+    "inUse": "In use",
+    "export": "Export a copy…",
+    "copyReport": "Copy check results",
+    "choice": "{name} (language plugin)",
+    "details": "By {authors} · Version {version} · Language {tag} · {percent}% translated",
+    "refused": "Translations that failed the check and are not shown: {texts}",
+    "stale": "Translations to review because the English text changed: {texts}",
+    "unreadable": "Unusable plugin",
+    "interrupted": "The last start with the language plugin did not finish, so it was skipped this time. You can use it again or delete it.",
+    "unusable": "The chosen language plugin could not be used, so a built-in language is shown. {error}",
+    "followTitle": "Previewing a plugin file",
+    "following": "Saving the file updates the interface. The file is no longer used once you exit Argus.",
+    "unfollow": "Stop preview",
+    "filter": "Argus language plugin",
+    "askTitle": "Use “{name}”?",
+    "askBody": "This plugin was written by a third party and has not been reviewed by Argus, so translations may be wrong. A plugin only replaces interface text and cannot run anything.",
+    "keepTitle": "Keep this language?",
+    "keepBody": "If you do not keep it, the previous language returns in {seconds} s.",
+    "keep": "Keep",
+    "removeTitle": "Delete “{name}”?",
+    "removeBody": "The plugin is deleted from Argus. Your original file is not affected.",
+    "templateName": "Name the file after its language tag, for example nl-NL.argusplugin.",
+    "exported": "Plugin file exported.",
+    "reportCopied": "Check results copied.",
+    "error": {
+      "tooLarge": "The file is larger than 1 MB.",
+      "encoding": "The file is not encoded in UTF-8 without a BOM.",
+      "malformed": "The file is not valid JSON. The error is at line {line}, column {column}.",
+      "newer": "This plugin needs a newer version of Argus.",
+      "kind": "This file is not a language plugin.",
+      "field": "“{field}” is missing or invalid in the plugin information.",
+      "tooMany": "There are too many translations.",
+      "duplicate": "The same translation appears more than once.",
+      "missing": "The plugin was not found.",
+      "full": "You can add up to {most} plugins. Delete one you do not use first.",
+      "linked": "The plugin folder or file is a link. It was not used, for security reasons."
+    },
+    "templateHint": "For translators: export a plugin file to fill in.",
+    "followHint": "For translators: choose the plugin file you are editing. The interface updates as soon as you save it."
   }
 }

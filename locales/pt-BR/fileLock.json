@@ -10,7 +10,7 @@
     "notFound": "Não foi possível encontrar o arquivo ou a pasta.",
     "failed": "Falha na verificação: {error}"
   },
-  "none": "Nenhum processo acessível foi encontrado usando estes arquivos ou pastas.",
+  "none": "Nenhum processo encontrado usando este caminho.",
   "found": {
     "one": "{count} processo encontrado usando estes arquivos ou pastas.",
     "many": "{count} processos encontrados usando estes arquivos ou pastas.",
@@ -48,14 +48,13 @@
     },
     "unfinished": "A consulta de identificadores não foi concluída."
   },
-  "incomplete": "Os resultados estão incompletos. Processos inacessíveis: {denied}; identificadores ilegíveis: {skipped}; consultas expiradas: {timeouts}. {limit}",
+  "incomplete": "Os resultados estão incompletos. Processos inacessíveis: {denied}; identificadores não lidos: {skipped}; consultas expiradas: {timeouts}. {limit}",
   "limitReached": "O limite de consultas foi atingido.",
   "serviceHint": "Ative o serviço privilegiado em Configurações para verificar mais processos do sistema.",
   "unchecked": {
-    "one": "Não foi possível verificar {count} outro arquivo.",
-    "many": "Não foi possível verificar {count} outros arquivos.",
-    "other": "Não foi possível verificar {count} outros arquivos."
+    "one": "Não foi possível verificar mais {count} arquivo.",
+    "many": "Não foi possível verificar mais {count} arquivos.",
+    "other": "Não foi possível verificar mais {count} arquivos."
   },
-  "truncated": "A pasta tem arquivos demais; apenas os primeiros {count} foram verificados.",
-  "footerHint": "O uso de arquivos por processos protegidos pode não aparecer nos resultados."
+  "truncated": "A pasta tem arquivos demais; apenas os primeiros {count} foram verificados."
 }

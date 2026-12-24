@@ -16,15 +16,19 @@ Because the UI executable uses a fixed filename, the scheduled task action does 
 
 The UI executable, launcher, icon, and both records are written to temporary files first and then renamed into place. Because security software can scan a newly written multi-tens-of-megabytes executable in Program Files for several seconds, renames that hit access denied or sharing violations are retried for up to 10 seconds—longer than the 1-second window used for [Replacing Running Executables](privileged-service.md#replacing-running-executables) in the privileged service. If the rename is still denied, the diagnostic log records the failing step and file, lists image names of processes holding the file via Restart Manager, and logs the target file attributes. Security software filesystem filter drivers do not appear in that list.
 
+If writing, flushing, or renaming fails, temporary files created during that attempt are deleted. Known-format temporary files left behind by unexpected interruptions or older versions are cleaned up by filename during subsequent maintenance, authorization revocation, and uninstallation.
+
 ### Scheduled Task
 
 The scheduled task is bound to the current account and runs with `InteractiveToken` and `HighestAvailable`; see [Security Contexts for Running Tasks](https://learn.microsoft.com/en-us/windows/win32/taskschd/security-contexts-for-running-tasks). The launcher specifies the interactive session through `RunEx`; see [IRegisteredTask::RunEx](https://learn.microsoft.com/en-us/windows/win32/api/taskschd/nf-taskschd-iregisteredtask-runex).
 
 The account has read and execute permissions on the task, while Administrators and SYSTEM can modify it. The task action points to the protected Argus executable, and helper arguments encode only window visibility, update flags, and the Task Manager readiness handshake.
 
-The launch task uses priority 4 so the launch helper runs at normal CPU, I/O, and memory priorities, matching an interactive application launch. For the numeric mapping, see [Task Scheduler Priority Element](https://learn.microsoft.com/en-us/windows/win32/taskschd/taskschedulerschema-priority-settingstype-element).
+The launch task uses priority 1 so the launch helper runs at `HIGH_PRIORITY_CLASS` with normal I/O and memory priorities, preventing startup from stalling under heavy CPU load; verification remains compatible with existing priority 4 tasks. For the numeric mapping, see [Task Scheduler Priority Element](https://learn.microsoft.com/en-us/windows/win32/taskschd/taskschedulerschema-priority-settingstype-element).
 
 Although the scheduled task normalizes the user SID to an account name, verification is still performed by user SID. If a bare account name collides with a computer or domain object of the same name, it is re-resolved using the domain-qualified account name returned by the lookup and verified to be a user account.
+
+Only when account-name resolution returns `ERROR_NONE_MAPPED` (1332) does verification read the principal's `UserId` from the registered task's XML. That value must be a single canonical user SID matching the authorized account's SID exactly. Other resolution errors still return their original error codes, and any resolved different account is still rejected.
 
 ### Registration and Verification Diagnostics
 
@@ -48,11 +52,13 @@ Sign-in startup continues to use the existing `Run` entry and the Windows **Star
 
 System Task Manager replacement first creates a standard-permission entry point, which routes through administrator authorization before creating the single-instance lock and main window. The resident shortcut brings up the already running administrator instance.
 
+Only these programs route through the authorization (`admin::routes_this`): the source program in the authorization record (the same normalized path, ignoring case), the administrator copy, and the Task Manager replacement's interface copy. A copy of Argus elsewhere (for example, a separate portable copy) runs with the permissions it was started with and does not open the authorized build.
+
 Once the authorized task and records are committed, shortcut migration failures leave the active authorization intact; inaccessible Desktop or Start Menu folders are recorded in the diagnostic log by step.
 
 ## Permission Handoff and Failure Handling
 
-Launch requests use a randomly named event and bounded data. The helper verifies the requester's PID, creation time, account, session, and integrity level, and rejects restricted tokens. After the original process confirms and exits, the helper starts the UI at the target privilege level.
+Launch requests use a randomly named event and bounded data. The helper verifies the requester's PID, creation time, account, session, and integrity level, and rejects restricted tokens. After the original process confirms and exits, the helper starts the UI at the target privilege level. Visible launch requests also pass the foreground activation right through a pipe named after the request's random name and limited to connections from the same account: the original process grants it to the helper before exiting, and the helper grants it to the newly created UI process so the new window can take the foreground (see [Activation and always on top](../design/window.md#activation-and-always-on-top)).
 
 When a standard-permission window is already running, the administrator copy requests handoff via a single-instance message. The receiver verifies the sender's administrator token, account, session, creation time, and protected executable path before exiting. The new process acquires the single-instance lock, then loads settings, starts sampling and history recording, and creates the window. If an administrator window is already running, only show and readiness requests are forwarded.
 
@@ -82,7 +88,7 @@ The post-install hook updates existing protected records and task actions withou
 
 Uninstallation closes UI copies first, enumerates and revokes tasks in Task Scheduler matching the current application identifier and valid account SIDs, and then removes administrator startup files; tasks can be revoked even if the runtime directory is missing.
 
-Cleanup uses a dedicated deletion path: it pins each real directory level, rejects directory links and concurrent replacements, deletes only known filenames, ignores grant contents, and never modifies owners or ACLs. Files still in use leave a failure state that can be retried once released; unknown files are preserved, and directories are never deleted recursively.
+Cleanup uses a dedicated deletion path: it pins each real directory level, rejects directory links and concurrent replacements, deletes executables, records, and GUID-suffixed temporary files only by known filenames, ignores grant contents, and never modifies owners or ACLs. Files still in use leave a failure state that can be retried once released; unknown files are preserved, and directories are never deleted recursively.
 
 The shared `runtime` directory is removed once empty, and the protected directory is removed if that leaves it empty; deletion failures do not block uninstallation. The 0.5 and earlier `Argus Runtime` directory is cleaned up under the same rules. The standard launcher and task action paths do not depend on the portable build's original location.
 

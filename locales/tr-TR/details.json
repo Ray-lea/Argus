@@ -11,8 +11,7 @@
     "selectTip": "Ayrıntılarını görmek için bir uygulama veya işlem seçin. Seçimi kaldırmak için yeniden seçin.",
     "closeTip": "Bölmeyi daraltmak için sayfa araç çubuğundaki {icon} simgesini kullanın.",
     "tips": "İpuçları",
-    "tipsCollapse": "İpuçlarını daralt",
-    "tipsExpand": "İpuçlarını genişlet",
+    "tipsDismiss": "İpuçlarını bir daha gösterme",
     "cpu": "İşlemci",
     "cores": {
       "one": "{count} çekirdek",
@@ -48,13 +47,14 @@
     "open": "PID {pid} ayrıntılarını göster"
   },
   "services": "Çalışan hizmetler ({count})",
+  "tasks": "Görevler ({count})",
   "section": {
     "process": "İşlem",
     "resources": "Kaynaklar",
     "totals": "Toplamlar",
     "location": "Dosya konumu",
     "commandLine": "Komut satırı",
-    "version": "Dosya sürümü"
+    "version": "Sürüm ve imza"
   },
   "parent": "Üst işlem",
   "parentLink": "{name} ({pid})",
@@ -85,6 +85,7 @@
   "workingSet": "Çalışma kümesi",
   "commit": "Kaydetme boyutu",
   "peak": " (en yüksek {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "Bağlam geçişleri",
   "pageFaults": "Sayfa hataları",
   "eventRate": "{value}/sn",
@@ -131,5 +132,22 @@
     "wait": "Bekleme nedeni kodu",
     "cpu": "CPU süresi (ms)",
     "switches": "Bağlam geçişleri"
+  },
+  "signature": {
+    "verified": "Doğrulandı",
+    "signed": "Doğrulandı · {signer}",
+    "catalog": " (Windows katalog imzası)",
+    "package": "Uygulama paketi",
+    "packageOf": "Uygulama paketi · {signer}",
+    "installed": " (yükleme sırasında Windows tarafından doğrulandı)",
+    "offline": "İmza dosyayla eşleşiyor ve bu bilgisayar sertifikaya güveniyor. Denetim bu bilgisayarda yapılır; sertifikanın iptal edilip edilmediği çevrimiçi sorgulanmaz.",
+    "invalid": "Geçersiz: {reason}",
+    "modified": "dosya imzalandıktan sonra değiştirilmiş",
+    "untrusted": "bu bilgisayar sertifikaya güvenmiyor",
+    "expired": "sertifikanın süresi dolmuş",
+    "damaged": "imza verileri veya sertifika gereksinimleri karşılamıyor",
+    "unconfirmed": "Doğrulanamıyor",
+    "unconfirmedHint": "Dosyada dijital imza var, ancak bu bilgisayarda onu doğrulamak için gereken veren sertifikaları yok. Argus bunları çevrimiçi almaz.",
+    "checking": "Denetleniyor…"
   }
 }

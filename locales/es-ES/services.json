@@ -41,7 +41,7 @@
     "done": "Se eliminó el servicio {name}.",
     "pending": "El servicio {name} está marcado para eliminación. Windows lo quitará cuando se detenga y ningún otro programa lo esté usando.",
     "error": {
-      "accessDenied": "Acceso denegado: no se pudo eliminar el servicio {name}. Active el servicio privilegiado en Configuración o ejecute Argus como administrador; los servicios protegidos pueden seguir sin estar disponibles.",
+      "accessDenied": "Acceso denegado: no se pudo eliminar el servicio {name}. Active el servicio privilegiado en Configuración o ejecute Argus como administrador.",
       "notFound": "No se encontró el servicio {name}.",
       "refused": "No se puede eliminar el servicio {name}.",
       "serviceOutdated": "Acceso denegado: no se pudo eliminar el servicio {name}. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
@@ -82,10 +82,8 @@
     "startType": "No se pudo cambiar el tipo de inicio del servicio {name}: {error}"
   },
   "cause": {
-    "accessDenied": "Permisos insuficientes. Active el servicio privilegiado en Configuración o ejecute Argus como administrador.",
     "notFound": "No se encontró el servicio.",
     "refused": "Argus no permite esta operación en el servicio.",
-    "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio e inténtelo de nuevo.",
     "accessDeniedPrivileged": "Windows ha rechazado la operación. Es posible que Windows o un programa de seguridad protejan este servicio."
   }
 }

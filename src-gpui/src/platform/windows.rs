@@ -4,11 +4,13 @@ use crate::{
     native_runtime::{Host, HostEvent},
     sampler::Control,
 };
-use gpui_kit::{App, Window};
+use gpui_kit::{App, Bounds, Pixels, Window};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 #[path = "file_drop.rs"]
 mod file_drop;
+#[path = "file_picker.rs"]
+pub(crate) mod file_picker;
 
 fn attach_indicators(host: &Host, test: bool) {
     if !test || crate::shell::test_tray_delay().is_some() {
@@ -128,6 +130,50 @@ pub(crate) fn keep_on_top(host: &Host, on: bool) {
         );
     }
 }
+fn native(window: &Window) -> Option<windows::Win32::Foundation::HWND> {
+    match HasWindowHandle::window_handle(window).ok()?.as_raw() {
+        RawWindowHandle::Win32(handle) => {
+            Some(windows::Win32::Foundation::HWND(handle.hwnd.get() as _))
+        }
+        _ => None,
+    }
+}
+/// Draws the frame and the backdrop of a window beside the main one in the
+/// theme's light, as `shell::apply_theme` does the main one's.
+pub(crate) fn dark_frame(window: &Window, dark: bool) {
+    if let Some(hwnd) = native(window) {
+        crate::shell::dark_frame(hwnd, dark);
+    }
+}
+/// Shows a test instance's window beneath the others on the desktop, without
+/// activating it, at the `bounds` it was opened with and has not taken while
+/// hidden. Windows does not hand it the foreground either when whoever uses
+/// the desktop closes or minimizes the window in front.
+pub(crate) fn show_beneath(window: &Window, bounds: Bounds<Pixels>) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GetWindowLongPtrW, HWND_BOTTOM, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+        SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE,
+    };
+    if let Some(hwnd) = native(window) {
+        let bounds = bounds.to_device_pixels(window.scale_factor());
+        unsafe {
+            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
+        }
+        // Failing, it stays hidden, and the captures of it tell.
+        let _ = unsafe {
+            SetWindowPos(
+                hwnd,
+                Some(HWND_BOTTOM),
+                bounds.origin.x.into(),
+                bounds.origin.y.into(),
+                bounds.size.width.into(),
+                bounds.size.height.into(),
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )
+        };
+    }
+}
 pub(crate) fn supports_backdrop() -> bool {
     crate::shell::supports_mica()
 }
@@ -158,6 +204,18 @@ pub(crate) fn cancel_window_picker(host: &Host) {
 pub(crate) fn double_click_time() -> std::time::Duration {
     let ms = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() };
     std::time::Duration::from_millis(u64::from(ms))
+}
+/// Device pixels on each side of the first press, as in GPUI's click counter.
+pub(crate) fn double_click_distance() -> (i32, i32) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, SM_CXDOUBLECLK, SM_CYDOUBLECLK,
+    };
+    unsafe {
+        (
+            GetSystemMetrics(SM_CXDOUBLECLK),
+            GetSystemMetrics(SM_CYDOUBLECLK),
+        )
+    }
 }
 pub(crate) const KERNEL_SENSORS_SUPPORTED: bool = argus_service::driver::SUPPORTED;
 pub(crate) const INSTALLER_ARCH: &str = if cfg!(target_arch = "aarch64") {

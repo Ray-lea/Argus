@@ -1,0 +1,141 @@
+[
+  {
+    "kind": "new",
+    "version": "0x000400",
+    "sizes": { "ryzen_smu": "0x948" },
+    "reason": "A table of engineering samples that only ryzen_smu lists, without offsets (manifest.json)."
+  },
+  {
+    "kind": "sources",
+    "version": "0x1E0001",
+    "local": "0x568",
+    "sizes": { "ZenStates-Core": "0x570", "RyzenAdj": "0x568" },
+    "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
+  },
+  {
+    "kind": "sources",
+    "version": "0x1E0003",
+    "local": "0x578",
+    "sizes": { "ZenStates-Core": "0x608", "RyzenAdj": "0x578" },
+    "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
+  },
+  {
+    "kind": "size",
+    "version": "0x1E0004",
+    "local": "0x6AC",
+    "sizes": { "ZenStates-Core": "0x608", "RyzenAdj": "0x608" },
+    "reason": "Follows the LibreHardwareMonitor layout: a primary table of 0x608 bytes and a second one of 0xA4, UCLK and MCLK at words 177 and 178."
+  },
+  {
+    "kind": "offsets",
+    "version": "0x1E0004",
+    "local": { "uclk": "0x2C4", "mclk": "0x2C8" },
+    "upstream": { "uclk": "0x29C", "mclk": "0x2A0" },
+    "reason": "Follows the LibreHardwareMonitor layout: a primary table of 0x608 bytes and a second one of 0xA4, UCLK and MCLK at words 177 and 178."
+  },
+  {
+    "kind": "sources",
+    "version": "0x2D0903",
+    "local": "0x594",
+    "sizes": { "ZenStates-Core": "0x7E4", "ryzen_smu": "0x594" },
+    "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
+  },
+  {
+    "kind": "sources",
+    "version": "0x370000",
+    "local": "0x794",
+    "sizes": { "ZenStates-Core": "0x884", "RyzenAdj": "0x794", "ryzen_smu": "0x794" },
+    "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
+  },
+  {
+    "kind": "sources",
+    "version": "0x370001",
+    "local": "0x884",
+    "sizes": { "ZenStates-Core": "0x88C", "RyzenAdj": "0x884", "ryzen_smu": "0x884" },
+    "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
+  },
+  {
+    "kind": "sources",
+    "version": "0x370002",
+    "local": "0x88C",
+    "sizes": { "ZenStates-Core": "0x8AC", "RyzenAdj": "0x88C", "ryzen_smu": "0x88C" },
+    "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
+  },
+  {
+    "kind": "sources",
+    "version": "0x370003",
+    "local": "0x8AC",
+    "sizes": { "ZenStates-Core": "0x8C8", "RyzenAdj": "0x8AC", "ryzen_smu": "0x8AC" },
+    "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
+  },
+  {
+    "kind": "sources",
+    "version": "0x370004",
+    "local": "0x8AC",
+    "sizes": { "ZenStates-Core": "0x8C8", "RyzenAdj": "0x8AC" },
+    "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
+  },
+  {
+    "kind": "new",
+    "version": "0x4C0001",
+    "sizes": { "ZenStates-Core": "0xB18" },
+    "offsets": { "fclk": "0x174", "uclk": "0x184", "mclk": "0x194", "soc_voltage": "0x1C8", "vddp": "0x768", "svi3": "0x1B4", "stride": "0x10", "rails": "0x2" },
+    "reason": "Placeholder: upstream copied the size and the offsets from 0x4C0003 (manifest.json)."
+  },
+  {
+    "kind": "sources",
+    "version": "0x5D0009",
+    "local": "0xD54",
+    "sizes": { "ZenStates-Core": "0xD58", "RyzenAdj": "0xD54", "ryzen_smu": "0xD54" },
+    "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
+  },
+  {
+    "kind": "sources",
+    "version": "0x5D000B",
+    "local": "0xD54",
+    "sizes": { "ZenStates-Core": "0xD60", "RyzenAdj": "0xD54" },
+    "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
+  },
+  {
+    "kind": "offsets",
+    "version": "0x620105",
+    "local": { "fclk": "-1", "uclk": "-1", "mclk": "-1", "soc_voltage": "-1", "vddp": "-1", "vddg_iod": "-1", "vddg_ccd": "-1", "misc_voltage": "-1", "svi3": "-1", "stride": "0x0", "rails": "0x0" },
+    "upstream": { "fclk": "0x11C", "uclk": "0x12C", "mclk": "0x13C", "soc_voltage": "0xD8", "vddp": "0x434", "vddg_iod": "0x40C", "vddg_ccd": "0x414", "misc_voltage": "0xEC", "svi3": "0xC0", "stride": "0x14", "rails": "0x3" },
+    "reason": "The GNR-SMU mapping replaces the unverified ZenStates-Core offsets (manifest.json)."
+  },
+  {
+    "kind": "offsets",
+    "version": "0x620205",
+    "local": { "fclk": "-1", "uclk": "-1", "mclk": "-1", "soc_voltage": "-1", "vddp": "-1", "vddg_iod": "-1", "vddg_ccd": "-1", "misc_voltage": "-1", "svi3": "-1", "stride": "0x0", "rails": "0x0" },
+    "upstream": { "fclk": "0x11C", "uclk": "0x12C", "mclk": "0x13C", "soc_voltage": "0xD8", "vddp": "0x434", "vddg_iod": "0x40C", "vddg_ccd": "0x414", "misc_voltage": "0xEC", "svi3": "0xC0", "stride": "0x14", "rails": "0x3" },
+    "reason": "The GNR-SMU mapping replaces the unverified ZenStates-Core offsets (manifest.json)."
+  },
+  {
+    "kind": "sources",
+    "version": "0x64010C",
+    "local": "0xDDC",
+    "sizes": { "ZenStates-Core": "0xDDC", "ryzen_smu": "0xE50" },
+    "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
+  },
+  {
+    "kind": "sources",
+    "version": "0x64020C",
+    "local": "0xE50",
+    "sizes": { "ZenStates-Core": "0x1028", "RyzenAdj": "0xE50", "ryzen_smu": "0xE50" },
+    "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
+  },
+  {
+    "kind": "sources",
+    "version": "0x650007",
+    "local": "0xB80",
+    "sizes": { "ZenStates-Core": "0xB80", "ryzen_smu": "0xD54" },
+    "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
+  },
+  {
+    "kind": "new",
+    "version": "0x650008",
+    "sizes": { "ZenStates-Core": "0xB80" },
+    "offsets": { "fclk": "0x4C8", "uclk": "0x4CC", "mclk": "0x4D0", "soc_voltage": "0x74" },
+    "reason": "Placeholder: upstream copied the size and the offsets from 0x650007 (manifest.json)."
+  }
+]

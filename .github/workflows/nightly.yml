@@ -75,7 +75,7 @@ jobs:
           node-version-file: .node-version
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.29.0
+          version: 12.30.1
       - name: npm security audit
         run: pnpm audit --audit-level low
       - name: Rust security audit
@@ -288,6 +288,11 @@ jobs:
           shared-key: nightly-arm64-tests
       - name: Tests
         run: cargo test --workspace --locked
+      # Five minutes instead of the two seconds of an ordinary test run.
+      - name: Damaged plugin files
+        run: cargo test -p argus-plugin --test fuzz --locked
+        env:
+          ARGUS_FUZZ_SECONDS: "300"
 
   # Software rendering (no GPU) and other fonts: captures compare only with
   # the same runner's, never with ones taken on a development machine.

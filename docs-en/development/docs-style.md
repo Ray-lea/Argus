@@ -1,8 +1,8 @@
 # Documentation Style Guide
 
-This page defines the taxonomy, page structure, prose style, formatting conventions, and linting workflow for repository documentation. It applies to all pages under `docs/` as well as public-facing Markdown files in the repository root and `.github/`. The official English documentation under `docs-en/` mirrors `docs/` one-to-one, follows the same structure, component, and linking conventions, and is synced before releases. Read this page before editing or adding documentation, and run `pnpm docs:lint` before committing.
+This page defines the taxonomy, page structure, prose style, formatting conventions, and linting workflow for repository documentation, applying to `docs/`, `docs-en/`, and public-facing Markdown files. Read this page before editing or adding documentation, and run `pnpm docs:lint` before committing.
 
-This guide draws from Diátaxis, the Google Developer Documentation Style Guide, the Microsoft Writing Style Guide, Chinese Technical Documentation Style Guide, Chinese Copywriting Guidelines, and ASD-STE100 (see [References](#references)). Where those sources disagree with this project, project conventions take precedence: source documentation is written in Simplified Chinese and rendered on both GitHub and the [website](website.md).
+This guide draws from Diátaxis, the Google and Microsoft developer documentation style guides, Chinese Technical Documentation Style Guide, Chinese Copywriting Guidelines, and ASD-STE100, adapted to this project: source documentation is written in Simplified Chinese and rendered on both GitHub and the [website](website.md).
 
 ## Scope and Audience
 
@@ -22,28 +22,14 @@ Different files serve different audiences and should not mix content across role
 
 ## Documentation Types
 
-Documentation follows the four Diátaxis types, each answering a distinct reader need.
+Documentation is grouped by reader need into four types: tutorials, how-to guides, reference, and explanation. Keep one primary type per page and one type per section: move explanatory digressions out of reference pages into explanation sections, and in step-by-step procedures keep only the single sentence of background needed to act while linking out for the rest.
 
-| Type | Reader need | Style |
-| --- | --- | --- |
-| Tutorial | Learning by doing for the first time | One complete path with a visible result at every step |
-| How-to guide | Completing a specific task | Goal-oriented title with ordered steps |
-| Reference | Looking up accurate facts | Organized by product structure using tables and lists |
-| Explanation | Understanding reasons and design | Background, mechanisms, trade-offs, and evidence |
+`docs/README.md` is the index for all documentation, and each subdirectory's `README.md` serves as its entry page. Primary types by directory:
 
-To classify a section, ask two questions: is the reader acting or understanding, and are they learning or working? Acting while learning is a tutorial; acting while working is a how-to guide; understanding while working is a reference; understanding while learning is an explanation.
-
-Each page should have one primary type, and each section should stick to a single type. Move explanatory digressions out of reference pages into explanation sections or pages; in step-by-step procedures, keep only the one sentence of context needed to act and link out for deeper explanation.
-
-`docs/README.md` is the index for all documentation; each subdirectory's `README.md` serves as that section's entry page and overview. Primary types by directory:
-
-- `start/`: Tutorials and explanations. The quickstart is the repository's only tutorial, taking the reader from installation to their first task; the other pages introduce Argus, installation, and comparisons with other tools.
-- `guide/`: Reference and how-to guides organized by UI page; explanations of metric definitions and data sources get dedicated pages.
-- `development/`: How-to guides and reference organized by task, with commands and variables listed in tables.
-- `architecture/`: Explanations organized by module, covering responsibilities, data flow, and boundaries.
-- `design/`: Explanations covering design decisions, measured evidence, and rejected alternatives.
-
-Do not create pages or empty sections just to fill all four types. Adjust structure as content grows, and add a tutorial only when there is a genuine end-to-end onboarding path.
+- `start/`: Tutorials and explanations (the quickstart is the repository's only tutorial; the other pages cover overview, installation, and comparisons).
+- `guide/`: Reference and how-to guides (organized by UI page, with metric definitions and data sources on dedicated pages).
+- `development/`: How-to guides and reference (organized by task, with commands and variables listed in tables).
+- `architecture/`, `design/`: Explanations (organized by module for responsibilities and boundaries, and by topic for design trade-offs and evidence).
 
 ## Page Structure
 
@@ -334,30 +320,3 @@ For tables, wrap the entire table with paired disable/enable comments—comments
 | --- | --- |
 <!-- markdownlint-enable argus-table-cell-length -->
 ```
-
-## Trade-offs
-
-Where reference guides conflict or include English-only rules, this project adopts the following choices:
-
-| Topic | Reference guide practice | Project choice |
-| --- | --- | --- |
-| Person | Google and Microsoft use second person and conversational tone | Omit subject or use "用户" instead of "你" / "您" in Chinese docs |
-| Quotation marks | Chinese Copywriting Guidelines recommends corner brackets | Use `“”` to match UI strings and Chinese Technical Documentation Style Guide |
-| UI paths | Google bolds the whole path with `>`; Microsoft uses `>` without bold | Bold the whole path with ` → ` between levels |
-| Keys | Google uses `<kbd>`; Microsoft bolds keys in procedures | Plain text with no extra formatting |
-| Callouts | Google defines four types; Microsoft Learn and GitHub define five | Use GitHub's five alert types |
-| Sentence length | ASD-STE100 limits English word count (20 words for steps, 25 for explanations) | Limit Chinese character count: ideally ≤ 35 for steps, ≤ 50 for explanations, lint cap 120 |
-| Doc architecture | Chinese Technical Documentation Style Guide splits into beginner and advanced | Classify by reader need using Diátaxis |
-
-ASD-STE100 rules on approved vocabulary, noun-cluster length, and banning semicolons are specific to English and do not apply to Chinese; this project adopts its principles of one instruction per step, condition before action, one topic per paragraph, one term per concept, and directive-first warnings.
-
-## References
-
-- [Diátaxis](https://diataxis.fr/): Four documentation types and the [compass](https://diataxis.fr/compass/) for choosing among them.
-- [Google Developer Documentation Style Guide](https://developers.google.com/style): [Text formatting](https://developers.google.com/style/text-formatting), lists, tables, procedures, and callouts.
-- [Microsoft Writing Style Guide](https://learn.microsoft.com/style-guide/welcome/): Formatting UI elements and keys, procedures, and scannable content.
-- [Microsoft Learn alert syntax](https://learn.microsoft.com/contribute/content/markdown-reference): Usage and frequency recommendations for the five alert types.
-- [Chinese Technical Documentation Style Guide](https://github.com/ruanyf/document-style-guide): Headings, paragraphs, sentences, numbers, and punctuation.
-- [Chinese Copywriting Guidelines](https://github.com/sparanoid/chinese-copywriting-guidelines): Mixed Chinese-English spacing, punctuation, and proper nouns.
-- [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/): One instruction per step, condition first, active voice, and warning phrasing.
-- [GitHub alert syntax](https://docs.github.com/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#alerts): Alert authoring and rendering.
