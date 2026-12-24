@@ -611,5 +611,13 @@
   "Turned off, AI clients can no longer connect": "Désactivé, les clients IA ne peuvent plus se connecter",
   "Sponsors": "Sponsors",
   "Become a sponsor": "Devenir sponsor",
-  "All {count} sponsors": "Les {count} sponsors"
+  "All {count} sponsors": "Les {count} sponsors",
+  "How the List and Curves styles set each device’s readings apart.": "Façon dont les styles Liste et Courbes séparent les mesures de chaque appareil.",
+  "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.": "Faites glisser une catégorie ou une mesure pour changer l’ordre. Avec plusieurs GPU, disques ou adaptateurs réseau, les mesures peuvent être choisies pour chaque périphérique.",
+  "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.": "Les courbes, les courbes sur deux lignes, les pastilles et les grands chiffres demandent la hauteur de deux lignes de texte ; sur une barre des tâches plus basse, ils s’affichent en étiquettes.",
+  "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.": "Un panneau empile les groupes de périphériques ; une bande les dispose horizontalement et passe à la ligne entre les groupes si la place manque.",
+  "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.": "Dispose les étiquettes sur deux lignes ou une sur une barre des tâches horizontale ; une barre basse n’en affiche qu’une.",
+  "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through.": "Opacité du texte et des tuiles du moniteur ; la fenêtre ne dessine pas de fond, la barre des tâches reste donc visible.",
+  "Component settings…": "Paramètres des composants…",
+  "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page.": "Les clics et les glissements atteignent la fenêtre située en dessous. Une fois activée, cette option ne peut être désactivée que sur cette page."
 }

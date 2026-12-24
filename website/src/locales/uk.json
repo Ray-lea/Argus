@@ -611,5 +611,13 @@
   "Turned off, AI clients can no longer connect": "Після вимкнення клієнти ШІ більше не зможуть підключатися",
   "Sponsors": "Спонсори",
   "Become a sponsor": "Стати спонсором",
-  "All {count} sponsors": "Усі {count}"
+  "All {count} sponsors": "Усі {count}",
+  "How the List and Curves styles set each device’s readings apart.": "Як стилі «Список» і «Графіки» відокремлюють показники різних пристроїв.",
+  "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.": "Перетягніть категорію або показник, щоб змінити порядок. Якщо є кілька GPU, дисків або мережевих адаптерів, можна вибрати показники окремо для кожного пристрою.",
+  "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.": "Графіки, криві у два рядки, капсули й великі числа потребують місця для двох рядків тексту. На низькій панелі завдань вони показуються як підписи.",
+  "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.": "Панель розташовує групи пристроїв вертикально; стрічка — горизонтально й переносить наступні групи, коли бракує місця.",
+  "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.": "Розташовує підписи у два або один рядок на горизонтальній панелі завдань; на панелі малої висоти завжди використовується один рядок.",
+  "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through.": "Непрозорість тексту й плиток монітора. Його вікно не малює фон, тому панель завдань завжди залишається видимою крізь нього.",
+  "Component settings…": "Налаштування компонентів…",
+  "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page.": "Натискання та перетягування передаватимуться розташованому нижче вікну. Після ввімкнення вимкнути цю функцію можна лише на цій сторінці."
 }

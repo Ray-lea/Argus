@@ -135,7 +135,7 @@ cargo build --release -p argus-window-probe --features capture
 - `expectNot`：如 `{ "state.scroll.y": 0 }`，只知道状态必须已经离开某个值时使用。
 - `expectSame`：如 `{ "state.visible.0.width": "folded-widths" }`，值为之前某次检查的 `label`。用于随机器而变、只需保持不变的值，例如随系统字体变化的列宽。
 - `captureFlyout`：捕获的是测试实例的可见工具窗口。
-- `captureWindow`：`{ "name", "class", "title"? }`，捕获指定窗口类、标题含 `title` 的可见窗口。例如桌面监控（`Zed::Window`，标题为界面语言的“桌面监控”）与替身任务栏（`ArgusTestTaskbar`）。
+- `captureWindow`：`{ "name", "class", "title"? }`，捕获指定窗口类、标题含 `title` 的可见窗口，标题与 `title` 完全相同的窗口优先。例如桌面监控（`Zed::Window`，标题为界面语言的“桌面监控”）、监控的编辑窗口（标题为“编辑桌面监控”）与替身任务栏（`ArgusTestTaskbar`）。
 - `audit`：`true` 或 `false`。已等待空闲的截图步骤默认执行文字审计；无截图的步骤写 `true` 时以 `step-<序号>` 为标签执行一次文字审计；模拟快照下写了 `"settle": false` 的步骤写 `true` 时照常审计，用于有意持续转动的画面（如挂起请求的加载图标）。
 - `crop`：`{ "from", "name", "region": [x, y, 宽, 高], "scale"? }`。
 - `sheet`：`{ "name", "from", "region", "columns"?, "scale"?, "every"?, "limit"? }`。

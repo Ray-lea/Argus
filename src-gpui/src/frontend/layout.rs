@@ -136,6 +136,7 @@ impl Desktop {
         }
         self.restyle_monitors(cx);
         self.restyle_rules(cx);
+        self.restyle_editor(cx);
         cx.notify();
     }
     /// A saved or dragged navigation width within its limits.
@@ -2213,9 +2214,9 @@ impl Desktop {
                     }
                 });
                 let ending = desktop.clone();
-                window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
                     if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                        let _ = ending.update(cx, |this, cx| this.end_drag(window, cx));
+                        let _ = ending.update(cx, |this, cx| this.end_drag(cx));
                     }
                 });
             },
@@ -2224,8 +2225,7 @@ impl Desktop {
         .size_0()
     }
     /// Ends a splitter drag and keeps the width it left.
-    fn end_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.commit_picker_drag(window, cx);
+    fn end_drag(&mut self, cx: &mut Context<Self>) {
         if let Some((kind, _, _)) = self.nav.drag.take() {
             if kind == "details" {
                 self.prefs.set("detailsWidth", self.process.details_width);
@@ -2243,18 +2243,10 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(drag) = self.overlay.color_picker.and_then(|open| open.drag) {
-            if event.pressed_button != Some(MouseButton::Left) {
-                self.commit_picker_drag(window, cx);
-            } else {
-                self.update_from_pointer(drag, event.position, window, cx);
-            }
-            return;
-        }
         // A release can come before the listeners above are painted (a click
         // within one frame); a move without the button means it came.
         if self.nav.drag.is_some() && event.pressed_button != Some(MouseButton::Left) {
-            self.end_drag(window, cx);
+            self.end_drag(cx);
             return;
         }
         if let Some((kind, origin, start)) = &self.nav.drag {
@@ -2377,10 +2369,7 @@ impl Render for Desktop {
             .on_drop(cx.listener(Self::accept_dropped_files))
             // Before any text input, which then takes over from it.
             .children(composer)
-            .when(
-                self.nav.drag.is_some() || self.overlay.color_picker.is_some(),
-                |d| d.child(self.drag_capture(cx)),
-            )
+            .when(self.nav.drag.is_some(), |d| d.child(self.drag_capture(cx)))
             // First, so its press and wheel listeners precede the page's.
             .child(self.table_chrome.tip_layer.clone())
             .child(toolbar)

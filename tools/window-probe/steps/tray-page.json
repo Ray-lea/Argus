@@ -5,7 +5,7 @@
     {"control":{"page":"network","preference":{"startPage":"processes"}}},
     {"probe":"hide","wait":250},
     {"probe":"show","wait":500,"inspect":"layout","label":"keep-by-default","expect":{"page":"network"}},
-    {"control":{"page":"components"},"capture":"tray-settings"},
+    {"control":{"componentsSection":"tray"},"wait":600,"capture":"tray-settings"},
     {"control":{"clickAnchor":"settings-tray-page"},"capture":"tray-page-options"},
     {"control":{"keys":["down","enter"]}},
     {"control":{"page":"network","preference":{"notice.trayRate":true}}},

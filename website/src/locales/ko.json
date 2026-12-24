@@ -611,5 +611,13 @@
   "Turned off, AI clients can no longer connect": "끄면 AI 클라이언트가 더 이상 연결할 수 없습니다",
   "Sponsors": "스폰서",
   "Become a sponsor": "스폰서 되기",
-  "All {count} sponsors": "전체 {count}곳"
+  "All {count} sponsors": "전체 {count}곳",
+  "How the List and Curves styles set each device’s readings apart.": "목록과 선 그래프에서 장치별 지표를 구분하는 방식을 선택합니다.",
+  "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.": "범주나 지표를 끌어서 순서를 바꿀 수 있습니다. GPU, 디스크, 네트워크 어댑터가 여러 개라면 장치별로 지표를 선택할 수 있습니다.",
+  "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.": "선 그래프, 두 줄 곡선, 캡슐형, 큰 숫자 스타일은 텍스트 두 줄 높이가 필요합니다. 작업 표시줄 높이가 부족하면 레이블로 표시됩니다.",
+  "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.": "패널은 장치별 그룹을 세로로 배치합니다. 가로 막대는 그룹을 가로로 배치하며, 공간이 부족하면 그룹 단위로 다음 줄에 표시합니다.",
+  "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.": "가로 작업 표시줄에서 레이블을 두 줄 또는 한 줄로 배치합니다. 작업 표시줄 높이가 낮으면 한 줄로 고정됩니다.",
+  "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through.": "작업 표시줄 모니터의 글자와 타일 불투명도입니다. 창 배경은 그리지 않으므로 작업 표시줄 바탕색이 항상 비칩니다.",
+  "Component settings…": "구성 요소 설정…",
+  "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page.": "모니터를 클릭하거나 끌어도 아래에 있는 창이 마우스 입력을 받습니다. 켠 뒤에는 이 페이지에서만 끌 수 있습니다."
 }

@@ -235,6 +235,7 @@ impl Desktop {
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
                 "settingsScrollY":f32::from(self.nav.settings_rail.scroll.max_offset().y),"settingsTop":self.nav.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
             layout["rules"] = self.rules_state();
+            layout["editor"] = self.editor_state(cx);
             layout["keyboardFocus"] = json!(self.keyboard_focus_state(window, cx));
             // The details pane's saved mode, and whether it shows now: a
             // hidden one shows for a row whose details were asked for. What

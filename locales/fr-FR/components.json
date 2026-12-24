@@ -57,8 +57,6 @@
   },
   "metrics": {
     "title": "Mesures affichées",
-    "desc": "Faites glisser une catégorie ou une mesure pour changer l’ordre. Avec plusieurs GPU, disques ou adaptateurs réseau, les mesures peuvent être choisies pour chaque périphérique.",
-    "taskbarDesc": "Faites glisser les catégories ou mesures pour les réordonner ; survolez une mesure sélectionnée pour la renommer ou inverser lecture et écriture.",
     "group": {
       "cpu": "CPU",
       "memory": "Mémoire",
@@ -226,7 +224,6 @@
     },
     "layout": {
       "title": "Disposition",
-      "desc": "Un panneau empile les groupes de périphériques ; une bande les dispose horizontalement et passe à la ligne entre les groupes si la place manque.",
       "panel": "Panneau",
       "strip": "Bande"
     },
@@ -241,7 +238,6 @@
     },
     "grouping": {
       "title": "Regroupement",
-      "desc": "Façon dont les styles Liste et Courbes séparent les mesures de chaque appareil.",
       "cards": "Cartes",
       "stripes": "Bandes de couleur",
       "rules": "Séparateurs"
@@ -254,17 +250,16 @@
     },
     "clickThrough": {
       "title": "Laisser passer les clics",
-      "desc": "Les clics et les glissements atteignent la fenêtre située en dessous. Une fois activée, cette option ne peut être désactivée que sur cette page."
+      "desc": "Les clics et les glissements atteignent la fenêtre située en dessous. Une fois activée, cette option se désactive depuis la fenêtre d’Argus."
     },
     "opacity": {
-      "title": "Opacité",
-      "desc": "S’applique à toute la fenêtre, texte et graphiques compris."
+      "title": "Opacité"
     },
     "menu": {
       "open": "Ouvrir Argus",
       "topmost": "Toujours au premier plan",
       "locked": "Verrouiller la position",
-      "settings": "Paramètres des composants…",
+      "settings": "Modifier le moniteur de bureau…",
       "hide": "Désactiver le moniteur de bureau",
       "look": "Disposition",
       "tiles": "Panneau de vignettes",
@@ -276,40 +271,26 @@
     },
     "background": {
       "title": "Opacité de l’arrière-plan",
-      "desc": "Ne concerne que le fond et les bordures ; le texte et les graphiques restent nets.",
       "fixed": "Argus s’exécute avec des fenêtres opaques ; ce réglage est sans effet."
     },
     "zoom": {
-      "title": "Zoom",
-      "desc": "La taille du texte et des graphiques du moniteur."
+      "title": "Zoom"
     },
     "width": {
       "title": "Largeur",
-      "desc": "Tant que la position n’est pas verrouillée, vous pouvez aussi faire glisser le bord gauche ou droit de la fenêtre.",
       "brief": "Réduit",
       "full": "Complet",
       "double": "Deux colonnes"
     },
     "graph": {
       "title": "Graphique",
-      "desc": "Ce que les vignettes affichent avec leurs valeurs. Le changement s’applique à tous les appareils ; choisissez-en un autre pour un seul sous Appareils.",
+      "desc": "Ce que les vignettes affichent avec leurs valeurs. Le changement s’applique à tous les appareils ; choisissez-en un autre pour un seul sous Contenu.",
       "curve": "Courbe",
       "bar": "Barre",
       "none": "Aucun"
     },
     "devices": {
-      "title": "Appareils",
-      "desc": "Cliquez sur le nom d’un appareil ou d’une mesure pour le modifier, uniquement pour le moniteur de bureau.",
-      "wide": "Double largeur",
       "swap": "Permuter les deux mesures"
-    },
-    "name": {
-      "open": "Renommer dans le moniteur de bureau",
-      "label": "Nom dans le moniteur de bureau",
-      "hint": "Uniquement pour le moniteur de bureau, {max} caractères au plus. Laissez vide pour utiliser le nom par défaut."
-    },
-    "preview": {
-      "title": "Aperçu"
     }
   },
   "taskbar": {
@@ -331,7 +312,6 @@
     },
     "style": {
       "title": "Style",
-      "desc": "Les courbes, les courbes sur deux lignes, les pastilles et les grands chiffres demandent la hauteur de deux lignes de texte ; sur une barre des tâches plus basse, ils s’affichent en étiquettes.",
       "labels": "Étiquettes",
       "graphs": "Courbes sur deux lignes",
       "curves": "Courbes",
@@ -339,13 +319,12 @@
       "figures": "Grands chiffres"
     },
     "panel": {
-      "settings": "Paramètres des composants…",
+      "settings": "Modifier le moniteur de barre des tâches…",
       "adjust": "Ajuster la position",
       "hide": "Désactiver le moniteur de barre des tâches"
     },
     "rows": {
       "title": "Lignes",
-      "desc": "Dispose les étiquettes sur deux lignes ou une sur une barre des tâches horizontale ; une barre basse n’en affiche qu’une.",
       "two": "Deux lignes",
       "one": "Une ligne"
     },
@@ -359,7 +338,6 @@
     },
     "labelColor": {
       "title": "Couleur des libellés",
-      "desc": "Couleur des libellés comme CPU, RAM et GPU. Les seuils ne changent pas leur couleur.",
       "system": "Monochrome",
       "device": "Coloré",
       "custom": "Personnalisé",
@@ -372,8 +350,7 @@
       "large": "Grande"
     },
     "opacity": {
-      "title": "Opacité",
-      "desc": "Opacité du texte et des tuiles du moniteur ; la fenêtre ne dessine pas de fond, la barre des tâches reste donc visible."
+      "title": "Opacité"
     },
     "format": {
       "title": "Format des valeurs",
@@ -390,8 +367,6 @@
         "desc": "Moyenne des 3 dernières mesures"
       },
       "custom": "Personnalisé",
-      "unfold": "Afficher les options",
-      "fold": "Masquer les options",
       "brief": {
         "title": "Écriture des débits",
         "desc": "La forme courte omet B et /s et ne garde que l’initiale de l’unité."
@@ -427,14 +402,6 @@
         "tenths": "1 décimale",
         "bare": "Sans signe %"
       }
-    },
-    "name": {
-      "open": "Renommer dans la barre des tâches",
-      "label": "Nom dans la barre des tâches",
-      "hint": "Uniquement pour le moniteur de barre des tâches, {max} caractères au plus. Laissez vide pour utiliser le nom par défaut.",
-      "preview": "Aperçu",
-      "reset": "Rétablir le nom par défaut",
-      "shown": "« {name} »"
     },
     "cut": {
       "title": {
@@ -481,17 +448,12 @@
       "performance": "Ouvrir dans Performances",
       "history": "Voir l’historique"
     },
-    "swap": {
-      "label": "Intervertir l’ordre",
-      "undo": "Rétablir l’ordre par défaut"
-    },
     "font": {
       "title": "Police",
       "unsuitable": "La police {name} ne peut pas afficher les mesures. La police par défaut est utilisée."
     },
     "fontWeight": {
       "title": "Graisse du texte",
-      "desc": "Standard utilise des libellés de graisse normale et des valeurs de graisse moyenne. Gras s’applique à tout le texte du moniteur.",
       "standard": "Standard",
       "bold": "Gras"
     },
@@ -561,5 +523,64 @@
     "reset": "Rétablir les valeurs par défaut",
     "resetAll": "Tout rétablir",
     "note": "La température du disque utilise par défaut son seuil d’alerte (ou 70 °C) ; la batterie ne s’applique que sur batterie."
+  },
+  "editor": {
+    "edit": "Modifier…",
+    "summary": "{style} · {devices}, {readings}",
+    "devices": {
+      "one": "{count} appareil",
+      "many": "{count} appareils",
+      "other": "{count} appareils"
+    },
+    "readings": {
+      "one": "{count} mesure",
+      "many": "{count} mesures",
+      "other": "{count} mesures"
+    },
+    "at": "{monitor} › {tab}",
+    "openAt": "Ouvrir dans l’éditeur",
+    "tab": {
+      "content": "Contenu",
+      "look": "Apparence",
+      "window": "Fenêtre",
+      "place": "Position"
+    },
+    "show": "Afficher",
+    "nothing": "Aucune mesure affichée",
+    "remove": "Retirer",
+    "empty": "Aucun appareil n’est affiché. Ajoutez-en un ci-dessous.",
+    "add": "Ajouter un appareil",
+    "back": "Retour",
+    "device": {
+      "readings": "Mesures",
+      "names": "Noms",
+      "graph": "Graphique",
+      "device": "Appareil",
+      "single": "Standard",
+      "double": "Double"
+    },
+    "look": {
+      "size": "Taille",
+      "colors": "Couleur et opacité",
+      "text": "Texte"
+    },
+    "place": {
+      "end": "Côté",
+      "drag": "Glisser sur la barre des tâches",
+      "adjust": "Ajuster la position"
+    },
+    "stage": {
+      "zoomed": "Zoom {zoom} %",
+      "width": "Taille réelle · largeur {width}",
+      "actual": "Taille réelle",
+      "night": "Arrière-plan sombre",
+      "day": "Arrière-plan clair",
+      "white": "Arrière-plan blanc",
+      "taskbar": "Barre des tâches · {display}"
+    },
+    "title": {
+      "desktop": "Modifier le moniteur de bureau",
+      "taskbar": "Modifier le moniteur de barre des tâches"
+    }
   }
 }

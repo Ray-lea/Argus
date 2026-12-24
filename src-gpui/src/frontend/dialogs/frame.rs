@@ -317,7 +317,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.overlay.popup.is_some() || self.overlay.select.is_some() {
+        if self.overlay.popup.is_some() || self.select_in(window) {
             self.close_menu(window, cx);
             self.close_select();
             window.refresh();

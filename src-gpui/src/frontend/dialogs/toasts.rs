@@ -219,6 +219,7 @@ impl Desktop {
         changed |= self.tick_hotkey(window, cx);
         changed |= self.tick_settings();
         self.tick_rules(window, cx);
+        self.tick_editor(cx);
         if changed {
             window.refresh();
             cx.notify();

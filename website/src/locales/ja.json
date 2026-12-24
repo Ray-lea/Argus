@@ -611,5 +611,13 @@
   "Turned off, AI clients can no longer connect": "オフにすると、AI クライアントは接続できなくなります",
   "Sponsors": "スポンサー",
   "Become a sponsor": "スポンサーになる",
-  "All {count} sponsors": "全 {count} 社"
+  "All {count} sponsors": "全 {count} 社",
+  "How the List and Curves styles set each device’s readings apart.": "リストと曲線のスタイルで、デバイスごとの読み取り値を区切る方法です。",
+  "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.": "カテゴリや項目はドラッグして並べ替えられます。GPU、ディスク、ネットワーク アダプターが複数ある場合は、デバイスごとに選択できます。",
+  "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.": "曲線、2 段の曲線、カプセル、大きな数字には 2 行分の高さが必要で、タスク バーが低い場合はラベルとして表示されます。",
+  "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.": "パネルはデバイスごとのグループを縦に並べます。バーは横に並べ、幅が足りない場合はグループの間で折り返します。",
+  "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.": "横置きのタスク バーでラベルを 2 行または 1 行に並べます。タスク バーが低い場合は常に 1 行になります。",
+  "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through.": "タスク バー モニターの文字とタイルの不透明度です。ウィンドウは背景を描画しないため、タスク バーが常に透けて見えます。",
+  "Component settings…": "コンポーネントの設定…",
+  "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page.": "クリックとドラッグを下にあるウィンドウに渡します。オンにした後は、このページでのみオフにできます。"
 }

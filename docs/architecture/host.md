@@ -231,7 +231,7 @@ Shell 报告 `NIN_POPUPOPEN` 后，主窗口的原生计时器（`SetTimer`）�
 
 ### 读数的绘制
 
-界面只绘制读数，绘制在 `frontend/monitors/desk.rs`：面板的列表、曲线与仪表样式和经典样式的横条共用同一套分组与数值排版，组件页的样式预览调用同一函数。曲线取主窗口的时间线，磁盘与网络的两项速率按同一刻度归一化。
+界面只绘制读数，绘制在 `frontend/monitors/desk.rs`：面板的列表、曲线与仪表样式和经典样式的横条共用同一套分组与数值排版，编辑窗口的预览与组件页的卡片调用同一函数。曲线取主窗口的时间线，磁盘与网络的两项速率按同一刻度归一化。
 
 磁贴与矩阵由 `argus-view-logic` 的 `desk_blocks` 给出内容：每个设备一个 `Block`，含标题、首项数值（或一对数值）、其余读数、图形与曲线。名称、图形与宽度的取舍、磁贴的分行和拖动边缘后的贴合都在该模块中，不依赖界面。`monitors/desk/tiles.rs` 与 `matrix.rs` 按实测字宽决定一块磁贴或一行能否放下带名称的列；数值按其最宽的写法留出位置，读数变化时宽度不变。
 
@@ -283,7 +283,7 @@ Shell 报告 `NIN_POPUPOPEN` 后，主窗口的原生计时器（`SetTimer`）�
 
 ### 多显示器
 
-组件页的**显示器**默认为**主显示器**，始终跟随系统设置的主显示器；也可选择某一台显示器，按其设备路径记住（Windows 不报告路径时用 GDI 名称）。用户可见的行为见[显示器](../guide/resident-mode.md#显示器)。监控按所选显示器附着到以下任务栏：
+编辑窗口的**显示器**默认为**主显示器**，始终跟随系统设置的主显示器；也可选择某一台显示器，按其设备路径记住（Windows 不报告路径时用 GDI 名称）。用户可见的行为见[显示器](../guide/resident-mode.md#显示器)。监控按所选显示器附着到以下任务栏：
 
 - **所选显示器是主显示器**：`Shell_TrayWnd`。
 - **所选显示器是其他显示器**：`Shell_SecondaryTrayWnd` 中位于该显示器上的一个（`MonitorFromWindow`）。
@@ -377,7 +377,7 @@ Windows 11 原生任务栏也保留经典任务栏的按钮区窗口：条带（
 
 ### 样式预览与替身任务栏
 
-面板与组件页的样式卡片共用 `shell::taskbar_preview`（按 48 px 任务栏排版生成，仅在前两项读数、深浅色或缩放变化时重绘）。测试实例（`--test`）不触碰 Explorer，附着到不激活置底的替身任务栏 `ArgusTestTaskbar`，相关测试控制（`taskbarEdge`、`taskbarLength`、`taskbarDisplays`）见[测试控制](../development/gpui/test-controls.md)。
+面板的样式卡片、编辑窗口的预览与组件页的卡片共用 `shell::taskbar_preview`（按 48 px 任务栏排版生成，仅在所示读数、外观、深浅色或缩放变化时重绘）。测试实例（`--test`）不触碰 Explorer，附着到不激活置底的替身任务栏 `ArgusTestTaskbar`，相关测试控制（`taskbarEdge`、`taskbarLength`、`taskbarDisplays`）见[测试控制](../development/gpui/test-controls.md)。
 
 ## 设置与界面偏好
 

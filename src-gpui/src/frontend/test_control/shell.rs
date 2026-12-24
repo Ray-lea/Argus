@@ -197,6 +197,7 @@ impl Desktop {
                 "topmost" => Some(DeskMenuAction::Topmost),
                 "locked" => Some(DeskMenuAction::Locked),
                 "hide" => Some(DeskMenuAction::Hide),
+                "settings" => Some(DeskMenuAction::Settings),
                 "look:strip" => Some(DeskMenuAction::LookStrip),
                 look if look.starts_with("look:") => {
                     serde_json::from_value::<crate::settings::DeskStyle>(json!(&look[5..]))

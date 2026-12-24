@@ -1890,7 +1890,7 @@ impl Desktop {
         mut window: Option<&mut Window>,
         cx: &mut Context<Self>,
     ) {
-        self.release_monitor_caches(false, window.as_deref_mut(), cx);
+        self.release_monitor_caches(window.as_deref_mut(), cx);
         if !crate::shell::flyout_open() {
             self.process.icons.borrow_mut().release_hidden(window, cx);
         }

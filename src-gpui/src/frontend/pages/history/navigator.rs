@@ -560,6 +560,7 @@ impl Desktop {
                 Some(self.history_quick_current()),
                 Some(quick.len() - 1),
                 Rc::new(Self::history_choose_range),
+                window,
             );
             self.history_read_ahead(&QUICK, window, cx);
         }

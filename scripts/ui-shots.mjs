@@ -109,6 +109,8 @@ let exited = false;
 let exitCode;
 let error = "";
 child.stderr.on("data", (b) => (error += b));
+// A step sent after the probe ended: why it ended is told below.
+child.stdin.on("error", () => {});
 child.on("error", (e) => {
   error += e.message;
   exited = true;

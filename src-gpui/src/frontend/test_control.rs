@@ -153,11 +153,17 @@ impl Desktop {
         .detach();
     }
 
-    /// `"in": "rules"`: the control's text, pointer and keys go to the rules
-    /// window.
-    fn control_rules(&mut self, control: &Value, cx: &mut Context<Self>) {
-        let Some(handle) = self.rules.window() else {
-            panic!("the rules window is not open");
+    /// `"in": "rules"` or `"editor"`: the control's text, pointer and keys go
+    /// to the rules window or to the monitors' editor.
+    fn control_beside(&mut self, control: &Value, cx: &mut Context<Self>) {
+        let name = control["in"].as_str().unwrap_or_default();
+        let handle = match name {
+            "rules" => self.rules.window(),
+            "editor" => self.editor.window(),
+            _ => panic!("in: no window {name}"),
+        };
+        let Some(handle) = handle else {
+            panic!("the {name} window is not open");
         };
         let control = control.clone();
         let owner = cx.weak_entity();
@@ -168,6 +174,7 @@ impl Desktop {
                     this.control_pointer(&control, window, cx);
                     this.control_keys(&control, window, cx);
                     this.notify_rules(cx);
+                    this.notify_editor(cx);
                 });
             });
         });
@@ -192,8 +199,8 @@ impl Desktop {
             self.inspect_text(label.to_owned(), window, cx);
             return;
         }
-        if control["in"].as_str() == Some("rules") {
-            self.control_rules(control, cx);
+        if control["in"].is_string() {
+            self.control_beside(control, cx);
             return;
         }
         self.control_forms(control, window, cx);

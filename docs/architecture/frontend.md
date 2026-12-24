@@ -266,6 +266,16 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 - 连续选择核心时合并为一次保存，停止操作 400 ms 后写入；切换规则、关闭窗口与退出前先写入尚未保存的选择。
 - 每次采样只通知该窗口重绘，不影响主窗口的缓存区域；主题、语言与界面缩放变化时同步更新该窗口。
 
+### 监控的编辑窗口
+
+`frontend/monitor_editor.rs` 管理桌面监控与任务栏监控共用的编辑窗口，命令的发出、重绘通知与窗口关闭的处理与规则窗口相同，状态保存在 `Desktop` 的 `editor` 中。各部分在 `monitor_editor/` 下：
+
+- `stage`：预览。绘制与监控自身共用同一函数（`monitors/desk` 与 `shell::taskbar_preview`），预览区域的位置与大小只取决于窗口，不随设置改变。背景只是绘制的示意，不读取桌面。
+- `content`：设备列表。`option_rows` 给出的选项按 `desk_blocks::block_key` 归并为设备，与桌面监控的分块一致；`names` 为展开的设备准备名称输入框，未在输入时与已保存的名称保持同步。
+- `look`、`bar`：桌面监控与任务栏监控的外观及窗口、位置；`font`、`offset`、`value_format` 与 `color_picker` 为其中较大的控件。
+
+组件页的监控卡片（`pages/components/monitors.rs`）绘制同一预览的一部分。编辑窗口中的设置在该文件的 `DESKTOP` 与 `TASKBAR` 两张表中登记所在的标签页，组件页的搜索据此列出结果；编辑窗口新增设置时，在表中增加一项。
+
 ## 区域绘制与曲线
 
 区域内的滚动或动画只重绘相关区域，其余区域重放上一帧的绘制结果。`regions` 分别缓存以下区域：

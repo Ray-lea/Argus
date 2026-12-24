@@ -147,13 +147,19 @@ pub(crate) fn dark_frame(window: &Window, dark: bool) {
 }
 /// Shows a test instance's window beneath the others on the desktop, without
 /// activating it, at the `bounds` it was opened with and has not taken while
-/// hidden.
+/// hidden. Windows does not hand it the foreground either when whoever uses
+/// the desktop closes or minimizes the window in front.
 pub(crate) fn show_beneath(window: &Window, bounds: Bounds<Pixels>) {
     use windows::Win32::UI::WindowsAndMessaging::{
-        HWND_BOTTOM, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos,
+        GWL_EXSTYLE, GetWindowLongPtrW, HWND_BOTTOM, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+        SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE,
     };
     if let Some(hwnd) = native(window) {
         let bounds = bounds.to_device_pixels(window.scale_factor());
+        unsafe {
+            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
+        }
         // Failing, it stays hidden, and the captures of it tell.
         let _ = unsafe {
             SetWindowPos(

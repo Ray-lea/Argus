@@ -167,10 +167,10 @@ pub(in crate::frontend) fn take_over(
 }
 
 impl Desktop {
-    /// Runs `act` with the main window once this update is over. A command
-    /// asked for with the rules window would lose its answer if that closed
-    /// first.
-    fn in_main(
+    /// Runs `act` with the main window once this update is over: what
+    /// another window asks for must not be lost when that one closes, and
+    /// pages, dialogs and notices are the main one's.
+    pub(in crate::frontend) fn in_main(
         &self,
         act: impl FnOnce(&mut Desktop, &mut Window, &mut Context<Desktop>) + 'static,
         cx: &mut Context<Self>,

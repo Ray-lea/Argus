@@ -611,5 +611,13 @@
   "Turned off, AI clients can no longer connect": "關閉後，AI 用戶端無法再連線",
   "Sponsors": "贊助商",
   "Become a sponsor": "成為贊助商",
-  "All {count} sponsors": "全部 {count} 家"
+  "All {count} sponsors": "全部 {count} 家",
+  "How the List and Curves styles set each device’s readings apart.": "清單與曲線樣式中區分各裝置讀數的方式。",
+  "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.": "拖曳類別或讀數可調整順序。有多張 GPU、多個磁碟或多張網路介面卡時，可為每個裝置分別選擇。",
+  "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.": "曲線、雙排曲線、膠囊與大數字需要兩列文字的高度，工作列較矮時顯示為標籤。",
+  "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.": "面板依裝置分組直向排列；橫條橫向排列，寬度不足時在組之間換行。",
+  "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.": "水平工作列上標籤樣式排成兩列或一列；工作列較矮時固定為一列。",
+  "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through.": "工作列監控文字與卡片的不透明度；視窗不繪製底板，工作列底色始終透出。",
+  "Component settings…": "元件設定…",
+  "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page.": "按一下和拖曳會作用於下方的視窗。開啟後僅可在此頁面關閉。"
 }
