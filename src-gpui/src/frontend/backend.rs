@@ -1272,10 +1272,12 @@ impl Desktop {
         let shows_details = matches!(
             action,
             FrontendAction::Page(_)
+                | FrontendAction::PageInPlace(_)
                 | FrontendAction::Select(_)
                 | FrontendAction::Pick(_)
                 | FrontendAction::Details(_)
         );
+        let slides = !matches!(action, FrontendAction::PageInPlace(_));
         match action {
             FrontendAction::Sort(key) => {
                 // A column of another page's table orders nothing here.
@@ -1289,7 +1291,7 @@ impl Desktop {
                 self.set_sort(tables::Sort { key, descending });
                 self.rebuild_rows(false, cx);
             }
-            FrontendAction::Page(page) => {
+            FrontendAction::Page(page) | FrontendAction::PageInPlace(page) => {
                 self.process.details_hold = None;
                 self.process.treemap_hovered.take();
                 if self.nav.page != page {
@@ -1304,10 +1306,17 @@ impl Desktop {
                         }
                     }
                     self.schedule_page_reclaim(cx);
-                    self.nav.page_direction =
-                        (page.index() as f32 - self.nav.page.index() as f32).signum();
+                    self.nav.page_direction = if slides {
+                        (page.index() as f32 - self.nav.page.index() as f32).signum()
+                    } else {
+                        0.
+                    };
                     self.nav.page_switched = Instant::now();
-                    self.nav.page_enter_pending = true;
+                    self.nav.page_enter_pending = slides;
+                    if !slides {
+                        // A new transition adopts its first place.
+                        self.nav.mark.get_mut().epoch += 1;
+                    }
                     self.overlay.drop_select();
                     // The page left keeps its text shaped for when it comes
                     // back: Settings shaped for tens of milliseconds on each

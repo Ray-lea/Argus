@@ -100,7 +100,7 @@
 
 ### 恢复后的页面
 
-宿主的 `HostEvent::Restored` 事件（跟踪名为 `argus-restored`）区分托盘隐藏、最小化和本进程首次显示。界面按 `trayPage` 偏好处理后续托盘恢复：默认保留当前页，选择 `default` 时打开 `startPage` 指定的默认页；未关闭的对话框保留原上下文。
+宿主的 `HostEvent::Restored` 事件（跟踪名为 `argus-restored`）区分托盘隐藏、最小化和本进程首次显示。界面按 `trayPage` 偏好处理后续托盘恢复：默认保留当前页，选择 `default` 时打开 `startPage` 指定的默认页，不播放页面切换的过渡动画；未关闭的对话框保留原上下文。
 
 首次显示沿用启动页选择，因此更新重启仍回到更新前的页面。
 

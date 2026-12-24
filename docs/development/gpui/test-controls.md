@@ -327,6 +327,7 @@
 | 字段 | 内容 |
 | --- | --- |
 | `page` | 当前页面，取值同 `page` 控制 |
+| `pageDirection` | 最近一次切换页面的滑入方向：`1` 为导航中靠后的页面，`-1` 为靠前的页面，`0` 为直接就位 |
 | `keyboardFocus` | 键盘焦点：标题栏搜索框为 `titleSearch`，各页搜索框为 `<页面>Search`，页面本身为 `page`，其他为 `other`，无焦点为 `null` |
 | `selectedRow` | 当前页选中行的标题，未选中时为 `null` |
 | `inspector` | 仅模拟快照：`opening` 窗口序号、`rows` 行数、`selectedRow` 选中索引、`columnWidths` 列宽；覆盖时保留，关闭后为 `null` |

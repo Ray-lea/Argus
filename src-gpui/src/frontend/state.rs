@@ -244,7 +244,8 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub font_size: u32,
     pub page: Page,
     pub page_epoch: u64,
-    /// Where the last page change came from: -1, 0 (start-up), or 1.
+    /// Where the last page change came from: -1, 0 (in place: start-up or a
+    /// return from the tray), or 1.
     pub page_direction: f32,
     pub page_switched: Instant,
     pub page_enter_pending: bool,

@@ -279,8 +279,15 @@ impl Desktop {
             } else {
                 0.
             };
-            let eased = theme::transition_slow(cx);
-            let linear = theme::transition_slow(cx).ease(|t| t);
+            // A page opened in place has its bar in place as well: the level
+            // the bar settles on for it is no change to watch.
+            let slow = if self.nav.page_direction == 0. && self.nav.bar_settling.get() {
+                gpui_kit::base::motion::Transition::new(Duration::ZERO)
+            } else {
+                theme::transition_slow(cx)
+            };
+            let eased = slow.clone();
+            let linear = slow.ease(|t| t);
             let mut sample = |id: &'static str, policy| {
                 let motion =
                     gpui_kit::base::motion::transition_with_status(id, target, policy, window, cx);

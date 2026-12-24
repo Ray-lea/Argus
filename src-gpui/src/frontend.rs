@@ -130,6 +130,9 @@ pub(in crate::frontend) enum FrontendAction {
     /// round when it is ordered by it already.
     Sort(tables::SortColumn),
     Page(Page),
+    /// Opens a page already in place, without the slide and the navigation
+    /// mark's glide: the window is only just appearing.
+    PageInPlace(Page),
     View(ProcessView),
     /// What the distribution view measures, or that it shows both.
     TreemapMode(TreemapMode),

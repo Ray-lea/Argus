@@ -303,6 +303,7 @@ impl Desktop {
                     f32::from(pick.right()) <= f32::from(more.left()) + 0.5
                         && (f32::from(pick.top()) - f32::from(more.top())).abs() < 0.5
                 });
+            layout["pageDirection"] = json!(self.nav.page_direction);
             layout["pageBar"] = json!({
                 "level": level,
                 "tabIcons": tab_icons,

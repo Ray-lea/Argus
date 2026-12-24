@@ -22,7 +22,8 @@ impl Desktop {
             )
             && self.nav.page != page
         {
-            self.act(FrontendAction::Page(page), window, cx);
+            // The window appears on that page: it is no page change to watch.
+            self.act(FrontendAction::PageInPlace(page), window, cx);
         }
         self.resume_process_rows(cx);
         let tray = info.from == "tray";
