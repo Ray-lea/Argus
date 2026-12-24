@@ -111,8 +111,7 @@ mod native {
     };
     use windows::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_OPEN_REPARSE_POINT};
     use windows::Win32::System::Com::{
-        CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, IPersistFile,
-        STGM_READ,
+        CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ,
     };
     use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
     use windows::Win32::System::Registry::{
@@ -511,10 +510,12 @@ mod native {
     }
 
     /// Target and arguments of a `.lnk` shortcut.
-    fn resolve_shortcut(path: &str) -> Option<(String, String)> {
+    pub(super) fn resolve_shortcut(path: &str) -> Option<(String, String)> {
+        // Fine on any thread: MTA if nobody initialized COM here yet. Left again
+        // on return: this runs on Windows' shared thread pool, and a file dialog
+        // never appears when its work lands on a pool thread still in the MTA.
+        let _apartment = scheduled::Apartment::new();
         unsafe {
-            // Fine on any thread: MTA if nobody initialized COM here yet.
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let link: IShellLinkW =
                 CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
             let file: IPersistFile = link.cast().ok()?;
@@ -985,6 +986,24 @@ mod tests {
             display_name("Missing app", false, Some(" "), None),
             "Missing app"
         );
+    }
+
+    /// Resolving a shortcut leaves COM on its thread as it was: a pool thread
+    /// left in the MTA keeps the system file dialog from appearing.
+    #[test]
+    fn resolving_a_shortcut_leaves_no_apartment_behind() {
+        use windows::Win32::System::Com::{
+            COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize,
+        };
+        std::thread::spawn(|| {
+            assert!(resolve_shortcut(r"C:\argus-test-missing.lnk").is_none());
+            // Refused with RPC_E_CHANGED_MODE on a thread still in the MTA.
+            let entered = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+            assert!(entered.is_ok(), "{entered:?}");
+            unsafe { CoUninitialize() };
+        })
+        .join()
+        .unwrap();
     }
 
     /// A name no entry has, and none of another test run.

@@ -45,10 +45,10 @@ const SCRIPT_HOSTS: &[&str] = &[
     "schtasks.exe",
 ];
 
-struct Apartment(bool);
+pub(super) struct Apartment(bool);
 
 impl Apartment {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         Self(hr.is_ok())
     }
