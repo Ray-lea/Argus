@@ -1,5 +1,5 @@
 {
-  "about": "在桌面监控的编辑窗口中操作磁贴与矩阵：在“外观”中单击样式（锚点 `desktopStyle-<样式>`），在“内容”中展开设备（`device-<键>`），经名称框（表单键与锚点同为 `name-<键>-device`、`name-<键>`；检查字段 `editor.names`）更改设备与读数的名称并核对监控窗口的结果（`monitors.desktop.blocks`），用 ⇅（`swap-<键>`）交换一对速率，经分段按钮（`seg:setting-desktopWide-<键>:<序号>`、`seg:setting-desktopGraph:<序号>`、`seg:setting-desktopGraph-<键>:<序号>`）切换双倍宽度与全部或单个设备的图形，经滑块（`desktopWidth`、`desktopZoom`、`desktopBackground`，单击中点）与“恢复默认”（锚点再加 `-reset`）更改宽度、缩放与背景不透明度，并捕获深浅主题、横条布局与矩阵下的画面。",
+  "about": "在桌面监控的编辑窗口中操作磁贴与矩阵：在“外观”中单击样式（锚点 `desktopStyle-<样式>`），在“内容”中展开设备（`device-<键>`），经名称框（表单键与锚点同为 `name-<键>-device`、`name-<键>`；检查字段 `editor.names`）更改设备与读数的名称并核对监控窗口的结果（`monitors.desktop.blocks`），在名称框内按住拖动以核对只选中文字、不拖动设备，用 ⇅（`swap-<键>`）交换一对速率，经分段按钮（`seg:setting-desktopWide-<键>:<序号>`、`seg:setting-desktopGraph:<序号>`、`seg:setting-desktopGraph-<键>:<序号>`）切换双倍宽度与全部或单个设备的图形，经滑块（`desktopWidth`、`desktopZoom`、`desktopBackground`，单击中点）与“恢复默认”（锚点再加 `-reset`）更改宽度、缩放与背景不透明度，并捕获深浅主题、横条布局与矩阵下的画面。",
   "window": [1000, 760],
   "steps": [
     {"control":{"page":"components"}},
@@ -16,6 +16,14 @@
     {"captureWindow":{"name":"name-typed-dark","class":"Zed::Window","title":"编辑桌面监控"}},
     {"control":{"in":"editor","clickAnchor":"device-network","pointerOutside":true},"wait":500},
     {"control":{"in":"editor","formValues":{"name-+network":"上传"}},"wait":900,"inspect":"layout","label":"named-value","expect":{"monitors.desktopNames.values":{"+network":"上传"}}},
+    {"note":"A press in a name's box selects its text, however far it goes: the device is not dragged."},
+    {"control":{"in":"editor","pointer":{"at":"name-+network","event":"down"}},"wait":100},
+    {"control":{"in":"editor","pointer":{"event":"move","dx":-20}},"wait":100},
+    {"control":{"in":"editor","pointer":{"event":"move","dx":-90,"dy":-150}},"wait":500},
+    {"captureWindow":{"name":"name-selected-dark","class":"Zed::Window","title":"编辑桌面监控"}},
+    {"control":{"in":"editor","pointer":{"event":"up","dx":-90,"dy":-150}},"wait":700,"inspect":"layout","label":"name-selected","expect":{"editor.device":"network","editor.names.name-+network":"上传"},"expectSame":{"monitors.kinds.desktop":"opened"}},
+    {"control":{"in":"editor","keys":["backspace"]},"wait":700,"inspect":"layout","label":"selection-deleted","expect":{"editor.names.name-+network":"","monitors.desktopNames.values":{}}},
+    {"control":{"in":"editor","formValues":{"name-+network":"上传"}},"wait":700},
     {"control":{"in":"editor","clickAnchor":"swap-network","pointerOutside":true},"wait":900,"inspect":"layout","label":"swapped","expect":{"monitors.desktopNames.swapped":["network"]}},
     {"captureWindow":{"name":"network-dark","class":"Zed::Window","title":"编辑桌面监控"}},
     {"control":{"in":"editor","clickAnchor":"device-gpu","pointerOutside":true},"wait":500},

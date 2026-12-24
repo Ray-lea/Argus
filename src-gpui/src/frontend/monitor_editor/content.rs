@@ -315,7 +315,9 @@ impl Desktop {
         (parts, Vec::new())
     }
 
-    /// The list: a line for each device, those of a kind dragged together.
+    /// The list: a line for each device, those of a kind dragged together by
+    /// any of their lines. The settings under a line are not part of what is
+    /// dragged: a press in a name's box selects its text.
     fn device_card(
         &self,
         monitor: Monitor,
@@ -404,34 +406,36 @@ impl Desktop {
             let rows = devices.iter().enumerate().map(|(index, device)| {
                 let opened = self.editor.device.as_ref() == Some(&device.key);
                 let details = opened.then(|| details.take()).flatten();
+                let desktop = cx.entity().downgrade();
+                let keys = keys.clone();
+                let line = div()
+                    .id(SharedString::from(format!("device-line-{}", device.key)))
+                    .child(self.device_row(monitor, device, opened, (&remove, remove_width), cx))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, event: &MouseDownEvent, _, _| {
+                            this.perf.readings_order.press(event.position);
+                        }),
+                    )
+                    .on_drag(Lifted, move |_, _, window, cx| {
+                        let pointer = window.mouse_position();
+                        let _ = desktop.update(cx, |this, cx| {
+                            let flow = Flow::Stack { gap: 0. };
+                            let order = &this.perf.readings_order;
+                            order.take(LIST, "", kind, flow, keys.clone(), pointer);
+                            this.notify_editor(cx);
+                        });
+                        cx.new(|_| Unseen)
+                    });
                 div()
                     .relative()
                     .when(at + index > 0, |row| row.child(line_between()))
-                    .child(self.device_row(monitor, device, opened, (&remove, remove_width), cx))
+                    .child(line)
                     .children(details)
                     .when(opened, |row| row.child(self.reveal_opened()))
             });
             let rows = rows.collect::<Vec<_>>();
-            let desktop = cx.entity().downgrade();
-            let keys = keys.clone();
-            let block = block
-                .children(rows)
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, event: &MouseDownEvent, _, _| {
-                        this.perf.readings_order.press(event.position);
-                    }),
-                )
-                .on_drag(Lifted, move |_, _, window, cx| {
-                    let pointer = window.mouse_position();
-                    let _ = desktop.update(cx, |this, cx| {
-                        let flow = Flow::Stack { gap: 0. };
-                        let order = &this.perf.readings_order;
-                        order.take(LIST, "", kind, flow, keys.clone(), pointer);
-                        this.notify_editor(cx);
-                    });
-                    cx.new(|_| Unseen)
-                });
+            let block = block.children(rows);
             let offset = reorder.offset(LIST, "", kind, now);
             blocks.push(shift::shifted(block, offset, 1.).into_any_element());
         }
