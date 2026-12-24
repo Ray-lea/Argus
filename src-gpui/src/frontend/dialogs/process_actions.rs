@@ -92,7 +92,6 @@ impl Desktop {
             "priority" => "set_priority",
             "ioPriority" => "set_io_priority",
             "memoryPriority" => "set_memory_priority",
-            "cpuSets" => "set_cpu_sets",
             "suspend" => "set_suspended",
             _ => "set_efficiency_mode",
         };
@@ -302,7 +301,7 @@ impl Desktop {
                     )
                 }
             }
-            "ioPriority" | "memoryPriority" | "cpuSets" => {
+            "ioPriority" | "memoryPriority" => {
                 let wanted = batch
                     .priority
                     .as_ref()
@@ -410,7 +409,8 @@ impl Desktop {
         }
     }
 
-    /// Opens Settings on the rule for `name`, creating one first.
+    /// Opens the rules window on the rule for `name`, creating one first
+    /// with what its process has been given.
     pub(in crate::frontend) fn add_rule_for(
         &mut self,
         name: &str,
@@ -430,14 +430,12 @@ impl Desktop {
                 window,
                 cx,
             );
-            self.set_settings_section("rules", window, cx);
             return;
         }
         let rule =
             crate::frontend::backend::settings_edit::rule_for(&self.held.settings.rules, name);
         if let Some(id) = rule.map(|rule| rule.id.clone()) {
-            self.nav.focus_rule = Some((id, Instant::now()));
-            self.set_settings_section("rules", window, cx);
+            self.open_rules(rules::Show::Rule(id), window, cx);
             return;
         }
         let Some(snapshot) = self.snapshot.as_ref() else {
@@ -457,40 +455,15 @@ impl Desktop {
                 .len()
                 > 1;
         let display = name_of(&same).unwrap_or_else(|| name.to_owned());
-        let name = name.to_owned();
+        let mut rule = rules::new_rule(name);
+        if let Some(process) = &process {
+            rules::take_over(&mut rule, process, &snapshot.hardware.cpu);
+        }
         let create = move |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
-            let id = format!(
-                "native-{}",
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_nanos()
-            );
-            let priority = process
-                .as_ref()
-                .and_then(model::priority_class)
-                .filter(|p| *p != "normal" && PRIORITIES.contains(p))
-                .and_then(|p| serde_json::from_value(json!(p)).ok());
-            let rule = argus_core::rules::ProcessRule {
-                id: id.clone(),
-                name: name.clone(),
-                enabled: true,
-                priority,
-                efficiency: if process.as_ref().is_some_and(|p| p.efficiency) {
-                    Some(true)
-                } else {
-                    None
-                },
-            };
             // Shown once saved; a rule the program has by then is shown
             // instead.
-            this.nav.focus_rule = Some((id, Instant::now()));
-            this.edit_settings(
-                crate::frontend::backend::settings_edit::add_rule(rule),
-                window,
-                cx,
-            );
-            this.set_settings_section("rules", window, cx);
+            this.add_rule(rule.clone(), cx);
+            this.open_rules(rules::Show::Rules, window, cx);
         };
         if broad {
             self.ask(

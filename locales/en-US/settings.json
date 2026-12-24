@@ -465,28 +465,15 @@
     }
   },
   "rules": {
-    "title": "Set priority or efficiency mode when a program starts",
-    "desc": "Saved rules apply to running processes right away. Rules can also be added by right-clicking a process in the list and selecting Add rule.",
-    "placeholder": "Program name, e.g. chrome.exe",
-    "add": "Add",
-    "exists": "A rule for {name} already exists.",
     "error": "Couldn't save the rules: {error}",
-    "priority": {
-      "label": "Priority for {name}",
-      "keep": "Keep priority",
-      "option": "Priority: {priority}"
-    },
     "efficiency": {
-      "label": "Efficiency mode for {name}",
-      "keep": "Keep efficiency mode",
-      "on": "Efficiency mode on",
-      "off": "Efficiency mode off"
+      "off": "Efficiency mode off",
+      "desc": "Saves power and lowers the CPU priority, unless one is chosen above."
     },
     "toggle": "Enable the rule for {name}",
     "delete": "Delete rule",
     "deleteLabel": "Delete the rule for {name}",
     "summary": {
-      "noAction": "Choose a priority or efficiency mode to apply.",
       "disabled": "Disabled.",
       "notSeen": "The program hasn't been detected yet.",
       "applied": {
@@ -502,7 +489,47 @@
         "other": "Couldn't apply to {count} processes; check the privileged service status, then save the rules again"
       },
       "separator": ". ",
-      "sentence": "{parts}."
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} process kept to other cores by something else",
+        "other": "{count} processes kept to other cores by something else"
+      },
+      "noAction": "Choose below what to apply."
+    },
+    "window": "Process rules",
+    "title": "Apply priorities, efficiency mode and CPU cores when a program starts",
+    "none": "No rules yet.",
+    "count": {
+      "one": "{count} rule, {enabled} on.",
+      "other": "{count} rules, {enabled} on."
+    },
+    "manage": "Manage rules…",
+    "filter": "Filter rules",
+    "noMatch": "No matching rules.",
+    "keep": "No change",
+    "cpu": "CPU priority",
+    "io": "When lower, its disk reads and writes give way to other programs.",
+    "memory": "When lower, its memory is reclaimed sooner when memory runs short.",
+    "cores": {
+      "custom": "Custom",
+      "missing": "This processor doesn't have the cores this rule asks for, so they aren't applied.",
+      "elsewhere": "These cores were chosen on another processor and don't apply here. Choose them again."
+    },
+    "brief": {
+      "priority": "Priority: {level}",
+      "io": "I/O: {level}",
+      "memory": "Memory: {level}",
+      "none": "Nothing set",
+      "off": "Off"
+    },
+    "shared": "Many programs share {name}. This rule reaches every process with that name.",
+    "note": "A rule applies each time its program starts and, once changed, to processes already running. Turning it off or deleting it doesn't undo what it did; restarting the program does.",
+    "removed": "Deleted the rule for {name}.",
+    "programs": {
+      "hint": "Choose a running program or type a name. A rule goes by the executable's name and reaches every process that has it.",
+      "placeholder": "Program name or path, e.g. chrome.exe",
+      "none": "No matching programs.",
+      "ruled": "Has a rule"
     }
   },
   "update": {
@@ -886,7 +913,59 @@
     "updateService": "The privileged service is not the same version as Argus. Update the service in Settings → Permissions first.",
     "updateArgus": "A newer version is available and may already support this hardware. Update Argus first.",
     "sampleMissing": "The report has no raw sensor data. It can still be submitted.",
-    "sampleBusy": "Wait 10 seconds between samples, then try again."
+    "sampleBusy": "Wait 10 seconds between samples, then try again.",
+    "clear": "Clear samples",
+    "kept": "Raw samples in this report: {groups}. Frames per sample: {frames}.",
+    "retryFailed": "Sampling failed. The report still includes the previous raw data.",
+    "recopy": "The report changed. Review it and copy it again."
+  },
+  "plugins": {
+    "title": "Language plugins",
+    "desc": "Interface translations by third parties, not reviewed by Argus. A plugin only replaces interface text and cannot run anything. Important prompts, such as those that grant access or delete, always show Argus’s own text.",
+    "add": "Add…",
+    "template": "Export template…",
+    "follow": "Live preview…",
+    "use": "Use",
+    "stop": "Stop using",
+    "inUse": "In use",
+    "export": "Export a copy…",
+    "copyReport": "Copy check results",
+    "choice": "{name} (language plugin)",
+    "details": "By {authors} · Version {version} · Language {tag} · {percent}% translated",
+    "refused": "Translations that failed the check and are not shown: {texts}",
+    "stale": "Translations to review because the English text changed: {texts}",
+    "unreadable": "Unusable plugin",
+    "interrupted": "The last start with the language plugin did not finish, so it was skipped this time. You can use it again or delete it.",
+    "unusable": "The chosen language plugin could not be used, so a built-in language is shown. {error}",
+    "followTitle": "Previewing a plugin file",
+    "following": "Saving the file updates the interface. The file is no longer used once you exit Argus.",
+    "unfollow": "Stop preview",
+    "filter": "Argus language plugin",
+    "askTitle": "Use “{name}”?",
+    "askBody": "This plugin was written by a third party and has not been reviewed by Argus, so translations may be wrong. A plugin only replaces interface text and cannot run anything.",
+    "keepTitle": "Keep this language?",
+    "keepBody": "If you do not keep it, the previous language returns in {seconds} s.",
+    "keep": "Keep",
+    "removeTitle": "Delete “{name}”?",
+    "removeBody": "The plugin is deleted from Argus. Your original file is not affected.",
+    "templateName": "Name the file after its language tag, for example nl-NL.argusplugin.",
+    "exported": "Plugin file exported.",
+    "reportCopied": "Check results copied.",
+    "error": {
+      "tooLarge": "The file is larger than 1 MB.",
+      "encoding": "The file is not encoded in UTF-8 without a BOM.",
+      "malformed": "The file is not valid JSON. The error is at line {line}, column {column}.",
+      "newer": "This plugin needs a newer version of Argus.",
+      "kind": "This file is not a language plugin.",
+      "field": "“{field}” is missing or invalid in the plugin information.",
+      "tooMany": "There are too many translations.",
+      "duplicate": "The same translation appears more than once.",
+      "missing": "The plugin was not found.",
+      "full": "You can add up to {most} plugins. Delete one you do not use first.",
+      "linked": "The plugin folder or file is a link. It was not used, for security reasons."
+    },
+    "templateHint": "For translators: export a plugin file to fill in.",
+    "followHint": "For translators: choose the plugin file you are editing. The interface updates as soon as you save it."
   },
   "typeGroups": {
     "title": "Task Manager grouping",

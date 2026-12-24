@@ -4777,6 +4777,55 @@ button.a-th:active {
   margin: 0;
   color: var(--a-ink-2);
 }
+.a-onboarding-body strong {
+  color: var(--a-ink);
+  font-weight: 500;
+}
+/* The project's two places, in the colours of their cards on the About page:
+   side by side where both addresses show in full. */
+.a-onboarding-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.a-onboarding-sources > p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--a-ink-2);
+  font-size: calc(12px * var(--a-text));
+}
+.a-onboarding-source {
+  --tone: var(--a-accent);
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--tone) 6%, var(--a-layer));
+  color: var(--a-ink);
+  text-decoration: none;
+}
+.a-onboarding-source.is-repo {
+  --tone: var(--a-ink);
+}
+.a-onboarding-source:hover {
+  border-color: color-mix(in srgb, var(--tone) 55%, transparent);
+  background: color-mix(in srgb, var(--tone) 12%, var(--a-layer));
+}
+.a-onboarding-source .a-link-mark {
+  width: 36px;
+  height: 36px;
+}
+.a-onboarding-source .a-link-name strong {
+  font-size: calc(14px * var(--a-text));
+}
+.a-onboarding-source > .ico {
+  flex: none;
+  color: var(--a-ink-2);
+}
 .a-onboarding-heading {
   display: flex;
   flex-direction: column;

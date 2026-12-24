@@ -1,8 +1,10 @@
 //! Renderer-independent view state and deterministic process identity/grouping.
 use crate::collation::{self, SortKey};
 use crate::columns::{Format, ProcessColumn};
+use crate::cores;
 use crate::gpu_usage::GpuUsage;
 use crate::views::ProcessView;
+use argus_core::actions::CoreLimits;
 use argus_core::app_windows::TaskbarWindow;
 use argus_core::connections::Connection;
 use argus_core::hardware::DiskStats;
@@ -718,9 +720,14 @@ impl Row {
         let mut suspended = false;
         for p in self.members() {
             if p.app_window {
+                if p.frozen {
+                    suspended = true;
+                } else {
+                    return Some(AppMark::Windows);
+                }
+            } else if p.is_pwa_helper() {
                 return Some(AppMark::Windows);
             }
-            suspended |= p.frozen && p.listed_app;
         }
         suspended.then_some(AppMark::Suspended)
     }
@@ -864,6 +871,15 @@ impl Row {
         self.members()
             .all(|member| col.process_text(member) == Some(first))
             .then_some(first)
+    }
+
+    /// What the row's processes are kept to (`ProcessColumn::Cores`): what
+    /// all of an app's share, and `None` when they differ or one can't be read.
+    pub fn core_limits(&self) -> Option<&CoreLimits> {
+        if self.section.is_some() {
+            return None;
+        }
+        cores::shared(self.members().map(|member| member.core_limits.as_ref()))
     }
 
     /// The GPU usage a heading folds in: a group's aggregate or the process's own reading.
@@ -1090,6 +1106,51 @@ mod tests {
             order("ioPriority", true),
             ["critical", "high", "normal", "low", "veryLow"]
         );
+    }
+
+    #[test]
+    fn cores_are_told_where_all_agree_and_the_most_limited_sort_first() {
+        let processes = procs_from(&[
+            json!({"pid":1,"createTime":1,"name":"free.exe","path":"C:/free.exe","coreLimits":{}}),
+            json!({"pid":2,"createTime":2,"name":"half.exe","path":"C:/half.exe","coreLimits":{"sets":[255]}}),
+            json!({"pid":3,"createTime":3,"name":"one.exe","path":"C:/one.exe","coreLimits":{"affinity":[2]}}),
+            json!({"pid":4,"createTime":4,"name":"unread.exe","path":"C:/unread.exe"}),
+        ]);
+        let order = |descending| {
+            pids(&rows_of(
+                &processes,
+                "list",
+                "",
+                "cores",
+                descending,
+                &HashMap::new(),
+            ))
+        };
+        assert_eq!(order(false), [3, 2, 1, 4]);
+        assert_eq!(order(true), [1, 2, 3, 4]);
+
+        // An app tells what all its processes have in common, or nothing.
+        let shared = |second: Value| {
+            let snapshot = snap_of(procs_from(&[
+                json!({"pid":1,"createTime":1,"name":"app.exe","coreLimits":{"sets":[15]}}),
+                json!({"pid":2,"createTime":2,"name":"app.exe","coreLimits":second}),
+            ]));
+            let app = Row::process_group(
+                &snapshot,
+                vec![0, 1],
+                GroupKind::App,
+                "g:app".into(),
+                "app".into(),
+                String::new(),
+            );
+            app.core_limits().cloned()
+        };
+        assert_eq!(
+            shared(json!({"sets":[15]})).map(|limits| limits.sets.len()),
+            Some(4)
+        );
+        assert_eq!(shared(json!({})), None);
+        assert_eq!(shared(Value::Null), None);
     }
 
     #[test]

@@ -469,28 +469,15 @@
     }
   },
   "rules": {
-    "title": "Establecer automáticamente la prioridad o el modo de eficiencia al iniciar un programa",
-    "desc": "Las reglas guardadas se aplican de inmediato a los procesos en ejecución. También puede hacer clic derecho en un proceso y seleccionar «Añadir regla».",
-    "placeholder": "Nombre del programa, p. ej., chrome.exe",
-    "add": "Añadir",
-    "exists": "Ya existe una regla para {name}.",
     "error": "No se pudieron guardar las reglas: {error}",
-    "priority": {
-      "label": "Prioridad para {name}",
-      "keep": "Mantener prioridad",
-      "option": "Prioridad: {priority}"
-    },
     "efficiency": {
-      "label": "Modo de eficiencia para {name}",
-      "keep": "Mantener el modo de eficiencia",
-      "on": "Modo de eficiencia activado",
-      "off": "Modo de eficiencia desactivado"
+      "off": "Modo de eficiencia desactivado",
+      "desc": "Ahorra energía y reduce la prioridad de CPU, salvo que se elija una arriba."
     },
     "toggle": "Habilitar la regla de {name}",
     "delete": "Eliminar regla",
     "deleteLabel": "Eliminar la regla para {name}",
     "summary": {
-      "noAction": "Elija la prioridad o el modo de eficiencia que se aplicará.",
       "disabled": "Deshabilitado.",
       "notSeen": "El programa aún no ha sido detectado.",
       "applied": {
@@ -509,7 +496,49 @@
         "other": "No se pudo aplicar a {count} procesos. Compruebe el servicio privilegiado y vuelva a guardar las reglas"
       },
       "separator": ". ",
-      "sentence": "{parts}."
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} proceso limitado a otros núcleos por otra causa",
+        "many": "{count} procesos limitados a otros núcleos por otra causa",
+        "other": "{count} procesos limitados a otros núcleos por otra causa"
+      },
+      "noAction": "Elija abajo qué aplicar."
+    },
+    "window": "Reglas de procesos",
+    "title": "Aplicar prioridades, modo de eficiencia y núcleos de CPU al iniciar un programa",
+    "none": "Aún no hay reglas.",
+    "count": {
+      "one": "{count} regla, {enabled} habilitadas.",
+      "many": "{count} reglas, {enabled} habilitadas.",
+      "other": "{count} reglas, {enabled} habilitadas."
+    },
+    "manage": "Administrar reglas…",
+    "filter": "Filtrar reglas",
+    "noMatch": "No hay reglas coincidentes.",
+    "keep": "Sin cambios",
+    "cpu": "Prioridad de CPU",
+    "io": "Si es menor, sus lecturas y escrituras en disco ceden el paso a otros programas.",
+    "memory": "Si es menor, su memoria se recupera antes cuando escasea.",
+    "cores": {
+      "custom": "Personalizado",
+      "missing": "Este procesador no tiene los núcleos que pide la regla, por lo que no se aplican.",
+      "elsewhere": "Estos núcleos se eligieron en otro procesador y no se aplican aquí. Elíjalos de nuevo."
+    },
+    "brief": {
+      "priority": "Prioridad: {level}",
+      "io": "I/O: {level}",
+      "memory": "Memoria: {level}",
+      "none": "Sin ajustes",
+      "off": "Deshabilitada"
+    },
+    "shared": "Muchos programas comparten {name}. Esta regla afecta a todos los procesos con ese nombre.",
+    "note": "La regla se aplica cada vez que se inicia el programa y, al cambiarla, también a los procesos en ejecución. Deshabilitarla o eliminarla no deshace lo aplicado; reiniciar el programa sí.",
+    "removed": "Se eliminó la regla de {name}.",
+    "programs": {
+      "hint": "Elija un programa en ejecución o escriba un nombre. La regla se guía por el nombre del ejecutable y afecta a todos los procesos que lo tienen.",
+      "placeholder": "Nombre o ruta del programa, p. ej., chrome.exe",
+      "none": "No hay programas coincidentes.",
+      "ruled": "Con regla"
     }
   },
   "update": {
@@ -894,7 +923,59 @@
     "updateService": "El servicio privilegiado no tiene la misma versión que Argus. Actualice primero el servicio en Configuración → Permisos.",
     "updateArgus": "Hay una versión más reciente que quizá ya sea compatible con este hardware. Actualice Argus primero.",
     "sampleMissing": "El informe no incluye datos sin procesar de los sensores, pero puede enviarse igualmente.",
-    "sampleBusy": "Espere 10 segundos entre muestreos y vuelva a intentarlo."
+    "sampleBusy": "Espere 10 segundos entre muestreos y vuelva a intentarlo.",
+    "clear": "Borrar muestras",
+    "kept": "Muestras sin procesar en el informe: {groups}. Fotogramas por muestra: {frames}.",
+    "retryFailed": "El muestreo falló. El informe conserva los datos sin procesar anteriores.",
+    "recopy": "El informe ha cambiado. Revísalo y vuelve a copiarlo."
+  },
+  "plugins": {
+    "title": "Complementos de idioma",
+    "desc": "Traducciones de la interfaz hechas por terceros y no revisadas por Argus. Un complemento solo sustituye textos y no puede ejecutar nada. Los avisos importantes, como los que conceden permisos o eliminan algo, muestran siempre el texto de Argus.",
+    "add": "Añadir…",
+    "template": "Exportar plantilla…",
+    "follow": "Vista previa en directo…",
+    "use": "Usar",
+    "stop": "Dejar de usar",
+    "inUse": "En uso",
+    "export": "Exportar una copia…",
+    "copyReport": "Copiar resultado de la revisión",
+    "choice": "{name} (complemento de idioma)",
+    "details": "De {authors} · Versión {version} · Idioma {tag} · {percent} % traducido",
+    "refused": "Traducciones que no superaron la revisión y no se muestran: {texts}",
+    "stale": "Traducciones por revisar porque cambió el texto en inglés: {texts}",
+    "unreadable": "Complemento no utilizable",
+    "interrupted": "El último inicio con el complemento de idioma no terminó, así que esta vez se ha omitido. Puede volver a usarlo o eliminarlo.",
+    "unusable": "No se pudo usar el complemento de idioma elegido y se muestra un idioma integrado. {error}",
+    "followTitle": "Vista previa de un archivo de complemento",
+    "following": "Al guardar el archivo se actualiza la interfaz. El archivo deja de usarse al salir de Argus.",
+    "unfollow": "Detener la vista previa",
+    "filter": "Complemento de idioma de Argus",
+    "askTitle": "¿Usar «{name}»?",
+    "askBody": "Este complemento es obra de terceros y Argus no lo ha revisado, por lo que puede contener errores de traducción. Un complemento solo sustituye textos de la interfaz y no puede ejecutar nada.",
+    "keepTitle": "¿Conservar este idioma?",
+    "keepBody": "Si no lo conserva, el idioma anterior volverá en {seconds} s.",
+    "keep": "Conservar",
+    "removeTitle": "¿Eliminar «{name}»?",
+    "removeBody": "El complemento se elimina de Argus. Su archivo original no se modifica.",
+    "templateName": "Dé al archivo el nombre de su etiqueta de idioma, por ejemplo nl-NL.argusplugin.",
+    "exported": "Archivo de complemento exportado.",
+    "reportCopied": "Resultado de la revisión copiado.",
+    "error": {
+      "tooLarge": "El archivo supera 1 MB.",
+      "encoding": "El archivo no está codificado en UTF-8 sin BOM.",
+      "malformed": "El archivo no es JSON válido. El error está en la línea {line}, columna {column}.",
+      "newer": "Este complemento necesita una versión más reciente de Argus.",
+      "kind": "Este archivo no es un complemento de idioma.",
+      "field": "«{field}» falta o no es válido en la información del complemento.",
+      "tooMany": "Hay demasiadas traducciones.",
+      "duplicate": "La misma traducción aparece más de una vez.",
+      "missing": "No se encontró el complemento.",
+      "full": "Puede añadir hasta {most} complementos. Elimine antes uno que no use.",
+      "linked": "La carpeta o el archivo del complemento es un vínculo. No se ha usado por motivos de seguridad."
+    },
+    "templateHint": "Para traductores: exporte un archivo de complemento para rellenarlo.",
+    "followHint": "Para traductores: elija el archivo de complemento que está editando. La interfaz se actualiza en cuanto lo guarda."
   },
   "typeGroups": {
     "title": "Agrupación del Administrador de tareas",

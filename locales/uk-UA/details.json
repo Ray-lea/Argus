@@ -91,6 +91,7 @@
   "workingSet": "Робочий набір",
   "commit": "Обсяг виділеної пам’яті",
   "peak": " (пік: {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "Перемикання контексту",
   "pageFaults": "Помилки сторінок",
   "eventRate": "{value}/с",

@@ -1,5 +1,7 @@
 use super::*;
 mod close_quit;
+mod core_change;
+mod core_picker;
 mod file_lock;
 mod frame;
 pub(in crate::frontend) mod hide_tray;
@@ -14,11 +16,10 @@ mod service_actions;
 mod support_report;
 mod toasts;
 
+pub(super) use core_picker::{CoreHost, CorePicker, chip_name};
 pub(super) use frame::{Ask, DialogFrame, Modal, ModalKind};
-pub(in crate::frontend) use outcomes::deleted_name;
-pub(in crate::frontend::dialogs) use outcomes::{
-    PRIORITIES, SHARED_HOSTS, hex_code, name_of, runs_from_windows, valid_task,
-};
+pub(in crate::frontend) use outcomes::{SHARED_HOSTS, deleted_name};
+pub(in crate::frontend::dialogs) use outcomes::{hex_code, name_of, runs_from_windows, valid_task};
 pub(super) use scrim::{Scrim, ScrimState};
 
 pub(super) use gpui_kit::component::WindowExt;
@@ -161,8 +162,12 @@ impl Desktop {
                 self.process_batch("priority", &args, window, cx);
                 return;
             }
-            "efficiency" | "ioPriority" | "memoryPriority" | "cpuSets" => {
+            "efficiency" | "ioPriority" | "memoryPriority" => {
                 self.process_batch(kind, &args, window, cx);
+                return;
+            }
+            "cores" => {
+                self.set_cores(&args, window, cx);
                 return;
             }
             // Resuming is harmless; suspending asks first.
@@ -185,7 +190,7 @@ impl Desktop {
                 return;
             }
             "rule" => {
-                self.set_settings_section("rules", window, cx);
+                self.open_rules(rules::Show::Rules, window, cx);
                 return;
             }
             "proxy" => {
@@ -415,6 +420,15 @@ impl Desktop {
                 String::new(),
                 None,
             ),
+            "corePicker" => (
+                label("processes.cores.title"),
+                if count == 1 && !picked {
+                    format!("{name} · PID {pid}")
+                } else {
+                    format!("{name} · {}", tr!("processes.total", count = count))
+                },
+                None,
+            ),
             "onboarding" => (
                 label("settings.about.onboarding.title"),
                 String::new(),
@@ -482,6 +496,11 @@ impl Desktop {
                     ));
                 }
                 ModalKind::Task => self.init_task_forms(&mut args, window, cx),
+                ModalKind::CorePicker => {
+                    if !self.init_core_picker(&args, window, cx) {
+                        return;
+                    }
+                }
                 ModalKind::Fonts => self.init_font_dialog(&mut args, window, cx),
                 ModalKind::Note => self.form(
                     "value",

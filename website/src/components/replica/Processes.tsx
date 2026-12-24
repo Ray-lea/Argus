@@ -1683,8 +1683,9 @@ function PathRow({ path, onCopy }: { path: string; onCopy: (text: string, what: 
     </div>
   );
 }
-// A details card settles into place as it opens: up from 6 px below, fading in.
-const settle = (el: HTMLDivElement | null) => slideIn(el, { y: 6, fade: true });
+// What the pane shows fades in where it is, as the pane does: going through
+// rows quickly moves nothing (fade.rs).
+const fadeIn = (el: HTMLElement | null) => slideIn(el, { duration: 167, fade: true });
 /** The pane's width: 348 px at first, dragged between 300 and 560 (details.rs). */
 const DETAILS_WIDTH = 348;
 const DETAILS_MIN = 300;
@@ -1693,10 +1694,10 @@ let detailsWidth = DETAILS_WIDTH;
 export function Details(d: DetailsProps) {
   const row = d.row;
   const proc = row ? d.list.find((p) => p.pid === row.pids[0]) : undefined;
-  // The pane, opened, moves in from the right.
+  // The pane, opened, fades in.
   const pane = useRef<HTMLElement>(null);
   useIsoLayoutEffect(() => {
-    if (d.entering) slideIn(pane.current, { x: 24 });
+    if (d.entering) fadeIn(pane.current);
   }, [d.entering]);
   // The handle on the pane's left edge: drag it, use the arrow keys, Home or
   // End, or double-click to go back to the default. Never more than 45% of
@@ -1812,7 +1813,7 @@ function ProcessDetails(d: DetailsProps & { row: Row; proc: Process }) {
     el.style.setProperty("--a-fact-name", Math.ceil(widest) + "px");
   }, [lang, group, row.key]);
   return (
-    <div className="a-details-body" ref={settle}>
+    <div className="a-details-body" ref={fadeIn}>
       <div className="a-details-scroll a-scroll" ref={scroll}>
         <header className="a-details-head">
           <span className="a-head-glyph">
@@ -2014,7 +2015,7 @@ function Overview({ onDevice, onCopy }: { onDevice: (device: Device) => void; on
   const [tipsShown, setTipsShown] = useState(() => !tipsDismissed);
   const text = ["本机配置", ...parts.map((p) => `${p.kind}：${p.name}\n${p.detail}`)].join("\n\n");
   return (
-    <div className="a-details-body" ref={settle}>
+    <div className="a-details-body" ref={fadeIn}>
       <div className="a-details-scroll a-scroll">
         <header className="a-details-head is-center">
           <span className="a-head-glyph">

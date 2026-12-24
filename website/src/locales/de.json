@@ -107,7 +107,6 @@
   "Window fades, page and dialog transitions, and the sliding selection marker. Follows the Windows Animation effects setting by default.": "Fensterüberblendungen, Seiten- und Dialogübergänge sowie gleitende Auswahlmarkierung. Folgt standardmäßig den Windows-Animationseffekten.",
   "Bytes per second": "Bytes pro Sekunde",
   "Bits per second": "Bits pro Sekunde",
-  "Program name for the new rule": "Programmname für die neue Regel",
   "Memory composition": "Arbeitsspeicherzusammensetzung",
   "Engine chart layout": "Layout der Engine-Diagramme",
   "Disk pages": "Datenträgerseiten",
@@ -612,5 +611,13 @@
   "Turned off, AI clients can no longer connect": "Ausgeschaltet können sich KI-Clients nicht mehr verbinden",
   "Sponsors": "Sponsoren",
   "Become a sponsor": "Sponsor werden",
-  "All {count} sponsors": "Alle {count} Sponsoren"
+  "All {count} sponsors": "Alle {count} Sponsoren",
+  "How the List and Curves styles set each device’s readings apart.": "Wie die Stile „Liste“ und „Kurven“ die Werte der einzelnen Geräte voneinander abheben.",
+  "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.": "Ziehen Sie eine Kategorie oder einen Wert, um die Reihenfolge zu ändern. Bei mehr als einer GPU oder mehreren Datenträgern oder Netzwerkadaptern lassen sich die Werte für jedes Gerät einzeln auswählen.",
+  "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.": "Kurven, zweizeilige Kurven, Kapseln und große Zahlen brauchen Platz für zwei Textzeilen; auf einer niedrigeren Taskleiste erscheinen sie als Beschriftungen.",
+  "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.": "Ein Bereich zeigt die Gerätegruppen untereinander; eine Leiste ordnet sie nebeneinander an und bricht bei Platzmangel zwischen den Gruppen um.",
+  "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.": "Ordnet Beschriftungen auf einer horizontalen Taskleiste in zwei Zeilen oder einer an; eine niedrige Taskleiste zeigt immer eine.",
+  "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through.": "Deckkraft von Text und Kacheln der Taskleistenanzeige; das Fenster zeichnet keinen Hintergrund, die Taskleiste scheint durch.",
+  "Component settings…": "Komponenteneinstellungen…",
+  "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page.": "Klicks und Ziehen wirken auf das Fenster darunter. Einmal aktiviert, lässt sich die Option nur auf dieser Seite wieder ausschalten."
 }

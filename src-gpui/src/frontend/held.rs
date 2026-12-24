@@ -143,8 +143,9 @@ pub(in crate::frontend) struct Held {
     pub(in crate::frontend) inspector: Option<std::sync::Arc<argus_core::inspector::Report>>,
     /// Each disk's details, by its index.
     pub(in crate::frontend) disk_details: HashMap<u64, DiskDetails>,
-    /// What the support report samples, kept until the program ends: one
-    /// taken at idle waits for one under load.
+    /// Revisions distinguish even two reads of the same model in one dialog.
+    pub(in crate::frontend) disk_revision: u64,
+    /// An idle sample waits for one under load.
     pub(in crate::frontend) smu_samples: argus_view_logic::hardware_report::Samples,
 }
 
@@ -172,6 +173,7 @@ impl Held {
             details: HashMap::new(),
             signatures: HashMap::new(),
             disk_details: HashMap::new(),
+            disk_revision: 0,
             smu_samples: Default::default(),
         }
     }
@@ -182,7 +184,7 @@ impl Held {
     pub(in crate::frontend) fn says_the_same(&self, answer: &Answer, reply: &AppReply) -> bool {
         match (answer, reply) {
             (Answer::Privilege, AppReply::PrivilegedServiceStatus(told)) => {
-                self.privilege.said(Some(told))
+                self.privilege.said(Some(told)) && !self.service_recovered(told)
             }
             (Answer::Updates, AppReply::UpdateStatus(told)) => self.updates.said(Some(told)),
             (Answer::Taskmgr, AppReply::TaskManagerStatus(told)) => self.taskmgr.said(Some(told)),
@@ -199,12 +201,34 @@ impl Held {
         }
     }
 
+    fn service_recovered(&self, told: &ServiceStatus) -> bool {
+        told.state == argus_service::ServiceState::Running
+            && !told.incompatible
+            && told.version.as_deref() == Some(self.info.version.as_str())
+            && matches!(
+                self.smu_samples.last(),
+                Some(
+                    argus_core::hardware::SmuSampleState::ServiceOutdated
+                        | argus_core::hardware::SmuSampleState::ServiceUnavailable
+                )
+            )
+    }
+
     /// Keeps `reply` as `answer`. False when the reply is not what that
     /// answer is told in, or the answer is not kept here: nothing changed.
     pub(in crate::frontend) fn keep(&mut self, answer: &Answer, reply: &AppReply) -> bool {
         match (answer, reply) {
             (Answer::Settings, AppReply::Settings(told)) => self.settings = told.clone(),
             (Answer::Privilege, AppReply::PrivilegedServiceStatus(told)) => {
+                if self.service_recovered(told)
+                    || self.privilege.get().is_some_and(|old| {
+                        old.version != told.version
+                            || old.state != told.state
+                            || old.incompatible != told.incompatible
+                    })
+                {
+                    self.smu_samples.clear();
+                }
                 self.privilege = Heard::Told(told.clone());
             }
             (Answer::Updates, AppReply::UpdateStatus(told)) => {
@@ -255,6 +279,10 @@ impl Held {
                 self.inspector = Some(std::sync::Arc::new(told.clone()));
             }
             (Answer::DiskDetails(index), AppReply::DiskDetails(told)) => {
+                if *index != u64::from(told.index) {
+                    return false;
+                }
+                self.disk_revision = self.disk_revision.wrapping_add(1);
                 self.disk_details.insert(*index, (**told).clone());
             }
             (Answer::SmuSample, AppReply::SmuTableSample(told)) => {
@@ -294,7 +322,7 @@ impl Held {
             Answer::DiskDetails(index) => {
                 self.disk_details.remove(index);
             }
-            Answer::SmuSample => self.smu_samples = Default::default(),
+            Answer::SmuSample => self.smu_samples.clear(),
             _ => {}
         }
     }
@@ -363,6 +391,24 @@ mod tests {
 
     fn debugger(name: Option<&str>) -> AppReply {
         AppReply::OptionalText(name.map(str::to_owned))
+    }
+
+    #[test]
+    fn a_new_service_check_unlocks_sampling_even_when_versions_were_already_equal() {
+        let mut held = Held::fresh();
+        let mut service = argus_service::ServiceStatus::default();
+        service.state = argus_service::ServiceState::Running;
+        service.version = Some(held.info.version.clone());
+        let status = AppReply::PrivilegedServiceStatus(service);
+        held.keep(&Answer::Privilege, &status);
+        held.smu_samples.add(argus_core::hardware::SmuTableSample {
+            state: argus_core::hardware::SmuSampleState::ServiceOutdated,
+            ..Default::default()
+        });
+        assert!(!held.says_the_same(&Answer::Privilege, &status));
+        held.keep(&Answer::Privilege, &status);
+        assert_eq!(held.smu_samples.last(), None);
+        assert!(held.says_the_same(&Answer::Privilege, &status));
     }
 
     #[test]

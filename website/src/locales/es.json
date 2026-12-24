@@ -107,7 +107,6 @@
   "Window fades, page and dialog transitions, and the sliding selection marker. Follows the Windows Animation effects setting by default.": "Fundidos de ventana, transiciones de páginas y diálogos e indicador de selección deslizante. Sigue los efectos de animación de Windows por defecto.",
   "Bytes per second": "Bytes por segundo",
   "Bits per second": "Bits por segundo",
-  "Program name for the new rule": "Nombre del programa para la nueva regla",
   "Memory composition": "Composición de la memoria",
   "Engine chart layout": "Disposición de gráficas de motores",
   "Disk pages": "Páginas del disco",
@@ -612,5 +611,13 @@
   "Turned off, AI clients can no longer connect": "Desactivado, los clientes de IA ya no pueden conectarse",
   "Sponsors": "Patrocinadores",
   "Become a sponsor": "Ser patrocinador",
-  "All {count} sponsors": "Los {count} patrocinadores"
+  "All {count} sponsors": "Los {count} patrocinadores",
+  "How the List and Curves styles set each device’s readings apart.": "Cómo los estilos Lista y Curvas separan las lecturas de cada dispositivo.",
+  "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.": "Arrastre una categoría o una lectura para cambiar el orden. Con varias GPU, discos o adaptadores de red, se pueden elegir para cada dispositivo.",
+  "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.": "Las curvas, las curvas en dos filas, las cápsulas y las cifras grandes necesitan espacio para dos filas de texto; en una barra de tareas más baja se muestran como etiquetas.",
+  "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.": "Un panel apila los grupos de dispositivos; una franja los dispone en horizontal y salta de línea entre grupos si falta espacio.",
+  "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.": "Dispone las etiquetas en dos filas o una en una barra de tareas horizontal; una barra baja siempre muestra una.",
+  "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through.": "Opacidad del texto y las tarjetas del monitor; la ventana no dibuja fondo, así que la barra de tareas siempre se ve detrás.",
+  "Component settings…": "Configuración de componentes…",
+  "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page.": "Los clics y arrastres llegan a la ventana de debajo. Una vez activada, esta opción solo se puede desactivar en esta página."
 }

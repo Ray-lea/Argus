@@ -16,7 +16,7 @@ pub(super) fn own_error_texts(command: &str) -> Option<&'static str> {
         "set_suspended" => Some("suspend"),
         "set_io_priority" => Some("ioPriority"),
         "set_memory_priority" => Some("memoryPriority"),
-        "set_cpu_sets" => Some("cpuSets"),
+        "set_cores" => Some("cores"),
         "create_dump" => Some("dump"),
         "debug_process" => Some("debug"),
         "control_process_window" => Some("window"),
@@ -290,7 +290,7 @@ mod tests {
             ("window", &["actions.window.failed"]),
             ("ioPriority", &["actions.ioPriority.failed"]),
             ("memoryPriority", &["actions.memoryPriority.failed"]),
-            ("cpuSets", &["actions.cpuSets.failed"]),
+            ("cores", &["actions.cores.failed"]),
             ("priority", &["actions.priority.failed"]),
             (
                 "efficiency",
@@ -355,7 +355,7 @@ mod tests {
             "set_suspended",
             "set_io_priority",
             "set_memory_priority",
-            "set_cpu_sets",
+            "set_cores",
             "create_dump",
             "debug_process",
             "control_service",
@@ -518,7 +518,7 @@ mod tests {
                 "priority",
                 "ioPriority",
                 "memoryPriority",
-                "cpuSets",
+                "cores",
                 "efficiency",
                 "suspend",
             ] {
@@ -554,7 +554,7 @@ mod tests {
             "connections.close.failed".to_owned(),
         ];
         for scope in ["actions", "actions.selection"] {
-            for group in ["priority", "ioPriority", "memoryPriority", "cpuSets"] {
+            for group in ["priority", "ioPriority", "memoryPriority", "cores"] {
                 keys.push(format!("{scope}.{group}.failed"));
             }
             for group in ["efficiency", "suspend"] {

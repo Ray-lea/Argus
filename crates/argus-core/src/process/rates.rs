@@ -201,7 +201,7 @@ pub(super) struct Tracked {
     efficiency: bool,
     io_priority: Option<super::priority::IoPriority>,
     memory_priority: Option<super::priority::MemoryPriority>,
-    cpu_sets: Option<super::cpu_sets::CpuSets>,
+    core_limits: Option<super::cores::CoreLimits>,
     web_view: Option<Box<webview::State>>,
     /// Parsed once from `facts.command_line` (`None` until a command line arrives).
     cmd_role: Option<Option<SubprocessRole>>,
@@ -213,13 +213,12 @@ pub(super) struct Tracked {
     /// its services, after the first sample may have seen it.
     critical: bool,
     critical_reads: u8,
-    /// Its path is one Task Manager lists under "Windows processes"; None
-    /// until the path is known.
-    core_listed: Option<bool>,
-    /// The package its executable is installed in, for an instance without a
-    /// query handle to read its identity with (`package::installed_in`);
-    /// None until the path is known.
-    installed_package: Option<Option<Arc<str>>>,
+    /// Path classification under Task Manager's fixed Windows-core and
+    /// non-aggregatable path tables; None until the path is known.
+    path_class: Option<super::category::PathClass>,
+    /// Whether `package::installed_in` has already been checked for an
+    /// instance without a query handle; becomes true once the path is known.
+    installed_package_checked: bool,
     /// Its file's signature, once checked, and whether that was asked for.
     signature: Option<Arc<Signature>>,
     signature_asked: bool,
@@ -237,10 +236,13 @@ struct Package {
     app: Option<Arc<AppMeta>>,
     /// `identity.aumid`, until the shell turns out not to know the app (each
     /// package's Runtime Broker has an ID of its own); kept while the name is
-    /// pending, as most IDs are apps'.
+    /// pending, as most IDs are apps'. `None` for packaged processes outside
+    /// any app or services identified only by their installation folder.
     app_id: Option<Arc<str>>,
     /// The app's name if this process is the app's own executable.
     own_name: Option<Arc<str>>,
+    /// Cached count of Start-listed apps in the package's `AppxManifest.xml`.
+    package_apps: Option<u16>,
     /// While the app's name is pending, the process shows its executable's
     /// name rather than a description about to change; not for longer than
     /// `PACKAGE_WAIT`, should the shell be slow.
@@ -384,6 +386,9 @@ impl ProcessTracker {
             let created =
                 identity_time(identity.pid, identity.sequence).unwrap_or(ProcessBirthMs::PENDING);
             let kernel = kernel_process(identity.pid, identity.parent, &identity.name, false);
+            let path_class = super::category::pending_name_class(&identity.name);
+            let windows_core = kernel || path_class.windows_core;
+            let fixed_isolated = kernel || path_class.non_aggregatable;
             ProcessRow {
                 pid: identity.pid,
                 ppid: identity.parent,
@@ -392,7 +397,8 @@ impl ProcessTracker {
                 counters_pending: true,
                 sample_reused: true,
                 windows_process: kernel,
-                windows_core: kernel,
+                windows_core,
+                non_aggregatable: (fixed_isolated != windows_core).then_some(fixed_isolated),
                 ..Default::default()
             }
         });
@@ -485,7 +491,7 @@ impl ProcessTracker {
         self.cycle_deltas.clear();
         self.kernel_shares.clear();
         self.webviews.clear();
-        let cpu_sets = super::cpu_sets::hybrid_sets();
+        let core_map = super::cores::core_map();
 
         for ProcessEntry { info: p, threads } in ProcessIter::new(buf) {
             let pid = p.unique_process_id.0 as usize as u32;
@@ -545,12 +551,16 @@ impl ProcessTracker {
                         .as_ref()
                         .and_then(|h| crate::package::identity(h.0))
                         .map(|identity| {
+                            let full_name: Arc<str> = identity.full_name.as_ref().into();
+                            let app_id = identity.aumid.as_deref().map(Arc::from);
+                            let package_apps = self.meta.cached_package_apps(&full_name);
                             Box::new(Package {
-                                full_name: identity.full_name.as_ref().into(),
-                                app_id: Some(identity.aumid.as_ref().into()),
+                                full_name,
+                                app_id,
                                 identity,
                                 app: None,
                                 own_name: None,
+                                package_apps,
                                 since: now,
                             })
                         });
@@ -579,15 +589,15 @@ impl ProcessTracker {
                             efficiency: false,
                             io_priority: None,
                             memory_priority: None,
-                            cpu_sets: None,
+                            core_limits: None,
                             web_view: runtime,
                             cmd_role: None,
                             subprocess: None,
                             package,
                             critical: false,
                             critical_reads: 0,
-                            core_listed: None,
-                            installed_package: None,
+                            path_class: None,
+                            installed_package_checked: false,
                             signature: None,
                             signature_asked: false,
                         }),
@@ -604,7 +614,7 @@ impl ProcessTracker {
                 entry.efficiency = false;
                 entry.io_priority = None;
                 entry.memory_priority = None;
-                entry.cpu_sets = None;
+                entry.core_limits = None;
                 entry.priorities_read = true;
             } else if !self.background || !entry.priorities_read {
                 entry.efficiency = entry.handle.as_ref().is_some_and(|h| efficiency_mode(h.0));
@@ -616,37 +626,54 @@ impl ProcessTracker {
                     .handle
                     .as_ref()
                     .and_then(|h| super::priority::memory_priority(h.0));
-                entry.cpu_sets = entry
+                entry.core_limits = entry
                     .handle
                     .as_ref()
-                    .zip(cpu_sets.as_deref())
-                    .and_then(|(h, sets)| super::cpu_sets::read_cpu_sets(h.0, sets));
+                    .zip(core_map.as_deref())
+                    .and_then(|(h, map)| super::cores::read_limits(h.0, map));
                 entry.priorities_read = true;
             }
+            // Packaged processes skip `IsProcessCritical`, matching Task
+            // Manager (`WdcApplicationsMonitor::IsCriticalProcess`).
             if !entry.critical
+                && entry.package.is_none()
                 && entry.critical_reads < CRITICAL_READS
                 && let Some(handle) = &entry.handle
             {
                 entry.critical = super::category::critical(handle.0);
                 entry.critical_reads += 1;
             }
-            if entry.core_listed.is_none()
+            if entry.path_class.is_none()
                 && let Some(path) = &entry.path
             {
-                entry.core_listed = Some(super::category::listed(
+                entry.path_class = Some(super::category::classify(
                     path,
                     super::category::Roots::current(),
                 ));
             }
-            if entry.installed_package.is_none()
+            if !entry.installed_package_checked
                 && let Some(path) = &entry.path
             {
-                entry.installed_package = Some(
-                    (entry.handle.is_none() && entry.package.is_none())
-                        .then(|| crate::package::installed_in(path))
-                        .flatten()
-                        .map(Arc::from),
-                );
+                entry.installed_package_checked = true;
+                if entry.handle.is_none()
+                    && entry.package.is_none()
+                    && let Some(installed) = crate::package::installed_in(path)
+                {
+                    let full_name: Arc<str> = installed.into();
+                    let package_apps = self.meta.cached_package_apps(&full_name);
+                    entry.package = Some(Box::new(Package {
+                        identity: Identity {
+                            aumid: None,
+                            full_name: installed.into(),
+                        },
+                        full_name,
+                        app: None,
+                        app_id: None,
+                        own_name: None,
+                        package_apps,
+                        since: now,
+                    }));
+                }
             }
             if let Some(runtime) = entry.web_view.as_mut() {
                 if let Some(line) = &entry.facts.command_line {
@@ -685,13 +712,20 @@ impl ProcessTracker {
             }
             if let Some(package) = entry.package.as_mut()
                 && package.app.is_none()
-                && let Some(app) = self.meta.app_or_request(&package.identity)
             {
-                package.own_name = app.name_for(entry.path.as_deref());
-                if app.name.is_none() {
-                    package.app_id = None;
+                if package.package_apps.is_none() {
+                    package.package_apps = self.meta.cached_package_apps(&package.full_name);
                 }
-                package.app = Some(app);
+                if let Some(app) = self.meta.app_or_request(&package.identity) {
+                    package.own_name = app.name_for(entry.path.as_deref());
+                    if app.name.is_none() {
+                        package.app_id = None;
+                    }
+                    if app.package_apps.is_some() {
+                        package.package_apps = app.package_apps;
+                    }
+                    package.app = Some(app);
+                }
             }
 
             let (cpu, rates) = match (&prev, capacity_ticks, elapsed) {
@@ -733,7 +767,8 @@ impl ProcessTracker {
                 path: entry.path.clone(),
                 description: match entry.package.as_deref() {
                     Some(p)
-                        if p.app.is_none()
+                        if p.app_id.is_some()
+                            && p.app.is_none()
                             && now.saturating_duration_since(p.since) < PACKAGE_WAIT =>
                     {
                         None
@@ -786,16 +821,24 @@ impl ProcessTracker {
                 efficiency: entry.efficiency,
                 io_priority: entry.io_priority,
                 memory_priority: entry.memory_priority,
-                cpu_sets: entry.cpu_sets,
+                core_limits: entry.core_limits.clone(),
                 app_window: false,
+                window_detached: false,
+                console_host_pid: None,
                 windows_process: meta.is_some_and(|m| m.windows_component) || kernel,
-                windows_core: kernel || entry.critical || entry.core_listed == Some(true),
+                windows_core: {
+                    let path_class = entry.path_class.unwrap_or_default();
+                    kernel || entry.critical || path_class.windows_core
+                },
+                non_aggregatable: {
+                    let path_class = entry.path_class.unwrap_or_default();
+                    let windows_core = kernel || entry.critical || path_class.windows_core;
+                    let fixed_isolated = kernel || path_class.non_aggregatable;
+                    (fixed_isolated != windows_core).then_some(fixed_isolated)
+                },
                 app_id: entry.package.as_ref().and_then(|p| p.app_id.clone()),
-                package: entry
-                    .package
-                    .as_ref()
-                    .map(|p| p.full_name.clone())
-                    .or_else(|| entry.installed_package.clone().flatten()),
+                package: entry.package.as_ref().map(|p| p.full_name.clone()),
+                package_apps: entry.package.as_ref().and_then(|p| p.package_apps),
                 listed_app: entry.package.as_ref().is_some_and(|p| {
                     p.own_name.is_some() && p.app.as_ref().is_some_and(|app| app.listed)
                 }),
@@ -856,36 +899,7 @@ impl ProcessTracker {
         }
         // The exited processes have let go of their executables' metadata.
         self.meta.sweep();
-        for i in 0..self.webviews.len() {
-            let (index, key) = self.webviews[i];
-            let get = |pid| {
-                let created = *self.by_pid.get(&pid)?;
-                let entry = self.tracked.get(&(pid, created))?;
-                Some(webview::Node {
-                    instance: (pid, created),
-                    parent: entry.parent,
-                    session: entry.session,
-                    name: &entry.name,
-                    path: entry.path.as_ref(),
-                    runtime: entry.web_view.as_deref(),
-                })
-            };
-            let context = webview::resolve(get(key.0).unwrap(), get);
-            if context.browser != key
-                && let Some(browser) = self.tracked.get_mut(&context.browser)
-                && let Some(runtime) = browser.web_view.as_mut()
-            {
-                runtime.learn_context(&context);
-            }
-            let entry = self.tracked.get_mut(&key).unwrap();
-            // A WebView2 process inherits its host's package identity: the host app's name.
-            let app = entry
-                .package
-                .as_ref()
-                .and_then(|p| p.app.as_ref()?.name.clone());
-            let runtime = entry.web_view.as_mut().unwrap();
-            rows[index].web_view = Some(runtime.view(context, &self.meta, app));
-        }
+        self.resolve_webviews(&mut rows);
         if self.webviews.capacity() > (self.webviews.len() + 8) * 2 {
             self.webviews.shrink_to(self.webviews.len() + 8);
         }
@@ -940,6 +954,60 @@ impl ProcessTracker {
         rows
     }
 
+    fn resolve_webviews(&mut self, rows: &mut [ProcessRow]) {
+        for i in 0..self.webviews.len() {
+            let (index, key) = self.webviews[i];
+            if !rows
+                .get(index)
+                .is_some_and(|r| r.pid == key.0 && r.create_time == key.1.to_birth_ms())
+            {
+                continue;
+            }
+            let get = |pid| {
+                let created = *self.by_pid.get(&pid)?;
+                let entry = self.tracked.get(&(pid, created))?;
+                Some(webview::Node {
+                    instance: (pid, created),
+                    parent: entry.parent,
+                    session: entry.session,
+                    name: &entry.name,
+                    path: entry.path.as_ref(),
+                    runtime: entry.web_view.as_deref(),
+                })
+            };
+            let Some(start) = get(key.0) else {
+                continue;
+            };
+            let context = webview::resolve(start, get);
+            if context.browser != key
+                && let Some(browser) = self.tracked.get_mut(&context.browser)
+                && let Some(runtime) = browser.web_view.as_mut()
+            {
+                runtime.learn_context(&context);
+            }
+            let host_app = context.host.and_then(|host| {
+                self.tracked
+                    .get(&host)?
+                    .package
+                    .as_ref()?
+                    .app
+                    .as_ref()?
+                    .name
+                    .clone()
+            });
+            let entry = self.tracked.get_mut(&key).unwrap();
+            // A WebView2 process inherits its host's package identity, or falls
+            // back to its verified live host's packaged app name.
+            let app = entry
+                .package
+                .as_ref()
+                .and_then(|p| p.app.as_ref()?.name.clone())
+                .or(host_app);
+            let runtime = entry.web_view.as_mut().unwrap();
+            rows[index].web_view = Some(runtime.view(context, &self.meta, app));
+        }
+    }
+
     fn attach_subprocesses(&mut self, rows: &mut [ProcessRow]) {
         let Some((snapshot, _)) = self.counted else {
             return;
@@ -976,38 +1044,68 @@ impl ProcessTracker {
                 browser_parents.insert((row.ppid, parent_created));
             }
         }
-        for row in rows {
+        let mut webview_owner_changed = false;
+        for row in rows.iter_mut() {
             let Some(key) = instance(row) else {
                 continue;
             };
-            let units = reading
-                .and_then(|reading| {
-                    let host = reading.by_host.get(&row.pid)?;
-                    let entry = self.tracked.get(&key)?;
-                    let held = entry.handle.is_some();
-                    if (!held && row.sample_reused)
-                        || !reading.covers(entry.first_seen, held, snapshot)
-                        || entry
-                            .sequence_number
-                            .zip(row.sequence_number)
-                            .is_some_and(|(a, b)| a != b)
-                    {
-                        return None;
+            let (units, webview_owner) = match reading {
+                Some(reading) => {
+                    let entry = self.tracked.get(&key);
+                    match entry.and_then(|entry| {
+                        let held = entry.handle.is_some();
+                        if (!held && row.sample_reused)
+                            || !reading.covers(entry.first_seen, held, snapshot)
+                            || entry
+                                .sequence_number
+                                .zip(row.sequence_number)
+                                .is_some_and(|(a, b)| a != b)
+                        {
+                            return None;
+                        }
+                        let Some(host) = reading.by_host.get(&row.pid) else {
+                            return Some((&[][..], entry.web_view.is_some().then_some(None)));
+                        };
+                        let mut verified_owner = None;
+                        if host.owner_pid != 0
+                            && host.owner_pid != row.pid
+                            && let Some(&owner_created) = self.by_pid.get(&host.owner_pid)
+                            && let Some(owner) = self.tracked.get(&(host.owner_pid, owner_created))
+                        {
+                            if owner.session != entry.session {
+                                return Some((&[][..], entry.web_view.is_some().then_some(None)));
+                            }
+                            if entry.web_view.is_some()
+                                && !webview::is_webview(&owner.name)
+                                && reading.covers(
+                                    owner.first_seen,
+                                    owner.handle.is_some(),
+                                    snapshot,
+                                )
+                            {
+                                verified_owner = Some((host.owner_pid, owner_created));
+                            }
+                        }
+                        Some((
+                            host.units.as_slice(),
+                            entry.web_view.is_some().then_some(verified_owner),
+                        ))
+                    }) {
+                        Some(pair) => pair,
+                        None => (&[][..], None),
                     }
-                    if host.owner_pid != 0
-                        && host.owner_pid != row.pid
-                        && let Some(&owner_created) = self.by_pid.get(&host.owner_pid)
-                        && let Some(owner) = self.tracked.get(&(host.owner_pid, owner_created))
-                        && owner.session != entry.session
-                    {
-                        return None;
-                    }
-                    Some(host.units.as_slice())
-                })
-                .unwrap_or_default();
+                }
+                None => (&[][..], None),
+            };
             let Some(entry) = self.tracked.get_mut(&key) else {
                 continue;
             };
+            if let Some(owner) = webview_owner
+                && let Some(runtime) = entry.web_view.as_mut()
+                && runtime.set_work_unit_owner(owner)
+            {
+                webview_owner_changed = true;
+            }
             let role = entry.cmd_role.flatten().or_else(|| {
                 browser_parents
                     .contains(&key)
@@ -1028,6 +1126,9 @@ impl ProcessTracker {
                 }));
             }
             row.subprocess = entry.subprocess.clone();
+        }
+        if webview_owner_changed {
+            self.resolve_webviews(rows);
         }
     }
 }

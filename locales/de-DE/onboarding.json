@@ -6,7 +6,8 @@
   "saveFailed": "Die Einstellung konnte nicht gespeichert werden: {error}",
   "welcome": {
     "title": "Willkommen bei Argus",
-    "body": "Argus ist ein moderner Task-Manager für Windows. Er zeigt Prozesse, Leistung, Dienste, Autostart-Apps und Netzwerkverbindungen an und zeichnet die Ressourcennutzung auf. Die folgenden Schritte richten die wichtigsten Optionen ein. Jeder Schritt kann übersprungen und jede Einstellung später geändert werden."
+    "intro": "<b>Argus ist kostenlos und quelloffen.</b> Es kann Prozesse beenden und Administratorrechte erhalten. Laden Sie es nur aus diesen beiden offiziellen Quellen herunter.",
+    "only": "{site} ist die einzige offizielle Website, ohne weitere Domains oder Vertriebspartner."
   },
   "display": {
     "title": "Anzeige und Aktualisierung",

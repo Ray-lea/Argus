@@ -86,6 +86,7 @@ const pageIcons = {
   "docs/development/signing.md": "BadgeCheck",
   "docs/development/hardware-support.md": "CircuitBoard",
   "docs/development/i18n.md": "Languages",
+  "docs/development/plugins.md": "Puzzle",
   "docs/development/security.md": "ShieldCheck",
   "docs/development/docs-style.md": "PenLine",
   "docs/architecture/README.md": "LayoutDashboard",

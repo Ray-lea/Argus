@@ -14,6 +14,8 @@ use super::{Affinity, Identity, Module, PciGuard};
 /// Enough to tell a counter from a setpoint, short enough to wait for.
 const FRAMES: usize = 3;
 const SPACING: Duration = Duration::from_millis(500);
+/// A reference farther away may be closer to the neighbouring frame.
+const TOLERANCE: Duration = Duration::from_millis(250);
 /// The least time between two samples, whoever asks.
 const COOLDOWN: Duration = Duration::from_secs(10);
 /// The signed module maps one page.
@@ -78,7 +80,9 @@ impl Turn {
 
 /// Samples the table; `readings` gives what the other sensors read at the
 /// time of each frame, to check the offsets against.
-pub(crate) fn sample(readings: impl Fn() -> CpuSensors) -> SmuTableSample {
+pub(crate) fn sample(
+    readings: impl Fn(Instant, Duration) -> Option<(Instant, CpuSensors)>,
+) -> SmuTableSample {
     static TURN: Mutex<Turn> = Mutex::new(Turn { last: None });
     let Some(id) = Identity::current().filter(|id| !id.intel && id.family >= 0x17) else {
         return ended(None, SmuSampleState::NotNeeded);
@@ -104,10 +108,32 @@ fn ended(version: Option<u32>, state: SmuSampleState) -> SmuTableSample {
     }
 }
 
+fn reference(at: Instant, result: Option<(Instant, CpuSensors)>) -> (Option<i32>, CpuSensors) {
+    let Some((completed, mut frame)) = result else {
+        return (None, CpuSensors::default());
+    };
+    let earliest = frame.reference_started.unwrap_or(completed);
+    if at.saturating_duration_since(earliest) > TOLERANCE
+        || completed.saturating_duration_since(at) > TOLERANCE
+    {
+        return (None, CpuSensors::default());
+    }
+    if frame.held_control {
+        frame.control_celsius = None;
+    }
+    // Never shift CCD indices by removing just one held reading.
+    if frame.held_ccd {
+        frame.ccd_temperatures.clear();
+    }
+    let offset = completed.saturating_duration_since(at).as_millis() as i32
+        - at.saturating_duration_since(completed).as_millis() as i32;
+    (Some(offset), frame)
+}
+
 fn frames(
     table: &mut dyn Table,
     id: Identity,
-    readings: impl Fn() -> CpuSensors,
+    readings: impl Fn(Instant, Duration) -> Option<(Instant, CpuSensors)>,
     spacing: Duration,
 ) -> SmuTableSample {
     let Some(version) = table.version() else {
@@ -126,13 +152,15 @@ fn frames(
         bytes: bytes as u32,
         ..Default::default()
     };
-    for index in 0..FRAMES {
-        if index > 0 {
-            std::thread::sleep(spacing);
-        }
+    let mut next = started;
+    for _ in 0..FRAMES {
+        std::thread::sleep(next.saturating_duration_since(Instant::now()));
         let mut cells = [0u64; PAGE / 8];
         let cells = &mut cells[..shown.div_ceil(8)];
-        if !table.read(cells) {
+        let ok = table.read(cells);
+        let at = Instant::now();
+        next = at + spacing;
+        if !ok {
             continue;
         }
         let mut words: Vec<u32> = cells
@@ -143,10 +171,13 @@ fn frames(
         if words.iter().all(|word| *word == 0) {
             continue;
         }
+        let (reference_offset_ms, readings) = reference(at, readings(at, TOLERANCE));
         sample.frames.push(SmuTableFrame {
-            elapsed_ms: started.elapsed().as_millis() as u32,
+            elapsed_ms: at.duration_since(started).as_millis() as u32,
+            reference_offset_ms,
+            package_interval_ms: readings.package_interval_ms,
             words,
-            readings: readings(),
+            readings,
             candidate: Vec::new(),
         });
     }
@@ -206,13 +237,46 @@ mod tests {
         let sample = frames(
             &mut fake,
             id,
-            || CpuSensors {
-                package_watts: Some(25.0),
-                ..Default::default()
+            |at, _| {
+                Some((
+                    at,
+                    CpuSensors {
+                        package_watts: Some(25.0),
+                        ..Default::default()
+                    },
+                ))
             },
             Duration::ZERO,
         );
         (sample, fake.reads)
+    }
+
+    #[test]
+    fn references_observe_both_time_bounds_and_omit_held_temperatures() {
+        let at = Instant::now();
+        let sensor = CpuSensors {
+            package_watts: Some(25.),
+            control_celsius: Some(55.),
+            held_control: true,
+            ..Default::default()
+        };
+        for when in [
+            at - Duration::from_millis(908),
+            at + Duration::from_millis(251),
+        ] {
+            let (offset, frame) = reference(at, Some((when, sensor.clone())));
+            assert_eq!(offset, None);
+            assert!(frame.package_watts.is_none());
+        }
+        let (offset, frame) = reference(at, Some((at - Duration::from_millis(42), sensor.clone())));
+        assert_eq!(offset, Some(-42));
+        assert_eq!(frame.package_watts, Some(25.));
+        assert_eq!(frame.control_celsius, None);
+        let slow = CpuSensors {
+            reference_started: Some(at - Duration::from_secs(1)),
+            ..sensor
+        };
+        assert_eq!(reference(at, Some((at, slow))).0, None);
     }
 
     #[test]

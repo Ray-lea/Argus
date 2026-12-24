@@ -737,6 +737,7 @@
   },
   {
     "version": 5505284,
+    "processor": { "family": 25, "first": 96, "last": 111 },
     "bytes": 1704,
     "fclk": 280,
     "uclk": 296,
@@ -977,6 +978,7 @@
   },
   {
     "version": 6422789,
+    "processor": { "family": 26, "first": 64, "last": 79 },
     "bytes": 1828,
     "fclk": -1,
     "uclk": -1,
@@ -992,6 +994,7 @@
   },
   {
     "version": 6423045,
+    "processor": { "family": 26, "first": 64, "last": 79 },
     "bytes": 2452,
     "fclk": -1,
     "uclk": -1,

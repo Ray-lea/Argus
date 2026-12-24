@@ -159,7 +159,7 @@ impl Desktop {
             && !self.history_flowing(cx)
             && let Some(points) = drawn.as_mut().filter(|points| points.bucket > SECOND)
         {
-            let motion = self.history_motion(cx);
+            let motion = self.history_lane_motion(cx);
             let (cutoff, moving) =
                 self.perf
                     .history

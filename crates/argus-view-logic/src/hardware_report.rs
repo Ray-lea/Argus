@@ -25,13 +25,20 @@ const FORMAT: u32 = 1;
 pub struct Samples {
     taken: Vec<SmuTableSample>,
     last: Option<SmuSampleState>,
+    version: Option<u32>,
     asked: u32,
 }
 
 impl Samples {
     pub fn add(&mut self, sample: SmuTableSample) {
+        if let Some(version) = sample.version {
+            if self.version != Some(version) {
+                self.taken.clear();
+            }
+            self.version = Some(version);
+        }
         self.last = Some(sample.state);
-        self.asked += 1;
+        self.asked = self.asked.wrapping_add(1);
         if sample.state == SmuSampleState::Sampled {
             self.taken.truncate(1);
             self.taken.push(sample);
@@ -42,7 +49,25 @@ impl Samples {
         &self.taken
     }
 
-    /// How many attempts came back, for what is built from them.
+    /// Discard the raw data and invalidate any preview built from it.
+    pub fn clear(&mut self) {
+        *self = Self {
+            asked: self.asked.wrapping_add(1),
+            ..Self::default()
+        };
+    }
+
+    /// Empty scopes and other table versions never inherit a sample.
+    pub fn for_gaps(&self, gaps: &[SupportGap]) -> Option<&Self> {
+        gaps.iter()
+            .any(|gap| {
+                matches!(gap, SupportGap::SmuTable { version, .. }
+            if self.version.is_none_or(|v| v == *version))
+            })
+            .then_some(self)
+    }
+
+    /// Revision of the data used to build a preview.
     pub fn asked(&self) -> u32 {
         self.asked
     }
@@ -95,6 +120,8 @@ fn frame(frame: &SmuTableFrame) -> Value {
     let bytes: Vec<u8> = frame.words.iter().flat_map(|w| w.to_le_bytes()).collect();
     let mut out = json!({
         "ms": frame.elapsed_ms,
+        "referenceOffsetMs": frame.reference_offset_ms,
+        "packageIntervalMs": frame.package_interval_ms,
         "table": base64::engine::general_purpose::STANDARD.encode(bytes),
         "readings": readings(&frame.readings),
     });
@@ -160,6 +187,7 @@ impl Report<'_> {
     fn data(&self) -> Value {
         let cpu = &self.hardware.cpu;
         let memory = &self.hardware.memory;
+        let samples = self.samples.for_gaps(self.gaps);
         let text = |value: Option<&str>| value.map(one_line);
         json!({
             "format": FORMAT,
@@ -192,8 +220,8 @@ impl Report<'_> {
                 .map(|gap| json!({ "code": gap.code(), "reason": gap.reason() }))
                 .collect::<Vec<_>>(),
             "disks": self.disks.iter().map(|details| disk(details)).collect::<Vec<_>>(),
-            "sampleState": self.samples.last().map(SmuSampleState::as_str),
-            "samples": self.samples.taken().iter().map(sample).collect::<Vec<_>>(),
+            "sampleState": samples.and_then(Samples::last).map(SmuSampleState::as_str),
+            "samples": samples.map(Samples::taken).unwrap_or_default().iter().map(sample).collect::<Vec<_>>(),
         })
     }
 
@@ -317,6 +345,8 @@ mod tests {
     fn taken(words: usize, cores: u32) -> SmuTableSample {
         let frame = SmuTableFrame {
             elapsed_ms: 500,
+            reference_offset_ms: Some(-15),
+            package_interval_ms: Some(504),
             words: vec![1234.567f32.to_bits(); words],
             readings: CpuSensors {
                 package_watts: Some(24.987),
@@ -436,6 +466,8 @@ mod tests {
             1234.567
         );
         assert_eq!(frame["readings"]["packageWatts"], 24.99);
+        assert_eq!(frame["referenceOffsetMs"], -15);
+        assert_eq!(frame["packageIntervalMs"], 504);
         assert_eq!(frame["readings"]["coreMhz"][7], 4321.99);
         assert_eq!(frame["unverified"]["fabricMhz"], 2000.0);
     }
@@ -474,6 +506,38 @@ mod tests {
         }
         assert_eq!(text.matches("```").count(), 2);
         assert!(!text.contains("\nInjected"));
+    }
+
+    #[test]
+    fn raw_samples_only_follow_the_current_table() {
+        let mut samples = Samples::default();
+        samples.add(taken(4, 1));
+        let mut hardware = phoenix(1);
+        let render = |hw: &Hardware, s: &Samples| data(&report(hw, &BoardIdentity::default(), s));
+        assert_eq!(
+            render(&hardware, &samples)["samples"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        hardware.cpu_sensors.as_mut().unwrap().smu_table_version = Some(0x540208);
+        assert_eq!(render(&hardware, &samples)["samples"], json!([]));
+        samples.add(SmuTableSample {
+            version: Some(0x540208),
+            ..taken(4, 1)
+        });
+        assert_eq!(samples.taken().len(), 1);
+        let cpu = hardware.cpu_sensors.as_mut().unwrap();
+        cpu.smu_state = Some(SmuState::Unavailable);
+        cpu.unknown_board_chip = Some(0x8689);
+        let board = render(&hardware, &samples);
+        assert_eq!(board["samples"], json!([]));
+        assert!(board["sampleState"].is_null());
+        let revision = samples.asked();
+        samples.clear();
+        assert_ne!(samples.asked(), revision);
+        assert!(samples.last().is_none() && samples.taken().is_empty());
     }
 
     #[test]

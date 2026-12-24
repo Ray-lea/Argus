@@ -43,11 +43,6 @@
     "partial": "已變更 {count} 個處理程序的記憶體優先順序，{failed} 個未能變更：{error}",
     "done": "{name} 的記憶體優先順序已設為「{priority}」。"
   },
-  "cpuSets": {
-    "failed": "無法變更 {name} 使用的核心。{error}",
-    "partial": "已變更 {count} 個處理程序使用的核心，{failed} 個未能變更：{error}",
-    "done": "{name} 的預設核心已設為「{priority}」。"
-  },
   "efficiency": {
     "on": {
       "failed": "無法為 {name} 開啟效率模式。{error}",
@@ -151,10 +146,6 @@
       "failed": "無法變更所選處理程序的記憶體優先順序。{error}",
       "done": "已將 {count} 個處理程序的記憶體優先順序設為「{priority}」。"
     },
-    "cpuSets": {
-      "failed": "無法變更所選處理程序使用的核心。{error}",
-      "done": "已將 {count} 個處理程序的預設核心設為「{priority}」。"
-    },
     "efficiency": {
       "on": {
         "failed": "無法為所選的處理程序開啟效率模式。{error}",
@@ -164,6 +155,14 @@
         "failed": "無法為所選的處理程序關閉效率模式。{error}",
         "done": "已為 {count} 個處理程序關閉效率模式。"
       }
+    },
+    "cores": {
+      "failed": "無法變更所選處理程序使用的核心。{error}",
+      "done": "所選處理程序使用的核心已設為「{cores}」。",
+      "lifted": "所選處理程序已恢復使用全部核心。",
+      "undone": "已復原對所選處理程序所用核心的變更。",
+      "held": "部分所選處理程序還受到其他限制，實際可用的核心：{cores}。",
+      "confined": "已取消所選處理程序的同質性限制，但部分處理程序重新啟動前只能使用目前處理器群組的核心。"
     }
   },
   "window": {
@@ -183,5 +182,14 @@
     "refused": "Argus 不允許對此處理程序執行此操作。",
     "notFound": "該處理程序已經結束。",
     "notFoundNamed": "{name} 已經結束。"
+  },
+  "cores": {
+    "failed": "無法變更 {name} 使用的核心。{error}",
+    "partial": "已變更 {count} 個處理程序使用的核心，{failed} 個未能變更：{error}",
+    "done": "{name} 使用的核心已設為「{cores}」。",
+    "lifted": "{name} 已恢復使用全部核心。",
+    "undone": "已復原對 {name} 所用核心的變更。",
+    "held": "{name} 還受到其他限制，實際可用的核心：{cores}。",
+    "confined": "已取消 {name} 的同質性限制，但處理程序重新啟動前只能使用目前處理器群組的核心。"
   }
 }

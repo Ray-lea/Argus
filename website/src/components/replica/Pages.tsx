@@ -1408,7 +1408,6 @@ export function Settings({
   onCopy: (text: string, what: string) => void;
 }) {
   const { recording, leakHints, ignoreLeak } = useShared();
-  const [ruleDraft, setRuleDraft] = useState("");
   const [values, setValues] = useState({
     autostart: false,
     tray: true,
@@ -1887,19 +1886,10 @@ export function Settings({
           <h2>规则</h2>
           <Setting
             icon="bolt"
-            title="程序启动时自动设置优先级或效率模式"
-            desc="保存后对正在运行的进程立即生效。也可在进程列表中右键单击进程，选择“添加规则”。"
+            title="程序启动时自动应用优先级、效率模式与 CPU 核心"
+            desc="尚未添加规则。"
           >
-            <input
-              className="a-number"
-              style={{ width: 220 }}
-              placeholder="程序名，例如 chrome.exe"
-              aria-label="新规则的程序名"
-              value={ruleDraft}
-              onChange={(event) => setRuleDraft(event.target.value)}
-            />
-            {/* Inert while empty, as the app's, without dimming. */}
-            <Button onClick={() => ruleDraft.trim() && onSay("演示窗口不会保存规则。")}>添加</Button>
+            <Button onClick={() => onSay("演示窗口不会保存规则。")}>管理规则…</Button>
           </Setting>
         </section>
         <section>

@@ -28,6 +28,10 @@ pub(super) struct TableLayout<'a> {
     /// measure, and the widths its columns were dragged to (`fills`).
     pub(super) entries: Option<ListEntries<'a>>,
     pub(super) list_widths: BTreeMap<String, f32>,
+    /// Whether the columns ease to the widths other `available` room gives
+    /// them, as when the details pane has gone. A window size takes effect
+    /// at once.
+    pub(super) eased: bool,
 }
 /// A column easing from one width to another.
 #[derive(Clone, Copy)]
@@ -144,6 +148,7 @@ impl NativeTable {
             marks,
             entries,
             list_widths,
+            eased,
         } = layout;
         let rows_changed = !Arc::ptr_eq(&self.rows, &rows);
         let had_rows = !self.rows.is_empty();
@@ -153,7 +158,7 @@ impl NativeTable {
             .as_ref()
             .is_some_and(|measured| !Arc::ptr_eq(&self.measured, measured));
         let totals_changed = self.totals != totals;
-        let locale = argus_core::i18n::locale();
+        let language = argus_core::i18n::revision();
         let byte_unit = ByteUnit::current();
         self.cell_values
             .configure(&rows, page, bits, leaks, marks, cx);
@@ -181,7 +186,7 @@ impl NativeTable {
             && self.available == available
             && self.font_size == font_size
             && self.font_epoch == font_epoch
-            && self.locale == locale
+            && self.language == language
             && self.byte_unit == byte_unit
             && self.scope.0 == scope.0
             && self.scope.1 == scope.1
@@ -212,12 +217,12 @@ impl NativeTable {
         // effect at once, as do a list's first rows.
         let restyled = self.font_size != font_size
             || self.font_epoch != font_epoch
-            || self.locale != locale
+            || self.language != language
             || self.byte_unit != byte_unit;
         let animate = (page == Page::Processes || (fills(page) && had_rows))
             && self.page == page
             && !self.columns.is_empty()
-            && self.available == available
+            && (self.available == available || eased)
             && !restyled
             && !cx.reduce_motion();
         let shown: HashMap<&'static str, f32> = self
@@ -233,7 +238,7 @@ impl NativeTable {
             self.auto_widths.reset();
             self.fitted.clear();
         }
-        self.locale = locale;
+        self.language = language;
         self.byte_unit = byte_unit;
         self.scope = (scope.0.into(), scope.1.into());
         self.available = available;

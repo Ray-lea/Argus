@@ -359,4 +359,20 @@ mod tests {
         assert!(!other.moving);
         assert_eq!(other.axes.left, (0., 10.));
     }
+
+    #[test]
+    fn without_motion_an_axis_is_at_its_new_range_at_once() {
+        let start = Instant::now();
+        let readings = || ("disk".to_owned(), Some("cpuTemp".to_owned()));
+        let with_right = Axes {
+            right: Some((30., 60.)),
+            ..axes(200., 4)
+        };
+        let mut ease = AxisEase::new(axes(100., 4), ("disk".into(), None));
+        let arrived = ease.toward(with_right, readings(), start, false);
+        assert!(!arrived.moving);
+        assert_eq!(arrived.axes, with_right);
+        // Nothing is left to ease once motion is back.
+        assert!(!ease.toward(with_right, readings(), start, true).moving);
+    }
 }

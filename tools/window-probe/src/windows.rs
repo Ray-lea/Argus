@@ -432,9 +432,34 @@ impl ForegroundMonitor {
                     unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
                     if pid == root || job.pids().is_ok_and(|pids| pids.contains(&pid)) {
                         failed.store(true, Ordering::Relaxed);
+                        let mut title = [0u16; 128];
+                        let mut class = [0u16; 64];
+                        let nt = unsafe { GetWindowTextW(hwnd, &mut title) } as usize;
+                        let nc = unsafe { GetClassNameW(hwnd, &mut class) } as usize;
+                        // Windows itself hands the foreground on when the
+                        // window that had it closes, hides or is minimized.
+                        let left = unsafe {
+                            if previous.0.is_null() {
+                                "none"
+                            } else if !IsWindow(Some(previous)).as_bool() {
+                                "closed"
+                            } else if !IsWindowVisible(previous).as_bool() {
+                                "hidden"
+                            } else if IsIconic(previous).as_bool() {
+                                "minimized"
+                            } else {
+                                "open"
+                            }
+                        };
                         println!(
                             "{}",
-                            serde_json::json!({"event":"focusViolation","pid":pid})
+                            serde_json::json!({
+                                "event": "focusViolation",
+                                "pid": pid,
+                                "title": String::from_utf16_lossy(&title[..nt]),
+                                "class": String::from_utf16_lossy(&class[..nc]),
+                                "previous": left,
+                            })
                         );
                         unsafe {
                             let _ = TerminateJobObject(job.0, 1);
@@ -467,9 +492,10 @@ struct Search {
     hwnd: HWND,
     /// Look for a tray flyout (a visible tool window) instead of the main window.
     flyout: bool,
-    /// Look for a visible window of this class instead, whose title holds
-    /// the given text (any title when empty): the desktop monitor, the
-    /// taskbar stand-in.
+    /// Look for a visible window of this class instead, whose title is the
+    /// given text or else holds it (any title when empty): the desktop
+    /// monitor, the taskbar stand-in. The title of the monitor's editor
+    /// holds the monitor's.
     window: Option<(String, String)>,
 }
 unsafe extern "system" fn find(hwnd: HWND, data: LPARAM) -> BOOL {
@@ -493,9 +519,18 @@ unsafe extern "system" fn find(hwnd: HWND, data: LPARAM) -> BOOL {
     // before the main window while they show.
     let tool = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } & WS_EX_TOOLWINDOW.0 as isize != 0;
     let found = if let Some((wanted, part)) = &search.window {
-        class == *wanted
-            && String::from_utf16_lossy(&title[..nt]).contains(part.as_str())
-            && unsafe { IsWindowVisible(hwnd).as_bool() }
+        let title = String::from_utf16_lossy(&title[..nt]);
+        let holds = class == *wanted
+            && title.contains(part.as_str())
+            && unsafe { IsWindowVisible(hwnd).as_bool() };
+        if holds && title != *part && !part.is_empty() {
+            // The first that holds it, unless one further down is it.
+            if search.hwnd.is_invalid() {
+                search.hwnd = hwnd;
+            }
+            return true.into();
+        }
+        holds
     } else if search.flyout {
         class == "Zed::Window" && tool && unsafe { IsWindowVisible(hwnd).as_bool() }
     } else {

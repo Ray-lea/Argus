@@ -45,6 +45,7 @@
     "runTask": "Yeni görev çalıştır…",
     "fileLock": "Bir dosyayı kullanan işlemleri bul…",
     "fileLockDetail": "Ya da dosyaları bırakın",
+    "rules": "İşlem kuralları…",
     "exportCsv": "Geçerli sayfayı CSV olarak dışa aktar…",
     "csvFile": "CSV dosyaları",
     "csvSaved": "CSV dosyası dışa aktarıldı.",
