@@ -897,7 +897,7 @@
     "desc": "Übersetzungen der Oberfläche von Dritten, nicht von Argus geprüft. Ein Plug-in ersetzt nur Texte und kann nichts ausführen. Wichtige Hinweise, etwa zu Berechtigungen oder zum Löschen, zeigen immer den Text von Argus.",
     "add": "Hinzufügen…",
     "template": "Vorlage exportieren…",
-    "follow": "Datei verfolgen…",
+    "follow": "Live-Vorschau…",
     "use": "Verwenden",
     "stop": "Nicht mehr verwenden",
     "inUse": "In Verwendung",
@@ -910,9 +910,9 @@
     "unreadable": "Nicht verwendbares Plug-in",
     "interrupted": "Der letzte Start mit dem Sprach-Plug-in wurde nicht abgeschlossen, daher wurde es diesmal übersprungen. Sie können es erneut verwenden oder löschen.",
     "unusable": "Das gewählte Sprach-Plug-in konnte nicht verwendet werden. Eine integrierte Sprache wird angezeigt. {error}",
-    "followTitle": "Plug-in-Datei wird verfolgt",
+    "followTitle": "Vorschau einer Plug-in-Datei",
     "following": "Beim Speichern der Datei wird die Oberfläche aktualisiert. Nach dem Beenden von Argus wird die Datei nicht mehr verwendet.",
-    "unfollow": "Nicht mehr verfolgen",
+    "unfollow": "Vorschau beenden",
     "filter": "Argus-Sprach-Plug-in",
     "askTitle": "„{name}“ verwenden?",
     "askBody": "Dieses Plug-in stammt von Dritten und wurde nicht von Argus geprüft. Übersetzungen können fehlerhaft sein. Ein Plug-in ersetzt nur Texte der Oberfläche und kann nichts ausführen.",
@@ -936,6 +936,8 @@
       "missing": "Das Plug-in wurde nicht gefunden.",
       "full": "Sie können bis zu {most} Plug-ins hinzufügen. Löschen Sie zuerst eines, das Sie nicht verwenden.",
       "linked": "Der Plug-in-Ordner oder die Datei ist eine Verknüpfung im Dateisystem und wurde aus Sicherheitsgründen nicht verwendet."
-    }
+    },
+    "templateHint": "Für Übersetzer: Exportieren Sie eine Plug-in-Datei zum Ausfüllen.",
+    "followHint": "Für Übersetzer: Wählen Sie die Plug-in-Datei, die Sie gerade bearbeiten. Beim Speichern wird die Oberfläche sofort aktualisiert."
   }
 }

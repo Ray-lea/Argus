@@ -905,7 +905,7 @@
     "desc": "Traductions de l’interface réalisées par des tiers et non vérifiées par Argus. Une extension remplace uniquement des textes et ne peut rien exécuter. Les messages importants, comme ceux qui accordent un accès ou suppriment un élément, affichent toujours le texte d’Argus.",
     "add": "Ajouter…",
     "template": "Exporter un modèle…",
-    "follow": "Suivre un fichier…",
+    "follow": "Aperçu en direct…",
     "use": "Utiliser",
     "stop": "Ne plus utiliser",
     "inUse": "Utilisée",
@@ -918,9 +918,9 @@
     "unreadable": "Extension inutilisable",
     "interrupted": "Le dernier démarrage avec l’extension de langue n’a pas abouti, elle a donc été ignorée cette fois. Vous pouvez l’utiliser à nouveau ou la supprimer.",
     "unusable": "L’extension de langue choisie n’a pas pu être utilisée ; une langue intégrée est affichée. {error}",
-    "followTitle": "Suivi d’un fichier d’extension",
+    "followTitle": "Aperçu d’un fichier d’extension",
     "following": "L’enregistrement du fichier met l’interface à jour. Le fichier n’est plus utilisé une fois Argus fermé.",
-    "unfollow": "Arrêter le suivi",
+    "unfollow": "Arrêter l’aperçu",
     "filter": "Extension de langue Argus",
     "askTitle": "Utiliser « {name} » ?",
     "askBody": "Cette extension provient d’un tiers et n’a pas été vérifiée par Argus ; ses traductions peuvent être erronées. Une extension remplace uniquement des textes de l’interface et ne peut rien exécuter.",
@@ -944,6 +944,8 @@
       "missing": "L’extension est introuvable.",
       "full": "Vous pouvez ajouter jusqu’à {most} extensions. Supprimez-en d’abord une que vous n’utilisez pas.",
       "linked": "Le dossier ou le fichier de l’extension est un lien. Il n’a pas été utilisé, par sécurité."
-    }
+    },
+    "templateHint": "Pour les traducteurs : exportez un fichier d’extension à compléter.",
+    "followHint": "Pour les traducteurs : choisissez le fichier d’extension que vous modifiez. L’interface est mise à jour dès que vous l’enregistrez."
   }
 }

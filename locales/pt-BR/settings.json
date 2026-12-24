@@ -905,7 +905,7 @@
     "desc": "Traduções da interface feitas por terceiros e não revisadas pelo Argus. Um plug-in só substitui textos e não pode executar nada. Avisos importantes, como os que concedem acesso ou excluem algo, sempre mostram o texto do próprio Argus.",
     "add": "Adicionar…",
     "template": "Exportar modelo…",
-    "follow": "Acompanhar arquivo…",
+    "follow": "Prévia ao vivo…",
     "use": "Usar",
     "stop": "Parar de usar",
     "inUse": "Em uso",
@@ -918,9 +918,9 @@
     "unreadable": "Plug-in inutilizável",
     "interrupted": "A última inicialização com o plug-in de idioma não foi concluída, por isso ele foi ignorado desta vez. Você pode usá-lo novamente ou excluí-lo.",
     "unusable": "Não foi possível usar o plug-in de idioma escolhido, e um idioma integrado está sendo exibido. {error}",
-    "followTitle": "Acompanhando um arquivo de plug-in",
+    "followTitle": "Prévia de um arquivo de plug-in",
     "following": "Ao salvar o arquivo, a interface é atualizada. O arquivo deixa de ser usado quando você sai do Argus.",
-    "unfollow": "Parar de acompanhar",
+    "unfollow": "Encerrar prévia",
     "filter": "Plug-in de idioma do Argus",
     "askTitle": "Usar “{name}”?",
     "askBody": "Este plug-in foi escrito por terceiros e não foi revisado pelo Argus, portanto pode conter erros de tradução. Um plug-in só substitui textos da interface e não pode executar nada.",
@@ -944,6 +944,8 @@
       "missing": "O plug-in não foi encontrado.",
       "full": "Você pode adicionar até {most} plug-ins. Exclua antes um que não use.",
       "linked": "A pasta ou o arquivo do plug-in é um link e não foi usado por motivos de segurança."
-    }
+    },
+    "templateHint": "Para tradutores: exporte um arquivo de plug-in para preencher.",
+    "followHint": "Para tradutores: escolha o arquivo de plug-in que você está editando. A interface é atualizada assim que você o salva."
   }
 }

@@ -897,7 +897,7 @@
     "desc": "Interface translations by third parties, not reviewed by Argus. A plugin only replaces interface text and cannot run anything. Important prompts, such as those that grant access or delete, always show Argus’s own text.",
     "add": "Add…",
     "template": "Export template…",
-    "follow": "Follow a file…",
+    "follow": "Live preview…",
     "use": "Use",
     "stop": "Stop using",
     "inUse": "In use",
@@ -910,9 +910,9 @@
     "unreadable": "Unusable plugin",
     "interrupted": "The last start with the language plugin did not finish, so it was skipped this time. You can use it again or delete it.",
     "unusable": "The chosen language plugin could not be used, so a built-in language is shown. {error}",
-    "followTitle": "Following a plugin file",
+    "followTitle": "Previewing a plugin file",
     "following": "Saving the file updates the interface. The file is no longer used once you exit Argus.",
-    "unfollow": "Stop following",
+    "unfollow": "Stop preview",
     "filter": "Argus language plugin",
     "askTitle": "Use “{name}”?",
     "askBody": "This plugin was written by a third party and has not been reviewed by Argus, so translations may be wrong. A plugin only replaces interface text and cannot run anything.",
@@ -936,6 +936,8 @@
       "missing": "The plugin was not found.",
       "full": "You can add up to {most} plugins. Delete one you do not use first.",
       "linked": "The plugin folder or file is a link. It was not used, for security reasons."
-    }
+    },
+    "templateHint": "For translators: export a plugin file to fill in.",
+    "followHint": "For translators: choose the plugin file you are editing. The interface updates as soon as you save it."
   }
 }

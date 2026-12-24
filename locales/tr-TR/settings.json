@@ -897,7 +897,7 @@
     "desc": "Üçüncü taraflarca hazırlanan ve Argus tarafından incelenmemiş arayüz çevirileri. Bir eklenti yalnızca arayüz metinlerini değiştirir, hiçbir şey çalıştıramaz. Yetki verme ve silme gibi önemli iletilerde her zaman Argus’un kendi metni gösterilir.",
     "add": "Ekle…",
     "template": "Şablonu dışa aktar…",
-    "follow": "Dosyayı izle…",
+    "follow": "Canlı önizleme…",
     "use": "Kullan",
     "stop": "Kullanmayı bırak",
     "inUse": "Kullanımda",
@@ -910,9 +910,9 @@
     "unreadable": "Kullanılamayan eklenti",
     "interrupted": "Dil eklentisiyle yapılan son başlatma tamamlanmadığı için eklenti bu kez atlandı. Yeniden kullanabilir veya silebilirsiniz.",
     "unusable": "Seçilen dil eklentisi kullanılamadığı için yerleşik bir dil gösteriliyor. {error}",
-    "followTitle": "Eklenti dosyası izleniyor",
+    "followTitle": "Eklenti dosyası önizleniyor",
     "following": "Dosyayı kaydettiğinizde arayüz güncellenir. Argus’tan çıktığınızda dosya artık kullanılmaz.",
-    "unfollow": "İzlemeyi bırak",
+    "unfollow": "Önizlemeyi durdur",
     "filter": "Argus dil eklentisi",
     "askTitle": "“{name}” kullanılsın mı?",
     "askBody": "Bu eklenti üçüncü bir tarafça hazırlandı ve Argus tarafından incelenmedi; çeviriler hatalı olabilir. Bir eklenti yalnızca arayüz metinlerini değiştirir, hiçbir şey çalıştıramaz.",
@@ -936,6 +936,8 @@
       "missing": "Eklenti bulunamadı.",
       "full": "En fazla {most} eklenti ekleyebilirsiniz. Önce kullanmadığınız birini silin.",
       "linked": "Eklenti klasörü veya dosyası bir bağlantı. Güvenlik nedeniyle kullanılmadı."
-    }
+    },
+    "templateHint": "Çevirmenler için: Doldurmak üzere bir eklenti dosyasını dışa aktarın.",
+    "followHint": "Çevirmenler için: Düzenlediğiniz eklenti dosyasını seçin. Dosyayı kaydettiğinizde arayüz hemen güncellenir."
   }
 }

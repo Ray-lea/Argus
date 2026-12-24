@@ -234,6 +234,10 @@ impl Desktop {
                 None,
                 Tone::Plain,
             )
+            .tooltip(|window, cx| {
+                let hint = label("settings.plugins.templateHint");
+                widgets::wrapping_tooltip(hint.into(), px(320.), window, cx)
+            })
             .on_click(cx.listener(|this, _, window, cx| this.pick_template(window, cx)))
             .into_any_element();
         let follow = self
@@ -244,6 +248,10 @@ impl Desktop {
                 Tone::Plain,
             )
             .inert(panel.follow.is_some())
+            .tooltip(|window, cx| {
+                let hint = label("settings.plugins.followHint");
+                widgets::wrapping_tooltip(hint.into(), px(320.), window, cx)
+            })
             .on_click(cx.listener(|this, _, window, cx| this.pick_followed(window, cx)))
             .into_any_element();
         let element = self.setting_card(

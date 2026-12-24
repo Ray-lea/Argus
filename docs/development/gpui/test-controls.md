@@ -28,7 +28,7 @@
 | `device`、`deviceKind` | 选中性能页的设备并切到性能页 |
 | `cpuMode` | 切换 CPU 概览的视图，或打开 CPU 详情页 |
 | `details`、`detailsWidth` | 打开或关闭详情窗格，设置其宽度 |
-| `languagePlugin` | 以给定路径执行语言插件卡片中需要文件对话框的操作：添加、跟随文件或写出模板 |
+| `languagePlugin` | 以给定路径执行语言插件卡片中需要文件对话框的操作：添加、实时预览或写出模板 |
 | `dialog`（配 `args`） | 打开该种类的对话框，或直接执行不需确认的动作 |
 | `dismiss` | `true`：关闭最上层的菜单或对话框 |
 | `settingsSection` | 切到设置页并定位到该分组 |
@@ -49,7 +49,7 @@
 
 - `page`：`processes`、`performance`、`services`、`startup`、`network`、`history`、`components`、`settings`、`about`。
 - `theme`、`language`：模拟快照下同样执行，只改变测试实例自身的设置。
-- `languagePlugin`：`{ "add": 路径 }` 添加插件并询问是否使用，`{ "follow": 路径 }` 跟随文件，`{ "template": 路径 }` 写出模板。相对路径以仓库根目录为准，插件保存在测试标识的数据目录中。
+- `languagePlugin`：`{ "add": 路径 }` 添加插件并询问是否使用，`{ "follow": 路径 }` 实时预览文件，`{ "template": 路径 }` 写出模板。相对路径以仓库根目录为准，插件保存在测试标识的数据目录中。
 - `view`：`apps`、`tree`、`list`、`treemap`。
 - `treemapMode`：`cpu`、`memory`、`sideBySide`（左右）、`stacked`（上下）。
 - `connectionView`：`apps`（按应用）或 `list`（列表）。
@@ -374,7 +374,7 @@
 | `skippedRequest` | 仅模拟快照：最近一次被跳过的命令及其参数，不含定时轮询的读取 |
 | `lastCopy` | 仅模拟快照：最近一次复制的文字 |
 | `tableCsv` | 仅模拟快照：选择导出时的默认文件名 `name` 与完整 CSV 文本 `content` |
-| `languagePlugins` | 语言插件：使用中的 `shown`、未能使用的原因 `problem`、已添加的 `listed`、是否等待保留 `trial`、跟随文件的状态 `following` |
+| `languagePlugins` | 语言插件：使用中的 `shown`、未能使用的原因 `problem`、已添加的 `listed`、是否等待保留 `trial`、实时预览的状态 `following` |
 | `configTransfer` | 仅模拟快照：配置导出或导入的动作 `action`、文件名或版本与配置 JSON `content` |
 
 </details>
