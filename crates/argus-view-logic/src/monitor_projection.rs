@@ -3029,6 +3029,7 @@ mod tests {
 
     #[test]
     fn a_gpu_fan_at_rest_reads_zero_and_a_board_fan_nothing() {
+        crate::catalog::register();
         let mut sample = sensed();
         sample.hardware.gpus[1].fan_rpm = Some(0);
         for fan in &mut sample.hardware.cpu_sensors.as_mut().unwrap().board_fans {

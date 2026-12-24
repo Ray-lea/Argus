@@ -306,6 +306,7 @@ struct Adapter {
     /// Whether the adapter has a fan whose speed its driver reports: true once
     /// it has turned, else what NVML answered. None while neither is known.
     has_fan: Option<bool>,
+    fan_count_query: Retry,
 }
 
 /// The engine's highest clock is what the adapter can reach ("the max
@@ -650,7 +651,9 @@ impl GpuTracker {
                             a.driver_busy = util > 0.0;
                         }
                         if rpm == Some(0) && a.has_fan.is_none() {
-                            a.has_fan = nvml.has_fan(bus, device, function);
+                            a.has_fan = a
+                                .fan_count_query
+                                .query(now, || nvml.has_fan(bus, device, function));
                         }
                     }
                     if let Some(rpm) = rpm {
@@ -1043,6 +1046,7 @@ fn describe(
             driver_busy: false,
             failed_samples: 0,
             has_fan: None,
+            fan_count_query: Retry::default(),
         },
         has_location,
     ))
