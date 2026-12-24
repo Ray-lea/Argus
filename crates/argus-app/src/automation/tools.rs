@@ -55,7 +55,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "list_processes",
-        description: "Running processes from Argus's latest sample, sorted by the use of one resource, highest first. CPU is percent of the whole machine; memory is the private working set. byName adds up the processes of each program (for example every chrome.exe).",
+        description: "Running processes from Argus's latest sample, sorted by the use of one resource, highest first. CPU is percent of the whole machine; memory is the private working set. byName adds up the processes of each program (for example every chrome.exe). null means not measured, as for a process that has just started.",
         arguments: || {
             vec![
                 (
@@ -77,7 +77,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_process",
-        description: "Details of one running process by its PID: path, publisher, version and digital signature, parent and children, titles of its taskbar windows, CPU, memory, disk, network and GPU use, threads, handles, and whether it is elevated, suspended or in efficiency mode.",
+        description: "Details of one running process by its PID: path, publisher, version and digital signature, parent and children, titles of its taskbar windows, CPU, memory, disk, network and GPU use, threads, handles, and whether it is elevated, suspended or in efficiency mode. null means not known or not measured, as for a process that has just started.",
         arguments: || {
             vec![(
                 "pid",

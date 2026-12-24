@@ -399,6 +399,125 @@ fn a_process_names_its_parent_and_children() {
 }
 
 #[test]
+fn pending_processes_contribute_identity_but_no_counter_readings() {
+    let mut fake = machine();
+    let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+    // Raw values that would change the sums and the order if they were read.
+    // GPU memory is 0 in a pending row whenever its counters are available.
+    let mut pending = row(10, 4, "new.exe", 90., 900);
+    pending.counters_pending = true;
+    pending.gpu_dedicated = Some(0);
+    pending.gpu_shared = Some(0);
+    let mut sibling = row(11, 4, "mixed.exe", 50., 500);
+    sibling.counters_pending = true;
+    sibling.gpu_dedicated = Some(700 << 20);
+    let mut measured = row(12, 4, "mixed.exe", 0., 20);
+    measured.gpu = 5.;
+    measured.gpu_dedicated = Some(30 << 20);
+    snapshot.processes = vec![pending, sibling, measured];
+
+    let details = process(&fake, 10).unwrap();
+    assert_eq!(details["pid"], 10);
+    for key in [
+        "session",
+        "windowsComponent",
+        "suspended",
+        "efficiencyMode",
+        "basePriority",
+        "cpuPercent",
+        "cpuTimeSeconds",
+        "privateMemoryMiB",
+        "workingSetMiB",
+        "commitMiB",
+        "ioReadKiBps",
+        "ioWriteKiBps",
+        "gpuPercent",
+        "gpuDedicatedMiB",
+        "gpuSharedMiB",
+        "threads",
+        "handles",
+    ] {
+        assert_eq!(details.get(key), Some(&Value::Null), "{key}");
+        let told = process(&fake, 12).unwrap();
+        // The test's row has no shared GPU memory reading.
+        assert_eq!(told[key].is_null(), key == "gpuSharedMiB", "{key}");
+    }
+    let list = processes(&fake, ProcessSort::Cpu, 3, None, false).unwrap();
+    let groups = processes(&fake, ProcessSort::Memory, 2, None, true).unwrap();
+    let mixed = &groups["programs"][0];
+    assert_eq!(mixed["processes"], 2);
+    assert_eq!(mixed["cpuPercent"], 0.);
+    assert_eq!(mixed["memoryMiB"], 20.);
+    assert_eq!(mixed["gpuPercent"], 5.);
+    assert_eq!(mixed["gpuMemoryMiB"], 30.);
+    // Indexing a missing row or key also yields null, so look the keys up.
+    for key in ["cpuPercent", "memoryMiB", "gpuPercent", "gpuMemoryMiB"] {
+        let unmeasured = Some(&Value::Null);
+        assert_eq!(list["processes"][1].get(key), unmeasured, "{key}");
+        assert_eq!(groups["programs"][1].get(key), unmeasured, "{key}");
+    }
+}
+
+#[test]
+fn network_use_is_told_before_the_counters_but_not_before_the_creation_time() {
+    let mut fake = machine();
+    let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+    snapshot.process_network = true;
+    let mut dated = row(10, 4, "dated.exe", 0., 0);
+    dated.counters_pending = true;
+    dated.net_received = 2048;
+    let mut undated = row(11, 4, "undated.exe", 0., 0);
+    undated.counters_pending = true;
+    undated.create_time = ProcessBirthMs::PENDING;
+    snapshot.processes = vec![undated, row(12, 4, "idle.exe", 0., 0), dated];
+
+    let read = |pid| process(&fake, pid).unwrap()["networkReceiveKiBps"].clone();
+    assert_eq!(read(10), 2.);
+    assert_eq!(read(12), 0.);
+    assert!(read(11).is_null());
+    for (by_name, rows) in [(false, "processes"), (true, "programs")] {
+        let list = processes(&fake, ProcessSort::Network, 3, None, by_name).unwrap();
+        let told: Vec<_> = (0..3)
+            .map(|i| (&list[rows][i]["name"], &list[rows][i]["networkKiBps"]))
+            .collect();
+        assert_eq!(told[0], (&Value::from("dated.exe"), &Value::from(2.)));
+        assert_eq!(told[1], (&Value::from("idle.exe"), &Value::from(0.)));
+        assert_eq!(told[2], (&Value::from("undated.exe"), &Value::Null));
+    }
+}
+
+#[test]
+fn measured_processes_rank_above_pending_ones() {
+    let mut fake = machine();
+    let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+    // First in the snapshot and by name, so a tie would leave it ahead.
+    let mut pending = row(10, 4, "fresh.exe", 90., 900);
+    pending.counters_pending = true;
+    snapshot.processes = vec![
+        pending,
+        row(11, 4, "idle.exe", 0., 0),
+        row(12, 4, "small.exe", 1., 10),
+    ];
+
+    for sort in [ProcessSort::Cpu, ProcessSort::Memory] {
+        for (by_name, rows) in [(false, "processes"), (true, "programs")] {
+            let list = processes(&fake, sort, 3, None, by_name).unwrap();
+            let names: Vec<_> = (0..3).map(|i| &list[rows][i]["name"]).collect();
+            assert_eq!(names, ["small.exe", "idle.exe", "fresh.exe"], "{rows}");
+        }
+    }
+    // Of two that use no GPU and no disk, the measured ones still come first.
+    for sort in [ProcessSort::Gpu, ProcessSort::Disk] {
+        let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+        for p in &mut snapshot.processes[1..] {
+            p.disk_read = Some(0);
+        }
+        let list = processes(&fake, sort, 3, None, false).unwrap();
+        assert_eq!(list["processes"][2]["name"], "fresh.exe", "{sort:?}");
+    }
+}
+
+#[test]
 fn a_process_lists_its_non_empty_taskbar_window_titles_in_order() {
     let mut fake = machine();
     let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
