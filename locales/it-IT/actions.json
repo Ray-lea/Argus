@@ -1,0 +1,295 @@
+{
+  "endAll": "Termina tutto",
+  "end": {
+    "title": "Terminare {name}?",
+    "body": "PID {pid}. I dati non salvati andranno persi.",
+    "done": "{name} terminato.",
+    "failed": "Impossibile terminare {name}. {error}",
+    "error": {
+      "critical": "È un processo critico di sistema. Terminarlo causerebbe l'arresto anomalo di Windows, quindi l'azione è stata bloccata.",
+      "criticalityUnknown": "Argus non ha potuto verificare se si tratta di un processo critico di sistema, quindi l'azione è stata bloccata."
+    }
+  },
+  "endGroup": {
+    "body": {
+      "one": "{count} processo di {name} verrà terminato. I dati non salvati andranno persi.",
+      "many": "{count} di processi di {name} verranno terminati. I dati non salvati andranno persi.",
+      "other": "Tutti i {count} processi di {name} verranno terminati. I dati non salvati andranno persi."
+    },
+    "done": {
+      "one": "Terminato {count} processo di {name}.",
+      "many": "Terminati {count} di processi di {name}.",
+      "other": "Terminati {count} processi di {name}."
+    },
+    "partial": "{error} ({count} non terminati)"
+  },
+  "endTree": {
+    "title": "Terminare l'albero dei processi di {name}?",
+    "body": {
+      "one": "Il PID {pid} e il relativo processo figlio verranno terminati. I dati non salvati andranno persi.",
+      "many": "Il PID {pid} e i relativi {count} di processi figli verranno terminati. I dati non salvati andranno persi.",
+      "other": "Il PID {pid} e i relativi {count} processi figli verranno terminati. I dati non salvati andranno persi."
+    },
+    "bodyAlone": "Il PID {pid} non ha processi figli. Verrà terminato solo questo processo.",
+    "done": {
+      "one": "Terminato {count} processo.",
+      "many": "Terminati {count} di processi.",
+      "other": "Terminati {count} processi."
+    },
+    "partial": {
+      "one": "Terminato {count} processo; impossibile terminarne {failed} (accesso negato o già terminato).",
+      "many": "Terminati {count} di processi; impossibile terminarne {failed} (accesso negato o già terminati).",
+      "other": "Terminati {count} processi; impossibile terminarne {failed} (accesso negato o già terminati)."
+    },
+    "unchecked": "Terminati {count} processi; {failed} non terminati, inclusi {unchecked} di cui non è stato possibile verificare la criticità.",
+    "failed": "Impossibile terminare l'albero dei processi di {name}. {error}"
+  },
+  "priority": {
+    "confirmTitle": "Impostare {name} su priorità Tempo reale?",
+    "confirmBody": "I processi in tempo reale vengono eseguiti prima delle attività di sistema. Se uno usa tutto il tempo del processore, mouse e tastiera potrebbero smettere di rispondere.",
+    "confirm": "Imposta Tempo reale",
+    "failed": "Impossibile cambiare la priorità di {name}. {error}",
+    "downgraded": "La priorità Tempo reale richiede i diritti di amministratore, quindi è stata impostata su Alta.",
+    "partial": {
+      "one": "Priorità modificata per {count} processo; impossibile modificarne {failed} (accesso negato o già terminato).",
+      "many": "Priorità modificata per {count} di processi; impossibile modificarne {failed} (accesso negato o già terminati).",
+      "other": "Priorità modificata per {count} processi; impossibile modificarne {failed} (accesso negato o già terminati)."
+    },
+    "done": "La priorità di {name} è stata impostata su «{priority}»."
+  },
+  "ioPriority": {
+    "failed": "Impossibile cambiare la priorità I/O di {name}. {error}",
+    "partial": {
+      "one": "Priorità I/O modificata per {count} processo; impossibile modificarne {failed}: {error}",
+      "many": "Priorità I/O modificata per {count} di processi; impossibile modificarne {failed}: {error}",
+      "other": "Priorità I/O modificata per {count} processi; impossibile modificarne {failed}: {error}"
+    },
+    "done": "La priorità I/O di {name} è stata impostata su «{priority}»."
+  },
+  "memoryPriority": {
+    "failed": "Impossibile cambiare la priorità memoria di {name}. {error}",
+    "partial": {
+      "one": "Priorità memoria modificata per {count} processo; impossibile modificarne {failed}: {error}",
+      "many": "Priorità memoria modificata per {count} di processi; impossibile modificarne {failed}: {error}",
+      "other": "Priorità memoria modificata per {count} processi; impossibile modificarne {failed}: {error}"
+    },
+    "done": "La priorità memoria di {name} è stata impostata su «{priority}»."
+  },
+  "efficiency": {
+    "on": {
+      "failed": "Impossibile attivare la Modalità efficienza per {name}. {error}",
+      "partial": {
+        "one": "Modalità efficienza attivata per {count} processo; impossibile modificarne {failed} (accesso negato o già terminato).",
+        "many": "Modalità efficienza attivata per {count} di processi; impossibile modificarne {failed} (accesso negato o già terminati).",
+        "other": "Modalità efficienza attivata per {count} processi; impossibile modificarne {failed} (accesso negato o già terminati)."
+      },
+      "done": "Modalità efficienza attivata per {name}."
+    },
+    "off": {
+      "failed": "Impossibile disattivare la Modalità efficienza per {name}. {error}",
+      "partial": {
+        "one": "Modalità efficienza disattivata per {count} processo; impossibile modificarne {failed} (accesso negato o già terminato).",
+        "many": "Modalità efficienza disattivata per {count} di processi; impossibile modificarne {failed} (accesso negato o già terminati).",
+        "other": "Modalità efficienza disattivata per {count} processi; impossibile modificarne {failed} (accesso negato o già terminati)."
+      },
+      "done": "Modalità efficienza disattivata per {name}."
+    }
+  },
+  "suspend": {
+    "title": "Sospendere {name}?",
+    "body": "Il PID {pid} smetterà di essere eseguito fino alla ripresa; le sue finestre non risponderanno e le connessioni di rete potrebbero interrompersi.",
+    "bodyGroup": {
+      "one": "{count} processo di {name} smetterà di essere eseguito fino alla ripresa; le sue finestre non risponderanno e le connessioni di rete potrebbero interrompersi.",
+      "many": "{count} di processi di {name} smetteranno di essere eseguiti fino alla ripresa; le loro finestre non risponderanno e le connessioni di rete potrebbero interrompersi.",
+      "other": "Tutti i {count} processi di {name} smetteranno di essere eseguiti fino alla ripresa; le loro finestre non risponderanno e le connessioni di rete potrebbero interrompersi."
+    },
+    "confirm": "Sospendi",
+    "error": {
+      "refused": "È un processo di sistema, congelato da Windows, oppure la sua sospensione impedirebbe allo schermo o ad Argus di rispondere.",
+      "critical": "{name} è un processo critico di sistema. Sospenderlo farebbe smettere di rispondere Windows, quindi l'azione è stata bloccata.",
+      "stillSuspended": "{name} potrebbe essere ancora sospeso: impossibile riprendere alcuni thread o leggerne lo stato. Riprovare."
+    },
+    "on": {
+      "failed": "Impossibile sospendere {name}. {error}",
+      "partial": {
+        "one": "Sospeso {count} processo; impossibile sospenderne {failed}: {error}",
+        "many": "Sospesi {count} di processi; impossibile sospenderne {failed}: {error}",
+        "other": "Sospesi {count} processi; impossibile sospenderne {failed}: {error}"
+      },
+      "done": "{name} sospeso."
+    },
+    "off": {
+      "failed": "Impossibile riprendere {name}. {error}",
+      "partial": {
+        "one": "Ripreso {count} processo; impossibile riprenderne {failed}: {error}",
+        "many": "Ripresi {count} di processi; impossibile riprenderne {failed}: {error}",
+        "other": "Ripresi {count} processi; impossibile riprenderne {failed}: {error}"
+      },
+      "done": "{name} ripreso."
+    }
+  },
+  "ruleScope": {
+    "title": "Aggiungere una regola per tutti i processi con questo nome?",
+    "body": "Le regole corrispondono al nome dell'eseguibile {name}. La regola si applicherà a tutti i processi con questo nome, su tutti gli host e percorsi di installazione.",
+    "confirm": "Continua alle impostazioni regole"
+  },
+  "copied": "Copiato: {what}.",
+  "staleProcess": "Le informazioni sull'istanza del processo non sono aggiornate. Aggiornare e riprovare.",
+  "copyWhat": {
+    "path": "percorso",
+    "name": "nome",
+    "windowTitle": "titolo finestra",
+    "imageName": "nome immagine",
+    "commandLine": "riga di comando",
+    "details": "dettagli",
+    "version": "numero di versione"
+  },
+  "dump": {
+    "writing": "Creazione del file di dump della memoria di {name}…",
+    "done": "File di dump della memoria di {name} creato",
+    "failed": "Impossibile creare il file di dump della memoria di {name}. {error}",
+    "error": {
+      "accessDenied": "Accesso a {name} negato. Eseguire Argus come amministratore per creare il file di dump della memoria.",
+      "accessDeniedPrivileged": "{name} è protetto da Windows, quindi non è possibile creare il file di dump della memoria.",
+      "refused": "Non è possibile creare un file di dump della memoria per {name}."
+    }
+  },
+  "debug": {
+    "title": "Eseguire il debug di {name}?",
+    "body": "{debugger} verrà collegato al PID {pid}. Il processo potrebbe mettersi in pausa durante il debug e terminare alla fine del debug; i dati non salvati andranno persi.",
+    "started": "Avviato {debugger} per {name}.",
+    "failed": "Impossibile eseguire il debug di {name}. {error}",
+    "error": {
+      "accessDenied": "Accesso a {name} negato. Eseguire Argus come amministratore per eseguire il debug.",
+      "accessDeniedPrivileged": "{name} è protetto da Windows e non può essere sottoposto a debug.",
+      "refused": "Impossibile eseguire il debug di {name}: mentre è in pausa, lo schermo o Argus smettono di rispondere.",
+      "critical": "{name} è un processo critico di sistema. Se termina alla fine del debug, Windows va in crash, quindi l'azione è stata bloccata.",
+      "criticalityUnknown": "Impossibile verificare se {name} è un processo critico di sistema. Debug bloccato."
+    }
+  },
+  "selection": {
+    "end": {
+      "title": {
+        "one": "Terminare {count} processo selezionato?",
+        "many": "Terminare {count} di processi selezionati?",
+        "other": "Terminare {count} processi selezionati?"
+      },
+      "body": "Include {names}. I dati non salvati andranno persi.",
+      "done": {
+        "one": "Terminato {count} processo.",
+        "many": "Terminati {count} di processi.",
+        "other": "Terminati {count} processi."
+      }
+    },
+    "suspend": {
+      "title": {
+        "one": "Sospendere {count} processo selezionato?",
+        "many": "Sospendere {count} di processi selezionati?",
+        "other": "Sospendere {count} processi selezionati?"
+      },
+      "body": "Include {names}. Questi processi smetteranno di essere eseguiti fino alla ripresa; le loro finestre non risponderanno e le connessioni di rete potrebbero interrompersi.",
+      "on": {
+        "failed": "Impossibile sospendere i processi selezionati. {error}",
+        "done": {
+          "one": "Sospeso {count} processo.",
+          "many": "Sospesi {count} di processi.",
+          "other": "Sospesi {count} processi."
+        }
+      },
+      "off": {
+        "failed": "Impossibile riprendere i processi selezionati. {error}",
+        "done": {
+          "one": "Ripreso {count} processo.",
+          "many": "Ripresi {count} di processi.",
+          "other": "Ripresi {count} processi."
+        }
+      }
+    },
+    "priority": {
+      "confirmTitle": {
+        "one": "Impostare {count} processo selezionato su priorità Tempo reale?",
+        "many": "Impostare {count} di processi selezionati su priorità Tempo reale?",
+        "other": "Impostare {count} processi selezionati su priorità Tempo reale?"
+      },
+      "failed": "Impossibile cambiare la priorità dei processi selezionati. {error}",
+      "done": {
+        "one": "La priorità di {count} processo è stata impostata su «{priority}».",
+        "many": "La priorità di {count} di processi è stata impostata su «{priority}».",
+        "other": "La priorità di {count} processi è stata impostata su «{priority}»."
+      }
+    },
+    "ioPriority": {
+      "failed": "Impossibile cambiare la priorità I/O dei processi selezionati. {error}",
+      "done": {
+        "one": "La priorità I/O di {count} processo è stata impostata su «{priority}».",
+        "many": "La priorità I/O di {count} di processi è stata impostata su «{priority}».",
+        "other": "La priorità I/O di {count} processi è stata impostata su «{priority}»."
+      }
+    },
+    "memoryPriority": {
+      "failed": "Impossibile cambiare la priorità memoria dei processi selezionati. {error}",
+      "done": {
+        "one": "La priorità memoria di {count} processo è stata impostata su «{priority}».",
+        "many": "La priorità memoria di {count} di processi è stata impostata su «{priority}».",
+        "other": "La priorità memoria di {count} processi è stata impostata su «{priority}»."
+      }
+    },
+    "efficiency": {
+      "on": {
+        "failed": "Impossibile attivare la Modalità efficienza per i processi selezionati. {error}",
+        "done": {
+          "one": "Modalità efficienza attivata per {count} processo.",
+          "many": "Modalità efficienza attivata per {count} di processi.",
+          "other": "Modalità efficienza attivata per {count} processi."
+        }
+      },
+      "off": {
+        "failed": "Impossibile disattivare la Modalità efficienza per i processi selezionati. {error}",
+        "done": {
+          "one": "Modalità efficienza disattivata per {count} processo.",
+          "many": "Modalità efficienza disattivata per {count} di processi.",
+          "other": "Modalità efficienza disattivata per {count} processi."
+        }
+      }
+    },
+    "cores": {
+      "failed": "Impossibile cambiare i core su cui vengono eseguiti i processi selezionati. {error}",
+      "done": "I processi selezionati ora usano questi core: {cores}.",
+      "lifted": "I processi selezionati possono di nuovo usare tutti i core.",
+      "undone": "La modifica dei core per i processi selezionati è stata annullata.",
+      "held": "Ad alcuni dei processi selezionati si applica anche un altro limite. Core effettivamente utilizzabili: {cores}.",
+      "confined": "Il limite di affinità dei processi selezionati è stato rimosso, ma alcuni possono usare solo i core del gruppo di processori attuale finché non vengono riavviati."
+    }
+  },
+  "window": {
+    "failed": "Impossibile controllare la finestra di {name}. {error}",
+    "error": {
+      "accessDenied": "Accesso negato. Eseguire Argus come amministratore e riprovare.",
+      "accessDeniedPrivileged": "La finestra ha rifiutato l'operazione, anche con i diritti di amministratore.",
+      "windowRejected": "La finestra ha rifiutato l'operazione.",
+      "notFound": "La finestra è stata chiusa o il processo è terminato.",
+      "refused": "Argus non consente il controllo di questa finestra."
+    }
+  },
+  "error": {
+    "accessDenied": "Accesso negato. Attivare il servizio privilegiato in Impostazioni o eseguire Argus come amministratore.",
+    "accessDeniedPrivileged": "Windows ha negato l'operazione, anche con i diritti di amministratore. Windows o un software di sicurezza potrebbe proteggere questo processo.",
+    "serviceOutdated": "Accesso negato. La versione del servizio privilegiato non è compatibile; aggiornare il servizio e riprovare.",
+    "refused": "Argus non consente questa operazione su questo processo.",
+    "notFound": "Il processo è già terminato.",
+    "notFoundNamed": "{name} è già terminato."
+  },
+  "cores": {
+    "failed": "Impossibile cambiare i core su cui viene eseguito {name}. {error}",
+    "partial": {
+      "one": "Core modificati per {count} processo; impossibile modificarne {failed}: {error}",
+      "many": "Core modificati per {count} di processi; impossibile modificarne {failed}: {error}",
+      "other": "Core modificati per {count} processi; impossibile modificarne {failed}: {error}"
+    },
+    "done": "{name} ora usa questi core: {cores}.",
+    "lifted": "{name} può di nuovo usare tutti i core.",
+    "undone": "La modifica dei core per {name} è stata annullata.",
+    "held": "A {name} si applica anche un altro limite. Core effettivamente utilizzabili: {cores}.",
+    "confined": "Il limite di affinità di {name} è stato rimosso, ma il processo può usare solo i core del gruppo di processori attuale finché non viene riavviato."
+  }
+}

@@ -21,6 +21,7 @@ mod process_rows;
 mod process_tree;
 mod sensor_layout;
 mod timeline;
+mod type_grouping;
 mod user_groups;
 pub use app_keys::{AppKeys, app_key, lead_order};
 pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
@@ -28,6 +29,7 @@ pub use process_rows::{process_rows, scoped_key, split_scope, summarize_services
 pub use process_tree::tree_parents;
 pub use sensor_layout::{PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask};
 pub use timeline::{CPU_TEMPERATURE_SERIES, SeriesKey, Timeline, battery_power, cpu_temperature};
+pub use type_grouping::{TYPE_GROUPING, TypeGrouping};
 pub use user_groups::{
     USER_FOLDS, USER_GROUPING, USER_SECTION, UserGroup, UserGrouping, UserGroups, UserHeading,
 };
@@ -900,6 +902,8 @@ pub struct ProcessOptions<'a> {
     pub expanded: &'a HashSet<String>,
     pub tree_expanded: &'a HashSet<String>,
     pub sections: &'a HashSet<String>,
+    /// When the list shows its categories (`SectionKind`).
+    pub type_grouping: TypeGrouping,
     /// Display names of the services each service-hosting process runs, by PID.
     pub hosted: &'a HashMap<u64, Vec<String>>,
     pub visibility: Option<&'a crate::visibility::Rules>,
@@ -1426,6 +1430,7 @@ mod tests {
                 featured: None,
                 users: None,
                 user_folds: &empty,
+                type_grouping: TypeGrouping::Auto,
                 open: false,
             },
         )
@@ -1466,6 +1471,7 @@ mod tests {
                         featured: None,
                         users: None,
                         user_folds: &empty,
+                        type_grouping: TypeGrouping::Auto,
                         open: false,
                     },
                 );
@@ -1603,6 +1609,7 @@ mod tests {
                     featured: None,
                     users: None,
                     user_folds: &empty,
+                    type_grouping: TypeGrouping::Auto,
                     open: false,
                 },
             )
@@ -1650,6 +1657,7 @@ mod tests {
                 featured: None,
                 users: None,
                 user_folds: &empty,
+                type_grouping: TypeGrouping::Auto,
                 open: false,
             },
         );
@@ -1714,6 +1722,7 @@ mod tests {
                 featured: None,
                 users: None,
                 user_folds: &empty,
+                type_grouping: TypeGrouping::Auto,
                 open: false,
             },
         );
@@ -1748,6 +1757,7 @@ mod tests {
                 featured: None,
                 users: None,
                 user_folds: &empty,
+                type_grouping: TypeGrouping::Auto,
                 open: false,
             },
         );
@@ -1853,6 +1863,7 @@ mod tests {
                 featured: None,
                 users: None,
                 user_folds: &empty,
+                type_grouping: TypeGrouping::Auto,
                 open: false,
             },
         );
@@ -2233,6 +2244,7 @@ mod tests {
         descending: bool,
         folds: &'a [&'a str],
         sections: &'a [&'a str],
+        types: TypeGrouping,
         visibility: bool,
         open: bool,
     }
@@ -2245,6 +2257,7 @@ mod tests {
                 descending: true,
                 folds: &[],
                 sections: &[],
+                types: TypeGrouping::Auto,
                 visibility: false,
                 open: false,
             }
@@ -2275,6 +2288,7 @@ mod tests {
                 featured: None,
                 users: Some(&users),
                 user_folds: &folds,
+                type_grouping: view.types,
                 open: view.open,
             },
         )
@@ -2580,6 +2594,7 @@ mod tests {
                 featured: None,
                 users: Some(&users),
                 user_folds: &empty,
+                type_grouping: TypeGrouping::Auto,
                 open: false,
             },
         );
@@ -2657,6 +2672,19 @@ mod tests {
                 ("s:windows|system".to_owned(), true, true),
             ]
         );
+        // Always grouping keeps the same nested categories for another sort.
+        let always_cpu = grouped_rows(
+            &processes,
+            &two_users(),
+            Grouped {
+                mode: ProcessView::Apps,
+                sort: "cpu",
+                descending: true,
+                types: TypeGrouping::On,
+                ..Default::default()
+            },
+        );
+        assert_eq!(headings(&always_cpu), headings(&named(&[])));
         let folded = named(&["apps"]);
         assert!(
             headings(&folded)
@@ -2804,6 +2832,7 @@ mod tests {
             featured: None,
             users,
             user_folds: &empty,
+            type_grouping: TypeGrouping::Auto,
             open: false,
         };
         let rows = process_rows(&snap_of(processes.clone()), options(Some(&users)));
@@ -2821,6 +2850,69 @@ mod tests {
         assert_eq!(pids(&plain), [4, 10, 20, 21, 22, 30, 31, 40, 41]);
         assert!(plain.iter().all(|row| row.user.is_none() && !row.nested));
         assert!(plain.iter().all(|row| split_scope(&row.key).1.is_none()));
+    }
+
+    #[test]
+    fn task_manager_grouping_can_show_for_other_sorts_and_be_turned_off() {
+        let processes = procs_from(&[
+            json!({"pid":10,"createTime":1,"name":"editor.exe","appWindow":true,"cpu":1,"privateWs":10}),
+            json!({"pid":20,"createTime":2,"name":"helper.exe","cpu":9,"privateWs":90}),
+            json!({"pid":30,"createTime":3,"name":"svchost.exe","windowsCore":true,"windowsProcess":true,"cpu":5,"privateWs":50}),
+            json!({"pid":40,"createTime":4,"name":"tool.exe","appWindow":true,"cpu":7,"privateWs":70}),
+        ]);
+        let listed = |sort: &str, grouping: TypeGrouping, folded: &[&str]| {
+            let sections: HashSet<String> = folded.iter().map(|id| (*id).to_owned()).collect();
+            let empty = HashSet::new();
+            process_rows(
+                &snap_of(processes.clone()),
+                ProcessOptions {
+                    mode: ProcessView::List,
+                    query: "",
+                    sort: col(sort),
+                    descending: sort != "name",
+                    expanded: &empty,
+                    tree_expanded: &empty,
+                    sections: &sections,
+                    hosted: &HashMap::new(),
+                    visibility: None,
+                    featured: None,
+                    users: None,
+                    user_folds: &empty,
+                    type_grouping: grouping,
+                    open: false,
+                },
+            )
+        };
+        let sections = |rows: &[Row]| {
+            rows.iter()
+                .filter_map(|row| row.section)
+                .collect::<Vec<_>>()
+        };
+        // Automatic keeps the three categories for the name order only.
+        let named = listed("name", TypeGrouping::Auto, &[]);
+        assert_eq!(sections(&named), ["apps", "background", "windows"]);
+        assert_eq!(pids(&named), [10, 40, 20, 30]);
+        let by_cpu = listed("cpu", TypeGrouping::Auto, &[]);
+        assert!(sections(&by_cpu).is_empty());
+        assert_eq!(pids(&by_cpu), [20, 40, 30, 10]);
+        // Always keeps them for any sort, with each group sorted on its own.
+        let always = listed("cpu", TypeGrouping::On, &[]);
+        assert_eq!(sections(&always), ["apps", "background", "windows"]);
+        assert_eq!(pids(&always), [40, 10, 20, 30]);
+        // A folded category folds its rows, as in the name order.
+        let folded = listed("cpu", TypeGrouping::On, &["background"]);
+        assert_eq!(sections(&folded), ["apps", "background", "windows"]);
+        assert_eq!(pids(&folded), [40, 10, 30]);
+        assert!(
+            folded
+                .iter()
+                .find(|row| row.section == Some("background"))
+                .is_some_and(|row| !row.expanded)
+        );
+        // Never leaves the name order as one list too.
+        let off = listed("name", TypeGrouping::Off, &[]);
+        assert!(sections(&off).is_empty());
+        assert_eq!(pids(&off), [10, 20, 30, 40]);
     }
 
     #[test]

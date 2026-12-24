@@ -11,7 +11,7 @@
 - `columns` 的列定义与列偏好（`ProcessColumn`）
 - `visibility` 的系统进程筛选规则、`featured` 的关注进程匹配、`search_fold` 与 `type_ahead` 的列表搜索和直接键入，以及 `selection` 的多选（Ctrl、Shift 与全选）
 - `section_search`（设置页与组件页的分组和设置项搜索）与 `inspector`（进程检查页签与导出格式）
-- `history_series`（历史曲线分桶）与 `taskbar_layout`（任务栏监控排版）
+- `history_series`（历史曲线分桶）、`held_order`（暂停排序时历史页进程表的行序）与 `taskbar_layout`（任务栏监控排版）
 - `rate_scale`（磁盘、网络吞吐量图表的纵轴上限和单位标签）
 - `disk_health_sheet`（磁盘健康评估与多表响应式 `Sheet` 布局求解）
 - `monitor_projection`（桌面监控、任务栏监控与设备列表共用的仪表、曲线与设备键投影，以及读数在任务栏上的名称）与 `heat`（读数的偏高与严重等级及其持续判定）
@@ -41,7 +41,7 @@
 
 `model/` 另以 `RowKind::Window` 表示按应用视图中的窗口行，仅保存 `Snapshot::windows` 的下标与所属进程的下标。窗口行不代表进程，`members()`、`pid()` 与 `primary_process()` 均为空，进程操作、多选（`selection::Picks`）与详情窗格会跳过此类行。
 
-各列表的排序列是该表自己的类型（`tables/sorting.rs`）：进程页用 `ProcessColumn`，服务、启动项、连接与历史页的进程表各有一个只列出可排序列的枚举，合为 `SortColumn`。四个列表页的当前顺序集中保存在 `Sorts`，切换页面不必保存和恢复；历史页进程表的顺序只保存在偏好里。表头是否可单击排序，取决于该列在本表的排序列枚举里有没有对应项。
+各列表的排序列是该表自己的类型（`tables/sorting.rs`）：进程页用 `ProcessColumn`，服务、启动项、连接与历史页的进程表各有一个只列出可排序列的枚举，合为 `SortColumn`。四个列表页的当前顺序集中保存在 `Sorts`，切换页面不必保存和恢复；历史页进程表的顺序只保存在偏好里，暂停排序时的行序记在表格缓存中（`Places`）。表头是否可单击排序，取决于该列在本表的排序列枚举里有没有对应项。
 
 `model/timeline.rs` 以强类型 `SeriesKey` 管理曲线时间线，跳过空可选传感器的键构造，并在进程突发退出或降频采样后收缩缓冲区高水位容量。`model/sensor_layout.rs` 的 `SensorFieldMask` 仅记录出现过的传感器字段而非数值，在采样短暂缺测时保留卡片结构。`frontend/leaks.rs` 从 `Snapshot::leaks` 与过滤规则计算不可变的 `LeakAnnotations` 侧表，无泄漏或关闭检测时走零分配快速路径。
 

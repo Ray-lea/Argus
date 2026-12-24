@@ -40,7 +40,7 @@ mod tracks;
 mod view;
 mod width_rows;
 pub(super) use cells::row_icon_id;
-pub(super) use delegate::NativeTable;
+pub(super) use delegate::{NativeTable, order_held_mark};
 use display::{ListEntry, copied_cell, display_cell, entry_cell, pending_start_type};
 pub(in crate::frontend) use display::{base_priority, base_priority_hint};
 use filters::FILTER_BUTTON;
