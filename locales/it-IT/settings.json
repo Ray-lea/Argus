@@ -976,5 +976,12 @@
     },
     "templateHint": "Per i traduttori: esportare un file di plugin da compilare.",
     "followHint": "Per i traduttori: scegliere il file di plugin che si sta modificando. L'interfaccia si aggiorna a ogni salvataggio."
+  },
+  "typeGroups": {
+    "title": "Raggruppa processi per tipo",
+    "desc": "Nelle viste App ed Elenco, raggruppa i processi in app, processi in background e processi di Windows. La modalità automatica raggruppa solo quando l'ordinamento è per nome.",
+    "auto": "Automatico",
+    "on": "Raggruppa sempre",
+    "off": "Non raggruppare mai"
   }
 }
