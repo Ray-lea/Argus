@@ -5,8 +5,9 @@ use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible};
 
 /// Whether the window's contents can reach the screen: shown, not minimized,
-/// not cloaked by DWM, and with a compositor to show them. The same test as
-/// the platform's `is_window_presentable`, which lives in the other crate.
+/// not cloaked by DWM, and with a compositor to show them. The platform's
+/// `is_window_presentable`, which lives in the other crate, asks the same and
+/// also whether anybody can see the desktop.
 fn is_window_presentable(hwnd: HWND) -> bool {
     let mut cloaked = 0u32;
     let cloaked = unsafe {

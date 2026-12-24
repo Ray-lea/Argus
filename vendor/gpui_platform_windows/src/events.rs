@@ -1494,7 +1494,8 @@ impl WindowsWindowInner {
             WM_GPUI_CURSOR_STYLE_CHANGED => self.handle_cursor_changed(lparam),
             WM_GPUI_FORCE_UPDATE_WINDOW => self.draw_window(handle, true),
             WM_GPUI_FRAME_READY => {
-                if self.state.frame_demand.take_posted() && is_window_presentable(handle) {
+                let demand = &self.state.frame_demand;
+                if demand.accept_posted(|| is_window_presentable(handle)) {
                     self.draw_window(handle, false)
                 } else {
                     Some(0)

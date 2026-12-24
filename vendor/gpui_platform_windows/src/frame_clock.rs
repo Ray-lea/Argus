@@ -216,6 +216,22 @@ impl FrameDemand {
         self.posted.swap(false, Ordering::AcqRel)
     }
 
+    /// Whether to draw the posted frame that just arrived. Not when another
+    /// draw has taken it already, nor when the window stopped being
+    /// presentable on the way: the clock has consumed the demand of that frame
+    /// then, so it is put back and served once the window can be presented
+    /// again.
+    pub(crate) fn accept_posted(&self, presentable: impl FnOnce() -> bool) -> bool {
+        if !self.take_posted() {
+            return false;
+        }
+        let accepted = presentable();
+        if !accepted {
+            self.request();
+        }
+        accepted
+    }
+
     /// Asks for an invalidation `count` vblanks from now without delaying an
     /// earlier pending request.
     pub(crate) fn request_after_vblanks(&self, count: u8) {
@@ -394,9 +410,9 @@ pub(crate) fn note_compositor_clock_retired(timeout_ms: u32, diagnostics: bool) 
 /// hidden and get no frames (`frames_reach_compositor` in the renderer).
 pub(crate) fn note_compositor(running: bool) {
     if running {
-        log::info!(target: "argus::graphics", "Desktop compositor is running again; drawing resumed");
+        log::info!(target: "argus::graphics", "Desktop compositor is running again");
     } else {
-        log::warn!(target: "argus::graphics", "Desktop compositor is not running; drawing paused");
+        log::warn!(target: "argus::graphics", "Desktop compositor is not running; windows shown through it pause drawing");
     }
 }
 

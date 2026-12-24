@@ -35,6 +35,13 @@ pub fn compositor_clock_available() -> bool {
 /// session, but it can crash or be ended, and until Windows starts it again
 /// there is none. The compositor clock keeps reporting ticks meanwhile and
 /// presenting keeps succeeding, so neither tells.
+///
+/// That `DwmIsCompositionEnabled` turns FALSE then is observed, not promised:
+/// its documentation says that it is always TRUE from Windows 8 on. It was
+/// seen on Windows builds 26100 and 26300 after `dwm.exe` was ended, and in
+/// session 0, which has no compositor. Should a build answer TRUE regardless,
+/// or the call fail, windows go on drawing; the live test `compositor_loss`
+/// in Argus notices.
 pub fn compositor_running() -> bool {
     unsafe { DwmIsCompositionEnabled() }.map_or(true, |enabled| enabled.as_bool())
 }

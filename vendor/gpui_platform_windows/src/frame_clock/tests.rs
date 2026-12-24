@@ -36,6 +36,29 @@ fn animation_posts_coalesce_and_never_replace_an_in_flight_paint() {
 }
 
 #[test]
+fn a_posted_frame_refused_by_a_hidden_window_keeps_its_demand() {
+    let (_, window) = window();
+    let post = |window: &FrameDemand| {
+        window.request();
+        assert!(window.take_at_vblank());
+        assert!(window.post_frame(|| true));
+        assert!(!window.is_pending());
+    };
+    post(&window);
+    assert!(window.accept_posted(|| true));
+    assert!(!window.is_pending());
+    post(&window);
+    assert!(!window.accept_posted(|| false));
+    assert!(window.is_pending());
+    assert!(window.take_at_vblank());
+    // Another draw has taken the frame: nothing is left to ask for.
+    post(&window);
+    assert!(window.take_posted());
+    assert!(!window.accept_posted(|| panic!("already drawn")));
+    assert!(!window.is_pending());
+}
+
+#[test]
 fn visibility_change_before_wait_is_not_lost() {
     let wake = FrameWake::default();
     let epoch = wake.epoch();
