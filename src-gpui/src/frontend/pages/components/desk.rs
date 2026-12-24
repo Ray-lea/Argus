@@ -22,6 +22,9 @@ const STRIP_PREVIEW: f32 = 76.;
 /// A slider's width, and its value's beside it.
 const SLIDER: f32 = 180.;
 const SLID: f32 = 56.;
+/// How far the slider's knob, with the ring around it, reaches past either
+/// end: a setting's controls are clipped to the room they take.
+const KNOB: f32 = 11.;
 
 /// A number of the desktop monitor's a slider sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -345,7 +348,20 @@ impl Desktop {
     ) -> SectionCard {
         let p = self.nav.palette;
         let whole = monitor.background >= 100;
-        let shown = self.desk_live_preview(window, cx);
+        let shown = self.desk_live_preview(monitor, window, cx);
+        // The preview is as high at any width as at the usual one, so that
+        // what is below it, the width's slider too, stays where it is while
+        // the width changes: a higher one scrolls. The curves' tiles are the
+        // highest.
+        let usual = DesktopMonitor {
+            tiles_width: DEFAULT_TILES_WIDTH,
+            columns: DeskColumns::Full,
+            graph: DeskGraph::Curve,
+            graphs: Default::default(),
+            ..monitor.clone()
+        };
+        let room = self.desk_live_preview(&usual, window, cx);
+        let scroll = self.monitors.preview_scroll.clone();
         let half = |light: f32| {
             div()
                 .h_full()
@@ -368,18 +384,35 @@ impl Desktop {
                         .child(half(0.78)),
                 )
             })
+            .child(div().invisible().flex().p(px(16.)).child(room))
             .child(
                 div()
-                    .relative()
-                    .flex()
-                    .justify_center()
-                    .p(px(16.))
-                    // One wider than the page is cut at its end on purpose.
-                    .child(crate::frontend::crop::partly_shown(
-                        shown,
-                        point(true, false),
+                    .id("desktopPreview-scroll")
+                    .absolute()
+                    .inset_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&scroll)
+                    .child(
+                        div()
+                            .min_h_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .p(px(16.))
+                            // One wider than the page is cut at its end on
+                            // purpose.
+                            .child(crate::frontend::crop::partly_shown(
+                                shown,
+                                point(true, false),
+                            )),
+                    )
+                    .child(scrollbar::scrollbar(
+                        "desktopPreview-scrollbar",
+                        &scroll,
+                        p.dark,
                     )),
             )
+            .child(anchor_probe("desktopPreview", self.nav.anchors.clone()))
             .into_any_element();
         let title = label("components.desktop.preview.title");
         let element = self.setting_card(
@@ -689,17 +722,19 @@ impl Desktop {
             // The slider reads the pointer and the arrow keys left to right
             // in any interface (`offset`).
             .child(physical(
-                div()
-                    .relative()
-                    .w(px(SLIDER))
-                    .child(
-                        Slider::new(&slider)
-                            .disabled(fixed)
-                            .bg(p.accent)
-                            .text_color(p.accent)
-                            .accessibility_label(title.clone()),
-                    )
-                    .child(anchor_probe(id, self.nav.anchors.clone())),
+                div().flex_none().px(px(KNOB)).child(
+                    div()
+                        .relative()
+                        .w(px(SLIDER))
+                        .child(
+                            Slider::new(&slider)
+                                .disabled(fixed)
+                                .bg(p.accent)
+                                .text_color(p.accent)
+                                .accessibility_label(title.clone()),
+                        )
+                        .child(anchor_probe(id, self.nav.anchors.clone())),
+                ),
             ))
             .child(
                 div()

@@ -235,6 +235,9 @@ pub(in crate::frontend) struct Monitors {
         super::pages::components::DeskSlide,
         Entity<gpui_kit::component::slider::SliderState>,
     >,
+    /// How far down the preview of the tiles is there, where they are higher
+    /// than its room.
+    pub(in crate::frontend) preview_scroll: ScrollHandle,
 }
 
 /// A reading the taskbar monitor shows, as the card of those it has no
@@ -1968,11 +1971,15 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// The desktop monitor's tiles or matrix as its settings have them, for
+    /// The desktop monitor's tiles or matrix as `desktop` has them, for
     /// the components page: with every reading, in a panel, over what is
     /// behind it.
-    pub(in crate::frontend) fn desk_live_preview(&self, window: &Window, cx: &App) -> AnyElement {
-        let desktop = &self.held.settings.desktop_monitor;
+    pub(in crate::frontend) fn desk_live_preview(
+        &self,
+        desktop: &DesktopMonitor,
+        window: &Window,
+        cx: &App,
+    ) -> AnyElement {
         let gauges = self.preview_gauges(&desktop.metrics);
         let content = self.desk_content(desktop, gauges);
         let p = self.nav.palette;
@@ -2056,8 +2063,20 @@ impl Desktop {
                 .map(|kind| kind.key)
                 .collect::<Vec<_>>()
         };
+        let anchors = self.nav.anchors.borrow();
+        let preview = anchors.get("desktopPreview");
         json!({
             "desktop": desk,
+            // How high the preview on the components page is, and how far
+            // below its top the slider of the width lies.
+            "desktopPreview": preview.map(|preview| {
+                let width = anchors.get("desktopWidth");
+                json!({
+                    "height": f32::from(preview.size.height),
+                    "toWidth": width.map(|width| f32::from(width.top() - preview.top())),
+                    "down": f32::from(self.monitors.preview_scroll.offset().y).abs(),
+                })
+            }),
             "taskbar": crate::shell::taskbar_monitor_rect(),
             "taskbarStyle": taskbar.style,
             "taskbarSize": String::from(taskbar.size),
