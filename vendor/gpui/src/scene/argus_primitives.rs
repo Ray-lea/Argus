@@ -98,7 +98,7 @@ impl RetainedBar {
         };
         self.bounds = t.bounds(self.bounds);
         self.ceiling = self.ceiling * t.scale_y + t.offset.y;
-        self.color = self.color.opacity(t.opacity);
+        self.color = self.color.opacity(t.at(&source.bounds).opacity);
         if let Some((bounds, fill)) = self.paint() {
             quad.bounds = bounds;
             quad.background = fill;

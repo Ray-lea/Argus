@@ -465,28 +465,15 @@
     }
   },
   "rules": {
-    "title": "Bir program başladığında öncelik veya verimlilik modu ayarla",
-    "desc": "Kaydedilen kurallar çalışan işlemlere hemen uygulanır. Kurallar, listede bir işleme sağ tıklayıp Kural ekle seçilerek de eklenebilir.",
-    "placeholder": "Program adı, ör. chrome.exe",
-    "add": "Ekle",
-    "exists": "{name} için zaten bir kural var.",
     "error": "Kurallar kaydedilemedi: {error}",
-    "priority": {
-      "label": "{name} önceliği",
-      "keep": "Önceliği koru",
-      "option": "Öncelik: {priority}"
-    },
     "efficiency": {
-      "label": "{name} verimlilik modu",
-      "keep": "Verimlilik modunu koru",
-      "on": "Verimlilik modu açık",
-      "off": "Verimlilik modu kapalı"
+      "off": "Verimlilik modu kapalı",
+      "desc": "Güç tasarrufu sağlar ve yukarıda seçilmediyse CPU önceliğini düşürür."
     },
     "toggle": "{name} kuralını etkinleştir",
     "delete": "Kuralı sil",
     "deleteLabel": "{name} kuralını sil",
     "summary": {
-      "noAction": "Uygulanacak bir öncelik veya verimlilik modu seçin.",
       "disabled": "Devre dışı.",
       "notSeen": "Program henüz algılanmadı.",
       "applied": {
@@ -502,7 +489,47 @@
         "other": "{count} işleme uygulanamadı; ayrıcalıklı hizmetin durumunu denetleyin, ardından kuralları yeniden kaydedin"
       },
       "separator": ". ",
-      "sentence": "{parts}."
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} işlem başka bir nedenle farklı çekirdeklerle sınırlı",
+        "other": "{count} işlem başka bir nedenle farklı çekirdeklerle sınırlı"
+      },
+      "noAction": "Aşağıdan uygulanacakları seçin."
+    },
+    "window": "İşlem kuralları",
+    "title": "Bir program başladığında öncelikleri, verimlilik modunu ve CPU çekirdeklerini uygula",
+    "none": "Henüz kural yok.",
+    "count": {
+      "one": "{count} kural, {enabled} açık.",
+      "other": "{count} kural, {enabled} açık."
+    },
+    "manage": "Kuralları yönet…",
+    "filter": "Kuralları filtrele",
+    "noMatch": "Eşleşen kural yok.",
+    "keep": "Değiştirme",
+    "cpu": "CPU önceliği",
+    "io": "Düşürüldüğünde disk okuma ve yazmaları diğer programlara öncelik verir.",
+    "memory": "Düşürüldüğünde bellek azaldığında bu programın belleği daha önce geri alınır.",
+    "cores": {
+      "custom": "Özel",
+      "missing": "Bu işlemcide kuralın istediği çekirdekler yok, bu yüzden uygulanmıyor.",
+      "elsewhere": "Bu çekirdekler başka bir işlemcide seçildi ve burada geçerli değil. Yeniden seçin."
+    },
+    "brief": {
+      "priority": "Öncelik: {level}",
+      "io": "I/O: {level}",
+      "memory": "Bellek: {level}",
+      "none": "Ayar yok",
+      "off": "Kapalı"
+    },
+    "shared": "{name} birçok program tarafından paylaşılır. Bu kural aynı adlı tüm işlemlere uygulanır.",
+    "note": "Kural, program her başladığında ve değiştirildiğinde çalışan işlemlere uygulanır. Kapatmak veya silmek yapılanı geri almaz; programı yeniden başlatmak alır.",
+    "removed": "{name} kuralı silindi.",
+    "programs": {
+      "hint": "Çalışan bir program seçin veya ad yazın. Kural, yürütülebilir dosyanın adına göre çalışır ve o adı taşıyan tüm işlemlere uygulanır.",
+      "placeholder": "Program adı veya yolu, ör. chrome.exe",
+      "none": "Eşleşen program yok.",
+      "ruled": "Kuralı var"
     }
   },
   "update": {
@@ -651,6 +678,7 @@
       "standard": "Standart kullanıcı",
       "sampleTime": "Anlık görüntü zamanı (UTC)",
       "cpuCores": "CPU çekirdekleri / iş parçacıkları",
+      "board": "Anakart ve BIOS",
       "display": "Geçerli ekran çözünürlüğü",
       "window": "Pencere istemci alanı",
       "systemScale": "Windows ölçeklendirmesi",
@@ -856,5 +884,87 @@
     "signature": "Dijital imza",
     "signatureDesc": "İmzasız veya imzası geçersiz programları işaretler. Kapalıyken imzalar yalnızca “Dijital imza” sütunu gösterilirken veya ayrıntılar açıkken denetlenir.",
     "summary": "{on}/{total} açık"
+  },
+  "hardwareSupport": {
+    "title": "Donanım desteği",
+    "none": "Desteklenmeyen donanım bulunamadı.",
+    "found": "Henüz desteklenmiyor: {items}",
+    "idle": "Desteklenmeyen işlemciler, anakartlar ve bellekler, çekirdek sensörleri bağlandıktan sonra belirlenebilir.",
+    "disks": "Diskler, ayrıntı sayfaları açıldığında denetlenir.",
+    "view": "Görüntüle",
+    "submit": "Donanım verilerini gönder",
+    "table": "Bu işlemcinin genişletilmiş sensörleri henüz desteklenmiyor ({version}). Güç sınırları, besleme ve bellek saat hızları eksik; diğer okumalar etkilenmez.",
+    "tableModel": "Genişletilmiş sensörler ({version}) yalnızca başka işlemci modellerinde doğrulandı; bu model henüz desteklenmiyor. Güç sınırları, besleme ve bellek saat hızları eksik; diğer okumalar etkilenmez.",
+    "vendor": "Bu üreticinin işlemcileri henüz desteklenmiyor. Sıcaklık ve voltaj gibi okumalar kullanılamıyor.",
+    "module": "Hygon işlemcilerde sıcaklık ve voltaj gibi okumalar kullanılamıyor: Gereken PawnIO sürücü modülü şu anda yalnızca AMD işlemcileri destekliyor.",
+    "family": "Bu işlemci ailesi henüz desteklenmiyor. Sıcaklık ve voltaj gibi okumalar kullanılamıyor.",
+    "sockets": "Birden fazla işlemcili sistemler henüz desteklenmiyor. Sıcaklık ve voltaj gibi okumalar kullanılamıyor.",
+    "boardChip": "Bu anakartın sensör yongası henüz desteklenmiyor ({id}). Anakart fan hızları eksik; diğer okumalar etkilenmez.",
+    "memory": "Bu platformun bellek denetleyicisi henüz desteklenmiyor ({kind}). Bellek zamanlamaları eksik; diğer okumalar etkilenmez.",
+    "disk": "Bu SSD modeli henüz desteklenmiyor ({model}). Kalan ömür ve toplam okunan ve yazılan veri gibi değerler eksik; SMART öznitelikleri görüntülenmeye devam eder.",
+    "usbBridge": "Bu USB diskin köprü yongası henüz desteklenmiyor ({id}). Sürücünün sağlık bilgisi okunamıyor.",
+    "intro": "Raporun tamamı budur. Seri numarası, hesap adı veya yol içermez. Argus hiçbir şey yüklemez: raporu kopyalayıp GitHub formuna yapıştırın.",
+    "load": "Yüksek yük altında yeniden örnekleyin: rapor her iki veri kümesini de tutar; boşta ve yük altındaki değerleri denetlemek kolaylaşır.",
+    "sampling": "Örnekleniyor…",
+    "resample": "Yeniden örnekle",
+    "copy": "Raporu kopyala",
+    "open": "GitHub formunu aç",
+    "report": "Donanım desteği raporu",
+    "updateService": "Ayrıcalıklı hizmet Argus ile aynı sürümde değil. Önce Ayarlar → İzinler bölümünde hizmeti güncelleyin.",
+    "updateArgus": "Bu donanımı zaten destekliyor olabilecek daha yeni bir sürüm var. Önce Argus'u güncelleyin.",
+    "sampleMissing": "Raporda ham sensör verisi yok; yine de gönderilebilir.",
+    "sampleBusy": "İki örnekleme arasında 10 saniye bekleyip yeniden deneyin.",
+    "clear": "Örnekleri temizle",
+    "kept": "Rapordaki ham örnek sayısı: {groups}. Örnek başına kare sayısı: {frames}.",
+    "retryFailed": "Örnekleme başarısız oldu. Önceki ham veriler raporda tutuldu.",
+    "recopy": "Rapor değişti. Kontrol edip yeniden kopyalayın."
+  },
+  "plugins": {
+    "title": "Dil eklentileri",
+    "desc": "Üçüncü taraflarca hazırlanan ve Argus tarafından incelenmemiş arayüz çevirileri. Bir eklenti yalnızca arayüz metinlerini değiştirir, hiçbir şey çalıştıramaz. Yetki verme ve silme gibi önemli iletilerde her zaman Argus’un kendi metni gösterilir.",
+    "add": "Ekle…",
+    "template": "Şablonu dışa aktar…",
+    "follow": "Canlı önizleme…",
+    "use": "Kullan",
+    "stop": "Kullanmayı bırak",
+    "inUse": "Kullanımda",
+    "export": "Kopyasını dışa aktar…",
+    "copyReport": "Denetim sonucunu kopyala",
+    "choice": "{name} (dil eklentisi)",
+    "details": "Hazırlayan: {authors} · Sürüm: {version} · Dil: {tag} · Çevrilen: %{percent}",
+    "refused": "Denetimden geçmediği için gösterilmeyen çeviriler: {texts}",
+    "stale": "İngilizce metni değiştiği için gözden geçirilecek çeviriler: {texts}",
+    "unreadable": "Kullanılamayan eklenti",
+    "interrupted": "Dil eklentisiyle yapılan son başlatma tamamlanmadığı için eklenti bu kez atlandı. Yeniden kullanabilir veya silebilirsiniz.",
+    "unusable": "Seçilen dil eklentisi kullanılamadığı için yerleşik bir dil gösteriliyor. {error}",
+    "followTitle": "Eklenti dosyası önizleniyor",
+    "following": "Dosyayı kaydettiğinizde arayüz güncellenir. Argus’tan çıktığınızda dosya artık kullanılmaz.",
+    "unfollow": "Önizlemeyi durdur",
+    "filter": "Argus dil eklentisi",
+    "askTitle": "“{name}” kullanılsın mı?",
+    "askBody": "Bu eklenti üçüncü bir tarafça hazırlandı ve Argus tarafından incelenmedi; çeviriler hatalı olabilir. Bir eklenti yalnızca arayüz metinlerini değiştirir, hiçbir şey çalıştıramaz.",
+    "keepTitle": "Bu dil korunsun mu?",
+    "keepBody": "Korumazsanız önceki dile {seconds} sn içinde dönülür.",
+    "keep": "Koru",
+    "removeTitle": "“{name}” silinsin mi?",
+    "removeBody": "Eklenti Argus’tan silinir. Özgün dosyanız etkilenmez.",
+    "templateName": "Dosyaya dil etiketinin adını verin, örneğin nl-NL.argusplugin.",
+    "exported": "Eklenti dosyası dışa aktarıldı.",
+    "reportCopied": "Denetim sonucu kopyalandı.",
+    "error": {
+      "tooLarge": "Dosya 1 MB’tan büyük.",
+      "encoding": "Dosya, BOM’suz UTF-8 ile kodlanmamış.",
+      "malformed": "Dosya geçerli bir JSON değil. Hata {line}. satır, {column}. sütunda.",
+      "newer": "Bu eklenti Argus’un daha yeni bir sürümünü gerektiriyor.",
+      "kind": "Bu dosya bir dil eklentisi değil.",
+      "field": "Eklenti bilgilerindeki “{field}” eksik veya geçersiz.",
+      "tooMany": "Çok fazla çeviri var.",
+      "duplicate": "Aynı çeviri birden çok kez geçiyor.",
+      "missing": "Eklenti bulunamadı.",
+      "full": "En fazla {most} eklenti ekleyebilirsiniz. Önce kullanmadığınız birini silin.",
+      "linked": "Eklenti klasörü veya dosyası bir bağlantı. Güvenlik nedeniyle kullanılmadı."
+    },
+    "templateHint": "Çevirmenler için: Doldurmak üzere bir eklenti dosyasını dışa aktarın.",
+    "followHint": "Çevirmenler için: Düzenlediğiniz eklenti dosyasını seçin. Dosyayı kaydettiğinizde arayüz hemen güncellenir."
   }
 }

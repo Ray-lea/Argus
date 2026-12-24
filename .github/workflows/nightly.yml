@@ -288,6 +288,11 @@ jobs:
           shared-key: nightly-arm64-tests
       - name: Tests
         run: cargo test --workspace --locked
+      # Five minutes instead of the two seconds of an ordinary test run.
+      - name: Damaged plugin files
+        run: cargo test -p argus-plugin --test fuzz --locked
+        env:
+          ARGUS_FUZZ_SECONDS: "300"
 
   # Software rendering (no GPU) and other fonts: captures compare only with
   # the same runner's, never with ones taken on a development machine.

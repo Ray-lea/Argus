@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "crates/argus-view-logic", "src-gpui", "tools/window-probe", "tools/update-signer", "crates/argus-update-signature"]
+members = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "crates/argus-view-logic", "src-gpui", "tools/window-probe", "tools/update-signer", "crates/argus-update-signature", "crates/argus-plugin", "tools/plugin-cli"]
 default-members = ["src-gpui"]
 exclude = ["vendor/gpui", "vendor/gpui_platform_windows", "vendor/gpui_renderer_d3d11"]
 

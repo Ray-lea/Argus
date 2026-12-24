@@ -17,6 +17,7 @@
     {"control": {"wheel": {"x": 270, "y": 190, "lines": -28}}, "capture": "minimum-large-support"},
     {"control": {"preference": {"uiScale": 100, "fontSize": 13}}, "probe": "size 1000 680"},
     {"control": {"wheel": {"x": 420, "y": 250, "lines": 100}}, "capture": "default-community"},
+    {"note": "the last community row lies below the fold", "control": {"wheel": {"x": 420, "y": 250, "lines": -4}}},
     {"control": {"clickAnchor": "community"}, "inspect": "layout", "label": "join-qq", "expect": {"skippedRequest.command": "open_community"}},
     {"control": {"clickAnchor": "discord"}, "inspect": "layout", "label": "join-discord", "expect": {"skippedRequest.command": "open_project_page", "skippedRequest.args.page": "discord"}},
     {"control": {"clickAnchor": "channel"}, "inspect": "layout", "label": "join-telegram", "expect": {"skippedRequest.command": "open_channel"}},

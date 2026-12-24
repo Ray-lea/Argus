@@ -247,7 +247,8 @@ pub(crate) fn shown_on() -> Option<(String, bool)> {
 
 #[derive(Clone)]
 struct State {
-    place: TaskbarPlace,
+    /// The place chosen; none to go by the taskbar (`Geometry::place`).
+    place: Option<TaskbarPlace>,
     offsets: TaskbarOffsets,
     look: Look,
     /// The display chosen, by its key (`displays::Display::key`); empty
@@ -298,7 +299,7 @@ impl Monitor {
     /// Starts the monitor's thread; clicks on it are posted to `main`.
     pub fn spawn(
         main: HWND,
-        place: TaskbarPlace,
+        place: Option<TaskbarPlace>,
         offsets: TaskbarOffsets,
         look: Look,
         display: String,
@@ -354,7 +355,7 @@ impl Monitor {
 
     pub fn place(
         &self,
-        place: TaskbarPlace,
+        place: Option<TaskbarPlace>,
         offsets: TaskbarOffsets,
         look: Look,
         display: String,
@@ -1553,7 +1554,7 @@ impl Worker {
             return;
         }
         let now = Instant::now();
-        let locale_tag = argus_core::i18n::locale().tag();
+        let locale_tag = argus_core::i18n::shown_tag();
         self.sought.woken(wake, &self.shared);
         if wake == Wake::Timer {
             let state_guard = self.shared.state.lock().unwrap();
@@ -1700,7 +1701,8 @@ impl Worker {
             (Some(Some(side)), Some(moved)) => state.offsets.with(side, moved.offset),
             _ => state.offsets,
         };
-        let found = rooms(&geometry, state.place).into_iter().find_map(|room| {
+        let place = geometry.place(state.place);
+        let found = rooms(&geometry, place).into_iter().find_map(|room| {
             let offset = pixels(offsets.of(room.side()));
             if room.narrows
                 && let Some(buttons) = geometry.classic_buttons
@@ -1773,10 +1775,10 @@ impl Worker {
                 .collect::<Vec<_>>();
             self.set_cut(&all);
             self.hide();
-            self.note_place(host, &geometry, state.place, None);
+            self.note_place(host, &geometry, place, None);
             return;
         };
-        self.note_place(host, &geometry, state.place, Some(at_end));
+        self.note_place(host, &geometry, place, Some(at_end));
         self.set_cut(&layout.cut);
         let Some(window) = self.attach(host) else {
             self.classic.restore();
@@ -1868,7 +1870,10 @@ impl Worker {
             self.placed = Some(placed);
         }
         pass_pointer(window, tucked_away(host, bar));
-        if changed && !drawn {
+        // Turning the cards on or off under the pointer changes nothing but
+        // what lights up.
+        let relit = self.lit() != *LIT.lock().unwrap();
+        if (changed || relit) && !drawn {
             self.draw(window, scale);
         }
         self.shown(self.readings_rect(window));
@@ -1954,9 +1959,10 @@ impl Worker {
     /// What lights up under the pointer: the block of readings it is on
     /// (a device's, all of them at once) when that has a card (a battery's
     /// charge and the time since Windows started have none), or the mark
-    /// counting the readings cut.
+    /// counting the readings cut. Nothing does while the cards are turned
+    /// off.
     fn lit(&self) -> Option<Glow> {
-        if !self.hover {
+        if !self.hover || !self.shared.state.lock().unwrap().look.card {
             return None;
         }
         let target = self.under.as_ref()?;
@@ -2556,26 +2562,13 @@ impl Geometry {
                         && tray.is_none_or(|tray| rect[axis] < tray[axis])
                 });
         let on_windows11 = !stand_in && windows11();
-        let content = on_windows11
-            .then(|| unsafe {
-                FindWindowExW(
-                    Some(host),
-                    None,
-                    w!("Windows.UI.Composition.DesktopWindowContentBridge"),
-                    PCWSTR::null(),
-                )
-            })
-            .and_then(Result::ok);
-        let native_content = content.is_some();
-        let classic_buttons = if stand_in || native_content {
-            None
-        } else {
-            classic_task_buttons(host, primary).filter(|&(_, buttons)| {
-                laid_out_classic(on_windows11, classic_list_shown(buttons, primary))
-            })
-        };
         // The stand-in is a Windows 11 taskbar with centred buttons and no
         // widgets, whatever the system.
+        let (content, classic_buttons) = if stand_in {
+            (None, None)
+        } else {
+            drawn_by(host, primary, on_windows11)
+        };
         let shell = on_windows11 && classic_buttons.is_none();
         let start = child(w!("Start"));
         let leading = start
@@ -2597,9 +2590,15 @@ impl Geometry {
             leading,
             scale,
             content,
-            content_missing: on_windows11 && !native_content,
+            content_missing: on_windows11 && content.is_none(),
             parts: None,
         }
+    }
+
+    /// The place the monitor takes on this taskbar: the one `chosen`, or
+    /// the taskbar's usual one.
+    fn place(&self, chosen: Option<TaskbarPlace>) -> TaskbarPlace {
+        chosen.unwrap_or_else(|| TaskbarPlace::usual(self.windows11 && self.centred))
     }
 
     /// The taskbar is taller than wide: on the left or right of its display.
@@ -2625,6 +2624,44 @@ impl Geometry {
         });
         (window, uia)
     }
+}
+
+/// What draws the buttons of the shell's taskbar `host`: the content window
+/// of Windows 11's own, or the container and task buttons of a classic one.
+/// Neither where the system's own taskbar draws them in a window this does
+/// not know (`Geometry::content_missing`).
+fn drawn_by(host: HWND, primary: bool, on_windows11: bool) -> (Option<HWND>, Option<(HWND, HWND)>) {
+    let content = on_windows11
+        .then(|| unsafe {
+            FindWindowExW(
+                Some(host),
+                None,
+                w!("Windows.UI.Composition.DesktopWindowContentBridge"),
+                PCWSTR::null(),
+            )
+        })
+        .and_then(Result::ok);
+    let classic = if content.is_some() {
+        None
+    } else {
+        classic_task_buttons(host, primary).filter(|&(_, buttons)| {
+            laid_out_classic(on_windows11, classic_list_shown(buttons, primary))
+        })
+    };
+    (content, classic)
+}
+
+/// Where the monitor sits on the taskbar of the display `wanted` names while
+/// no place was chosen, as `Geometry::place` tells for the monitor running:
+/// for the settings page, which offers the place while it is off too. A
+/// test's stand-in is a Windows 11 taskbar with centred buttons.
+pub(crate) fn usual_place(wanted: &str, test: bool) -> TaskbarPlace {
+    let centred = test
+        || (windows11()
+            && flags::centred()
+            && shell_taskbar(wanted)
+                .is_none_or(|found| drawn_by(found.window, found.primary, true).1.is_none()));
+    TaskbarPlace::usual(centred)
 }
 
 /// Only a pair of usable readings can start or end a disagreement.
@@ -3036,7 +3073,7 @@ mod tests {
         let monitor = Monitor {
             shared: Arc::new(Shared {
                 state: Mutex::new(State {
-                    place: TaskbarPlace::default(),
+                    place: None,
                     offsets: TaskbarOffsets::default(),
                     look: Look::default(),
                     display: String::new(),
@@ -3078,13 +3115,7 @@ mod tests {
             if half == 5 {
                 let (display, font) = (String::new(), String::new());
                 let offsets = TaskbarOffsets::default();
-                monitor.place(
-                    TaskbarPlace::default(),
-                    offsets,
-                    Look::default(),
-                    display,
-                    font,
-                );
+                monitor.place(None, offsets, Look::default(), display, font);
                 wakes.push(Wake::Changed);
             }
             if half == 11 {
@@ -3251,6 +3282,37 @@ mod tests {
             ..g
         };
         assert_eq!(place(&ten, 200, TaskbarPlace::Start), Some(1843));
+    }
+
+    #[test]
+    fn with_no_place_chosen_only_windows_11_with_centred_buttons_starts_at_the_start() {
+        let centred = geometry();
+        assert!(centred.windows11 && centred.centred);
+        assert_eq!(centred.place(None), TaskbarPlace::Start);
+        // A vertical one likewise, at its top.
+        let vertical = Geometry {
+            bar: [0, 0, 48, 1080],
+            ..centred
+        };
+        assert_eq!(vertical.place(None), TaskbarPlace::Start);
+        let left = Geometry {
+            centred: false,
+            ..centred
+        };
+        assert_eq!(left.place(None), TaskbarPlace::Tray);
+        // Windows 10's, and a classic one on Windows 11.
+        let classic = Geometry {
+            windows11: false,
+            centred: false,
+            ..centred
+        };
+        assert_eq!(classic.place(None), TaskbarPlace::Tray);
+        // A place chosen holds on every taskbar.
+        for taskbar in [centred, vertical, left, classic] {
+            for chosen in [TaskbarPlace::Tray, TaskbarPlace::Start] {
+                assert_eq!(taskbar.place(Some(chosen)), chosen);
+            }
+        }
     }
 
     #[test]

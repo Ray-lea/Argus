@@ -531,6 +531,34 @@ impl Snapshot {
         self.mono.clear();
         self.subpixel.clear();
         self.images.clear();
+        // A few more glyphs in the last batch used to double a large
+        // allocation in each recycled snapshot. Size the common large
+        // buffers for these batches only, with room for changing counters.
+        if self.subpixel.capacity() < scene.subpixel_sprites.len()
+            || self.mono.capacity() < scene.monochrome_sprites.len()
+            || self.quads.capacity() < scene.quads.len()
+        {
+            let (mut subpixel, mut mono, mut quads) = (0, 0, 0);
+            for batch in batches {
+                match batch {
+                    PrimitiveBatch::SubpixelSprites { range, .. } => subpixel += range.len(),
+                    PrimitiveBatch::MonochromeSprites { range, .. } => mono += range.len(),
+                    PrimitiveBatch::Quads(range) => quads += range.len(),
+                    _ => {}
+                }
+            }
+            if subpixel + mono + quads > 20_000 {
+                return false;
+            }
+            fn reserve<T>(items: &mut Vec<T>, count: usize) {
+                if count > items.capacity() && count >= 64 {
+                    items.reserve_exact(count + count / 8);
+                }
+            }
+            reserve(&mut self.subpixel, subpixel);
+            reserve(&mut self.mono, mono);
+            reserve(&mut self.quads, quads);
+        }
         for batch in batches {
             match batch {
                 PrimitiveBatch::Shadows(r) => {
@@ -614,6 +642,27 @@ impl Snapshot {
             && unchanged!(images)
     }
 
+    fn changes(
+        &self,
+        previous: &Self,
+        width: u32,
+        height: u32,
+        fresh: &FreshTiles,
+        damage: &mut impl ChangedInk,
+    ) {
+        macro_rules! compare {
+            ($field:ident) => {
+                diff(&self.$field, &previous.$field, width, height, fresh, damage)
+            };
+        }
+        compare!(shadows);
+        compare!(quads);
+        compare!(underlines);
+        compare!(mono);
+        compare!(subpixel);
+        compare!(images);
+    }
+
     pub(super) fn repair(
         &self,
         previous: &Self,
@@ -621,55 +670,8 @@ impl Snapshot {
         height: u32,
         fresh: &FreshTiles,
     ) -> Option<Repair> {
-        let mut damage: Option<RECT> = None;
-        diff(
-            &self.shadows,
-            &previous.shadows,
-            width,
-            height,
-            fresh,
-            &mut damage,
-        );
-        diff(
-            &self.quads,
-            &previous.quads,
-            width,
-            height,
-            fresh,
-            &mut damage,
-        );
-        diff(
-            &self.underlines,
-            &previous.underlines,
-            width,
-            height,
-            fresh,
-            &mut damage,
-        );
-        diff(
-            &self.mono,
-            &previous.mono,
-            width,
-            height,
-            fresh,
-            &mut damage,
-        );
-        diff(
-            &self.subpixel,
-            &previous.subpixel,
-            width,
-            height,
-            fresh,
-            &mut damage,
-        );
-        diff(
-            &self.images,
-            &previous.images,
-            width,
-            height,
-            fresh,
-            &mut damage,
-        );
+        let mut damage = None;
+        self.changes(previous, width, height, fresh, &mut damage);
         match damage {
             None => Some(Repair::Unchanged),
             Some(r)
@@ -680,6 +682,21 @@ impl Snapshot {
             }
             _ => None,
         }
+    }
+
+    /// A header and a table can change together across an unchanged chart.
+    /// After a complete repaint, keep just their changes for the other buffers.
+    pub(super) fn sparse_changes(
+        &self,
+        previous: &Self,
+        width: u32,
+        height: u32,
+        fresh: &FreshTiles,
+    ) -> Option<Vec<RECT>> {
+        let mut rects = Vec::with_capacity(4);
+        self.changes(previous, width, height, fresh, &mut rects);
+        let pixels: u64 = rects.iter().map(area).sum();
+        (pixels > 0 && pixels * 4 < u64::from(width) * u64::from(height) * 3).then_some(rects)
     }
 
     /// What a frame must draw when the last frame's pixels inside `clip`,
@@ -1237,6 +1254,43 @@ fn diff_slice<T: Ink>(
     old[j..].iter().for_each(&mut *include);
 }
 
+fn area(r: &RECT) -> u64 {
+    (r.right - r.left) as u64 * (r.bottom - r.top) as u64
+}
+
+fn joined(a: RECT, b: RECT) -> RECT {
+    RECT {
+        left: a.left.min(b.left),
+        top: a.top.min(b.top),
+        right: a.right.max(b.right),
+        bottom: a.bottom.max(b.bottom),
+    }
+}
+
+trait ChangedInk {
+    fn include(&mut self, rect: RECT);
+}
+
+impl ChangedInk for Option<RECT> {
+    fn include(&mut self, rect: RECT) {
+        *self = Some(self.map_or(rect, |r| joined(r, rect)));
+    }
+}
+
+impl ChangedInk for Vec<RECT> {
+    fn include(&mut self, mut rect: RECT) {
+        // Bound both the search per glyph and the number of copy commands.
+        // Merge again after growing a region so copies stay disjoint.
+        if self.len() == 4 {
+            let closest = (0..4)
+                .min_by_key(|&i| area(&joined(self[i], rect)) - area(&self[i]))
+                .unwrap();
+            rect = joined(self.swap_remove(closest), rect);
+        }
+        merge_damage(self, rect);
+    }
+}
+
 /// Adds to `damage` where `now` and `old` differ: both places of a changed
 /// primitive, and the primitives only one of them has, partitioned by the
 /// scene's `(order, texture_id)` sort runs.
@@ -1246,16 +1300,11 @@ fn diff<T: Ink>(
     width: u32,
     height: u32,
     fresh: &FreshTiles,
-    damage: &mut Option<RECT>,
+    damage: &mut impl ChangedInk,
 ) {
     let mut include = |item: &T| {
         if let Some(rect) = ink_rect(item.ink(), width, height) {
-            *damage = Some(damage.map_or(rect, |r| RECT {
-                left: r.left.min(rect.left),
-                top: r.top.min(rect.top),
-                right: r.right.max(rect.right),
-                bottom: r.bottom.max(rect.bottom),
-            }));
+            damage.include(rect);
         }
     };
     let check = !fresh.is_empty();
@@ -1325,6 +1374,24 @@ mod tests {
             },
             ..Default::default()
         }
+    }
+
+    #[::core::prelude::v1::test]
+    fn distant_changes_cover_inserted_and_removed_pixels_without_copying_the_center() {
+        let fresh = FreshTiles::default();
+        let old = quads(vec![quad(1., 1.), quad(82., 47.), quad(179., 89.)]);
+        let new = quads(vec![quad(9., 1.), quad(82., 47.), quad(159., 89.)]);
+        assert!(new.repair(&old, 200, 100, &fresh).is_none());
+        let rects = new.sparse_changes(&old, 200, 100, &fresh).unwrap();
+        assert_eq!(rects.len(), 2);
+        for (x, y) in [(1, 1), (28, 10), (159, 89), (198, 98)] {
+            assert!(
+                rects
+                    .iter()
+                    .any(|r| r.left <= x && x < r.right && r.top <= y && y < r.bottom)
+            );
+        }
+        assert!(rects.iter().all(|r| r.bottom < 47 || r.top > 57));
     }
 
     #[::core::prelude::v1::test]
@@ -2436,13 +2503,16 @@ mod tests {
                     offset: point(ScaledPixels(0.), ScaledPixels(1.)),
                 });
                 renderer.render(&scene, WindowBackgroundAppearance::Transparent, false, None)?;
-                assert!(renderer.present_chart_frame(&scene)?, "first scroll frame");
+                assert!(
+                    renderer.present_chart_frame(&scene, false)?,
+                    "first scroll frame"
+                );
                 scene.scroll_regions[0].offset.y = ScaledPixels(2.);
                 scene.paint_revision += 1;
                 renderer.render(&scene, WindowBackgroundAppearance::Transparent, true, None)?;
                 assert!(renderer.scroll_blocks_charts);
                 assert!(
-                    !renderer.present_chart_frame(&scene)?,
+                    !renderer.present_chart_frame(&scene, false)?,
                     "second scroll frame"
                 );
             }
@@ -2929,6 +2999,172 @@ mod tests {
     }
 
     #[::core::prelude::v1::test]
+    fn deferred_prefix_matches_full_paint_through_reverts_and_idle_frames() -> Result<()> {
+        let devices = DirectXDevices::create(false)?;
+        let mut tested = hidden_renderer(&devices, 1024, 768)?;
+        let mut reference = hidden_renderer(&devices, 1024, 768)?;
+        let appearance = WindowBackgroundAppearance::Transparent;
+        let bounds = |x, y, w, h| {
+            Bounds::new(
+                point(ScaledPixels(x), ScaledPixels(y)),
+                size(ScaledPixels(w), ScaledPixels(h)),
+            )
+        };
+        let mask = ContentMask {
+            bounds: bounds(0., 0., 1024., 768.),
+        };
+        for count in [2, 3] {
+            let mut flips = Flips::with_count(&mut tested.renderer, 1024, 768, count)?;
+            for (step, x) in [12., 15., 19., 12., 12., 12., 25., 255., 260., 260.]
+                .into_iter()
+                .enumerate()
+            {
+                let mut scene = Scene::default();
+                scene.paint_revision = step as u64 + 1;
+                scene.animated_order = Some(2);
+                scene.quads.push(Quad {
+                    background: gpui::rgba(0x8346a8c3).into(),
+                    bounds: bounds(x, 40., 700., 410.),
+                    content_mask: mask,
+                    ..Default::default()
+                });
+                scene.quads.push(Quad {
+                    order: 2,
+                    background: gpui::rgba(0x1571a870).into(),
+                    bounds: bounds(110. + step as f32, 20., 215., 300.),
+                    content_mask: mask,
+                    ..Default::default()
+                });
+                tested.renderer.render(&scene, appearance, true, None)?;
+                let r = tested.renderer.resources.as_ref().unwrap();
+                if let Some(comp) = &tested.renderer.direct_composition
+                    && !comp.charts.is_software()
+                {
+                    if step == 2 {
+                        assert!(matches!(
+                            r.last,
+                            Some(Last::Cached {
+                                deferred: Some(_),
+                                ..
+                            })
+                        ));
+                        assert!(r.prefix_key.is_none());
+                    } else if step == 4 || step == 9 {
+                        assert!(r.prefix_key.is_some());
+                    }
+                }
+                let actual = tested.renderer.read_render_target()?;
+                reference.renderer.resources.as_mut().unwrap().forget();
+                let expected = reference.renderer.render_to_image(&scene, appearance)?;
+                assert!(
+                    actual.as_raw() == expected.as_raw(),
+                    "buffers={count}, step={step}"
+                );
+                if step != 2 {
+                    flips.flip(&mut tested.renderer);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
+    fn compact_upload_preserves_suffix_outside_the_repair_and_restores_full_uploads() -> Result<()>
+    {
+        for software in [false, true] {
+            let devices = DirectXDevices::create(software)?;
+            let mut tested = hidden_renderer(&devices, 200, 100)?;
+            let mut reference = hidden_renderer(&devices, 200, 100)?;
+            let mut flips = Flips::new(&mut tested.renderer, 200, 100)?;
+            let appearance = WindowBackgroundAppearance::Transparent;
+            for step in 0..12u64 {
+                let mut scene = Scene::default();
+                scene.paint_revision = step + 1;
+                scene.animated_order = Some(2);
+                for i in 0..280 {
+                    scene.quads.push(Quad {
+                        background: gpui::rgba(0x263041ff).into(),
+                        ..quad(5. + (i % 20) as f32 * 8., 30. + (i / 20) as f32 * 4.)
+                    });
+                }
+                scene.quads.push(Quad {
+                    order: 1,
+                    background: gpui::rgba(0xd0ad6780).into(),
+                    ..quad(5. + step as f32, 5.)
+                });
+                scene.quads.push(Quad {
+                    order: 2,
+                    background: gpui::rgba(0xa9254070).into(),
+                    ..quad(123. + step as f32, 54.)
+                });
+                tested.renderer.render(&scene, appearance, true, None)?;
+                if step == 3 {
+                    assert_eq!(tested.renderer.local.quads.len(), 2);
+                    assert!(tested.renderer.pipelines.uploaded_revision.is_none());
+                }
+                let actual = tested.renderer.read_render_target()?;
+                reference.renderer.resources.as_mut().unwrap().forget();
+                let expected = reference.renderer.render_to_image(&scene, appearance)?;
+                assert!(actual.as_raw() == expected.as_raw(), "step={step}");
+                if step != 4 {
+                    flips.flip(&mut tested.renderer);
+                }
+                if step == 7 {
+                    tested.renderer.resources.as_mut().unwrap().forget();
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
+    fn sparse_prefix_changes_survive_a_busy_present_and_buffer_rotation() -> Result<()> {
+        for software in [false, true] {
+            let devices = DirectXDevices::create(software)?;
+            let mut tested = hidden_renderer(&devices, 200, 100)?;
+            let mut reference = hidden_renderer(&devices, 200, 100)?;
+            let appearance = WindowBackgroundAppearance::Opaque;
+            for count in [2, 3] {
+                let mut flips = Flips::with_count(&mut tested.renderer, 200, 100, count)?;
+                for step in 0..12 {
+                    let mut scene = Scene::default();
+                    scene.paint_revision = step + 1;
+                    scene.animated_order = Some(2);
+                    let shift = if (4..8).contains(&step) { 8. } else { 0. };
+                    for (x, y) in [(1. + shift, 1.), (179. - shift, 89.)] {
+                        scene.quads.push(Quad {
+                            background: gpui::rgba(0x8351c9d0).into(),
+                            ..quad(x, y)
+                        });
+                    }
+                    scene.quads.push(Quad {
+                        order: 2,
+                        background: gpui::rgba(0x32bd497f).into(),
+                        ..quad(80. + step as f32, 45.)
+                    });
+                    tested.renderer.render(&scene, appearance, true, None)?;
+                    if step == 4 || step == 8 {
+                        let r = tested.renderer.resources.as_ref().unwrap();
+                        assert!(matches!(r.last, Some(Last::Cached { .. })));
+                        assert!(r.frames.unpresented.pixels(200, 100) < 10_000);
+                    }
+                    let actual = tested.renderer.read_render_target()?;
+                    reference.renderer.resources.as_mut().unwrap().forget();
+                    let expected = reference.renderer.render_to_image(&scene, appearance)?;
+                    assert!(
+                        actual.as_raw() == expected.as_raw(),
+                        "buffers={count}, step={step}"
+                    );
+                    if step != 4 {
+                        flips.flip(&mut tested.renderer);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
     fn partial_frames_bring_every_flip_buffer_up_to_date() -> Result<()> {
         use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
         struct Com;
@@ -3188,12 +3424,17 @@ mod tests {
                 .is_some()
         );
 
-        let frame = tested.renderer.resources.as_ref().unwrap().frames.drawn;
+        let r = tested.renderer.resources.as_mut().unwrap();
+        r.scroll_scratch.used.reserve(512);
+        r.spare.resize_with(3, Snapshot::default);
+        let frame = r.frames.drawn;
         tested.renderer.on_scroll_copy_timer(
             std::time::Instant::now() + super::super::scroll_copy::KEEP_AFTER_SCROLL,
         );
         let r = tested.renderer.resources.as_ref().unwrap();
         assert!(r.scroll_copy.is_none());
+        assert_eq!(r.scroll_scratch.used.capacity(), 0);
+        assert_eq!(r.spare.len(), 1);
         assert_eq!(
             r.frames.drawn, frame,
             "expiry must not repaint a static page"
@@ -3865,6 +4106,54 @@ mod tests {
         diff(&all_old, &all_old, 1240, 800, &none, &mut same_damage);
         assert_eq!(same_damage, None);
         assert_eq!(EQ_CALLS.with(Cell::get), 1_000);
+    }
+
+    #[::core::prelude::v1::test]
+    fn busy_animation_recovers_on_a_real_composition_chain() -> Result<()> {
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe { CoUninitialize() };
+            }
+        }
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
+        let _com = Com;
+        let devices = DirectXDevices::create(false)?;
+        let mut tested = hidden_renderer(&devices, 96, 64)?;
+        let renderer = &mut tested.renderer;
+        assert!(
+            renderer
+                .direct_composition
+                .as_ref()
+                .is_some_and(|c| c.swap_visual.is_some())
+        );
+        let resources = renderer.resources.as_mut().context("resources missing")?;
+        // Simulate two declined presents, then submit the real, fully drawn
+        // buffer. No queue flooding or dependency on desktop GPU load.
+        let view = resources
+            .render_target_view
+            .as_ref()
+            .context("missing view")?;
+        unsafe {
+            devices
+                .device_context
+                .ClearRenderTargetView(view, &[0., 0., 0., 1.])
+        };
+        resources.frames.drew(Damage::Full);
+        resources.frames.deferred(true);
+        resources.frames.deferred(true);
+        assert!(resources.frames.catch_up(true));
+        assert_eq!(renderer.present(true)?, PresentOutcome::Presented);
+        let resources = renderer.resources.as_mut().unwrap();
+        assert!(!resources.frames.catch_up(true));
+        assert_eq!(resources.frames.unpresented.pixels(96, 64), 0);
+        for _ in 0..4 {
+            assert!(!resources.frames.reports_dirty_rects());
+            resources.frames.flipped();
+        }
+        assert!(resources.frames.reports_dirty_rects());
+        Ok(())
     }
 
     #[::core::prelude::v1::test]

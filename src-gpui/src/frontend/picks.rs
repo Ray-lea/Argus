@@ -87,21 +87,30 @@ impl Desktop {
     /// The rows picked together, with their places in the list, in its
     /// order; none unless two or more are.
     fn picked_places(&self) -> impl Iterator<Item = (usize, &Row)> {
-        let picked: HashSet<&str> = if self.nav.page == Page::Processes && self.picking() {
-            self.process
-                .picks
-                .keys()
-                .iter()
-                .map(String::as_str)
-                .collect()
+        self.places_of(self.picked_keys())
+    }
+
+    /// The keys of the rows picked together; none unless two or more are.
+    pub(super) fn picked_keys(&self) -> &[String] {
+        if self.nav.page == Page::Processes && self.picking() {
+            self.process.picks.keys()
         } else {
-            HashSet::new()
-        };
+            &[]
+        }
+    }
+
+    fn places_of<'a>(&'a self, keys: &'a [String]) -> impl Iterator<Item = (usize, &'a Row)> {
+        let keys: HashSet<&str> = keys.iter().map(String::as_str).collect();
         self.process
             .rows
             .iter()
             .enumerate()
-            .filter(move |(_, row)| row.section.is_none() && picked.contains(row.key.as_str()))
+            .filter(move |(_, row)| row.section.is_none() && keys.contains(row.key.as_str()))
+    }
+
+    /// The listed rows among `keys`, in the list's order.
+    pub(super) fn rows_of<'a>(&'a self, keys: &'a [String]) -> Vec<&'a Row> {
+        self.places_of(keys).map(|(_, row)| row).collect()
     }
 
     /// The rows picked together, in the list's order; none unless two or
@@ -269,11 +278,13 @@ impl Desktop {
             .danger(),
             MenuItem::separator(),
         ];
-        let hybrid = self
-            .snapshot
-            .as_ref()
-            .is_some_and(|snapshot| super::menus::hybrid_cpu(&snapshot.hardware.cpu));
-        items.extend(Self::batch_items(&members, &args, identity_ready, hybrid));
+        let cores = self.processor_layout();
+        items.extend(Self::batch_items(
+            &members,
+            &args,
+            identity_ready,
+            cores.as_ref(),
+        ));
         items.push(MenuItem::separator());
         let lines = |text: &dyn Fn(&Row) -> Option<String>| Self::picked_lines(&rows, text);
         let copy = |name: &str, value: String, what: &'static str| {

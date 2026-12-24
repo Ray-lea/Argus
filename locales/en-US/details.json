@@ -85,6 +85,7 @@
   "workingSet": "Working set",
   "commit": "Commit size",
   "peak": " (peak {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "Context switches",
   "pageFaults": "Page faults",
   "eventRate": "{value}/s",

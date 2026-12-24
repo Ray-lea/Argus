@@ -6,7 +6,9 @@
 //! waking the windows beside it. The clock once invalidated every shown window
 //! on every vblank, so an idle window woke the UI thread at the refresh rate.
 //! A cloaked window, as on another virtual desktop, counts as hidden, and
-//! uncloaking it wakes an idle clock at once.
+//! uncloaking it wakes an idle clock at once. While nobody can see the desktop
+//! (`set_desktop_unseen`), an animation stops drawing; it resumes, with what
+//! changed meanwhile, as soon as the desktop returns.
 
 use std::{
     cell::Cell,
@@ -20,7 +22,7 @@ use gpui_kit::gpui::{
     WindowOptions, WindowVisibility, div,
 };
 // The native Windows backend, which owns the frame clock.
-use gpui_windows as _;
+use gpui_windows::set_desktop_unseen;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
@@ -55,6 +57,8 @@ unsafe extern "system" fn count_paints(
 struct Probe {
     renders: Cell<u32>,
     last_render: Cell<Option<Instant>>,
+    /// The first render since this was cleared.
+    first_render: Cell<Option<Instant>>,
     animate: Cell<bool>,
 }
 
@@ -63,7 +67,11 @@ struct ProbeView(Rc<Probe>);
 impl Render for ProbeView {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         self.0.renders.set(self.0.renders.get() + 1);
-        self.0.last_render.set(Some(Instant::now()));
+        let now = Instant::now();
+        self.0.last_render.set(Some(now));
+        if self.0.first_render.get().is_none() {
+            self.0.first_render.set(Some(now));
+        }
         if self.0.animate.get() {
             window.request_animation_frame();
         }
@@ -83,6 +91,11 @@ struct Readings {
     paints_after_animation: u32,
     hidden_after_cloak: Option<Duration>,
     visible_after_uncloak: Option<Duration>,
+    hidden_after_unseen: Option<Duration>,
+    renders_unseen: u32,
+    paints_unseen: u32,
+    drawn_after_return: Option<Duration>,
+    frames_after_return: u32,
 }
 
 /// Cloaks the window as switching to another virtual desktop does; DWM sends
@@ -242,6 +255,36 @@ fn a_shown_window_paints_only_when_it_asks_for_a_frame() {
             wait(400).await;
             readings.visible_after_uncloak = since(uncloaked, WindowVisibility::Visible);
 
+            // The session locks while an animation runs. Windows leaves the
+            // windows visible and uncloaked.
+            animated.animate.set(true);
+            animated_view.update(cx, |_, _, cx| cx.notify()).unwrap();
+            wait(200).await;
+            let locked = Instant::now();
+            set_desktop_unseen(true);
+            // A frame already under way may still finish.
+            wait(100).await;
+            readings.hidden_after_unseen = since(locked, WindowVisibility::Hidden);
+            let (paints_before, renders_before) = (paints(), animated.renders.get());
+            for _ in 0..6 {
+                // Samples go on arriving.
+                animated_view.update(cx, |_, _, cx| cx.notify()).unwrap();
+                wait(100).await;
+            }
+            readings.renders_unseen = animated.renders.get() - renders_before;
+            readings.paints_unseen = paints() - paints_before;
+            let renders_before = animated.renders.get();
+            let returned = Instant::now();
+            animated.first_render.set(None);
+            set_desktop_unseen(false);
+            wait(400).await;
+            readings.drawn_after_return = animated
+                .first_render
+                .get()
+                .map(|at| at.saturating_duration_since(returned));
+            readings.frames_after_return = animated.renders.get() - renders_before;
+            animated.animate.set(false);
+
             unsafe {
                 let _ = RemoveWindowSubclass(animated_hwnd, Some(count_paints), 1);
                 let _ = RemoveWindowSubclass(idle_hwnd, Some(count_paints), 1);
@@ -290,5 +333,16 @@ fn a_shown_window_paints_only_when_it_asks_for_a_frame() {
     assert!(
         prompt(readings.hidden_after_cloak) && prompt(readings.visible_after_uncloak),
         "a cloaked or uncloaked window was noticed late or not at all: {readings:?}"
+    );
+    // The animation would have drawn 0.6 s of frames: 36 at 60 Hz.
+    assert!(
+        prompt(readings.hidden_after_unseen)
+            && readings.renders_unseen == 0
+            && readings.paints_unseen <= 1,
+        "windows were drawn while nobody could see the desktop: {readings:?}"
+    );
+    assert!(
+        prompt(readings.drawn_after_return) && readings.frames_after_return > 5,
+        "drawing resumed late or not at all once the desktop returned: {readings:?}"
     );
 }

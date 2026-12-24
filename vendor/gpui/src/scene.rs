@@ -20,7 +20,7 @@ mod argus_primitives;
 mod argus_transform;
 pub(crate) use argus_hover::{HoverQuad, HoverQuadLink};
 pub use argus_primitives::{OverlayFade, RetainedBar, ScrollRegion};
-pub use argus_transform::{LiveTransform, LiveTransformValue, VisualTransform};
+pub use argus_transform::{LiveTransform, LiveTransformValue, OpacityBand, VisualTransform};
 
 mod argus_layers;
 use argus_layers::next_revision;
@@ -141,7 +141,7 @@ impl Scene {
         sprite.animation = SpriteAnimationId(self.animations.len() as u32);
         animation.base_color = sprite.color;
         animation.sprite_index = usize::MAX;
-        animation.transform = self.transform_stack.last().copied();
+        animation.transform = self.transform_stack.last().map(|t| t.at(&sprite.bounds));
         if self.try_insert_primitive(sprite.into()) {
             self.animations.push(animation);
         }
@@ -282,8 +282,7 @@ impl Scene {
     /// Returns whether the primitive was kept, rather than clipped away.
     fn try_insert_primitive(&mut self, primitive: Primitive) -> bool {
         if let Some(transform) = self.transform_stack.last().copied() {
-            let placed = transform.apply(&primitive);
-            self.place_primitive(placed, false);
+            self.place_transformed(transform, &primitive);
             self.paint_operations
                 .push(PaintOperation::Primitive(primitive));
             return true;
@@ -415,6 +414,11 @@ impl Scene {
                     anchor,
                     scale_factor,
                 } => self.push_live_transform(transform.clone(), *anchor, *scale_factor),
+                PaintOperation::PushLiveBand {
+                    transform,
+                    left,
+                    right,
+                } => self.push_live_band(transform.clone(), *left, *right),
                 PaintOperation::PopTransform => self.pop_transform(),
             }
         }
@@ -615,6 +619,12 @@ pub(crate) enum PaintOperation {
         transform: LiveTransform,
         anchor: Point<ScaledPixels>,
         scale_factor: f32,
+    },
+    /// The opacity of a [`LiveTransform`] between two device pixels, read again on every replay.
+    PushLiveBand {
+        transform: LiveTransform,
+        left: ScaledPixels,
+        right: ScaledPixels,
     },
     PopTransform,
 }

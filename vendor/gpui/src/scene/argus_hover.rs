@@ -53,13 +53,16 @@ impl Scene {
         quads: usize,
         link: &std::rc::Rc<HoverQuadLink>,
     ) {
-        let recorded = self.paint_operations.len() == operation + 1
-            && matches!(
-                self.paint_operations[operation],
-                PaintOperation::Primitive(Primitive::Quad(_))
-            );
-        link.operation.set(recorded.then_some(operation));
-        if recorded {
+        let recorded = match self.paint_operations.get(operation..) {
+            Some([PaintOperation::Primitive(Primitive::Quad(quad))]) => Some(quad.bounds),
+            _ => None,
+        };
+        // Placed in parts (an opacity band), it cannot change as one quad: a
+        // hover draws the element's view until a scene holds it whole again.
+        let whole = self.quads.len() <= quads + 1;
+        link.operation
+            .set((recorded.is_some() && whole).then_some(operation));
+        if let Some(bounds) = recorded {
             self.hover_quads.push(HoverQuad {
                 operation,
                 link: link.clone(),
@@ -70,7 +73,7 @@ impl Scene {
                 opacity: self
                     .transform_stack
                     .last()
-                    .map_or(1., |transform| transform.opacity),
+                    .map_or(1., |transform| transform.at(&bounds).opacity),
             });
         }
     }

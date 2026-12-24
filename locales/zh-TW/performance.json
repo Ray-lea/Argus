@@ -143,7 +143,6 @@
     "source": "來源：{source}",
     "smuPending": "正在讀取擴充感測器",
     "smuUnavailable": "擴充感測器暫不可用",
-    "smuUnsupported": "未識別的感測器表：{version}",
     "columnCore": "核心",
     "columnClock": "時脈",
     "columnEffective": "有效時脈",
@@ -402,6 +401,7 @@
       "serviceOutdated": "在「設定 → 權限」中更新特殊權限服務，即可檢視更多 SMART 資訊。",
       "smartDisabled": "裝置的 SMART 功能已停用。"
     },
+    "vendorDriver": "此磁碟由廠商的儲存驅動程式（{driver}）管理。部分廠商驅動程式處理健康查詢時會影響系統穩定，因此 Argus 只向 Windows 內建的 NVMe 驅動程式查詢健康資訊與溫度。",
     "device": "裝置資訊",
     "model": "型號",
     "firmware": "韌體版本",

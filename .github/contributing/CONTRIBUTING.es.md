@@ -6,10 +6,11 @@ Gracias por el interés en Argus. Lea esta guía antes de abrir un issue o una s
 
 ## Informar de problemas
 
-- Las plantillas de issue cubren informes de errores, lecturas anómalas, sugerencias de funciones y problemas de traducción; para dudas de uso, utilice [Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). Cada issue debe tratar un solo problema o solicitud.
+- Las plantillas de issue cubren informes de errores, lecturas anómalas, compatibilidad de hardware, sugerencias de funciones y problemas de traducción; para dudas de uso, utilice [Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). Cada issue debe tratar un solo problema o solicitud.
 - Antes de sugerir una función, consulte las [solicitudes no previstas](../../docs/not-planned.md) (en chino).
 - Los informes de errores y lecturas anómalas requieren información de diagnóstico: en **Acerca de**, haga clic en **Copiar información de diagnóstico** y pegue el contenido (versión, estado de ejecución, hardware y configuración de pantalla). Si una versión anterior no tiene este botón o Argus no puede iniciarse, indique la versión completa de Argus, la versión de Windows y el método de instalación.
 - Los informes de errores y lecturas anómalas deben adjuntar registros de diagnóstico; los issues sin registros se cerrarán directamente. Los registros se encuentran en **Acerca de → Abrir carpeta de registro**; si Argus no inicia, introduzca `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics` en la barra de direcciones del Explorador de archivos. Adjunte los registros correspondientes al momento del problema e indique la hora y la zona horaria. En caso de bloqueo del sistema o pantalla azul, utilice registros existentes y no vuelva a provocar el fallo solo para rellenar el formulario.
+- Cuando Argus indique que un hardware aún no es compatible, utilice la plantilla de compatibilidad de hardware: en **Acerca de → Compatibilidad de hardware**, haga clic en **Ver**, luego en **Copiar informe** y pegue el resultado. No es necesario adjuntar registros. El contenido del informe y los pasos siguientes se explican en [compatibilidad de hardware](../../docs/guide/hardware-support.md) (en chino). Antes de escribir código de compatibilidad, lea [cómo añadir hardware](../../docs/development/hardware-support.md) (en chino).
 - No publique vulnerabilidades de seguridad de forma abierta; comuníquelas en privado según la [política de seguridad](../SECURITY.md) (en chino).
 
 ## Solicitudes de cambios (PR)

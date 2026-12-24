@@ -1,0 +1,499 @@
+//! What the desktop monitor's tiles and matrix share: their colours over a
+//! background of any opacity, a value with its mark, and the bars and
+//! curves of a block (`desk_blocks`). Colour is left to the bars and the
+//! curves; text is amber or red only past a limit, under a ▲ then.
+use super::*;
+use argus_view_logic::desk_blocks::{Block, Cell as Value, STEPS};
+use gpui_kit::gpui::ContentMask;
+
+/// The blocks to draw and how; and, in the monitor's window, where each
+/// was drawn.
+pub(in crate::frontend) struct Shown<'a> {
+    pub blocks: &'a [Block],
+    pub look: &'a DesktopMonitor,
+    pub inks: Inks,
+    pub spots: Option<Spots>,
+}
+
+/// The colours of the monitor over a background `background` opaque.
+#[derive(Clone, Copy)]
+pub(in crate::frontend) struct Inks {
+    tile: Hsla,
+    line: Hsla,
+    track: Hsla,
+    muted: Hsla,
+    faint: Hsla,
+    /// A value while no limit is past: the text's, or one's own.
+    value: Hsla,
+    high: Hsla,
+    critical: Hsla,
+    /// Behind the text once little lies under it: dark under light text.
+    halo: Option<Hsla>,
+}
+
+/// How wide the panel is, logical pixels: as chosen for the tiles, as wide
+/// as its readings at their widest for the matrix.
+pub(in crate::frontend) fn width(shown: &Shown, window: &Window, cx: &App) -> f32 {
+    match shown.look.style {
+        DeskStyle::Matrix => matrix::width(shown.blocks, shown.look.columns, window, cx),
+        _ => f32::from(shown.look.tiles_width),
+    }
+}
+
+/// The tiles in rows across `width`, or the matrix, as wide as it is.
+pub(in crate::frontend) fn panel(
+    shown: &Shown,
+    width: f32,
+    p: &Palette,
+    window: &Window,
+    cx: &App,
+) -> Div {
+    match shown.look.style {
+        DeskStyle::Matrix => matrix::panel(shown, p, window, cx),
+        _ => tiles::panel(shown, width, p, window, cx),
+    }
+}
+
+/// The strip in the tiles' or the matrix's look, going on under its first
+/// row at `room` pixels; `extent` learns the width and height it takes.
+pub(in crate::frontend) fn strip(
+    shown: &Shown,
+    room: f32,
+    extent: Rc<Cell<Option<(f32, f32)>>>,
+    p: &Palette,
+    window: &Window,
+    cx: &App,
+) -> Div {
+    match shown.look.style {
+        DeskStyle::Matrix => matrix::strip(shown, room, extent, p, window, cx),
+        _ => tiles::strip(shown, room, extent, p, window, cx),
+    }
+}
+
+impl Inks {
+    pub fn new(look: &DesktopMonitor, p: &Palette) -> Self {
+        let background = background(look);
+        let own = (look.value_color_mode == crate::settings::ColorMode::Custom)
+            .then(|| crate::settings::parse_hex_color(&look.value_color))
+            .flatten()
+            .map(custom_hsla);
+        let bare = background < HALO_BELOW;
+        Self {
+            tile: p.layer_strong.opacity(background),
+            line: p.stroke.opacity(background),
+            track: p.stroke_strong,
+            muted: if bare { p.ink.opacity(0.86) } else { p.muted },
+            faint: if bare { p.ink.opacity(0.74) } else { p.faint },
+            value: own.unwrap_or(p.ink),
+            high: p.heat,
+            critical: p.danger,
+            halo: halo(background, p),
+        }
+    }
+
+    pub fn level(&self, level: Level) -> Option<Hsla> {
+        match level {
+            Level::Normal => None,
+            Level::High => Some(self.high),
+            Level::Critical => Some(self.critical),
+        }
+    }
+
+    pub fn title(&self) -> Hsla {
+        self.muted
+    }
+
+    pub fn faint(&self) -> Hsla {
+        self.faint
+    }
+
+    /// A tile's box.
+    pub fn tiled(&self, tile: Div) -> Div {
+        tile.rounded(px(RADIUS))
+            .bg(self.tile)
+            .border_1()
+            .border_color(self.line)
+    }
+
+    /// `line` cut short with an ellipsis where it does not fit. The box that
+    /// cuts it leaves its halo a pixel on either side.
+    pub fn cut(&self, line: Div) -> Div {
+        div()
+            .flex_shrink_1()
+            .min_w_0()
+            .overflow_hidden()
+            .mx(px(-1.))
+            .px(px(1.))
+            .child(line.min_w_0().text_ellipsis())
+    }
+
+    /// `text` in `color`, over its halo where it needs one.
+    pub fn write(
+        &self,
+        text: impl Into<SharedString>,
+        size: f32,
+        weight: FontWeight,
+        color: Hsla,
+    ) -> Div {
+        let line = div()
+            .flex_none()
+            .whitespace_nowrap()
+            .text_size(theme::font(size))
+            .font_weight(weight)
+            .text_color(color);
+        haloed(line, text.into(), self.halo)
+    }
+}
+
+pub(super) const RADIUS: f32 = 6.;
+
+/// `text` without its unit, where another value beside it writes it.
+pub(super) fn figures(text: &str) -> String {
+    pieces(text)
+        .into_iter()
+        .filter(|(_, unit)| !unit)
+        .map(|(piece, _)| piece)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The unit both values of a pair are written in, when it is one.
+pub(super) fn shared_unit(values: &[Value]) -> Option<String> {
+    let unit = |value: &Value| match pieces(&value.text).as_slice() {
+        [(_, false), (unit, true)] => Some(unit.clone()),
+        _ => None,
+    };
+    match values {
+        [one, two] => unit(one).filter(|of| unit(two).as_ref() == Some(of)),
+        _ => None,
+    }
+}
+
+/// A value: its figures, then its unit smaller, on one baseline, left to
+/// right in any interface; past a limit both in its colour.
+pub(super) fn written(text: &str, value: &Value, size: Face, weight: FontWeight, i: &Inks) -> Div {
+    let level = i.level(value.level);
+    let figure = if value.quiet {
+        i.faint
+    } else {
+        level.unwrap_or(i.value)
+    };
+    let unit = level.unwrap_or(i.muted);
+    let display = (size.display && !value.quiet).then(theme::display_font);
+    let shown = div().flex().flex_none().items_baseline().children(
+        pieces(text)
+            .into_iter()
+            .enumerate()
+            .map(|(index, (piece, is_unit))| {
+                // A reason in words is no unit.
+                let (size, color, weight) = if value.quiet {
+                    (size.unit, i.faint, FontWeight::NORMAL)
+                } else if is_unit {
+                    (size.unit, unit, FontWeight::NORMAL)
+                } else {
+                    (size.figure, figure, weight)
+                };
+                i.write(piece, size, weight, color)
+                    .when(index > 0, |piece| {
+                        piece.ml(px(if is_unit { 2.5 } else { 4. }))
+                    })
+                    .when_some(display.clone().filter(|_| !is_unit), |piece, face| {
+                        piece.font_family(face)
+                    })
+            }),
+    );
+    left_to_right(shown).flex_none()
+}
+
+/// How wide `written` draws `text`.
+pub(super) fn written_width(
+    text: &str,
+    size: Face,
+    weight: FontWeight,
+    window: &Window,
+    cx: &App,
+) -> f32 {
+    pieces(text)
+        .iter()
+        .enumerate()
+        .map(|(index, (piece, unit))| {
+            let gap = match (index, unit) {
+                (0, _) => 0.,
+                (_, true) => 2.5,
+                _ => 4.,
+            };
+            gap + if *unit {
+                text_width(piece, size.unit, FontWeight::NORMAL, false, window, cx)
+            } else {
+                text_width(piece, size.figure, weight, size.display, window, cx)
+            }
+        })
+        .sum()
+}
+
+/// The room a value keeps: what its widest text takes, or its own where
+/// that is wider.
+pub(super) fn reserved(
+    value: &Value,
+    size: Face,
+    weight: FontWeight,
+    window: &Window,
+    cx: &App,
+) -> f32 {
+    written_width(&value.widest, size, weight, window, cx).max(written_width(
+        &value.text,
+        size,
+        weight,
+        window,
+        cx,
+    ))
+}
+
+/// The face of the readings after a block's first.
+pub(super) const REST: Face = Face {
+    figure: 11.5,
+    unit: 11.5,
+    display: false,
+};
+/// The room between a mark and its value.
+pub(super) const MARK_GAP: f32 = 4.;
+
+/// A reading after a block's first, as one line: ▲ past a limit, its mark
+/// where it has one, its value.
+pub(super) fn rest(value: &Value, size: Face, i: &Inks) -> Div {
+    let quiet = size.figure <= REST.figure;
+    let shown = if quiet && i.level(value.level).is_none() {
+        // As small as a unit, it is as faint as one.
+        let muted = Inks {
+            value: i.muted,
+            ..*i
+        };
+        written(&value.text, value, size, FontWeight::NORMAL, &muted)
+    } else {
+        written(&value.text, value, size, FontWeight::NORMAL, i)
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_baseline()
+        .children(warning(value.level, 8., i).map(|mark| mark.mr(px(3.)).self_center()))
+        .when(!value.mark.is_empty(), |line| {
+            line.child(
+                i.write(value.mark.clone(), 11.5, FontWeight::NORMAL, i.muted)
+                    .mr(px(MARK_GAP)),
+            )
+        })
+        .child(shown)
+}
+
+/// How wide `rest` draws `value` at its widest, without its ▲.
+pub(super) fn rest_width(value: &Value, size: Face, window: &Window, cx: &App) -> f32 {
+    let mark = if value.mark.is_empty() {
+        0.
+    } else {
+        MARK_GAP + text_width(&value.mark, 11.5, FontWeight::NORMAL, false, window, cx)
+    };
+    mark + reserved(value, size, FontWeight::NORMAL, window, cx)
+}
+
+/// ▲, `size` pixels across, for a value past a limit.
+pub(super) fn warning(level: Level, size: f32, i: &Inks) -> Option<Div> {
+    let color = i.level(level)?;
+    let mark = canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let mut path = PathBuilder::fill();
+            path.move_to(point(bounds.center().x, bounds.top()));
+            path.line_to(point(bounds.right(), bounds.bottom()));
+            path.line_to(point(bounds.left(), bounds.bottom()));
+            path.close();
+            if let Ok(path) = path.build() {
+                window.paint_path(path, color);
+            }
+        },
+    )
+    .size_full();
+    Some(div().flex_none().w(px(size)).h(px(size * 0.88)).child(mark))
+}
+
+/// A bar `height` high filled as far as its value goes towards its limit,
+/// or its track alone while the value is unknown.
+pub(super) fn track(value: &Value, height: f32, color: Hsla, i: &Inks) -> Div {
+    let fill = value.fill.map(|fill| f32::from(fill) / f32::from(STEPS));
+    div()
+        .w_full()
+        .h(px(height))
+        .rounded(px(height / 2.))
+        .bg(i.track)
+        .overflow_hidden()
+        .children(fill.map(|fill| {
+            div()
+                .h_full()
+                .w(relative(fill))
+                .rounded(px(height / 2.))
+                .bg(i.level(value.level).unwrap_or(color))
+        }))
+}
+
+/// Where a tile's text lies over its curve, from its top left corner: the
+/// lines are fainter there. `side` reaches down the whole tile, `band`
+/// across its top.
+#[derive(Clone, Copy)]
+pub(super) struct Behind {
+    pub side: f32,
+    pub band: f32,
+}
+
+/// How strong a line is behind text, and how far it takes to come back.
+const FAINT: f32 = 0.26;
+const FADE: f32 = 30.;
+
+/// Paints a block's recent values over the whole of its bounds, their top
+/// the upper limit: the first series over an even area, the second (what a
+/// pair sends or writes) fainter.
+pub(super) fn curve(series: Vec<Vec<u16>>, behind: Behind, color: Hsla) -> Canvas<()> {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let (left, right) = (f32::from(bounds.left()), f32::from(bounds.right()));
+            let (top, bottom) = (f32::from(bounds.top()), f32::from(bounds.bottom()));
+            let step = (right - left) / (CURVE_SAMPLES - 1) as f32;
+            let place = |series: &[u16]| {
+                let count = series.len();
+                series
+                    .iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        let up = f32::from(*value) / f32::from(STEPS);
+                        (
+                            right - step * (count - 1 - index) as f32,
+                            top + 1. + (bottom - top - 2.) * (1. - up),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            };
+            if let Some(first) = series.first().filter(|series| series.len() > 1)
+                && let Some(path) = area(&place(first), left, bottom)
+            {
+                window.paint_path(path, color.opacity(0.11));
+            }
+            // The first series is drawn last, over the other.
+            for (index, series) in series.iter().enumerate().rev() {
+                if series.len() < 2 {
+                    continue;
+                }
+                let points = place(series);
+                let (width, strength) = if index == 0 { (1.5, 1.) } else { (1.25, 0.5) };
+                let mut line = PathBuilder::stroke(px(width));
+                for (at, (x, y)) in points.iter().enumerate() {
+                    let point = point(px(*x), px(*y));
+                    if at == 0 {
+                        line.move_to(point);
+                    } else {
+                        line.line_to(point);
+                    }
+                }
+                let Ok(path) = line.build() else {
+                    continue;
+                };
+                // The gradient runs over the path's own bounds.
+                let start = points[0].0;
+                let span = (right - start).max(1.);
+                let at = |x: f32| ((left + x - start) / span).clamp(0., 1.);
+                let (from, to) = (at(behind.side), at(behind.side + FADE));
+                let faded = linear_gradient(
+                    90.,
+                    linear_color_stop(color.opacity(FAINT * strength), from),
+                    linear_color_stop(color.opacity(strength), to.max(from + 0.001)),
+                );
+                let within = |from: f32, to: f32| ContentMask {
+                    bounds: Bounds::from_corners(
+                        point(bounds.left(), px(from)),
+                        point(bounds.right(), px(to)),
+                    ),
+                };
+                let edge = (top + behind.band).min(bottom);
+                if behind.band > 0. {
+                    window.with_content_mask(Some(within(top, edge)), |window| {
+                        window.paint_path(path.clone(), color.opacity(FAINT * strength));
+                    });
+                }
+                window.with_content_mask(Some(within(edge, bottom)), |window| {
+                    window.paint_path(path, faded);
+                });
+            }
+        },
+    )
+}
+
+/// The area under `points` down to `bottom`, its lower corners round as the
+/// tile's are.
+fn area(points: &[(f32, f32)], left: f32, bottom: f32) -> Option<Path> {
+    let at = |x: f32, y: f32| point(px(x), px(y));
+    let (first, last) = (points.first()?, points.last()?);
+    let round = |y: f32| RADIUS.min((bottom - y).max(0.));
+    let mut path = PathBuilder::fill();
+    path.move_to(at(first.0, first.1));
+    for (x, y) in &points[1..] {
+        path.line_to(at(*x, *y));
+    }
+    let corner = round(last.1);
+    path.line_to(at(last.0, bottom - corner));
+    path.curve_to(at(last.0 - corner, bottom), at(last.0, bottom));
+    // A history that starts part way across has no corner of the tile's.
+    let corner = if first.0 <= left + 1. {
+        round(first.1)
+    } else {
+        0.
+    };
+    path.line_to(at(first.0 + corner, bottom));
+    path.curve_to(at(first.0, bottom - corner), at(first.0, bottom));
+    path.close();
+    path.build().ok()
+}
+
+/// `groups` one after the other, `gap` apart and as wide as they are,
+/// going on in a row under the first at `room` pixels; `extent` learns the
+/// width and height they take with `pad` around them.
+pub(super) fn flow(
+    groups: Vec<Div>,
+    room: f32,
+    gap: f32,
+    pad: f32,
+    extent: Rc<Cell<Option<(f32, f32)>>>,
+) -> Div {
+    let right = Rc::new(Cell::new(0_f32));
+    let probe = |right: Rc<Cell<f32>>| {
+        canvas(
+            move |bounds, _, _| right.set(right.get().max(f32::from(bounds.right()))),
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0()
+    };
+    let children = groups
+        .into_iter()
+        .map(|group| group.relative().flex_none().child(probe(right.clone())))
+        .collect::<Vec<_>>();
+    div()
+        .relative()
+        .w(px(room))
+        .flex()
+        .flex_wrap()
+        .items_stretch()
+        .gap(px(gap))
+        .p(px(pad))
+        .children(children)
+        .child(
+            // Reached after the groups: where they end is known.
+            canvas(
+                move |bounds, _, _| {
+                    let width = right.get() - f32::from(bounds.left()) + pad;
+                    extent.set(Some((width, f32::from(bounds.size.height))));
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        )
+}

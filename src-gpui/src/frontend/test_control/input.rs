@@ -15,14 +15,23 @@ impl Desktop {
         {
             // A dialog's fields, or the page's own boxes (`historyReadingSearch`).
             for (key, value) in fields {
+                // The editor keeps what is typed as it is typed.
+                let kept = self.editor.text_box(key);
                 let input = self
                     .overlay
                     .forms
                     .get(key)
                     .or_else(|| self.overlay.inputs.get(key))
-                    .cloned();
+                    .cloned()
+                    .or_else(|| self.rules.text_box(key))
+                    .or_else(|| kept.clone());
                 if let (Some(input), Some(value)) = (input, value.as_str()) {
-                    input.update(cx, |state, cx| state.set_value(value, window, cx));
+                    input.update(cx, |state, cx| {
+                        state.set_value(value, window, cx);
+                        if kept.is_some() {
+                            cx.emit(InputEvent::Change);
+                        }
+                    });
                 }
             }
         }
@@ -113,6 +122,8 @@ impl Desktop {
                     self.reveal_in_dialog(modal.id, bounds),
                     "reveal: no dialog body for {anchor}"
                 );
+            } else if control["in"].as_str() == Some("editor") {
+                self.editor.scroll_to(bounds);
             } else {
                 let rail = match self.nav.page {
                     Page::Settings => &mut self.nav.settings_rail,

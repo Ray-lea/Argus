@@ -108,8 +108,8 @@ pub(super) struct ChartComposition {
     /// The visuals of a tree a complete frame replaced, for the next tree.
     spare: Option<Skeleton>,
     output: Option<ChartOutput>,
-    /// How long complete frames have occupied the old tree's backing surface.
-    flat_since: Option<std::time::Instant>,
+    /// Complete frames occupying the old tree's backing surface.
+    flat: Option<chart_output::Handoff>,
     skipped: Option<FrameKey>,
     unavailable: bool,
     /// The software rasterizer draws the layers (`compositing_adapter`).
@@ -1742,7 +1742,7 @@ impl D3D11Renderer {
     /// A cached tree and its next fully painted frame must enter the same
     /// compositor transaction stream. Reattaching the flip chain here can
     /// expose its last presented chart position for one refresh.
-    pub(super) fn present_chart_frame(&mut self, scene: &Scene) -> Result<bool> {
+    pub(super) fn present_chart_frame(&mut self, scene: &Scene, uploaded: bool) -> Result<bool> {
         let Some(comp) = &mut self.direct_composition else {
             return Ok(false);
         };
@@ -1756,7 +1756,7 @@ impl D3D11Renderer {
             return Ok(false);
         }
         if comp.charts.unavailable
-            || comp.charts.flat_output_expired()
+            || comp.charts.handoff_due(uploaded)
             || comp.charts.standard_sdr != Some(true)
             || output.size != (self.width, self.height)
             || !scene.surfaces.is_empty()
@@ -1809,6 +1809,7 @@ impl D3D11Renderer {
             output.bitmap.partial(changed.as_ref())
         };
         output.bitmap.trace_copy("flat", dirty);
+        crate::frame_trace::record(29, dirty.map_or(0, |d| d.len() as u64));
         if let Some(dirty) = dirty {
             for rect in dirty {
                 output.bitmap.copy(devices, source, Some(*rect), None)?;
@@ -1816,6 +1817,7 @@ impl D3D11Renderer {
         } else {
             output.bitmap.copy(devices, source, None, None)?;
         }
+        crate::frame_trace::record(30, 0);
         unsafe {
             if let Some(tree) = tree {
                 output.root.RemoveAllVisuals()?;
@@ -1831,9 +1833,12 @@ impl D3D11Renderer {
             }
             crate::ui_activity::commit(|| comp.comp_device.Commit())?;
         }
+        comp.charts
+            .flat
+            .get_or_insert_with(chart_output::Handoff::new)
+            .committed();
         r.backdrop_damage = suffix;
         if let Some(tree) = comp.charts.tree.take() {
-            comp.charts.flat_since = Some(std::time::Instant::now());
             let spare = tree.spare();
             comp.charts.dynamic_pool = tree
                 .layers
@@ -3214,7 +3219,7 @@ impl D3D11Renderer {
             .take()
             .unwrap_or_else(|| scene_cache::Snapshot::stationary(scene));
         charts.output = output;
-        charts.flat_since = None;
+        charts.flat = None;
         charts.admission("installed", tree_bytes, budget);
         charts.tree = Some(Tree {
             _layer_count: crate::memory_stats::Layers::new(layers.len()),
@@ -3835,9 +3840,10 @@ impl ChartComposition {
     pub(super) fn active(&self) -> bool {
         self.tree.is_some() || self.output.is_some()
     }
-    fn flat_output_expired(&self) -> bool {
-        self.flat_since
-            .is_some_and(|since| since.elapsed() >= std::time::Duration::from_secs(2))
+    fn handoff_due(&self, uploaded: bool) -> bool {
+        self.flat
+            .as_ref()
+            .is_some_and(|flat| flat.due(uploaded, self.software_device))
     }
     pub(super) fn moving_tree(&self) -> bool {
         self.tree.is_some()
@@ -3911,7 +3917,7 @@ impl ChartComposition {
     pub(super) fn deactivate(&mut self) {
         // A swap-chain frame has taken over. Give back the previous page's
         // surface pool when the flat handoff outlasted a normal tree rebuild.
-        if self.flat_output_expired() {
+        if self.handoff_due(false) {
             self.release_surface_pool("flat-timeout");
         }
         self.dynamic_budget = None;
@@ -3925,7 +3931,7 @@ impl ChartComposition {
         self.bars.clear();
         self.bars.shrink_to(16);
         self.output = None;
-        self.flat_since = None;
+        self.flat = None;
         self.tree = None;
         self.spare = None;
         self.skipped = None;

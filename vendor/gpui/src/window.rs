@@ -87,6 +87,8 @@ mod argus_text_audit;
 
 pub use a11y::A11ySubtreeBuilder;
 pub use argus_retained::PaintedPrimitive;
+#[cfg(target_os = "windows")]
+pub use argus_retained::UploadedChart;
 pub use argus_text_audit::AuditedText;
 use native_view::NativeViewState;
 pub use native_view::{NativeView, NativeViewId};

@@ -2,6 +2,50 @@
 //! presented scene without a new paint.
 use super::*;
 
+/// A regenerable, single-frame image in one window's sprite atlas.
+/// Unlike ordinary images this has no CPU fallback. The chart checks the
+/// key in prepaint after a device reset and rasterizes the current sample.
+#[cfg(target_os = "windows")]
+#[derive(Clone, Copy)]
+pub struct UploadedChart {
+    window: WindowId,
+    id: crate::ImageId,
+    tint: u32,
+}
+
+#[cfg(target_os = "windows")]
+impl UploadedChart {
+    /// The original frame's identity, independent of atlas slot reuse.
+    pub fn id(self) -> crate::ImageId {
+        self.id
+    }
+
+    fn key(self) -> AtlasKey {
+        self.id.atlas_key(0, self.tint != 0)
+    }
+
+    fn tile(self, window: &Window) -> Result<Option<AtlasTile>> {
+        if self.window != window.handle.window_id() {
+            return Ok(None);
+        }
+        window
+            .sprite_atlas
+            .get_or_insert_with(self.key(), &mut || Ok(None))
+    }
+
+    /// Checks the key, never a stale tile index, after atlas invalidation.
+    pub fn is_resident(self, window: &Window) -> bool {
+        matches!(self.tile(window), Ok(Some(_)))
+    }
+
+    /// Filtered curves bypass the ordinary image LRU and own just this key.
+    pub fn release(self, window: &Window) {
+        if self.window == window.handle.window_id() {
+            window.sprite_atlas.remove(&self.key());
+        }
+    }
+}
+
 /// A decorative primitive whose layout and hit boxes remain fixed. Handles are
 /// valid only until the next full window draw; callers redraw on a failed update.
 #[derive(Clone, Copy)]
@@ -169,6 +213,62 @@ impl Window {
                 )))
             })?
             .expect("image tile");
+        self.paint_filtered_tile(
+            bounds,
+            tile,
+            data.id,
+            frame_index,
+            data.coverage_tint(),
+            filter,
+        )
+    }
+
+    /// Stage a chart without placing a transparent sprite in the scene.
+    /// On success the caller can drop the source pixels immediately.
+    #[cfg(target_os = "windows")]
+    pub fn upload_chart(&mut self, data: &RenderImage) -> Result<UploadedChart> {
+        self.invalidator.debug_assert_paint();
+        let image = UploadedChart {
+            window: self.handle.window_id(),
+            id: data.id,
+            tint: data.coverage_tint(),
+        };
+        self.sprite_atlas
+            .get_or_insert_with(image.key(), &mut || {
+                let bytes = data.as_bytes(0).context("missing chart frame")?;
+                Ok(Some((data.size(0), Cow::Borrowed(bytes))))
+            })?
+            .context("chart upload failed")?;
+        Ok(image)
+    }
+
+    /// Paint the uploaded frame with the normal chart filter and clip.
+    #[cfg(target_os = "windows")]
+    pub fn paint_uploaded_chart(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        image: UploadedChart,
+        in_scene: bool,
+    ) -> Result<Option<PaintedPrimitive>> {
+        self.invalidator.debug_assert_paint();
+        let tile = image.tile(self)?.context("chart atlas entry invalidated")?;
+        let filter = if in_scene {
+            PolychromeSprite::IN_SCENE_AREA_FILTER
+        } else {
+            PolychromeSprite::PREMULTIPLIED_AREA_FILTER
+        };
+        self.paint_filtered_tile(bounds, tile, image.id, 0, image.tint, filter)
+    }
+
+    fn paint_filtered_tile(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        tile: AtlasTile,
+        id: crate::ImageId,
+        frame_index: usize,
+        tint: u32,
+        filter: u32,
+    ) -> Result<Option<PaintedPrimitive>> {
         let content_mask = self.snapped_content_mask();
         let sprite = PolychromeSprite {
             order: 0,
@@ -180,7 +280,7 @@ impl Window {
             tile,
             opacity: self.element_opacity(),
             #[cfg(target_os = "windows")]
-            coverage_tint: data.coverage_tint(),
+            coverage_tint: tint,
         };
         if !sprite.has_retained_bounds() {
             self.next_frame.scene.insert_primitive(sprite);
@@ -200,7 +300,7 @@ impl Window {
                 generation: window.paint_generation,
                 operation,
                 layer,
-                image: Some((data.id, frame_index, data.coverage_tint() != 0)),
+                image: Some((id, frame_index, tint != 0)),
                 background: None,
                 culled_mask,
             }

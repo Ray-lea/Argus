@@ -122,18 +122,29 @@ pub(crate) fn wake_on_cloaking(wake: &Arc<FrameWake>) {
     });
 }
 
-unsafe extern "system" fn cloaking_changed(
-    _hook: HWINEVENTHOOK,
-    _event: u32,
-    _hwnd: HWND,
-    object: i32,
-    _child: i32,
-    _thread: u32,
-    _time: u32,
-) {
-    if object != OBJID_WINDOW.0 {
-        return;
+/// Whether the desktop itself cannot be seen: see [`set_desktop_unseen`].
+static DESKTOP_UNSEEN: AtomicBool = AtomicBool::new(false);
+
+/// The host found that nobody can see the desktop, such as while the session
+/// is locked or the display is off, or that it can be seen again. No window
+/// is presentable meanwhile: windows keep their demand, are reported hidden
+/// and are drawn at the next vblank after the desktop returns. Windows leaves
+/// them visible and uncloaked, and `Present` does not report occlusion every
+/// time, so an animation would otherwise go on drawing at the refresh
+/// rate. Call it on the thread that owns the windows; it wakes an idle clock.
+pub fn set_desktop_unseen(unseen: bool) {
+    if DESKTOP_UNSEEN.swap(unseen, Ordering::AcqRel) != unseen {
+        wake_clock();
     }
+}
+
+/// Whether the host reported that nobody can see the desktop.
+pub fn desktop_unseen() -> bool {
+    DESKTOP_UNSEEN.load(Ordering::Acquire)
+}
+
+/// Wakes the clock of this thread's windows.
+fn wake_clock() {
     // `try_with`: the thread's locals may be gone while it exits.
     let wake = CLOAK_WAKE.try_with(|slot| {
         slot.try_borrow()
@@ -145,6 +156,20 @@ unsafe extern "system" fn cloaking_changed(
     }
 }
 
+unsafe extern "system" fn cloaking_changed(
+    _hook: HWINEVENTHOOK,
+    _event: u32,
+    _hwnd: HWND,
+    object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    if object == OBJID_WINDOW.0 {
+        wake_clock();
+    }
+}
+
 /// What one window needs from the frame clock, shared by the window (UI
 /// thread) and the clock thread.
 pub(crate) struct FrameDemand {
@@ -152,6 +177,7 @@ pub(crate) struct FrameDemand {
     vblanks: AtomicU8,
     /// The window is inside `draw_window`.
     painting: AtomicBool,
+    posted: AtomicBool,
     clock: Arc<FrameWake>,
 }
 
@@ -160,6 +186,7 @@ impl FrameDemand {
         Self {
             vblanks: AtomicU8::new(0),
             painting: AtomicBool::new(false),
+            posted: AtomicBool::new(false),
             clock,
         }
     }
@@ -170,6 +197,23 @@ impl FrameDemand {
         if self.vblanks.swap(1, Ordering::AcqRel) == 0 {
             self.clock.wake();
         }
+    }
+
+    /// A posted frame must not accumulate behind another draw. While a draw
+    /// is active, leave an ordinary invalid region for the next WM_PAINT.
+    pub(crate) fn post_frame(&self, post: impl FnOnce() -> bool) -> bool {
+        if self.painting.load(Ordering::Acquire) {
+            return false;
+        }
+        if self.posted.swap(true, Ordering::AcqRel) || post() {
+            return true;
+        }
+        self.posted.store(false, Ordering::Release);
+        false
+    }
+
+    pub(crate) fn take_posted(&self) -> bool {
+        self.posted.swap(false, Ordering::AcqRel)
     }
 
     /// Asks for an invalidation `count` vblanks from now without delaying an

@@ -9,6 +9,14 @@ pub(super) struct EnergyCounter {
 }
 
 impl EnergyCounter {
+    pub fn interval_ms(&self, now: Instant) -> Option<u32> {
+        let (_, before, _) = self.previous?;
+        now.saturating_duration_since(before)
+            .as_millis()
+            .try_into()
+            .ok()
+    }
+
     pub fn sample(&mut self, value: Option<u64>, unit: f64, now: Instant) -> Option<f32> {
         let Some(value) = value.filter(|_| unit.is_finite() && unit > 0.0) else {
             self.previous = None;

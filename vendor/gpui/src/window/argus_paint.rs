@@ -78,6 +78,30 @@ impl Window {
         result
     }
 
+    /// Paints `f` at the opacity of `transform` (its other values do not
+    /// count) between the window's `left` and `right`, and as it is beside
+    /// them: one side of a wide element, cached views and fills across the
+    /// edge included, fades alone. The opacity is read whenever the scene is
+    /// built, as with [`Self::with_live_transform`]. Call during paint.
+    pub fn with_live_band<R>(
+        &mut self,
+        transform: &crate::LiveTransform,
+        left: Pixels,
+        right: Pixels,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.invalidator.debug_assert_paint();
+        // On whole device pixels, so that the parts of a fill meet.
+        let edge = |x: Pixels| ScaledPixels(x.scale(self.scale_factor()).0.round());
+        let (left, right) = (edge(left), edge(right));
+        self.next_frame
+            .scene
+            .push_live_band(transform.clone(), left, right);
+        let result = f(self);
+        self.next_frame.scene.pop_transform();
+        result
+    }
+
     /// Paints `f` clipped to `bounds` without changing content masks, layout
     /// or hit testing (clips nest, with transforms too). Unlike an overflow
     /// clip, a cached view painted inside replays its last paint under a new

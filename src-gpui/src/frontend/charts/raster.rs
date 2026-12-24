@@ -7,7 +7,9 @@ use super::geometry::{DASH_PERIOD, DASH_STRETCH, Extent, clipped_run, run_phases
 pub(super) use super::geometry::{DashPhases, geometry_key};
 use super::geometry::{Input, density, extent, key, reduced_density};
 pub(super) use super::sprites::paint_dot;
-use super::sprites::{IN_FLIGHT, MAX_IN_FLIGHT_BYTES, Reservation, Texture, release_sparks};
+use super::sprites::{
+    ChartImage, IN_FLIGHT, MAX_IN_FLIGHT_BYTES, Reservation, Texture, release_sparks,
+};
 #[cfg(test)]
 use super::sprites::{MAX_BUILD_BYTES, MAX_DIMENSION, RasterBudget, straight_bgra};
 pub(in crate::frontend) use super::sprites::{Surface, sparkline_image};
@@ -98,7 +100,7 @@ impl Cache {
             .is_some_and(|texture| Some(texture.content) == self.requested_content);
         if current || same {
             if let Some(previous) = self.texture.take() {
-                let _ = window.drop_image(previous.image);
+                previous.image.release(window, None);
             }
             self.texture = texture;
             self.key = Some(revision);
@@ -153,7 +155,7 @@ pub(super) fn retained_rasters(cx: &App) -> argus_core::diagnostics::memory::Est
                 && let Some(texture) = &cache.read(cx).texture
             {
                 size.count += 1;
-                size.bytes += texture.image.as_bytes(0).map_or(0, <[u8]>::len);
+                size.bytes += texture.image.bytes();
             }
         }
     });
@@ -166,13 +168,12 @@ pub(in crate::frontend) fn memory_snapshot(cx: &App) -> Value {
     let mut displayed = HashMap::new();
     let mut ready = HashMap::new();
     let mut pending_count = 0;
-    let bytes = |image: &RenderImage| image.as_bytes(0).map_or(0, <[u8]>::len);
     CACHES.with_borrow(|entries| {
         for (cache, surface) in entries {
             if let Some(cache) = cache.upgrade() {
                 let cache = cache.read(cx);
                 if let Some(texture) = &cache.texture {
-                    displayed.insert(texture.image.id, bytes(&texture.image));
+                    displayed.insert(texture.image.id(), texture.image.bytes());
                 }
                 if let Some(pending) = &cache.pending {
                     pending_count += 1;
@@ -182,14 +183,14 @@ pub(in crate::frontend) fn memory_snapshot(cx: &App) -> Value {
                         .lock()
                         .unwrap_or_else(|e| e.into_inner());
                     if let Some(Some(texture)) = result.as_ref() {
-                        ready.insert(texture.image.id, bytes(&texture.image));
+                        ready.insert(texture.image.id(), texture.image.bytes());
                     }
                 }
             }
             if let Some(surface) = surface.upgrade()
                 && let Some(image) = &surface.borrow().image
             {
-                displayed.insert(image._image.id, bytes(&image._image));
+                displayed.insert(image.image.id(), image.image.bytes());
             }
         }
     });
@@ -221,7 +222,7 @@ pub(in crate::frontend) fn release_all(window: &mut Window, cx: &mut App) {
             cache.key = None;
             cache.empty = false;
             if let Some(texture) = cache.texture.take() {
-                let _ = window.drop_image(texture.image);
+                texture.image.release(window, None);
             }
         });
         if let Some(surface) = surface.upgrade()
@@ -252,9 +253,8 @@ fn cache(plot: &TimePlot, window: &mut Window, cx: &mut App) -> Entity<Cache> {
             }
             if let Some(texture) = cache.texture.take() {
                 cx.defer(move |cx| {
-                    let _ = handle.update(cx, |_, window, cx| {
-                        cx.drop_image(texture.image, Some(window))
-                    });
+                    let _ =
+                        handle.update(cx, |_, window, cx| texture.image.release(window, Some(cx)));
                 });
             }
         })
@@ -296,11 +296,12 @@ pub(super) fn prepare(
     let alone = plot.redraw_alone.then(|| window.current_view());
     cache.update(cx, |cache, cx| {
         cache.alone = alone;
-        if reduced != cache.reduced {
+        let lost = cache.texture.as_ref().is_some_and(|t| t.image.lost(window));
+        if reduced != cache.reduced || lost {
             cache.cancel_pending();
             cache.key = None;
             if let Some(texture) = cache.texture.take() {
-                let _ = window.drop_image(texture.image);
+                texture.image.release(window, None);
             }
             *plot.image_surface.borrow_mut() = Surface::default();
         }
@@ -335,7 +336,7 @@ pub(super) fn prepare(
             }
             cache.cancel_pending();
             if let Some(previous) = cache.texture.take() {
-                let _ = window.drop_image(previous.image);
+                previous.image.release(window, None);
             }
             cache.key = Some(revision);
             cache.empty = true;
@@ -406,7 +407,8 @@ pub(super) fn paint(plot: &TimePlot, bounds: Bounds<Pixels>, window: &mut Window
     cache.update(cx, |cache, cx| {
         // Nothing of these series yet (a first display, another device): wait
         // for the raster rather than show the chart without its curve.
-        if !cache.shows(plot.content())
+        if !plot.prewarming
+            && !cache.shows(plot.content())
             && let Some(Pending {
                 started,
                 slot,
@@ -442,7 +444,7 @@ pub(super) fn paint(plot: &TimePlot, bounds: Bounds<Pixels>, window: &mut Window
         }
         let Some(texture) = cache
             .texture
-            .as_ref()
+            .as_mut()
             .filter(|texture| texture.content == plot.content())
         else {
             // Nothing of these series yet; never show another device's curve.
@@ -453,9 +455,18 @@ pub(super) fn paint(plot: &TimePlot, bounds: Bounds<Pixels>, window: &mut Window
             };
             return;
         };
+        // The history card redraws its own curves. Keep the uploaded tile
+        // through the fade, but no second copy of the BGRA or coverage bytes.
+        #[cfg(target_os = "windows")]
+        if plot.redraw_alone && plot.live_clock.is_none() {
+            texture.image.upload(window);
+            if plot.prewarming {
+                return;
+            }
+        }
         let mut surface = super::sprites::ImageSurface {
             handle: None,
-            _image: texture.image.clone(),
+            image: texture.image.clone(),
             offset: texture.offset,
             size: texture.size,
             plot_size: texture.plot_size,
@@ -467,14 +478,24 @@ pub(super) fn paint(plot: &TimePlot, bounds: Bounds<Pixels>, window: &mut Window
         };
         let image_bounds = surface.bounds_at(plot, bounds, plot.end);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            #[cfg(target_os = "windows")]
-            let painted = if texture.has_fill {
-                window.paint_image_subpixel_in_scene(image_bounds, texture.image.clone(), 0)
-            } else {
-                window.paint_image_subpixel_premultiplied(image_bounds, texture.image.clone(), 0)
+            let painted = match &texture.image {
+                #[cfg(target_os = "windows")]
+                ChartImage::Uploaded(image) => {
+                    window.paint_uploaded_chart(image_bounds, *image, texture.has_fill)
+                }
+                #[cfg(target_os = "windows")]
+                ChartImage::Pixels(image) if texture.has_fill => {
+                    window.paint_image_subpixel_in_scene(image_bounds, image.clone(), 0)
+                }
+                #[cfg(target_os = "windows")]
+                ChartImage::Pixels(image) => {
+                    window.paint_image_subpixel_premultiplied(image_bounds, image.clone(), 0)
+                }
+                #[cfg(not(target_os = "windows"))]
+                ChartImage::Pixels(image) => {
+                    window.paint_image_subpixel(image_bounds, image.clone(), 0)
+                }
             };
-            #[cfg(not(target_os = "windows"))]
-            let painted = window.paint_image_subpixel(image_bounds, texture.image.clone(), 0);
             match painted {
                 Ok(handle) => {
                     surface.handle = handle;
@@ -533,7 +554,8 @@ mod tests {
         rc::Rc,
         sync::{Arc, atomic::AtomicBool},
     };
-    fn bgra(image: &gpui_kit::gpui::RenderImage) -> Cow<'_, [u8]> {
+    fn bgra(image: &super::ChartImage) -> Cow<'_, [u8]> {
+        let image = image.pixels();
         let bytes = image.as_bytes(0).unwrap();
         let tint = image.coverage_tint();
         if tint == 0 {
@@ -583,10 +605,65 @@ mod tests {
             readout: Default::default(),
             captions: None,
             redraw_alone: false,
+            prewarming: false,
             raster_span: None,
             corner: 0.,
         }
     }
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn uploaded_history_pixels_can_be_dropped_and_atlas_loss_is_detected() {
+        use gpui_test::{
+            AppContext, Context, IntoElement, Render, RenderImage, Styled, TestAppContext, Window,
+            canvas,
+        };
+        struct Probe(Rc<Cell<bool>>);
+        impl Render for Probe {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let ran = self.0.clone();
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        for pixels in [
+                            RenderImage::from_coverage(
+                                image::GrayImage::new(32, 16),
+                                [24, 96, 128],
+                            ),
+                            RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(
+                                32, 16,
+                            ))]),
+                        ] {
+                            let source = Arc::new(pixels);
+                            let weak = Arc::downgrade(&source);
+                            let id = source.id;
+                            let mut frame = super::ChartImage::Pixels(source);
+                            assert!(frame.bytes() > 0);
+                            frame.upload(window);
+                            assert_eq!(frame.bytes(), 0);
+                            assert!(weak.upgrade().is_none());
+                            assert_eq!(frame.id(), id);
+                            assert!(!frame.lost(window));
+                            let super::ChartImage::Uploaded(tile) = frame else {
+                                unreachable!()
+                            };
+                            window.paint_uploaded_chart(bounds, tile, true).unwrap();
+                            tile.release(window);
+                            assert!(frame.lost(window));
+                        }
+                        ran.set(true);
+                    },
+                )
+                .size_full()
+            }
+        }
+        let mut cx = TestAppContext::single();
+        let ran = Rc::new(Cell::new(false));
+        let window = cx.add_window(|_, _| Probe(ran.clone()));
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        assert!(ran.get());
+    }
+
     #[cfg(target_os = "windows")]
     #[test]
     fn coverage_images_retain_the_overlapping_fill_and_stroke_alpha() {
@@ -610,14 +687,14 @@ mod tests {
             rasterize_in(&input, 8).unwrap().image
         };
         let mask = draw(&p);
-        assert_eq!(mask.coverage_tint(), 0xff28b8e0);
+        assert_eq!(mask.pixels().coverage_tint(), 0xff28b8e0);
         // A differently coloured clock layer with no visible ticks selects
         // the multicolour representation while drawing the identical shapes.
         p.ticks = Some((Arc::new(Vec::new()), rgb(0x445566).into()));
         let color = draw(&p);
-        assert_eq!(color.coverage_tint(), 0);
-        let alpha = mask.as_bytes(0).unwrap();
-        let pixels = color.as_bytes(0).unwrap();
+        assert_eq!(color.pixels().coverage_tint(), 0);
+        let alpha = mask.pixels().as_bytes(0).unwrap();
+        let pixels = color.pixels().as_bytes(0).unwrap();
         assert_eq!(alpha.len() * 4, pixels.len());
         assert!(alpha.iter().any(|a| (1..230).contains(a)));
         assert!(
@@ -667,7 +744,15 @@ mod tests {
         assert!((121..135).contains(&layout.width));
         let texture = rasterize(&input).unwrap();
         assert_eq!(texture.plot_size, large);
-        assert!(texture.image.as_bytes(0).unwrap().iter().any(|&b| b != 0));
+        assert!(
+            texture
+                .image
+                .pixels()
+                .as_bytes(0)
+                .unwrap()
+                .iter()
+                .any(|&b| b != 0)
+        );
     }
     #[test]
     fn large_charts_fit_the_reduced_working_budget() {
@@ -680,7 +765,7 @@ mod tests {
             let layout = super::extent(&input).unwrap();
             assert!(layout.working_bytes <= 4 << 20);
             let image = rasterize(&input).unwrap();
-            assert!(image.image.size(0).width.0 > 0);
+            assert!(image.image.pixels().size(0).width.0 > 0);
         }
     }
     #[test]
@@ -853,13 +938,13 @@ mod tests {
         let shift = shift.round() as usize;
         let (from, to) = (column(&a, 3000.) as usize, column(&a, 9000.) as usize);
         let (wa, wb) = (
-            a.image.size(0).width.0 as usize,
-            b.image.size(0).width.0 as usize,
+            a.image.pixels().size(0).width.0 as usize,
+            b.image.pixels().size(0).width.0 as usize,
         );
         let (pa, pb) = (bgra(&a.image), bgra(&b.image));
         let row = |tex: &Texture, y: usize| {
             y.checked_sub((f32::from(tex.offset.y) * 2.).round() as usize)
-                .filter(|&r| r < tex.image.size(0).height.0 as usize)
+                .filter(|&r| r < tex.image.pixels().size(0).height.0 as usize)
         };
         // Compared premultiplied, as the renderer averages texels. The same
         // shapes moved by whole texels can still round a coordinate to the
@@ -912,7 +997,7 @@ mod tests {
         p.curve_fade = Some((0.3, 0.7));
         let texture = rasterize(&Input::new(&p, size(px(100.), px(40.)), 2.)).unwrap();
         assert!(texture.offset.x < px(-10.));
-        let width = texture.image.size(0).width.0 as usize;
+        let width = texture.image.pixels().size(0).width.0 as usize;
         let bytes = bgra(&texture.image);
         let column = |x: f32| {
             let x = ((x - f32::from(texture.offset.x)) * 2.) as usize;
@@ -935,7 +1020,7 @@ mod tests {
             (80., Some(50.)),
         ]);
         let texture = rasterize(&Input::new(&p, size(px(100.), px(40.)), 2.)).unwrap();
-        let width = texture.image.size(0).width.0 as usize;
+        let width = texture.image.pixels().size(0).width.0 as usize;
         let bytes = bgra(&texture.image);
         let alpha = |x: f32| {
             let x = ((x - f32::from(texture.offset.x)) * 2.) as usize;
@@ -965,7 +1050,7 @@ mod tests {
         let layout = super::extent(&input).unwrap();
         assert_eq!((layout.first_row, layout.rows), (0, 80));
         let texture = rasterize(&input).unwrap();
-        let width = texture.image.size(0).width.0 as usize;
+        let width = texture.image.pixels().size(0).width.0 as usize;
         let bytes = bgra(&texture.image);
         let alpha = |x: f32, y: usize| {
             let x = ((x - f32::from(texture.offset.x)) * 2.) as usize;

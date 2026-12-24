@@ -88,6 +88,7 @@
   "workingSet": "Conjunto de trabalho",
   "commit": "Tamanho da confirmação",
   "peak": " (pico {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "Trocas de contexto",
   "pageFaults": "Falhas de página",
   "eventRate": "{value}/s",

@@ -7,7 +7,7 @@
 - 视觉方向以用户确认方案与应用自身视觉体系（`resources/theme.json`）为准，不引入外部设计规则库；参考网站先照实际做法实现再加设计，配色、字号先出方案由用户挑选（首页标题不用超大字号与霓虹色）。
 - Argus 标志保持平面清晰，不加光晕/发光/光环，也不作光源；致谢卡片一张只展示一位支持者。
 - 顶栏保留 GitHub 图标/星标数、搜索、主题、语言与下载入口；多语言变长时扩展或换行，不隐藏已有信息。
-- 文档外观与交互沿用 fumadocs.dev Spacious 布局与组件，`src/styles/docs.css` 只改强调色、字体与中文排版；侧栏图标在 `scripts/content.mjs` 的 `pageIcons` 登记并在 `src/lib/source.ts` 逐个引入（避免整包引入 lucide）。首页样式在 `site` 层，类名不要与 Tailwind 工具类同名（如 `grid`、`table`）。
+- 文档外观与交互沿用 fumadocs.dev Spacious 布局与组件，`src/styles/docs.css` 只改强调色、字体、中文排版、标题层级与表格列宽：中文在 600 与 700 字重下渲染相同，标题层级靠字号、颜色与章节分隔线区分，不靠加粗；表格首列须能换行，不要整列禁止换行；侧栏图标在 `scripts/content.mjs` 的 `pageIcons` 登记并在 `src/lib/source.ts` 逐个引入（避免整包引入 lucide）。首页样式在 `site` 层，类名不要与 Tailwind 工具类同名（如 `grid`、`table`）。
 
 ## 首页演示与多语言
 

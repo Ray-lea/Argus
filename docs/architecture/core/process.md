@@ -32,9 +32,9 @@
 
 ### 查询句柄与按需读取
 
-`process/handles.rs` 按运行实例缓存轻量查询句柄，每个实例一个，打开时按 `NtBirthTicks` 核对 `GetProcessTimes` 以防止 PID 复用。句柄用于读取效率模式、I/O 与内存优先级、混合架构处理器上的 CPU 集及进程退出后的最终周期读数；挂起进程仅在全部线程处于挂起状态时才查询冻结标记（`frozen`）。窗口最小化或隐藏到托盘期间（`Collector::set_background(true)`），已读取过优先级与效率模式的运行实例直接复用缓存属性，省去后台轮询的逐进程内核查询。
+`process/handles.rs` 按运行实例缓存轻量查询句柄，每个实例一个，打开时按 `NtBirthTicks` 核对 `GetProcessTimes` 以防止 PID 复用。句柄用于读取效率模式、I/O 与内存优先级、CPU 集与相关性，以及进程退出后的最终周期读数；挂起进程仅在全部线程处于挂起状态时才查询冻结标记（`frozen`）。窗口最小化或隐藏到托盘期间（`Collector::set_background(true)`），已读取过优先级与效率模式的运行实例直接复用缓存属性，省去后台轮询的逐进程内核查询。
 
-每轮进程采样和每次设置 CPU 集时，按活动逻辑处理器数量检查缓存。数量变化时，重新按处理器组和组内编号匹配 CPU 集与核心类型。拓扑读取不完整或 CPU 集枚举、匹配失败时，停用旧映射，5 秒后可重试。已确认的同构处理器跳过逐进程 CPU 集查询。
+每轮进程采样和每次设置可用的核心时，按活动逻辑处理器数量检查缓存。数量变化时，重新枚举 CPU 集，并按处理器组和组内编号建立对应关系。枚举失败时停用旧映射，5 秒后可重试。快照的 `coreLimits` 记录两种限制，包含全部逻辑处理器的限制视为不限制；读取失败时为空值。
 
 完整快照中的线程数归零时，立即释放句柄；首次发现的零线程记录也不建立缓存句柄。这样，采集器持有的引用不会让已退出的进程长期驻留。退出前最后一段 CPU 与 I/O 计数仍从该快照计算。挂起的进程保留线程和查询句柄。
 
@@ -181,7 +181,9 @@
 
 ### 文件描述与图标
 
-`meta.rs` 在后台线程解析显示名称、公司名和图标（PNG），按路径缓存，不在采样线程重复读取文件。本地未打包程序先按已知目录映射查询 `shell:AppsFolder` 中的开始菜单显示名称（包括 `explorer.exe` 的 `Microsoft.Windows.Explorer`），未命中时回退可执行文件的 `FileDescription`。普通路径使用外壳图标，`GLOBALROOT` 等扩展路径通过 `SHDefExtractIconW` 读取可执行文件的资源。Windows 组件结合系统组件目录与版本资源识别。
+`meta.rs` 在后台线程解析显示名称、公司名和图标（PNG），按路径缓存，不在采样线程重复读取文件。本地未打包程序先按已知目录映射查询 `shell:AppsFolder` 中的开始菜单显示名称（包括 `explorer.exe` 的 `Microsoft.Windows.Explorer`），未命中时回退可执行文件的 `FileDescription`。若 `FileDescription` 仅含程序名且以 `.exe` 结尾，显示前剥离多余的 `.exe` 扩展名。
+
+普通路径使用外壳图标，`GLOBALROOT` 等扩展路径通过 `SHDefExtractIconW` 读取可执行文件的资源。Windows 组件结合系统组件目录与版本资源识别。
 
 缓存每分钟检查一次空闲条目，超过 10 分钟的路径和包版本随其独占的图标回收。内容相同的图标共用一份 PNG。显示中的快照持有 PNG 引用，暂停和隐藏后仍可显示原图标。回收后的图标 ID 永不复用。
 
@@ -189,7 +191,7 @@
 
 `package.rs` 读取 MSIX 包的 AUMID、包全名和本地化显示名，并用清单的 `Executable` 识别应用主进程、用 `VisualElements` 的 `AppListEntry` 判断开始菜单是否列出该应用；其他进程保留各自的文件描述。新进程出现时，`process.rs` 用缓存的查询句柄读取应用包标识，每个约 5 µs。
 
-进程行的 `app_id` 为 AUMID，按应用视图据此合并同一应用的进程（`argus_view_logic::model::AppKeys`）。外壳不认识的 AUMID（各应用包 Runtime Broker 的专用标识）在解析后清除，进程只保留 `package`；解析完成前先按 AUMID 分组。`listed_app` 标记开始菜单列出的应用的主进程，被 Windows 冻结后仍归入**应用**分组。
+进程行的 `app_id` 为 AUMID，按应用视图据此合并同一应用的进程（`argus_view_logic::model::AppKeys`）。外壳不认识的 AUMID（各应用包 Runtime Broker 的专用标识）在解析后清除，进程只保留 `package`；解析完成前先按 AUMID 分组。`listed_app` 标记开始菜单列出的应用主进程，在代表进程选举中优先代表整组。
 
 普通权限打不开的进程读不到应用包标识，如以 LocalSystem 运行的打包服务。这类进程的映像位于 `WindowsApps\<包全名>\` 下时，取该包全名作为 `package`，按应用视图把它归入该包唯一运行的应用。
 
@@ -197,9 +199,9 @@
 
 ### WebView2 进程
 
-`webview.rs` 识别其他应用启动的 WebView2 进程，按父进程、创建时间、会话和运行时路径归组，解析结果按实例缓存。启动参数读取失败时最多尝试三次。快照仅包含宿主名称、图标和进程角色。WebView2 进程的命令行复用解析时读到的值。
+`webview.rs` 识别其他应用启动的 WebView2 进程，按父进程、创建时间、会话和运行时路径归组，解析结果按实例缓存。启动参数读取失败时最多尝试三次。快照包含宿主标识、名称、图标和进程角色，命令行复用解析时读到的值。当启动器退出或经 COM 激活导致父进程链断开时，若 PerfLib `Work Unit` 报告了经核验的同会话存活宿主（`App Owner PID`），回退用该宿主补全归属与图标。
 
-按应用视图下，宿主仍在运行且不属于 `windows_core` 时，内嵌的 WebView2 进程随父进程链并入宿主应用，展开后子行仍保留页面标题与角色标签。宿主已退出或由 `explorer.exe` 等系统核心宿主启动时，同一运行时实例的 WebView2 进程聚为单独一行。应用包宿主的 WebView2 继承宿主的 AUMID，按应用包合并。
+按应用视图下，宿主仍在运行且不属于固定隔离进程时，内嵌的 WebView2 进程沿父进程链或已核验的 `Work Unit` 宿主并入宿主应用，展开后子行保留页面标题与角色标签。宿主已退出或由 `explorer.exe` 等系统核心宿主启动时，同一运行时实例的 WebView2 进程聚为单独一行。应用包宿主的 WebView2 继承宿主的包身份，按应用包合并。
 
 ### 浏览器子进程
 
@@ -218,9 +220,11 @@
 
 `app_windows.rs` 用 `EnumWindows` 找出拥有任务栏窗口的进程，界面据此判断是否归入**应用**分组，每次约 0.3–0.7 ms。任务栏窗口按以下规则判断：
 
-- 窗口可见、无所有者，排除工具窗口、桌面与任务栏。
+- 窗口可见、无可见所有者（`GW_OWNER` 指向隐藏窗口时仍计入），排除工具窗口（`WS_EX_TOOLWINDOW`）、不激活叠层窗口（`WS_EX_NOACTIVATE`）、桌面与任务栏；显式声明 `WS_EX_APPWINDOW` 的窗口例外。
 - 排除被 DWM 隐藏的窗口，计入其他虚拟桌面上的窗口。
-- 打包应用的外框窗口归到其中核心窗口所属的进程。
+- 打包应用的外框窗口（`ApplicationFrameWindow`）按子窗口或 `0xA91B` 属性归到内部核心窗口所属进程。外框被 Shell 隐藏时仅在 `WCA_VISIBLE_FOR_SWITCHING` 为真（如最小化后被冻结或位于其他虚拟桌面）时计入，预启动或已关闭的挂起 UWP 应用不计入。
+- 同一次顶层窗口枚举顺带记录拥有可见、未被隐藏且面积非零的顶层窗的进程，排除桌面、任务栏、`0×0` 的 `PseudoConsoleWindow` 与跨进程被拥有弹窗。该结果与采集器按实例保持的“曾拥有任务栏窗口”粘性标记合并写入 `window_detached`，供按应用视图脱离异名父进程而不强制归入**应用**。
+- 可见的 `PseudoConsoleWindow` 另取其 `GW_OWNER` 所属进程作为控制台宿主（`console_host_pid`）。采集器按实例在宿主存活期间粘性保持该归属，外部宿主退出时转为粘性脱离，避免被托管的命令行进程回弹到原启动器下。
 
 每轮采样同时经 `app_windows::windows` 按从前到后的枚举顺序，将这些任务栏窗口连同所属 PID、顶层窗口句柄与标题记入 `Snapshot::windows`。标题用 `InternalGetWindowText` 读入固定栈缓冲（最多 512 个 UTF-16 码元）。不使用 `GetWindowTextW` 或 `GetWindowTextLengthW`：它们向窗口发送 `WM_GETTEXT`，采样线程可能与 Argus 自身的界面线程互相等待，也可能卡在无响应的窗口上。
 
@@ -244,20 +248,34 @@
 
 ### 分类
 
-按名称排序时的三类分组沿用系统任务管理器的规则（Windows 11 26300 上实测，名单取自 `Taskmgr.exe`）。进程行带两个 Windows 标记：
+按名称排序时的三类分组沿用系统任务管理器的规则（Windows 11 26100 上对照 `TaskManagerDataLayer.dll` 与 `Taskmgr.exe` 实现）。进程行在分类与聚合上区分三项标记：
 
-- `windows_core`：**Windows 进程**分组，由 `process/category.rs` 判断。进程须是关键进程（`IsProcessCritical`）、内核伪进程，或是系统任务管理器固定列出的系统程序。
+- `windows_core`：**Windows 进程**分组，由 `process/category.rs` 判断。满足内核伪进程、核心系统路径，或非打包进程的关键标记（`IsProcessCritical`）即置位。
+- `non_aggregatable`：固定不可聚合隔离（对应原生 `AggregateEntitiesByFixedRules`）。覆盖内核伪进程、核心系统路径与 `System32\WerFault.exe`，不含运行时 `IsProcessCritical`；与 `windows_core` 相同时省略序列化以兼容旧快照。
 - `windows_process`：系统目录内具有 Windows 组件版本信息的程序与内核伪进程，范围更大，供**隐藏系统进程**、泄漏检测与自动化接口使用。
 
-固定列出的系统程序包括 Windows 目录下的 `explorer.exe`，以及 `System32` 下的 `svchost.exe`、`csrss.exe`、`lsass.exe`、`dwm.exe`、`conhost.exe`、`sihost.exe` 等会话与服务程序。名单另含后台任务宿主、`WerFault.exe`，以及 Internet Explorer 与旧版 Defender 目录下的程序，完整名单见源码。路径按 Windows 目录与 Program Files 目录比较，不区分大小写。
+核心系统路径包括 Windows 目录下的 `explorer.exe` 与旧版 Defender 目录下的两项。`System32` 下则收录 `svchost.exe`、`csrss.exe`、`lsass.exe`、`dwm.exe`、`conhost.exe`、`sihost.exe` 等会话与服务宿主。`backgroundTaskHost.exe`、`backgroundTransferHost.exe` 与 `iexplore.exe` 均不列入核心路径或固定隔离。
 
-关键标记用缓存的查询句柄读取，每次约 0.3 µs。服务宿主在启动服务时才把自己标为关键进程，因此每个实例在前 10 次采样中重复读取，读到后不再读取。当前账户无法打开的进程只按路径与内核伪进程判断。
+关键标记用缓存的查询句柄读取，每次约 0.3 µs，打包进程跳过查询。服务宿主在启动服务时才把自己标为关键进程，因此每个实例在前 10 次采样中重复读取，读到后不再读取。当前账户无法打开的进程只按路径与内核伪进程判断。
 
-按应用视图的合并（`model::AppKeys`）沿用系统任务管理器 `SemanticAggregationManager` 的优先级规则。`windows_core` 进程既不并入父进程，也不吸收子进程（自身带应用包 AUMID 的除外）；应用包进程按 AUMID 或唯一运行应用的包全名合并。
+界面按一行的全部成员决定分类（`model::SectionKind::of`）。任一成员拥有任务栏窗口（含最小化后仍在切换器中的挂起 UWP 应用）或属于 `pwahelper.exe`（`ProcessRow::in_apps`），整行归入**应用**。预启动或已关闭且不在任务栏上的挂起 UWP 应用留在**后台进程**。
 
-其余进程在可见父进程非 `windows_core` 且先于自身启动时，若父子可执行文件名相同，或子进程自身不属于应用（`!ProcessRow::in_apps`），则沿父进程链合并到链首。拥有独立任务栏窗口的异名子进程脱离为独立行，链顶为孤立 WebView2 进程时按运行时实例合并。进程启动、退出，或路径、包身份、窗口与核心标记变化时，界面时间线重新计算全部进程所属的行。
+除 WebView2 外的成员全部为 `windows_core` 时归入 **Windows 进程**，其余为**后台进程**。历史页的实时分类使用同一组标记。进程表的**类型**列（`Row::column_text`）与图标下方的应用标示（`Row::app_mark`）按同一规则逐行判断，不依赖排序列与分组标题。
 
-界面按一行的全部成员决定分类（`model::SectionKind::of`）。任一成员拥有任务栏窗口，或是被冻结的开始菜单应用主进程（`ProcessRow::in_apps`），整行归入**应用**。除 WebView2 外的成员全部为 `windows_core` 时归入 **Windows 进程**，其余为**后台进程**。历史页的实时分类使用同一组标记。进程表的**类型**列（`Row::column_text`）与图标下方的应用标示（`Row::app_mark`）按同一规则逐行判断，不依赖排序列与分组标题。
+### 按应用聚合
+
+按应用视图的合并（`model::AppKeys`）沿用系统任务管理器 `SemanticAggregationManager` 的优先级顺序：
+
+1. **固定隔离**：`non_aggregatable` 进程优先级最高。即便携带应用包身份（如打包应用派生的 `conhost.exe` 或 `WerFault.exe`），也既不并入父进程，也不吸收子进程；`roster.merge` 首拍占位行也按固定核心宿主名预判，避免新进程首拍闪入父组。
+2. **PWA 辅助进程**：映像名包含 `pwahelper.exe` 的进程提升为独立顶层根，归入**应用**分组并继续吸收自身无窗口子进程。
+3. **应用包聚合**：显式排除 MSIX `Notepad.exe`（多实例各自成行），并保留无 AUMID 的打包进程。采集层解析 `AppxManifest.xml` 中未设 `AppListEntry="none"` 的应用数（`package_apps`）并按包全名缓存。
+4. **父子链与默认根**：带 `console_host_pid` 且未自行脱离的进程优先并入真实终端宿主（外部宿主不可用时不回退启动器）。其余进程沿存活、非固定隔离且先启动的父进程合并（同名必合，异名在 `!detaches_from_parent` 时合并）。独立托盘与非零可见窗借 `window_detached` 脱离，断链 WebView2 可回退已核验 `Work Unit` 宿主。
+
+隐藏规则过滤可见成员时，父子链仍穿透被隐藏的中间进程向上寻找最高的可见祖先，避免拆散同一应用；仅当整条祖先链均不可见时，各可见子进程各自独立成行。
+
+应用包聚合按 `package_apps` 决定合并键。清单应用数 `<= 1` 时按 `PackageFamilyName` 合并整个包家族，涵盖 Runtime Broker、后台任务宿主与打包服务。应用数 `> 1` 时按 AUMID 分别成组，不把无 AUMID 的代理并入单个应用。清单未就绪时回退到按 AUMID 与唯一运行应用归组。
+
+组代表进程选举（`lead_order`）优先主应用与窗口进程，避免 WebView2、被托管的控制台子进程、Runtime Broker 与后台任务宿主抢占组名。进程启动、退出，或路径、包身份、清单应用数、窗口、控制台宿主、固定隔离与核心标记变化时，界面时间线重新计算全部进程所属的行。
 
 ## 每进程资源
 
@@ -328,6 +346,10 @@
 #### 事件与速率
 
 事件 ID 与操作码按提供者区分。解析 TCP / UDP、IPv4 / IPv6 的收发字节，排除重传和复制事件。
+
+两种来源的数据事件都以 PID、字节数、目标地址和源地址开头。`traffic.rs` 按地址把本机回环与对外流量分开累计，任一端为 `127.0.0.0/8`、`::1` 或其 IPv4 映射地址，或两端为同一个非零地址时归为回环。通过本机局域网 IP 访问自身时，Windows 报告的两端地址相同。地址缺失或载荷过短时按对外流量计数；本机两个不同 IP 之间的流量不识别为回环。
+
+在 Windows 11（26100）上的对照实测中，系统任务管理器对 `127.0.0.1`、`::1` 与本机局域网 IP 的流量均显示为 0，它的进程流量来自 SRUM 与 Ndu 驱动，回环流量也不出现在网络适配器的计数中。
 
 本地与服务客户端随采样周期换算速率，最短统计窗口为 0.5 秒，容许 50 ms 的调度与 IPC 抖动，并校验进程实例。服务通过 `take_bytes` 维护多读者的累计计数。
 

@@ -184,6 +184,8 @@ impl Desktop {
                 self.reading_grid(cells, width),
             ));
         }
+        // Said in place of "no timings": what is missing is support for them.
+        let hint = self.support_hint(hardware_support::SupportScope::Memory, cx);
         let mut notes = Vec::new();
         for (state, key) in [
             (data.timing_state, "noTiming"),
@@ -191,6 +193,7 @@ impl Desktop {
         ] {
             let message = match state {
                 SensorState::Ready => continue,
+                SensorState::Unsupported if key == "noTiming" && hint.is_some() => continue,
                 SensorState::NoData | SensorState::Unsupported => {
                     label(&format!("performance.memory.{key}"))
                 }
@@ -209,6 +212,7 @@ impl Desktop {
                     .into_any_element(),
             );
         }
+        cards.extend(hint);
         cards
     }
 }

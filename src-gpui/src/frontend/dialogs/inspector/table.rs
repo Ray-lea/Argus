@@ -14,7 +14,7 @@ pub(in crate::frontend) struct InspectionTable {
     columns: Vec<Column>,
     width: f32,
     font: Pixels,
-    locale: argus_core::i18n::Locale,
+    language: argus_core::i18n::Revision,
     horizontal: Option<ScrollHandle>,
 }
 
@@ -196,7 +196,7 @@ impl Desktop {
         // Match the modal's width and account for body padding and table rails.
         let width = (f32::from(window.bounds().size.width) - 80.).clamp(240., 916.);
         let font = theme::font(13.);
-        let locale = argus_core::i18n::locale();
+        let language = argus_core::i18n::revision();
         let table = self
             .overlay
             .inspector_table
@@ -209,7 +209,7 @@ impl Desktop {
                             columns: Vec::new(),
                             width: 0.,
                             font: px(0.),
-                            locale,
+                            language,
                             horizontal: None,
                         },
                         window,
@@ -235,7 +235,7 @@ impl Desktop {
             if data.kind != kind
                 || data.width != width
                 || data.font != font
-                || data.locale != locale
+                || data.language != language
                 || data.columns.is_empty()
             {
                 let scale = f32::from(font) / 13.;
@@ -267,7 +267,7 @@ impl Desktop {
                 data.report = report;
                 data.width = width;
                 data.font = font;
-                data.locale = locale;
+                data.language = language;
                 state.refresh(cx);
             } else if !same_report {
                 // DataTable keeps dragged widths in its column groups. A row
