@@ -183,8 +183,10 @@ export function format(report) {
       }
       const all = row.pairs > 1 ? "all " : "";
       const agreement = row.lower === row.pairs ? `${all}lower` : row.higher === row.pairs ? `${all}higher` : row.lower + row.higher === 0 ? "equal" : `${row.lower} lower, ${row.higher} higher`;
+      // "all lower" covers only the pairs that have this figure on both sides.
+      const partial = row.pairs < pairs ? ` (${row.pairs} of ${pairs})` : "";
       lines.push(
-        `  ${name.padEnd(22)}${row.base.toFixed(digits).padStart(10)}${row.new.toFixed(digits).padStart(10)}${percent(row.change).padStart(9)}  ${`${percent(row.least)} … ${percent(row.most)}`.padEnd(17)}${agreement}`,
+        `  ${name.padEnd(22)}${row.base.toFixed(digits).padStart(10)}${row.new.toFixed(digits).padStart(10)}${percent(row.change).padStart(9)}  ${`${percent(row.least)} … ${percent(row.most)}`.padEnd(17)}${agreement}${partial}`,
       );
     }
   }

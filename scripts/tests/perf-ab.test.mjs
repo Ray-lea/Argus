@@ -66,6 +66,23 @@ test("cycle deltas need the same processes at both marks, in any order", () => {
   assert.equal(figures().mcyclesPerSecond, null);
 });
 
+test("a row that some pairs are missing from says how many it covers", () => {
+  const pair = (fresh, missing = false) => {
+    const run = result(fresh, 1200);
+    if (missing) run.events[1].processes.pop();
+    return { base: phaseFigures(result(12e9, 1200)), new: phaseFigures(run) };
+  };
+  const text = (...pairs) => format(compare(pairs)).join("\n");
+  const partial = text(pair(9e9), pair(9e9, true), pair(9e9));
+  assert.match(partial, /Mcycles\/frame .*all lower \(2 of 3\)$/m);
+  assert.match(partial, /Mcycles\/s .*all lower \(2 of 3\)$/m);
+  assert.match(partial, /private MiB .*equal$/m);
+  assert.match(text(pair(9e9, true), pair(9e9)), /Mcycles\/s .* lower \(1 of 2\)$/m);
+  assert.match(text(pair(9e9), pair(15e9), pair(9e9, true)), /Mcycles\/s .*1 lower, 1 higher \(2 of 3\)$/m);
+  assert.match(text(pair(9e9), pair(9e9)), /Mcycles\/s .*all lower$/m);
+  assert.match(text(pair(9e9, true)), /Mcycles\/s\s+-\s+-$/m);
+});
+
 test("end-of-phase memory covers the job across adapters and preserves missing readings", () => {
   const run = result(100, 10, { privateWorkingSetMiB: 32 });
   const mark = run.events[1];
