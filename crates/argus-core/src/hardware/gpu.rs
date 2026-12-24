@@ -303,6 +303,10 @@ struct Adapter {
     /// Consecutive ticks where all D3DKMT statistics queries failed (e.g. eGPU
     /// removed or adapter reset).
     failed_samples: u8,
+    /// Whether the adapter has a fan whose speed its driver reports: true once
+    /// it has turned, else what NVML answered. None while neither is known.
+    has_fan: Option<bool>,
+    fan_count_query: Retry,
 }
 
 /// The engine's highest clock is what the adapter can reach ("the max
@@ -605,12 +609,13 @@ impl GpuTracker {
                     }
                 }
                 Access::Read => {
+                    let mut rpm = None;
                     if let Some(perf) = a.perf_query.query(now, || {
                         let mut perf = D3DKMT_ADAPTER_PERFDATA::default();
                         query_info(a.handle, KMTQAITYPE_ADAPTERPERFDATA, &mut perf).then_some(perf)
                     }) {
                         stats.temperature = adapter_temperature(perf.Temperature);
-                        stats.fan_rpm = fan_rpm(perf.FanRPM);
+                        rpm = Some(perf.FanRPM);
                         stats.power = (perf.Power > 0).then(|| perf.Power as f32 / 10.0);
                         stats.memory_clock_mhz = mhz(perf.MemoryFrequency);
                     }
@@ -645,6 +650,14 @@ impl GpuTracker {
                             // counters; it is no reason to stop asking.
                             a.driver_busy = util > 0.0;
                         }
+                        if rpm == Some(0) && a.has_fan.is_none() {
+                            a.has_fan = a
+                                .fan_count_query
+                                .query(now, || nvml.has_fan(bus, device, function));
+                        }
+                    }
+                    if let Some(rpm) = rpm {
+                        stats.fan_rpm = fan_rpm(rpm, &mut a.has_fan);
                     }
                     if let Some(node) = a.node_3d
                         && let Some(perf) = a.node_perf_query.query(now, || {
@@ -1032,6 +1045,8 @@ fn describe(
             clock_max_mhz: None,
             driver_busy: false,
             failed_samples: 0,
+            has_fan: None,
+            fan_count_query: Retry::default(),
         },
         has_location,
     ))
@@ -1066,9 +1081,19 @@ fn adapter_temperature(deci_celsius: u32) -> Option<f32> {
 
 /// Tachometer speed in RPM. Mobile GPUs whose fans belong to the laptop EC can
 /// expose `0xFFFF` (`65_535`) or `u32::MAX` in `D3DKMT_ADAPTER_PERFDATA.FanRPM`.
+/// Zero is a stopped fan on an adapter known to have one; on any other it may
+/// as well be a driver that does not report the speed. A fan that turns is
+/// known from then on.
 #[cfg(any(windows, test))]
-fn fan_rpm(rpm: u32) -> Option<u32> {
-    (1..=20_000).contains(&rpm).then_some(rpm)
+fn fan_rpm(rpm: u32, has_fan: &mut Option<bool>) -> Option<u32> {
+    match rpm {
+        0 => (*has_fan == Some(true)).then_some(0),
+        1..=20_000 => {
+            *has_fan = Some(true);
+            Some(rpm)
+        }
+        _ => None,
+    }
 }
 
 /// Thermal limit in °C from `D3DKMT_ADAPTER_PERFDATACAPS.TemperatureMax`. WDK
@@ -1160,6 +1185,23 @@ mod tests {
     }
 
     #[test]
+    fn a_stopped_fan_reads_zero_only_on_an_adapter_known_to_have_one() {
+        assert_eq!(fan_rpm(0, &mut Some(true)), Some(0));
+        for mut has_fan in [None, Some(false)] {
+            let before = has_fan;
+            assert_eq!(fan_rpm(0, &mut has_fan), None);
+            assert_eq!(fan_rpm(u16::MAX as u32, &mut has_fan), None);
+            assert_eq!(has_fan, before);
+            // Once it has turned, it reads zero at rest.
+            assert_eq!(fan_rpm(1_200, &mut has_fan), Some(1_200));
+            assert_eq!(fan_rpm(0, &mut has_fan), Some(0));
+            // An invalid speed does not make it unknown again.
+            assert_eq!(fan_rpm(u32::MAX, &mut has_fan), None);
+            assert_eq!(fan_rpm(0, &mut has_fan), Some(0));
+        }
+    }
+
+    #[test]
     fn perfdata_bounds_handle_amd_whole_celsius_caps_and_reject_sentinel_rpm() {
         assert_eq!(max_temperature(false, 1000), None);
         assert_eq!(max_temperature(true, 0), None);
@@ -1170,10 +1212,11 @@ mod tests {
         assert_eq!(max_temperature(true, 399), None);
         assert_eq!(max_temperature(true, u16::MAX as u32), None);
 
-        assert_eq!(fan_rpm(0), None);
-        assert_eq!(fan_rpm(2_566), Some(2_566));
-        assert_eq!(fan_rpm(u16::MAX as u32), None);
-        assert_eq!(fan_rpm(u32::MAX), None);
+        for mut has_fan in [None, Some(false), Some(true)] {
+            assert_eq!(fan_rpm(2_566, &mut has_fan), Some(2_566));
+            assert_eq!(fan_rpm(u16::MAX as u32, &mut has_fan), None);
+            assert_eq!(fan_rpm(u32::MAX, &mut has_fan), None);
+        }
 
         assert_eq!(adapter_temperature(0), None);
         assert_eq!(adapter_temperature(550), Some(55.0));
