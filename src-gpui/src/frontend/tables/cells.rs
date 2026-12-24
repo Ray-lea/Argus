@@ -147,7 +147,7 @@ struct StyleKey {
     small_font: Pixels,
     font_family: SharedString,
     mono_font: SharedString,
-    locale: argus_core::i18n::Locale,
+    language: argus_core::i18n::Revision,
     byte_unit: ByteUnit,
 }
 
@@ -163,7 +163,7 @@ impl StyleKey {
             small_font: theme::font(12.),
             font_family: theme.font_family.clone(),
             mono_font: theme::mono_font(),
-            locale: argus_core::i18n::locale(),
+            language: argus_core::i18n::revision(),
             byte_unit: ByteUnit::current(),
         }
     }
@@ -250,6 +250,16 @@ impl CellSpec {
             | CellKind::Pid
             | CellKind::Identifier => {
                 spec.color = Some(p.faint);
+                spec.truncate = true;
+                spec.hint_area = HintArea::Text;
+            }
+            // What nothing limits stays quiet, so that the limited stand out.
+            CellKind::Cores => {
+                let limited = row.core_limits().is_some_and(|limits| !limits.is_free());
+                let stale = row.members().any(|member| member.stale);
+                if !limited || stale {
+                    spec.color = Some(p.faint);
+                }
                 spec.truncate = true;
                 spec.hint_area = HintArea::Text;
             }
@@ -706,7 +716,7 @@ impl NativeTable {
         &mut self,
         row_index: usize,
         column: usize,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> Content {
         let row = &self.rows[row_index];
@@ -719,7 +729,9 @@ impl NativeTable {
                 | CellKind::ProcessType
                 | CellKind::ConnectionState
                 | CellKind::Protocol
-        );
+        ) || (field.kind == CellKind::Cores
+            && self.fits_strips(field.key)
+            && row.core_limits().is_some_and(|limits| !limits.is_free()));
         if column > 0 && (row.section.is_some() || !marked) {
             let pool = self.cell_values.shape_pool.clone();
             let spec = self.cell_values.get_column(column, row_index, row, field);
@@ -732,7 +744,8 @@ impl NativeTable {
         if column == 0 {
             return Content::Element(self.name_cell(row_index, element, cx).into_any_element());
         }
-        let value = self.cell_values.get(row_index, row, field).text.clone();
+        let spec = self.cell_values.get(row_index, row, field);
+        let (value, color) = (spec.text.clone(), spec.color);
         let p = &self.cell_values.style().palette;
         let faint = p.faint;
         let dot = |color: Hsla| {
@@ -848,6 +861,31 @@ impl NativeTable {
                     .gap(px(6.))
                     .child(value)
                     .when(ipv6, |d| d.child(tag("v6", p.stroke_strong, p.muted)));
+            }
+            // The strips line up at the start, the text after them.
+            CellKind::Cores => {
+                let strip = cores::of_row(row).map(|(layout, limits)| {
+                    cores::cell_strip(&layout, &layout.effective(limits), *p, window)
+                });
+                let text = plain().min_w_0().truncate();
+                let text = match color {
+                    Some(color) => text.text_color(color),
+                    None => text,
+                };
+                let mut content = plain()
+                    .flex()
+                    .items_center()
+                    .gap(px(cores::CELL_STRIP_GAP))
+                    .min_w_0();
+                if let Some(strip) = strip {
+                    content = content.child(strip);
+                }
+                element = element.child(self.hint_text(
+                    content.child(text.child(value)),
+                    row,
+                    field.key,
+                    hint,
+                ));
             }
             // Every other kind is text (`text_cell`).
             _ => element = element.child(value),
@@ -1010,6 +1048,17 @@ impl NativeTable {
             .when(end, |d| d.justify_end())
     }
 
+    /// Whether the column `key` has room for the strips of its cores beside
+    /// their names. The width it takes by itself does; one set by hand may
+    /// not.
+    fn fits_strips(&self, key: &str) -> bool {
+        let needed = cores::CELL_WITH_STRIP + 2. * CELL_PADDING;
+        self.process_columns.set_width(key).is_none_or(|width| {
+            let natural = self.auto_widths.natural.get(key);
+            width >= natural.map_or(needed, |natural| natural.full.min(needed))
+        })
+    }
+
     /// The name cell of a row Argus draws (`body`), laid out on its own:
     /// the component's box around a cell (`render_cell`) and the cell's own
     /// box are the same size and clip alike, so they are one box here, the
@@ -1098,7 +1147,8 @@ impl NativeTable {
         // A text column (the sampled priority levels) has its value as text.
         let present = col.is_some_and(|c| row.metric(c).is_some())
             || (field.kind == CellKind::ProcessText
-                && col.is_some_and(|c| row.column_text(c).is_some()));
+                && col.is_some_and(|c| row.column_text(c).is_some()))
+            || (field.kind == CellKind::Cores && row.core_limits().is_some());
         if self.page == Page::Processes
             && col.is_some_and(|c| row.native_pending(c))
             && !present
@@ -1133,6 +1183,12 @@ impl NativeTable {
             (Page::Processes, "basePriority") if col.is_some_and(|c| row.metric(c).is_some()) => {
                 let first = row.primary_process()?;
                 super::base_priority_hint(first).or_else(|| super::base_priority(first))
+            }
+            // Which means keeps it there, and every number where the cell
+            // only counts them.
+            (Page::Processes, "cores") => {
+                let (layout, limits) = cores::of_row(row)?;
+                cores::limits_hint(&layout, limits)
             }
             // The busiest engine, which the figure is the share of.
             (Page::Processes, "gpu") => row.gpu_usage().engine.clone().filter(|e| !e.is_empty()),
@@ -1925,11 +1981,8 @@ mod tests {
                     // without changing process-wide locale or font settings.
                     5 => cache.style.as_mut().unwrap().key.small_font = px(99.),
                     _ => {
-                        let locale = cache.style.as_mut().unwrap();
-                        locale.key.locale = *argus_core::i18n::Locale::ALL
-                            .iter()
-                            .find(|locale| **locale != argus_core::i18n::locale())
-                            .unwrap();
+                        // Never the revision of the texts shown.
+                        cache.style.as_mut().unwrap().key.language = Default::default();
                     }
                 }
                 cache.prepare(cx);

@@ -635,6 +635,13 @@ impl CellPaint {
     }
 }
 
+/// Whether text at the start or the `end` of its cell is on the right: a
+/// right-to-left interface is the mirror image of the other, and text placed
+/// here does not go through the layout that mirrors the elements beside it.
+fn at_right(end: bool, mirrored: bool) -> bool {
+    end != mirrored
+}
+
 impl CellText {
     /// Where the `div`'s flex layout and the device-pixel snapping put the
     /// text's box (`gpui::taffy`), and the line it shows. In device pixels:
@@ -717,7 +724,8 @@ impl CellText {
         } else {
             snapped.width
         };
-        let x = if self.end {
+        let mirrored = gpui_kit::gpui::is_right_to_left_interface();
+        let x = if at_right(self.end, mirrored) {
             width - padding - box_width
         } else {
             padding
@@ -751,6 +759,13 @@ mod tests {
             font_family: None,
             max_width: max_width.map(px),
         }
+    }
+
+    #[test]
+    fn cells_keep_to_the_side_of_their_header_in_either_direction() {
+        // Text at the start and figures at the end, then their mirror image.
+        assert!(!super::at_right(false, false) && super::at_right(true, false));
+        assert!(super::at_right(false, true) && !super::at_right(true, true));
     }
 
     #[test]

@@ -378,6 +378,10 @@
     "netLoopback": {
       "label": "Loopback",
       "title": "Pro Sekunde mit Programmen auf diesem Computer ausgetauschte Bytes. Dieser Datenverkehr läuft über keinen Netzwerkadapter und ist in der Spalte „Netzwerk“ nicht enthalten."
+    },
+    "cores": {
+      "label": "CPU-Kerne",
+      "title": "Kerne, die der Prozess verwenden darf, begrenzt durch CPU-Sets oder CPU-Zugehörigkeit; ohne Begrenzung alle Kerne."
     }
   },
   "noMatch": "Keine Prozesse stimmen mit „{query}“ überein.",
@@ -436,12 +440,6 @@
     "belowNormal": "Niedriger als normal",
     "normal": "Normal"
   },
-  "cpuSets": {
-    "all": "Alle Kerne",
-    "performance": "Nur P-Kerne",
-    "efficient": "Nur E-Kerne",
-    "custom": "Benutzerdefiniert"
-  },
   "power": {
     "veryLow": "Sehr niedrig",
     "low": "Niedrig",
@@ -458,7 +456,7 @@
     "priorityAndCores": "Priorität und Kerne",
     "ioPriority": "I/O-Priorität",
     "memoryPriority": "Speicherpriorität",
-    "cpuSets": "CPU-Kerne",
+    "cores": "CPU-Kerne",
     "suspend": "Prozess anhalten",
     "resume": "Prozess fortsetzen",
     "advanced": "Erweitert",
@@ -663,5 +661,57 @@
       "one": "{count} Prozess, dessen Programmdatei keine digitale Signatur hat",
       "other": "{count} Prozesse, deren Programmdateien keine digitale Signatur haben"
     }
+  },
+  "cores": {
+    "all": "Alle Kerne",
+    "performance": "Nur P-Kerne",
+    "efficient": "Nur E-Kerne",
+    "cache": "Cachegruppe {index}",
+    "group": "Prozessorgruppe {index}",
+    "large": "Größerer Cache",
+    "current": "Aktuell: {cores}",
+    "currentAffinity": "Zugehörigkeit: {cores}",
+    "choose": "Kerne auswählen…",
+    "title": "CPU-Kerne auswählen",
+    "recommended": "Empfohlen",
+    "sets": {
+      "name": "CPU-Sets",
+      "desc": "Windows bevorzugt die ausgewählten Kerne. Die für das Programm sichtbare Zugehörigkeit bleibt gleich, und selbst gebundene Threads bleiben unberührt."
+    },
+    "affinity": {
+      "name": "CPU-Zugehörigkeit",
+      "desc": "Beschränkt die nutzbaren Kerne strikt. Das Programm kann die Beschränkung erkennen, und später gestartete untergeordnete Prozesse erben sie."
+    },
+    "invert": "Umkehren",
+    "single": "Ein Thread pro Kern",
+    "numbers": "CPU-Nummern",
+    "none": "Keine Kerne ausgewählt",
+    "chosen": "Ausgewählt: {cores}",
+    "hint": "Ziehen wählt mehrere; mit Alt einzelne Threads",
+    "hintCores": "Ziehen wählt mehrere",
+    "note": {
+      "all": "Keine Beschränkung: Windows verteilt auf alle Kerne.",
+      "sets": "Läuft normalerweise nur auf den ausgewählten Kernen. Gilt bis zum Ende des Prozesses.",
+      "affinity": "Vom Programm selbst gebundene Threads wechseln auf die ausgewählten Kerne; ihre Bindung kehrt auch mit dem Standard nicht zurück.",
+      "group": "Die CPU-Zugehörigkeit gilt nur innerhalb einer Prozessorgruppe. Danach kann der Prozess andere Gruppen erst nach einem Neustart wieder nutzen.",
+      "differ": "Diese Prozesse nutzen derzeit verschiedene Kerne; danach sind sie einheitlich.",
+      "unread": "Die derzeit genutzten Kerne sind nicht lesbar."
+    },
+    "other": {
+      "affinity": "Zusätzlich gilt eine CPU-Zugehörigkeit: {cores}. Genutzt werden nur gemeinsame Kerne.",
+      "affinityOnly": "Zusätzlich gilt eine CPU-Zugehörigkeit: {cores}. Ohne gemeinsame Kerne bleiben CPU-Sets wirkungslos.",
+      "sets": "Zusätzlich gelten CPU-Sets: {cores}. Genutzt werden nur gemeinsame Kerne.",
+      "setsIgnored": "Zusätzlich gelten CPU-Sets: {cores}. Ohne gemeinsame Kerne hat die Zugehörigkeit Vorrang.",
+      "liftAffinity": "Zugehörigkeit ebenfalls aufheben",
+      "liftSets": "CPU-Sets ebenfalls aufheben"
+    },
+    "error": {
+      "unreadable": "Geben Sie Nummern oder Bereiche ein, z. B. 0–7, 16.",
+      "beyond": "Die höchste Nummer ist {most}.",
+      "groups": "Die CPU-Zugehörigkeit kann nur Kerne einer Prozessorgruppe umfassen.",
+      "none": "Wählen Sie mindestens einen Kern aus."
+    },
+    "reset": "Standard wiederherstellen",
+    "apply": "Übernehmen"
   }
 }

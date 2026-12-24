@@ -31,9 +31,8 @@ pub use process::{
     app_info, control_process_window, create_dump, debug_process, desktop_shell, disk_details,
     kill_process, kill_process_tree, manage_task_manager, open_native_task_manager,
     open_user_accounts, process_details, registered_debugger, restart_explorer, reveal_in_explorer,
-    run_task, set_cpu_sets, set_efficiency_mode, set_interval, set_io_priority,
-    set_memory_priority, set_paused, set_priority, set_suspended, sign_out_user,
-    task_manager_status,
+    run_task, set_cores, set_efficiency_mode, set_interval, set_io_priority, set_memory_priority,
+    set_paused, set_priority, set_suspended, sign_out_user, task_manager_status,
 };
 pub(crate) use process::{check_signature, set_extra_counters, set_signature_checks};
 pub use services::{
@@ -48,8 +47,8 @@ pub use settings::{
     resume_hotkey, rule_stats, save_change, set_administrator_mode, set_ai_access, set_autostart,
     set_background_intervals, set_close_to_tray, set_desktop_monitor, set_graphics_adapter,
     set_hardware_acceleration, set_hotkey, set_hotkey_enabled, set_kernel_sensors, set_language,
-    set_rules, set_taskbar_monitor, set_theme, set_thresholds, set_tray, set_update_notify,
-    set_whats_new, suspend_hotkey,
+    set_language_plugin, set_rules, set_taskbar_monitor, set_theme, set_thresholds, set_tray,
+    set_update_notify, set_whats_new, suspend_hotkey,
 };
 pub use updates::{
     check_update, install_update, open_channel, open_community, open_download_page,
@@ -190,14 +189,14 @@ fn to_service_operation(op: &PrivilegedOperation) -> Operation {
             create_time: *create_time,
             priority: *priority,
         },
-        PrivilegedOperation::CpuSets {
+        PrivilegedOperation::Cores {
             pid,
             create_time,
-            sets,
-        } => Operation::CpuSets {
+            change,
+        } => Operation::Cores {
             pid: *pid,
             create_time: *create_time,
-            sets: *sets,
+            change: change.clone(),
         },
         PrivilegedOperation::Suspend {
             pid,
@@ -257,6 +256,7 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
             Routed::Replied(reply) => PrivilegedRoute::Replied(Box::new(match *reply {
                 Reply::Done => PrivilegedReply::Done,
                 Reply::Priority(p) => PrivilegedReply::Priority(p),
+                Reply::Cores(limits) => PrivilegedReply::Cores(limits),
                 Reply::Error(e) => PrivilegedReply::Error(e),
                 _ => PrivilegedReply::Error(ActionError::UnexpectedReply),
             })),

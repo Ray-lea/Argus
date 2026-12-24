@@ -785,10 +785,15 @@ impl AutoWidths {
         };
         // A process's type has a dot and its gap before the label
         // (`schema::cell_labels`).
-        let beside = if field.kind == CellKind::ProcessType {
-            super::schema::cell_labels(field.kind).2
-        } else {
-            0.
+        // Where cores are limited, a strip shows them before their names.
+        let beside = match field.kind {
+            CellKind::ProcessType => super::schema::cell_labels(field.kind).2,
+            CellKind::Cores
+                if text != label("processes.cores.all") && text != label("format.missing") =>
+            {
+                cores::CELL_STRIP + cores::CELL_STRIP_GAP
+            }
+            _ => 0.,
         };
         content + beside + CELL_PADDING * 2.
     }

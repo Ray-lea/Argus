@@ -75,15 +75,6 @@
     },
     "done": "La prioridad de memoria de {name} se estableció en «{priority}»."
   },
-  "cpuSets": {
-    "failed": "No se pudieron cambiar los núcleos de {name}. {error}",
-    "partial": {
-      "one": "Se cambiaron los núcleos de {count} proceso; sin cambiar: {failed}. {error}",
-      "many": "Se cambiaron los núcleos de {count} procesos; sin cambiar: {failed}. {error}",
-      "other": "Se cambiaron los núcleos de {count} procesos; sin cambiar: {failed}. {error}"
-    },
-    "done": "Los núcleos predeterminados de {name} se establecieron en «{priority}»."
-  },
   "efficiency": {
     "on": {
       "failed": "No se pudo activar el modo de eficiencia para {name}. {error}",
@@ -243,14 +234,6 @@
         "other": "La prioridad de memoria de {count} procesos se estableció en «{priority}»."
       }
     },
-    "cpuSets": {
-      "failed": "No se pudieron cambiar los núcleos de los procesos seleccionados. {error}",
-      "done": {
-        "one": "Los núcleos predeterminados de {count} proceso se establecieron en «{priority}».",
-        "many": "Los núcleos predeterminados de {count} procesos se establecieron en «{priority}».",
-        "other": "Los núcleos predeterminados de {count} procesos se establecieron en «{priority}»."
-      }
-    },
     "efficiency": {
       "on": {
         "failed": "No se pudo activar el modo de eficiencia para los procesos seleccionados. {error}",
@@ -268,6 +251,14 @@
           "other": "Modo de eficiencia desactivado para {count} procesos."
         }
       }
+    },
+    "cores": {
+      "failed": "No se pudieron cambiar los núcleos de los procesos seleccionados. {error}",
+      "done": "Los procesos seleccionados usan ahora estos núcleos: {cores}.",
+      "lifted": "Los procesos seleccionados pueden volver a usar todos los núcleos.",
+      "undone": "Se deshizo el cambio de núcleos de los procesos seleccionados.",
+      "held": "Algunos de los procesos seleccionados tienen además otro límite. Núcleos que pueden usar realmente: {cores}.",
+      "confined": "Se quitó la afinidad de los procesos seleccionados, pero hasta que se reinicien algunos solo podrán usar los núcleos de su grupo de procesadores actual."
     }
   },
   "window": {
@@ -287,5 +278,18 @@
     "refused": "Argus no permite esta operación en este proceso.",
     "notFound": "El proceso ya ha finalizado.",
     "notFoundNamed": "{name} ya ha finalizado."
+  },
+  "cores": {
+    "failed": "No se pudieron cambiar los núcleos de {name}. {error}",
+    "partial": {
+      "one": "Se cambiaron los núcleos de {count} proceso; sin cambiar: {failed}. {error}",
+      "many": "Se cambiaron los núcleos de {count} procesos; sin cambiar: {failed}. {error}",
+      "other": "Se cambiaron los núcleos de {count} procesos; sin cambiar: {failed}. {error}"
+    },
+    "done": "{name} usa ahora estos núcleos: {cores}.",
+    "lifted": "{name} puede volver a usar todos los núcleos.",
+    "undone": "Se deshizo el cambio de núcleos de {name}.",
+    "held": "{name} tiene además otro límite. Núcleos que puede usar realmente: {cores}.",
+    "confined": "Se quitó la afinidad de {name}, pero hasta que se reinicie solo podrá usar los núcleos de su grupo de procesadores actual."
   }
 }

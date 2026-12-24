@@ -505,7 +505,7 @@ struct TableCacheKey {
     seconds_bits: u64,
     bits: bool,
     byte_unit: crate::frontend::units::ByteUnit,
-    locale: argus_core::i18n::Locale,
+    language: argus_core::i18n::Revision,
     shown_keys: Vec<&'static str>,
     sort_key: &'static str,
     descending: bool,
@@ -538,7 +538,7 @@ impl PartialEq for TableCacheKey {
             && self.seconds_bits == other.seconds_bits
             && self.bits == other.bits
             && self.byte_unit == other.byte_unit
-            && self.locale == other.locale
+            && self.language == other.language
             && self.shown_keys == other.shown_keys
             && self.sort_key == other.sort_key
             && self.descending == other.descending
@@ -803,7 +803,7 @@ impl Desktop {
             seconds_bits: seconds.to_bits(),
             bits,
             byte_unit: crate::frontend::units::ByteUnit::current(),
-            locale: argus_core::i18n::locale(),
+            language: argus_core::i18n::revision(),
             shown_keys: shown_keys.clone(),
             sort_key,
             descending,

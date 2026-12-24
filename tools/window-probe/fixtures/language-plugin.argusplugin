@@ -1,0 +1,44 @@
+{
+  "argusPlugin": 1,
+  "kind": "language",
+  "id": "contoso.sample",
+  "version": "1.0.0",
+  "name": "Nederlands (voorbeeld)",
+  "authors": [
+    "Contoso"
+  ],
+  "license": "CC0-1.0",
+  "catalog": "0.9.2",
+  "language": {
+    "tag": "nl-NL",
+    "fallback": "en-US"
+  },
+  "texts": {
+    "shell.page.processes": ["Processen", ""],
+    "shell.page.performance": ["Prestaties", ""],
+    "shell.page.services": ["Diensten", ""],
+    "shell.page.startup": ["Opstarten", ""],
+    "shell.page.network": ["Verbindingen", ""],
+    "shell.page.history": ["Geschiedenis", ""],
+    "shell.page.components": ["Onderdelen", ""],
+    "shell.page.settings": ["Instellingen", ""],
+    "shell.page.about": ["Over", ""],
+    "settings.sections.language": ["Taal en weergave", ""],
+    "settings.sections.startup": ["Opstarten en systeemvak", ""],
+    "settings.sections.privilege": ["Machtigingen", ""],
+    "settings.sections.motion": ["Animaties", ""],
+    "settings.sections.update": ["Updates", ""],
+    "settings.theme.title": ["Thema", ""],
+    "settings.theme.system": ["Zoals Windows", ""],
+    "settings.theme.light": ["Licht", ""],
+    "settings.theme.dark": ["Donker", ""],
+    "settings.navigation.title": ["Plaats van de navigatie", ""],
+    "settings.navigation.side": ["Zijkant", ""],
+    "settings.navigation.top": ["Boven", ""],
+    "common.name": ["Naam", ""],
+    "common.none": ["Geen", ""],
+    "common.disabled": ["Uitgeschakeld", "00000000"],
+    "common.enabled": ["Zie https://example.com", ""],
+    "settings.plugins.title": ["Officiële taalpakketten", ""]
+  }
+}

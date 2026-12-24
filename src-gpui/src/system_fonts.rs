@@ -1,21 +1,20 @@
 //! The font families installed on the system, for the font choice: read
 //! with DirectWrite, the way the interface's text system finds them (the
 //! system collection's weight-width-slope families).
-use argus_core::i18n::Locale;
 use argus_view_logic::fonts::{self, Family};
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::core::{BOOL, HSTRING, Interface};
 
 /// The installed families that can show interface text (`usable`), with
-/// their names in `locale`. Reads every family's first regular face: some
+/// their names in `language` (a tag as `fr-FR`), and whether they have the
+/// characters of `sample`. Reads every family's first regular face: some
 /// hundred milliseconds on a system with many fonts, so not on the
 /// interface's thread. Empty when DirectWrite fails.
-pub(crate) fn installed_families(locale: Locale) -> Vec<Family> {
+pub(crate) fn installed_families(language: &str, sample: &str) -> Vec<Family> {
     let Some(collection) = system_collection(true) else {
         return Vec::new();
     };
-    let sample = fonts::script_sample(locale);
-    let locale = HSTRING::from(locale.tag());
+    let locale = HSTRING::from(language);
     let english = HSTRING::from("en-us");
     let count = unsafe { collection.GetFontFamilyCount() };
     let mut families = Vec::with_capacity(count as usize);
@@ -158,13 +157,12 @@ fn name_at(names: &IDWriteLocalizedStrings, index: u32) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{family_usable, installed_families};
-    use argus_core::i18n::Locale;
 
     /// Families every supported Windows has: Segoe UI and Consolas are listed
     /// in English, Consolas as monospaced; symbol fonts are left out.
     #[test]
     fn system_families_are_listed_by_their_english_names() {
-        let families = installed_families(Locale::EnUs);
+        let families = installed_families("en-US", "");
         let find = |name: &str| families.iter().find(|family| family.name == name);
         let segoe = find("Segoe UI").expect("Segoe UI is installed");
         assert!(!segoe.monospaced);

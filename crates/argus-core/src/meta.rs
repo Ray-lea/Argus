@@ -81,6 +81,9 @@ impl<T> Cached<T> {
     }
 }
 
+#[cfg(windows)]
+type AppKey = (Box<str>, Option<Box<str>>);
+
 #[derive(Default)]
 struct Inner {
     by_path: HashMap<String, Cached<FileMeta>>,
@@ -93,11 +96,16 @@ struct Inner {
     /// Icon ids by PNG content. Most executables show one of a few icons
     /// (the generic program icon above all), so each image is kept once.
     icon_ids: HashMap<Arc<[u8]>, u32>,
-    /// By package full name and app ID: one package version's app.
+    /// By package full name and optional app ID: one package version's app.
     #[cfg(windows)]
-    apps: HashMap<(Box<str>, Box<str>), Cached<AppMeta>>,
+    apps: HashMap<AppKey, Cached<AppMeta>>,
     #[cfg(windows)]
-    apps_pending: HashSet<(Box<str>, Box<str>)>,
+    apps_pending: HashSet<AppKey>,
+    /// Start-listed app count per package full name, shared across all
+    /// processes in that package (so Runtime Broker / background task hosts
+    /// know immediately without waiting for their own shell lookup).
+    #[cfg(windows)]
+    package_apps: HashMap<Box<str>, u16>,
 }
 
 pub struct MetaStore {
@@ -242,6 +250,18 @@ impl MetaStore {
         slot.clone()
     }
 
+    /// Cached Start-listed app count for `full_name`, if any process of this
+    /// package has already resolved its manifest.
+    #[cfg(windows)]
+    pub(crate) fn cached_package_apps(&self, full_name: &str) -> Option<u16> {
+        self.inner
+            .read()
+            .unwrap()
+            .package_apps
+            .get(full_name)
+            .copied()
+    }
+
     /// The packaged app a process runs as; schedules resolution on a miss.
     #[cfg(windows)]
     pub(crate) fn app_or_request(&self, identity: &Identity) -> Option<Arc<AppMeta>> {
@@ -313,7 +333,23 @@ impl MetaStore {
         // Processes hold their executable's metadata while they run.
         inner.by_path.retain(|_, cached| cached.keep(now));
         #[cfg(windows)]
-        inner.apps.retain(|_, cached| cached.keep(now));
+        {
+            inner.apps.retain(|_, cached| cached.keep(now));
+            let live_packages: HashSet<&str> = inner
+                .apps
+                .keys()
+                .map(|(full_name, _)| full_name.as_ref())
+                .collect();
+            let stale_packages: Vec<Box<str>> = inner
+                .package_apps
+                .keys()
+                .filter(|full_name| !live_packages.contains(full_name.as_ref()))
+                .cloned()
+                .collect();
+            for full_name in stale_packages {
+                inner.package_apps.remove(&full_name);
+            }
+        }
         let referenced: HashSet<_> = inner
             .by_path
             .values()
@@ -337,6 +373,10 @@ impl MetaStore {
             let reserve = inner.apps.len() + 16;
             if inner.apps.capacity() > reserve * 2 {
                 inner.apps.shrink_to(reserve);
+            }
+            let pkg_reserve = inner.package_apps.len() + 16;
+            if inner.package_apps.capacity() > pkg_reserve * 2 {
+                inner.package_apps.shrink_to(pkg_reserve);
             }
         }
         let reserve = inner.icons.len() + 64;
@@ -399,9 +439,13 @@ impl MetaStore {
 
     #[cfg(windows)]
     fn insert_app(&self, identity: Identity, app: AppMeta) {
+        let full_name = identity.full_name.clone();
         let key = (identity.full_name, identity.aumid);
         let mut inner = self.inner.write().unwrap();
         inner.apps_pending.remove(&key);
+        if let Some(count) = app.package_apps {
+            inner.package_apps.insert(full_name, count);
+        }
         inner.apps.insert(
             key,
             Cached {
@@ -450,6 +494,9 @@ fn worker(store: Weak<MetaStore>, rx: Receiver<String>, local: bool) {
     let desktop_roots = package::DesktopRoots::current(&system_root);
     while let Ok(path) = rx.recv() {
         let mut version = version_info(&path);
+        version.description = version
+            .description
+            .map(|desc| clean_file_description(&path, desc));
         if local && let Some(app_name) = package::desktop_display_name(&path, &desktop_roots) {
             version.description = Some(app_name);
         }
@@ -458,6 +505,32 @@ fn worker(store: Weak<MetaStore>, rx: Receiver<String>, local: bool) {
             Some(store) => store.insert(&path, version, icon, &system_root),
             None => return,
         }
+    }
+}
+
+/// Strips a redundant trailing `.exe` suffix from a PE `FileDescription`
+/// (matching Windows 11 Task Manager's `Feature_57159351`) when the
+/// description is a bare executable name or matches the binary's filename.
+/// Leaves phrases such as `"Helper for tool.exe"` and non-`.exe` names such
+/// as `"paint.net"` untouched.
+#[cfg(windows)]
+fn clean_file_description(path: &str, description: String) -> String {
+    let trimmed = description.trim();
+    let bytes = trimmed.as_bytes();
+    if bytes.len() <= 4 || !bytes[bytes.len() - 4..].eq_ignore_ascii_case(b".exe") {
+        return description;
+    }
+    let stem = trimmed[..bytes.len() - 4].trim_end();
+    if stem.is_empty() {
+        return description;
+    }
+    let exe_name = path.rsplit(['\\', '/']).next().unwrap_or("");
+    let matches_exe = !exe_name.is_empty() && trimmed.eq_ignore_ascii_case(exe_name);
+    let bare_exe_name = !trimmed.contains(['\\', '/']) && !trimmed.contains(char::is_whitespace);
+    if matches_exe || bare_exe_name {
+        stem.to_owned()
+    } else {
+        description
     }
 }
 
@@ -801,7 +874,7 @@ mod category_tests {
             store.get_or_request(&format!(r"c:\pressure\{serial}\app.exe"));
             store.app_or_request(&Identity {
                 full_name: format!("package-{serial}").into(),
-                aumid: "Package!App".into(),
+                aumid: Some("Package!App".into()),
             });
         }
         let inner = store.inner.read().unwrap();
@@ -820,7 +893,7 @@ mod category_tests {
         store.get_or_request(r"c:\pressure\retry.exe");
         let retry = Identity {
             full_name: "retry-package".into(),
-            aumid: "Package!App".into(),
+            aumid: Some("Package!App".into()),
         };
         store.app_or_request(&retry);
         let inner = store.inner.read().unwrap();
@@ -854,7 +927,7 @@ mod category_tests {
         store.get_or_request(r"c:\closed-worker.exe");
         store.app_or_request(&Identity {
             full_name: "closed-worker".into(),
-            aumid: "Package!App".into(),
+            aumid: Some("Package!App".into()),
         });
         let inner = store.inner.read().unwrap();
         assert!(inner.pending.is_empty() && inner.apps_pending.is_empty());
@@ -1009,12 +1082,14 @@ mod category_tests {
                 Some(png),
                 "",
             );
+            let mut app = AppMeta::default();
+            app.package_apps = Some(1);
             store.insert_app(
                 Identity {
                     full_name: format!("TestPackage_{id}").into(),
-                    aumid: "TestPackage!App".into(),
+                    aumid: Some("TestPackage!App".into()),
                 },
-                AppMeta::default(),
+                app,
             );
         }
         store.sweep_at(start);
@@ -1030,6 +1105,11 @@ mod category_tests {
             inner.apps.is_empty(),
             "{} obsolete package versions remain after expiry",
             inner.apps.len()
+        );
+        assert!(
+            inner.package_apps.is_empty(),
+            "{} obsolete package counts remain after expiry",
+            inner.package_apps.len()
         );
     }
 
@@ -1057,9 +1137,12 @@ mod category_tests {
         let store = MetaStore::new();
         let identity = Identity {
             full_name: "TestPackage_1".into(),
-            aumid: "TestPackage!App".into(),
+            aumid: Some("TestPackage!App".into()),
         };
-        store.insert_app(identity.clone(), AppMeta::default());
+        let mut app = AppMeta::default();
+        app.package_apps = Some(1);
+        store.insert_app(identity.clone(), app);
+        assert_eq!(store.cached_package_apps("TestPackage_1"), Some(1));
         let running = store.app_or_request(&identity).unwrap();
         let start = Instant::now();
         store.sweep_at(start);
@@ -1068,11 +1151,42 @@ mod category_tests {
             &running,
             &store.app_or_request(&identity).unwrap()
         ));
+        assert_eq!(store.cached_package_apps("TestPackage_1"), Some(1));
         drop(running);
         let idle = start + KEEP_IDLE + SWEEP_EVERY * 2;
         store.sweep_at(idle);
         store.sweep_at(idle + KEEP_IDLE + SWEEP_EVERY);
         assert!(store.inner.read().unwrap().apps.is_empty());
+        assert_eq!(store.cached_package_apps("TestPackage_1"), None);
+    }
+
+    #[test]
+    fn clean_file_description_strips_redundant_exe_suffix_only() {
+        assert_eq!(
+            clean_file_description(r"C:\Apps\contoso.exe", "Contoso.exe".into()),
+            "Contoso"
+        );
+        assert_eq!(
+            clean_file_description(r"C:\Apps\My App.exe", "My App.EXE".into()),
+            "My App"
+        );
+        assert_eq!(
+            clean_file_description(r"C:\Apps\contoso_x64.exe", "ContosoApp.exe".into()),
+            "ContosoApp"
+        );
+        // Phrases, non-.exe names and bare ".exe" stay untouched.
+        assert_eq!(
+            clean_file_description(r"C:\Apps\helper.exe", "Launcher for tool.exe".into()),
+            "Launcher for tool.exe"
+        );
+        assert_eq!(
+            clean_file_description(r"C:\Apps\paint.exe", "paint.net".into()),
+            "paint.net"
+        );
+        assert_eq!(
+            clean_file_description(r"C:\Apps\tool.exe", ".exe".into()),
+            ".exe"
+        );
     }
 
     #[test]

@@ -120,7 +120,14 @@ impl Desktop {
                         meta,
                     },
                 );
-                self.complete(id, result, window, cx);
+                if window.window_handle() == self.main_window {
+                    self.complete(id, result, window, cx);
+                } else {
+                    self.in_main(
+                        move |this, window, cx| this.complete(id, result, window, cx),
+                        cx,
+                    );
+                }
             }
             DispatchOutcome::Deferred(task) => {
                 self.next_request += 1;
@@ -133,10 +140,15 @@ impl Desktop {
                         meta,
                     },
                 );
-                cx.spawn_in(window, async move |this, cx| {
+                // The answer comes through the main window: the one the
+                // command was asked in may have closed by then.
+                let main = self.main_window;
+                cx.spawn(async move |this, cx| {
                     let result = task.await;
-                    let _ = this.update_in(cx, |this, window, cx| {
-                        this.complete(id, result, window, cx);
+                    let _ = main.update(cx, |_, window, cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            this.complete(id, result, window, cx);
+                        });
                     });
                 })
                 .detach();
@@ -188,10 +200,7 @@ impl Desktop {
     ) {
         match held {
             settings_edit::Held::Same => {}
-            settings_edit::Held::Rule(id) => {
-                self.nav.focus_rule = Some((id, Instant::now()));
-                cx.notify();
-            }
+            settings_edit::Held::Rule(id) => self.show_rule(id, cx),
             settings_edit::Held::Open(name) => self.add_rule_for(&name, window, cx),
         }
     }
@@ -230,7 +239,8 @@ impl Desktop {
     pub(in crate::frontend) fn quit_when_settled(&mut self, cx: &mut Context<Self>) {
         let asked = *self.quit_asked.get_or_insert_with(Instant::now);
         let in_flight = self.awaits(&Answer::Settings);
-        let waiting = self.settings_queue.waiting();
+        // Cores just chosen for a rule are on their way there.
+        let waiting = self.settings_queue.waiting() + usize::from(self.rules.unsaved());
         match settings_edit::quit(in_flight, waiting, asked.elapsed()) {
             Quit::Wait => {}
             Quit::Now => cx.quit(),
@@ -504,6 +514,8 @@ impl Desktop {
                 HostEvent::LanguageChanged => {
                     changed = true;
                     self.restyle_monitors(cx);
+                    self.restyle_rules(cx);
+                    self.restyle_editor(cx);
                 }
                 HostEvent::Blur => {
                     self.set_control_paused(false, window, cx);
@@ -563,7 +575,7 @@ impl Desktop {
             {
                 self.snapshot_pending = true;
                 let epoch = self.process.rows_epoch;
-                let locale = argus_core::i18n::locale();
+                let language = argus_core::i18n::revision();
                 let processes =
                     self.nav.page == Page::Processes && !self.defer_process_rows(window);
                 // The list the column widths measure, now and then.
@@ -631,7 +643,7 @@ impl Desktop {
                         this.snapshot_pending = false;
                         this.work.background_group_us += group_us;
                         let (rows, open) = if epoch == this.process.rows_epoch
-                            && locale == argus_core::i18n::locale()
+                            && language == argus_core::i18n::revision()
                         {
                             (rows, open)
                         } else {
@@ -674,6 +686,7 @@ impl Desktop {
             self.first_frame = true;
             self.first_frame_at = Some(Instant::now());
             crate::graphics_startup::first_snapshot(window);
+            crate::language_plugins::first_snapshot(window);
             // An administrator start counts as succeeded once data is on screen.
             crate::admin::painted();
             if self.host.app().task_manager_start || self.task_manager.pending {
@@ -698,17 +711,17 @@ impl Desktop {
     }
 
     /// List data arrives through its own command/row notifications. A sample
-    /// only changes the uncached status bar on these pages. Settings also read
-    /// sensor state and live process icons for rules, so the page is drawn
-    /// again there, as on the pages that show the sample. Only a change of
-    /// sensor state, an open dialog, menu or drag, and a hidden window draw
-    /// everything.
+    /// only changes the uncached status bar on these pages; the rules window
+    /// follows every one. Only a change of sensor state, an open dialog, menu
+    /// or drag, and a hidden window draw everything.
     pub(in crate::frontend) fn notify_snapshot(
         &self,
         full: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.notify_rules(cx);
+        self.notify_editor(cx);
         let status_only = matches!(
             self.nav.page,
             Page::Services
@@ -717,8 +730,8 @@ impl Desktop {
                 | Page::Components
                 | Page::About
                 | Page::History
-        ) || (self.nav.page == Page::Settings
-            && self.held.settings.rules.is_empty());
+                | Page::Settings
+        );
         let visible = self.host.get_window("main").is_some_and(|window| {
             window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
         });
@@ -1271,10 +1284,12 @@ impl Desktop {
         let shows_details = matches!(
             action,
             FrontendAction::Page(_)
+                | FrontendAction::PageInPlace(_)
                 | FrontendAction::Select(_)
                 | FrontendAction::Pick(_)
                 | FrontendAction::Details(_)
         );
+        let slides = !matches!(action, FrontendAction::PageInPlace(_));
         match action {
             FrontendAction::Sort(key) => {
                 // A column of another page's table orders nothing here.
@@ -1288,7 +1303,7 @@ impl Desktop {
                 self.set_sort(tables::Sort { key, descending });
                 self.rebuild_rows(false, cx);
             }
-            FrontendAction::Page(page) => {
+            FrontendAction::Page(page) | FrontendAction::PageInPlace(page) => {
                 self.process.details_hold = None;
                 self.process.treemap_hovered.take();
                 if self.nav.page != page {
@@ -1308,10 +1323,17 @@ impl Desktop {
                         }
                     }
                     self.schedule_page_reclaim(cx);
-                    self.nav.page_direction =
-                        (page.index() as f32 - self.nav.page.index() as f32).signum();
+                    self.nav.page_direction = if slides {
+                        (page.index() as f32 - self.nav.page.index() as f32).signum()
+                    } else {
+                        0.
+                    };
                     self.nav.page_switched = Instant::now();
-                    self.nav.page_enter_pending = true;
+                    self.nav.page_enter_pending = slides;
+                    if !slides {
+                        // A new transition adopts its first place.
+                        self.nav.mark.get_mut().epoch += 1;
+                    }
                     self.overlay.drop_select();
                     // The page left keeps its text shaped for when it comes
                     // back: Settings shaped for tens of milliseconds on each
@@ -1322,9 +1344,6 @@ impl Desktop {
                     .queries
                     .insert(self.nav.page, self.process.query.clone());
                 self.nav.page = page;
-                if page != Page::Components && self.overlay.color_picker.is_some() {
-                    self.close_color_picker(true, window, cx);
-                }
                 crate::memory_report::page(page);
                 self.table_chrome.table = self
                     .table_chrome
@@ -1563,6 +1582,7 @@ impl Desktop {
                     self.request(cmd, None, meta, window, cx);
                 }
             },
+            FrontendAction::TaskbarFormat(format) => self.choose_format(format, window, cx),
             FrontendAction::Dialog(kind, args) => self.open_dialog(&kind, args, window, cx),
             FrontendAction::Popup(items) => {
                 self.open_popup(items, window, cx);
@@ -2053,13 +2073,7 @@ impl Desktop {
             "historyFrom" | "historyTo" | "historySearch" | "historyReadingSearch" => {
                 self.history_input_drawn(key)
             }
-            "componentsSearch" | "taskbarOffset" => self.nav.page == Page::Components,
-            pages::components::HEX_INPUT_KEY => {
-                self.nav.page == Page::Components && self.overlay.color_picker.is_some()
-            }
-            pages::components::NAME_BOX => {
-                self.nav.page == Page::Components && self.monitors.naming.is_some()
-            }
+            "componentsSearch" => self.nav.page == Page::Components,
             _ if key.starts_with("limit-") => self.nav.page == Page::Components,
             // Settings search (`settingsSearch`), appearance boxes, proxy and rule drafts.
             _ => self.nav.page == Page::Settings,

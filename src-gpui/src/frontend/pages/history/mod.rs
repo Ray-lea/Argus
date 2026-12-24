@@ -970,7 +970,7 @@ impl Desktop {
             }
             Source::Watch => readings::watch_catalogue(&self.nav.palette),
         };
-        self.perf.history.catalogue_key = (self.nav.palette.dark, argus_core::i18n::locale() as u8);
+        self.perf.history.catalogue_key = (self.nav.palette.dark, argus_core::i18n::revision());
     }
 
     // Adapters can arrive, leave or change order without changing any channel.
@@ -2378,8 +2378,7 @@ impl Desktop {
             return self.watch_view(window, cx);
         }
         self.history_restore();
-        if self.perf.history.catalogue_key
-            != (self.nav.palette.dark, argus_core::i18n::locale() as u8)
+        if self.perf.history.catalogue_key != (self.nav.palette.dark, argus_core::i18n::revision())
             || self.history_gpus_changed()
         {
             self.history_catalogue();

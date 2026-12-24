@@ -785,7 +785,7 @@ impl Names {
         // The names take the panel's text size; the others follow it.
         let size = theme::font(13.);
         let mut key = std::hash::DefaultHasher::new();
-        argus_core::i18n::locale().tag().hash(&mut key);
+        argus_core::i18n::shown_tag().hash(&mut key);
         f32::from(size).to_bits().hash(&mut key);
         cx.theme().font_family.hash(&mut key);
         for option in options() {

@@ -42,6 +42,8 @@ pub(in crate::frontend) struct Toast {
 #[derive(Clone)]
 pub(in crate::frontend) struct OpenSelect {
     pub id: SharedString,
+    /// The window it opened in, which alone draws it.
+    pub window: WindowId,
     pub options: Vec<String>,
     pub selected: Option<usize>,
     pub active: usize,
@@ -668,6 +670,18 @@ impl Desktop {
         choices: Vec<(String, Option<&str>, FrontendAction, bool)>,
         cx: &Context<Self>,
     ) -> AnyElement {
+        self.segments_moved_by(&self.charts.live_motions, id, choices, cx)
+    }
+
+    /// `segments` in a window that steps `motions` as it draws: the main
+    /// window steps its own alone, and none while it is hidden.
+    pub(in crate::frontend) fn segments_moved_by(
+        &self,
+        motions: &super::shift::LiveMotions,
+        id: impl Into<SharedString>,
+        choices: Vec<(String, Option<&str>, FrontendAction, bool)>,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let id: SharedString = id.into();
         let p = self.nav.palette;
         let selected = choices.iter().position(|choice| choice.3).unwrap_or(0);
@@ -698,7 +712,7 @@ impl Desktop {
                 slide.epoch = epoch;
                 slide.live = None;
                 slide.selected = selected;
-                self.charts.live_motions.stop(&glide);
+                motions.stop(&glide);
             } else if slide.selected != selected {
                 slide.selected = selected;
                 slide.live = None;
@@ -715,7 +729,7 @@ impl Desktop {
                     let stepped = transform.clone();
                     let slides = self.nav.slides.clone();
                     let key = id.clone();
-                    self.charts.live_motions.start(
+                    motions.start(
                         glide,
                         SLIDE,
                         move |elapsed| {
@@ -1048,6 +1062,41 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let switch = self.switch(id, name, value, disabled, on_change, window, cx);
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .flex_shrink_0()
+            .child(
+                div()
+                    .min_w(px(26.))
+                    .flex()
+                    .justify_end()
+                    .text_color(self.nav.palette.muted)
+                    .child(label(if value {
+                        "settings.toggle.on"
+                    } else {
+                        "settings.toggle.off"
+                    })),
+            )
+            .child(switch)
+            .into_any_element()
+    }
+
+    /// A `toggle` without its state in words, where the words beside it
+    /// say what is on.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::frontend) fn switch(
+        &self,
+        id: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        value: bool,
+        disabled: bool,
+        on_change: impl Fn(&mut Desktop, bool, &mut Window, &mut Context<Desktop>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let id: SharedString = id.into();
         let p = self.nav.palette;
         let offset = gpui_kit::base::motion::transition(
@@ -1061,80 +1110,61 @@ impl Desktop {
         let thumb = if value { p.on_accent } else { p.muted };
         let anchors = self.nav.anchors.clone();
         let anchor_id = id.clone();
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
+        gpui_kit::base::Button::new(ElementId::Name(id.clone()))
+            .group(group.clone())
+            .role(Role::Switch)
+            .accessibility_label(name.into())
+            .relative()
+            .when(self.options.test, |button| {
+                button.child(
+                    canvas(
+                        move |bounds, _, _| {
+                            anchors.borrow_mut().insert(anchor_id.clone(), bounds);
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
+            })
+            .w(px(40.))
+            .h(px(20.))
             .flex_shrink_0()
+            .rounded(px(10.))
+            .border_1()
+            .border_color(if value { p.accent } else { p.muted })
+            .bg(if value {
+                p.accent
+            } else {
+                p.background.opacity(0.)
+            })
+            .when(value, |b| b.hover(move |s| s.bg(brighter(p.accent))))
             .child(
                 div()
-                    .min_w(px(26.))
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(offset))
+                    .w(px(18.))
                     .flex()
-                    .justify_end()
-                    .text_color(p.muted)
-                    .child(label(if value {
-                        "settings.toggle.on"
-                    } else {
-                        "settings.toggle.off"
-                    })),
-            )
-            .child(
-                gpui_kit::base::Button::new(ElementId::Name(id.clone()))
-                    .group(group.clone())
-                    .role(Role::Switch)
-                    .accessibility_label(name.into())
-                    .relative()
-                    .when(self.options.test, |button| {
-                        button.child(
-                            canvas(
-                                move |bounds, _, _| {
-                                    anchors.borrow_mut().insert(anchor_id.clone(), bounds);
-                                },
-                                |_, _, _, _| {},
-                            )
-                            .absolute()
-                            .inset_0(),
-                        )
-                    })
-                    .w(px(40.))
-                    .h(px(20.))
-                    .flex_shrink_0()
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(if value { p.accent } else { p.muted })
-                    .bg(if value {
-                        p.accent
-                    } else {
-                        p.background.opacity(0.)
-                    })
-                    .when(value, |b| b.hover(move |s| s.bg(brighter(p.accent))))
+                    .items_center()
+                    .justify_center()
                     .child(
                         div()
-                            .absolute()
-                            .top_0()
-                            .bottom_0()
-                            .left(px(offset))
-                            .w(px(18.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                div()
-                                    .id("switch-thumb")
-                                    .size(px(12.))
-                                    .rounded_full()
-                                    .bg(thumb)
-                                    .group_hover(group.clone(), |s| s.size(px(14.)))
-                                    .group_active(group, |s| s.w(px(17.)).h(px(14.))),
-                            ),
-                    )
-                    .inert(disabled)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        on_change(this, !value, window, cx);
-                        cx.notify();
-                    }))
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+                            .id("switch-thumb")
+                            .size(px(12.))
+                            .rounded_full()
+                            .bg(thumb)
+                            .group_hover(group.clone(), |s| s.size(px(14.)))
+                            .group_active(group, |s| s.w(px(17.)).h(px(14.))),
+                    ),
             )
+            .inert(disabled)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                on_change(this, !value, window, cx);
+                cx.notify();
+            }))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .into_any_element()
     }
 
@@ -1400,7 +1430,14 @@ impl Desktop {
                 if this.overlay.select.as_ref().is_some_and(|s| s.id == id) {
                     this.close_select();
                 } else {
-                    this.open_select(id.clone(), options.clone(), selected, None, pick.clone());
+                    this.open_select(
+                        id.clone(),
+                        options.clone(),
+                        selected,
+                        None,
+                        pick.clone(),
+                        window,
+                    );
                     if let Some(opening) = &opening {
                         opening(this, window, cx);
                     }
@@ -1593,6 +1630,7 @@ impl Desktop {
         selected: Option<usize>,
         again: Option<usize>,
         pick: Pick,
+        window: &Window,
     ) {
         let id = id.into();
         let anchor = self
@@ -1604,6 +1642,7 @@ impl Desktop {
             .unwrap_or_default();
         let mut open = OpenSelect {
             id,
+            window: window.window_handle().window_id(),
             options,
             selected,
             active: 0,
@@ -1616,6 +1655,14 @@ impl Desktop {
         };
         open.activate(selected.unwrap_or(0));
         self.overlay.select = Some(open);
+    }
+
+    /// Whether a drop-down is open in `window`.
+    pub(in crate::frontend) fn select_in(&self, window: &Window) -> bool {
+        self.overlay
+            .select
+            .as_ref()
+            .is_some_and(|open| open.window == window.window_handle().window_id())
     }
 
     /// The keys of an open drop-down whose control does not hold the focus
@@ -1704,12 +1751,18 @@ impl Desktop {
                 theme::ease_out((elapsed / 0.167).min(1.))
             }
         };
+        let here = window.window_handle().window_id();
         let leaving = self.overlay.select_leaving.as_ref().and_then(|(open, at)| {
+            if open.window != here {
+                return None;
+            }
             let left = 1. - at.elapsed().as_secs_f32() / 0.083;
             (!reduce && left > 0.).then(|| (open, left * unrolled(open, *at)))
         });
-        let interactive = self.overlay.select.is_some();
-        let (open, shown) = match (&self.overlay.select, leaving) {
+        let open = self.overlay.select.as_ref();
+        let open = open.filter(|open| open.window == here);
+        let interactive = open.is_some();
+        let (open, shown) = match (open, leaving) {
             (Some(open), _) => (open, unrolled(open, Instant::now())),
             (None, Some((open, shown))) => (open, shown),
             (None, None) => return None,
@@ -1977,6 +2030,7 @@ mod select_tests {
     fn active_option_scrolls_into_view_on_open_and_keyboard_moves() {
         let mut cx = TestAppContext::single();
         let mut open = OpenSelect {
+            window: Default::default(),
             id: "select".into(),
             options: (0..9).map(|i| i.to_string()).collect(),
             selected: Some(8),

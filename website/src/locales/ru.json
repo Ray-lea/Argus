@@ -107,7 +107,6 @@
   "Window fades, page and dialog transitions, and the sliding selection marker. Follows the Windows Animation effects setting by default.": "Плавное появление окон, переходы страниц и диалогов, перемещение индикатора выбора. По умолчанию следует настройкам анимации Windows.",
   "Bytes per second": "Байт в секунду",
   "Bits per second": "Бит в секунду",
-  "Program name for the new rule": "Имя программы для нового правила",
   "Memory composition": "Состав памяти",
   "Engine chart layout": "Расположение графиков механизмов",
   "Disk pages": "Страницы диска",
@@ -612,5 +611,13 @@
   "Turned off, AI clients can no longer connect": "После выключения ИИ-клиенты больше не смогут подключиться",
   "Sponsors": "Спонсоры",
   "Become a sponsor": "Стать спонсором",
-  "All {count} sponsors": "Все {count}"
+  "All {count} sponsors": "Все {count}",
+  "How the List and Curves styles set each device’s readings apart.": "Как стили «Список» и «Кривые» отделяют показатели каждого устройства.",
+  "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.": "Порядок категорий и показателей можно изменить перетаскиванием. Если GPU, дисков или сетевых адаптеров несколько, показатели можно выбрать для каждого устройства.",
+  "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.": "Кривым, кривым в две строки, капсулам и крупным цифрам нужна высота в две строки текста; на более низкой панели задач они отображаются как подписи.",
+  "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.": "Панель располагает группы устройств друг под другом; полоса выстраивает их по горизонтали и переносит между группами, если не хватает ширины.",
+  "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.": "Располагает подписи в две строки или в одну на горизонтальной панели задач; на низкой панели всегда одна.",
+  "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through.": "Непрозрачность текста и плиток монитора; окно не рисует фон, поэтому панель задач всегда просвечивает.",
+  "Component settings…": "Параметры компонентов…",
+  "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page.": "Щелчки и перетаскивание передаются окну под ним. После включения отключить параметр можно только на этой странице."
 }

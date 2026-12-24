@@ -1,25 +1,20 @@
-//! The taskbar monitor's offset on the components page, under its place:
-//! how far it keeps from the tray or from the taskbar's start, as a slider,
-//! a box of pixels and "Restore default". It changes the offset of the side
-//! the monitor lies on (the tray's where the taskbar's start has no room),
-//! each side keeping its own. The slider reaches as far as a reading still
-//! shows and marks how far every reading does (`shell::taskbar_reach`); the
-//! caption under it says how much room is left, or how many readings the
-//! taskbar has no room for.
+//! The taskbar monitor's offset, in its editor: how far it keeps from the
+//! tray or from the taskbar's start, as a slider and a box of pixels. It
+//! changes the offset of the side the monitor lies on (the tray's where the
+//! taskbar's start has no room), each side keeping its own. The slider
+//! reaches as far as a reading still shows and marks how far every reading
+//! does (`shell::taskbar_reach`); its row says how much room is left, or how
+//! many readings the taskbar has no room for.
 use super::*;
-use crate::frontend::monitors::MonitorPatch;
-use crate::frontend::widgets::ButtonExt;
-use crate::settings::{MAX_TASKBAR_OFFSET, TaskbarMonitorPatch, TaskbarPlace};
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
+use crate::frontend::widgets::Handler;
+use crate::settings::{MAX_TASKBAR_OFFSET, TaskbarPlace};
+use gpui_kit::component::slider::SliderEvent;
 
-/// The box of pixels, made once and kept.
+/// The box of pixels, made once while the editor is open.
 const OFFSET_BOX: &str = "taskbarOffset";
 /// How far the slider reaches while the monitor's room is not known (it
 /// shows nowhere).
 const UNKNOWN_MOST: u16 = 600;
-/// The slider's widest.
-const SLIDER: f32 = 420.;
 
 /// A text of the offset's (`components.taskbar.offset.*`).
 fn wording(key: &str) -> String {
@@ -49,8 +44,10 @@ impl Desktop {
     /// The side whose offset the row changes: the one the monitor lies on,
     /// or the one asked for while it shows nowhere.
     fn offset_side(&self) -> TaskbarPlace {
-        crate::shell::taskbar_reach()
-            .map_or(self.held.settings.taskbar_monitor.place, |reach| reach.side)
+        crate::shell::taskbar_reach().map_or_else(
+            || crate::shell::taskbar_place(&self.held.settings.taskbar_monitor),
+            |reach| reach.side,
+        )
     }
 
     /// Sets the offset of the side the monitor lies on; the monitor moves at
@@ -65,13 +62,14 @@ impl Desktop {
         self.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
     }
 
-    /// The slider, made once and kept: moving it moves the monitor.
+    /// The slider, made once while the editor is open: moving it moves the
+    /// monitor.
     fn offset_slider(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<SliderState> {
-        if let Some(slider) = self.monitors.offset_slider.clone() {
+        if let Some(slider) = self.editor.offset.clone() {
             return slider;
         }
         let slider = cx.new(|_| {
@@ -80,7 +78,7 @@ impl Desktop {
                 .max(f32::from(UNKNOWN_MOST))
                 .step(1.)
         });
-        self.subscriptions.push(cx.subscribe_in(
+        self.editor.subscriptions.push(cx.subscribe_in(
             &slider,
             window,
             |this, _, event: &SliderEvent, window, cx| {
@@ -89,18 +87,18 @@ impl Desktop {
                 this.set_taskbar_offset(offset, window, cx);
             },
         ));
-        self.monitors.offset_slider = Some(slider.clone());
+        self.editor.offset = Some(slider.clone());
         slider
     }
 
-    /// The box of pixels, made once and kept: Enter or leaving it sets the
-    /// offset, and text that is no number gives way to the offset again.
+    /// The box of pixels, likewise: Enter or leaving it sets the offset, and
+    /// text that is no number gives way to the offset again.
     fn offset_box(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
-        if let Some(input) = self.overlay.inputs.get(OFFSET_BOX).cloned() {
+        if let Some(input) = self.editor.inputs.get(OFFSET_BOX).cloned() {
             return input;
         }
         let input = cx.new(|cx| InputState::new(window, cx));
-        self.subscriptions.push(cx.subscribe_in(
+        self.editor.subscriptions.push(cx.subscribe_in(
             &input,
             window,
             |this, input, event, window, cx| {
@@ -121,22 +119,16 @@ impl Desktop {
                 cx.notify();
             },
         ));
-        self.overlay.inputs.insert(OFFSET_BOX.into(), input.clone());
+        self.editor.inputs.insert(OFFSET_BOX, input.clone());
         input
     }
 
-    /// The place card: the side asked for, and under it the offset of the
-    /// side the monitor lies on.
-    pub(super) fn taskbar_place_card(
-        &mut self,
-        place: AnyElement,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> SectionCard {
+    /// The row of the offset of the side the monitor lies on.
+    pub(super) fn offset_row(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let reach = crate::shell::taskbar_reach();
         let monitor = &self.held.settings.taskbar_monitor;
-        let side = reach.map_or(monitor.place, |reach| reach.side);
+        let side = reach.map_or_else(|| crate::shell::taskbar_place(monitor), |reach| reach.side);
         let vertical = reach.is_some_and(|reach| reach.vertical);
         let offset = monitor.offsets.of(side);
         let most = reach.map_or(UNKNOWN_MOST.max(offset), |reach| reach.most.max(1));
@@ -177,6 +169,7 @@ impl Desktop {
                     .h(px(6.))
                     .rounded(px(1.))
                     .bg(p.faint)
+                    .into_any_element()
             });
         let caption = match reach {
             None => wording("unknown"),
@@ -194,7 +187,6 @@ impl Desktop {
                 ),
             },
         };
-        let title = wording("title");
         let field = self.text_field(
             &input,
             widgets::input(&input).suffix(
@@ -209,84 +201,24 @@ impl Desktop {
             window,
             cx,
         );
-        let reset = self
-            .btn(
-                "setting-taskbarOffset-reset",
-                wording("reset"),
-                None,
-                Tone::Plain,
-            )
-            .inert(offset == 0)
-            .when(self.options.test, |button| {
-                button.child(crate::frontend::layout::anchor_probe(
-                    "taskbarOffset-reset",
-                    self.nav.anchors.clone(),
-                ))
-            })
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.set_taskbar_offset(0, window, cx);
-                cx.notify();
-            }));
-        let body = div()
-            .flex()
-            .flex_col()
-            .pt(px(12.))
-            .border_t_1()
-            .border_color(p.stroke)
-            .child(div().text_size(theme::font(14.)).child(title.clone()))
-            .child(
-                div()
-                    .text_size(theme::font(12.))
-                    .text_color(p.muted)
-                    .child(wording(desc)),
-            )
-            .child(
-                div()
-                    .mt(px(12.))
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(12.))
-                    // The slider reads the pointer and the arrow keys left to
-                    // right (GPUI Base's layout direction stays left to right),
-                    // so it and its tick are drawn that way in any interface.
-                    .child(physical(
-                        div()
-                            .relative()
-                            .flex_1()
-                            .min_w(px(160.))
-                            .max_w(px(SLIDER))
-                            .child(
-                                Slider::new(&slider)
-                                    .bg(p.accent)
-                                    .text_color(p.accent)
-                                    .accessibility_label(title.clone()),
-                            )
-                            .children(tick),
-                    ))
-                    .child(div().w(px(92.)).flex_none().child(field))
-                    .child(reset),
-            )
-            .child(
-                div()
-                    .mt(px(6.))
-                    .max_w(px(SLIDER))
-                    .text_size(theme::font(12.))
-                    .text_color(p.muted)
-                    .child(caption),
-            );
-        let place_title = label("components.taskbar.place.title");
-        let place_desc = label("components.taskbar.place.desc");
-        let element = self.setting_card(
-            "taskbarPlace",
-            self.glyph("FitWidthIcon"),
-            place_title.clone(),
-            Some(place_desc.clone().into_any_element()),
-            None,
-            vec![place],
-            Some(body.into_any_element()),
-        );
-        SectionCard::new(element, [place_title, place_desc, title, wording(desc)])
+        let reset: Option<Handler> = (offset != 0).then(|| {
+            Rc::new(
+                |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                    this.set_taskbar_offset(0, window, cx);
+                },
+            ) as Handler
+        });
+        self.slider_row(
+            "taskbarOffset",
+            wording("title"),
+            Some(format!("{}\n{caption}", wording(desc))),
+            &slider,
+            false,
+            tick,
+            div().w(px(88.)).flex_none().child(field).into_any_element(),
+            reset,
+            cx,
+        )
     }
 }
 

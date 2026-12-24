@@ -1,5 +1,7 @@
 use argus_app::commands as app_commands;
-use argus_core::actions::{CpuSets, IoPriority, MemoryPriority, Priority, TreeKillReport};
+use argus_core::actions::{
+    CoreChange, CoreLimits, IoPriority, MemoryPriority, Priority, TreeKillReport,
+};
 use argus_core::app_windows::WindowAction;
 use argus_core::details::ProcessDetails;
 
@@ -220,19 +222,21 @@ pub fn set_memory_priority(
     .map_err(Into::into)
 }
 
-pub fn set_cpu_sets(
+/// Returns what the process is kept to afterwards: Windows may take a change
+/// without following it.
+pub fn set_cores(
     state: &AppState,
     pid: u32,
     create_time: i64,
-    sets: CpuSets,
-) -> Result<(), crate::app_command::HostActionError> {
-    app_commands::set_cpu_sets(
+    change: &CoreChange,
+) -> Result<CoreLimits, crate::app_command::HostActionError> {
+    app_commands::set_cores(
         state.elevated,
         &state.sampler,
         &ServicePrivilegeRouter,
         pid,
         create_time,
-        sets,
+        change,
     )
     .map_err(Into::into)
 }

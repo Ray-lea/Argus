@@ -85,6 +85,7 @@
   "workingSet": "Çalışma kümesi",
   "commit": "Kaydetme boyutu",
   "peak": " (en yüksek {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "Bağlam geçişleri",
   "pageFaults": "Sayfa hataları",
   "eventRate": "{value}/sn",

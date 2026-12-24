@@ -244,7 +244,8 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub font_size: u32,
     pub page: Page,
     pub page_epoch: u64,
-    /// Where the last page change came from: -1, 0 (start-up), or 1.
+    /// Where the last page change came from: -1, 0 (in place: start-up or a
+    /// return from the tray), or 1.
     pub page_direction: f32,
     pub page_switched: Instant,
     pub page_enter_pending: bool,
@@ -287,7 +288,6 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub located: Option<(String, Instant)>,
     /// Whether the settings card of the marks beside names shows its switches.
     pub name_marks_open: bool,
-    pub focus_rule: Option<(String, Instant)>,
     /// Page epoch when the About page last polled privileged service status.
     pub about_epoch: Option<u64>,
     /// A check for updates asked for on the About page, followed until its
@@ -341,6 +341,7 @@ pub(in crate::frontend) struct OverlayModalState {
     /// Whether start-up noticed an older privileged service to offer updating once visible.
     pub offer_service: bool,
     pub administrator_announced: bool,
+    pub core_picker: Option<dialogs::CorePicker>,
     pub order_drag: RefCell<Option<flip::Drag>>,
     pub order_flips: flip::Flips,
     pub forms: HashMap<String, Entity<InputState>>,
@@ -392,6 +393,8 @@ pub(in crate::frontend) struct OverlayModalState {
     pub import_prefs_backup: Option<argus_app::preferences::Preferences>,
     /// The installed families the font dialog lists.
     pub fonts: FontCatalog,
+    /// The language plugins' card.
+    pub plugins: super::pages::PluginPanel,
 }
 
 /// Which monitor colour field is being edited in the colour picker popover.
@@ -427,7 +430,7 @@ pub(in crate::frontend) struct ColorPickerState {
 #[derive(Default)]
 pub(in crate::frontend) struct FontCatalog {
     pub families: Option<(
-        argus_core::i18n::Locale,
+        argus_core::i18n::Revision,
         Rc<Vec<argus_view_logic::fonts::Family>>,
     )>,
     pub reading: Option<Task<()>>,

@@ -297,6 +297,17 @@ fn normalized(attribute: &AtaAttribute) -> Option<u8> {
     (attribute.current <= 100).then_some(attribute.current)
 }
 
+/// ADATA firmwares that leave normalized A9 at 100 while raw byte 0 keeps the
+/// remaining-life percentage.
+fn raw_a9_firmware(model: &str, firmware: &str) -> bool {
+    let model = model.split_whitespace().collect::<Vec<_>>().join(" ");
+    [("ADATA SU800", "02K0S86D"), ("ADATA SU650", "XD0R024F")]
+        .iter()
+        .any(|(name, revision)| {
+            model.eq_ignore_ascii_case(name) && firmware.trim().eq_ignore_ascii_case(revision)
+        })
+}
+
 pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
     let health = details.smart_health.as_ref()?;
     if details.nvme_health.is_some() || health.attributes.is_empty() {
@@ -364,13 +375,13 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
                 Profile::WdSandisk => {
                     raw(attribute, 2).map(|value| 100u8.saturating_sub((value >> 8) as u8))
                 }
-                // This SU800 firmware leaves normalized A9 at 100. Other SMI
-                // drives may report wear used or a multi-byte counter instead.
+                // These ADATA firmwares leave normalized A9 at 100 while raw
+                // byte 0 keeps the remaining-life percentage. Other SMI drives
+                // may report wear used or a multi-byte counter instead.
                 Profile::SiliconMotion
                     if attribute.id == 169
                         && attribute.current == 100
-                        && firmware.trim().eq_ignore_ascii_case("02K0S86D")
-                        && model.trim().eq_ignore_ascii_case("ADATA SU800") =>
+                        && raw_a9_firmware(model, firmware) =>
                 {
                     raw(attribute, 6)
                         .filter(|value| (1..=99).contains(value))
@@ -479,7 +490,7 @@ mod tests {
     }
 
     #[test]
-    fn su800_uses_only_the_confirmed_firmwares_complete_raw_a9() {
+    fn smi_raw_a9_is_scoped_to_confirmed_model_and_firmware() {
         for (model, firmware, current, value, expected) in [
             ("ADATA SU800", "02K0S86D", 100, 77, 77),
             ("ADATA SU800", "02K0S86D", 86, 14, 86),
@@ -489,6 +500,10 @@ mod tests {
             ("ADATA SU800", "", 100, 77, 100),
             ("ADATA SU800", "OTHER", 100, 77, 100),
             ("ADATA SU650", "XD0R3C0A", 100, 77, 100),
+            ("ADATA SU650", "XD0R024F", 100, 98, 98),
+            ("ADATA SU650", "XD0R024F", 86, 14, 86),
+            ("ADATA SU650", "XD0R024F", 100, 0, 100),
+            ("ADATA SU650", "OTHER", 100, 98, 100),
             ("ADATA SU900", "02K0S86D", 100, 77, 100),
         ] {
             let mut drive = details(
@@ -508,6 +523,21 @@ mod tests {
             drive.smart_health.as_mut().unwrap().attributes.pop();
             assert!(decode(&drive).is_none());
         }
+    }
+
+    #[test]
+    fn raw_a9_life_handles_extra_model_whitespace() {
+        let mut drive = details(
+            "ADATA  SU650",
+            vec![
+                attribute(160, 100, 0),
+                attribute(161, 100, 0),
+                attribute(231, 100, 55),
+                attribute(169, 100, 98),
+            ],
+        );
+        drive.identity.as_mut().unwrap().firmware_revision = Some("XD0R024F".into());
+        assert_eq!(decode(&drive).unwrap().remaining_life_percent, Some(98));
     }
 
     #[test]

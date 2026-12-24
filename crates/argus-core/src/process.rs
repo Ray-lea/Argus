@@ -5,7 +5,7 @@
 //! PDH or WMI. Rates are computed from deltas against the previous sample.
 
 mod category;
-mod cpu_sets;
+mod cores;
 #[cfg(windows)]
 pub mod disk;
 mod facts;
@@ -21,11 +21,9 @@ mod rates;
 #[cfg(windows)]
 mod roster;
 
-pub use cpu_sets::CpuSets;
-#[cfg(all(test, windows))]
-pub(crate) use cpu_sets::system_cpu_sets;
+pub use cores::{CoreChange, CoreLimits, Processors};
 #[cfg(windows)]
-pub(crate) use cpu_sets::{HybridSets, hybrid_sets, read_cpu_sets};
+pub(crate) use cores::{core_map, read_limits, set_affinity, set_sets};
 pub use facts::Facts;
 #[cfg(windows)]
 pub(crate) use handles::frozen;

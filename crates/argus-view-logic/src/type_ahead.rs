@@ -17,7 +17,7 @@ const PINYIN_STARTS: &str = "吖八嚓咑妸发旮铪丌咔垃嘸拏噢妑七呥
 /// character, the initial of its pinyin, by the platform's collation.
 pub fn initial(name: &str) -> Option<char> {
     initial_by(name, |a, b| {
-        collation::key_for(&Locale::ZhCn, a).cmp(&collation::key_for(&Locale::ZhCn, b))
+        collation::key_for(Locale::ZhCn.tag(), a).cmp(&collation::key_for(Locale::ZhCn.tag(), b))
     })
 }
 

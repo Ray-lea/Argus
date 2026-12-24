@@ -13,7 +13,7 @@ pub(super) use about::UpdateCheck;
 use argus_view_logic::fonts::FontRole;
 pub(super) use details::{cpu_time, date_time};
 use gpui_kit::component::ActiveTheme;
-pub(super) use settings::AdapterListing;
+pub(super) use settings::{AdapterListing, FontTarget, PluginPanel};
 impl Desktop {
     pub(in crate::frontend) fn page_content(
         &mut self,
@@ -23,11 +23,6 @@ impl Desktop {
         if self.nav.page != Page::History {
             self.perf.history.release_detached();
             self.perf.history_parked.release_detached();
-        }
-        // The taskbar name box is the components page's: another page (a
-        // key can switch with it open) leaves the name as it was.
-        if self.nav.page != Page::Components {
-            self.monitors.naming = None;
         }
         // The process page comes back with its details pane as it is then.
         if self.nav.page != Page::Processes {
@@ -659,6 +654,8 @@ impl Desktop {
                 window.defer(cx, move |window, cx| {
                     appearance::apply_scale(scale, window, cx)
                 });
+                self.restyle_rules(cx);
+                self.restyle_editor(cx);
                 cx.notify();
                 return;
             }

@@ -3,9 +3,8 @@
 //! saturation/value square, a hue rainbow slider, and a `#RRGGBB` box.
 use super::*;
 use crate::frontend::layout::anchor_probe;
-use crate::frontend::monitors::MonitorPatch;
+use crate::frontend::mirror::physical;
 use crate::frontend::state::{ColorDrag, ColorPickerState, ColorTarget};
-use crate::settings::{DesktopMonitorPatch, TaskbarMonitorPatch};
 use argus_core::monitors::parse_hex_color;
 use gpui_kit::gpui::{linear_color_stop, linear_gradient, point, rgb};
 
@@ -15,7 +14,7 @@ const MARGIN: f32 = 8.;
 const SV_WIDTH: f32 = 200.;
 const SV_HEIGHT: f32 = 136.;
 const HUE_HEIGHT: f32 = 14.;
-pub(in crate::frontend) const HEX_INPUT_KEY: &str = "color-picker-hex";
+const HEX_INPUT_KEY: &str = "color-picker-hex";
 
 const HUE_STOPS: [(u32, u32); 6] = [
     (0xFF0000, 0xFFFF00),
@@ -159,7 +158,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<InputState> {
-        if let Some(input) = self.overlay.inputs.get(HEX_INPUT_KEY).cloned() {
+        if let Some(input) = self.editor.inputs.get(HEX_INPUT_KEY).cloned() {
             return input;
         }
         let initial = current.to_owned();
@@ -168,7 +167,7 @@ impl Desktop {
             state.set_value(initial, window, cx);
             state
         });
-        self.subscriptions.push(cx.subscribe_in(
+        self.editor.subscriptions.push(cx.subscribe_in(
             &input,
             window,
             |this, state, event, window, cx| match event {
@@ -189,7 +188,8 @@ impl Desktop {
         let picker_window = window.window_handle();
         let desktop = cx.weak_entity();
         let hex_input = input.downgrade();
-        self.subscriptions
+        self.editor
+            .subscriptions
             .push(cx.intercept_keystrokes(move |event, window, cx| {
                 let key = &event.keystroke;
                 if window.window_handle() == picker_window
@@ -205,9 +205,7 @@ impl Desktop {
                     });
                 }
             }));
-        self.overlay
-            .inputs
-            .insert(HEX_INPUT_KEY.to_owned(), input.clone());
+        self.editor.inputs.insert(HEX_INPUT_KEY, input.clone());
         input
     }
 
@@ -245,7 +243,19 @@ impl Desktop {
         cx.notify();
     }
 
-    pub(in crate::frontend) fn update_from_pointer(
+    /// The picker's drag, if one goes on, with the pointer at `position`.
+    pub(super) fn follow_picker(
+        &mut self,
+        position: gpui_kit::gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(drag) = self.overlay.color_picker.and_then(|picker| picker.drag) {
+            self.update_from_pointer(drag, position, window, cx);
+        }
+    }
+
+    fn update_from_pointer(
         &mut self,
         drag: ColorDrag,
         position: gpui_kit::gpui::Point<Pixels>,
@@ -276,17 +286,13 @@ impl Desktop {
             }
         }
         let hex = format_hex(hsv_to_rgb(open.hue, open.sat, open.val));
-        if let Some(input) = self.overlay.inputs.get(HEX_INPUT_KEY).cloned() {
+        if let Some(input) = self.editor.inputs.get(HEX_INPUT_KEY).cloned() {
             input.update(cx, |s, cx| s.set_value(hex, window, cx));
         }
         cx.notify();
     }
 
-    pub(in crate::frontend) fn commit_picker_drag(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn commit_picker_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = self.overlay.color_picker.as_mut() else {
             return;
         };
@@ -300,21 +306,18 @@ impl Desktop {
         cx.notify();
     }
 
-    pub(in crate::frontend) fn close_color_picker(
+    pub(super) fn close_color_picker(
         &mut self,
         submit_input: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if submit_input && let Some(input) = self.overlay.inputs.get(HEX_INPUT_KEY).cloned() {
+        if submit_input && let Some(input) = self.editor.inputs.get(HEX_INPUT_KEY).cloned() {
             self.apply_hex_input(&input, false, false, window, cx);
         }
         if let Some(picker) = self.overlay.color_picker.take() {
-            // On navigation the page releases the hidden input's focus.
-            if self.nav.page == Page::Components {
-                self.focus_for(anchor_id(picker.target), cx)
-                    .focus(window, cx);
-            }
+            self.focus_for(anchor_id(picker.target), cx)
+                .focus(window, cx);
             cx.notify();
         }
     }
