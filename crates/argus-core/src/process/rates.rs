@@ -824,6 +824,7 @@ impl ProcessTracker {
                 core_limits: entry.core_limits.clone(),
                 app_window: false,
                 window_detached: false,
+                console_host_pid: None,
                 windows_process: meta.is_some_and(|m| m.windows_component) || kernel,
                 windows_core: {
                     let path_class = entry.path_class.unwrap_or_default();

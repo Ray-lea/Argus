@@ -58,6 +58,7 @@ pub trait ProcessSource {
         crate::app_windows::WindowScan {
             taskbar: self.taskbar_windows(),
             visible_pids: HashSet::new(),
+            console_hosts: HashMap::new(),
         }
     }
     /// Raw creation time, whether the PID is held open, and the first
@@ -442,8 +443,15 @@ pub struct CollectorWith<S, P, G, H> {
     /// When each taskbar window that has not responded since stopped.
     hung_windows: crate::app_windows::HungWindows,
     /// Live process instances `(pid, create_time)` that have owned a taskbar
-    /// window in at least one sample (sticky detachment after minimizing to tray).
+    /// window (or detached from an exited external console host) in at least
+    /// one sample (sticky detachment after minimizing to tray).
     had_app_windows: HashSet<(u32, crate::identity::ProcessBirthMs)>,
+    /// Live process instances `(pid, create_time)` whose visible
+    /// `PseudoConsoleWindow` was owned by `(host_pid, host_create_time)`, kept
+    /// sticky while both instances stay alive so hiding a terminal to the tray
+    /// does not bounce hosted CLI processes back under their launcher.
+    console_hosts:
+        HashMap<(u32, crate::identity::ProcessBirthMs), (u32, crate::identity::ProcessBirthMs)>,
     hardware: H,
     /// Per-process GPU usage, absent without an adapter the performance page lists.
     gpu_processes: Option<G>,
@@ -538,6 +546,7 @@ where
             leaks: LeakTracker::new(),
             hung_windows: Default::default(),
             had_app_windows: HashSet::new(),
+            console_hosts: HashMap::new(),
             hardware,
             gpu_processes,
             gpus_enumerated: None,
@@ -646,11 +655,79 @@ where
         let mut windows = scan.taskbar;
         self.hung_windows.carry(&mut windows);
         let apps: HashSet<u32> = windows.iter().map(|w| w.pid).collect();
+        let mut host_lookup: HashMap<u32, (crate::identity::ProcessBirthMs, u32, bool)> =
+            HashMap::new();
+        if !scan.console_hosts.is_empty() || !self.console_hosts.is_empty() {
+            host_lookup.reserve(processes.len());
+            for p in &processes {
+                if p.pid == 0 || p.pid == 4 {
+                    continue;
+                }
+                host_lookup
+                    .entry(p.pid)
+                    .and_modify(|prev| {
+                        if prev.2 && !p.stale {
+                            *prev = (p.create_time, p.session_id, p.stale);
+                        }
+                    })
+                    .or_insert((p.create_time, p.session_id, p.stale));
+            }
+        }
         let mut live_windowed =
             HashSet::with_capacity(self.had_app_windows.len().min(processes.len()));
+        let mut live_console_hosts =
+            HashSet::with_capacity(self.console_hosts.len().min(processes.len()));
         for p in &mut processes {
             p.app_window = apps.contains(&p.pid);
             let instance = p.create_time.is_known().then_some((p.pid, p.create_time));
+            p.console_host_pid = if let Some(&host_pid) = scan.console_hosts.get(&p.pid) {
+                match host_lookup.get(&host_pid) {
+                    Some(&(host_birth, host_session, _)) if host_session == p.session_id => {
+                        if let Some(key) = instance
+                            && host_birth.is_known()
+                        {
+                            self.console_hosts.insert(key, (host_pid, host_birth));
+                            live_console_hosts.insert(key);
+                        }
+                        Some(host_pid)
+                    }
+                    // Host not yet in this process snapshot (cold-start
+                    // Default Terminal) or just exited: still report an
+                    // external host so Stage 5 does not re-attach to the
+                    // launcher.
+                    None if host_pid != p.ppid => {
+                        if let Some(key) = instance
+                            && self
+                                .console_hosts
+                                .get(&key)
+                                .is_some_and(|&(prev, _)| prev == host_pid)
+                        {
+                            live_console_hosts.insert(key);
+                        }
+                        Some(host_pid)
+                    }
+                    _ => None,
+                }
+            } else if let Some(key) = instance
+                && let Some(&(host_pid, host_birth)) = self.console_hosts.get(&key)
+            {
+                if host_lookup
+                    .get(&host_pid)
+                    .is_some_and(|&(birth, session, _)| {
+                        birth == host_birth && session == p.session_id
+                    })
+                {
+                    live_console_hosts.insert(key);
+                    Some(host_pid)
+                } else {
+                    if host_pid != p.ppid {
+                        self.had_app_windows.insert(key);
+                    }
+                    None
+                }
+            } else {
+                None
+            };
             let sticky = match instance {
                 Some(key) if p.app_window => {
                     self.had_app_windows.insert(key);
@@ -670,6 +747,12 @@ where
         let reserve = self.had_app_windows.len() + 32;
         if self.had_app_windows.capacity() > reserve * 2 {
             self.had_app_windows.shrink_to(reserve);
+        }
+        self.console_hosts
+            .retain(|key, _| live_console_hosts.contains(key));
+        let reserve = self.console_hosts.len() + 32;
+        if self.console_hosts.capacity() > reserve * 2 {
+            self.console_hosts.shrink_to(reserve);
         }
 
         // Where the processor clock checks out, total and per-processor usage
@@ -1165,6 +1248,7 @@ mod tests {
         rows: Vec<ProcessRow>,
         windows: Vec<TaskbarWindow>,
         visible_pids: HashSet<u32>,
+        console_hosts: HashMap<u32, u32>,
         first_seen: Instant,
         /// By PID, the instance listed before the sample and whether it is
         /// held open.
@@ -1199,6 +1283,7 @@ mod tests {
             crate::app_windows::WindowScan {
                 taskbar: self.windows.clone(),
                 visible_pids: self.visible_pids.clone(),
+                console_hosts: self.console_hosts.clone(),
             }
         }
         fn instance(&self, pid: u32) -> Option<(NtBirthTicks, bool, Instant)> {
@@ -1323,6 +1408,7 @@ mod tests {
                 },
             ],
             visible_pids: HashSet::new(),
+            console_hosts: HashMap::new(),
             first_seen: started,
             instances: HashMap::from([(100, (ProcessBirthMs::KERNEL_BOOT, false))]),
             queries: true,
@@ -1463,6 +1549,90 @@ mod tests {
         assert!(!reused.app_window && !reused.window_detached);
     }
 
+    #[test]
+    fn collector_tracks_console_hosts_stickily_and_detaches_when_external_host_exits() {
+        let started = Instant::now();
+        let mut collector = fake_collector(started);
+        collector.processes.windows.clear();
+        collector.processes.rows = vec![
+            ProcessRow {
+                pid: 100,
+                create_time: ProcessBirthMs(1_000),
+                session_id: 1,
+                name: "launcher.exe".into(),
+                ..Default::default()
+            },
+            ProcessRow {
+                pid: 200,
+                ppid: 100,
+                create_time: ProcessBirthMs(2_000),
+                session_id: 1,
+                name: "cli-service.exe".into(),
+                ..Default::default()
+            },
+            // Cold-started Default Terminal host born after the CLI process.
+            ProcessRow {
+                pid: 300,
+                create_time: ProcessBirthMs(2_050),
+                session_id: 1,
+                name: "terminal.exe".into(),
+                ..Default::default()
+            },
+            ProcessRow {
+                pid: 400,
+                create_time: ProcessBirthMs(1_500),
+                session_id: 2,
+                name: "other-session.exe".into(),
+                ..Default::default()
+            },
+        ];
+
+        // Cross-session host is ignored.
+        collector.processes.console_hosts.insert(200, 400);
+        let cross = collector.sample();
+        let cli = cross.processes.iter().find(|p| p.pid == 200).unwrap();
+        assert_eq!(cli.console_host_pid, None);
+        assert!(!cli.window_detached);
+
+        // Cold-start race: external host seen in window scan one sample before
+        // it appears in the process snapshot keeps the CLI detached from its
+        // launcher without permanently poisoning `window_detached`.
+        collector.processes.console_hosts.insert(200, 500);
+        let race = collector.sample();
+        let cli = race.processes.iter().find(|p| p.pid == 200).unwrap();
+        assert_eq!(cli.console_host_pid, Some(500));
+        assert!(!cli.window_detached);
+
+        // Live terminal host in the same session binds and caches stickily.
+        collector.processes.console_hosts.insert(200, 300);
+        let bound = collector.sample();
+        let cli = bound.processes.iter().find(|p| p.pid == 200).unwrap();
+        assert_eq!(cli.console_host_pid, Some(300));
+        assert!(!cli.window_detached);
+
+        // Terminal temporarily hides to tray: sticky cache keeps the binding.
+        collector.processes.console_hosts.clear();
+        let hidden = collector.sample();
+        let cli = hidden.processes.iter().find(|p| p.pid == 200).unwrap();
+        assert_eq!(cli.console_host_pid, Some(300));
+        assert!(!cli.window_detached);
+
+        // Terminal exits and PID 300 is reused by another instance: do not
+        // bind to the reused PID, and keep the CLI detached from its launcher.
+        collector.processes.rows[2].create_time = ProcessBirthMs(9_000);
+        let exited = collector.sample();
+        let cli = exited.processes.iter().find(|p| p.pid == 200).unwrap();
+        assert_eq!(cli.console_host_pid, None);
+        assert!(cli.window_detached);
+
+        // CLI PID is reused by a newer instance: sticky detachment resets.
+        collector.processes.rows[1].create_time = ProcessBirthMs(9_500);
+        let reused_cli = collector.sample();
+        let cli = reused_cli.processes.iter().find(|p| p.pid == 200).unwrap();
+        assert_eq!(cli.console_host_pid, None);
+        assert!(!cli.window_detached);
+    }
+
     type FakeCollector = CollectorWith<FakeSystem, FakeProcesses, FakeGpu, FakeHardware>;
 
     fn gpu_reading(util: f32) -> ProcessGpu {
@@ -1492,6 +1662,7 @@ mod tests {
             rows: Vec::new(),
             windows: Vec::new(),
             visible_pids: HashSet::new(),
+            console_hosts: HashMap::new(),
             first_seen: Instant::now(),
             instances: HashMap::new(),
             queries: true,

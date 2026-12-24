@@ -125,6 +125,12 @@ pub struct ProcessRow {
     /// app's auxiliary window).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub window_detached: bool,
+    /// PID of the terminal host owning this process's visible
+    /// `PseudoConsoleWindow` (e.g. Windows Terminal hosting a CLI process
+    /// launched by another app via Default Terminal). Stage 5 groups the
+    /// process under this live console host instead of its launcher `ppid`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub console_host_pid: Option<u32>,
     /// A Windows component by its location and version information: what
     /// hiding system processes hides. Not an action safety check.
     pub windows_process: bool,
@@ -266,6 +272,7 @@ impl Clone for ProcessRow {
             core_limits: self.core_limits.clone(),
             app_window: self.app_window,
             window_detached: self.window_detached,
+            console_host_pid: self.console_host_pid,
             windows_process: self.windows_process,
             windows_core: self.windows_core,
             non_aggregatable: self.non_aggregatable,
@@ -342,6 +349,7 @@ impl Clone for ProcessRow {
             core_limits,
             app_window,
             window_detached,
+            console_host_pid,
             windows_process,
             windows_core,
             non_aggregatable,
@@ -408,6 +416,7 @@ impl Clone for ProcessRow {
         self.core_limits.clone_from(core_limits);
         self.app_window = *app_window;
         self.window_detached = *window_detached;
+        self.console_host_pid = *console_host_pid;
         self.windows_process = *windows_process;
         self.windows_core = *windows_core;
         self.non_aggregatable = *non_aggregatable;
@@ -498,6 +507,7 @@ struct ProcessRowWire {
     core_limits: Option<super::cores::CoreLimits>,
     app_window: bool,
     window_detached: bool,
+    console_host_pid: Option<u32>,
     windows_process: bool,
     windows_core: bool,
     non_aggregatable: Option<bool>,
@@ -650,6 +660,7 @@ impl<'de> Deserialize<'de> for ProcessRow {
             core_limits: w.core_limits,
             app_window: w.app_window,
             window_detached: w.window_detached,
+            console_host_pid: w.console_host_pid,
             windows_process: w.windows_process,
             windows_core: w.windows_core,
             non_aggregatable: w.non_aggregatable,
@@ -939,6 +950,7 @@ mod tests {
             }),
             app_window: true,
             window_detached: true,
+            console_host_pid: Some(42),
             windows_process: true,
             windows_core: true,
             non_aggregatable: Some(true),
