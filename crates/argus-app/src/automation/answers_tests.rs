@@ -886,6 +886,38 @@ fn one_process_is_followed_while_it_was_recorded() {
 }
 
 #[test]
+fn a_process_is_followed_no_further_than_the_end_asked_for() {
+    let from = NOW - 20_000;
+    // Three buckets of whole seconds go on for 2.3 s after the end, into the
+    // third sample.
+    let query = Query::ProcessHistory {
+        pid: 7,
+        metrics: vec![ProcessMetric::Memory],
+        from,
+        to: from + 9700,
+        points: 3,
+    };
+    let result = recorded_answer("follow-end", query, |rec| {
+        for i in 0..4 {
+            let grown = 100 * (i as u64 + 1);
+            rec.record(&Snapshot {
+                timestamp: from + i * 5000,
+                processes: vec![row(7, 0, "grows.exe", 5., grown)],
+                ..Default::default()
+            });
+        }
+        rec.stop(false);
+    });
+    assert_eq!(result["bucketSeconds"], 4);
+    assert_eq!(result["at"].as_array().unwrap().len(), 3);
+    assert_eq!(result["recordedSeconds"], 9);
+    let process = &result["processes"][0];
+    assert_eq!(process["memoryPeakMiB"], 200.);
+    assert_eq!(process["lastSeen"], iso(from + 5000, 8 * 3600));
+    assert_eq!(process["series"]["memoryMiB"][2], 200.);
+}
+
+#[test]
 fn a_reused_process_id_is_told_apart_newest_first() {
     let from = NOW - 15_000;
     let query = follow(7, &[ProcessMetric::Memory], from, 3);

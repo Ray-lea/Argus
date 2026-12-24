@@ -240,6 +240,15 @@ pub enum CallError {
     Arguments(String),
 }
 
+/// What processes are sorted by, and what one is followed by.
+const RESOURCES: &[(&str, ProcessSort)] = &[
+    ("cpu", ProcessSort::Cpu),
+    ("memory", ProcessSort::Memory),
+    ("disk", ProcessSort::Disk),
+    ("network", ProcessSort::Network),
+    ("gpu", ProcessSort::Gpu),
+];
+
 /// The query a tool call asks. `now` is Unix milliseconds; `offset_at`
 /// gives local time's offset from UTC in seconds at a moment.
 pub fn query(
@@ -282,17 +291,7 @@ pub fn query(
     Ok(match name {
         "get_overview" => Query::Overview,
         "list_processes" => Query::Processes {
-            sort: args.choice(
-                "sortBy",
-                ProcessSort::Cpu,
-                &[
-                    ("cpu", ProcessSort::Cpu),
-                    ("memory", ProcessSort::Memory),
-                    ("disk", ProcessSort::Disk),
-                    ("network", ProcessSort::Network),
-                    ("gpu", ProcessSort::Gpu),
-                ],
-            )?,
+            sort: args.choice("sortBy", ProcessSort::Cpu, RESOURCES)?,
             limit: args.limit(15, 100)?,
             name: args.text("nameContains")?,
             by_name: args.flag("byName")?,
@@ -354,12 +353,11 @@ pub fn query(
             let (from, to) = args.range()?;
             Query::ProcessHistory {
                 pid: args.pid()?,
-                metrics: match args.get("metrics") {
-                    None => vec![ProcessMetric::Cpu, ProcessMetric::Memory],
-                    Some(metrics) => Vec::deserialize(metrics).map_err(|_| {
-                        bad("`metrics` is a list of cpu, memory, disk, network and gpu.")
-                    })?,
-                },
+                metrics: args.choices(
+                    "metrics",
+                    &[ProcessMetric::Cpu, ProcessMetric::Memory],
+                    RESOURCES,
+                )?,
                 from,
                 to,
                 points: args.count("points", 60, 200)?,
@@ -385,6 +383,24 @@ pub fn query(
 
 fn bad(message: impl Into<String>) -> CallError {
     CallError::Arguments(message.into())
+}
+
+/// The one of `choices` that `text` names, ignoring case.
+fn chosen<T: Copy>(name: &str, text: &str, choices: &[(&str, T)]) -> Result<T, CallError> {
+    choices
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(text))
+        .map(|(_, value)| *value)
+        .ok_or_else(|| {
+            bad(format!(
+                "`{name}` is one of {}.",
+                choices
+                    .iter()
+                    .map(|(k, _)| *k)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))
+        })
 }
 
 struct Args<'a> {
@@ -449,21 +465,30 @@ impl Args<'_> {
     ) -> Result<T, CallError> {
         match self.text(name)? {
             None => Ok(default),
-            Some(text) => choices
-                .iter()
-                .find(|(key, _)| key.eq_ignore_ascii_case(&text))
-                .map(|(_, value)| *value)
-                .ok_or_else(|| {
-                    bad(format!(
-                        "`{name}` is one of {}.",
-                        choices
-                            .iter()
-                            .map(|(k, _)| *k)
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    ))
-                }),
+            Some(text) => chosen(name, &text, choices),
         }
+    }
+
+    /// A list of `choices`, each once.
+    fn choices<T: Copy + PartialEq>(
+        &self,
+        name: &str,
+        default: &[T],
+        choices: &[(&str, T)],
+    ) -> Result<Vec<T>, CallError> {
+        let Some(given) = self.get(name) else {
+            return Ok(default.to_vec());
+        };
+        let given = Vec::<String>::deserialize(given)
+            .map_err(|_| bad(format!("`{name}` is a list of names.")))?;
+        let mut list = Vec::new();
+        for text in given {
+            let value = chosen(name, &text, choices)?;
+            if !list.contains(&value) {
+                list.push(value);
+            }
+        }
+        Ok(list)
     }
 
     fn time(&self, name: &str) -> Result<Option<i64>, CallError> {
@@ -581,7 +606,10 @@ mod tests {
         );
         for (metrics, expected) in [
             (json!(null), vec![ProcessMetric::Cpu, ProcessMetric::Memory]),
-            (json!(["disk"]), vec![ProcessMetric::Disk]),
+            (
+                json!(["Disk", "cpu", "disk"]),
+                vec![ProcessMetric::Disk, ProcessMetric::Cpu],
+            ),
         ] {
             assert_eq!(
                 ask(

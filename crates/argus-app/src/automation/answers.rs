@@ -868,13 +868,12 @@ fn process_history(
         return Err(invalid("`points` is 1 to 200."));
     }
     // Whole seconds, so that the buckets' times say where they start. The
-    // last one ends at `to` or up to a bucket after it.
+    // last one can be shorter: like the totals, it ends at `to`.
     let bucket = to
         .abs_diff(from)
         .div_ceil(points as u64)
         .next_multiple_of(1000);
-    let points = to.abs_diff(from).div_ceil(bucket) as usize;
-    let end = from + (bucket * points as u64) as i64;
+    let points = to.abs_diff(from).div_ceil(bucket);
     let keys: Vec<_> = metrics
         .iter()
         .map(|metric| match metric {
@@ -886,24 +885,25 @@ fn process_history(
         })
         .collect();
     let tables = with_history(sources, |dir| {
-        history::tables_of_pid(dir, from, end, &keys, points, pid)
+        history::tables_of_pid(dir, from, to, &keys, bucket, pid)
     })?;
     let recorded = tables[0].recorded;
     if recorded == 0 {
         return Err(unavailable("Nothing was recorded in this range."));
     }
-    let mut instances: Vec<_> = tables[0].processes.iter().collect();
+    // Every metric's table has the same rows in the same order.
+    let mut instances: Vec<_> = tables[0].processes.iter().enumerate().collect();
     if instances.is_empty() {
         return Err(unavailable(format!(
             "Process {pid} is not in the history of this range: it was not running, or used too little to be recorded. get_history_processes lists the recorded processes."
         )));
     }
-    instances.sort_by_key(|p| std::cmp::Reverse(p.last));
+    instances.sort_by_key(|(_, p)| std::cmp::Reverse((p.last, p.create_time)));
     let time = Times(sources);
     let shown: Vec<_> = instances
         .iter()
         .take(MAX_REUSED)
-        .map(|p| {
+        .map(|&(row, p)| {
             let mut series = Map::new();
             for (metric, table) in metrics.iter().zip(&tables) {
                 let (name, scale): (_, fn(f64) -> f64) = match metric {
@@ -913,13 +913,8 @@ fn process_history(
                     ProcessMetric::Network => ("networkKiBps", kibps),
                     ProcessMetric::Gpu => ("gpuPercent", round1),
                 };
-                let same = table
-                    .processes
-                    .iter()
-                    .find(|q| q.create_time == p.create_time && q.name == p.name);
-                let means: Vec<_> = (0..points)
-                    .map(|i| same.and_then(|q| q.trend[i]).map(scale))
-                    .collect();
+                let trend = &table.processes[row].trend;
+                let means: Vec<_> = trend.iter().map(|mean| mean.map(scale)).collect();
                 series.insert(name.to_owned(), json!(means));
             }
             let mut row = history_row(p, &time);
@@ -933,7 +928,7 @@ fn process_history(
         "at": (0..points as i64).map(|i| time.at(from + i * bucket as i64)).collect::<Vec<_>>(),
         "found": instances.len(),
         "processes": shown,
-        "note": "Series values are averages over the part of each bucket the process was recorded in. null means it was not recorded then: not running, Argus not recording, or using too little to be among the processes history keeps. Network use that Argus could not measure is recorded as 0.",
+        "note": "Series values are averages over the part of each bucket the process was recorded in; cpuAveragePercent and gpuAveragePercent are over all the recorded time of the range, so they are far lower for a process that ran for a short part of it. null means it was not recorded then: not running, Argus not recording, or using too little to be among the processes history keeps. Disk and network are also null while recording them for processes is turned off in Argus's settings. Network use that Argus could not measure is recorded as 0.",
     }))
 }
 
