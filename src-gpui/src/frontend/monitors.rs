@@ -438,7 +438,26 @@ pub(in crate::frontend) struct DeskMonitor {
     /// The size and scale the window was last given; none until it first
     /// showed.
     placed: Option<(f32, f32, f32)>,
+    /// When the window was last given back a size it had lost.
+    refitted: Option<Instant>,
     stretching: Option<Stretching>,
+}
+
+/// Whether the window no longer has the size it was given as `placed`, as a
+/// change of the display's resolution or scale can leave it: the content
+/// would stay cut off until its own size changes.
+fn lost_size(
+    window: crate::shell::WindowHandle,
+    placed: Option<(f32, f32, f32)>,
+    refitted: Option<Instant>,
+) -> bool {
+    placed.is_some_and(|(width, height, at)| {
+        crate::shell::desk::lost_size(
+            crate::shell::desk::client(window),
+            crate::shell::desk::client_size(width, height, at),
+            refitted.map(|last| last.elapsed()),
+        )
+    })
 }
 
 impl DeskMonitor {
@@ -463,6 +482,7 @@ impl DeskMonitor {
             hwnd,
             measured: Rc::new(Cell::new((0., 0.))),
             placed: None,
+            refitted: None,
             stretching: None,
         };
         this.dress(window, cx);
@@ -635,18 +655,23 @@ impl DeskMonitor {
     }
 
     /// The content was laid out: the window follows its size, and its
-    /// scale when it moved to another display.
+    /// scale when it moved to another display, and gets back a size it lost.
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (width, height) = self.measured.get();
         if width <= 0. || height <= 0. {
             return;
         }
         let scale = window.scale_factor();
-        if self.placed.is_none_or(|(placed_width, placed_height, at)| {
+        let changed = self.placed.is_none_or(|(placed_width, placed_height, at)| {
             state::measurement_changed(px(placed_width), px(width), scale)
                 || state::measurement_changed(px(placed_height), px(height), scale)
                 || (at - scale).abs() > 0.001
-        }) {
+        });
+        let lost = !changed && lost_size(self.hwnd, self.placed, self.refitted);
+        if lost {
+            self.refitted = Some(Instant::now());
+        }
+        if changed || lost {
             self.place(width, height, window, cx);
         }
     }
@@ -668,7 +693,7 @@ impl Render for DeskMonitor {
         let measured = self.measured.clone();
         let owner = cx.entity().downgrade();
         let scale = window.scale_factor();
-        let placed = self.placed;
+        let (hwnd, placed, refitted) = (self.hwnd, self.placed, self.refitted);
         let settings = &self.settings;
         // What a strip takes; a panel takes its width and its content's height.
         let extent = Rc::new(Cell::new(None));
@@ -788,7 +813,7 @@ impl Render for DeskMonitor {
                                 if resized {
                                     measured.set(size);
                                 }
-                                if resized || moved {
+                                if resized || moved || lost_size(hwnd, placed, refitted) {
                                     let owner = owner.clone();
                                     window.defer(cx, move |window, cx| {
                                         let _ =
