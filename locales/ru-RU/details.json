@@ -99,7 +99,7 @@
   "hardFaults": " (жёстких: {value})",
   "operationRate": " ({value} опер./с)",
   "operations": " ({value} опер.)",
-  "gpuEngine": "({engine})",
+  "gpuEngine": " ({engine})",
   "gpuDedicated": "Выделенная память GPU",
   "gpuShared": "Общая память GPU",
   "powerTrend": "{level} · тенденция: {trend}",

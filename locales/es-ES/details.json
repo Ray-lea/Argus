@@ -96,7 +96,7 @@
   "hardFaults": " (graves: {value})",
   "operationRate": " ({value} operaciones/s)",
   "operations": " ({value} operaciones)",
-  "gpuEngine": "({engine})",
+  "gpuEngine": " ({engine})",
   "gpuDedicated": "Memoria dedicada de GPU",
   "gpuShared": "Memoria compartida de GPU",
   "powerTrend": "{level} · tendencia: {trend}",
