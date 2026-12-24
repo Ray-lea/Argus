@@ -77,7 +77,7 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-zh-TW-dark.svg"><img src="../docs/images/features/processes-zh-TW-light.svg" width="390" alt="處理程序頁從依應用程式檢視切換到處理程序樹，再搜尋 code，篩選出 Visual Studio Code 及其子處理程序"></picture><br><b>處理程序</b>：依應用程式、處理程序樹或清單檢視，支援搜尋、排序與結束處理程序樹；可多選批次結束或調整優先順序與 CPU 核心，支援處理程序檢查（控制代碼、模組、執行緒）並標出疑似資源洩漏。</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-zh-TW-dark.svg"><img src="../docs/images/features/processes-zh-TW-light.svg" width="390" alt="處理程序頁從依應用程式檢視切換到處理程序樹，再搜尋 code，篩選出 Visual Studio Code 及其子處理程序"></picture><br><b>處理程序</b>：依應用程式、處理程序樹、清單或分佈檢視，支援搜尋、排序與結束處理程序樹；可多選批次結束或調整優先順序與 CPU 核心，支援處理程序檢查（控制代碼、模組、執行緒），並在名稱旁標出 32 位元、未簽署、沒有回應與疑似資源洩漏的程式。</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-zh-TW-dark.svg"><img src="../docs/images/features/performance-zh-TW-light.svg" width="390" alt="效能頁顯示 CPU 使用率、速度、溫度與功耗，以及每個效能核心與效率核心的折線"></picture><br><b>效能</b>：CPU 各核心、時脈、溫度與功耗，網路速率，以及記憶體、磁碟（SMART）與顯示卡詳細資料</td>
 </tr>
 <tr>
@@ -162,6 +162,7 @@ Argus 在本機處理處理程序、硬體、網路連線與資源使用資料�
 | [開發指南](../docs/development/README.md) | 開發環境與命令、建置與快取機制、效能基準與測量方法 |
 | [架構](../docs/architecture/README.md) | 系統分層與資料流、技術選型、各模組職責 |
 | [設計](../docs/design/README.md) | 設計原則、折線動畫、視窗外觀與材質 |
+| [不在計畫內的需求](../docs/not-planned.md) | 已評估且不納入規劃的需求 |
 | [已知問題](../docs/known-issues.md) | 目前版本的已知限制 |
 | [更新記錄](../changelog/zh-TW.md) | 歷次版本的詳細變更 |
 
@@ -198,9 +199,9 @@ Argus 在本機處理處理程序、硬體、網路連線與資源使用資料�
 
 ## 🧭 路線圖
 
-已發布的變更見[更新記錄](../changelog/zh-TW.md)，後續計畫見[路線圖](../docs/roadmap.md)（簡體中文）。目前的工作包括以下兩項。
+已發布的變更見[更新記錄](../changelog/zh-TW.md)，後續計畫見[路線圖](../docs/roadmap.md)（簡體中文），不納入規劃的需求見[不在計畫內的需求](../docs/not-planned.md)（簡體中文）。目前的工作包括以下兩項。
 
-- [ ] **硬體感測器擴充**：透過官方 PawnIO 驅動程式持續擴大消費級硬體的感測器涵蓋範圍；詳見[硬體支援範圍](../docs/guide/hardware-data.md)（簡體中文）。
+- [ ] **硬體感測器擴充**：透過官方 PawnIO 驅動程式持續擴大消費級硬體的感測器涵蓋範圍；詳見[支援的硬體](../docs/guide/hardware-support/supported.md)（簡體中文）。
 - [ ] **快速鍵擴充**：區分左右輔助按鍵，支援僅由輔助按鍵或兩個一般按鍵組成的組合。
 
 ## 🙏 致謝

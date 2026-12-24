@@ -709,9 +709,8 @@ fn name_tag(
 
 /// The process list's groups along its scrollbar, and while it scrolls the
 /// name of the group at the top beside the thumb. The page draws it under
-/// the bar (`Desktop::table_group_rail`), and like the bar it stays at the
-/// edge the list shows while the details pane slides, where the table only
-/// replays its last paint under a narrower clip. It reads the list as it
+/// the bar (`Desktop::table_group_rail`), and like the bar at both edges the
+/// list has while its details pane fades. It reads the list as it
 /// prepaints, after the list has laid out its rows and moved its offset on
 /// for this frame: a fold or a step of a glide shows in the frame it
 /// happens in, as the bar's thumb does.

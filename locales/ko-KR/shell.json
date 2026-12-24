@@ -45,6 +45,7 @@
     "runTask": "새 작업 실행…",
     "fileLock": "파일을 사용 중인 프로세스 찾기…",
     "fileLockDetail": "파일을 끌어다 놓아도 됩니다",
+    "rules": "프로세스 규칙…",
     "exportCsv": "현재 페이지를 CSV로 내보내기…",
     "csvFile": "CSV 파일",
     "csvSaved": "CSV 파일을 내보냈습니다.",
@@ -75,6 +76,9 @@
     },
     "list": {
       "label": "목록"
+    },
+    "treemap": {
+      "label": "분포"
     }
   },
   "status": {

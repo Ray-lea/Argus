@@ -261,7 +261,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             {/* The latest release and what it needs, beside the buttons (under
                 them on a narrow screen). A separator never starts a line. */}
             <div className="hero-meta">
-              <a href="#changelog">
+              <a href={localized(lang, "/changelog/") + "#v" + r.version}>
                 <b className="figures">{r.tag}</b>
                 <span>
                   {t.pill[0]}

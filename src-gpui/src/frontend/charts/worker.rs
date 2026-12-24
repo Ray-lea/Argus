@@ -427,7 +427,7 @@ pub(super) fn draw_raster(
         );
     }
     Some(Texture {
-        image: Arc::new(image),
+        image: super::sprites::ChartImage::Pixels(Arc::new(image)),
         series: plot.series.clone(),
         #[cfg(target_os = "windows")]
         has_fill: fill,

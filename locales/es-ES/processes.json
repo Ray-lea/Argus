@@ -1,4 +1,16 @@
 {
+  "treemap": {
+    "unattributed": "No atribuido (núcleo / caché / compartido)",
+    "idle": "Inactivo",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Memoria",
+      "sideBySide": "Lado a lado",
+      "stacked": "Apilados"
+    },
+    "other": "Otros",
+    "filtered": "Sin coincidencia"
+  },
   "visibility": {
     "toggle": "Ocultar procesos del sistema",
     "show": "Mostrar procesos del sistema",
@@ -91,7 +103,7 @@
     },
     "net": {
       "label": "Red",
-      "title": "Bytes enviados y recibidos por segundo"
+      "title": "Bytes enviados y recibidos por segundo, sin el bucle invertido"
     },
     "threads": {
       "label": "Subprocesos",
@@ -231,11 +243,11 @@
     },
     "netReceived": {
       "label": "Recepción de red",
-      "title": "Tráfico de red recibido por el proceso por segundo."
+      "title": "Tráfico de red recibido por el proceso por segundo, sin el bucle invertido."
     },
     "netSent": {
       "label": "Envío de red",
-      "title": "Tráfico de red enviado por el proceso por segundo."
+      "title": "Tráfico de red enviado por el proceso por segundo, sin el bucle invertido."
     },
     "gpuEngine": {
       "label": "Motor de GPU",
@@ -360,6 +372,18 @@
     "type": {
       "label": "Tipo",
       "title": "Clasificación del Administrador de tareas: aplicación, proceso en segundo plano o proceso de Windows."
+    },
+    "signature": {
+      "label": "Firma digital",
+      "title": "Quién firmó el archivo del programa, o si no tiene firma o la firma no ha superado la comprobación."
+    },
+    "netLoopback": {
+      "label": "Bucle invertido",
+      "title": "Bytes intercambiados por segundo con programas de este equipo. Este tráfico no pasa por ningún adaptador de red y la columna Red no lo incluye."
+    },
+    "cores": {
+      "label": "Núcleos de CPU",
+      "title": "Núcleos que puede usar el proceso, limitados por conjuntos de CPU o por la afinidad de CPU; todos si no hay límite."
     }
   },
   "noMatch": "Ningún proceso coincide con “{query}”",
@@ -370,6 +394,8 @@
   },
   "suspended": "Suspendido",
   "netRates": "Envío {sent}, recepción {received}",
+  "netLoopbackRates": "Bucle invertido: envío {sent}, recepción {received}",
+  "netLoopbackUnavailable": "El servicio privilegiado es demasiado antiguo para distinguir el tráfico de bucle invertido, por lo que la columna Red lo incluye. Actualícelo en Configuración para verlo por separado.",
   "section": {
     "apps": "Aplicaciones",
     "background": "Procesos en segundo plano",
@@ -417,12 +443,6 @@
     "belowNormal": "Por debajo de lo normal",
     "normal": "Normal"
   },
-  "cpuSets": {
-    "all": "Todos los núcleos",
-    "performance": "Solo núcleos P",
-    "efficient": "Solo núcleos E",
-    "custom": "Personalizado"
-  },
   "power": {
     "veryLow": "Muy bajo",
     "low": "Bajo",
@@ -440,7 +460,7 @@
     "priorityAndCores": "Prioridad y núcleos",
     "ioPriority": "Prioridad de I/O",
     "memoryPriority": "Prioridad de memoria",
-    "cpuSets": "Núcleos de CPU",
+    "cores": "Núcleos de CPU",
     "suspend": "Suspender proceso",
     "resume": "Reanudar proceso",
     "advanced": "Avanzado",
@@ -617,5 +637,95 @@
       "media": "Servicio de medios",
       "plugin": "Proceso de complemento"
     }
+  },
+  "marks": {
+    "hung": "No responde",
+    "hungFor": "La ventana no responde desde hace unos {span}",
+    "hungMember": "Una ventana de {name} no responde desde hace unos {span}",
+    "hungCount": {
+      "one": "{count} proceso con una ventana que no responde, la que más desde hace unos {span}",
+      "many": "{count} procesos con ventanas que no responden, la que más desde hace unos {span}",
+      "other": "{count} procesos con ventanas que no responden, la que más desde hace unos {span}"
+    },
+    "x86": "32 bits",
+    "x86Hint": "Programa de 32 bits",
+    "x86Count": {
+      "one": "{count} proceso de 32 bits",
+      "many": "{count} procesos de 32 bits",
+      "other": "{count} procesos de 32 bits"
+    },
+    "elevated": "Se ejecuta como administrador",
+    "elevatedCount": {
+      "one": "{count} proceso ejecutado como administrador",
+      "many": "{count} procesos ejecutados como administrador",
+      "other": "{count} procesos ejecutados como administrador"
+    },
+    "invalid": "Firma no válida",
+    "invalidHint": "La firma digital no ha superado la comprobación",
+    "invalidReason": "La firma digital no ha superado la comprobación: {reason}",
+    "invalidCount": {
+      "one": "{count} proceso cuya firma digital no ha superado la comprobación",
+      "many": "{count} procesos cuya firma digital no ha superado la comprobación",
+      "other": "{count} procesos cuya firma digital no ha superado la comprobación"
+    },
+    "unsigned": "Sin firma",
+    "unsignedHint": "El archivo del programa no tiene firma digital, por lo que no se puede confirmar el editor",
+    "unsignedCount": {
+      "one": "{count} proceso cuyo archivo de programa no tiene firma digital",
+      "many": "{count} procesos cuyos archivos de programa no tienen firma digital",
+      "other": "{count} procesos cuyos archivos de programa no tienen firma digital"
+    }
+  },
+  "cores": {
+    "all": "Todos los núcleos",
+    "performance": "Solo núcleos P",
+    "efficient": "Solo núcleos E",
+    "cache": "Grupo de caché {index}",
+    "group": "Grupo de procesadores {index}",
+    "large": "Caché ampliada",
+    "current": "Actual: {cores}",
+    "currentAffinity": "Afinidad: {cores}",
+    "choose": "Elegir núcleos…",
+    "title": "Elegir núcleos de CPU",
+    "recommended": "Recomendado",
+    "sets": {
+      "name": "Conjuntos de CPU",
+      "desc": "Windows da prioridad a los núcleos elegidos. La afinidad que ve el programa no cambia y los subprocesos que él mismo ha asignado no se ven afectados."
+    },
+    "affinity": {
+      "name": "Afinidad de CPU",
+      "desc": "Limita estrictamente los núcleos utilizables. El programa puede ver el límite y los procesos secundarios que inicie después lo heredan."
+    },
+    "invert": "Invertir",
+    "single": "Un subproceso por núcleo",
+    "numbers": "Números de CPU",
+    "none": "Ningún núcleo elegido",
+    "chosen": "Elegidos: {cores}",
+    "hint": "Arrastre para elegir varios; Alt: un subproceso",
+    "hintCores": "Arrastre para elegir varios",
+    "note": {
+      "all": "Sin límite: Windows usa todos los núcleos.",
+      "sets": "Normalmente se ejecuta solo en los núcleos elegidos. Dura hasta que el proceso finaliza.",
+      "affinity": "Los subprocesos que el programa ha asignado por sí mismo pasan a los núcleos elegidos; restaurar el valor predeterminado no recupera sus asignaciones.",
+      "group": "La afinidad de CPU se limita a un solo grupo de procesadores. Una vez establecida, el proceso no podrá usar otros grupos hasta que se reinicie.",
+      "differ": "Estos procesos usan ahora núcleos distintos; al aplicar serán los mismos.",
+      "unread": "No se pueden leer los núcleos en uso."
+    },
+    "other": {
+      "affinity": "También hay una afinidad de CPU: {cores}. Solo se usan los núcleos comunes.",
+      "affinityOnly": "También hay una afinidad de CPU: {cores}. Sin núcleos comunes, los conjuntos de CPU no tendrían efecto.",
+      "sets": "También hay conjuntos de CPU: {cores}. Solo se usan los núcleos comunes.",
+      "setsIgnored": "También hay conjuntos de CPU: {cores}. Sin núcleos comunes, prevalece la afinidad.",
+      "liftAffinity": "Quitar también la afinidad",
+      "liftSets": "Quitar también los conjuntos de CPU"
+    },
+    "error": {
+      "unreadable": "Escriba números o intervalos, por ejemplo 0–7, 16.",
+      "beyond": "El número más alto es {most}.",
+      "groups": "La afinidad de CPU solo admite núcleos de un grupo de procesadores.",
+      "none": "Elija al menos un núcleo."
+    },
+    "reset": "Restaurar valor predeterminado",
+    "apply": "Aplicar"
   }
 }

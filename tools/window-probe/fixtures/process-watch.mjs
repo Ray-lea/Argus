@@ -62,7 +62,8 @@ const view={version:1,pid,createTime:created,name:'same.exe',state:'recording',l
  program:{nativePath:'\\Device\\HarddiskVolume3\\Argus test\\one\\same.exe',displayPath:'C:\\Argus test\\one\\same.exe'},
  runs,totalRuns:2,totalPoints:live.length,runOffset:0,damaged:false,unconfirmed:0,
  firstSequence:101,hasEarlier:false,hasLater:false,points:live};
-fixture.snapshot.processes=[{...fixture.snapshot.processes[0],pid,ppid:0,createTime:created,instanceKey:undefined,name:'same.exe',description:'same.exe',appWindow:true}];
+fixture.snapshot.processes=[{...fixture.snapshot.processes[0],pid,ppid:0,createTime:created,instanceKey:undefined,name:'same.exe',description:'same.exe',appWindow:true,
+ path:view.program.displayPath,windowsProcess:false,company:null,architecture:'x86',signature:{state:'unsigned'}}];
 fixture.snapshot.system.processCount=1;
 fixture.processWatch=null;
 const second={...view,pid:older,createTime:olderCreated,totalPoints:done.length,points:done};
@@ -79,7 +80,7 @@ const sent=action=>Object.fromEntries(Object.entries(action).map(([k,v])=>[`watc
 const steps=[
  {control:{page:'processes',view:'list',selectRow:0,pointerOutside:true},wait:700,capture:'details-watch-button'},
  {control:{hoverAnchor:'details-watch'},wait:400,capture:'details-watch-hover'},
- {control:{rowMenu:0},wait:400,inspect:'menu',label:'row-menu-watch',expect:{'state.open':true,'state.items.9':'观察进程','state.disabled.9':false},capture:'row-menu'},
+ {control:{rowMenu:0},wait:400,inspect:'menu',label:'row-menu-watch',expect:{'state.open':true,'state.items.8':'观察进程','state.disabled.8':false},capture:'row-menu'},
  {control:{keys:['escape']},wait:300},
  {control:{clickAnchor:'details-watch'},wait:250,inspect:'layout',label:'start-action',expect:sent(start)},
  {control:answer(start,view,1),wait:900,inspect:'layout',label:'watch-history',expect:{page:'history','history.page':'watch','history.range':'Last(300000)','watch.runs':2,'watch.pid':pid,'watch.lanes.0.reading':'memory','watch.lanes.0.overlay':'commit'},capture:'first-launch'},

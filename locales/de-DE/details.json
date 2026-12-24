@@ -54,7 +54,7 @@
     "totals": "Gesamtwerte",
     "location": "Dateispeicherort",
     "commandLine": "Befehlszeile",
-    "version": "Dateiversion"
+    "version": "Version und Signatur"
   },
   "parent": "Übergeordneter Prozess",
   "parentLink": "{name} ({pid})",
@@ -85,6 +85,7 @@
   "workingSet": "Arbeitssatz",
   "commit": "Zugesicherte Größe",
   "peak": " (max. {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "Kontextwechsel",
   "pageFaults": "Seitenfehler",
   "eventRate": "{value}/s",
@@ -92,7 +93,7 @@
   "hardFaults": " (davon hart: {value})",
   "operationRate": " ({value} Vorgänge/s)",
   "operations": " ({value} Vorgänge)",
-  "gpuEngine": "({engine})",
+  "gpuEngine": " ({engine})",
   "gpuDedicated": "Dedizierter GPU-Speicher",
   "gpuShared": "Gemeinsamer GPU-Speicher",
   "powerTrend": "{level} · Trend: {trend}",
@@ -131,5 +132,22 @@
     "wait": "Warteursachencode",
     "cpu": "CPU-Zeit (ms)",
     "switches": "Kontextwechsel"
+  },
+  "signature": {
+    "verified": "Verifiziert",
+    "signed": "Verifiziert · {signer}",
+    "catalog": " (Windows-Katalogsignatur)",
+    "package": "App-Paket",
+    "packageOf": "App-Paket · {signer}",
+    "installed": " (bei der Installation von Windows geprüft)",
+    "offline": "Die Signatur passt zur Datei, und dieser Computer vertraut dem Zertifikat. Geprüft wird auf diesem Computer; ob das Zertifikat gesperrt wurde, wird nicht online abgefragt.",
+    "invalid": "Ungültig: {reason}",
+    "modified": "die Datei wurde nach dem Signieren geändert",
+    "untrusted": "dieser Computer vertraut dem Zertifikat nicht",
+    "expired": "das Zertifikat ist abgelaufen",
+    "damaged": "die Signaturdaten oder das Zertifikat erfüllen die Anforderungen nicht",
+    "unconfirmed": "Nicht bestätigbar",
+    "unconfirmedHint": "Die Datei hat eine digitale Signatur, aber auf diesem Computer fehlen die ausstellenden Zertifikate, die zur Bestätigung nötig sind. Argus ruft sie nicht online ab.",
+    "checking": "Wird geprüft…"
   }
 }

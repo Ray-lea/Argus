@@ -6,7 +6,8 @@
   "saveFailed": "Ayar kaydedilemedi: {error}",
   "welcome": {
     "title": "Argus'a hoş geldiniz",
-    "body": "Argus, Windows için modern bir görev yöneticisidir. İşlemleri, performansı, hizmetleri, başlangıç uygulamalarını ve ağ bağlantılarını gösterir; kaynak kullanımının geçmişini de tutar. Sonraki birkaç adımda temel ayarlar yapılır. Her adım atlanabilir ve her şey daha sonra Ayarlar'dan değiştirilebilir."
+    "intro": "<b>Argus ücretsiz ve açık kaynaklıdır.</b> İşlemleri sonlandırabilir, hizmetleri denetleyebilir ve yönetici izinleri alabilir; bu yüzden yalnızca şu iki resmî kaynaktan indirin.",
+    "only": "{site} tek resmî web sitesidir; başka alan adı veya dağıtım ortağı yoktur."
   },
   "display": {
     "title": "Görünüm ve yenileme",

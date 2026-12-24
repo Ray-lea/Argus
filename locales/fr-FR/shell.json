@@ -45,6 +45,7 @@
     "runTask": "Exécuter une nouvelle tâche…",
     "fileLock": "Rechercher les processus utilisant un fichier…",
     "fileLockDetail": "Ou déposer des fichiers",
+    "rules": "Règles des processus…",
     "exportCsv": "Exporter la page actuelle au format CSV…",
     "csvFile": "Fichiers CSV",
     "csvSaved": "Fichier CSV exporté.",
@@ -79,6 +80,9 @@
     },
     "list": {
       "label": "Liste"
+    },
+    "treemap": {
+      "label": "Répartition"
     }
   },
   "status": {

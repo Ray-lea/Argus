@@ -232,6 +232,7 @@
     "moment": "{time} 的處理程序",
     "range": "{range} 的處理程序",
     "pid": "PID {pid}",
+    "lastSeen": "Argus 上次看到此程式執行時：{mark}",
     "loading": "正在讀取…",
     "modeMoment": "此刻",
     "modeRange": "區間",

@@ -6,8 +6,8 @@ Argus retrieves new versions from GitHub Releases. The Automatic download source
 
 This section contains the following settings:
 
-- **Check for updates automatically**: On by default. Checks once about 1 minute after startup, then once a day; retries after 6 hours if a check fails. When off, checks run only when clicking **Check for updates**.
-- **Notify me when an update is available**: On by default. Shows a Windows notification once per version while the window is hidden in the tray or not in front; when off, notices appear only in the bottom-right corner while the window is visible. Notifications are sent through the tray icon, so while [Hiding the tray icon](../resident-mode.md#hiding-the-tray-icon) is active, this toggle dims and new versions are announced inside the window once opened.
+- **Check for updates automatically**: On by default. Checks once about 1 minute after startup, then once a day; retries after 6 hours if a check fails. On first use, no automatic check runs until onboarding is completed or skipped, and switching the update channel during onboarding does not check either. When off, checks run only when clicking **Check for updates**, and switching the update channel no longer checks immediately.
+- **Notify me when an update is available**: On by default. Shows a Windows notification once per version while the window is hidden in the tray or not in front; when off, notices appear only in the bottom-right corner while the window is visible. Notifications are sent through the tray icon, so while [Hiding the tray icon](../resident-mode.md#hiding-the-tray-icon) is active, this toggle dims and new versions are announced inside the window once opened. When **Check for updates automatically** is off, this toggle also dims and notes that new versions are announced only after clicking **Check for updates**. In both cases the toggle keeps its value.
 - **Show what's new after updating**: On by default. Displays the new version's release notes once when the window first opens after an update; when off, shows only a notice in the bottom-right corner. **See this version's changes** on the same row reopens the current version's release notes anytime.
 - **Update channel**: **Stable** (default) receives stable releases only. **Beta** also receives pre-releases such as `1.2.0-beta.1`. After switching back from Beta to Stable, the next update occurs only once a stable release is newer than the installed version.
 - **Download source**: **Automatic** (default, trying GitHub, the official Argus mirror, and GitHub proxies in order), **GitHub only**, or **GitHub proxy only**.
@@ -55,11 +55,23 @@ The tray icon displays an accent dot, the hover card highlights the new version 
 
 ## Update dialog
 
-Once a new version is found, the status card in the **Updates** section shows a **See what's new** button. Click that button, the status bar update badge, **Update** in the quick panel, or the tray menu entry to open the update dialog; if the welcome guide is open, the dialog waits until the guide finishes.
+Once a new version is found, the status card in the **Updates** section shows a **See what's new** button. Click that button, the status bar update badge, **Update** in the quick panel, the tray menu entry, or **Check for updates** on the About page to open the update dialog; if the welcome guide is open, the dialog waits until the guide finishes.
 
 The dialog shows what changed between the current and new versions, the installer size, the signature verification result, and the install action. Entries for each version are grouped by category—such as new features, fixes, performance, and upgrade notes—with distinct colors and counts, and new features presented as cards.
 
 When spanning multiple versions, a summary bar above the list totals each category; the latest version starts expanded while others can be toggled individually or with **Expand all** and **Collapse all**. In the post-update What's new dialog, every version starts expanded. Release notes appear in the active display language, falling back from Traditional Chinese to Simplified Chinese and from other languages to English when a translation is missing.
+
+The release notes end with **View the full changelog on the website**, which opens the website's changelog page in the UI language, listing the changes in every version.
+
+## Checking for updates from the About page
+
+**Check for updates** on the About page sits below **What's new** and, like the button of the same name in the **Updates** section, checks once immediately; while checking, its icon becomes a spinner. When the check finishes:
+
+- If Argus is up to date, a notice appears in the bottom-right corner of the window.
+- If the check fails, a notice in the bottom-right corner gives the reason.
+- If a new version is found, the update dialog opens directly; when the window is hidden or another dialog is already open, Argus uses the [update notifications](#update-notifications) instead.
+
+When a new version is already known, clicking the button opens the update dialog directly without checking again. Development builds skip update checks and do not show this button.
 
 ## Installing updates
 

@@ -232,6 +232,7 @@
     "moment": "{time} のプロセス",
     "range": "{range} のプロセス",
     "pid": "PID {pid}",
+    "lastSeen": "Argus が最後に実行を確認したとき：{mark}",
     "loading": "読み取り中…",
     "modeMoment": "この時点",
     "modeRange": "範囲",

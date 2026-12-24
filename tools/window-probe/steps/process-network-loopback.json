@@ -1,0 +1,18 @@
+{
+  "about": "进程页的本机回环流量：网络列与合计不含本机回环，“本机回环”列单独显示；有回环流量的进程悬停网络列时提示多一行，没有的只有一行；详细信息面板在“网络”下方列出本机回环，没有流量时显示 0。随后去掉回环读数，模拟旧版特权服务：该列与合计显示“—”，悬停说明更新服务后显示，面板不再列出该行。",
+  "window": [1500, 900],
+  "steps": [
+    {"note":"A browser behind a local proxy: its own traffic stays on this computer, the proxy's does not.","control":{"page":"processes","view":"list","details":"closed","motion":"off","uiMotion":"off","pointerOutside":true,"preference":{"netUnit":"bytes","processColumns":{"selected":["name","pid","cpu","net","netReceived","netSent","netLoopback"],"order":["name","pid","cpu","net","netReceived","netSent","netLoopback"],"autoWidth":true},"processSort":{"key":"netLoopback","desc":true}},"sample":{"set":{"/processes":[{"pid":10001,"createTime":100,"name":"Browser.exe","path":"C:/Contoso/Browser.exe","cpu":2.1,"netSent":0,"netReceived":0,"netLoopbackSent":40960,"netLoopbackReceived":2097152},{"pid":10002,"createTime":200,"name":"Proxy.exe","path":"C:/Contoso/Proxy.exe","cpu":0.8,"netSent":30720,"netReceived":1048576,"netLoopbackSent":1048576,"netLoopbackReceived":20480},{"pid":10003,"createTime":300,"name":"Sync.exe","path":"C:/Contoso/Sync.exe","cpu":0.3,"netSent":10240,"netReceived":204800,"netLoopbackSent":0,"netLoopbackReceived":0}]}}},"wait":900,"inspect":"columns","label":"split","expect":{"state.visible.6.key":"netLoopback","state.totals.net":"1.2 MB/s","state.totals.netReceived":"1.2 MB/s","state.totals.netSent":"40 KB/s","state.totals.netLoopback":"3.1 MB/s"},"capture":"split"},
+    {"control":{"pointer":{"at":[384,292],"event":"hover"}},"wait":1200,"capture":"hint-network"},
+    {"control":{"pointer":{"at":[660,292],"event":"hover"}},"wait":1200,"capture":"hint-loopback"},
+    {"control":{"pointer":{"at":[384,351],"event":"hover"}},"wait":1200,"capture":"hint-no-loopback"},
+    {"control":{"details":"open","selectRow":1,"pointerOutside":true},"wait":900},
+    {"control":{"wheel":{"x":1300,"y":600,"lines":-60}},"wait":600,"capture":"details"},
+    {"control":{"theme":"light","selectRow":2,"pointerOutside":true},"wait":900},
+    {"control":{"wheel":{"x":1300,"y":600,"lines":-60}},"wait":600,"capture":"details-idle-light"},
+    {"note":"A privileged service from before the split: no loopback readings.","control":{"theme":"dark","details":"closed","pointerOutside":true,"sample":{"set":{"/processes":[{"pid":10001,"createTime":100,"name":"Browser.exe","path":"C:/Contoso/Browser.exe","cpu":2.1,"netSent":40960,"netReceived":2097152},{"pid":10002,"createTime":200,"name":"Proxy.exe","path":"C:/Contoso/Proxy.exe","cpu":0.8,"netSent":1079296,"netReceived":1069056}]}}},"wait":900,"inspect":"columns","label":"older-service","expect":{"state.visible.6.key":"netLoopback","state.totals.netLoopback":"—"}},
+    {"control":{"pointer":{"at":[660,292],"event":"hover"}},"wait":1200,"capture":"hint-older-service"},
+    {"control":{"details":"open","selectRow":0,"pointerOutside":true},"wait":900},
+    {"control":{"wheel":{"x":1300,"y":600,"lines":-60}},"wait":600,"capture":"details-older-service"}
+  ]
+}

@@ -209,6 +209,9 @@ impl Desktop {
                     self.overlay.import_prefs_backup = None;
                     return;
                 };
+                // What the history page learned of the programs run here stays.
+                let prefs =
+                    argus_app::settings::transfer::merge_preferences(&prefs, self.prefs.values());
                 let prefs_write = self.prefs.replace(prefs);
                 self.request(
                     AppCommand::FinishConfigImport {
@@ -283,6 +286,12 @@ impl Desktop {
                 self.overlay
                     .errors
                     .insert("privilegeStatus".into(), failure());
+            }
+            // As the service's: the card and the portable cleanup stop
+            // waiting, and show the state as unknown.
+            "task_manager_status" => {
+                self.held.taskmgr = crate::frontend::held::Heard::Nothing;
+                self.notify_toast(ToastKind::Error, message.to_owned());
             }
             "open_native_task_manager" => {
                 self.overlay.busy.remove("nativeTaskmgr");
@@ -385,7 +394,7 @@ impl Desktop {
             }
             // Both take effect before they are saved (`OnMain::Saving`): a
             // failure here is the save alone, the switch stands.
-            "set_language" => {
+            "set_language" | "set_language_plugin" => {
                 self.notify_toast(ToastKind::Error, wrapped("settings.language.notSaved"))
             }
             "set_theme" => self.notify_toast(ToastKind::Error, wrapped("settings.theme.notSaved")),
@@ -417,7 +426,10 @@ impl Desktop {
                 );
             }
             "history_open_dir" => self.notify_toast(ToastKind::Error, message.to_owned()),
-            "set_rules" => self.notify_toast(ToastKind::Error, wrapped("settings.rules.error")),
+            "set_rules" => {
+                self.rules_refused(wrapped("settings.rules.error"), cx);
+                self.notify_toast(ToastKind::Error, wrapped("settings.rules.error"));
+            }
             "set_update_settings" | "set_whats_new" | "set_update_notify" => {
                 self.notify_toast(ToastKind::Error, wrapped("settings.update.error"))
             }

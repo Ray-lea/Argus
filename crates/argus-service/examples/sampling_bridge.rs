@@ -22,7 +22,7 @@ fn main() {
         let collect = start.elapsed();
         let start = Instant::now();
         network.enrich(&mut snapshot, Duration::from_secs(1));
-        rules.observe(&snapshot.processes);
+        rules.observe(&snapshot.processes, &snapshot.hardware.cpu);
         let extra = start.elapsed();
         count = snapshot.processes.len();
         measured = snapshot.process_network;

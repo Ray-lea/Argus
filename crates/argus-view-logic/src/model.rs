@@ -1,8 +1,10 @@
 //! Renderer-independent view state and deterministic process identity/grouping.
 use crate::collation::{self, SortKey};
 use crate::columns::{Format, ProcessColumn};
+use crate::cores;
 use crate::gpu_usage::GpuUsage;
 use crate::views::ProcessView;
+use argus_core::actions::CoreLimits;
 use argus_core::app_windows::TaskbarWindow;
 use argus_core::connections::Connection;
 use argus_core::hardware::DiskStats;
@@ -716,9 +718,14 @@ impl Row {
         let mut suspended = false;
         for p in self.members() {
             if p.app_window {
+                if p.frozen {
+                    suspended = true;
+                } else {
+                    return Some(AppMark::Windows);
+                }
+            } else if p.is_pwa_helper() {
                 return Some(AppMark::Windows);
             }
-            suspended |= p.frozen && p.listed_app;
         }
         suspended.then_some(AppMark::Suspended)
     }
@@ -795,6 +802,7 @@ impl Row {
                 | ProcessColumn::Net
                 | ProcessColumn::NetSent
                 | ProcessColumn::NetReceived
+                | ProcessColumn::NetLoopback
         ) && (!matches!(col.format(), Format::Name | Format::Text) || col.rank_levels().is_some())
             && self
                 .members()
@@ -861,6 +869,15 @@ impl Row {
         self.members()
             .all(|member| col.process_text(member) == Some(first))
             .then_some(first)
+    }
+
+    /// What the row's processes are kept to (`ProcessColumn::Cores`): what
+    /// all of an app's share, and `None` when they differ or one can't be read.
+    pub fn core_limits(&self) -> Option<&CoreLimits> {
+        if self.section.is_some() {
+            return None;
+        }
+        cores::shared(self.members().map(|member| member.core_limits.as_ref()))
     }
 
     /// The GPU usage a heading folds in: a group's aggregate or the process's own reading.
@@ -1088,6 +1105,51 @@ mod tests {
     }
 
     #[test]
+    fn cores_are_told_where_all_agree_and_the_most_limited_sort_first() {
+        let processes = procs_from(&[
+            json!({"pid":1,"createTime":1,"name":"free.exe","path":"C:/free.exe","coreLimits":{}}),
+            json!({"pid":2,"createTime":2,"name":"half.exe","path":"C:/half.exe","coreLimits":{"sets":[255]}}),
+            json!({"pid":3,"createTime":3,"name":"one.exe","path":"C:/one.exe","coreLimits":{"affinity":[2]}}),
+            json!({"pid":4,"createTime":4,"name":"unread.exe","path":"C:/unread.exe"}),
+        ]);
+        let order = |descending| {
+            pids(&rows_of(
+                &processes,
+                "list",
+                "",
+                "cores",
+                descending,
+                &HashMap::new(),
+            ))
+        };
+        assert_eq!(order(false), [3, 2, 1, 4]);
+        assert_eq!(order(true), [1, 2, 3, 4]);
+
+        // An app tells what all its processes have in common, or nothing.
+        let shared = |second: Value| {
+            let snapshot = snap_of(procs_from(&[
+                json!({"pid":1,"createTime":1,"name":"app.exe","coreLimits":{"sets":[15]}}),
+                json!({"pid":2,"createTime":2,"name":"app.exe","coreLimits":second}),
+            ]));
+            let app = Row::process_group(
+                &snapshot,
+                vec![0, 1],
+                GroupKind::App,
+                "g:app".into(),
+                "app".into(),
+                String::new(),
+            );
+            app.core_limits().cloned()
+        };
+        assert_eq!(
+            shared(json!({"sets":[15]})).map(|limits| limits.sets.len()),
+            Some(4)
+        );
+        assert_eq!(shared(json!({})), None);
+        assert_eq!(shared(Value::Null), None);
+    }
+
+    #[test]
     fn power_sums_over_an_app_and_sorts_by_the_level_it_shows() {
         let process = |pid: u64, name: &str, power: f64, trend: Value| {
             proc_from(
@@ -1126,6 +1188,41 @@ mod tests {
         assert_eq!(pids(&trend)[..3], [4, 1, 3]);
         let rising = rows_of(&processes, "list", "", "powerTrend", false, &HashMap::new());
         assert_eq!(pids(&rising)[..3], [3, 1, 4]);
+    }
+
+    #[test]
+    fn signatures_sort_what_deserves_a_look_before_the_signers() {
+        let signed = |pid: u32, state: &str, signer: Option<&str>| {
+            proc_from(
+                json!({"pid":pid,"createTime":pid,"name":format!("p{pid}.exe"),
+                "signature":{"state":state,"signer":signer}}),
+            )
+        };
+        let processes = [
+            signed(1, "embedded", Some("Fabrikam, Inc.")),
+            signed(2, "unsigned", None),
+            signed(3, "package", Some("Contoso Ltd.")),
+            // Whom a broken signature names is not shown, nor sorted by.
+            signed(4, "modified", Some("Adatum")),
+            proc_from(json!({"pid":5,"createTime":5,"name":"p5.exe"})),
+            signed(6, "unknown", None),
+        ];
+        let pids = |descending| {
+            rows_of(
+                &processes,
+                "list",
+                "",
+                "signature",
+                descending,
+                &HashMap::new(),
+            )
+            .iter()
+            .map(|row| row.pid().unwrap())
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(pids(false), [4, 2, 3, 1, 5, 6]);
+        // Not known (yet) comes last either way.
+        assert_eq!(pids(true), [1, 3, 2, 4, 5, 6]);
     }
 
     #[test]
@@ -1863,7 +1960,7 @@ mod tests {
     #[test]
     fn stale_process_readings_keep_identity_and_independent_counters() {
         let processes = procs_from(&[
-            json!({"pid":1,"ppid":9,"createTime":1,"name":"app.exe","path":"C:/app.exe","cpu":30,"privateWs":1000,"ioRead":100,"gpu":20,"netReceived":1000,"stale":true}),
+            json!({"pid":1,"ppid":9,"createTime":1,"name":"app.exe","path":"C:/app.exe","cpu":30,"privateWs":1000,"ioRead":100,"gpu":20,"netReceived":1000,"netLoopbackSent":30,"netLoopbackReceived":40,"stale":true}),
             json!({"pid":2,"ppid":1,"createTime":2,"name":"app.exe","path":"C:/app.exe","cpu":10,"privateWs":500,"ioRead":200,"gpu":5,"netReceived":500}),
         ]);
         let row = Row::process_row(snap_of(processes.clone()), 0, 0);
@@ -1878,10 +1975,16 @@ mod tests {
         assert_eq!(row.metric(col("diskRead")), None);
         assert_eq!(row.metric(col("gpu")), Some(20.));
         assert_eq!(row.metric(col("net")), Some(1000.));
+        assert!(!row.native_pending(col("netLoopback")));
+        assert_eq!(row.metric(col("netLoopback")), Some(70.));
         let rows = rows_of(&processes, "apps", "", "cpu", true, &HashMap::new());
         assert_eq!(rows[0].metric(col("cpu")), Some(40.));
         assert_eq!(rows[0].metric(col("mem")), Some(1500.));
         assert_eq!(rows[0].metric(col("net")), Some(1500.));
+        // Only measured members count, and none measured is no reading.
+        assert_eq!(rows[0].metric(col("netLoopback")), Some(70.));
+        let unmeasured = Row::process_row(snap_of(processes.clone()), 1, 1);
+        assert_eq!(unmeasured.metric(col("netLoopback")), None);
 
         let mut timeline = Timeline::new();
         for (index, stale) in [false, true, false].into_iter().enumerate() {
@@ -2391,6 +2494,8 @@ mod tests {
                 ProcessView::List => [&[20, 21, 22], &[30, 31], &[4, 10, 40, 41]],
                 ProcessView::Apps => [&[20, 22], &[30], &[4, 10, 40, 41]],
                 ProcessView::Tree => [&[20, 22], &[30], &[4, 40, 41]],
+                // The treemap draws the rows of the apps view.
+                ProcessView::Treemap => [&[20, 22], &[30], &[4, 10, 40, 41]],
             };
             for (group, expected) in groups.iter().zip(expected) {
                 assert_eq!(group.1, expected, "{mode} {}", group.0);
@@ -2659,9 +2764,15 @@ mod tests {
                 },
             );
             assert_eq!(rows[0].key, "u:user:pc\\alice", "{mode}");
-            assert!(rows[0].expandable && !rows[0].expanded);
             assert_eq!(rows[0].member_count(), 3);
             assert_eq!(rows[0].metric(col("cpu")), Some(35.));
+            // The treemap draws no headings to unfold: every program shows.
+            if mode == ProcessView::Treemap {
+                assert!(rows[0].expanded);
+                assert_eq!(by_user(&rows)[0].1.len(), 2);
+                continue;
+            }
+            assert!(rows[0].expandable && !rows[0].expanded);
             assert_eq!(rows[1].key, "u:user:pc\\bob", "{mode}");
             assert!(rows[1].expanded);
         }

@@ -247,6 +247,7 @@
     "moment": "Процессы в {time}",
     "range": "Процессы за {range}",
     "pid": "PID {pid}",
+    "lastSeen": "При последнем запуске, замеченном Argus: {mark}",
     "loading": "Чтение…",
     "modeMoment": "Момент",
     "modeRange": "Диапазон",

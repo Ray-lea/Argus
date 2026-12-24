@@ -35,6 +35,7 @@ pub(crate) const WM_GPUI_PRESENTABILITY_CHANGED: u32 = WM_GPUI_DISPLAYS_CHANGED 
 pub(crate) const WM_GPUI_TRIM_IDLE_DEVICE: u32 = WM_GPUI_PRESENTABILITY_CHANGED + 1;
 pub(crate) const WM_GPUI_VISIBILITY_CHANGED: u32 = WM_GPUI_TRIM_IDLE_DEVICE + 1;
 pub(crate) const WM_GPUI_POWER_BROADCAST: u32 = WM_GPUI_VISIBILITY_CHANGED + 1;
+pub(crate) const WM_GPUI_FRAME_READY: u32 = WM_GPUI_POWER_BROADCAST + 1;
 
 const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
 pub(crate) use gpui_renderer_d3d11::SCROLL_COPY_TIMER_ID;
@@ -218,7 +219,7 @@ impl WindowsWindowInner {
             DM_POINTERHITTEST => self.handle_dm_pointer_hit_test(wparam),
             WM_GETOBJECT => self.handle_wm_getobject(wparam, lparam),
             WM_GPUI_PRESENTABILITY_CHANGED => self.handle_presentability_changed(wparam),
-            WM_GPUI_CURSOR_STYLE_CHANGED | WM_GPUI_FORCE_UPDATE_WINDOW => {
+            WM_GPUI_CURSOR_STYLE_CHANGED | WM_GPUI_FORCE_UPDATE_WINDOW | WM_GPUI_FRAME_READY => {
                 self.handle_gpui_events(handle, msg, wparam, lparam)
             }
             #[cfg(feature = "d3d11")]
@@ -1492,6 +1493,13 @@ impl WindowsWindowInner {
         match message {
             WM_GPUI_CURSOR_STYLE_CHANGED => self.handle_cursor_changed(lparam),
             WM_GPUI_FORCE_UPDATE_WINDOW => self.draw_window(handle, true),
+            WM_GPUI_FRAME_READY => {
+                if self.state.frame_demand.take_posted() && is_window_presentable(handle) {
+                    self.draw_window(handle, false)
+                } else {
+                    Some(0)
+                }
+            }
             #[cfg(feature = "d3d11")]
             WM_GPUI_GPU_DEVICE_LOST => self.handle_device_lost(lparam),
             _ => unreachable!(),
@@ -1539,6 +1547,7 @@ impl WindowsWindowInner {
 
     #[inline]
     fn draw_window(&self, handle: HWND, force_render: bool) -> Option<isize> {
+        self.state.frame_demand.take_posted();
         let _stage = crate::ui_activity::enter(crate::ui_activity::Stage::Frame);
         crate::frame_trace::record(1, u64::from(force_render));
         let Some(_guard) = self.state.draw_coordinator.try_begin_draw() else {

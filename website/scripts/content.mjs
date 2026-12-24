@@ -74,6 +74,7 @@ const pageIcons = {
   "docs/guide/settings.md": "Settings",
   "docs/guide/metrics.md": "Calculator",
   "docs/guide/hardware-data.md": "Cpu",
+  "docs/guide/hardware-support.md": "CircuitBoard",
   "docs/guide/troubleshooting.md": "Wrench",
   "docs/development/README.md": "Terminal",
   "docs/development/build.md": "Hammer",
@@ -83,7 +84,9 @@ const pageIcons = {
   "docs/development/release.md": "Tag",
   "docs/development/website.md": "Globe",
   "docs/development/signing.md": "BadgeCheck",
+  "docs/development/hardware-support.md": "CircuitBoard",
   "docs/development/i18n.md": "Languages",
+  "docs/development/plugins.md": "Puzzle",
   "docs/development/security.md": "ShieldCheck",
   "docs/development/docs-style.md": "PenLine",
   "docs/architecture/README.md": "LayoutDashboard",
@@ -99,6 +102,7 @@ const pageIcons = {
   "docs/design/window.md": "PanelTop",
   "docs/design/hotkey.md": "Command",
   "docs/roadmap.md": "Map",
+  "docs/not-planned.md": "CircleSlash",
   "docs/known-issues.md": "TriangleAlert",
 };
 

@@ -1,0 +1,8 @@
+{
+  "commit": "68d00f035d8393084bc434f2ef19c072dba7ca0d",
+  "bridges": {
+    "13FE:6500": "U 盘，主控只模拟部分 NVMe 信息，上游注明“limited info only”",
+    "1B1C:1A20": "U 盘主控只模拟部分 NVMe 信息，上游注明部分 SMART 数值有误",
+    "32AC:0005": "扩展卡使用 U 盘主控，只模拟部分 NVMe 信息"
+  }
+}

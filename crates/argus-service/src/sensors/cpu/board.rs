@@ -74,6 +74,11 @@ fn ite_id(id: u16) -> bool {
     matches!(id >> 8, 0x86 | 0x87)
 }
 
+/// Whether `id` is a chip's answer rather than an empty bus.
+fn answered(id: u16) -> bool {
+    !matches!(id >> 8, 0x00 | 0xff) && !matches!(id & 0xff, 0xff)
+}
+
 /// Whether an ITE chip on the selected port answers its ID without a key:
 /// the firmware left it in configuration mode. IT8790E, IT8792E/IT8795E and
 /// early IT87952E are left so, and entering or leaving configuration mode on
@@ -204,10 +209,14 @@ pub(super) struct Board {
     chip: Option<Chip>,
     attempted: bool,
     failed_at: Option<Instant>,
+    /// The ID of a chip that answered and is not supported.
+    unknown: Option<u16>,
 }
 impl Board {
     pub fn sample(&mut self, frame: &mut CpuSensors) {
-        // Detection is recorded on disk (`guard`) before the bus is taken.
+        frame.unknown_board_chip = self.unknown;
+        // Detection is recorded on disk (`guard`) before the bus is waited
+        // for; without the record it is not tried in this process.
         if !self.attempted && !crate::sensors::guard::admit(Probe::SuperIo) {
             self.attempted = true;
         }
@@ -215,8 +224,17 @@ impl Board {
             return;
         };
         if self.chip.is_none() && !self.attempted {
+            // The record was cleared if the bus was waited for too long:
+            // recorded again with the next sample.
+            if !crate::sensors::guard::begin(Probe::SuperIo) {
+                return;
+            }
             self.attempted = true;
-            self.chip = detect();
+            self.chip = detect(&mut self.unknown);
+            if self.chip.is_some() {
+                self.unknown = None;
+            }
+            frame.unknown_board_chip = self.unknown;
         }
         if self
             .failed_at
@@ -263,7 +281,9 @@ impl Board {
     }
 }
 
-fn detect() -> Option<Chip> {
+/// The supported chip, else the ID of the first other one in `unknown`. The
+/// ID is the one that detection reads anyway: nothing more is asked of it.
+fn detect(unknown: &mut Option<u16>) -> Option<Chip> {
     for (slot, port) in [(0, 0x2e), (1, 0x4e)] {
         let module = Module::open(BLOB).ok()?;
         if !module.call(b"ioctl_select_slot", &[slot], &mut []) {
@@ -273,12 +293,12 @@ fn detect() -> Option<Chip> {
         let module = if left_in_configuration(&module) {
             module
         } else {
-            match detect_nuvoton(module, port) {
+            match detect_nuvoton(module, port, unknown) {
                 Ok(chip) => return Some(chip),
                 Err(module) => module,
             }
         };
-        if let Some(chip) = detect_ite(module, port) {
+        if let Some(chip) = detect_ite(module, port, unknown) {
             return Some(chip);
         }
     }
@@ -299,8 +319,8 @@ fn base_address(io: &dyn ConfigIo) -> Option<u16> {
 
 /// An ITE chip on `port`. Its environment controller is logical device 4;
 /// only an activated one is used.
-fn detect_ite(module: Module, port: u16) -> Option<Chip> {
-    let (base, name, fans) = ite_session(&module, port)?;
+fn detect_ite(module: Module, port: u16, unknown: &mut Option<u16>) -> Option<Chip> {
+    let (base, name, fans) = ite_session(&module, port, unknown)?;
     Some(Chip {
         module,
         port,
@@ -317,14 +337,24 @@ fn detect_ite(module: Module, port: u16) -> Option<Chip> {
 /// selected `port`. As Linux `it87` does, the ID is read before any key: a
 /// chip that answers is used as found and stays in configuration mode; only
 /// one that does not is sent the key, and leaves configuration mode again.
-fn ite_session(io: &dyn ConfigIo, port: u16) -> Option<(u16, &'static str, usize)> {
+fn ite_session(
+    io: &dyn ConfigIo,
+    port: u16,
+    unknown: &mut Option<u16>,
+) -> Option<(u16, &'static str, usize)> {
     let mut config = if left_in_configuration(io) {
         Config::attach(io, port, Vendor::Ite)?
     } else {
         Config::enter(io, port, Vendor::Ite)?
     };
     let result = (|| {
-        let (name, fans) = ite_profile(io.word(0x20)?)?;
+        let id = io.word(0x20)?;
+        let Some((name, fans)) = ite_profile(id) else {
+            if ite_id(id) {
+                unknown.get_or_insert(id);
+            }
+            return None;
+        };
         if !io.find_bars() || !io.write(0x07, 0x04) {
             return None;
         }
@@ -339,14 +369,19 @@ fn ite_session(io: &dyn ConfigIo, port: u16) -> Option<(u16, &'static str, usize
 }
 
 /// A Nuvoton chip on `port`; hands the module back when there is none.
-fn detect_nuvoton(module: Module, port: u16) -> Result<Chip, Module> {
+fn detect_nuvoton(module: Module, port: u16, unknown: &mut Option<u16>) -> Result<Chip, Module> {
     {
         let Some(mut config) = Config::enter(&module, port, Vendor::Nuvoton) else {
             return Err(module);
         };
         let result = (|| {
             let id = module.read(b"ioctl_superio_inw", &[0x20])? as u16;
-            let (name, fans) = chip_profile(id)?;
+            let Some((name, fans)) = chip_profile(id) else {
+                if answered(id) {
+                    unknown.get_or_insert(id);
+                }
+                return None;
+            };
             if !module.call(b"ioctl_find_bars", &[], &mut []) || !write_config(&module, 0x07, 0x0b)
             {
                 return None;
@@ -702,7 +737,9 @@ mod tests {
             (0x8728, Some((0x290, "IT8728F", 5))),
         ] {
             let io = IteConfig::new(id, true);
-            assert_eq!(ite_session(&io, 0x4e), found);
+            let mut unknown = None;
+            assert_eq!(ite_session(&io, 0x4e, &mut unknown), found);
+            assert_eq!(unknown, found.is_none().then_some(id));
             let log = io.log.borrow();
             assert!(log.iter().all(|(kind, ..)| *kind == "config"), "{log:?}");
             assert!(!log.contains(&("config", 2, 2)));
@@ -715,7 +752,9 @@ mod tests {
     fn an_ite_chip_out_of_configuration_mode_is_keyed_and_left_again() {
         for id in [0x8728, 0x8620] {
             let io = IteConfig::new(id, false);
-            let found = ite_session(&io, 0x2e);
+            let mut unknown = None;
+            let found = ite_session(&io, 0x2e, &mut unknown);
+            assert_eq!(unknown, (id != 0x8728).then_some(id));
             assert_eq!(found, (id == 0x8728).then_some((0x290, "IT8728F", 5)));
             let log = io.log.borrow();
             assert_eq!(
@@ -728,7 +767,10 @@ mod tests {
         }
         // Nothing answers before or after the key.
         let io = IteConfig::new(0xffff, false);
-        assert_eq!(ite_session(&io, 0x2e), None);
+        let mut unknown = None;
+        assert_eq!(ite_session(&io, 0x2e, &mut unknown), None);
+        assert_eq!(unknown, None, "an empty bus is no chip");
+        assert!(!answered(0xffff) && !answered(0) && answered(0xd592));
         assert!(!left_in_configuration(&io));
     }
 

@@ -234,6 +234,8 @@ pub(super) struct RailEntry {
 /// that stay attached whenever the section has visible cards.
 pub(super) struct RailSection {
     pub entry: RailEntry,
+    /// Its name stands over its cards; not where they say it themselves.
+    pub headed: bool,
     pub cards: Vec<SectionCard>,
     pub overlays: Vec<AnyElement>,
 }
@@ -471,6 +473,21 @@ impl Desktop {
             }));
         self.overlay.inputs.insert(key, input.clone());
         input
+    }
+
+    /// Whether the search on `page` finds `terms`, by themselves: a card whose
+    /// parts are folded away shows them when the search is for one of them.
+    pub(in crate::frontend) fn section_search_finds(
+        &self,
+        page: &'static str,
+        terms: &[String],
+        cx: &App,
+    ) -> bool {
+        let Some(input) = self.overlay.inputs.get(section_search_key(page).as_str()) else {
+            return false;
+        };
+        let tokens = section_search::parse_query(&input.read(cx).value());
+        !tokens.is_empty() && section_search::card_matches(&tokens, "", terms)
     }
 
     /// Whether the active page's section search box currently has keyboard focus.
@@ -827,15 +844,21 @@ impl Desktop {
                 .flex_col()
                 .flex_shrink_0()
                 .gap(px(CARD_GAP))
-                .child(
-                    div()
-                        .mt(px(if index == 0 { 6. } else { 28. }))
-                        .mb(px(6.))
-                        .text_size(theme::font(14.))
-                        .font_weight(theme::LABEL_WEIGHT)
-                        .text_color(p.ink)
-                        .child(heading),
-                )
+                .map(|block| {
+                    if section.headed {
+                        block.child(
+                            div()
+                                .mt(px(if index == 0 { 6. } else { 28. }))
+                                .mb(px(6.))
+                                .text_size(theme::font(14.))
+                                .font_weight(theme::LABEL_WEIGHT)
+                                .text_color(p.ink)
+                                .child(heading),
+                        )
+                    } else {
+                        block.pt(px(if index == 0 { 0. } else { 12. }))
+                    }
+                })
                 .children(cards)
                 .children(section.overlays)
                 .into_any_element();

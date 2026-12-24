@@ -1,12 +1,12 @@
 //! One-step cleanup for portable builds before the user deletes the standalone
-//! executable: disables autostart, runs a single elevated helper when system
-//! integrations exist, and optionally clears the current account's data folders.
+//! executable: runs a single elevated helper when system integrations exist,
+//! disables the account's autostart, and optionally clears the current
+//! account's data folders and the records in its history folder.
 
 use std::path::PathBuf;
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, Ordering},
-    mpsc,
 };
 
 use argus_service::{
@@ -27,7 +27,7 @@ use windows::core::{PCWSTR, w};
 
 use crate::help::Guided;
 use crate::native_runtime::Host;
-use crate::sampler::Control;
+use crate::sampler::{Control, StorageController};
 
 const ARG: &str = "--argus-portable-cleanup";
 
@@ -54,24 +54,25 @@ pub fn data_deleted() -> bool {
     DATA_DELETED.load(Ordering::Acquire)
 }
 
-/// Handles `--argus-portable-cleanup <identifier> <caller_pid>` before window
-/// or single-instance startup.
+/// Handles `--argus-portable-cleanup <identifier> <caller_pid> <account>`
+/// before window or single-instance startup. The account is the caller's:
+/// the administrator who approves the prompt may be another.
 pub fn run_mode() -> Option<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) != Some(ARG) {
         return None;
     }
-    let [_, id, caller] = args.as_slice() else {
+    let [_, id, caller, account] = args.as_slice() else {
         return Some(87);
     };
-    if !argus_app::config::valid_identifier(id) {
+    if !argus_app::config::valid_identifier(id) || !portable_cleanup::valid_account(account) {
         return Some(87);
     }
     let Ok(caller_pid) = caller.parse::<u32>() else {
         return Some(87);
     };
-    crate::leftovers::close_other_copies(id, caller_pid);
-    Some(match portable_cleanup::run_elevated_code(id) {
+    crate::leftovers::close_account_copies(id, caller_pid, account);
+    Some(match portable_cleanup::run_elevated_code(id, account) {
         Ok(outcome) => portable_cleanup::encode_exit(outcome),
         Err(code) => {
             argus_core::diagnostics::warn(
@@ -84,7 +85,11 @@ pub fn run_mode() -> Option<i32> {
 }
 
 /// Cleans up all active portable system integrations and optionally removes
-/// `%APPDATA%` and `%LOCALAPPDATA%` folders for the current identifier.
+/// `%APPDATA%` and `%LOCALAPPDATA%` folders for the current identifier, with
+/// what Argus wrote to the history folder in use.
+///
+/// The elevated step goes first: cancelling its prompt changes nothing. Then
+/// the account's own autostart, and last its data.
 pub fn run(app: &Host, delete_data: bool) -> Result<PortableCleanupReport, Guided> {
     let id = &app.config().identifier;
     // Remember the original portable executable before admin runtime records
@@ -101,6 +106,14 @@ pub fn run(app: &Host, delete_data: bool) -> Result<PortableCleanupReport, Guide
         *REVEAL_TARGET.lock().unwrap_or_else(|e| e.into_inner()) = Some(target);
     }
 
+    let account = portable_cleanup::current_account()
+        .map_err(|code| Guided::from(argus_core::os_message::win32_text(code)))?;
+    let outcome = if needs_elevated_cleanup(id, &account) {
+        run_elevated_step(id, &account)?
+    } else {
+        ElevatedOutcome::default()
+    };
+
     let product = &app.package_info().name;
     let was_autostart = crate::autostart::enabled(product);
     if let Err(error) = crate::autostart::disable(product)
@@ -109,29 +122,8 @@ pub fn run(app: &Host, delete_data: bool) -> Result<PortableCleanupReport, Guide
         return Err(error.into());
     }
 
-    let outcome = if needs_elevated_cleanup(id) {
-        run_elevated_step(id)?
-    } else {
-        ElevatedOutcome::default()
-    };
-
     let data_left = if delete_data {
-        app.app().sampler.send(Control::SetHistoryDir(None));
-        let (tx, rx) = mpsc::channel();
-        app.app().sampler.send(Control::PauseHistory(tx));
-        let _ = rx.recv_timeout(std::time::Duration::from_secs(3));
-        app.app().sampler.send(Control::SetPaused(true));
-        crate::logging::close();
-        crate::window_state::suppress();
-        DATA_DELETED.store(true, Ordering::Release);
-        let dirs: Vec<PathBuf> = [
-            app.path().app_config_dir().ok(),
-            app.path().app_local_data_dir().ok(),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        remove_data_dirs(&dirs)
+        remove_data(app)?
     } else {
         if app.settings().get().kernel_sensors {
             let _ = app.settings().update(|s| {
@@ -197,7 +189,50 @@ pub fn open_windows_apps_settings() -> Result<(), String> {
     Ok(())
 }
 
-fn needs_elevated_cleanup(id: &str) -> bool {
+/// Deletes the account's settings, logs and history. The history goes from
+/// wherever it is kept, which may be a folder of the user's own elsewhere,
+/// and only as far as Argus wrote it there. Recording stops first: when the
+/// sampler does not let go of the files, nothing is deleted and it records on.
+fn remove_data(app: &Host) -> Result<Vec<String>, Guided> {
+    let history = app.history_dir();
+    let saved = app.settings().get();
+    let sampler = &app.app().sampler;
+    // Held as a move holds it, so that none starts meanwhile.
+    let dir = history.path.write().unwrap_or_else(|e| e.into_inner());
+    sampler.send(Control::SetHistoryDir(None));
+    StorageController::pause_history(
+        sampler,
+        &dir,
+        history.recording_allowed,
+        saved.history,
+        saved.history_options(),
+    )
+    .map_err(|_| Guided::from(argus_core::tr!("host.samplerStalled")))?;
+    sampler.send(Control::SetPaused(true));
+    let history_kept = argus_core::history::remove_directory(&dir)
+        .inspect_err(|error| {
+            argus_core::diagnostics::file_failure("portable cleanup history", &dir, error);
+        })
+        .is_err();
+    crate::logging::close();
+    crate::window_state::suppress();
+    DATA_DELETED.store(true, Ordering::Release);
+    let dirs: Vec<PathBuf> = [
+        app.path().app_config_dir().ok(),
+        app.path().app_local_data_dir().ok(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let mut left = remove_data_dirs(&dirs);
+    // Within a data folder, the history is that folder's to report.
+    if history_kept && !dirs.iter().any(|data| dir.starts_with(data)) && dir.exists() {
+        left.insert(0, dir.to_string_lossy().into_owned());
+    }
+    Ok(left)
+}
+
+fn needs_elevated_cleanup(id: &str, account: &str) -> bool {
     let service_active = !matches!(
         argus_service::status(),
         Ok(status) if status.state == ServiceState::NotInstalled
@@ -211,19 +246,19 @@ fn needs_elevated_cleanup(id: &str) -> bool {
             )
     );
     let admin_active = argus_service::admin::status(id).enabled;
-    service_active || taskmgr_active || admin_active || portable_cleanup::protected_root_exists()
+    service_active || taskmgr_active || admin_active || portable_cleanup::leftovers(id, account)
 }
 
-fn run_elevated_step(id: &str) -> Result<ElevatedOutcome, Guided> {
+fn run_elevated_step(id: &str, account: &str) -> Result<ElevatedOutcome, Guided> {
     if argus_core::privilege::is_elevated() {
-        crate::leftovers::close_other_copies(id, std::process::id());
-        return portable_cleanup::run_elevated(id)
+        crate::leftovers::close_account_copies(id, std::process::id(), account);
+        return portable_cleanup::run_elevated(id, account)
             .map_err(|issue| crate::errors::service_failure(&issue));
     }
     let exe = std::env::current_exe()
         .map_err(|error| Guided::from(argus_core::os_message::io_error(&error)))?;
     let exe_wide = wide(&exe.to_string_lossy());
-    let params = wide(&format!("{ARG} {id} {}", std::process::id()));
+    let params = wide(&format!("{ARG} {id} {} {account}", std::process::id()));
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
         fMask: SEE_MASK_NOCLOSEPROCESS,

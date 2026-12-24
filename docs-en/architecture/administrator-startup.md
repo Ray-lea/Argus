@@ -58,7 +58,7 @@ Once the authorized task and records are committed, shortcut migration failures 
 
 ## Permission Handoff and Failure Handling
 
-Launch requests use a randomly named event and bounded data. The helper verifies the requester's PID, creation time, account, session, and integrity level, and rejects restricted tokens. After the original process confirms and exits, the helper starts the UI at the target privilege level.
+Launch requests use a randomly named event and bounded data. The helper verifies the requester's PID, creation time, account, session, and integrity level, and rejects restricted tokens. After the original process confirms and exits, the helper starts the UI at the target privilege level. Visible launch requests also pass the foreground activation right through a pipe named after the request's random name and limited to connections from the same account: the original process grants it to the helper before exiting, and the helper grants it to the newly created UI process so the new window can take the foreground (see [Activation and always on top](../design/window.md#activation-and-always-on-top)).
 
 When a standard-permission window is already running, the administrator copy requests handoff via a single-instance message. The receiver verifies the sender's administrator token, account, session, creation time, and protected executable path before exiting. The new process acquires the single-instance lock, then loads settings, starts sampling and history recording, and creates the window. If an administrator window is already running, only show and readiness requests are forwarded.
 

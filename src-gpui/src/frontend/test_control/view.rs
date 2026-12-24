@@ -33,6 +33,23 @@ impl Desktop {
                 cx,
             );
         }
+        // What the plugin card does once a file dialog, which no control
+        // reaches, has given it a path.
+        if let Some(plugin) = control["languagePlugin"].as_object() {
+            let path = |key: &str| {
+                let path = plugin.get(key).and_then(Value::as_str);
+                path.map(std::path::PathBuf::from)
+            };
+            if let Some(path) = path("add") {
+                self.add_plugin(path, window, cx);
+            }
+            if let Some(path) = path("follow") {
+                self.follow_plugin(path, window, cx);
+            }
+            if let Some(path) = path("template") {
+                self.write_template(path, window, cx);
+            }
+        }
         // A name that is no page's is left out, as an unknown key is.
         if let Some(page) = control["page"].as_str().and_then(Page::named) {
             self.act(FrontendAction::Page(page), window, cx);
@@ -69,6 +86,9 @@ impl Desktop {
         // A name that is none of the choices leaves the view as it is.
         if let Some(view) = control["view"].as_str().and_then(ProcessView::named) {
             self.act(FrontendAction::View(view), window, cx);
+        }
+        if let Some(mode) = control["treemapMode"].as_str().and_then(TreemapMode::named) {
+            self.act(FrontendAction::TreemapMode(mode), window, cx);
         }
         if let Some(view) = control["connectionView"]
             .as_str()

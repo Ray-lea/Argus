@@ -45,6 +45,7 @@
     "runTask": "執行新工作…",
     "fileLock": "查詢使用檔案的處理程序…",
     "fileLockDetail": "可拖放檔案",
+    "rules": "處理程序規則…",
     "exportCsv": "將目前頁面匯出為 CSV…",
     "csvFile": "CSV 檔案",
     "csvSaved": "已匯出 CSV 檔案。",
@@ -75,6 +76,9 @@
     },
     "list": {
       "label": "清單"
+    },
+    "treemap": {
+      "label": "分佈"
     }
   },
   "status": {

@@ -11,13 +11,6 @@ use std::hash::{Hash, Hasher};
 mod picked;
 mod sheet;
 
-/// Move the divider within the pane's padding for the first half. Then
-/// smoothly accelerate the slide without a discontinuity in velocity.
-pub(super) fn close_progress(t: f32) -> f32 {
-    let slide = (2. * t - 1.).max(0.);
-    0.04 * t + 0.96 * slide * slide * (3. - 2. * slide)
-}
-
 impl Desktop {
     /// Whether the process page shows its details pane now.
     pub(in crate::frontend) fn details_shown(&self) -> bool {
@@ -151,80 +144,49 @@ impl Desktop {
             .max(1.)
     }
 
-    /// The pane at its open place on the card's right, drawn `width` wide:
-    /// moved by the difference and clipped to the `width` at the card's edge,
-    /// so it replays its last paint while it opens, closes or eases to a new
-    /// width. Opening also slides it
-    /// in from the right as it fades in, again whenever
-    /// it was not drawn the frame before.
-    pub(super) fn details_pane(
-        &mut self,
-        width: Pixels,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let pane = px(self.details_display_width(window));
-        let opened = *window
-            .use_keyed_state("details-panel-in", cx, |_, _| Instant::now())
-            .read(cx);
-        let entering = if cx.reduce_motion() {
-            1.
-        } else {
-            (opened.elapsed().as_secs_f32() / duration_of("t-slow").as_secs_f32()).min(1.)
-        };
-        if entering < 1. {
-            window.request_animation_frame();
-        }
-        let progress = ease_out()(entering);
-        let delta = pane - width;
-        // The spacer draws the moving separator. Use the first 12 px of
-        // the 16 px inset before shifting text or live charts, so a quick
-        // double click can reverse the movement without moving their pixels.
-        let clip_left = if self.process.closing_details.is_some() {
-            // The spacer already paints the separator at zero displacement.
-            delta.max(px(1.))
-        } else {
-            delta.min(px(0.))
-        };
-        let inset = delta.min(clip_left).clamp(px(0.), px(12.));
-        let offset = point(delta - inset + px((1. - progress) * 24.), px(0.));
-        {
-            let mut motion = self.charts.pane_motion.borrow_mut();
-            motion.offset = offset;
-            motion.opacity = progress;
-        }
+    /// Whether the pane takes its place beside the list: while it shows, and
+    /// until it has faded out. Fades it when that changed.
+    pub(super) fn details_present(&self, cx: &Context<Self>) -> bool {
+        self.charts.pane_fade.show(
+            self.details_shown(),
+            !cx.reduce_motion(),
+            &self.charts.live_motions,
+            self.render_page_later(cx),
+        )
+    }
+
+    /// The pane, `width` wide at the card's right. It replays its last paint
+    /// while it fades in or out (`details_present`).
+    pub(super) fn details_pane(&mut self, width: Pixels, cx: &mut Context<Self>) -> AnyElement {
         let region = self.region(
             regions::RegionKind::Details,
-            StyleRefinement::default().w(pane).h_full(),
+            StyleRefinement::default().w(width).h_full(),
             cx,
         );
-        let motion = self.charts.pane_motion.clone();
-        super::super::shift::clipped(
-            super::super::shift::shifted(
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .right_0()
-                    .w(pane)
-                    // Over the list, which keeps the whole card while the pane moves.
-                    .occlude()
-                    // The clip below, for the chart layer: the charts' own
-                    // clips are their frames, which move with the pane.
-                    .on_prepaint(move |bounds, _, _| {
-                        motion.borrow_mut().clip = Some(Bounds::new(
-                            point(bounds.left() + clip_left, bounds.top()),
-                            size(bounds.size.width - clip_left, bounds.size.height),
-                        ));
-                    })
-                    .child(region),
-                offset,
-                progress,
-            ),
-            clip_left,
-            px(0.),
-        )
-        .into_any_element()
+        let (fade, motions) = (&self.charts.pane_fade, &self.charts.live_motions);
+        let pane = div()
+            .flex_shrink_0()
+            .w(width)
+            .h_full()
+            // The list runs on under a pane that fades, out of the pointer's reach.
+            .when(fade.crossing(motions), |pane| pane.occlude())
+            .child(region);
+        fade.draw_pane(pane, motions)
+    }
+
+    /// What the pane is about: the selected row, the rows picked together, or
+    /// this computer. A pane fading out keeps what it showed, although the
+    /// selection is gone or another row's by then.
+    fn details_subject(&self) -> fade::Subject {
+        if !self.details_shown()
+            && let Some(last) = self.charts.pane_fade.subject()
+        {
+            return last;
+        }
+        fade::Subject {
+            key: self.details_target().unwrap_or_default().to_owned(),
+            picks: self.picked_keys().to_vec(),
+        }
     }
 
     /// Whether the row `key` can stand for processes: a category or user
@@ -293,13 +255,22 @@ impl Desktop {
         })
     }
 
-    /// Tells the sampler which process rows need the counters only some
+    /// Tells the sampler what the lists and this pane need beyond the usual
+    /// readings: the programs' signatures, and the counters only some
     /// optional columns and this pane show: every row's for such a column,
     /// else those of the processes the pane shows. With `fill`, rows that
     /// join are sampled at once; not for the pane while paused, as that
     /// would move the list held still.
     pub(in crate::frontend) fn sync_extra_counters(&self, fill: bool) {
-        let rows = if columns::Preferences::load(&self.prefs).needs_extra_counters() {
+        let shown = columns::Preferences::load(&self.prefs);
+        // Every program is checked while the lists show what that tells; the
+        // pane has the selected one checked itself (`details_track`).
+        crate::commands::set_signature_checks(
+            self.host.app(),
+            shown.shows_signatures()
+                || argus_view_logic::name_marks::Shown::load(&self.prefs).signature,
+        );
+        let rows = if shown.needs_extra_counters() {
             ExtraCounters::All
         } else if self.nav.page == Page::Processes && self.details_shown() {
             let pids = |members: &mut dyn Iterator<Item = &argus_core::ProcessRow>| {
@@ -339,11 +310,24 @@ impl Desktop {
         let target = self
             .details_pick(key)
             .and_then(|picked| picked.process)
-            .map(|p| (p.pid, p.create_time.0, p.path.as_deref().map(str::to_owned)));
-        if let Some((pid, create_time, path)) = target {
+            .map(|p| {
+                let path = p.path.as_deref().map(str::to_owned);
+                (p.pid, p.create_time.0, path, p.signature.is_none())
+            });
+        if let Some((pid, create_time, path, unchecked)) = target {
             // Past the latest few, only this row's details stay.
             if self.held.details.len() > 8 {
                 self.held.details.retain(|held, _| held == key);
+                self.held.signatures.retain(|held, _| held == key);
+            }
+            if unchecked && let Some(path) = path.clone() {
+                self.request(
+                    crate::app_command::AppCommand::CheckSignature { path },
+                    Some(Answer::Signature(key.to_owned())),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
             }
             self.request(
                 crate::app_command::AppCommand::ProcessDetails {
@@ -365,11 +349,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let key = self
-            .details_target()
-            .or(self.process.closing_details.as_deref())
-            .unwrap_or_default()
-            .to_owned();
+        let mut subject = self.details_subject();
+        let key = subject.key.clone();
         let picked = self.details_pick(&key);
         let scroll = window
             .use_keyed_state("details-scroll", cx, |_, _| {
@@ -379,18 +360,14 @@ impl Desktop {
             })
             .read(cx)
             .clone();
-        // Rows picked together show as one selection, which settles in once
+        // Rows picked together show as one selection, which fades in once
         // rather than with each row picked.
-        let picks = self.picked_rows();
-        let key = if picks.is_empty() {
-            key
-        } else {
-            "picks".into()
-        };
-        let (body, actions, motion) = match picked {
-            _ if !picks.is_empty() => {
-                let (body, actions) = self.details_picks(&picks, window, cx);
-                (body, Some(actions), duration_of("details"))
+        let picks = std::mem::take(&mut subject.picks);
+        let rows = self.rows_of(&picks);
+        let (body, actions) = match picked {
+            _ if !rows.is_empty() => {
+                let (body, actions) = self.details_picks(&rows, window, cx);
+                (body, Some(actions))
             }
             Some(picked) if picked.process.is_some() => {
                 let args = json!({
@@ -406,19 +383,27 @@ impl Desktop {
                     tree,
                     cx,
                 );
-                (
-                    self.details_body(&key, &picked, window, cx),
-                    Some(actions),
-                    duration_of("details"),
-                )
+                (self.details_body(&key, &picked, window, cx), Some(actions))
             }
-            Some(_) => (self.details_exited(cx), None, motion_duration()),
-            None => (self.overview_view(cx), None, motion_duration()),
+            Some(_) => (self.details_exited(cx), None),
+            None => (self.overview_view(cx), None),
         };
+        // Rows a filter has hidden since leave the selected one alone.
+        if !rows.is_empty() {
+            subject.picks = picks;
+        }
+        // Each selection's elements keep a state of their own (selected text).
+        let content_id = {
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            subject.id().hash(&mut hasher);
+            ElementId::NamedInteger("details-content".into(), hasher.finish())
+        };
+        let outgoing = !self.details_shown() || (self.process_focus().is_none() && !key.is_empty());
         let chart_layer = self.charts.layer.as_ref().map(|layer| layer.entity_id());
-        let pane_motion = self.charts.pane_motion.clone();
+        let fade = self.charts.pane_fade.clone();
         let glide = scroll.clone();
         let content = div()
+            .id(content_id)
             .relative()
             .flex_1()
             .min_h_0()
@@ -428,7 +413,7 @@ impl Desktop {
                 // Curve placement is painted by a sibling of the pane. Give
                 // it the same glide steps when the pane has charts of its own.
                 if glide.gliding()
-                    && !pane_motion.borrow().charts.is_empty()
+                    && !fade.charts.borrow().is_empty()
                     && let Some(layer) = chart_layer
                 {
                     window
@@ -450,20 +435,15 @@ impl Desktop {
                     .child(scrollbar::scrollbar("details-scrollbar", &scroll, p.dark)),
             )
             .children(actions);
-        // Another selection settles in where the last one was.
-        let content = if cx.reduce_motion() {
-            content.into_any_element()
-        } else {
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            key.hash(&mut hasher);
-            content
-                .with_animation(
-                    ElementId::NamedInteger("details-content".into(), hasher.finish()),
-                    Animation::new(motion).with_easing(ease_out()),
-                    |element, progress| element.opacity(progress).top(px((1. - progress) * 6.)),
-                )
-                .into_any_element()
-        };
+        // Another selection fades in where the last one was.
+        let motions = &self.charts.live_motions;
+        self.charts.pane_fade.show_subject(
+            subject,
+            !cx.reduce_motion(),
+            motions,
+            self.render_region_later(regions::RegionKind::Details, cx),
+        );
+        let content = self.charts.pane_fade.draw_content(content, motions);
         let panel = div()
             .id("process-details")
             // The pane's rows and buttons take their hover fills in place:
@@ -482,12 +462,10 @@ impl Desktop {
             .aria_label(label("shell.details.label"))
             .child(content)
             .child(self.details_splitter(window, cx))
-            // The outgoing content is visual only. Its controls still have
-            // their original hit boxes while the pane slides away.
-            .when(self.process_focus().is_none() && !key.is_empty(), |d| {
-                d.child(div().absolute().inset_0().occlude())
-            });
-        // Its entrance is drawn around the region (`details_pane`).
+            // The outgoing content is visual only: its controls keep their
+            // hit boxes while the pane fades out.
+            .when(outgoing, |d| d.child(div().absolute().inset_0().occlude()));
+        // Its fade is drawn around the region (`details_pane`).
         panel.into_any_element()
     }
 
@@ -754,7 +732,7 @@ impl Desktop {
                 .child(self.details_tasks(units));
         }
 
-        let sheet = self.details_sheet(picked, info);
+        let sheet = self.details_sheet(key, picked, info);
         // One name width for every section, so the readings line up.
         let names = self.fact_name_width(
             [
@@ -844,14 +822,14 @@ impl Desktop {
         window: &Window,
         cx: &App,
     ) -> f32 {
-        type LabelStyleSig = (argus_core::i18n::Locale, u32, SharedString);
+        type LabelStyleSig = (argus_core::i18n::Revision, u32, SharedString);
         type LabelWidthCache = (Option<LabelStyleSig>, HashMap<String, f32>);
         thread_local! {
             static LABEL_WIDTHS: RefCell<LabelWidthCache> = RefCell::new((None, HashMap::new()));
         }
         let size = theme::font(13.);
         let style_key = (
-            argus_core::i18n::locale(),
+            argus_core::i18n::revision(),
             f32::from(size).to_bits(),
             cx.theme().font_family.clone(),
         );
@@ -889,6 +867,7 @@ impl Desktop {
         let rows = facts
             .into_iter()
             .map(|fact| {
+                let mut below = Vec::new();
                 let value = match fact.look {
                     Look::Plain => fact.text.into_any_element(),
                     Look::Selectable(id) => selectable(id, fact.text),
@@ -896,6 +875,7 @@ impl Desktop {
                         .text_color(p.faint)
                         .child(fact.text)
                         .into_any_element(),
+                    Look::Alert => div().text_color(p.io).child(fact.text).into_any_element(),
                     Look::Hinted(id, tip) => div()
                         .id(SharedString::from(id))
                         .child(fact.text)
@@ -915,6 +895,16 @@ impl Desktop {
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .into_any_element()
                     }
+                    Look::Cores(cores) => {
+                        if let Some((layout, shown)) = &cores.strip {
+                            let strip = crate::frontend::cores::strip(layout, shown, p);
+                            below.push(strip.h(px(10.)).into_any_element());
+                        }
+                        if let Some(args) = cores.choose {
+                            below.push(self.choose_cores_link(args, cx));
+                        }
+                        selectable(cores.id, fact.text)
+                    }
                 };
                 let value = match fact.quiet {
                     // Wrapped as a whole after the reading when the pane is narrow.
@@ -926,10 +916,46 @@ impl Desktop {
                         .into_any_element(),
                     None => value,
                 };
+                let value = if below.is_empty() {
+                    value
+                } else {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .gap(px(5.))
+                        .child(value)
+                        .children(below)
+                        .into_any_element()
+                };
                 (fact.label, value)
             })
             .collect();
         self.details_facts(rows, names)
+    }
+
+    /// Opens the core picker for the process of `args`, as its menu does.
+    fn choose_cores_link(&self, args: Value, cx: &Context<Self>) -> AnyElement {
+        div()
+            .relative()
+            .child(
+                Button::new("details-choose-cores")
+                    .justify_start()
+                    .line_height(relative(1.4))
+                    .text_color(self.nav.palette.accent)
+                    .hover(|style| style.underline())
+                    .child(label("processes.cores.choose"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let open = FrontendAction::Dialog("corePicker".into(), args.clone());
+                        this.act(open, window, cx)
+                    }))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+            )
+            .child(crate::frontend::layout::anchor_probe(
+                "details-choose-cores",
+                self.nav.anchors.clone(),
+            ))
+            .into_any_element()
     }
 
     /// Why a process shows no disk reading, of `requests` or of bytes.
@@ -2025,39 +2051,6 @@ fn tabular() -> FontFeatures {
     FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
 }
 
-/// The theme's decelerating easing curve (`ease-out` token in `theme.json`).
-fn ease_out() -> impl Fn(f32) -> f32 {
-    let curve = theme::design()["light"]["ease-out"]
-        .as_str()
-        .and_then(|css| css.strip_prefix("cubic-bezier(")?.strip_suffix(')'))
-        .map(|points| {
-            points
-                .split(',')
-                .filter_map(|point| point.trim().parse::<f32>().ok())
-                .collect::<Vec<_>>()
-        })
-        .filter(|points| points.len() == 4)
-        .unwrap_or_else(|| vec![0.1, 0.9, 0.2, 1.]);
-    gpui_kit::base::animation::cubic_bezier(curve[0], curve[1], curve[2], curve[3])
-}
-
-fn motion_duration() -> Duration {
-    theme::motion_duration()
-}
-
-/// A theme duration such as `t-slow`; "details" is the 200 ms settle of
-/// another selection.
-fn duration_of(key: &str) -> Duration {
-    if key == "details" {
-        return Duration::from_millis(200);
-    }
-    theme::design()["light"][key]
-        .as_str()
-        .and_then(|value| value.trim_end_matches("ms").parse().ok())
-        .map(Duration::from_millis)
-        .unwrap_or_else(theme::motion_duration)
-}
-
 /// CPU time as h:mm:ss.
 pub(in crate::frontend) fn cpu_time(milliseconds: f64) -> String {
     let seconds = (milliseconds.max(0.) / 1000.) as u64;
@@ -2129,16 +2122,6 @@ mod tests {
 
     const MB: f64 = 1_048_576.;
     const GB: f64 = 1_073_741_824.;
-
-    #[test]
-    fn closing_starts_at_once_and_a_fast_reversal_stays_in_the_padding() {
-        let step = super::close_progress;
-        assert_eq!(step(0.), 0.);
-        assert!(step(1. / 22.) > 0.);
-        assert!(step(0.5) * super::Desktop::DETAILS_MAX_WIDTH <= 12.);
-        assert_eq!(step(1.), 1.);
-        assert!((1..=100).all(|i| step(i as f32 / 100.) > step((i - 1) as f32 / 100.)));
-    }
 
     #[test]
     fn rates_match_the_table_formats() {

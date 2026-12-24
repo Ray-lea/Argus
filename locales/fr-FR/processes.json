@@ -1,4 +1,16 @@
 {
+  "treemap": {
+    "unattributed": "Non attribué (noyau / cache / partagé)",
+    "idle": "Inactif",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Mémoire",
+      "sideBySide": "Côte à côte",
+      "stacked": "Empilés"
+    },
+    "other": "Autres",
+    "filtered": "Non concordant"
+  },
   "visibility": {
     "toggle": "Masquer les processus système",
     "show": "Afficher les processus système",
@@ -91,7 +103,7 @@
     },
     "net": {
       "label": "Réseau",
-      "title": "Octets envoyés et reçus par seconde"
+      "title": "Octets envoyés et reçus par seconde, hors bouclage"
     },
     "threads": {
       "label": "Threads",
@@ -231,11 +243,11 @@
     },
     "netReceived": {
       "label": "Réception réseau",
-      "title": "Trafic réseau reçu par le processus par seconde."
+      "title": "Trafic réseau reçu par le processus par seconde, hors bouclage."
     },
     "netSent": {
       "label": "Envoi réseau",
-      "title": "Trafic réseau envoyé par le processus par seconde."
+      "title": "Trafic réseau envoyé par le processus par seconde, hors bouclage."
     },
     "gpuEngine": {
       "label": "Moteur GPU",
@@ -360,6 +372,18 @@
     "type": {
       "label": "Type",
       "title": "Classement du Gestionnaire des tâches : application, processus en arrière-plan ou processus Windows."
+    },
+    "signature": {
+      "label": "Signature numérique",
+      "title": "Signataire du fichier du programme, ou mention d’un fichier non signé ou d’une signature non valide."
+    },
+    "netLoopback": {
+      "label": "Bouclage",
+      "title": "Octets échangés par seconde avec des programmes de cet ordinateur. Ce trafic ne passe par aucune carte réseau et n’est pas compris dans la colonne Réseau."
+    },
+    "cores": {
+      "label": "Cœurs du CPU",
+      "title": "Cœurs que le processus peut utiliser, limités par les ensembles de CPU ou l’affinité du CPU ; tous les cœurs sans limite."
     }
   },
   "noMatch": "Aucun processus ne correspond à « {query} »",
@@ -370,6 +394,8 @@
   },
   "suspended": "Suspendu",
   "netRates": "Envoyer {sent}, recevoir {received}",
+  "netLoopbackRates": "Bouclage : envoyer {sent}, recevoir {received}",
+  "netLoopbackUnavailable": "Le service privilégié est trop ancien pour distinguer le trafic de bouclage, qui est donc compris dans la colonne Réseau. Mettez-le à jour dans les paramètres pour l’afficher séparément.",
   "section": {
     "apps": "Applications",
     "background": "Processus en arrière-plan",
@@ -417,12 +443,6 @@
     "belowNormal": "Inférieure à la normale",
     "normal": "Normale"
   },
-  "cpuSets": {
-    "all": "Tous les cœurs",
-    "performance": "Cœurs P uniquement",
-    "efficient": "Cœurs E uniquement",
-    "custom": "Personnalisé"
-  },
   "power": {
     "veryLow": "Très faible",
     "low": "Faible",
@@ -440,7 +460,7 @@
     "priorityAndCores": "Priorité et cœurs",
     "ioPriority": "Priorité d’I/O",
     "memoryPriority": "Priorité mémoire",
-    "cpuSets": "Cœurs du CPU",
+    "cores": "Cœurs du CPU",
     "suspend": "Suspendre le processus",
     "resume": "Reprendre le processus",
     "advanced": "Avancé",
@@ -617,5 +637,95 @@
       "media": "Service multimédia",
       "plugin": "Processus de module complémentaire"
     }
+  },
+  "marks": {
+    "hung": "Ne répond pas",
+    "hungFor": "La fenêtre ne répond pas depuis environ {span}",
+    "hungMember": "Une fenêtre de {name} ne répond pas depuis environ {span}",
+    "hungCount": {
+      "one": "{count} processus dont une fenêtre ne répond pas, la plus ancienne depuis environ {span}",
+      "many": "{count} processus dont une fenêtre ne répond pas, la plus ancienne depuis environ {span}",
+      "other": "{count} processus dont une fenêtre ne répond pas, la plus ancienne depuis environ {span}"
+    },
+    "x86": "32 bits",
+    "x86Hint": "Programme 32 bits",
+    "x86Count": {
+      "one": "{count} processus 32 bits",
+      "many": "{count} processus 32 bits",
+      "other": "{count} processus 32 bits"
+    },
+    "elevated": "S’exécute en tant qu’administrateur",
+    "elevatedCount": {
+      "one": "{count} processus exécuté en tant qu’administrateur",
+      "many": "{count} processus exécutés en tant qu’administrateur",
+      "other": "{count} processus exécutés en tant qu’administrateur"
+    },
+    "invalid": "Signature non valide",
+    "invalidHint": "La signature numérique n’a pas passé la vérification",
+    "invalidReason": "La signature numérique n’a pas passé la vérification : {reason}",
+    "invalidCount": {
+      "one": "{count} processus dont la signature numérique n’a pas passé la vérification",
+      "many": "{count} processus dont la signature numérique n’a pas passé la vérification",
+      "other": "{count} processus dont la signature numérique n’a pas passé la vérification"
+    },
+    "unsigned": "Non signé",
+    "unsignedHint": "Le fichier du programme n’a pas de signature numérique : l’éditeur ne peut pas être confirmé",
+    "unsignedCount": {
+      "one": "{count} processus dont le fichier du programme n’a pas de signature numérique",
+      "many": "{count} processus dont le fichier du programme n’a pas de signature numérique",
+      "other": "{count} processus dont le fichier du programme n’a pas de signature numérique"
+    }
+  },
+  "cores": {
+    "all": "Tous les cœurs",
+    "performance": "Cœurs P uniquement",
+    "efficient": "Cœurs E uniquement",
+    "cache": "Groupe de cache {index}",
+    "group": "Groupe de processeurs {index}",
+    "large": "Cache étendu",
+    "current": "Actuel : {cores}",
+    "currentAffinity": "Affinité : {cores}",
+    "choose": "Choisir les cœurs…",
+    "title": "Choisir les cœurs du CPU",
+    "recommended": "Recommandé",
+    "sets": {
+      "name": "Ensembles de CPU",
+      "desc": "Windows privilégie les cœurs choisis. L’affinité vue par le programme ne change pas et les threads qu’il a lui-même liés ne sont pas affectés."
+    },
+    "affinity": {
+      "name": "Affinité du CPU",
+      "desc": "Limite strictement les cœurs utilisables. Le programme peut voir cette limite, et les processus enfants lancés ensuite en héritent."
+    },
+    "invert": "Inverser",
+    "single": "Un thread par cœur",
+    "numbers": "Numéros de CPU",
+    "none": "Aucun cœur choisi",
+    "chosen": "Choisis : {cores}",
+    "hint": "Glissez pour en choisir plusieurs ; Alt : un thread",
+    "hintCores": "Glissez pour en choisir plusieurs",
+    "note": {
+      "all": "Aucune limite : Windows utilise tous les cœurs.",
+      "sets": "S’exécute normalement uniquement sur les cœurs choisis, jusqu’à la fin du processus.",
+      "affinity": "Les threads que le programme a lui-même liés passent sur les cœurs choisis ; rétablir la valeur par défaut ne restaure pas leurs liaisons.",
+      "group": "L’affinité du CPU se limite à un seul groupe de processeurs. Une fois définie, le processus ne peut utiliser les autres groupes qu’après son redémarrage.",
+      "differ": "Ces processus utilisent actuellement des cœurs différents ; l’application les uniformise.",
+      "unread": "Impossible de lire les cœurs actuellement utilisés."
+    },
+    "other": {
+      "affinity": "Une affinité du CPU s’applique aussi : {cores}. Seuls les cœurs communs sont utilisés.",
+      "affinityOnly": "Une affinité du CPU s’applique aussi : {cores}. Sans cœur commun, les ensembles de CPU n’auraient aucun effet.",
+      "sets": "Des ensembles de CPU s’appliquent aussi : {cores}. Seuls les cœurs communs sont utilisés.",
+      "setsIgnored": "Des ensembles de CPU s’appliquent aussi : {cores}. Sans cœur commun, l’affinité prévaut.",
+      "liftAffinity": "Supprimer aussi l’affinité",
+      "liftSets": "Supprimer aussi les ensembles de CPU"
+    },
+    "error": {
+      "unreadable": "Saisissez des numéros ou des plages, par exemple 0–7, 16.",
+      "beyond": "Le numéro le plus élevé est {most}.",
+      "groups": "L’affinité du CPU ne peut porter que sur un seul groupe de processeurs.",
+      "none": "Choisissez au moins un cœur."
+    },
+    "reset": "Restaurer les valeurs par défaut",
+    "apply": "Appliquer"
   }
 }

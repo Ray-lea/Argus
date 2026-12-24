@@ -29,7 +29,7 @@
 - 依赖的安全审计：`pnpm audit --audit-level low` 与 `cargo audit`
 - Biome、文档检查（`pnpm docs:lint`）、文案检查与脚本测试
 - rustfmt、x64 与 ARM64 的 Clippy，以及 Rust 测试
-- `argus-core`、`argus-view-logic` 与 `argus-app` 在 macOS 目标下的 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)
+- `argus-plugin`、`argus-core`、`argus-view-logic` 与 `argus-app` 在 macOS 目标下的 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)
 - 第三方许可声明是否最新
 
 ### package
@@ -135,14 +135,17 @@ node scripts/live-tests.mjs [组名…]   # --list 列出各组
 
 ### comment-guard
 
-[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) 检查外部账号在他人 issue、拉取请求或讨论下发表/编辑的评论（排除成员、贡献者、机器人与作者本人）。脚本识别伪装成排查建议的“下载并直接执行”恶意命令（如 `irm … | iex`，排除引用行、安全提示及 Scoop/uv/Chocolatey 官方命令）。命中后折叠评论并在该处发一次双语警告，误判可手动 **Unhide**。匹配规则见 `scripts/lib/comment-guard.mjs`，本地验证运行 `node scripts/comment-guard.mjs <文件>`。
+[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) 检查外部账号在他人 issue、拉取请求或讨论下发表/编辑的评论（排除成员、贡献者、机器人与作者本人）。脚本识别伪装成排查建议的“下载并直接执行”恶意命令（如 `irm … | iex`，排除引用行、安全提示及 Scoop/uv/Chocolatey 官方命令）。命中后折叠评论并在该处发一次双语警告，误判可手动 **Unhide**。
+
+脚本在匹配命令前解码 HTML 数字字符引用，遇到空字符、代理码点或越界值时用 `U+FFFD` 替换并继续检查。匹配规则见 `scripts/lib/comment-guard.mjs`，本地验证运行 `node scripts/comment-guard.mjs <文件>`。
 
 ### issue-triage
 
 [`issue-triage.yml`](../../.github/workflows/issue-triage.yml) 与 `nightly.yml` 的 `triage` 任务按 `scripts/lib/issue-triage.mjs` 维护状态标签、响应维护者评论指令并做每晚巡检（仅从默认分支稀疏检出脚本，不运行 PR 代码）：
 
 - **状态与检查标签**：自动流转 `needs-triage`、`needs-info`、`waiting-for-author`、`confirmed`/`planned` 与关闭结论标签。非草稿 PR 改动界面、文案或官网且未附截图/豁免说明时加 `needs-screenshot`，新增文件与其他打开 PR 重叠时留言提示。
-- **维护者斜杠指令**：评论中支持 `/dup <号>`、`/info [logs|steps|diag|shot|perfmon]`、`/scope`、`/wontfix`、`/confirm`、`/plan`，成功加 `+1` 反应，失败加 `confused`。
+- **硬件适配**：带 `hardware-support` 标签的新 issue 按特征码（如 `amd-smu:004C0007`，取自标题或表单的“特征码”一栏）查找同一硬件的 issue 并留言给出链接，不自动关闭。等待数据的 issue 用 `confirmed` 与 `help wanted`，不用 `needs-info`，以免超时关闭。
+- **维护者斜杠指令**：评论中支持 `/dup <号>`、`/info [logs|steps|diag|shot|perfmon|report]`、`/scope`、`/wontfix`、`/confirm`、`/plan`，成功加 `+1` 反应，失败加 `confused`。
 - **每晚巡检与周报**：对超期无回复项提醒并关闭（30 天内有活动自动重开），90 天无活动的已关闭项按 `resolved` 锁定，每周一在讨论区 **General** 更新维护周报。
 
 本地演练或回填可加 `--dry-run`（需 `GH_TOKEN`）：
@@ -332,7 +335,7 @@ pnpm commitlint --message "feat(ui): 新功能"  # 检查一条信息
 
 按以下顺序准备：
 
-1. 审查代码：逐项查看本周期的改动，找出回归、半途的改动、遗留的调试代码与未同步的文档，修复后按类型分别提交。改动面大时另请一次独立审查。
+1. 审查代码：逐项查看本周期的改动，找出回归、半途的改动、遗留的调试代码与未同步的文档，修复后按类型分别提交。改动面大时另请一次独立审查。另运行 `node scripts/smu-upstream.mjs` 与 `node scripts/drivedb-upstream.mjs`，分别按[核对上游布局](hardware-support.md#核对上游布局)与[核对 smartmontools 数据库](hardware-support.md#核对-smartmontools-数据库)处理差异。
 2. 更新文档：`docs/guide/` 与 `docs/architecture/` 按本周期的行为变化更新，包括快捷键、设置项、默认值与模块职责；`docs/known-issues.md` 与 `docs/roadmap.md` 去掉已解决的条目。随后对照本周期的 `docs/` 改动集中同步英文文档 `docs-en/`。
 3. 核对 README：各语言版本的特性列表、快捷键表与系统要求保持一致。界面有明显变化时，重新生成预览图、特性演示与使用指南截图，并逐张核对各语言：
 

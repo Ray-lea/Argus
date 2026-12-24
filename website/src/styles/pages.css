@@ -690,7 +690,7 @@
 }
 .cl-release:nth-child(n + 3) {
   content-visibility: auto;
-  contain-intrinsic-size: auto 560px;
+  contain-intrinsic-block-size: auto 560px;
 }
 /* A rule between releases; with some hidden by the filter, between the shown ones. */
 .cl-release:not([hidden]) ~ .cl-release {

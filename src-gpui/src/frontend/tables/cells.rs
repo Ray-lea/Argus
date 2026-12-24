@@ -39,6 +39,9 @@ pub(super) struct NameFacts {
     pub startup_missing: bool,
     /// The leak alert the row carries (`LeakAnnotations::row_kind`).
     pub leak: Option<crate::frontend::leaks::LeakKind>,
+    /// Members carrying each mark after the name, whether shown or not
+    /// (`CellValues::shown_marks` picks those drawn).
+    pub marks: name_marks::Counts,
 }
 
 impl NameFacts {
@@ -56,6 +59,7 @@ impl NameFacts {
             efficiency_count += usize::from(member.efficiency);
             all_suspended &= member.suspended;
         }
+        let marks = name_marks::Counts::of_row(row);
         let members = match &row.kind {
             model::RowKind::ConnectionGroup { count, .. } => *count,
             _ => proc_count,
@@ -125,6 +129,7 @@ impl NameFacts {
             startup_disabled: startup.is_some_and(|s| !s.enabled),
             startup_missing: startup.is_some_and(|s| !s.exists && s.path.is_some()),
             leak: leaks.row_kind(row),
+            marks,
         }
     }
 }
@@ -142,7 +147,7 @@ struct StyleKey {
     small_font: Pixels,
     font_family: SharedString,
     mono_font: SharedString,
-    locale: argus_core::i18n::Locale,
+    language: argus_core::i18n::Revision,
     byte_unit: ByteUnit,
 }
 
@@ -158,7 +163,7 @@ impl StyleKey {
             small_font: theme::font(12.),
             font_family: theme.font_family.clone(),
             mono_font: theme::mono_font(),
-            locale: argus_core::i18n::locale(),
+            language: argus_core::i18n::revision(),
             byte_unit: ByteUnit::current(),
         }
     }
@@ -245,6 +250,16 @@ impl CellSpec {
             | CellKind::Pid
             | CellKind::Identifier => {
                 spec.color = Some(p.faint);
+                spec.truncate = true;
+                spec.hint_area = HintArea::Text;
+            }
+            // What nothing limits stays quiet, so that the limited stand out.
+            CellKind::Cores => {
+                let limited = row.core_limits().is_some_and(|limits| !limits.is_free());
+                let stale = row.members().any(|member| member.stale);
+                if !limited || stale {
+                    spec.color = Some(p.faint);
+                }
                 spec.truncate = true;
                 spec.hint_area = HintArea::Text;
             }
@@ -337,6 +352,9 @@ struct ColumnCells {
 pub(super) struct CellValues {
     source: std::sync::Weak<Vec<Row>>,
     pub(super) leaks: Arc<crate::frontend::leaks::LeakAnnotations>,
+    /// The marks after process names that the settings show; the name facts
+    /// count every mark, so changing this keeps them.
+    pub(super) shown_marks: name_marks::Shown,
     page: Page,
     bits: bool,
     style: Option<CellStyle>,
@@ -355,6 +373,7 @@ impl Default for CellValues {
         Self {
             source: std::sync::Weak::new(),
             leaks: Arc::default(),
+            shown_marks: name_marks::Shown::default(),
             page: Page::default(),
             bits: false,
             style: None,
@@ -412,8 +431,10 @@ impl CellValues {
         page: Page,
         bits: bool,
         leaks: &Arc<crate::frontend::leaks::LeakAnnotations>,
+        shown_marks: name_marks::Shown,
         cx: &App,
     ) {
+        self.shown_marks = shown_marks;
         if !std::ptr::eq(self.source.as_ptr(), Arc::as_ptr(rows))
             || !Arc::ptr_eq(&self.leaks, leaks)
         {
@@ -695,7 +716,7 @@ impl NativeTable {
         &mut self,
         row_index: usize,
         column: usize,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> Content {
         let row = &self.rows[row_index];
@@ -708,7 +729,9 @@ impl NativeTable {
                 | CellKind::ProcessType
                 | CellKind::ConnectionState
                 | CellKind::Protocol
-        );
+        ) || (field.kind == CellKind::Cores
+            && self.fits_strips(field.key)
+            && row.core_limits().is_some_and(|limits| !limits.is_free()));
         if column > 0 && (row.section.is_some() || !marked) {
             let pool = self.cell_values.shape_pool.clone();
             let spec = self.cell_values.get_column(column, row_index, row, field);
@@ -721,7 +744,8 @@ impl NativeTable {
         if column == 0 {
             return Content::Element(self.name_cell(row_index, element, cx).into_any_element());
         }
-        let value = self.cell_values.get(row_index, row, field).text.clone();
+        let spec = self.cell_values.get(row_index, row, field);
+        let (value, color) = (spec.text.clone(), spec.color);
         let p = &self.cell_values.style().palette;
         let faint = p.faint;
         let dot = |color: Hsla| {
@@ -838,6 +862,31 @@ impl NativeTable {
                     .child(value)
                     .when(ipv6, |d| d.child(tag("v6", p.stroke_strong, p.muted)));
             }
+            // The strips line up at the start, the text after them.
+            CellKind::Cores => {
+                let strip = cores::of_row(row).map(|(layout, limits)| {
+                    cores::cell_strip(&layout, &layout.effective(limits), *p, window)
+                });
+                let text = plain().min_w_0().truncate();
+                let text = match color {
+                    Some(color) => text.text_color(color),
+                    None => text,
+                };
+                let mut content = plain()
+                    .flex()
+                    .items_center()
+                    .gap(px(cores::CELL_STRIP_GAP))
+                    .min_w_0();
+                if let Some(strip) = strip {
+                    content = content.child(strip);
+                }
+                element = element.child(self.hint_text(
+                    content.child(text.child(value)),
+                    row,
+                    field.key,
+                    hint,
+                ));
+            }
             // Every other kind is text (`text_cell`).
             _ => element = element.child(value),
         }
@@ -873,7 +922,8 @@ fn app_mark_hint(row: &Row, mark: model::AppMark) -> String {
     }
 }
 
-fn row_icon_id(
+/// The icon a row shows: a WebView's host application's, else its own.
+pub(in crate::frontend) fn row_icon_id(
     row: &Row,
     owners: Option<&HashMap<u32, crate::frontend::lists::Owner>>,
 ) -> Option<u32> {
@@ -904,6 +954,83 @@ fn tag(text: impl Into<SharedString>, border: Hsla, color: Hsla) -> Plain {
         .text_color(color)
         .child(text.into())
 }
+
+/// What a program is, after its name (`name_marks`): a quiet filled chip,
+/// set apart from the outlined tags of its states and alerts. As high as a
+/// tag (18 px), without its border.
+fn mark_chip(text: impl Into<SharedString>, p: &Palette) -> Plain {
+    plain()
+        .flex_shrink_0()
+        .px(px(5.))
+        .rounded(px(4.))
+        .bg(p.hover_strong)
+        .text_size(theme::font(11.))
+        .line_height(px(18.))
+        .text_color(p.muted)
+        .child(text.into())
+}
+
+/// The 32-bit chip's hint: a group's says how many of its processes.
+fn x86_hint(group: bool, count: usize) -> String {
+    if group {
+        tr!("processes.marks.x86Count", count = count)
+    } else {
+        label("processes.marks.x86Hint")
+    }
+}
+
+/// The administrator shield's hint, as `x86_hint`.
+fn elevated_hint(group: bool, count: usize) -> String {
+    if group {
+        tr!("processes.marks.elevatedCount", count = count)
+    } else {
+        label("processes.marks.elevated")
+    }
+}
+
+/// The hint of the tag for a signature that does not verify: why, or in a
+/// group how many of its processes run such a program.
+fn invalid_hint(row: &Row, count: usize) -> String {
+    if row.member_count() > 1 {
+        return tr!("processes.marks.invalidCount", count = count);
+    }
+    row.members()
+        .filter_map(|process| process.signature.as_deref())
+        .find_map(|signature| argus_view_logic::signatures::reason(signature.state))
+        .map_or_else(
+            || label("processes.marks.invalidHint"),
+            |reason| tr!("processes.marks.invalidReason", reason = reason),
+        )
+}
+
+/// The unsigned chip's hint, as `x86_hint`.
+fn unsigned_hint(group: bool, count: usize) -> String {
+    if group {
+        tr!("processes.marks.unsignedCount", count = count)
+    } else {
+        label("processes.marks.unsignedHint")
+    }
+}
+
+/// The "not responding" tag's hint: for how long, and in a group whose
+/// process, or how many of them and the longest wait.
+fn hung_hint(row: &Row, marks: name_marks::Counts) -> String {
+    let span = crate::frontend::pages::history::duration_label(marks.hung_ms as i64);
+    if row.member_count() <= 1 {
+        tr!("processes.marks.hungFor", span = span)
+    } else if marks.hung == 1
+        && let Some((process, _)) = name_marks::longest_hung(row)
+    {
+        tr!(
+            "processes.marks.hungMember",
+            name = &*process.name,
+            span = span
+        )
+    } else {
+        tr!("processes.marks.hungCount", count = marks.hung, span = span)
+    }
+}
+
 impl NativeTable {
     /// The box of a cell that is not one line of text: the cell's padding and
     /// text, its marks in a row. Plain boxes: nothing in a cell listens but
@@ -919,6 +1046,17 @@ impl NativeTable {
             .overflow_hidden()
             .whitespace_nowrap()
             .when(end, |d| d.justify_end())
+    }
+
+    /// Whether the column `key` has room for the strips of its cores beside
+    /// their names. The width it takes by itself does; one set by hand may
+    /// not.
+    fn fits_strips(&self, key: &str) -> bool {
+        let needed = cores::CELL_WITH_STRIP + 2. * CELL_PADDING;
+        self.process_columns.set_width(key).is_none_or(|width| {
+            let natural = self.auto_widths.natural.get(key);
+            width >= natural.map_or(needed, |natural| natural.full.min(needed))
+        })
     }
 
     /// The name cell of a row Argus draws (`body`), laid out on its own:
@@ -1009,7 +1147,8 @@ impl NativeTable {
         // A text column (the sampled priority levels) has its value as text.
         let present = col.is_some_and(|c| row.metric(c).is_some())
             || (field.kind == CellKind::ProcessText
-                && col.is_some_and(|c| row.column_text(c).is_some()));
+                && col.is_some_and(|c| row.column_text(c).is_some()))
+            || (field.kind == CellKind::Cores && row.core_limits().is_some());
         if self.page == Page::Processes
             && col.is_some_and(|c| row.native_pending(c))
             && !present
@@ -1045,6 +1184,12 @@ impl NativeTable {
                 let first = row.primary_process()?;
                 super::base_priority_hint(first).or_else(|| super::base_priority(first))
             }
+            // Which means keeps it there, and every number where the cell
+            // only counts them.
+            (Page::Processes, "cores") => {
+                let (layout, limits) = cores::of_row(row)?;
+                cores::limits_hint(&layout, limits)
+            }
             // The busiest engine, which the figure is the share of.
             (Page::Processes, "gpu") => row.gpu_usage().engine.clone().filter(|e| !e.is_empty()),
             // Why the count is in amber.
@@ -1061,19 +1206,47 @@ impl NativeTable {
                     None
                 }
             }
-            (Page::Processes, "net") => {
+            // Traffic within this computer is not in the network figure, so
+            // the hint gives it where there is some.
+            (Page::Processes, "net" | "netLoopback") => {
                 let owner = self.owner.upgrade()?;
                 let bits = owner
                     .read(cx)
                     .prefs
                     .get::<String>("netUnit", "bytes".into())
                     == "bits";
+                let loopback = row
+                    .metric(columns::ProcessColumn::NetLoopback)
+                    .map(|total| {
+                        let rate = |of: fn(&argus_core::ProcessRow) -> Option<u64>| {
+                            let sum = row.members().filter_map(of).map(|v| v as f64).sum();
+                            charts::net_rate(sum, bits)
+                        };
+                        let hint = tr!(
+                            "processes.netLoopbackRates",
+                            sent = rate(|p| p.net_loopback_sent),
+                            received = rate(|p| p.net_loopback_received)
+                        );
+                        (total, hint)
+                    });
+                if field.key == "netLoopback" {
+                    return loopback.map(|(_, hint)| hint).or_else(|| {
+                        // An older service counts it as network traffic.
+                        row.members()
+                            .all(|p| p.net_loopback_sent.is_none())
+                            .then(|| label("processes.netLoopbackUnavailable"))
+                    });
+                }
                 let rate = |col| charts::net_rate(row.metric(col).unwrap_or(0.), bits);
-                Some(tr!(
+                let network = tr!(
                     "processes.netRates",
                     sent = rate(columns::ProcessColumn::NetSent),
                     received = rate(columns::ProcessColumn::NetReceived)
-                ))
+                );
+                Some(match loopback {
+                    Some((total, hint)) if total > 0. => format!("{network}\n{hint}"),
+                    _ => network,
+                })
             }
             // The process a running service lives in.
             (Page::Services, "pid") => {
@@ -1113,7 +1286,7 @@ impl NativeTable {
             Page::Processes => {
                 let p = row.primary_process()?;
                 let detail = p.path.as_deref().unwrap_or(&p.name);
-                if row.member_count() == 1
+                let hint = if row.member_count() == 1
                     && let Some(units) = p
                         .subprocess
                         .as_deref()
@@ -1133,6 +1306,10 @@ impl NativeTable {
                     lines.join("\n")
                 } else {
                     format!("{}\n{}", row.title, detail)
+                };
+                match self.name_marks_line(row) {
+                    Some(marks) => format!("{hint}\n{marks}"),
+                    None => hint,
                 }
             }
             Page::Services => row.title.clone(),
@@ -1154,6 +1331,43 @@ impl NativeTable {
             _ => return None,
         };
         (!hint.is_empty()).then_some(hint)
+    }
+    /// The marks after a process's name (`name_cell`) as one line of its
+    /// name's hint, where those a narrow column cuts off can still be read.
+    fn name_marks_line(&self, row: &Row) -> Option<String> {
+        let group = row.member_count() > 1;
+        let mut parts = Vec::new();
+        let marks = name_marks::Counts::of_row(row).shown(self.cell_values.shown_marks);
+        if marks.hung > 0 {
+            parts.push(hung_hint(row, marks));
+        }
+        if marks.invalid > 0 {
+            parts.push(invalid_hint(row, marks.invalid));
+        }
+        if let Some(kind) = self.cell_values.leaks.row_kind(row) {
+            parts.push(crate::frontend::leaks::tag_label(kind));
+        }
+        let efficient = row.members().filter(|p| p.efficiency).count();
+        if efficient > 0 {
+            parts.push(if group {
+                tr!("processes.efficiencyCount", count = efficient)
+            } else {
+                label("common.efficiencyMode")
+            });
+        }
+        if row.window().is_none() && row.members().all(|p| p.suspended) {
+            parts.push(label("processes.suspended"));
+        }
+        if marks.elevated > 0 {
+            parts.push(elevated_hint(group, marks.elevated));
+        }
+        if marks.x86 > 0 {
+            parts.push(x86_hint(group, marks.x86));
+        }
+        if marks.unsigned > 0 {
+            parts.push(unsigned_hint(group, marks.unsigned));
+        }
+        (!parts.is_empty()).then(|| parts.join(&label("common.listSeparator")))
     }
     /// Stable row facts for either element-based or directly drawn names.
     pub(super) fn name_facts(&mut self, row_index: usize, cx: &App) -> &NameFacts {
@@ -1471,7 +1685,40 @@ impl NativeTable {
                 .text_color(p.faint),
             );
         }
+        // Alerts first (not responding, a broken signature, a leak), then
+        // states (efficiency mode, suspended), then what the program is
+        // (administrator, 32-bit, unsigned): a mark never shrinks, so a
+        // narrow column cuts the least pressing from the end.
         if processes {
+            let marks = facts.marks.shown(self.cell_values.shown_marks);
+            // A window that stopped responding: in amber like a leak, for how
+            // long under the pointer.
+            if marks.hung > 0 {
+                let mark = tag(label("processes.marks.hung"), p.io.opacity(0.55), p.io);
+                element = element.child(hint(mark, "hung", near.then(|| hung_hint(row, marks))));
+            }
+            // A signature that does not verify, and why under the pointer.
+            if marks.invalid > 0 {
+                let mark = tag(label("processes.marks.invalid"), p.io.opacity(0.55), p.io);
+                let why = near.then(|| invalid_hint(row, marks.invalid));
+                element = element.child(hint(mark, "invalid", why));
+            }
+            // A leak alert: the kind in amber, what it rests on under the pointer.
+            if let Some(kind) = facts.leak {
+                let mark = tag(
+                    crate::frontend::leaks::tag_label(kind),
+                    p.io.opacity(0.55),
+                    p.io,
+                );
+                let why = near
+                    .then(|| {
+                        let owner = self.owner.upgrade()?;
+                        let app = owner.read(cx);
+                        app.row_leak(row).map(crate::frontend::leaks::describe)
+                    })
+                    .flatten();
+                element = element.child(hint(mark, "leak", why));
+            }
             let efficient = facts.efficiency_count;
             if efficient > 0 {
                 let leaf = icon("LeafIcon", p.muted).size(px(12.)).flex_shrink_0();
@@ -1493,21 +1740,27 @@ impl NativeTable {
                 element =
                     element.child(tag(label("processes.suspended"), p.stroke_strong, p.muted));
             }
-            // A leak alert: the kind in amber, what it rests on under the pointer.
-            if let Some(kind) = facts.leak {
-                let mark = tag(
-                    crate::frontend::leaks::tag_label(kind),
-                    p.io.opacity(0.55),
-                    p.io,
-                );
-                let why = near
-                    .then(|| {
-                        let owner = self.owner.upgrade()?;
-                        let app = owner.read(cx);
-                        app.row_leak(row).map(crate::frontend::leaks::describe)
-                    })
-                    .flatten();
-                element = element.child(hint(mark, "leak", why));
+            if marks.elevated > 0 {
+                let shield = icon("ShieldIcon", p.muted).size(px(12.)).flex_shrink_0();
+                element = if near {
+                    element.child(hint(
+                        plain().flex().flex_shrink_0().child(shield),
+                        "elevated",
+                        Some(elevated_hint(group, marks.elevated)),
+                    ))
+                } else {
+                    element.child(shield)
+                };
+            }
+            if marks.x86 > 0 {
+                let chip = mark_chip(label("processes.marks.x86"), p);
+                element =
+                    element.child(hint(chip, "x86", near.then(|| x86_hint(group, marks.x86))));
+            }
+            if marks.unsigned > 0 {
+                let chip = mark_chip(label("processes.marks.unsigned"), p);
+                let why = near.then(|| unsigned_hint(group, marks.unsigned));
+                element = element.child(hint(chip, "unsigned", why));
             }
         }
         if self.page == Page::Startup && facts.startup_missing {
@@ -1549,6 +1802,7 @@ mod tests {
         ProcessBirthMs, ProcessRow, Snapshot, WebViewInfo, services::ServiceInfo,
         startup::StartupItem,
     };
+    use argus_view_logic::name_marks::Shown;
     use gpui_kit::component::{Theme, ThemeMode};
     use gpui_kit::{px, rgb};
     use gpui_test::TestAppContext;
@@ -1592,10 +1846,17 @@ mod tests {
             let leaks = Arc::new(LeakAnnotations::default());
             let field = field("net", CellKind::NetworkRate);
             let mut cache = CellValues::default();
-            cache.configure(&rows, Page::Processes, false, &leaks, cx);
+            cache.configure(&rows, Page::Processes, false, &leaks, Shown::default(), cx);
             let original = cache.get(0, &rows[0], &field).clone();
             cache.prepare_name(0, &rows[0], None);
-            cache.configure(&rows.clone(), Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &rows.clone(),
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             assert_eq!(cache.value_count(), 1);
             assert_eq!(cache.name_count(), 1);
             // A hit must not consult the supplied row, even for tone or heat.
@@ -1605,7 +1866,7 @@ mod tests {
             let _ = cache.get_column(1, 0, &empty, &field).cell(pool);
             assert_eq!(cache.get_column(1, 0, &empty, &field), &original);
 
-            cache.configure(&rows, Page::Processes, true, &leaks, cx);
+            cache.configure(&rows, Page::Processes, true, &leaks, Shown::default(), cx);
             assert_eq!(cache.value_count(), 0);
             assert_eq!(cache.name_count(), 1);
             assert_eq!(
@@ -1613,14 +1874,21 @@ mod tests {
                 display_cell(&rows[0], &field, true)
             );
 
-            cache.configure(&rows, Page::Network, true, &leaks, cx);
+            cache.configure(&rows, Page::Network, true, &leaks, Shown::default(), cx);
             assert_eq!(cache.value_count(), 0);
             assert!(cache.get(0, &rows[0], &field).background.is_none());
             assert!(original.background.is_some());
 
             // A new allocation at the same row index/key replaces every fact.
             let replacement = Arc::new(vec![empty]);
-            cache.configure(&replacement, Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &replacement,
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             assert_eq!(cache.value_count(), 0);
             assert_eq!(cache.name_count(), 0);
             assert_ne!(cache.get(0, &replacement[0], &field), &original);
@@ -1648,11 +1916,25 @@ mod tests {
                     })
                     .collect::<Vec<_>>(),
             );
-            cache.configure(&large_rows, Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &large_rows,
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             cache.get_column(1, 255, &large_rows[255], &field);
             cache.prepare_name(255, &large_rows[255], None);
             assert!(cache.names.capacity() >= 256);
-            cache.configure(&replacement, Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &replacement,
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             assert!(cache.names.capacity() < 256);
             cache.release();
             assert_eq!(cache.columns.capacity(), 0);
@@ -1683,7 +1965,7 @@ mod tests {
             let leaks = Arc::new(LeakAnnotations::default());
             let field = field("cpu", CellKind::Percent);
             let mut cache = CellValues::default();
-            cache.configure(&rows, Page::Processes, false, &leaks, cx);
+            cache.configure(&rows, Page::Processes, false, &leaks, Shown::default(), cx);
             cache.prepare_name(0, &rows[0], None);
             for change in 0..7 {
                 cache.get(0, &rows[0], &field);
@@ -1699,11 +1981,8 @@ mod tests {
                     // without changing process-wide locale or font settings.
                     5 => cache.style.as_mut().unwrap().key.small_font = px(99.),
                     _ => {
-                        let locale = cache.style.as_mut().unwrap();
-                        locale.key.locale = *argus_core::i18n::Locale::ALL
-                            .iter()
-                            .find(|locale| **locale != argus_core::i18n::locale())
-                            .unwrap();
+                        // Never the revision of the texts shown.
+                        cache.style.as_mut().unwrap().key.language = Default::default();
                     }
                 }
                 cache.prepare(cx);
@@ -1912,7 +2191,14 @@ mod tests {
                 Row::process(&snap_a, 1, "20:2".into(), title_1.into(), detail_1.into()),
             ]);
             let mut cache = CellValues::default();
-            cache.configure(&rows_a, Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &rows_a,
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             let (title_ptr_0, detail_ptr_0, layout_0) = {
                 let f = cache.prepare_name(0, &rows_a[0], None);
                 (f.title.as_ptr(), f.detail.as_ptr(), f.title_layout.clone())
@@ -1945,7 +2231,14 @@ mod tests {
                 Row::process(&snap_b, 0, "10:1".into(), title_0.into(), detail_0.into()),
                 Row::process(&snap_b, 1, "20:2".into(), title_1.into(), detail_1.into()),
             ]);
-            cache.configure(&rows_b, Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &rows_b,
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             assert!(cache.prev_names_by_key.is_empty());
             let refreshed = cache.prepare_name(0, &rows_b[0], None);
             assert_eq!(refreshed.title.as_ptr(), title_ptr_0);
@@ -1959,7 +2252,14 @@ mod tests {
                 Row::process(&snap_b, 1, "20:2".into(), title_1.into(), detail_1.into()),
                 Row::process(&snap_b, 0, "10:1".into(), title_0.into(), detail_0.into()),
             ]);
-            cache.configure(&rows_swapped, Page::Processes, false, &leaks, cx);
+            cache.configure(
+                &rows_swapped,
+                Page::Processes,
+                false,
+                &leaks,
+                Shown::default(),
+                cx,
+            );
             assert_eq!(cache.prev_names_by_key.len(), 2);
             let swapped_0 = cache.prepare_name(0, &rows_swapped[0], None);
             assert_eq!(swapped_0.title.as_ptr(), title_ptr_1);

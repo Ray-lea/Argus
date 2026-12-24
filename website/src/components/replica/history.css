@@ -42,10 +42,11 @@
   background: color-mix(in srgb, var(--c) 15%, transparent);
 }
 .h-tabs > div[data-overlaid] {
-  border: 1px dashed color-mix(in srgb, var(--c) 70%, transparent);
+  border: 1px dashed var(--c);
 }
 .h-tabs > div[data-ring] {
-  border: 1px solid color-mix(in srgb, var(--c) 60%, transparent);
+  border: 1px solid var(--c);
+  box-shadow: inset 0 0 0 1px var(--c);
 }
 .h-tabs > div > button:first-child {
   display: flex;
@@ -161,7 +162,8 @@
   padding-left: 0;
 }
 .h-lane[data-active] header {
-  background: var(--a-hover);
+  position: relative;
+  background: color-mix(in srgb, var(--a-accent) 15%, transparent);
 }
 .h-lane header button {
   display: inline-flex;
@@ -852,12 +854,6 @@
   padding: 0 6px;
   border-radius: 0;
 }
-.a-busy-card .a-tr.is-selected {
-  background: var(--a-control);
-}
-.a-busy-card .a-tr.is-selected::before {
-  display: none;
-}
 .a-busy-card .a-td {
   padding: 0 8px;
 }
@@ -1122,6 +1118,17 @@ button.h-fold:hover {
   background: var(--a-control);
   color: var(--a-ink);
 }
+.h-lane[data-active] header::before,
+.h-range-grid aside button[data-on]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(50% - 8px);
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--a-accent);
+}
 .h-choices aside button[data-empty] {
   opacity: 0.5;
 }
@@ -1175,7 +1182,6 @@ button.h-fold:hover {
 .h-choice[data-indent] {
   padding-left: 24px;
 }
-.h-choice:hover,
 .h-choice[data-highlight] {
   background: var(--a-hover);
 }
@@ -1264,11 +1270,11 @@ button.h-fold:hover {
   font-size: calc(12.5px * var(--a-text));
   text-align: start;
 }
-.h-range-grid aside button:hover,
-.h-range-grid aside button[data-on] {
+.h-range-grid aside button:hover {
   background: var(--a-hover-strong);
 }
 .h-range-grid aside button[data-on] {
+  position: relative;
   font-weight: 600;
 }
 .h-range-grid aside button[data-break] {

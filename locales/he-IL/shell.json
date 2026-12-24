@@ -45,6 +45,7 @@
     "runTask": "הפעל משימה חדשה…",
     "fileLock": "חפש תהליכים המשתמשים בקובץ…",
     "fileLockDetail": "או גרור קבצים לכאן",
+    "rules": "כללי תהליכים…",
     "exportCsv": "ייצא את הדף הנוכחי כ-CSV…",
     "csvFile": "קובצי CSV",
     "csvSaved": "קובץ ה-CSV יוצא.",
@@ -79,6 +80,9 @@
     },
     "list": {
       "label": "רשימה"
+    },
+    "treemap": {
+      "label": "התפלגות"
     }
   },
   "status": {

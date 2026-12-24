@@ -3,7 +3,9 @@
 use std::path::Path;
 
 use argus_core::ProcessBirthMs;
-use argus_core::actions::{ActionError, CpuSets, IoPriority, MemoryPriority, Priority};
+use argus_core::actions::{
+    ActionError, CoreChange, CoreLimits, IoPriority, MemoryPriority, Priority,
+};
 use argus_core::handles::HandleReport;
 use argus_core::services::{ServiceAction, StartType};
 
@@ -74,10 +76,10 @@ pub enum PrivilegedOperation {
         create_time: ProcessBirthMs,
         priority: MemoryPriority,
     },
-    CpuSets {
+    Cores {
         pid: u32,
         create_time: ProcessBirthMs,
-        sets: CpuSets,
+        change: CoreChange,
     },
     Suspend {
         pid: u32,
@@ -112,6 +114,7 @@ pub enum PrivilegedOperation {
 pub enum PrivilegedReply {
     Done,
     Priority(Priority),
+    Cores(CoreLimits),
     Error(ActionError),
 }
 

@@ -43,11 +43,6 @@
     "partial": "已更改 {count} 个进程的内存优先级，{failed} 个未能更改：{error}",
     "done": "{name} 的内存优先级已设为“{priority}”。"
   },
-  "cpuSets": {
-    "failed": "无法更改 {name} 使用的核心。{error}",
-    "partial": "已更改 {count} 个进程使用的核心，{failed} 个未能更改：{error}",
-    "done": "{name} 的默认核心已设为“{priority}”。"
-  },
   "efficiency": {
     "on": {
       "failed": "无法为 {name} 开启效率模式。{error}",
@@ -151,10 +146,6 @@
       "failed": "无法更改所选进程的内存优先级。{error}",
       "done": "已将 {count} 个进程的内存优先级设为“{priority}”。"
     },
-    "cpuSets": {
-      "failed": "无法更改所选进程使用的核心。{error}",
-      "done": "已将 {count} 个进程的默认核心设为“{priority}”。"
-    },
     "efficiency": {
       "on": {
         "failed": "无法为所选进程开启效率模式。{error}",
@@ -164,6 +155,14 @@
         "failed": "无法为所选进程关闭效率模式。{error}",
         "done": "已为 {count} 个进程关闭效率模式。"
       }
+    },
+    "cores": {
+      "failed": "无法更改所选进程使用的核心。{error}",
+      "done": "所选进程使用的核心已设为“{cores}”。",
+      "lifted": "所选进程已恢复使用全部核心。",
+      "undone": "已撤销对所选进程所用核心的更改。",
+      "held": "部分所选进程还受到其他限制，实际可用的核心：{cores}。",
+      "confined": "已取消所选进程的相关性限制，但部分进程重新启动前只能使用当前处理器组的核心。"
     }
   },
   "window": {
@@ -183,5 +182,14 @@
     "refused": "Argus 不允许对该进程执行此操作。",
     "notFound": "该进程已经退出。",
     "notFoundNamed": "{name} 已经退出。"
+  },
+  "cores": {
+    "failed": "无法更改 {name} 使用的核心。{error}",
+    "partial": "已更改 {count} 个进程使用的核心，{failed} 个未能更改：{error}",
+    "done": "{name} 使用的核心已设为“{cores}”。",
+    "lifted": "{name} 已恢复使用全部核心。",
+    "undone": "已撤销对 {name} 所用核心的更改。",
+    "held": "{name} 还受到其他限制，实际可用的核心：{cores}。",
+    "confined": "已取消 {name} 的相关性限制，但进程重新启动前只能使用当前处理器组的核心。"
   }
 }

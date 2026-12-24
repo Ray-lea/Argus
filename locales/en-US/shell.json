@@ -45,6 +45,7 @@
     "runTask": "Run new task…",
     "fileLock": "Find processes using a file…",
     "fileLockDetail": "Or drop files",
+    "rules": "Process rules…",
     "exportCsv": "Export current page as CSV…",
     "csvFile": "CSV files",
     "csvSaved": "CSV file exported.",
@@ -78,6 +79,9 @@
     },
     "list": {
       "label": "List"
+    },
+    "treemap": {
+      "label": "Distribution"
     }
   },
   "status": {

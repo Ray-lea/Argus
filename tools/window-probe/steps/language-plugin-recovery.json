@@ -1,0 +1,22 @@
+{
+  "about": "检查语言插件的启动恢复：上次使用插件启动时未能完成（数据目录中留有标记文件），本次启动跳过插件、显示设置中的内置语言并在设置页说明原因；重新使用后显示插件译文，改选内置语言后停用插件。",
+  "window": [900, 700],
+  "run": {
+    "settings": { "languagePlugin": "contoso.sample" },
+    "files": {
+      "language-plugin-start.pending": null,
+      "plugins/language/e4851f65076a171a5e1bd9d51926ccbe.argusplugin": "tools/window-probe/fixtures/language-plugin.argusplugin"
+    }
+  },
+  "steps": [
+    { "control": { "page": "settings", "settingsSection": "language", "pointerOutside": true }, "wait": 600,
+      "inspect": "layout", "label": "left-out",
+      "expect": { "languagePlugins.shown": null, "languagePlugins.problem": "interrupted" }, "capture": "left-out" },
+    { "control": { "clickAnchor": "plugin-0-use", "pointerOutside": true }, "wait": 500 },
+    { "control": { "keys": ["enter"] }, "wait": 500, "settle": false },
+    { "control": { "keys": ["enter"] }, "wait": 800, "inspect": "layout", "label": "used-again",
+      "expect": { "dialog": null, "languagePlugins.shown.id": "contoso.sample", "languagePlugins.problem": null }, "capture": "used-again" },
+    { "control": { "language": "en-US" }, "wait": 800, "inspect": "layout", "label": "built-in",
+      "expect": { "languagePlugins.shown": null, "languagePlugins.problem": null } }
+  ]
+}

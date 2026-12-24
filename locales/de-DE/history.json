@@ -241,6 +241,7 @@
     "moment": "Prozesse um {time}",
     "range": "Prozesse {range}",
     "pid": "PID {pid}",
+    "lastSeen": "Als Argus es zuletzt laufen sah: {mark}",
     "loading": "Wird gelesen…",
     "modeMoment": "Zeitpunkt",
     "modeRange": "Bereich",

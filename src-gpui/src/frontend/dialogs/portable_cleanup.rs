@@ -13,7 +13,10 @@ use widgets::{ButtonExt, Tone};
 /// Status of an individual system integration item in the cleanup checklist.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::frontend) enum ItemStatus {
+    /// Asked, and not answered yet.
     Checking,
+    /// The status could not be read: it may still be enabled.
+    Unknown,
     NotEnabled,
     WillRestore,
     WillUninstall,
@@ -32,6 +35,7 @@ impl ItemStatus {
     pub(in crate::frontend) const fn label_key(self) -> &'static str {
         match self {
             Self::Checking => "settings.portableCleanup.statusChecking",
+            Self::Unknown => "settings.portableCleanup.statusUnknown",
             Self::NotEnabled => "settings.portableCleanup.statusNotEnabled",
             Self::WillRestore => "settings.portableCleanup.statusWillRestore",
             Self::WillUninstall => "settings.portableCleanup.statusWillUninstall",
@@ -52,31 +56,35 @@ pub(in crate::frontend) struct PortableIntegrationState {
 }
 
 impl PortableIntegrationState {
-    /// `None` for `taskmgr`, `service`, or `admin` means status is still loading.
+    /// For `taskmgr`, `service` and `admin_enabled`: `None` while the status
+    /// is still loading, `Some(None)` when it could not be read.
     pub(in crate::frontend) fn inspect(
         taskmgr: Option<Option<TaskmgrState>>,
         service: Option<Option<ServiceState>>,
-        admin_enabled: Option<bool>,
+        admin_enabled: Option<Option<bool>>,
         autostart: bool,
         pawnio_note: bool,
     ) -> Self {
         let taskmgr_status = match taskmgr {
             None => ItemStatus::Checking,
+            Some(None) => ItemStatus::Unknown,
             Some(Some(TaskmgrState::Enabled | TaskmgrState::RecoveryNeeded)) => {
                 ItemStatus::WillRestore
             }
-            Some(_) => ItemStatus::NotEnabled,
+            Some(Some(_)) => ItemStatus::NotEnabled,
         };
         let service_status = match service {
             None => ItemStatus::Checking,
-            Some(Some(ServiceState::NotInstalled) | None) => ItemStatus::NotEnabled,
+            Some(None) => ItemStatus::Unknown,
+            Some(Some(ServiceState::NotInstalled)) => ItemStatus::NotEnabled,
             Some(Some(ServiceState::DeletePending)) => ItemStatus::DeletePending,
             Some(Some(_)) => ItemStatus::WillUninstall,
         };
         let admin_status = match admin_enabled {
             None => ItemStatus::Checking,
-            Some(true) => ItemStatus::WillRemove,
-            Some(false) => ItemStatus::NotEnabled,
+            Some(None) => ItemStatus::Unknown,
+            Some(Some(true)) => ItemStatus::WillRemove,
+            Some(Some(false)) => ItemStatus::NotEnabled,
         };
         let autostart_status = if autostart {
             ItemStatus::WillRemove
@@ -98,6 +106,38 @@ impl PortableIntegrationState {
             || self.service.needs_action()
             || self.admin.needs_action()
             || self.autostart.needs_action()
+    }
+
+    const fn items(self) -> [ItemStatus; 4] {
+        [self.taskmgr, self.service, self.admin, self.autostart]
+    }
+
+    /// Whether a status is still being read.
+    pub(in crate::frontend) fn checking(self) -> bool {
+        self.items().contains(&ItemStatus::Checking)
+    }
+
+    /// Whether a status could not be read: cleanup checks it again itself.
+    pub(in crate::frontend) fn uncertain(self) -> bool {
+        self.items().contains(&ItemStatus::Unknown)
+    }
+
+    /// Whether every status is known and none needs cleanup: only then may
+    /// the program file simply be deleted.
+    pub(in crate::frontend) fn settled_clean(self) -> bool {
+        !self.needs_cleanup() && !self.checking() && !self.uncertain()
+    }
+
+    /// Whether cleanup has something to do, or to check again: with
+    /// `delete_data`, there is always the data.
+    pub(in crate::frontend) fn can_run(self, delete_data: bool) -> bool {
+        self.needs_cleanup() || self.uncertain() || delete_data
+    }
+
+    /// Whether what is cleaned up serves every account on the computer: the
+    /// Task Manager replacement and the privileged service.
+    pub(in crate::frontend) const fn affects_all_accounts(self) -> bool {
+        self.taskmgr.needs_action() || self.service.needs_action()
     }
 
     /// Title keys of currently active system integrations, in safe cleanup order.
@@ -132,10 +172,14 @@ impl Desktop {
                 .privilege
                 .came()
                 .then(|| self.held.privilege.get().map(|s| s.state)),
-            self.held
-                .administrator
-                .came()
-                .then(|| self.held.administrator.get().is_some_and(|s| s.enabled)),
+            self.held.administrator.came().then(|| {
+                // A grant it could not check may be there all the same.
+                self.held
+                    .administrator
+                    .get()
+                    .filter(|status| status.enabled || status.error.is_none())
+                    .map(|status| status.enabled)
+            }),
             self.held.settings.autostart,
             pawnio_note,
         )
@@ -148,14 +192,20 @@ impl Desktop {
         let active = state.active_title_keys();
         let title = label("settings.portableCleanup.title");
         let desc = label("settings.portableCleanup.desc");
-        let summary = if active.is_empty() {
-            label("settings.portableCleanup.cleanSummary")
-        } else {
+        // Only statuses all read and all off let the file simply go.
+        let warn = state.needs_cleanup() || state.uncertain();
+        let summary = if !active.is_empty() {
             let names: Vec<String> = active.into_iter().map(label).collect();
             tr!(
                 "settings.portableCleanup.activeSummary",
                 items = names.join(" / ")
             )
+        } else if state.uncertain() {
+            label("settings.portableCleanup.uncertain")
+        } else if state.checking() {
+            label("settings.portableCleanup.statusChecking")
+        } else {
+            label("settings.portableCleanup.cleanSummary")
         };
         let open_label = label("settings.portableCleanup.open");
         let button = self
@@ -163,11 +213,7 @@ impl Desktop {
                 "portable-cleanup-open",
                 open_label.clone(),
                 None,
-                if state.needs_cleanup() {
-                    Tone::Danger
-                } else {
-                    Tone::Plain
-                },
+                if warn { Tone::Danger } else { Tone::Plain },
             )
             .on_click(cx.listener(|this, _, window, cx| {
                 this.open_portable_cleanup(window, cx);
@@ -184,7 +230,7 @@ impl Desktop {
         } else {
             button.into_any_element()
         };
-        let summary_el = if state.needs_cleanup() {
+        let summary_el = if warn {
             div()
                 .mt(px(4.))
                 .flex()
@@ -235,6 +281,11 @@ impl Desktop {
         );
         if self.options.fixture.is_none() {
             use crate::app_command::{AppCommand, RequestMeta};
+            // What was read before may be stale: the dialog waits for the
+            // answers to these requests before it says nothing is left.
+            for answer in [Answer::Privilege, Answer::Administrator, Answer::Taskmgr] {
+                self.held.forget(&answer);
+            }
             self.request(
                 AppCommand::PrivilegedServiceStatus,
                 Some(Answer::Privilege),
@@ -282,6 +333,9 @@ impl Desktop {
             .filter(|m| m.kind == super::ModalKind::PortableCleanup)
             .and_then(|m| m.args["deleteData"].as_bool())
             .unwrap_or(false);
+        if !self.portable_integration_state().can_run(delete_data) {
+            return;
+        }
         if let Some(modal) = &mut self.overlay.modal
             && modal.kind == super::ModalKind::PortableCleanup
         {
@@ -552,7 +606,7 @@ impl Desktop {
                 );
         }
 
-        let badge_color = if state.needs_cleanup() {
+        let badge_color = if state.needs_cleanup() || state.uncertain() {
             p.heat
         } else {
             p.accent
@@ -602,7 +656,7 @@ impl Desktop {
                 rows.into_iter()
                     .enumerate()
                     .map(|(idx, (title_key, item))| {
-                        let status_color = if item.needs_action() {
+                        let status_color = if item.needs_action() || item == ItemStatus::Unknown {
                             p.heat
                         } else if item == ItemStatus::DeletePending {
                             p.io
@@ -683,11 +737,36 @@ impl Desktop {
             )
             .child(wrap_anchor(delete_toggle, "portable-cleanup-delete-data"));
 
-        let nothing_note = (!state.needs_cleanup() && !delete_data && !busy).then(|| {
+        // Every status read and none on: the program file may simply go.
+        let clean_exit = state.settled_clean() && !delete_data;
+        let nothing_note = (clean_exit && !busy).then(|| {
             div()
                 .text_size(theme::font(12.))
                 .text_color(p.muted)
                 .child(label("settings.portableCleanup.nothingToClean"))
+        });
+        let uncertain_note = (state.uncertain() && !busy).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_size(theme::font(12.))
+                .text_color(p.ink)
+                .child(icon("WarningIcon", p.heat).size(px(14.)).flex_shrink_0())
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(label("settings.portableCleanup.uncertain")),
+                )
+        });
+        // The replacement and the service are the computer's, not the
+        // account's: say so before they go for everyone.
+        let scope_note = state.affects_all_accounts().then(|| {
+            div()
+                .text_size(theme::font(12.))
+                .text_color(p.muted)
+                .child(label("settings.portableCleanup.sharedScope"))
         });
 
         let running_note = busy.then(|| {
@@ -706,8 +785,8 @@ impl Desktop {
                 )
         });
 
-        let can_run = state.needs_cleanup() || delete_data;
-        let footer = if can_run {
+        let footer = if !clean_exit {
+            // Still checking with nothing known to clean: wait for the answers.
             let run_btn = self
                 .btn(
                     format!("modal-{id}-run"),
@@ -716,7 +795,7 @@ impl Desktop {
                     Tone::Danger,
                 )
                 .min_w(px(96.))
-                .inert(busy)
+                .inert(busy || !state.can_run(delete_data))
                 .track_focus(&self.primary_focus(id, cx))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.run_portable_cleanup(window, cx);
@@ -786,9 +865,11 @@ impl Desktop {
                         .gap(px(12.))
                         .child(header)
                         .child(checklist)
+                        .children(scope_note)
                         .children(pawnio_banner)
                         .child(delete_row)
                         .children(nothing_note)
+                        .children(uncertain_note)
                         .children(running_note)
                         .when_some(modal.error.clone(), |d, error| {
                             d.child(
@@ -815,11 +896,15 @@ mod tests {
         let state = PortableIntegrationState::inspect(
             Some(Some(TaskmgrState::Disabled)),
             Some(Some(ServiceState::NotInstalled)),
-            Some(false),
+            Some(Some(false)),
             false,
             false,
         );
         assert!(!state.needs_cleanup());
+        assert!(state.settled_clean());
+        assert!(!state.can_run(false));
+        assert!(state.can_run(true));
+        assert!(!state.affects_all_accounts());
         assert!(state.active_title_keys().is_empty());
         assert_eq!(state.taskmgr, ItemStatus::NotEnabled);
         assert_eq!(state.service, ItemStatus::NotEnabled);
@@ -828,15 +913,62 @@ mod tests {
     }
 
     #[test]
+    fn statuses_still_loading_never_read_as_nothing_to_clean() {
+        let state = PortableIntegrationState::inspect(
+            None,
+            Some(Some(ServiceState::NotInstalled)),
+            None,
+            false,
+            false,
+        );
+        assert_eq!(state.taskmgr, ItemStatus::Checking);
+        assert_eq!(state.admin, ItemStatus::Checking);
+        assert!(!state.needs_cleanup());
+        assert!(state.checking());
+        assert!(!state.settled_clean());
+        // Nothing known to clean yet: cleanup waits for the answers.
+        assert!(!state.can_run(false));
+    }
+
+    #[test]
+    fn statuses_that_could_not_be_read_call_for_cleanup() {
+        for (taskmgr, service, admin) in [
+            (
+                Some(None),
+                Some(Some(ServiceState::NotInstalled)),
+                Some(Some(false)),
+            ),
+            (
+                Some(Some(TaskmgrState::Disabled)),
+                Some(None),
+                Some(Some(false)),
+            ),
+            (
+                Some(Some(TaskmgrState::Disabled)),
+                Some(Some(ServiceState::NotInstalled)),
+                Some(None),
+            ),
+        ] {
+            let state = PortableIntegrationState::inspect(taskmgr, service, admin, false, false);
+            assert!(state.uncertain());
+            assert!(!state.checking());
+            assert!(!state.settled_clean());
+            assert!(state.can_run(false));
+            assert!(state.active_title_keys().is_empty());
+        }
+    }
+
+    #[test]
     fn active_integrations_are_reported_in_safe_cleanup_order() {
         let state = PortableIntegrationState::inspect(
             Some(Some(TaskmgrState::Enabled)),
             Some(Some(ServiceState::Running)),
-            Some(true),
+            Some(Some(true)),
             true,
             true,
         );
         assert!(state.needs_cleanup());
+        assert!(state.affects_all_accounts());
         assert!(state.pawnio_note);
         assert_eq!(
             state.active_title_keys(),
@@ -854,12 +986,26 @@ mod tests {
         let state = PortableIntegrationState::inspect(
             Some(Some(TaskmgrState::Conflict)),
             Some(Some(ServiceState::DeletePending)),
-            Some(false),
+            Some(Some(false)),
             false,
             false,
         );
         assert_eq!(state.service, ItemStatus::DeletePending);
         assert_eq!(state.taskmgr, ItemStatus::NotEnabled);
         assert!(!state.needs_cleanup());
+        assert!(state.settled_clean());
+    }
+
+    #[test]
+    fn administrator_startup_and_autostart_alone_are_the_accounts_own() {
+        let state = PortableIntegrationState::inspect(
+            Some(Some(TaskmgrState::Disabled)),
+            Some(Some(ServiceState::NotInstalled)),
+            Some(Some(true)),
+            true,
+            false,
+        );
+        assert!(state.needs_cleanup());
+        assert!(!state.affects_all_accounts());
     }
 }

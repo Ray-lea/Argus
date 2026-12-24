@@ -244,6 +244,7 @@
     "moment": "Processus à {time}",
     "range": "Processus de {range}",
     "pid": "PID {pid}",
+    "lastSeen": "La dernière fois qu’Argus l’a vu s’exécuter : {mark}",
     "loading": "Lecture…",
     "modeMoment": "Instant",
     "modeRange": "Plage",

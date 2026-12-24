@@ -95,6 +95,26 @@ fn choose_directory(default: &Path, selected: Option<&Path>) -> io::Result<PathB
     Ok(actual)
 }
 
+/// Deletes what Argus keeps in the history folder `dir`: its records and
+/// observations, then its marker, and the folder itself once nothing else is
+/// left in it. Files of the user's own stay, and so does the folder that
+/// holds them; a folder without the marker is not Argus's, and nothing in it
+/// is touched. Recording into `dir` must have stopped.
+pub fn remove_directory(dir: &Path) -> io::Result<()> {
+    if !marked(dir)? {
+        return Ok(());
+    }
+    migration::recover(dir)?;
+    super::files::clear(dir)?;
+    super::watch::WatchRecorder::delete_saved(dir)
+        .map_err(|_| io::Error::other("observation cleanup failed"))?;
+    fs::remove_file(dir.join(MARKER))?;
+    match fs::remove_dir(dir) {
+        Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(()),
+        result => result,
+    }
+}
+
 fn marked(dir: &Path) -> io::Result<bool> {
     match pin_marker(dir, false) {
         Ok(_) => Ok(true),

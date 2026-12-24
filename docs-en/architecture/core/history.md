@@ -55,6 +55,8 @@ Background maintenance runs at startup, on UTC day rollover, on settings updates
 
 Minute merging writes each day to a separate temporary file, flushes and atomically replaces the main file, and then removes the original detail and index files. Minute frames store per-channel averages and extrema, peak CPU, and process summaries. Sub-minute queries detect minute resolution from the 60,000 ms frame span.
 
+`.proc` is created only when process details are first sealed. A daily file that ended before any block was sealed and was not reopened afterward has no `.proc`, and merging reads those frames' details from `.tail`. When merging a daily file fails because of invalid records, later maintenance in the same process does not retry it while the main file's length and modification time stay unchanged, avoiding a full reread every hour; other failures (such as the file being in use) are retried as usual. Such daily files are left as they are and are removed by the retention period once they expire.
+
 Daily storage usage is estimated by multiplying actual 5-second frame bytes written by 17,280; when no sample with the same configuration is available, it is estimated from the enabled groups and process count.
 
 ### Queries

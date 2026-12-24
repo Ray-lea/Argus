@@ -138,6 +138,42 @@ impl<T: Send + Sync + 'static> Reader<T> {
         self.request(false)
     }
 
+    /// An explicit table sample needs a contemporary reference. Keep the
+    /// normal reader's cadence and share any read that is already pending.
+    /// Only the report thread waits, never holding the PCI bus or the mutex.
+    pub fn near(&self, at: Instant, tolerance: Duration) -> Option<(Instant, Arc<T>)> {
+        let deadline = at + tolerance;
+        let mut state = self.shared.0.lock().unwrap();
+        if state.stop
+            || self
+                .thread
+                .as_ref()
+                .is_none_or(|thread| thread.is_finished())
+        {
+            return None;
+        }
+        state.last_request = Some(Instant::now());
+        loop {
+            if state.stop {
+                return None;
+            }
+            if let Some((completed, value)) = &state.frame
+                && at.saturating_duration_since(*completed) <= tolerance
+            {
+                return (*completed <= deadline).then(|| (*completed, value.clone()));
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return None;
+            }
+            if !state.requested {
+                state.requested = true;
+                self.shared.1.notify_all();
+            }
+            state = self.shared.1.wait_timeout(state, deadline - now).unwrap().0;
+        }
+    }
+
     fn request(&self, wait: bool) -> Option<Arc<T>> {
         let now = Instant::now();
         let mut state = self.shared.0.lock().unwrap();
@@ -255,6 +291,26 @@ pub(crate) mod tests {
         max_age: Duration::from_secs(3),
         idle: Duration::from_secs(15),
     };
+
+    #[test]
+    fn table_reference_waits_for_a_new_frame_instead_of_returning_the_warm_cache() {
+        let mut reader = Reader::spawn("snapshot-reference", POLICY, || {
+            let mut count = 0;
+            Callback(move || {
+                count += 1;
+                count
+            })
+        });
+        assert_eq!(reader.snapshot().as_deref(), Some(&1));
+        let at = Instant::now();
+        assert_eq!(*reader.near(at, Duration::from_millis(200)).unwrap().1, 1);
+        std::thread::sleep(Duration::from_millis(120));
+        let at = Instant::now();
+        let (completed, value) = reader.near(at, Duration::from_millis(100)).unwrap();
+        assert!(completed >= at && *value == 2);
+        assert!(reader.near(at, Duration::ZERO).is_none());
+        reader.stop_and_join();
+    }
 
     #[test]
     fn slow_refresh_is_coalesced_and_does_not_block_cached_reads() {

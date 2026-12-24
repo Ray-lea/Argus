@@ -193,9 +193,14 @@ pub fn history_open_dir(app: &Host) -> Result<(), app_commands::HistoryCommandEr
     app_commands::history_open_dir(&HostShellPort(None), &app.history_dir().read())
 }
 
-/// Deletes all recorded history.
+/// Deletes all recorded history, and with it which programs were seen.
 pub fn clear_history(app: &Host) -> Result<(), String> {
     let dir = app.history_dir();
     app_commands::clear_history(app.settings(), &app.app().sampler, &history_location(dir))
-        .map_err(history_error_message)
+        .map_err(history_error_message)?;
+    // The programs' signatures go with the records; clearing again retries.
+    app.app()
+        .signatures
+        .forget()
+        .map_err(|_| history_error_message(app_commands::HistoryCommandError::Clear))
 }

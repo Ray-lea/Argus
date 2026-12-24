@@ -315,6 +315,26 @@ fn startup_reports_administrative_access_for_a_current_user_task() {
 }
 
 #[test]
+fn process_groups_and_child_names_use_the_same_case_mapping_as_search() {
+    let mut fake = machine();
+    let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+    snapshot.processes = vec![
+        row(4, 0, "System", 1., 1),
+        row(10, 4, "Éditeur.exe", 7., 20),
+        row(11, 4, "éditeur.EXE", 3., 30),
+        row(12, 4, "Editeur.exe", 5., 10),
+    ];
+    let result = processes(&fake, ProcessSort::Cpu, 1, Some("ÉDITEUR"), true).unwrap();
+    assert_eq!(result["matched"], 2);
+    assert_eq!(result["groups"], 1);
+    assert_eq!(result["programs"][0]["name"], "Éditeur.exe");
+    assert_eq!(result["programs"][0]["cpuPercent"], 10.);
+    let parent = process(&fake, 4).unwrap();
+    assert_eq!(parent["children"]["count"], 3);
+    assert_eq!(parent["children"]["names"].as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn processes_are_sorted_limited_and_grouped_by_name() {
     let fake = machine();
     let top = ask(
@@ -387,26 +407,31 @@ fn a_process_lists_its_non_empty_taskbar_window_titles_in_order() {
             pid: 100,
             handle: 1,
             title: "First Tab".into(),
+            hung_since: None,
         },
         TaskbarWindow {
             pid: 200,
             handle: 2,
             title: "Editor Notes".into(),
+            hung_since: None,
         },
         TaskbarWindow {
             pid: 100,
             handle: 3,
             title: "".into(),
+            hung_since: None,
         },
         TaskbarWindow {
             pid: 100,
             handle: 4,
             title: "Second Tab".into(),
+            hung_since: None,
         },
         TaskbarWindow {
             pid: 101,
             handle: 5,
             title: "".into(),
+            hung_since: None,
         },
     ];
 

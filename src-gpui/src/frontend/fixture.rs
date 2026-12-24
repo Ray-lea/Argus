@@ -169,6 +169,8 @@ struct GivenInfo {
     #[serde(default)]
     portable: bool,
     kernel_sensors_supported: Option<bool>,
+    #[serde(default)]
+    board: argus_core::hardware::BoardIdentity,
 }
 
 impl From<GivenInfo> for AppInfo {
@@ -188,6 +190,7 @@ impl From<GivenInfo> for AppInfo {
             kernel_sensors_supported: given
                 .kernel_sensors_supported
                 .unwrap_or(crate::platform::KERNEL_SENSORS_SUPPORTED),
+            board: given.board,
         }
     }
 }
@@ -256,12 +259,20 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
         }
         Answer::HistoryUsage => answered::<HistoryUsageView>(answer, given, AppReply::HistoryUsage),
         Answer::Details(_) => answered::<ProcessDetails>(answer, given, AppReply::ProcessDetails),
+        Answer::Signature(_) => {
+            answered::<argus_core::Signature>(answer, given, AppReply::Signature)
+        }
         Answer::Inspector => {
             answered::<argus_core::inspector::Report>(answer, given, AppReply::Inspection)
         }
         Answer::DiskDetails(_) => answered::<DiskDetails>(answer, given, |details| {
             AppReply::DiskDetails(Box::new(details))
         }),
+        Answer::SmuSample => {
+            answered::<argus_core::hardware::SmuTableSample>(answer, given, |sample| {
+                AppReply::SmuTableSample(Box::new(sample))
+            })
+        }
         Answer::HistoryDays => answered::<HistorySeries>(answer, given, AppReply::Series),
         Answer::HistoryEvents => answered::<HistoryEvents>(answer, given, AppReply::HistoryEvents),
         Answer::HistoryPoints => read::<PointsGiven>(given).map(|(read, _)| {

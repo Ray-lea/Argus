@@ -3,19 +3,9 @@
 //! (`AccessStatus`); the page asks again on every poll while it shows.
 use super::super::section_rail::SectionCard;
 use super::*;
-use crate::frontend::layout::anchor_probe;
 use crate::frontend::widgets::ButtonExt;
 
 impl Desktop {
-    /// A button tests reach by its id (`clickAnchor`).
-    fn ai_button(&self, id: &'static str, button: impl IntoElement) -> AnyElement {
-        div()
-            .relative()
-            .child(button)
-            .child(anchor_probe(id, self.nav.anchors.clone()))
-            .into_any_element()
-    }
-
     pub(super) fn ai_cards(
         &mut self,
         cards: &mut Vec<SectionCard>,
@@ -24,7 +14,7 @@ impl Desktop {
     ) {
         let p = self.nav.palette;
         let on = self.held.settings.ai_access;
-        let guide = self.ai_button(
+        let guide = self.anchored(
             "ai-guide",
             self.btn(
                 "ai-guide",
@@ -91,7 +81,7 @@ impl Desktop {
         text: String,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        self.ai_button(
+        self.anchored(
             id,
             self.btn(id, label(key), Some("CopyIcon"), Tone::Plain)
                 .inert(text.is_empty())

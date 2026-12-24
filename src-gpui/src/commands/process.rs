@@ -1,5 +1,7 @@
 use argus_app::commands as app_commands;
-use argus_core::actions::{CpuSets, IoPriority, MemoryPriority, Priority, TreeKillReport};
+use argus_core::actions::{
+    CoreChange, CoreLimits, IoPriority, MemoryPriority, Priority, TreeKillReport,
+};
 use argus_core::app_windows::WindowAction;
 use argus_core::details::ProcessDetails;
 
@@ -88,6 +90,19 @@ pub fn set_paused(state: &AppState, paused: bool) {
 /// join are sampled at once. Only the interface calls it.
 pub(crate) fn set_extra_counters(state: &AppState, rows: argus_core::ExtraCounters, fill: bool) {
     app_commands::set_extra_counters(&state.sampler, rows, fill);
+}
+
+/// Whether the programs that processes run have their signatures checked in
+/// the background.
+pub(crate) fn set_signature_checks(state: &AppState, checks: bool) {
+    state
+        .signatures
+        .set_enabled(checks && state.signature_checks);
+}
+
+/// Checks a program file's signature, on the caller's worker thread.
+pub(crate) fn check_signature(state: &AppState, path: &str) -> argus_core::Signature {
+    argus_core::Signature::clone(&state.signatures.check(path))
 }
 
 pub fn process_details(pid: u32, create_time: Option<i64>, path: Option<String>) -> ProcessDetails {
@@ -207,19 +222,21 @@ pub fn set_memory_priority(
     .map_err(Into::into)
 }
 
-pub fn set_cpu_sets(
+/// Returns what the process is kept to afterwards: Windows may take a change
+/// without following it.
+pub fn set_cores(
     state: &AppState,
     pid: u32,
     create_time: i64,
-    sets: CpuSets,
-) -> Result<(), crate::app_command::HostActionError> {
-    app_commands::set_cpu_sets(
+    change: &CoreChange,
+) -> Result<CoreLimits, crate::app_command::HostActionError> {
+    app_commands::set_cores(
         state.elevated,
         &state.sampler,
         &ServicePrivilegeRouter,
         pid,
         create_time,
-        sets,
+        change,
     )
     .map_err(Into::into)
 }
@@ -298,5 +315,6 @@ pub fn app_info(app: &Host) -> argus_app::commands::AppInfo {
         task_manager: state.task_manager_start,
         portable: !cfg!(debug_assertions) && updater::status(app).portable,
         kernel_sensors_supported: crate::platform::KERNEL_SENSORS_SUPPORTED,
+        board: argus_core::hardware::board_identity(),
     }
 }

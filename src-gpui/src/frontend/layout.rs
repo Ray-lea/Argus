@@ -37,6 +37,8 @@ const BAR_INSET: f32 = 12.;
 /// refresh control: their menus or actions hang from them.
 pub(in crate::frontend) const PICK_WINDOW: &str = "toolbar-pick-window";
 pub(in crate::frontend) const MORE: &str = "toolbar-more";
+/// The distribution view's metric chooser; its menu hangs from it.
+pub(in crate::frontend) const TREEMAP_METRIC: &str = "toolbar-treemap-metric";
 pub(in crate::frontend) const PERFORMANCE_DEVICE_PICKER: &str = "performance-device-picker";
 const RATE: &str = "status-rate";
 /// The search box's shortcut, as the menus write shortcuts.
@@ -57,6 +59,7 @@ fn process_view_glyph(view: ProcessView) -> &'static str {
         ProcessView::Apps => "AppsIcon",
         ProcessView::Tree => "TreeIcon",
         ProcessView::List => "ListIcon",
+        ProcessView::Treemap => "TreemapIcon",
     }
 }
 type SelectedTabGeometry = (usize, Bounds<Pixels>, Bounds<Pixels>);
@@ -132,6 +135,8 @@ impl Desktop {
             frame.update(cx, |_, cx| cx.notify());
         }
         self.restyle_monitors(cx);
+        self.restyle_rules(cx);
+        self.restyle_editor(cx);
         cx.notify();
     }
     /// A saved or dragged navigation width within its limits.
@@ -276,8 +281,15 @@ impl Desktop {
             } else {
                 0.
             };
-            let eased = theme::transition_slow(cx);
-            let linear = theme::transition_slow(cx).ease(|t| t);
+            // A page opened in place has its bar in place as well: the level
+            // the bar settles on for it is no change to watch.
+            let slow = if self.nav.page_direction == 0. && self.nav.bar_settling.get() {
+                gpui_kit::base::motion::Transition::new(Duration::ZERO)
+            } else {
+                theme::transition_slow(cx)
+            };
+            let eased = slow.clone();
+            let linear = slow.ease(|t| t);
             let mut sample = |id: &'static str, policy| {
                 let motion =
                     gpui_kit::base::motion::transition_with_status(id, target, policy, window, cx);
@@ -1164,10 +1176,23 @@ impl Desktop {
                         )
                     })
                     .collect();
-                row.child(self.segments("process-view", views, cx))
+                // The metric chooser comes and goes with its view, at the end
+                // of the controls that is free, so that choosing a view moves
+                // no button: they end at the bar's far side, and start at the
+                // near side of a row of their own.
+                let metric =
+                    (self.process.view == ProcessView::Treemap).then(|| self.metric_button(cx));
+                let (before, after) = if level < OWN_ROW {
+                    (metric, None)
+                } else {
+                    (None, metric)
+                };
+                row.children(before)
+                    .child(self.segments("process-view", views, cx))
                     .child(self.featured_button(cx))
                     .child(self.visibility_controls(cx))
                     .child(self.details_button(cx))
+                    .children(after)
             }
             Page::Services => row.child(self.service_actions(cx)),
             Page::Performance => row.child(self.compact_device_controls(cx)),
@@ -1298,6 +1323,42 @@ impl Desktop {
             .child(anchor_probe(MORE, self.nav.anchors.clone()))
             .into_any_element()
     }
+    /// The distribution view's metric: one button, the choices in its menu.
+    fn metric_button(&self, cx: &Context<Self>) -> Div {
+        let mode = self.process.treemap_mode;
+        div()
+            .relative()
+            .flex_shrink_0()
+            .child(
+                self.tool_face(
+                    TREEMAP_METRIC,
+                    label(&format!("processes.treemap.mode.{mode}")),
+                    None,
+                    false,
+                )
+                .child(
+                    theme::glyph("ChevronDown")
+                        .size(px(12.))
+                        .text_color(self.nav.palette.ink.opacity(0.78)),
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.open_metric_menu(window, cx))),
+            )
+            .child(anchor_probe(TREEMAP_METRIC, self.nav.anchors.clone()))
+    }
+    fn open_metric_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let items: Vec<MenuItem> = TreemapMode::ALL
+            .iter()
+            .map(|&mode| {
+                MenuItem::new(
+                    label(&format!("processes.treemap.mode.{mode}")),
+                    FrontendAction::TreemapMode(mode),
+                )
+                .checked(self.process.treemap_mode == mode)
+            })
+            .collect();
+        self.open_anchored(items, TREEMAP_METRIC, Side::Under, window, cx);
+    }
+
     fn open_more_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut items = vec![
             MenuItem::new(
@@ -1312,6 +1373,11 @@ impl Desktop {
             )
             .icon("LockIcon")
             .detail(label("shell.more.fileLockDetail")),
+            MenuItem::new(
+                label("shell.more.rules"),
+                FrontendAction::Dialog("rule".into(), json!({})),
+            )
+            .icon("RulesIcon"),
         ];
         if self.compact_process_toolbar(window) {
             let mut controls = ProcessView::ALL
@@ -1350,6 +1416,20 @@ impl Desktop {
                     .icon("PanelIcon")
                     .checked(self.process.details_mode != DetailsMode::Closed),
             );
+            // The metric choices have no room on a compact bar; they belong in
+            // this menu while the distribution view is the one shown.
+            if self.process.view == ProcessView::Treemap {
+                controls.push(MenuItem::separator());
+                for &mode in TreemapMode::ALL {
+                    controls.push(
+                        MenuItem::new(
+                            label(&format!("processes.treemap.mode.{mode}")),
+                            FrontendAction::TreemapMode(mode),
+                        )
+                        .checked(self.process.treemap_mode == mode),
+                    );
+                }
+            }
             items.push(
                 MenuItem::new(label("shell.page.processes"), FrontendAction::CloseOverlay)
                     .icon("AppsIcon")
@@ -1521,15 +1601,21 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> u8 {
         let navigation_at_top = self.navigation_at_top(window);
+        // The metric chooser shows in the distribution view alone, as wide as
+        // the metric's name.
+        let metric = self
+            .shows_treemap()
+            .then(|| self.process.treemap_mode.as_str());
         let key = format!(
-            "{}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{:?}|{}|{}",
             self.nav.page,
             self.nav.font_size,
             theme::font_epoch(),
             navigation_at_top,
-            argus_core::i18n::locale() as u8,
+            argus_core::i18n::revision(),
             // The history page's live button names what a click does.
-            self.nav.page == Page::History && self.history_follows()
+            self.nav.page == Page::History && self.history_follows(),
+            metric.unwrap_or_default()
         );
         let regions = *self.nav.bar_regions.borrow();
         let room = self.page_bar_width(window);
@@ -2128,9 +2214,9 @@ impl Desktop {
                     }
                 });
                 let ending = desktop.clone();
-                window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
                     if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                        let _ = ending.update(cx, |this, cx| this.end_drag(window, cx));
+                        let _ = ending.update(cx, |this, cx| this.end_drag(cx));
                     }
                 });
             },
@@ -2139,8 +2225,7 @@ impl Desktop {
         .size_0()
     }
     /// Ends a splitter drag and keeps the width it left.
-    fn end_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.commit_picker_drag(window, cx);
+    fn end_drag(&mut self, cx: &mut Context<Self>) {
         if let Some((kind, _, _)) = self.nav.drag.take() {
             if kind == "details" {
                 self.prefs.set("detailsWidth", self.process.details_width);
@@ -2158,18 +2243,10 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(drag) = self.overlay.color_picker.and_then(|open| open.drag) {
-            if event.pressed_button != Some(MouseButton::Left) {
-                self.commit_picker_drag(window, cx);
-            } else {
-                self.update_from_pointer(drag, event.position, window, cx);
-            }
-            return;
-        }
         // A release can come before the listeners above are painted (a click
         // within one frame); a move without the button means it came.
         if self.nav.drag.is_some() && event.pressed_button != Some(MouseButton::Left) {
-            self.end_drag(window, cx);
+            self.end_drag(cx);
             return;
         }
         if let Some((kind, origin, start)) = &self.nav.drag {
@@ -2292,10 +2369,7 @@ impl Render for Desktop {
             .on_drop(cx.listener(Self::accept_dropped_files))
             // Before any text input, which then takes over from it.
             .children(composer)
-            .when(
-                self.nav.drag.is_some() || self.overlay.color_picker.is_some(),
-                |d| d.child(self.drag_capture(cx)),
-            )
+            .when(self.nav.drag.is_some(), |d| d.child(self.drag_capture(cx)))
             // First, so its press and wheel listeners precede the page's.
             .child(self.table_chrome.tip_layer.clone())
             .child(toolbar)

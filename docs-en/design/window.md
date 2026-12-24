@@ -86,6 +86,8 @@ On cold launch through the Task Manager replacement entry point, the main window
 
 When opening Task Manager via Ctrl+Shift+Esc or the taskbar menu, the replacement launcher hands foreground activation rights to the Argus process holding the main window once the UI is ready. Cold launches and waking an existing window follow the same flow. Readiness checks when enabling replacement remain silent.
 
+With **Run as administrator** on, when the user opens Argus directly, the original process tries to hand foreground activation rights to the bootstrap process started by the scheduled task before exiting, and the bootstrap process passes them on to the newly created UI process. Hidden launches, restarts after updates, and Task Manager replacement do not take this path. If Windows refuses the grant, startup proceeds normally.
+
 On explicit window activation, if an independent topmost window covers the main window's center and occludes at least one-third of its area, Argus temporarily enters the topmost band and moves to the front. Detection reads window properties only without sending synchronous messages, so it still works even if the occluding window is hung.
 
 Upon losing activation or hiding, Argus returns to the normal band; when switching to another normal window, Argus places itself behind the newly activated window to preserve z-order; when switching to the desktop, it only clears temporary topmost promotion without ordering itself behind the desktop host (`Progman` or the desktop-hosting `WorkerW`). An Argus window that was already pinned on top stays pinned. Small tooltips and popups owned by the main window keep their own z-order.
@@ -144,11 +146,26 @@ Using a separate layered scrim avoids a brief white flash seen on certain NVIDIA
 
 ## Regional ClearType proposal
 
-On default Mica windows, reading areas use translucent backgrounds with calibrated grayscale text, while opaque-window mode can use RGB subpixel anti-aliasing per system settings; see [Native frontend](../architecture/frontend.md#scaling-and-typography) for the current implementation. A proposal for regional RGB text on Mica windows was prototyped and is currently deferred.
+Text in both Mica and opaque windows uses RGB subpixel anti-aliasing per system settings; for the Mica approach see [ClearType on Mica windows](#cleartype-on-mica-windows), and for the current implementation see [Native frontend](../architecture/frontend.md#scaling-and-typography). Before that, reading areas in Mica windows used translucent backgrounds with calibrated grayscale text, and a proposal for regional RGB text on Mica windows was evaluated. That proposal was prototyped but not adopted, and is recorded below.
 
 The alternative caches both RGB and grayscale coverage for the same glyph in the shared renderer. When drawing text, if the same render surface already has a fully opaque background covering the visible glyphs and text aligns to device pixels, RGB is used; text over Mica, near rounded corners, fading, or scaling uses grayscale. Replaying caches re-evaluates based on current background, clip, and transform.
 
-The prototype expanded RGB coverage by placing opaque theme backgrounds behind the process table, performance details, history list, and settings cards. Doing so also blocked Mica across those areas, conflicting with the goal of preserving backdrop depth, so the proposal was deferred. If revisited later, it should start with menus and popups that already have opaque backgrounds while keeping main reading areas translucent.
+The prototype expanded RGB coverage by placing opaque theme backgrounds behind the process table, performance details, history list, and settings cards. Doing so also blocked Mica across those areas, conflicting with the goal of preserving backdrop depth, so the proposal was not adopted. Precompositing against the backdrop color leaves backgrounds unchanged and keeps the material depth.
+
+## ClearType on Mica windows
+
+Text in Mica windows keeps its backgrounds and uses RGB subpixel anti-aliasing directly per system settings. The environment variable `ARGUS_GPUI_DISABLE_MICA_CLEARTYPE` makes text fall back to grayscale for comparison.
+
+Subpixel anti-aliasing lets each color channel at a stroke edge show a different share of the background, whereas each pixel of a translucent window has only one alpha, so the compositor can only let all three channels show the same share of Mica. The renderer therefore precomposites edges against Mica's base color: a pixel's alpha takes the largest of the three channel coverages, and the extra background that this alpha blocks is filled with the theme's window background color (`#f3f3f3` light, `#202020` dark). When Mica's color equals that background color, the result matches ClearType in an opaque window; otherwise the deviation appears only at stroke edges and equals "difference between Mica and the background color × difference between that channel's coverage and the largest coverage".
+
+- Mica in an inactive window is the theme background color, so text matches opaque windows pixel for pixel (within 2 levels, from rounding on translucent cards). This holds on the Processes page, the Settings page, the History page's pickers and menus, the Run new task dialog, and the release notes screenshots, covering both light and dark themes; on the Performance page, differences above 2 levels appear only on moving charts.
+- Mica in an active window carries the wallpaper's tint. When the tint differs from the background color by at most 7 levels, the deviation at text edges stays within that value. In one reddish dark-theme background, `(52, 34, 40)`, about 8% of text pixels had a red channel below the background, by at most 10 levels, all on bright color-fringe pixels and not noticeable at normal viewing.
+- Where text already sits on an opaque background (menus, popups, chart backgrounds), no prediction is involved and the result matches opaque windows; on translucent cards, only the part that shows through is predicted from the background color.
+- Text above charts still uses grayscale; see [Static foreground](charts.md#static-foreground).
+
+The renderer draws each batch of subpixel glyphs two extra times: it first adds the background showing through within the 16-pixel grid cells the glyphs occupy, blends the glyphs per channel, and then subtracts it. Grid cells do not overlap, so overlapping glyphs are converted only once; pixels not touched by glyphs cancel out with no rounding error. The implementation is in `vendor/gpui_renderer_d3d11/src/subpixel_backdrop.rs`.
+
+Compared with grayscale text in a release build at 100 Hz with mock data (5 pairs while scrolling, 3 pairs during regular refresh, with other load on the system during measurement): when scrolling the process list, CPU cycles per frame moved in different directions across pairs with no consistent increase or decrease; on the Performance page during regular refresh, each frame cost 2%–8% more, about 0.05–0.17 million cycles. The subpixel glyph atlas uses 4 bytes per texel, adding about 5 MiB of private memory and about 4 MiB of VRAM. Strongly tinted wallpapers in the light theme, and the compositor's blending under HDR and wide-color-gamut displays, have not been measured.
 
 ## Visual verification
 

@@ -6,6 +6,7 @@ use super::facts::Facts;
 #[cfg(windows)]
 use super::rates::{Rates, Totals};
 use crate::identity::ProcessBirthMs;
+use crate::signatures::Signature;
 use crate::webview::WebViewInfo;
 use crate::work_units::SubprocessInfo;
 
@@ -47,6 +48,9 @@ pub struct ProcessRow {
     pub company: Option<Arc<str>>,
     /// File version from the executable's version resource.
     pub version: Option<Arc<str>>,
+    /// The executable's digital signature; none until it has been checked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signature: Option<Arc<Signature>>,
     #[serde(flatten)]
     pub facts: Facts,
     pub icon: Option<u32>,
@@ -81,9 +85,15 @@ pub struct ProcessRow {
     /// Resident GPU memory, bytes; absent while the provider cannot report it.
     pub gpu_dedicated: Option<u64>,
     pub gpu_shared: Option<u64>,
-    /// Network bytes per second, when per-process traffic is measured (ETW).
+    /// Network bytes per second to and from other computers, when per-process
+    /// traffic is measured (ETW).
     pub net_sent: u64,
     pub net_received: u64,
+    /// Bytes per second between programs on this computer, which no network
+    /// adapter carries; None while unmeasured, or measured by a privileged
+    /// service that still counts them as network traffic.
+    pub net_loopback_sent: Option<u64>,
+    pub net_loopback_received: Option<u64>,
     /// Estimated power usage from CPU, GPU and disk activity, in busy
     /// logical processors (`power`); None until the counters arrive.
     pub power: Option<f32>,
@@ -104,10 +114,23 @@ pub struct ProcessRow {
     /// None when the process can't be queried.
     pub io_priority: Option<super::priority::IoPriority>,
     pub memory_priority: Option<super::priority::MemoryPriority>,
-    /// None on CPUs without a choice of cores, or when unreadable.
-    pub cpu_sets: Option<super::cpu_sets::CpuSets>,
+    /// The processors it is kept to; None when they can't be read.
+    pub core_limits: Option<super::cores::CoreLimits>,
     /// Owns a taskbar window, which puts it under "Apps" (see `app_windows`).
     pub app_window: bool,
+    /// Detaches from a different-named parent in the apps view without
+    /// promoting the process into "Apps": set once the instance has owned a
+    /// taskbar window (sticky after minimizing to tray) or while it owns a
+    /// visible, uncloaked, non-zero-area top-level window (such as a tray
+    /// app's auxiliary window).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub window_detached: bool,
+    /// PID of the terminal host owning this process's visible
+    /// `PseudoConsoleWindow` (e.g. Windows Terminal hosting a CLI process
+    /// launched by another app via Default Terminal). Stage 5 groups the
+    /// process under this live console host instead of its launcher `ppid`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub console_host_pid: Option<u32>,
     /// A Windows component by its location and version information: what
     /// hiding system processes hides. Not an action safety check.
     pub windows_process: bool,
@@ -116,19 +139,33 @@ pub struct ProcessRow {
     /// (`process::category`). Far narrower than `windows_process`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub windows_core: bool,
+    /// Override for Stage 1 fixed non-aggregatable isolation
+    /// (`AggregateEntitiesByFixedRules`), when it differs from `windows_core`
+    /// (for example `WerFault.exe` is isolated without being a Windows process,
+    /// while a non-listed `IsProcessCritical` process is a Windows process
+    /// without fixed isolation). `None` falls back to `windows_core` so older
+    /// snapshots and fixtures keep their semantics (`is_non_aggregatable`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub non_aggregatable: Option<bool>,
     /// The packaged app the process runs as (`Family!AppId`), when the shell
     /// knows that app; its helpers that inherit the identity carry it too.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub app_id: Option<Arc<str>>,
     /// The package's full name, for a packaged process the shell knows no
-    /// app of (each package's Runtime Broker) as well. For a process that
-    /// cannot be opened (a packaged service running as LocalSystem), the
-    /// package folder its executable is in.
+    /// app of (each package's Runtime Broker or a background task host without
+    /// an AUMID) as well. For a process that cannot be opened (a packaged
+    /// service running as LocalSystem), the package folder its executable is in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub package: Option<Arc<str>>,
+    /// Number of Start-listed applications (`AppListEntry != "none"`) declared
+    /// in the package's `AppxManifest.xml`. Matches Task Manager's
+    /// StateRepository app count: `<= 1` groups the whole package family by
+    /// `PackageFamilyName`, while `> 1` groups each app by `app_id`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub package_apps: Option<u16>,
     /// The packaged app's own executable, of an app Start lists
-    /// (`AppListEntry` is not `none`): Windows' suspending it does not take
-    /// it off "Apps" (`in_apps`).
+    /// (`AppListEntry` is not `none`): preferred as the app group's
+    /// representative process (`lead_order`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub listed_app: bool,
     /// The counters only optional columns and the details pane show, for
@@ -141,12 +178,42 @@ pub struct ProcessRow {
 }
 
 impl ProcessRow {
-    /// Listed under "Apps", as Task Manager lists it: it owns a taskbar
-    /// window, or it is a packaged app Windows suspended in the background
-    /// (a minimized Settings), whose window the shell has taken away.
-    pub fn in_apps(&self) -> bool {
-        self.app_window || (self.frozen && self.listed_app)
+    /// Whether this process is isolated at Stage 1
+    /// (`AggregateEntitiesByFixedRules`), neither merging into a parent nor
+    /// absorbing children.
+    pub fn is_non_aggregatable(&self) -> bool {
+        self.non_aggregatable.unwrap_or(self.windows_core)
     }
+
+    /// Whether this process is a browser PWA helper (`pwahelper.exe`), which
+    /// Task Manager promotes to its own top-level app row.
+    pub fn is_pwa_helper(&self) -> bool {
+        is_pwa_helper_name(&self.name)
+    }
+
+    /// Listed under "Apps", as Task Manager lists it: it owns a taskbar
+    /// window (including minimized/virtual-desktop UWP frames visible for
+    /// switching) or is a browser PWA helper (`pwahelper.exe`). Prelaunched or
+    /// closed suspended UWP apps with no switcher-visible window stay under
+    /// "Background processes".
+    pub fn in_apps(&self) -> bool {
+        self.app_window || self.is_pwa_helper()
+    }
+
+    /// Whether a child process with a different executable name detaches from
+    /// its parent into its own top-level row in the apps view.
+    pub fn detaches_from_parent(&self) -> bool {
+        self.in_apps() || self.window_detached
+    }
+}
+
+fn is_pwa_helper_name(name: &str) -> bool {
+    const NEEDLE: &[u8] = b"pwahelper.exe";
+    let bytes = name.as_bytes();
+    bytes.len() >= NEEDLE.len()
+        && bytes
+            .windows(NEEDLE.len())
+            .any(|window| window.eq_ignore_ascii_case(NEEDLE))
 }
 
 impl Clone for ProcessRow {
@@ -166,6 +233,7 @@ impl Clone for ProcessRow {
             description: self.description.clone(),
             company: self.company.clone(),
             version: self.version.clone(),
+            signature: self.signature.clone(),
             facts: self.facts.clone(),
             icon: self.icon,
             web_view: self.web_view.clone(),
@@ -188,6 +256,8 @@ impl Clone for ProcessRow {
             gpu_shared: self.gpu_shared,
             net_sent: self.net_sent,
             net_received: self.net_received,
+            net_loopback_sent: self.net_loopback_sent,
+            net_loopback_received: self.net_loopback_received,
             power: self.power,
             power_trend: self.power_trend,
             threads: self.threads,
@@ -199,12 +269,16 @@ impl Clone for ProcessRow {
             efficiency: self.efficiency,
             io_priority: self.io_priority,
             memory_priority: self.memory_priority,
-            cpu_sets: self.cpu_sets,
+            core_limits: self.core_limits.clone(),
             app_window: self.app_window,
+            window_detached: self.window_detached,
+            console_host_pid: self.console_host_pid,
             windows_process: self.windows_process,
             windows_core: self.windows_core,
+            non_aggregatable: self.non_aggregatable,
             app_id: self.app_id.clone(),
             package: self.package.clone(),
+            package_apps: self.package_apps,
             listed_app: self.listed_app,
             extra: self.extra.clone(),
         }
@@ -231,6 +305,7 @@ impl Clone for ProcessRow {
             description,
             company,
             version,
+            signature,
             facts:
                 Facts {
                     command_line,
@@ -258,6 +333,8 @@ impl Clone for ProcessRow {
             gpu_shared,
             net_sent,
             net_received,
+            net_loopback_sent,
+            net_loopback_received,
             power,
             power_trend,
             threads,
@@ -269,12 +346,16 @@ impl Clone for ProcessRow {
             efficiency,
             io_priority,
             memory_priority,
-            cpu_sets,
+            core_limits,
             app_window,
+            window_detached,
+            console_host_pid,
             windows_process,
             windows_core,
+            non_aggregatable,
             app_id,
             package,
+            package_apps,
             listed_app,
             extra,
         } = source;
@@ -294,6 +375,7 @@ impl Clone for ProcessRow {
         clone_arc_opt(&mut self.description, description);
         clone_arc_opt(&mut self.company, company);
         clone_arc_opt(&mut self.version, version);
+        clone_arc_opt(&mut self.signature, signature);
         clone_arc_opt(&mut self.facts.command_line, command_line);
         self.facts.architecture = *architecture;
         self.facts.elevated = *elevated;
@@ -318,6 +400,8 @@ impl Clone for ProcessRow {
         self.gpu_shared = *gpu_shared;
         self.net_sent = *net_sent;
         self.net_received = *net_received;
+        self.net_loopback_sent = *net_loopback_sent;
+        self.net_loopback_received = *net_loopback_received;
         self.power = *power;
         self.power_trend = *power_trend;
         self.threads = *threads;
@@ -329,12 +413,16 @@ impl Clone for ProcessRow {
         self.efficiency = *efficiency;
         self.io_priority = *io_priority;
         self.memory_priority = *memory_priority;
-        self.cpu_sets = *cpu_sets;
+        self.core_limits.clone_from(core_limits);
         self.app_window = *app_window;
+        self.window_detached = *window_detached;
+        self.console_host_pid = *console_host_pid;
         self.windows_process = *windows_process;
         self.windows_core = *windows_core;
+        self.non_aggregatable = *non_aggregatable;
         clone_arc_opt(&mut self.app_id, app_id);
         clone_arc_opt(&mut self.package, package);
+        self.package_apps = *package_apps;
         self.listed_app = *listed_app;
         match (&mut self.extra, extra) {
             (Some(dst), Some(src)) => **dst = (**src).clone(),
@@ -363,6 +451,7 @@ struct ProcessRowWire {
     description: Option<Arc<str>>,
     company: Option<Arc<str>>,
     version: Option<Arc<str>>,
+    signature: Option<Arc<Signature>>,
     #[serde(flatten)]
     facts: Facts,
     icon: Option<u32>,
@@ -400,6 +489,10 @@ struct ProcessRowWire {
     net_sent: u64,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     net_received: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
+    net_loopback_sent: Option<u64>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
+    net_loopback_received: Option<u64>,
     power: Option<f32>,
     power_trend: Option<f32>,
     threads: u32,
@@ -411,12 +504,16 @@ struct ProcessRowWire {
     efficiency: bool,
     io_priority: Option<super::priority::IoPriority>,
     memory_priority: Option<super::priority::MemoryPriority>,
-    cpu_sets: Option<super::cpu_sets::CpuSets>,
+    core_limits: Option<super::cores::CoreLimits>,
     app_window: bool,
+    window_detached: bool,
+    console_host_pid: Option<u32>,
     windows_process: bool,
     windows_core: bool,
+    non_aggregatable: Option<bool>,
     app_id: Option<Arc<str>>,
     package: Option<Arc<str>>,
+    package_apps: Option<u16>,
     listed_app: bool,
     // 27 ProcessExtra fields:
     cpu_kernel: Option<f32>,
@@ -524,6 +621,7 @@ impl<'de> Deserialize<'de> for ProcessRow {
             description: w.description,
             company: w.company,
             version: w.version,
+            signature: w.signature,
             facts: w.facts,
             icon: w.icon,
             web_view: w.web_view,
@@ -546,6 +644,8 @@ impl<'de> Deserialize<'de> for ProcessRow {
             gpu_shared: w.gpu_shared,
             net_sent: w.net_sent,
             net_received: w.net_received,
+            net_loopback_sent: w.net_loopback_sent,
+            net_loopback_received: w.net_loopback_received,
             power: w.power,
             power_trend: w.power_trend,
             threads: w.threads,
@@ -557,12 +657,16 @@ impl<'de> Deserialize<'de> for ProcessRow {
             efficiency: w.efficiency,
             io_priority: w.io_priority,
             memory_priority: w.memory_priority,
-            cpu_sets: w.cpu_sets,
+            core_limits: w.core_limits,
             app_window: w.app_window,
+            window_detached: w.window_detached,
+            console_host_pid: w.console_host_pid,
             windows_process: w.windows_process,
             windows_core: w.windows_core,
+            non_aggregatable: w.non_aggregatable,
             app_id: w.app_id,
             package: w.package,
+            package_apps: w.package_apps,
             listed_app: w.listed_app,
             extra,
         })
@@ -752,7 +856,7 @@ mod tests {
     use super::{Facts, ProcessCounters, ProcessExtra, ProcessRow};
     use crate::gpu_process::GpuEngineUsage;
     use crate::identity::ProcessBirthMs;
-    use crate::process::{CpuSets, IoPriority, MemoryPriority};
+    use crate::process::{CoreLimits, IoPriority, MemoryPriority, Processors};
     use crate::webview::WebViewInfo;
 
     /// A row with no field at its default. Written out in full, so that a
@@ -773,6 +877,10 @@ mod tests {
             description: Some("Contoso".into()),
             company: Some("Contoso Ltd.".into()),
             version: Some("1.2.3".into()),
+            signature: Some(Arc::new(crate::signatures::Signature {
+                state: crate::signatures::State::Embedded,
+                signer: Some("Contoso Ltd.".into()),
+            })),
             facts: Facts {
                 command_line: Some("contoso.exe --quiet".into()),
                 architecture: Some("x64"),
@@ -781,6 +889,8 @@ mod tests {
             icon: Some(3),
             web_view: Some(Arc::new(WebViewInfo {
                 browser_pid: 400,
+                host_pid: Some(300),
+                host_create_time: Some(ProcessBirthMs(1_699_999_999_000)),
                 ..WebViewInfo::default()
             })),
             subprocess: Some(Arc::new(crate::SubprocessInfo {
@@ -821,6 +931,8 @@ mod tests {
             gpu_shared: Some(8),
             net_sent: 9,
             net_received: 10,
+            net_loopback_sent: Some(17),
+            net_loopback_received: Some(18),
             power: Some(0.5),
             power_trend: Some(0.25),
             threads: 11,
@@ -832,12 +944,19 @@ mod tests {
             efficiency: true,
             io_priority: Some(IoPriority::Low),
             memory_priority: Some(MemoryPriority::BelowNormal),
-            cpu_sets: Some(CpuSets::Performance),
+            core_limits: Some(CoreLimits {
+                sets: Processors::of_group(0, 0b1100),
+                affinity: Processors::of_group(0, 0b1111),
+            }),
             app_window: true,
+            window_detached: true,
+            console_host_pid: Some(42),
             windows_process: true,
             windows_core: true,
+            non_aggregatable: Some(true),
             app_id: Some("Contoso.App_abc!App".into()),
             package: Some("Contoso.App_1.0.0.0_x64__abc".into()),
+            package_apps: Some(1),
             listed_app: true,
             extra: Some(Box::new(ProcessExtra {
                 cpu_kernel: 1.5,
