@@ -190,6 +190,7 @@
 | `desktopMonitor`、`taskbarMonitor` | 修改桌面监控、任务栏监控的设置 |
 | `thresholds` | 修改读数的阈值 |
 | `desktopMonitorMenu` | 如同在桌面监控的右键菜单中选择该项 |
+| `desktopMonitorStretch` | 如同拖动桌面监控的左右边缘调整宽度 |
 | `desktopCard` | 打开或关闭桌面监控某组读数的读数卡片 |
 | `taskbarPanel` | 打开、关闭或操作任务栏监控的面板 |
 | `taskbarPanelDrag` | 在任务栏监控的面板中拖动一项；仅模拟快照 |
@@ -213,7 +214,10 @@
 - `taskbarMonitor` 的 `names` 整体替换各读数在任务栏上的名称，按读数的保存写法为键，如 `{ "names": { "cpuTemperature": "核心" } }`。名称与在名称框中输入时同样整理：去掉首尾空白，最多 12 个字符；空名称与无法识别的读数被舍去。
 - `taskbarMonitor` 的 `trayOffset`、`startOffset` 分别设定托盘旁与任务栏左侧的偏移，100% 缩放下的像素，最大 4000，如 `{ "trayOffset": 120 }`。
 - `thresholds`：如同在组件页的阈值表中修改，经 `set_thresholds` 保存，表中的输入框随之显示新值。值如 `{ "limits": { "cpu": { "high": 30, "critical": 60, "hold": 3 } } }`；某项读数的值为 `null` 时恢复其默认值，`{ "reset": true }` 恢复全部默认值。`hold` 只能取 0、3、5 或 10，读数名称或取值无效时测试实例中止。模拟快照下同样执行。
-- `desktopMonitorMenu`：`topmost`、`locked`、`hide` 或 `look:list`、`look:curves`、`look:gauges`、`look:strip`。
+- `desktopMonitor` 的 `graphs`、`widen`、`retitle` 逐个设备组修改磁贴的图形、双倍宽度与标题，不影响未写出的组。键为 `cpu`、`memory` 等，指定设备时如 `gpu@<设备>`；`graphs` 与 `retitle` 的值为 `null` 时恢复默认。
+- `desktopMonitor` 的 `rename`、`swap` 逐项修改读数的名称与一对速率的先后，键为读数的保存写法。一对速率的第二项前加 `+`，如 `{ "rename": { "network": "收", "+network": "发" } }`；`rename` 的值为 `null` 时恢复默认。
+- `desktopMonitorMenu`：`topmost`、`locked`、`hide` 或 `look:tiles`、`look:matrix`、`look:list`、`look:curves`、`look:gauges`、`look:strip`。
+- `desktopMonitorStretch`：`{ "edge": "left" | "right", "width", "done" }`，如同把小窗口的左或右边缘拖到使其宽 `width` 物理像素处；`done` 为 `true` 时如同松开，宽度贴合后保存。
 - `desktopCard`：组的第一项读数的保存写法（如 `cpu`、`memory`），如同指针停在桌面监控的该组上，在小窗口旁打开其设备的读数卡片。其余与 `taskbarCard` 相同：不取得前台，已有监控的卡片时就地换为新的，没有卡片的组使卡片关闭。`false` 如同在小窗口上按下鼠标按键，关闭卡片。监控未显示该组时测试实例中止。
 - `taskbarPanelDrag`：`[[列表, 部分, 项], [列表, 部分, 项], 比例]`。从第一项的中心按下，分八步移到第二项高度的该比例处后松开；面板须已打开。
 - `taskbarDisplays`：`[{ "key", "name", "primary", "rect" }, …]`。组件页与面板列出这些显示器，任务栏监控为每台显示器建一条替身任务栏；空数组恢复系统的显示器。显示器改变时，主显示器的替身任务栏保留并改属新的主显示器，其余重建。

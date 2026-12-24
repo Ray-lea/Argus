@@ -232,9 +232,12 @@
     },
     "style": {
       "title": "Style",
+      "tiles": "Tiles",
+      "matrix": "Matrix",
       "list": "List",
       "curves": "Curves",
-      "gauges": "Gauges"
+      "gauges": "Gauges",
+      "classic": "Classic"
     },
     "grouping": {
       "title": "Grouping",
@@ -254,7 +257,8 @@
       "desc": "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page."
     },
     "opacity": {
-      "title": "Opacity"
+      "title": "Opacity",
+      "desc": "Applies to the whole window, text and graphs included."
     },
     "menu": {
       "open": "Open Argus",
@@ -263,10 +267,49 @@
       "settings": "Component settings…",
       "hide": "Turn off desktop monitor",
       "look": "Layout",
+      "tiles": "Tiles panel",
+      "matrix": "Matrix panel",
       "list": "List panel",
       "curves": "Curves panel",
       "gauges": "Gauges panel",
       "strip": "Strip"
+    },
+    "background": {
+      "title": "Background opacity",
+      "desc": "Applies to the background and borders only; text and graphs stay clear.",
+      "fixed": "Argus is running with opaque windows, so this has no effect."
+    },
+    "zoom": {
+      "title": "Zoom",
+      "desc": "The size of text and graphs in the monitor."
+    },
+    "width": {
+      "title": "Width",
+      "desc": "While the position is not locked, you can also drag the window’s left or right edge.",
+      "brief": "Brief",
+      "full": "Full",
+      "double": "Two columns"
+    },
+    "graph": {
+      "title": "Graph",
+      "desc": "What tiles show with their values. A change here applies to every device; choose another for a single one under Devices.",
+      "curve": "Curve",
+      "bar": "Bar",
+      "none": "None"
+    },
+    "devices": {
+      "title": "Devices",
+      "desc": "Select a device’s or reading’s name to change it, for the desktop monitor only.",
+      "wide": "Double width",
+      "swap": "Swap the two readings"
+    },
+    "name": {
+      "open": "Rename in the desktop monitor",
+      "label": "Name in the desktop monitor",
+      "hint": "Only for the desktop monitor, up to {max} characters. Leave empty to use the default name."
+    },
+    "preview": {
+      "title": "Preview"
     }
   },
   "taskbar": {

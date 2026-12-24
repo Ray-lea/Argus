@@ -1,16 +1,19 @@
-//! Readings' own names on the taskbar. Beside each reading the taskbar
+//! Readings' own names on the monitors. Beside each reading the taskbar
 //! monitor shows, the components page offers "⋯" while the pointer is on
 //! it: it opens a box under it to name the reading on the taskbar, with the
-//! reading drawn as the taskbar shows it under the name typed so far. Enter
-//! or a click outside keeps the name, Esc leaves the one there was; an
-//! empty name, or "Restore default", gives the reading back its usual name,
-//! which follows the language.
+//! reading drawn as the taskbar shows it under the name typed so far. The
+//! names of the desktop monitor's devices and of their values open the same
+//! box (`desk`), without that drawing: the card's own preview follows.
+//! Enter or a click outside keeps the name, Esc leaves the one there was; an
+//! empty name, or "Restore default", gives back the usual name, which
+//! follows the language.
 use super::*;
 use crate::frontend::layout::anchor_probe;
-use crate::frontend::monitors::{MonitorPatch, Naming, taskbar_ground};
+use crate::frontend::monitors::{MonitorPatch, Named, Naming, taskbar_ground};
 use crate::frontend::widgets::ButtonExt;
-use crate::settings::{MAX_TASKBAR_NAME, TaskbarMonitorPatch, taskbar_name};
+use crate::settings::{DesktopMonitorPatch, MAX_TASKBAR_NAME, TaskbarMonitorPatch, taskbar_name};
 use gpui_kit::component::input::{InputEvent, InputState};
+use std::collections::BTreeMap;
 
 /// The name box, made once and kept between openings.
 pub(in crate::frontend) const NAME_BOX: &str = "taskbarName";
@@ -18,8 +21,9 @@ pub(in crate::frontend) const NAME_BOX: &str = "taskbarName";
 const WIDTH: f32 = 300.;
 const MARGIN: f32 = 8.;
 /// About the box's height: it opens over its control where there is not
-/// that much room under it.
+/// that much room under it. Without the band it is less.
 const HEIGHT: f32 = 240.;
+const HEIGHT_PLAIN: f32 = HEIGHT - BAND - 10.;
 /// The band the reading is drawn on, as on the taskbar.
 const BAND: f32 = 40.;
 /// "⋯", a small button's height square.
@@ -48,19 +52,34 @@ pub(super) fn chosen_text(chosen: &[Reading], row: &OptionRow, metric: Metric) -
         .text()
 }
 
-/// What saves `typed` as the name of the reading `key` (as saved), over
-/// `names`, the names shown: nothing when it is that name already. It
-/// carries that name alone, so that another changed just before and not
-/// saved (its save failed) is not saved with it.
+/// What saves `typed` as the name `of` has under `key`, over `names`, the
+/// names shown: nothing when it is that name already. It carries that name
+/// alone, so that another changed just before and not saved (its save
+/// failed) is not saved with it.
 fn rename(
-    names: &std::collections::BTreeMap<String, String>,
+    of: Named,
+    names: &BTreeMap<String, String>,
     key: &str,
     typed: &str,
-) -> Option<TaskbarMonitorPatch> {
+) -> Option<MonitorPatch> {
     let name = taskbar_name(typed);
-    (names.get(key) != name.as_ref()).then(|| TaskbarMonitorPatch {
-        rename: Some([(key.to_owned(), name)].into()),
-        ..Default::default()
+    if names.get(key) == name.as_ref() {
+        return None;
+    }
+    let change = Some([(key.to_owned(), name)].into());
+    Some(match of {
+        Named::Taskbar => MonitorPatch::Taskbar(TaskbarMonitorPatch {
+            rename: change,
+            ..Default::default()
+        }),
+        Named::DeskDevice => MonitorPatch::Desktop(DesktopMonitorPatch {
+            retitle: change,
+            ..Default::default()
+        }),
+        Named::DeskValue => MonitorPatch::Desktop(DesktopMonitorPatch {
+            rename: change,
+            ..Default::default()
+        }),
     })
 }
 
@@ -86,7 +105,7 @@ impl Desktop {
             .monitors
             .naming
             .as_ref()
-            .is_some_and(|naming| naming.key == key);
+            .is_some_and(|naming| naming.of == Named::Taskbar && naming.key == key);
         let tip = wording("open");
         let more = self
             .btn_small(anchor.clone(), "", Some("MoreIcon"), Tone::Ghost)
@@ -105,7 +124,7 @@ impl Desktop {
             // Not a press on the option: it neither checks nor drags it.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.open_naming(key.clone(), anchor.clone(), window, cx);
+                this.name_reading(key.clone(), anchor.clone(), window, cx);
             }));
         let shown = own.map(|name| {
             div()
@@ -132,9 +151,9 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// Opens the box for the reading `key` (as saved) beside `anchor`, its
-    /// own name in it.
-    fn open_naming(
+    /// Opens the box for the reading `key` (as saved) on the taskbar, beside
+    /// `anchor`.
+    fn name_reading(
         &mut self,
         key: String,
         anchor: String,
@@ -149,12 +168,40 @@ impl Desktop {
             .first()
             .map(|gauge| gauge.name.clone())
             .unwrap_or_default();
+        self.open_naming(
+            Naming {
+                of: Named::Taskbar,
+                key,
+                title,
+                usual: None,
+                anchor,
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// The own names of what `of` says, by key.
+    fn own_names(&self, of: Named) -> &BTreeMap<String, String> {
+        let settings = &self.held.settings;
+        match of {
+            Named::Taskbar => &settings.taskbar_monitor.names,
+            Named::DeskDevice => &settings.desktop_monitor.titles,
+            Named::DeskValue => &settings.desktop_monitor.names,
+        }
+    }
+
+    /// Opens the box for `naming` beside its control, the own name there is
+    /// in it.
+    pub(super) fn open_naming(
+        &mut self,
+        naming: Naming,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let own = self
-            .held
-            .settings
-            .taskbar_monitor
-            .names
-            .get(&key)
+            .own_names(naming.of)
+            .get(&naming.key)
             .cloned()
             .unwrap_or_default();
         let input = self.name_box(window, cx);
@@ -162,7 +209,7 @@ impl Desktop {
             state.set_value(own, window, cx);
             state.focus(window, cx);
         });
-        self.monitors.naming = Some(Naming { key, title, anchor });
+        self.monitors.naming = Some(naming);
         cx.notify();
     }
 
@@ -196,7 +243,7 @@ impl Desktop {
         };
         if keep {
             let typed = self.typed_name(cx);
-            self.save_name(&naming.key, &typed, window, cx);
+            self.save_name(naming.of, &naming.key, &typed, window, cx);
         }
         cx.notify();
     }
@@ -209,22 +256,29 @@ impl Desktop {
             .unwrap_or_default()
     }
 
-    /// Keeps `typed` as the name of the reading `key` (as saved) on the
-    /// taskbar: nothing typed gives it back its usual name.
-    fn save_name(&mut self, key: &str, typed: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(patch) = rename(&self.held.settings.taskbar_monitor.names, key, typed) {
-            self.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
+    /// Keeps `typed` as the name `of` has under `key`: nothing typed gives
+    /// it back its usual name.
+    fn save_name(
+        &mut self,
+        of: Named,
+        key: &str,
+        typed: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(patch) = rename(of, self.own_names(of), key, typed) {
+            self.change_monitor(patch, window, cx);
         }
     }
 
-    /// Gives the reading in the box back its usual name, at once; the box
+    /// Gives what is in the box back its usual name, at once; the box
     /// stays, empty.
     fn reset_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(key) = self
+        let Some((of, key)) = self
             .monitors
             .naming
             .as_ref()
-            .map(|naming| naming.key.clone())
+            .map(|naming| (naming.of, naming.key.clone()))
         else {
             return;
         };
@@ -234,62 +288,18 @@ impl Desktop {
                 state.focus(window, cx);
             });
         }
-        self.save_name(&key, "", window, cx);
+        self.save_name(of, &key, "", window, cx);
         cx.notify();
     }
 
-    /// The box, over the page while open: under its "⋯", or over it where
-    /// there is no room below.
-    pub(super) fn naming_layer(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let naming = self.monitors.naming.as_ref()?;
-        let (key, title, anchor) = (
-            naming.key.clone(),
-            naming.title.clone(),
-            naming.anchor.clone(),
-        );
-        let input = self.overlay.inputs.get(NAME_BOX).cloned()?;
-        let p = self.nav.palette;
-        let typed = self.typed_name(cx);
-        let own = self.held.settings.taskbar_monitor.names.contains_key(&key);
-        let usual = self.usual_name(&key);
+    /// The reading `key` under the name typed so far, on a band of the
+    /// taskbar's colour.
+    fn name_band(&mut self, key: &str, typed: &str, window: &Window) -> Div {
         let scale = window.scale_factor();
-        let image = self.name_preview(&key, &typed, scale);
+        let image = self.name_preview(key, typed, scale);
         let light = crate::shell::taskbar_light();
-        let viewport = window.viewport_size();
-        let at = self
-            .nav
-            .anchors
-            .borrow()
-            .get(anchor.as_str())
-            .copied()
-            .unwrap_or_default();
-        let width = px(WIDTH).min(viewport.width - px(2. * MARGIN));
-        let left = (at.left() - px(12.))
-            .min(viewport.width - width - px(MARGIN))
-            .max(px(MARGIN));
-        // Under "⋯" where there is room, over it where there is room there,
-        // else as high as the window lets it.
-        let (top, bottom) = if at.bottom() + px(4. + HEIGHT + MARGIN) <= viewport.height {
-            (Some(at.bottom() + px(4.)), None)
-        } else if at.top() >= px(4. + HEIGHT + MARGIN) {
-            (None, Some(viewport.height - at.top() + px(4.)))
-        } else {
-            (Some(px(MARGIN)), None)
-        };
-        let field = self.text_field(
-            &input,
-            widgets::input(&input),
-            usual.into(),
-            true,
-            window,
-            cx,
-        );
-        // The reading at the size the taskbar draws it, smaller only where
-        // it does not fit.
+        // At the size the taskbar draws it, smaller only where it does not
+        // fit.
         let preview = image.map(|image| {
             let size = image.size(0);
             div()
@@ -303,7 +313,7 @@ impl Desktop {
         } else {
             hsla(0., 0., 1., 0.5)
         };
-        let band = div()
+        div()
             .mt(px(10.))
             .h(px(BAND))
             .pl(px(6.))
@@ -321,7 +331,72 @@ impl Desktop {
                     .text_size(theme::font(12.))
                     .text_color(note)
                     .child(wording("preview")),
-            );
+            )
+    }
+
+    /// The box, over the page while open: under its control, or over it
+    /// where there is no room below.
+    pub(super) fn naming_layer(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let naming = self.monitors.naming.as_ref()?;
+        let (of, key, title, usual, anchor) = (
+            naming.of,
+            naming.key.clone(),
+            naming.title.clone(),
+            naming.usual.clone(),
+            naming.anchor.clone(),
+        );
+        let taskbar = of == Named::Taskbar;
+        let input = self.overlay.inputs.get(NAME_BOX).cloned()?;
+        let p = self.nav.palette;
+        let typed = self.typed_name(cx);
+        let own = self.own_names(of).contains_key(&key);
+        let usual = usual.unwrap_or_else(|| self.usual_name(&key));
+        let height = if taskbar { HEIGHT } else { HEIGHT_PLAIN };
+        let viewport = window.viewport_size();
+        let at = self
+            .nav
+            .anchors
+            .borrow()
+            .get(anchor.as_str())
+            .copied()
+            .unwrap_or_default();
+        let width = px(WIDTH).min(viewport.width - px(2. * MARGIN));
+        let left = (at.left() - px(12.))
+            .min(viewport.width - width - px(MARGIN))
+            .max(px(MARGIN));
+        // Under its control where there is room, over it where there is room
+        // there, else as high as the window lets it.
+        let (top, bottom) = if at.bottom() + px(4. + height + MARGIN) <= viewport.height {
+            (Some(at.bottom() + px(4.)), None)
+        } else if at.top() >= px(4. + height + MARGIN) {
+            (None, Some(viewport.height - at.top() + px(4.)))
+        } else {
+            (Some(px(MARGIN)), None)
+        };
+        let field = self.text_field(
+            &input,
+            widgets::input(&input),
+            usual.into(),
+            true,
+            window,
+            cx,
+        );
+        let band = taskbar.then(|| self.name_band(&key, &typed, window));
+        let (name_label, hint) = if taskbar {
+            (
+                wording("label"),
+                tr!("components.taskbar.name.hint", max = MAX_TASKBAR_NAME),
+            )
+        } else {
+            (
+                label("components.desktop.name.label"),
+                tr!("components.desktop.name.hint", max = MAX_TASKBAR_NAME),
+            )
+        };
         let head = div()
             .px(px(16.))
             .pt(px(14.))
@@ -340,7 +415,7 @@ impl Desktop {
                     .mt(px(10.))
                     .text_size(theme::font(12.))
                     .text_color(p.muted)
-                    .child(wording("label")),
+                    .child(name_label),
             )
             .child(div().mt(px(4.)).child(field))
             .child(
@@ -348,9 +423,9 @@ impl Desktop {
                     .mt(px(4.))
                     .text_size(theme::font(12.))
                     .text_color(p.muted)
-                    .child(tr!("components.taskbar.name.hint", max = MAX_TASKBAR_NAME)),
+                    .child(hint),
             )
-            .child(band);
+            .children(band);
         let reset = self
             .btn_small(
                 "taskbarName-reset",
@@ -431,7 +506,39 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::rename;
-    use crate::settings::TaskbarMonitor;
+    use crate::frontend::monitors::{MonitorPatch, Named};
+    use crate::settings::{DesktopMonitor, TaskbarMonitor};
+
+    /// The names `patch` leaves of `names`, of what `of` says.
+    fn applied(patch: MonitorPatch, of: Named, names: &BTreeMap<String, String>) -> Vec<String> {
+        let kept = match patch {
+            MonitorPatch::Taskbar(patch) => {
+                assert_eq!(of, Named::Taskbar);
+                let mut monitor = TaskbarMonitor {
+                    names: names.clone(),
+                    ..TaskbarMonitor::default()
+                };
+                patch.apply(&mut monitor);
+                monitor.names
+            }
+            MonitorPatch::Desktop(patch) => {
+                let mut monitor = DesktopMonitor::default();
+                match of {
+                    Named::DeskDevice => monitor.titles = names.clone(),
+                    _ => monitor.names = names.clone(),
+                }
+                patch.apply(&mut monitor);
+                match of {
+                    Named::DeskDevice => monitor.titles,
+                    _ => monitor.names,
+                }
+            }
+            _ => panic!("a name changes a monitor"),
+        };
+        kept.into_iter()
+            .flat_map(|(key, name)| [key, name])
+            .collect()
+    }
 
     /// The CPU renamed, then the memory before that was saved: the first
     /// save fails, the second does not. The names shown hold both, as
@@ -439,22 +546,14 @@ mod tests {
     #[test]
     fn a_name_that_failed_to_save_is_not_saved_with_the_next() {
         let shown: BTreeMap<String, String> = [("cpu".to_owned(), "Processor".to_owned())].into();
-        let next = rename(&shown, "memory", " RAM ").unwrap();
-        let mut saved = TaskbarMonitor::default();
-        next.apply(&mut saved);
-        assert_eq!(
-            saved.names,
-            [("memory".to_owned(), "RAM".to_owned())].into()
-        );
-        // A name typed as it is shown saves nothing; an empty one gives the
-        // reading its usual name back.
-        assert!(rename(&shown, "cpu", "Processor ").is_none());
-        let usual = rename(&shown, "cpu", "").unwrap();
-        let mut renamed = TaskbarMonitor {
-            names: shown.clone(),
-            ..TaskbarMonitor::default()
-        };
-        usual.apply(&mut renamed);
-        assert!(renamed.names.is_empty());
+        for of in [Named::Taskbar, Named::DeskDevice, Named::DeskValue] {
+            let next = rename(of, &shown, "memory", " RAM ").unwrap();
+            assert_eq!(applied(next, of, &BTreeMap::new()), ["memory", "RAM"]);
+            // A name typed as it is shown saves nothing; an empty one gives
+            // back the usual name.
+            assert!(rename(of, &shown, "cpu", "Processor ").is_none());
+            let usual = rename(of, &shown, "cpu", "").unwrap();
+            assert!(applied(usual, of, &shown).is_empty());
+        }
     }
 }

@@ -91,9 +91,37 @@ pub struct RestoredInfo {
     pub page_asked: bool,
 }
 
+/// The edge that stays where it is, as a position on screen, while the one
+/// across is dragged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fixed {
+    Left(i32),
+    Right(i32),
+}
+
+impl Fixed {
+    /// Where the left edge of a window `width` wide is.
+    pub fn left(self, width: i32) -> i32 {
+        match self {
+            Self::Left(left) => left,
+            Self::Right(right) => right - width,
+        }
+    }
+}
+
+/// An edge of the desktop monitor dragged to where its content would be
+/// `width` physical pixels wide; `done` once the button went up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stretch {
+    pub fixed: Fixed,
+    pub width: i32,
+    pub done: bool,
+}
+
 #[derive(Clone, Debug)]
 pub enum DesktopMonitorEvent {
     Moved([i32; 2]),
+    Stretch(Stretch),
     Menu(DeskMenuAction),
     /// The pointer rests on a group of readings (`shell::desk_hovered`), or
     /// moved on to another after resting: the card of its device opens

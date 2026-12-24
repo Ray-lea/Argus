@@ -186,12 +186,13 @@ pub struct TrayPatch {
 }
 
 pub use argus_core::monitors::{
-    ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, Decimals, DeskGrouping, DeskLayout,
-    DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_TASKBAR_NAME,
-    MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading, TASKBAR_FONT_WEIGHTS, TaskbarMonitor,
-    TaskbarOffsets, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family,
-    lenient_metrics, lenient_monitor, lenient_order, normalize_hex_color, parse_hex_color,
-    taskbar_name, taskbar_names, taskbar_swapped,
+    ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_TILES_WIDTH, DEFAULT_VALUE_COLOR, DESK_ZOOM, Decimals,
+    DeskColumns, DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS,
+    Limit, MAX_AVERAGE, MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading,
+    TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarMonitor, TaskbarOffsets, TaskbarPlace, TaskbarSize,
+    TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family, lenient_metrics,
+    lenient_monitor, lenient_order, normalize_hex_color, parse_hex_color, taskbar_name,
+    taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -498,6 +499,7 @@ impl Settings {
         if !MONITOR_OPACITIES.contains(&self.desktop_monitor.opacity) {
             self.desktop_monitor.opacity = 100;
         }
+        self.desktop_monitor.sanitize();
         if !MONITOR_OPACITIES.contains(&self.taskbar_monitor.opacity) {
             self.taskbar_monitor.opacity = 100;
         }
@@ -963,6 +965,16 @@ mod tests {
                 value_color_mode: ColorMode::Custom,
                 value_color: "#46CFF4".into(),
                 opacity: 70,
+                background: 45,
+                zoom: 120,
+                tiles_width: 500,
+                columns: DeskColumns::Double,
+                graph: DeskGraph::Bar,
+                graphs: [("memory".into(), DeskGraph::None)].into(),
+                wide: ["cpu".into()].into(),
+                titles: [("network".into(), "宽带".into())].into(),
+                names: [("+network".into(), "发".into())].into(),
+                swapped: ["network".into()].into(),
                 position: Some([10, 20]),
             },
             taskbar_monitor: TaskbarMonitor {

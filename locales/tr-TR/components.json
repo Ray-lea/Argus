@@ -225,9 +225,12 @@
     },
     "style": {
       "title": "Stil",
+      "tiles": "Kutucuklar",
+      "matrix": "Matris",
       "list": "Liste",
       "curves": "Eğriler",
-      "gauges": "Göstergeler"
+      "gauges": "Göstergeler",
+      "classic": "Klasik"
     },
     "grouping": {
       "title": "Gruplama",
@@ -254,7 +257,8 @@
       "desc": "Tıklamalar ve sürüklemeler alttaki pencereye gider. Açıldıktan sonra yalnızca bu sayfadan kapatılabilir."
     },
     "opacity": {
-      "title": "Opaklık"
+      "title": "Opaklık",
+      "desc": "Metin ve grafikler dahil pencerenin tamamına uygulanır."
     },
     "menu": {
       "open": "Argus'u aç",
@@ -263,10 +267,49 @@
       "settings": "Bileşen ayarları…",
       "hide": "Masaüstü izleyicisini kapat",
       "look": "Düzen",
+      "tiles": "Kutucuk paneli",
+      "matrix": "Matris paneli",
       "list": "Liste paneli",
       "curves": "Eğri paneli",
       "gauges": "Gösterge paneli",
       "strip": "Şerit"
+    },
+    "background": {
+      "title": "Arka plan opaklığı",
+      "desc": "Yalnızca arka plana ve kenarlıklara uygulanır; metin ve grafikler net kalır.",
+      "fixed": "Argus opak pencerelerle çalışıyor; bu ayarın etkisi yok."
+    },
+    "zoom": {
+      "title": "Yakınlaştırma",
+      "desc": "İzleyicideki metin ve grafiklerin boyutu."
+    },
+    "width": {
+      "title": "Genişlik",
+      "desc": "Konum kilitli değilken pencerenin sol veya sağ kenarını da sürükleyebilirsiniz.",
+      "brief": "Kısa",
+      "full": "Tam",
+      "double": "İki sütun"
+    },
+    "graph": {
+      "title": "Grafik",
+      "desc": "Kutucukların değerlerle birlikte gösterdiği grafik. Değişiklik tüm cihazlara uygulanır; tek bir cihaz için Cihazlar bölümünden başkasını seçin.",
+      "curve": "Eğri",
+      "bar": "Çubuk",
+      "none": "Yok"
+    },
+    "devices": {
+      "title": "Cihazlar",
+      "desc": "Değiştirmek için bir cihazın veya değerin adına tıklayın; yalnızca masaüstü izleyicisi için kullanılır.",
+      "wide": "Çift genişlik",
+      "swap": "İki değerin yerini değiştir"
+    },
+    "name": {
+      "open": "Masaüstü izleyicisinde yeniden adlandır",
+      "label": "Masaüstü izleyicisindeki ad",
+      "hint": "Yalnızca masaüstü izleyicisi için, en fazla {max} karakter. Varsayılan adı kullanmak için boş bırakın."
+    },
+    "preview": {
+      "title": "Önizleme"
     }
   },
   "taskbar": {

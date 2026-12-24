@@ -225,9 +225,12 @@
     },
     "style": {
       "title": "Estilo",
+      "tiles": "Blocos",
+      "matrix": "Matriz",
       "list": "Lista",
       "curves": "Curvas",
-      "gauges": "Medidores"
+      "gauges": "Medidores",
+      "classic": "Clássico"
     },
     "grouping": {
       "title": "Agrupamento",
@@ -254,7 +257,8 @@
       "desc": "Cliques e ações de arrastar passam para a janela abaixo. Depois de ativado, só pode ser desativado nesta página."
     },
     "opacity": {
-      "title": "Opacidade"
+      "title": "Opacidade",
+      "desc": "Aplica-se à janela inteira, incluindo texto e gráficos."
     },
     "menu": {
       "open": "Abrir Argus",
@@ -263,10 +267,49 @@
       "settings": "Configurações de componentes…",
       "hide": "Desativar monitor da área de trabalho",
       "look": "Disposição",
+      "tiles": "Painel de blocos",
+      "matrix": "Painel em matriz",
       "list": "Painel em lista",
       "curves": "Painel de curvas",
       "gauges": "Painel de medidores",
       "strip": "Faixa"
+    },
+    "background": {
+      "title": "Opacidade do plano de fundo",
+      "desc": "Aplica-se apenas ao fundo e às bordas; texto e gráficos continuam nítidos.",
+      "fixed": "O Argus está em execução com janelas opacas; esta opção não tem efeito."
+    },
+    "zoom": {
+      "title": "Zoom",
+      "desc": "O tamanho do texto e dos gráficos no monitor."
+    },
+    "width": {
+      "title": "Largura",
+      "desc": "Enquanto a posição não estiver bloqueada, você também pode arrastar a borda esquerda ou direita da janela.",
+      "brief": "Resumido",
+      "full": "Completo",
+      "double": "Duas colunas"
+    },
+    "graph": {
+      "title": "Gráfico",
+      "desc": "O que os blocos mostram junto aos valores. A alteração vale para todos os dispositivos; escolha outro para um só em Dispositivos.",
+      "curve": "Curva",
+      "bar": "Barra",
+      "none": "Nenhum"
+    },
+    "devices": {
+      "title": "Dispositivos",
+      "desc": "Clique no nome de um dispositivo ou leitura para alterá-lo, apenas no monitor da área de trabalho.",
+      "wide": "Largura dupla",
+      "swap": "Trocar as duas leituras"
+    },
+    "name": {
+      "open": "Renomear no monitor da área de trabalho",
+      "label": "Nome no monitor da área de trabalho",
+      "hint": "Apenas para o monitor da área de trabalho, até {max} caracteres. Deixe em branco para usar o nome padrão."
+    },
+    "preview": {
+      "title": "Prévia"
     }
   },
   "taskbar": {

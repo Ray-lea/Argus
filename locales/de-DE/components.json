@@ -232,9 +232,12 @@
     },
     "style": {
       "title": "Stil",
+      "tiles": "Kacheln",
+      "matrix": "Matrix",
       "list": "Liste",
       "curves": "Kurven",
-      "gauges": "Anzeigen"
+      "gauges": "Anzeigen",
+      "classic": "Klassisch"
     },
     "grouping": {
       "title": "Gruppierung",
@@ -254,7 +257,8 @@
       "desc": "Klicks und Ziehen wirken auf das Fenster darunter. Einmal aktiviert, lässt sich die Option nur auf dieser Seite wieder ausschalten."
     },
     "opacity": {
-      "title": "Deckkraft"
+      "title": "Deckkraft",
+      "desc": "Gilt für das ganze Fenster einschließlich Text und Grafiken."
     },
     "menu": {
       "open": "Argus öffnen",
@@ -263,10 +267,49 @@
       "settings": "Komponenteneinstellungen…",
       "hide": "Desktopanzeige ausschalten",
       "look": "Darstellung",
+      "tiles": "Bereich: Kacheln",
+      "matrix": "Bereich: Matrix",
       "list": "Bereich: Liste",
       "curves": "Bereich: Kurven",
       "gauges": "Bereich: Anzeigen",
       "strip": "Leiste"
+    },
+    "background": {
+      "title": "Deckkraft des Hintergrunds",
+      "desc": "Gilt nur für Hintergrund und Rahmen; Text und Grafiken bleiben deutlich.",
+      "fixed": "Argus läuft mit undurchsichtigen Fenstern; diese Einstellung bleibt ohne Wirkung."
+    },
+    "zoom": {
+      "title": "Zoom",
+      "desc": "Die Größe von Text und Grafiken in der Anzeige."
+    },
+    "width": {
+      "title": "Breite",
+      "desc": "Solange die Position nicht gesperrt ist, lässt sich auch der linke oder rechte Fensterrand ziehen.",
+      "brief": "Knapp",
+      "full": "Vollständig",
+      "double": "Zwei Spalten"
+    },
+    "graph": {
+      "title": "Grafik",
+      "desc": "Was die Kacheln neben ihren Werten zeigen. Eine Änderung gilt für alle Geräte; für einzelne lässt sich unter „Geräte“ etwas anderes wählen.",
+      "curve": "Kurve",
+      "bar": "Balken",
+      "none": "Keine"
+    },
+    "devices": {
+      "title": "Geräte",
+      "desc": "Klicken Sie auf den Namen eines Geräts oder Werts, um ihn nur für die Desktopanzeige zu ändern.",
+      "wide": "Doppelte Breite",
+      "swap": "Die beiden Werte tauschen"
+    },
+    "name": {
+      "open": "In der Desktopanzeige umbenennen",
+      "label": "Name in der Desktopanzeige",
+      "hint": "Gilt nur für die Desktopanzeige, höchstens {max} Zeichen. Ohne Eingabe wird der Standardname verwendet."
+    },
+    "preview": {
+      "title": "Vorschau"
     }
   },
   "taskbar": {

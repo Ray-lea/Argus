@@ -209,6 +209,24 @@ impl Desktop {
                 self.desktop_monitor_event(&DesktopMonitorEvent::Menu(action), window, cx);
             }
         }
+        // An edge of the desktop monitor's window, as if dragged: "left" or
+        // "right", how many physical pixels wide the window is to get, and
+        // "done" for the button let go.
+        if let Some(stretch) = control.get("desktopMonitorStretch")
+            && let Some([left, _, right, _]) = crate::shell::desk_monitor_rect()
+        {
+            use crate::native_runtime::{DesktopMonitorEvent, Fixed, Stretch};
+            let stretch = Stretch {
+                fixed: if stretch["edge"] == "left" {
+                    Fixed::Right(right)
+                } else {
+                    Fixed::Left(left)
+                },
+                width: stretch["width"].as_i64().unwrap_or_default() as i32,
+                done: stretch["done"].as_bool().unwrap_or_default(),
+            };
+            self.desktop_monitor_event(&DesktopMonitorEvent::Stretch(stretch), window, cx);
+        }
         // The taskbar monitor's panel, opened over the monitor on its
         // stand-in but never activated ("open"), closed ("close"), or one of
         // its controls as if used, by its key ("style:curves",

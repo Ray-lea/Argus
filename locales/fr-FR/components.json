@@ -232,9 +232,12 @@
     },
     "style": {
       "title": "Style",
+      "tiles": "Vignettes",
+      "matrix": "Matrice",
       "list": "Liste",
       "curves": "Courbes",
-      "gauges": "Jauges"
+      "gauges": "Jauges",
+      "classic": "Classique"
     },
     "grouping": {
       "title": "Regroupement",
@@ -254,7 +257,8 @@
       "desc": "Les clics et les glissements atteignent la fenêtre située en dessous. Une fois activée, cette option ne peut être désactivée que sur cette page."
     },
     "opacity": {
-      "title": "Opacité"
+      "title": "Opacité",
+      "desc": "S’applique à toute la fenêtre, texte et graphiques compris."
     },
     "menu": {
       "open": "Ouvrir Argus",
@@ -263,10 +267,49 @@
       "settings": "Paramètres des composants…",
       "hide": "Désactiver le moniteur de bureau",
       "look": "Disposition",
+      "tiles": "Panneau de vignettes",
+      "matrix": "Panneau matriciel",
       "list": "Panneau en liste",
       "curves": "Panneau de courbes",
       "gauges": "Panneau de jauges",
       "strip": "Bande"
+    },
+    "background": {
+      "title": "Opacité de l’arrière-plan",
+      "desc": "Ne concerne que le fond et les bordures ; le texte et les graphiques restent nets.",
+      "fixed": "Argus s’exécute avec des fenêtres opaques ; ce réglage est sans effet."
+    },
+    "zoom": {
+      "title": "Zoom",
+      "desc": "La taille du texte et des graphiques du moniteur."
+    },
+    "width": {
+      "title": "Largeur",
+      "desc": "Tant que la position n’est pas verrouillée, vous pouvez aussi faire glisser le bord gauche ou droit de la fenêtre.",
+      "brief": "Réduit",
+      "full": "Complet",
+      "double": "Deux colonnes"
+    },
+    "graph": {
+      "title": "Graphique",
+      "desc": "Ce que les vignettes affichent avec leurs valeurs. Le changement s’applique à tous les appareils ; choisissez-en un autre pour un seul sous Appareils.",
+      "curve": "Courbe",
+      "bar": "Barre",
+      "none": "Aucun"
+    },
+    "devices": {
+      "title": "Appareils",
+      "desc": "Cliquez sur le nom d’un appareil ou d’une mesure pour le modifier, uniquement pour le moniteur de bureau.",
+      "wide": "Double largeur",
+      "swap": "Permuter les deux mesures"
+    },
+    "name": {
+      "open": "Renommer dans le moniteur de bureau",
+      "label": "Nom dans le moniteur de bureau",
+      "hint": "Uniquement pour le moniteur de bureau, {max} caractères au plus. Laissez vide pour utiliser le nom par défaut."
+    },
+    "preview": {
+      "title": "Aperçu"
     }
   },
   "taskbar": {

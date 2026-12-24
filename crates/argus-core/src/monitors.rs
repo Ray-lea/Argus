@@ -390,8 +390,62 @@ named! {
         Curves = "curves",
         /// A tile a group, a ring for its first reading.
         Gauges = "gauges",
+        /// A tile a group over its recent curve or with a bar, as many to a
+        /// row as the width chosen holds.
+        Tiles = "tiles",
+        /// A line a group without curves or bars, as wide as its readings.
+        Matrix = "matrix",
     }
 }
+
+impl DeskStyle {
+    /// Every style, in the order they are offered.
+    pub const ALL: [Self; 5] = [
+        Self::Tiles,
+        Self::Matrix,
+        Self::List,
+        Self::Curves,
+        Self::Gauges,
+    ];
+
+    /// It shows a block a device (`desk_blocks`), in the strip too; in the
+    /// other styles the strip looks one way.
+    pub fn blocks(self) -> bool {
+        matches!(self, Self::Tiles | Self::Matrix)
+    }
+}
+
+named! {
+    /// What the desktop monitor's tiles show beside a device's values.
+    DeskGraph {
+        /// The recent values, the tile's top edge their upper limit.
+        #[default]
+        Curve = "curve",
+        /// A bar filled as far as the latest value goes towards that limit.
+        Bar = "bar",
+        None = "none",
+    }
+}
+
+named! {
+    /// How much of each device the desktop monitor's matrix shows.
+    DeskColumns {
+        /// Its first two values.
+        Brief = "brief",
+        /// Every reading.
+        #[default]
+        Full = "full",
+        /// Every reading, the devices in two columns.
+        Double = "double",
+    }
+}
+
+/// The tiles' widths on offer, pixels at 100 % scale, and the one they
+/// start at: two tiles to a row.
+pub const TILES_WIDTH: std::ops::RangeInclusive<u16> = 164..=1000;
+pub const DEFAULT_TILES_WIDTH: u16 = 336;
+/// How much the desktop monitor's content may be enlarged, percent.
+pub const DESK_ZOOM: std::ops::RangeInclusive<u8> = 75..=160;
 
 named! {
     /// How the panel's list and curves set one group apart from the next.
@@ -437,8 +491,38 @@ pub struct DesktopMonitor {
     /// Custom `#RRGGBB` color for normal values when `value_color_mode` is `custom`.
     #[serde(deserialize_with = "lenient_monitor")]
     pub value_color: String,
-    /// Percent; one of `MONITOR_OPACITIES`.
+    /// The whole window's, percent; one of `MONITOR_OPACITIES`.
     pub opacity: u8,
+    /// How opaque what lies under the text and the curves is, percent:
+    /// at 0 they alone show over the desktop.
+    #[serde(deserialize_with = "lenient_percent")]
+    pub background: u8,
+    /// Its content's size, percent (`DESK_ZOOM`).
+    #[serde(deserialize_with = "lenient_percent")]
+    pub zoom: u8,
+    /// How wide the tiles are together, pixels at 100 % scale
+    /// (`TILES_WIDTH`).
+    #[serde(deserialize_with = "lenient_tiles_width")]
+    pub tiles_width: u16,
+    pub columns: DeskColumns,
+    /// What the tiles show beside their values, and the devices that show
+    /// another, by group (`desk_blocks::Block::key`).
+    pub graph: DeskGraph,
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub graphs: BTreeMap<String, DeskGraph>,
+    /// The devices whose tile takes the room of two, by group.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub wide: BTreeSet<String>,
+    /// Devices' own names on it, by group, and values', by
+    /// `desk_name_of`; kept as `TaskbarMonitor::names` are.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub titles: BTreeMap<String, String>,
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub names: BTreeMap<String, String>,
+    /// Pairs of rates shown the other way round, as
+    /// `TaskbarMonitor::swapped`.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub swapped: BTreeSet<String>,
     /// Its top-left corner on the virtual screen, physical pixels; none
     /// until it was first moved (it then opens at the top right of the
     /// primary display).
@@ -468,6 +552,16 @@ impl Default for DesktopMonitor {
             value_color_mode: ColorMode::Monochrome,
             value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
+            background: 100,
+            zoom: 100,
+            tiles_width: DEFAULT_TILES_WIDTH,
+            columns: DeskColumns::default(),
+            graph: DeskGraph::default(),
+            graphs: BTreeMap::new(),
+            wide: BTreeSet::new(),
+            titles: BTreeMap::new(),
+            names: BTreeMap::new(),
+            swapped: BTreeSet::new(),
             position: None,
         }
     }
@@ -478,6 +572,78 @@ impl DesktopMonitor {
     pub fn shown(&self) -> bool {
         self.enabled && !self.metrics.is_empty()
     }
+
+    /// Whether dragging its left or right edge changes its width: the
+    /// tiles take any, the matrix the one of its forms (`DeskColumns`).
+    pub fn stretches(&self) -> bool {
+        !self.locked && self.layout == DeskLayout::Panel && self.style.blocks()
+    }
+
+    /// What the tile of `group` shows beside its values.
+    pub fn graph_of(&self, group: &str) -> DeskGraph {
+        self.graphs.get(group).copied().unwrap_or(self.graph)
+    }
+
+    /// Sizes and names out of range (a hand edit) as the nearest on offer.
+    pub fn sanitize(&mut self) {
+        self.background = self.background.min(100);
+        self.zoom = self.zoom.clamp(*DESK_ZOOM.start(), *DESK_ZOOM.end());
+        self.tiles_width = self
+            .tiles_width
+            .clamp(*TILES_WIDTH.start(), *TILES_WIDTH.end());
+        // One that says what every device shows anyway says nothing.
+        let graph = self.graph;
+        self.graphs.retain(|_, own| *own != graph);
+        self.titles = own_names(&self.titles, |group| Some(group.to_owned()));
+        self.names = own_names(&self.names, desk_name_key);
+        self.swapped = taskbar_swapped(&self.swapped);
+    }
+}
+
+/// Own names as kept: each under the key `key` makes of its own, cut as
+/// `taskbar_name` cuts it; one without a key, or with nothing left, goes.
+fn own_names(
+    names: &BTreeMap<String, String>,
+    key: impl Fn(&str) -> Option<String>,
+) -> BTreeMap<String, String> {
+    names
+        .iter()
+        .filter_map(|(of, name)| Some((key(of)?, taskbar_name(name)?)))
+        .collect()
+}
+
+/// Before a pair's reading, the key of its second rate's own name.
+const SECOND: char = '+';
+
+/// What `DesktopMonitor::names` holds the own name of `reading`'s value
+/// `at` under: the reading as saved, after a `+` for a pair's second rate.
+pub fn desk_name_of(reading: &Reading, at: usize) -> String {
+    if at == 0 {
+        reading.text()
+    } else {
+        format!("{SECOND}{}", reading.text())
+    }
+}
+
+/// `key` as `desk_name_of` writes it; none for a reading this version does
+/// not know, or for a second rate of a reading of one value.
+pub fn desk_name_key(key: &str) -> Option<String> {
+    let second = key.strip_prefix(SECOND);
+    let reading = Reading::parse(second.unwrap_or(key))?;
+    (second.is_none() || reading.metric.paired())
+        .then(|| desk_name_of(&reading, usize::from(second.is_some())))
+}
+
+/// A percent as saved; one that does not read (a hand edit) is 100.
+fn lenient_percent<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or(100))
+}
+
+/// The tiles' width as saved; one that does not read is the default.
+fn lenient_tiles_width<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or(DEFAULT_TILES_WIDTH))
 }
 
 /// Where on the taskbar the taskbar monitor sits. Stored as its name; one
@@ -951,10 +1117,54 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        Decimals, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
-        font_family, taskbar_name, taskbar_names, taskbar_swapped,
+        Decimals, DeskGraph, DeskStyle, DesktopMonitor, Limit, Metric, TaskbarMonitor,
+        TaskbarStyle, Thresholds, ValueFormat, font_family, taskbar_name, taskbar_names,
+        taskbar_swapped,
     };
     use std::collections::{BTreeMap, BTreeSet};
+
+    #[test]
+    fn the_desktop_monitors_sizes_and_names_are_kept_within_what_is_offered() {
+        let mut edited: DesktopMonitor = serde_json::from_value(serde_json::json!({
+            "style": "tiles",
+            "background": 240,
+            "zoom": 20,
+            "tilesWidth": 40,
+            "graph": "bar",
+            "graphs": { "cpu": "curve", "memory": "bar", "gpu": "fromANewerVersion" },
+            "titles": { "cpu": "  处理器 ", "memory": " " },
+            "names": {
+                "cpuTemperature": "核心", "sideways": "?",
+                "network": "收", "+network": "发", "+cpu": "?",
+            },
+            "swapped": ["network", "cpu"],
+        }))
+        .unwrap();
+        edited.sanitize();
+        assert_eq!(edited.style, DeskStyle::Tiles);
+        assert_eq!((edited.background, edited.zoom), (100, 75));
+        assert_eq!(edited.tiles_width, 164);
+        assert_eq!(edited.graph_of("cpu"), DeskGraph::Curve);
+        assert_eq!(edited.graph_of("memory"), DeskGraph::Bar);
+        // What every device shows is not kept for one of them.
+        assert!(!edited.graphs.contains_key("memory"));
+        assert_eq!(edited.titles.len(), 1);
+        assert_eq!(edited.titles["cpu"], "处理器");
+        // A pair's two rates each have one; a single value has no second.
+        assert_eq!(
+            edited.names.keys().collect::<Vec<_>>(),
+            ["+network", "cpuTemperature", "network"]
+        );
+        assert_eq!(edited.swapped.len(), 1);
+        // A value of the wrong kind leaves the others as they are.
+        let odd: DesktopMonitor = serde_json::from_value(serde_json::json!({
+            "style": "matrix", "zoom": "large", "background": -1, "tilesWidth": [], "wide": 3,
+        }))
+        .unwrap();
+        assert_eq!(odd.style, DeskStyle::Matrix);
+        assert_eq!((odd.background, odd.zoom, odd.tiles_width), (100, 100, 336));
+        assert!(odd.wide.is_empty());
+    }
 
     #[test]
     fn a_font_is_kept_by_name_and_one_that_does_not_read_is_the_default() {

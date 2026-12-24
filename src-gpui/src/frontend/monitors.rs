@@ -6,12 +6,14 @@
 //! default device, or of one GPU, disk or network adapter of several.
 use super::pages::components::{TASKBAR_STYLES, TaskbarChoice};
 use super::*;
+use crate::native_runtime::{Fixed, Stretch};
 use crate::settings::{
     DeskLayout, DeskStyle, DesktopMonitor, Metric, Reading, TaskbarStyle, ValueFormat, taskbar_name,
 };
+use argus_view_logic::desk_blocks::{Block, blocks, dragged_columns, dragged_width};
 use argus_view_logic::units::ByteUnit;
 use argus_view_logic::value_format::PRESETS;
-use desk::{Curve, Drawn};
+use desk::{Curve, Drawn, Inks, Shown};
 use std::collections::BTreeSet;
 
 mod desk;
@@ -216,7 +218,7 @@ pub(in crate::frontend) struct Monitors {
     /// The readings the taskbar monitor was last given, for the card of
     /// those it has no room for.
     taskbar_rows: Vec<TaskbarRow>,
-    /// The reading the components page asks a name on the taskbar for.
+    /// What the components page asks a name for.
     pub(in crate::frontend) naming: Option<Naming>,
     /// That reading on the taskbar under the name typed so far, and what it
     /// was drawn for.
@@ -227,6 +229,12 @@ pub(in crate::frontend) struct Monitors {
     /// The slider of the taskbar monitor's offset on the components page,
     /// made once and kept (`pages::components::offset`).
     pub(in crate::frontend) offset_slider: Option<Entity<gpui_kit::component::slider::SliderState>>,
+    /// Those of the desktop monitor's sizes, likewise
+    /// (`pages::components::desk`).
+    pub(in crate::frontend) desk_sliders: HashMap<
+        super::pages::components::DeskSlide,
+        Entity<gpui_kit::component::slider::SliderState>,
+    >,
 }
 
 /// A reading the taskbar monitor shows, as the card of those it has no
@@ -307,12 +315,26 @@ fn taskbar_image(
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
 
-/// A reading being given a name of its own on the taskbar: which, as saved
-/// (`Reading::text`), what it is called in full, and the control it was
-/// asked from, which the box opens beside.
+/// What a name of one's own is given to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::frontend) enum Named {
+    /// A reading on the taskbar, by `Reading::text`.
+    Taskbar,
+    /// A device in the desktop monitor's tiles or matrix, by `Block::key`.
+    DeskDevice,
+    /// A value of one, by `desk_name_of`.
+    DeskValue,
+}
+
+/// A name being given: to what, by the key it is kept under, what that is
+/// called in full, what it goes by without a name of its own (none for the
+/// taskbar's, which depends on what stands beside it: `usual_name`), and the
+/// control it was asked from, which the box opens beside.
 pub(in crate::frontend) struct Naming {
+    pub of: Named,
     pub key: String,
     pub title: String,
+    pub usual: Option<String>,
     pub anchor: String,
 }
 
@@ -371,6 +393,8 @@ fn gauges_visually_equal(a: &[Gauge], b: &[Gauge], layout: DeskLayout, style: De
             }
             (DeskLayout::Panel, DeskStyle::List) => left.parts.len() == 1,
             (DeskLayout::Panel, DeskStyle::Curves) => false,
+            // Drawn from their blocks (`Content::alike`).
+            (DeskLayout::Panel, DeskStyle::Tiles | DeskStyle::Matrix) => false,
         };
         if visible_bar && quantized_fraction(left.fraction) != quantized_fraction(right.fraction) {
             return false;
@@ -400,10 +424,60 @@ fn curves_visually_equal(a: &[Curve], b: &[Curve], layout: DeskLayout, style: De
     })
 }
 
-pub(in crate::frontend) struct DeskMonitor {
+/// How the list, the curves and the gauges draw `gauges` as `look` says,
+/// over a background `background` opaque.
+fn drawn<'a>(
+    gauges: &'a [Gauge],
+    curves: &'a [Curve],
+    look: &DesktopMonitor,
+    background: f32,
+    spots: Option<desk::Spots>,
+) -> Drawn<'a> {
+    Drawn {
+        gauges,
+        curves,
+        style: look.style,
+        grouping: look.grouping,
+        value_color: (look.value_color_mode == crate::settings::ColorMode::Custom)
+            .then(|| crate::settings::parse_hex_color(&look.value_color))
+            .flatten(),
+        background,
+        spots,
+    }
+}
+
+/// What the desktop monitor draws of a sample.
+struct Content {
     gauges: Vec<Gauge>,
-    /// The readings' recent values, by gauge, while it shows curves.
+    /// The readings' recent values, by gauge, in the curves' style.
     curves: Vec<Curve>,
+    /// The readings by device, for the tiles and the matrix.
+    blocks: Vec<Block>,
+}
+
+impl Content {
+    /// Whether both draw the same as `settings` say.
+    fn alike(&self, other: &Self, settings: &DesktopMonitor) -> bool {
+        if settings.style.blocks() {
+            return self.blocks == other.blocks;
+        }
+        let (layout, style) = (settings.layout, settings.style);
+        gauges_visually_equal(&self.gauges, &other.gauges, layout, style)
+            && curves_visually_equal(&self.curves, &other.curves, layout, style)
+    }
+}
+
+/// An edge of the monitor being dragged: the other one, where it stays, and
+/// how wide the content is to get, logical pixels.
+struct Stretching {
+    fixed: Fixed,
+    width: f32,
+    /// The button went up: once the window is that wide, it is over.
+    done: bool,
+}
+
+pub(in crate::frontend) struct DeskMonitor {
+    content: Content,
     settings: DesktopMonitor,
     hwnd: crate::shell::WindowHandle,
     /// The content's size as last laid out, logical pixels.
@@ -411,13 +485,13 @@ pub(in crate::frontend) struct DeskMonitor {
     /// The size and scale the window was last given; none until it first
     /// showed.
     placed: Option<(f32, f32, f32)>,
+    stretching: Option<Stretching>,
 }
 
 impl DeskMonitor {
     fn new(
         settings: DesktopMonitor,
-        gauges: Vec<Gauge>,
-        curves: Vec<Curve>,
+        content: Content,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -430,14 +504,31 @@ impl DeskMonitor {
             }
         })
         .detach();
-        Self {
-            gauges,
-            curves,
+        let this = Self {
+            content,
             settings,
             hwnd,
             measured: Rc::new(Cell::new((0., 0.))),
             placed: None,
-        }
+            stretching: None,
+        };
+        this.dress(window, cx);
+        this
+    }
+
+    /// Gives the window its zoom, and lets what lies behind it through while
+    /// its background is not all of it: the system then draws no edge and no
+    /// shadow around it, which would outline the content (`render` draws an
+    /// edge that fades).
+    fn dress(&self, window: &mut Window, cx: &mut App) {
+        window.set_content_zoom(f32::from(self.settings.zoom) / 100., cx);
+        let solid = desk::background(&self.settings) >= 1.;
+        window.set_background_appearance(if solid {
+            WindowBackgroundAppearance::Opaque
+        } else {
+            WindowBackgroundAppearance::Transparent
+        });
+        crate::shell::desk::set_framed(self.hwnd, solid);
     }
 
     fn displays_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -455,24 +546,34 @@ impl DeskMonitor {
     fn set(
         &mut self,
         settings: DesktopMonitor,
-        gauges: Vec<Gauge>,
-        curves: Vec<Curve>,
+        content: Content,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let window_attrs =
-            |s: &DesktopMonitor| (s.locked, s.opacity, s.click_through, s.topmost, s.position);
+        let window_attrs = |s: &DesktopMonitor| {
+            let stretches = s.stretches();
+            (
+                (s.locked, s.opacity, s.click_through, s.topmost),
+                (s.position, stretches),
+            )
+        };
         let restyled = window_attrs(&settings) != window_attrs(&self.settings);
-        let look = |s: &DesktopMonitor| (s.layout, s.style, s.grouping);
+        let look = |s: &DesktopMonitor| {
+            (
+                (s.layout, s.style, s.grouping, s.value_color_mode),
+                (s.background, s.zoom, s.tiles_width, s.columns),
+            )
+        };
         let relooked = look(&settings) != look(&self.settings)
-            || settings.value_color_mode != self.settings.value_color_mode
             || settings.value_color != self.settings.value_color;
-        let drawn_changed = relooked
-            || !gauges_visually_equal(&gauges, &self.gauges, settings.layout, settings.style)
-            || !curves_visually_equal(&curves, &self.curves, settings.layout, settings.style);
+        let redressed =
+            (settings.background, settings.zoom) != (self.settings.background, self.settings.zoom);
+        let drawn_changed = relooked || !content.alike(&self.content, &settings);
         self.settings = settings;
-        self.gauges = gauges;
-        self.curves = curves;
+        self.content = content;
+        if redressed {
+            self.dress(window, cx);
+        }
         if drawn_changed {
             cx.notify();
         }
@@ -481,33 +582,86 @@ impl DeskMonitor {
         }
     }
 
-    fn set_gauges(&mut self, gauges: Vec<Gauge>, curves: Vec<Curve>, cx: &mut Context<Self>) {
-        let changed = !gauges_visually_equal(
-            &gauges,
-            &self.gauges,
-            self.settings.layout,
-            self.settings.style,
-        ) || !curves_visually_equal(
-            &curves,
-            &self.curves,
-            self.settings.layout,
-            self.settings.style,
-        );
-        self.gauges = gauges;
-        self.curves = curves;
+    fn set_content(&mut self, content: Content, cx: &mut Context<Self>) {
+        let changed = !content.alike(&self.content, &self.settings);
+        self.content = content;
         if changed {
             cx.notify();
         }
     }
 
+    /// An edge was dragged: the content takes the nearest width it offers,
+    /// at once, and the edge across stays where it is. What to save, once
+    /// the button went up.
+    fn stretch(
+        &mut self,
+        stretch: &Stretch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<crate::settings::DesktopMonitorPatch> {
+        let scale = window.scale_factor();
+        let asked = stretch.width as f32 / scale;
+        let (width, changed) = if self.settings.style == DeskStyle::Matrix {
+            let widths = desk::matrix_widths(&self.content.blocks, window, cx);
+            let columns = dragged_columns(asked, widths, self.settings.columns);
+            let changed = std::mem::replace(&mut self.settings.columns, columns) != columns;
+            let width = widths
+                .into_iter()
+                .find(|(form, _)| *form == columns)
+                .map_or(asked, |(_, width)| width);
+            (width, changed)
+        } else {
+            let width = dragged_width(asked);
+            let changed = std::mem::replace(&mut self.settings.tiles_width, width) != width;
+            (f32::from(width), changed)
+        };
+        if changed {
+            cx.notify();
+        }
+        self.stretching = Some(Stretching {
+            fixed: stretch.fixed,
+            width,
+            done: stretch.done,
+        });
+        if !stretch.done {
+            return None;
+        }
+        let (_, y) = crate::shell::desk::position(self.hwnd);
+        let (wide, _) = crate::shell::desk::client_size(width, 0., scale);
+        let position = [stretch.fixed.left(wide), y];
+        self.settings.position = Some(position);
+        self.stretched();
+        let matrix = self.settings.style == DeskStyle::Matrix;
+        Some(crate::settings::DesktopMonitorPatch {
+            position: Some(position),
+            columns: matrix.then_some(self.settings.columns),
+            tiles_width: (!matrix).then_some(self.settings.tiles_width),
+            ..Default::default()
+        })
+    }
+
+    /// Forgets the edge dragged once the button is up and the window as
+    /// wide as it is to get.
+    fn stretched(&mut self) {
+        let placed = self.placed.map(|(width, _, _)| width);
+        self.stretching.take_if(|stretching| {
+            stretching.done && placed.is_some_and(|width| (width - stretching.width).abs() < 0.5)
+        });
+    }
+
     /// Gives the window `width` × `height` logical pixels and its settings:
-    /// where it opens the first time; later where it is, keeping its right
-    /// edge when it sits on the right half of its display; always inside
-    /// that display's work area.
+    /// where it opens the first time; later where it is, keeping the edge
+    /// across from one being dragged, or else its right edge when it sits on
+    /// the right half of its display; always inside that display's work
+    /// area.
     fn place(&mut self, width: f32, height: f32, window: &mut Window, cx: &mut Context<Self>) {
         let scale = window.scale_factor();
         let (wide, tall) = crate::shell::desk::client_size(width, height, scale);
         let (x, y) = match self.placed {
+            Some(_) if let Some(stretching) = &self.stretching => {
+                let (_, y) = crate::shell::desk::position(self.hwnd);
+                crate::shell::desk::stretched(stretching.fixed.left(wide), y, wide, tall)
+            }
             Some((before, _, at)) => {
                 let (x, y) = crate::shell::desk::position(self.hwnd);
                 crate::shell::desk::resized(x, y, (before * at).round() as i32, wide, tall)
@@ -521,6 +675,7 @@ impl DeskMonitor {
         };
         crate::shell::desk::show(self.hwnd, &self.settings, x, y, wide, tall);
         self.placed = Some((width, height, scale));
+        self.stretched();
         crate::shell::set_desktop_monitor_shown(true);
         window.bounds_changed(cx);
         window.refresh();
@@ -566,29 +721,47 @@ impl Render for DeskMonitor {
         let extent = Rc::new(Cell::new(None));
         // Where the groups are drawn, for the pointer resting on them.
         let spots = desk::Spots::default();
-        let shown = Drawn {
-            gauges: &self.gauges,
-            curves: &self.curves,
-            style: settings.style,
-            grouping: settings.grouping,
-            value_color: (settings.value_color_mode == crate::settings::ColorMode::Custom)
-                .then(|| crate::settings::parse_hex_color(&settings.value_color))
-                .flatten(),
-            spots: Some(spots.clone()),
-        };
-        let (width, content) = match settings.layout {
-            DeskLayout::Strip => {
+        let strip = settings.layout == DeskLayout::Strip;
+        let (width, content) = if settings.style.blocks() {
+            let shown = Shown {
+                blocks: &self.content.blocks,
+                look: settings,
+                inks: Inks::new(settings, &p),
+                spots: Some(spots.clone()),
+            };
+            let width = if strip {
+                self.room(scale)
+            } else {
+                desk::blocks_width(&shown, window, cx)
+            };
+            let content = if strip {
+                desk::blocks_strip(&shown, width, extent.clone(), &p, window, cx)
+            } else {
+                desk::blocks_panel(&shown, width, &p, window, cx)
+            };
+            (width, content)
+        } else {
+            let shown = drawn(
+                &self.content.gauges,
+                &self.content.curves,
+                settings,
+                desk::background(settings),
+                Some(spots.clone()),
+            );
+            if strip {
                 let room = self.room(scale);
                 (
                     room,
                     desk::strip(&shown, room, extent.clone(), &p, window, cx),
                 )
-            }
-            DeskLayout::Panel => {
+            } else {
                 let width = desk::panel_width(settings.style);
                 (width, desk::panel(&shown, Some(width), &p, window, cx))
             }
         };
+        let background = desk::background(settings);
+        // The system rounds the window's corners at its own scale.
+        let corner = px(8. * 100. / f32::from(settings.zoom.max(1)));
         div()
             .id("desktop-monitor")
             .role(Role::Group)
@@ -596,17 +769,23 @@ impl Render for DeskMonitor {
             .relative()
             .size_full()
             .overflow_hidden()
-            .bg(desk::ground(
-                settings.layout,
-                settings.style,
-                settings.grouping,
-                &p,
-                cx,
-            ))
+            .bg(desk::ground(settings, &p, cx))
             .text_color(p.ink)
             .text_size(theme::font(13.))
             .line_height(theme::line_height())
             .font_features(theme::tabular())
+            .when(background < 1., |monitor| {
+                // The round corners and the edge the system no longer gives
+                // it, the edge as faint as the background is.
+                monitor.rounded(corner).child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(corner)
+                        .border_1()
+                        .border_color(p.stroke_strong.opacity(background)),
+                )
+            })
             .child(
                 div()
                     .absolute()
@@ -839,36 +1018,49 @@ impl Desktop {
             return;
         }
         let gauges = self.monitor_gauges(&desktop.metrics);
-        let curves = self.desk_curves(&desktop, &gauges);
+        let content = self.desk_content(&desktop, gauges);
         match self.monitors.desk.clone() {
             Some(Open { window, view }) => {
                 let _ = window.update(cx, |_, window, cx| {
-                    view.update(cx, |view, cx| view.set(desktop, gauges, curves, window, cx))
+                    view.update(cx, |view, cx| view.set(desktop, content, window, cx))
                 });
             }
             None if self.monitors.desk_opening => {}
-            None => self.open_desk_monitor(desktop, gauges, curves, cx),
+            None => self.open_desk_monitor(desktop, content, cx),
         }
     }
 
-    /// The recent values the desktop monitor's curves show, by gauge; none
-    /// unless it shows curves.
-    fn desk_curves(&self, settings: &DesktopMonitor, gauges: &[Gauge]) -> Vec<Curve> {
-        if settings.layout == DeskLayout::Panel && settings.style == DeskStyle::Curves {
+    /// What the desktop monitor draws of `gauges` as `settings` say: with
+    /// their recent values where it shows them.
+    fn desk_content(&self, settings: &DesktopMonitor, gauges: Vec<Gauge>) -> Content {
+        let timeline = &self.charts.timeline;
+        if settings.style.blocks() {
+            return Content {
+                blocks: blocks(&gauges, Some(timeline), settings),
+                gauges,
+                curves: Vec::new(),
+            };
+        }
+        let curved = settings.layout == DeskLayout::Panel && settings.style == DeskStyle::Curves;
+        let curves = if curved {
             gauges
                 .iter()
-                .map(|gauge| desk_curve(&self.charts.timeline, gauge))
+                .map(|gauge| desk_curve(timeline, gauge))
                 .collect()
         } else {
             Vec::new()
+        };
+        Content {
+            gauges,
+            curves,
+            blocks: Vec::new(),
         }
     }
 
     fn open_desk_monitor(
         &mut self,
         settings: DesktopMonitor,
-        gauges: Vec<Gauge>,
-        curves: Vec<Curve>,
+        content: Content,
         cx: &mut Context<Self>,
     ) {
         let width = desk::panel_width(settings.style);
@@ -899,7 +1091,7 @@ impl Desktop {
         let creating = crate::graphics_startup::hold();
         let opened = gpui_kit::open_window(options, cx, move |window, cx| {
             crate::graphics_startup::opened(creating, window);
-            let view = cx.new(|cx| DeskMonitor::new(settings, gauges, curves, window, cx));
+            let view = cx.new(|cx| DeskMonitor::new(settings, content, window, cx));
             // Laid out off screen first; it shows at its place once its
             // height is known. This runs before the first frame, which
             // GPUI draws before the window reaches `desk_monitor_opened`.
@@ -1162,8 +1354,8 @@ impl Desktop {
         } else if let Some(Open { view, .. }) = self.monitors.desk.clone() {
             let settings = &view.read(cx).settings;
             let gauges = self.monitor_gauges(&settings.metrics);
-            let curves = self.desk_curves(settings, &gauges);
-            view.update(cx, |view, cx| view.set_gauges(gauges, curves, cx));
+            let content = self.desk_content(settings, gauges);
+            view.update(cx, |view, cx| view.set_content(content, cx));
         }
         self.refresh_taskbar_monitor();
         self.monitors.heat.sweep(std::time::Instant::now());
@@ -1186,6 +1378,18 @@ impl Desktop {
                 position: Some(*position),
                 ..Default::default()
             },
+            DesktopMonitorEvent::Stretch(stretch) => {
+                let Some(Open { window: desk, view }) = self.monitors.desk.clone() else {
+                    return;
+                };
+                let patch = desk.update(cx, |_, window, cx| {
+                    view.update(cx, |view, cx| view.stretch(stretch, window, cx))
+                });
+                if let Ok(Some(patch)) = patch {
+                    self.desk_look(patch, window, cx);
+                }
+                return;
+            }
             DesktopMonitorEvent::Menu(DeskMenuAction::Topmost) => {
                 crate::settings::DesktopMonitorPatch {
                     topmost: Some(!current.topmost),
@@ -1689,14 +1893,17 @@ impl Desktop {
         }
     }
 
-    /// The desktop monitor's panel in `style` for the components page: its
-    /// first two groups, as wide as it is given.
+    /// The desktop monitor in `style` for the components page: the first two
+    /// groups of its panel, as wide as it is given, or its strip in one row.
     pub(in crate::frontend) fn desk_preview(
         &self,
         style: DeskStyle,
+        layout: DeskLayout,
         window: &Window,
         cx: &App,
     ) -> AnyElement {
+        /// Wider than any card: the strip stays in one row.
+        const ROOM: f32 = 2000.;
         let desktop = &self.held.settings.desktop_monitor;
         let all = self.preview_gauges(&desktop.metrics);
         let ranges = desk::groups(&all);
@@ -1704,45 +1911,98 @@ impl Desktop {
             .get(1)
             .or(ranges.first())
             .map_or(0, |range| range.end);
-        let shown = &all[..end];
-        let curves = if style == DeskStyle::Curves {
-            shown
-                .iter()
-                .map(|gauge| desk_curve(&self.charts.timeline, gauge))
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let p = self.nav.palette;
-        let shown = Drawn {
-            gauges: shown,
-            curves: &curves,
+        // In that style over a whole background, its tiles under one
+        // another, its matrix in its narrowest form.
+        let look = DesktopMonitor {
             style,
-            grouping: desktop.grouping,
-            value_color: (desktop.value_color_mode == crate::settings::ColorMode::Custom)
-                .then(|| crate::settings::parse_hex_color(&desktop.value_color))
-                .flatten(),
-            spots: None,
+            layout,
+            background: 100,
+            columns: crate::settings::DeskColumns::Brief,
+            ..desktop.clone()
+        };
+        let content = self.desk_content(&look, all[..end].to_vec());
+        let p = self.nav.palette;
+        let strip = layout == DeskLayout::Strip;
+        let panel = if style.blocks() {
+            let shown = Shown {
+                blocks: &content.blocks,
+                look: &look,
+                inks: Inks::new(&look, &p),
+                spots: None,
+            };
+            if strip {
+                desk::blocks_strip(&shown, ROOM, Rc::default(), &p, window, cx)
+            } else {
+                let width = f32::from(*crate::settings::TILES_WIDTH.start());
+                desk::blocks_panel(&shown, width, &p, window, cx)
+                    .when(style == DeskStyle::Tiles, |panel| panel.w_full())
+            }
+        } else {
+            let shown = drawn(&content.gauges, &content.curves, &look, 1., None);
+            if strip {
+                desk::strip(&shown, ROOM, Rc::default(), &p, window, cx)
+            } else {
+                desk::panel(&shown, None, &p, window, cx)
+            }
         };
         div()
-            .w_full()
+            // Those that do not take the width they are given run on past
+            // the card's edge.
+            .map(|preview| {
+                if strip || style == DeskStyle::Matrix {
+                    preview.flex_none().min_w_full()
+                } else {
+                    preview.w_full()
+                }
+            })
             .rounded(px(6.))
             .overflow_hidden()
             .border_1()
             .border_color(p.stroke_strong)
-            .bg(desk::ground(
-                DeskLayout::Panel,
-                style,
-                desktop.grouping,
-                &p,
-                cx,
-            ))
+            .bg(desk::ground(&look, &p, cx))
             .text_color(p.ink)
             .text_size(theme::font(13.))
             .line_height(theme::line_height())
             .font_features(theme::tabular())
-            .child(desk::panel(&shown, None, &p, window, cx))
+            .child(panel)
             .into_any_element()
+    }
+
+    /// The desktop monitor's tiles or matrix as its settings have them, for
+    /// the components page: with every reading, in a panel, over what is
+    /// behind it.
+    pub(in crate::frontend) fn desk_live_preview(&self, window: &Window, cx: &App) -> AnyElement {
+        let desktop = &self.held.settings.desktop_monitor;
+        let gauges = self.preview_gauges(&desktop.metrics);
+        let content = self.desk_content(desktop, gauges);
+        let p = self.nav.palette;
+        let shown = Shown {
+            blocks: &content.blocks,
+            look: desktop,
+            inks: Inks::new(desktop, &p),
+            spots: None,
+        };
+        let background = desk::background(desktop);
+        let width = desk::blocks_width(&shown, window, cx);
+        div()
+            .flex_none()
+            .rounded(px(8.))
+            .overflow_hidden()
+            .border_1()
+            .border_color(p.stroke_strong.opacity(background))
+            .bg(desk::ground(desktop, &p, cx))
+            .text_color(p.ink)
+            .text_size(theme::font(13.))
+            .line_height(theme::line_height())
+            .font_features(theme::tabular())
+            .child(desk::blocks_panel(&shown, width, &p, window, cx))
+            .into_any_element()
+    }
+
+    /// The desktop monitor's blocks as `look` has them, for the components
+    /// page to list them, name them and choose what each shows.
+    pub(in crate::frontend) fn desk_blocks(&self, look: &DesktopMonitor) -> Vec<Block> {
+        blocks(&self.preview_gauges(&look.metrics), None, look)
     }
 
     /// What the tests read of the monitors (`inspectLayout.monitors`).
@@ -1759,10 +2019,25 @@ impl Desktop {
                 "layout": view.settings.layout,
                 "style": view.settings.style,
                 "grouping": view.settings.grouping,
-                "groups": desk::groups(&view.gauges).len(),
+                "background": view.settings.background,
+                "zoom": view.settings.zoom,
+                "columns": view.settings.columns,
+                "groups": desk::groups(&view.content.gauges).len(),
                 "spots": crate::shell::desk::spot_count(),
-                "curves": view.curves.iter().map(Vec::len).collect::<Vec<_>>(),
-                "rows": view.gauges.iter().map(|gauge| json!({
+                "curves": view.content.curves.iter().map(Vec::len).collect::<Vec<_>>(),
+                // The tiles' or the matrix's devices: their names, what
+                // each shows beside its values, and those values.
+                "blocks": view.content.blocks.iter().map(|block| json!({
+                    "key": block.key,
+                    "title": block.title,
+                    "graph": block.graph,
+                    "wide": block.wide,
+                    "curve": block.curve.iter().map(Vec::len).collect::<Vec<_>>(),
+                    "values": block.main.iter().chain(&block.rest)
+                        .map(|value| format!("{} {}", value.mark, value.text).trim().to_owned())
+                        .collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
+                "rows": view.content.gauges.iter().map(|gauge| json!({
                     "metric": gauge.reading.text(),
                     "values": gauge.parts.iter().map(|part| part.text.clone()).collect::<Vec<_>>(),
                     "level": match gauge.level {
@@ -1825,8 +2100,13 @@ impl Desktop {
                 "rect": rect,
                 "parts": parts,
             })),
-            // The box asking a reading's name on the taskbar, while open.
+            // The box asking a name, while open.
             "naming": self.monitors.naming.as_ref().map(|naming| json!({
+                "of": match naming.of {
+                    Named::Taskbar => "taskbar",
+                    Named::DeskDevice => "deskDevice",
+                    Named::DeskValue => "deskValue",
+                },
                 "reading": naming.key,
                 "title": naming.title,
                 "typed": self
@@ -1880,6 +2160,7 @@ mod tests {
         Gauge {
             reading: Reading::parse(reading).unwrap(),
             name: reading.to_uppercase(),
+            device: String::new(),
             short: reading.to_uppercase(),
             parts: vec![Part {
                 mark: String::new(),

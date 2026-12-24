@@ -232,9 +232,12 @@
     },
     "style": {
       "title": "Estilo",
+      "tiles": "Mosaicos",
+      "matrix": "Matriz",
       "list": "Lista",
       "curves": "Curvas",
-      "gauges": "Indicadores"
+      "gauges": "Indicadores",
+      "classic": "Clásico"
     },
     "grouping": {
       "title": "Agrupación",
@@ -254,7 +257,8 @@
       "desc": "Los clics y arrastres llegan a la ventana de debajo. Una vez activada, esta opción solo se puede desactivar en esta página."
     },
     "opacity": {
-      "title": "Opacidad"
+      "title": "Opacidad",
+      "desc": "Se aplica a toda la ventana, incluidos el texto y los gráficos."
     },
     "menu": {
       "open": "Abrir Argus",
@@ -263,10 +267,49 @@
       "settings": "Configuración de componentes…",
       "hide": "Desactivar el monitor de escritorio",
       "look": "Disposición",
+      "tiles": "Panel de mosaicos",
+      "matrix": "Panel de matriz",
       "list": "Panel de lista",
       "curves": "Panel de curvas",
       "gauges": "Panel de indicadores",
       "strip": "Franja"
+    },
+    "background": {
+      "title": "Opacidad del fondo",
+      "desc": "Solo afecta al fondo y los bordes; el texto y los gráficos siguen nítidos.",
+      "fixed": "Argus se ejecuta con ventanas opacas, por lo que esto no tiene efecto."
+    },
+    "zoom": {
+      "title": "Zoom",
+      "desc": "El tamaño del texto y los gráficos del monitor."
+    },
+    "width": {
+      "title": "Ancho",
+      "desc": "Si la posición no está bloqueada, también puede arrastrar el borde izquierdo o derecho de la ventana.",
+      "brief": "Breve",
+      "full": "Completo",
+      "double": "Dos columnas"
+    },
+    "graph": {
+      "title": "Gráfico",
+      "desc": "Lo que los mosaicos muestran junto a sus valores. El cambio afecta a todos los dispositivos; elija otro para uno solo en Dispositivos.",
+      "curve": "Curva",
+      "bar": "Barra",
+      "none": "Ninguno"
+    },
+    "devices": {
+      "title": "Dispositivos",
+      "desc": "Seleccione el nombre de un dispositivo o una lectura para cambiarlo; solo para el monitor de escritorio.",
+      "wide": "Doble ancho",
+      "swap": "Intercambiar las dos lecturas"
+    },
+    "name": {
+      "open": "Cambiar el nombre en el monitor de escritorio",
+      "label": "Nombre en el monitor de escritorio",
+      "hint": "Solo para el monitor de escritorio; hasta {max} caracteres. Déjelo vacío para usar el nombre predeterminado."
+    },
+    "preview": {
+      "title": "Vista previa"
     }
   },
   "taskbar": {

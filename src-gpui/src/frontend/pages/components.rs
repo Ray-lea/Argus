@@ -5,6 +5,7 @@
 //! (`thresholds`); a planned one is listed with what it will be. A list of
 //! the sections on the left follows the scroll (`section_rail`).
 mod color_picker;
+mod desk;
 mod names;
 mod offset;
 mod swap;
@@ -12,6 +13,7 @@ mod thresholds;
 mod value_format;
 
 pub(in crate::frontend) use color_picker::HEX_INPUT_KEY;
+pub(in crate::frontend) use desk::DeskSlide;
 pub(in crate::frontend) use names::NAME_BOX;
 
 use super::section_rail::{RailEntry, RailSection, SectionCard};
@@ -1441,9 +1443,18 @@ impl Desktop {
             )
         });
         let panel = monitor.layout == DeskLayout::Panel;
-        let style = panel.then(|| self.desk_style_card(monitor.style, window, cx));
-        // Gauges are tiles: set apart already.
-        let grouping = (panel && monitor.style != DeskStyle::Gauges).then(|| {
+        let style = self.desk_style_card(&monitor, window, cx);
+        let blocks = if monitor.style.blocks() {
+            self.desk_block_cards(&monitor, window, cx)
+        } else {
+            Vec::new()
+        };
+        let zoom = self.desk_slide_card(DeskSlide::Zoom, "SearchIcon", &monitor, window, cx);
+        let background =
+            self.desk_slide_card(DeskSlide::Background, "AppIcon", &monitor, window, cx);
+        // The tiles, the matrix and the gauges set them apart already.
+        let grouping = panel && matches!(monitor.style, DeskStyle::List | DeskStyle::Curves);
+        let grouping = grouping.then(|| {
             use crate::settings::DeskGrouping;
             let segments = self.segments(
                 "setting-desktopGrouping",
@@ -1504,8 +1515,10 @@ impl Desktop {
             )
             .folded("desktopLayout", on),
         ];
-        cards.extend(style.map(|card| card.folded("desktopStyle", on)));
+        cards.push(style.folded("desktopStyle", on));
+        cards.extend(blocks.into_iter().map(|(key, card)| card.folded(key, on)));
         cards.extend(grouping.map(|card| card.folded("desktopGrouping", on)));
+        cards.push(zoom.folded("desktopZoom", on));
         let looks = [
             self.setting_text(
                 "desktopColor",
@@ -1552,26 +1565,21 @@ impl Desktop {
                 "components.desktop.clickThrough.desc",
                 vec![through],
             ),
-            {
-                let title = label("components.desktop.opacity.title");
-                SectionCard::new(
-                    self.setting(
-                        "desktopOpacity",
-                        self.glyph("EyeIcon"),
-                        title.clone(),
-                        None,
-                        None,
-                        vec![opacity],
-                    ),
-                    [title],
-                )
-            },
+            background,
+            self.setting_text(
+                "desktopOpacity",
+                "EyeIcon",
+                "components.desktop.opacity.title",
+                "components.desktop.opacity.desc",
+                vec![opacity],
+            ),
         ];
         let keys = [
             "desktopColor",
             "desktopTopmost",
             "desktopLocked",
             "desktopClickThrough",
+            "desktopBackground",
             "desktopOpacity",
         ];
         cards.extend(
@@ -1581,109 +1589,6 @@ impl Desktop {
                 .map(|(card, key)| card.folded(key, on)),
         );
         cards
-    }
-
-    /// The desktop monitor's panel styles: a card each with the panel's
-    /// first two groups in that style, as wide as the card, and its name
-    /// beside a radio mark; a click chooses one.
-    fn desk_style_card(
-        &mut self,
-        chosen: DeskStyle,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> SectionCard {
-        let p = self.nav.palette;
-        let (test, anchors) = (self.options.test, self.nav.anchors.clone());
-        let cards = [DeskStyle::List, DeskStyle::Curves, DeskStyle::Gauges]
-            .into_iter()
-            .map(|style| {
-                let on = style == chosen;
-                let key = String::from(style);
-                let name = label(&format!("components.desktop.style.{key}"));
-                let anchor = SharedString::from(format!("desktopStyle-{key}"));
-                Button::new(anchor.clone())
-                    .relative()
-                    .flex_1()
-                    .min_w(px(180.))
-                    .flex_col()
-                    .items_stretch()
-                    .justify_start()
-                    .gap(px(6.))
-                    .p(px(4.))
-                    .rounded(px(7.))
-                    .border_1()
-                    .border_color(if on { p.accent } else { p.stroke_strong })
-                    .when(on, |card| card.bg(p.accent.opacity(0.08)))
-                    .hover(move |card| card.bg(if on { p.accent.opacity(0.12) } else { p.hover }))
-                    .active(move |card| card.bg(p.press))
-                    .role(Role::RadioButton)
-                    .aria_toggled(if on { Toggled::True } else { Toggled::False })
-                    .accessibility_label(name.clone())
-                    .child(
-                        div()
-                            .h(px(DESK_PREVIEW))
-                            .rounded(px(4.))
-                            .bg(p.layer)
-                            .overflow_hidden()
-                            .p(px(8.))
-                            // Cut short below on purpose (`DESK_PREVIEW`).
-                            .child(crate::frontend::crop::partly_shown(
-                                self.desk_preview(style, window, cx),
-                                point(false, true),
-                            )),
-                    )
-                    .child(style_caption(name, on, p))
-                    // Where tests take hold of it.
-                    .when(test, |card| {
-                        let anchors = anchors.clone();
-                        card.child(
-                            canvas(
-                                move |bounds, _, _| {
-                                    anchors.borrow_mut().insert(anchor.clone(), bounds);
-                                },
-                                |_, _, _, _| {},
-                            )
-                            .absolute()
-                            .inset_0(),
-                        )
-                    })
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.desk_look(
-                            crate::settings::DesktopMonitorPatch {
-                                style: Some(style),
-                                ..Default::default()
-                            },
-                            window,
-                            cx,
-                        );
-                    }))
-                    .into_any_element()
-            })
-            .collect::<Vec<_>>();
-        let body = div()
-            .flex()
-            .flex_wrap()
-            .gap(px(STYLE_GAP))
-            .children(cards)
-            .into_any_element();
-        let title = label("components.desktop.style.title");
-        let mut terms = vec![title.clone()];
-        terms.extend(
-            [DeskStyle::List, DeskStyle::Curves, DeskStyle::Gauges]
-                .into_iter()
-                .map(|style| label(&format!("components.desktop.style.{}", String::from(style)))),
-        );
-        let element = self.setting_card(
-            "desktopStyle",
-            self.glyph("ThemeIcon"),
-            title,
-            None,
-            None,
-            Vec::new(),
-            Some(body),
-        );
-        SectionCard::new(element, terms)
     }
 
     /// A change to the desktop monitor's look: shown at once, on this page

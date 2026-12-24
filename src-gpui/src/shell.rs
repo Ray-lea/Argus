@@ -159,16 +159,25 @@ pub(crate) fn window_title(window: &gpui_kit::gpui::Window) -> String {
 /// Rounds a pop-up's corners and keeps the system's border along them, as
 /// the system's own flyouts have it: GPUI takes the border off pop-ups.
 pub(crate) fn round_corners(hwnd: HWND) {
+    set_edge(hwnd, true);
+}
+
+/// Has the system round a pop-up's corners and draw its border and shadow
+/// along them, or leave its edges alone.
+fn set_edge(hwnd: HWND, on: bool) {
+    // Fails before Windows 11, which does neither.
+    let (corners, border) = if on {
+        (DWMWCP_ROUND, DWMWA_COLOR_DEFAULT)
+    } else {
+        (DWMWCP_DONOTROUND, DWMWA_COLOR_NONE)
+    };
     unsafe {
-        let round = DWMWCP_ROUND;
         let _ = DwmSetWindowAttribute(
             hwnd,
             DWMWA_WINDOW_CORNER_PREFERENCE,
-            (&raw const round).cast(),
-            size_of_val(&round) as u32,
+            (&raw const corners).cast(),
+            size_of_val(&corners) as u32,
         );
-        // Fails before Windows 11, which draws no such border.
-        let border = DWMWA_COLOR_DEFAULT;
         let _ = DwmSetWindowAttribute(
             hwnd,
             DWMWA_BORDER_COLOR,
