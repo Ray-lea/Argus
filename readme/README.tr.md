@@ -102,7 +102,7 @@ Süreler, boşta çalışan bir bilgisayarda fare tıklamasından (soğuk başla
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Görev Yöneticisi değiştirme</b><br><a href="../docs-en/architecture/task-manager.md">Windows Görev Yöneticisi'nin yerini alabilir</a> (İngilizce) ve <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> ile açılabilir; yeni görevler çalıştırır ve Windows Gezgini'ni yeniden başlatır. Yeni görev çalıştır, “Şu kimlikle çalıştır” altında beş seçenek sunar.</td>
-<td width="50%" valign="top"><b>Görünüm ve diller</b><br>Sistem vurgu rengini ve açık veya koyu temayı izleyen Mica arka planı; 14 arayüz dili</td>
+<td width="50%" valign="top"><b>Görünüm ve diller</b><br>Sistem vurgu rengini ve açık veya koyu temayı izleyen Mica arka planı; 15 arayüz dili</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Uygulama içi güncellemeler</b><br>Kararlı ve Beta kanalları, arka planda indirme ve uygulama içi sürüm notları</td>
