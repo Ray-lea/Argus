@@ -99,12 +99,42 @@
       "wait": 200
     },
     {
-      "control": { "page": "network", "pointerOutside": true },
+      "control": {
+        "page": "network",
+        "pointerOutside": true,
+        "data": {
+          "connections": [
+            {
+              "protocol": "tcp",
+              "ipv6": false,
+              "localAddress": "127.0.0.1",
+              "localPort": 8080,
+              "remoteAddress": null,
+              "remotePort": null,
+              "state": "listen",
+              "pid": 10068
+            },
+            {
+              "protocol": "tcp",
+              "ipv6": true,
+              "localAddress": "::1",
+              "localPort": 443,
+              "remoteAddress": "2001:db8::1",
+              "remotePort": 50000,
+              "state": "established",
+              "pid": 10069
+            }
+          ]
+        }
+      },
       "wait": 400
     },
     {
       "control": { "keys": ["ctrl-f"] },
       "wait": 300,
+      "inspect": "layout",
+      "label": "network-field-suggest",
+      "expect": { "visibility.pids": [10068, 10069] },
       "capture": "network-field-suggest"
     },
     {
@@ -121,8 +151,22 @@
       "wait": 300,
       "inspect": "layout",
       "label": "network-after-tab",
-      "expect": { "keyboardFocus": "titleSearch" },
+      "expect": { "keyboardFocus": "titleSearch", "visibility.pids": [10069] },
       "capture": "network-after-tab"
+    },
+    {
+      "control": { "keys": ["escape"] },
+      "wait": 200,
+      "inspect": "layout",
+      "label": "network-first-escape",
+      "expect": { "keyboardFocus": "titleSearch", "visibility.pids": [10069] }
+    },
+    {
+      "control": { "keys": ["escape"] },
+      "wait": 200,
+      "inspect": "layout",
+      "label": "network-second-escape",
+      "expect": { "keyboardFocus": "page", "visibility.pids": [10068, 10069] }
     }
   ]
 }

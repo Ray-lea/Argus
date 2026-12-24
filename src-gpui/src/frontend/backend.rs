@@ -1428,7 +1428,7 @@ impl Desktop {
                     let Some(app) = key.strip_prefix(lists::APP_PREFIX) else {
                         return;
                     };
-                    if self.process.searching() {
+                    if self.process.searching_in(self.nav.page) {
                         return;
                     }
                     if !self.net_lists.connection_folds.remove(app) {
@@ -1656,10 +1656,6 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if std::mem::take(&mut self.process.search_suggest.swallowed_key) {
-            cx.stop_propagation();
-            return;
-        }
         let key = event.keystroke.key.as_str();
         let m = event.keystroke.modifiers;
         if self.process.details_hold.is_some() {
@@ -1855,7 +1851,10 @@ impl Desktop {
         {
             if let Some(index) = selected {
                 let row = self.process.rows[index].clone();
-                if row.expandable && row.expanded == (key == "left") && !self.process.searching() {
+                if row.expandable
+                    && row.expanded == (key == "left")
+                    && !self.process.searching_in(self.nav.page)
+                {
                     self.act(FrontendAction::Fold(row.key), window, cx);
                 } else {
                     let next = if key == "right" && row.expanded {

@@ -735,7 +735,7 @@ pub fn completions(
             .filter(|(value, _, _)| prefix.is_empty() || fold(value).starts_with(&prefix))
             .map(|(value, label_key, label_literal)| {
                 let formatted = if value.chars().any(char::is_whitespace) {
-                    format!("{}:{value:?} ", spec.name)
+                    format!("{}:\"{value}\" ", spec.name)
                 } else {
                     format!("{}:{value} ", spec.name)
                 };
@@ -813,8 +813,14 @@ pub fn apply_completion(
     let end = clamp_char_boundary(text, replace.end).max(start);
     let before = &text[..start];
     let after = &text[end..];
-    // Avoid doubling whitespace when a value completion already ends with a space.
-    let insert = if item.insert.ends_with(' ') && after.starts_with(char::is_whitespace) {
+    // Avoid doubling whitespace when a value completion already ends with a space;
+    // keep the cursor after the preserved whitespace so the user can type the next term.
+    let trailing_ws = if item.insert.ends_with(' ') && after.starts_with(char::is_whitespace) {
+        after.chars().next().map_or(0, char::len_utf8)
+    } else {
+        0
+    };
+    let insert = if trailing_ws > 0 {
         item.insert.trim_end_matches(' ')
     } else {
         item.insert.as_str()
@@ -822,7 +828,7 @@ pub fn apply_completion(
     let mut out = String::with_capacity(before.len() + insert.len() + after.len());
     out.push_str(before);
     out.push_str(insert);
-    let new_cursor = out.len();
+    let new_cursor = out.len() + trailing_ws;
     out.push_str(after);
     (out, new_cursor)
 }
@@ -1019,8 +1025,14 @@ mod tests {
         assert_eq!(after_space.kind, CompletionKind::Fields);
         assert_eq!(after_space.replace, 11..11);
 
-        // Dynamic users appear in `user:` completions on Processes.
-        let users = vec!["Alice".to_owned(), "Bob Smith".to_owned()];
+        // Dynamic users appear in `user:` completions on Processes, including
+        // ordinary spaces and Unicode whitespace (e.g. U+00A0).
+        let nbsp_user = "Carol\u{00a0}Lee".to_owned();
+        let users = vec![
+            "Alice".to_owned(),
+            "Bob Smith".to_owned(),
+            nbsp_user.clone(),
+        ];
         let user_vals = completions(SearchScope::Processes, "user:", 5, &users).unwrap();
         assert_eq!(user_vals.kind, CompletionKind::Values { field: "user" });
         assert!(user_vals.items.iter().any(|i| i.display == "system"));
@@ -1031,6 +1043,20 @@ mod tests {
             .find(|i| i.display == "Bob Smith")
             .unwrap();
         assert_eq!(bob.insert, "user:\"Bob Smith\" ");
+        let carol = user_vals
+            .items
+            .iter()
+            .find(|i| i.display == nbsp_user)
+            .unwrap();
+        assert_eq!(carol.insert, "user:\"Carol\u{00a0}Lee\" ");
+        let parsed = StructuredQuery::parse(SearchScope::Processes, &carol.insert);
+        assert_eq!(
+            parsed.branches()[0],
+            vec![Clause::Field {
+                field: "user",
+                value: fold(&nbsp_user),
+            }]
+        );
     }
 
     #[test]
@@ -1056,5 +1082,15 @@ mod tests {
         let (out, cursor) = apply_completion(text, set.replace, pid);
         assert_eq!(out, "pid: | state:listen");
         assert_eq!(cursor, 4);
+
+        // When a value completion trims its duplicate trailing space before
+        // existing whitespace, the cursor still advances past that whitespace.
+        let text = "proto:t | state:listen";
+        let set = completions(SearchScope::Network, text, 7, &[]).unwrap();
+        let tcp6 = set.items.iter().find(|i| i.display == "tcp6").unwrap();
+        let (out, cursor) = apply_completion(text, set.replace, tcp6);
+        assert_eq!(out, "proto:tcp6 | state:listen");
+        assert_eq!(cursor, 11);
+        assert_eq!(&out[cursor..], "| state:listen");
     }
 }

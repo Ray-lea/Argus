@@ -17,8 +17,6 @@ pub(in crate::frontend) struct SearchSuggestState {
     /// Set when the user presses Esc while the box has text; cleared on edit,
     /// re-focus, or page switch.
     pub dismissed: bool,
-    /// Set by `intercept_keystrokes` so the follow-up `KeyDownEvent` is ignored.
-    pub swallowed_key: bool,
     /// Scroll state of the suggestion list so arrow keys keep the selection visible.
     pub scroll: ScrollHandle,
     /// Last `(page, query, cursor)` seen, so selection resets when candidates change.
@@ -31,7 +29,6 @@ impl Default for SearchSuggestState {
             selected: 0,
             navigated: false,
             dismissed: false,
-            swallowed_key: false,
             scroll: ScrollHandle::new(),
             last_context: (None, String::new(), 0),
         }
@@ -148,7 +145,6 @@ impl Desktop {
                 self.process.search_suggest.selected = next;
                 self.process.search_suggest.navigated = true;
                 self.process.search_suggest.reveal(next);
-                self.process.search_suggest.swallowed_key = true;
                 cx.notify();
                 true
             }
@@ -157,14 +153,12 @@ impl Desktop {
                 self.process.search_suggest.selected = next;
                 self.process.search_suggest.navigated = true;
                 self.process.search_suggest.reveal(next);
-                self.process.search_suggest.swallowed_key = true;
                 cx.notify();
                 true
             }
             "tab" => {
                 let item = set.items[current].clone();
                 self.apply_search_completion(set.replace, &item, window, cx);
-                self.process.search_suggest.swallowed_key = true;
                 true
             }
             "enter" => {
@@ -175,7 +169,6 @@ impl Desktop {
                 if should_apply {
                     let item = set.items[current].clone();
                     self.apply_search_completion(set.replace, &item, window, cx);
-                    self.process.search_suggest.swallowed_key = true;
                     true
                 } else {
                     self.process.search_suggest.dismissed = true;
@@ -187,7 +180,6 @@ impl Desktop {
                 if !self.process.query.is_empty() {
                     // Close only the suggestion menu when the user has text in
                     // the box; pressing Esc a second time clears the query.
-                    self.process.search_suggest.swallowed_key = true;
                     cx.notify();
                     true
                 } else {

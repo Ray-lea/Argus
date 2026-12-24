@@ -2256,7 +2256,7 @@ impl Desktop {
                     FrontendAction::Fold(row.key.clone()),
                 )
                 // Every match shows while searching: headings cannot fold.
-                .disabled(self.process.searching()),
+                .disabled(self.process.searching_in(self.nav.page)),
                 MenuItem::separator(),
                 reveal,
                 end,

@@ -297,10 +297,12 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                                     let loc = label(&format!("services.state.{}", s.state));
                                     matches_enum(s.state, Some(&loc), value)
                                 }
-                                "start" => s.start_type.is_some_and(|st| {
-                                    let loc = label(&format!("services.startType.{st}"));
-                                    matches_enum(st, Some(&loc), value)
-                                }),
+                                "start" => {
+                                    s.pending_start_type.or(s.start_type).is_some_and(|st| {
+                                        let loc = label(&format!("services.startType.{st}"));
+                                        matches_enum(st, Some(&loc), value)
+                                    })
+                                }
                                 "path" => s
                                     .path
                                     .as_deref()
@@ -1529,10 +1531,10 @@ mod tests {
         assert_eq!(conn_pids("::1"), [10069]);
         assert_eq!(conn_pids("pid:"), [2048, 10068, 10069]);
 
-        // Services: `pid:`, `state:`, `start:`, `account:`, AND/OR.
+        // Services: `pid:`, `state:`, `start:` (including pending_start_type), `account:`, AND/OR.
         let services: Vec<Arc<ServiceInfo>> = [
             json!({"name": "Dnscache", "displayName": "DNS Client", "state": "running", "startType": "auto", "pid": 1200, "account": "NT AUTHORITY\\NetworkService"}),
-            json!({"name": "Spooler", "displayName": "Print Spooler", "state": "stopped", "startType": "manual", "pid": 0, "account": "LocalSystem"}),
+            json!({"name": "Spooler", "displayName": "Print Spooler", "state": "stopped", "startType": "auto", "pendingStartType": "manual", "pid": 0, "account": "LocalSystem"}),
         ]
         .into_iter()
         .map(|value| Arc::new(serde_json::from_value(value).unwrap()))
@@ -1547,6 +1549,7 @@ mod tests {
         };
         assert_eq!(svc_names("pid:12"), ["Dnscache"]);
         assert_eq!(svc_names("state:stopped start:manual"), ["Spooler"]);
+        assert_eq!(svc_names("start:auto"), ["Dnscache"]);
         assert_eq!(svc_names("account:networkservice"), ["Dnscache"]);
         assert_eq!(
             svc_names("pid:1200 | name:spooler"),
