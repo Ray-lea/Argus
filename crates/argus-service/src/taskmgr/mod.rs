@@ -125,7 +125,7 @@ mod tests {
     use super::state::{Journal, Observation, Phase, Store};
     use super::status::{
         conflict_found, found_log, held_by_other, journal_state, make_failure, make_status,
-        older_interface, read_failure_at, whole,
+        older_interface, pin_folder, read_failure_at, whole,
     };
     use super::*;
     use argus_core::i18n::{Locale, text_in};
@@ -430,6 +430,49 @@ mod tests {
         };
         assert!(held_by_other(&foreign, &ours) && held_by_other(&filtered, &ours));
         assert!(!held_by_other(&argus, &ours) && !held_by_other(&clean, &ours));
+    }
+
+    #[test]
+    fn an_absent_service_folder_is_logged_only_where_one_is_expected() {
+        use argus_core::diagnostics::{capture_helper_failures, captured_failures};
+        capture_helper_failures();
+        // A folder of its own each time: repeated warnings are not logged.
+        let folder = || std::env::temp_dir().join(format!("argus-taskmgr-{}", id().unwrap()));
+        let logged = |dir: &Path| {
+            let name = dir.file_name().unwrap().to_str().unwrap();
+            captured_failures().iter().any(|failure| {
+                failure.message.contains("protected path rejected")
+                    && failure.message.contains(name)
+            })
+        };
+        let clean = Observation::default();
+        let redirected = Observation {
+            debugger: Some(Value::string("launcher.exe --task-manager")),
+            filtered: false,
+        };
+        let filtered = Observation {
+            debugger: None,
+            filtered: true,
+        };
+        for (live, registered, expected) in [
+            (&clean, false, false),
+            (&clean, true, true),
+            (&redirected, false, true),
+            (&filtered, false, true),
+        ] {
+            let dir = folder();
+            let code = pin_folder(&dir, live, || registered).err();
+            assert!(matches!(code, Some(2 | 3)), "{code:?}");
+            assert_eq!(logged(&dir), expected, "{live:?}, registered={registered}");
+        }
+
+        // One that is there but unsafe is always logged.
+        let dir = folder();
+        fs::create_dir(&dir).unwrap();
+        let code = pin_folder(&dir, &clean, || false).err();
+        fs::remove_dir(&dir).unwrap();
+        assert!(code.is_some_and(|code| !matches!(code, 2 | 3)), "{code:?}");
+        assert!(logged(&dir));
     }
 
     #[test]
