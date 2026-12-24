@@ -14,8 +14,9 @@ pub(super) fn row_mark(marks: &Value, key: &str) -> (Option<String>, bool) {
 /// holds its order (on unless turned off).
 pub(in crate::frontend) const HOLD_ORDER: &str = "holdOrderOnHover";
 impl Desktop {
-    /// Whether the process list holds its order: the pointer is over it (as
-    /// `HOLD_ORDER` allows), or a menu or dialog is open. Its rows keep their
+    /// Whether the process list, or the history page's list of the running
+    /// processes, holds its order: the pointer is over it (as `HOLD_ORDER`
+    /// allows), or a menu or dialog is open. Its rows keep their
     /// places while samples arrive and groups fold or unfold, until neither holds.
     pub(in crate::frontend) fn holds_order(&self) -> bool {
         (self.table_chrome.pointer_in_table && self.hover_holds_order())
@@ -26,8 +27,15 @@ impl Desktop {
     pub(in crate::frontend) fn hover_holds_order(&self) -> bool {
         self.prefs.get(HOLD_ORDER, true)
     }
-    /// The pointer has left the list: the process list sorts again, unless a
-    /// menu or dialog still holds it.
+    /// Whether the list shown keeps its rows out of the order it sorts by.
+    pub(in crate::frontend) fn order_held(&self) -> bool {
+        match self.nav.page {
+            Page::History => self.history_order_held(),
+            _ => self.table_chrome.held_order,
+        }
+    }
+    /// The pointer has left the list: the rows it held sort again, unless a
+    /// menu or dialog still holds them.
     pub(in crate::frontend) fn pointer_left_table(
         &mut self,
         window: &mut Window,
@@ -36,8 +44,13 @@ impl Desktop {
         self.table_chrome.pointer_in_table = false;
         self.release_details(cx);
         self.table_chrome.tips.dismiss(window, cx);
-        if self.nav.page == Page::Processes && !self.holds_order() {
-            self.rebuild_rows(false, cx);
+        if self.holds_order() {
+            return;
+        }
+        match self.nav.page {
+            Page::Processes => self.rebuild_rows(false, cx),
+            Page::History if self.order_held() => self.history_table_redraw(window, cx),
+            _ => {}
         }
     }
     pub(in crate::frontend) fn rebuild_rows(&mut self, hold: bool, cx: &mut Context<Self>) {

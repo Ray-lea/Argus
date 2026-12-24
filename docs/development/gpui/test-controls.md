@@ -412,4 +412,6 @@
 | `tray` | 浮层状态（`adjust`/`cut`/`detail`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
 | `history.pickerState` | 自定义范围对话框状态：`range`、`column`、`picking` 与 `overview` |
 
+`history.tableGroups` 为历史页进程表各分组行的进程名，`history.tableInstances` 为展开的分组下各实例的 PID，均按显示的顺序。`history.heldOrder` 表示排序是否暂停，即所列各行与重新排序的结果不同。
+
 `monitors.taskbarReach` 按 100% 缩放像素报告监控位置，首次读取会触发监控此后 5 秒内计算，经一次刷新后为当前值。`monitors.taskbarLit` 报告物理像素高亮区；编辑窗口中名称框的输入在 `formValues` 中为 `name-<读数>`，设备的名称为 `name-<设备>-device`，输入后立即保存。
