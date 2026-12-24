@@ -328,6 +328,7 @@ mod tests {
             power_usage: None,
             power_limit: None,
             utilization: None,
+            fan_count: None,
             details: Queries {
                 fields: Some(fields),
                 generation: Some(link),

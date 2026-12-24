@@ -891,7 +891,7 @@ pub fn gauges(
         )
     };
     let revolutions = |rpm: Option<f64>| {
-        let rpm = finite(rpm).filter(|rpm| *rpm > 0.);
+        let rpm = finite(rpm);
         single(
             rpm.map(|rpm| format!("{rpm:.0} RPM")),
             "8888 RPM".into(),
@@ -1112,12 +1112,13 @@ pub fn gauges(
                     gpu => watts_shown(gpu.and_then(|gpu| gpu.board_power.map(f64::from))),
                 },
                 Metric::GpuFan => revolutions(gpu.and_then(|gpu| gpu.fan_rpm.map(f64::from))),
-                // The fastest of them without one named.
+                // The fastest of them without one named; one at rest has no
+                // reading.
                 Metric::BoardFan => revolutions(
                     fan_list
                         .iter()
                         .map(|fan| f64::from(fan.rpm))
-                        .filter(|rpm| rpm.is_finite())
+                        .filter(|rpm| rpm.is_finite() && *rpm > 0.)
                         .reduce(f64::max),
                 ),
                 Metric::Disk => pair(
@@ -3025,6 +3026,30 @@ mod tests {
         Metric::MemoryTemperature,
         Metric::BoardFan,
     ];
+
+    #[test]
+    fn a_gpu_fan_at_rest_reads_zero_and_a_board_fan_nothing() {
+        crate::catalog::register();
+        let mut sample = sensed();
+        sample.hardware.gpus[1].fan_rpm = Some(0);
+        for fan in &mut sample.hardware.cpu_sensors.as_mut().unwrap().board_fans {
+            fan.rpm = 0.;
+        }
+        let read = |sample: &Snapshot| {
+            gauges(
+                Some(sample),
+                &plain(&[Metric::GpuFan, Metric::BoardFan]),
+                false,
+            )
+            .iter()
+            .map(|gauge| texts(gauge)[0].to_owned())
+            .collect::<Vec<_>>()
+        };
+        let missing = argus_core::i18n::text("format.missing");
+        assert_eq!(read(&sample), ["0 RPM".to_owned(), missing.to_string()]);
+        sample.hardware.gpus[1].fan_rpm = None;
+        assert_eq!(read(&sample)[0], missing.to_string());
+    }
 
     #[test]
     fn hot_spots_memory_temperatures_and_board_fans_read_the_sample() {

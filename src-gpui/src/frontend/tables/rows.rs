@@ -107,6 +107,7 @@ impl Desktop {
                         featured: self.featured_filter().as_ref(),
                         users: users.as_ref(),
                         user_folds: &self.process.user_folds,
+                        type_grouping: self.type_grouping(),
                         open: false,
                     },
                 )
