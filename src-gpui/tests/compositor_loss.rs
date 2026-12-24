@@ -10,10 +10,7 @@ use std::{
     os::windows::process::CommandExt,
     process::{Command, Stdio},
     rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicU32, Ordering},
-    },
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -25,31 +22,52 @@ use gpui_windows as _;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::{
     Foundation::HWND,
+    Graphics::Dwm::DwmIsCompositionEnabled,
     System::Threading::{CREATE_NO_WINDOW, GetCurrentProcess, GetProcessHandleCount},
     UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos},
 };
 
 /// Ends the compositor of this session. `winlogon.exe` would start it again
 /// at once, so it is suspended meanwhile. A process of its own resumes it
-/// even if the test fails. Each line it prints is one step done.
+/// even if the test fails. Each line it prints is one step done, or
+/// `failed: ` and the reason.
 const WITHOUT_COMPOSITOR: &str = r#"
 $ErrorActionPreference = 'Stop'
-Add-Type -Namespace Native -Name Process -MemberDefinition '[DllImport("ntdll")] public static extern int NtSuspendProcess(IntPtr h); [DllImport("ntdll")] public static extern int NtResumeProcess(IntPtr h);'
-[Diagnostics.Process]::EnterDebugMode()
-$session = (Get-Process -Id $PID).SessionId
-$dwm = Get-Process dwm | Where-Object SessionId -eq $session
-$logon = Get-Process winlogon | Where-Object SessionId -eq $session
-if ([Native.Process]::NtSuspendProcess($logon.Handle) -ne 0) { throw 'cannot suspend winlogon.exe' }
 try {
-    $dwm.Kill()
-    if (-not $dwm.WaitForExit(5000)) { throw 'dwm.exe did not exit' }
-    'stopped'
-    Start-Sleep -Seconds 7
-} finally {
-    [void][Native.Process]::NtResumeProcess($logon.Handle)
+    Add-Type -Namespace Native -Name Process -MemberDefinition '[DllImport("ntdll")] public static extern int NtSuspendProcess(IntPtr h); [DllImport("ntdll")] public static extern int NtResumeProcess(IntPtr h);'
+    [Diagnostics.Process]::EnterDebugMode()
+    $session = (Get-Process -Id $PID).SessionId
+    $dwm = Get-Process dwm | Where-Object SessionId -eq $session
+    $logon = Get-Process winlogon | Where-Object SessionId -eq $session
+    if (-not $dwm -or -not $logon) { throw "session $session has no dwm.exe or no winlogon.exe" }
+    if ([Native.Process]::NtSuspendProcess($logon.Handle) -ne 0) { throw 'cannot suspend winlogon.exe' }
+    try {
+        $dwm.Kill()
+        if (-not $dwm.WaitForExit(5000)) { throw 'dwm.exe did not exit' }
+        'stopped'
+        Start-Sleep -Seconds 7
+    } finally {
+        [void][Native.Process]::NtResumeProcess($logon.Handle)
+    }
+    'resumed'
+} catch {
+    "failed: $_"
+    exit 1
 }
-'resumed'
 "#;
+
+/// What the helper has printed so far, and whether it has ended.
+#[derive(Default)]
+struct Helper {
+    lines: Vec<String>,
+    ended: bool,
+}
+
+impl Helper {
+    fn said(&self, step: &str) -> bool {
+        self.lines.iter().any(|line| line == step)
+    }
+}
 
 struct Animated(Rc<Cell<u32>>);
 
@@ -67,13 +85,22 @@ fn handles() -> u32 {
     count
 }
 
+/// What the renderer asks before it presents.
+fn composed() -> bool {
+    unsafe { DwmIsCompositionEnabled() }.unwrap().as_bool()
+}
+
 #[derive(Debug, Default)]
 struct Readings {
-    steps: u32,
+    helper: Vec<String>,
     frames_before: u32,
+    composed_without: Option<bool>,
     frames_without: u32,
     handles_without: i64,
-    resumed_after: Option<Duration>,
+    /// From `winlogon.exe` running again to the new compositor.
+    compositor_after: Option<Duration>,
+    /// From the new compositor to the tenth frame drawn since.
+    drawing_after: Option<Duration>,
     handles_after: i64,
 }
 
@@ -126,7 +153,7 @@ fn an_animated_window_pauses_without_a_compositor() {
             wait(1000).await;
             readings.frames_before = frames.get() - before;
 
-            let steps = Arc::new(AtomicU32::new(0));
+            let progress = Arc::new(Mutex::new(Helper::default()));
             let mut helper = Command::new("powershell.exe")
                 .args(["-NoProfile", "-NonInteractive", "-Command"])
                 .arg(WITHOUT_COMPOSITOR)
@@ -136,45 +163,52 @@ fn an_animated_window_pauses_without_a_compositor() {
                 .spawn()
                 .unwrap();
             let output = BufReader::new(helper.stdout.take().unwrap());
-            let seen = steps.clone();
-            std::thread::spawn(move || {
+            let heard = progress.clone();
+            let reader = std::thread::spawn(move || {
                 for line in output.lines().map_while(Result::ok) {
-                    if matches!(line.trim(), "stopped" | "resumed") {
-                        seen.fetch_add(1, Ordering::Relaxed);
-                    }
+                    heard.lock().unwrap().lines.push(line.trim().to_owned());
                 }
+                heard.lock().unwrap().ended = true;
             });
-            let reaches = async |step: u32, limit: u64| {
+            // How long `done` took to come true, if it did within `limit` seconds.
+            let within = async |limit: u64, done: &dyn Fn() -> bool| {
                 let started = Instant::now();
-                while steps.load(Ordering::Relaxed) < step
-                    && started.elapsed() < Duration::from_secs(limit)
-                {
+                while !done() && started.elapsed() < Duration::from_secs(limit) {
                     wait(20).await;
                 }
-                steps.load(Ordering::Relaxed) >= step
+                done().then(|| started.elapsed())
+            };
+            // False at once when the helper ends without getting there.
+            let reaches = async |step: &str, limit: u64| {
+                let settled = || {
+                    let helper = progress.lock().unwrap();
+                    helper.ended || helper.said(step)
+                };
+                within(limit, &settled).await;
+                progress.lock().unwrap().said(step)
             };
 
             // PowerShell compiles the declarations first: over 30 s on a cold runner.
-            if reaches(1, 90).await {
+            if reaches("stopped", 90).await {
                 // The clock may finish the frame it was waiting for.
                 wait(1500).await;
+                readings.composed_without = Some(composed());
                 let (drawn, open) = (frames.get(), handles());
                 wait(3000).await;
                 readings.frames_without = frames.get() - drawn;
                 readings.handles_without = i64::from(handles()) - i64::from(open);
-                if reaches(2, 30).await {
-                    let (drawn, resumed) = (frames.get(), Instant::now());
-                    while frames.get() < drawn + 10 && resumed.elapsed() < Duration::from_secs(30) {
-                        wait(20).await;
-                    }
-                    readings.resumed_after =
-                        (frames.get() >= drawn + 10).then(|| resumed.elapsed());
+                if reaches("resumed", 30).await {
+                    readings.compositor_after = within(30, &composed).await;
+                    let drawn = frames.get();
+                    readings.drawing_after = within(30, &|| frames.get() >= drawn + 10).await;
                     wait(1000).await;
                     readings.handles_after = i64::from(handles()) - i64::from(open);
                 }
             }
-            readings.steps = steps.load(Ordering::Relaxed);
+            // Never leave before the helper has resumed `winlogon.exe`.
             let _ = helper.wait();
+            let _ = reader.join();
+            readings.helper = std::mem::take(&mut progress.lock().unwrap().lines);
             reported.set(Some(readings));
             cx.update(|cx| cx.quit());
         })
@@ -183,17 +217,29 @@ fn an_animated_window_pauses_without_a_compositor() {
 
     let readings = result.take().expect("the measurement did not finish");
     eprintln!("{readings:?}");
-    assert_eq!(
-        readings.steps, 2,
-        "the compositor was not ended: {readings:?}"
+    assert!(
+        readings.helper == ["stopped", "resumed"] && readings.composed_without.is_some(),
+        "the compositor was not ended and brought back in time: {readings:?}"
     );
     assert!(readings.frames_before > 10, "no animation: {readings:?}");
+    // Nothing else tells the renderer that the compositor is gone.
+    assert_eq!(
+        readings.composed_without,
+        Some(false),
+        "Windows reports a compositor without dwm.exe: {readings:?}"
+    );
     assert!(
         readings.frames_without <= 2 && readings.handles_without < 20,
         "the window kept drawing without a compositor: {readings:?}"
     );
+    // An idle clock looks for the compositor once a second. The limit leaves
+    // room for a slow runner, which also starts the compositor meanwhile.
     assert!(
-        readings.resumed_after.is_some() && readings.handles_after < 100,
+        readings.compositor_after.is_some()
+            && readings
+                .drawing_after
+                .is_some_and(|after| after < Duration::from_secs(10))
+            && readings.handles_after < 100,
         "drawing did not resume cleanly: {readings:?}"
     );
 }
