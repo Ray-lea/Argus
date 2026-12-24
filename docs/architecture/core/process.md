@@ -218,7 +218,7 @@
 
 `app_windows.rs` 用 `EnumWindows` 找出拥有任务栏窗口的进程，界面据此判断是否归入**应用**分组，每次约 0.3–0.7 ms。任务栏窗口按以下规则判断：
 
-- 窗口可见、无所有者，排除工具窗口、桌面与任务栏。
+- 窗口可见、无可见所有者（`GW_OWNER` 指向隐藏窗口时仍计入），排除工具窗口（`WS_EX_TOOLWINDOW`）、不激活叠层窗口（`WS_EX_NOACTIVATE`）、桌面与任务栏；显式声明 `WS_EX_APPWINDOW` 的窗口例外。
 - 排除被 DWM 隐藏的窗口，计入其他虚拟桌面上的窗口。
 - 打包应用的外框窗口归到其中核心窗口所属的进程。
 
@@ -244,20 +244,30 @@
 
 ### 分类
 
-按名称排序时的三类分组沿用系统任务管理器的规则（Windows 11 26300 上实测，名单取自 `Taskmgr.exe`）。进程行带两个 Windows 标记：
+按名称排序时的三类分组沿用系统任务管理器的规则（Windows 11 26100 上对照 `TaskManagerDataLayer.dll` 与 `Taskmgr.exe` 实现）。进程行在分类与聚合上区分三项标记：
 
-- `windows_core`：**Windows 进程**分组，由 `process/category.rs` 判断。进程须是关键进程（`IsProcessCritical`）、内核伪进程，或是系统任务管理器固定列出的系统程序。
+- `windows_core`：**Windows 进程**分组，由 `process/category.rs` 判断。满足内核伪进程、核心系统路径，或非打包进程的关键标记（`IsProcessCritical`）即置位。
+- `non_aggregatable`：固定不可聚合隔离（对应原生 `AggregateEntitiesByFixedRules`）。覆盖内核伪进程、核心系统路径与 `System32\WerFault.exe`，不含运行时 `IsProcessCritical`；与 `windows_core` 相同时省略序列化以兼容旧快照。
 - `windows_process`：系统目录内具有 Windows 组件版本信息的程序与内核伪进程，范围更大，供**隐藏系统进程**、泄漏检测与自动化接口使用。
 
-固定列出的系统程序包括 Windows 目录下的 `explorer.exe`，以及 `System32` 下的 `svchost.exe`、`csrss.exe`、`lsass.exe`、`dwm.exe`、`conhost.exe`、`sihost.exe` 等会话与服务程序。名单另含后台任务宿主、`WerFault.exe`，以及 Internet Explorer 与旧版 Defender 目录下的程序，完整名单见源码。路径按 Windows 目录与 Program Files 目录比较，不区分大小写。
+核心系统路径包括 Windows 目录下的 `explorer.exe` 与旧版 Defender 目录下的两项。`System32` 下则收录 `svchost.exe`、`csrss.exe`、`lsass.exe`、`dwm.exe`、`conhost.exe`、`sihost.exe` 等会话与服务宿主。`backgroundTaskHost.exe`、`backgroundTransferHost.exe` 与 `iexplore.exe` 均不列入核心路径或固定隔离。
 
-关键标记用缓存的查询句柄读取，每次约 0.3 µs。服务宿主在启动服务时才把自己标为关键进程，因此每个实例在前 10 次采样中重复读取，读到后不再读取。当前账户无法打开的进程只按路径与内核伪进程判断。
+关键标记用缓存的查询句柄读取，每次约 0.3 µs，打包进程跳过查询。服务宿主在启动服务时才把自己标为关键进程，因此每个实例在前 10 次采样中重复读取，读到后不再读取。当前账户无法打开的进程只按路径与内核伪进程判断。
 
-按应用视图的合并（`model::AppKeys`）沿用系统任务管理器 `SemanticAggregationManager` 的优先级规则。`windows_core` 进程既不并入父进程，也不吸收子进程（自身带应用包 AUMID 的除外）；应用包进程按 AUMID 或唯一运行应用的包全名合并。
+界面按一行的全部成员决定分类（`model::SectionKind::of`）。任一成员拥有任务栏窗口、属于 `pwahelper.exe`，或是被冻结的开始菜单应用主进程（`ProcessRow::in_apps`），整行归入**应用**。除 WebView2 外的成员全部为 `windows_core` 时归入 **Windows 进程**，其余为**后台进程**。历史页的实时分类使用同一组标记。进程表的**类型**列（`Row::column_text`）与图标下方的应用标示（`Row::app_mark`）按同一规则逐行判断，不依赖排序列与分组标题。
 
-其余进程在可见父进程非 `windows_core` 且先于自身启动时，若父子可执行文件名相同，或子进程自身不属于应用（`!ProcessRow::in_apps`），则沿父进程链合并到链首。拥有独立任务栏窗口的异名子进程脱离为独立行，链顶为孤立 WebView2 进程时按运行时实例合并。进程启动、退出，或路径、包身份、窗口与核心标记变化时，界面时间线重新计算全部进程所属的行。
+### 按应用聚合
 
-界面按一行的全部成员决定分类（`model::SectionKind::of`）。任一成员拥有任务栏窗口，或是被冻结的开始菜单应用主进程（`ProcessRow::in_apps`），整行归入**应用**。除 WebView2 外的成员全部为 `windows_core` 时归入 **Windows 进程**，其余为**后台进程**。历史页的实时分类使用同一组标记。进程表的**类型**列（`Row::column_text`）与图标下方的应用标示（`Row::app_mark`）按同一规则逐行判断，不依赖排序列与分组标题。
+按应用视图的合并（`model::AppKeys`）沿用系统任务管理器 `SemanticAggregationManager` 的优先级顺序：
+
+1. **固定隔离**：`non_aggregatable` 进程优先级最高。即便携带应用包身份（如打包应用派生的 `conhost.exe` 或 `WerFault.exe`），也既不并入父进程，也不吸收子进程。
+2. **PWA 辅助进程**：映像名包含 `pwahelper.exe` 的进程提升为独立顶层根，归入**应用**分组并继续吸收自身无窗口子进程。
+3. **应用包聚合**：显式排除 MSIX `Notepad.exe`（多实例各自成行），并保留无 AUMID 的打包进程。采集层解析 `AppxManifest.xml` 中未设 `AppListEntry="none"` 的应用数（`package_apps`）并按包全名缓存。
+4. **父子链与默认根**：其余进程沿存活且非固定隔离、先于自身启动的父进程合并（同名必合，异名在 `!ProcessRow::in_apps` 时合并）；孤立 WebView2 按运行时实例合并。
+
+应用包聚合按 `package_apps` 决定合并键。清单应用数 `<= 1` 时按 `PackageFamilyName` 合并整个包家族，涵盖 Runtime Broker、后台任务宿主与打包服务。应用数 `> 1` 时按 AUMID 分别成组，不把无 AUMID 的代理并入单个应用。清单未就绪时回退到按 AUMID 与唯一运行应用归组。
+
+组代表进程选举（`lead_order`）优先主应用与窗口进程，避免 WebView2、Runtime Broker 与后台任务宿主抢占组名。进程启动、退出，或路径、包身份、清单应用数、窗口、固定隔离与核心标记变化时，界面时间线重新计算全部进程所属的行。
 
 ## 每进程资源
 

@@ -132,7 +132,7 @@ mod native {
         InternalGetWindowText, IsHungAppWindow, IsIconic, IsWindow, IsWindowVisible, PostMessageW,
         SHOW_WINDOW_CMD, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED,
         SW_SHOWMINNOACTIVE, SetForegroundWindow, ShowWindowAsync, WINDOWPLACEMENT, WM_CLOSE,
-        WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::core::{BOOL, s, w};
 
@@ -520,13 +520,18 @@ mod native {
         app_window(hwnd).map(|(pid, _)| pid)
     }
 
-    /// Same rule as the taskbar: unowned and not a tool window, unless the
-    /// window asks for a taskbar button; and with an area.
+    /// Same rule as Task Manager (`ShouldIncludeDesktopWindow` /
+    /// `IsWindowUserInteractive`): not a tool or no-activate window and not
+    /// owned by a visible window, unless the window asks for a taskbar button;
+    /// and with an area.
     fn taskbar_styled(hwnd: HWND) -> bool {
         unsafe {
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-            let owned = GetWindow(hwnd, GW_OWNER).is_ok_and(|owner| !owner.is_invalid());
-            if ex & WS_EX_APPWINDOW.0 == 0 && (ex & WS_EX_TOOLWINDOW.0 != 0 || owned) {
+            let owned_by_visible = GetWindow(hwnd, GW_OWNER)
+                .is_ok_and(|owner| !owner.is_invalid() && IsWindowVisible(owner).as_bool());
+            if ex & WS_EX_APPWINDOW.0 == 0
+                && (ex & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) != 0 || owned_by_visible)
+            {
                 return false;
             }
             let mut rect = RECT::default();
@@ -830,8 +835,8 @@ mod tests {
         GetMessageW, GetWindowThreadProcessId, HWND_BOTTOM, HWND_TOPMOST, IsWindow, MSG, PM_REMOVE,
         PeekMessageW, PostThreadMessageW, RegisterClassW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
         SetWindowPos, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_QUIT, WNDCLASSW,
-        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
-        WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+        WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        WS_EX_TRANSPARENT, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
     };
     use windows::core::{PCWSTR, w};
 
@@ -1088,6 +1093,124 @@ mod tests {
                 control(me, own_create_time(), Some(tool), WindowAction::Minimize),
                 Err(ActionError::NotFound)
             ));
+            stop_window_thread(tid, join);
+
+            // Visible non-activating overlay (e.g. HUD/widget): excluded unless
+            // it explicitly opts in with WS_EX_APPWINDOW.
+            let (no_activate, tid, join) =
+                spawn_window_thread(desktop, WS_EX_NOACTIVATE, WS_POPUP | WS_VISIBLE);
+            assert_eq!(state(me), None);
+            assert!(!taskbar_windows().iter().any(|w| w.handle == no_activate));
+            stop_window_thread(tid, join);
+
+            let (opted_in, tid, join) = spawn_window_thread(
+                desktop,
+                WS_EX_NOACTIVATE | WS_EX_APPWINDOW,
+                WS_POPUP | WS_VISIBLE,
+            );
+            assert!(taskbar_windows().iter().any(|w| w.handle == opted_in));
+            stop_window_thread(tid, join);
+        });
+    }
+
+    #[test]
+    fn owned_windows_count_when_their_owner_is_hidden_and_skip_when_owner_is_visible() {
+        on_isolated_desktop(|desktop| {
+            let spawn_owned_pair = |owner_visible: bool, child_ex: WINDOW_EX_STYLE| {
+                let (ready_tx, ready_rx) = mpsc::channel();
+                let join = std::thread::spawn(move || unsafe {
+                    enter_isolated_desktop(desktop);
+                    static CLASS: OnceLock<()> = OnceLock::new();
+                    let hinstance = GetModuleHandleW(None).unwrap();
+                    CLASS.get_or_init(|| {
+                        let wc = WNDCLASSW {
+                            lpfnWndProc: Some(test_wndproc),
+                            hInstance: hinstance.into(),
+                            lpszClassName: w!("ArgusTestOwnedPair"),
+                            ..Default::default()
+                        };
+                        let _ = RegisterClassW(&wc);
+                    });
+                    let owner_style = if owner_visible {
+                        WS_OVERLAPPEDWINDOW | WS_VISIBLE
+                    } else {
+                        WS_OVERLAPPEDWINDOW
+                    };
+                    let owner = CreateWindowExW(
+                        WINDOW_EX_STYLE::default(),
+                        w!("ArgusTestOwnedPair"),
+                        w!("Owner"),
+                        owner_style,
+                        40,
+                        40,
+                        320,
+                        240,
+                        None,
+                        None,
+                        Some(hinstance.into()),
+                        None,
+                    )
+                    .expect("create owner window");
+                    let child = CreateWindowExW(
+                        child_ex,
+                        w!("ArgusTestOwnedPair"),
+                        w!("Owned"),
+                        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                        100,
+                        100,
+                        320,
+                        240,
+                        Some(owner),
+                        None,
+                        Some(hinstance.into()),
+                        None,
+                    )
+                    .expect("create owned window");
+                    let mut msg = MSG::default();
+                    while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                        let _ = TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    }
+                    let tid = GetCurrentThreadId();
+                    ready_tx
+                        .send((owner.0 as isize, child.0 as isize, tid))
+                        .unwrap();
+                    while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                        let _ = TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    }
+                    if IsWindow(Some(child)).as_bool() {
+                        let _ = DestroyWindow(child);
+                    }
+                    if IsWindow(Some(owner)).as_bool() {
+                        let _ = DestroyWindow(owner);
+                    }
+                });
+                let (owner, child, tid) = ready_rx.recv().unwrap();
+                (owner, child, tid, join)
+            };
+
+            // Hidden dummy owner (common in Delphi/Qt/MFC/older Win32 apps):
+            // the visible owned main window still counts as a taskbar app window.
+            let (hidden_owner, main_win, tid, join) =
+                spawn_owned_pair(false, WINDOW_EX_STYLE::default());
+            let listed = taskbar_windows();
+            assert!(!listed.iter().any(|w| w.handle == hidden_owner));
+            assert!(listed.iter().any(|w| w.handle == main_win));
+            stop_window_thread(tid, join);
+
+            // Visible owner (e.g. a modal/floating dialog): only the owner counts
+            // unless the owned window explicitly sets WS_EX_APPWINDOW.
+            let (vis_owner, dialog, tid, join) = spawn_owned_pair(true, WINDOW_EX_STYLE::default());
+            let listed = taskbar_windows();
+            assert!(listed.iter().any(|w| w.handle == vis_owner));
+            assert!(!listed.iter().any(|w| w.handle == dialog));
+            stop_window_thread(tid, join);
+
+            let (vis_owner, app_child, tid, join) = spawn_owned_pair(true, WS_EX_APPWINDOW);
+            let listed = taskbar_windows();
+            assert!(listed.iter().any(|w| w.handle == vis_owner));
+            assert!(listed.iter().any(|w| w.handle == app_child));
             stop_window_thread(tid, join);
         });
     }

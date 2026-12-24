@@ -213,13 +213,12 @@ pub(super) struct Tracked {
     /// its services, after the first sample may have seen it.
     critical: bool,
     critical_reads: u8,
-    /// Its path is one Task Manager lists under "Windows processes"; None
-    /// until the path is known.
-    core_listed: Option<bool>,
-    /// The package its executable is installed in, for an instance without a
-    /// query handle to read its identity with (`package::installed_in`);
-    /// None until the path is known.
-    installed_package: Option<Option<Arc<str>>>,
+    /// Path classification under Task Manager's fixed Windows-core and
+    /// non-aggregatable path tables; None until the path is known.
+    path_class: Option<super::category::PathClass>,
+    /// Whether `package::installed_in` has already been checked for an
+    /// instance without a query handle; becomes true once the path is known.
+    installed_package_checked: bool,
     /// Its file's signature, once checked, and whether that was asked for.
     signature: Option<Arc<Signature>>,
     signature_asked: bool,
@@ -237,10 +236,13 @@ struct Package {
     app: Option<Arc<AppMeta>>,
     /// `identity.aumid`, until the shell turns out not to know the app (each
     /// package's Runtime Broker has an ID of its own); kept while the name is
-    /// pending, as most IDs are apps'.
+    /// pending, as most IDs are apps'. `None` for packaged processes outside
+    /// any app or services identified only by their installation folder.
     app_id: Option<Arc<str>>,
     /// The app's name if this process is the app's own executable.
     own_name: Option<Arc<str>>,
+    /// Cached count of Start-listed apps in the package's `AppxManifest.xml`.
+    package_apps: Option<u16>,
     /// While the app's name is pending, the process shows its executable's
     /// name rather than a description about to change; not for longer than
     /// `PACKAGE_WAIT`, should the shell be slow.
@@ -545,12 +547,16 @@ impl ProcessTracker {
                         .as_ref()
                         .and_then(|h| crate::package::identity(h.0))
                         .map(|identity| {
+                            let full_name: Arc<str> = identity.full_name.as_ref().into();
+                            let app_id = identity.aumid.as_deref().map(Arc::from);
+                            let package_apps = self.meta.cached_package_apps(&full_name);
                             Box::new(Package {
-                                full_name: identity.full_name.as_ref().into(),
-                                app_id: Some(identity.aumid.as_ref().into()),
+                                full_name,
+                                app_id,
                                 identity,
                                 app: None,
                                 own_name: None,
+                                package_apps,
                                 since: now,
                             })
                         });
@@ -586,8 +592,8 @@ impl ProcessTracker {
                             package,
                             critical: false,
                             critical_reads: 0,
-                            core_listed: None,
-                            installed_package: None,
+                            path_class: None,
+                            installed_package_checked: false,
                             signature: None,
                             signature_asked: false,
                         }),
@@ -623,30 +629,47 @@ impl ProcessTracker {
                     .and_then(|(h, map)| super::cores::read_limits(h.0, map));
                 entry.priorities_read = true;
             }
+            // Packaged processes skip `IsProcessCritical`, matching Task
+            // Manager (`WdcApplicationsMonitor::IsCriticalProcess`).
             if !entry.critical
+                && entry.package.is_none()
                 && entry.critical_reads < CRITICAL_READS
                 && let Some(handle) = &entry.handle
             {
                 entry.critical = super::category::critical(handle.0);
                 entry.critical_reads += 1;
             }
-            if entry.core_listed.is_none()
+            if entry.path_class.is_none()
                 && let Some(path) = &entry.path
             {
-                entry.core_listed = Some(super::category::listed(
+                entry.path_class = Some(super::category::classify(
                     path,
                     super::category::Roots::current(),
                 ));
             }
-            if entry.installed_package.is_none()
+            if !entry.installed_package_checked
                 && let Some(path) = &entry.path
             {
-                entry.installed_package = Some(
-                    (entry.handle.is_none() && entry.package.is_none())
-                        .then(|| crate::package::installed_in(path))
-                        .flatten()
-                        .map(Arc::from),
-                );
+                entry.installed_package_checked = true;
+                if entry.handle.is_none()
+                    && entry.package.is_none()
+                    && let Some(installed) = crate::package::installed_in(path)
+                {
+                    let full_name: Arc<str> = installed.into();
+                    let package_apps = self.meta.cached_package_apps(&full_name);
+                    entry.package = Some(Box::new(Package {
+                        identity: Identity {
+                            aumid: None,
+                            full_name: installed.into(),
+                        },
+                        full_name,
+                        app: None,
+                        app_id: None,
+                        own_name: None,
+                        package_apps,
+                        since: now,
+                    }));
+                }
             }
             if let Some(runtime) = entry.web_view.as_mut() {
                 if let Some(line) = &entry.facts.command_line {
@@ -685,13 +708,20 @@ impl ProcessTracker {
             }
             if let Some(package) = entry.package.as_mut()
                 && package.app.is_none()
-                && let Some(app) = self.meta.app_or_request(&package.identity)
             {
-                package.own_name = app.name_for(entry.path.as_deref());
-                if app.name.is_none() {
-                    package.app_id = None;
+                if package.package_apps.is_none() {
+                    package.package_apps = self.meta.cached_package_apps(&package.full_name);
                 }
-                package.app = Some(app);
+                if let Some(app) = self.meta.app_or_request(&package.identity) {
+                    package.own_name = app.name_for(entry.path.as_deref());
+                    if app.name.is_none() {
+                        package.app_id = None;
+                    }
+                    if app.package_apps.is_some() {
+                        package.package_apps = app.package_apps;
+                    }
+                    package.app = Some(app);
+                }
             }
 
             let (cpu, rates) = match (&prev, capacity_ticks, elapsed) {
@@ -733,7 +763,8 @@ impl ProcessTracker {
                 path: entry.path.clone(),
                 description: match entry.package.as_deref() {
                     Some(p)
-                        if p.app.is_none()
+                        if p.app_id.is_some()
+                            && p.app.is_none()
                             && now.saturating_duration_since(p.since) < PACKAGE_WAIT =>
                     {
                         None
@@ -789,13 +820,19 @@ impl ProcessTracker {
                 core_limits: entry.core_limits.clone(),
                 app_window: false,
                 windows_process: meta.is_some_and(|m| m.windows_component) || kernel,
-                windows_core: kernel || entry.critical || entry.core_listed == Some(true),
+                windows_core: {
+                    let path_class = entry.path_class.unwrap_or_default();
+                    kernel || entry.critical || path_class.windows_core
+                },
+                non_aggregatable: {
+                    let path_class = entry.path_class.unwrap_or_default();
+                    let windows_core = kernel || entry.critical || path_class.windows_core;
+                    let fixed_isolated = kernel || path_class.non_aggregatable;
+                    (fixed_isolated != windows_core).then_some(fixed_isolated)
+                },
                 app_id: entry.package.as_ref().and_then(|p| p.app_id.clone()),
-                package: entry
-                    .package
-                    .as_ref()
-                    .map(|p| p.full_name.clone())
-                    .or_else(|| entry.installed_package.clone().flatten()),
+                package: entry.package.as_ref().map(|p| p.full_name.clone()),
+                package_apps: entry.package.as_ref().and_then(|p| p.package_apps),
                 listed_app: entry.package.as_ref().is_some_and(|p| {
                     p.own_name.is_some() && p.app.as_ref().is_some_and(|app| app.listed)
                 }),

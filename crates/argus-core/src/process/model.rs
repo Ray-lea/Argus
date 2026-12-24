@@ -126,16 +126,30 @@ pub struct ProcessRow {
     /// (`process::category`). Far narrower than `windows_process`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub windows_core: bool,
+    /// Override for Stage 1 fixed non-aggregatable isolation
+    /// (`AggregateEntitiesByFixedRules`), when it differs from `windows_core`
+    /// (for example `WerFault.exe` is isolated without being a Windows process,
+    /// while a non-listed `IsProcessCritical` process is a Windows process
+    /// without fixed isolation). `None` falls back to `windows_core` so older
+    /// snapshots and fixtures keep their semantics (`is_non_aggregatable`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub non_aggregatable: Option<bool>,
     /// The packaged app the process runs as (`Family!AppId`), when the shell
     /// knows that app; its helpers that inherit the identity carry it too.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub app_id: Option<Arc<str>>,
     /// The package's full name, for a packaged process the shell knows no
-    /// app of (each package's Runtime Broker) as well. For a process that
-    /// cannot be opened (a packaged service running as LocalSystem), the
-    /// package folder its executable is in.
+    /// app of (each package's Runtime Broker or a background task host without
+    /// an AUMID) as well. For a process that cannot be opened (a packaged
+    /// service running as LocalSystem), the package folder its executable is in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub package: Option<Arc<str>>,
+    /// Number of Start-listed applications (`AppListEntry != "none"`) declared
+    /// in the package's `AppxManifest.xml`. Matches Task Manager's
+    /// StateRepository app count: `<= 1` groups the whole package family by
+    /// `PackageFamilyName`, while `> 1` groups each app by `app_id`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub package_apps: Option<u16>,
     /// The packaged app's own executable, of an app Start lists
     /// (`AppListEntry` is not `none`): Windows' suspending it does not take
     /// it off "Apps" (`in_apps`).
@@ -151,12 +165,35 @@ pub struct ProcessRow {
 }
 
 impl ProcessRow {
-    /// Listed under "Apps", as Task Manager lists it: it owns a taskbar
-    /// window, or it is a packaged app Windows suspended in the background
-    /// (a minimized Settings), whose window the shell has taken away.
-    pub fn in_apps(&self) -> bool {
-        self.app_window || (self.frozen && self.listed_app)
+    /// Whether this process is isolated at Stage 1
+    /// (`AggregateEntitiesByFixedRules`), neither merging into a parent nor
+    /// absorbing children.
+    pub fn is_non_aggregatable(&self) -> bool {
+        self.non_aggregatable.unwrap_or(self.windows_core)
     }
+
+    /// Whether this process is a browser PWA helper (`pwahelper.exe`), which
+    /// Task Manager promotes to its own top-level app row.
+    pub fn is_pwa_helper(&self) -> bool {
+        is_pwa_helper_name(&self.name)
+    }
+
+    /// Listed under "Apps", as Task Manager lists it: it owns a taskbar
+    /// window, is a browser PWA helper, or is a packaged app Windows suspended
+    /// in the background (a minimized Settings), whose window the shell has
+    /// taken away.
+    pub fn in_apps(&self) -> bool {
+        self.app_window || (self.frozen && self.listed_app) || self.is_pwa_helper()
+    }
+}
+
+fn is_pwa_helper_name(name: &str) -> bool {
+    const NEEDLE: &[u8] = b"pwahelper.exe";
+    let bytes = name.as_bytes();
+    bytes.len() >= NEEDLE.len()
+        && bytes
+            .windows(NEEDLE.len())
+            .any(|window| window.eq_ignore_ascii_case(NEEDLE))
 }
 
 impl Clone for ProcessRow {
@@ -216,8 +253,10 @@ impl Clone for ProcessRow {
             app_window: self.app_window,
             windows_process: self.windows_process,
             windows_core: self.windows_core,
+            non_aggregatable: self.non_aggregatable,
             app_id: self.app_id.clone(),
             package: self.package.clone(),
+            package_apps: self.package_apps,
             listed_app: self.listed_app,
             extra: self.extra.clone(),
         }
@@ -289,8 +328,10 @@ impl Clone for ProcessRow {
             app_window,
             windows_process,
             windows_core,
+            non_aggregatable,
             app_id,
             package,
+            package_apps,
             listed_app,
             extra,
         } = source;
@@ -352,8 +393,10 @@ impl Clone for ProcessRow {
         self.app_window = *app_window;
         self.windows_process = *windows_process;
         self.windows_core = *windows_core;
+        self.non_aggregatable = *non_aggregatable;
         clone_arc_opt(&mut self.app_id, app_id);
         clone_arc_opt(&mut self.package, package);
+        self.package_apps = *package_apps;
         self.listed_app = *listed_app;
         match (&mut self.extra, extra) {
             (Some(dst), Some(src)) => **dst = (**src).clone(),
@@ -439,8 +482,10 @@ struct ProcessRowWire {
     app_window: bool,
     windows_process: bool,
     windows_core: bool,
+    non_aggregatable: Option<bool>,
     app_id: Option<Arc<str>>,
     package: Option<Arc<str>>,
+    package_apps: Option<u16>,
     listed_app: bool,
     // 27 ProcessExtra fields:
     cpu_kernel: Option<f32>,
@@ -588,8 +633,10 @@ impl<'de> Deserialize<'de> for ProcessRow {
             app_window: w.app_window,
             windows_process: w.windows_process,
             windows_core: w.windows_core,
+            non_aggregatable: w.non_aggregatable,
             app_id: w.app_id,
             package: w.package,
+            package_apps: w.package_apps,
             listed_app: w.listed_app,
             extra,
         })
@@ -872,8 +919,10 @@ mod tests {
             app_window: true,
             windows_process: true,
             windows_core: true,
+            non_aggregatable: Some(true),
             app_id: Some("Contoso.App_abc!App".into()),
             package: Some("Contoso.App_1.0.0.0_x64__abc".into()),
+            package_apps: Some(1),
             listed_app: true,
             extra: Some(Box::new(ProcessExtra {
                 cpu_kernel: 1.5,

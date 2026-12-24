@@ -1,22 +1,36 @@
-//! Which processes go under "Windows processes" when the process list is
-//! sorted by name, by Task Manager's rule: a critical process
-//! (`IsProcessCritical`), a kernel process, or one of the system executables
-//! Task Manager names by path. Any other process without a window is a
-//! background process, whoever signed it: Runtime Broker, the WMI provider
-//! host and the task host included. The list below is the one in Task
-//! Manager's image (Windows 11 26300); measured against it in
-//! `docs/architecture/core/process.md#分类`.
+//! Path-based process classification matching Windows 11 Task Manager
+//! (`TaskManagerDataLayer.dll` and `Taskmgr.exe`):
+//! - `windows_core`: processes Task Manager places under "Windows processes" by
+//!   path (`c_criticalProcessPathList` plus `explorer.exe`), alongside kernel
+//!   processes and runtime `IsProcessCritical`.
+//! - `non_aggregatable`: processes isolated at Stage 1
+//!   (`AggregateEntitiesByFixedRules`: `c_criticalProcessPathList` plus
+//!   `c_nonAggregatableProcessPathList` — `explorer.exe` and `werfault.exe`).
+//!   They neither merge into a parent nor absorb children, even if they inherit
+//!   a package identity.
+//!
+//! `backgroundTaskHost.exe` and `backgroundTransferHost.exe` are in Task
+//! Manager's separate `c_backgroundBrokerProcessPathList` (not fixed-isolated,
+//! and background rather than Windows processes when standalone). `iexplore.exe`
+//! is neither critical nor fixed-isolated.
 #![cfg_attr(not(windows), allow(dead_code))]
 
-/// The executables Task Manager always puts under "Windows processes", under
-/// their folder. `taskhost.exe` and `taskeng.exe` are Windows 7's; the
-/// Defender entries name its old folder, which today's engine no longer runs
-/// from, so neither matches now, as in Task Manager.
-const LISTED: &[(Root, &str)] = &[
+/// Classification of an executable path under Task Manager's fixed path tables.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct PathClass {
+    /// Listed under "Windows processes" when without a window.
+    pub windows_core: bool,
+    /// Isolated at Stage 1 (`AggregateEntitiesByFixedRules`).
+    pub non_aggregatable: bool,
+}
+
+/// The executables Task Manager puts under "Windows processes" by path AND
+/// isolates at Stage 1 (`c_criticalProcessPathList` + `explorer.exe`).
+/// `taskhost.exe` and `taskeng.exe` are Windows 7's; the Defender entries name
+/// its old folder, which today's engine no longer runs from, so neither matches
+/// now, as in Task Manager.
+const WINDOWS_CORE_PATHS: &[(Root, &str)] = &[
     (Root::Windows, "explorer.exe"),
-    (Root::Windows, r"system32\werfault.exe"),
-    (Root::ProgramFiles, r"internet explorer\iexplore.exe"),
-    (Root::ProgramFilesX86, r"internet explorer\iexplore.exe"),
     (Root::Windows, r"system32\winlogon.exe"),
     (Root::Windows, r"system32\wininit.exe"),
     (Root::Windows, r"system32\csrss.exe"),
@@ -31,28 +45,30 @@ const LISTED: &[(Root, &str)] = &[
     (Root::Windows, r"system32\sihost.exe"),
     (Root::ProgramFiles, r"windows defender\msmpeng.exe"),
     (Root::ProgramFiles, r"windows defender\nissrv.exe"),
-    (Root::Windows, r"system32\backgroundtaskhost.exe"),
-    (Root::Windows, r"system32\backgroundtransferhost.exe"),
 ];
+
+/// Executables in `c_nonAggregatableProcessPathList` that are NOT in
+/// `c_criticalProcessPathList` (isolated from aggregation so crash reporting
+/// stays separate from the crashing app, without being forced into "Windows
+/// processes").
+const NON_AGGREGATABLE_EXTRA: &[(Root, &str)] = &[(Root::Windows, r"system32\werfault.exe")];
 
 #[derive(Clone, Copy)]
 enum Root {
     Windows,
     ProgramFiles,
-    ProgramFilesX86,
 }
 
-/// The folders the list is relative to, lowercase without a trailing
+/// The folders the lists are relative to, lowercase without a trailing
 /// backslash; an empty one matches nothing.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Roots {
     windows: String,
     program_files: String,
-    program_files_x86: String,
 }
 
 impl Roots {
-    pub(crate) fn new(windows: &str, program_files: &str, program_files_x86: &str) -> Self {
+    pub(crate) fn new(windows: &str, program_files: &str) -> Self {
         let folder = |path: &str| {
             path.trim_end_matches(['\\', '/'])
                 .replace('/', "\\")
@@ -61,7 +77,6 @@ impl Roots {
         Self {
             windows: folder(windows),
             program_files: folder(program_files),
-            program_files_x86: folder(program_files_x86),
         }
     }
 
@@ -70,15 +85,11 @@ impl Roots {
     pub(crate) fn current() -> &'static Self {
         static ROOTS: std::sync::OnceLock<Roots> = std::sync::OnceLock::new();
         ROOTS.get_or_init(|| {
-            let variable = |name: &str| std::env::var(name).unwrap_or_default();
             // `ProgramW6432` names the 64-bit folder also to a 32-bit build.
-            let program_files =
-                std::env::var("ProgramW6432").unwrap_or_else(|_| variable("ProgramFiles"));
-            Self::new(
-                &crate::meta::windows_directory(),
-                &program_files,
-                &variable("ProgramFiles(x86)"),
-            )
+            let program_files = std::env::var("ProgramW6432")
+                .or_else(|_| std::env::var("ProgramFiles"))
+                .unwrap_or_default();
+            Self::new(&crate::meta::windows_directory(), &program_files)
         })
     }
 
@@ -86,17 +97,12 @@ impl Roots {
         match root {
             Root::Windows => &self.windows,
             Root::ProgramFiles => &self.program_files,
-            Root::ProgramFilesX86 => &self.program_files_x86,
         }
     }
 }
 
-/// Whether `path` is one of the executables Task Manager names under
-/// "Windows processes".
-pub(crate) fn listed(path: &str, roots: &Roots) -> bool {
-    let path = path.replace('/', "\\").to_lowercase();
-    let path = path.strip_prefix(r"\\?\").unwrap_or(&path);
-    LISTED.iter().any(|&(root, file)| {
+fn matches_any(path: &str, roots: &Roots, table: &[(Root, &str)]) -> bool {
+    table.iter().any(|&(root, file)| {
         let root = roots.of(root);
         !root.is_empty()
             && path
@@ -104,6 +110,26 @@ pub(crate) fn listed(path: &str, roots: &Roots) -> bool {
                 .and_then(|rest| rest.strip_prefix('\\'))
                 .is_some_and(|rest| rest == file)
     })
+}
+
+/// Classifies `path` against Task Manager's fixed Windows-core and
+/// non-aggregatable path lists.
+pub(crate) fn classify(path: &str, roots: &Roots) -> PathClass {
+    let path = path.replace('/', "\\").to_lowercase();
+    let path = path.strip_prefix(r"\\?\").unwrap_or(&path);
+    if matches_any(path, roots, WINDOWS_CORE_PATHS) {
+        PathClass {
+            windows_core: true,
+            non_aggregatable: true,
+        }
+    } else if matches_any(path, roots, NON_AGGREGATABLE_EXTRA) {
+        PathClass {
+            windows_core: false,
+            non_aggregatable: true,
+        }
+    } else {
+        PathClass::default()
+    }
 }
 
 /// Whether the process is critical: ending it stops the system. Needs
@@ -120,11 +146,11 @@ mod tests {
     use super::*;
 
     fn roots() -> Roots {
-        Roots::new(r"D:\WinNT\", r"D:\Program Files", r"D:\Program Files (x86)")
+        Roots::new(r"D:\WinNT\", r"D:\Program Files")
     }
 
     #[test]
-    fn the_listed_executables_match_in_any_spelling_of_their_path() {
+    fn windows_core_and_non_aggregatable_paths_match_task_manager_tables() {
         let roots = roots();
         for path in [
             r"D:\WinNT\System32\svchost.exe",
@@ -132,16 +158,36 @@ mod tests {
             "D:/WinNT/System32/csrss.exe",
             r"\\?\D:\WinNT\System32\conhost.exe",
             r"D:\WinNT\explorer.exe",
-            r"D:\Program Files (x86)\Internet Explorer\iexplore.exe",
         ] {
-            assert!(listed(path, &roots), "{path}");
+            assert_eq!(
+                classify(path, &roots),
+                PathClass {
+                    windows_core: true,
+                    non_aggregatable: true,
+                },
+                "{path}"
+            );
         }
+        // WerFault is isolated from aggregation (c_nonAggregatableProcessPathList)
+        // without being forced into "Windows processes".
+        assert_eq!(
+            classify(r"D:\WinNT\System32\WerFault.exe", &roots),
+            PathClass {
+                windows_core: false,
+                non_aggregatable: true,
+            }
+        );
     }
 
     #[test]
-    fn other_system_executables_are_not_listed() {
+    fn background_brokers_ie_and_other_system_executables_are_not_fixed_isolated() {
         let roots = roots();
         for path in [
+            // Background brokers participate in package aggregation and are
+            // background processes when standalone.
+            r"D:\WinNT\System32\backgroundTaskHost.exe",
+            r"D:\WinNT\System32\backgroundTransferHost.exe",
+            r"D:\Program Files\Internet Explorer\iexplore.exe",
             // Background processes in Task Manager.
             r"D:\WinNT\System32\taskhostw.exe",
             r"D:\WinNT\System32\RuntimeBroker.exe",
@@ -156,15 +202,18 @@ mod tests {
             "svchost.exe",
             "",
         ] {
-            assert!(!listed(path, &roots), "{path}");
+            assert_eq!(classify(path, &roots), PathClass::default(), "{path}");
         }
     }
 
     #[test]
     fn an_unknown_folder_matches_nothing() {
-        let roots = Roots::new("", "", "");
-        assert!(!listed(r"\explorer.exe", &roots));
-        assert!(!listed(r"\system32\svchost.exe", &roots));
-        assert!(!listed("explorer.exe", &roots));
+        let roots = Roots::new("", "");
+        assert_eq!(classify(r"\explorer.exe", &roots), PathClass::default());
+        assert_eq!(
+            classify(r"\system32\svchost.exe", &roots),
+            PathClass::default()
+        );
+        assert_eq!(classify("explorer.exe", &roots), PathClass::default());
     }
 }

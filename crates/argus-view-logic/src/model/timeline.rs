@@ -287,10 +287,10 @@ pub(super) struct Usage {
     cpu: VecDeque<f64>,
     mem: VecDeque<f64>,
     /// The app row a process belongs to (`AppKeys`), worked out again when
-    /// processes start or exit or their path, WebView, package, window or
-    /// core-system status changes (`origin`).
+    /// processes start or exit or their path, WebView, package, manifest app
+    /// count, window, fixed-isolation or core-system status changes (`origin`).
     app: Option<String>,
-    origin: (usize, bool, bool, bool, bool, bool),
+    origin: (usize, bool, bool, bool, Option<u16>, bool, bool, bool),
     tick: u64,
     /// A process's session, which it keeps for life.
     session: Option<u32>,
@@ -739,8 +739,10 @@ impl Timeline {
                 p.web_view.is_none(),
                 p.app_id.is_none(),
                 p.package.is_none(),
+                p.package_apps,
                 p.in_apps(),
                 p.windows_core,
+                p.is_non_aggregatable(),
             );
             if fresh || usage.origin != origin {
                 usage.origin = origin;
