@@ -89,7 +89,6 @@
     "threads": "Threads",
     "handles": "Handles",
     "cached": "En cache",
-    "pageFile": "Fichier d’échange",
     "pagedPool": "Pool paginé",
     "uptime": "Durée de fonctionnement",
     "orderHeld": "Tri suspendu",
