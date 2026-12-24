@@ -1052,7 +1052,7 @@ pub fn gauges(
                 ),
                 Metric::Memory => percent(system.and_then(|s| {
                     let total = s.mem_total as f64;
-                    (total > 0.).then(|| s.mem_used as f64 / total * 100.)
+                    (total > 0.).then_some(s.mem_used as f64 / total * 100.)
                 })),
                 Metric::MemoryUsed => {
                     let total = system.map_or(0., |s| s.mem_total as f64);
@@ -1086,7 +1086,7 @@ pub fn gauges(
                 ),
                 Metric::GpuMemory => percent(gpu.and_then(|gpu| {
                     let total = gpu.info.dedicated_total as f64;
-                    (total > 0.).then(|| gpu.dedicated_used as f64 / total * 100.)
+                    (total > 0.).then_some(gpu.dedicated_used as f64 / total * 100.)
                 })),
                 Metric::GpuClock => gigahertz(gpu.and_then(|gpu| gpu.clock_mhz.map(f64::from))),
                 Metric::GpuPower => match gpu {

@@ -616,7 +616,7 @@ impl GpuTracker {
                     }) {
                         stats.temperature = adapter_temperature(perf.Temperature);
                         rpm = Some(perf.FanRPM);
-                        stats.power = (perf.Power > 0).then(|| perf.Power as f32 / 10.0);
+                        stats.power = (perf.Power > 0).then_some(perf.Power as f32 / 10.0);
                         stats.memory_clock_mhz = mhz(perf.MemoryFrequency);
                     }
                     a.driver_busy = false;
