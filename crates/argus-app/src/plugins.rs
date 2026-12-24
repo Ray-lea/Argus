@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 mod folder;
 
-use folder::Folder;
+use folder::{Entry, Folder};
 
 /// The extension of a plugin file, here and where the user keeps theirs.
 pub const EXTENSION: &str = "argusplugin";
@@ -242,8 +242,9 @@ impl PluginStore {
             return Ok(Vec::new());
         };
         let mut files: Vec<_> = folder
-            .names()?
+            .entries()?
             .into_iter()
+            .map(|entry| entry.name)
             .filter(|name| is_kept_name(name))
             .collect();
         files.sort_unstable();
@@ -308,11 +309,11 @@ impl PluginStore {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let name = kept_name(&candidate.plugin.manifest.id);
         let folder = self.folder(true)?.ok_or(PluginFailure::Missing)?;
-        let names = folder.names()?;
-        self.sweep(&folder, &names);
-        let others = names
+        let entries = folder.entries()?;
+        sweep(&folder, &entries);
+        let others = entries
             .iter()
-            .filter(|other| is_kept_name(other) && **other != name);
+            .filter(|other| is_kept_name(&other.name) && other.name != name);
         if others.count() >= MAX_PLUGINS {
             return Err(PluginFailure::Full);
         }
@@ -335,27 +336,18 @@ impl PluginStore {
         }
         Ok(())
     }
+}
 
-    /// Removes what a write cut short left.
-    fn sweep(&self, folder: &Folder, names: &[String]) {
-        let path = self.base.join(&self.own).join("plugins").join("language");
-        for name in names {
-            let Some((kept, _)) = name
-                .strip_suffix(".tmp")
-                .and_then(|name| name.rsplit_once('.'))
-            else {
-                continue;
-            };
-            let old = || {
-                std::fs::symlink_metadata(path.join(name))
-                    .and_then(|meta| meta.modified())
-                    .ok()
-                    .and_then(|modified| modified.elapsed().ok())
-                    .is_some_and(|age| age > STALE)
-            };
-            if is_kept_name(kept) && old() {
-                let _ = folder.remove(name);
-            }
+/// Removes what a write cut short left.
+fn sweep(folder: &Folder, entries: &[Entry]) {
+    for entry in entries {
+        let kept = entry
+            .name
+            .strip_suffix(".tmp")
+            .and_then(|name| name.rsplit_once('.'))
+            .is_some_and(|(kept, _)| is_kept_name(kept));
+        if kept && entry.modified.elapsed().is_ok_and(|age| age > STALE) {
+            let _ = folder.remove(&entry.name);
         }
     }
 }

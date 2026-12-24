@@ -218,3 +218,27 @@ fn a_kept_plugin_is_handed_out_with_todays_texts() {
     let listed = store.list(&Host).unwrap();
     assert!(listed[0].is("contoso.nl") && !listed[0].is("contoso.other"));
 }
+
+#[test]
+fn what_a_write_cut_short_left_goes_once_it_is_old() {
+    let place = Place::new("sweep");
+    let store = place.store();
+    let candidate = read_file(&place.file("contoso.nl", "1.0.0", "Pagina"), &Host).unwrap();
+    store.add(&candidate).unwrap();
+    let kept = kept_name("contoso.nl");
+    let left = |name: String, age| {
+        let path = place.kept().join(name);
+        let file = fs::File::create_new(&path).unwrap();
+        file.set_modified(std::time::SystemTime::now() - age)
+            .unwrap();
+        path
+    };
+    let old = left(format!("{kept}.1-0.tmp"), STALE * 2);
+    let young = left(format!("{kept}.2-0.tmp"), STALE / 2);
+    let other = left("notes.1-0.tmp".into(), STALE * 2);
+    store.add(&candidate).unwrap();
+    assert!(!old.exists());
+    // It may be being written, or is not Argus's.
+    assert!(young.exists() && other.exists());
+    assert_eq!(store.list(&Host).unwrap().len(), 1);
+}

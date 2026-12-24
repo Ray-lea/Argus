@@ -1,17 +1,18 @@
 //! The folder plugins are kept in, below the user's own data folder.
 //!
 //! Argus may run as administrator while anything the user runs can change
-//! that folder. So no name in it is ever found by a path resolved again:
+//! that folder. So nothing in it is ever found by a path resolved again:
 //! each folder is opened in the one before it, a link (a junction, a
-//! symbolic link) is refused where it stands, and a file is opened, written
-//! or deleted by a name of Argus's making in the folder held open. What a
-//! link points at is never read, written or deleted.
+//! symbolic link) is refused where it stands, and files are listed, opened,
+//! written and deleted in the folder held open, by names of Argus's making.
+//! What a link points at is never listed, read, written or deleted.
 //!
 //! `argus_service`'s `cleanup::Directory` works the same way for folders to
 //! be emptied and is kept to deletion; this one is for reading and writing
 //! files that are checked whenever they are read.
 use std::io;
 use std::path::Path;
+use std::time::SystemTime;
 
 /// `name` as one plain file name. The callers make these themselves; this
 /// keeps a mistake there from becoming a path.
@@ -24,6 +25,12 @@ fn plain(name: &str) -> io::Result<&str> {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'));
     ok.then_some(name)
         .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))
+}
+
+/// What a folder says of a file in it, without opening the file.
+pub(crate) struct Entry {
+    pub(crate) name: String,
+    pub(crate) modified: SystemTime,
 }
 
 /// A link stands where a folder or file of Argus's should.
@@ -40,12 +47,13 @@ fn linked() -> io::Error {
 
 #[cfg(windows)]
 mod imp {
-    use super::{linked, plain};
+    use super::{Entry, linked, plain};
     use std::fs::File;
     use std::io::{self, Read, Write};
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     use std::os::windows::io::{AsRawHandle, FromRawHandle};
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
+    use std::time::{Duration, SystemTime};
     use windows::Wdk::Foundation::OBJECT_ATTRIBUTES;
     use windows::Wdk::Storage::FileSystem::{
         FILE_CREATE, FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_OPEN, FILE_OPEN_IF,
@@ -54,21 +62,22 @@ mod imp {
         NtCreateFile, NtSetInformationFile,
     };
     use windows::Win32::Foundation::{
-        HANDLE, NTSTATUS, OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, UNICODE_STRING,
+        ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_FILES, HANDLE, NTSTATUS, OBJ_CASE_INSENSITIVE,
+        RtlNtStatusToDosError, UNICODE_STRING,
     };
     use windows::Win32::Storage::FileSystem::{
         DELETE, FILE_ACCESS_RIGHTS, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_REPARSE_POINT,
-        FILE_DISPOSITION_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
-        FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_MODE,
-        FILE_SHARE_NONE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TRAVERSE, FileDispositionInfo,
-        SYNCHRONIZE, SetFileInformationByHandle,
+        FILE_DISPOSITION_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FULL_DIR_INFO, FILE_GENERIC_READ,
+        FILE_GENERIC_WRITE, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
+        FILE_SHARE_MODE, FILE_SHARE_NONE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TRAVERSE,
+        FileDispositionInfo, FileFullDirectoryInfo, FileFullDirectoryRestartInfo,
+        GetFileInformationByHandleEx, SYNCHRONIZE, SetFileInformationByHandle,
     };
     use windows::Win32::System::IO::IO_STATUS_BLOCK;
     use windows::core::PWSTR;
 
     pub(crate) struct Folder {
-        path: PathBuf,
-        /// `below` in order. Open without delete sharing, so none of them is
+        /// `base` and `below` in order. Open without delete sharing, so none of them is
         /// renamed or replaced meanwhile.
         folders: Vec<File>,
     }
@@ -152,7 +161,6 @@ mod imp {
                 Err(error) if missing(&error) => return Ok(None),
                 opened => opened?,
             }];
-            let mut path = base.to_owned();
             for name in below {
                 let opened = open_in(
                     &folders[folders.len() - 1],
@@ -166,9 +174,8 @@ mod imp {
                     Err(error) if missing(&error) => return Ok(None),
                     opened => not_linked(opened?)?,
                 });
-                path.push(name);
             }
-            Ok(Some(Self { path, folders }))
+            Ok(Some(Self { folders }))
         }
 
         fn folder(&self) -> &File {
@@ -176,13 +183,58 @@ mod imp {
             &self.folders[self.folders.len() - 1]
         }
 
-        /// The names in the folder. Only names: whatever is done with one is
-        /// done in the folder held open.
-        pub(crate) fn names(&self) -> io::Result<Vec<String>> {
-            Ok(std::fs::read_dir(&self.path)?
-                .flatten()
-                .filter_map(|entry| entry.file_name().into_string().ok())
-                .collect())
+        /// What is in the folder. Asked of the folder held open: an empty
+        /// one can be made a link under an open handle, and its path would
+        /// then lead to what is in another.
+        pub(crate) fn entries(&self) -> io::Result<Vec<Entry>> {
+            let mut buffer = vec![0u64; 2 * 1024];
+            let mut class = FileFullDirectoryRestartInfo;
+            let mut entries = Vec::new();
+            loop {
+                let filled = unsafe {
+                    GetFileInformationByHandleEx(
+                        HANDLE(self.folder().as_raw_handle()),
+                        class,
+                        buffer.as_mut_ptr().cast(),
+                        (buffer.len() * 8) as u32,
+                    )
+                };
+                if let Err(error) = filled {
+                    let done = [ERROR_NO_MORE_FILES, ERROR_FILE_NOT_FOUND]
+                        .iter()
+                        .any(|code| error.code() == code.to_hresult());
+                    return if done { Ok(entries) } else { Err(error.into()) };
+                }
+                class = FileFullDirectoryInfo;
+                let mut entry = buffer.as_ptr().cast::<u8>();
+                loop {
+                    // SAFETY: the file system fills the buffer with whole
+                    // entries, each aligned and linked to the next by its
+                    // offset.
+                    let (next, name, modified) = unsafe {
+                        let info = entry.cast::<FILE_FULL_DIR_INFO>();
+                        let name = std::slice::from_raw_parts(
+                            (&raw const (*info).FileName).cast::<u16>(),
+                            (*info).FileNameLength as usize / 2,
+                        );
+                        let next = (*info).NextEntryOffset as usize;
+                        (next, String::from_utf16(name), (*info).LastWriteTime)
+                    };
+                    if let Ok(name) = name
+                        && name != "."
+                        && name != ".."
+                    {
+                        entries.push(Entry {
+                            name,
+                            modified: system_time(modified),
+                        });
+                    }
+                    if next == 0 {
+                        break;
+                    }
+                    entry = unsafe { entry.add(next) };
+                }
+            }
         }
 
         /// The first `limit` bytes of a file, None where there is none.
@@ -243,6 +295,14 @@ mod imp {
         }
     }
 
+    /// A file system's time: 100 ns units since 1601.
+    fn system_time(units: i64) -> SystemTime {
+        const TO_1970: u64 = 11_644_473_600;
+        let units = units.max(0) as u64;
+        let since_1601 = Duration::new(units / 10_000_000, (units % 10_000_000) as u32 * 100);
+        SystemTime::UNIX_EPOCH + since_1601.saturating_sub(Duration::from_secs(TO_1970))
+    }
+
     /// Renames an open file within its folder: a name alone, with no folder
     /// given, stays in the one the file is in.
     fn rename(file: &File, name: &str) -> io::Result<()> {
@@ -293,7 +353,7 @@ mod imp {
 /// elevated there.
 #[cfg(not(windows))]
 mod imp {
-    use super::{linked, plain};
+    use super::{Entry, linked, plain};
     use std::fs;
     use std::io::{self, Read, Write};
     use std::path::{Path, PathBuf};
@@ -325,10 +385,15 @@ mod imp {
             Ok(Some(Self(path)))
         }
 
-        pub(crate) fn names(&self) -> io::Result<Vec<String>> {
+        pub(crate) fn entries(&self) -> io::Result<Vec<Entry>> {
             Ok(fs::read_dir(&self.0)?
                 .flatten()
-                .filter_map(|entry| entry.file_name().into_string().ok())
+                .filter_map(|entry| {
+                    // Of the entry itself, not of what a link leads to.
+                    let modified = entry.metadata().ok()?.modified().ok()?;
+                    let name = entry.file_name().into_string().ok()?;
+                    Some(Entry { name, modified })
+                })
                 .collect())
         }
 
@@ -388,6 +453,11 @@ mod tests {
 
     const BELOW: [&str; 2] = ["app", "plugins"];
 
+    fn names(folder: &Folder) -> Vec<String> {
+        let entries = folder.entries().unwrap().into_iter();
+        entries.map(|entry| entry.name).collect()
+    }
+
     struct Place(PathBuf);
 
     impl Place {
@@ -421,6 +491,52 @@ mod tests {
         );
     }
 
+    /// Makes an empty folder that is there a junction to `target`.
+    fn make_junction(folder: &Path, target: &Path) {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::Storage::FileSystem::{
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_WRITE_ATTRIBUTES,
+        };
+        use windows::Win32::System::IO::DeviceIoControl;
+        use windows::Win32::System::Ioctl::FSCTL_SET_REPARSE_POINT;
+        use windows::Win32::System::SystemServices::IO_REPARSE_TAG_MOUNT_POINT;
+
+        let real = format!("\\??\\{}", target.display());
+        let real: Vec<u16> = real.encode_utf16().collect();
+        // REPARSE_DATA_BUFFER: the real name, then an empty one to show, each
+        // with a zero behind it.
+        let bytes = real.len() * 2;
+        let mut buffer = IO_REPARSE_TAG_MOUNT_POINT.to_le_bytes().to_vec();
+        for value in [8 + bytes + 4, 0, 0, bytes, bytes + 2, 0] {
+            buffer.extend((value as u16).to_le_bytes());
+        }
+        buffer.extend(
+            real.iter()
+                .chain(&[0, 0])
+                .flat_map(|unit| unit.to_le_bytes()),
+        );
+        let opened = fs::OpenOptions::new()
+            .access_mode(FILE_WRITE_ATTRIBUTES.0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0 | FILE_FLAG_OPEN_REPARSE_POINT.0)
+            .open(folder)
+            .unwrap();
+        let mut returned = 0;
+        unsafe {
+            DeviceIoControl(
+                HANDLE(opened.as_raw_handle()),
+                FSCTL_SET_REPARSE_POINT,
+                Some(buffer.as_ptr().cast()),
+                buffer.len() as u32,
+                None,
+                0,
+                Some(&mut returned),
+                None,
+            )
+        }
+        .unwrap();
+    }
+
     #[test]
     fn files_are_written_read_replaced_and_deleted() {
         let place = Place::new("files");
@@ -433,10 +549,10 @@ mod tests {
             .write("a.x", "a.x.2.tmp", b"second and longer")
             .unwrap();
         assert_eq!(folder.read("a.x", 6).unwrap().unwrap(), b"second");
-        assert_eq!(folder.names().unwrap(), ["a.x"]);
+        assert_eq!(names(&folder), ["a.x"]);
         folder.remove("a.x").unwrap();
         folder.remove("a.x").unwrap();
-        assert!(folder.names().unwrap().is_empty());
+        assert!(names(&folder).is_empty());
     }
 
     #[test]
@@ -461,7 +577,7 @@ mod tests {
             assert!(folder.write("a.x", name, b"x").is_err(), "{name}");
             assert!(folder.remove(name).is_err(), "{name}");
         }
-        assert!(folder.names().unwrap().is_empty());
+        assert!(names(&folder).is_empty());
         assert_eq!(fs::read(place.0.join("app.txt")).unwrap(), b"kept");
     }
 
@@ -503,7 +619,7 @@ mod tests {
         assert_eq!(fs::read(elsewhere.join("kept")).unwrap(), b"kept");
         assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 1);
         // Nothing half-written stays behind.
-        assert_eq!(folder.names().unwrap(), ["a.x"]);
+        assert_eq!(names(&folder), ["a.x"]);
         fs::remove_dir(link).unwrap();
     }
 
@@ -519,6 +635,49 @@ mod tests {
         fs::rename(place.0.join("app"), place.0.join("moved")).unwrap();
     }
 
+    /// An empty folder can be made a junction though it is held open.
+    #[test]
+    fn a_folder_made_a_link_while_open_is_not_followed() {
+        let place = Place::new("converted");
+        let elsewhere = place.0.join("elsewhere");
+        fs::create_dir(&elsewhere).unwrap();
+        fs::write(elsewhere.join("a.x"), b"not ours").unwrap();
+        let folder = Folder::open(&place.0, &BELOW, true).unwrap().unwrap();
+        let path = place.0.join("app").join("plugins");
+        make_junction(&path, &elsewhere);
+        assert_eq!(fs::read_dir(&path).unwrap().count(), 1);
+        assert!(names(&folder).is_empty());
+        assert!(is_link_error(&folder.read("a.x", 10).unwrap_err()));
+        assert!(is_link_error(&folder.remove("a.x").unwrap_err()));
+        let written = folder.write("b.x", "b.tmp", b"new");
+        assert!(is_link_error(&written.unwrap_err()));
+        assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 1);
+        assert_eq!(fs::read(elsewhere.join("a.x")).unwrap(), b"not ours");
+        drop(folder);
+        fs::remove_dir(path).unwrap();
+    }
+
+    #[test]
+    fn entries_say_when_a_file_was_written() {
+        let place = Place::new("entries");
+        let folder = Folder::open(&place.0, &BELOW, true).unwrap().unwrap();
+        // More than one buffer of them.
+        let count = 300;
+        for at in 0..count {
+            let name = format!("{at:0>40}.x");
+            folder.write(&name, "partial.tmp", b"x").unwrap();
+        }
+        let entries = folder.entries().unwrap();
+        assert_eq!(entries.len(), count);
+        for entry in &entries {
+            let path = place.0.join("app").join("plugins").join(&entry.name);
+            let modified = fs::metadata(path).unwrap().modified().unwrap();
+            assert_eq!(entry.modified, modified);
+        }
+        // Asked again, from the first.
+        assert_eq!(names(&folder).len(), count);
+    }
+
     #[test]
     fn a_file_in_use_keeps_its_contents() {
         let place = Place::new("busy");
@@ -532,7 +691,7 @@ mod tests {
             .unwrap();
         assert!(folder.write("a.x", "a.2.tmp", b"new").is_err());
         assert!(folder.remove("a.x").is_err());
-        assert_eq!(folder.names().unwrap(), ["a.x"]);
+        assert_eq!(names(&folder), ["a.x"]);
         drop(held);
         assert_eq!(folder.read("a.x", 10).unwrap().unwrap(), b"old");
     }
