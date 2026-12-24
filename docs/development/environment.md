@@ -143,6 +143,7 @@
 
 | 变量 | 取值 | 包 | 测试 |
 | --- | --- | --- | --- |
+| `ARGUS_FUZZ_SECONDS` | 秒数，默认 2 | `argus-plugin` | `no_file_breaks_the_reader` |
 | `ARGUS_SERVICE_SOAK_SECONDS` | 5–300 的整数 | `argus-service` | `slow_native_reads_leave_the_pipe_responsive_and_keep_recent_snapshots` |
 | `ARGUS_TASKBAR_SAMPLES` | PNG 输出路径 | `argus` | `cargo test -p argus --lib taskbar_samples -- --ignored` |
 | `ARGUS_TASKBAR_PARTS` | 正整数（采样次数） | `argus` | `cargo test -p argus --lib read_this_desktops_taskbars -- --ignored` |
@@ -160,6 +161,7 @@
 
 各变量在测试中的作用：
 
+- `ARGUS_FUZZ_SECONDS`：语言插件解析的变异测试持续的秒数，每晚的工作流设为 300。
 - `ARGUS_SERVICE_SOAK_SECONDS`：慢读取阶段持续的秒数。
 - `ARGUS_TASKBAR_SAMPLES`：测试输出任务栏监控各样式的样张，另存一张放大 4 倍的图。
 - `ARGUS_TASKBAR_PARTS`：只读读取当前桌面各任务栏的部件位置与耗时，不修改任务栏。

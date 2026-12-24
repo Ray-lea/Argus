@@ -66,6 +66,12 @@ impl SmuSampleState {
 pub struct SmuTableFrame {
     /// Since the first frame was asked for.
     pub elapsed_ms: u32,
+    /// Completion of the independent read relative to the table, signed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference_offset_ms: Option<i32>,
+    /// Interval over which the package energy difference was measured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub package_interval_ms: Option<u32>,
     /// The table as 32-bit words, most of them `f32` bits.
     pub words: Vec<u32>,
     /// From MSR and SMN, independent of the table.

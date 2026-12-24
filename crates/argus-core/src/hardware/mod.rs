@@ -43,7 +43,7 @@ pub use board::BoardIdentity;
 pub use board::board_identity;
 #[cfg(windows)]
 pub use cpu::cpu_info;
-pub use cpu::{CpuInfo, CpuThread};
+pub use cpu::{CpuInfo, CpuThread, L3Cache};
 pub use disk::{DiskInfo, DiskStats};
 pub use gpu::{DirectXInfo, GpuInfo, GpuStats, GpuUtilSource};
 pub use gpu_details::{GpuDetails, GpuPolicy, GpuSlowdown};

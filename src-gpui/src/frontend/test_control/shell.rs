@@ -197,6 +197,7 @@ impl Desktop {
                 "topmost" => Some(DeskMenuAction::Topmost),
                 "locked" => Some(DeskMenuAction::Locked),
                 "hide" => Some(DeskMenuAction::Hide),
+                "settings" => Some(DeskMenuAction::Settings),
                 "look:strip" => Some(DeskMenuAction::LookStrip),
                 look if look.starts_with("look:") => {
                     serde_json::from_value::<crate::settings::DeskStyle>(json!(&look[5..]))
@@ -208,6 +209,24 @@ impl Desktop {
             if let Some(action) = action {
                 self.desktop_monitor_event(&DesktopMonitorEvent::Menu(action), window, cx);
             }
+        }
+        // An edge of the desktop monitor's window, as if dragged: "left" or
+        // "right", how many physical pixels wide the window is to get, and
+        // "done" for the button let go.
+        if let Some(stretch) = control.get("desktopMonitorStretch")
+            && let Some([left, _, right, _]) = crate::shell::desk_monitor_rect()
+        {
+            use crate::native_runtime::{DesktopMonitorEvent, Fixed, Stretch};
+            let stretch = Stretch {
+                fixed: if stretch["edge"] == "left" {
+                    Fixed::Right(right)
+                } else {
+                    Fixed::Left(left)
+                },
+                width: stretch["width"].as_i64().unwrap_or_default() as i32,
+                done: stretch["done"].as_bool().unwrap_or_default(),
+            };
+            self.desktop_monitor_event(&DesktopMonitorEvent::Stretch(stretch), window, cx);
         }
         // The taskbar monitor's panel, opened over the monitor on its
         // stand-in but never activated ("open"), closed ("close"), or one of
@@ -265,13 +284,20 @@ impl Desktop {
         }
     }
 
-    /// `restored`, `restoreWindow`, `nativeResize` and `contentZoom`.
+    /// `desktopUnseen`, `restored`, `restoreWindow`, `nativeResize` and
+    /// `contentZoom`.
     pub(super) fn control_window(
         &mut self,
         control: &Value,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The session locked or its display off (true), or back (false), as
+        // the host finds from the notifications of Windows, which a test
+        // instance leaves out.
+        if let Some(unseen) = control["desktopUnseen"].as_bool() {
+            gpui_windows::set_desktop_unseen(unseen);
+        }
         if self.options.fixture.is_some()
             && let Some(restored) = control.get("restored")
             && let Ok(info) =

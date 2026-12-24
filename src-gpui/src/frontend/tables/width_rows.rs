@@ -28,7 +28,7 @@ struct WidthShape {
     users: model::UserGrouping,
     columns: Vec<String>,
     marks: name_marks::Shown,
-    locale: argus_core::i18n::Locale,
+    language: argus_core::i18n::Revision,
     byte_unit: ByteUnit,
 }
 /// What the measured list is built from besides the sample, taken on the
@@ -92,7 +92,7 @@ impl Desktop {
             users: self.user_grouping(),
             columns: keys,
             marks: name_marks::Shown::load(&self.prefs),
-            locale: argus_core::i18n::locale(),
+            language: argus_core::i18n::revision(),
             byte_unit: ByteUnit::current(),
         }
     }

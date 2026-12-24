@@ -15,8 +15,16 @@ use super::{AMD_READING_MAX_AGE, Identity, Module, PciGuard, known_smu, valid};
 pub(super) const BLOB: &[u8] = include_bytes!("../../../vendor/pawnio/RyzenSMU.bin");
 
 #[derive(Debug, Deserialize)]
+struct Processor {
+    family: u32,
+    first: u32,
+    last: u32,
+}
+
+#[derive(Debug, Deserialize)]
 pub(super) struct Layout {
     version: u32,
+    processor: Option<Processor>,
     bytes: usize,
     fclk: i32,
     uclk: i32,
@@ -60,7 +68,9 @@ pub(super) fn layout_for(
         .iter()
         .find(|l| l.version == version)
         .ok_or(UnsupportedSmuTable::Version)?;
-    if known_smu::eligible(version, id) {
+    if layout.processor.as_ref().is_none_or(|p| {
+        !id.intel && id.family == p.family && (p.first..=p.last).contains(&id.model)
+    }) {
         Ok(layout)
     } else {
         Err(UnsupportedSmuTable::Processor)

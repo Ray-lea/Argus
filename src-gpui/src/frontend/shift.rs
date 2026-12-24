@@ -115,79 +115,6 @@ impl Element for Shifted {
     }
 }
 
-/// `child` drawn only inside its own bounds, their sides moved in by `left`
-/// and `right` (out when negative), without an overflow clip: a cached view
-/// inside replays under a new clip instead of rendering again, as it would
-/// when an overflow clip changes.
-pub(super) fn clipped(child: impl IntoElement, left: Pixels, right: Pixels) -> Clipped {
-    Clipped {
-        child: child.into_any_element(),
-        left,
-        right,
-    }
-}
-
-pub(super) struct Clipped {
-    child: AnyElement,
-    left: Pixels,
-    right: Pixels,
-}
-
-impl Element for Clipped {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, ()) {
-        (self.child.request_layout(window, cx), ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.child.prepaint(window, cx);
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        _: &mut (),
-        _: &mut (),
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let clip = Bounds {
-            origin: point(bounds.origin.x + self.left, bounds.origin.y),
-            size: size(
-                (bounds.size.width - self.left - self.right).max(px(0.)),
-                bounds.size.height,
-            ),
-        };
-        window.with_visual_clip(clip, |window| self.child.paint(window, cx));
-    }
-}
-
 /// The point of an element's bounds a live transform scales about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Anchor {
@@ -216,6 +143,18 @@ pub(super) fn live(
         transform,
         anchor,
         anchor_at,
+        end: None,
+    }
+}
+
+/// `child` with the last `width` of it, at the end of the line, drawn at the
+/// opacity of `transform`, which is read as `live` reads it. What crosses the
+/// edge between the two (the fill of a whole row) changes there
+/// (`Window::with_live_band`).
+pub(super) fn live_end(child: impl IntoElement, transform: LiveTransform, width: Pixels) -> Live {
+    Live {
+        end: Some(width),
+        ..live(child, transform, Anchor::TopLeft, Rc::default())
     }
 }
 
@@ -224,6 +163,20 @@ pub(super) struct Live {
     transform: LiveTransform,
     anchor: Anchor,
     anchor_at: Rc<Cell<Point<Pixels>>>,
+    /// How much of the child's end takes the transform, and only its opacity
+    /// (`live_end`); all of the child otherwise.
+    end: Option<Pixels>,
+}
+
+/// The left and right edges of the last `width` of `bounds` along the line,
+/// and as much again past it: a glyph that the end of the bounds cuts belongs
+/// to it although its centre may lie outside.
+fn end_of(bounds: Bounds<Pixels>, width: Pixels, right_to_left: bool) -> (Pixels, Pixels) {
+    if right_to_left {
+        (bounds.left() - width, bounds.left() + width)
+    } else {
+        (bounds.right() - width, bounds.right() + width)
+    }
 }
 
 fn anchor_point(anchor: Anchor, bounds: Bounds<Pixels>, right_to_left: bool) -> Point<Pixels> {
@@ -289,6 +242,14 @@ impl Element for Live {
         window: &mut Window,
         cx: &mut App,
     ) {
+        if let Some(width) = self.end {
+            let right_to_left = gpui_kit::gpui::is_right_to_left_interface();
+            let (left, right) = end_of(bounds, width, right_to_left);
+            window.with_live_band(&self.transform, left, right, |window| {
+                self.child.paint(window, cx)
+            });
+            return;
+        }
         let anchor = self.anchor(bounds);
         window.with_live_transform(&self.transform, anchor, |window| {
             self.child.paint(window, cx)

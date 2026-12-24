@@ -76,6 +76,7 @@
   "workingSet": "工作集",
   "commit": "認可大小",
   "peak": "（尖峰 {value}）",
+  "inBrackets": "（{text}）",
   "contextSwitches": "內容切換",
   "pageFaults": "分頁錯誤",
   "eventRate": "{value} 次/秒",

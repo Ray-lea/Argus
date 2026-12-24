@@ -24,6 +24,8 @@
 
 Intel 的能效核与低功耗能效核（LP E-core）可属于同一效率类别。采集器使用 Windows 报告的三级缓存拓扑，在性能核有三级缓存时，将三级缓存覆盖范围之外的 Intel 能效核标为低功耗能效核。该判断沿用 Intel 对 Meteor Lake 的说明，其他厂商的紧凑核心按能效核显示。依据见 [Intel 对 LP E-core 的说明](https://community.intel.com/t/detecting-lp-e-cores-on-meteor-lake-in-software/121766)。
 
+`cpu/caches.rs` 记录每个逻辑处理器所属的三级缓存，并判断一组共用缓存的核心是否恰好为一个 AMD CCD。判断依据是 CPUID 报告的芯粒编号：每个芯粒只含一组三级缓存时标为 CCD；处理器不提供该编号时，仅对已知每个 CCD 只有一组三级缓存的 Zen 3 作同样标记。Zen 2 等一个 CCD 含两组缓存的处理器，以及无法判断的处理器，界面显示为“缓存组”。
+
 CPU 虚拟化状态优先使用 Windows 的可用标志。Hyper-V 或 VBS 占用虚拟化扩展时，结合 `Hv#1` 接口的 `CreatePartitions` 权限识别宿主；普通虚拟机客体继续按其可用的虚拟化扩展判断。权限位定义见 [Hyper-V 分区权限](https://learn.microsoft.com/en-us/virtualization/hyper-v-on-windows/tlfs/datatypes/hv_partition_privilege_mask)。
 
 ## CPU 频率

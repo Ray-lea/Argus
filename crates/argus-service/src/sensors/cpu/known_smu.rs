@@ -1,20 +1,7 @@
 //! Exact-version fields with published hardware measurements. The pinned
 //! provenance and license live in vendor/cpu-layouts/manifest.json.
-use super::{Identity, telemetry::CoreSampler, valid};
+use super::{telemetry::CoreSampler, valid};
 use argus_core::hardware::{CpuMetricKind as Kind, CpuSensorSource as Source, CpuSensors};
-
-/// The table's package-wide fields hold on every core count of the family
-/// and model the layout was measured on.
-pub(super) fn eligible(version: u32, id: Identity) -> bool {
-    let profile = match version {
-        0x620205 | 0x620105 => Some((0x1a, 0x40..=0x4f)),
-        0x540104 => Some((0x19, 0x60..=0x6f)),
-        _ => None,
-    };
-    profile.is_none_or(|(family, models)| {
-        !id.intel && id.family == family && models.contains(&id.model)
-    })
-}
 
 /// Per-core blocks need a verified lane for every core: CoreIds of full
 /// CCDs, or the fuse map of partial ones (see `telemetry::core_slots`).
@@ -278,6 +265,8 @@ mod tests {
         assert_eq!(frame.cores[8].c6_percent, Some(70.));
         assert_eq!(frame.cores[8].clock_mhz, None);
         assert_eq!(frame.cores[8].vid, None);
+        use super::super::{Identity, smu::layout_for};
+        let eligible = |version, id| layout_for(version, id).is_ok();
         let id = Identity {
             intel: false,
             family: 0x1a,

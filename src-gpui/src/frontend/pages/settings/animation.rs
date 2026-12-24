@@ -311,6 +311,7 @@ mod tests {
     fn opened(id: &str, held: &[SelectedAdapter], current: &GraphicsAdapter) -> OpenSelect {
         let (options, choices, selected) = gpu_choices(held, current);
         OpenSelect {
+            window: Default::default(),
             id: id.to_owned().into(),
             options,
             selected,

@@ -431,35 +431,56 @@
     }
   },
   "rules": {
-    "title": "程式啟動時自動設定優先順序或效率模式",
-    "desc": "儲存後對執行中的處理程序立即生效。亦可在處理程序清單中按一下滑鼠右鍵，選取「新增規則」。",
-    "placeholder": "程式名稱，例如 chrome.exe",
-    "add": "新增",
-    "exists": "{name} 的規則已存在。",
     "error": "無法儲存規則：{error}",
-    "priority": {
-      "label": "{name} 的優先順序",
-      "keep": "不改變優先順序",
-      "option": "優先順序：{priority}"
-    },
     "efficiency": {
-      "label": "{name} 的效率模式",
-      "keep": "不改變效率模式",
-      "on": "開啟效率模式",
-      "off": "關閉效率模式"
+      "off": "關閉效率模式",
+      "desc": "降低能耗，同時調低 CPU 優先順序；已在上方選擇優先順序時以其為準。"
     },
     "toggle": "啟用 {name} 的規則",
     "delete": "刪除規則",
     "deleteLabel": "刪除 {name} 的規則",
     "summary": {
-      "noAction": "選擇要套用的優先順序或效率模式。",
       "disabled": "已停用。",
       "notSeen": "尚未偵測到該程式。",
       "applied": "已套用於 {count} 個處理程序",
       "denied": "{count} 個權限不足，可啟用特殊權限服務",
       "failed": "{count} 個未能套用，請檢查特殊權限服務狀態後重新儲存規則",
       "separator": "，",
-      "sentence": "{parts}。"
+      "sentence": "{parts}。",
+      "limited": "{count} 個受其他限制，未能只使用所選核心",
+      "noAction": "在下方選擇要套用的設定。"
+    },
+    "window": "處理程序規則",
+    "title": "程式啟動時自動套用優先順序、效率模式與 CPU 核心",
+    "none": "尚未新增規則。",
+    "count": "共 {count} 條，已啟用 {enabled} 條。",
+    "manage": "管理規則…",
+    "filter": "篩選規則",
+    "noMatch": "沒有符合的規則。",
+    "keep": "不變更",
+    "cpu": "CPU 優先順序",
+    "io": "調低後，磁碟讀寫會讓其他程式優先。",
+    "memory": "調低後，記憶體不足時會優先回收其佔用的記憶體。",
+    "cores": {
+      "custom": "自訂",
+      "missing": "目前的處理器沒有此規則指定的核心，核心設定未生效。",
+      "elsewhere": "這些核心是在另一個處理器上選擇的，在目前的處理器上不生效。請重新選擇。"
+    },
+    "brief": {
+      "priority": "優先順序：{level}",
+      "io": "I/O：{level}",
+      "memory": "記憶體：{level}",
+      "none": "未設定",
+      "off": "已停用"
+    },
+    "shared": "許多程式共用 {name}，此規則會作用於所有同名處理程序。",
+    "note": "規則在程式每次啟動時套用，修改後也會立即套用於正在執行的處理程序。停用或刪除規則不會還原已變更的處理程序，重新啟動程式後恢復。",
+    "removed": "已刪除 {name} 的規則。",
+    "programs": {
+      "hint": "選擇正在執行的程式，或輸入程式名稱。規則依可執行檔名稱比對，作用於所有同名處理程序。",
+      "placeholder": "程式名稱或路徑，例如 chrome.exe",
+      "none": "沒有符合的程式。",
+      "ruled": "已有規則"
     }
   },
   "update": {
@@ -862,6 +883,58 @@
     "updateService": "特殊權限服務與 Argus 的版本不一致，請先在「設定 → 權限」中更新服務。",
     "updateArgus": "有可用的新版本，可能已支援此硬體，請先更新 Argus。",
     "sampleMissing": "報告未包含感測器的原始資料，仍可提交。",
-    "sampleBusy": "兩次取樣需間隔 10 秒，請稍後再試。"
+    "sampleBusy": "兩次取樣需間隔 10 秒，請稍後再試。",
+    "clear": "清除取樣",
+    "kept": "報告含 {groups} 組原始資料，畫面格數為 {frames}。",
+    "retryFailed": "本次取樣失敗，已保留先前的原始資料。",
+    "recopy": "報告已更新，請核對後重新複製。"
+  },
+  "plugins": {
+    "title": "語言外掛程式",
+    "desc": "第三方提供的介面翻譯，未經 Argus 審核。外掛程式只替換介面文字，不能執行程式；授權、刪除等重要提示一律顯示 Argus 內建的文字。",
+    "add": "新增…",
+    "template": "匯出範本…",
+    "follow": "即時預覽…",
+    "use": "使用",
+    "stop": "停用",
+    "inUse": "使用中",
+    "export": "匯出複本…",
+    "copyReport": "複製檢查結果",
+    "choice": "{name}（語言外掛程式）",
+    "details": "作者：{authors} · 版本：{version} · 語言：{tag} · 已翻譯 {percent}%",
+    "refused": "未通過檢查、不會顯示的譯文：{texts} 則",
+    "stale": "原文已變更、需要核對的譯文：{texts} 則",
+    "unreadable": "無法使用的外掛程式",
+    "interrupted": "上次使用語言外掛程式啟動時未能完成，本次已略過。可以重新使用該外掛程式，或將其刪除。",
+    "unusable": "無法使用所選的語言外掛程式，已顯示內建語言。{error}",
+    "followTitle": "正在預覽外掛程式檔案",
+    "following": "儲存檔案後，介面文字會隨之更新。結束 Argus 後不再使用此檔案。",
+    "unfollow": "停止預覽",
+    "filter": "Argus 語言外掛程式",
+    "askTitle": "使用「{name}」？",
+    "askBody": "此外掛程式由第三方編寫，未經 Argus 審核，譯文可能有誤。外掛程式只替換介面文字，不能執行程式。",
+    "keepTitle": "保留這種語言？",
+    "keepBody": "如果不保留，{seconds} 秒後恢復先前的語言。",
+    "keep": "保留",
+    "removeTitle": "刪除「{name}」？",
+    "removeBody": "外掛程式將從 Argus 中刪除，您儲存的原始檔案不受影響。",
+    "templateName": "檔案名稱應為語言標籤，例如 nl-NL.argusplugin。",
+    "exported": "已匯出外掛程式檔案。",
+    "reportCopied": "已複製檢查結果。",
+    "error": {
+      "tooLarge": "檔案超過 1 MB。",
+      "encoding": "檔案不是不含 BOM 的 UTF-8 編碼。",
+      "malformed": "檔案不是有效的 JSON，錯誤位於第 {line} 行第 {column} 欄。",
+      "newer": "此外掛程式需要更新版本的 Argus。",
+      "kind": "此檔案不是語言外掛程式。",
+      "field": "外掛程式資訊中的「{field}」缺少或無效。",
+      "tooMany": "譯文則數過多。",
+      "duplicate": "同一則譯文出現了多次。",
+      "missing": "找不到此外掛程式。",
+      "full": "最多可以新增 {most} 個外掛程式，請先刪除不用的外掛程式。",
+      "linked": "外掛程式資料夾或檔案是連結，為安全起見未使用。"
+    },
+    "templateHint": "供譯者使用：匯出一份待填寫的外掛程式檔案。",
+    "followHint": "供譯者使用：選擇正在編輯的外掛程式檔案，儲存後介面會立即更新。"
   }
 }

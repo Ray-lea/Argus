@@ -15,11 +15,12 @@ Argus 是 Windows（x64 与 ARM64）原生应用。`argus-core` 读取系统数�
 | `crates/argus-app` | 用例编排、端口边界、采样调度、设置、界面偏好、任务启动和安装辅助 |
 | `crates/argus-view-logic` | 不依赖 GPUI、操作系统接口与 `argus-app` 的纯界面逻辑 |
 | `crates/argus-update-signature` | 更新的 ML-DSA-65 后量子签名：客户端校验，签名工具生成 |
+| `crates/argus-plugin` | 语言插件的文件格式、解析与校验，不访问文件、网络与系统接口 |
 | `src-gpui` | GPUI 视图、窗口生命周期、托盘、快捷键、平台适配和更新 |
 | `resources` | 应用元数据、图标、主题、动画参数与硬件指标定义 |
-| `tools` | 独立窗口捕获探针和发布签名工具 |
+| `tools` | 独立窗口捕获探针、发布签名工具与语言插件的命令行工具 |
 
-`crates/argus-view-logic` 包含进程行与分组、进程列、显示筛选、界面偏好、区域格式、历史曲线分桶、磁盘健康排表、监控投影与任务栏监控排版。`argus-core` 领域层、`argus-view-logic` 与 `argus-app` 构成跨平台整洁依赖闭包，通过 `aarch64-apple-darwin` 目标编译检查。
+`crates/argus-view-logic` 包含进程行与分组、进程列、显示筛选、界面偏好、区域格式、历史曲线分桶、磁盘健康排表、监控投影与任务栏监控排版。`argus-plugin`、`argus-core` 领域层、`argus-view-logic` 与 `argus-app` 构成跨平台整洁依赖闭包，通过 `aarch64-apple-darwin` 目标编译检查。
 
 ## 数据流
 

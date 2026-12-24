@@ -6,7 +6,8 @@
   "saveFailed": "Não foi possível salvar a configuração: {error}",
   "welcome": {
     "title": "Bem-vindo ao Argus",
-    "body": "O Argus é um gerenciador de tarefas moderno para Windows. Ele exibe processos, desempenho, serviços, aplicativos de inicialização e conexões de rede, além de registrar o histórico de uso de recursos. As próximas etapas configuram os ajustes principais; cada etapa pode ser pulada e tudo pode ser alterado depois em Configurações."
+    "intro": "<b>O Argus é gratuito e de código aberto.</b> Ele pode finalizar processos, controlar serviços e obter permissões de administrador; baixe-o somente destas duas fontes oficiais.",
+    "only": "{site} é o único site oficial, sem outros domínios nem parceiros de distribuição."
   },
   "display": {
     "title": "Exibição e atualização",

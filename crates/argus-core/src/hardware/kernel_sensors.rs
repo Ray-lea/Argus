@@ -424,6 +424,16 @@ pub struct IntegratedGpuLimit {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct CpuSensors {
+    /// Service-local timing of a potential SMU reference. Only relative
+    /// durations of an explicit sample cross the service boundary.
+    #[serde(skip)]
+    pub reference_started: Option<std::time::Instant>,
+    #[serde(skip)]
+    pub package_interval_ms: Option<u32>,
+    #[serde(skip)]
+    pub held_control: bool,
+    #[serde(skip)]
+    pub held_ccd: bool,
     pub state: SensorState,
     /// Why the state is `Unsupported`; older services do not say.
     #[serde(skip_serializing_if = "Option::is_none")]

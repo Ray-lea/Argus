@@ -58,7 +58,7 @@ impl Desktop {
                 )
             });
         let read_index = self.history_read_index();
-        let motion = self.history_motion(cx);
+        let motion = self.history_lane_motion(cx);
         let mut column = div()
             .relative()
             .flex_1()

@@ -45,6 +45,7 @@
     "runTask": "Neue Aufgabe ausführen…",
     "fileLock": "Prozesse suchen, die eine Datei verwenden…",
     "fileLockDetail": "Auch per Ablegen",
+    "rules": "Prozessregeln…",
     "exportCsv": "Aktuelle Seite als CSV exportieren…",
     "csvFile": "CSV-Dateien",
     "csvSaved": "CSV-Datei exportiert.",

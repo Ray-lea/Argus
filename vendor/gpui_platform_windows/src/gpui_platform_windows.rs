@@ -56,5 +56,7 @@ pub(crate) use gpui_renderer_d3d11::{
     is_device_lost_error,
 };
 pub use platform::WindowsPlatform;
+// Argus patch: no window is drawn while nobody can see the desktop.
+pub use frame_clock::{desktop_unseen, set_desktop_unseen};
 
 pub(crate) use windows::Win32::Foundation::HWND;

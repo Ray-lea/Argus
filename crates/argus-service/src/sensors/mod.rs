@@ -79,6 +79,15 @@ impl SensorMonitor {
             .unwrap_or_else(|| CpuSensors::unavailable(SensorState::Pending))
     }
 
+    pub fn table_reference(
+        &self,
+        at: Instant,
+        tolerance: Duration,
+    ) -> Option<(Instant, CpuSensors)> {
+        let (completed, frame) = self.reader.near(at, tolerance)?;
+        Some((completed, (*frame).clone()))
+    }
+
     pub fn shutdown(&self) {
         if let Some(worker) = self.memory.as_ref().and_then(|slot| slot.get()) {
             worker.stop();

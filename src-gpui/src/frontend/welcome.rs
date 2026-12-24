@@ -1,5 +1,6 @@
 //! Native onboarding, release notes and the update dialog.
 mod onboarding;
+mod sources;
 mod update_reader;
 
 use super::*;

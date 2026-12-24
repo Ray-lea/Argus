@@ -10,6 +10,8 @@ import { t } from "./console-language.mjs";
 const FORMAT = 1;
 /** The signed module maps one page, whatever the size of the table. */
 const PAGE = 4096;
+// Half the spacing between table reads in smu_sample.rs.
+const MAX_OFFSET_MS = 250;
 const MAX_TEXT = 1 << 20;
 const MAX_CORES = 256;
 
@@ -40,28 +42,33 @@ const whole = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : nu
 function words(text, bytes) {
   if (typeof text !== "string" || text.length > PAGE * 2 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) throw refuse("table 不是 Base64", "table is no Base64");
   const raw = Buffer.from(text, "base64");
-  // The service reads eight bytes at a time, so an odd word more may follow.
-  if (raw.length % 4 || raw.length < Math.min(bytes, PAGE) || raw.length > Math.min(Math.ceil(bytes / 8) * 8, PAGE)) throw refuse(`table 为 ${raw.length} 字节，表大小为 ${bytes}`, `a table of ${raw.length} bytes where ${bytes} are expected`);
+  if (raw.toString("base64") !== text || !raw.some(Boolean)) throw refuse("table 编码错误或全为零", "invalid or all-zero table");
+  if (bytes % 4 || raw.length !== Math.min(bytes, PAGE)) throw refuse(`table 为 ${raw.length} 字节，表大小为 ${bytes}`, `a table of ${raw.length} bytes where ${bytes} are expected`);
   return { raw, words: Array.from({ length: raw.length / 4 }, (_, at) => raw.readFloatLE(at * 4)) };
 }
 
 function sample(value) {
   const version = typeof value?.version === "string" && /^[0-9A-F]{8}$/i.test(value.version) ? Number.parseInt(value.version, 16) : null;
   const bytes = whole(value?.bytes);
-  const frames = list(value?.frames, 16, "frames");
-  if (!frames.length) return { version, bytes, frames: [] };
+  const frames = list(value?.frames, 3, "frames");
+  if (!frames.length) throw refuse("采样没有数据帧", "a sample has no frames");
   if (version === null || !bytes) throw refuse("采样没有表版本或大小", "a sample without its version or size");
   return {
     version,
     bytes,
     frames: frames.map((frame) => {
-      const readings = frame?.readings ?? {};
+      const offset = Number.isSafeInteger(frame?.referenceOffsetMs) ? frame.referenceOffsetMs : null;
+      const interval = whole(frame?.packageIntervalMs);
+      const timely = offset !== null && Math.abs(offset) <= MAX_OFFSET_MS;
+      const readings = timely ? frame.readings ?? {} : {};
       const values = (name) => list(readings[name], MAX_CORES, name).map(number);
       return {
         ms: whole(frame?.ms),
+        referenceOffsetMs: offset,
+        packageIntervalMs: interval,
         ...words(frame?.table, bytes),
         readings: {
-          packageWatts: number(readings.packageWatts),
+          packageWatts: interval && interval <= 1000 ? number(readings.packageWatts) : null,
           controlCelsius: number(readings.controlCelsius),
           ccdCelsius: values("ccdCelsius"),
           coreWatts: values("coreWatts"),
@@ -75,7 +82,7 @@ function sample(value) {
 function attribute(row) {
   const [id, flags, current, worst, threshold, raw] = list(row, 6, "smart");
   const byte = (value) => Number.isInteger(value) && value >= 0 && value <= 255;
-  if (!byte(id) || !byte(current) || !byte(worst) || !(threshold === null || byte(threshold)) || !/^[0-9A-F]{4}$/i.test(flags) || !/^[0-9A-F]{12}$/i.test(raw)) throw refuse("smart 的一行", "a row of smart");
+  if (!byte(id) || !byte(current) || !byte(worst) || !(threshold === null || byte(threshold)) || typeof flags !== "string" || typeof raw !== "string" || !/^[0-9A-F]{4}$/i.test(flags) || !/^[0-9A-F]{12}$/i.test(raw)) throw refuse("smart 的一行", "a row of smart");
   return { id, flags, current, worst, threshold, raw: Buffer.from(raw, "hex").readUIntLE(0, 6), rawHex: raw.toUpperCase() };
 }
 
@@ -98,16 +105,21 @@ function disk(value) {
 export function readReport(value) {
   if (value?.format !== FORMAT) throw refuse(`format 为 ${plain(String(value?.format), 20)}，脚本只认识 ${FORMAT}`, `format ${plain(String(value?.format), 20)} where this script knows ${FORMAT}`);
   const { cpu = {}, board = {}, memory = {} } = value;
+  const items = list(value.items, 64, "items").map((item) => ({ code: plain(item?.code), reason: plain(item?.reason) }));
+  if (!items.length || items.some(({ code, reason }) => !code || !reason)) throw refuse("缺少适配项、特征码或原因", "missing item, hardware code or reason");
+  const samples = list(value.samples, 2, "samples").map(sample);
+  if (new Set(samples.map((s) => s.version)).size > 1) throw refuse("两组采样的表版本不同", "samples of different table versions");
+  if (!samples.length && value.sampleState === "sampled") throw refuse("已采样的报告缺少数据", "sampled report with no samples");
   return {
     argus: plain(value.argus),
     service: plain(value.service),
     cpu: { name: plain(cpu.name), vendor: plain(cpu.vendor), family: whole(cpu.family), model: whole(cpu.model), stepping: whole(cpu.stepping), cores: whole(cpu.cores), logical: whole(cpu.logical), sockets: whole(cpu.sockets) },
     board: [board.manufacturer, board.product, board.bios].map((each) => plain(each)),
     memory: { kind: plain(memory.kind), speed: whole(memory.speed) },
-    items: list(value.items, 64, "items").map((item) => ({ code: plain(item?.code), reason: plain(item?.reason) })),
+    items,
     disks: list(value.disks, 32, "disks").map(disk),
     sampleState: plain(value.sampleState),
-    samples: list(value.samples, 8, "samples").map(sample),
+    samples,
   };
 }
 
@@ -115,18 +127,26 @@ export function readReport(value) {
  * The reports in a text: a file of nothing but the JSON, or the fenced blocks of
  * an issue. Blocks that are no report, such as a settings file, are passed over.
  */
-export function reportsIn(text) {
+export function reportsIn(text, onError) {
   if (text.length > MAX_TEXT) throw refuse("文字过长", "too much text");
   const blocks = text.trimStart().startsWith("{") ? [text] : [...text.replace(/\r\n?/g, "\n").matchAll(/^ *(`{3,})json[^\n]*\n([\s\S]*?)\n *\1`* *$/gim)].map((match) => match[2]);
   const reports = [];
-  for (const block of blocks) {
+  for (const [index, block] of blocks.entries()) {
     let value;
     try {
       value = JSON.parse(block);
     } catch {
+      if (onError && /"format"\s*:/.test(block)) onError(index + 1, refuse("无法解析 JSON", "invalid JSON"));
       continue;
     }
-    if (value && typeof value === "object" && "format" in value && "items" in value) reports.push(readReport(value));
+    if (value && typeof value === "object" && "format" in value && "items" in value) {
+      try {
+        reports.push(readReport(value));
+      } catch (error) {
+        if (!onError) throw error;
+        onError(index + 1, error);
+      }
+    }
   }
   return reports;
 }
@@ -150,16 +170,40 @@ const near = (value, expected, share, least = 0) => Math.abs(value - expected) <
 const word = (frame, offset) => (offset >= 0 && offset % 4 === 0 ? frame.words[offset / 4] : undefined);
 const within = (value, low, high) => value !== undefined && value >= low && value <= high;
 
+/** The service uses the same inclusive family/model limits in amd-smu.json. */
+function eligible(cpu, layout) {
+  const p = layout.processor;
+  return cpu.vendor === "AuthenticAMD" && cpu.family !== null && cpu.model !== null &&
+    (!p || (cpu.family === p.family && cpu.model >= p.first && cpu.model <= p.last));
+}
+
+function validateTable(report, layout) {
+  const { cpu, samples, items } = report;
+  if (!layout || !samples.length || samples.some((s) => s.version !== layout.version || s.bytes !== layout.bytes || !s.frames.length || s.frames.some((f) => f.raw.length !== Math.min(layout.bytes, PAGE)))) {
+    throw refuse(`表版本或大小与本地布局不符（应为 ${layout?.bytes ?? "?"} 字节）`, `version or size differs from local layout (expected ${layout?.bytes ?? "?"} bytes)`);
+  }
+  const ids = items.filter(({ code }) => /^amd-smu:/i.test(code));
+  const code = "amd-smu:" + layout.version.toString(16).padStart(8, "0");
+  const suffix = [cpu.family, cpu.model].map((n) => n?.toString(16).padStart(2, "0")).join("-");
+  const actual = ids[0]?.code.toLowerCase();
+  if (cpu.vendor !== "AuthenticAMD" || cpu.family === null || cpu.model === null || ids.length !== 1 ||
+      !(actual === code || actual === code + ":" + suffix) || (ids[0]?.reason === "processorModel" && actual === code)) {
+    throw refuse("特征码、处理器与采样版本不一致", "hardware code, CPU and sample version disagree");
+  }
+}
+
 /**
  * Every field of `layout` in every frame, and what speaks for or against it:
  * `agrees` and `differs` compare with an independent reading, `range` is a value
  * no such field can have, and `alone` has nothing to be compared with.
  */
 export function checkLayout(report, layout) {
+  validateTable(report, layout);
+  const verifiedModel = eligible(report.cpu, layout);
   const frames = report.samples.filter((each) => each.version === layout.version).flatMap((each) => each.frames);
   const series = (offset) => frames.map((frame) => word(frame, offset));
   const result = [];
-  const add = (field, offset, unit, values, verdict, against) => result.push({ field, offset, unit, values, verdict, against });
+  const add = (field, offset, unit, values, verdict, against) => result.push({ field, offset, unit, values, verdict: !verifiedModel && verdict === "agrees" ? "unverified" : verdict, against });
 
   // The memory clock idles below the rated one, so the highest frame counts.
   const rated = report.memory.speed ? report.memory.speed / 2 : null;
@@ -278,13 +322,17 @@ export function usedBytes(samples) {
  * Test data of a report: the last frame of every sample, once the values have
  * settled, with nothing of the computer but what decoding needs.
  */
-export function fixtures(report) {
+export function fixtures(report, local) {
+  if (!report.samples.length) return [];
+  const layout = [...local.layouts, ...local.candidates].find((item) => item.version === report.samples[0].version);
+  validateTable(report, layout);
+  if (!eligible(report.cpu, layout)) throw refuse("此处理器型号尚未核实，请先核对布局", "verify the layout on this processor before exporting fixtures");
   const { family, model, cores } = report.cpu;
   return report.samples.flatMap((each, index) => {
     const frame = each.frames.at(-1);
     if (!frame) return [];
     const name = `smu-${each.version.toString(16).padStart(6, "0")}-${index ? "last" : "first"}`;
-    const data = { version: `0x${each.version.toString(16).toUpperCase().padStart(6, "0")}`, bytes: each.bytes, cpu: { family, model, cores }, memorySpeed: report.memory.speed, readings: frame.readings };
+    const data = { version: `0x${each.version.toString(16).toUpperCase().padStart(6, "0")}`, bytes: each.bytes, cpu: { family, model, cores }, memorySpeed: report.memory.speed, referenceOffsetMs: frame.referenceOffsetMs, packageIntervalMs: frame.packageIntervalMs, readings: frame.readings };
     return [
       { name: `${name}.bin`, data: frame.raw },
       { name: `${name}.json`, data: `${JSON.stringify(data, null, 2)}\n` },
@@ -297,6 +345,7 @@ export function fixtures(report) {
 const hex = (value, digits = 0) => `0x${value.toString(16).toUpperCase().padStart(digits, "0")}`;
 const short = (value) => (value === undefined || !Number.isFinite(value) ? "—" : String(Number(value.toPrecision(5))));
 const VERDICTS = {
+  unverified: () => t("此型号待核对", "unverified on this processor"),
   agrees: () => t("相符", "agrees"),
   differs: () => t("不符", "differs"),
   range: () => t("超出范围", "out of range"),
@@ -322,6 +371,9 @@ export function reportLines(report, { layouts, candidates }) {
     for (const row of each.smart) lines.push(`  ${String(row.id).padStart(3)}  ${String(row.current).padStart(3)} ${String(row.worst).padStart(3)} ${String(row.threshold ?? "—").padStart(3)}  ${row.rawHex}  ${row.raw}`);
   }
 
+  if (report.sampleState && report.sampleState !== "sampled" && report.samples.length) {
+    lines.push(t(`最近一次采样失败，已保留此前的数据：${report.sampleState}`, `Last attempt failed, previous data retained: ${report.sampleState}`));
+  }
   const sampled = report.samples.filter((each) => each.frames.length);
   if (!sampled.length) {
     if (report.sampleState) lines.push("", `${t("没有采样数据", "No sampled table")}: ${report.sampleState}`);
@@ -332,11 +384,15 @@ export function reportLines(report, { layouts, candidates }) {
     const frames = samples.flatMap((each) => each.frames);
     lines.push("", `${t("SMU 表", "SMU table")} ${hex(version, 6)}: ${t(`${samples[0].bytes} 字节，末个非零值止于 ${usedBytes(samples)}；${samples.length} 次采样，共 ${frames.length} 帧`, `${samples[0].bytes} bytes, last value ends at ${usedBytes(samples)}; ${samples.length} sample(s), ${frames.length} frames`)}`);
     lines.push(`  ${t("封装功耗", "Package power")}: ${frames.map((frame) => short(frame.readings.packageWatts ?? undefined)).join(" ")} W`);
+    lines.push(`  ${t("各组帧数", "Frames per sample")}: ${samples.map((each) => each.frames.length).join(" / ")}`);
+    lines.push(`  ${t("对照时间差", "Reference offsets")}: ${frames.map((f) => f.referenceOffsetMs ?? "?").join(" ")} ms`);
+    lines.push(`  ${t("封装功耗计量间隔", "Package power intervals")}: ${frames.map((f) => f.packageIntervalMs ?? "?").join(" ")} ms`);
+    if (frames.some((f) => f.referenceOffsetMs === null || Math.abs(f.referenceOffsetMs) > MAX_OFFSET_MS)) lines.push(t("  时间差未知或超过 250 ms 的帧跳过同期对照。", "  Skipping comparisons for unknown reference times or offsets beyond 250 ms."));
 
     const confirmed = layouts.find((layout) => layout.version === version);
     const layout = confirmed ?? candidates.find((each) => each.version === version);
     if (layout) {
-      lines.push(`  ${confirmed ? t("按已适配的布局", "By the confirmed layout") : t("按候选布局", "By the candidate layout")}:`);
+      lines.push(`  ${!eligible(cpu, layout) ? t("仅在其他型号核对过，以下为试算", "Verified only on other processors, tentative values") : confirmed ? t("按已适配的布局", "By the confirmed layout") : t("按候选布局", "By the candidate layout")}:`);
       for (const { field, offset, unit, values, verdict, against } of checkLayout(report, layout)) lines.push(`    ${field}${offset === null ? "" : ` @${hex(offset)}`}: ${values.map(short).join(" ")} ${unit}  ${VERDICTS[verdict]()}${against ? ` (${against})` : ""}`);
     } else lines.push(`  ${t("本地没有该版本的布局", "No local layout for this version")}`);
 
