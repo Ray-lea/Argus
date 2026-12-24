@@ -54,6 +54,12 @@ pub trait ProcessSource {
     fn sample(&mut self, logical_cpus: u32, precise_idle_fraction: Option<f64>) -> Vec<ProcessRow>;
     fn cycle_usage(&self) -> Option<&CycleUsage>;
     fn taskbar_windows(&self) -> Vec<TaskbarWindow>;
+    fn window_scan(&self) -> crate::app_windows::WindowScan {
+        crate::app_windows::WindowScan {
+            taskbar: self.taskbar_windows(),
+            visible_pids: HashSet::new(),
+        }
+    }
     /// Raw creation time, whether the PID is held open, and the first
     /// observation of this instance in the current run of snapshots.
     fn instance(&self, _pid: u32) -> Option<(NtBirthTicks, bool, Instant)> {
@@ -169,6 +175,10 @@ impl ProcessSource for ProcessTracker {
 
     fn taskbar_windows(&self) -> Vec<TaskbarWindow> {
         sample_phase("app-windows", app_windows::windows)
+    }
+
+    fn window_scan(&self) -> crate::app_windows::WindowScan {
+        sample_phase("app-windows", app_windows::scan)
     }
 
     fn instance(&self, pid: u32) -> Option<(NtBirthTicks, bool, Instant)> {
@@ -431,6 +441,9 @@ pub struct CollectorWith<S, P, G, H> {
     leaks: LeakTracker,
     /// When each taskbar window that has not responded since stopped.
     hung_windows: crate::app_windows::HungWindows,
+    /// Live process instances `(pid, create_time)` that have owned a taskbar
+    /// window in at least one sample (sticky detachment after minimizing to tray).
+    had_app_windows: HashSet<(u32, crate::identity::ProcessBirthMs)>,
     hardware: H,
     /// Per-process GPU usage, absent without an adapter the performance page lists.
     gpu_processes: Option<G>,
@@ -524,6 +537,7 @@ where
             processes,
             leaks: LeakTracker::new(),
             hung_windows: Default::default(),
+            had_app_windows: HashSet::new(),
             hardware,
             gpu_processes,
             gpus_enumerated: None,
@@ -628,11 +642,34 @@ where
 
         let sessions = self.system.sessions();
 
-        let mut windows = self.processes.taskbar_windows();
+        let scan = self.processes.window_scan();
+        let mut windows = scan.taskbar;
         self.hung_windows.carry(&mut windows);
         let apps: HashSet<u32> = windows.iter().map(|w| w.pid).collect();
+        let mut live_windowed =
+            HashSet::with_capacity(self.had_app_windows.len().min(processes.len()));
         for p in &mut processes {
             p.app_window = apps.contains(&p.pid);
+            let instance = p.create_time.is_known().then_some((p.pid, p.create_time));
+            let sticky = match instance {
+                Some(key) if p.app_window => {
+                    self.had_app_windows.insert(key);
+                    live_windowed.insert(key);
+                    true
+                }
+                Some(key) if self.had_app_windows.contains(&key) => {
+                    live_windowed.insert(key);
+                    true
+                }
+                _ => false,
+            };
+            p.window_detached = sticky || scan.visible_pids.contains(&p.pid);
+        }
+        self.had_app_windows
+            .retain(|key| live_windowed.contains(key));
+        let reserve = self.had_app_windows.len() + 32;
+        if self.had_app_windows.capacity() > reserve * 2 {
+            self.had_app_windows.shrink_to(reserve);
         }
 
         // Where the processor clock checks out, total and per-processor usage
@@ -1127,6 +1164,7 @@ mod tests {
         extra: crate::ExtraCounters,
         rows: Vec<ProcessRow>,
         windows: Vec<TaskbarWindow>,
+        visible_pids: HashSet<u32>,
         first_seen: Instant,
         /// By PID, the instance listed before the sample and whether it is
         /// held open.
@@ -1156,6 +1194,12 @@ mod tests {
         }
         fn taskbar_windows(&self) -> Vec<TaskbarWindow> {
             self.windows.clone()
+        }
+        fn window_scan(&self) -> crate::app_windows::WindowScan {
+            crate::app_windows::WindowScan {
+                taskbar: self.windows.clone(),
+                visible_pids: self.visible_pids.clone(),
+            }
         }
         fn instance(&self, pid: u32) -> Option<(NtBirthTicks, bool, Instant)> {
             let &(birth, held) = self.instances.get(&pid)?;
@@ -1278,6 +1322,7 @@ mod tests {
                     hung_since: None,
                 },
             ],
+            visible_pids: HashSet::new(),
             first_seen: started,
             instances: HashMap::from([(100, (ProcessBirthMs::KERNEL_BOOT, false))]),
             queries: true,
@@ -1386,6 +1431,38 @@ mod tests {
         assert_eq!(snap.hardware.gpus[0].engines, vec![37.5]);
     }
 
+    #[test]
+    fn collector_keeps_window_detachment_sticky_across_tray_hide_and_forgets_on_pid_reuse() {
+        let started = Instant::now();
+        let mut collector = fake_collector(started);
+        collector.processes.rows[0].create_time = ProcessBirthMs(1_000);
+        collector.processes.rows[1].create_time = ProcessBirthMs(2_000);
+        // PID 200 has only a non-taskbar visible helper window (e.g. tray app).
+        collector.processes.visible_pids.insert(200);
+
+        let first = collector.sample();
+        let app = first.processes.iter().find(|p| p.pid == 100).unwrap();
+        let tray = first.processes.iter().find(|p| p.pid == 200).unwrap();
+        assert!(app.app_window && app.window_detached);
+        assert!(!tray.app_window && tray.window_detached);
+
+        // PID 100 minimizes to tray (loses taskbar window): stays sticky detached.
+        // PID 200 closes its visible helper window: no longer detached.
+        collector.processes.windows.clear();
+        collector.processes.visible_pids.clear();
+        let second = collector.sample();
+        let app = second.processes.iter().find(|p| p.pid == 100).unwrap();
+        let tray = second.processes.iter().find(|p| p.pid == 200).unwrap();
+        assert!(!app.app_window && app.window_detached);
+        assert!(!tray.app_window && !tray.window_detached);
+
+        // PID 100 is reused by a newer process instance: sticky flag does not carry over.
+        collector.processes.rows[0].create_time = ProcessBirthMs(9_000);
+        let third = collector.sample();
+        let reused = third.processes.iter().find(|p| p.pid == 100).unwrap();
+        assert!(!reused.app_window && !reused.window_detached);
+    }
+
     type FakeCollector = CollectorWith<FakeSystem, FakeProcesses, FakeGpu, FakeHardware>;
 
     fn gpu_reading(util: f32) -> ProcessGpu {
@@ -1414,6 +1491,7 @@ mod tests {
             extra: crate::ExtraCounters::Off,
             rows: Vec::new(),
             windows: Vec::new(),
+            visible_pids: HashSet::new(),
             first_seen: Instant::now(),
             instances: HashMap::new(),
             queries: true,

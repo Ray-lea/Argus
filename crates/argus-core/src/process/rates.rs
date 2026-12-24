@@ -386,6 +386,9 @@ impl ProcessTracker {
             let created =
                 identity_time(identity.pid, identity.sequence).unwrap_or(ProcessBirthMs::PENDING);
             let kernel = kernel_process(identity.pid, identity.parent, &identity.name, false);
+            let path_class = super::category::pending_name_class(&identity.name);
+            let windows_core = kernel || path_class.windows_core;
+            let fixed_isolated = kernel || path_class.non_aggregatable;
             ProcessRow {
                 pid: identity.pid,
                 ppid: identity.parent,
@@ -394,7 +397,8 @@ impl ProcessTracker {
                 counters_pending: true,
                 sample_reused: true,
                 windows_process: kernel,
-                windows_core: kernel,
+                windows_core,
+                non_aggregatable: (fixed_isolated != windows_core).then_some(fixed_isolated),
                 ..Default::default()
             }
         });
@@ -819,6 +823,7 @@ impl ProcessTracker {
                 memory_priority: entry.memory_priority,
                 core_limits: entry.core_limits.clone(),
                 app_window: false,
+                window_detached: false,
                 windows_process: meta.is_some_and(|m| m.windows_component) || kernel,
                 windows_core: {
                     let path_class = entry.path_class.unwrap_or_default();

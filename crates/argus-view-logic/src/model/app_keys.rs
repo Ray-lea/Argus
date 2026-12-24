@@ -19,10 +19,12 @@
 //!   by `AUMID` and folding `app_id: None` brokers only when one app is running.
 //! - Stage 5 (Ancestry, Rank 4): any remaining process merges up its live
 //!   parent chain while the parent predates it, is not fixed-isolated, and
-//!   either shares the same executable name or the child does not own an app
-//!   entry of its own (`!child.in_apps()`). Headless helpers, renderers and
-//!   embedded WebView2 trees fold into their host app, whereas an app with a
-//!   taskbar window launched by another program detaches into its own row.
+//!   either shares the same executable name or the child does not detach into
+//!   its own app row (`!child.detaches_from_parent()`). Headless helpers,
+//!   renderers and embedded WebView2 trees fold into their host app, whereas
+//!   an app with a taskbar window — or a standalone tray/GUI app that has
+//!   already detached or owns a visible non-zero-area window — detaches into
+//!   its own row.
 //! - Stage 6 (DefaultRoot, Rank 5): an orphaned WebView2 tree (or one started
 //!   directly by a fixed-isolated host such as `explorer.exe`) falls back to
 //!   grouping by its WebView2 runtime instance; everything else roots on itself.
@@ -186,7 +188,7 @@ impl AppKeys {
                 if j != i
                     && !parent.is_non_aggregatable()
                     && parent_predates(parent, p)
-                    && (same_executable_name(&parent.name, &p.name) || !p.in_apps())
+                    && (same_executable_name(&parent.name, &p.name) || !p.detaches_from_parent())
                 {
                     return Some(j);
                 }
@@ -194,7 +196,7 @@ impl AppKeys {
             // Detached / COM-activated WebView2: when `ppid` does not reach a
             // live aggregatable parent, fold into the verified live host
             // reported by PerfLib Work Unit `App Owner PID`.
-            if !p.in_apps()
+            if !p.detaches_from_parent()
                 && let Some(web) = p.web_view.as_deref()
                 && let Some((host_pid, host_birth)) = web.host_pid.zip(web.host_create_time)
                 && host_birth.is_known()
@@ -889,5 +891,32 @@ mod tests {
         assert_eq!(keys.get(8), keys.get(6));
         assert_eq!(keys.get(10), "g:tree:41:2");
         assert_eq!(keys.get(11), "g:tree:42:3");
+    }
+
+    #[test]
+    fn detached_background_children_stay_separate_from_launchers_without_entering_apps() {
+        let processes = [
+            process(10, 1, 1, "launcher.exe", json!({"appWindow": true})),
+            // Tray app launched by launcher.exe: main window hidden (`appWindow: false`),
+            // detached by sticky history or visible non-zero helper window (`windowDetached: true`).
+            process(20, 10, 2, "trayapp.exe", json!({"windowDetached": true})),
+            // Tray app's WebView2 child folds into trayapp.exe, NOT launcher.exe.
+            process(
+                21,
+                20,
+                3,
+                "msedgewebview2.exe",
+                json!({"webView": {"browserPid": 21, "browserCreateTime": 3, "hostName": "trayapp.exe", "role": "browser"}}),
+            ),
+            // Headless CLI helper under launcher.exe still folds into launcher.exe.
+            process(30, 10, 4, "cli-helper.exe", json!({})),
+        ];
+        assert!(!processes[1].in_apps());
+        assert!(processes[1].detaches_from_parent());
+        let keys = keys(&processes);
+        assert_eq!(keys[0], "g:tree:10:1");
+        assert_eq!(keys[1], "g:tree:20:2");
+        assert_eq!(keys[2], keys[1]);
+        assert_eq!(keys[3], keys[0]);
     }
 }

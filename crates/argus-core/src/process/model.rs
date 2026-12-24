@@ -118,6 +118,13 @@ pub struct ProcessRow {
     pub core_limits: Option<super::cores::CoreLimits>,
     /// Owns a taskbar window, which puts it under "Apps" (see `app_windows`).
     pub app_window: bool,
+    /// Detaches from a different-named parent in the apps view without
+    /// promoting the process into "Apps": set once the instance has owned a
+    /// taskbar window (sticky after minimizing to tray) or while it owns a
+    /// visible, uncloaked, non-zero-area top-level window (such as a tray
+    /// app's auxiliary window).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub window_detached: bool,
     /// A Windows component by its location and version information: what
     /// hiding system processes hides. Not an action safety check.
     pub windows_process: bool,
@@ -151,8 +158,8 @@ pub struct ProcessRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub package_apps: Option<u16>,
     /// The packaged app's own executable, of an app Start lists
-    /// (`AppListEntry` is not `none`): Windows' suspending it does not take
-    /// it off "Apps" (`in_apps`).
+    /// (`AppListEntry` is not `none`): preferred as the app group's
+    /// representative process (`lead_order`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub listed_app: bool,
     /// The counters only optional columns and the details pane show, for
@@ -179,11 +186,18 @@ impl ProcessRow {
     }
 
     /// Listed under "Apps", as Task Manager lists it: it owns a taskbar
-    /// window, is a browser PWA helper, or is a packaged app Windows suspended
-    /// in the background (a minimized Settings), whose window the shell has
-    /// taken away.
+    /// window (including minimized/virtual-desktop UWP frames visible for
+    /// switching) or is a browser PWA helper (`pwahelper.exe`). Prelaunched or
+    /// closed suspended UWP apps with no switcher-visible window stay under
+    /// "Background processes".
     pub fn in_apps(&self) -> bool {
-        self.app_window || (self.frozen && self.listed_app) || self.is_pwa_helper()
+        self.app_window || self.is_pwa_helper()
+    }
+
+    /// Whether a child process with a different executable name detaches from
+    /// its parent into its own top-level row in the apps view.
+    pub fn detaches_from_parent(&self) -> bool {
+        self.in_apps() || self.window_detached
     }
 }
 
@@ -251,6 +265,7 @@ impl Clone for ProcessRow {
             memory_priority: self.memory_priority,
             core_limits: self.core_limits.clone(),
             app_window: self.app_window,
+            window_detached: self.window_detached,
             windows_process: self.windows_process,
             windows_core: self.windows_core,
             non_aggregatable: self.non_aggregatable,
@@ -326,6 +341,7 @@ impl Clone for ProcessRow {
             memory_priority,
             core_limits,
             app_window,
+            window_detached,
             windows_process,
             windows_core,
             non_aggregatable,
@@ -391,6 +407,7 @@ impl Clone for ProcessRow {
         self.memory_priority = *memory_priority;
         self.core_limits.clone_from(core_limits);
         self.app_window = *app_window;
+        self.window_detached = *window_detached;
         self.windows_process = *windows_process;
         self.windows_core = *windows_core;
         self.non_aggregatable = *non_aggregatable;
@@ -480,6 +497,7 @@ struct ProcessRowWire {
     memory_priority: Option<super::priority::MemoryPriority>,
     core_limits: Option<super::cores::CoreLimits>,
     app_window: bool,
+    window_detached: bool,
     windows_process: bool,
     windows_core: bool,
     non_aggregatable: Option<bool>,
@@ -631,6 +649,7 @@ impl<'de> Deserialize<'de> for ProcessRow {
             memory_priority: w.memory_priority,
             core_limits: w.core_limits,
             app_window: w.app_window,
+            window_detached: w.window_detached,
             windows_process: w.windows_process,
             windows_core: w.windows_core,
             non_aggregatable: w.non_aggregatable,
@@ -919,6 +938,7 @@ mod tests {
                 affinity: Processors::of_group(0, 0b1111),
             }),
             app_window: true,
+            window_detached: true,
             windows_process: true,
             windows_core: true,
             non_aggregatable: Some(true),

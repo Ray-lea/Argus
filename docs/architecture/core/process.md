@@ -191,7 +191,7 @@
 
 `package.rs` 读取 MSIX 包的 AUMID、包全名和本地化显示名，并用清单的 `Executable` 识别应用主进程、用 `VisualElements` 的 `AppListEntry` 判断开始菜单是否列出该应用；其他进程保留各自的文件描述。新进程出现时，`process.rs` 用缓存的查询句柄读取应用包标识，每个约 5 µs。
 
-进程行的 `app_id` 为 AUMID，按应用视图据此合并同一应用的进程（`argus_view_logic::model::AppKeys`）。外壳不认识的 AUMID（各应用包 Runtime Broker 的专用标识）在解析后清除，进程只保留 `package`；解析完成前先按 AUMID 分组。`listed_app` 标记开始菜单列出的应用的主进程，被 Windows 冻结后仍归入**应用**分组。
+进程行的 `app_id` 为 AUMID，按应用视图据此合并同一应用的进程（`argus_view_logic::model::AppKeys`）。外壳不认识的 AUMID（各应用包 Runtime Broker 的专用标识）在解析后清除，进程只保留 `package`；解析完成前先按 AUMID 分组。`listed_app` 标记开始菜单列出的应用主进程，在代表进程选举中优先代表整组。
 
 普通权限打不开的进程读不到应用包标识，如以 LocalSystem 运行的打包服务。这类进程的映像位于 `WindowsApps\<包全名>\` 下时，取该包全名作为 `package`，按应用视图把它归入该包唯一运行的应用。
 
@@ -222,7 +222,8 @@
 
 - 窗口可见、无可见所有者（`GW_OWNER` 指向隐藏窗口时仍计入），排除工具窗口（`WS_EX_TOOLWINDOW`）、不激活叠层窗口（`WS_EX_NOACTIVATE`）、桌面与任务栏；显式声明 `WS_EX_APPWINDOW` 的窗口例外。
 - 排除被 DWM 隐藏的窗口，计入其他虚拟桌面上的窗口。
-- 打包应用的外框窗口归到其中核心窗口所属的进程。
+- 打包应用的外框窗口（`ApplicationFrameWindow`）按子窗口或 `0xA91B` 属性归到内部核心窗口所属进程。外框被 Shell 隐藏时仅在 `WCA_VISIBLE_FOR_SWITCHING` 为真（如最小化后被冻结或位于其他虚拟桌面）时计入，预启动或已关闭的挂起 UWP 应用不计入。
+- 同一次顶层窗口枚举顺带记录拥有可见、未被隐藏且面积非零的顶层窗的进程，排除桌面、任务栏、`0×0` 的 `PseudoConsoleWindow` 与跨进程被拥有弹窗。该结果与采集器按实例保持的“曾拥有任务栏窗口”粘性标记合并写入 `window_detached`，供按应用视图脱离异名父进程而不强制归入**应用**。
 
 每轮采样同时经 `app_windows::windows` 按从前到后的枚举顺序，将这些任务栏窗口连同所属 PID、顶层窗口句柄与标题记入 `Snapshot::windows`。标题用 `InternalGetWindowText` 读入固定栈缓冲（最多 512 个 UTF-16 码元）。不使用 `GetWindowTextW` 或 `GetWindowTextLengthW`：它们向窗口发送 `WM_GETTEXT`，采样线程可能与 Argus 自身的界面线程互相等待，也可能卡在无响应的窗口上。
 
@@ -256,16 +257,18 @@
 
 关键标记用缓存的查询句柄读取，每次约 0.3 µs，打包进程跳过查询。服务宿主在启动服务时才把自己标为关键进程，因此每个实例在前 10 次采样中重复读取，读到后不再读取。当前账户无法打开的进程只按路径与内核伪进程判断。
 
-界面按一行的全部成员决定分类（`model::SectionKind::of`）。任一成员拥有任务栏窗口、属于 `pwahelper.exe`，或是被冻结的开始菜单应用主进程（`ProcessRow::in_apps`），整行归入**应用**。除 WebView2 外的成员全部为 `windows_core` 时归入 **Windows 进程**，其余为**后台进程**。历史页的实时分类使用同一组标记。进程表的**类型**列（`Row::column_text`）与图标下方的应用标示（`Row::app_mark`）按同一规则逐行判断，不依赖排序列与分组标题。
+界面按一行的全部成员决定分类（`model::SectionKind::of`）。任一成员拥有任务栏窗口（含最小化后仍在切换器中的挂起 UWP 应用）或属于 `pwahelper.exe`（`ProcessRow::in_apps`），整行归入**应用**。预启动或已关闭且不在任务栏上的挂起 UWP 应用留在**后台进程**。
+
+除 WebView2 外的成员全部为 `windows_core` 时归入 **Windows 进程**，其余为**后台进程**。历史页的实时分类使用同一组标记。进程表的**类型**列（`Row::column_text`）与图标下方的应用标示（`Row::app_mark`）按同一规则逐行判断，不依赖排序列与分组标题。
 
 ### 按应用聚合
 
 按应用视图的合并（`model::AppKeys`）沿用系统任务管理器 `SemanticAggregationManager` 的优先级顺序：
 
-1. **固定隔离**：`non_aggregatable` 进程优先级最高。即便携带应用包身份（如打包应用派生的 `conhost.exe` 或 `WerFault.exe`），也既不并入父进程，也不吸收子进程。
+1. **固定隔离**：`non_aggregatable` 进程优先级最高。即便携带应用包身份（如打包应用派生的 `conhost.exe` 或 `WerFault.exe`），也既不并入父进程，也不吸收子进程；`roster.merge` 首拍占位行也按固定核心宿主名预判，避免新进程首拍闪入父组。
 2. **PWA 辅助进程**：映像名包含 `pwahelper.exe` 的进程提升为独立顶层根，归入**应用**分组并继续吸收自身无窗口子进程。
 3. **应用包聚合**：显式排除 MSIX `Notepad.exe`（多实例各自成行），并保留无 AUMID 的打包进程。采集层解析 `AppxManifest.xml` 中未设 `AppListEntry="none"` 的应用数（`package_apps`）并按包全名缓存。
-4. **父子链与默认根**：其余进程沿存活且非固定隔离、先于自身启动的父进程合并（同名必合，异名在 `!ProcessRow::in_apps` 时合并）；父链断开的 WebView2 可回退已核验的 `Work Unit` 宿主，孤立时按运行时实例合并。
+4. **父子链与默认根**：其余进程沿存活且非固定隔离、先于自身启动的父进程合并（同名必合，异名在 `!ProcessRow::detaches_from_parent` 时合并）。独立托盘或非零可见窗软件借 `window_detached` 脱离启动器，父链断开的 WebView2 可回退已核验的 `Work Unit` 宿主。
 
 隐藏规则过滤可见成员时，父子链仍穿透被隐藏的中间进程向上寻找最高的可见祖先，避免拆散同一应用；仅当整条祖先链均不可见时，各可见子进程各自独立成行。
 

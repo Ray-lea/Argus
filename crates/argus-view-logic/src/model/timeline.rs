@@ -291,6 +291,7 @@ struct ProcessOrigin {
     has_package: bool,
     package_apps: Option<u16>,
     in_apps: bool,
+    detaches_from_parent: bool,
     windows_core: bool,
     non_aggregatable: bool,
 }
@@ -760,6 +761,7 @@ impl Timeline {
                 has_package: p.package.is_some(),
                 package_apps: p.package_apps,
                 in_apps: p.in_apps(),
+                detaches_from_parent: p.detaches_from_parent(),
                 windows_core: p.windows_core,
                 non_aggregatable: p.is_non_aggregatable(),
             };

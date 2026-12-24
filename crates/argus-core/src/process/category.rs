@@ -132,6 +132,43 @@ pub(crate) fn classify(path: &str, roots: &Roots) -> PathClass {
     }
 }
 
+/// Name-only pre-classification used strictly for `counters_pending` roster
+/// placeholders before the next counter sample resolves the executable's real
+/// path. Prevents newly spawned `conhost.exe` / `WerFault.exe` / `svchost.exe`
+/// instances from briefly inflating their parent app's count for one tick.
+pub(crate) fn pending_name_class(name: &str) -> PathClass {
+    if [
+        "explorer.exe",
+        "winlogon.exe",
+        "wininit.exe",
+        "csrss.exe",
+        "lsass.exe",
+        "smss.exe",
+        "services.exe",
+        "taskeng.exe",
+        "taskhost.exe",
+        "dwm.exe",
+        "conhost.exe",
+        "svchost.exe",
+        "sihost.exe",
+    ]
+    .iter()
+    .any(|core| name.eq_ignore_ascii_case(core))
+    {
+        PathClass {
+            windows_core: true,
+            non_aggregatable: true,
+        }
+    } else if name.eq_ignore_ascii_case("werfault.exe") {
+        PathClass {
+            windows_core: false,
+            non_aggregatable: true,
+        }
+    } else {
+        PathClass::default()
+    }
+}
+
 /// Whether the process is critical: ending it stops the system. Needs
 /// `PROCESS_QUERY_LIMITED_INFORMATION`; false when the query fails.
 #[cfg(windows)]
@@ -215,5 +252,34 @@ mod tests {
             PathClass::default()
         );
         assert_eq!(classify("explorer.exe", &roots), PathClass::default());
+    }
+
+    #[test]
+    fn pending_name_class_isolates_core_hosts_and_werfault_on_first_tick() {
+        for name in ["conhost.exe", "CONHOST.EXE", "svchost.exe", "explorer.exe"] {
+            assert_eq!(
+                pending_name_class(name),
+                PathClass {
+                    windows_core: true,
+                    non_aggregatable: true,
+                },
+                "{name}"
+            );
+        }
+        assert_eq!(
+            pending_name_class("WerFault.exe"),
+            PathClass {
+                windows_core: false,
+                non_aggregatable: true,
+            }
+        );
+        for name in [
+            "bash.exe",
+            "pwsh.exe",
+            "backgroundTaskHost.exe",
+            "msmpeng.exe",
+        ] {
+            assert_eq!(pending_name_class(name), PathClass::default(), "{name}");
+        }
     }
 }

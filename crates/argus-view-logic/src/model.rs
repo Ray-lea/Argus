@@ -718,9 +718,14 @@ impl Row {
         let mut suspended = false;
         for p in self.members() {
             if p.app_window {
+                if p.frozen {
+                    suspended = true;
+                } else {
+                    return Some(AppMark::Windows);
+                }
+            } else if p.is_pwa_helper() {
                 return Some(AppMark::Windows);
             }
-            suspended |= p.frozen && p.listed_app;
         }
         suspended.then_some(AppMark::Suspended)
     }
