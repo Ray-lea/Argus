@@ -494,6 +494,9 @@ fn worker(store: Weak<MetaStore>, rx: Receiver<String>, local: bool) {
     let desktop_roots = package::DesktopRoots::current(&system_root);
     while let Ok(path) = rx.recv() {
         let mut version = version_info(&path);
+        version.description = version
+            .description
+            .map(|desc| clean_file_description(&path, desc));
         if local && let Some(app_name) = package::desktop_display_name(&path, &desktop_roots) {
             version.description = Some(app_name);
         }
@@ -502,6 +505,32 @@ fn worker(store: Weak<MetaStore>, rx: Receiver<String>, local: bool) {
             Some(store) => store.insert(&path, version, icon, &system_root),
             None => return,
         }
+    }
+}
+
+/// Strips a redundant trailing `.exe` suffix from a PE `FileDescription`
+/// (matching Windows 11 Task Manager's `Feature_57159351`) when the
+/// description is a bare executable name or matches the binary's filename.
+/// Leaves phrases such as `"Helper for tool.exe"` and non-`.exe` names such
+/// as `"paint.net"` untouched.
+#[cfg(windows)]
+fn clean_file_description(path: &str, description: String) -> String {
+    let trimmed = description.trim();
+    let bytes = trimmed.as_bytes();
+    if bytes.len() <= 4 || !bytes[bytes.len() - 4..].eq_ignore_ascii_case(b".exe") {
+        return description;
+    }
+    let stem = trimmed[..bytes.len() - 4].trim_end();
+    if stem.is_empty() {
+        return description;
+    }
+    let exe_name = path.rsplit(['\\', '/']).next().unwrap_or("");
+    let matches_exe = !exe_name.is_empty() && trimmed.eq_ignore_ascii_case(exe_name);
+    let bare_exe_name = !trimmed.contains(['\\', '/']) && !trimmed.contains(char::is_whitespace);
+    if matches_exe || bare_exe_name {
+        stem.to_owned()
+    } else {
+        description
     }
 }
 
@@ -1129,6 +1158,35 @@ mod category_tests {
         store.sweep_at(idle + KEEP_IDLE + SWEEP_EVERY);
         assert!(store.inner.read().unwrap().apps.is_empty());
         assert_eq!(store.cached_package_apps("TestPackage_1"), None);
+    }
+
+    #[test]
+    fn clean_file_description_strips_redundant_exe_suffix_only() {
+        assert_eq!(
+            clean_file_description(r"C:\Apps\contoso.exe", "Contoso.exe".into()),
+            "Contoso"
+        );
+        assert_eq!(
+            clean_file_description(r"C:\Apps\My App.exe", "My App.EXE".into()),
+            "My App"
+        );
+        assert_eq!(
+            clean_file_description(r"C:\Apps\contoso_x64.exe", "ContosoApp.exe".into()),
+            "ContosoApp"
+        );
+        // Phrases, non-.exe names and bare ".exe" stay untouched.
+        assert_eq!(
+            clean_file_description(r"C:\Apps\helper.exe", "Launcher for tool.exe".into()),
+            "Launcher for tool.exe"
+        );
+        assert_eq!(
+            clean_file_description(r"C:\Apps\paint.exe", "paint.net".into()),
+            "paint.net"
+        );
+        assert_eq!(
+            clean_file_description(r"C:\Apps\tool.exe", ".exe".into()),
+            ".exe"
+        );
     }
 
     #[test]

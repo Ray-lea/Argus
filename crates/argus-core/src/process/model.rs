@@ -859,6 +859,8 @@ mod tests {
             icon: Some(3),
             web_view: Some(Arc::new(WebViewInfo {
                 browser_pid: 400,
+                host_pid: Some(300),
+                host_create_time: Some(ProcessBirthMs(1_699_999_999_000)),
                 ..WebViewInfo::default()
             })),
             subprocess: Some(Arc::new(crate::SubprocessInfo {

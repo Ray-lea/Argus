@@ -893,36 +893,7 @@ impl ProcessTracker {
         }
         // The exited processes have let go of their executables' metadata.
         self.meta.sweep();
-        for i in 0..self.webviews.len() {
-            let (index, key) = self.webviews[i];
-            let get = |pid| {
-                let created = *self.by_pid.get(&pid)?;
-                let entry = self.tracked.get(&(pid, created))?;
-                Some(webview::Node {
-                    instance: (pid, created),
-                    parent: entry.parent,
-                    session: entry.session,
-                    name: &entry.name,
-                    path: entry.path.as_ref(),
-                    runtime: entry.web_view.as_deref(),
-                })
-            };
-            let context = webview::resolve(get(key.0).unwrap(), get);
-            if context.browser != key
-                && let Some(browser) = self.tracked.get_mut(&context.browser)
-                && let Some(runtime) = browser.web_view.as_mut()
-            {
-                runtime.learn_context(&context);
-            }
-            let entry = self.tracked.get_mut(&key).unwrap();
-            // A WebView2 process inherits its host's package identity: the host app's name.
-            let app = entry
-                .package
-                .as_ref()
-                .and_then(|p| p.app.as_ref()?.name.clone());
-            let runtime = entry.web_view.as_mut().unwrap();
-            rows[index].web_view = Some(runtime.view(context, &self.meta, app));
-        }
+        self.resolve_webviews(&mut rows);
         if self.webviews.capacity() > (self.webviews.len() + 8) * 2 {
             self.webviews.shrink_to(self.webviews.len() + 8);
         }
@@ -977,6 +948,60 @@ impl ProcessTracker {
         rows
     }
 
+    fn resolve_webviews(&mut self, rows: &mut [ProcessRow]) {
+        for i in 0..self.webviews.len() {
+            let (index, key) = self.webviews[i];
+            if !rows
+                .get(index)
+                .is_some_and(|r| r.pid == key.0 && r.create_time == key.1.to_birth_ms())
+            {
+                continue;
+            }
+            let get = |pid| {
+                let created = *self.by_pid.get(&pid)?;
+                let entry = self.tracked.get(&(pid, created))?;
+                Some(webview::Node {
+                    instance: (pid, created),
+                    parent: entry.parent,
+                    session: entry.session,
+                    name: &entry.name,
+                    path: entry.path.as_ref(),
+                    runtime: entry.web_view.as_deref(),
+                })
+            };
+            let Some(start) = get(key.0) else {
+                continue;
+            };
+            let context = webview::resolve(start, get);
+            if context.browser != key
+                && let Some(browser) = self.tracked.get_mut(&context.browser)
+                && let Some(runtime) = browser.web_view.as_mut()
+            {
+                runtime.learn_context(&context);
+            }
+            let host_app = context.host.and_then(|host| {
+                self.tracked
+                    .get(&host)?
+                    .package
+                    .as_ref()?
+                    .app
+                    .as_ref()?
+                    .name
+                    .clone()
+            });
+            let entry = self.tracked.get_mut(&key).unwrap();
+            // A WebView2 process inherits its host's package identity, or falls
+            // back to its verified live host's packaged app name.
+            let app = entry
+                .package
+                .as_ref()
+                .and_then(|p| p.app.as_ref()?.name.clone())
+                .or(host_app);
+            let runtime = entry.web_view.as_mut().unwrap();
+            rows[index].web_view = Some(runtime.view(context, &self.meta, app));
+        }
+    }
+
     fn attach_subprocesses(&mut self, rows: &mut [ProcessRow]) {
         let Some((snapshot, _)) = self.counted else {
             return;
@@ -1013,38 +1038,68 @@ impl ProcessTracker {
                 browser_parents.insert((row.ppid, parent_created));
             }
         }
-        for row in rows {
+        let mut webview_owner_changed = false;
+        for row in rows.iter_mut() {
             let Some(key) = instance(row) else {
                 continue;
             };
-            let units = reading
-                .and_then(|reading| {
-                    let host = reading.by_host.get(&row.pid)?;
-                    let entry = self.tracked.get(&key)?;
-                    let held = entry.handle.is_some();
-                    if (!held && row.sample_reused)
-                        || !reading.covers(entry.first_seen, held, snapshot)
-                        || entry
-                            .sequence_number
-                            .zip(row.sequence_number)
-                            .is_some_and(|(a, b)| a != b)
-                    {
-                        return None;
+            let (units, webview_owner) = match reading {
+                Some(reading) => {
+                    let entry = self.tracked.get(&key);
+                    match entry.and_then(|entry| {
+                        let held = entry.handle.is_some();
+                        if (!held && row.sample_reused)
+                            || !reading.covers(entry.first_seen, held, snapshot)
+                            || entry
+                                .sequence_number
+                                .zip(row.sequence_number)
+                                .is_some_and(|(a, b)| a != b)
+                        {
+                            return None;
+                        }
+                        let Some(host) = reading.by_host.get(&row.pid) else {
+                            return Some((&[][..], entry.web_view.is_some().then_some(None)));
+                        };
+                        let mut verified_owner = None;
+                        if host.owner_pid != 0
+                            && host.owner_pid != row.pid
+                            && let Some(&owner_created) = self.by_pid.get(&host.owner_pid)
+                            && let Some(owner) = self.tracked.get(&(host.owner_pid, owner_created))
+                        {
+                            if owner.session != entry.session {
+                                return Some((&[][..], entry.web_view.is_some().then_some(None)));
+                            }
+                            if entry.web_view.is_some()
+                                && !webview::is_webview(&owner.name)
+                                && reading.covers(
+                                    owner.first_seen,
+                                    owner.handle.is_some(),
+                                    snapshot,
+                                )
+                            {
+                                verified_owner = Some((host.owner_pid, owner_created));
+                            }
+                        }
+                        Some((
+                            host.units.as_slice(),
+                            entry.web_view.is_some().then_some(verified_owner),
+                        ))
+                    }) {
+                        Some(pair) => pair,
+                        None => (&[][..], None),
                     }
-                    if host.owner_pid != 0
-                        && host.owner_pid != row.pid
-                        && let Some(&owner_created) = self.by_pid.get(&host.owner_pid)
-                        && let Some(owner) = self.tracked.get(&(host.owner_pid, owner_created))
-                        && owner.session != entry.session
-                    {
-                        return None;
-                    }
-                    Some(host.units.as_slice())
-                })
-                .unwrap_or_default();
+                }
+                None => (&[][..], None),
+            };
             let Some(entry) = self.tracked.get_mut(&key) else {
                 continue;
             };
+            if let Some(owner) = webview_owner
+                && let Some(runtime) = entry.web_view.as_mut()
+                && runtime.set_work_unit_owner(owner)
+            {
+                webview_owner_changed = true;
+            }
             let role = entry.cmd_role.flatten().or_else(|| {
                 browser_parents
                     .contains(&key)
@@ -1065,6 +1120,9 @@ impl ProcessTracker {
                 }));
             }
             row.subprocess = entry.subprocess.clone();
+        }
+        if webview_owner_changed {
+            self.resolve_webviews(rows);
         }
     }
 }

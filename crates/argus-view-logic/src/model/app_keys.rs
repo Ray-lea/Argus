@@ -27,7 +27,7 @@
 //!   directly by a fixed-isolated host such as `explorer.exe`) falls back to
 //!   grouping by its WebView2 runtime instance; everything else roots on itself.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use argus_core::{ProcessBirthMs, ProcessRow};
 
@@ -49,7 +49,7 @@ impl AppKeys {
         mut shown: impl FnMut(&ProcessRow) -> bool,
     ) -> Self {
         let visible: Vec<bool> = processes.iter().map(&mut shown).collect();
-        let mut keys: Vec<Option<String>> = vec![None; processes.len()];
+        let mut stage_keys: Vec<Option<String>> = vec![None; processes.len()];
         let mut families: Vec<Option<String>> = vec![None; processes.len()];
 
         // Stage 1 (Rank 0): fixed non-aggregatable system hosts beat every
@@ -59,23 +59,19 @@ impl AppKeys {
         // ancestry rules, while still acting as parents for their own children.
         for (i, p) in processes.iter().enumerate() {
             if p.is_non_aggregatable() {
-                keys[i] = Some(tree_key(p));
+                stage_keys[i] = Some(tree_key(p));
             } else if p.is_pwa_helper() {
-                keys[i] = Some(root_key(p));
+                stage_keys[i] = Some(root_key(p));
             } else if !is_excluded_from_package_grouping(p) {
                 families[i] = package_family_of(p);
             }
         }
 
         // Stage 4 (Rank 3): package identity grouping.
-        // Gather each family's manifest Start-listed app count (`package_apps`)
-        // and, for families whose manifest is not yet resolved, whether a sole
-        // running `app_id` is present so `app_id: None` brokers can still join.
+        // `package_apps` is an intrinsic manifest fact of the package, so read
+        // it across all processes in the family.
         let mut family_apps: HashMap<&str, u16> = HashMap::new();
         for (i, p) in processes.iter().enumerate() {
-            if !visible[i] {
-                continue;
-            }
             if let (Some(family), Some(count)) = (families[i].as_deref(), p.package_apps) {
                 family_apps
                     .entry(family)
@@ -84,11 +80,11 @@ impl AppKeys {
             }
         }
 
-        let mut sole_running_app: HashMap<&str, Option<String>> = HashMap::new();
+        // For families whose manifest count is not yet resolved, fold
+        // `app_id: None` brokers only when exactly one AUMID is running across
+        // the family and at least one process of that AUMID is visible.
+        let mut sole_running_app: HashMap<&str, Option<(String, bool)>> = HashMap::new();
         for (i, p) in processes.iter().enumerate() {
-            if !visible[i] {
-                continue;
-            }
             let Some(family) = families[i].as_deref() else {
                 continue;
             };
@@ -102,20 +98,24 @@ impl AppKeys {
             sole_running_app
                 .entry(family)
                 .and_modify(|slot| {
-                    if slot.as_deref() != Some(app_key.as_str()) {
-                        *slot = None;
+                    if let Some((existing, any_visible)) = slot {
+                        if existing != &app_key {
+                            *slot = None;
+                        } else {
+                            *any_visible |= visible[i];
+                        }
                     }
                 })
-                .or_insert(Some(app_key));
+                .or_insert(Some((app_key, visible[i])));
         }
 
         for (i, p) in processes.iter().enumerate() {
-            if keys[i].is_some() || is_excluded_from_package_grouping(p) {
+            if stage_keys[i].is_some() || is_excluded_from_package_grouping(p) {
                 continue;
             }
             if let Some(family) = families[i].as_deref() {
                 let count = family_apps.get(family).copied().or(p.package_apps);
-                keys[i] = Some(match count {
+                stage_keys[i] = Some(match count {
                     // Single-app (or headless) package: unify the entire package
                     // family under PackageFamilyName (matches Task Manager's
                     // `appCount <= 1` rule).
@@ -133,29 +133,42 @@ impl AppKeys {
                         Some(app) => format!("g:app:{}", app.to_lowercase()),
                         None if visible[i] => sole_running_app
                             .get(family)
-                            .and_then(|slot| slot.clone())
+                            .and_then(|slot| slot.as_ref())
+                            .filter(|(_, any_visible)| *any_visible)
+                            .map(|(app_key, _)| app_key.clone())
                             .unwrap_or_else(|| format!("g:package:{family}")),
                         None => format!("g:package:{family}"),
                     },
                 });
             } else if let Some(app) = p.app_id.as_deref() {
-                keys[i] = Some(format!("g:app:{}", app.to_lowercase()));
+                stage_keys[i] = Some(format!("g:app:{}", app.to_lowercase()));
             }
         }
 
-        // Stage 5 (Rank 4): any remaining process goes with its live
-        // non-fixed-isolated parent when they share an executable name or the
-        // child has no app entry of its own: up the chain to the first ancestor
-        // with a key (such as a PWA or packaged app) or to the root of the tree.
+        // Stage 1 / 3 / 4 keys with at least one visible member act as visible
+        // anchors when Stage 5 walks past hidden intermediate processes.
+        let visible_stage_keys: HashSet<&str> = stage_keys
+            .iter()
+            .enumerate()
+            .filter_map(|(i, key)| visible[i].then_some(key.as_deref()).flatten())
+            .collect();
+
+        // Stage 5 (Rank 4): build the process-tree index over all live
+        // processes so hidden intermediates do not sever an app's tree, then
+        // anchor each process on its highest visible ancestor (or visible
+        // Stage 3/4 group). Siblings beneath an invisible root stay separate.
         let mut by_pid: HashMap<u32, usize> = HashMap::with_capacity(processes.len());
         for (i, p) in processes.iter().enumerate() {
-            if !visible[i] || p.pid == 0 || p.pid == 4 {
+            if p.pid == 0 || p.pid == 4 {
                 continue;
             }
             by_pid
                 .entry(p.pid)
                 .and_modify(|prev| {
-                    if processes[*prev].stale && !p.stale {
+                    let prev_proc = &processes[*prev];
+                    if (prev_proc.stale && !p.stale)
+                        || (prev_proc.stale == p.stale && !visible[*prev] && visible[i])
+                    {
                         *prev = i;
                     }
                 })
@@ -163,46 +176,85 @@ impl AppKeys {
         }
         let parent_of = |i: usize| {
             let p = &processes[i];
-            if !visible[i] || p.pid == 0 || p.ppid == 0 || p.is_non_aggregatable() {
+            if p.pid == 0 || p.is_non_aggregatable() {
                 return None;
             }
-            let &j = by_pid.get(&p.ppid)?;
-            let parent = &processes[j];
-            (j != i
-                && !parent.is_non_aggregatable()
-                && parent_predates(parent, p)
-                && (same_executable_name(&parent.name, &p.name) || !p.in_apps()))
-            .then_some(j)
+            if p.ppid != 0
+                && let Some(&j) = by_pid.get(&p.ppid)
+            {
+                let parent = &processes[j];
+                if j != i
+                    && !parent.is_non_aggregatable()
+                    && parent_predates(parent, p)
+                    && (same_executable_name(&parent.name, &p.name) || !p.in_apps())
+                {
+                    return Some(j);
+                }
+            }
+            // Detached / COM-activated WebView2: when `ppid` does not reach a
+            // live aggregatable parent, fold into the verified live host
+            // reported by PerfLib Work Unit `App Owner PID`.
+            if !p.in_apps()
+                && let Some(web) = p.web_view.as_deref()
+                && let Some((host_pid, host_birth)) = web.host_pid.zip(web.host_create_time)
+                && host_birth.is_known()
+                && let Some(&j) = by_pid.get(&host_pid)
+            {
+                let host = &processes[j];
+                if j != i
+                    && host.create_time == host_birth
+                    && host.session_id == p.session_id
+                    && host.web_view.is_none()
+                    && !host.is_non_aggregatable()
+                {
+                    return Some(j);
+                }
+            }
+            None
         };
+        let mut anchor_memo: Vec<Option<Option<String>>> = vec![None; processes.len()];
         let mut chain = Vec::new();
         for i in 0..processes.len() {
-            if keys[i].is_some() {
+            if stage_keys[i].is_some() || anchor_memo[i].is_some() {
                 continue;
             }
             chain.clear();
             chain.push(i);
             let mut top = i;
-            let key = loop {
+            let mut above: Option<String> = loop {
                 match parent_of(top) {
                     // A PID reused within the chain could make it a loop.
                     Some(j) if !chain.contains(&j) => {
-                        if let Some(key) = &keys[j] {
-                            break key.clone();
+                        if let Some(stage) = stage_keys[j].as_deref() {
+                            break visible_stage_keys.contains(stage).then(|| stage.to_owned());
+                        }
+                        if let Some(cached) = &anchor_memo[j] {
+                            break cached.clone();
                         }
                         chain.push(j);
                         top = j;
                     }
-                    _ => break root_key(&processes[top]),
+                    _ => break None,
                 }
             };
-            for &k in &chain[1..] {
-                keys[k] = Some(key.clone());
+            for &node in chain.iter().rev() {
+                if above.is_none() && visible[node] {
+                    above = Some(root_key(&processes[node]));
+                }
+                anchor_memo[node] = Some(above.clone());
             }
-            keys[i] = Some(key);
         }
-        Self {
-            keys: keys.into_iter().map(Option::unwrap_or_default).collect(),
-        }
+        let keys = stage_keys
+            .into_iter()
+            .zip(anchor_memo)
+            .enumerate()
+            .map(|(i, (stage, anchor))| {
+                stage
+                    .or_else(|| anchor.flatten())
+                    .unwrap_or_else(|| root_key(&processes[i]))
+            })
+            .collect();
+        Self { keys }
     }
 
     /// The key of the `index`th process's row.
@@ -735,5 +787,107 @@ mod tests {
         ];
         let keys = keys(&processes);
         assert_eq!(keys[1], keys[0]);
+    }
+
+    #[test]
+    fn detached_webview_folds_into_live_work_unit_owner_unless_isolated_or_mismatched() {
+        let web = |pid, ppid, created, browser, host_pid, host_time| {
+            process(
+                pid,
+                ppid,
+                created,
+                "msedgewebview2.exe",
+                json!({
+                    "sessionId": 1,
+                    "webView": {
+                        "browserPid": browser,
+                        "browserCreateTime": browser * 10,
+                        "hostPid": host_pid,
+                        "hostCreateTime": host_time,
+                        "hostName": "host.exe",
+                        "role": "renderer",
+                    }
+                }),
+            )
+        };
+        let processes = [
+            process(
+                10,
+                1,
+                100,
+                "host.exe",
+                json!({"sessionId": 1, "appWindow": true}),
+            ),
+            // Detached from host (dead launcher ppid 999): Work Unit owner links it back.
+            web(20, 999, 200, 20, 10, 100),
+            web(21, 20, 210, 20, 10, 100),
+            // Explorer (`non_aggregatable`) owner: keeps its own WebView2 runtime row.
+            process(
+                30,
+                1,
+                300,
+                "explorer.exe",
+                json!({"sessionId": 1, "windowsCore": true}),
+            ),
+            web(31, 999, 310, 31, 30, 300),
+            // Reused host PID (birth time mismatch): falls back to runtime row.
+            process(40, 1, 450, "reused.exe", json!({"sessionId": 1})),
+            web(41, 999, 410, 41, 40, 400),
+        ];
+        let keys = keys(&processes);
+        assert_eq!(keys[0], "g:tree:10:100");
+        assert_eq!(keys[1], keys[0]);
+        assert_eq!(keys[2], keys[0]);
+        assert_eq!(keys[4], "g:webview:31:310");
+        assert_eq!(keys[6], "g:webview:41:410");
+    }
+
+    #[test]
+    fn hidden_intermediates_preserve_ancestry_without_merging_siblings_under_hidden_roots() {
+        let processes = [
+            // Visible launcher -> hidden helper -> visible worker: stays in launcher's row.
+            process(10, 1, 1, "launcher.exe", json!({"appWindow": true})),
+            process(11, 10, 2, "helper.exe", json!({"windowsProcess": true})),
+            process(12, 11, 3, "worker.exe", json!({})),
+            // Hidden root -> two visible siblings: must stay separate rows.
+            process(20, 1, 1, "hiddenroot.exe", json!({"windowsProcess": true})),
+            process(21, 20, 2, "child_a.exe", json!({})),
+            process(22, 20, 3, "child_b.exe", json!({})),
+            // Visible packaged app + hidden broker -> visible unpackaged child joins package.
+            process(
+                30,
+                1,
+                1,
+                "pkgapp.exe",
+                json!({"appId": "Contoso.Pkg_abc!App", "package": "Contoso.Pkg_1_x64__abc", "packageApps": 1}),
+            ),
+            process(
+                31,
+                1,
+                2,
+                "runtimebroker.exe",
+                json!({"package": "Contoso.Pkg_1_x64__abc", "packageApps": 1, "windowsProcess": true}),
+            ),
+            process(32, 31, 3, "tool.exe", json!({})),
+            // Completely hidden package -> visible children stay separate.
+            process(
+                40,
+                1,
+                1,
+                "hiddenpkg.exe",
+                json!({"appId": "Contoso.Hidden_abc!App", "package": "Contoso.Hidden_1_x64__abc", "packageApps": 1, "windowsProcess": true}),
+            ),
+            process(41, 40, 2, "orphan_a.exe", json!({})),
+            process(42, 40, 3, "orphan_b.exe", json!({})),
+        ];
+        let keys = AppKeys::of_shown(&processes, |p| !p.windows_process);
+        assert_eq!(keys.get(0), "g:tree:10:1");
+        assert_eq!(keys.get(2), keys.get(0));
+        assert_eq!(keys.get(4), "g:tree:21:2");
+        assert_eq!(keys.get(5), "g:tree:22:3");
+        assert_eq!(keys.get(6), "g:pfn:contoso.pkg_abc");
+        assert_eq!(keys.get(8), keys.get(6));
+        assert_eq!(keys.get(10), "g:tree:41:2");
+        assert_eq!(keys.get(11), "g:tree:42:3");
     }
 }
