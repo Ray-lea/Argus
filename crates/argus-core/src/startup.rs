@@ -398,8 +398,7 @@ mod native {
         search_path: Option<&std::ffi::OsStr>,
     ) -> Option<String> {
         let cmd = command.trim();
-        let quoted = cmd.strip_prefix('"');
-        let first = if let Some(rest) = quoted {
+        let first = if let Some(rest) = cmd.strip_prefix('"') {
             rest.split('"').next().filter(|s| !s.is_empty())?
         } else {
             let mut candidates = cmd
@@ -409,10 +408,11 @@ mod native {
                 .peekable();
             let first = *candidates.peek()?;
             // When no candidate exists, the shortest one that names a program still
-            // shows the whole path of a missing file instead of its first word.
+            // shows the whole path of a missing file instead of its first word. The
+            // first file extension ends the program: a later one is in an argument.
             let mut named = None;
             for candidate in candidates {
-                if named.is_none() && names_program(candidate) && !holds_argument(candidate) {
+                if named.is_none() && file_extension(candidate).is_some() {
                     named = Some(candidate);
                 }
                 if Path::new(candidate).is_file() {
@@ -428,33 +428,48 @@ mod native {
             if let Some(found) = find_executable(first, None, search_path) {
                 return Some(found);
             }
+            // The words after a bare command cannot be the rest of its path.
+            let named = named.filter(|candidate| {
+                first.contains(['\\', '/', ':'])
+                    && names_program(candidate)
+                    && !holds_argument(candidate)
+            });
             return Some(named.unwrap_or(first).to_owned());
         };
-        // Unquoted candidates have already been tried in the current directory.
-        let current = quoted.map(|_| Path::new(""));
-        Some(find_executable(first, current, search_path).unwrap_or_else(|| first.to_owned()))
+        let found = find_executable(first, Some(Path::new("")), search_path);
+        Some(found.unwrap_or_else(|| first.to_owned()))
     }
 
-    fn names_program(candidate: &str) -> bool {
+    /// The file extension a candidate ends in; the version in `Contoso 2.0` is none.
+    fn file_extension(candidate: &str) -> Option<&str> {
         Path::new(candidate)
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| {
-                ["exe", "com", "bat", "cmd"]
-                    .iter()
-                    .any(|known| ext.eq_ignore_ascii_case(known))
-            })
+            .extension()?
+            .to_str()
+            .filter(|ext| ext.starts_with(|c: char| c.is_ascii_alphabetic()))
     }
 
-    /// Whether a later word of an unquoted candidate reads as an argument (a switch,
-    /// a drive or a UNC path) rather than as the rest of a path with spaces.
-    fn holds_argument(candidate: &str) -> bool {
-        candidate.split([' ', '\t']).skip(1).any(|word| {
-            let bytes = word.as_bytes();
-            word.starts_with(['-', '/', '"'])
-                || word.starts_with(r"\\")
-                || (bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
+    /// Leaves out `.com`, which also ends an address.
+    fn names_program(candidate: &str) -> bool {
+        file_extension(candidate).is_some_and(|ext| {
+            ["exe", "bat", "cmd"]
+                .iter()
+                .any(|known| ext.eq_ignore_ascii_case(known))
         })
+    }
+
+    /// Whether an unquoted candidate reads as a program and its arguments rather than
+    /// as one path with spaces. AI access answers with the program but never with the
+    /// arguments, so a word that is unlikely in a path counts as an argument.
+    fn holds_argument(candidate: &str) -> bool {
+        candidate.contains(|c: char| c == '"' || c.is_control())
+            || candidate.split(' ').skip(1).any(|word| {
+                // Switches, and `\\server`, `\file` or `..\file`: the folder before
+                // them would end in a space or a dot, which no folder does. File names
+                // hold none of `:/<>|?*` and rarely the `=` of `name=value` or the `@`
+                // of an address.
+                word.starts_with(['-', '\\', '.'])
+                    || word.contains([':', '/', '<', '>', '|', '?', '*', '=', '@'])
+            })
     }
 
     pub(super) fn find_executable(
@@ -842,6 +857,68 @@ mod tests {
             exe_from_command_with_path(&no_extension, None).as_deref(),
             no_extension.split(' ').next()
         );
+        for (command, program) in [
+            (
+                r"C:\FakeOrphan Dir\missing.exe",
+                r"C:\FakeOrphan Dir\missing.exe",
+            ),
+            (
+                r"C:\Program Files (x86)\Contoso Missing\dll\Contoso Notify.exe -s user@contoso.com",
+                r"C:\Program Files (x86)\Contoso Missing\dll\Contoso Notify.exe",
+            ),
+            (
+                r"C:\Contoso 2.0 Missing\Tool & Co\agent.BAT key=value",
+                r"C:\Contoso 2.0 Missing\Tool & Co\agent.BAT",
+            ),
+            (
+                r"\\?\C:\Contoso Missing\agent.exe helper.exe",
+                r"\\?\C:\Contoso Missing\agent.exe",
+            ),
+        ] {
+            assert_eq!(
+                exe_from_command_with_path(command, None).as_deref(),
+                Some(program),
+                "{command}"
+            );
+        }
+    }
+
+    /// AI access answers with the program and leaves the arguments out.
+    #[test]
+    fn arguments_of_missing_unquoted_programs_stay_out_of_the_program() {
+        for command in [
+            // A bare command that is neither in System32 nor on PATH.
+            "ContosoTool run helper.exe",
+            r"ContosoTool.exe user bin\helper.exe",
+            // Addresses, accounts and values.
+            r"C:\ArgusMissingTools\run https://contoso.com/setup.exe",
+            r"C:\ArgusMissingTools\run contoso.com/setup.exe",
+            r"C:\ArgusMissingTools\run admin@contoso.com",
+            r"C:\ArgusMissingTools\run admin@contoso.com helper.exe",
+            r"C:\ArgusMissingTools\run admin@contoso helper.exe",
+            r"C:\ArgusMissingTools\run user:secret helper.exe",
+            r"C:\ArgusMissingTools\run token=secret helper.exe",
+            r"C:\ArgusMissingTools\run contoso.com helper.exe",
+            // Files other than the program, and characters no path holds.
+            r"C:\ArgusMissingTools\run data.json helper.exe",
+            r"C:\ArgusMissingTools\run ..\helper.exe",
+            r"C:\ArgusMissingTools\run \helper.exe",
+            r"C:\ArgusMissingTools\run name:\\srv\share\helper.exe",
+            r"C:\ArgusMissingTools\run secret > helper.exe",
+            r#"C:\ArgusMissingTools\run name="a helper.exe" b.exe"#,
+            "C:\\ArgusMissingTools\\run\tsecret helper.exe",
+            "C:\\ArgusMissingTools\\run secret\thelper.exe",
+            // Programs of other types.
+            r"C:\ArgusMissingTools\run.com secret helper.exe",
+            r"C:\ArgusMissingTools\run.vbs secret helper.exe",
+            r"C:\ArgusMissingTools\run.exe secret helper.exe",
+        ] {
+            assert_eq!(
+                exe_from_command_with_path(command, None).as_deref(),
+                command.split([' ', '\t']).next(),
+                "{command}"
+            );
+        }
     }
 
     #[test]
