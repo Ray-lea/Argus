@@ -86,6 +86,9 @@ pub struct RestoredInfo {
     pub away_ms: u64,
     pub background_interval_ms: Option<u64>,
     pub first_show: Option<bool>,
+    /// The window came back for a page the user asked for
+    /// (`shell::show_main_at_page`), not for the one it opens on.
+    pub page_asked: bool,
 }
 
 #[derive(Clone, Debug)]

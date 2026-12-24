@@ -115,13 +115,17 @@ fn start_page(saved: &Value) -> Page {
     Page::at_start(saved.as_str())
 }
 /// Only a subsequent return from the tray can override the current page.
-/// The first show keeps startup's choice, including an update's saved page.
+/// The first show keeps startup's choice, including an update's saved page,
+/// and a return for a page the user asked for stays on that page.
 fn tray_page(
     mode: &str,
     saved: &Value,
     restored: &crate::native_runtime::RestoredInfo,
 ) -> Option<Page> {
-    (mode == "default" && restored.from == "tray" && restored.first_show == Some(false))
+    (mode == "default"
+        && restored.from == "tray"
+        && restored.first_show == Some(false)
+        && !restored.page_asked)
         .then(|| start_page(saved))
 }
 #[derive(Clone)]
@@ -1198,8 +1202,14 @@ mod tests {
     }
 
     #[test]
-    fn tray_page_preserves_initial_update_and_minimized_restores() {
+    fn tray_page_preserves_initial_update_minimized_and_asked_restores() {
         for restored in [
+            crate::native_runtime::RestoredInfo {
+                from: "tray".into(),
+                first_show: Some(false),
+                page_asked: true,
+                ..Default::default()
+            },
             crate::native_runtime::RestoredInfo {
                 from: "tray".into(),
                 first_show: Some(true),

@@ -230,6 +230,17 @@ enum Ask {
     End(String, String),
 }
 
+impl Ask {
+    /// Whether it opens a page of the main window: that page stays when
+    /// the window comes back from the tray for it.
+    fn opens_page(&self) -> bool {
+        matches!(
+            self,
+            Self::Settings | Self::Device(_) | Self::Reveal(..) | Self::History | Self::Sensors(_)
+        )
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Phase {
     /// Not on screen; the window waits for the next flyout.
@@ -822,7 +833,9 @@ impl Flyout {
         // A program's folder opens in Explorer, leaving the window as it is.
         let shows = !matches!(ask, Ask::Pause | Ask::Quit | Ask::Locate(_));
         let closes = !matches!(ask, Ask::Pause | Ask::Quit);
-        if shows {
+        if ask.opens_page() {
+            crate::shell::show_main_at_page(&host);
+        } else if shows {
             crate::shell::show_main(&host);
         }
         match &ask {

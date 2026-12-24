@@ -153,7 +153,7 @@
 - `resolve`：`{ "command", "ok", "value", "args"?, "cache"? }`，经正常的完成路径更新界面。成功时，`value` 按该命令的回复类型解码，省略的字段取类型的默认值；无返回值的命令只接受 `null`。
 - `hold` 能挂起的命令限于步骤文件用到的那些，见 `src-gpui/src/app_command.rs` 的 `AppCommand::from_test_control`。没有同名命令等待时，`resolve` 就地构造的命令同样限于这些；界面自己发出、正在等待的命令都可由 `resolve` 完成。
 - 需要挂起或构造其他命令时，在该函数中加入它，单元测试核对步骤文件里的每条命令都能构造。命令不在其中时，测试实例输出 `ui-control-refused` 并忽略该键。
-- `restored`：`{ "from", "firstShow", "awayMs", "backgroundIntervalMs" }`，用于核对页面策略和恢复提示。`backgroundIntervalMs` 为后台实际采用的统一采样间隔，缺省时不提示。
+- `restored`：`{ "from", "firstShow", "awayMs", "backgroundIntervalMs", "pageAsked" }`，用于核对页面策略和恢复提示。`pageAsked` 为 `true` 时，表示窗口是为用户所选的页面打开的。`backgroundIntervalMs` 为后台实际采用的统一采样间隔，缺省时不提示。
 - `chartTime`：数值，输出 `ui-chart-step`。
 - `freezeChartGroups`：组为 `vitals`、`details`、`other`。
 

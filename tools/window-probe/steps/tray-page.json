@@ -15,6 +15,7 @@
     {"probe":"show","wait":400,"inspect":"layout","label":"visible-window-keeps-page","expect":{"page":"history"}},
     {"control":{"restored":{"from":"minimized","firstShow":false,"awayMs":1000}},"wait":400,"inspect":"layout","label":"minimized-keeps-page","expect":{"page":"history"}},
     {"control":{"restored":{"from":"tray","firstShow":true,"awayMs":1000}},"wait":400,"inspect":"layout","label":"first-show-keeps-page","expect":{"page":"history"}},
+    {"control":{"restored":{"from":"tray","firstShow":false,"awayMs":1000,"pageAsked":true}},"wait":400,"inspect":"layout","label":"asked-page-stays","expect":{"page":"history"}},
     {"control":{"page":"network","dialog":"filelock"}},
     {"probe":"hide","wait":250},
     {"probe":"show","wait":500,"inspect":"layout","label":"dialog-keeps-context","expect":{"page":"network","dialog.kind":"filelock"}},

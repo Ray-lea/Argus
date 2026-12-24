@@ -38,7 +38,7 @@ use crate::tray_anchor;
 pub(crate) use argus_view_logic::taskbar_layout::Target as TaskbarTarget;
 pub use foreground::{
     dismiss_on_foreground, follow_visibility, hide_main, open_url, resync_visibility, show_main,
-    started_hidden, toggle_main, window_state,
+    show_main_at_page, started_hidden, toggle_main, window_state,
 };
 pub(crate) use foreground::{ignored_pointer, ignores_pointer, show_task_manager};
 pub(crate) use gdi_icon::{TaskbarGroup, TaskbarLook, clear_preview_painter};
@@ -61,6 +61,8 @@ struct ShellRuntime {
     pub(super) host: OnceLock<Host>,
     pub(super) view: AtomicU8,
     pub(super) has_shown: AtomicBool,
+    /// Set while `show_main_at_page` shows the window.
+    pub(super) page_asked: AtomicBool,
     pub(super) away: Mutex<Option<(bool, Option<Instant>)>>,
     pub(super) update: Mutex<Option<String>>,
     tray: Mutex<Option<Arc<tray::Worker>>>,
@@ -96,6 +98,7 @@ impl ShellRuntime {
             host: OnceLock::new(),
             view: AtomicU8::new(WindowState::Hidden as u8),
             has_shown: AtomicBool::new(false),
+            page_asked: AtomicBool::new(false),
             away: Mutex::new(None),
             update: Mutex::new(None),
             tray: Mutex::new(None),

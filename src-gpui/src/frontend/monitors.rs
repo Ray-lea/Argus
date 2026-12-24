@@ -1219,7 +1219,7 @@ impl Desktop {
             }
             DesktopMonitorEvent::Menu(DeskMenuAction::Settings) => {
                 self.open_components("desktop", window, cx);
-                crate::shell::show_main(&self.host);
+                crate::shell::show_main_at_page(&self.host);
                 return;
             }
         };
@@ -1667,7 +1667,7 @@ impl Desktop {
             }
             TaskbarChoice::Settings => {
                 self.open_components("taskbar", window, cx);
-                crate::shell::show_main(&self.host);
+                crate::shell::show_main_at_page(&self.host);
             }
             // The strip takes the panel's place once the monitor reports
             // where it lies (`taskbar_adjusted`).
