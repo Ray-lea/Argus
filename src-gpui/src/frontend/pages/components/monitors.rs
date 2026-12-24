@@ -281,9 +281,10 @@ impl Desktop {
         cards
     }
 
-    /// What `monitor` is and shows, in a line: its style and how many
-    /// devices and readings; what it does while it is off.
-    fn monitor_summary(&self, monitor: Monitor) -> String {
+    /// What `monitor` is and shows, in a line: its style and its devices,
+    /// the fullest text first and then ever shorter ones; what it does while
+    /// it is off.
+    fn monitor_summary(&self, monitor: Monitor) -> Vec<String> {
         let settings = &self.held.settings;
         let (on, desc, style) = match monitor {
             Monitor::Desktop => {
@@ -309,15 +310,10 @@ impl Desktop {
             }
         };
         if !on {
-            return label(desc);
+            return vec![label(desc)];
         }
-        let (devices, readings) = self.monitor_counts(monitor);
-        tr!(
-            "components.editor.summary",
-            style = label(&style),
-            devices = theme::counted("components.editor.devices", devices as u64, &[]),
-            readings = theme::counted("components.editor.readings", readings as u64, &[])
-        )
+        let (names, count) = self.monitor_shows(monitor);
+        summaries(&label(&style), &names, count)
     }
 
     fn monitor_card(
@@ -416,7 +412,11 @@ impl Desktop {
                 div()
                     .text_size(theme::font(12.))
                     .text_color(p.muted)
-                    .child(summary.clone()),
+                    .map(|line| match summary.as_slice() {
+                        // What the monitor does may take several lines.
+                        [only] => line.child(only.clone()),
+                        _ => line.child(first_fitting(summary.clone(), theme::font(12.))),
+                    }),
             )
             .children(chips.map(|chips| chips.mt(px(12.))))
             .child(div().flex_1().min_h(px(14.)))
@@ -448,7 +448,9 @@ impl Desktop {
                     )),
             )
             .into_any_element();
-        let mut terms = vec![name, summary];
+        let mut terms = vec![name];
+        // The fullest names every kind of device.
+        terms.extend(summary.into_iter().next());
         if monitor == Monitor::Desktop {
             terms.extend(
                 ["topmost", "locked", "clickThrough"]
@@ -599,9 +601,60 @@ impl Desktop {
     }
 }
 
+/// A monitor's `style` and the `names` of what it shows, `count` devices:
+/// all of them, then without the last, down to the first alone. Those that
+/// leave devices out, or name several at once, say how many there are.
+fn summaries(style: &str, names: &[String], count: usize) -> Vec<String> {
+    if names.is_empty() {
+        let names = label("components.editor.nothing");
+        return vec![tr!("components.editor.shows", style = style, names = names)];
+    }
+    (1..=names.len())
+        .rev()
+        .map(|listed| {
+            let names = names[..listed].join(&label("common.listSeparator"));
+            if listed == count {
+                tr!("components.editor.shows", style = style, names = names)
+            } else {
+                theme::counted(
+                    "components.editor.showsMore",
+                    count as u64,
+                    &[("style", &style), ("names", &names)],
+                )
+            }
+        })
+        .collect()
+}
+
+/// A line of the first of `texts`, each shorter than the one before it, that
+/// has room in it; of the last, cut short, if none has.
+fn first_fitting(texts: Vec<String>, size: Pixels) -> impl IntoElement {
+    let line = canvas(
+        move |bounds, window, cx| {
+            let fits = |text: &&String| {
+                theme::text_width(text, size, window, cx).ceil() <= bounds.size.width
+            };
+            let text = texts.iter().find(fits).or(texts.last());
+            let mut line = div()
+                .w(bounds.size.width)
+                .truncate()
+                .children(text.cloned())
+                .into_any_element();
+            line.prepaint_as_root(bounds.origin, bounds.size.into(), window, cx);
+            line
+        },
+        |_, mut line, window, cx| line.paint(window, cx),
+    );
+    div()
+        .relative()
+        // As tall as a line of text.
+        .child(div().invisible().child("0"))
+        .child(line.absolute().inset_0())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{DESKTOP, TASKBAR};
+    use super::{DESKTOP, TASKBAR, summaries};
     use crate::frontend::theme::label;
 
     /// A key that has no text would show as itself.
@@ -613,5 +666,27 @@ mod tests {
                 assert_ne!(label(key), *key);
             }
         }
+    }
+
+    #[test]
+    fn a_summary_says_how_many_devices_it_does_not_name() {
+        crate::catalog::register();
+        let names = ["One", "Two", "Three"].map(str::to_owned);
+        let whole = summaries("Style", &names, 3);
+        assert_eq!(whole.len(), 3);
+        assert!(names.iter().all(|name| whole[0].contains(name)));
+        assert!(!whole[0].contains('3'));
+        for (left_out, text) in whole.iter().enumerate().skip(1) {
+            assert!(names[..3 - left_out].iter().all(|name| text.contains(name)));
+            assert!(
+                names[3 - left_out..]
+                    .iter()
+                    .all(|name| !text.contains(name))
+            );
+            assert!(text.contains('3'));
+        }
+        // Two of a kind go by one name.
+        assert!(summaries("Style", &names, 4)[0].contains('4'));
+        assert_eq!(summaries("Style", &[], 0).len(), 1);
     }
 }

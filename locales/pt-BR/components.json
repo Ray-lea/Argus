@@ -526,16 +526,11 @@
   },
   "editor": {
     "edit": "Editar…",
-    "summary": "{style} · {devices}, {readings}",
-    "devices": {
-      "one": "{count} dispositivo",
-      "many": "{count} dispositivos",
-      "other": "{count} dispositivos"
-    },
-    "readings": {
-      "one": "{count} leitura",
-      "many": "{count} leituras",
-      "other": "{count} leituras"
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names} e mais ({count} item)",
+      "many": "{style} · {names} e mais ({count} itens)",
+      "other": "{style} · {names} e mais ({count} itens)"
     },
     "at": "{monitor} › {tab}",
     "openAt": "Abrir no editor",

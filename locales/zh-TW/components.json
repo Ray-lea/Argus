@@ -510,9 +510,8 @@
   },
   "editor": {
     "edit": "編輯…",
-    "summary": "{style} · {devices}，{readings}",
-    "devices": "{count} 個裝置",
-    "readings": "{count} 項讀數",
+    "shows": "{style} · {names}",
+    "showsMore": "{style} · {names}等 {count} 項",
     "at": "{monitor} › {tab}",
     "openAt": "在編輯視窗中開啟",
     "tab": {

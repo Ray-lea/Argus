@@ -522,14 +522,10 @@
   },
   "editor": {
     "edit": "Düzenle…",
-    "summary": "{style} · {devices}, {readings}",
-    "devices": {
-      "one": "{count} cihaz",
-      "other": "{count} cihaz"
-    },
-    "readings": {
-      "one": "{count} değer",
-      "other": "{count} değer"
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names} ve diğerleri ({count} öğe)",
+      "other": "{style} · {names} ve diğerleri ({count} öğe)"
     },
     "at": "{monitor} › {tab}",
     "openAt": "Düzenleyicide aç",

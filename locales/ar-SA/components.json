@@ -538,22 +538,14 @@
   },
   "editor": {
     "edit": "تحرير…",
-    "summary": "{style} · {devices}، {readings}",
-    "devices": {
-      "zero": "لا أجهزة",
-      "one": "جهاز واحد",
-      "two": "جهازان",
-      "few": "{count} أجهزة",
-      "many": "{count} جهازًا",
-      "other": "{count} جهاز"
-    },
-    "readings": {
-      "zero": "لا قراءات",
-      "one": "قراءة واحدة",
-      "two": "قراءتان",
-      "few": "{count} قراءات",
-      "many": "{count} قراءة",
-      "other": "{count} قراءة"
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "zero": "{style} · {names} وغيرها ({count} عنصر)",
+      "one": "{style} · {names} وغيرها ({count} عنصر)",
+      "two": "{style} · {names} وغيرها ({count} عنصر)",
+      "few": "{style} · {names} وغيرها ({count} عناصر)",
+      "many": "{style} · {names} وغيرها ({count} عنصرًا)",
+      "other": "{style} · {names} وغيرها ({count} عنصر)"
     },
     "at": "{monitor} › {tab}",
     "openAt": "فتح في المحرّر",

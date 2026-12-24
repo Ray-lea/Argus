@@ -526,16 +526,11 @@
   },
   "editor": {
     "edit": "Modifier…",
-    "summary": "{style} · {devices}, {readings}",
-    "devices": {
-      "one": "{count} appareil",
-      "many": "{count} appareils",
-      "other": "{count} appareils"
-    },
-    "readings": {
-      "one": "{count} mesure",
-      "many": "{count} mesures",
-      "other": "{count} mesures"
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names}, etc. ({count} élément)",
+      "many": "{style} · {names}, etc. ({count} éléments)",
+      "other": "{style} · {names}, etc. ({count} éléments)"
     },
     "at": "{monitor} › {tab}",
     "openAt": "Ouvrir dans l’éditeur",

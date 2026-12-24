@@ -197,13 +197,26 @@ impl Desktop {
             .collect()
     }
 
-    /// How many devices `monitor` shows, and how many readings of them.
-    pub(in crate::frontend) fn monitor_counts(&self, monitor: Monitor) -> (usize, usize) {
-        let devices = self.editor_devices(monitor);
-        (
-            devices.iter().filter(|device| device.shown()).count(),
-            self.monitor_readings(monitor).0.len(),
-        )
+    /// What `monitor` shows, in its order, each kind of device named once,
+    /// and how many devices they are.
+    pub(in crate::frontend) fn monitor_shows(&self, monitor: Monitor) -> (Vec<String>, usize) {
+        let mut names: Vec<String> = Vec::new();
+        let mut count = 0;
+        for device in self.editor_devices(monitor) {
+            if !device.shown() {
+                continue;
+            }
+            count += 1;
+            let name = match device.kind {
+                // Named for themselves in the list already.
+                "board" | "other" => device.title,
+                kind => label(&format!("components.metric.{kind}.name")),
+            };
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        (names, count)
     }
 
     /// Every reading of `device`, as saved: what marks it on the stage.

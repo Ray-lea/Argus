@@ -510,9 +510,8 @@
   },
   "editor": {
     "edit": "편집…",
-    "summary": "{style} · {devices}, {readings}",
-    "devices": "장치 {count}개",
-    "readings": "지표 {count}개",
+    "shows": "{style} · {names}",
+    "showsMore": "{style} · {names} 등 {count}개",
     "at": "{monitor} › {tab}",
     "openAt": "편집 창에서 열기",
     "tab": {

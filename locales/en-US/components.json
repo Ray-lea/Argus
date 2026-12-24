@@ -522,14 +522,10 @@
   },
   "editor": {
     "edit": "Edit…",
-    "summary": "{style} · {devices}, {readings}",
-    "devices": {
-      "one": "{count} device",
-      "other": "{count} devices"
-    },
-    "readings": {
-      "one": "{count} reading",
-      "other": "{count} readings"
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names} and more ({count} item)",
+      "other": "{style} · {names} and more ({count} items)"
     },
     "at": "{monitor} › {tab}",
     "openAt": "Open in editor",

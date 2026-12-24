@@ -510,9 +510,8 @@
   },
   "editor": {
     "edit": "编辑…",
-    "summary": "{style} · {devices}，{readings}",
-    "devices": "{count} 台设备",
-    "readings": "{count} 项读数",
+    "shows": "{style} · {names}",
+    "showsMore": "{style} · {names}等 {count} 项",
     "at": "{monitor} › {tab}",
     "openAt": "在编辑窗口中打开",
     "tab": {

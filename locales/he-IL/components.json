@@ -526,16 +526,11 @@
   },
   "editor": {
     "edit": "ערוך…",
-    "summary": "{style} · {devices}, {readings}",
-    "devices": {
-      "one": "{count} התקן",
-      "two": "{count} התקנים",
-      "other": "{count} התקנים"
-    },
-    "readings": {
-      "one": "{count} קריאה",
-      "two": "{count} קריאות",
-      "other": "{count} קריאות"
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names} ועוד (פריט {count})",
+      "two": "{style} · {names} ועוד ({count} פריטים)",
+      "other": "{style} · {names} ועוד ({count} פריטים)"
     },
     "at": "{monitor} › {tab}",
     "openAt": "פתח בעורך",

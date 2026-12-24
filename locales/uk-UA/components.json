@@ -530,18 +530,12 @@
   },
   "editor": {
     "edit": "Змінити…",
-    "summary": "{style} · {devices}, {readings}",
-    "devices": {
-      "one": "{count} пристрій",
-      "few": "{count} пристрої",
-      "many": "{count} пристроїв",
-      "other": "{count} пристрою"
-    },
-    "readings": {
-      "one": "{count} показник",
-      "few": "{count} показники",
-      "many": "{count} показників",
-      "other": "{count} показника"
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names} та ін. ({count} елемент)",
+      "few": "{style} · {names} та ін. ({count} елементи)",
+      "many": "{style} · {names} та ін. ({count} елементів)",
+      "other": "{style} · {names} та ін. ({count} елемента)"
     },
     "at": "{monitor} › {tab}",
     "openAt": "Відкрити в редакторі",

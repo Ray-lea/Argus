@@ -530,18 +530,12 @@
   },
   "editor": {
     "edit": "Изменить…",
-    "summary": "{style} · {devices}, {readings}",
-    "devices": {
-      "one": "{count} устройство",
-      "few": "{count} устройства",
-      "many": "{count} устройств",
-      "other": "{count} устройства"
-    },
-    "readings": {
-      "one": "{count} показатель",
-      "few": "{count} показателя",
-      "many": "{count} показателей",
-      "other": "{count} показателя"
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names} и др. ({count} элемент)",
+      "few": "{style} · {names} и др. ({count} элемента)",
+      "many": "{style} · {names} и др. ({count} элементов)",
+      "other": "{style} · {names} и др. ({count} элемента)"
     },
     "at": "{monitor} › {tab}",
     "openAt": "Открыть в редакторе",

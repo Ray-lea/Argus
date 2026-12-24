@@ -510,9 +510,8 @@
   },
   "editor": {
     "edit": "編集…",
-    "summary": "{style} · {devices}、{readings}",
-    "devices": "{count} 台のデバイス",
-    "readings": "{count} 項目",
+    "shows": "{style} · {names}",
+    "showsMore": "{style} · {names}など {count} 項目",
     "at": "{monitor} › {tab}",
     "openAt": "編集ウィンドウで開く",
     "tab": {
