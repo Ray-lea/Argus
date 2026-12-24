@@ -6,7 +6,8 @@
   "saveFailed": "Impossibile salvare l'impostazione: {error}",
   "welcome": {
     "title": "Benvenuti in Argus",
-    "body": "Argus è un gestore attività moderno per Windows. Mostra processi, prestazioni, servizi, app di avvio e connessioni di rete, e conserva una cronologia dell'utilizzo delle risorse. I prossimi passaggi configurano le opzioni principali. Ogni passaggio può essere saltato e tutto può essere modificato in seguito nelle Impostazioni."
+    "intro": "<b>Argus è gratuito e open source.</b> Può terminare processi, controllare servizi e ottenere diritti di amministratore: scaricarlo solo da queste due fonti ufficiali.",
+    "only": "{site} è l'unico sito web ufficiale: non esistono altri domini né siti partner per la distribuzione."
   },
   "display": {
     "title": "Visualizzazione e aggiornamento",

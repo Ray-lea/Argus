@@ -46,6 +46,7 @@
     "hint": "L'installazione richiede i privilegi di amministratore. Argus si chiude brevemente e si riapre sulla stessa pagina al termine dell'installazione.",
     "portable": "La versione portatile non si aggiorna automaticamente. Scaricare la nuova versione dalla pagina dei rilasci.",
     "github": "Vedi su GitHub",
+    "website": "Visualizza tutte le modifiche sul sito web",
     "install": "Riavvia e aggiorna",
     "starting": "Avvio…",
     "download": "Scarica",

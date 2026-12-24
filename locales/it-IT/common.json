@@ -71,10 +71,10 @@
     "ruRU": "Русский",
     "trTR": "Türkçe",
     "ptBR": "Português (Brasil)",
+    "itIT": "Italiano",
     "heIL": "עברית",
     "ukUA": "Українська",
-    "arSA": "العربية",
-    "itIT": "Italiano"
+    "arSA": "العربية"
   },
   "build": {
     "development": "Build di sviluppo",

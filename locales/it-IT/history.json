@@ -244,6 +244,7 @@
     "moment": "Processi alle {time}",
     "range": "Processi nell'intervallo {range}",
     "pid": "PID {pid}",
+    "lastSeen": "L'ultima volta che Argus lo ha visto in esecuzione: {mark}",
     "loading": "Lettura in corso…",
     "modeMoment": "Momento",
     "modeRange": "Intervallo",
@@ -295,7 +296,7 @@
       "threads": "Thread",
       "handles": "Handle"
     },
-    "trend": "Tendenza · {name}",
+    "trend": "Tend. · {name}",
     "trendTitle": "Variazione nell'intervallo selezionato, nella lettura della traccia superiore"
   },
   "trend": {

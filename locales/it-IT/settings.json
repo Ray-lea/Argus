@@ -60,6 +60,7 @@
     "autostart": {
       "title": "Avvia all'accesso a Windows",
       "desc": "Si avvia silenziosamente nell'area di notifica.",
+      "portableNote": "La versione portatile registra il percorso di questo eseguibile nell'avvio automatico; disattivare questa opzione prima di spostarlo o eliminarlo.",
       "error": "Impossibile modificare l'impostazione di avvio: {error}"
     },
     "startPage": {
@@ -72,8 +73,9 @@
       "default": "Apri pagina predefinita"
     },
     "closeToTray": {
-      "title": "Mantieni nell'area di notifica alla chiusura",
-      "desc": "Mentre è nascosto, cronologia e regole continuano a funzionare.",
+      "title": "Rimani in background alla chiusura",
+      "desc": "Dopo la chiusura della finestra Argus resta in background; il monitor della barra delle applicazioni, il monitor desktop, la cronologia e le regole continuano a funzionare.",
+      "off": "Chiudendo la finestra si esce da Argus; anche il monitor della barra delle applicazioni, il monitor desktop, la cronologia e le regole si interrompono.",
       "error": "Impossibile salvare l'impostazione: {error}"
     }
   },
@@ -216,6 +218,7 @@
     "install": {
       "title": "Abilitare il servizio privilegiato?",
       "body": "Il servizio in background si avvia con Windows e consente all'account Windows corrente, senza richiedere nuovamente l'autorizzazione:\n· di terminare, sospendere o riprendere i processi di qualsiasi utente (eccetto i processi critici di sistema) e di modificarne priorità, core CPU e modalità efficienza;\n· di avviare, arrestare ed eliminare qualsiasi servizio di Windows e di modificarne il tipo di avvio, inclusi i servizi di software di sicurezza e Windows Update;\n· di chiudere qualsiasi connessione TCP IPv4 e di visualizzare i file bloccati, il traffico di rete e le letture e scritture su disco di ogni processo;\n· di leggere i dati SMART dei dischi e i sensori del kernel, in sola lettura.\n\nAnche altri programmi in esecuzione in questo account possono richiamare il servizio, ottenendo di fatto diritti parziali di amministratore. Installarlo solo su un account personale. L'installazione richiede autorizzazioni di amministratore e può essere disinstallata in qualsiasi momento in Impostazioni.",
+      "portableWarning": "È in esecuzione la versione portatile, che non ha una voce di disinstallazione in Windows. L'installazione registra un servizio ad avvio automatico in Program Files\\Argus Privileged; prima di eliminare questo file, disinstallare il servizio o usare «Pulisci componenti di sistema» in Impostazioni. Per l'uso quotidiano si consiglia la versione installata.",
       "action": "Installa e abilita"
     },
     "uninstall": {
@@ -252,7 +255,8 @@
     "desc": "Fa in modo che Ctrl+Shift+Esc e le altre scorciatoie di Gestione attività aprano Argus.",
     "confirm": {
       "title": "Sostituire Gestione attività?",
-      "body": "Ctrl+Shift+Esc e gli altri modi per aprire Gestione attività apriranno Argus. La modifica si applica all'intero PC; gli altri account continueranno ad aprire Gestione attività di Windows. L'attivazione richiede autorizzazioni di amministratore. Se Argus non si avvia, tenterà di aprire Gestione attività integrata. Conservare lo strumento di ripristino autonomo per annullare la modifica nel caso in cui l'interfaccia o il servizio non possano essere eseguiti."
+      "body": "Ctrl+Shift+Esc e gli altri modi per aprire Gestione attività apriranno Argus. La modifica si applica all'intero PC; gli altri account continueranno ad aprire Gestione attività di Windows. L'attivazione richiede autorizzazioni di amministratore. Se Argus non si avvia, tenterà di aprire Gestione attività integrata. Conservare lo strumento di ripristino autonomo per annullare la modifica nel caso in cui l'interfaccia o il servizio non possano essere eseguiti.",
+      "portableWarning": "È in esecuzione la versione portatile, che non ha una voce di disinstallazione in Windows. Non eliminare questo eseguibile o la cartella Argus Privileged mentre la sostituzione è attiva, altrimenti le scorciatoie di Gestione attività non si apriranno; prima ripristinare Gestione attività di Windows o usare «Pulisci componenti di sistema»."
     },
     "enable": "Attiva sostituzione",
     "restore": "Ripristina Gestione attività di Windows",
@@ -305,19 +309,24 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (non disponibile)",
       "error": "Impossibile cambiare la GPU di rendering: {error}"
+    },
+    "taskManager": {
+      "title": "Dissolvenza dalle scorciatoie di Gestione attività",
+      "desc": "Mostra la finestra in dissolvenza anche quando Argus viene aperto da Ctrl+Shift+Esc, dal menu della barra delle applicazioni o da un'altra scorciatoia di Gestione attività. Quando è disattiva, la finestra compare subito, anche se il sistema è lento."
     }
   },
   "data": {
     "intervalDesc": "Intervalli più brevi offrono grafici più dettagliati ma fanno sì che Argus stesso utilizzi più risorse.",
     "minimized": {
-      "title": "Frequenza di aggiornamento quando ridotto a icona"
+      "title": "Frequenza di aggiornamento quando ridotto a icona",
+      "desc": "Si applica mentre la finestra è ridotta a icona sulla barra delle applicazioni. Intervalli più lunghi riducono il carico in background, mentre le regole per i nuovi processi e il campionamento della cronologia rallentano di conseguenza."
     },
     "tray": {
-      "title": "Frequenza di aggiornamento nell'area di notifica"
+      "title": "Frequenza di aggiornamento nell'area di notifica",
+      "desc": "Si applica mentre Argus è in esecuzione in background con la finestra chiusa o nascosta nell'area di notifica, non mentre la finestra è ridotta a icona. Intervalli più lunghi riducono il carico in background, mentre le regole per i nuovi processi e il campionamento della cronologia rallentano di conseguenza."
     },
     "background": {
       "error": "Impossibile salvare la frequenza di aggiornamento: {error}",
-      "desc": "Intervalli più lunghi riducono il carico in background, mentre le regole per i nuovi processi e il campionamento della cronologia rallentano di conseguenza.",
       "fastHint": "Intervalli inferiori a 5 secondi aumentano l'uso della CPU in background e il consumo energetico."
     },
     "releaseHidden": {
@@ -432,6 +441,7 @@
         "default": "(predefinita)",
         "open": "Apri",
         "change": "Cambia…",
+        "pick": "Scegliere una cartella per la cronologia",
         "reset": "Ripristina predefinita",
         "new": "Nuova posizione",
         "records": "Sposta anche i dati esistenti ({size}); altrimenti la registrazione ricomincia da capo nella nuova posizione",
@@ -459,28 +469,15 @@
     }
   },
   "rules": {
-    "title": "Imposta priorità o modalità efficienza all'avvio di un programma",
-    "desc": "Le regole salvate si applicano subito ai processi in esecuzione. È inoltre possibile aggiungere regole facendo clic con il pulsante destro del mouse su un processo nell'elenco e selezionando Aggiungi regola.",
-    "placeholder": "Programma, es. chrome.exe",
-    "add": "Aggiungi",
-    "exists": "Esiste già una regola per {name}.",
     "error": "Impossibile salvare le regole: {error}",
-    "priority": {
-      "label": "Priorità per {name}",
-      "keep": "Mantieni priorità",
-      "option": "Priorità: {priority}"
-    },
     "efficiency": {
-      "label": "Modalità efficienza per {name}",
-      "keep": "Mantieni modalità efficienza",
-      "on": "Modalità efficienza attiva",
-      "off": "Modalità efficienza disattiva"
+      "off": "Modalità efficienza disattiva",
+      "desc": "Risparmia energia e abbassa la priorità CPU, a meno che non ne sia stata scelta una sopra."
     },
     "toggle": "Abilita la regola per {name}",
     "delete": "Elimina regola",
     "deleteLabel": "Elimina la regola per {name}",
     "summary": {
-      "noAction": "Scegliere una priorità o una modalità efficienza da applicare.",
       "disabled": "Disabilitata.",
       "notSeen": "Il programma non è ancora stato rilevato.",
       "applied": {
@@ -499,7 +496,49 @@
         "other": "Impossibile applicare a {count} processi; verificare lo stato del servizio privilegiato, quindi salvare nuovamente le regole"
       },
       "separator": ". ",
-      "sentence": "{parts}."
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} processo vincolato ad altri core da un altro limite",
+        "many": "{count} di processi vincolati ad altri core da un altro limite",
+        "other": "{count} processi vincolati ad altri core da un altro limite"
+      },
+      "noAction": "Scegliere di seguito che cosa applicare."
+    },
+    "window": "Regole dei processi",
+    "title": "Applica priorità, modalità efficienza e core CPU all'avvio di un programma",
+    "none": "Ancora nessuna regola.",
+    "count": {
+      "one": "{count} regola, attive: {enabled}.",
+      "many": "{count} di regole, attive: {enabled}.",
+      "other": "{count} regole, attive: {enabled}."
+    },
+    "manage": "Gestisci regole…",
+    "filter": "Filtra regole",
+    "noMatch": "Nessuna regola corrispondente.",
+    "keep": "Nessuna modifica",
+    "cpu": "Priorità CPU",
+    "io": "Se è più bassa, le sue letture e scritture su disco cedono il passo agli altri programmi.",
+    "memory": "Se è più bassa, la sua memoria viene recuperata prima quando la memoria scarseggia.",
+    "cores": {
+      "custom": "Personalizzati",
+      "missing": "Questo processore non ha i core richiesti dalla regola, quindi non vengono applicati.",
+      "elsewhere": "Questi core sono stati scelti su un altro processore e qui non hanno effetto. Sceglierli di nuovo."
+    },
+    "brief": {
+      "priority": "Priorità: {level}",
+      "io": "I/O: {level}",
+      "memory": "Memoria: {level}",
+      "none": "Nessuna impostazione",
+      "off": "Disattivata"
+    },
+    "shared": "Molti programmi condividono {name}. Questa regola si applica a tutti i processi con quel nome.",
+    "note": "Una regola si applica a ogni avvio del programma e, se viene modificata, anche ai processi già in esecuzione. Disattivarla o eliminarla non annulla ciò che ha già modificato; per farlo, riavviare il programma.",
+    "removed": "Regola per {name} eliminata.",
+    "programs": {
+      "hint": "Scegliere un programma in esecuzione o digitare un nome. La regola si basa sul nome dell'eseguibile e si applica a tutti i processi con quel nome.",
+      "placeholder": "Nome o percorso del programma, es. chrome.exe",
+      "none": "Nessun programma corrispondente.",
+      "ruled": "Ha già una regola"
     }
   },
   "update": {
@@ -570,6 +609,7 @@
     "notify": {
       "title": "Notifica quando è disponibile un aggiornamento",
       "desc": "Mentre la finestra è nascosta nell'area di notifica o non è in primo piano, una notifica di Windows segnala le nuove versioni. Fare clic per vedere le novità. Quando è disattivo, l'avviso compare solo nella finestra.",
+      "manual": "Il controllo automatico degli aggiornamenti è disattivato: le nuove versioni vengono segnalate solo dopo aver fatto clic su «Controlla aggiornamenti».",
       "trayHidden": "L'icona nell'area di notifica è nascosta: le nuove versioni vengono annunciate nella finestra alla riapertura."
     }
   },
@@ -647,6 +687,7 @@
       "standard": "Utente standard",
       "sampleTime": "Ora dell'istantanea (UTC)",
       "cpuCores": "Core / thread CPU",
+      "board": "Scheda madre e BIOS",
       "display": "Risoluzione schermo corrente",
       "window": "Area client della finestra",
       "systemScale": "Ridimensionamento Windows",
@@ -673,7 +714,12 @@
     "preparing": "Preparazione del driver. Completare la richiesta di autorizzazione di amministratore se visualizzata; la prima installazione scarica un pacchetto.",
     "needService": "Installare prima il servizio privilegiato, quindi attivare questa opzione.",
     "driverUnavailable": "Driver PawnIO non disponibile o inaccessibile. Fare clic su «Ripara driver» per ricontrollarlo, reinstallarlo o avviarlo.",
-    "moduleRejected": "PawnIO ha rifiutato il modulo dei sensori. Fare clic su «Ripara driver» per verificare o aggiornare il driver ufficiale."
+    "moduleRejected": "PawnIO ha rifiutato il modulo dei sensori. Fare clic su «Ripara driver» per verificare o aggiornare il driver ufficiale.",
+    "portableConfirm": {
+      "title": "Attivare i sensori del kernel nella versione portatile?",
+      "body": "L'attivazione dei sensori del kernel installa, se necessario, il driver di sistema condiviso PawnIO. Poiché altri programmi di monitoraggio hardware potrebbero usarlo, PawnIO non viene rimosso né disattivando questa opzione né eliminando la versione portatile; se non serve più, disinstallarlo separatamente in Impostazioni di Windows → App.",
+      "confirm": "Continua"
+    }
   },
   "administrator": {
     "title": "Esegui come amministratore",
@@ -686,7 +732,12 @@
     "currentAdmin": "Processo corrente: amministratore",
     "currentStandard": "Processo corrente: autorizzazioni standard",
     "restart": "Argus si riavvia dopo il cambio, mantenendo impostazioni e cronologia.",
-    "afterOnboarding": "Continuare la configurazione dopo l'autorizzazione. Argus si riavvia con le autorizzazioni selezionate al termine della configurazione."
+    "afterOnboarding": "Continuare la configurazione dopo l'autorizzazione. Argus si riavvia con le autorizzazioni selezionate al termine della configurazione.",
+    "portableConfirm": {
+      "title": "Attivare l'esecuzione come amministratore nella versione portatile?",
+      "body": "Viene registrata un'attività permanente nell'Utilità di pianificazione e viene conservata una copia protetta in Program Files\\Argus Privileged. La versione portatile non ha una voce di disinstallazione in Windows; prima di spostare o eliminare questo file, disattivare questa opzione o usare «Pulisci componenti di sistema». Per l'uso quotidiano si consiglia la versione installata.",
+      "confirm": "Attiva comunque"
+    }
   },
   "appearance": {
     "scaleTitle": "Scala interfaccia",
@@ -795,5 +846,135 @@
   },
   "confirmEnd": {
     "title": "Conferma prima di terminare un'attività"
+  },
+  "portable": {
+    "useInstaller": "Usa versione installata"
+  },
+  "portableCleanup": {
+    "title": "Rimuovi versione portatile",
+    "desc": "Prima di eliminare l'eseguibile, ripristina Gestione attività, disinstalla il servizio privilegiato e rimuove l'attività pianificata e l'avvio automatico in un unico passaggio.",
+    "activeSummary": "Attualmente attivi: {items}. Eseguire la pulizia prima di eliminare il file, per evitare servizi residui o scorciatoie di Gestione attività non funzionanti.",
+    "cleanSummary": "Nessun componente di sistema è attivo. È possibile uscire ed eliminare direttamente l'eseguibile.",
+    "open": "Pulisci componenti di sistema",
+    "dialogTitle": "Pulisci componenti di sistema della versione portatile",
+    "dialogLead": "Gli elementi di sistema attivi verranno ripristinati e rimossi in un ordine sicuro (se necessario, comparirà una sola richiesta di autorizzazione di amministratore):",
+    "sharedScope": "La sostituzione di Gestione attività e il servizio privilegiato valgono per l'intero PC, quindi vengono rimossi anche se sono stati attivati da un altro account o da una versione installata di Argus. L'esecuzione come amministratore e l'avvio all'accesso vengono rimossi solo per questo account.",
+    "statusWillRestore": "Verrà ripristinata Gestione attività di Windows",
+    "statusWillUninstall": "Il servizio verrà arrestato e rimosso con i file protetti",
+    "statusWillRemove": "Verrà rimosso",
+    "statusDeletePending": "In attesa che Windows completi la rimozione",
+    "statusNotEnabled": "Non attivo",
+    "statusChecking": "Verifica in corso…",
+    "statusUnknown": "Impossibile verificare",
+    "pawnioNote": "Il driver condiviso PawnIO non viene rimosso qui; se nessun altro programma lo usa, disinstallarlo separatamente in Impostazioni di Windows → App.",
+    "openApps": "Apri impostazioni App",
+    "deleteData": "Elimina anche impostazioni, cronologia e log diagnostici",
+    "deleteDataHint": "Elimina definitivamente le cartelle di configurazione e cronologia di questo account.",
+    "run": "Pulisci",
+    "running": "Pulizia dei componenti di sistema in corso; se compare, approvare la richiesta di autorizzazione di amministratore…",
+    "doneTitle": "Pulizia dei componenti di sistema completata",
+    "doneBody": "Ora è possibile uscire da Argus ed eliminare l'eseguibile portatile.",
+    "doneDeletePending": "Il servizio privilegiato è contrassegnato per la rimozione, che verrà completata alla chiusura dei programmi che lo stanno consultando o al riavvio di Windows. Ora è possibile uscire ed eliminare l'eseguibile portatile.",
+    "doneCopyLocked": "Il servizio, l'attività pianificata e la sostituzione di Gestione attività sono stati rimossi; la copia protetta attualmente in esecuzione verrà eliminata al prossimo riavvio di Windows. Ora è possibile uscire ed eliminare l'eseguibile portatile.",
+    "doneDataLeft": "Alcuni file in queste cartelle di dati sono ancora in uso e possono essere eliminati dopo l'uscita da Argus: {paths}",
+    "nothingToClean": "Nessun componente di sistema da pulire. È possibile uscire ed eliminare direttamente l'eseguibile.",
+    "uncertain": "Impossibile verificare alcuni componenti di sistema. Eseguire la pulizia prima di eliminare il file: i componenti verranno ricontrollati e quelli ancora attivi rimossi.",
+    "revealAndQuit": "Mostra file ed esci",
+    "quitOnly": "Esci da Argus",
+    "failed": "Pulizia non riuscita: {error}"
+  },
+  "nameMarks": {
+    "title": "Contrassegni accanto ai nomi",
+    "desc": "Indica lo stato e le caratteristiche di un programma dopo il nome nelle pagine Processi e Cronologia.",
+    "hung": "Programmi che non rispondono",
+    "hungDesc": "Quando una finestra del processo smette di rispondere. I processi sospesi sono esclusi.",
+    "x86": "Programmi a 32 bit",
+    "elevated": "Esecuzione come amministratore",
+    "elevatedDesc": "Solo i processi di una sessione utente che non sono processi di sistema.",
+    "signature": "Firma digitale",
+    "signatureDesc": "Contrassegna i programmi non firmati o con una firma non valida. Quando è disattivo, le firme vengono verificate solo mentre è visualizzata la colonna «Firma digitale» o sono aperti i dettagli.",
+    "summary": "{on} su {total} attivi"
+  },
+  "hardwareSupport": {
+    "title": "Supporto hardware",
+    "none": "Nessun hardware non supportato rilevato.",
+    "found": "Non ancora supportati: {items}",
+    "idle": "I processori, le schede madri e la memoria non supportati possono essere identificati solo quando i sensori del kernel sono connessi.",
+    "disks": "I dischi vengono controllati all'apertura della relativa pagina dei dettagli.",
+    "view": "Visualizza",
+    "submit": "Invia dati hardware",
+    "table": "I sensori estesi di questo processore non sono ancora supportati ({version}). Mancano i limiti di potenza, le linee di alimentazione e le frequenze della memoria; le altre letture non sono interessate.",
+    "tableModel": "I sensori estesi ({version}) sono stati verificati solo su altri modelli di processore; questo modello non è ancora supportato. Mancano i limiti di potenza, le linee di alimentazione e le frequenze della memoria; le altre letture non sono interessate.",
+    "vendor": "I processori di questo produttore non sono ancora supportati. Letture come temperatura e tensione non sono disponibili.",
+    "module": "Letture come temperatura e tensione non sono disponibili sui processori Hygon: il modulo del driver PawnIO necessario supporta attualmente solo i processori AMD.",
+    "family": "Questa famiglia di processori non è ancora supportata. Letture come temperatura e tensione non sono disponibili.",
+    "sockets": "I sistemi con più di un processore non sono ancora supportati. Letture come temperatura e tensione non sono disponibili.",
+    "boardChip": "Il chip dei sensori di questa scheda madre non è ancora supportato ({id}). Mancano le velocità delle ventole della scheda madre; le altre letture non sono interessate.",
+    "memory": "Il controller di memoria di questa piattaforma non è ancora supportato ({kind}). Mancano i timing della memoria; le altre letture non sono interessate.",
+    "disk": "Questo modello di SSD non è ancora supportato ({model}). Mancano dati come la vita residua e il totale dei dati letti e scritti; gli attributi SMART vengono comunque mostrati.",
+    "usbBridge": "Il chip bridge di questo disco USB non è ancora supportato ({id}). Impossibile leggere le informazioni sull'integrità dell'unità.",
+    "intro": "Questo è il rapporto completo. Non contiene numeri di serie, nomi di account o percorsi. Argus non carica nulla: copiare il rapporto e incollarlo nel modulo di GitHub.",
+    "load": "Ripetere il campionamento sotto carico elevato: il rapporto conserva entrambe le serie, così è più facile verificare i valori a riposo e sotto carico.",
+    "sampling": "Campionamento…",
+    "resample": "Ripeti campionamento",
+    "copy": "Copia rapporto",
+    "open": "Apri modulo GitHub",
+    "report": "Rapporto sul supporto hardware",
+    "updateService": "La versione del servizio privilegiato non corrisponde a quella di Argus. Aggiornare prima il servizio in Impostazioni → Autorizzazioni.",
+    "updateArgus": "È disponibile una versione più recente, che potrebbe già supportare questo hardware. Aggiornare prima Argus.",
+    "sampleMissing": "Il rapporto non contiene i dati grezzi dei sensori. È comunque possibile inviarlo.",
+    "sampleBusy": "Attendere 10 secondi tra un campionamento e l'altro, quindi riprovare.",
+    "clear": "Cancella campioni",
+    "kept": "Serie di dati grezzi nel rapporto: {groups}. Frame per serie: {frames}.",
+    "retryFailed": "Campionamento non riuscito. Il rapporto contiene ancora i dati grezzi precedenti.",
+    "recopy": "Il rapporto è cambiato. Verificarlo e copiarlo di nuovo."
+  },
+  "plugins": {
+    "title": "Plugin di lingua",
+    "desc": "Traduzioni dell'interfaccia di terze parti, non verificate da Argus. Un plugin sostituisce solo il testo dell'interfaccia e non può eseguire nulla. I messaggi importanti, come quelli per concedere autorizzazioni o eliminare dati, mostrano sempre il testo di Argus.",
+    "add": "Aggiungi…",
+    "template": "Esporta modello…",
+    "follow": "Anteprima in tempo reale…",
+    "use": "Usa",
+    "stop": "Non usare più",
+    "inUse": "In uso",
+    "export": "Esporta una copia…",
+    "copyReport": "Copia risultati del controllo",
+    "choice": "{name} (plugin di lingua)",
+    "details": "Di {authors} · Versione {version} · Lingua {tag} · {percent}% tradotto",
+    "refused": "Traduzioni che non hanno superato il controllo e non vengono mostrate: {texts}",
+    "stale": "Traduzioni da rivedere perché il testo inglese è cambiato: {texts}",
+    "unreadable": "Plugin non utilizzabile",
+    "interrupted": "L'ultimo avvio con il plugin di lingua non è stato completato, quindi questa volta il plugin è stato ignorato. È possibile usarlo di nuovo o eliminarlo.",
+    "unusable": "Impossibile usare il plugin di lingua scelto, quindi viene mostrata una lingua integrata. {error}",
+    "followTitle": "Anteprima di un file di plugin",
+    "following": "Al salvataggio del file l'interfaccia si aggiorna. Dopo l'uscita da Argus il file non viene più usato.",
+    "unfollow": "Interrompi anteprima",
+    "filter": "Plugin di lingua di Argus",
+    "askTitle": "Usare «{name}»?",
+    "askBody": "Questo plugin è stato scritto da terze parti e non è stato verificato da Argus, quindi le traduzioni potrebbero contenere errori. Un plugin sostituisce solo il testo dell'interfaccia e non può eseguire nulla.",
+    "keepTitle": "Mantenere questa lingua?",
+    "keepBody": "Se non viene mantenuta, la lingua precedente verrà ripristinata tra {seconds} s.",
+    "keep": "Mantieni",
+    "removeTitle": "Eliminare «{name}»?",
+    "removeBody": "Il plugin viene eliminato da Argus. Il file originale non viene modificato.",
+    "templateName": "Assegnare al file il nome del relativo tag di lingua, ad esempio nl-NL.argusplugin.",
+    "exported": "File di plugin esportato.",
+    "reportCopied": "Risultati del controllo copiati.",
+    "error": {
+      "tooLarge": "Il file supera 1 MB.",
+      "encoding": "Il file non è codificato in UTF-8 senza BOM.",
+      "malformed": "Il file non è un JSON valido. L'errore si trova alla riga {line}, colonna {column}.",
+      "newer": "Questo plugin richiede una versione più recente di Argus.",
+      "kind": "Questo file non è un plugin di lingua.",
+      "field": "«{field}» manca o non è valido nelle informazioni del plugin.",
+      "tooMany": "Ci sono troppe traduzioni.",
+      "duplicate": "La stessa traduzione compare più di una volta.",
+      "missing": "Plugin non trovato.",
+      "full": "È possibile aggiungere fino a {most} plugin. Eliminarne prima uno inutilizzato.",
+      "linked": "La cartella o il file del plugin è un collegamento. Per motivi di sicurezza non è stato usato."
+    },
+    "templateHint": "Per i traduttori: esportare un file di plugin da compilare.",
+    "followHint": "Per i traduttori: scegliere il file di plugin che si sta modificando. L'interfaccia si aggiorna a ogni salvataggio."
   }
 }

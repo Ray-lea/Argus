@@ -3,8 +3,8 @@
     "hkcuRun": "Registro (utente corrente)",
     "hklmRun": "Registro (tutti gli utenti)",
     "hklmRun32": "Registro (tutti gli utenti, 32 bit)",
-    "userFolder": "Cartella Esecuzione automatica (utente corrente)",
-    "commonFolder": "Cartella Esecuzione automatica (tutti gli utenti)",
+    "userFolder": "Esecuzione automatica (utente corrente)",
+    "commonFolder": "Esecuzione automatica (tutti gli utenti)",
     "package": "Pacchetto app (utente corrente)",
     "userTask": "Attività pianificata (utente corrente)",
     "commonTask": "Attività pianificata (tutti gli utenti)",
@@ -37,7 +37,8 @@
   "search": "Cerca nome, autore o comando",
   "column": {
     "publisher": "Autore",
-    "location": "Posizione"
+    "location": "Posizione",
+    "trigger": "Attivazione"
   },
   "missing": {
     "label": "File mancante",
@@ -68,5 +69,13 @@
     "folder": "Cartella Esecuzione automatica",
     "package": "Pacchetto app",
     "task": "Attività pianificata"
+  },
+  "trigger": {
+    "boot": "All'avvio",
+    "logon": "All'accesso",
+    "time": "A orario",
+    "daily": "Giornaliera",
+    "weekly": "Settimanale",
+    "monthly": "Mensile"
   }
 }

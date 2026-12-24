@@ -1,5 +1,6 @@
 {
   "ArgusFace": "Segoe UI",
+  "appRunning": "{product} è in esecuzione. Chiuderlo e riprovare.",
   "ArgusTagline": "Un gestore attività per Windows veloce, moderno e ricco di informazioni",
   "ArgusVersion": "Versione {version}",
   "ArgusUpgradeFrom": "Aggiorna dalla versione {oldVersion} alla {version}",
@@ -28,7 +29,7 @@
   "ArgusUninstalling": "Disinstallazione di Argus in corso…",
   "ArgusUninstalled": "Argus è stato disinstallato",
   "ArgusUninstalledText": "Argus è stato rimosso da questo PC.",
-  "appRunning": "{product} è in esecuzione. Chiuderlo e riprovare.",
+  "ArgusPawnIOKept": "Il driver condiviso PawnIO resta installato, perché altri programmi potrebbero usarlo. Se non serve più, disinstallarlo separatamente in Impostazioni di Windows → App.",
   "appRunningOkKill": "{product} è in esecuzione.\nFare clic su OK per terminarlo.",
   "failedToKillApp": "Impossibile terminare {product}. Chiuderlo e riprovare.",
   "silentDowngrades": "Il downgrade non è supportato. Per installare una versione precedente, disinstallare prima la versione attuale.\n",

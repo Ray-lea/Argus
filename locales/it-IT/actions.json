@@ -75,15 +75,6 @@
     },
     "done": "La priorità memoria di {name} è stata impostata su «{priority}»."
   },
-  "cpuSets": {
-    "failed": "Impossibile cambiare i core su cui viene eseguito {name}. {error}",
-    "partial": {
-      "one": "Core modificati per {count} processo; impossibile modificarne {failed}: {error}",
-      "many": "Core modificati per {count} di processi; impossibile modificarne {failed}: {error}",
-      "other": "Core modificati per {count} processi; impossibile modificarne {failed}: {error}"
-    },
-    "done": "I core predefiniti di {name} sono stati impostati su «{priority}»."
-  },
   "efficiency": {
     "on": {
       "failed": "Impossibile attivare la Modalità efficienza per {name}. {error}",
@@ -243,14 +234,6 @@
         "other": "La priorità memoria di {count} processi è stata impostata su «{priority}»."
       }
     },
-    "cpuSets": {
-      "failed": "Impossibile cambiare i core su cui vengono eseguiti i processi selezionati. {error}",
-      "done": {
-        "one": "I core predefiniti di {count} processo sono stati impostati su «{priority}».",
-        "many": "I core predefiniti di {count} di processi sono stati impostati su «{priority}».",
-        "other": "I core predefiniti di {count} processi sono stati impostati su «{priority}»."
-      }
-    },
     "efficiency": {
       "on": {
         "failed": "Impossibile attivare la Modalità efficienza per i processi selezionati. {error}",
@@ -268,6 +251,14 @@
           "other": "Modalità efficienza disattivata per {count} processi."
         }
       }
+    },
+    "cores": {
+      "failed": "Impossibile cambiare i core su cui vengono eseguiti i processi selezionati. {error}",
+      "done": "I processi selezionati ora usano questi core: {cores}.",
+      "lifted": "I processi selezionati possono di nuovo usare tutti i core.",
+      "undone": "La modifica dei core per i processi selezionati è stata annullata.",
+      "held": "Ad alcuni dei processi selezionati si applica anche un altro limite. Core effettivamente utilizzabili: {cores}.",
+      "confined": "Il limite di affinità dei processi selezionati è stato rimosso, ma alcuni possono usare solo i core del gruppo di processori attuale finché non vengono riavviati."
     }
   },
   "window": {
@@ -287,5 +278,18 @@
     "refused": "Argus non consente questa operazione su questo processo.",
     "notFound": "Il processo è già terminato.",
     "notFoundNamed": "{name} è già terminato."
+  },
+  "cores": {
+    "failed": "Impossibile cambiare i core su cui viene eseguito {name}. {error}",
+    "partial": {
+      "one": "Core modificati per {count} processo; impossibile modificarne {failed}: {error}",
+      "many": "Core modificati per {count} di processi; impossibile modificarne {failed}: {error}",
+      "other": "Core modificati per {count} processi; impossibile modificarne {failed}: {error}"
+    },
+    "done": "{name} ora usa questi core: {cores}.",
+    "lifted": "{name} può di nuovo usare tutti i core.",
+    "undone": "La modifica dei core per {name} è stata annullata.",
+    "held": "A {name} si applica anche un altro limite. Core effettivamente utilizzabili: {cores}.",
+    "confined": "Il limite di affinità di {name} è stato rimosso, ma il processo può usare solo i core del gruppo di processori attuale finché non viene riavviato."
   }
 }

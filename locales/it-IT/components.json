@@ -34,6 +34,7 @@
     "show": {
       "title": "Mostra icona nell'area di notifica",
       "desc": "Quando è disattivata, Argus continua a essere eseguito in background; campionamento, cronologia e regole proseguono.",
+      "exits": "Nascondere l'icona non influisce su campionamento, cronologia o regole. Chiudendo la finestra si esce da Argus, che non resta in background.",
       "onlyRelaunch": "La scorciatoia globale, il monitor della barra delle applicazioni e il monitor desktop sono tutti disattivati: una volta chiusa la finestra, solo avviando nuovamente Argus sarà possibile riaprirla."
     },
     "hide": {
@@ -41,12 +42,21 @@
       "confirm": "Nascondi icona",
       "body": "Una volta nascosta, riaprire la finestra avviando nuovamente Argus. Il campionamento in background e le regole continuano a funzionare normalmente.",
       "toast": "Icona dell'area di notifica nascosta. È possibile mostrarla nuovamente in qualsiasi momento nella pagina Componenti."
+    },
+    "closeQuit": {
+      "title": "Uscire da Argus?",
+      "body": {
+        "both": "Il monitor della barra delle applicazioni e il monitor desktop verranno chiusi insieme ad Argus. «Lascia in esecuzione» attiva l'opzione «Rimani in background alla chiusura».",
+        "taskbar": "Il monitor della barra delle applicazioni verrà chiuso insieme ad Argus. «Lascia in esecuzione» attiva l'opzione «Rimani in background alla chiusura».",
+        "desktop": "Il monitor desktop verrà chiuso insieme ad Argus. «Lascia in esecuzione» attiva l'opzione «Rimani in background alla chiusura»."
+      },
+      "keep": "Lascia in esecuzione",
+      "quit": "Esci comunque",
+      "dontAsk": "Non chiedere più"
     }
   },
   "metrics": {
     "title": "Letture mostrate",
-    "desc": "Trascinare una categoria o una lettura per cambiare l'ordine. Con più GPU, dischi o schede di rete, è possibile scegliere le letture per ciascun dispositivo.",
-    "taskbarDesc": "Trascinare categorie o letture per riordinarle; passare il puntatore su una lettura selezionata per rinominarla o scambiare le posizioni di lettura/scrittura.",
     "group": {
       "cpu": "CPU",
       "memory": "Memoria",
@@ -214,19 +224,20 @@
     },
     "layout": {
       "title": "Disposizione",
-      "desc": "Un pannello impila i gruppi di dispositivi verticalmente; una striscia li allinea orizzontalmente e va a capo tra i gruppi quando lo spazio finisce.",
       "panel": "Pannello",
       "strip": "Striscia"
     },
     "style": {
       "title": "Stile",
+      "tiles": "Riquadri",
+      "matrix": "Matrice",
       "list": "Elenco",
       "curves": "Curve",
-      "gauges": "Indicatori"
+      "gauges": "Indicatori",
+      "classic": "Classico"
     },
     "grouping": {
       "title": "Raggruppamento",
-      "desc": "Come gli stili Elenco e Curve separano le letture di ciascun dispositivo.",
       "cards": "Schede",
       "stripes": "Strisce colorate",
       "rules": "Divisori"
@@ -239,7 +250,7 @@
     },
     "clickThrough": {
       "title": "Ignora clic",
-      "desc": "I clic e i trascinamenti passano alla finestra sottostante. Una volta attivata, può essere disattivata solo da questa pagina."
+      "desc": "I clic e i trascinamenti passano alla finestra sottostante. Una volta attivato, disattivarlo dalla finestra di Argus."
     },
     "opacity": {
       "title": "Opacità"
@@ -248,13 +259,42 @@
       "open": "Apri Argus",
       "topmost": "Sempre in primo piano",
       "locked": "Blocca posizione",
-      "settings": "Impostazioni componenti…",
+      "settings": "Modifica monitor desktop…",
       "hide": "Disattiva monitor desktop",
       "look": "Disposizione",
+      "tiles": "Pannello riquadri",
+      "matrix": "Pannello matrice",
       "list": "Pannello elenco",
       "curves": "Pannello curve",
       "gauges": "Pannello indicatori",
       "strip": "Striscia"
+    },
+    "background": {
+      "title": "Opacità sfondo",
+      "fixed": "Argus è in esecuzione con finestre opache, quindi questa impostazione non ha effetto."
+    },
+    "zoom": {
+      "title": "Zoom"
+    },
+    "width": {
+      "title": "Larghezza",
+      "brief": "Ridotta",
+      "full": "Completa",
+      "double": "Due colonne"
+    },
+    "graph": {
+      "title": "Grafico",
+      "desc": "Ciò che i riquadri mostrano insieme ai valori. Una modifica qui si applica a tutti i dispositivi; per un singolo dispositivo è possibile sceglierne un altro in «Contenuto».",
+      "curve": "Curva",
+      "bar": "Barra",
+      "none": "Nessuno"
+    },
+    "devices": {
+      "swap": "Scambia le due letture"
+    },
+    "card": {
+      "title": "Scheda delle letture al passaggio",
+      "desc": "Quando il puntatore sosta su un gruppo di letture, mostra accanto una panoramica del dispositivo e le app che lo usano di più. Non viene mostrata quando «Ignora clic» è attivo."
     }
   },
   "taskbar": {
@@ -276,20 +316,19 @@
     },
     "style": {
       "title": "Stile",
-      "desc": "Curve, capsule e cifre grandi richiedono spazio per due righe di testo; su una barra delle applicazioni più bassa vengono mostrati come etichette.",
       "labels": "Etichette",
+      "graphs": "Curve su due righe",
       "curves": "Curve",
       "capsules": "Capsule",
       "figures": "Cifre grandi"
     },
     "panel": {
-      "settings": "Impostazioni componenti…",
+      "settings": "Modifica monitor barra delle applicazioni…",
       "adjust": "Regola posizione",
       "hide": "Disattiva monitor barra delle applicazioni"
     },
     "rows": {
       "title": "Righe",
-      "desc": "Dispone le etichette su due righe o su una riga su una barra delle applicazioni orizzontale; una barra bassa usa sempre una riga.",
       "two": "Due righe",
       "one": "Una riga"
     },
@@ -303,7 +342,6 @@
     },
     "labelColor": {
       "title": "Colore etichette",
-      "desc": "Colore solo per le etichette dei dispositivi (CPU, RAM, GPU, ecc.); non influenzato dalle soglie.",
       "system": "Monocromatico",
       "device": "Colorato",
       "custom": "Personalizzato",
@@ -316,8 +354,7 @@
       "large": "Grande"
     },
     "opacity": {
-      "title": "Opacità",
-      "desc": "Opacità del testo e dei riquadri del monitor. La finestra non disegna alcuno sfondo, quindi la barra delle applicazioni rimane sempre visibile."
+      "title": "Opacità"
     },
     "format": {
       "title": "Formato numeri",
@@ -334,8 +371,6 @@
         "desc": "Media degli ultimi 3 campioni"
       },
       "custom": "Personalizzato",
-      "unfold": "Mostra opzioni",
-      "fold": "Nascondi opzioni",
       "brief": {
         "title": "Stile velocità",
         "desc": "Le velocità brevi omettono B e /s, mantenendo solo la prima lettera dell'unità."
@@ -371,14 +406,6 @@
         "tenths": "1 decimale",
         "bare": "Senza segno %"
       }
-    },
-    "name": {
-      "open": "Rinomina sulla barra delle applicazioni",
-      "label": "Nome sulla barra delle applicazioni",
-      "hint": "Solo per il monitor della barra delle applicazioni, fino a {max} caratteri. Lasciare vuoto per usare il nome predefinito.",
-      "preview": "Anteprima barra delle applicazioni",
-      "reset": "Ripristina nome predefinito",
-      "shown": "«{name}»"
     },
     "cut": {
       "title": {
@@ -425,17 +452,12 @@
       "performance": "Apri in Prestazioni",
       "history": "Visualizza cronologia"
     },
-    "swap": {
-      "label": "Scambia ordine",
-      "undo": "Ripristina ordine predefinito"
-    },
     "font": {
       "title": "Carattere",
       "unsuitable": "Il carattere {name} non può mostrare le letture. È in uso il carattere predefinito."
     },
     "fontWeight": {
       "title": "Spessore carattere",
-      "desc": "Standard usa etichette in peso normale e valori in peso medio; Grassetto rende in grassetto tutto il testo del monitor della barra delle applicazioni.",
       "standard": "Standard",
       "bold": "Grassetto"
     },
@@ -466,6 +488,10 @@
       "fromTop": "Dal bordo superiore",
       "hint": "Trascinare il monitor per spostarlo; si aggancia al bordo e al punto più lontano che mostra tutte le letture. Anche fare clic altrove termina l'operazione.",
       "done": "Fine"
+    },
+    "card": {
+      "title": "Scheda delle letture al passaggio",
+      "desc": "Quando il puntatore sosta su una lettura, mostra una panoramica del dispositivo e le app che lo usano di più; su «+N», elenca le letture non mostrate."
     }
   },
   "planned": {
@@ -505,5 +531,59 @@
     "reset": "Ripristina predefiniti",
     "resetAll": "Ripristina tutti i predefiniti",
     "note": "La temperatura del disco usa per impostazione predefinita la temperatura di avviso dell'unità (o 70 °C); la batteria si applica solo con alimentazione a batteria."
+  },
+  "editor": {
+    "edit": "Modifica…",
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names} ({count} elemento)",
+      "many": "{style} · {names} e altri ({count} di elementi)",
+      "other": "{style} · {names} e altri ({count} elementi)"
+    },
+    "at": "{monitor} › {tab}",
+    "openAt": "Apri nell'editor",
+    "tab": {
+      "content": "Contenuto",
+      "look": "Aspetto",
+      "window": "Finestra",
+      "place": "Posizione"
+    },
+    "show": "Mostra",
+    "nothing": "Nessuna lettura mostrata",
+    "remove": "Rimuovi",
+    "empty": "Nessun dispositivo mostrato. Aggiungerne uno qui sotto.",
+    "add": "Aggiungi un dispositivo",
+    "back": "Indietro",
+    "device": {
+      "readings": "Letture",
+      "names": "Nomi",
+      "graph": "Grafico",
+      "device": "Dispositivo",
+      "single": "Standard",
+      "double": "Doppia"
+    },
+    "look": {
+      "size": "Dimensioni",
+      "colors": "Colore e opacità",
+      "text": "Testo"
+    },
+    "place": {
+      "end": "Lato",
+      "drag": "Trascina sulla barra delle applicazioni",
+      "adjust": "Regola posizione"
+    },
+    "stage": {
+      "zoomed": "Zoom {zoom}%",
+      "width": "Dimensioni reali · larghezza {width}",
+      "actual": "Dimensioni reali",
+      "night": "Sfondo scuro",
+      "day": "Sfondo chiaro",
+      "white": "Sfondo bianco",
+      "taskbar": "Barra delle applicazioni · {display}"
+    },
+    "title": {
+      "desktop": "Modifica monitor desktop",
+      "taskbar": "Modifica monitor barra delle applicazioni"
+    }
   }
 }

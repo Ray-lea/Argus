@@ -11,8 +11,7 @@
     "selectTip": "Selezionare un'app o un processo per vederne i dettagli. Selezionarlo di nuovo per annullare la selezione.",
     "closeTip": "Usare {icon} nella barra degli strumenti della pagina per comprimere il riquadro.",
     "tips": "Suggerimenti",
-    "tipsCollapse": "Comprimi suggerimenti",
-    "tipsExpand": "Espandi suggerimenti",
+    "tipsDismiss": "Non mostrare più i suggerimenti",
     "cpu": "Processore",
     "cores": {
       "one": "{count} core",
@@ -58,7 +57,7 @@
     "totals": "Totali",
     "location": "Percorso file",
     "commandLine": "Riga di comando",
-    "version": "Versione file"
+    "version": "Versione e firma"
   },
   "parent": "Processo padre",
   "parentLink": "{name} ({pid})",
@@ -89,6 +88,7 @@
   "workingSet": "Working set",
   "commit": "Dimensione commit",
   "peak": " (picco {value})",
+  "inBrackets": " ({text})",
   "contextSwitches": "Cambi di contesto",
   "pageFaults": "Errori di pagina",
   "eventRate": "{value}/s",
@@ -135,5 +135,22 @@
     "wait": "Codice motivo attesa",
     "cpu": "Tempo CPU (ms)",
     "switches": "Cambi di contesto"
+  },
+  "signature": {
+    "verified": "Verificata",
+    "signed": "Verificata · {signer}",
+    "catalog": " (firma del catalogo di Windows)",
+    "package": "Pacchetto app",
+    "packageOf": "Pacchetto app · {signer}",
+    "installed": " (verificata da Windows durante l'installazione)",
+    "offline": "La firma corrisponde al file e questo computer considera attendibile il certificato. La verifica avviene su questo computer e non controlla online se il certificato è stato revocato.",
+    "invalid": "Non valida: {reason}",
+    "modified": "il file è stato modificato dopo la firma",
+    "untrusted": "questo computer non considera attendibile il certificato",
+    "expired": "il certificato è scaduto",
+    "damaged": "i dati della firma o il certificato non sono conformi",
+    "unconfirmed": "Impossibile confermarla",
+    "unconfirmedHint": "Il file ha una firma digitale, ma in questo computer mancano i certificati dell'autorità emittente necessari per confermarla. Argus non li scarica da Internet.",
+    "checking": "Verifica in corso…"
   }
 }

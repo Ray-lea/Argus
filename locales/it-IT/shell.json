@@ -45,6 +45,7 @@
     "runTask": "Esegui nuova attività…",
     "fileLock": "Trova processi che usano un file…",
     "fileLockDetail": "Oppure trascina i file",
+    "rules": "Regole dei processi…",
     "exportCsv": "Esporta pagina corrente come CSV…",
     "csvFile": "File CSV",
     "csvSaved": "File CSV esportato.",
@@ -79,6 +80,9 @@
     },
     "list": {
       "label": "Elenco"
+    },
+    "treemap": {
+      "label": "Distribuzione"
     }
   },
   "status": {
@@ -105,7 +109,7 @@
   },
   "portable": {
     "title": "Questa è la versione portatile",
-    "body": "La versione portatile non ha aggiornamenti integrati, nessun collegamento nel menu Start o voce di disinstallazione e non aggiorna automaticamente il servizio. Per l'uso quotidiano si consiglia la versione installata (impostazioni e cronologia vengono conservate).",
+    "body": "La versione portatile non ha aggiornamenti integrati, collegamento nel menu Start né voce di disinstallazione in Windows. Se si attivano il servizio privilegiato, l'avvio come amministratore o la sostituzione di Gestione attività, rimuoverli in Impostazioni prima di eliminare l'eseguibile; per l'uso quotidiano si consiglia la versione installata (impostazioni e cronologia vengono conservate).",
     "website": "Scarica dal sito web",
     "github": "Scarica da GitHub"
   },
