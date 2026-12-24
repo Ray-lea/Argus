@@ -867,19 +867,25 @@ fn one_process_is_followed_while_it_was_recorded() {
 
 #[test]
 fn a_reused_process_id_is_told_apart_newest_first() {
-    let from = NOW - 10_000;
-    let query = follow(7, &[ProcessMetric::Memory], from, 2);
+    let from = NOW - 15_000;
+    let query = follow(7, &[ProcessMetric::Memory], from, 3);
     let result = recorded_answer("reused", query, |rec| {
-        for (i, name) in ["first.exe", "second.exe"].into_iter().enumerate() {
+        for (i, name) in ["same.exe", "same.exe", "other.exe"]
+            .into_iter()
+            .enumerate()
+        {
+            let started = from + i as i64 * 5000;
+            let mut process = row(7, 0, name, 5., 100 * (i as u64 + 1));
+            process.create_time = ProcessBirthMs(started);
             rec.record(&Snapshot {
-                timestamp: from + i as i64 * 5000,
-                processes: vec![row(7, 0, name, 5., 100)],
+                timestamp: started,
+                processes: vec![process],
                 ..Default::default()
             });
         }
         rec.stop(false);
     });
-    assert_eq!(result["found"], 2);
+    assert_eq!(result["found"], 3);
     let told: Vec<_> = result["processes"]
         .as_array()
         .unwrap()
@@ -890,8 +896,9 @@ fn a_reused_process_id_is_told_apart_newest_first() {
     assert_eq!(
         told,
         [
-            (json!("second.exe"), json!([null, 100.])),
-            (json!("first.exe"), json!([100., null])),
+            (json!("other.exe"), json!([null, null, 300.])),
+            (json!("same.exe"), json!([null, 200., null])),
+            (json!("same.exe"), json!([100., null, null])),
         ]
     );
 }

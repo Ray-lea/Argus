@@ -96,31 +96,36 @@ pub fn table_sorted(
     trend_points: usize,
     sort: TableSort,
 ) -> HistoryTable {
-    table_filtered(dir, from, to, trend_key, trend_points, sort, None)
+    let _read = maintenance::PUBLICATION
+        .read()
+        .unwrap_or_else(|e| e.into_inner());
+    published(dir, from, to, trend_key, trend_points, sort, None)
 }
 
-/// The instances of one process ID, however little they used: `table_sorted`
-/// before its row limit. An ID used again gives a row for each process.
-pub fn table_of_pid(
+/// The instances of one process ID, however little they used and however many
+/// there were: a table for each trend, all of the same published history. An
+/// ID used again gives a row for each process.
+pub fn tables_of_pid(
     dir: &Path,
     from: i64,
     to: i64,
-    trend_key: &str,
+    trend_keys: &[&str],
     trend_points: usize,
     pid: u32,
-) -> HistoryTable {
-    table_filtered(
-        dir,
-        from,
-        to,
-        trend_key,
-        trend_points,
-        TableSort::Cpu,
-        Some(pid),
-    )
+) -> Vec<HistoryTable> {
+    // Held over every table: maintenance between two of them could drop an
+    // instance from one trend and not from another.
+    let _read = maintenance::PUBLICATION
+        .read()
+        .unwrap_or_else(|e| e.into_inner());
+    trend_keys
+        .iter()
+        .map(|key| published(dir, from, to, key, trend_points, TableSort::Cpu, Some(pid)))
+        .collect()
 }
 
-fn table_filtered(
+/// `table_sorted`, or one ID's table, for a caller that holds `PUBLICATION`.
+fn published(
     dir: &Path,
     from: i64,
     to: i64,
@@ -129,9 +134,6 @@ fn table_filtered(
     sort: TableSort,
     pid: Option<u32>,
 ) -> HistoryTable {
-    let _read = maintenance::PUBLICATION
-        .read()
-        .unwrap_or_else(|e| e.into_inner());
     if from >= to || trend_points > MAX_POINTS {
         return HistoryTable::default();
     }
@@ -187,7 +189,7 @@ fn table_filtered(
     let recorded = q.recorded;
     let processes = rows
         .into_iter()
-        .take(500)
+        .take(if pid.is_some() { usize::MAX } else { 500 })
         .map(|(id, row)| {
             let t = row.totals;
             let (gpu_adapters, gpu_untold) = by_id(&t.gpu_shares, &adapters, 1. / recorded as f64);
@@ -308,7 +310,10 @@ mod tests {
         let all = table(&dir, from, to, "mem", 5);
         assert_eq!(all.processes.len(), 500);
         assert!(all.processes.iter().all(|p| p.pid != 7));
-        let one = table_of_pid(&dir, from, to, "mem", 5, 7);
+        let [one, cpu] = &tables_of_pid(&dir, from, to, &["mem", "cpu"], 5, 7)[..] else {
+            panic!("a table for each trend");
+        };
+        assert_eq!(cpu.processes[0].trend, [Some(0.); 5]);
         assert_eq!(one.recorded, all.recorded);
         assert_eq!(one.processes.len(), 1);
         assert_eq!(one.processes[0].name, "quiet.exe");
@@ -317,10 +322,31 @@ mod tests {
             [1024., 2048., 3072., 4096., 5120.].map(Some)
         );
         assert!(
-            table_of_pid(&dir, from, to, "mem", 5, 8)
+            tables_of_pid(&dir, from, to, &["mem"], 5, 8)[0]
                 .processes
                 .is_empty()
         );
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn every_process_that_shared_an_id_is_told() {
+        let dir = temp_dir("table-pid-reused");
+        let base = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        rec.configure(Recording {
+            processes: 0,
+            ..Default::default()
+        });
+        for i in 0..502 {
+            let mut p = proc(7, "again.exe", 0.1, 4096);
+            p.create_time = crate::identity::ProcessBirthMs::from_raw(base + i * 5000);
+            rec.record(&snapshot(base + i * 5000, 1., vec![p]));
+        }
+        drop(rec);
+        let to = base + 502 * 5000;
+        assert_eq!(table(&dir, base, to, "mem", 1).processes.len(), 500);
+        let told = tables_of_pid(&dir, base, to, &["mem"], 1, 7);
+        assert_eq!(told[0].processes.len(), 502);
         fs::remove_dir_all(dir).unwrap();
     }
 }

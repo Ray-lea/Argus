@@ -869,21 +869,18 @@ fn process_history(
         .next_multiple_of(1000);
     let points = to.abs_diff(from).div_ceil(bucket) as usize;
     let end = from + (bucket * points as u64) as i64;
-    // Under one lock, so that every metric is read from the same folder.
-    let tables: Vec<_> = with_history(sources, |dir| {
-        metrics
-            .iter()
-            .map(|metric| {
-                let key = match metric {
-                    ProcessMetric::Cpu => "cpu",
-                    ProcessMetric::Memory => "mem",
-                    ProcessMetric::Disk => "disk",
-                    ProcessMetric::Network => "net",
-                    ProcessMetric::Gpu => "gpu",
-                };
-                history::table_of_pid(dir, from, end, key, points, pid)
-            })
-            .collect()
+    let keys: Vec<_> = metrics
+        .iter()
+        .map(|metric| match metric {
+            ProcessMetric::Cpu => "cpu",
+            ProcessMetric::Memory => "mem",
+            ProcessMetric::Disk => "disk",
+            ProcessMetric::Network => "net",
+            ProcessMetric::Gpu => "gpu",
+        })
+        .collect();
+    let tables = with_history(sources, |dir| {
+        history::tables_of_pid(dir, from, end, &keys, points, pid)
     })?;
     let recorded = tables[0].recorded;
     if recorded == 0 {
@@ -930,7 +927,7 @@ fn process_history(
         "at": (0..points as i64).map(|i| time.at(from + i * bucket as i64)).collect::<Vec<_>>(),
         "found": instances.len(),
         "processes": shown,
-        "note": "Series values are averages over the part of each bucket the process was recorded in. null means it was not recorded then: not running, Argus not recording, or using too little to be among the processes history keeps.",
+        "note": "Series values are averages over the part of each bucket the process was recorded in. null means it was not recorded then: not running, Argus not recording, or using too little to be among the processes history keeps. Network use that Argus could not measure is recorded as 0.",
     }))
 }
 
