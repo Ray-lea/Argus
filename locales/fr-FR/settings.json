@@ -976,5 +976,12 @@
     },
     "templateHint": "Pour les traducteurs : exportez un fichier d’extension à compléter.",
     "followHint": "Pour les traducteurs : choisissez le fichier d’extension que vous modifiez. L’interface est mise à jour dès que vous l’enregistrez."
+  },
+  "typeGroups": {
+    "title": "Grouper les processus par type",
+    "desc": "Dans les vues Applications et Liste, regroupe les processus en applications, processus en arrière-plan et processus Windows. Le mode automatique ne regroupe que lors d’un tri par nom.",
+    "auto": "Automatique",
+    "on": "Toujours grouper",
+    "off": "Ne jamais grouper"
   }
 }

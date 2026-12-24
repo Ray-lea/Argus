@@ -966,5 +966,12 @@
     },
     "templateHint": "Çevirmenler için: Doldurmak üzere bir eklenti dosyasını dışa aktarın.",
     "followHint": "Çevirmenler için: Düzenlediğiniz eklenti dosyasını seçin. Dosyayı kaydettiğinizde arayüz hemen güncellenir."
+  },
+  "typeGroups": {
+    "title": "İşlemleri türe göre grupla",
+    "desc": "Uygulamalar ve Liste görünümlerinde işlemleri uygulamalar, arka plan işlemleri ve Windows işlemleri olarak gruplar. Otomatik mod yalnızca ada göre sıralandığında gruplar.",
+    "auto": "Otomatik",
+    "on": "Her zaman grupla",
+    "off": "Hiçbir zaman gruplama"
   }
 }
