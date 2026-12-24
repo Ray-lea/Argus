@@ -976,5 +976,12 @@
     },
     "templateHint": "Para tradutores: exporte um arquivo de plug-in para preencher.",
     "followHint": "Para tradutores: escolha o arquivo de plug-in que você está editando. A interface é atualizada assim que você o salva."
+  },
+  "typeGroups": {
+    "title": "Agrupar processos por tipo",
+    "desc": "Nas exibições Aplicativos e Lista, agrupa os processos em aplicativos, processos em segundo plano e processos do Windows. O modo automático agrupa apenas ao ordenar por nome.",
+    "auto": "Automático",
+    "on": "Sempre agrupar",
+    "off": "Não agrupar"
   }
 }

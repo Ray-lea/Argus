@@ -4,7 +4,7 @@ import { assignments, compare, format, phaseFigures, sides } from "../lib/perf-a
 
 // A perf-native result with one phase: `cycles` spent over ten seconds and `frames` presented.
 function result(cycles, frames, extra = {}) {
-  const mark = (tag, total, qpc100ns) => ({ event: "mark", tag, qpc100ns, processes: [{ cpuCycles: total * 0.75 }, { cpuCycles: total * 0.25 }] });
+  const mark = (tag, total, qpc100ns) => ({ event: "mark", tag, qpc100ns, processes: [{ pid: 7, created: 10, cpuCycles: total * 0.75 }, { pid: 12, created: 20, cpuCycles: total * 0.25 }] });
   return {
     events: [mark("0-scroll-begin", 1e9, 1000), mark("0-scroll-end", 1e9 + cycles, 2000), { event: "sample" }, ...(extra.draws ?? [])],
     summaries: [
@@ -33,11 +33,59 @@ test("figures come from the marks and the phase summary", () => {
   assert.equal(traced.figures.drawP90Ms, 2.5);
 });
 
+test("a missing cycle counter at either mark excludes only the cycle figures", () => {
+  const base = phaseFigures(result(1e9, 100));
+  for (const index of [0, 1]) {
+    const run = result(1e9, 100);
+    run.events[index].processes[1].cpuCycles = null;
+    const fresh = phaseFigures(run);
+    assert.equal(fresh[0].figures.mcyclesPerFrame, null);
+    assert.equal(fresh[0].figures.mcyclesPerSecond, null);
+    const [phase] = compare([{ base, new: fresh }]);
+    assert.equal(phase.rows.find((row) => row.key === "mcyclesPerSecond").pairs, 0);
+    assert.equal(phase.rows.find((row) => row.key === "cpuMsPerSecond").pairs, 1);
+  }
+
+  const idle = result(0, 100);
+  for (const mark of idle.events.slice(0, 2)) mark.processes[1].cpuCycles = 0;
+  assert.equal(phaseFigures(idle)[0].figures.mcyclesPerSecond, 0);
+});
+
+test("cycle deltas need the same processes at both marks, in any order", () => {
+  const run = result(1e9, 100);
+  const end = run.events[1].processes;
+  const figures = () => phaseFigures(run)[0].figures;
+  end.reverse();
+  assert.equal(figures().mcyclesPerFrame, 10);
+  const exited = end.pop();
+  assert.equal(figures().mcyclesPerFrame, null);
+  assert.equal(figures().cpuMsPerSecond, run.summaries[0].cpuMsPerSecond);
+  end.push({ ...exited, pid: 42 });
+  assert.equal(figures().mcyclesPerSecond, null);
+  end[1] = { ...exited, created: 30 };
+  assert.equal(figures().mcyclesPerSecond, null);
+});
+
+test("a row that some pairs are missing from says how many it covers", () => {
+  const pair = (fresh, missing = false) => {
+    const run = result(fresh, 1200);
+    if (missing) run.events[1].processes.pop();
+    return { base: phaseFigures(result(12e9, 1200)), new: phaseFigures(run) };
+  };
+  const text = (...pairs) => format(compare(pairs)).join("\n");
+  const partial = text(pair(9e9), pair(9e9, true), pair(9e9));
+  assert.match(partial, /Mcycles\/frame .*all lower \(2 of 3\)$/m);
+  assert.match(partial, /Mcycles\/s .*all lower \(2 of 3\)$/m);
+  assert.match(partial, /private MiB .*equal$/m);
+  assert.match(text(pair(9e9, true), pair(9e9)), /Mcycles\/s .* lower \(1 of 2\)$/m);
+  assert.match(text(pair(9e9), pair(15e9), pair(9e9, true)), /Mcycles\/s .*1 lower, 1 higher \(2 of 3\)$/m);
+  assert.match(text(pair(9e9), pair(9e9)), /Mcycles\/s .*all lower$/m);
+  assert.match(text(pair(9e9, true)), /Mcycles\/s\s+-\s+-$/m);
+});
+
 test("end-of-phase memory covers the job across adapters and preserves missing readings", () => {
   const run = result(100, 10, { privateWorkingSetMiB: 32 });
   const mark = run.events[1];
-  mark.processes[0].pid = 7;
-  mark.processes[1].pid = 12;
   const memory = () => phaseFigures(run)[0].figures;
   assert.equal(memory().privateWorkingSetMiB, 32);
   assert.equal(memory().gpuLocalMiB, null);

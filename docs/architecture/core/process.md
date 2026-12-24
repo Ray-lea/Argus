@@ -248,7 +248,7 @@
 
 ### 分类
 
-按名称排序时的三类分组沿用系统任务管理器的规则（Windows 11 26100 上对照 `TaskManagerDataLayer.dll` 与 `Taskmgr.exe` 实现）。进程行在分类与聚合上区分三项标记：
+三类分组沿用系统任务管理器的规则（Windows 11 26100 上对照 `TaskManagerDataLayer.dll` 与 `Taskmgr.exe` 实现）。分组默认仅在按名称排序时显示，选择**始终分组**后按其他列排序也显示（`model::TypeGrouping`）。进程行在分类与聚合上区分三项标记：
 
 - `windows_core`：**Windows 进程**分组，由 `process/category.rs` 判断。满足内核伪进程、核心系统路径，或非打包进程的关键标记（`IsProcessCritical`）即置位。
 - `non_aggregatable`：固定不可聚合隔离（对应原生 `AggregateEntitiesByFixedRules`）。覆盖内核伪进程、核心系统路径与 `System32\WerFault.exe`，不含运行时 `IsProcessCritical`；与 `windows_core` 相同时省略序列化以兼容旧快照。

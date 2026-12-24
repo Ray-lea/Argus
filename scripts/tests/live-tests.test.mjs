@@ -122,6 +122,8 @@ test("a child's output between a test's name and its result does not hide the re
 test("groups that this machine cannot run say why", () => {
   const facts = { elevated: true, splitToken: false, values: { account: "a" }, missing: { secondVolume: "no second volume" } };
   assert.match(unmet({ requires: ["standard rights"] }, facts), /elevated/);
+  assert.match(unmet({ requires: ["administrator rights"] }, { ...facts, elevated: false }), /elevated/);
+  assert.equal(unmet({ requires: ["administrator rights"] }, facts), null);
   assert.match(unmet({ requires: ["split token"] }, facts), /split token/);
   assert.equal(unmet({ env: { X: "{secondVolume}" } }, facts), "no second volume");
   assert.equal(unmet({ env: { X: "{account}" } }, facts), null);
