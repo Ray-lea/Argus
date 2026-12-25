@@ -65,7 +65,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.changed != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,9 +79,7 @@ jobs:
       - name: npm security audit
         run: pnpm audit --audit-level low
       - name: Rust security audit
-        run: |
-          cargo install cargo-audit --version 0.23.0 --locked
-          cargo audit
+        run: node scripts/cargo-audit.mjs
 
   # External sites change without any change here: every night, whatever
   # `changes` says. Links inside the repository are pnpm docs:lint's.

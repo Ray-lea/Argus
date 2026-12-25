@@ -26,14 +26,22 @@
 [`check.yml`](../../.github/workflows/check.yml) 在拉取请求时运行，nightly 与发布时分别由 `nightly.yml`、`release.yml` 调用；也可在 Actions 页面手动运行，或运行 `gh workflow run check.yml`。检查的内容：
 
 - 提交信息的格式，仅在拉取请求中检查，包括拉取请求的标题
-- 依赖的安全审计：`pnpm audit --audit-level low` 与 `cargo audit`
+- 依赖的安全审计：`pnpm audit --audit-level low` 与 `cargo audit`，后者见[Rust 依赖审计](#rust-依赖审计)
 - Biome、文档检查（`pnpm docs:lint`）、文案检查与脚本测试
 - rustfmt、x64 与 ARM64 的 Clippy，以及 Rust 测试
 - `argus-plugin`、`argus-core`、`argus-view-logic` 与 `argus-app` 在 macOS 目标下的 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)
 - 依赖特性是否与整个工作区一致，见[依赖特性对齐](build.md#依赖特性对齐)
 - 第三方许可声明是否最新
 
+#### 检查任务
+
 检查分在几个并行的任务里：提交信息、依赖的安全审计、文案与脚本（含 rustfmt）、Clippy（含依赖特性与许可声明）、Rust 测试。一个任务失败不影响其他任务给出结果。Rust 测试带 `--no-fail-fast` 运行，一次列出全部失败的测试程序。调用 `check.yml` 的工作流等全部任务通过后才继续。
+
+#### Rust 依赖审计
+
+工作流中的 `cargo audit` 由 `node scripts/cargo-audit.mjs` 运行。脚本下载 RustSec 项目发布的 x64 Linux 版 cargo-audit，核对 SHA-256 后再执行；摘要不符时审计失败。
+
+升级 cargo-audit 时，在 `scripts/lib/cargo-audit.mjs` 中同时修改版本号与摘要，两个工作流不需要改动。在开发机上，用 `cargo install cargo-audit --locked` 安装后运行 `cargo audit`。
 
 ### package
 

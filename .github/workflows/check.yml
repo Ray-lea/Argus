@@ -47,7 +47,7 @@ jobs:
   audit:
     name: Security audits
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,9 +61,7 @@ jobs:
       - name: npm security audit
         run: pnpm audit --audit-level low
       - name: Rust security audit
-        run: |
-          cargo install cargo-audit --version 0.23.0 --locked
-          cargo audit
+        run: node scripts/cargo-audit.mjs
 
   # The steps of `pnpm check`, split so a failure names the tool. Keep in sync with package.json.
   lint:
