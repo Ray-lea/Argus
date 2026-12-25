@@ -54,6 +54,7 @@ AI clients can call the following tools:
 | `get_history_series` | Averages and peaks for up to 8 readings or one named adapter's receive and send rates, up to 200 points |
 | `find_history_events` | Time spans in history with elevated CPU, memory, GPU, disk, or network usage or CPU temperature, along with the busiest programs |
 | `get_history_processes` | Per-process average or peak CPU, peak memory, total disk and network traffic, and average GPU over a time range |
+| `get_process_history` | How one process's CPU, memory, disk, network, or GPU usage changed over a time range, up to 200 points, including processes that have ended |
 | `get_history_moment` | System readings and the highest-CPU processes recorded at a specific moment |
 | `list_services` | Status, startup type, and PID of Windows services, with optional status or name filtering |
 | `list_startup_items` | Startup items' name, publisher, location, enabled state, whether administrator permission is required to change them, and program path |

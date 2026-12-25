@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "crates/argus-view-logic", "src-gpui", "tools/window-probe", "tools/update-signer", "crates/argus-update-signature"]
+members = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "crates/argus-view-logic", "src-gpui", "tools/window-probe", "tools/update-signer", "crates/argus-update-signature", "crates/argus-plugin", "tools/plugin-cli"]
 default-members = ["src-gpui"]
 exclude = ["vendor/gpui", "vendor/gpui_platform_windows", "vendor/gpui_renderer_d3d11"]
 
@@ -97,6 +97,11 @@ windows = { version = "0.101.0", features = [
   "Win32_UI_Input_Pointer",
   "Win32_UI_Input_Touch",
   "Win32_UI_TextServices",
+  # Only the window probe uses these. Listed here so that building one member
+  # and building the workspace share their dependencies
+  # (scripts/feature-sharing.mjs).
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Kernel",
 ] }
 
 [profile.release]

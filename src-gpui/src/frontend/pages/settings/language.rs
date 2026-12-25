@@ -5,7 +5,8 @@ use crate::frontend::widgets::{ButtonExt, Tone};
 use crate::settings::Language;
 
 impl Desktop {
-    /// The language choice (also used by the onboarding).
+    /// The language choice (also used by the onboarding): the built-in
+    /// languages by their own names, then the language plugins kept here.
     pub(in crate::frontend) fn language_select(
         &self,
         id: &str,
@@ -18,7 +19,20 @@ impl Desktop {
                     .map(Language::Locale),
             )
             .collect::<Vec<_>>();
-        let current = self.held.settings.language;
+        let plugins = self.plugin_choices();
+        let built_in = languages
+            .iter()
+            .position(|language| *language == self.held.settings.language);
+        let current = match &self.held.settings.language_plugin {
+            // One that could not be used leaves the built-in language, and so
+            // does one still being read (`language_plugins::Loading`).
+            Some(id) if crate::language_plugins::problem().is_none() => plugins
+                .iter()
+                .position(|(plugin, _)| plugin == id)
+                .map(|index| languages.len() + index)
+                .or(built_in),
+            _ => built_in,
+        };
         self.select(
             id.to_owned(),
             label("settings.language.title"),
@@ -31,10 +45,27 @@ impl Desktop {
                         locale.tag().replace('-', "")
                     )),
                 })
+                .chain(
+                    plugins
+                        .iter()
+                        .map(|(_, name)| tr!("settings.plugins.choice", name = name)),
+                )
                 .collect(),
-            languages.iter().position(|language| *language == current),
+            current,
             false,
             move |this, index, window, cx| {
+                if let Some((plugin, _)) = index
+                    .checked_sub(languages.len())
+                    .and_then(|index| plugins.get(index))
+                {
+                    if this.held.settings.language_plugin.as_ref() != Some(plugin)
+                        || crate::language_plugins::problem().is_some()
+                    {
+                        this.use_plugin(plugin, window, cx);
+                    }
+                    return;
+                }
+                this.drop_followed_plugin();
                 this.request(
                     crate::app_command::AppCommand::SetLanguage {
                         language: languages[index],

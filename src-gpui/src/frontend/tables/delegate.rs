@@ -13,7 +13,7 @@ pub(in crate::frontend) struct NativeTable {
     pub(super) font_size: Pixels,
     /// The families in use when the widths were measured (`theme::font_epoch`).
     pub(super) font_epoch: u32,
-    pub(super) locale: argus_core::i18n::Locale,
+    pub(super) language: argus_core::i18n::Revision,
     pub(super) byte_unit: ByteUnit,
     pub(super) bits: bool,
     pub(super) scope: (String, String),
@@ -137,7 +137,7 @@ impl NativeTable {
             process_columns: columns::Preferences::default(),
             font_size: px(0.),
             font_epoch: 0,
-            locale: argus_core::i18n::locale(),
+            language: argus_core::i18n::revision(),
             byte_unit: ByteUnit::current(),
             bits: false,
             scope: (String::new(), String::new()),
@@ -317,13 +317,17 @@ impl TableDelegate for NativeTable {
         }
         // When a search filters the process list, tint the header with the
         // card's accent ring, rounded into the card's top corners (including
-        // the right corner while the details pane is closed).
+        // the right corner unless the list ends at the details pane).
         let filtered = (self.page == Page::Processes)
             .then(|| self.owner.upgrade())
             .flatten()
             .map(|owner| {
                 let app = owner.read(cx);
-                (app.process.searching(), app.details_shown())
+                let charts = &app.charts;
+                (
+                    app.process.searching(),
+                    charts.pane_fade.beside(&charts.live_motions),
+                )
             });
         let p = Palette::current(cx);
         let now = Instant::now();
@@ -668,21 +672,7 @@ impl TableDelegate for NativeTable {
                         .flex_shrink_0(),
                 )
             })
-            // Rows held out of this order (`Desktop::holds_order`): the
-            // arrow gives way to a pause mark in the accent until they re-sort.
-            .when(sort.0 && sort.2, |d| {
-                let tip = theme::label("processes.orderHeld");
-                d.child(
-                    div()
-                        .id("order-held-mark")
-                        .flex()
-                        .flex_shrink_0()
-                        .child(icon("PauseIcon", p.accent).size(px(12.)))
-                        .tooltip(move |window, cx| {
-                            widgets::wrapping_tooltip(tip.clone().into(), px(320.), window, cx)
-                        }),
-                )
-            });
+            .when(sort.0 && sort.2, |d| d.child(order_held_mark(p.accent)));
         let hover = p.hover;
         let press = p.press;
         let header_bounds = owner
@@ -925,6 +915,21 @@ impl TableDelegate for NativeTable {
     ) -> PopupMenu {
         menu
     }
+}
+/// The mark of rows held out of the order they sort by
+/// (`Desktop::holds_order`): beside the heading of the sorted column, in the
+/// accent and in the arrow's place, until they re-sort. Here and in the
+/// history page's table.
+pub(in crate::frontend) fn order_held_mark(accent: Hsla) -> impl IntoElement {
+    let tip = theme::label("processes.orderHeld");
+    div()
+        .id("order-held-mark")
+        .flex()
+        .flex_shrink_0()
+        .child(icon("PauseIcon", accent).size(px(12.)))
+        .tooltip(move |window, cx| {
+            widgets::wrapping_tooltip(tip.clone().into(), px(320.), window, cx)
+        })
 }
 /// How far the brackets in a process header's figures are raised, in em.
 /// The display font has no case-sensitive forms: its brackets reach below

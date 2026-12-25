@@ -536,6 +536,7 @@ impl WindowsPlatform {
                 // the clock on its vblank wait instead of sleeping on `frame_wake`
                 // and being woken by every paint.
                 let mut invalidated = false;
+                let mut composed = true;
                 let mut last_requested = directx_device.request;
                 let mut next_recovery_at: Option<std::time::Instant> = None;
                 let mut recovery_failures: u32 = 0;
@@ -663,8 +664,12 @@ impl WindowsPlatform {
                     let Some(windows) = all_windows.upgrade() else {
                         break;
                     };
+                    let compositor = compositor_running();
+                    if std::mem::replace(&mut composed, compositor) != compositor {
+                        frame_clock::note_compositor(compositor);
+                    }
                     for window in windows.read().iter() {
-                        let shown = is_window_presentable(window.as_raw());
+                        let shown = is_window_presentable_with(window.as_raw(), compositor);
                         if window.presentable.swap(shown, Ordering::Relaxed) != shown {
                             unsafe {
                                 PostMessageW(
@@ -700,6 +705,7 @@ impl WindowsPlatform {
                     if stop.load(Ordering::Acquire) {
                         break;
                     }
+                    let continuing = invalidated;
                     invalidated = false;
                     for hwnd in windows.read().iter() {
                         if !hwnd.is_presented() {
@@ -712,6 +718,22 @@ impl WindowsPlatform {
                         invalidated = true;
                         if let Some(signal_at) = signal_at {
                             hwnd.frame_signal.record(signal_at, signal_source);
+                        }
+                        // WM_PAINT can wait behind a stream of ordinary messages.
+                        // Keep the initial invalidation, then queue at most one
+                        // animation frame while this clock is running.
+                        if continuing
+                            && hwnd.frame_demand.post_frame(|| unsafe {
+                                PostMessageW(
+                                    Some(hwnd.as_raw()),
+                                    WM_GPUI_FRAME_READY,
+                                    WPARAM(validation_number),
+                                    LPARAM(0),
+                                )
+                                .is_ok()
+                            })
+                        {
+                            continue;
                         }
                         unsafe {
                             RedrawWindow(Some(hwnd.as_raw()), None, None, RDW_INVALIDATE)

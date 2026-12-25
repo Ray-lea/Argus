@@ -69,13 +69,16 @@ impl Temperatures {
     ) {
         let control = read(TCTL).and_then(|raw| amd_temperature(raw, true));
         frame.control_celsius = self.control.update(now, control);
+        frame.held_control = control.is_none() && frame.control_celsius.is_some();
         frame.package_celsius = frame
             .control_celsius
             .and_then(|v| valid((v - self.tctl_offset) as f64, -20.0, 125.0));
         for (index, ccd) in self.ccds.iter_mut().enumerate() {
             let index = index as u8;
             let register = TCTL + self.ccd_offset + u32::from(index) * 4;
-            if let Some(celsius) = ccd.update(now, read(register).and_then(ccd_temperature)) {
+            let fresh = read(register).and_then(ccd_temperature);
+            if let Some(celsius) = ccd.update(now, fresh) {
+                frame.held_ccd |= fresh.is_none();
                 frame
                     .ccd_temperatures
                     .push(CcdTemperature { index, celsius });

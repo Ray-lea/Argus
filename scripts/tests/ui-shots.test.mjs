@@ -126,14 +126,15 @@ test("a drag spells out hover, press, even moves and release", () => {
 });
 
 test("a steps file states what its run needs", () => {
-  assert.deepEqual(runOptions([{ wait: 1 }]), { live: false, audit: true, env: {}, parity: {}, settings: {} });
-  assert.deepEqual(runOptions({ steps: [] }), { live: false, audit: true, env: {}, parity: {}, settings: {} });
+  assert.deepEqual(runOptions([{ wait: 1 }]), { live: false, audit: true, env: {}, parity: {}, settings: {}, files: {} });
+  assert.deepEqual(runOptions({ steps: [] }), { live: false, audit: true, env: {}, parity: {}, settings: {}, files: {} });
   assert.deepEqual(runOptions({ run: { live: true, audit: false, env: { ARGUS_TEST_BACKDROP_BUILD: "22000" } }, steps: [] }), {
     live: true,
     audit: false,
     env: { ARGUS_TEST_BACKDROP_BUILD: "22000" },
     parity: {},
     settings: {},
+    files: {},
   });
   assert.deepEqual(runOptions({ run: { parity: { ARGUS_TABLE_ROWS: "component" } }, steps: [] }).parity, { ARGUS_TABLE_ROWS: "component" });
   assert.deepEqual(runOptions({ run: { settings: { desktopMonitor: { enabled: true } } }, steps: [] }).settings, { desktopMonitor: { enabled: true } });
@@ -142,6 +143,9 @@ test("a steps file states what its run needs", () => {
   assert.throws(() => runOptions({ run: { parity: ["ARGUS_X"] } }), /run.parity maps names to values/);
   assert.throws(() => runOptions({ run: { env: { PATH: "x" } } }), /ARGUS_ switch/);
   assert.throws(() => runOptions({ run: { env: { ARGUS_X: 1 } } }), /string value/);
+  assert.deepEqual(runOptions({ run: { files: { "plugins/a.b": "x.json", "mark.pending": null } }, steps: [] }).files, { "plugins/a.b": "x.json", "mark.pending": null });
+  for (const path of ["../a", "a/../b", "/a", "C:/a", "a//b", "a\\b", ""]) assert.throws(() => runOptions({ run: { files: { [path]: null } } }), /not a path below/, path);
+  assert.throws(() => runOptions({ run: { files: { a: 1 } } }), /comes from a file or is null/);
   assert.throws(() => runOptions({ run: { release: true } }), /unknown "release"/);
   assert.throws(() => runOptions({ run: { live: "yes" } }), /true or false/);
   assert.throws(() => runOptions({ run: { audit: "no" } }), /true or false/);

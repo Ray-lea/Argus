@@ -519,12 +519,10 @@ pub(super) fn curve(
                 let (bx, by) = (next.0 - point.0, next.1 - point.1);
                 let (a, b) = (ax.hypot(ay), bx.hypot(by));
                 let radius = corner.min(a / 2.).min(b / 2.);
-                (radius > 0.01 && (ax * by - ay * bx).abs() > 1e-4 * a * b).then(|| {
-                    (
-                        (point.0 - ax / a * radius, point.1 - ay / a * radius),
-                        (point.0 + bx / b * radius, point.1 + by / b * radius),
-                    )
-                })
+                (radius > 0.01 && (ax * by - ay * bx).abs() > 1e-4 * a * b).then_some((
+                    (point.0 - ax / a * radius, point.1 - ay / a * radius),
+                    (point.0 + bx / b * radius, point.1 + by / b * radius),
+                ))
             });
             match rounded {
                 Some((into, out)) => {

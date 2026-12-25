@@ -67,14 +67,6 @@
     },
     "done": "{name} işleminin bellek önceliği “{priority}” olarak ayarlandı."
   },
-  "cpuSets": {
-    "failed": "{name} işleminin kullandığı çekirdekler değiştirilemedi. {error}",
-    "partial": {
-      "one": "{count} işlemin çekirdekleri değiştirildi; {failed} tanesi değiştirilemedi: {error}",
-      "other": "{count} işlemin çekirdekleri değiştirildi; {failed} tanesi değiştirilemedi: {error}"
-    },
-    "done": "{name} işleminin varsayılan çekirdekleri “{priority}” olarak ayarlandı."
-  },
   "efficiency": {
     "on": {
       "failed": "{name} için Verimlilik modu açılamadı. {error}",
@@ -220,13 +212,6 @@
         "other": "{count} işlemin bellek önceliği “{priority}” olarak ayarlandı."
       }
     },
-    "cpuSets": {
-      "failed": "Seçili işlemlerin kullandığı çekirdekler değiştirilemedi. {error}",
-      "done": {
-        "one": "{count} işlemin varsayılan çekirdekleri “{priority}” olarak ayarlandı.",
-        "other": "{count} işlemin varsayılan çekirdekleri “{priority}” olarak ayarlandı."
-      }
-    },
     "efficiency": {
       "on": {
         "failed": "Seçili işlemler için Verimlilik modu açılamadı. {error}",
@@ -242,6 +227,14 @@
           "other": "{count} işlem için Verimlilik modu kapatıldı."
         }
       }
+    },
+    "cores": {
+      "failed": "Seçili işlemlerin kullandığı çekirdekler değiştirilemedi. {error}",
+      "done": "Seçili işlemler artık şu çekirdekleri kullanıyor: {cores}.",
+      "lifted": "Seçili işlemler yeniden tüm çekirdekleri kullanabilir.",
+      "undone": "Seçili işlemlerin çekirdek değişikliği geri alındı.",
+      "held": "Seçili işlemlerden bazıları için başka bir sınır da geçerli. Gerçekte kullanabildikleri çekirdekler: {cores}.",
+      "confined": "Seçili işlemlerin benzeşim sınırı kaldırıldı, ancak bazıları yeniden başlatılana kadar yalnızca geçerli işlemci grubunun çekirdeklerini kullanabilir."
     }
   },
   "window": {
@@ -261,5 +254,17 @@
     "refused": "Argus bu işlem üzerinde bu işleme izin vermiyor.",
     "notFound": "İşlem zaten sonlanmış.",
     "notFoundNamed": "{name} zaten sonlanmış."
+  },
+  "cores": {
+    "failed": "{name} işleminin kullandığı çekirdekler değiştirilemedi. {error}",
+    "partial": {
+      "one": "{count} işlemin çekirdekleri değiştirildi; {failed} tanesi değiştirilemedi: {error}",
+      "other": "{count} işlemin çekirdekleri değiştirildi; {failed} tanesi değiştirilemedi: {error}"
+    },
+    "done": "{name} artık şu çekirdekleri kullanıyor: {cores}.",
+    "lifted": "{name} yeniden tüm çekirdekleri kullanabilir.",
+    "undone": "{name} için çekirdek değişikliği geri alındı.",
+    "held": "{name} için başka bir sınır da geçerli. Gerçekte kullanabildiği çekirdekler: {cores}.",
+    "confined": "{name} için benzeşim sınırı kaldırıldı, ancak yeniden başlatılana kadar yalnızca geçerli işlemci grubunun çekirdeklerini kullanabilir."
   }
 }

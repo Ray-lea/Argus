@@ -28,6 +28,7 @@ import {
   signatureOf,
   MISSING,
   NAME_MIN,
+  loopback,
   POWER_LEVELS,
   powerEstimate,
   powerLevel,
@@ -203,6 +204,8 @@ function appGroups(list: Process[]) {
   return groups;
 }
 
+/** Grouping the process list by type: automatic (sorted by name), always or never. */
+export type TypeGrouping = "auto" | "on" | "off";
 interface BuildOptions {
   marks: MarkPrefs;
   view: View;
@@ -220,13 +223,16 @@ interface BuildOptions {
   sortValue?: (row: Row) => number | string;
   /** Grouped by user: the signed-in user's group first, then the system's. */
   users?: boolean;
+  /** Grouped by type for any sort ("on"), for none ("off"), or by name only. */
+  types?: TypeGrouping;
   /** Prefixes the category headings' keys within a user's group. */
   scope?: string;
   /** Every group and branch open: the list the column widths measure (widths.rs `WidthRows`). */
   openAll?: boolean;
 }
 // Rows as the app builds them (frontend/model.rs): sorted by name, the list
-// falls into the Task Manager categories; any other sort keeps one list.
+// falls into the Task Manager categories; any other sort keeps one list,
+// unless the setting always or never groups them.
 // Grouped by user, each user's rows are built so under its own heading.
 export function buildRows(o: BuildOptions): Row[] {
   if (o.users) {
@@ -389,7 +395,7 @@ export function buildRows(o: BuildOptions): Row[] {
       .sort(compare);
     out.push(...members);
   };
-  if (o.sort === "name") {
+  if (o.types === "on" || (o.types !== "off" && o.sort === "name")) {
     for (const group of ["app", "background", "windows"] as Group[]) {
       const members = units.filter((u) => u.group === group).sort(compare);
       if (!members.length) continue;
@@ -1143,8 +1149,10 @@ export function ProcessTable(t: TableProps) {
                     : c.key === "gpu" && row.values.gpu >= 0.05
                       ? gpuEngine(row.pids)
                       : c.key === "net"
-                        ? `发送 ${byteRate(row.values.net * 0.22)}，接收 ${byteRate(row.values.net * 0.78)}`
-                        : undefined;
+                        ? `发送 ${byteRate(row.values.net * 0.22)}，接收 ${byteRate(row.values.net * 0.78)}` + loopbackLine(row.pids, ctx.tick)
+                        : c.key === "netLoopback"
+                          ? loopbackLine(row.pids, ctx.tick, true).trim()
+                          : undefined;
                 return (
                   <span
                     role="gridcell"
@@ -1214,6 +1222,10 @@ function totalText(column: string, tick: number, list: Process[], total: number,
       return s.rx < 1 ? "0" : rate(s.rx);
     case "netSent":
       return s.tx < 1 ? "0" : rate(s.tx);
+    case "netLoopback": {
+      const { sent, received } = loopback(list.map((p) => p.pid), tick);
+      return sent + received < 1 ? "0" : rate(sent + received);
+    }
     case "threads":
       return thousands(listSums(list).threads);
     case "handles":
@@ -1237,6 +1249,11 @@ export function columnUnder(target: Element) {
 }
 /** A rate as the details write it: an idle reading in kilobytes too (details.rs `byte_rate`). */
 const byteRate = (value: number) => (value < 1 ? "0 KB/s" : rate(value));
+/** The hint's line for traffic within this computer, which the network figure leaves out: only where there is some, unless asked (tables/cells.rs). */
+function loopbackLine(pids: number[], tick: number, always = false) {
+  const { sent, received } = loopback(pids, tick);
+  return always || sent + received > 0 ? `\n本机回环：发送 ${byteRate(sent)}，接收 ${byteRate(received)}` : "";
+}
 
 // The demo's one leak finding (leaks.rs): a fictional utility whose handles keep rising.
 export const LEAK_PID = 18340;
@@ -1498,6 +1515,7 @@ function detailsSheet(row: Row, proc: Process, ctx: SheetContext): Sheet {
   const perSecond = (key: string) => `（${cell(key)} 次/秒）`;
   // A rate column's cell, written as the pane's other rates when idle.
   const rateOf = (key: string) => (cell(key) === "0" ? byteRate(0) : cell(key));
+  const local = loopback(row.pids, ctx.tick);
   const resources: Fact[] = [
     { name: "内核 CPU", value: cell("cpuKernel") },
     { name: "用户 CPU", value: cell("cpuUser") },
@@ -1521,6 +1539,7 @@ function detailsSheet(row: Row, proc: Process, ctx: SheetContext): Sheet {
     { name: "专用 GPU 内存", value: cell("gpuDedicated") },
     { name: "共享 GPU 内存", value: cell("gpuShared") },
     { name: "网络", value: `发送 ${byteRate(v.net * 0.22)}，接收 ${byteRate(v.net * 0.78)}` },
+    { name: "本机回环", value: `发送 ${byteRate(local.sent)}，接收 ${byteRate(local.received)}`, hint: "进程与本机程序之间每秒收发的字节数，不经过网络适配器，也不计入网络列。" },
     {
       name: "电源使用情况",
       value: `${POWER_LEVELS[powerLevel(powerEstimate(v))]} · 趋势：${POWER_LEVELS[powerLevel(members.reduce((a, p) => a + trendEstimate(p), 0))]}`,
@@ -1669,8 +1688,9 @@ function PathRow({ path, onCopy }: { path: string; onCopy: (text: string, what: 
     </div>
   );
 }
-// A details card settles into place as it opens: up from 6 px below, fading in.
-const settle = (el: HTMLDivElement | null) => slideIn(el, { y: 6, fade: true });
+// What the pane shows fades in where it is, as the pane does: going through
+// rows quickly moves nothing (fade.rs).
+const fadeIn = (el: HTMLElement | null) => slideIn(el, { duration: 167, fade: true });
 /** The pane's width: 348 px at first, dragged between 300 and 560 (details.rs). */
 const DETAILS_WIDTH = 348;
 const DETAILS_MIN = 300;
@@ -1679,10 +1699,10 @@ let detailsWidth = DETAILS_WIDTH;
 export function Details(d: DetailsProps) {
   const row = d.row;
   const proc = row ? d.list.find((p) => p.pid === row.pids[0]) : undefined;
-  // The pane, opened, moves in from the right.
+  // The pane, opened, fades in.
   const pane = useRef<HTMLElement>(null);
   useIsoLayoutEffect(() => {
-    if (d.entering) slideIn(pane.current, { x: 24 });
+    if (d.entering) fadeIn(pane.current);
   }, [d.entering]);
   // The handle on the pane's left edge: drag it, use the arrow keys, Home or
   // End, or double-click to go back to the default. Never more than 45% of
@@ -1798,7 +1818,7 @@ function ProcessDetails(d: DetailsProps & { row: Row; proc: Process }) {
     el.style.setProperty("--a-fact-name", Math.ceil(widest) + "px");
   }, [lang, group, row.key]);
   return (
-    <div className="a-details-body" ref={settle}>
+    <div className="a-details-body" ref={fadeIn}>
       <div className="a-details-scroll a-scroll" ref={scroll}>
         <header className="a-details-head">
           <span className="a-head-glyph">
@@ -2000,7 +2020,7 @@ function Overview({ onDevice, onCopy }: { onDevice: (device: Device) => void; on
   const [tipsShown, setTipsShown] = useState(() => !tipsDismissed);
   const text = ["本机配置", ...parts.map((p) => `${p.kind}：${p.name}\n${p.detail}`)].join("\n\n");
   return (
-    <div className="a-details-body" ref={settle}>
+    <div className="a-details-body" ref={fadeIn}>
       <div className="a-details-scroll a-scroll">
         <header className="a-details-head is-center">
           <span className="a-head-glyph">

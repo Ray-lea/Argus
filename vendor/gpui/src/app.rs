@@ -67,6 +67,7 @@ use crate::{
 };
 
 mod argus_drag;
+mod argus_home_window;
 mod async_context;
 #[cfg(feature = "bench-support")]
 mod bench_context;
@@ -1048,6 +1049,7 @@ pub struct App {
         FxHashMap<EntityId, FxHashMap<WindowId, WindowInvalidator>>,
     pub(crate) tracked_entities: FxHashMap<WindowId, FxHashSet<EntityId>>,
     pub(crate) current_window_by_entity: FxHashMap<EntityId, WindowId>,
+    home_window_by_entity: FxHashMap<EntityId, WindowId>,
     #[cfg(any(feature = "inspector", debug_assertions))]
     pub(crate) inspector_renderer: Option<crate::InspectorRenderer>,
     #[cfg(any(feature = "inspector", debug_assertions))]
@@ -1149,6 +1151,7 @@ impl App {
                 tracked_entities: FxHashMap::default(),
                 window_invalidators_by_entity: FxHashMap::default(),
                 current_window_by_entity: FxHashMap::default(),
+                home_window_by_entity: FxHashMap::default(),
                 event_listeners: SubscriberSet::new(),
                 release_listeners: SubscriberSet::new(),
                 keystroke_observers: SingleSubscriberSet::new(),
@@ -1187,7 +1190,7 @@ impl App {
                 #[cfg(any(test, feature = "test-support", debug_assertions))]
                 name: None,
                 element_arena: Rc::new(RefCell::new(Arena::new(1024 * 1024))),
-                event_arena: Arena::new(1024 * 1024),
+                event_arena: Arena::for_events(),
 
                 #[cfg(any(test, gpui_leak_detection))]
                 _ref_counts,
@@ -2485,6 +2488,7 @@ impl App {
                 self.event_listeners.remove(&entity_id);
                 self.window_invalidators_by_entity.remove(&entity_id);
                 self.current_window_by_entity.remove(&entity_id);
+                self.home_window_by_entity.remove(&entity_id);
                 for release_callback in self.release_listeners.remove(&entity_id) {
                     release_callback(entity.as_mut(), self);
                 }
@@ -2604,7 +2608,7 @@ impl App {
         entity_id: EntityId,
         f: impl FnOnce(&mut Window, &mut App) -> R,
     ) -> Option<R> {
-        let window_id = *self.current_window_by_entity.get(&entity_id)?;
+        let window_id = self.window_of(entity_id)?;
         self.update_window_id(window_id, |_, window, cx| f(window, cx))
             .ok()
     }

@@ -80,6 +80,7 @@ import {
   type Row,
   type SheetContext,
   type SortKey,
+  type TypeGrouping,
   type View,
 } from "./Processes";
 import { setWidgets, store, useShared, type Page } from "./store";
@@ -293,7 +294,7 @@ export default function Replica({
   // When the details pane shows, as the app's toolbar button cycles it:
   // always, while a process is selected, or never.
   const [detailsMode, setDetailsMode] = useState<DetailsMode>("open");
-  // The pane slides in when it is opened, not when the page is shown again.
+  // The pane fades in when it is opened, not when the page is shown again.
   const [paneEnters, setPaneEnters] = useState(false);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
@@ -305,6 +306,7 @@ export default function Replica({
   const [vitalsMode, setVitalsMode] = useState<VitalsMode>("auto");
   // One user is signed in to the demo: "auto" leaves the list ungrouped.
   const [userGroups, setUserGroups] = useState<UserGrouping>("auto");
+  const [typeGroups, setTypeGroups] = useState<TypeGrouping>("auto");
   const [uiMotion, setUiMotion] = useState(true);
   const [pauseSorting, setPauseSorting] = useState(true);
   const [hovering, setHold] = useState(false);
@@ -700,6 +702,7 @@ export default function Replica({
       treeOpen,
       sortValue: (row: Row) => columnSortValue(sort, row, cellContext),
       users: userGroups === "on",
+      types: typeGroups,
     };
     const currentRows = buildRows({ ...opts, sortReadings: holding ? (sortSnapshot.current ?? undefined) : undefined });
     if (!holding) return { rows: currentRows, heldOrder: false };
@@ -714,7 +717,7 @@ export default function Replica({
       }
     }
     return { rows: currentRows, heldOrder: diff };
-  }, [isProcesses, view, sort, descending, query, listed, now, open, closed, treeOpen, cellContext, userGroups, holding, shared.marks]);
+  }, [isProcesses, view, sort, descending, query, listed, now, open, closed, treeOpen, cellContext, userGroups, typeGroups, holding, shared.marks]);
   // What the column widths measure: the list with every group open and nothing searched.
   // Keep cached across tab switches so returning to Processes never rebuilds 184 rows synchronously.
   const measuredRows = useMemo(
@@ -733,11 +736,12 @@ export default function Replica({
             treeOpen,
             sortValue: (row: Row) => columnSortValue(sort, row, cellContext),
             users: userGroups === "on",
+            types: typeGroups,
             openAll: true,
           })
         : EMPTY_ROWS,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [visitedProcesses, view, listed, userGroups, efficiency, priority, resourcePriority, leaks, shared.marks],
+    [visitedProcesses, view, listed, userGroups, typeGroups, efficiency, priority, resourcePriority, leaks, shared.marks],
   );
   const selectedRow = rows.find((r) => r.key === selected) ?? null;
   const detailsOpen = detailsMode === "open" || (detailsMode === "auto" && selectedRow !== null);
@@ -2058,6 +2062,8 @@ export default function Replica({
                     onVitals={setVitalsMode}
                     userGroups={userGroups}
                     onUserGroups={setUserGroups}
+                    typeGroups={typeGroups}
+                    onTypeGroups={setTypeGroups}
                     uiMotion={uiMotion}
                     onUiMotion={setUiMotion}
                     onShortcuts={() => setDialog({ kind: "shortcuts" })}

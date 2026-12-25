@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(windows)]
 use argus_core::actions;
 use argus_core::actions::{
-    ActionError, CpuSets, IoPriority, MemoryPriority, Priority, TreeKillReport,
+    ActionError, CoreChange, CoreLimits, IoPriority, MemoryPriority, Priority, TreeKillReport,
 };
 #[cfg(windows)]
 use argus_core::app_windows;
@@ -130,6 +130,7 @@ pub struct AppInfo {
     pub portable: bool,
     /// Whether embedded PawnIO CPU/board sensor modules support this target.
     pub kernel_sensors_supported: bool,
+    pub board: argus_core::hardware::BoardIdentity,
 }
 
 /// What deleting a service came to: gone, or `pending` until it has
@@ -299,7 +300,7 @@ fn operation_name(operation: &PrivilegedOperation) -> &'static str {
         PrivilegedOperation::Efficiency { .. } => "set process efficiency",
         PrivilegedOperation::IoPriority { .. } => "set process I/O priority",
         PrivilegedOperation::MemoryPriority { .. } => "set process memory priority",
-        PrivilegedOperation::CpuSets { .. } => "set process CPU sets",
+        PrivilegedOperation::Cores { .. } => "set process cores",
         PrivilegedOperation::Suspend { .. } => "suspend or resume process",
         PrivilegedOperation::ControlService { .. } => "control Windows service",
         PrivilegedOperation::ServiceStartType { .. } => "set service start type",
@@ -352,7 +353,7 @@ fn guards_itself(operation: &PrivilegedOperation) -> bool {
         | PrivilegedOperation::Efficiency { .. }
         | PrivilegedOperation::IoPriority { .. }
         | PrivilegedOperation::MemoryPriority { .. }
-        | PrivilegedOperation::CpuSets { .. }
+        | PrivilegedOperation::Cores { .. }
         | PrivilegedOperation::Suspend { .. }
         | PrivilegedOperation::ControlService { .. }
         | PrivilegedOperation::ServiceStartType { .. }
@@ -652,32 +653,37 @@ pub fn set_memory_priority(
     result
 }
 
-pub fn set_cpu_sets(
+/// Changes the processors a process is kept to and answers with what it ended
+/// up with, which Windows does not always make what was asked.
+pub fn set_cores(
     elevated: bool,
     sampler: &Sampler,
     router: &dyn PrivilegeRouter,
     pid: u32,
     create_time: i64,
-    sets: CpuSets,
-) -> Result<(), AppActionError> {
+    change: &CoreChange,
+) -> Result<CoreLimits, AppActionError> {
     let create_time = ProcessBirthMs::from_raw(create_time);
     let result = privileged(
         elevated,
         router,
-        PrivilegedOperation::CpuSets {
+        PrivilegedOperation::Cores {
             pid,
             create_time,
-            sets,
+            change: change.clone(),
         },
-        done,
+        |reply| match reply {
+            PrivilegedReply::Cores(limits) => Some(limits),
+            _ => None,
+        },
         || {
             #[cfg(windows)]
             {
-                actions::set_cpu_sets(pid, create_time, sets).map(|_| ())
+                actions::set_cores(pid, create_time, change)
             }
             #[cfg(not(windows))]
             {
-                let _ = (pid, create_time, sets);
+                let _ = (pid, create_time);
                 unsupported()
             }
         },
@@ -808,7 +814,7 @@ pub fn reveal_in_explorer(shell: &dyn ShellPort, path: String) -> Result<(), Str
     shell.reveal_in_explorer(&path)
 }
 
-/// Switches the language at once; the change is left to save
+/// Switches to a built-in language at once; the change is left to save
 /// (`SettingsStore::save`) off the interface thread.
 pub fn set_language(
     store: &SettingsStore,
@@ -816,7 +822,10 @@ pub fn set_language(
     language: Language,
     apply_catalog: impl FnOnce(Locale),
 ) -> Unsaved {
-    let unsaved = store.change(move |s| s.language = language);
+    let unsaved = store.change(move |s| {
+        s.language = language;
+        s.language_plugin = None;
+    });
     apply_catalog(language.resolve());
     shell.apply_language();
     unsaved
@@ -1074,7 +1083,7 @@ pub fn history_points(
     origin: i64,
     keys: Vec<String>,
 ) -> history::HistorySeries {
-    history::series(dir, from, to, bucket, origin, &keys)
+    history::plot_series(dir, from, to, bucket, origin, &keys)
 }
 
 pub fn history_events(dir: &Path, from: i64, to: i64) -> Result<history::HistoryEvents, String> {
@@ -1404,7 +1413,7 @@ pub fn website_page(homepage: &str, locale: Locale, path: &str) -> String {
         Locale::RuRu => "/ru",
         Locale::TrTr => "/tr",
         Locale::UkUa => "/uk",
-        Locale::PtBr | Locale::HeIl | Locale::ArSa => "/en",
+        Locale::PtBr | Locale::ItIt | Locale::HeIl | Locale::ArSa => "/en",
     };
     format!("{}{folder}{path}", homepage.trim_end_matches('/'))
 }
@@ -1441,6 +1450,36 @@ pub fn project_page(
         "discord" => manifest()["community"]["discord"].as_str()?.to_owned(),
         _ => return None,
     })
+}
+
+/// The hardware support form with its title and hardware code filled in. The
+/// report is pasted by the user and never part of the address.
+pub fn hardware_issue_page(repository: &str, title: &str, code: &str) -> String {
+    let encode = |value: &str| {
+        value
+            .bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                    char::from(b).to_string()
+                }
+                _ => format!("%{b:02X}"),
+            })
+            .collect::<String>()
+    };
+    format!(
+        "{repository}/issues/new?template=hardware_support.yml&title={}&code={}",
+        encode(title),
+        encode(code)
+    )
+}
+
+pub fn open_hardware_issue(
+    shell: &dyn ShellPort,
+    repository: &str,
+    title: &str,
+    code: &str,
+) -> Result<(), String> {
+    shell.open_url(&hardware_issue_page(repository, title, code))
 }
 
 pub fn open_sensor_driver_page(shell: &dyn ShellPort) -> Result<(), String> {
@@ -1932,10 +1971,10 @@ mod tests {
                 create_time: birth,
                 priority: MemoryPriority::Low,
             },
-            PrivilegedOperation::CpuSets {
+            PrivilegedOperation::Cores {
                 pid: 4,
                 create_time: birth,
-                sets: CpuSets::Performance,
+                change: CoreChange::default(),
             },
             PrivilegedOperation::Suspend {
                 pid: 4,
@@ -2029,10 +2068,15 @@ mod tests {
         // Every language the website offers has its own address.
         let pages = Locale::ALL
             .iter()
-            .filter(|locale| !matches!(locale, Locale::PtBr | Locale::HeIl | Locale::ArSa))
+            .filter(|locale| {
+                !matches!(
+                    locale,
+                    Locale::PtBr | Locale::ItIt | Locale::HeIl | Locale::ArSa
+                )
+            })
             .map(|locale| website_page("https://argustask.com", *locale, "/download/"))
             .collect::<std::collections::HashSet<_>>();
-        assert_eq!(pages.len(), Locale::ALL.len() - 3);
+        assert_eq!(pages.len(), Locale::ALL.len() - 4);
         assert_eq!(
             website_page("https://argustask.com", Locale::KoKr, "/download/"),
             "https://argustask.com/ko/download/"
@@ -2052,6 +2096,21 @@ mod tests {
         assert_eq!(
             website_page("https://argustask.com", Locale::EnUs, "/"),
             "https://argustask.com/en/"
+        );
+    }
+
+    #[test]
+    fn a_hardware_issue_starts_with_its_title_and_code_only() {
+        let url = hardware_issue_page(
+            "https://github.com/example/argus",
+            "[适配] CPU & more · amd-smu:004C0007",
+            "amd-smu:004C0007#x&labels=y",
+        );
+        assert_eq!(
+            url,
+            "https://github.com/example/argus/issues/new?template=hardware_support.yml\
+             &title=%5B%E9%80%82%E9%85%8D%5D%20CPU%20%26%20more%20%C2%B7%20amd-smu%3A004C0007\
+             &code=amd-smu%3A004C0007%23x%26labels%3Dy"
         );
     }
 

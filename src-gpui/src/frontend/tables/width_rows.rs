@@ -19,16 +19,17 @@ pub(in crate::frontend) struct WidthRows {
     built: Instant,
 }
 /// What the measured list depends on besides the sample: the view, the
-/// category headings of the name order, grouping by user, the columns
-/// chosen, the marks after the names, the language and the byte units.
+/// category headings of the name order, grouping by user and category, the
+/// columns chosen, the marks after the names, the language and the byte units.
 #[derive(PartialEq)]
 struct WidthShape {
     view: ProcessView,
     sections: bool,
     users: model::UserGrouping,
+    types: model::TypeGrouping,
     columns: Vec<String>,
     marks: name_marks::Shown,
-    locale: argus_core::i18n::Locale,
+    language: argus_core::i18n::Revision,
     byte_unit: ByteUnit,
 }
 /// What the measured list is built from besides the sample, taken on the
@@ -65,6 +66,7 @@ impl WidthSource {
                 featured: None,
                 users: users.as_ref(),
                 user_folds: &none,
+                type_grouping: self.shape.types,
                 open: true,
             },
         );
@@ -90,9 +92,10 @@ impl Desktop {
             view: self.process.view,
             sections: self.process.sorts.processes.0 == columns::ProcessColumn::Name,
             users: self.user_grouping(),
+            types: self.type_grouping(),
             columns: keys,
             marks: name_marks::Shown::load(&self.prefs),
-            locale: argus_core::i18n::locale(),
+            language: argus_core::i18n::revision(),
             byte_unit: ByteUnit::current(),
         }
     }

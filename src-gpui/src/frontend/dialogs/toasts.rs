@@ -22,7 +22,8 @@ impl Desktop {
             )
             && self.nav.page != page
         {
-            self.act(FrontendAction::Page(page), window, cx);
+            // The window appears on that page: it is no page change to watch.
+            self.act(FrontendAction::PageInPlace(page), window, cx);
         }
         self.resume_process_rows(cx);
         let tray = info.from == "tray";
@@ -217,6 +218,8 @@ impl Desktop {
         changed |= self.announce_administrator();
         changed |= self.tick_hotkey(window, cx);
         changed |= self.tick_settings();
+        self.tick_rules(window, cx);
+        self.tick_editor(cx);
         if changed {
             window.refresh();
             cx.notify();

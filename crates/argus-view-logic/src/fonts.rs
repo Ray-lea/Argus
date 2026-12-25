@@ -185,9 +185,18 @@ pub fn script_sample(locale: Locale) -> &'static str {
         Locale::FrFr => "éèêàçœ",
         Locale::TrTr => "çğıİöşü",
         Locale::PtBr => "ãõçáéíóúâêôà",
+        Locale::ItIt => "àèéìòóù",
         Locale::EsEs => "ñáéíóú¿¡",
         Locale::EnUs => "",
     }
+}
+
+/// The same for the texts on screen, a language plugin's among them.
+pub fn shown_sample() -> String {
+    argus_core::i18n::overlay().map_or_else(
+        || script_sample(argus_core::i18n::locale()).to_owned(),
+        |overlay| overlay.letters(12),
+    )
 }
 
 /// Basic Latin letters and digits: a family without them (symbol, icon and

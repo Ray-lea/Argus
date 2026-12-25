@@ -5,6 +5,8 @@ mod cpu;
 pub(crate) mod guard;
 mod memory;
 
+pub(crate) use cpu::smu_sample::{sample as sample_smu_table, with_candidates};
+
 use crate::poller::HostSnapshotPoller;
 use argus_core::hardware::{CpuSensors, SensorState};
 use std::sync::Arc;
@@ -75,6 +77,15 @@ impl SensorMonitor {
             .snapshot()
             .map(|frame| (*frame).clone())
             .unwrap_or_else(|| CpuSensors::unavailable(SensorState::Pending))
+    }
+
+    pub fn table_reference(
+        &self,
+        at: Instant,
+        tolerance: Duration,
+    ) -> Option<(Instant, CpuSensors)> {
+        let (completed, frame) = self.reader.near(at, tolerance)?;
+        Some((completed, (*frame).clone()))
     }
 
     pub fn shutdown(&self) {
@@ -158,7 +169,7 @@ struct NativeSource {
     reader: Option<cpu::CpuReader>,
     attempt: Option<Instant>,
     driver_version: Option<u32>,
-    state: SensorState,
+    closed: cpu::Closed,
     package_only: bool,
     affinity: Option<cpu::Affinity>,
 }
@@ -192,7 +203,7 @@ impl crate::snapshot::Source for NativeSource {
             };
             match opened {
                 Ok(reader) => self.reader = Some(reader),
-                Err(state) => self.state = state,
+                Err(closed) => self.closed = closed,
             }
         }
         self.reader
@@ -204,12 +215,12 @@ impl crate::snapshot::Source for NativeSource {
                     reader.sample()
                 }
             })
-            .unwrap_or_else(|| CpuSensors::unavailable(self.state))
+            .unwrap_or_else(|| self.closed.frame())
     }
     fn idle(&mut self) {
         self.reader = None;
         self.attempt = None;
-        self.state = SensorState::Pending;
+        self.closed = cpu::Closed::default();
         self.affinity = None;
     }
 }
@@ -241,6 +252,7 @@ impl DriverReport {
 pub struct SensorClient {
     memory: memory::Client,
     poller: HostSnapshotPoller<Arc<CpuSensors>>,
+    support: argus_core::hardware::SupportLog,
     /// When the poll cadence was last sent, and which.
     last: Option<(Instant, Duration)>,
 }
@@ -307,6 +319,7 @@ impl SensorClient {
             poller: HostSnapshotPoller::spawn_cadence("argus-sensor-client", move || {
                 Arc::new(read())
             }),
+            support: Default::default(),
             last: None,
         }
     }
@@ -363,6 +376,9 @@ impl SensorClient {
         } else {
             self.memory.reset();
         }
+        // Here rather than in the service: its own log is fetched only when
+        // the sensors fail, and these are ones that read.
+        self.support.note(&snapshot.hardware);
         if snapshot.hardware.power.package.is_none() {
             snapshot.hardware.power.package = snapshot
                 .hardware
@@ -415,7 +431,7 @@ impl SensorClient {
                         None => c3_ok = false,
                     }
                 }
-                let avg = |sum: f32, ok: bool| (count > 0 && ok).then(|| sum / count as f32);
+                let avg = |sum: f32, ok: bool| (count > 0 && ok).then_some(sum / count as f32);
                 core.os_c1_percent = avg(c1_sum, c1_ok);
                 core.os_c2_percent = avg(c2_sum, c2_ok);
                 core.os_c3_percent = avg(c3_sum, c3_ok);

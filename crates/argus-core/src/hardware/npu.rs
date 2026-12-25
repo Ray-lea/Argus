@@ -15,13 +15,18 @@ use windows::Win32::Graphics::DXCore::{
 use windows::core::{GUID, HRESULT, Interface, s, w};
 
 #[cfg(windows)]
-use super::gpu::{NodeCounter, adapter_statistics, luid_key, node_running_time, reconcile};
+use super::gpu::{adapter_statistics, luid_key, node_running_time, reconcile};
 #[cfg(windows)]
 use super::query::Retry;
 #[cfg(windows)]
 use super::vendor_gpu::Library;
 #[cfg(windows)]
 use crate::diagnostics::{startup_native, startup_phase};
+
+#[cfg(windows)]
+mod timing;
+#[cfg(windows)]
+use timing::Counter;
 
 // From dxcore_interface.h. windows 0.62.2 omits the hardware-type attributes.
 #[cfg(windows)]
@@ -54,7 +59,7 @@ struct Adapter {
     luid: LUID,
     id: String,
     name: String,
-    prev_running: Vec<NodeCounter>,
+    prev_running: Vec<Counter>,
     nodes_query: Retry,
 }
 
@@ -234,7 +239,7 @@ mod ops {
                 luid,
                 id: key.to_string(),
                 name,
-                prev_running: (0..nodes).map(|_| NodeCounter::default()).collect(),
+                prev_running: (0..nodes).map(|_| Counter::default()).collect(),
                 nodes_query,
             })
         }
@@ -245,7 +250,7 @@ mod ops {
                     .nodes_query
                     .query(now, || adapter_node_count(self.luid))
             {
-                self.prev_running.resize_with(nodes, NodeCounter::default);
+                self.prev_running.resize_with(nodes, Counter::default);
             }
             let mut any_ok = false;
             let util = self

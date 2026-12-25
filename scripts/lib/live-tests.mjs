@@ -136,6 +136,16 @@ export const GROUPS = [
     tests: ["events::paint_tests::a_hidden_window_with_an_update_region_is_painted_once"],
   },
   {
+    // Ends dwm.exe and holds winlogon.exe, which would start it again, for a
+    // few seconds: the screen goes black meanwhile.
+    name: "compositor loss",
+    about: "handles and frames of an animated window while the desktop compositor is gone, and drawing after it returns",
+    cargo: ["-p", "argus", "--test", "compositor_loss"],
+    tests: ["an_animated_window_pauses_without_a_compositor"],
+    env: { ARGUS_VM_TEST: "1" },
+    requires: ["administrator rights"],
+  },
+  {
     name: "renderer memory counters",
     about: "process-wide atlas page, layer and present counters",
     cargo: ["-p", "gpui_renderer_d3d11", "--lib"],
@@ -186,6 +196,7 @@ export function splitToken({ enableLua, filterAdministratorToken, sid }) {
 export function unmet(group, facts) {
   for (const need of group.requires ?? []) {
     if (need === "standard rights" && facts.elevated) return "needs a process at standard rights; this one is elevated";
+    if (need === "administrator rights" && !facts.elevated) return "needs an elevated process";
     if (need === "split token" && !facts.splitToken)
       return "needs an account with a split token: here the desktop shell runs with the full administrator token (UAC off, or the built-in Administrator)";
   }

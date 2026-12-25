@@ -1979,9 +1979,19 @@ fn set_non_rude_hwnd(hwnd: HWND, non_rude: bool) {
 
 /// Whether the window's contents can reach the screen: it's shown, not
 /// minimized, and not cloaked by DWM, which hides windows on other virtual
-/// desktops without changing their visible state.
+/// desktops without changing their visible state. None can while nobody can
+/// see the desktop (`frame_clock::set_desktop_unseen`), nor can one drawn
+/// through DirectComposition while no compositor runs.
 pub(crate) fn is_window_presentable(hwnd: HWND) -> bool {
-    unsafe { IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() && !is_cloaked(hwnd) }
+    is_window_presentable_with(hwnd, compositor_running())
+}
+
+/// The frame clock reads the state of the compositor once for all windows.
+pub(crate) fn is_window_presentable_with(hwnd: HWND, compositor: bool) -> bool {
+    !crate::frame_clock::desktop_unseen()
+        && unsafe { IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() }
+        && !is_cloaked(hwnd)
+        && frames_reach_compositor(hwnd, compositor)
 }
 
 fn is_cloaked(hwnd: HWND) -> bool {

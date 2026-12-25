@@ -572,6 +572,19 @@ impl D3D11Renderer {
             let remaining = KEEP_AFTER_SCROLL.saturating_sub(now.duration_since(copy.active));
             arm_scroll_copy_timer(self.hwnd, remaining);
         } else {
+            // The last active scroll is over, even if an intervening draw
+            // already dropped the canvas. Keep only the next frame's working
+            // set of snapshots, in the order in which snapshot() takes them.
+            if let Some(r) = &mut self.resources {
+                r.scroll_scratch = Default::default();
+                let needed = if matches!(r.last, Some(Last::Cached { .. })) {
+                    2
+                } else {
+                    1
+                };
+                let excess = r.spare.len().saturating_sub(needed);
+                r.spare.drain(..excess);
+            }
             // A hidden, resized or redrawn window may already have released
             // the copy. In every case this timer stops without painting a frame.
             unsafe {

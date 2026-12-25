@@ -315,6 +315,26 @@ fn startup_reports_administrative_access_for_a_current_user_task() {
 }
 
 #[test]
+fn process_groups_and_child_names_use_the_same_case_mapping_as_search() {
+    let mut fake = machine();
+    let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+    snapshot.processes = vec![
+        row(4, 0, "System", 1., 1),
+        row(10, 4, "Éditeur.exe", 7., 20),
+        row(11, 4, "éditeur.EXE", 3., 30),
+        row(12, 4, "Editeur.exe", 5., 10),
+    ];
+    let result = processes(&fake, ProcessSort::Cpu, 1, Some("ÉDITEUR"), true).unwrap();
+    assert_eq!(result["matched"], 2);
+    assert_eq!(result["groups"], 1);
+    assert_eq!(result["programs"][0]["name"], "Éditeur.exe");
+    assert_eq!(result["programs"][0]["cpuPercent"], 10.);
+    let parent = process(&fake, 4).unwrap();
+    assert_eq!(parent["children"]["count"], 3);
+    assert_eq!(parent["children"]["names"].as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn processes_are_sorted_limited_and_grouped_by_name() {
     let fake = machine();
     let top = ask(
@@ -376,6 +396,125 @@ fn a_process_names_its_parent_and_children() {
     assert_eq!(browser["startedAt"], "2026-12-04T14:31:05+08:00");
     let gone = ask(&fake, Query::Process { pid: 999 }).unwrap_err();
     assert_eq!(gone.0, Refusal::Unavailable);
+}
+
+#[test]
+fn pending_processes_contribute_identity_but_no_counter_readings() {
+    let mut fake = machine();
+    let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+    // Raw values that would change the sums and the order if they were read.
+    // GPU memory is 0 in a pending row whenever its counters are available.
+    let mut pending = row(10, 4, "new.exe", 90., 900);
+    pending.counters_pending = true;
+    pending.gpu_dedicated = Some(0);
+    pending.gpu_shared = Some(0);
+    let mut sibling = row(11, 4, "mixed.exe", 50., 500);
+    sibling.counters_pending = true;
+    sibling.gpu_dedicated = Some(700 << 20);
+    let mut measured = row(12, 4, "mixed.exe", 0., 20);
+    measured.gpu = 5.;
+    measured.gpu_dedicated = Some(30 << 20);
+    snapshot.processes = vec![pending, sibling, measured];
+
+    let details = process(&fake, 10).unwrap();
+    assert_eq!(details["pid"], 10);
+    for key in [
+        "session",
+        "windowsComponent",
+        "suspended",
+        "efficiencyMode",
+        "basePriority",
+        "cpuPercent",
+        "cpuTimeSeconds",
+        "privateMemoryMiB",
+        "workingSetMiB",
+        "commitMiB",
+        "ioReadKiBps",
+        "ioWriteKiBps",
+        "gpuPercent",
+        "gpuDedicatedMiB",
+        "gpuSharedMiB",
+        "threads",
+        "handles",
+    ] {
+        assert_eq!(details.get(key), Some(&Value::Null), "{key}");
+        let told = process(&fake, 12).unwrap();
+        // The test's row has no shared GPU memory reading.
+        assert_eq!(told[key].is_null(), key == "gpuSharedMiB", "{key}");
+    }
+    let list = processes(&fake, ProcessSort::Cpu, 3, None, false).unwrap();
+    let groups = processes(&fake, ProcessSort::Memory, 2, None, true).unwrap();
+    let mixed = &groups["programs"][0];
+    assert_eq!(mixed["processes"], 2);
+    assert_eq!(mixed["cpuPercent"], 0.);
+    assert_eq!(mixed["memoryMiB"], 20.);
+    assert_eq!(mixed["gpuPercent"], 5.);
+    assert_eq!(mixed["gpuMemoryMiB"], 30.);
+    // Indexing a missing row or key also yields null, so look the keys up.
+    for key in ["cpuPercent", "memoryMiB", "gpuPercent", "gpuMemoryMiB"] {
+        let unmeasured = Some(&Value::Null);
+        assert_eq!(list["processes"][1].get(key), unmeasured, "{key}");
+        assert_eq!(groups["programs"][1].get(key), unmeasured, "{key}");
+    }
+}
+
+#[test]
+fn network_use_is_told_before_the_counters_but_not_before_the_creation_time() {
+    let mut fake = machine();
+    let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+    snapshot.process_network = true;
+    let mut dated = row(10, 4, "dated.exe", 0., 0);
+    dated.counters_pending = true;
+    dated.net_received = 2048;
+    let mut undated = row(11, 4, "undated.exe", 0., 0);
+    undated.counters_pending = true;
+    undated.create_time = ProcessBirthMs::PENDING;
+    snapshot.processes = vec![undated, row(12, 4, "idle.exe", 0., 0), dated];
+
+    let read = |pid| process(&fake, pid).unwrap()["networkReceiveKiBps"].clone();
+    assert_eq!(read(10), 2.);
+    assert_eq!(read(12), 0.);
+    assert!(read(11).is_null());
+    for (by_name, rows) in [(false, "processes"), (true, "programs")] {
+        let list = processes(&fake, ProcessSort::Network, 3, None, by_name).unwrap();
+        let told: Vec<_> = (0..3)
+            .map(|i| (&list[rows][i]["name"], &list[rows][i]["networkKiBps"]))
+            .collect();
+        assert_eq!(told[0], (&Value::from("dated.exe"), &Value::from(2.)));
+        assert_eq!(told[1], (&Value::from("idle.exe"), &Value::from(0.)));
+        assert_eq!(told[2], (&Value::from("undated.exe"), &Value::Null));
+    }
+}
+
+#[test]
+fn measured_processes_rank_above_pending_ones() {
+    let mut fake = machine();
+    let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+    // First in the snapshot and by name, so a tie would leave it ahead.
+    let mut pending = row(10, 4, "fresh.exe", 90., 900);
+    pending.counters_pending = true;
+    snapshot.processes = vec![
+        pending,
+        row(11, 4, "idle.exe", 0., 0),
+        row(12, 4, "small.exe", 1., 10),
+    ];
+
+    for sort in [ProcessSort::Cpu, ProcessSort::Memory] {
+        for (by_name, rows) in [(false, "processes"), (true, "programs")] {
+            let list = processes(&fake, sort, 3, None, by_name).unwrap();
+            let names: Vec<_> = (0..3).map(|i| &list[rows][i]["name"]).collect();
+            assert_eq!(names, ["small.exe", "idle.exe", "fresh.exe"], "{rows}");
+        }
+    }
+    // Of two that use no GPU and no disk, the measured ones still come first.
+    for sort in [ProcessSort::Gpu, ProcessSort::Disk] {
+        let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+        for p in &mut snapshot.processes[1..] {
+            p.disk_read = Some(0);
+        }
+        let list = processes(&fake, sort, 3, None, false).unwrap();
+        assert_eq!(list["processes"][2]["name"], "fresh.exe", "{sort:?}");
+    }
 }
 
 #[test]
@@ -816,6 +955,147 @@ fn historical_memory_ranking_selects_before_the_500_row_limit() {
     assert_eq!(result["listed"], 500);
     assert_eq!(result["processes"][0]["pid"], 501);
     assert_eq!(result["processes"][0]["memoryPeakMiB"], 800.);
+}
+
+fn follow(pid: u32, metrics: &[ProcessMetric], from: i64, points: usize) -> Query {
+    Query::ProcessHistory {
+        pid,
+        metrics: metrics.to_vec(),
+        from,
+        to: NOW,
+        points,
+    }
+}
+
+#[test]
+fn one_process_is_followed_while_it_was_recorded() {
+    let from = NOW - 20_000;
+    let query = follow(7, &[ProcessMetric::Memory, ProcessMetric::Cpu], from, 4);
+    let result = recorded_answer("follow", query, |rec| {
+        for i in 0..4 {
+            let mut sample = Snapshot {
+                timestamp: from + i * 5000,
+                processes: vec![row(8, 0, "other.exe", 50., 900)],
+                ..Default::default()
+            };
+            // Gone in the third sample.
+            if i != 2 {
+                let grown = 100 * (i as u64 + 1);
+                sample
+                    .processes
+                    .push(row(7, 0, "grows.exe", 2. * i as f32, grown));
+            }
+            rec.record(&sample);
+        }
+        rec.stop(false);
+    });
+    assert_eq!(result["bucketSeconds"], 5);
+    assert_eq!(result["at"].as_array().unwrap().len(), 4);
+    assert_eq!(result["found"], 1);
+    let process = &result["processes"][0];
+    assert_eq!(process["name"], "grows.exe");
+    assert_eq!(process["memoryPeakMiB"], 400.);
+    assert_eq!(
+        process["series"],
+        serde_json::json!({
+            "memoryMiB": [100., 200., null, 400.],
+            "cpuPercent": [0., 2., null, 6.],
+        })
+    );
+}
+
+#[test]
+fn a_process_is_followed_no_further_than_the_end_asked_for() {
+    let from = NOW - 20_000;
+    // Three buckets of whole seconds go on for 2.3 s after the end, into the
+    // third sample.
+    let query = Query::ProcessHistory {
+        pid: 7,
+        metrics: vec![ProcessMetric::Memory],
+        from,
+        to: from + 9700,
+        points: 3,
+    };
+    let result = recorded_answer("follow-end", query, |rec| {
+        for i in 0..4 {
+            let grown = 100 * (i as u64 + 1);
+            rec.record(&Snapshot {
+                timestamp: from + i * 5000,
+                processes: vec![row(7, 0, "grows.exe", 5., grown)],
+                ..Default::default()
+            });
+        }
+        rec.stop(false);
+    });
+    assert_eq!(result["bucketSeconds"], 4);
+    assert_eq!(result["at"].as_array().unwrap().len(), 3);
+    assert_eq!(result["recordedSeconds"], 9);
+    let process = &result["processes"][0];
+    assert_eq!(process["memoryPeakMiB"], 200.);
+    assert_eq!(process["lastSeen"], iso(from + 5000, 8 * 3600));
+    assert_eq!(process["series"]["memoryMiB"][2], 200.);
+}
+
+#[test]
+fn a_reused_process_id_is_told_apart_newest_first() {
+    let from = NOW - 15_000;
+    let query = follow(7, &[ProcessMetric::Memory], from, 3);
+    let result = recorded_answer("reused", query, |rec| {
+        for (i, name) in ["same.exe", "same.exe", "other.exe"]
+            .into_iter()
+            .enumerate()
+        {
+            let started = from + i as i64 * 5000;
+            let mut process = row(7, 0, name, 5., 100 * (i as u64 + 1));
+            process.create_time = ProcessBirthMs(started);
+            rec.record(&Snapshot {
+                timestamp: started,
+                processes: vec![process],
+                ..Default::default()
+            });
+        }
+        rec.stop(false);
+    });
+    assert_eq!(result["found"], 3);
+    let told: Vec<_> = result["processes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["name"].clone(), p["series"]["memoryMiB"].clone()))
+        .collect();
+    use serde_json::json;
+    assert_eq!(
+        told,
+        [
+            (json!("other.exe"), json!([null, null, 300.])),
+            (json!("same.exe"), json!([null, 200., null])),
+            (json!("same.exe"), json!([100., null, null])),
+        ]
+    );
+}
+
+#[test]
+fn an_unrecorded_process_is_refused_as_unavailable() {
+    let dir = std::env::temp_dir().join(format!("argus-mcp-unseen-{}", std::process::id()));
+    history::prepare_directory(&dir, None).unwrap();
+    let mut fake = machine();
+    fake.history = Some(dir.clone());
+    let query = follow(7, &[ProcessMetric::Cpu], NOW - 10_000, 2);
+    let (reason, message) = ask(&fake, query.clone()).unwrap_err();
+    assert_eq!(reason, Refusal::Unavailable);
+    assert!(message.starts_with("Nothing was recorded"), "{message}");
+    let mut recorder = history::HistoryRecorder::new(dir.clone());
+    record_cpu(&mut recorder, NOW - 10_000, 5.);
+    recorder.stop(false);
+    let (reason, message) = ask(&fake, query).unwrap_err();
+    assert_eq!(reason, Refusal::Unavailable);
+    assert!(message.starts_with("Process 7 is not"), "{message}");
+    for (metrics, points) in [(&[][..], 2), (&[ProcessMetric::Cpu][..], 0)] {
+        let refused = ask(&fake, follow(7, metrics, NOW - 10_000, points));
+        assert_eq!(refused.unwrap_err().0, Refusal::Invalid);
+    }
+    drop(recorder);
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

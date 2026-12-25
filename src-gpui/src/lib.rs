@@ -17,6 +17,7 @@ mod help;
 mod hotkey;
 mod installer;
 mod instance;
+mod language_plugins;
 mod leftovers;
 mod logging;
 mod memory_pressure;
@@ -262,6 +263,8 @@ pub fn run() -> anyhow::Result<()> {
     )?;
     let _startup = startup_timeline::start(started, entry);
     let local_data = paths.app_local_data_dir()?;
+    let language_plugin =
+        language_plugins::begin(&local_data, initial_settings.language_plugin.as_deref());
     #[cfg(windows)]
     graphics_startup::presentation::register(&local_data);
     // Read before the log opened, the failure was not logged then.
@@ -502,7 +505,7 @@ pub fn run() -> anyhow::Result<()> {
     }
     ui_stall::install();
     let output = argus_core::diagnostics::startup_phase("graphics.event-loop", || {
-        frontend::run(host.clone(), options)
+        frontend::run(host.clone(), options, language_plugin)
     });
     shutdown_all(&host);
     stop_network_session();
@@ -532,6 +535,7 @@ pub(crate) fn exit_now(host: &Host) -> ! {
 pub fn shutdown_all(host: &native_runtime::HostServices) {
     memory_report::finish();
     graphics_startup::finish();
+    language_plugins::finish();
     automation::shutdown();
     flush_settings(host);
     host.app().sampler.shutdown();

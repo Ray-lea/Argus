@@ -853,6 +853,7 @@ impl Desktop {
                                                         window.refresh();
                                                         cx.notify();
                                                     }),
+                                                    window,
                                                 );
                                             }
                                             window.refresh();

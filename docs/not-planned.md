@@ -107,7 +107,7 @@ macOS 支持已列入[路线图](roadmap.md)。社区的 macOS 分支稳定之�
 
 | 需求 | 原因 | 替代做法 | 讨论 |
 | --- | --- | --- | --- |
-| 插件与自定义主题 | 需要长期稳定的扩展接口与权限边界，属于远期规划 | 单独提出所需的读数或组件 | [#493](https://github.com/Ray-lea/Argus/issues/493)、[#649](https://github.com/Ray-lea/Argus/issues/649) |
+| 自定义主题与可运行代码的插件 | 需要长期稳定的扩展接口与权限边界，属于远期规划 | 界面翻译可使用[语言插件](guide/settings/language-plugins.md)；其他需求单独提出所需的读数或组件 | [#493](https://github.com/Ray-lea/Argus/issues/493)、[#649](https://github.com/Ray-lea/Argus/issues/649) |
 | 仅提供传感器读数的特权服务 | 收窄[服务权限](guide/settings/permissions.md#特权服务)无法防范已取得管理员权限的程序，且需要不兼容的协议升级 | 无 | [#198](https://github.com/Ray-lea/Argus/issues/198) |
 | 应用使用时长统计 | 暂无规划 | 无 | [#265](https://github.com/Ray-lea/Argus/issues/265) |
 | 列出其他程序注册的全局快捷键 | Windows 没有公开的用户态接口 | 无 | [#247](https://github.com/Ray-lea/Argus/issues/247) |
@@ -129,7 +129,11 @@ macOS 支持已列入[路线图](roadmap.md)。社区的 macOS 分支稳定之�
 
 ### 界面语言
 
-界面语言以 15 种为限，意大利语是计划内的最后一种，见 [#519](https://github.com/Ray-lea/Argus/issues/519)。此后不再新增语言，包括已附完整译文的拉取请求。每种语言都包含界面、安装程序与更新日志的译文，需要随各版本持续更新。
+界面语言以现有的 15 种为限，最后加入的是意大利语，见 [#519](https://github.com/Ray-lea/Argus/issues/519)。此后不再新增语言，包括已附完整译文的拉取请求。每种语言都包含界面、安装程序与更新日志的译文，需要随各版本持续更新。
+
+其他语言可由第三方以[语言插件](guide/settings/language-plugins.md)提供，译文由插件作者维护，不收入本仓库。制作方法见[编写语言插件](development/plugins.md)。
+
+`README.md` 与 `readme/` 中的各语言版本只为界面支持的语言提供，不接受其他语言的译本，例如 [#800](https://github.com/Ray-lea/Argus/pull/800)。
 
 现有语言的译文仍可改进：用“翻译问题”模板提交 Issue，或直接修改 `locales/`，规则见[多语言](development/i18n.md)。
 

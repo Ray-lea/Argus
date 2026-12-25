@@ -102,7 +102,7 @@ Os tempos são medianas em um PC ocioso, do clique (na inicialização a frio, d
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Substituição do Gerenciador de Tarefas</b><br>Pode <a href="../docs-en/architecture/task-manager.md">substituir o Gerenciador de Tarefas do Windows</a> (documentação em inglês) e abrir com <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; executa novas tarefas e reinicia o Explorador de Arquivos. Executar nova tarefa oferece cinco identidades em «Executar como».</td>
-<td width="50%" valign="top"><b>Aparência e idiomas</b><br>Fundo Mica que acompanha a cor de destaque e o tema claro ou escuro do Windows; 14 idiomas de interface</td>
+<td width="50%" valign="top"><b>Aparência e idiomas</b><br>Fundo Mica que acompanha a cor de destaque e o tema claro ou escuro do Windows; 15 idiomas de interface</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Atualizações integradas</b><br>Canais Estável e Beta, download em segundo plano e notas de versão no aplicativo</td>

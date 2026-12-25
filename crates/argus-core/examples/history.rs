@@ -272,7 +272,8 @@ fn usage(dir: &Path, recording: Recording) -> history::HistoryUsage {
 }
 
 /// Times the queries of the History page over the 30 days before `end`: curves over three
-/// spans, every channel, the process table (from `table_from`) and the channel catalog.
+/// spans, every channel, the process table (from `table_from`), one process's trends over
+/// the same range (as AI access asks for them) and the channel catalog.
 /// Returns the channel keys, which the trace counts in its resident heap.
 fn bench_queries(
     dir: &Path,
@@ -299,7 +300,12 @@ fn bench_queries(
     print!("table 30d, 96 bins: ");
     let t = measure(|| history::table(dir, table_from, end, "disk", 96));
     println!("{} instances, {} ms", t.processes.len(), t.recorded);
+    let pid = t.processes.first().map_or(0, |p| p.pid);
     drop(t);
+    print!("one process 30d, 5 trends, 200 bins: ");
+    let trends = ["cpu", "mem", "disk", "net", "gpu"];
+    let bin = (end - table_from).unsigned_abs().div_ceil(200);
+    measure(|| history::tables_of_pid(dir, table_from, end, &trends, bin, pid));
     print!("table 30d, cropped boundaries, 97 bins: ");
     measure(|| history::table(dir, table_from + 1234, end - 2345, "cpu", 97));
     print!("channel catalog 30d: ");

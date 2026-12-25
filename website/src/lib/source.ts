@@ -241,6 +241,7 @@ const docIconNames = new Set<string>([
   "ChartSpline",
   "CircleHelp",
   "CircleSlash",
+  "CircuitBoard",
   "Code",
   "Command",
   "Compass",

@@ -28,7 +28,7 @@ rustup override set stable-x86_64-pc-windows-msvc
 | --- | --- |
 | `start.bat`、`start.bat dev` | 启动原生 GPUI 开发版，监听 Rust 与资源的变更 |
 | `start-website.bat` | 启动官网开发服务器，实时预览页面、组件、样式与开发版文档 |
-| `start.bat check` | 完整检查：文案、格式、文档、脚本测试、Clippy 与 Rust 测试 |
+| `start.bat check` | 完整检查：文案、格式、文档、脚本测试、依赖特性、Clippy 与 Rust 测试 |
 | `pnpm verify [文件…]` | 只运行改动涉及的检查，见[按改动运行检查](#按改动运行检查) |
 | `pnpm docs:lint [文件…]` | 检查文档，见[文档规范](docs-style.md#检查工具) |
 | `start.bat build` | 构建原生程序 `target/release/argus.exe`，内含任务管理器辅助程序 |
@@ -45,7 +45,8 @@ rustup override set stable-x86_64-pc-windows-msvc
 
 - 文案：Biome 与译文检查。
 - 脚本：语法检查与脚本测试。
-- Rust：格式检查、Clippy 与测试。Clippy 连同依赖改动包的包一起检查；测试使用与 CI 相同的英文环境。`argus-core`、`argus-view-logic` 或 `argus-app` 有改动时，另以 macOS 目标运行 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)。
+- Rust：格式检查、Clippy 与测试。Clippy 连同依赖改动包的包一起检查；测试使用与 CI 相同的英文环境。`argus-plugin`、`argus-core`、`argus-view-logic` 或 `argus-app` 有改动时，另以 macOS 目标运行 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)。
+- 依赖清单：[依赖特性对齐](build.md#依赖特性对齐)与第三方许可声明的核对。
 - 界面：受影响的界面步骤文件。
 - 文档：文档检查。
 

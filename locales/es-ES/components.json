@@ -61,8 +61,6 @@
   },
   "metrics": {
     "title": "Lecturas mostradas",
-    "desc": "Arrastre una categoría o una lectura para cambiar el orden. Con varias GPU, discos o adaptadores de red, se pueden elegir para cada dispositivo.",
-    "taskbarDesc": "Arrastre categorías o lecturas para reordenarlas; pase el cursor sobre una lectura seleccionada para renombrarla o intercambiar lectura y escritura.",
     "group": {
       "cpu": "CPU",
       "memory": "Memoria",
@@ -230,19 +228,20 @@
     },
     "layout": {
       "title": "Disposición",
-      "desc": "Un panel apila los grupos de dispositivos; una franja los dispone en horizontal y salta de línea entre grupos si falta espacio.",
       "panel": "Panel",
       "strip": "Franja"
     },
     "style": {
       "title": "Estilo",
+      "tiles": "Mosaicos",
+      "matrix": "Matriz",
       "list": "Lista",
       "curves": "Curvas",
-      "gauges": "Indicadores"
+      "gauges": "Indicadores",
+      "classic": "Clásico"
     },
     "grouping": {
       "title": "Agrupación",
-      "desc": "Cómo los estilos Lista y Curvas separan las lecturas de cada dispositivo.",
       "cards": "Tarjetas",
       "stripes": "Franjas de color",
       "rules": "Divisores"
@@ -255,7 +254,7 @@
     },
     "clickThrough": {
       "title": "Dejar pasar los clics",
-      "desc": "Los clics y arrastres llegan a la ventana de debajo. Una vez activada, esta opción solo se puede desactivar en esta página."
+      "desc": "Los clics y arrastres llegan a la ventana de debajo. Una vez activada, esta opción se desactiva desde la ventana de Argus."
     },
     "opacity": {
       "title": "Opacidad"
@@ -264,13 +263,42 @@
       "open": "Abrir Argus",
       "topmost": "Siempre visible",
       "locked": "Bloquear posición",
-      "settings": "Configuración de componentes…",
+      "settings": "Editar monitor de escritorio…",
       "hide": "Desactivar el monitor de escritorio",
       "look": "Disposición",
+      "tiles": "Panel de mosaicos",
+      "matrix": "Panel de matriz",
       "list": "Panel de lista",
       "curves": "Panel de curvas",
       "gauges": "Panel de indicadores",
       "strip": "Franja"
+    },
+    "background": {
+      "title": "Opacidad del fondo",
+      "fixed": "Argus se ejecuta con ventanas opacas, por lo que esto no tiene efecto."
+    },
+    "zoom": {
+      "title": "Zoom"
+    },
+    "width": {
+      "title": "Ancho",
+      "brief": "Breve",
+      "full": "Completo",
+      "double": "Dos columnas"
+    },
+    "graph": {
+      "title": "Gráfico",
+      "desc": "Lo que los mosaicos muestran junto a sus valores. El cambio afecta a todos los dispositivos; elija otro para uno solo en Contenido.",
+      "curve": "Curva",
+      "bar": "Barra",
+      "none": "Ninguno"
+    },
+    "devices": {
+      "swap": "Intercambiar las dos lecturas"
+    },
+    "card": {
+      "title": "Tarjeta de lecturas al pasar el puntero",
+      "desc": "Mientras el puntero está sobre un grupo de lecturas, muestra al lado un resumen del dispositivo y las aplicaciones más activas. No aparece con «Dejar pasar los clics» activado."
     }
   },
   "taskbar": {
@@ -292,7 +320,6 @@
     },
     "style": {
       "title": "Estilo",
-      "desc": "Las curvas, las curvas en dos filas, las cápsulas y las cifras grandes necesitan espacio para dos filas de texto; en una barra de tareas más baja se muestran como etiquetas.",
       "labels": "Etiquetas",
       "graphs": "Curvas en dos filas",
       "curves": "Curvas",
@@ -300,13 +327,12 @@
       "figures": "Cifras grandes"
     },
     "panel": {
-      "settings": "Configuración de componentes…",
+      "settings": "Editar monitor en la barra de tareas…",
       "adjust": "Ajustar posición",
       "hide": "Desactivar el monitor en la barra de tareas"
     },
     "rows": {
       "title": "Filas",
-      "desc": "Dispone las etiquetas en dos filas o una en una barra de tareas horizontal; una barra baja siempre muestra una.",
       "two": "Dos filas",
       "one": "Una fila"
     },
@@ -320,7 +346,6 @@
     },
     "labelColor": {
       "title": "Color de las etiquetas",
-      "desc": "Color de las etiquetas de dispositivos como CPU, RAM y GPU. Los umbrales no cambian su color.",
       "system": "Monocromo",
       "device": "Color",
       "custom": "Personalizado",
@@ -333,8 +358,7 @@
       "large": "Grande"
     },
     "opacity": {
-      "title": "Opacidad",
-      "desc": "Opacidad del texto y las tarjetas del monitor; la ventana no dibuja fondo, así que la barra de tareas siempre se ve detrás."
+      "title": "Opacidad"
     },
     "format": {
       "title": "Formato de los valores",
@@ -351,8 +375,6 @@
         "desc": "Media de las 3 últimas muestras"
       },
       "custom": "Personalizado",
-      "unfold": "Mostrar opciones",
-      "fold": "Ocultar opciones",
       "brief": {
         "title": "Escritura de las velocidades",
         "desc": "La forma breve omite B y /s y deja solo la inicial de la unidad."
@@ -388,14 +410,6 @@
         "tenths": "1 decimal",
         "bare": "Sin signo %"
       }
-    },
-    "name": {
-      "open": "Cambiar el nombre en la barra de tareas",
-      "label": "Nombre en la barra de tareas",
-      "hint": "Solo para el monitor en la barra de tareas; hasta {max} caracteres. Déjelo vacío para usar el nombre predeterminado.",
-      "preview": "Vista previa",
-      "reset": "Restablecer nombre predeterminado",
-      "shown": "«{name}»"
     },
     "cut": {
       "title": {
@@ -442,17 +456,12 @@
       "performance": "Abrir en Rendimiento",
       "history": "Ver historial"
     },
-    "swap": {
-      "label": "Intercambiar el orden",
-      "undo": "Restablecer el orden predeterminado"
-    },
     "font": {
       "title": "Fuente",
       "unsuitable": "La fuente {name} no puede mostrar las lecturas. Se usa la fuente predeterminada."
     },
     "fontWeight": {
       "title": "Grosor del texto",
-      "desc": "Estándar usa etiquetas de grosor normal y valores de grosor medio. Negrita aplica ese grosor a todo el texto del monitor.",
       "standard": "Estándar",
       "bold": "Negrita"
     },
@@ -483,6 +492,10 @@
       "fromTop": "Desde el borde superior",
       "hint": "Arrastre el monitor para moverlo; se ajusta al borde y al punto más lejano que muestra todas las lecturas. Hacer clic en otro lugar también termina.",
       "done": "Listo"
+    },
+    "card": {
+      "title": "Tarjeta de lecturas al pasar el puntero",
+      "desc": "Mientras el puntero está sobre una lectura, muestra un resumen del dispositivo y las aplicaciones más activas; sobre «+N», enumera las lecturas no mostradas."
     }
   },
   "planned": {
@@ -522,5 +535,59 @@
     "reset": "Restablecer valores predeterminados",
     "resetAll": "Restablecer todo",
     "note": "La temperatura del disco usa por defecto la temperatura de aviso del disco (o 70 °C); la batería solo cuenta sin alimentación externa."
+  },
+  "editor": {
+    "edit": "Editar…",
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names} y más ({count} elemento)",
+      "many": "{style} · {names} y más ({count} elementos)",
+      "other": "{style} · {names} y más ({count} elementos)"
+    },
+    "at": "{monitor} › {tab}",
+    "openAt": "Abrir en el editor",
+    "tab": {
+      "content": "Contenido",
+      "look": "Apariencia",
+      "window": "Ventana",
+      "place": "Posición"
+    },
+    "show": "Mostrar",
+    "nothing": "Sin lecturas mostradas",
+    "remove": "Quitar",
+    "empty": "No se muestra ningún dispositivo. Agregue uno abajo.",
+    "add": "Agregar un dispositivo",
+    "back": "Atrás",
+    "device": {
+      "readings": "Lecturas",
+      "names": "Nombres",
+      "graph": "Gráfico",
+      "device": "Dispositivo",
+      "single": "Estándar",
+      "double": "Doble"
+    },
+    "look": {
+      "size": "Tamaño",
+      "colors": "Color y opacidad",
+      "text": "Texto"
+    },
+    "place": {
+      "end": "Lado",
+      "drag": "Arrastrar en la barra de tareas",
+      "adjust": "Ajustar posición"
+    },
+    "stage": {
+      "zoomed": "Zoom {zoom} %",
+      "width": "Tamaño real · ancho {width}",
+      "actual": "Tamaño real",
+      "night": "Fondo oscuro",
+      "day": "Fondo claro",
+      "white": "Fondo blanco",
+      "taskbar": "Barra de tareas · {display}"
+    },
+    "title": {
+      "desktop": "Editar monitor de escritorio",
+      "taskbar": "Editar monitor en la barra de tareas"
+    }
   }
 }

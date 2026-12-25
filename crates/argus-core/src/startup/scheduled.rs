@@ -45,10 +45,10 @@ const SCRIPT_HOSTS: &[&str] = &[
     "schtasks.exe",
 ];
 
-struct Apartment(bool);
+pub(super) struct Apartment(bool);
 
 impl Apartment {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         Self(hr.is_ok())
     }
@@ -977,6 +977,18 @@ mod tests {
     fn exec_action_with_tab_separates_the_program_from_arguments() {
         let (_, exe) = resolve_exec_command("C:\\Contoso\\Missing.exe\t/arg", "", "").unwrap();
         assert_eq!(exe.as_deref(), Some(r"C:\Contoso\Missing.exe"));
+    }
+
+    #[test]
+    fn exec_action_keeps_the_whole_path_of_a_missing_unquoted_program() {
+        for (path, args) in [
+            (r"C:\Contoso Missing\tool.exe", "--minimized"),
+            (r"C:\Contoso Missing\tool.exe --minimized", ""),
+        ] {
+            let (command, exe) = resolve_exec_command(path, args, "").unwrap();
+            assert_eq!(command, r"C:\Contoso Missing\tool.exe --minimized");
+            assert_eq!(exe.as_deref(), Some(r"C:\Contoso Missing\tool.exe"));
+        }
     }
 
     #[test]

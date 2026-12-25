@@ -524,7 +524,7 @@ fn top(dir: &Path, days: &[i64], kind: ResourceKind, from: i64, to: i64) -> Opti
         ResourceKind::Net => "net",
         ResourceKind::Disk => "disk",
     };
-    let mut query = TableQuery::new(from, to, metric, 0);
+    let mut query = TableQuery::new(from, to, &[], 0);
     for &day in overlapping(days, from, to) {
         let path = day_path(dir, day);
         if let Some(idx) = index(&path) {
