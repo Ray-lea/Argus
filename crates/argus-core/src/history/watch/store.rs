@@ -115,33 +115,6 @@ pub(crate) struct Entry {
     pub point: CompactPoint,
 }
 
-pub(super) fn empty_store_entry() -> Entry {
-    Entry {
-        seq: 0,
-        created: 0,
-        pid: 0,
-        point: CompactPoint {
-            ts: 0,
-            memory: 0,
-            commit: 0,
-            working_set: 0,
-            gpu_memory: 0,
-            disk_read: 0,
-            disk_write: 0,
-            io_read: 0,
-            io_write: 0,
-            net_received: 0,
-            net_sent: 0,
-            cpu: 0.0,
-            gpu: 0.0,
-            threads: 0,
-            handles: 0,
-            present: 0,
-            state: WatchState::Recording,
-        },
-    }
-}
-
 pub(crate) struct Store {
     file: File,
     path: PathBuf,

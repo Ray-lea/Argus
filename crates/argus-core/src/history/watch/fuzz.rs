@@ -1,7 +1,9 @@
 //! Watch files whose segments, log slots and marks are damaged behind their
 //! checksums, read and written on by the recorder.
 use super::store::{Metadata, Store};
-use super::v2::{SEG_POINTS, WAL_SLOT_BYTES, WAL_SLOTS, WatchSegment, decode_wal_slot};
+use super::v2::{
+    SEG_POINTS, WAL_SLOT_BYTES, WAL_SLOTS, WatchSegment, decode_wal_slot, empty_entry,
+};
 use super::*;
 use crate::history::quant::crc32c;
 
@@ -241,7 +243,7 @@ fn fuzz_watch_segments() {
         let Some(segment) = WatchSegment::from_validated_bytes(bytes) else {
             return;
         };
-        let mut out = [store::empty_store_entry(); SEG_POINTS];
+        let mut out = [empty_entry(); SEG_POINTS];
         let n = segment.decode_entries_into(0, &mut out);
         if n > 0 {
             std::hint::black_box(WatchSegment::encode(&out[..n]));
