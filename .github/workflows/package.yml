@@ -73,7 +73,9 @@ jobs:
         run: node scripts/build.mjs --installer --arch ${{ matrix.arch }}
       # The cache step above saves a complete build even when a check below fails.
       - run: '"CACHE_ON_FAILURE=true" >> $env:GITHUB_ENV'
+      # Takes seconds; a window that waits for an answer would hold the job.
       - name: Install and uninstall silently
+        timeout-minutes: 10
         run: |
           $ErrorActionPreference = "Stop"
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
