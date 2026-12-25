@@ -149,7 +149,16 @@ fn remove_for_uninstall() -> i32 {
             {
                 0
             }
-            _ => 1,
+            // The uninstaller reads the exit code alone; a script that runs
+            // this command gets the reason too.
+            Ok(s) => {
+                eprintln!("the privileged service is still installed: {:?}", s.state);
+                1
+            }
+            Err(issue) => {
+                eprintln!("the privileged service was not removed: {issue:?}");
+                1
+            }
         },
     }
 }
