@@ -470,6 +470,63 @@ fn damaged_files_through_queries_and_reopen() {
     });
 }
 
+/// A packet of a day file. A merged block's header is followed by its two planes, outside the
+/// packet: they are kept inflated.
+struct CheckedPacket {
+    tag: u8,
+    payload: Vec<u8>,
+    planes: Vec<Vec<u8>>,
+}
+
+fn checked_packets(file: &[u8]) -> Vec<CheckedPacket> {
+    let mut packets = Vec::new();
+    let mut left = &file[5..];
+    while let Some((tag, payload, total)) = v5::next_v5_packet(left) {
+        left = &left[total..];
+        let mut planes = Vec::new();
+        if file.starts_with(MINUTE_MAGIC) && tag == minute_v6::V6_BLOCK {
+            let (_, _, sys, proc) = minute_v6::parse_v6_block_header(payload).unwrap();
+            for len in [sys, proc] {
+                let (plane, rest) = left.split_at(len as usize);
+                let deflated = &plane[..plane.len() - 4];
+                planes.push(
+                    lz::deflate_decompress_bounded(deflated, lz::MAX_CHUNK_RAW_BYTES).unwrap(),
+                );
+                left = rest;
+            }
+        }
+        packets.push(CheckedPacket {
+            tag,
+            payload: payload.to_vec(),
+            planes,
+        });
+    }
+    packets
+}
+
+/// The day file of `packets`, with the lengths and checksums that match them.
+fn with_checksums(magic: &[u8], packets: &[CheckedPacket]) -> Vec<u8> {
+    let mut out = magic.to_vec();
+    for packet in packets {
+        let mut payload = packet.payload.clone();
+        let mut planes = Vec::new();
+        if !packet.planes.is_empty() {
+            // The slot and its minutes, then the length of each plane.
+            payload.truncate(6);
+            for raw in &packet.planes {
+                let mut plane = lz::deflate_compress_vec(raw, 15);
+                let crc = quant::crc32c(&plane);
+                plane.extend_from_slice(&crc.to_le_bytes());
+                quant::put_uvar(&mut payload, plane.len() as u64);
+                planes.extend(plane);
+            }
+        }
+        v5::write_v5_packet(&mut out, packet.tag, &payload);
+        out.extend(planes);
+    }
+    out
+}
+
 #[test]
 fn randomly_damaged_raw_merged_and_watch_files_are_read_and_reopened_without_panic() {
     let mut rng = SplitMix64(0xd4a6_6576_3536_7732);
@@ -508,22 +565,29 @@ fn randomly_damaged_raw_merged_and_watch_files_are_read_and_reopened_without_pan
         if src.len() <= 5 {
             return mutate(rng, src, case);
         }
-        let mut packets: Vec<(u8, Vec<u8>)> = Vec::new();
-        let mut sl = &src[5..];
-        while let Some((tag, pay, total)) = v5::next_v5_packet(sl) {
-            packets.push((tag, pay.to_vec()));
-            sl = &sl[total..];
-        }
+        let mut packets = checked_packets(src);
         if packets.is_empty() {
             return mutate(rng, src, case);
         }
         let target_idx = (rng.next() as usize) % packets.len();
-        let (tag, ref mut pay) = packets[target_idx];
-        // For `V5_SEALED_CHUNK` (10) or `v6` `V6_BLOCK` (3), half the time inflate the payload,
-        // damage the columns inside and deflate them again, so the damage reaches the column
-        // decoders behind the checksum.
+        let CheckedPacket {
+            tag,
+            payload: ref mut pay,
+            ref mut planes,
+        } = packets[target_idx];
+        // Three times in four the damage goes into the columns, behind the checksum: those of a
+        // merged block are the planes after its header, those of a sealed chunk are inflated
+        // here and deflated again.
         let mut did_inner = false;
-        if (tag == v5::V5_SEALED_CHUNK || tag == 3) && case.is_multiple_of(2) && pay.len() > 16 {
+        if !planes.is_empty() && !case.is_multiple_of(4) {
+            let plane = &mut planes[(rng.next() as usize) % 2];
+            *plane = mutate(rng, plane, case);
+            did_inner = true;
+        } else if planes.is_empty()
+            && tag == v5::V5_SEALED_CHUNK
+            && case.is_multiple_of(2)
+            && pay.len() > 16
+        {
             // Try finding a valid deflate tail inside `pay` or mutate `pay` directly.
             for off in 2..pay.len().min(32) {
                 if let Some(mut raw) =
@@ -544,11 +608,7 @@ fn randomly_damaged_raw_merged_and_watch_files_are_read_and_reopened_without_pan
         if !did_inner {
             *pay = mutate(rng, pay, case);
         }
-        let mut out = src[..5].to_vec();
-        for (t, p) in packets {
-            v5::write_v5_packet(&mut out, t, &p);
-        }
-        out
+        with_checksums(&src[..5], &packets)
     };
 
     let mutate_proc_crc_valid = |rng: &mut SplitMix64, src: &[u8], case: usize| -> Vec<u8> {
@@ -610,6 +670,10 @@ fn randomly_damaged_raw_merged_and_watch_files_are_read_and_reopened_without_pan
     let merged_v6 = fs::read(&seed_path).unwrap();
     assert!(merged_v6.starts_with(MINUTE_MAGIC));
     fs::remove_dir_all(seed_dir).unwrap();
+    // What the damage is put into is the whole merged day, blocks and all.
+    let packets = checked_packets(&merged_v6);
+    assert!(packets.iter().filter(|p| p.planes.len() == 2).count() >= 2);
+    assert!(with_checksums(&merged_v6[..5], &packets) == merged_v6);
 
     // Exercise 1,400 random + CRC-valid damage cases across `.hist` (v5), `.proc`, `.idx` (ARGI\x01),
     // `.roll` (ARGR\x01), `.tail` (ARGT\x01), and sealed `.hist` (v6) using memory-backed `test_files`.
