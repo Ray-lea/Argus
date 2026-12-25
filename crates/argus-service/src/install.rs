@@ -4,7 +4,7 @@ mod tx;
 mod uac;
 
 pub(crate) use crate::registration::flush_key;
-pub use health::{Damage, RepairAction, ServiceState, ServiceStatus, status};
+pub use health::{RepairAction, ServiceState, ServiceStatus, status};
 pub(crate) use health::{directory, owner, running_pid};
 #[cfg(test)]
 pub(crate) use tx::IMAGE;
@@ -39,7 +39,7 @@ mod tests {
     use crate::registration::{RegKey, StoppedFailure, is_registered, marked_for_deletion, scm};
     use crate::security;
     use crate::util::{
-        DAMAGED, Handle, INCOMPATIBLE, OTHER_OWNER, Result, START_DENIED, ServiceIssue,
+        DAMAGED, Damage, Handle, INCOMPATIBLE, OTHER_OWNER, Result, START_DENIED, ServiceIssue,
         TASK_MANAGER_ACTIVE, TASK_MANAGER_CONFLICT, UNSAFE_PATH, issue, wide,
     };
 

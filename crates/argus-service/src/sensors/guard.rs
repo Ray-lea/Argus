@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::layout::SENSOR_PROBE_FILES;
+
 /// How long the machine runs on after a probe began before the probe counts
 /// as survived; a probe that hangs the machine does so at once. A probe
 /// whose caller stopped waiting for the bus as long ago is no longer
@@ -28,9 +30,6 @@ use std::time::{Duration, Instant};
 const SETTLE: Duration = Duration::from_secs(180);
 /// How often the record is settled while it holds probes.
 const WATCH: Duration = Duration::from_secs(15);
-/// The record in the service folder, and the copy written before it
-/// replaces the record.
-pub(crate) const FILES: [&str; 2] = ["sensor-probes.json", "sensor-probes.new"];
 /// More than any record this writes.
 const LIMIT: u64 = 4096;
 /// `ERROR_PATH_NOT_FOUND`: there is no service folder to record in.
@@ -130,7 +129,7 @@ impl<F: Files> Store for Disk<F> {
     }
 
     fn save(&mut self, bytes: &[u8]) -> Result<(), u32> {
-        let staged = self.path.with_file_name(FILES[1]);
+        let staged = self.path.with_file_name(SENSOR_PROBE_FILES[1]);
         let result = self
             .files
             .create(&staged, bytes)
@@ -401,7 +400,7 @@ fn disk() -> Option<Box<dyn Store>> {
         return None;
     }
     Some(Box::new(Disk {
-        path: crate::layout::root().ok()?.join(FILES[0]),
+        path: crate::layout::root().ok()?.join(SENSOR_PROBE_FILES[0]),
         files: System,
     }))
 }
@@ -482,7 +481,7 @@ mod tests {
 
     impl Folder {
         fn record(&self) -> PathBuf {
-            PathBuf::from(r"C:\Program Files\Argus Privileged").join(FILES[0])
+            PathBuf::from(r"C:\Program Files\Argus Privileged").join(SENSOR_PROBE_FILES[0])
         }
 
         fn start(&self, release: &'static str) -> Guard {

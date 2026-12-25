@@ -34,6 +34,9 @@ use crate::util::{Handle, Result, io, wide, win};
 pub(crate) const RUNTIME: &str = "runtime";
 /// The sensor driver's setup: its staging, lock and helper reports.
 pub(crate) const SETUP: &str = "setup";
+/// The record of the hardware probes the machine may not outlive
+/// (`sensors::guard`), and the copy written before it replaces the record.
+pub(crate) const SENSOR_PROBE_FILES: [&str; 2] = ["sensor-probes.json", "sensor-probes.new"];
 pub(crate) use crate::util::LEGACY_RUNTIME;
 /// Where Argus 0.5 and earlier kept the sensor driver's setup.
 pub(crate) const LEGACY_SETUP: &str = "Argus Sensor Setup";

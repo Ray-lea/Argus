@@ -39,13 +39,11 @@ pub use background::{NetworkClient, RuleRunner};
 pub use diagnostics::ServiceDiagnostics;
 pub use disk::DiskClient;
 pub use driver::{DriverError, ForeignDriverReason};
-pub use install::{
-    Damage, ManageServiceAction, RepairAction, ServiceState, ServiceStatus, manage, status,
-};
+pub use install::{ManageServiceAction, RepairAction, ServiceState, ServiceStatus, manage, status};
 pub use network::NetworkFrame;
 pub use protocol::{Operation, Reply, RpcOperation};
 pub use sensors::{MAX_SENSOR_POLL, SensorClient};
-pub use util::{ServiceIssue, UnsafeReason, issue_for_path};
+pub use util::{Damage, ServiceIssue, UnsafeReason, issue_for_path};
 
 pub const SERVICE_NAME: &str = if cfg!(debug_assertions) {
     "ArgusPrivilegedDev"
