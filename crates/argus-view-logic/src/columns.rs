@@ -297,6 +297,8 @@ impl ProcessColumn {
         )
     }
 
+    /// A level column's levels, lowest first. These are sampled with the
+    /// process counters, unlike the other text columns.
     pub const fn rank_levels(self) -> Option<&'static [&'static str]> {
         match self {
             // In the order the list sorted by name files them.
@@ -307,6 +309,8 @@ impl ProcessColumn {
         }
     }
 
+    /// Where a level column's value stands, lowest first; text columns without
+    /// levels sort by what they show.
     pub fn rank(self, value: &str) -> Option<usize> {
         self.rank_levels()?.iter().position(|level| *level == value)
     }
@@ -1163,18 +1167,6 @@ pub fn power_label(estimate: f64) -> String {
         "processes.power.{}",
         argus_core::power::LEVELS[power_level(estimate)]
     ))
-}
-
-/// Where a level column's value stands, lowest first; text columns without
-/// levels sort by what they show.
-pub fn rank(key: &str, value: &str) -> Option<usize> {
-    ProcessColumn::from_key(key)?.rank(value)
-}
-
-/// A level column's levels, lowest first. These are sampled with the process
-/// counters, unlike the other text columns.
-pub fn rank_levels(key: &str) -> Option<&'static [&'static str]> {
-    ProcessColumn::from_key(key)?.rank_levels()
 }
 
 /// The columns of `category` ("all" for every one), or those matching every

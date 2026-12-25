@@ -58,10 +58,6 @@ pub(super) use view::TableFrame;
 pub(super) use width_rows::WIDTH_ROWS_EVERY;
 pub(in crate::frontend) use width_rows::WidthRows;
 pub(in crate::frontend) use widths::WidthRow;
-// Still at the paths they had when this file held them, though nothing names
-// them there.
-#[allow(unused_imports)]
-pub(super) use {filters::COLUMN_FILTER, width_rows::WidthSource};
 /// Header and row geometry of the tables.
 const ROW_HEIGHT: f32 = 30.;
 const ROW_INSET: f32 = 4.;

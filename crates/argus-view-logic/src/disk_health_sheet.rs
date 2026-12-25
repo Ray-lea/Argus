@@ -458,22 +458,6 @@ impl Sheet {
         }
     }
 
-    /// Computes a [`Sheet`] given a text-width measurement callback.
-    pub fn solve<'a>(
-        width: f32,
-        names: impl IntoIterator<Item = &'a str>,
-        cell_columns: &[Vec<&'a str>],
-        most: usize,
-        mut measure: impl FnMut(&str) -> f32,
-    ) -> Self {
-        let name = Self::widest(names, &mut measure);
-        let cells: Vec<f32> = cell_columns
-            .iter()
-            .map(|col| Self::widest(col.iter().copied(), &mut measure))
-            .collect();
-        Self::fit(width, name, &cells, most)
-    }
-
     /// The widest of `texts` as measured by `measure`, with a pixel to spare.
     pub fn widest<'a>(
         texts: impl IntoIterator<Item = &'a str>,
@@ -1119,17 +1103,16 @@ mod tests {
     }
 
     #[test]
-    fn solve_injects_text_width_measurement() {
-        // 10 px per character (+ 1 px margin in Sheet::widest).
-        let solved = Sheet::solve(
-            500.,
-            ["short", "twelve_chars"],
-            &[vec!["1234567"], vec!["1234567"]],
-            3,
-            |text| text.len() as f32 * 10.,
-        );
-        assert_eq!(solved.tables, 1);
-        assert!(!solved.stacked);
+    fn columns_are_as_wide_as_their_measured_text() {
+        // 10 px per character, and a pixel to spare.
+        let widest =
+            |texts: &[&str]| Sheet::widest(texts.iter().copied(), |text| text.len() as f32 * 10.);
+        assert_eq!(widest(&["short", "twelve_chars"]), 121.);
+        assert_eq!(widest(&[]), 0.);
+        let figures = widest(&["1234567"]);
+        let sheet = Sheet::fit(500., 121., &[figures, figures], 3);
+        assert_eq!(sheet.tables, 1);
+        assert!(!sheet.stacked);
     }
 
     #[test]

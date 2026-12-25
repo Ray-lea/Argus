@@ -136,11 +136,6 @@ pub fn parent_predates(parent: &ProcessRow, child: &ProcessRow) -> bool {
     parent.create_time.0 >= 0 && child.create_time.0 >= 0 && parent.create_time <= child.create_time
 }
 
-/// Identity and independent GPU/network sources can precede native counters.
-pub fn process_metric(process: &ProcessRow, col: ProcessColumn) -> Option<f64> {
-    col.process_metric(process)
-}
-
 pub fn normalized_image_path(path: &str) -> String {
     let bytes = path.as_bytes();
     let is_sep = |b: u8| b == b'\\' || b == b'/';
@@ -649,31 +644,6 @@ impl Row {
             } => RowMembers {
                 processes: &snapshot.processes,
                 indices,
-                pos: 0,
-            },
-            _ => RowMembers {
-                processes: &[],
-                indices: &[],
-                pos: 0,
-            },
-        }
-    }
-
-    pub fn visible_members(&self) -> RowMembers<'_> {
-        match &self.kind {
-            RowKind::Process { snapshot, index } => RowMembers {
-                processes: &snapshot.processes,
-                indices: std::slice::from_ref(index),
-                pos: 0,
-            },
-            RowKind::ProcessGroup {
-                snapshot,
-                indices,
-                visible,
-                ..
-            } => RowMembers {
-                processes: &snapshot.processes,
-                indices: visible.as_deref().unwrap_or(indices),
                 pos: 0,
             },
             _ => RowMembers {
