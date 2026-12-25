@@ -227,24 +227,12 @@ impl FilePreferenceStore {
         Self { path }
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
     pub fn load(&self) -> io::Result<Preferences> {
         load(&self.path)
     }
 
     pub fn apply(&self, entries: Vec<(String, Option<Value>)>) -> io::Result<()> {
         apply(&self.path, entries)
-    }
-
-    pub fn window(&self) -> Option<WindowPlacement> {
-        window(&self.path)
-    }
-
-    pub fn save_window(&self, placement: WindowPlacement) -> io::Result<()> {
-        save_window(&self.path, placement)
     }
 
     pub fn valid_key(key: &str) -> bool {
