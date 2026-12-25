@@ -253,6 +253,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: nightly-live-${{ matrix.runner }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Ignored tests that need a real machine
         run: node scripts/live-tests.mjs --output target/nightly/live-tests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -284,6 +285,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: nightly-arm64-tests
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Tests
         run: cargo test --workspace --locked
       # Five minutes instead of the two seconds of an ordinary test run.
@@ -333,6 +335,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: nightly-ui-${{ matrix.runner }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the development program and the window probe
         run: |
           cargo build --locked -p argus --bin argus

@@ -82,7 +82,6 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12.30.1
-          cache: true
       # rustfmt, and rustc for the fixtures of the script tests.
       - name: Install Rust
         run: |
@@ -122,6 +121,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: check-clippy
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # The two checks after it read the dependency graph of both targets
       # offline, and Clippy alone downloads the crates of one.
       - name: Fetch crate sources
@@ -157,8 +157,12 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: check-tests
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the tests
         run: cargo test --workspace --locked --no-run
+      # Read when the cache step above saves: the dependencies are complete
+      # now, whatever the tests say.
+      - run: echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
       # Every test program, also after one that fails.
       - name: Tests
         run: cargo test --workspace --locked --no-fail-fast

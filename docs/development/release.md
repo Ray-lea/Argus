@@ -179,6 +179,16 @@ node scripts/issue-ai.mjs apply --repo Ray-lea/Argus --in target/issue-ai.json
 node scripts/issue-ai.mjs backtest --repo Ray-lea/Argus --sample dup:3,other:2 --dry-run
 ```
 
+### 构建缓存
+
+工作流用 [rust-cache](https://github.com/Swatinem/rust-cache) 保存依赖的编译结果，仓库自有的 crate 每次重新编译。GitHub 为每个仓库提供 10 GB 缓存，超出后先删除最久未用的条目，CodeQL 的数据库也计入其中。缓存的用法如下：
+
+- 只有 `main` 上的运行保存缓存，即 nightly 与在 `main` 上手动运行的工作流。拉取请求与标签上的运行只读取：它们保存的缓存只有同一引用能用，还会占去 `main` 的额度。
+- 每份缓存用 `shared-key` 命名，内容相同的任务共用一份。
+- 编译成功后，工作流把 `CACHE_ON_FAILURE` 设为 `true`，之后的检查失败时仍保存缓存。编译本身失败时不保存：同一个键的缓存不会被覆盖，不完整的内容会一直留到依赖变化。
+- 发布与签名的任务不使用缓存，发布的程序总从头编译。
+- pnpm 不使用缓存，直接安装更快。
+
 ## 提交信息
 
 提交信息遵循 [Conventional Commits 1.0.0](https://www.conventionalcommits.org/zh-hans/v1.0.0/)。版本号、简体中文更新日志 `changelog/zh-CN.md` 和 GitHub Release 都由提交信息生成，所以提交信息的格式直接决定发布说明。

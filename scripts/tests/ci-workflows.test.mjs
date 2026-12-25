@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { jobsOf, stepsOf, workflows } from "./workflow-yaml.mjs";
+
+/** The steps of every job that has any (a job that calls a workflow has none). */
+function allSteps() {
+  const found = [];
+  for (const [file, text] of workflows) {
+    for (const { name: job } of jobsOf(text)) {
+      if (!new RegExp(`^  ${job}:\\r?\\n(?:(?: {3,}.*)?\\r?\\n)*? {4}steps:`, "m").test(text)) continue;
+      for (const step of stepsOf(text, job)) found.push({ file, job, ...step });
+    }
+  }
+  return found;
+}
+
+test("only main fills the build caches, and a failed build never does", () => {
+  const steps = allSteps();
+  const caches = steps.filter((step) => /uses: Swatinem\/rust-cache@/.test(step.text));
+  assert(caches.length > 0);
+  for (const { file, job, text } of caches) {
+    const at = `${file}: ${job}`;
+    assert(!["release.yml", "signing.yml", "winget.yml"].includes(file), `${at}: what is published is built from nothing`);
+    // Caches of a tag or a pull request serve that ref alone and push out main's.
+    assert.match(text, /^ +save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}$/m, at);
+    // Without it each job of a matrix or a renamed job starts a cache of its own.
+    assert.match(text, /^ +shared-key: \S/m, at);
+    // A build that stopped halfway would be kept under a key that is never written again.
+    assert.doesNotMatch(text, /cache-on-failure/, at);
+  }
+  // pnpm's cache cannot be kept to main, and installing without it is quicker.
+  for (const { file, job, text } of steps) if (/uses: pnpm\/action-setup@/.test(text)) assert.doesNotMatch(text, /\bcache:/, `${file}: ${job}`);
+  for (const { file, job } of steps.filter((step) => step.run.some((line) => /CACHE_ON_FAILURE=true/.test(line)))) {
+    const own = steps.filter((step) => step.file === file && step.job === job);
+    const cache = own.findIndex((step) => /uses: Swatinem\/rust-cache@/.test(step.text));
+    const set = own.findIndex((step) => step.run.some((line) => /CACHE_ON_FAILURE=true/.test(line)));
+    assert(cache >= 0 && own.slice(cache, set).some((step) => /cargo (?:test|build)|scripts\/build\.mjs/.test(step.text)), `${file}: ${job} says so before anything is built`);
+  }
+});

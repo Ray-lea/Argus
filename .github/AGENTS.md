@@ -7,6 +7,7 @@
 - nightly 失败时先查看制品（保留 7 天）中的 `report.json`、`summary.json` 与日志，再改脚本。
 - `workflows/check.yml` 把 `pnpm check` 拆成了并行任务（`audit`、`lint`、`clippy`、`test`）中的独立步骤，改动任一边须同步另一边。`lint` 任务不下载 crate 源码：脚本测试不能依赖它们。
 - 工作流中的 action 固定到提交 SHA 并在行尾注版本号；升级用 `gh api repos/<owner>/<repo>/git/ref/tags/<tag>` 解析（附注标签需再解一层），不改回版本标签。
+- rust-cache 步骤都写 `shared-key` 与 `save-if: ${{ github.ref == 'refs/heads/main' }}`，不用 `cache-on-failure: true`，改在编译成功后写 `CACHE_ON_FAILURE=true`（原因见 `docs/development/release.md#构建缓存`）。新增任务先复用现有的键，不另占 10 GB 额度。
 - 调用带 `/` 参数的 Windows 程序（如 NSIS `/S`、`/D=…`）的步骤须写 `shell: pwsh`。
 - Windows 运行器为英文系统、默认 1024×768：测试不断言具体文案，也不请求更大真实窗口（nightly 界面检查先用 `Set-DisplayResolution` 调至 1920×1080）。运行器上 WGC 捕获测试窗口返回 `E_INVALIDARG`，静态截图改用 `PrintWindow` 并跳过录制；`windows-2022` 上 EcoQoS 查询/设置返回参数错误只记事件不中止。
 - 运行器使用软件渲染（WARP），滚动后表格有不超过 2 的色差，nightly 步骤文件以 `--parity-tolerance 2` 运行。
