@@ -337,6 +337,9 @@ mod tests {
     use super::*;
     use std::{fs, sync::mpsc, time::Duration};
 
+    /// Only a hang reaches this, not a thread waiting for its turn.
+    const PATIENCE: Duration = Duration::from_secs(60);
+
     #[test]
     fn query_remove_closes_the_handle_and_cancellation_reopens_it() {
         let file = super::super::tests::FileFixture::new();
@@ -402,12 +405,12 @@ mod tests {
                         context.event(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
                         finished.send(()).unwrap();
                     });
-                    starting.recv_timeout(Duration::from_secs(2)).unwrap();
+                    starting.recv_timeout(PATIENCE).unwrap();
                     assert!(completion.try_recv().is_err());
                     Ok(())
                 })
                 .unwrap();
-            completion.recv_timeout(Duration::from_secs(2)).unwrap();
+            completion.recv_timeout(PATIENCE).unwrap();
         });
         assert!(handle.suspended());
         fs::remove_file(&file.path).unwrap();
@@ -436,7 +439,7 @@ mod tests {
                         context.event(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
                         finished.send(()).unwrap();
                     });
-                    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+                    let deadline = std::time::Instant::now() + PATIENCE;
                     while std::time::Instant::now() < deadline {
                         if context.0.lock().unwrap().phase == Phase::QueryRemove {
                             requested = true;
@@ -450,7 +453,7 @@ mod tests {
             );
             assert!(requested && !acknowledged_early && !queried);
             assert_eq!(result, Err(DISCONNECTED));
-            completion.recv_timeout(Duration::from_secs(2)).unwrap();
+            completion.recv_timeout(PATIENCE).unwrap();
         });
         assert!(context.0.lock().unwrap().handle.is_none());
     }

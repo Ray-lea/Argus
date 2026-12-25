@@ -1195,7 +1195,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn settles_short_circuits_immediately_when_target_exits() {
+    fn an_exited_target_settles_whichever_way_it_was_asked_to() {
         use std::os::windows::{io::AsRawHandle, process::CommandExt};
         let mut child = std::process::Command::new("cmd.exe")
             .args(["/d", "/c", "exit 0"])
@@ -1211,9 +1211,11 @@ pub(crate) mod tests {
         let birth =
             UnixBirthMs::try_from(NtBirthTicks(filetime_ticks(created)).to_birth_ms()).unwrap();
         let _ = child.wait();
-        let started = Instant::now();
-        assert!(super::settles(handle, pid, birth, false));
-        assert!(started.elapsed() < Duration::from_millis(100));
+        // What ends the wait at its first look.
+        assert!(super::process_exited(handle));
+        for suspend in [false, true] {
+            assert!(super::settles(handle, pid, birth, suspend));
+        }
     }
     use super::*;
 

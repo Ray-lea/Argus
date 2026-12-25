@@ -138,8 +138,11 @@ impl WorkUnitTracker {
 mod tests {
     use super::*;
 
+    /// Only a hang reaches this, not a worker waiting for its turn.
+    const PATIENCE: Duration = Duration::from_secs(60);
+
     fn collect(tracker: &mut WorkUnitTracker, at: Instant) -> Option<&Reading> {
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + PATIENCE;
         while tracker.pending {
             assert!(Instant::now() < deadline);
             tracker.poll(false, at);
@@ -155,14 +158,14 @@ mod tests {
         let mut tracker = WorkUnitTracker::spawn(
             move || {
                 notify.send(std::thread::current().id()).unwrap();
-                wait.recv_timeout(Duration::from_secs(3)).ok()
+                wait.recv_timeout(PATIENCE).ok()
             },
             |_: &mut ()| Some(HashMap::new()),
         );
         let now = Instant::now();
         assert!(tracker.poll(false, now).is_none());
         assert_ne!(
-            started.recv_timeout(Duration::from_secs(3)).unwrap(),
+            started.recv_timeout(PATIENCE).unwrap(),
             std::thread::current().id()
         );
         assert!(tracker.poll(false, now + REFRESH).is_none());
@@ -191,11 +194,7 @@ mod tests {
         let (gate, wait) = mpsc::channel();
         let mut tracker = WorkUnitTracker::spawn(
             || Some(()),
-            move |_| {
-                wait.recv_timeout(Duration::from_secs(3))
-                    .ok()
-                    .map(|()| HashMap::new())
-            },
+            move |_| wait.recv_timeout(PATIENCE).ok().map(|()| HashMap::new()),
         );
         let now = Instant::now();
         tracker.poll(false, now);
@@ -206,7 +205,7 @@ mod tests {
         assert!(tracker.poll(true, first + STALE_AFTER + REFRESH).is_none());
         gate.send(()).unwrap();
         let resume = first + STALE_AFTER + REFRESH * 2;
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + PATIENCE;
         while tracker.asked.is_none() {
             assert!(Instant::now() < deadline);
             assert!(tracker.poll(false, resume).is_none());
