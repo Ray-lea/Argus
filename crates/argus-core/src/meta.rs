@@ -620,48 +620,38 @@ pub fn version_info(path: &str) -> VersionInfo {
         return VersionInfo::default();
     }
 
-    // Prefer the first declared translation, then the common English fallbacks.
-    let mut prefixes = Vec::new();
-    unsafe {
+    // A value of the block, and its length as Windows gives it: in bytes for the
+    // translations, in characters for a string.
+    let value = |name: &str| {
         let mut ptr = std::ptr::null_mut();
         let mut len = 0u32;
-        let sub = wide(r"\VarFileInfo\Translation");
-        if VerQueryValueW(
-            data.as_ptr().cast(),
-            PCWSTR(sub.as_ptr()),
-            &mut ptr,
-            &mut len,
-        )
+        let name = wide(name);
+        unsafe {
+            VerQueryValueW(
+                data.as_ptr().cast(),
+                PCWSTR(name.as_ptr()),
+                &mut ptr,
+                &mut len,
+            )
+        }
         .as_bool()
-            && len >= 4
-        {
-            let pairs = std::slice::from_raw_parts(ptr as *const u16, len as usize / 2);
-            for pair in pairs.as_chunks::<2>().0 {
-                prefixes.push(format!(r"\StringFileInfo\{:04x}{:04x}\", pair[0], pair[1]));
-            }
+        .then_some((ptr as *const u16, len as usize))
+    };
+
+    // Prefer the first declared translation, then the common English fallbacks.
+    let mut prefixes = Vec::new();
+    if let Some((ptr, bytes)) = value(r"\VarFileInfo\Translation") {
+        for pair in units_within(&data, ptr, bytes / 2).as_chunks::<2>().0 {
+            prefixes.push(format!(r"\StringFileInfo\{:04x}{:04x}\", pair[0], pair[1]));
         }
     }
     prefixes.push(r"\StringFileInfo\040904b0\".into());
     prefixes.push(r"\StringFileInfo\040904e4\".into());
 
     let query = |field: &str| -> Option<String> {
-        prefixes.iter().find_map(|prefix| unsafe {
-            let sub = wide(&format!("{prefix}{field}"));
-            let mut ptr = std::ptr::null_mut();
-            let mut len = 0u32;
-            if !VerQueryValueW(
-                data.as_ptr().cast(),
-                PCWSTR(sub.as_ptr()),
-                &mut ptr,
-                &mut len,
-            )
-            .as_bool()
-                || len == 0
-            {
-                return None;
-            }
-            let s = std::slice::from_raw_parts(ptr as *const u16, len as usize);
-            version_string(s)
+        prefixes.iter().find_map(|prefix| {
+            let (ptr, len) = value(&format!("{prefix}{field}"))?;
+            version_string(units_within(&data, ptr, len))
         })
     };
 
@@ -671,6 +661,20 @@ pub fn version_info(path: &str) -> VersionInfo {
         product_name: query("ProductName"),
         file_version: query("FileVersion"),
     }
+}
+
+/// The `len` units at `ptr`, those of them that lie in `data`: any program
+/// can hold a version resource that states other lengths than it has.
+#[cfg(windows)]
+fn units_within(data: &[u8], ptr: *const u16, len: usize) -> &[u16] {
+    let Some(at) = (ptr as usize)
+        .checked_sub(data.as_ptr() as usize)
+        .filter(|at| *at < data.len() && ptr.is_aligned())
+    else {
+        return &[];
+    };
+    let len = len.min((data.len() - at) / 2);
+    unsafe { std::slice::from_raw_parts(ptr, len) }
 }
 
 #[cfg(windows)]
@@ -838,6 +842,19 @@ mod category_tests {
         // its 0x38-byte size, value length, type, and the start of its key.
         let value: Vec<_> = "WinSCP\0\08\u{c}\u{1}Fil".encode_utf16().collect();
         assert_eq!(version_string(&value).as_deref(), Some("WinSCP"));
+    }
+
+    #[test]
+    fn version_values_outside_their_resource_are_not_read() {
+        let block: Vec<u16> = (1..=8).collect();
+        let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), 16) };
+        let at = |units: usize| block.as_ptr().wrapping_add(units);
+        assert_eq!(units_within(bytes, at(2), 3), [3, 4, 5]);
+        assert_eq!(units_within(bytes, at(6), 1000), [7, 8]);
+        assert!(units_within(bytes, at(8), 1).is_empty());
+        assert!(units_within(bytes, at(0).wrapping_sub(1), 1).is_empty());
+        assert!(units_within(bytes, std::ptr::null(), 4).is_empty());
+        assert_eq!(units_within(&bytes[..15], at(6), 2), [7]);
     }
 
     #[test]
