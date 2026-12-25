@@ -1892,14 +1892,8 @@ mod tests {
 
     #[test]
     fn sensor_reboot_reminder_survives_reload_without_enabling_collection() {
-        let path = std::env::temp_dir().join(format!(
-            "argus-sensor-reboot-{}-{}.json",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let folder = crate::test_dir::TestDir::new("sensor-reboot");
+        let path = folder.path().join("settings.json");
         let sampler = Sampler::inactive();
         for resume in [false, true] {
             let store = SettingsStore::load(path.clone());
@@ -1934,7 +1928,6 @@ mod tests {
             assert!(!saved.sensor_setup_pending);
             assert_eq!(saved.kernel_sensors, resume);
         }
-        std::fs::remove_file(path).unwrap();
     }
 
     /// A process action denied with administrator rights in hand, elevated

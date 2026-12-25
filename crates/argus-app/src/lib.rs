@@ -16,3 +16,5 @@ pub mod sampler;
 pub mod settings;
 mod staging;
 pub mod tasks;
+#[cfg(test)]
+mod test_dir;

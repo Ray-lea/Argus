@@ -267,13 +267,17 @@ pub fn save_window(path: &Path, placement: WindowPlacement) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn path(name: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("argus-pref-{}-{name}.json", std::process::id()))
+    use crate::test_dir::TestDir;
+
+    /// The preferences file of a folder of the test's own.
+    fn path(name: &str) -> (TestDir, std::path::PathBuf) {
+        let folder = TestDir::new(&format!("pref-{name}"));
+        let file = folder.path().join("preferences.json");
+        (folder, file)
     }
     #[test]
     fn updates_preserve_other_preferences() {
-        let file = path("preserve");
-        let _ = fs::remove_file(&file);
+        let (_folder, file) = path("preserve");
         set(&file, "navPosition".into(), "side".into()).unwrap();
         set(
             &file,
@@ -282,12 +286,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(load(&file).unwrap()["navPosition"], "side");
-        fs::remove_file(file).unwrap();
     }
     #[test]
     fn removed_preferences_leave_the_others() {
-        let file = path("remove");
-        let _ = fs::remove_file(&file);
+        let (_folder, file) = path("remove");
         set(&file, "navPosition".into(), "side".into()).unwrap();
         set(&file, "historyRange".into(), "7d".into()).unwrap();
         apply(
@@ -305,15 +307,13 @@ mod tests {
             (&values["navPosition"], &values["view"]),
             (&"side".into(), &"list".into())
         );
-        fs::remove_file(file).unwrap();
     }
     /// What two writes sharing one temporary file left: the later content,
     /// whole, then the end of the longer earlier one.
     #[test]
     fn a_file_with_the_end_of_a_longer_one_after_it_is_repaired() {
-        let file = path("trailing");
+        let (_folder, file) = path("trailing");
         let aside = file.with_extension("json.bad");
-        let _ = fs::remove_file(&aside);
         let damaged = concat!(
             "{\n  \"values\": {\n    \"view\": \"apps\"\n  },\n",
             "  \"window\": {\n    \"rect\": [\n      2747,\n      400,\n      4151,\n      1322\n",
@@ -336,41 +336,31 @@ mod tests {
         assert_eq!(repaired["values"]["page"], "services");
         assert_eq!(window(&file), Some(placement));
         assert_eq!(fs::read(&aside).unwrap(), damaged.as_bytes());
-        fs::remove_file(file).unwrap();
-        fs::remove_file(aside).unwrap();
     }
     #[test]
     fn a_file_without_an_object_is_kept_aside_and_started_over() {
-        let file = path("broken");
+        let (_folder, file) = path("broken");
         let aside = file.with_extension("json.bad");
-        let _ = fs::remove_file(&aside);
         fs::write(&file, b"{broken").unwrap();
         assert!(load(&file).is_err());
         set(&file, "view".into(), "list".into()).unwrap();
         let values = load(&file).unwrap();
         assert_eq!((values.len(), &values["view"]), (1, &"list".into()));
         assert_eq!(fs::read(&aside).unwrap(), b"{broken");
-        fs::remove_file(file).unwrap();
-        fs::remove_file(aside).unwrap();
     }
     #[test]
     fn a_damaged_file_is_not_written_over_unless_kept_aside() {
-        let file = path("unkept");
+        let (_folder, file) = path("unkept");
         let aside = file.with_extension("json.bad");
-        let _ = fs::remove_dir_all(&aside);
         // A folder in the copy's place: the copy fails.
         fs::create_dir_all(&aside).unwrap();
         fs::write(&file, b"{broken").unwrap();
         assert!(set(&file, "view".into(), "list".into()).is_err());
         assert_eq!(fs::read(&file).unwrap(), b"{broken");
-        fs::remove_file(file).unwrap();
-        fs::remove_dir_all(aside).unwrap();
     }
     #[test]
     fn a_save_leaves_no_temporary_file() {
-        let directory = path("staging");
-        let _ = fs::remove_dir_all(&directory);
-        let file = directory.join("preferences.json");
+        let (folder, file) = path("staging");
         set(&file, "view".into(), "list".into()).unwrap();
         save_window(
             &file,
@@ -380,12 +370,11 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
-        fs::remove_dir_all(directory).unwrap();
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
     }
     #[test]
     fn the_layout_of_earlier_releases_is_read_and_kept() {
-        let file = path("release");
+        let (_folder, file) = path("release");
         fs::write(
             &file,
             br#"{"values":{"sort":{"key":"mem","desc":false}},"window":{"rect":[-1500,40,-200,850],"maximized":true}}"#,
@@ -406,7 +395,6 @@ mod tests {
         save_window(&file, moved).unwrap();
         assert_eq!(window(&file), Some(moved));
         assert_eq!(load(&file).unwrap()["sort"]["key"], "mem");
-        fs::remove_file(file).unwrap();
     }
     #[test]
     fn geometry_rejects_corruption_and_preserves_negative_monitor_coordinates() {
