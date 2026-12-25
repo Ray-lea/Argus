@@ -40,6 +40,7 @@ mod nt;
 pub mod os_message;
 #[cfg(windows)]
 mod package;
+pub mod packed;
 #[cfg(windows)]
 mod paths;
 #[cfg(windows)]

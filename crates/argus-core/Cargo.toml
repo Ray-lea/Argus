@@ -22,6 +22,10 @@ miniz_oxide = "0.9.1"
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = "1.0.154"
 
+[build-dependencies]
+miniz_oxide = "0.9.1"
+serde_json = "1.0.154"
+
 [target.'cfg(windows)'.dependencies]
 png = "0.18.1"
 windows = { workspace = true }

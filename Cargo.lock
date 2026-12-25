@@ -455,6 +455,7 @@ dependencies = [
  "argus-plugin",
  "base64 0.23.1",
  "log",
+ "miniz_oxide 0.9.1",
  "serde",
  "serde_json",
  "time",
