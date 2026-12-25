@@ -1,10 +1,10 @@
 // The ignored tests that need a real machine and may change it: live
 // collectors, scheduled tasks, the Recycle Bin, owned helper processes,
-// windows on an inactive desktop. They are marked #[ignore] so that
-// `cargo test` on a development machine leaves them out; the nightly workflow
-// runs them on a disposable runner (scripts/live-tests.mjs). Tests that are
-// only child processes of another test are not listed: run on their own they
-// fail by design.
+// windows on an inactive desktop; and a test too long for every run. They are
+// marked #[ignore] so that `cargo test` on a development machine leaves them
+// out; the nightly workflow runs them on a disposable runner
+// (scripts/live-tests.mjs). Tests that are only child processes of another
+// test are not listed: run on their own they fail by design.
 //
 // Values in braces are filled in by the runner: {argus} the development
 // build of argus.exe, {account} the current account, {secondVolume} a
@@ -50,6 +50,12 @@ export const GROUPS = [
     about: "GDI objects of the process while icons are extracted again and again",
     cargo: ["-p", "argus-core", "--lib"],
     tests: ["meta::category_tests::resource_soak_icon_extraction"],
+  },
+  {
+    name: "watch file soak",
+    about: "the size of a program watch file recorded over ten times its capacity",
+    cargo: ["-p", "argus-core", "--lib"],
+    tests: ["history::watch::store::tests_budget_compaction::ten_times_capacity_random_segment_sizes_keep_file_bounded"],
   },
   {
     name: "history across volumes",
