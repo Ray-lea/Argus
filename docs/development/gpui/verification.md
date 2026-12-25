@@ -160,7 +160,7 @@ cargo build --release -p argus-window-probe --features capture
 
 实时数据下，采样与移动的曲线让窗口一直忙碌，因此步骤默认不等待空闲，只在写了 `"settle": true` 的步骤上等待。
 
-不认识 `settle` 的旧构建（`--executable` 指定的对照程序）不回答，脚本在首次无回复后改为每步固定停顿 600 ms。
+以 `--executable` 指定 0.9.0 之前的构建作对照时，加上 `--legacy-controls`：不认识 `settle` 的构建（0.7.0 之前）不回答，脚本在首次无回复后改为每步固定停顿 600 ms。不加该参数时，任何一次无回复都使这次运行失败。
 
 ### 自动检查
 
@@ -170,7 +170,7 @@ cargo build --release -p argus-window-probe --features capture
 
 在已等待空闲的截图步骤（`capture`、`captureFlyout`、`captureWindow`）之后，以及无截图但写了 `"audit": true` 且已等待空闲的步骤上，脚本发送[测试控制](test-controls.md#检查与诊断) `inspectText` 检查全部窗口的文字排版。写了 `"settle": false`（模拟快照下同时写了 `"audit": true` 的除外）或实时数据下未写 `"settle": true` 的步骤不执行文字审计。挂起请求等有意持续转动的画面永远等不到空闲，这类步骤写 `"settle": false`，否则记为未静止。
 
-步骤写 `"audit": false` 可跳过该步，步骤文件写 `run.audit: false` 关闭整个文件的文字审计，命令行 `--no-audit` 关闭全部文字审计。不认识 `inspectText` 的旧构建在首次 5 秒超时后不再审计，状态记为 `unsupported`，不算失败。
+步骤写 `"audit": false` 可跳过该步，步骤文件写 `run.audit: false` 关闭整个文件的文字审计，命令行 `--no-audit` 关闭全部文字审计。加上 `--legacy-controls` 时，不认识 `inspectText` 的旧构建在首次 5 秒超时后不再审计，状态记为 `unsupported`，不算失败。
 
 文字审计与四项通用守卫按以下规则判定严重性：
 
