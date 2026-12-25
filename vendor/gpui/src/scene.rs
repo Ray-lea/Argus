@@ -57,7 +57,7 @@ struct Layer {
     /// Whether a native view was painted in the layer, which then can't be
     /// drawn as one: what was painted after the view has to cover it.
     has_native_view: bool,
-    overlay: Option<Option<(OverlayFade, Hsla)>>,
+    overlay: Option<(OverlayFade, Hsla)>,
     reserved: bool,
 }
 
@@ -74,7 +74,7 @@ pub struct Scene {
     pub sample_only_charts: bool,
     /// Draw order of a full-window translucent overlay to composite separately.
     pub composition_overlay: Option<DrawOrder>,
-    /// A solid fill at the overlay boundary that the compositor can animate.
+    /// The solid fill of that overlay, which the compositor can animate.
     pub overlay_fade: Option<(OverlayFade, Hsla)>,
     /// Source geometry of retained load bars, indexed after scene sorting.
     pub retained_bars: std::collections::BTreeMap<usize, RetainedBar>,
@@ -406,7 +406,9 @@ impl Scene {
                 PaintOperation::FadingQuad(fade, quad) => self.insert_fading_quad(*fade, *quad),
                 PaintOperation::StartLayer => self.push_layer(),
                 PaintOperation::ReservedLayer(bounds) => self.push_reserved_layer(*bounds),
-                PaintOperation::CompositionOverlay(fade) => self.mark_composition_overlay(*fade),
+                PaintOperation::CompositionOverlay(fade, color) => {
+                    self.mark_composition_overlay(*fade, *color)
+                }
                 PaintOperation::EndLayer => self.pop_layer(),
                 PaintOperation::PushTransform(transform) => self.push_transform(*transform),
                 PaintOperation::PushLiveTransform {
@@ -611,7 +613,7 @@ pub(crate) enum PaintOperation {
     FadingQuad(OverlayFade, Quad),
     StartLayer,
     ReservedLayer(Bounds<ScaledPixels>),
-    CompositionOverlay(Option<(OverlayFade, Hsla)>),
+    CompositionOverlay(OverlayFade, Hsla),
     EndLayer,
     PushTransform(VisualTransform),
     /// A [`LiveTransform`] about `anchor` (device pixels), read again on every replay.

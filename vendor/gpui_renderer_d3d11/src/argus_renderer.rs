@@ -661,13 +661,11 @@ impl D3D11Renderer {
         // compositor visuals compare with the last rendered frame as well.
         self.fresh.extend(self.atlas.take_fresh_tiles());
         self.chart_motion.observe(scene, software);
-        if let Some(order) = scene.composition_overlay
-            && scene
-                .overlay_fade
-                .is_none_or(|(fade, _)| !fade.duration.is_zero())
+        if let (Some(order), Some(fade)) = (scene.composition_overlay, scene.overlay_fade)
+            && !fade.0.duration.is_zero()
             && self.supports_composition_overlay()
         {
-            match self.present_composition_overlay(scene, order) {
+            match self.present_composition_overlay(scene, order, fade) {
                 Ok(()) => return Ok(PresentOutcome::Presented),
                 Err(error) => {
                     log::warn!("Presenting composition overlay: {error:#}");

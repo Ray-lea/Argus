@@ -18,11 +18,11 @@ impl Scene {
         *self.paint_operations.last_mut().unwrap() = PaintOperation::ReservedLayer(bounds);
     }
 
-    pub(crate) fn mark_composition_overlay(&mut self, fade: Option<(OverlayFade, Hsla)>) {
+    pub(crate) fn mark_composition_overlay(&mut self, fade: OverlayFade, color: Hsla) {
         if let Some(&index) = self.layer_stack.last() {
-            self.layers[index].overlay = Some(fade);
+            self.layers[index].overlay = Some((fade, color));
             self.paint_operations
-                .push(PaintOperation::CompositionOverlay(fade));
+                .push(PaintOperation::CompositionOverlay(fade, color));
         }
     }
 
@@ -34,7 +34,7 @@ impl Scene {
                 && self.composition_overlay.is_none()
             {
                 self.composition_overlay = Some(order);
-                self.overlay_fade = fade;
+                self.overlay_fade = Some(fade);
             }
             order
         } else {
