@@ -13,7 +13,6 @@ export const WINGET_SCHEMA = "1.28.0";
 export const WINGET_DEFAULT_LOCALE = "en-US";
 export const WINGET_LOCALES = ["en-US", "zh-CN"];
 export const MINIMUM_OS_VERSION = "10.0.19045.0";
-export const SCOOP_NAME = "argus";
 export const WINGET_MAX_RELEASE_NOTES = 10_000;
 
 // Some hosted validators compare schema URLs against an older embedded schema.
