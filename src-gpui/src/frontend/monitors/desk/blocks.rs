@@ -189,12 +189,21 @@ pub(super) fn shared_unit(values: &[Value]) -> Option<String> {
 /// right in any interface; past a limit both in its colour.
 pub(super) fn written(text: &str, value: &Value, size: Face, weight: FontWeight, i: &Inks) -> Div {
     let level = i.level(value.level);
+    // A reading with no sample shows the dash whatever the mode: it is not a
+    // normal value, so it keeps the muted tone instead of the mode's.
+    let missing = text == argus_core::i18n::text("format.missing");
     let figure = if value.quiet {
         i.faint
+    } else if missing {
+        i.muted
     } else {
         level.unwrap_or_else(|| i.normal(value.metric))
     };
-    let unit = level.unwrap_or(i.muted);
+    let unit = if missing {
+        i.muted
+    } else {
+        level.unwrap_or(i.muted)
+    };
     let display = (size.display && !value.quiet).then(theme::display_font);
     let shown = div().flex().flex_none().items_baseline().children(
         pieces(text)
