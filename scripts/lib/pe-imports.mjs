@@ -23,6 +23,8 @@ function layout(data) {
   const sections = [];
   for (let i = 0, at = optional + optionalSize; i < sectionCount; i++, at += 40)
     sections.push({
+      name: data.toString("latin1", at, at + 8).replace(/\0+$/, ""),
+      stored: data.readUInt32LE(at + 16),
       va: data.readUInt32LE(at + 12),
       size: Math.max(data.readUInt32LE(at + 8), data.readUInt32LE(at + 16)),
       raw: data.readUInt32LE(at + 20),
@@ -44,7 +46,12 @@ function layout(data) {
     if (end < 0) throw new Error("Unterminated string");
     return data.toString("latin1", at, end);
   };
-  return { wide, offset, directory, string };
+  return { wide, sections, offset, directory, string };
+}
+
+/** The sections with the bytes they take in the file. */
+export function peSections(data) {
+  return layout(data).sections.map(({ name, stored }) => ({ name, size: stored }));
 }
 
 function thunks(data, pe, rva) {

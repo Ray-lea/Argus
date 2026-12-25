@@ -1,10 +1,12 @@
 // Render and compile the native NSIS installer. No application is launched here.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { t } from "./lib/console-language.mjs";
 import { installerStrings } from "./lib/installer-locales.mjs";
 import { cleanupTestProfile } from "./lib/owned-test.mjs";
+import { sizeReport } from "./lib/package-size.mjs";
 import { verifyComctl32Imports } from "./lib/pe-imports.mjs";
 import { parseArchFlag, resolveWindowsTarget, verifyPeArchitecture } from "./lib/windows-target.mjs";
 const root = resolve(import.meta.dirname, "..");
@@ -104,6 +106,16 @@ function readCrossVersionInfo(binary, version) {
   return validateBuildInfo({ version, build: parsed.build, buildKind, fileVersion: parsed.fileVersion }, version);
 }
 
+/** Prints the sizes, and warns about one over its budget. Never fails the build. */
+function reportSize(arch, program, installer) {
+  const budget = JSON.parse(readFileSync(join(root, "packaging/size-budget.json"), "utf8"));
+  const { table, warnings } = sizeReport(arch, program, installer, budget[arch]);
+  console.log(table);
+  for (const warning of warnings) console.log(process.env.GITHUB_ACTIONS ? `::warning::${warning}` : `${t("[提醒]", "[warning]")} ${warning}`);
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, [`### ${t("程序体积", "Package size")}`, table, ...warnings.map((warning) => `> [!WARNING]\n> ${warning}`)].join("\n\n") + "\n\n");
+}
+
 export function bundle(argv = process.argv.slice(2)) {
   if (process.platform !== "win32")
     throw Error("Native installer packaging currently supports Windows.");
@@ -146,6 +158,7 @@ export function bundle(argv = process.argv.slice(2)) {
   });
   if (result.error) throw result.error;
   if (result.status !== 0) throw Error(`NSIS failed (${result.status})`);
+  reportSize(target.arch, image, statSync(output).size);
   console.log(output);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) bundle();

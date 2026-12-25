@@ -21,6 +21,8 @@ CI 的 `check.yml` 运行同一项检查；`pnpm verify` 在这三个包有改�
 
 `scripts/build.mjs` 先构建任务管理器启动器与恢复程序，再将它们嵌入 `argus.exe`。`scripts/bundle.mjs` 调用 NSIS 生成安装包，并校验主程序 PE 架构，以及主程序从 `comctl32.dll` 导入的函数在系统自带的 5.82 版中均存在（原因见[程序资源与图标](#程序资源与图标)）。
 
+`bundle.mjs` 最后列出主程序、安装包与主程序各节的大小，并与 `packaging/size-budget.json` 中该架构的预算比较。超出预算 5% 以上时给出提醒，不中止构建；在 GitHub Actions 中，结果同时写入作业摘要。体积按预期增长时，在同一提交中更新预算。
+
 两个脚本的参数：
 
 | 参数 | 适用的脚本 | 作用 |
