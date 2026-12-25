@@ -23,7 +23,6 @@
     "restore": "還原預設顯示"
   },
   "cpu": {
-    "coreType": "核心類型",
     "coreKind": {
       "p": "效能核心",
       "e": "效率核心",
@@ -40,19 +39,9 @@
       "lp": "僅低功耗效率核心"
     },
     "filterAll": "全部",
-    "filterTitle": {
-      "all": "顯示所有邏輯處理器",
-      "p": "只顯示效能核心（P 核心）",
-      "e": "只顯示效率核心（E 核心）",
-      "lp": "只顯示低功耗效率核心（LP E 核心）"
-    },
     "graph": "CPU 圖表",
     "overall": "整體",
     "logical": "多核心",
-    "modeTitle": {
-      "overall": "所有邏輯處理器的整體使用率",
-      "logical": "每個邏輯處理器一張折線圖"
-    },
     "pages": "CPU 頁面",
     "page": {
       "overview": "概觀",
@@ -60,8 +49,7 @@
     },
     "filterShort": {
       "p": "P 核心",
-      "e": "E 核心",
-      "lp": "LP E 核心"
+      "e": "E 核心"
     },
     "utilizationChart": "使用率 %",
     "total": "總計",

@@ -31,7 +31,6 @@
     "restore": "Ripristina vista predefinita"
   },
   "cpu": {
-    "coreType": "Tipo di core",
     "coreKind": {
       "p": "P-core",
       "e": "E-core",
@@ -48,19 +47,9 @@
       "lp": "Solo LP E-core"
     },
     "filterAll": "Tutti",
-    "filterTitle": {
-      "all": "Mostra tutti i processori logici",
-      "p": "Mostra solo i core ad alte prestazioni (P-core)",
-      "e": "Mostra solo i core ad alta efficienza (E-core)",
-      "lp": "Mostra solo i core ad alta efficienza a basso consumo (LP E-core)"
-    },
     "graph": "Grafico CPU",
     "overall": "Complessivo",
     "logical": "Logici",
-    "modeTitle": {
-      "overall": "Utilizzo combinato di tutti i processori logici",
-      "logical": "Un grafico per processore logico"
-    },
     "pages": "Pagine CPU",
     "page": {
       "overview": "Riepilogo",
@@ -68,8 +57,7 @@
     },
     "filterShort": {
       "p": "P-core",
-      "e": "E-core",
-      "lp": "LP E-core"
+      "e": "E-core"
     },
     "utilizationChart": "% Utilizzo",
     "total": "Totale",

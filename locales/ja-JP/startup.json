@@ -11,9 +11,6 @@
     "systemTask": "スケジュールされたタスク（SYSTEM）",
     "otherTask": "スケジュールされたタスク（他のユーザー）"
   },
-  "menu": {
-    "copyCommand": "コマンドをコピー"
-  },
   "delete": {
     "title": "スタートアップ アプリ {name} を削除しますか？",
     "registry": "{location} から「{entry}」を削除します。この操作は元に戻せません。プログラム自体は残ります。",

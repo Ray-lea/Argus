@@ -30,8 +30,7 @@
     "openConsoleTitle": "Windows 서비스 관리 콘솔 열기"
   },
   "menu": {
-    "startType": "시작 유형: {type}",
-    "copyName": "서비스 이름 복사"
+    "startType": "시작 유형: {type}"
   },
   "delete": {
     "title": "‘{name}’ 서비스를 삭제할까요?",

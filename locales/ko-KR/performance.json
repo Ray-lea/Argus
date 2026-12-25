@@ -23,7 +23,6 @@
     "restore": "기본 표시 설정으로 복원"
   },
   "cpu": {
-    "coreType": "코어 유형",
     "coreKind": {
       "p": "성능 코어",
       "e": "효율 코어",
@@ -40,19 +39,9 @@
       "lp": "LP E 코어만"
     },
     "filterAll": "전체",
-    "filterTitle": {
-      "all": "모든 논리 프로세서 표시",
-      "p": "성능 코어(P 코어)만 표시",
-      "e": "효율 코어(E 코어)만 표시",
-      "lp": "저전력 효율 코어(LP E 코어)만 표시"
-    },
     "graph": "CPU 그래프",
     "overall": "전체",
     "logical": "논리 프로세서별",
-    "modeTitle": {
-      "overall": "모든 논리 프로세서의 전체 사용률",
-      "logical": "논리 프로세서별 사용률 그래프"
-    },
     "pages": "CPU 페이지",
     "page": {
       "overview": "개요",
@@ -60,8 +49,7 @@
     },
     "filterShort": {
       "p": "P 코어",
-      "e": "E 코어",
-      "lp": "LP E 코어"
+      "e": "E 코어"
     },
     "utilizationChart": "사용률 %",
     "total": "전체",

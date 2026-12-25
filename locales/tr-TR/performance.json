@@ -29,7 +29,6 @@
     "restore": "Varsayılan görünümü geri yükle"
   },
   "cpu": {
-    "coreType": "Çekirdek türü",
     "coreKind": {
       "p": "P çekirdekleri",
       "e": "E çekirdekleri",
@@ -46,19 +45,9 @@
       "lp": "Yalnızca LP E çekirdekleri"
     },
     "filterAll": "Tümü",
-    "filterTitle": {
-      "all": "Tüm mantıksal işlemcileri göster",
-      "p": "Yalnızca performans çekirdeklerini (P çekirdekleri) göster",
-      "e": "Yalnızca verimli çekirdekleri (E çekirdekleri) göster",
-      "lp": "Yalnızca düşük güçlü verimli çekirdekleri (LP E çekirdekleri) göster"
-    },
     "graph": "CPU grafiği",
     "overall": "Genel",
     "logical": "Mantıksal",
-    "modeTitle": {
-      "overall": "Tüm mantıksal işlemcilerin birlikte kullanımı",
-      "logical": "Her mantıksal işlemci için bir grafik"
-    },
     "pages": "CPU sayfaları",
     "page": {
       "overview": "Genel bakış",
@@ -66,8 +55,7 @@
     },
     "filterShort": {
       "p": "P çekirdekleri",
-      "e": "E çekirdekleri",
-      "lp": "LP E çekirdekleri"
+      "e": "E çekirdekleri"
     },
     "utilizationChart": "% Kullanım",
     "total": "Toplam",

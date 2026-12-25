@@ -11,9 +11,6 @@
     "systemTask": "Attività pianificata (SYSTEM)",
     "otherTask": "Attività pianificata (altro utente)"
   },
-  "menu": {
-    "copyCommand": "Copia comando"
-  },
   "delete": {
     "title": "Eliminare l'app di avvio {name}?",
     "registry": "«{entry}» verrà rimosso da {location}. L'operazione non può essere annullata; il programma stesso viene mantenuto.",

@@ -27,7 +27,6 @@
     "restore": "既定の表示に戻す"
   },
   "cpu": {
-    "coreType": "コアタイプ",
     "coreKind": {
       "p": "P-コア",
       "e": "E-コア",
@@ -44,19 +43,9 @@
       "lp": "LP E-コアのみ"
     },
     "filterAll": "すべて",
-    "filterTitle": {
-      "all": "すべての論理プロセッサを表示",
-      "p": "高性能コア（P コア）のみを表示",
-      "e": "高効率コア（E コア）のみを表示",
-      "lp": "低消費電力の高効率コア（LP E コア）のみを表示"
-    },
     "graph": "CPUグラフ",
     "overall": "全体",
     "logical": "マルチコア",
-    "modeTitle": {
-      "overall": "すべての論理プロセッサの全体使用率",
-      "logical": "論理プロセッサごとに 1 つのチャート"
-    },
     "pages": "CPUページ",
     "page": {
       "overview": "概要",
@@ -64,8 +53,7 @@
     },
     "filterShort": {
       "p": "P-コア",
-      "e": "E-コア",
-      "lp": "LP E-コア"
+      "e": "E-コア"
     },
     "utilizationChart": "使用率（%）",
     "total": "合計",

@@ -29,7 +29,6 @@
     "restore": "Standardansicht wiederherstellen"
   },
   "cpu": {
-    "coreType": "Kerntyp",
     "coreKind": {
       "p": "P-Kerne",
       "e": "E-Kerne",
@@ -46,19 +45,9 @@
       "lp": "Nur LP-E-Kerne"
     },
     "filterAll": "Alle",
-    "filterTitle": {
-      "all": "Alle logischen Prozessoren anzeigen",
-      "p": "Nur Leistungskerne (P-Kerne) anzeigen",
-      "e": "Nur effiziente Kerne (E-Kerne) anzeigen",
-      "lp": "Nur stromsparende effiziente Kerne (LP-E-Kerne) anzeigen"
-    },
     "graph": "CPU-Diagramm",
     "overall": "Gesamt",
     "logical": "Mehrkern",
-    "modeTitle": {
-      "overall": "Auslastung aller logischen Prozessoren zusammen",
-      "logical": "Ein Diagramm pro logischem Prozessor"
-    },
     "pages": "CPU-Seiten",
     "page": {
       "overview": "Übersicht",
@@ -66,8 +55,7 @@
     },
     "filterShort": {
       "p": "P-Kerne",
-      "e": "E-Kerne",
-      "lp": "LP-E-Kerne"
+      "e": "E-Kerne"
     },
     "utilizationChart": "% Auslastung",
     "total": "Gesamt",

@@ -29,7 +29,6 @@
     "restore": "Restore default view"
   },
   "cpu": {
-    "coreType": "Core type",
     "coreKind": {
       "p": "P-cores",
       "e": "E-cores",
@@ -46,19 +45,9 @@
       "lp": "LP E-cores only"
     },
     "filterAll": "All",
-    "filterTitle": {
-      "all": "Show all logical processors",
-      "p": "Show performance cores (P-cores) only",
-      "e": "Show efficient cores (E-cores) only",
-      "lp": "Show low-power efficient cores (LP E-cores) only"
-    },
     "graph": "CPU graph",
     "overall": "Overall",
     "logical": "Logical",
-    "modeTitle": {
-      "overall": "Utilization of all logical processors together",
-      "logical": "One chart per logical processor"
-    },
     "pages": "CPU pages",
     "page": {
       "overview": "Overview",
@@ -66,8 +55,7 @@
     },
     "filterShort": {
       "p": "P-cores",
-      "e": "E-cores",
-      "lp": "LP E-cores"
+      "e": "E-cores"
     },
     "utilizationChart": "% Utilization",
     "total": "Total",

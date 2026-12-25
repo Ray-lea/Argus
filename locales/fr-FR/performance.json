@@ -31,7 +31,6 @@
     "restore": "Rétablir l’affichage par défaut"
   },
   "cpu": {
-    "coreType": "Type de cœur",
     "coreKind": {
       "p": "Cœurs P",
       "e": "Cœurs E",
@@ -48,19 +47,9 @@
       "lp": "Cœurs LP E uniquement"
     },
     "filterAll": "Tous",
-    "filterTitle": {
-      "all": "Afficher tous les processeurs logiques",
-      "p": "Afficher uniquement les cœurs de performances (cœurs P)",
-      "e": "Afficher uniquement les cœurs efficaces (cœurs E)",
-      "lp": "Afficher uniquement les cœurs efficaces basse consommation (cœurs LP E)"
-    },
     "graph": "Graphique CPU",
     "overall": "Global",
     "logical": "Multicœur",
-    "modeTitle": {
-      "overall": "Utilisation de tous les processeurs logiques ensemble",
-      "logical": "Un graphique par processeur logique"
-    },
     "pages": "Pages CPU",
     "page": {
       "overview": "Vue d’ensemble",
@@ -68,8 +57,7 @@
     },
     "filterShort": {
       "p": "Cœurs P",
-      "e": "Cœurs E",
-      "lp": "Cœurs LP E"
+      "e": "Cœurs E"
     },
     "utilizationChart": "% d’utilisation",
     "total": "Total",

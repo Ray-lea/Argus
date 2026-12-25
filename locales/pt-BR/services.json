@@ -30,8 +30,7 @@
     "openConsoleTitle": "Abrir o console de Serviços do Windows"
   },
   "menu": {
-    "startType": "Tipo de inicialização: {type}",
-    "copyName": "Copiar nome do serviço"
+    "startType": "Tipo de inicialização: {type}"
   },
   "delete": {
     "title": "Excluir serviço {name}?",

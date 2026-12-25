@@ -31,7 +31,6 @@
     "restore": "Restaurar vista predeterminada"
   },
   "cpu": {
-    "coreType": "Tipo de núcleo",
     "coreKind": {
       "p": "Núcleos P",
       "e": "Núcleos E",
@@ -48,19 +47,9 @@
       "lp": "Solo núcleos LP E"
     },
     "filterAll": "Todos",
-    "filterTitle": {
-      "all": "Mostrar todos los procesadores lógicos",
-      "p": "Mostrar solo núcleos de rendimiento (P)",
-      "e": "Mostrar solo núcleos de eficiencia (E)",
-      "lp": "Mostrar solo núcleos de eficiencia de bajo consumo (LP E)"
-    },
     "graph": "Gráfico de CPU",
     "overall": "Total",
     "logical": "Multinúcleo",
-    "modeTitle": {
-      "overall": "Utilización de todos los procesadores lógicos juntos",
-      "logical": "Un gráfico por procesador lógico"
-    },
     "pages": "Páginas de CPU",
     "page": {
       "overview": "Resumen",
@@ -68,8 +57,7 @@
     },
     "filterShort": {
       "p": "Núcleos P",
-      "e": "Núcleos E",
-      "lp": "Núcleos LP E"
+      "e": "Núcleos E"
     },
     "utilizationChart": "% de utilización",
     "total": "Total",

@@ -30,8 +30,7 @@
     "openConsoleTitle": "Windows Hizmetler konsolunu aç"
   },
   "menu": {
-    "startType": "Başlangıç türü: {type}",
-    "copyName": "Hizmet adını kopyala"
+    "startType": "Başlangıç türü: {type}"
   },
   "delete": {
     "title": "{name} hizmeti silinsin mi?",

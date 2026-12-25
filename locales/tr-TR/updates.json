@@ -41,7 +41,6 @@
     "collapseAll": "Tümünü daralt",
     "earlier": "Önceki sürümlerin notları GitHub'da.",
     "empty": "Burada gösterilecek sürüm notu yok; GitHub'daki sürümlere bakın.",
-    "language": "Bu sürüm notlarının bir kısmı yalnızca Çince olarak mevcut.",
     "hint": "Yükleme için yönetici izni gerekir. Argus kısa süreliğine kapanır ve yükleme bittiğinde aynı sayfada yeniden açılır.",
     "portable": "Taşınabilir sürüm otomatik olarak güncellenmez. Yeni sürümü sürüm sayfasından indirin.",
     "github": "GitHub'da görüntüle",
