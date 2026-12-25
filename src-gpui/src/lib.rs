@@ -490,6 +490,7 @@ pub fn run() -> anyhow::Result<()> {
     if update_worker {
         updater::start(&host);
     }
+    admin::follow_layout(&host, options.test);
     options.hidden |= updater::take_relaunch_hidden(&host);
     log_start(options.hidden);
     memory_report::start(started, {
