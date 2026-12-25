@@ -3,6 +3,7 @@
 // images the pages link to. Files are written only when they change, so a
 // running development server reloads just what moved.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { readFile, readdir, glob } from "node:fs/promises";
 import { join, posix } from "node:path";
 import MarkdownIt from "markdown-it";
@@ -39,6 +40,33 @@ const icons = { stable: "BookMarked", dev: "GitBranch" };
 // Read a repository file from the working tree (development) or from the documented commit.
 const source = (docs, file) =>
   docs.worktree ? readFile(join(root, file)) : fileAt(docs.ref, file);
+const commitOf = (name) => git(["rev-parse", "--verify", name + "^{commit}"]).toString().trim();
+// Where the development edition reads its documents.
+const developmentSource = (worktree) => ({ requested: worktree ? "HEAD" : process.env.ARGUS_DOCS_DEV_REF, worktree });
+
+// The date of the last commit that touched each document, from one git call.
+function lastChanged(ref, docsDir) {
+  const updated = {};
+  let date = "";
+  for (const line of git(["log", "--format=%x00%cs", "--name-only", ref, "--", docsDir])
+    .toString()
+    .split("\n")) {
+    if (line.startsWith("\0")) date = line.slice(1);
+    else if (line && !updated[line]) updated[line] = date;
+  }
+  return updated;
+}
+
+// The pages the stable edition of a release takes from the development
+// edition's commit, for text that must not wait for the next release. An entry
+// applies to the tag it names alone, so the next release leaves it behind.
+const corrections = JSON.parse(readFileSync(join(websiteRoot, "docs-corrections.json"), "utf8"));
+export function correctedPages(tag, names, docsDir = "docs", table = corrections) {
+  const files = (table[tag] ?? []).filter((file) => file.startsWith(docsDir + "/"));
+  for (const file of files)
+    if (!names.includes(file)) throw Error("docs-corrections.json names a page " + tag + " does not have: " + file);
+  return new Set(files);
+}
 
 export function routeFor(file, base, docsDir = "docs") {
   return (
@@ -270,11 +298,9 @@ export function editionMetas(edition, docsDir = "docs") {
   return metas;
 }
 
-async function prepareEdition({ id, label, requested, worktree, docsDir = "docs", docsLang = "zh" }, written) {
+async function prepareEdition({ id, label, requested, worktree, docsDir = "docs", docsLang = "zh", tag, development }, written) {
   const base = docsLang === "en" ? basesEn[id] : bases[id];
-  const ref = git(["rev-parse", "--verify", requested + "^{commit}"])
-    .toString()
-    .trim();
+  const ref = commitOf(requested);
   const docs = { ref, worktree };
   const names = (
     worktree
@@ -283,6 +309,9 @@ async function prepareEdition({ id, label, requested, worktree, docsDir = "docs"
           .toString()
           .split("\0")
   ).filter((f) => f.startsWith(docsDir + "/") && f.endsWith(".md") && !f.endsWith("/AGENTS.md"));
+  const corrected = tag ? correctedPages(tag, names, docsDir) : new Set();
+  const correction = corrected.size ? { ref: commitOf(development.requested), worktree: development.worktree } : docs;
+  const sourceOf = (file) => (corrected.has(file) ? correction : docs);
   const routes = Object.fromEntries(names.map((file) => [file, routeFor(file, base, docsDir)]));
   const indexFile = docsDir + "/README.md";
   if (!routes[indexFile]) throw Error("Missing " + label + " documentation index");
@@ -296,17 +325,13 @@ async function prepareEdition({ id, label, requested, worktree, docsDir = "docs"
     nav.flatMap((group) => group.items.flatMap((i) => [i, ...(i.children ?? [])])).map((i) => [i.file, i.label]),
   );
   const opensFolder = folderPages(nav);
-  // One git call gives the date of the last commit that touched each document in this edition.
-  const updated = {};
-  let date = "";
-  for (const line of git(["log", "--format=%x00%cs", "--name-only", ref, "--", docsDir])
-    .toString()
-    .split("\n")) {
-    if (line.startsWith("\0")) date = line.slice(1);
-    else if (line && !updated[line]) updated[line] = date;
+  const updated = lastChanged(ref, docsDir);
+  if (corrected.size) {
+    const later = lastChanged(correction.ref, docsDir);
+    for (const file of corrected) updated[file] = later[file];
   }
   for (const file of names) {
-    const page = documentPage(file, (await source(docs, file)).toString(), id, {
+    const page = documentPage(file, (await source(sourceOf(file), file)).toString(), id, {
       updated: updated[file] ?? "",
       label: file === indexFile ? (docsLang === "en" ? "Documentation" : "文档首页") : labels.get(file),
       opensFolder: opensFolder.has(file),
@@ -321,11 +346,13 @@ async function prepareEdition({ id, label, requested, worktree, docsDir = "docs"
       const image = posix.join(posix.dirname(file), href);
       if (!image.startsWith("docs/images/")) throw Error(file + " shows " + href + ": images belong in docs/images/");
       const copy = posix.join(posix.dirname(page.file), href);
-      await putIfChanged(contentDir, copy, await source(docs, image));
+      await putIfChanged(contentDir, copy, await source(sourceOf(file), image));
       written.add(join(contentDir, copy));
     }
   }
   const edition = { id, label, note: notes[docsLang][id], ref, base, folder: folders[id], routes, nav };
+  // The commit each corrected page is from, for its link to GitHub.
+  if (corrected.size) edition.corrected = Object.fromEntries([...corrected].map((file) => [file, correction.ref]));
   for (const [path, json] of Object.entries(editionMetas(edition, docsDir))) {
     const meta = docsDir + "/" + folders[id] + "/" + path;
     await putIfChanged(contentDir, meta, json);
@@ -340,15 +367,21 @@ export function prepareDevelopmentEdition(written, worktree = !process.env.ARGUS
     {
       id: "dev",
       label: "开发版",
-      requested: worktree ? "HEAD" : process.env.ARGUS_DOCS_DEV_REF,
-      worktree,
+      ...developmentSource(worktree),
     },
     written,
   );
 }
-export function prepareStableEdition(written, release) {
+export function prepareStableEdition(written, release, worktree = !process.env.ARGUS_DOCS_DEV_REF) {
   return prepareEdition(
-    { id: "stable", label: "稳定版 " + release.tag, requested: release.tag, worktree: false },
+    {
+      id: "stable",
+      label: "稳定版 " + release.tag,
+      requested: release.tag,
+      worktree: false,
+      tag: release.tag,
+      development: developmentSource(worktree),
+    },
     written,
   );
 }
@@ -357,8 +390,7 @@ export function prepareEnglishDevelopmentEdition(written, worktree = !process.en
     {
       id: "dev",
       label: "Development",
-      requested: worktree ? "HEAD" : process.env.ARGUS_DOCS_DEV_REF,
-      worktree,
+      ...developmentSource(worktree),
       docsDir: "docs-en",
       docsLang: "en",
     },
@@ -375,6 +407,8 @@ export function prepareEnglishStableEdition(written, release, worktree = !proces
       label: "Stable " + release.tag,
       requested: hasStableEn ? release.tag : worktree ? "HEAD" : process.env.ARGUS_DOCS_DEV_REF,
       worktree: !hasStableEn && worktree,
+      tag: release.tag,
+      development: developmentSource(worktree),
       docsDir: "docs-en",
       docsLang: "en",
     },
@@ -605,7 +639,7 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
     assetsWritten.add(join(assetsDir, rel));
   };
   const editions = [
-    await prepareStableEdition(written, release),
+    await prepareStableEdition(written, release, worktree),
     await prepareDevelopmentEdition(written, worktree),
   ];
   const editionsEn = [

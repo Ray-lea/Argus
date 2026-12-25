@@ -98,6 +98,8 @@ export interface Edition {
   base: string;
   folder: string;
   routes: Record<string, string>;
+  /** Pages taken from another commit than `ref`: the commit of each. */
+  corrected?: Record<string, string>;
   nav: { label: string; items: DocLink[] }[];
 }
 // Keep in sync with siteFormat in scripts/paths.mjs.
