@@ -450,16 +450,29 @@ mod native {
         command: &str,
         search_path: Option<&std::ffi::OsStr>,
     ) -> Option<String> {
+        program_of(command, search_path, Path::is_file)
+    }
+
+    pub(super) fn program_of(
+        command: &str,
+        search_path: Option<&std::ffi::OsStr>,
+        mut is_file: impl FnMut(&Path) -> bool,
+    ) -> Option<String> {
         let cmd = command.trim();
         let first = if let Some(rest) = cmd.strip_prefix('"') {
             rest.split('"').next().filter(|s| !s.is_empty())?
         } else {
-            let mut candidates = cmd
-                .match_indices([' ', '\t'])
-                .map(|(i, _)| &cmd[..i])
-                .chain(std::iter::once(cmd))
-                .peekable();
-            let first = *candidates.peek()?;
+            let first = cmd.split([' ', '\t']).next()?;
+            // `CreateProcess` takes a program of at most MAX_PATH characters from a
+            // command line. Every word of a longer one would be looked for on disk,
+            // with ever longer names: seconds for a value of the greatest length.
+            let candidates = std::iter::once(first).chain(
+                cmd.match_indices([' ', '\t'])
+                    .map(|(i, _)| &cmd[..i])
+                    .chain(std::iter::once(cmd))
+                    .skip(1)
+                    .take_while(|candidate| candidate.chars().count() <= MAX_PATH as usize),
+            );
             // When no candidate exists, the shortest one that names a program still
             // shows the whole path of a missing file instead of its first word. The
             // first file extension ends the program: a later one is in an argument.
@@ -468,12 +481,12 @@ mod native {
                 if named.is_none() && file_extension(candidate).is_some() {
                     named = Some(candidate);
                 }
-                if Path::new(candidate).is_file() {
+                if is_file(Path::new(candidate)) {
                     return Some(candidate.to_owned());
                 }
                 let with_exe = format!("{candidate}.exe");
                 if !candidate.to_ascii_lowercase().ends_with(".exe")
-                    && Path::new(&with_exe).is_file()
+                    && is_file(Path::new(&with_exe))
                 {
                     return Some(with_exe);
                 }
@@ -975,6 +988,28 @@ mod tests {
                 "{command}"
             );
         }
+    }
+
+    /// The disk is asked about the names `CreateProcess` can run, however long
+    /// the value is.
+    #[test]
+    fn a_long_unquoted_command_is_not_looked_up_word_by_word() {
+        let asked = |command: &str| {
+            let mut asked = Vec::new();
+            let found = program_of(command, Some("".as_ref()), |path| {
+                asked.push(path.as_os_str().len());
+                false
+            });
+            (asked, found)
+        };
+        let command = format!(r"C:\ArgusMissing\a{}", " a".repeat(16_000));
+        let (names, found) = asked(&command);
+        assert_eq!(found.as_deref(), Some(r"C:\ArgusMissing\a"));
+        assert!((200..=260).contains(&names.len()), "{} names", names.len());
+        assert!(names.iter().all(|len| *len <= 260 + ".exe".len()));
+        // A short one is looked up whole, and a long first word still is.
+        assert_eq!(asked(r"C:\ArgusMissing\a b").0.len(), 4);
+        assert_eq!(asked(&"a".repeat(1000)).0, [1000, 1004]);
     }
 
     #[test]
