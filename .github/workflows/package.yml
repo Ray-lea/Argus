@@ -1,6 +1,6 @@
 # Manual unsigned package builds for real-machine testing without publishing a
 # release or accessing signing credentials. The nightly
-# workflow calls it for both architectures.
+# workflow calls it once for each architecture.
 name: Package
 
 on:
@@ -30,7 +30,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: package-${{ github.ref }}-${{ inputs.arch || 'arm64' }}
+  # The workflow's name is the caller's under workflow_call: a package built by
+  # hand on main does not cancel the nightly's of the same architecture.
+  group: package-${{ github.workflow }}-${{ github.ref }}-${{ inputs.arch || 'arm64' }}
   cancel-in-progress: true
 
 env:

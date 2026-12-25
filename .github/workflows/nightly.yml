@@ -132,17 +132,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/issue-triage.mjs nightly
 
-  package:
+  # Two calls, so that the checks that install the x64 package wait for that
+  # one alone: the ARM64 build takes longer, and its failure is no reason to
+  # skip them.
+  package-x64:
     needs: changes
     if: needs.changes.outputs.changed == 'true'
     uses: ./.github/workflows/package.yml
     with:
-      arch: all
+      arch: x64
+      retention-days: 7
+
+  package-arm64:
+    needs: changes
+    if: needs.changes.outputs.changed == 'true'
+    uses: ./.github/workflows/package.yml
+    with:
+      arch: arm64
       retention-days: 7
 
   upgrade:
     name: Upgrade from the latest release
-    needs: package
+    needs: package-x64
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -178,7 +189,7 @@ jobs:
   # windows-2022 is the generation of Windows 10 (build 20348, before 24H2).
   privileged:
     name: Service and Task Manager replacement (${{ matrix.runner }})
-    needs: package
+    needs: package-x64
     strategy:
       fail-fast: false
       matrix:
@@ -368,7 +379,7 @@ jobs:
 
   summary:
     name: Summary
-    needs: [changes, check, audit, links, triage, package, upgrade, privileged, live, arm64, ui]
+    needs: [changes, check, audit, links, triage, package-x64, package-arm64, upgrade, privileged, live, arm64, ui]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

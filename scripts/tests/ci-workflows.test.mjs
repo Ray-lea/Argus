@@ -42,3 +42,22 @@ test("no npm package is installed where Argus is built, signed and published", (
   // build.mjs, bundle.mjs, evsign.mjs and release.mjs import Node's own modules and files of the repository.
   for (const file of ["package.yml", "signing.yml", "release.yml"]) assert.doesNotMatch(workflows.get(file), /pnpm\/action-setup@|\b(?:pnpm|npm|npx|corepack) (?:install|i|ci|exec|run|dlx|enable)\b/, file);
 });
+
+/** The jobs a job of the nightly workflow waits for. */
+function needsOf(job) {
+  const text = workflows.get("nightly.yml");
+  const block = new RegExp(`^  ${job}:\\r?\\n((?:(?: {3,}.*)?\\r?\\n)*)`, "m").exec(text)?.[1];
+  assert(block, `nightly.yml has no job ${job}`);
+  const needs = /^ {4}needs: *(.*)$/m.exec(block)?.[1] ?? "";
+  return needs.replace(/^\[|\]$/g, "").split(",").map((name) => name.trim()).filter(Boolean);
+}
+
+test("the nightly summary covers every job, and nothing waits for a job that is not there", () => {
+  const jobs = jobsOf(workflows.get("nightly.yml")).map(({ name }) => name);
+  assert.deepEqual(needsOf("summary").sort(), jobs.filter((name) => name !== "summary").sort());
+  for (const job of jobs) for (const needed of needsOf(job)) assert(jobs.includes(needed), `${job} needs ${needed}`);
+});
+
+test("the checks that install the x64 package do not wait for the ARM64 one", () => {
+  for (const job of ["upgrade", "privileged"]) assert.deepEqual(needsOf(job), ["package-x64"], job);
+});
