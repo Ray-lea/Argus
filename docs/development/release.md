@@ -61,7 +61,7 @@ nightly 的任务如下：
 
 | 任务 | 运行器 | 内容 |
 | --- | --- | --- |
-| 检查 | `windows-latest` | 调用 `check.yml`，与拉取请求的检查相同，提交信息的检查除外 |
+| 检查 | `windows-latest`、`ubuntu-latest` | 调用 `check.yml`，与拉取请求的检查相同，提交信息的检查除外 |
 | 安全审计 | `ubuntu-latest` | `main` 没有变化时单独运行 `pnpm audit` 与 `cargo audit` |
 | 外部链接 | `ubuntu-latest` | 每晚用 lychee 检查文档中的外部网址，配置见 `lychee.toml` |
 | [issue 整理](#issue-triage) | `ubuntu-latest` | 每晚处理超时提醒与关闭、旧项锁定，每周一更新维护周报 |

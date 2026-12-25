@@ -127,7 +127,7 @@
 > [!CAUTION]
 > 不要在开发机上设置 `ARGUS_DISPOSABLE_MACHINE=1`：设置后，升级、特权服务与实机测试的脚本会改动这台机器。
 
-`upgrade-smoke.mjs`、`privileged-smoke.mjs` 与 `live-tests.mjs` 只在 GitHub Actions 中，或 `ARGUS_DISPOSABLE_MACHINE` 为 `1` 时运行，否则直接退出，见[在实验虚拟机中运行](release.md#在实验虚拟机中运行)。
+`upgrade-smoke.mjs`、`privileged-smoke.mjs` 与 `live-tests.mjs` 只在 GitHub Actions 中，或 `ARGUS_DISPOSABLE_MACHINE` 为 `1` 时运行，否则直接退出，见[在实验虚拟机中运行](release.md#在实验虚拟机中运行)。`live-tests.mjs` 的 `--list` 与 `--build-only` 不运行测试，不受此限制。
 
 需要同时运行第二个官网开发服务器时，把 `ARGUS_NEXT_DIR` 设为另一个目录（如 `.next-<名称>`），并用 `start-website.bat dev --port <端口>` 换用其他端口。用完后删除该目录，并撤销 Next.js 在 `website/tsconfig.json` 的 `include` 中加入的对应项。`website/scripts/build.mjs` 构建时忽略该变量，始终使用 `.next`。
 

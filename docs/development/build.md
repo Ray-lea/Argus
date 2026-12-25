@@ -15,7 +15,7 @@ rustup target add aarch64-apple-darwin   # 仅首次需要
 pnpm check:portable
 ```
 
-CI 的 `check.yml` 运行同一项检查；`pnpm verify` 在这三个包有改动时运行它。
+CI 的 `check.yml` 运行同一项检查；`pnpm verify` 在这四个包有改动时运行它。
 
 ## 构建脚本
 
