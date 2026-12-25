@@ -123,7 +123,12 @@ impl CountingAllocator {
 
 // SAFETY: all operations preserve System's pointer and layout contract.
 // A failed realloc leaves the old allocation (and accounting) intact.
+//
+// The four methods stay out of line: link-time optimization would otherwise
+// paste the accounting into every place that allocates or frees, about
+// 52,000 of them, which made the program 16 MB larger.
 unsafe impl GlobalAlloc for CountingAllocator {
+    #[inline(never)]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let ptr = unsafe { System.alloc(layout) };
         if !ptr.is_null() {
@@ -132,6 +137,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
         ptr
     }
 
+    #[inline(never)]
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         let ptr = unsafe { System.alloc_zeroed(layout) };
         if !ptr.is_null() {
@@ -140,6 +146,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
         ptr
     }
 
+    #[inline(never)]
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         let ptr = unsafe { System.realloc(ptr, layout, new_size) };
         if !ptr.is_null() {
@@ -148,6 +155,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
         ptr
     }
 
+    #[inline(never)]
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         unsafe { System.dealloc(ptr, layout) };
         self.change(-(layout.size() as isize), -1);
