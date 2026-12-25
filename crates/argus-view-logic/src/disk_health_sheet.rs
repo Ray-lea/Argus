@@ -274,13 +274,11 @@ pub fn interface(bus: &str) -> String {
 
 /// The local time of day of a Unix millisecond timestamp.
 pub fn time_of_day(ms: u64) -> String {
-    let offset = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
     time::OffsetDateTime::from_unix_timestamp((ms / 1000) as i64)
-        .map(|t| {
-            let t = t.to_offset(offset);
-            format!("{:02}:{:02}:{:02}", t.hour(), t.minute(), t.second())
-        })
-        .unwrap_or_else(|_| missing())
+        .ok()
+        .and_then(crate::regional::local_time)
+        .map(|t| format!("{:02}:{:02}:{:02}", t.hour(), t.minute(), t.second()))
+        .unwrap_or_else(missing)
 }
 
 /// The drive's condition and the reasons for it, as keys under

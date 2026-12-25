@@ -2067,13 +2067,10 @@ pub(in crate::frontend) fn date_time(unix_ms: f64) -> String {
     if unix_ms <= 0. || !unix_ms.is_finite() {
         return label("format.sinceBoot");
     }
-    let Ok(value) = time::OffsetDateTime::from_unix_timestamp((unix_ms / 1000.).floor() as i64)
-    else {
-        return label("format.missing");
-    };
-    let offset = time::UtcOffset::local_offset_at(value).unwrap_or(time::UtcOffset::UTC);
-    let value = value.to_offset(offset);
-    crate::regional::date_time(value)
+    time::OffsetDateTime::from_unix_timestamp((unix_ms / 1000.).floor() as i64)
+        .ok()
+        .and_then(crate::regional::local_time)
+        .map_or_else(|| label("format.missing"), crate::regional::date_time)
 }
 
 /// A drive's capacity in the chosen byte units.

@@ -153,7 +153,7 @@ fn precise_now_ms() -> f64 {
 fn local(ts: i64) -> Option<time::OffsetDateTime> {
     time::OffsetDateTime::from_unix_timestamp(ts.div_euclid(1000))
         .ok()
-        .map(|t| t.to_offset(time::UtcOffset::local_offset_at(t).unwrap_or(time::UtcOffset::UTC)))
+        .and_then(crate::regional::local_time)
 }
 /// The local midnight starting the day of `ts`: buckets are counted from it, so
 /// that six-hour buckets start at 0, 6, 12 and 18 o'clock.

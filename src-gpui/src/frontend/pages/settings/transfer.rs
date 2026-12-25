@@ -186,13 +186,7 @@ impl Desktop {
             .clone()
             .filter(|v| !v.trim().is_empty())
             .unwrap_or_else(|| label("format.missing"));
-        let time = imported
-            .exported_at
-            .map(|dt| {
-                let offset = time::UtcOffset::local_offset_at(dt).unwrap_or(time::UtcOffset::UTC);
-                crate::regional::date_time(dt.to_offset(offset))
-            })
-            .unwrap_or_else(|| label("format.missing"));
+        let time = exported_at(&imported);
         self.ask(
             label("settings.transfer.confirm.title"),
             tr!(
@@ -245,9 +239,18 @@ impl Desktop {
     }
 }
 
+/// When the file says it was exported, in local time. The file may name any
+/// time, ones no local date can hold included.
+fn exported_at(imported: &ImportedConfig) -> String {
+    imported
+        .exported_at
+        .and_then(crate::regional::local_time)
+        .map_or_else(|| label("format.missing"), crate::regional::date_time)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::suggested_export_name;
+    use super::{exported_at, suggested_export_name};
     use argus_core::i18n::{Locale, text_in};
 
     #[test]
@@ -267,5 +270,29 @@ mod tests {
                 "{locale:?}: {name}"
             );
         }
+    }
+
+    /// The last hours of the year 9999 may be the year 10000 in local time.
+    #[test]
+    fn a_file_exported_at_the_end_of_the_calendar_can_be_imported() {
+        crate::catalog::register();
+        let time = |stamp: &str| {
+            let file = serde_json::json!({
+                "argusConfig": 1,
+                "appVersion": "0.9.1",
+                "exportedAt": stamp,
+                "settings": {},
+                "preferences": {},
+            });
+            let imported = argus_app::settings::transfer::parse(file.to_string().as_bytes());
+            exported_at(&imported.unwrap())
+        };
+        let missing = crate::frontend::theme::label("format.missing");
+        // Past the end of the calendar in every time zone.
+        assert_eq!(time("9999-12-31T01:00:00-23:59"), missing);
+        assert_ne!(time("2026-12-10T12:00:00+08:00"), missing);
+        // Whether these have a local time depends on where the test runs.
+        time("9999-12-31T23:59:59Z");
+        time("-9999-01-01T00:00:00Z");
     }
 }
