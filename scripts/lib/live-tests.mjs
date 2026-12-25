@@ -9,7 +9,6 @@
 // Values in braces are filled in by the runner: {argus} the development
 // build of argus.exe, {account} the current account, {secondVolume} a
 // writable folder on another volume than %TEMP%.
-import { dirname } from "node:path";
 
 export const GROUPS = [
   {
@@ -203,25 +202,6 @@ export function buildArgs(groups) {
     ...(programs.some((program) => program.target === "lib") ? ["--lib"] : []),
     ...tests.flatMap((name) => ["--test", name]),
   ];
-}
-
-/** The test programs in cargo's messages: package, target, executable, and the package's folder. */
-export function builtPrograms(messages) {
-  const programs = [];
-  for (const line of messages.split(/\r?\n/)) {
-    if (!line.startsWith("{")) continue;
-    const message = JSON.parse(line);
-    if (message.reason !== "compiler-artifact" || !message.executable || !message.profile.test) continue;
-    // path+file:///D:/argus/crates/argus-core#0.9.2, or …/src-gpui#argus@0.9.2 when the folder has another name.
-    const [, folder, name] = /([^/#]+)#(?:(.+)@)?[^@]*$/.exec(message.package_id);
-    programs.push({
-      package: name ?? folder,
-      target: message.target.kind.includes("test") ? message.target.name : "lib",
-      executable: message.executable,
-      folder: dirname(message.manifest_path),
-    });
-  }
-  return programs;
 }
 
 /** The built program of a group; throws when the build made none. */

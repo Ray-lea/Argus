@@ -13,7 +13,8 @@ import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
 import { t } from "./lib/console-language.mjs";
-import { fuzzTargets, parseArguments, testPrograms } from "./lib/fuzz.mjs";
+import { fuzzTargets, parseArguments } from "./lib/fuzz.mjs";
+import { builtPrograms } from "./lib/test-programs.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 process.chdir(root);
@@ -28,9 +29,9 @@ const built = spawnSync("cargo", ["test", "--workspace", "--locked", "--no-run",
   maxBuffer: 256 * 1024 * 1024,
 });
 assert.equal(built.status, 0, t("测试程序构建失败", "the test programs did not build"));
-const targets = testPrograms(built.stdout).flatMap(({ program, folder }) => {
-  const listed = spawnSync(program, ["--list", "--format", "terse"], { cwd: folder, encoding: "utf8", windowsHide: true });
-  return fuzzTargets(listed.stdout ?? "").map((name) => ({ name, program, folder }));
+const targets = builtPrograms(built.stdout).flatMap(({ executable, folder }) => {
+  const listed = spawnSync(executable, ["--list", "--format", "terse"], { cwd: folder, encoding: "utf8", windowsHide: true });
+  return fuzzTargets(listed.stdout ?? "").map((name) => ({ name, program: executable, folder }));
 });
 const chosen = targets.filter(({ name }) => !options.targets.length || options.targets.some((part) => name.includes(part)));
 assert(chosen.length, t("没有符合名称的目标，--list 列出全部", "no target has that name; --list shows them all"));

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
-import { GROUPS, buildArgs, builtProgram, builtPrograms, environmentOf, outcomes, placeholders, programOf, splitToken, testArgs, unmet } from "../lib/live-tests.mjs";
+import { GROUPS, buildArgs, builtProgram, environmentOf, outcomes, placeholders, programOf, splitToken, testArgs, unmet } from "../lib/live-tests.mjs";
+import { builtPrograms } from "../lib/test-programs.mjs";
 
 /** Every `#[ignore]` test function of a source tree: its name and the file it is in. */
 function ignoredFunctions(directory, found = []) {
@@ -97,6 +98,7 @@ test("each group's program is found in cargo's messages", () => {
     artifact("path+file:///D:/argus/src-gpui#argus@0.9.2", "src-gpui", { kind: ["test"], name: "compositor_loss" }, "compositor_loss-2.exe"),
     artifact("path+file:///D:/argus/vendor/gpui_platform_windows#0.3.0", "vendor/gpui_platform_windows", { kind: ["lib"], name: "gpui_platform_windows" }, "gpui_platform_windows-3.exe"),
     JSON.stringify({ reason: "build-finished", success: true }),
+    "warning: text",
     "",
   ].join("\r\n");
   const programs = builtPrograms(messages);

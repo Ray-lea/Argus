@@ -18,8 +18,9 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writ
 import { basename, join, parse, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { GROUPS, buildArgs, builtProgram, builtPrograms, environmentOf, outcomes, placeholders, splitToken, testArgs, unmet } from "./lib/live-tests.mjs";
+import { GROUPS, buildArgs, builtProgram, environmentOf, outcomes, placeholders, splitToken, testArgs, unmet } from "./lib/live-tests.mjs";
 import { currentSid, elevated, registryValue, requireDisposable, shellElevationType } from "./lib/machine-smoke.mjs";
+import { builtPrograms } from "./lib/test-programs.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 process.chdir(root);

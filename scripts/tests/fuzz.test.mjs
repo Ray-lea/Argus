@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fuzzTargets, parseArguments, testPrograms } from "../lib/fuzz.mjs";
+import { fuzzTargets, parseArguments } from "../lib/fuzz.mjs";
 
 const machine = { processors: 32, now: 1_796_394_725 };
 
@@ -17,12 +17,6 @@ test("arguments name targets and set the run", () => {
 
 test("an argument that says nothing is refused", () => {
   for (const argv of [["--seconds", "0"], ["--seconds"], ["--seed", "-1"], ["--jobs", "1.5"], ["--output"], ["--minutes", "3"]]) assert.throws(() => parseArguments(argv, machine), undefined, argv.join(" "));
-});
-
-test("only test programs are run, each in the folder of its package", () => {
-  const artifact = (name, isTest, executable) => JSON.stringify({ reason: "compiler-artifact", manifest_path: `/repo/${name}/Cargo.toml`, profile: { test: isTest }, executable });
-  const output = [artifact("core", true, "/target/core-1"), artifact("core", false, "/target/argus"), artifact("app", false, null), '{"reason":"build-finished","success":true}', "warning: text", ""].join("\r\n");
-  assert.deepEqual(testPrograms(output), [{ program: "/target/core-1", folder: "/repo/core" }]);
 });
 
 test("a target is a test whose name starts with fuzz_", () => {
