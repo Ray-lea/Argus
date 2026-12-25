@@ -42,10 +42,35 @@ jobs:
           node scripts/release.mjs lint "$BASE_SHA..$HEAD_SHA"
           node scripts/release.mjs lint --message "$TITLE"
 
-  check:
-    name: Lint, test and build
+  # The jobs below run side by side, so one failure does not hide another.
+  # Those that call this workflow wait for all of them.
+  audit:
+    name: Security audits
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.30.1
+      - name: npm security audit
+        run: pnpm audit --audit-level low
+      - name: Rust security audit
+        run: |
+          cargo install cargo-audit --version 0.23.0 --locked
+          cargo audit
+
+  # The steps of `pnpm check`, split so a failure names the tool. Keep in sync with package.json.
+  lint:
+    name: Lint and script tests
+    # Windows: autocorrect-node's win32-x64 binding, and the scripts drive Windows programs.
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
@@ -60,24 +85,15 @@ jobs:
         with:
           version: 12.30.1
           cache: true
+      # rustfmt, and rustc for the fixtures of the script tests.
       - name: Install Rust
         run: |
-          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --component rustfmt,clippy --target aarch64-pc-windows-msvc,aarch64-apple-darwin --no-self-update
+          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --component rustfmt --no-self-update
           rustup default stable-x86_64-pc-windows-msvc
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: pnpm install --frozen-lockfile
-
-      - name: npm security audit
-        run: pnpm audit --audit-level low
-      - name: Rust security audit
-        run: |
-          cargo install cargo-audit --version 0.23.0 --locked
-          cargo audit
-
-      # The steps of `pnpm check`, split so a failure names the tool. Keep in sync with package.json.
       - name: Biome
         run: pnpm lint
-      # markdownlint, AutoCorrect (autocorrect-node's win32-x64 binding) and the references to docs/.
+      # markdownlint, AutoCorrect and the references to docs/.
       - name: Docs
         run: pnpm docs:lint
       - name: Translations
@@ -86,22 +102,65 @@ jobs:
         run: pnpm test
       - name: rustfmt
         run: cargo fmt --all --check
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Tests
-        run: cargo test --workspace --locked
-      # notices.mjs reads the dependency graph of both targets offline. The
-      # builds above download the x64 crates only, and the ARM64 ones are in
-      # the restored cache only when an earlier run left them there.
+
+  clippy:
+    name: Clippy, dependencies and notices
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --component clippy --target aarch64-pc-windows-msvc,aarch64-apple-darwin --no-self-update
+          rustup default stable-x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: check-clippy
+      # The two checks after it read the dependency graph of both targets
+      # offline, and Clippy alone downloads the crates of one.
       - name: Fetch crate sources
         run: cargo fetch --locked --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc
       - name: Dependency feature sharing
         run: node scripts/feature-sharing.mjs
       - name: Third-party notices
         run: node scripts/notices.mjs --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Clippy (ARM64)
         run: cargo clippy --workspace --all-targets --target aarch64-pc-windows-msvc --locked -- -D warnings
       # The domain model, the interface's logic and the use cases compile
       # off Windows; only this keeps Windows code from slipping into them.
       - name: Clippy (portable crates, macOS target)
         run: cargo clippy --target aarch64-apple-darwin -p argus-plugin -p argus-core -p argus-view-logic -p argus-app --locked -- -D warnings
+
+  test:
+    name: Rust tests
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --no-self-update
+          rustup default stable-x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: check-tests
+      - name: Build the tests
+        run: cargo test --workspace --locked --no-run
+      # Every test program, also after one that fails.
+      - name: Tests
+        run: cargo test --workspace --locked --no-fail-fast

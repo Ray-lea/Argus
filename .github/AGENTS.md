@@ -5,10 +5,10 @@
 - 不要给 CI 加 push 触发的检查。定时工作流只保留 `workflows/nightly.yml` 一个，定期检查加进它；Rust 用 stable 工具链（nightly 仅指每晚运行）。
 - nightly 运行器为管理员、关闭 UAC 的一次性环境（`ARGUS_DISPOSABLE_MACHINE=1` 门禁见 `docs/development/environment.md`），安装程序、特权服务与实机测试在此运行。新增 `#[ignore]` 实机测试须在 `scripts/lib/live-tests.mjs` 登记完整路径（仅作子进程调用的不登记），移动模块后同步更新。
 - nightly 失败时先查看制品（保留 7 天）中的 `report.json`、`summary.json` 与日志，再改脚本。
-- `workflows/check.yml` 把 `pnpm check` 拆成了独立步骤，改动任一边须同步另一边。
+- `workflows/check.yml` 把 `pnpm check` 拆成了并行任务（`audit`、`lint`、`clippy`、`test`）中的独立步骤，改动任一边须同步另一边。`lint` 任务不下载 crate 源码：脚本测试不能依赖它们。
 - 工作流中的 action 固定到提交 SHA 并在行尾注版本号；升级用 `gh api repos/<owner>/<repo>/git/ref/tags/<tag>` 解析（附注标签需再解一层），不改回版本标签。
 - 调用带 `/` 参数的 Windows 程序（如 NSIS `/S`、`/D=…`）的步骤须写 `shell: pwsh`。
 - Windows 运行器为英文系统、默认 1024×768：测试不断言具体文案，也不请求更大真实窗口（nightly 界面检查先用 `Set-DisplayResolution` 调至 1920×1080）。运行器上 WGC 捕获测试窗口返回 `E_INVALIDARG`，静态截图改用 `PrintWindow` 并跳过录制；`windows-2022` 上 EcoQoS 查询/设置返回参数错误只记事件不中止。
 - 运行器使用软件渲染（WARP），滚动后表格有不超过 2 的色差，nightly 步骤文件以 `--parity-tolerance 2` 运行。
-- `cargo test` 在首个失败测试程序处即停止：修复后须看到整个命令通过，才算验证过其余测试。
+- 工作流中的 `cargo test` 带 `--no-fail-fast`，一次运行列出全部失败的测试程序。本地不带该参数时在首个失败的测试程序处停止，须看到整个命令通过，才算验证过其余测试。
 - 发布工作流在 “Publish release” 之前失败时，经用户同意可修复后覆盖该标签重发，覆盖前用 `gh release view <标签>` 确认未发布；已发布标签不得移动或删除，也不得为此强推 `main`。

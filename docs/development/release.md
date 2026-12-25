@@ -33,6 +33,8 @@
 - 依赖特性是否与整个工作区一致，见[依赖特性对齐](build.md#依赖特性对齐)
 - 第三方许可声明是否最新
 
+检查分在几个并行的任务里：提交信息、依赖的安全审计、文案与脚本（含 rustfmt）、Clippy（含依赖特性与许可声明）、Rust 测试。一个任务失败不影响其他任务给出结果。Rust 测试带 `--no-fail-fast` 运行，一次列出全部失败的测试程序。调用 `check.yml` 的工作流等全部任务通过后才继续。
+
 ### package
 
 [`package.yml`](../../.github/workflows/package.yml) 可手动运行（`gh workflow run package.yml -f arch=arm64`），也由 nightly 调用。工作流在 `windows-11-arm` 或 `windows-latest` 上直接构建未签名的测试安装包与免安装程序，执行静默安装／卸载冒烟检查，将制品上传至本次运行。
