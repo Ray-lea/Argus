@@ -313,38 +313,45 @@ pub fn status(app: &Host) -> UpdateStatus {
     app.updates().0.lock().unwrap().told()
 }
 
-fn publish(app: &Host, status: &UpdateStatus) {
-    app.emit(HostEvent::UpdateStatus(status.clone()));
-    let offered = status
-        .version
-        .as_deref()
-        .filter(|_| matches!(status.state, UpdatePhase::Ready | UpdatePhase::Available));
-    crate::shell::set_tray_update(app, offered);
+/// Tells the interface and the tray icon where the updates stand.
+fn publish(app: &Host) {
+    tell(app.updates(), |status| {
+        app.emit(HostEvent::UpdateStatus(status.clone()));
+        let offered = status
+            .version
+            .as_deref()
+            .filter(|_| matches!(status.state, UpdatePhase::Ready | UpdatePhase::Available));
+        crate::shell::set_tray_update(app, offered);
+    });
+}
+
+/// Hands on the status as it is now, one caller at a time. Two threads (a
+/// check and an installation) that change it one after the other reach this in
+/// either order: each hands on what holds by then, so that the last one told
+/// is the current one. Not to be called with the updates locked.
+fn tell(updates: &Updates, hand_on: impl FnOnce(&UpdateStatus)) {
+    static TURN: Mutex<()> = Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let status = updates.0.lock().unwrap().told();
+    hand_on(&status);
 }
 
 fn update_status(app: &Host, f: impl FnOnce(&mut Inner)) {
-    let updates = app.updates();
-    let status = {
-        let mut inner = updates.0.lock().unwrap();
-        f(&mut inner);
-        inner.told()
-    };
-    publish(app, &status);
+    f(&mut app.updates().0.lock().unwrap());
+    publish(app);
 }
 
 /// Applies what a check of `generation` found, unless that no longer applies
 /// (`Inner::current`). Returns whether it did.
 fn update_found(app: &Host, generation: u64, f: impl FnOnce(&mut Inner)) -> bool {
-    let updates = app.updates();
-    let status = {
-        let mut inner = updates.0.lock().unwrap();
+    {
+        let mut inner = app.updates().0.lock().unwrap();
         if !inner.current(generation) {
             return false;
         }
         f(&mut inner);
-        inner.told()
-    };
-    publish(app, &status);
+    }
+    publish(app);
     true
 }
 
@@ -939,11 +946,10 @@ pub async fn check(app: &Host) {
         let begun = inner.begin_check();
         // Behind a check of the channel before, which looks again once it
         // ends: the state says checking.
-        let queued = (inner.status.state != before).then(|| inner.told());
-        (begun, queued)
+        (begun, inner.status.state != before)
     };
-    if let Some(status) = queued {
-        publish(app, &status);
+    if queued {
+        publish(app);
     }
     let Some(mut generation) = begun else {
         return;
@@ -1474,17 +1480,14 @@ fn restore(app: &Host) {
 /// Starts the downloaded installer, which exits Argus and relaunches it.
 /// Returns only when it did not start. Must not run on the main thread.
 pub fn install(app: &Host) -> Result<(), InstallError> {
-    let updates = app.updates();
-    let ready = {
-        let mut inner = updates.0.lock().unwrap();
-        let ready = inner
-            .start_install()
-            .ok_or_else(|| InstallError::failed(tr!("updater.nothingReady")))?;
-        let status = inner.told();
-        drop(inner);
-        publish(app, &status);
-        ready
-    };
+    let ready = app
+        .updates()
+        .0
+        .lock()
+        .unwrap()
+        .start_install()
+        .ok_or_else(|| InstallError::failed(tr!("updater.nothingReady")))?;
+    publish(app);
 
     let marker = app
         .path()
@@ -2655,6 +2658,48 @@ mod tests {
         let builder = std::thread::Builder::new().stack_size(1 << 62);
         spawn_worker(builder, &updates, || {});
         assert!(Box::pin(restored(&updates)).now_or_never().is_some());
+    }
+
+    #[test]
+    fn the_status_told_last_is_the_current_one() {
+        let updates = Updates(
+            Mutex::new(ready("0.9.0")),
+            tokio::sync::watch::Sender::new(true),
+        );
+        let told = Mutex::new(Vec::new());
+        let note = |status: &UpdateStatus| told.lock().unwrap().push(status.state);
+        // A check has just found the update ready. Before it says so, the
+        // user installs that update, and the installation is told first.
+        updates.0.lock().unwrap().start_install().unwrap();
+        tell(&updates, note);
+        tell(&updates, note);
+        assert_eq!(
+            *told.lock().unwrap(),
+            [UpdatePhase::Installing, UpdatePhase::Installing]
+        );
+
+        // Another status that is being told meanwhile waits for its turn: the
+        // one told here, older by then, is not the last.
+        told.lock().unwrap().clear();
+        let (updates, note) = (&updates, &note);
+        std::thread::scope(|scope| {
+            let (done, wait) = std::sync::mpsc::channel();
+            tell(updates, |status| {
+                scope.spawn(move || {
+                    updates.0.lock().unwrap().install_failed(false, None);
+                    tell(updates, note);
+                    done.send(()).unwrap();
+                });
+                // Without turns it is told here at once.
+                assert!(wait.recv_timeout(Duration::from_millis(200)).is_err());
+                note(status);
+            });
+            wait.recv().unwrap();
+        });
+        assert_eq!(
+            *told.lock().unwrap(),
+            [UpdatePhase::Installing, UpdatePhase::Ready]
+        );
     }
 
     #[test]
