@@ -38,8 +38,11 @@ jobs:
     needs: verify
     uses: ./.github/workflows/check.yml
 
+  # Beside the checks, not after them: compiling and signing take longer than
+  # they do. Update signatures and everything after wait for both, so a tag
+  # that fails a check is never published.
   signed:
-    needs: check
+    needs: verify
     uses: ./.github/workflows/signing.yml
     secrets:
       EVSIGN_KEY: ${{ secrets.EVSIGN_KEY }}
@@ -47,7 +50,7 @@ jobs:
 
   build:
     name: Sign updates (${{ matrix.arch }})
-    needs: signed
+    needs: [check, signed]
     strategy:
       fail-fast: false
       matrix:

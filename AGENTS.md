@@ -62,7 +62,7 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 - `pnpm verify <自己改动的文件…>` 按上表运行自动化检查（用法见 `docs/development/README.md#按改动运行检查`；共用工作区须传文件名以免带入他人改动）；新增步骤文件或页面模块时在 `scripts/lib/verify.mjs` 登记对应关系。
 - 配置了构建机时（`node scripts/remote.mjs status` 可查），Clippy、Rust 测试与发布构建都在构建机运行：`pnpm verify` 与 `pnpm check` 自动使用，单独的 cargo 或构建命令经 `node scripts/remote.mjs run --or-here <命令>` 运行。开发构建、界面步骤、截图、性能测量与真实硬件读数留在本机，见 `docs/development/remote-build.md`。
 - 复用已有检查结果，后续只改文档、注释或提交信息时不重跑代码检查；失败或新增改动只补跑受影响项。编译检查、Clippy、开发构建按目的选择，不依次全跑。
-- 完整检查仅用于用户明确要求，或公共接口/数据格式/依赖/构建链广泛变更。发布前不在本地或 CI 上另行完整检查：推送标签后 `release.yml` 会先运行 `check.yml`（见 `docs/development/release.md#发布工作流中的检查`）。验证通过即可收尾，回复简述完成的验证及与本次改动直接相关的遗漏。
+- 完整检查仅用于用户明确要求，或公共接口/数据格式/依赖/构建链广泛变更。发布前不在本地或 CI 上另行完整检查：推送标签后 `release.yml` 会运行 `check.yml`，通过后才发布（见 `docs/development/release.md#发布工作流中的检查`）。验证通过即可收尾，回复简述完成的验证及与本次改动直接相关的遗漏。
 
 ## 提交
 

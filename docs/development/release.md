@@ -144,8 +144,8 @@ node scripts/live-tests.mjs [组名…]   # --list 列出各组
 
 - 核对标签、版本号、`changelog/zh-CN.md`、其他语言已译完的条目与更新公钥，并确认标签在 `main` 上。
 - 运行 `check.yml` 的检查。
-- 调用 `signing.yml`，在 x64 与 ARM64 原生运行器上构建并完成 [Windows 代码签名](signing.md)，核对安装后的各个副本。
-- 在新的运行器上复验安装包与免安装程序的 Authenticode 签名，再为安装包生成应用内更新签名，核对签名与版本号。配置了[后量子公钥](#后量子签名)时，同时生成并校验 ML-DSA 签名。
+- 同时调用 `signing.yml`，在 x64 与 ARM64 原生运行器上构建并完成 [Windows 代码签名](signing.md)，核对安装后的各个副本。
+- 检查与代码签名都完成后，在新的运行器上复验安装包与免安装程序的 Authenticode 签名，再为安装包生成应用内更新签名，核对签名与版本号。配置了[后量子公钥](#后量子签名)时，同时生成并校验 ML-DSA 签名。
 - 在各架构的原生系统上静默安装，核对卸载项，以及安装文件、运行副本与免安装下载的更新类型，再静默卸载。
 - 为更新对话框显示的更新内容签名并校验。
 - 生成双架构的更新清单。
@@ -466,7 +466,7 @@ git push --atomic origin main vX.Y.Z
 
 ### 发布工作流中的检查
 
-推送标签后，`release.yml` 先运行 `check.yml`。它包含 `start.bat check` 的各个步骤、CI 独有的检查项（见 [check](#check)）及英文 Windows / 管理员环境，因此发布前不在本地运行 `start.bat check`，也不另在 CI 上检查 `main`。检查失败时，修复后覆盖标签重新发布，见[发布工作流失败时](#发布工作流失败时)。
+推送标签后，`release.yml` 核对标签，再同时运行 `check.yml` 与代码签名。两者都通过后，才生成更新签名并发布，因此检查失败的版本可能已有签名的程序，但只保存在该次运行的制品中，不会发布。`check.yml` 包含 `start.bat check` 的各个步骤、CI 独有的检查项（见 [check](#check)）及英文 Windows / 管理员环境，因此发布前不在本地运行 `start.bat check`，也不另在 CI 上检查 `main`。检查失败时，修复后覆盖标签重新发布，见[发布工作流失败时](#发布工作流失败时)。
 
 发布提交只改版本号和 `changelog/` 下的更新日志，后者在推送前由 `node scripts/release.mjs verify` 在本地核对。
 
