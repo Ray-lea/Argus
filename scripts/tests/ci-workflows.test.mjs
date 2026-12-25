@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { jobsOf, stepsOf, workflows } from "./workflow-yaml.mjs";
 
@@ -36,6 +37,24 @@ test("only main fills the build caches, and a failed build never does", () => {
     const set = own.findIndex((step) => step.run.some((line) => /CACHE_ON_FAILURE=true/.test(line)));
     assert(cache >= 0 && own.slice(cache, set).some((step) => /cargo (?:test|build)|scripts\/build\.mjs/.test(step.text)), `${file}: ${job} says so before anything is built`);
   }
+});
+
+test("every workflow installs the Rust of .rust-version", () => {
+  const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+  const pinned = /^(\d+)\.(\d+)\.\d+\n$/.exec(read(".rust-version"));
+  assert(pinned, ".rust-version holds one full version");
+  const [, major, minor] = /^rust-version = "(\d+)\.(\d+)/m.exec(read("Cargo.toml"));
+  assert(Number(pinned[1]) === Number(major) && Number(pinned[2]) >= Number(minor), "at least the version Cargo.toml asks for");
+  const installs = allSteps().filter((step) => step.run.some((line) => /\brustup\b/.test(line)));
+  assert(installs.length > 0);
+  for (const { file, job, run } of installs) {
+    assert.match(run[0], /^\$?toolchain ?= ?"\$\((?:cat|Get-Content) \.rust-version\)-[^"]+"$/, `${file}: ${job}`);
+    for (const line of run.filter((line) => /\brustup (?:toolchain install|default)\b/.test(line))) assert.match(line, /\brustup (?:toolchain install|default) "?\$toolchain"?(?: |$)/, `${file}: ${job}`);
+  }
+});
+
+test("release programs are built by build.mjs, which asks for link.exe", () => {
+  for (const { file, job, run } of allSteps()) for (const line of run) assert.doesNotMatch(line, /\bcargo (?:build|run|rustc)\b.*--(?:release|profile)\b/, `${file}: ${job}`);
 });
 
 test("no npm package is installed where Argus is built, signed and published", () => {

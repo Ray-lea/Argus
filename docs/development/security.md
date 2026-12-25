@@ -4,7 +4,7 @@
 
 ## 工具链与依赖
 
-`Cargo.toml`、`.node-version` 与 `package.json` 声明工具链版本，`Cargo.lock` 和 `pnpm-lock.yaml` 锁定依赖。`pnpm check:security` 检查依赖漏洞。
+`Cargo.toml`、`.rust-version`、`.node-version` 与 `package.json` 声明工具链版本，`Cargo.lock` 和 `pnpm-lock.yaml` 锁定依赖。`pnpm check:security` 检查依赖漏洞。
 
 升级依赖后，依次完成以下步骤：
 

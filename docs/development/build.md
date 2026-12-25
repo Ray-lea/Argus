@@ -1,10 +1,12 @@
 # 构建与缓存
 
-本页说明 Windows 构建的工具链与发行配置、构建脚本、程序资源与图标、开发配置与编译耗时、构建缓存、`quick` 构建与独立工作树。
+本页说明 Windows 构建的工具链与发行配置、构建脚本、程序资源与图标、开发配置与编译耗时、链接器、构建缓存、`quick` 构建与独立工作树。
 
 ## 工具链与发行配置
 
 Windows 构建使用 `stable-x86_64-pc-windows-msvc` 或 `stable-aarch64-pc-windows-msvc`。在 x64 开发机上，前者通过仓库目录的 rustup override 选择。
+
+GitHub Actions 使用 [`.rust-version`](../../.rust-version) 固定的版本，升级方法见[升级 Rust](release.md#升级-rust)。
 
 发行配置启用 LTO，静态链接 VC 运行库，使用系统的 Universal CRT。`build-support/windows-runtime.rs` 按目标架构（x64 或 ARM64）为应用、服务和测试配置运行库。
 

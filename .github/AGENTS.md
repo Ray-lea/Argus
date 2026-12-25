@@ -2,7 +2,8 @@
 
 沿用仓库根目录的规则。触发方式与发布流程见 `docs/development/release.md`。
 
-- 不要给 CI 加 push 触发的检查。定时工作流只保留 `workflows/nightly.yml` 一个，定期检查加进它；Rust 用 stable 工具链（nightly 仅指每晚运行）。
+- 不要给 CI 加 push 触发的检查。定时工作流只保留 `workflows/nightly.yml` 一个，定期检查加进它（nightly 仅指每晚运行，不指 Rust 的 nightly 工具链）。
+- Rust 的版本固定在根目录 `.rust-version`，各工作流从该文件读取，不写 `stable`；升级步骤见 `docs/development/release.md#升级-rust`。发布配置的程序经 `scripts/build.mjs` 构建（它指定 `link.exe`），步骤中不直接运行 `cargo build --release`。
 - nightly 运行器为管理员、关闭 UAC 的一次性环境（`ARGUS_DISPOSABLE_MACHINE=1` 门禁见 `docs/development/environment.md`），安装程序、特权服务与实机测试在此运行。新增 `#[ignore]` 实机测试须在 `scripts/lib/live-tests.mjs` 登记完整路径（仅作子进程调用的不登记），移动模块后同步更新。
 - nightly 的 x64 开发构建、窗口探针与实机测试程序只在 `programs` 任务编译一次，`live` 与 `ui` 任务下载使用，不安装 Rust。检查需要新的程序时，加进该任务的制品。
 - nightly 失败时先查看制品（保留 7 天）中的 `report.json`、`summary.json` 与日志，再改脚本。

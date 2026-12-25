@@ -4,7 +4,7 @@
 
 ## 持续集成
 
-以下 GitHub Actions 工作流分别负责检查、发布、代码签名验证、官网部署、评论区防护和 issue 整理。Windows 构建与测试使用 stable MSVC Rust。
+以下 GitHub Actions 工作流分别负责检查、发布、代码签名验证、官网部署、评论区防护和 issue 整理。Windows 构建与测试使用 `.rust-version` 固定的 MSVC Rust，见[升级 Rust](#升级-rust)。
 
 | 工作流 | 触发方式 | 作用 |
 | --- | --- | --- |
@@ -202,6 +202,22 @@ node scripts/issue-ai.mjs backtest --repo Ray-lea/Argus --sample dup:3,other:2 -
 - 编译成功后，工作流把 `CACHE_ON_FAILURE` 设为 `true`，之后的检查失败时仍保存缓存。编译本身失败时不保存：同一个键的缓存不会被覆盖，不完整的内容会一直留到依赖变化。
 - 发布与签名的任务不使用缓存，发布的程序总从头编译。
 - pnpm 不使用缓存，直接安装更快。
+
+### 升级 Rust
+
+所有工作流安装 [`.rust-version`](../../.rust-version) 中的版本，新版 Rust 发布不会改变检查结果与发布的程序。Rust 约每六周发布一个版本，按以下步骤升级：
+
+1. 升级本机的工具链；配置了构建机时，一并更新：
+
+   ```powershell
+   rustup update stable-x86_64-pc-windows-msvc
+   node scripts/remote.mjs setup rust
+   ```
+
+2. 把 `.rust-version` 改为 `rustc --version` 显示的版本。
+3. 运行 `pnpm check`，处理新版 Clippy 报告的问题。
+
+编译器版本是缓存键的一部分，升级后各任务的第一次运行从头编译依赖。最低支持的版本由 `Cargo.toml` 的 `rust-version` 声明，代码用到新版才有的功能时才提高。
 
 ## 提交信息
 

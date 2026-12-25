@@ -7,7 +7,7 @@
 在 Windows 上开发，需要以下工具：
 
 - Visual Studio C++ Build Tools。
-- Rust：stable 版的 MSVC 工具链，最低版本见 [Cargo.toml](../../Cargo.toml)。
+- Rust：stable 版的 MSVC 工具链，最低版本见 [Cargo.toml](../../Cargo.toml)，CI 使用的版本见 [.rust-version](../../.rust-version)。
 - Node.js：版本见 [.node-version](../../.node-version)。
 - pnpm：版本见 [package.json](../../package.json)。
 - NSIS 3.13：构建安装包时使用。安装到默认目录即可，也可用 `ARGUS_NSIS` 指定 `makensis.exe` 的位置。

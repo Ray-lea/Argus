@@ -54,10 +54,10 @@ jobs:
         include:
           - arch: x64
             runner: windows-latest
-            toolchain: stable-x86_64-pc-windows-msvc
+            host: x86_64-pc-windows-msvc
           - arch: arm64
             runner: windows-11-arm
-            toolchain: stable-aarch64-pc-windows-msvc
+            host: aarch64-pc-windows-msvc
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:
@@ -73,8 +73,9 @@ jobs:
       # No build cache: release binaries come from a clean build.
       - name: Install Rust
         run: |
-          rustup toolchain install ${{ matrix.toolchain }} --profile minimal --no-self-update
-          rustup default ${{ matrix.toolchain }}
+          toolchain="$(cat .rust-version)-${{ matrix.host }}"
+          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          rustup default "$toolchain"
       - name: Version
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
