@@ -18,7 +18,11 @@
     },
     "card": {
       "title": "Hoverkarte",
-      "desc": "Zeigt aktuelle Werte für CPU, Arbeitsspeicher, GPU und Netzwerk, solange der Mauszeiger auf dem Symbol ruht. Ausgeschaltet erscheint die QuickInfo des Systems."
+      "desc": "Zeigt aktuelle Werte für CPU, Arbeitsspeicher, GPU und Netzwerk, solange der Mauszeiger auf dem Symbol ruht. Ausgeschaltet erscheint die QuickInfo des Systems.",
+      "hints": {
+        "title": "Hinweise auf der Hoverkarte",
+        "desc": "Zeigt unten auf der Hoverkarte Hinweise für Klicken und Rechtsklick an."
+      }
     },
     "menu": {
       "title": "Rechtsklick auf das Symbol",

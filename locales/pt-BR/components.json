@@ -18,7 +18,11 @@
     },
     "card": {
       "title": "Cartão ao passar o cursor",
-      "desc": "Exibe leituras em tempo real de CPU, memória, GPU e rede enquanto o cursor permanece sobre o ícone da bandeja. Quando desativado, exibe a dica do sistema."
+      "desc": "Exibe leituras em tempo real de CPU, memória, GPU e rede enquanto o cursor permanece sobre o ícone da bandeja. Quando desativado, exibe a dica do sistema.",
+      "hints": {
+        "title": "Indicações do cartão ao passar o cursor",
+        "desc": "Exibe na parte inferior do cartão as indicações de clique e de botão direito."
+      }
     },
     "menu": {
       "title": "Clique com o botão direito no ícone da bandeja",

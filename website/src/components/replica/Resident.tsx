@@ -138,7 +138,7 @@ export function TrayPanel({ tick, card, close }: { tick: number; card: boolean; 
   ] as const;
   if (card)
     return (
-      <div className="w-popup w-tray-popup is-card" role="tooltip" aria-label="悬停卡片">
+      <div className={"w-popup w-tray-popup is-card" + (w.cardHints ? " has-hints" : "")} role="tooltip" aria-label="悬停卡片">
         <header>
           <img src="/assets/argus.svg" width="16" height="16" alt="" />
           <b>Argus</b>
@@ -162,11 +162,13 @@ export function TrayPanel({ tick, card, close }: { tick: number; card: boolean; 
             </div>
           ))}
         </div>
-        <footer>
-          单击：显示或隐藏窗口
-          <br />
-          {w.trayMenu === "快捷面板" ? "右键单击：打开快捷面板" : "右键单击：打开菜单"}
-        </footer>
+        {w.cardHints && (
+          <footer>
+            单击：显示或隐藏窗口
+            <br />
+            {w.trayMenu === "快捷面板" ? "右键单击：打开快捷面板" : "右键单击：打开菜单"}
+          </footer>
+        )}
       </div>
     );
   if (w.trayMenu === "菜单")

@@ -197,6 +197,8 @@ pub(in crate::frontend) struct Readings {
     version: String,
     /// A right click opens the menu rather than the panel (the card's hint).
     menu: bool,
+    /// Whether the card shows the click and right-click hints.
+    hints: bool,
     /// The readings the taskbar monitor has no room for (`Kind::Cut`).
     cut: Vec<TaskbarRow>,
     /// The reading of the taskbar monitor the pointer rests on
@@ -1034,20 +1036,22 @@ impl Flyout {
                             .child(format!("↓ {}   ↑ {}", r.received, r.sent)),
                     ),
             )
-            .child(div().h(px(1.)).mx(px(-12.)).my(px(10.)).bg(p.stroke))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .text_color(p.muted)
-                    .child(label("components.card.click"))
-                    .child(label(if r.menu {
-                        "components.card.rightMenu"
-                    } else {
-                        "components.card.rightPanel"
-                    })),
-            )
+            .when(r.hints, |card| {
+                card.child(div().h(px(1.)).mx(px(-12.)).my(px(10.)).bg(p.stroke))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .text_color(p.muted)
+                            .child(label("components.card.click"))
+                            .child(label(if r.menu {
+                                "components.card.rightMenu"
+                            } else {
+                                "components.card.rightPanel"
+                            })),
+                    )
+            })
     }
 
     /// The readings the taskbar monitor has no room for, while the pointer
@@ -1567,6 +1571,7 @@ impl Desktop {
             "monitor":flyout.showing(Some(Kind::Monitor)),
             "adjust":flyout.showing(Some(Kind::Adjust)),
             "card":flyout.showing(Some(Kind::Card)),
+            "hints":flyout.showing(Some(Kind::Card)) && flyout.readings.hints,
             "cut":flyout.showing(Some(Kind::Cut)),
             "detail":detail,
             "detailMenu":flyout.detail_menu.is_some(),
@@ -1591,6 +1596,7 @@ impl Desktop {
     /// and the three busiest processes that only the quick panel displays.
     fn tray_readings(&self, full_panel: bool) -> Readings {
         let menu = self.held.settings.tray_menu == TrayMenu::Menu;
+        let hints = self.held.settings.tray_card_hints;
         let Some(snapshot) = self.snapshot.as_ref() else {
             return Readings {
                 paused: self.paused,
@@ -1600,6 +1606,7 @@ impl Desktop {
                     String::new()
                 },
                 menu,
+                hints,
                 ..Default::default()
             };
         };
@@ -1643,6 +1650,7 @@ impl Desktop {
                 update,
                 paused: self.paused,
                 menu,
+                hints,
                 ..Default::default()
             };
         }
@@ -1745,6 +1753,7 @@ impl Desktop {
             paused: self.paused,
             version: format!("v{}", self.shown_version()),
             menu,
+            hints,
             cut: Vec::new(),
             detail: None,
             adjust: None,

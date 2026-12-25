@@ -1,5 +1,5 @@
 {
-  "about": "检查功能关闭时收起其从属设置：设置页的 AI 访问（状态、指令、客户端配置）、历史记录（记录内容；保留上限、较早记录的精度与保存位置在关闭记录后仍作用于已有记录，照常显示）与硬件加速（渲染 GPU），组件页的托盘图标（样式、悬停卡片、右键单击）。收起的卡片见 `inspectLayout.sections.folded`；以 `data` 切换设置，录制展开与收起的动画并拼成图，核对高度、淡入与位移的过渡；显示托盘图标时，托盘分组的卡片在视野上方展开，页面保持阈值分组的位置（`inspectLayout.sections.atTop`）；搜索时收起的卡片照常列出。",
+  "about": "检查功能关闭时收起其从属设置：设置页的 AI 访问（状态、指令、客户端配置）、历史记录（记录内容；保留上限、较早记录的精度与保存位置在关闭记录后仍作用于已有记录，照常显示）与硬件加速（渲染 GPU），组件页的托盘图标（样式、悬停卡片、悬停卡片提示、右键单击）。收起的卡片见 `inspectLayout.sections.folded`；以 `data` 切换设置，录制展开与收起的动画并拼成图，核对高度、淡入与位移的过渡；显示托盘图标时，托盘分组的卡片在视野上方展开，页面保持阈值分组的位置（`inspectLayout.sections.atTop`）；搜索时收起的卡片照常列出。",
   "window": [1100, 760],
   "steps": [
     {"note": "Window motion on, whatever the system's: off, it would fold the Task Manager fade away too (window-motion.json)."},
@@ -35,7 +35,7 @@
       "expect": {"sections.folded.components": []}},
     {"control": {"pointerOutside": true, "data": {"settings": {"trayVisible": false}}}, "wait": 700},
     {"control": {"clickAnchor": "components-nav-tray", "pointerOutside": true}, "wait": 600, "inspect": "layout", "label": "tray-hidden",
-      "expect": {"sections.folded.components": ["trayIcon", "trayCard", "trayMenu"]},
+      "expect": {"sections.folded.components": ["trayIcon", "trayCard", "trayCardHints", "trayMenu"]},
       "capture": "tray-hidden-dark"},
     {"note": "Shown again they unfold above the view: the page keeps the section it shows where it was."},
     {"control": {"clickAnchor": "components-nav-thresholds", "pointerOutside": true}, "wait": 700, "inspect": "layout", "label": "thresholds-top",

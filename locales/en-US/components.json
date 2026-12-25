@@ -18,7 +18,11 @@
     },
     "card": {
       "title": "Hover card",
-      "desc": "Shows live CPU, memory, GPU and network readings while the pointer rests on the tray icon. When off, the system tooltip shows instead."
+      "desc": "Shows live CPU, memory, GPU and network readings while the pointer rests on the tray icon. When off, the system tooltip shows instead.",
+      "hints": {
+        "title": "Hover card hints",
+        "desc": "Show the click and right-click hints at the bottom of the hover card."
+      }
     },
     "menu": {
       "title": "Right-clicking the tray icon",

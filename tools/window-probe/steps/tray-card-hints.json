@@ -1,0 +1,22 @@
+{
+  "about": "仅在模拟快照（fixture）下检查悬停卡片提示开关：单击组件页的“悬停卡片提示”开关核对发出 `set_tray` 的 `cardHints` 参数，再用 `data` 关闭提示并核对快捷面板与菜单模式下的悬停卡片（`inspectLayout.tray.hints`），捕获深浅主题及组件页画面。使用 `clickAnchor` 与 `data`，不能用 `--live` 运行。",
+  "window": [1100, 760],
+  "steps": [
+    {"control":{"componentsSection":"tray"},"wait":600,"capture":"components-dark"},
+    {"control":{"clickAnchor":"trayCardHints"},"inspect":"layout","label":"hints-toggle","expect":{"skippedRequest.command":"set_tray","skippedRequest.args.cardHints":false}},
+    {"control":{"trayFlyout":"card"},"wait":900,"captureFlyout":"card-dark"},
+    {"control":{"trayFlyout":"close"},"wait":500},
+    {"control":{"data":{"settings":{"trayCardHints":false}}},"wait":300},
+    {"control":{"trayFlyout":"card"},"wait":900,"inspect":"layout","label":"card-hints-off-dark","expect":{"tray.card":true,"tray.hints":false},"captureFlyout":"card-hints-off-dark"},
+    {"control":{"trayFlyout":"close"},"wait":500},
+    {"control":{"data":{"settings":{"trayCardHints":false,"trayMenu":"menu"}}},"wait":300},
+    {"control":{"trayFlyout":"card"},"wait":900,"inspect":"layout","label":"card-menu-hints-off-dark","expect":{"tray.card":true,"tray.hints":false},"captureFlyout":"card-menu-hints-off-dark"},
+    {"control":{"trayFlyout":"close"},"wait":500},
+    {"control":{"data":{"settings":{"trayCardHints":true,"trayMenu":"panel"}}},"wait":300},
+    {"control":{"theme":"light"},"wait":700,"capture":"components-light"},
+    {"control":{"data":{"settings":{"trayCardHints":false}}},"wait":300},
+    {"control":{"trayFlyout":"card"},"wait":900,"inspect":"layout","label":"card-hints-off-light","expect":{"tray.card":true,"tray.hints":false},"captureFlyout":"card-hints-off-light"},
+    {"control":{"trayFlyout":"close"},"wait":500},
+    {"control":{"data":{"settings":{"trayCardHints":true}}},"wait":300}
+  ]
+}

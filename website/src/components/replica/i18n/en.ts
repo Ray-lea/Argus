@@ -281,6 +281,8 @@ export const exact: Record<string, string> = {
   "应用图标": "App icon",
   "快捷面板": "Quick panel",
   "悬停卡片": "Hover card",
+  "悬停卡片提示": "Hover card hints",
+  "在悬停卡片底部显示单击与右键单击的作用。": "Show the click and right-click hints at the bottom of the hover card.",
   "打开 Argus": "Open Argus",
   "打开组件页": "Open Components",
   "托盘与组件": "Tray and components",

@@ -366,7 +366,7 @@
 | `aboutScroll` | 关于页的滚动范围、当前偏移、能否滚动与是否已到底 |
 | `diagnosticCopy` | 仅模拟快照：**复制诊断信息**复制的文字 |
 | `diagnosticCopyReady` | 仅模拟快照：是否已复制诊断信息 |
-| `tray` | 托盘的悬停卡片、快捷面板、任务栏监控的面板与卡片的状态，以及采样器是否视主窗口为显示状态 |
+| `tray` | 托盘的悬停卡片、快捷面板、任务栏监控的面板与卡片的状态（`hints` 为悬停卡片是否显示提示），以及采样器是否视主窗口为显示状态 |
 | `monitors` | 桌面监控与任务栏监控的窗口状态、设置、所在显示器与面板内容，桌面监控各行读数的数值与颜色等级（`level`），以及组件页设置的阈值（`thresholds`） |
 | `nativeWindow` | 主窗口是否可见、最大化、置顶，客户区的物理尺寸及其是否与视口一致 |
 | `width`、`height` | 视口的宽度与高度 |
@@ -409,7 +409,7 @@
 | `rules` | 是否打开（`open`）、添加视图（`adding`）、所示规则（`shown`）、核心（`chosen`/`cores`/`map`）与刚删除的规则（`removed`） |
 | `editor` | `open`、所编辑的监控（`monitor`）、`tab`、展开的设备（`device`）、`names`、`devices` 与预览区域（`stage`） |
 | `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称与 `desktop.spots` |
-| `tray` | 浮层状态（`adjust`/`cut`/`detail`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
+| `tray` | 浮层状态（`adjust`/`cut`/`detail`、`hints`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
 | `history.pickerState` | 自定义范围对话框状态：`range`、`column`、`picking` 与 `overview` |
 
 `history.tableGroups` 为历史页进程表各分组行的进程名，`history.tableInstances` 为展开的分组下各实例的 PID，均按显示的顺序。`history.heldOrder` 表示排序是否暂停，即所列各行与重新排序的结果不同。

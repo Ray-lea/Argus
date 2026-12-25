@@ -18,7 +18,11 @@
     },
     "card": {
       "title": "Carte au survol",
-      "desc": "Affiche les mesures en temps réel du CPU, de la mémoire, du GPU et du réseau tant que le pointeur reste sur l’icône. Désactivée, l’info-bulle du système s’affiche."
+      "desc": "Affiche les mesures en temps réel du CPU, de la mémoire, du GPU et du réseau tant que le pointeur reste sur l’icône. Désactivée, l’info-bulle du système s’affiche.",
+      "hints": {
+        "title": "Indications de la carte au survol",
+        "desc": "Affiche en bas de la carte les indications de clic et de clic droit."
+      }
     },
     "menu": {
       "title": "Clic droit sur l’icône",

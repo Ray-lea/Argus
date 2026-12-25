@@ -18,7 +18,11 @@
     },
     "card": {
       "title": "Üzerine gelme kartı",
-      "desc": "İşaretçi sistem tepsisi simgesinin üzerinde durduğunda canlı CPU, bellek, GPU ve ağ değerlerini gösterir. Kapalıyken bunun yerine sistem araç ipucu gösterilir."
+      "desc": "İşaretçi sistem tepsisi simgesinin üzerinde durduğunda canlı CPU, bellek, GPU ve ağ değerlerini gösterir. Kapalıyken bunun yerine sistem araç ipucu gösterilir.",
+      "hints": {
+        "title": "Üzerine gelme kartı ipuçları",
+        "desc": "Üzerine gelme kartının alt kısmında tıklama ve sağ tıklama ipuçlarını gösterir."
+      }
     },
     "menu": {
       "title": "Sistem tepsisi simgesine sağ tıklama",

@@ -18,7 +18,11 @@
     },
     "card": {
       "title": "Tarjeta al pasar el puntero",
-      "desc": "Muestra las lecturas en tiempo real de CPU, memoria, GPU y red mientras el puntero está sobre el icono. Desactivada, aparece la información sobre herramientas del sistema."
+      "desc": "Muestra las lecturas en tiempo real de CPU, memoria, GPU y red mientras el puntero está sobre el icono. Desactivada, aparece la información sobre herramientas del sistema.",
+      "hints": {
+        "title": "Indicaciones de la tarjeta al pasar el puntero",
+        "desc": "Muestra en la parte inferior de la tarjeta las indicaciones de clic y clic derecho."
+      }
     },
     "menu": {
       "title": "Clic derecho en el icono",

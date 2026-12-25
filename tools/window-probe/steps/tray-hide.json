@@ -12,7 +12,7 @@
     {"control":{"clickAnchor":"trayVisible"}},
     {"control":{"keys":["enter"]},"inspect":"layout","label":"hide-confirmed","expect":{"dialog":null,"skippedRequest.command":"set_tray","skippedRequest.args.visible":false}},
     {"note":"Hidden: the settings that go with the icon fold away."},
-    {"control":{"data":{"settings":{"trayVisible":false}},"pointerOutside":true},"inspect":"layout","label":"tray-hidden","expect":{"sections.folded.components.0":"trayIcon","sections.folded.components.2":"trayMenu"},"capture":"tray-hidden-dark"},
+    {"control":{"data":{"settings":{"trayVisible":false}},"pointerOutside":true},"inspect":"layout","label":"tray-hidden","expect":{"sections.folded.components.0":"trayIcon","sections.folded.components.2":"trayCardHints","sections.folded.components.3":"trayMenu"},"capture":"tray-hidden-dark"},
     {"control":{"data":{"settings":{"trayVisible":false,"hotkeyEnabled":false}}},"capture":"tray-hidden-relaunch-dark"},
     {"note":"Shown again at once, without asking."},
     {"control":{"clickAnchor":"trayVisible"},"inspect":"layout","label":"show-again","expect":{"dialog":null,"skippedRequest.command":"set_tray","skippedRequest.args.visible":true}},

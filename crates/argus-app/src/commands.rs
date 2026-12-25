@@ -982,6 +982,9 @@ pub fn set_tray(
             if let Some(card) = patch.card {
                 s.tray_card = card;
             }
+            if let Some(hints) = patch.card_hints {
+                s.tray_card_hints = hints;
+            }
             if let Some(menu) = patch.menu {
                 s.tray_menu = menu;
             }
