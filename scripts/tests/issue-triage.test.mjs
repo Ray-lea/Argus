@@ -758,42 +758,45 @@ test("all message templates interpolate day constants and end with the expected 
   }
 });
 
-test("a refused update of the weekly digest is a warning, any other failure of it an error", async () => {
-  const refusal = { type: "FORBIDDEN", path: ["updateDiscussion"], message: "Resource not accessible by integration" };
-  const nightly = async (errors) => {
-    const writes = [];
-    const lines = [];
+test("the weekly digest is a new comment in its discussion, once a day, and a failure to post it fails the run", async () => {
+  const MONDAY = "2026-12-28T18:23:00Z";
+  const bot = { login: "github-actions" };
+  const digestAt = (createdAt, author = bot) => ({ createdAt, body: `digest ${MARKERS.DIGEST}`, author });
+  const nightly = async ({ now = MONDAY, comments = [], errors } = {}) => {
+    const mutations = [];
     const fetchImpl = async (url, options = {}) => {
-      const method = options.method ?? "GET";
       if (url.endsWith("/graphql")) {
-        const { query } = JSON.parse(options.body);
+        const { query, variables } = JSON.parse(options.body);
         const category = { id: "DIC_general", name: "General", slug: "general" };
-        const digest = { id: "D_557", number: 557, body: `old ${MARKERS.DIGEST}`, author: { login: "github-actions" } };
+        const discussion = { id: "D_557", number: 557, ...digestAt("2026-12-14T18:36:36Z"), comments: { nodes: comments } };
         if (query.includes("discussionCategories")) return Response.json({ data: { repository: { id: "R_1", discussionCategories: { nodes: [category] } } } });
-        if (query.includes("discussions(first: 100")) return Response.json({ data: { repository: { discussions: { nodes: [digest] } } } });
-        assert.match(query, /updateDiscussion/);
-        return Response.json({ data: { updateDiscussion: null }, errors });
+        if (query.includes("discussions(first: 100")) return Response.json({ data: { repository: { discussions: { nodes: [discussion] } } } });
+        mutations.push([/\b(\w+)\(input:/.exec(query)[1], variables]);
+        return Response.json(errors ? { data: { addDiscussionComment: null }, errors } : { data: { addDiscussionComment: { comment: { id: "DC_1" } } } });
       }
-      if (method !== "GET") writes.push(`${method} ${new URL(url).pathname}`);
       if (url.includes("/search/issues")) return Response.json({ total_count: 1, items: [{ number: 5 }] });
       return Response.json([]);
     };
     const client = createTriageClient({ repo: REPO, token: "test-token", dryRun: false, fetchImpl, log: () => {} });
-    // A Monday: the digest is due.
-    const result = await runNightly(client, { now: Date.parse("2026-12-28T18:23:00Z"), stepSummaryPath: null, log: (line) => lines.push(line) });
-    return { ...result, writes, lines };
+    const { counts, summary } = await runNightly(client, { now: Date.parse(now), stepSummaryPath: null, log: () => {} });
+    return { outcome: counts.digest, summary, mutations };
   };
 
-  const refused = await nightly([refusal]);
-  assert.deepEqual([refused.counts.digestPublished, refused.counts.digestRefused], [false, true]);
-  assert.match(refused.summary, /Weekly digest updated: refused by GitHub/);
-  const warnings = refused.lines.filter((line) => line.startsWith("::warning "));
-  assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /#557/);
-  assert.deepEqual(refused.writes, [`PUT /repos/${REPO}/issues/5/lock`], "the rest of the night's work is done");
+  const posted = await nightly({ comments: [digestAt("2026-12-21T18:23:00Z")] });
+  assert.equal(posted.outcome, "posted");
+  assert.match(posted.summary, /Weekly digest: posted/);
+  assert.deepEqual(posted.mutations.map(([name, { discussionId }]) => [name, discussionId]), [["addDiscussionComment", "D_557"]]);
+  assert(posted.mutations[0][1].body.endsWith(MARKERS.DIGEST));
 
-  await assert.rejects(nightly([{ type: "SERVICE_UNAVAILABLE", message: "try later" }]), /SERVICE_UNAVAILABLE/);
-  await assert.rejects(nightly([{ message: "no type" }]), /no type/);
+  // A second nightly of the day finds what the first one posted; what someone else wrote is none.
+  assert.deepEqual((await nightly({ comments: [digestAt("2026-12-28T03:00:00Z")] })).mutations, []);
+  assert.equal((await nightly({ comments: [digestAt("2026-12-28T03:00:00Z", { login: "someone" })] })).outcome, "posted");
+  assert.equal((await nightly({ comments: [{ ...digestAt("2026-12-28T03:00:00Z"), body: "a reply" }] })).outcome, "posted");
+  // Not on other days.
+  const tuesday = await nightly({ now: "2026-12-29T18:23:00Z" });
+  assert.deepEqual([tuesday.outcome, tuesday.mutations], ["not due", []]);
+
+  await assert.rejects(nightly({ errors: [{ type: "FORBIDDEN", message: "Resource not accessible by integration" }] }), /FORBIDDEN/);
 });
 
 test("workflows follow security rules, pin actions to 40-char SHAs, and wire nightly triage into summary", () => {
@@ -1046,8 +1049,8 @@ test("orchestration handles dry-run interception, multi-command reactions, night
       "digest lists the open pull request",
     );
     assert.ok(!calls.some((c) => c.url.includes("/pulls/77")), "nightly no longer reads each pull request");
-    assert.equal(nightly.counts.digestPublished, true);
-    assert.ok(readFileSync(summaryFile, "utf8").includes("Weekly digest updated: yes"));
+    assert.equal(nightly.counts.digest, "started");
+    assert.ok(readFileSync(summaryFile, "utf8").includes("Weekly digest: started"));
     assert.ok(nightlyClient.actions.some((a) => a.en.includes(DIGEST_TITLE)));
 
     // 4. Backfill labels only non-maintainer items without status labels.
