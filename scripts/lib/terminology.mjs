@@ -2,23 +2,22 @@
 import { readFileSync } from "node:fs";
 
 export const terminology = JSON.parse(readFileSync(new URL("../../resources/terminology.json", import.meta.url), "utf8"));
-const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // ASCII boundaries allow labels next to CJK text and hyphenated compounds,
 // while keeping CPU distinct from CPUID and GB distinct from Gbps.
-const token = value => new RegExp(`(?<![A-Za-z0-9_])${escape(value)}(?![A-Za-z0-9_])`, "u");
+const token = value => new RegExp(`(?<![A-Za-z0-9_])${RegExp.escape(value)}(?![A-Za-z0-9_])`, "u");
 const plain = value => value.replace(/\{\w+\}|<\/?\w+>/g, " ");
 const abbreviations = Object.entries(terminology.abbreviations).map(([name, aliases]) => ({
   name,
   pattern: token(name),
-  aliases: aliases.map(alias => ({ alias, pattern: new RegExp(`(?<![\\p{L}\\p{N}_])${escape(alias)}(?![\\p{L}\\p{N}_])`, "u") })),
+  aliases: aliases.map(alias => ({ alias, pattern: new RegExp(`(?<![\\p{L}\\p{N}_])${RegExp.escape(alias)}(?![\\p{L}\\p{N}_])`, "u") })),
 }));
 const identifiers = terminology.identifiers.map(name => ({ name, pattern: token(name) }));
 // Single-letter units need a quantity or a unit-only label; an English "A"
 // at the start of a sentence is an article. Keep placeholders as quantities.
 const units = terminology.units.map(name => ({
   name,
-  pattern: new RegExp(`(?<![A-Za-z_])${escape(name)}(?![A-Za-z0-9_])`, "u"),
-  quantity: new RegExp(`(?:\\d|\\{\\w+\\})\\s*(?:<\\w+>)?${escape(name)}(?![A-Za-z0-9_])`, "u"),
+  pattern: new RegExp(`(?<![A-Za-z_])${RegExp.escape(name)}(?![A-Za-z0-9_])`, "u"),
+  quantity: new RegExp(`(?:\\d|\\{\\w+\\})\\s*(?:<\\w+>)?${RegExp.escape(name)}(?![A-Za-z0-9_])`, "u"),
 }));
 
 export function terminologyErrors(source, text, { key = "" } = {}) {

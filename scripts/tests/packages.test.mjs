@@ -232,8 +232,7 @@ test("release workflow, website release helper, and Scoop/WinGet contracts agree
   assert.equal(parsed.get("Argus_1.2.3_x64.exe"), sha("3"));
   assert.equal(parsed.get("Argus_1.2.3_arm64.exe"), sha("4"));
   for (const name of [names.portableX64, names.portableArm64]) {
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const scoopRegex = new RegExp(`([a-fA-F0-9]{64})[ \\t]+.*${escaped}(?:\\s|$)`);
+    const scoopRegex = new RegExp(`([a-fA-F0-9]{64})[ \\t]+.*${RegExp.escape(name)}(?:\\s|$)`);
     assert.match(checksumText, scoopRegex);
   }
 });

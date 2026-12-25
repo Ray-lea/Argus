@@ -7,11 +7,10 @@
 // single import that version lacks keeps the executable from loading at all:
 // the system then shows "entry point not found" and the installer gets
 // 0xC0000139 instead of an answer.
+import { peOffset } from "./windows-target.mjs";
 
 function layout(data) {
-  if (data.length < 0x40 || data.readUInt16LE(0) !== 0x5a4d) throw new Error("Not a PE file");
-  const pe = data.readUInt32LE(0x3c);
-  if (pe + 24 > data.length || data.readUInt32LE(pe) !== 0x4550) throw new Error("Invalid PE header");
+  const pe = peOffset(data);
   const sectionCount = data.readUInt16LE(pe + 6);
   const optionalSize = data.readUInt16LE(pe + 20);
   const optional = pe + 24;
