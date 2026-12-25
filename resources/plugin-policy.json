@@ -172,8 +172,6 @@
     "connections.exited",
     "connections.filter.",
     "connections.loading",
-    "connections.menu.copyLocal",
-    "connections.menu.copyRemote",
     "connections.noMatch",
     "connections.noMatchPort",
     "connections.note",
