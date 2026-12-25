@@ -1,5 +1,6 @@
-// Import and export tables of PE files, for checking that an executable still
-// loads against the DLL versions Windows gives a process by default.
+// What PE files say about themselves: which linker made them, and their import
+// and export tables, for checking that an executable still loads against the
+// DLL versions Windows gives a process by default.
 //
 // argus.exe also runs from the installer's temporary folder (argus-version.exe),
 // where a user's machine did not apply the manifest's Common Controls 6
@@ -46,6 +47,17 @@ function layout(data) {
     return data.toString("latin1", at, end);
   };
   return { wide, sections, offset, directory, string };
+}
+
+/**
+ * Throws unless link.exe made `executable`: it leaves a "Rich" header between
+ * the DOS stub and the PE header, rust-lld leaves none. Development builds use
+ * rust-lld (.cargo/config.toml) and land in other folders, but a release build
+ * by plain cargo writes the same file as scripts/build.mjs.
+ */
+export function verifyReleaseLinker(executable) {
+  if (!executable.subarray(0x40, peOffset(executable)).includes("Rich"))
+    throw new Error("argus.exe was not linked by link.exe: build it with scripts/build.mjs, not with cargo build --release");
 }
 
 /** The sections with the bytes they take in the file. */

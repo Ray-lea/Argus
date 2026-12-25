@@ -365,7 +365,7 @@ jobs:
       - name: Build the development program and the window probe
         run: |
           cargo build --locked -p argus --bin argus
-          cargo build --locked --release -p argus-window-probe --features capture
+          node scripts/build.mjs --probe
       - run: echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
       # Below target/, as the scripts look for them there.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

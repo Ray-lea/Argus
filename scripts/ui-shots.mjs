@@ -82,7 +82,7 @@ const executable = resolve(output, "argus.exe");
 copyFileSync(source, executable);
 const found = windowProbe(option("--probe"));
 const probe = found.path;
-assert(existsSync(probe), "build the probe first: cargo build --release -p argus-window-probe --features capture");
+assert(existsSync(probe), "build the probe first: node scripts/build.mjs --probe");
 if (found.shared) console.log(`window probe of the main checkout: ${probe}`);
 const args = ["run", executable, "--hidden", "--test", "--identifier", identifier, "--stop-after", String(runSeconds(steps))];
 if (!live) {

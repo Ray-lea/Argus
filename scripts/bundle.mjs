@@ -7,7 +7,7 @@ import { t } from "./lib/console-language.mjs";
 import { installerStrings } from "./lib/installer-locales.mjs";
 import { cleanupTestProfile } from "./lib/owned-test.mjs";
 import { sizeReport } from "./lib/package-size.mjs";
-import { verifyComctl32Imports } from "./lib/pe-imports.mjs";
+import { verifyComctl32Imports, verifyReleaseLinker } from "./lib/pe-imports.mjs";
 import { parseArchFlag, resolveWindowsTarget, verifyPeArchitecture } from "./lib/windows-target.mjs";
 const root = resolve(import.meta.dirname, "..");
 export function validateBuildInfo(info, version) {
@@ -128,6 +128,7 @@ export function bundle(argv = process.argv.slice(2)) {
   const binary = join(profileDir, "argus.exe");
   const image = readFileSync(binary);
   verifyPeArchitecture(image, target.arch);
+  verifyReleaseLinker(image);
   verifyComctl32Imports(image, readFileSync(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "comctl32.dll")));
   const build = target.cross ? readCrossVersionInfo(binary, version) : readBuildInfo(binary, version);
   const output = join(profileDir, `bundle/nsis/${metadata.productName}_${build.build}_${target.arch}-setup.exe`);

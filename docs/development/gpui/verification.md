@@ -41,7 +41,7 @@
 探针需先构建：
 
 ```powershell
-cargo build --release -p argus-window-probe --features capture
+node scripts/build.mjs --probe
 ```
 
 工作树里没有自己的探针时，`ui-shots`、`ui-smoke`、`perf-native` 等脚本使用主工作区构建的探针，并打印其路径。工作树改动了探针本身时，在工作树里构建探针。

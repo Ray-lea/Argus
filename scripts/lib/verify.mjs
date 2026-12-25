@@ -186,7 +186,7 @@ export function stepFilesFor(path) {
   return /^src-gpui\/src\/frontend[/.]|^crates\/argus-view-logic\/src\//.test(path) ? ["localization"] : [];
 }
 
-const isRust = (path) => /\.rs$|(^|\/)Cargo\.toml$|^Cargo\.lock$|(^|\/)build\.rs$/.test(path);
+const isRust = (path) => /\.rs$|(^|\/)Cargo\.toml$|^Cargo\.lock$|^\.cargo\/|^\.rust-version$/.test(path);
 
 /** The documentation check itself (`pnpm docs:lint`): a change here lints every document. */
 const DOCS_LINT = /^scripts\/docs-lint\.mjs$|^scripts\/lib\/docs-lint\/|^\.markdownlint-cli2\.jsonc$|^\.autocorrectrc$|^\.autocorrectignore$/;
@@ -244,12 +244,13 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
 
   // Rust: format the changed packages, Clippy them with what depends on them,
   // test the changed ones. Vendored GPUI is checked through Argus. The build
-  // scripts of several packages share `build-support`.
+  // scripts of several packages share `build-support`; `.cargo` and
+  // `.rust-version` choose the linker and the compiler of all of them.
   const changed = new Set();
   const reasons = new Map();
   for (const file of files.filter(isRust)) {
     const own = packageOf(file);
-    const name = own ?? (/^vendor\/gpui/.test(file) ? "argus" : /^Cargo\.(toml|lock)$|^build-support\//.test(file) ? "*" : null);
+    const name = own ?? (/^vendor\/gpui/.test(file) ? "argus" : /^Cargo\.(toml|lock)$|^\.rust-version$|^(build-support|\.cargo)\//.test(file) ? "*" : null);
     if (!name) continue;
     changed.add(name);
     reasons.set(name, [...(reasons.get(name) ?? []), file]);
@@ -293,7 +294,7 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
     if (!ui) notes.push(`step files left out (--no-ui): ${names.join(" ")}`);
     else {
       add("development build", "cargo", ["build", "-p", "argus", "--bin", "argus"], stepWhy);
-      add("window probe", "cargo", ["build", "--release", "-p", "argus-window-probe", "--features", "capture"], why((f) => /^tools\/window-probe\/(src|Cargo\.toml)/.test(f)));
+      add("window probe", "node", ["scripts/build.mjs", "--probe"], why((f) => /^tools\/window-probe\/(src|Cargo\.toml)/.test(f)));
       add("step files", "node", ["scripts/ui-steps.mjs", ...names], stepWhy);
     }
   }
