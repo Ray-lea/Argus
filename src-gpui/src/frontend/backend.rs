@@ -1622,6 +1622,9 @@ impl Desktop {
             FrontendAction::SettingsSection(section) => {
                 self.set_settings_section(&section, window, cx);
             }
+            FrontendAction::LocateSetting(section, item) => {
+                self.locate_setting(section, item, window, cx);
+            }
             FrontendAction::SetDeviceHidden(value) => self.set_device_hidden(&value),
             FrontendAction::SetDeviceNameHidden(value) => self.set_device_name_hidden(&value),
             FrontendAction::RestoreDevices => self.restore_devices(),

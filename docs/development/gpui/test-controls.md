@@ -360,7 +360,7 @@
 | `history` | 历史页的范围、视图、选区、曲线、数据点与悬停处，进程表选中行与焦点（`tableSelected`、`tableFocused`），范围对话框（`pickerState`） |
 | `watch` | 进程观察的 PID、状态、运行次数、数据点与缺测数，以及历史页上的曲线 |
 | `watchAction` | 仅模拟快照：最近一次发出的进程观察操作 |
-| `sections` | 两页列表中标出的分组、卡片的左侧位置与宽度，搜索后可见的分组与卡片数（`search`），收起的卡片（`folded`）与视野顶部的分组（`atTop`） |
+| `sections` | 两页列表中标出的分组、卡片的左侧位置与宽度，搜索后可见的分组与卡片数（`search`），收起与标出的卡片（`folded`、`located`），顶部的分组（`atTop`） |
 | `settingsScrollY` | 设置页的纵向滚动范围 |
 | `settingsTop` | 设置页视口顶部的分组序号，从 0 起 |
 | `aboutScroll` | 关于页的滚动范围、当前偏移、能否滚动与是否已到底 |
@@ -399,6 +399,8 @@
 `sections.folded` 的 `settings` 与 `components` 按页面顺序列出因功能关闭而收起的卡片的键（`SectionCard::folded`），如 `aiAccessStatus`。收起动画进行中的卡片已列入，搜索时为空。
 
 `sections.atTop` 为两页视野顶部所在的分组（`key`）及其顶边高出视野顶边的距离（`above`，保留一位小数），首个分组滚到顶时为负值。视野上方的内容变高或变矮时，页面保持该分组的位置，两项不变。
+
+`sections.located` 为从别处打开设置页或组件页时标出的卡片（`item`），以及该卡片是否完整显示在视野内（`shown`）。标出约 2 秒后为 `null`。
 
 ### 规则窗口、监控、托盘与历史页字段
 

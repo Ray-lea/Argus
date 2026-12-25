@@ -212,6 +212,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         self.clear_section_search("components", window, cx);
+        self.nav.located = None;
         if let Some(index) = SECTIONS.iter().position(|key| *key == section) {
             self.nav.components_rail.open_at(index);
         }

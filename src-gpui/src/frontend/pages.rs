@@ -522,6 +522,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         self.clear_section_search("settings", window, cx);
+        self.nav.located = None;
         if let Some(index) = settings::SECTIONS.iter().position(|s| *s == section) {
             self.nav.settings_rail.open_at(index);
         }

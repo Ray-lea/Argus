@@ -1950,16 +1950,17 @@ impl Desktop {
                 .child(
                     div()
                         .id("history-net-service")
+                        .relative()
                         .text_color(p.accent)
                         .cursor_pointer()
                         .child(label("history.unrecorded.install"))
+                        .child(layout::anchor_probe(
+                            "history-net-service",
+                            self.nav.anchors.clone(),
+                        ))
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.act(
-                                FrontendAction::SettingsSection("permissions".into()),
-                                window,
-                                cx,
-                            );
-                            this.act(FrontendAction::Page(Page::Settings), window, cx);
+                            this.locate_setting("privilege", "privilegedService", window, cx);
+                            cx.notify();
                         })),
                 )
         });
@@ -1999,9 +2000,14 @@ impl Desktop {
                     .child(
                         div()
                             .id("history-open-settings")
+                            .relative()
                             .text_color(p.accent)
                             .cursor_pointer()
                             .child(link.to_owned())
+                            .child(layout::anchor_probe(
+                                "history-open-settings",
+                                self.nav.anchors.clone(),
+                            ))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.history_command(Command::Settings, window, cx)
                             })),
