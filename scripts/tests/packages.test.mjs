@@ -398,7 +398,8 @@ test("generated WinGet manifests for the current repo changelog pass local winge
     t.skip("winget CLI is Windows-only");
     return;
   }
-  const probe = spawnSync("winget", ["--version"], { encoding: "utf8", windowsHide: true });
+  // One that does not answer counts as not available.
+  const probe = spawnSync("winget", ["--version"], { encoding: "utf8", windowsHide: true, timeout: 30_000 });
   if (probe.error || probe.status !== 0) {
     t.skip("winget CLI is not available in this environment");
     return;

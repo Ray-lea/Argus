@@ -52,7 +52,9 @@ after(() => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-function installation(mode) {
+// `timeoutMs` also has to cover starting the fixture through PowerShell, which
+// takes seconds on a busy machine: only the case that reaches it is short.
+function installation(mode, timeoutMs = 20_000) {
   const directory = join(root, `installed ${mode} 测试`);
   mkdirSync(directory);
   copyFileSync(fixture, join(directory, "uninstall.exe"));
@@ -60,7 +62,7 @@ function installation(mode) {
   writeFileSync(join(directory, "mode.txt"), mode);
   const uninstallKey = join(directory, "entry.txt");
   writeFileSync(uninstallKey, "registry entry marker");
-  return { directory, options: { runnerTemp: root, uninstallKey, timeoutMs: 1500 } };
+  return { directory, options: { runnerTemp: root, uninstallKey, timeoutMs } };
 }
 
 test("uninstall waits for the external copy and preserves paths containing spaces and Unicode", { skip: !windows }, () => {
@@ -82,7 +84,8 @@ test("a failed uninstall reports the real process exit code", { skip: !windows }
 });
 
 test("a removed entry does not hide a remaining application executable", { skip: !windows }, () => {
-  const { directory, options } = installation("residue");
+  // What is left behind is waited for as long as for the uninstaller itself.
+  const { directory, options } = installation("residue", 5000);
   assert.throws(() => uninstallSmoke(directory, options), (error) => {
     assert.match(error.message, /Uninstall incomplete/);
     assert.match(error.message, /registry entry remains=False/);
@@ -92,7 +95,7 @@ test("a removed entry does not hide a remaining application executable", { skip:
 });
 
 test("a stalled uninstall is terminated and its temporary copy is cleaned up", { skip: !windows }, () => {
-  const { directory, options } = installation("timeout");
+  const { directory, options } = installation("timeout", 1500);
   assert.throws(() => uninstallSmoke(directory, options), /Uninstaller timed out/);
   assert.ok(!readdirSync(root).some((name) => name.startsWith("argus-uninstall-smoke-")));
 });
