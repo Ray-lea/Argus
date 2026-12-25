@@ -61,3 +61,15 @@ test("the nightly summary covers every job, and nothing waits for a job that is 
 test("the checks that install the x64 package do not wait for the ARM64 one", () => {
   for (const job of ["upgrade", "privileged"]) assert.deepEqual(needsOf(job), ["package-x64"], job);
 });
+
+test("the interface jobs run every part of the step files on both systems", () => {
+  const text = workflows.get("nightly.yml");
+  const parts = /^ {8}part: \[([^\]]+)\]$/m.exec(text)[1].split(",").map((part) => part.trim());
+  const count = Number(/ui-steps\.mjs --shard "\$\{PART#steps-\}\/(\d+)"/.exec(text)[1]);
+  assert.deepEqual(parts, ["smoke", ...Array.from({ length: count }, (_, i) => `steps-${i + 1}`)]);
+  // What they run is what the job before them built: the two agree on the artifact.
+  const uploads = stepsOf(text, "programs").filter((step) => /uses: actions\/upload-artifact@/.test(step.text));
+  const name = (step) => /^ +name: (\S+)$/m.exec(step.text)[1];
+  for (const job of ["ui"])
+    for (const step of stepsOf(text, job).filter((step) => /uses: actions\/download-artifact@/.test(step.text))) assert(uploads.some((upload) => name(upload) === name(step)), `${job}: ${name(step)}`);
+});

@@ -224,8 +224,11 @@ cargo build --release -p argus-window-probe --features capture
 | `--list` | 只列出步骤文件及其说明，不运行 |
 | `--skip-recordings` | 带 `record` 步骤的文件不运行，记为跳过；nightly 使用 |
 | `--parity-tolerance N` | 对照运行的截图允许每个通道相差不超过 N |
+| `--shard K/N` | 把所选的步骤文件分成 N 份，只运行第 K 份；nightly 使用 |
 
 `--skip-recordings` 用于窗口捕获拒绝测试窗口的环境，例如托管的 CI 运行器：静态截图改用 `PrintWindow`，录制无法进行。跳过的文件写入汇总，不影响退出码。
+
+`--shard` 按预计时长分配，各份耗时相近，合起来恰好是全部文件。份的划分取决于步骤文件的内容与 `--skip-recordings`，不需要在运行器之间传递清单。`summary.json` 的 `shard` 记录本次运行的是哪一份。与指定名称时一样，不判断 `*` 豁免条目是否过期：这需要在一次运行中看到全部步骤文件。nightly 只分份运行，因此存在 `*` 条目时仅给出警告；添加这类条目或修复其对应的缺陷后，在本机不带名称和 `--shard` 运行一次。
 
 `tools/window-probe/known-failures.json` 以 `{ "名称": "原因" }` 登记已知失败的步骤文件。已登记的文件照常运行并报告，不影响退出码。未登记的文件失败，或已登记的文件通过（名单已过期）时，退出码为 1。
 

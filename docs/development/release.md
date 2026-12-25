@@ -68,7 +68,8 @@ nightly 的任务如下：
 | [特权服务与任务管理器替换](#特权服务与任务管理器替换) | `windows-latest`、`windows-2022` | 用 `scripts/privileged-smoke.mjs` 检查特权服务与任务管理器替换 |
 | [实机测试](#实机测试) | `windows-latest`、`windows-2022`、`windows-11-arm` | 用 `scripts/live-tests.mjs` 运行需要真实机器的测试 |
 | ARM64 测试 | `windows-11-arm` | 在 ARM64 上原生运行 `cargo test --workspace` |
-| [界面检查](#界面检查) | `windows-latest`、`windows-2022` | 运行开发构建的 `ui-smoke` 与步骤文件 |
+| 编译受检程序 | `windows-latest` | 为界面检查编译开发构建与窗口探针 |
+| [界面检查](#界面检查) | `windows-latest`、`windows-2022` | 运行开发构建的 `ui-smoke` 与步骤文件，每种系统分四个任务 |
 
 `windows-2022` 是 Windows 10 那一代的系统（内部版本 20348，早于 24H2），用来覆盖旧版任务栏与旧系统上的采集路径。
 
@@ -101,6 +102,8 @@ nightly 的任务如下：
 #### 界面检查
 
 界面检查运行开发构建的 `ui-smoke` 与步骤文件。运行器没有显卡，靠软件渲染，字体也与开发机不同。因此，结果只与同一运行器上一次的结果比较，不与开发机的截图比较。
+
+程序只编译一次，由各个检查任务下载使用。测试窗口共用一个屏幕，步骤文件只能逐个运行，因此在每种系统上分给三个运行器（`ui-steps.mjs --shard K/3`），另一个运行器做 `ui-smoke` 与滚动复制的检查。各任务的制品名称以 `smoke` 或 `steps-<序号>` 结尾，某个步骤文件的结果在哪一份中，可用 `node scripts/ui-steps.mjs --list --skip-recordings --shard K/3` 查看。
 
 运行器上的检查另有以下调整：
 
