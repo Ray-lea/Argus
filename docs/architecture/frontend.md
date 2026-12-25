@@ -122,11 +122,11 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 隐藏设备的标识
 
-`perfHiddenDevices` 与 `perfHiddenDeviceNames` 中的标识由 `argus-view-logic` 中 `monitor_projection::stable_key`（由 `performance/rail.rs` 重导出）生成：
+`perfHiddenDevices`、`perfHiddenDeviceNames` 与 `perfDeviceOrder` 中的标识由 `argus-view-logic` 的 `monitor_projection` 生成。每种设备有自己的函数：`disk_key`、`nic_key`、`gpu_key`、`npu_key` 与 `battery_key`，由 `performance/rail.rs` 重导出。标识的组成如下：
 
 - **磁盘**：总线、型号与容量。
 - **网络适配器**：适配器型号与连接名称。
-- **显卡**：名称。
+- **显卡与 NPU**：名称。
 - **电池**：名称与序列号。
 
 标识相同的设备按列表顺序追加序号。磁盘编号和适配器 LUID 随插拔顺序与重启变化，不用作标识。

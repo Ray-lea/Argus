@@ -125,7 +125,7 @@ pub(in crate::frontend::pages::performance) struct Device {
     pub(in crate::frontend::pages::performance) color: Hsla,
     pub(in crate::frontend::pages::performance) kind: &'static str,
     pub(in crate::frontend::pages::performance) index: usize,
-    /// What the device is remembered by once hidden from the list (`rail::stable_key`).
+    /// What the device is remembered by once hidden from the list (`rail::disk_key` and the like).
     pub(in crate::frontend::pages::performance) stable: String,
     /// A disk's number and first drive letter, which the list can order disks by.
     pub(in crate::frontend::pages::performance) disk: Option<(u64, Option<String>)>,

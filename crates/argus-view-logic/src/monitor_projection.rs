@@ -7,7 +7,6 @@ use std::time::Instant;
 
 use argus_core::monitors::{DeskStyle, Metric, Reading, TaskbarStyle, Thresholds, ValueFormat};
 use argus_core::tr;
-use serde_json::Value;
 
 use crate::heat::{Bounds, DISK_WARNING, GPU_HOT, HIGH, Heat, LOW_BATTERY, Level};
 use crate::model;
@@ -34,6 +33,11 @@ pub const CURVE_SAMPLES: usize = 60;
 pub type Curve = Vec<Vec<f32>>;
 
 // ---- Stable device keys ---------------------------------------------------------
+//
+// What a hidden device or a monitor's reading is remembered by. Not its place
+// in the list, its drive number or its adapter LUID: those change when it is
+// plugged in again, when another device comes before it or when Windows
+// restarts. Preferences and monitor settings keep these strings.
 
 /// Bus component of a persisted disk key. Keep iSCSI under the former
 /// catch-all bus name so existing monitor readings and rail preferences match.
@@ -50,6 +54,7 @@ pub fn disk_key(info: &argus_core::hardware::DiskInfo) -> String {
     )
 }
 
+/// The connection name tells two ports of one adapter model apart.
 pub fn nic_key(info: &argus_core::hardware::NicInfo) -> String {
     format!("nic:{}|{}", info.description, info.name)
 }
@@ -72,32 +77,8 @@ pub fn battery_key(bat: &argus_core::hardware::BatteryInfo) -> String {
     format!("bat:{}|{}", bat.name, bat.serial)
 }
 
-fn field<'a>(info: &'a Value, name: &str) -> &'a str {
-    info[name].as_str().unwrap_or_default()
-}
-
-/// What a hidden device is remembered by. Not its place in the list, its
-/// drive number or its adapter LUID: those change when it is plugged in
-/// again, when another device comes before it or when Windows restarts.
-pub fn stable_key(kind: &str, info: &Value) -> String {
-    match kind {
-        "disk" => format!(
-            "disk:{}|{}|{}",
-            disk_key_bus(field(info, "bus")),
-            field(info, "model"),
-            info["size"].as_u64().unwrap_or(0)
-        ),
-        // The connection name tells two ports of one adapter model apart.
-        "network" => format!("nic:{}|{}", field(info, "description"), field(info, "name")),
-        "gpu" => format!("gpu:{}", field(info, "name")),
-        "npu" => format!("npu:{}", field(info, "name")),
-        "battery" => format!("bat:{}|{}", field(info, "name"), field(info, "serial")),
-        other => other.to_owned(),
-    }
-}
-
-/// Devices alike in everything `stable_key` reads (two drives of one model)
-/// are told apart by their order: "…", "…#1", "…#2".
+/// Devices whose keys come out alike (two drives of one model) are told apart
+/// by their order: "…", "…#1", "…#2".
 pub fn distinct(keys: Vec<String>) -> Vec<String> {
     let mut seen: HashMap<String, usize> = HashMap::new();
     keys.into_iter()
@@ -145,7 +126,7 @@ pub fn metric_key(metric: Metric) -> &'static str {
 }
 
 /// The kind of device a metric reads when it reads one of several, as the
-/// performance page names it (`stable_key`).
+/// performance page names it.
 pub fn device_kind(metric: Metric) -> Option<&'static str> {
     match metric {
         Metric::Gpu
@@ -1978,12 +1959,12 @@ mod tests {
     use super::*;
     use crate::taskbar_layout::Tone as TaskbarTone;
     use argus_core::hardware::{
-        BatteryStats, CpuFanReading, CpuPower, CpuSensors, DiskInfo, DiskStats, GpuDetails,
-        GpuInfo, GpuStats, Hardware, MemorySensors, MemoryTemperature, NicInfo, NicStats,
+        BatteryInfo, BatteryStats, CpuFanReading, CpuPower, CpuSensors, DiskInfo, DiskStats,
+        GpuDetails, GpuInfo, GpuStats, Hardware, MemorySensors, MemoryTemperature, NicInfo,
+        NicStats, NpuStats,
     };
     use argus_core::monitors::{Decimals, Limit};
     use argus_core::{Snapshot, SystemStats};
-    use serde_json::json;
     use std::sync::Arc;
 
     /// The gauges with the built-in limits.
@@ -2193,41 +2174,44 @@ mod tests {
 
     #[test]
     fn a_device_is_remembered_by_what_survives_replugging_and_restarts() {
-        let disk = |index: u64| {
-            json!({"index": index, "model": "Portable SSD", "size": 1000, "bus": "usb",
-                "removable": true, "volumes": ["E:"]})
-        };
-        assert_eq!(stable_key("disk", &disk(2)), stable_key("disk", &disk(5)));
-        assert_eq!(stable_key("disk", &disk(2)), "disk:usb|Portable SSD|1000");
+        // Preferences and monitor settings hold these strings: a change here
+        // would forget the saved choices.
+        for (index, volume) in [(2, "E:"), (5, "F:")] {
+            let disk = disk_info(index, "usb", "Portable SSD", 1000, vec![volume.into()]);
+            assert_eq!(disk_key(&disk), "disk:usb|Portable SSD|1000");
+        }
         let iscsi = disk_info(2, "iscsi", "SYNOLOGY Storage", 4_398_046_511_104, vec![]);
-        let info = serde_json::to_value(&iscsi).unwrap();
         assert_eq!(
             disk_key(&iscsi),
             "disk:other|SYNOLOGY Storage|4398046511104"
         );
-        assert_eq!(stable_key("disk", &info), disk_key(&iscsi));
-        let nic = |luid: &str, name: &str| json!({"id": luid, "name": name, "description": "Tunnel Adapter"});
+        for luid in ["1688849860263936", "1688849877041152"] {
+            let nic = nic_info(luid, "Tunnel", "Tunnel Adapter");
+            assert_eq!(nic_key(&nic), "nic:Tunnel Adapter|Tunnel");
+            let mut gpu = GpuInfo::default();
+            gpu.id = luid.into();
+            gpu.name = "Graphics Adapter".into();
+            assert_eq!(gpu_key(&gpu), "gpu:Graphics Adapter");
+            let npu = NpuStats {
+                id: luid.into(),
+                name: "Neural Adapter".into(),
+                util: None,
+            };
+            assert_eq!(npu_key(&npu), "npu:Neural Adapter");
+            let battery = BatteryInfo {
+                id: luid.into(),
+                name: "Primary".into(),
+                serial: "0042".into(),
+                ..Default::default()
+            };
+            assert_eq!(battery_key(&battery), "bat:Primary|0042");
+        }
+        // Two ports of one adapter model.
         assert_eq!(
-            stable_key("network", &nic("1688849860263936", "Tunnel")),
-            stable_key("network", &nic("1688849877041152", "Tunnel"))
+            nic_key(&nic_info("1", "Ethernet 2", "Tunnel Adapter")),
+            "nic:Tunnel Adapter|Ethernet 2"
         );
-        assert_ne!(
-            stable_key("network", &nic("1", "Ethernet")),
-            stable_key("network", &nic("2", "Ethernet 2"))
-        );
-        let gpu = |luid: &str| json!({"id": luid, "name": "Graphics Adapter"});
-        assert_eq!(
-            stable_key("gpu", &gpu("71234")),
-            stable_key("gpu", &gpu("98765"))
-        );
-        let npu = |luid: &str| json!({"id": luid, "name": "Neural Adapter", "util": null});
-        assert_eq!(
-            stable_key("npu", &npu("71234")),
-            stable_key("npu", &npu("98765"))
-        );
-        assert_eq!(stable_key("npu", &npu("71234")), "npu:Neural Adapter");
-        assert_eq!(stable_key("cpu", &json!(null)), "cpu");
-        assert_eq!(stable_key("memory", &json!(null)), "memory");
+        assert_eq!(fan_key(3), "fan:3");
     }
 
     #[test]
