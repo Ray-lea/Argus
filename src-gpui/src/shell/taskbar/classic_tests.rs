@@ -1,6 +1,7 @@
 use super::*;
 use argus_core::monitors::TaskbarStyle;
 use argus_view_logic::taskbar_layout::Cell;
+use std::sync::MutexGuard;
 
 thread_local! {
     static RESIZES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -69,6 +70,9 @@ struct Fixture {
     buttons: HWND,
     worker: Worker,
     axis: usize,
+    /// Held once the monitor is being moved (`begin_adjusting`). Let go
+    /// after `drop` detached the worker, which writes `ADJUSTED` once more.
+    adjusting: Option<MutexGuard<'static, ()>>,
 }
 
 impl Fixture {
@@ -113,7 +117,7 @@ impl Fixture {
             .collect();
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
-                place: TaskbarPlace::Tray,
+                place: Some(TaskbarPlace::Tray),
                 offsets: TaskbarOffsets::default(),
                 look: Look {
                     style: TaskbarStyle::Curves,
@@ -146,7 +150,19 @@ impl Fixture {
             buttons,
             worker,
             axis: usize::from(vertical),
+            adjusting: None,
         }
+    }
+
+    /// The monitor begins being moved. What the interface hears of that
+    /// (`ADJUSTED`) is the whole process's, and tests run side by side: one
+    /// test at a time moves its monitor, until its fixture goes.
+    fn begin_adjusting(&mut self) {
+        static SERIAL: Mutex<()> = Mutex::new(());
+        // A test that failed holding it leaves nothing to mend.
+        self.adjusting
+            .get_or_insert_with(|| SERIAL.lock().unwrap_or_else(|e| e.into_inner()));
+        self.worker.adjusting = Some(adjust::Adjusting::default());
     }
 
     // Keep the simulated bar 48 DIPs thick so it draws curves even at
@@ -183,7 +199,7 @@ impl Fixture {
             self.host,
             &state,
             Instant::now(),
-            argus_core::i18n::locale().tag(),
+            argus_core::i18n::shown_tag(),
         );
     }
 
@@ -193,7 +209,7 @@ impl Fixture {
     }
 
     fn place_at_start(&self) {
-        self.worker.shared.state.lock().unwrap().place = TaskbarPlace::Start;
+        self.worker.shared.state.lock().unwrap().place = Some(TaskbarPlace::Start);
     }
 
     fn gap(&self) -> i32 {
@@ -378,7 +394,7 @@ fn classic_bar_holds_its_place_while_the_shell_nudges_the_narrowed_buttons() {
 #[test]
 fn classic_bar_takes_the_space_before_a_centred_start_button_without_narrowing() {
     let mut bar = Fixture::new(false);
-    bar.worker.shared.state.lock().unwrap().place = TaskbarPlace::Start;
+    bar.worker.shared.state.lock().unwrap().place = Some(TaskbarPlace::Start);
     register(START_CLASS, Some(stand_in_procedure), None);
     let start = window(START_CLASS, Some(bar.host), [400, 0, 45, 48]);
     // StartAllBack keeps the weather at the taskbar's start, shown (on a
@@ -652,7 +668,7 @@ fn classic_bar_gives_the_buttons_one_edge_back_before_it_takes_the_other() {
     assert!(at_start.0 > natural.0);
     assert_eq!(at_start.1, natural.1);
 
-    bar.worker.shared.state.lock().unwrap().place = TaskbarPlace::Tray;
+    bar.worker.shared.state.lock().unwrap().place = Some(TaskbarPlace::Tray);
     bar.refresh();
     let by_tray = bar.span();
     assert_eq!(by_tray.0, natural.0);
@@ -954,7 +970,7 @@ fn classic_bar_moved_by_hand_at_the_start_lies_where_it_was_moved_to() {
     // One reading, as long wherever it lies.
     Arc::make_mut(&mut bar.worker.shared.state.lock().unwrap().groups).truncate(1);
     let natural = bar.span();
-    bar.worker.adjusting = Some(adjust::Adjusting::default());
+    bar.begin_adjusting();
     bar.refresh();
     let adjusting = bar.worker.adjusting.as_ref().unwrap();
     assert_eq!(adjusting.side, Some(TaskbarPlace::Start));
@@ -993,7 +1009,7 @@ fn toggles(host: HWND) -> usize {
 #[test]
 fn a_click_begun_on_the_monitor_being_moved_lets_the_pointer_go_and_shows_nothing() {
     let mut bar = Fixture::new(false);
-    bar.worker.adjusting = Some(adjust::Adjusting::default());
+    bar.begin_adjusting();
     bar.refresh();
     let window = bar.worker.window.unwrap();
     toggles(bar.host);

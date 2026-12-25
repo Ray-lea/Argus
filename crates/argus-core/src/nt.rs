@@ -36,6 +36,37 @@ unsafe extern "system" {
     ) -> NTSTATUS;
 }
 
+/// The build of Windows 10 or 11 this runs on, whatever the executable's
+/// manifest claims to support; None on another major version.
+pub fn windows_build() -> Option<u32> {
+    static BUILD: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    *BUILD.get_or_init(|| {
+        #[repr(C)]
+        struct Version {
+            size: u32,
+            major: u32,
+            minor: u32,
+            build: u32,
+            platform: u32,
+            service_pack: [u16; 128],
+        }
+        #[link(name = "ntdll")]
+        unsafe extern "system" {
+            fn RtlGetVersion(version: *mut Version) -> i32;
+        }
+        let mut version = Version {
+            size: size_of::<Version>() as u32,
+            major: 0,
+            minor: 0,
+            build: 0,
+            platform: 0,
+            service_pack: [0; 128],
+        };
+        (unsafe { RtlGetVersion(&mut version) } >= 0 && version.major == 10)
+            .then_some(version.build)
+    })
+}
+
 pub const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32 as i32;
 pub const STATUS_BUFFER_TOO_SMALL: i32 = 0xC000_0023_u32 as i32;
 pub const STATUS_BUFFER_OVERFLOW: i32 = 0x8000_0005_u32 as i32;
@@ -46,6 +77,11 @@ pub const SYSTEM_BASIC_PROCESS_INFORMATION: SYSTEM_INFORMATION_CLASS =
 pub const SYSTEM_EXTENDED_HANDLE_INFORMATION: SYSTEM_INFORMATION_CLASS =
     SYSTEM_INFORMATION_CLASS(64);
 pub const SYSTEM_MEMORY_LIST_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(80);
+pub const SYSTEM_PAGE_FILE_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(18);
+/// A `SYSTEM_PAGEFILE_INFORMATION` record without the file name after it: the
+/// next record's offset, the total, in-use and peak size in pages (`u32` each),
+/// then the name as a `UNICODE_STRING`.
+pub const SYSTEM_PAGE_FILE_RECORD: usize = 16 + size_of::<UnicodeString>();
 
 #[repr(C)]
 #[derive(Default)]

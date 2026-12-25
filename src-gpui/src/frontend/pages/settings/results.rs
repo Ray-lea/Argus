@@ -394,7 +394,7 @@ impl Desktop {
             }
             // Both take effect before they are saved (`OnMain::Saving`): a
             // failure here is the save alone, the switch stands.
-            "set_language" => {
+            "set_language" | "set_language_plugin" => {
                 self.notify_toast(ToastKind::Error, wrapped("settings.language.notSaved"))
             }
             "set_theme" => self.notify_toast(ToastKind::Error, wrapped("settings.theme.notSaved")),
@@ -426,7 +426,10 @@ impl Desktop {
                 );
             }
             "history_open_dir" => self.notify_toast(ToastKind::Error, message.to_owned()),
-            "set_rules" => self.notify_toast(ToastKind::Error, wrapped("settings.rules.error")),
+            "set_rules" => {
+                self.rules_refused(wrapped("settings.rules.error"), cx);
+                self.notify_toast(ToastKind::Error, wrapped("settings.rules.error"));
+            }
             "set_update_settings" | "set_whats_new" | "set_update_notify" => {
                 self.notify_toast(ToastKind::Error, wrapped("settings.update.error"))
             }

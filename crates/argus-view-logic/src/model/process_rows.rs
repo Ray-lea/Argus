@@ -12,6 +12,7 @@ use super::{
 };
 use crate::collation::{self, SortKey};
 use crate::columns::{self, Format, ProcessColumn};
+use crate::cores;
 use crate::gpu_usage::{self, GpuUsage};
 use crate::signatures;
 use crate::views::ProcessView;
@@ -193,6 +194,13 @@ pub(super) fn compare_rows(a: &Row, b: &Row, sort: ProcessColumn, descending: bo
         // By the level shown, like the other figures at their precision.
         col if col.format() == Format::Power => match (a.metric_value(col), b.metric_value(col)) {
             (Some(a), Some(b)) => direct(columns::power_level(a).cmp(&columns::power_level(b))),
+            (None, None) => Ordering::Equal,
+            (None, _) => Ordering::Greater,
+            (_, None) => Ordering::Less,
+        }
+        .then_with(by_name),
+        ProcessColumn::Cores => match (a.core_limits(), b.core_limits()) {
+            (Some(a), Some(b)) => direct(cores::compare(a, b)),
             (None, None) => Ordering::Equal,
             (None, _) => Ordering::Greater,
             (_, None) => Ordering::Less,
@@ -1154,9 +1162,16 @@ mod tests {
                 process(11, 0, 1, "session", 0.),
                 json!({"windowsProcess": true, "windowsCore": true}),
             ),
-            // Windows' suspended app, listed in Start, without its window.
+            // Windows' minimized suspended app, still visible for switching on
+            // the taskbar (`appWindow: true`, `frozen: true`).
             with(
                 process(12, 0, 1, "settings", 0.),
+                json!({"appWindow": true, "frozen": true, "listedApp": true}),
+            ),
+            // A prelaunched or closed suspended UWP app cached in memory with
+            // no taskbar/switcher window stays under Background processes.
+            with(
+                process(16, 0, 1, "prelaunched", 0.),
                 json!({"frozen": true, "listedApp": true}),
             ),
             // A suspended shell part that Start does not list.
@@ -1184,11 +1199,12 @@ mod tests {
         assert_eq!(heading(10), Some("s:background"));
         assert_eq!(heading(11), Some("s:windows"));
         assert_eq!(heading(12), Some("s:apps"));
+        assert_eq!(heading(16), Some("s:background"));
         assert_eq!(heading(13), Some("s:background"));
         assert_eq!(heading(14), Some("s:windows"));
         // Explorer's WebView2 is a row of its own, as Task Manager shows it.
         assert_eq!(heading(15), Some("s:background"));
-        assert_eq!(rows.iter().filter(|row| row.section.is_none()).count(), 6);
+        assert_eq!(rows.iter().filter(|row| row.section.is_none()).count(), 7);
     }
 
     #[test]
@@ -1339,8 +1355,12 @@ mod tests {
         let mut browser = process(40, 1, 4, "browser", 0.);
         browser["appWindow"] = json!(true);
         let mut settings = process(60, 1, 7, "settings", 0.);
+        settings["appWindow"] = json!(true);
         settings["frozen"] = json!(true);
         settings["listedApp"] = json!(true);
+        let mut prelaunched = process(61, 1, 7, "prelaunched", 0.);
+        prelaunched["frozen"] = json!(true);
+        prelaunched["listedApp"] = json!(true);
         let mut core = process(70, 1, 8, "core", 0.);
         core["windowsCore"] = json!(true);
         let snapshot = windowed(
@@ -1350,6 +1370,7 @@ mod tests {
                 process(41, 40, 5, "browser", 0.),
                 process(50, 1, 6, "service", 0.),
                 settings,
+                prelaunched,
                 core,
             ],
             &[
@@ -1371,6 +1392,7 @@ mod tests {
         assert_eq!(kind("30:3"), Some("apps"));
         assert_eq!(kind("50:6"), Some("background"));
         assert_eq!(kind("60:7"), Some("apps"));
+        assert_eq!(kind("61:7"), Some("background"));
         assert_eq!(kind("70:8"), Some("windows"));
         assert_eq!(kind("w:64"), None);
 
@@ -1379,6 +1401,7 @@ mod tests {
         assert_eq!(row("41:5").app_mark(), None);
         assert_eq!(row("50:6").app_mark(), None);
         assert_eq!(row("60:7").app_mark(), Some(AppMark::Suspended));
+        assert_eq!(row("61:7").app_mark(), None);
         assert_eq!(row("w:64").app_mark(), None);
         assert_eq!(row("30:3").app_window_count(), 2);
         assert_eq!(row(&browser_key).app_window_count(), 1);

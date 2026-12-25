@@ -139,17 +139,18 @@
 以下变量只被标有 `#[ignore]` 或需要特定环境的测试读取，日常的 `cargo test` 不需要它们。
 
 > [!CAUTION]
-> 读取 `ARGUS_VM_TEST` 的测试只在一次性虚拟机中运行：`vm_registration_security` 与 `vm_ambiguous_account_principal` 会注册临时计划任务，`vm_dump_reach` 为指定的进程创建转储。
+> 读取 `ARGUS_VM_TEST` 的测试只在一次性虚拟机中运行：`vm_registration_security` 与 `vm_ambiguous_account_principal` 会注册临时计划任务，`vm_dump_reach` 为指定的进程创建转储。`an_animated_window_pauses_without_a_compositor` 会结束桌面窗口管理器，并短暂挂起 `winlogon.exe`。
 
 | 变量 | 取值 | 包 | 测试 |
 | --- | --- | --- | --- |
+| `ARGUS_FUZZ_SECONDS` | 秒数，默认 2 | `argus-plugin` | `no_file_breaks_the_reader` |
 | `ARGUS_SERVICE_SOAK_SECONDS` | 5–300 的整数 | `argus-service` | `slow_native_reads_leave_the_pipe_responsive_and_keep_recent_snapshots` |
 | `ARGUS_TASKBAR_SAMPLES` | PNG 输出路径 | `argus` | `cargo test -p argus --lib taskbar_samples -- --ignored` |
 | `ARGUS_TASKBAR_PARTS` | 正整数（采样次数） | `argus` | `cargo test -p argus --lib read_this_desktops_taskbars -- --ignored` |
 | `ARGUS_TASKS_HOST` | 已构建的 `argus.exe` | `argus-app` | `live_shell_helper` |
 | `ARGUS_TEST_LAUNCHER` | 已构建的发布版启动器 | `argus-service` | `release_launcher_runs_normally_and_after_debug_detachment` |
 | `ARGUS_PAWNIO_SAMPLES` | 解压后的官方安装包样本目录 | `argus-service` | `official_driver_samples` |
-| `ARGUS_VM_TEST` | `1` | `argus-service`、`argus-core`、`argus-app` | 计划任务、进程转储及跨账户环境测试 |
+| `ARGUS_VM_TEST` | `1` | `argus-service`、`argus-core`、`argus-app`、`argus` | 计划任务、进程转储、跨账户环境及桌面窗口管理器退出测试 |
 | `ARGUS_VM_ACCOUNT` | 实验账户名 | `argus-service`、`argus-app` | 两项计划任务测试及跨账户环境测试 |
 | `ARGUS_VM_COM_MODE` | `fixed`、`identify` 或 `anonymous` | `argus-service` | `vm_registration_security` |
 | `ARGUS_DUMP_EXPECT` | 逗号分隔的 `pid=结果` | `argus-core` | `vm_dump_reach` |
@@ -160,6 +161,7 @@
 
 各变量在测试中的作用：
 
+- `ARGUS_FUZZ_SECONDS`：语言插件解析的变异测试持续的秒数，每晚的工作流设为 300。
 - `ARGUS_SERVICE_SOAK_SECONDS`：慢读取阶段持续的秒数。
 - `ARGUS_TASKBAR_SAMPLES`：测试输出任务栏监控各样式的样张，另存一张放大 4 倍的图。
 - `ARGUS_TASKBAR_PARTS`：只读读取当前桌面各任务栏的部件位置与耗时，不修改任务栏。

@@ -167,6 +167,7 @@ export function buildRequest({ issue, pool, candidates, commits, effort = "mediu
         "仅使用提供了正文的候选编号。相同现象、条件与诉求均吻合才给 high 重复。有关联但有实质区别的列入 related，按相关性排序。",
         "对照版本、触发条件与近期提交，只有具体修复能解释问题时才列入 fixed_by，使用提供的短 SHA。没有依据时返回空数组。",
         "missing_info 仅列排查确需且尚缺的材料。logs 为日志，steps 为操作步骤，diag 为诊断信息，shot 为截图或录像，perfmon 为可靠性监视器记录。",
+        "标题以“[硬件适配]”开头的 issue 用硬件适配报告代替日志与操作步骤，仅在缺少该报告时列 report。其他 issue 不列 report。",
       ].join("\n");
   const data = [
     `新 issue #${issue.number} ${singleLine(issue.title)}\n${cleanBody(issue.body)}`,

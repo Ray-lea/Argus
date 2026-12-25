@@ -465,28 +465,15 @@
     }
   },
   "rules": {
-    "title": "Priorität oder Effizienzmodus beim Programmstart automatisch festlegen",
-    "desc": "Gespeicherte Regeln gelten sofort für laufende Prozesse. Regeln können auch hinzugefügt werden, indem Sie mit der rechten Maustaste auf einen Prozess in der Liste klicken und Regel hinzufügen auswählen.",
-    "placeholder": "Programmname, z. B. chrome.exe",
-    "add": "Hinzufügen",
-    "exists": "Eine Regel für {name} existiert bereits.",
     "error": "Die Regeln konnten nicht gespeichert werden: {error}",
-    "priority": {
-      "label": "Priorität für {name}",
-      "keep": "Priorität beibehalten",
-      "option": "Priorität: {priority}"
-    },
     "efficiency": {
-      "label": "Effizienzmodus für {name}",
-      "keep": "Effizienzmodus beibehalten",
-      "on": "Effizienzmodus eingeschaltet",
-      "off": "Effizienzmodus aus"
+      "off": "Effizienzmodus aus",
+      "desc": "Spart Energie und senkt die CPU-Priorität, sofern oben keine gewählt ist."
     },
     "toggle": "Regel für {name} aktivieren",
     "delete": "Regel löschen",
     "deleteLabel": "Regel für {name} löschen",
     "summary": {
-      "noAction": "Wählen Sie die anzuwendende Priorität oder den Effizienzmodus.",
       "disabled": "Deaktiviert.",
       "notSeen": "Das Programm wurde noch nicht erkannt.",
       "applied": {
@@ -502,7 +489,47 @@
         "other": "Anwendung auf {count} Prozesse fehlgeschlagen. Den privilegierten Dienst prüfen und die Regeln erneut speichern"
       },
       "separator": ". ",
-      "sentence": "{parts}."
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} Prozess anderweitig auf andere Kerne beschränkt",
+        "other": "{count} Prozesse anderweitig auf andere Kerne beschränkt"
+      },
+      "noAction": "Unten auswählen, was angewendet werden soll."
+    },
+    "window": "Prozessregeln",
+    "title": "Prioritäten, Effizienzmodus und CPU-Kerne beim Programmstart automatisch anwenden",
+    "none": "Noch keine Regeln.",
+    "count": {
+      "one": "{count} Regel, davon {enabled} aktiv.",
+      "other": "{count} Regeln, davon {enabled} aktiv."
+    },
+    "manage": "Regeln verwalten…",
+    "filter": "Regeln filtern",
+    "noMatch": "Keine passenden Regeln.",
+    "keep": "Unverändert",
+    "cpu": "CPU-Priorität",
+    "io": "Niedriger eingestellt, haben Datenträgerzugriffe anderer Programme Vorrang.",
+    "memory": "Niedriger eingestellt, wird sein Speicher bei Speichermangel früher freigegeben.",
+    "cores": {
+      "custom": "Benutzerdefiniert",
+      "missing": "Dieser Prozessor hat die Kerne dieser Regel nicht; sie werden nicht angewendet.",
+      "elsewhere": "Diese Kerne wurden auf einem anderen Prozessor ausgewählt und gelten hier nicht. Bitte neu auswählen."
+    },
+    "brief": {
+      "priority": "Priorität: {level}",
+      "io": "I/O: {level}",
+      "memory": "Speicher: {level}",
+      "none": "Nichts festgelegt",
+      "off": "Deaktiviert"
+    },
+    "shared": "Viele Programme nutzen {name}. Diese Regel gilt für alle Prozesse dieses Namens.",
+    "note": "Eine Regel gilt bei jedem Start des Programms und nach einer Änderung auch für laufende Prozesse. Deaktivieren oder Löschen macht nichts rückgängig; ein Neustart des Programms schon.",
+    "removed": "Regel für {name} gelöscht.",
+    "programs": {
+      "hint": "Laufendes Programm auswählen oder Namen eingeben. Eine Regel gilt für alle Prozesse mit dem Namen der Programmdatei.",
+      "placeholder": "Programmname oder Pfad, z. B. chrome.exe",
+      "none": "Keine passenden Programme.",
+      "ruled": "Hat eine Regel"
     }
   },
   "update": {
@@ -651,6 +678,7 @@
       "standard": "Standardbenutzer",
       "sampleTime": "Zeitpunkt der Momentaufnahme (UTC)",
       "cpuCores": "CPU-Kerne / Threads",
+      "board": "Mainboard und BIOS",
       "display": "Auflösung des aktuellen Bildschirms",
       "window": "Clientbereich des Fensters",
       "systemScale": "Windows-Skalierung",
@@ -856,5 +884,87 @@
     "signature": "Digitale Signatur",
     "signatureDesc": "Kennzeichnet Programme ohne oder mit ungültiger Signatur. Ist dies ausgeschaltet, werden Signaturen nur geprüft, solange die Spalte „Digitale Signatur“ angezeigt wird oder Details geöffnet sind.",
     "summary": "{on} von {total} ein"
+  },
+  "hardwareSupport": {
+    "title": "Hardwareunterstützung",
+    "none": "Keine nicht unterstützte Hardware gefunden.",
+    "found": "Noch nicht unterstützt: {items}",
+    "idle": "Nicht unterstützte Prozessoren, Mainboards und Arbeitsspeicher werden erkannt, sobald die Kernelsensoren verbunden sind.",
+    "disks": "Datenträger werden geprüft, wenn ihre Detailseite geöffnet wird.",
+    "view": "Anzeigen",
+    "submit": "Hardwaredaten einreichen",
+    "table": "Die erweiterten Sensoren dieses Prozessors werden noch nicht unterstützt ({version}). Leistungslimits, Versorgung und Speichertakt fehlen; andere Messwerte sind nicht betroffen.",
+    "tableModel": "Die erweiterten Sensoren ({version}) wurden nur auf anderen Prozessormodellen geprüft; dieses Modell wird noch nicht unterstützt. Leistungslimits, Versorgung und Speichertakt fehlen; andere Messwerte sind nicht betroffen.",
+    "vendor": "Prozessoren dieses Herstellers werden noch nicht unterstützt. Messwerte wie Temperatur und Spannung sind nicht verfügbar.",
+    "module": "Messwerte wie Temperatur und Spannung sind bei Hygon-Prozessoren nicht verfügbar: Das benötigte PawnIO-Treibermodul unterstützt derzeit nur AMD-Prozessoren.",
+    "family": "Diese Prozessorfamilie wird noch nicht unterstützt. Messwerte wie Temperatur und Spannung sind nicht verfügbar.",
+    "sockets": "Systeme mit mehreren Prozessoren werden noch nicht unterstützt. Messwerte wie Temperatur und Spannung sind nicht verfügbar.",
+    "boardChip": "Der Sensorchip dieses Mainboards wird noch nicht unterstützt ({id}). Die Drehzahlen der Mainboard-Lüfter fehlen; andere Messwerte sind nicht betroffen.",
+    "memory": "Der Speichercontroller dieser Plattform wird noch nicht unterstützt ({kind}). Die RAM-Timings fehlen; andere Messwerte sind nicht betroffen.",
+    "disk": "Dieses SSD-Modell wird noch nicht unterstützt ({model}). Angaben wie verbleibende Lebensdauer und gelesene und geschriebene Datenmenge fehlen; die SMART-Attribute werden weiterhin angezeigt.",
+    "usbBridge": "Der Bridge-Chip dieses USB-Datenträgers wird noch nicht unterstützt ({id}). Der Zustand des Laufwerks kann nicht gelesen werden.",
+    "intro": "Dies ist der vollständige Bericht. Er enthält keine Seriennummern, Kontonamen oder Pfade. Argus lädt nichts hoch: Bericht kopieren und in das GitHub-Formular einfügen.",
+    "load": "Unter hoher Last erneut abtasten: Der Bericht behält beide Datensätze, sodass sich die Werte im Leerlauf und unter Last leichter prüfen lassen.",
+    "sampling": "Abtastung läuft…",
+    "resample": "Erneut abtasten",
+    "copy": "Bericht kopieren",
+    "open": "GitHub-Formular öffnen",
+    "report": "Bericht zur Hardwareunterstützung",
+    "updateService": "Der privilegierte Dienst hat nicht dieselbe Version wie Argus. Zuerst den Dienst unter Einstellungen → Berechtigungen aktualisieren.",
+    "updateArgus": "Eine neuere Version ist verfügbar und unterstützt diese Hardware möglicherweise bereits. Zuerst Argus aktualisieren.",
+    "sampleMissing": "Der Bericht enthält keine Sensorrohdaten, kann aber trotzdem eingereicht werden.",
+    "sampleBusy": "Zwischen zwei Abtastungen 10 Sekunden warten und dann erneut versuchen.",
+    "clear": "Messungen löschen",
+    "kept": "Rohdatensätze im Bericht: {groups}. Frames je Satz: {frames}.",
+    "retryFailed": "Messung fehlgeschlagen. Die bisherigen Rohdaten sind weiter im Bericht enthalten.",
+    "recopy": "Der Bericht hat sich geändert. Prüfen und kopieren Sie ihn erneut."
+  },
+  "plugins": {
+    "title": "Sprach-Plug-ins",
+    "desc": "Übersetzungen der Oberfläche von Dritten, nicht von Argus geprüft. Ein Plug-in ersetzt nur Texte und kann nichts ausführen. Wichtige Hinweise, etwa zu Berechtigungen oder zum Löschen, zeigen immer den Text von Argus.",
+    "add": "Hinzufügen…",
+    "template": "Vorlage exportieren…",
+    "follow": "Live-Vorschau…",
+    "use": "Verwenden",
+    "stop": "Nicht mehr verwenden",
+    "inUse": "In Verwendung",
+    "export": "Kopie exportieren…",
+    "copyReport": "Prüfergebnis kopieren",
+    "choice": "{name} (Sprach-Plug-in)",
+    "details": "Von {authors} · Version {version} · Sprache {tag} · {percent} % übersetzt",
+    "refused": "Nicht angezeigte Übersetzungen, die die Prüfung nicht bestanden haben: {texts}",
+    "stale": "Zu prüfende Übersetzungen, deren englischer Text geändert wurde: {texts}",
+    "unreadable": "Nicht verwendbares Plug-in",
+    "interrupted": "Der letzte Start mit dem Sprach-Plug-in wurde nicht abgeschlossen, daher wurde es diesmal übersprungen. Sie können es erneut verwenden oder löschen.",
+    "unusable": "Das gewählte Sprach-Plug-in konnte nicht verwendet werden. Eine integrierte Sprache wird angezeigt. {error}",
+    "followTitle": "Vorschau einer Plug-in-Datei",
+    "following": "Beim Speichern der Datei wird die Oberfläche aktualisiert. Nach dem Beenden von Argus wird die Datei nicht mehr verwendet.",
+    "unfollow": "Vorschau beenden",
+    "filter": "Argus-Sprach-Plug-in",
+    "askTitle": "„{name}“ verwenden?",
+    "askBody": "Dieses Plug-in stammt von Dritten und wurde nicht von Argus geprüft. Übersetzungen können fehlerhaft sein. Ein Plug-in ersetzt nur Texte der Oberfläche und kann nichts ausführen.",
+    "keepTitle": "Diese Sprache beibehalten?",
+    "keepBody": "Wenn Sie sie nicht beibehalten, wird in {seconds} s die vorherige Sprache wiederhergestellt.",
+    "keep": "Beibehalten",
+    "removeTitle": "„{name}“ löschen?",
+    "removeBody": "Das Plug-in wird aus Argus gelöscht. Ihre ursprüngliche Datei bleibt unverändert.",
+    "templateName": "Benennen Sie die Datei nach dem Sprachtag, zum Beispiel nl-NL.argusplugin.",
+    "exported": "Plug-in-Datei exportiert.",
+    "reportCopied": "Prüfergebnis kopiert.",
+    "error": {
+      "tooLarge": "Die Datei ist größer als 1 MB.",
+      "encoding": "Die Datei ist nicht in UTF-8 ohne BOM codiert.",
+      "malformed": "Die Datei ist kein gültiges JSON. Der Fehler liegt in Zeile {line}, Spalte {column}.",
+      "newer": "Dieses Plug-in erfordert eine neuere Version von Argus.",
+      "kind": "Diese Datei ist kein Sprach-Plug-in.",
+      "field": "„{field}“ fehlt in den Plug-in-Informationen oder ist ungültig.",
+      "tooMany": "Es sind zu viele Übersetzungen vorhanden.",
+      "duplicate": "Dieselbe Übersetzung kommt mehrmals vor.",
+      "missing": "Das Plug-in wurde nicht gefunden.",
+      "full": "Sie können bis zu {most} Plug-ins hinzufügen. Löschen Sie zuerst eines, das Sie nicht verwenden.",
+      "linked": "Der Plug-in-Ordner oder die Datei ist eine Verknüpfung im Dateisystem und wurde aus Sicherheitsgründen nicht verwendet."
+    },
+    "templateHint": "Für Übersetzer: Exportieren Sie eine Plug-in-Datei zum Ausfüllen.",
+    "followHint": "Für Übersetzer: Wählen Sie die Plug-in-Datei, die Sie gerade bearbeiten. Beim Speichern wird die Oberfläche sofort aktualisiert."
   }
 }

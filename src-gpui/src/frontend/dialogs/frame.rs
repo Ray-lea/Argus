@@ -47,7 +47,9 @@ pub(in crate::frontend) enum ModalKind {
     Fonts,
     HideTray,
     PortableCleanup,
+    HardwareSupport,
     CloseQuit,
+    CorePicker,
 }
 
 impl ModalKind {
@@ -83,7 +85,9 @@ impl ModalKind {
             "fonts" => Some(Self::Fonts),
             "hideTray" => Some(Self::HideTray),
             "portableCleanup" => Some(Self::PortableCleanup),
+            "hardwareSupport" => Some(Self::HardwareSupport),
             "closeQuit" => Some(Self::CloseQuit),
+            "corePicker" => Some(Self::CorePicker),
             _ => None,
         }
     }
@@ -120,7 +124,9 @@ impl ModalKind {
             Self::Fonts => "fonts",
             Self::HideTray => "hideTray",
             Self::PortableCleanup => "portableCleanup",
+            Self::HardwareSupport => "hardwareSupport",
             Self::CloseQuit => "closeQuit",
+            Self::CorePicker => "corePicker",
         }
     }
 
@@ -311,7 +317,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.overlay.popup.is_some() || self.overlay.select.is_some() {
+        if self.overlay.popup.is_some() || self.select_in(window) {
             self.close_menu(window, cx);
             self.close_select();
             window.refresh();
@@ -406,6 +412,9 @@ impl Desktop {
             if modal.kind == ModalKind::HistoryRange {
                 self.history_picker_closed();
             }
+            if modal.kind == ModalKind::CorePicker {
+                self.overlay.core_picker = None;
+            }
             self.forget_dialog(modal.id);
         }
     }
@@ -459,6 +468,9 @@ impl Desktop {
                 self.overlay.forms.remove("taskPassword");
                 self.overlay.forms.remove("taskUser");
             }
+        }
+        if closed.kind == ModalKind::CorePicker {
+            self.overlay.core_picker = None;
         }
         if closed.kind == ModalKind::HistoryRange {
             self.history_picker_closed();
@@ -626,6 +638,10 @@ impl Desktop {
 
     /// Drops what was kept for a dialog that closed.
     pub(super) fn forget_dialog(&self, id: u64) {
+        self.overlay
+            .support_preview
+            .borrow_mut()
+            .take_if(|preview| preview.id == id);
         // A card the pointer was on as it closed is not lit when it reopens.
         self.overlay.release_hover.take();
         self.overlay.dialog_shown.borrow_mut().remove(&id);
@@ -664,6 +680,7 @@ impl Desktop {
         });
         json!({"kind":modal.kind,"title":modal.title,"step":modal.args.get("step"),"stepScrollY":step_scroll,"ready":frame.is_some() && self.overlay.dialog_shown.borrow().contains_key(&modal.id),
             "hasError":modal.error.is_some(),
+            "cores":self.overlay.core_picker.as_ref().map(|open| open.test_state()),
             "identity":modal.args.get("identity"),
             "allPrivileges":modal.args.get("allPrivileges"),
             "identitySummary":modal.args.get("identitySummary"),
@@ -1001,9 +1018,17 @@ impl Desktop {
                 let dialog = self.surface(dialog, id, 480., 16., window, cx);
                 self.close_quit_dialog(dialog, &modal, cx)
             }
+            ModalKind::CorePicker => {
+                let dialog = self.surface(dialog, id, 760., 16., window, cx);
+                self.core_picker_dialog(dialog, &modal, window, cx)
+            }
             ModalKind::PortableCleanup => {
                 let dialog = self.surface(dialog, id, 520., 16., window, cx);
                 self.portable_cleanup_dialog(dialog, &modal, window, cx)
+            }
+            ModalKind::HardwareSupport => {
+                let dialog = self.surface(dialog, id, 640., 16., window, cx);
+                self.support_report_dialog(dialog, &modal, cx)
             }
             _ => {
                 let dialog = self.surface(dialog, id, 420., 16., window, cx);

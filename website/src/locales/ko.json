@@ -107,7 +107,6 @@
   "Window fades, page and dialog transitions, and the sliding selection marker. Follows the Windows Animation effects setting by default.": "창 전환, 페이지와 대화 상자 전환 효과, 선택 표시 이동입니다. 기본적으로 Windows의 애니메이션 효과 설정을 따릅니다.",
   "Bytes per second": "초당 바이트",
   "Bits per second": "초당 비트",
-  "Program name for the new rule": "새 규칙의 프로그램 이름",
   "Memory composition": "메모리 구성",
   "Engine chart layout": "엔진 그래프 배치",
   "Disk pages": "디스크 페이지",
@@ -474,8 +473,8 @@
   "When kernel sensors are manually enabled and driver installation or upgrade is authorized, Argus downloads required installers from PawnIO's official GitHub Releases and asset delivery domains. Services receiving requests can see the IP address, request time, file URL, and Argus version.": "사용자가 커널 센서를 직접 켜고 드라이버 설치 또는 업그레이드를 승인하면 Argus는 PawnIO 공식 GitHub Releases 및 배포 도메인에서 필요한 설치 프로그램을 다운로드합니다. 요청을 받는 서비스는 IP 주소, 요청 시각, 파일 URL, Argus 버전을 확인할 수 있습니다.",
   "Kernel sensors are optional; leaving them off avoids this download. Restoring saved settings does not automatically download or install drivers.": "커널 센서는 선택 사항이므로 꺼 두면 이 다운로드는 발생하지 않습니다. 저장된 설정을 복원하더라도 드라이버를 자동으로 다운로드하거나 설치하지 않습니다.",
   "External links and feedback": "외부 링크 및 피드백",
-  "Clicking the project, release, PawnIO, QQ group, Discord server, or Telegram channel links opens the browser or associated application. Submitting issues, group messages, logs, or screenshots shares the submitted content and associated account information with the recipient.": "프로젝트, 릴리스, PawnIO, QQ 그룹, Discord 서버, Telegram 채널 링크를 클릭하면 브라우저나 연결된 앱이 열립니다. 이슈, 그룹 메시지, 로그, 스크린샷을 제출하면 제출한 내용과 관련 계정 정보가 수신 대상에 공유됩니다.",
-  "The user opens links, selects attachments, and submits content. Logs may contain system and hardware information and paths involved in failures, including user directory names; sensitive content can be reviewed and removed before submission. Public issues and their attachments are visible to others.": "링크 열기, 첨부 파일 선택, 내용 제출은 모두 사용자가 직접 수행합니다. 로그에는 시스템 및 하드웨어 정보와 사용자 폴더 이름을 포함한 오류 관련 경로가 기록될 수 있으므로 제출하기 전에 민감한 내용을 확인하고 지울 수 있습니다. 공개 이슈와 첨부 파일은 다른 사람도 볼 수 있습니다.",
+  "Clicking the project, release, PawnIO, QQ group, Discord server, or Telegram channel links opens the browser or associated application. Submitting issues, group messages, logs, or screenshots shares the submitted content and associated account information with the recipient. Opening the GitHub form from the hardware support report puts the processor name and the hardware code in the address, not the report.": "프로젝트, 릴리스, PawnIO, QQ 그룹, Discord 서버, Telegram 채널 링크를 클릭하면 브라우저나 연결된 앱이 열립니다. 이슈, 그룹 메시지, 로그, 스크린샷을 제출하면 제출한 내용과 관련 계정 정보가 수신 대상에 공유됩니다. 하드웨어 지원 보고서에서 GitHub 양식을 열면 주소에 프로세서 이름과 하드웨어 코드가 포함되며 보고서는 포함되지 않습니다.",
+  "The user opens links, selects attachments, and submits content. Logs may contain system and hardware information and paths involved in failures, including user directory names; sensitive content can be reviewed and removed before submission. The hardware support report contains hardware models, the BIOS version, and raw sensor data, without serial numbers, account names, or paths. For a disk that is not supported yet, it also contains the SMART attributes, such as power-on hours and total data written. All of it is shown before it is copied, and the user pastes it. Public issues and their attachments are visible to others.": "링크 열기, 첨부 파일 선택, 내용 제출은 모두 사용자가 직접 수행합니다. 로그에는 시스템 및 하드웨어 정보와 사용자 폴더 이름을 포함한 오류 관련 경로가 기록될 수 있으므로 제출하기 전에 민감한 내용을 확인하고 지울 수 있습니다. 하드웨어 지원 보고서에는 하드웨어 모델, BIOS 버전, 센서 원시 데이터가 포함되며 일련 번호, 계정 이름, 경로는 포함되지 않습니다. 아직 지원되지 않는 디스크의 경우 사용 시간, 총 쓰기 양 등의 SMART 특성도 포함됩니다. 복사하기 전에 전체 내용이 표시되고 사용자가 직접 붙여 넣습니다. 공개 이슈와 첨부 파일은 다른 사람도 볼 수 있습니다.",
   "AI access is off by default. When it is on, AI clients run by the same Windows user on this computer can read process, performance, history, service, and startup item data. Argus does not provide command lines, account names, network connections, or addresses. AI clients may send what they read to the model services they use, under those clients' privacy policies. See {link0} (in Chinese).": "AI 액세스는 기본적으로 꺼져 있습니다. 켜면 이 컴퓨터에서 같은 Windows 사용자가 실행한 AI 클라이언트가 프로세스, 성능, 기록, 서비스, 시작 프로그램 데이터를 읽을 수 있습니다. Argus는 명령줄, 계정 이름, 네트워크 연결과 주소를 제공하지 않습니다. AI 클라이언트는 읽은 데이터를 사용하는 모델 서비스로 보낼 수 있으며, 이때는 해당 클라이언트의 개인정보 처리방침이 적용됩니다. 자세한 내용은 {link0}(중국어 간체)를 참고하세요.",
   "AI access": "AI 액세스",
   "Cloudflare Privacy Policy": "Cloudflare 개인정보 처리방침",
@@ -612,5 +611,13 @@
   "Turned off, AI clients can no longer connect": "끄면 AI 클라이언트가 더 이상 연결할 수 없습니다",
   "Sponsors": "스폰서",
   "Become a sponsor": "스폰서 되기",
-  "All {count} sponsors": "전체 {count}곳"
+  "All {count} sponsors": "전체 {count}곳",
+  "How the List and Curves styles set each device’s readings apart.": "목록과 선 그래프에서 장치별 지표를 구분하는 방식을 선택합니다.",
+  "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.": "범주나 지표를 끌어서 순서를 바꿀 수 있습니다. GPU, 디스크, 네트워크 어댑터가 여러 개라면 장치별로 지표를 선택할 수 있습니다.",
+  "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.": "선 그래프, 두 줄 곡선, 캡슐형, 큰 숫자 스타일은 텍스트 두 줄 높이가 필요합니다. 작업 표시줄 높이가 부족하면 레이블로 표시됩니다.",
+  "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.": "패널은 장치별 그룹을 세로로 배치합니다. 가로 막대는 그룹을 가로로 배치하며, 공간이 부족하면 그룹 단위로 다음 줄에 표시합니다.",
+  "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.": "가로 작업 표시줄에서 레이블을 두 줄 또는 한 줄로 배치합니다. 작업 표시줄 높이가 낮으면 한 줄로 고정됩니다.",
+  "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through.": "작업 표시줄 모니터의 글자와 타일 불투명도입니다. 창 배경은 그리지 않으므로 작업 표시줄 바탕색이 항상 비칩니다.",
+  "Component settings…": "구성 요소 설정…",
+  "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page.": "모니터를 클릭하거나 끌어도 아래에 있는 창이 마우스 입력을 받습니다. 켠 뒤에는 이 페이지에서만 끌 수 있습니다."
 }

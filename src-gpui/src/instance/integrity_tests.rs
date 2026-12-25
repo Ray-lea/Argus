@@ -114,7 +114,12 @@ fn sender(id: &str) -> Child {
 #[ignore = "low-integrity subprocess for lower_integrity_launch_can_forward_to_existing_owner"]
 fn lower_integrity_sender() {
     let id = std::env::var("ARGUS_INSTANCE_TEST_ID").unwrap();
-    let result = acquire_with_timeout(&id, &["--hidden".into()], Duration::from_secs(3));
+    let result = acquire_with_timeout(
+        &id,
+        &["--hidden".into()],
+        Duration::from_secs(3),
+        REPLY_WAIT,
+    );
     std::process::exit(match result {
         Ok(None) => 0,
         Ok(Some(_)) => 87,

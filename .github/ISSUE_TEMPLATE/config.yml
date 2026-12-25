@@ -2,7 +2,7 @@ blank_issues_enabled: false
 contact_links:
   - name: 使用问题 / Questions
     url: https://github.com/Ray-lea/Argus/discussions/categories/q-a
-    about: 使用方法、兼容性和开发计划等问题请在讨论区提问。/ Ask about usage, compatibility and plans in Discussions.
+    about: 使用方法和开发计划等问题请在讨论区提问，未适配的硬件请使用“硬件适配”。/ Ask about usage and plans in Discussions. For hardware that is not supported yet, use "Hardware support".
   - name: 使用指南 / User guide
     url: https://argustask.com/docs/guide/
     about: 界面与操作、设置、硬件数据的来源与限制（中文）。/ The interface, the settings, and the sources and limits of hardware data (in Chinese).

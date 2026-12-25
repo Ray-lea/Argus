@@ -48,10 +48,15 @@ pub use gpui_renderer_d3d11::{
 pub(crate) use gpui_renderer_d3d11::directx_devices::{
     try_to_recover_devices, try_to_recover_from_device_lost_until,
 };
+pub(crate) use gpui_renderer_d3d11::compositor_clock::{
+    compositor_running, frames_reach_compositor,
+};
 pub(crate) use gpui_renderer_d3d11::{
     DirectXDevices, PresentOutcome, device_fallback, directx_devices, frame_trace,
     is_device_lost_error,
 };
 pub use platform::WindowsPlatform;
+// Argus patch: no window is drawn while nobody can see the desktop.
+pub use frame_clock::{desktop_unseen, set_desktop_unseen};
 
 pub(crate) use windows::Win32::Foundation::HWND;

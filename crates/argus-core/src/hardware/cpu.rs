@@ -28,6 +28,9 @@ use crate::nt::NtPowerInformation;
 #[cfg(windows)]
 use crate::util::AlignedBuf;
 
+mod caches;
+pub use caches::L3Cache;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CpuInfo {
@@ -55,6 +58,9 @@ pub struct CpuInfo {
     pub l1: u64,
     pub l2: u64,
     pub l3: u64,
+    /// The level-3 caches one by one, in the order of their first processor;
+    /// `CpuThread::l3` counts in it.
+    pub l3_caches: Vec<L3Cache>,
     /// Hardware virtualization enabled in firmware.
     pub virtualization: bool,
     /// Dense logical-processor order, sorted by (group, processor).
@@ -85,6 +91,7 @@ struct CpuInfoWire {
     l1: u64,
     l2: u64,
     l3: u64,
+    l3_caches: Vec<L3Cache>,
     virtualization: bool,
     threads: Vec<CpuThread>,
 }
@@ -118,6 +125,7 @@ impl<'de> serde::Deserialize<'de> for CpuInfo {
             l1: w.l1,
             l2: w.l2,
             l3: w.l3,
+            l3_caches: w.l3_caches,
             virtualization: w.virtualization,
             threads: w.threads,
             counter_threads: BTreeMap::new(),
@@ -136,6 +144,8 @@ pub struct CpuThread {
     pub efficient: bool,
     /// A low-power efficiency core (Intel LP E-core); also `efficient`.
     pub low_power: bool,
+    /// The level-3 cache serving it, counted in `CpuInfo::l3_caches`.
+    pub l3: Option<u16>,
 }
 
 #[cfg(any(windows, test))]
@@ -175,22 +185,28 @@ fn core_kinds(intel: bool, classes: &[u8], l3: &[bool]) -> Vec<CoreKind> {
         .collect()
 }
 
-/// Called on a short-lived worker so changing its processor group leaves the
-/// caller's affinity intact, including a default affinity spanning groups.
+/// Moves the calling thread to one processor, for CPUID answers that are that
+/// processor's own. Called on a short-lived worker so changing its processor
+/// group leaves the caller's affinity intact, including a default affinity
+/// spanning groups.
 #[cfg(all(windows, target_arch = "x86_64"))]
-fn intel_core_type(thread: &CpuThread) -> Option<u8> {
-    use std::arch::x86_64::{__cpuid, __cpuid_count};
+fn move_to(thread: &CpuThread) -> Option<()> {
     use windows::Win32::System::Threading::{GetCurrentThread, SetThreadGroupAffinity};
     let affinity = GROUP_AFFINITY {
         Group: thread.group,
         Mask: 1usize << thread.processor,
         ..Default::default()
     };
-    if let Err(error) = unsafe { SetThreadGroupAffinity(GetCurrentThread(), &affinity, None) }.ok()
-    {
-        crate::diagnostics::windows_failure("cpu.topology.affinity", &error);
-        return None;
-    }
+    unsafe { SetThreadGroupAffinity(GetCurrentThread(), &affinity, None) }
+        .ok()
+        .inspect_err(|error| crate::diagnostics::windows_failure("cpu.topology.affinity", error))
+        .ok()
+}
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn intel_core_type(thread: &CpuThread) -> Option<u8> {
+    use std::arch::x86_64::{__cpuid, __cpuid_count};
+    move_to(thread)?;
     (__cpuid(0).eax >= 0x1a).then(|| (__cpuid_count(0x1a, 0).eax >> 24) as u8)
 }
 
@@ -412,8 +428,7 @@ pub fn cpu_info() -> CpuInfo {
     }
 
     let mut core_classes = Vec::new();
-    // (group, mask) of the processors each L3 cache serves
-    let mut l3_masks: Vec<(u16, usize)> = Vec::new();
+    let mut l3_caches = Vec::new();
     let mut numa_masks = BTreeMap::<(u32, u16), usize>::new();
     let mut offset = 0usize;
     let total_len = (len as usize).min(buf.len());
@@ -500,9 +515,13 @@ pub fn cpu_info() -> CpuInfo {
                 if cache.Level == 3 {
                     let masks_ptr =
                         unsafe { std::ptr::addr_of!((*cache_ptr).Anonymous.GroupMasks) }.cast();
-                    for m in masks_in_record(masks_ptr, cache.GroupCount, 1) {
-                        l3_masks.push((m.Group, m.Mask));
-                    }
+                    l3_caches.push(caches::Listed {
+                        bytes: size,
+                        masks: masks_in_record(masks_ptr, cache.GroupCount, 1)
+                            .iter()
+                            .map(|m| (m.Group, m.Mask))
+                            .collect(),
+                    });
                 }
             }
             _ => {}
@@ -510,18 +529,20 @@ pub fn cpu_info() -> CpuInfo {
         offset += rec_size;
     }
 
-    let mut served = vec![false; core_classes.len()];
-    for thread in &info.threads {
-        if l3_masks
-            .iter()
-            .any(|(g, mask)| *g == thread.group && mask & (1usize << thread.processor) != 0)
-        {
-            served[thread.core as usize] = true;
-        }
-    }
-    info.classify_cores(core_classes, &served, intel_core_type);
     info.threads
         .sort_unstable_by_key(|t| (t.group, t.processor));
+    info.l3_caches = caches::assign(&mut info.threads, &l3_caches);
+    caches::mark_ccds(
+        &mut info.l3_caches,
+        &info.threads,
+        (&info.vendor, info.family, info.model),
+        caches::amd_die,
+    );
+    let mut served = vec![false; core_classes.len()];
+    for thread in info.threads.iter().filter(|t| t.l3.is_some()) {
+        served[thread.core as usize] = true;
+    }
+    info.classify_cores(core_classes, &served, intel_core_type);
     info.index_numa_threads(numa_masks);
     info
 }

@@ -43,6 +43,10 @@ pub struct WebViewInfo {
     /// A runtime group, not every process with the same executable or host name.
     pub browser_pid: u32,
     pub browser_create_time: ProcessBirthMs,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host_pid: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host_create_time: Option<ProcessBirthMs>,
     pub host_name: Option<Arc<str>>,
     pub host_description: Option<Arc<str>>,
     pub host_icon: Option<u32>,
@@ -143,8 +147,10 @@ mod native {
     #[derive(Clone, PartialEq, Eq)]
     pub(crate) struct Context {
         pub browser: Instance,
+        /// Verified live host instance (from `ppid` or PerfLib Work Unit owner).
+        pub host: Option<Instance>,
         pub(super) host_name: Option<Arc<str>>,
-        /// Only from a verified live parent; never open a path taken from a switch.
+        /// Only from a verified live parent or Work Unit owner; never open a path taken from a switch.
         pub(super) host_path: Option<Arc<str>>,
     }
 
@@ -192,29 +198,50 @@ mod native {
         let previous = root.runtime.and_then(|s| s.context.as_ref());
         if let Some(previous) = previous.filter(|p| p.browser != root.instance) {
             // The browser exited after it was observed. Keep its original identity
-            // for surviving helpers, even if Windows has reused its PID.
-            return previous.clone();
+            // for surviving helpers, even if Windows has reused its PID, while
+            // refreshing whether the recorded host instance is still live.
+            let mut kept = previous.clone();
+            if let Some(prev_host) = kept.host
+                && !get(prev_host.0)
+                    .is_some_and(|n| n.instance == prev_host && n.session == root.session)
+            {
+                kept.host = None;
+            }
+            return kept;
         }
         let declared = root
             .runtime
             .and_then(|s| s.hint.host.clone())
             .or_else(|| previous.and_then(|p| p.host_name.clone()))
             .or_else(|| start.runtime.and_then(|s| s.hint.host.clone()));
-        let path = host
-            .filter(|p| {
-                declared
-                    .as_ref()
-                    .is_some_and(|name| p.name.eq_ignore_ascii_case(name))
-            })
-            .and_then(|p| p.path.cloned())
-            .or_else(|| {
-                previous
-                    .filter(|p| p.host_name == declared)
-                    .and_then(|p| p.host_path.clone())
-            });
+        let matched_ppid = host.filter(|p| {
+            declared
+                .as_ref()
+                .is_some_and(|name| p.name.eq_ignore_ascii_case(name))
+        });
+        let matched_owner = matched_ppid.or_else(|| {
+            let owner = root
+                .runtime
+                .and_then(|s| s.work_unit_owner)
+                .or_else(|| start.runtime.and_then(|s| s.work_unit_owner))?;
+            let node = get(owner.0).filter(|p| {
+                p.instance == owner && p.session == root.session && p.runtime.is_none()
+            })?;
+            declared
+                .as_ref()
+                .is_none_or(|name| node.name.eq_ignore_ascii_case(name))
+                .then_some(node)
+        });
+        let host_name = declared.or_else(|| matched_owner.map(|p| Arc::from(p.name)));
+        let path = matched_owner.and_then(|p| p.path.cloned()).or_else(|| {
+            previous
+                .filter(|p| p.host_name == host_name)
+                .and_then(|p| p.host_path.clone())
+        });
         Context {
             browser: root.instance,
-            host_name: declared,
+            host: matched_owner.map(|p| p.instance),
+            host_name,
             host_path: path,
         }
     }
@@ -225,21 +252,43 @@ mod native {
         pub(super) attempts: u8,
         /// The line read for `hint`, which also serves the command-line column.
         pub(super) line: Option<Arc<str>>,
+        /// Verified live non-WebView2 host instance reported by PerfLib Work
+        /// Unit `App Owner PID` when the process tree alone cannot link them.
+        pub(super) work_unit_owner: Option<Instance>,
         pub(super) context: Option<Context>,
         pub(super) meta: Option<Arc<FileMeta>>,
         pub(super) view: Option<Arc<WebViewInfo>>,
     }
 
     impl State {
+        /// Records the verified live host instance reported by PerfLib Work
+        /// Units. Returns `true` when the recorded owner changed.
+        pub fn set_work_unit_owner(&mut self, owner: Option<Instance>) -> bool {
+            if self.work_unit_owner == owner {
+                return false;
+            }
+            self.work_unit_owner = owner;
+            true
+        }
+
         pub fn learn_context(&mut self, context: &Context) {
             if self.hint.host.is_none()
-                && context.host_path.is_some()
+                && (context.host_path.is_some() || context.host.is_some())
+                && self.context.as_ref().is_some_and(|old| {
+                    old.browser == context.browser
+                        && (old.host_path.is_none() || old.host.is_none())
+                })
+            {
+                self.context = Some(context.clone());
+            }
+            if self.work_unit_owner.is_none()
+                && context.host.is_some()
                 && self
                     .context
                     .as_ref()
-                    .is_some_and(|old| old.browser == context.browser && old.host_path.is_none())
+                    .is_some_and(|old| old.browser == context.browser && old.host.is_none())
             {
-                self.context = Some(context.clone());
+                self.work_unit_owner = context.host;
             }
         }
 
@@ -298,6 +347,8 @@ mod native {
             let next = WebViewInfo {
                 browser_pid: context.browser.0,
                 browser_create_time: context.browser.1.to_birth_ms(),
+                host_pid: context.host.map(|(pid, _)| pid),
+                host_create_time: context.host.map(|(_, born)| born.to_birth_ms()),
                 host_name: context.host_name.clone(),
                 host_description: app
                     .or_else(|| self.meta.as_ref().and_then(|m| m.description.clone())),
@@ -534,6 +585,7 @@ mod tests {
         let mut state = hint("msedgewebview2.exe --type=renderer");
         let context = Context {
             browser: (11, NtBirthTicks(116_444_736_001_100_000)),
+            host: None,
             host_name: Some("app.exe".into()),
             host_path: None,
         };
@@ -562,5 +614,48 @@ mod tests {
             context(&entries, 1).host_name.as_deref(),
             Some("Example Host.exe")
         );
+    }
+
+    #[test]
+    fn work_unit_owner_recovers_detached_host_and_rejects_mismatches() {
+        let mut entries = fixture();
+        // Detach the WebView2 browser from its host (e.g. launcher exited or
+        // COM-activated under an unrelated parent).
+        entries[1].parent = 999;
+        assert!(context(&entries, 1).host.is_none());
+        assert!(context(&entries, 1).host_path.is_none());
+
+        // Matching live Work Unit owner recovers host identity and path.
+        let host_id = entries[0].id;
+        entries[1]
+            .runtime
+            .as_mut()
+            .unwrap()
+            .set_work_unit_owner(Some(host_id));
+        let resolved = context(&entries, 2);
+        assert_eq!(resolved.host, Some(host_id));
+        assert_eq!(resolved.host_name.as_deref(), Some("Example Host.exe"));
+        assert_eq!(resolved.host_path, entries[0].path);
+
+        // A mismatched name or different session is rejected.
+        entries[0].session = 2;
+        assert!(context(&entries, 1).host.is_none());
+        entries[0].session = 1;
+        entries[0].name = "Other.exe";
+        assert!(context(&entries, 1).host.is_none());
+
+        // When command line was unreadable (`declared == None`), a verified
+        // Work Unit owner supplies host name, path and instance.
+        entries[0].name = "Example Host.exe";
+        entries[1].runtime = Some(State::default());
+        entries[1]
+            .runtime
+            .as_mut()
+            .unwrap()
+            .set_work_unit_owner(Some(host_id));
+        let resolved = context(&entries, 1);
+        assert_eq!(resolved.host, Some(host_id));
+        assert_eq!(resolved.host_name.as_deref(), Some("Example Host.exe"));
+        assert_eq!(resolved.host_path, entries[0].path);
     }
 }

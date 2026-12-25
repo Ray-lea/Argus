@@ -57,8 +57,6 @@
   },
   "metrics": {
     "title": "Readings shown",
-    "desc": "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.",
-    "taskbarDesc": "Drag categories or readings to reorder; hover a selected reading to rename it or swap read/write positions.",
     "group": {
       "cpu": "CPU",
       "memory": "Memory",
@@ -226,19 +224,20 @@
     },
     "layout": {
       "title": "Layout",
-      "desc": "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.",
       "panel": "Panel",
       "strip": "Strip"
     },
     "style": {
       "title": "Style",
+      "tiles": "Tiles",
+      "matrix": "Matrix",
       "list": "List",
       "curves": "Curves",
-      "gauges": "Gauges"
+      "gauges": "Gauges",
+      "classic": "Classic"
     },
     "grouping": {
       "title": "Grouping",
-      "desc": "How the List and Curves styles set each device’s readings apart.",
       "cards": "Cards",
       "stripes": "Color strips",
       "rules": "Dividers"
@@ -251,7 +250,7 @@
     },
     "clickThrough": {
       "title": "Click-through",
-      "desc": "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page."
+      "desc": "Clicks and drags go to the window underneath. Once on, turn it off from the Argus window."
     },
     "opacity": {
       "title": "Opacity"
@@ -260,13 +259,42 @@
       "open": "Open Argus",
       "topmost": "Always on top",
       "locked": "Lock position",
-      "settings": "Component settings…",
+      "settings": "Edit desktop monitor…",
       "hide": "Turn off desktop monitor",
       "look": "Layout",
+      "tiles": "Tiles panel",
+      "matrix": "Matrix panel",
       "list": "List panel",
       "curves": "Curves panel",
       "gauges": "Gauges panel",
       "strip": "Strip"
+    },
+    "background": {
+      "title": "Background opacity",
+      "fixed": "Argus is running with opaque windows, so this has no effect."
+    },
+    "zoom": {
+      "title": "Zoom"
+    },
+    "width": {
+      "title": "Width",
+      "brief": "Brief",
+      "full": "Full",
+      "double": "Two columns"
+    },
+    "graph": {
+      "title": "Graph",
+      "desc": "What tiles show with their values. A change here applies to every device; choose another for a single one under Content.",
+      "curve": "Curve",
+      "bar": "Bar",
+      "none": "None"
+    },
+    "devices": {
+      "swap": "Swap the two readings"
+    },
+    "card": {
+      "title": "Reading card on hover",
+      "desc": "While the pointer rests on a group of readings, shows an overview of its device and the busiest apps beside it. Not shown while “Click-through” is on."
     }
   },
   "taskbar": {
@@ -288,7 +316,6 @@
     },
     "style": {
       "title": "Style",
-      "desc": "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.",
       "labels": "Labels",
       "graphs": "Two-row curves",
       "curves": "Curves",
@@ -296,13 +323,12 @@
       "figures": "Large figures"
     },
     "panel": {
-      "settings": "Component settings…",
+      "settings": "Edit taskbar monitor…",
       "adjust": "Adjust position",
       "hide": "Turn off taskbar monitor"
     },
     "rows": {
       "title": "Rows",
-      "desc": "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.",
       "two": "Two rows",
       "one": "One row"
     },
@@ -316,7 +342,6 @@
     },
     "labelColor": {
       "title": "Label color",
-      "desc": "Color for device labels only (CPU, RAM, GPU, etc.); unaffected by thresholds.",
       "system": "Monochrome",
       "device": "Colored",
       "custom": "Custom",
@@ -329,8 +354,7 @@
       "large": "Large"
     },
     "opacity": {
-      "title": "Opacity",
-      "desc": "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through."
+      "title": "Opacity"
     },
     "format": {
       "title": "Number format",
@@ -347,8 +371,6 @@
         "desc": "Average of the latest 3 samples"
       },
       "custom": "Custom",
-      "unfold": "Show options",
-      "fold": "Hide options",
       "brief": {
         "title": "Rate style",
         "desc": "Brief rates drop B and /s, keeping only the unit's first letter."
@@ -384,14 +406,6 @@
         "tenths": "1 decimal",
         "bare": "No % sign"
       }
-    },
-    "name": {
-      "open": "Rename on the taskbar",
-      "label": "Name on the taskbar",
-      "hint": "Only for the taskbar monitor, up to {max} characters. Leave empty to use the default name.",
-      "preview": "Taskbar preview",
-      "reset": "Restore default name",
-      "shown": "“{name}”"
     },
     "cut": {
       "title": {
@@ -435,17 +449,12 @@
       "performance": "Open in Performance",
       "history": "View history"
     },
-    "swap": {
-      "label": "Swap the order",
-      "undo": "Restore the default order"
-    },
     "font": {
       "title": "Font",
       "unsuitable": "The font {name} cannot show the readings. The default font is in use."
     },
     "fontWeight": {
       "title": "Font weight",
-      "desc": "Standard uses regular labels and medium values; Bold makes all taskbar monitor text bold.",
       "standard": "Standard",
       "bold": "Bold"
     },
@@ -475,6 +484,10 @@
       "fromTop": "From the taskbar's top",
       "hint": "Drag the monitor to move it; it snaps to the edge and to the farthest point that shows every reading. Clicking elsewhere also finishes.",
       "done": "Done"
+    },
+    "card": {
+      "title": "Reading card on hover",
+      "desc": "While the pointer rests on a reading, shows an overview of its device and the busiest apps; on “+N”, lists the readings not shown."
     },
     "background": {
       "title": "Background card",
@@ -531,5 +544,58 @@
     "reset": "Restore defaults",
     "resetAll": "Restore all defaults",
     "note": "Disk temperature defaults to the drive's warning temperature (or 70 °C); battery applies only on battery power."
+  },
+  "editor": {
+    "edit": "Edit…",
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names} and more ({count} item)",
+      "other": "{style} · {names} and more ({count} items)"
+    },
+    "at": "{monitor} › {tab}",
+    "openAt": "Open in editor",
+    "tab": {
+      "content": "Content",
+      "look": "Appearance",
+      "window": "Window",
+      "place": "Position"
+    },
+    "show": "Show",
+    "nothing": "No readings shown",
+    "remove": "Remove",
+    "empty": "No devices are shown. Add one below.",
+    "add": "Add a device",
+    "back": "Back",
+    "device": {
+      "readings": "Readings",
+      "names": "Names",
+      "graph": "Graph",
+      "device": "Device",
+      "single": "Standard",
+      "double": "Double"
+    },
+    "look": {
+      "size": "Size",
+      "colors": "Color and opacity",
+      "text": "Text"
+    },
+    "place": {
+      "end": "Side",
+      "drag": "Drag on the taskbar",
+      "adjust": "Adjust position"
+    },
+    "stage": {
+      "zoomed": "Zoom {zoom}%",
+      "width": "Actual size · width {width}",
+      "actual": "Actual size",
+      "night": "Dark background",
+      "day": "Light background",
+      "white": "White background",
+      "taskbar": "Taskbar · {display}"
+    },
+    "title": {
+      "desktop": "Edit desktop monitor",
+      "taskbar": "Edit taskbar monitor"
+    }
   }
 }

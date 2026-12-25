@@ -153,9 +153,10 @@ export function Icon({ name, size = 16, className }: { name: UiIcon; size?: numb
 // pixel master of the size on the screen's pixels, the vector logo from 64.
 const logos = {
   24: "/assets/logo-24.svg 1x, /assets/logo-30.svg 1.25x, /assets/logo-36.svg 1.5x, /assets/logo-42.svg 1.75x, /assets/logo-48.svg 2x, /assets/argus.svg 2.67x",
+  36: "/assets/logo-36.svg 1x, /assets/logo-42.svg 1.17x, /assets/logo-48.svg 1.34x, /assets/argus.svg 1.78x",
   40: "/assets/logo-40.svg 1x, /assets/logo-48.svg 1.2x, /assets/argus.svg 1.6x",
 };
-export function Logo({ size, className }: { size: 24 | 40; className?: string }) {
+export function Logo({ size, className }: { size: keyof typeof logos; className?: string }) {
   return (
     <img
       src={`/assets/logo-${size}.svg`}

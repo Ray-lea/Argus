@@ -23,7 +23,7 @@ pub const MARGIN: f32 = 24.;
 /// Off every display: where the window is laid out before it first shows.
 pub const AWAY: i32 = -32000;
 /// An idle disk's or adapter's curve stays low below this rate, 1 MB/s.
-const RATE_FLOOR: f64 = 1_048_576.;
+pub const RATE_FLOOR: f64 = 1_048_576.;
 /// How many samples a taskbar curve shows.
 const CURVE: usize = 40;
 /// How many samples a desktop monitor curve shows.
@@ -706,6 +706,9 @@ pub struct Gauge {
     /// Its name on the desktop monitor: the metric's, or the device's with
     /// the metric's.
     pub name: String,
+    /// The name of the device it reads where it names one of several; empty
+    /// for the default device's.
+    pub device: String,
     /// Before a single value on the taskbar, and before the marks of a
     /// device's rates there.
     pub short: String,
@@ -888,7 +891,7 @@ pub fn gauges(
         )
     };
     let revolutions = |rpm: Option<f64>| {
-        let rpm = finite(rpm).filter(|rpm| *rpm > 0.);
+        let rpm = finite(rpm);
         single(
             rpm.map(|rpm| format!("{rpm:.0} RPM")),
             "8888 RPM".into(),
@@ -966,6 +969,12 @@ pub fn gauges(
                         };
                         (wanted, list.iter().find(|device| device.key == wanted))
                     });
+            let device_name = device
+                .as_ref()
+                .map(|(wanted, found)| {
+                    found.map_or_else(|| absent_name(wanted), |device| device.name.clone())
+                })
+                .unwrap_or_default();
             let (name, short) = match &device {
                 // A pair of rates goes by its marks alone.
                 None if paired(metric) => (
@@ -976,15 +985,14 @@ pub fn gauges(
                     argus_core::i18n::text(&format!("components.metric.{key}.name")),
                     argus_core::i18n::text(&format!("components.metric.{key}.short")),
                 ),
-                Some((wanted, found)) => {
-                    let device_name = found.map_or_else(|| absent_name(wanted), |d| d.name.clone());
+                Some((_, found)) => {
                     // A fan has one reading, which its name says.
                     let name = if paired(metric) || metric == Metric::BoardFan {
-                        device_name
+                        device_name.clone()
                     } else {
                         tr!(
                             "components.metric.onDevice",
-                            device = device_name,
+                            device = device_name.clone(),
                             metric =
                                 argus_core::i18n::text(&format!("components.metric.{key}.option"))
                         )
@@ -1104,12 +1112,13 @@ pub fn gauges(
                     gpu => watts_shown(gpu.and_then(|gpu| gpu.board_power.map(f64::from))),
                 },
                 Metric::GpuFan => revolutions(gpu.and_then(|gpu| gpu.fan_rpm.map(f64::from))),
-                // The fastest of them without one named.
+                // The fastest of them without one named; one at rest has no
+                // reading.
                 Metric::BoardFan => revolutions(
                     fan_list
                         .iter()
                         .map(|fan| f64::from(fan.rpm))
-                        .filter(|rpm| rpm.is_finite())
+                        .filter(|rpm| rpm.is_finite() && *rpm > 0.)
                         .reduce(f64::max),
                 ),
                 Metric::Disk => pair(
@@ -1378,6 +1387,7 @@ pub fn gauges(
             Gauge {
                 reading: reading.clone(),
                 name,
+                device: device_name,
                 short,
                 parts: shown.parts,
                 fraction: shown.fraction,
@@ -1453,9 +1463,9 @@ pub fn write_values(
 }
 
 /// The processor, memory and the network's rates at made-up values,
-/// written as by default (rates in bits when `bits`): what a choice of
-/// format is shown on.
-pub fn format_sample(bits: bool) -> Vec<Gauge> {
+/// written as by default (rates in bits when `bits`).
+#[cfg(test)]
+fn format_sample(bits: bool) -> Vec<Gauge> {
     let readings = [Metric::Cpu, Metric::Memory, Metric::Network].map(Reading::from);
     let mut sample = gauges(None, &readings, bits, &Thresholds::default());
     let rate = Unit::Rate { bits };
@@ -1908,6 +1918,10 @@ pub fn panel_width(style: DeskStyle) -> f32 {
         // Two tiles a row, each with room beside its ring for a name of
         // six characters ("磁盘活动时间").
         DeskStyle::Gauges => 336.,
+        // What they start at: tiles take the width chosen, the matrix as
+        // much as its readings do.
+        DeskStyle::Tiles => 336.,
+        DeskStyle::Matrix => 268.,
     }
 }
 
@@ -3012,6 +3026,30 @@ mod tests {
         Metric::MemoryTemperature,
         Metric::BoardFan,
     ];
+
+    #[test]
+    fn a_gpu_fan_at_rest_reads_zero_and_a_board_fan_nothing() {
+        crate::catalog::register();
+        let mut sample = sensed();
+        sample.hardware.gpus[1].fan_rpm = Some(0);
+        for fan in &mut sample.hardware.cpu_sensors.as_mut().unwrap().board_fans {
+            fan.rpm = 0.;
+        }
+        let read = |sample: &Snapshot| {
+            gauges(
+                Some(sample),
+                &plain(&[Metric::GpuFan, Metric::BoardFan]),
+                false,
+            )
+            .iter()
+            .map(|gauge| texts(gauge)[0].to_owned())
+            .collect::<Vec<_>>()
+        };
+        let missing = argus_core::i18n::text("format.missing");
+        assert_eq!(read(&sample), ["0 RPM".to_owned(), missing.to_string()]);
+        sample.hardware.gpus[1].fan_rpm = None;
+        assert_eq!(read(&sample)[0], missing.to_string());
+    }
 
     #[test]
     fn hot_spots_memory_temperatures_and_board_fans_read_the_sample() {

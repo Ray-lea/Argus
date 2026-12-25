@@ -709,6 +709,8 @@ pub struct Look {
     /// How opaque the background card is, percent (`0..=100`).
     pub background_opacity: u8,
     pub font_weight: u16,
+    /// What the pointer is on lights up, as resting there opens its card.
+    pub card: bool,
 }
 
 impl Default for Look {
@@ -728,6 +730,7 @@ impl Default for Look {
                 .unwrap_or([0x18, 0x18, 0x1B]),
             background_opacity: DEFAULT_TASKBAR_BACKGROUND_OPACITY,
             font_weight: 0,
+            card: true,
         }
     }
 }
@@ -750,6 +753,7 @@ impl From<&TaskbarMonitor> for Look {
                 .unwrap_or([0x18, 0x18, 0x1B]),
             background_opacity: monitor.background_opacity.min(100),
             font_weight: monitor.font_weight,
+            card: monitor.card,
         }
     }
 }

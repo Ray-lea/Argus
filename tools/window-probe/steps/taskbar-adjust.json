@@ -4,7 +4,7 @@
   "steps": [
     {"note":"three readings on a stand-in 900 logical pixels long, no offset"},
     {"control":{"taskbarLength":900}},
-    {"control":{"taskbarMonitor":{"enabled":true,"style":"labels","metrics":["cpu","memory","network"],"trayOffset":0,"startOffset":0}},"wait":1500},
+    {"control":{"taskbarMonitor":{"enabled":true,"place":"tray","style":"labels","metrics":["cpu","memory","network"],"trayOffset":0,"startOffset":0}},"wait":1500},
     {"control":{"taskbarPanel":"open"},"wait":1200,"captureFlyout":"panel-dark"},
     {"note":"the panel's adjust button: the strip over the monitor, the room drawn on the taskbar"},
     {"control":{"taskbarPanel":"adjust"},"wait":1200,"captureFlyout":"strip-zero-dark"},

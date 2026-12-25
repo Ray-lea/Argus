@@ -11,6 +11,9 @@ use crate::settings::{Settings, SettingsView};
 pub(super) fn with_appearance_of(mut view: SettingsView, now: &Settings) -> SettingsView {
     view.settings.theme = now.theme;
     view.settings.language = now.language;
+    view.settings
+        .language_plugin
+        .clone_from(&now.language_plugin);
     view
 }
 
