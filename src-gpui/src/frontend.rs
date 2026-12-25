@@ -1005,6 +1005,10 @@ pub(crate) fn run(
                             // So are the settings changed on the interface thread.
                             crate::flush_settings(&owner);
                         }
+                        // At the end of the Windows session the process may
+                        // end before the end of `run`. A network session left
+                        // then has a name no later logon looks for.
+                        crate::stop_network_session();
                     }
                     async {}
                 }
