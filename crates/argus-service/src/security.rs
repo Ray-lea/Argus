@@ -286,8 +286,11 @@ pub fn pipe_descriptor(owner: &str) -> Result<Descriptor> {
     ))
 }
 
+/// The service folder's permissions. The guide restores the same ones.
+const DIRECTORY_SDDL: &str = "O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)";
+
 pub fn directory_descriptor() -> Result<Descriptor> {
-    Descriptor::new("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)")
+    Descriptor::new(DIRECTORY_SDDL)
 }
 
 /// An installation folder outside Program Files: what Program Files hands
@@ -803,6 +806,43 @@ pub(crate) mod tests {
                 inspect_acl_mask(writable, hold.mask()),
                 Err(PathError::Writable)
             );
+        }
+    }
+
+    /// The guide has readers write these permissions to Program Files and to
+    /// the service folder: a slip in either language locks them out of their
+    /// programs, or leaves the folder refused.
+    #[test]
+    fn the_guide_restores_permissions_the_checks_accept() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let restored = |guide: &str| -> Vec<String> {
+            let text = std::fs::read_to_string(root.join(guide)).unwrap();
+            text.lines()
+                .filter_map(|line| {
+                    line.strip_prefix("$acl.SetSecurityDescriptorSddlForm(\"")?
+                        .strip_suffix("\", \"Owner, Access\")")
+                })
+                .map(str::to_owned)
+                .collect()
+        };
+        let guide = restored("docs/guide/troubleshooting.md");
+        assert_eq!(guide, restored("docs-en/guide/troubleshooting.md"));
+        let [programs, service] = guide.as_slice() else {
+            panic!("the guide restores {} folders", guide.len());
+        };
+        assert_eq!(service, DIRECTORY_SDDL);
+        for sddl in &guide {
+            for hold in [Hold::Parent, Hold::Content] {
+                assert_eq!(inspect_acl_mask(sddl, hold.mask()), Ok(()));
+            }
+        }
+        // Installers write through what new folders inherit from Program Files.
+        for entry in [
+            "(A;OICIIO;GA;;;SY)",
+            "(A;OICIIO;GA;;;BA)",
+            "(A;OICIIO;GXGR;;;BU)",
+        ] {
+            assert!(programs.contains(entry), "{entry}");
         }
     }
 
