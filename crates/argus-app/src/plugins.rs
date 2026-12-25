@@ -190,7 +190,7 @@ pub fn write_file(path: &Path, text: &str) -> Result<(), PluginFailure> {
         .write_all(text.as_bytes())
         .and_then(|()| file.sync_all());
     drop(file);
-    let placed = written.and_then(|()| std::fs::rename(&partial, path));
+    let placed = written.and_then(|()| crate::staging::replace(&partial, path));
     if placed.is_err() {
         let _ = std::fs::remove_file(&partial);
     }

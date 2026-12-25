@@ -158,7 +158,7 @@ fn save(path: &Path, root: &Map<String, Value>) -> io::Result<()> {
         let _ = fs::remove_file(&temp);
         return Err(error);
     }
-    if let Err(error) = fs::rename(&temp, path) {
+    if let Err(error) = crate::staging::replace(&temp, path) {
         let _ = fs::remove_file(&temp);
         return Err(error);
     }

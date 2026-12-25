@@ -451,7 +451,7 @@ fn write_with_stage(path: &Path, bytes: &[u8], stage: &mut &'static str) -> std:
     drop(file);
     let result = result.and_then(|_| {
         *stage = "replace settings file";
-        std::fs::rename(&partial, path)
+        crate::staging::replace(&partial, path)
     });
     if result.is_err() {
         let _ = std::fs::remove_file(&partial);

@@ -304,39 +304,7 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> Result<(), TransferError> {
 }
 
 fn write_atomic(path: &Path, bytes: &[u8], stage: &mut &'static str) -> std::io::Result<()> {
-    let parent = path
-        .parent()
-        .filter(|dir| !dir.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let pid = std::process::id();
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.subsec_nanos());
-    let mut created = None;
-    for attempt in 0..64u32 {
-        let candidate = parent.join(format!(
-            ".argus-config-{pid}-{}-{attempt}.tmp",
-            nanos.wrapping_add(attempt)
-        ));
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
-            Ok(file) => {
-                created = Some((candidate, file));
-                break;
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
-        }
-    }
-    let Some((temp, mut file)) = created else {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            "temporary file name exhausted",
-        ));
-    };
+    let (temp, mut file) = crate::staging::create(path)?;
     let written = (|| -> std::io::Result<()> {
         *stage = "write temporary config export file";
         file.write_all(bytes)?;
@@ -349,7 +317,7 @@ fn write_atomic(path: &Path, bytes: &[u8], stage: &mut &'static str) -> std::io:
         return Err(error);
     }
     *stage = "replace config export file";
-    if let Err(error) = std::fs::rename(&temp, path) {
+    if let Err(error) = crate::staging::replace(&temp, path) {
         let _ = std::fs::remove_file(&temp);
         return Err(error);
     }
