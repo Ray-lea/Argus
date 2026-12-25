@@ -884,7 +884,13 @@ async fn relocalize(app: &Host, version: String, listed: Vec<String>) {
 /// Puts `signed` in place of the notes kept with the downloaded installer of
 /// `version`, so that the next start shows them too.
 fn renote(app: &Host, version: &str, signed: SignedNotes) {
-    let Some(dir) = updates_dir(app) else { return };
+    if let Some(dir) = updates_dir(app) {
+        renote_in(&dir, version, signed);
+    }
+}
+
+fn renote_in(dir: &Path, version: &str, signed: SignedNotes) {
+    let _folder = updates_folder();
     let record = dir.join(PENDING);
     let Some(mut pending) = fs::read_to_string(&record)
         .ok()
@@ -1292,11 +1298,20 @@ fn file_name_for(version: &str, arch: &str) -> Option<String> {
     .then(|| format!("Argus_{version}_{arch}-setup.exe"))
 }
 
+/// Taken by whatever changes the updates folder. New notes for the record
+/// (`renote`) arrive beside a check that may just then keep or remove an
+/// installer: the record they read must still be the one they replace.
+fn updates_folder() -> std::sync::MutexGuard<'static, ()> {
+    static FOLDER: Mutex<()> = Mutex::new(());
+    FOLDER.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Saves a verified installer for later. An older one stays until the new one
 /// and its record are written, so a failure leaves the older offer intact.
 fn keep(app: &Host, mut pending: Pending, bytes: &[u8]) -> Result<Ready, String> {
     let dir = updates_dir(app).ok_or_else(|| tr!("updater.noDataFolder"))?;
     let name = file_name(&pending.version).ok_or_else(|| tr!("updater.invalidVersion"))?;
+    let _folder = updates_folder();
     fs::create_dir_all(&dir).map_err(|e| {
         argus_core::diagnostics::file_failure("update cache directory creation", &dir, &e);
         argus_core::os_message::io_error(&e)
@@ -1350,6 +1365,7 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
 /// Removes the kept installer. Right after an update the old installer may
 /// still be running for a moment; the next start tries again.
 fn discard(app: &Host) {
+    let _folder = updates_folder();
     if let Some(dir) = updates_dir(app)
         && let Err(error) = fs::remove_dir_all(&dir)
         && error.kind() != std::io::ErrorKind::NotFound
@@ -2700,6 +2716,53 @@ mod tests {
             *told.lock().unwrap(),
             [UpdatePhase::Installing, UpdatePhase::Ready]
         );
+    }
+
+    #[test]
+    fn new_notes_do_not_bring_back_the_record_of_a_replaced_installer() {
+        let scratch = Scratch::new("update-notes");
+        let record = scratch.0.join(PENDING);
+        let write = |version: &str| {
+            let pending = serde_json::json!({
+                "version": version,
+                "channel": "stable",
+                "file": file_name(version),
+                "signature": "",
+                "date": null,
+                "signedNotes": null,
+                "source": null,
+                "notesLocales": ["en-US", "zh-CN"],
+            });
+            write_new(&record, pending.to_string().as_bytes()).unwrap();
+        };
+        let kept = || {
+            let text = fs::read_to_string(&record).unwrap();
+            let pending: Pending = serde_json::from_str(&text).unwrap();
+            let notes = pending.signed_notes.map(|notes| notes.release_notes);
+            (pending.version, notes)
+        };
+        let notes = || SignedNotes {
+            release_notes: "new".into(),
+            signature: String::new(),
+            pq_signature: None,
+        };
+        write("0.9.0");
+        renote_in(&scratch.0, "0.9.0", notes());
+        assert_eq!(kept(), ("0.9.0".into(), Some("new".into())));
+
+        // A check is keeping a newer installer as the notes arrive.
+        let folder = updates_folder();
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                renote_in(&scratch.0, "0.9.0", notes());
+                done.send(()).unwrap();
+            });
+            assert!(wait.recv_timeout(Duration::from_millis(200)).is_err());
+            write("0.9.1");
+            drop(folder);
+        });
+        assert_eq!(kept(), ("0.9.1".into(), None));
     }
 
     #[test]
