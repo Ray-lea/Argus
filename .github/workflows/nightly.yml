@@ -305,10 +305,12 @@ jobs:
         with:
           shared-key: nightly-arm64-tests
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # A test that fails hides neither the other programs nor the step below.
       - name: Tests
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
       # Five minutes instead of the two seconds of an ordinary test run.
       - name: Damaged plugin files
+        if: ${{ !cancelled() }}
         run: cargo test -p argus-plugin --test fuzz --locked
         env:
           ARGUS_FUZZ_SECONDS: "300"
