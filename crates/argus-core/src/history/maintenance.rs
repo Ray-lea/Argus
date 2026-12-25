@@ -49,17 +49,9 @@ pub(super) fn today() -> i64 {
 /// Retention includes observation storage in the byte budget. Only complete
 /// day groups are eviction candidates. Temporary merge outputs are recoverable.
 pub fn maintain(dir: &Path, options: HistoryOptions, active_day: i64) -> io::Result<()> {
-    maintain_until(dir, options, active_day, || false)
+    maintain_at(dir, options, today(), active_day, || false)
 }
 
-pub fn maintain_until(
-    dir: &Path,
-    options: HistoryOptions,
-    active: i64,
-    cancelled: impl Fn() -> bool,
-) -> io::Result<()> {
-    maintain_at(dir, options, today(), active, cancelled)
-}
 pub fn maintain_at(
     dir: &Path,
     options: HistoryOptions,
