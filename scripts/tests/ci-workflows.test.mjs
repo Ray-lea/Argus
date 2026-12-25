@@ -37,3 +37,8 @@ test("only main fills the build caches, and a failed build never does", () => {
     assert(cache >= 0 && own.slice(cache, set).some((step) => /cargo (?:test|build)|scripts\/build\.mjs/.test(step.text)), `${file}: ${job} says so before anything is built`);
   }
 });
+
+test("no npm package is installed where Argus is built, signed and published", () => {
+  // build.mjs, bundle.mjs, evsign.mjs and release.mjs import Node's own modules and files of the repository.
+  for (const file of ["package.yml", "signing.yml", "release.yml"]) assert.doesNotMatch(workflows.get(file), /pnpm\/action-setup@|\b(?:pnpm|npm|npx|corepack) (?:install|i|ci|exec|run|dlx|enable)\b/, file);
+});

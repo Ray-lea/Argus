@@ -56,9 +56,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 12.30.1
       - name: Install NSIS
         run: ./scripts/install-nsis.ps1
       - name: Install Rust
@@ -70,7 +67,6 @@ jobs:
         with:
           shared-key: package-${{ matrix.arch }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: pnpm install --frozen-lockfile
       - name: Build application and NSIS installer
         run: node scripts/build.mjs --installer --arch ${{ matrix.arch }}
       # The cache step above saves a complete build even when a check below fails.
