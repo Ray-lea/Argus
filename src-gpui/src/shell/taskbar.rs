@@ -65,7 +65,7 @@ use classic::ClassicSpace;
 use flags::ShellFlags;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -202,6 +202,25 @@ static SPOTS: Mutex<Vec<Spot>> = Mutex::new(Vec::new());
 /// What lit up under the pointer as the monitor was last drawn.
 static LIT: Mutex<Option<Glow>> = Mutex::new(None);
 
+/// The monitor started last, which the statics above speak of.
+/// `Monitor::close` waits only so long for a thread that the shell holds up:
+/// it may go on beside the next monitor's, whose state it must neither
+/// change nor clear (`Shared::publish`).
+static NEWEST: Mutex<Weak<Shared>> = Mutex::new(Weak::new());
+
+/// Clears what a monitor says of itself in the statics above.
+fn clear_published() {
+    LIVE.store(false, Ordering::Relaxed);
+    *SHOWN.lock().unwrap() = None;
+    *ON.lock().unwrap() = None;
+    CUT.lock().unwrap().clear();
+    offset::note(None);
+    *ADJUSTED.lock().unwrap() = None;
+    *HOVERED.lock().unwrap() = None;
+    SPOTS.lock().unwrap().clear();
+    *LIT.lock().unwrap() = None;
+}
+
 /// What the pointer rests on (`Action::Rest`), while it stays there.
 pub(crate) fn hovered() -> Option<Hovered> {
     HOVERED.lock().unwrap().clone()
@@ -277,9 +296,27 @@ struct Shared {
     /// What the interface asked of the monitor being moved, in order
     /// (`Monitor::adjust`).
     adjust: Mutex<Vec<Adjust>>,
+    /// Another monitor was started since: the process-wide state is that
+    /// one's now (`publish`).
+    replaced: Mutex<bool>,
 }
 
 impl Shared {
+    /// Runs `write`, which changes what the monitor says of itself in the
+    /// process-wide statics, unless another monitor has taken them over: none
+    /// then. One that takes over meanwhile waits for `write`.
+    fn publish<R>(&self, write: impl FnOnce() -> R) -> Option<R> {
+        let replaced = self.replaced.lock().unwrap();
+        (!*replaced).then(write)
+    }
+
+    /// Another monitor starts: what this one said of itself goes, and nothing
+    /// it does from now on is said.
+    fn replace(&self) {
+        *self.replaced.lock().unwrap() = true;
+        clear_published();
+    }
+
     fn post(&self, message: u32) {
         let control = self.control.load(Ordering::Acquire);
         if control != 0 {
@@ -323,20 +360,25 @@ impl Monitor {
             done: (Mutex::new(false), Condvar::new()),
             test_hover: Mutex::new(None),
             adjust: Mutex::new(Vec::new()),
+            replaced: Mutex::new(false),
         });
+        // One whose thread has ended is gone, or cleared its state itself.
+        let previous =
+            std::mem::replace(&mut *NEWEST.lock().unwrap(), Arc::downgrade(&shared)).upgrade();
+        if let Some(previous) = previous {
+            previous.replace();
+            // What it said is gone without a word of its thread.
+            for action in [Action::Leave, Action::Cut, Action::Reach, Action::Adjust] {
+                ask(main, action);
+            }
+        }
         let worker = shared.clone();
         let main = main.0 as isize;
         std::thread::Builder::new()
             .name("argus-taskbar".into())
             .spawn(move || {
                 run(worker.clone(), HWND(main as _), test);
-                LIVE.store(false, Ordering::Relaxed);
-                *SHOWN.lock().unwrap() = None;
-                *ON.lock().unwrap() = None;
-                CUT.lock().unwrap().clear();
-                offset::note(None);
-                *ADJUSTED.lock().unwrap() = None;
-                *LIT.lock().unwrap() = None;
+                worker.publish(clear_published);
                 *worker.done.0.lock().unwrap() = true;
                 worker.done.1.notify_all();
             })?;
@@ -594,6 +636,9 @@ fn instance() -> HINSTANCE {
         .unwrap_or_default()
 }
 
+/// Registers a window class, which then stays for as long as the process
+/// runs: a monitor's thread that unregistered it as it went would take it from
+/// the next monitor, whose thread may have started already and found it there.
 fn register(class: PCWSTR, procedure: WNDPROC, background: Option<HBRUSH>) {
     unsafe {
         RegisterClassW(&WNDCLASSW {
@@ -675,16 +720,6 @@ fn run(shared: Arc<Shared>, main: HWND, test: bool) {
     unsafe {
         let _ = KillTimer(Some(control), TIMER);
         let _ = DestroyWindow(control);
-        let module = Some(instance());
-        for class in [
-            WINDOW_CLASS,
-            CONTROL_CLASS,
-            START_CLASS,
-            TRAY_CLASS,
-            STAND_IN_CLASS,
-        ] {
-            let _ = UnregisterClassW(class, module);
-        }
     }
     crate::memory_pressure::decommit_unused_heaps();
 }
@@ -1285,13 +1320,17 @@ impl Worker {
     /// The readings the monitor has no room for changed: the interface
     /// lists them anew.
     fn set_cut(&self, cut: &[String]) {
-        let mut held = CUT.lock().unwrap();
-        if held.as_slice() == cut {
-            return;
+        let changed = self.shared.publish(|| {
+            let mut held = CUT.lock().unwrap();
+            let changed = held.as_slice() != cut;
+            if changed {
+                *held = cut.to_vec();
+            }
+            changed
+        });
+        if changed == Some(true) {
+            self.ask(Action::Cut);
         }
-        *held = cut.to_vec();
-        drop(held);
-        self.ask(Action::Cut);
     }
 
     /// Hide the monitor while the current taskbar has no room. Its painter
@@ -1317,9 +1356,11 @@ impl Worker {
         self.tracking = false;
         self.resting = false;
         self.under = None;
-        *HOVERED.lock().unwrap() = None;
-        *LIT.lock().unwrap() = None;
-        SPOTS.lock().unwrap().clear();
+        self.shared.publish(|| {
+            *HOVERED.lock().unwrap() = None;
+            *LIT.lock().unwrap() = None;
+            SPOTS.lock().unwrap().clear();
+        });
         // Gone from the taskbar, it stops being moved.
         self.pressed_adjusting = false;
         self.band = None;
@@ -1352,14 +1393,19 @@ impl Worker {
         if self.last_shown.as_ref() == Some(&next) {
             return;
         }
-        *SHOWN.lock().unwrap() = next.rect;
-        *ON.lock().unwrap() = next.on.clone();
+        let before = self.shared.publish(|| {
+            *SHOWN.lock().unwrap() = next.rect;
+            *ON.lock().unwrap() = next.on.clone();
+            LIVE.swap(rect.is_some(), Ordering::Relaxed)
+        });
         let previous = self.last_shown.replace(next);
+        let Some(before) = before else {
+            return;
+        };
         if rect.is_none() && previous.is_some_and(|state| state.rect.is_some()) {
             // The pointer can have crossed to the card before its source disappeared.
             self.ask(Action::Leave);
         }
-        let before = LIVE.swap(rect.is_some(), Ordering::Relaxed);
         // On the taskbar while the window is away: a fresh sample at the
         // faster pace.
         if rect.is_some()
@@ -1753,7 +1799,9 @@ impl Worker {
                 offset::Reach::of(side, vertical, placed, lengths, asked, scale)
             });
         let noted = reach.filter(|_| page);
-        if (noted.is_some() || found.is_none()) && offset::note(noted) {
+        if (noted.is_some() || found.is_none())
+            && self.shared.publish(|| offset::note(noted)) == Some(true)
+        {
             self.ask(Action::Reach);
         }
         let Some((
@@ -1840,7 +1888,8 @@ impl Worker {
         let changed = layout != self.layout || self.image.is_empty() || moved;
         if changed {
             self.layout = layout;
-            *SPOTS.lock().unwrap() = self.layout.spots.clone();
+            self.shared
+                .publish(|| *SPOTS.lock().unwrap() = self.layout.spots.clone());
         }
         let mut drawn = false;
         if self.placed != Some(placed) || !on_top {
@@ -1889,7 +1938,7 @@ impl Worker {
     /// not when it shows that already.
     fn draw_at(&mut self, window: HWND, scale: f32, at: Option<POINT>) -> bool {
         let lit = self.lit();
-        *LIT.lock().unwrap() = lit.clone();
+        self.shared.publish(|| *LIT.lock().unwrap() = lit.clone());
         let Some(painter) = &self.painter else {
             return false;
         };
@@ -2042,7 +2091,7 @@ impl Worker {
                 ],
             })
         });
-        *HOVERED.lock().unwrap() = hovered;
+        self.shared.publish(|| *HOVERED.lock().unwrap() = hovered);
     }
 
     /// The pointer left the monitor. A card it opened stays while the
@@ -2053,7 +2102,7 @@ impl Worker {
         self.hover = false;
         self.resting = false;
         self.under = None;
-        *HOVERED.lock().unwrap() = None;
+        self.shared.publish(|| *HOVERED.lock().unwrap() = None);
         self.redraw();
     }
 
@@ -2084,7 +2133,7 @@ impl Worker {
                         self.hover = false;
                         self.resting = false;
                         self.under = None;
-                        *HOVERED.lock().unwrap() = None;
+                        self.shared.publish(|| *HOVERED.lock().unwrap() = None);
                     }
                 }
                 Adjust::End { keep } => self.end_adjusting(keep),
@@ -2208,13 +2257,13 @@ impl Worker {
     /// Tells the interface where the monitor being moved lies, when that
     /// changed.
     fn note_adjusted(&self, adjusted: Option<Adjusted>) {
-        let mut held = ADJUSTED.lock().unwrap();
-        if *held == adjusted {
-            return;
+        let changed = self.shared.publish(|| {
+            let mut held = ADJUSTED.lock().unwrap();
+            std::mem::replace(&mut *held, adjusted) != adjusted
+        });
+        if changed == Some(true) {
+            self.ask(Action::Adjust);
         }
-        *held = adjusted;
-        drop(held);
-        self.ask(Action::Adjust);
     }
 
     /// The pointer for the monitor's window while it is being moved: one
@@ -2289,9 +2338,14 @@ impl Worker {
 
     /// Passes what the pointer asks for to the main window's thread.
     fn ask(&self, action: Action) {
-        unsafe {
-            let _ = PostMessageW(Some(self.main), MESSAGE, WPARAM(action as usize), LPARAM(0));
-        }
+        ask(self.main, action);
+    }
+}
+
+/// Asks `action` of the main window.
+fn ask(main: HWND, action: Action) {
+    unsafe {
+        let _ = PostMessageW(Some(main), MESSAGE, WPARAM(action as usize), LPARAM(0));
     }
 }
 
@@ -3088,6 +3142,7 @@ mod tests {
                 done: (Mutex::new(false), Condvar::new()),
                 test_hover: Mutex::new(None),
                 adjust: Mutex::new(Vec::new()),
+                replaced: Mutex::new(false),
             }),
         };
         // The taskbar missing, the timer refreshes the monitor each half
