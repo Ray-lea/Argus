@@ -138,6 +138,9 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert(stepFilesFor("src-gpui/src/shell/taskbar/parts.rs").includes("taskbar-overflow"));
   assert(stepFilesFor("src-gpui/src/shell/taskbar/input.rs").includes("taskbar-detail"));
   assert(stepFilesFor("src-gpui/src/shell/taskbar/flags.rs").includes("monitors"));
+  // What the taskbar monitor and the tray icon both draw with.
+  assert(stepFilesFor("src-gpui/src/shell/pixels.rs").includes("taskbar-format"));
+  assert(stepFilesFor("src-gpui/src/shell/pixels.rs").includes("tray-icon"));
   assert.deepEqual(stepFilesFor("src-gpui/src/shell/taskbar/geometry.rs"), stepFilesFor("src-gpui/src/shell/taskbar.rs"));
   assert(stepFilesFor("src-gpui/src/shell/taskbar_draw/masks.rs").includes("taskbar-format"));
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/color_picker.rs"), ["monitors", "desk-looks", "taskbar-font"]);

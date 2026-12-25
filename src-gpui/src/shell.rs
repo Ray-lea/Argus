@@ -7,6 +7,7 @@ mod foreground;
 mod gdi_icon;
 pub(crate) mod hotkey;
 mod main_wndproc;
+mod pixels;
 mod taskbar;
 mod taskbar_draw;
 mod tray;
