@@ -1,9 +1,8 @@
 //! Release metadata shared by the application adapters.
-pub const PROXY_PRESETS: [&str; 3] = [
-    "https://gh-proxy.com/",
-    "https://gh-proxy.org/",
-    "https://ghfast.top/",
-];
+pub const PROXY_PRESETS: [&str; 2] = ["https://gh-proxy.com/", "https://gh-proxy.org/"];
+/// A preset of 0.9.2 and earlier. Its domain no longer exists, so whoever
+/// registers the name next would get the requests of the copies still set to it.
+pub(crate) const RETIRED_PROXY: &str = "https://ghfast.top/";
 static MANIFEST: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

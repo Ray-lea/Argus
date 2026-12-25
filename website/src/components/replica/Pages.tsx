@@ -1057,7 +1057,7 @@ export interface Ask {
   run: () => void;
 }
 // The accelerating proxies the updater knows (argus-app config.rs, PROXY_PRESETS).
-const proxies = ["gh-proxy.com", "gh-proxy.org", "ghfast.top"];
+const proxies = ["gh-proxy.com", "gh-proxy.org"];
 // The sampling choices while minimized or in the tray (argus-app settings.rs).
 const backgroundIntervals = [500, 1000, 2000, 5000, 10000, 30000];
 // The pages a start can open on, with their navigation icons: the card wears the chosen one's.

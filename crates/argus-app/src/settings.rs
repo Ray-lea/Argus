@@ -490,6 +490,10 @@ impl Settings {
         if self.hotkey.trim().is_empty() {
             self.hotkey = DEFAULT_HOTKEY.into();
         }
+        // Chosen from the list of 0.9.2 or earlier, which no longer has it.
+        if self.update_proxy == crate::config::RETIRED_PROXY {
+            self.update_proxy = crate::config::PROXY_PRESETS[0].into();
+        }
         // A hand edit to an interval on offer nowhere.
         for ms in [&mut self.minimized_interval, &mut self.tray_interval] {
             if !BACKGROUND_INTERVALS.contains(ms) {
@@ -1062,6 +1066,23 @@ mod tests {
             serde_json::from_str(r#"{"hotkey": 5, "closeToTray": false}"#).unwrap();
         assert_eq!(settings.hotkey, DEFAULT_HOTKEY);
         assert!(!settings.close_to_tray);
+    }
+
+    #[test]
+    fn a_retired_proxy_gives_way_to_the_default_and_others_stay() {
+        let mut settings: Settings = serde_json::from_value(serde_json::json!({
+            "updateRoute": "proxy", "updateProxy": crate::config::RETIRED_PROXY,
+        }))
+        .unwrap();
+        settings.migrate();
+        assert_eq!(settings.update_proxy, crate::config::PROXY_PRESETS[0]);
+        assert_eq!(settings.update_route, UpdateRoute::Proxy);
+        for kept in [crate::config::PROXY_PRESETS[1], "https://example.org/"] {
+            settings.update_proxy = kept.into();
+            settings.migrate();
+            assert_eq!(settings.update_proxy, kept);
+        }
+        assert!(!crate::config::PROXY_PRESETS.contains(&crate::config::RETIRED_PROXY));
     }
 
     #[test]
