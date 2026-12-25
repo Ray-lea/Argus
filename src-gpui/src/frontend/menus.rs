@@ -1,5 +1,6 @@
 //! Context menu geometry, entries and keyboard/pointer interaction.
 use super::cores::CoreItem;
+use super::menu_presence::Presence;
 use super::*;
 
 mod tabs;
@@ -221,22 +222,6 @@ fn entered(since: Instant, reduce: bool) -> f32 {
     } else {
         theme::ease_out((since.elapsed().as_secs_f32() / ENTER_SECONDS).min(1.))
     }
-}
-
-/// Whether a menu is open.
-#[derive(Default)]
-struct Presence {
-    open: bool,
-}
-
-impl Global for Presence {}
-
-/// Whether a menu is open. No hover hint shows meanwhile
-/// (`widgets::tooltip`): a hint's delay and the element it belongs to know
-/// nothing of a menu opened over them, and the hint would show on top of it.
-pub(super) fn in_the_way(cx: &App) -> bool {
-    cx.try_global::<Presence>()
-        .is_some_and(|presence| presence.open)
 }
 
 /// A menu's border box and where each entry starts in it.

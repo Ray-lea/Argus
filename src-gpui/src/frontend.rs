@@ -28,6 +28,7 @@ mod layout;
 mod leaks;
 mod list_copy;
 mod lists;
+mod menu_presence;
 mod menus;
 mod mirror;
 mod model;

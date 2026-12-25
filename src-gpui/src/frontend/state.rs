@@ -397,6 +397,18 @@ pub(in crate::frontend) struct OverlayModalState {
     pub plugins: super::pages::PluginPanel,
 }
 
+impl OverlayModalState {
+    /// Drops the open drop-down, and one still rolling up, as its page goes
+    /// (`FrontendAction::Page`): its control is not on the page that comes,
+    /// where an option picked from it would make a choice out of view. What
+    /// is still being listed for it (`OpenSelect::listing`) then only
+    /// changes what the list shows the next time it opens.
+    pub(in crate::frontend) fn drop_select(&mut self) {
+        self.select = None;
+        self.select_leaving = None;
+    }
+}
+
 /// Which monitor colour field is being edited in the colour picker popover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::frontend) enum ColorTarget {

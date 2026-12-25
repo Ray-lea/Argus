@@ -1492,7 +1492,7 @@ impl Desktop {
                                     .aria_selected(selected)
                                     .when(*expandable, |d| d.aria_expanded(*expanded))
                                     .when(selected, |d| {
-                                        d.bg(p.accent.opacity(widgets::SELECTED_TINT))
+                                        d.bg(p.accent.opacity(theme::SELECTED_TINT))
                                             .aria_active_descendant()
                                             .child(widgets::selection_mark(p.accent))
                                     })

@@ -688,7 +688,7 @@ impl Desktop {
                                 .text_size(theme::font(13.))
                                 .text_color(p.ink)
                                 .when(selected, |d| {
-                                    d.bg(p.accent.opacity(widgets::SELECTED_TINT))
+                                    d.bg(p.accent.opacity(theme::SELECTED_TINT))
                                         .child(widgets::selection_mark(p.accent))
                                 })
                                 .when(!selected, |d| d.hover(move |s| s.bg(p.hover)))

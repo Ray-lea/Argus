@@ -441,7 +441,7 @@ impl Desktop {
                     .text_size(theme::font(13.))
                     .font_features(theme::tabular())
                     .text_color(p.ink)
-                    .when(selected, |d| d.bg(p.accent.opacity(widgets::SELECTED_TINT)))
+                    .when(selected, |d| d.bg(p.accent.opacity(theme::SELECTED_TINT)))
                     .when(!selected, |d| {
                         d.cursor_pointer().hover(move |s| s.bg(p.hover))
                     })
