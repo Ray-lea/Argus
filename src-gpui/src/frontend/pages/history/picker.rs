@@ -1740,7 +1740,7 @@ impl Desktop {
                                         .flex_shrink_0()
                                         .text_size(theme::font(11.5))
                                         .text_color(p.faint)
-                                        .child(duration_label(to - from)),
+                                        .child(units::duration_label(to - from)),
                                 ),
                         )
                         .child(

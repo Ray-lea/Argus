@@ -420,7 +420,7 @@ impl Desktop {
                     last.unwrap_or(0)
                 };
                 let duration = first
-                    .map(|first| super::history::duration_label((end - first).max(0)))
+                    .map(|first| units::duration_label((end - first).max(0)))
                     .unwrap_or_else(|| label("format.missing"));
                 let stamp = |ts: Option<i64>| {
                     ts.map(|ts| date_time(ts as f64))

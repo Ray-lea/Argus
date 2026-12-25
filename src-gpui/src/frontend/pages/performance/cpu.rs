@@ -306,7 +306,7 @@ impl Desktop {
         if let Some((watts, source)) = cpu_power(&hw.power) {
             let stat = self.stat(
                 label("performance.cpu.power"),
-                charts::watts(watts),
+                units::watts(watts),
                 Some("W".into()),
                 None,
             );

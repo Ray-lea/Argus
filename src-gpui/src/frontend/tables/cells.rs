@@ -1015,7 +1015,7 @@ fn unsigned_hint(group: bool, count: usize) -> String {
 /// The "not responding" tag's hint: for how long, and in a group whose
 /// process, or how many of them and the longest wait.
 fn hung_hint(row: &Row, marks: name_marks::Counts) -> String {
-    let span = crate::frontend::pages::history::duration_label(marks.hung_ms as i64);
+    let span = units::duration_label(marks.hung_ms as i64);
     if row.member_count() <= 1 {
         tr!("processes.marks.hungFor", span = span)
     } else if marks.hung == 1

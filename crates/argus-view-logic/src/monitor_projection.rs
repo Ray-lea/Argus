@@ -13,7 +13,7 @@ use crate::heat::{Bounds, DISK_WARNING, GPU_HOT, HIGH, Heat, LOW_BATTERY, Level}
 use crate::model;
 use crate::sensor_gap::SensorGap;
 use crate::taskbar_layout::{Cell as TaskbarCell, Group as TaskbarGroup, Tone as TaskbarTone};
-use crate::units::{ByteUnit, ByteUnitExt, GIGA};
+use crate::units::{ByteUnit, ByteUnitExt, GIGA, status_uptime, watts};
 use crate::value_format;
 pub use crate::value_format::{Figure, Recent, Unit};
 
@@ -114,28 +114,6 @@ pub fn distinct(keys: Vec<String>) -> Vec<String> {
 }
 
 // ---- Metric & Device catalog ----------------------------------------------------
-
-fn watts(value: f64) -> String {
-    if value > 0. && value < 1. {
-        crate::regional::number!("{value:.3}")
-    } else if value < 10. {
-        crate::regional::number!("{value:.1}")
-    } else {
-        format!("{}", value.round())
-    }
-}
-
-fn status_uptime(seconds: f64) -> String {
-    let s = seconds as u64;
-    let (days, hours, minutes) = (s / 86400, s % 86400 / 3600, s % 3600 / 60);
-    if days > 0 {
-        tr!("format.uptime.days", days = days, hours = hours)
-    } else if hours > 0 {
-        tr!("format.uptime.hours", hours = hours, minutes = minutes)
-    } else {
-        tr!("format.uptime.minutes", minutes = minutes, seconds = s % 60)
-    }
-}
 
 /// A metric's name in settings and texts (`components.metric.*`).
 pub fn metric_key(metric: Metric) -> &'static str {

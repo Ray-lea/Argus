@@ -3,6 +3,7 @@ use super::super::super::*;
 use super::disk::disk_title;
 use super::{battery_state, duration, gb, gb_symbol, ghz, missing, npu_percent, rail};
 use crate::frontend::layout::{PERFORMANCE_DEVICE_PICKER, Side};
+use argus_view_logic::disk_health_sheet::disk_kind;
 use charts::{Line, RateScale, Scale};
 use gpui_kit::base::ElementExt;
 use gpui_kit::component::ActiveTheme;
@@ -922,7 +923,7 @@ impl Desktop {
                         .map(|v| format!("{}%", f64::from(v).round()))
                         .unwrap_or_else(missing),
                 ];
-                let kind = super::disk::disk_kind(&disk.info);
+                let kind = disk_kind(&disk.info);
                 if !kind.is_empty() {
                     parts.insert(0, kind);
                 }
@@ -951,7 +952,7 @@ impl Desktop {
                     parts.push(format!("{} °C", celsius.round()));
                 }
                 if let Some(power) = gpu.board_power.map(f64::from) {
-                    parts.push(format!("{} W", charts::watts(power)));
+                    parts.push(format!("{} W", units::watts(power)));
                 }
                 parts.join("  ")
             }

@@ -290,27 +290,6 @@ fn edge_label(ts: i64, span: i64, now: i64) -> String {
         moment_label(ts, false)
     }
 }
-/// A duration in words: "2 小时 5 分钟".
-pub(in crate::frontend) fn duration_label(ms: i64) -> String {
-    let minutes = ms / MINUTE;
-    if ms < MINUTE {
-        tr!("history.duration.seconds", count = (ms / SECOND).max(1))
-    } else if minutes < 60 {
-        tr!("history.duration.minutes", count = minutes)
-    } else if minutes < 24 * 60 {
-        tr!(
-            "history.duration.hoursMinutes",
-            hours = minutes / 60,
-            minutes = minutes % 60
-        )
-    } else {
-        tr!(
-            "history.duration.daysHours",
-            days = minutes / (24 * 60),
-            hours = minutes % (24 * 60) / 60
-        )
-    }
-}
 
 /// Points in a process's curve laid over the lanes.
 const CURVE_POINTS: usize = 160;

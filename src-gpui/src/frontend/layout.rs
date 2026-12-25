@@ -1830,7 +1830,7 @@ impl Desktop {
             ),
             (
                 "shell.status.uptime",
-                status_uptime(sys.map_or(0., |s| s.uptime_ms as f64) / 1000.),
+                units::status_uptime(sys.map_or(0., |s| s.uptime_ms as f64) / 1000.),
             ),
         ]
         .into_iter()
@@ -2556,19 +2556,6 @@ pub(in crate::frontend) fn anchor_probe(
     )
     .absolute()
     .inset_0()
-}
-
-/// Up time in the status bar, in words: days and hours, hours and minutes, or minutes and seconds.
-pub(in crate::frontend) fn status_uptime(seconds: f64) -> String {
-    let s = seconds as u64;
-    let (days, hours, minutes) = (s / 86400, s % 86400 / 3600, s % 3600 / 60);
-    if days > 0 {
-        tr!("format.uptime.days", days = days, hours = hours)
-    } else if hours > 0 {
-        tr!("format.uptime.hours", hours = hours, minutes = minutes)
-    } else {
-        tr!("format.uptime.minutes", minutes = minutes, seconds = s % 60)
-    }
 }
 
 /// The share of an update received, once the installer's size is known.

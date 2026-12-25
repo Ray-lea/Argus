@@ -478,7 +478,7 @@ impl Desktop {
             (
                 "vital-cpu-power",
                 performance::cpu_power(&hw.power)
-                    .map(|(v, source)| (format!("{} W", charts::watts(v)), label(source))),
+                    .map(|(v, source)| (format!("{} W", units::watts(v)), label(source))),
             ),
         ];
         let disk = model::disk_rate(&hw.disks);
@@ -624,7 +624,7 @@ impl Desktop {
         if let Some(gpu) = gpu {
             let power = gpu
                 .board_power
-                .map(|v| format!("{} W", charts::watts(f64::from(v))))
+                .map(|v| format!("{} W", units::watts(f64::from(v))))
                 .or_else(|| {
                     gpu.power
                         .filter(|v| *v > 0.)

@@ -5,7 +5,7 @@ use super::series::{Part, Points, nice_top};
 use super::tip::TipList;
 use crate::frontend::charts;
 use crate::frontend::theme::{self, Palette, label};
-use crate::frontend::units::{ByteUnit, GIGA, KILO, MEGA, TERA};
+use crate::frontend::units::{ByteUnit, GIGA, KILO, MEGA, TERA, watts_tenths};
 use argus_core::hardware::Hardware;
 use argus_core::tr;
 use gpui_kit::gpui::Hsla;
@@ -448,10 +448,10 @@ pub(super) fn format_unit(unit: Unit, value: f64, bits: bool) -> String {
         Unit::NetworkRate => charts::net_rate(value, bits),
         Unit::Celsius => format!("{}°C", value.round()),
         Unit::Megahertz => crate::regional::number!("{:.2} GHz", value / 1000.),
-        Unit::Watts => format!("{} W", charts::watts_tenths(value.max(0.))),
+        Unit::Watts => format!("{} W", watts_tenths(value.max(0.))),
         Unit::Milliwatts => {
             let watts = value / 1000.;
-            let text = charts::watts_tenths(watts.abs());
+            let text = watts_tenths(watts.abs());
             if watts > 0.05 {
                 format!("+{text} W")
             } else if watts < -0.05 {

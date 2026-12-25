@@ -19,7 +19,7 @@ impl Desktop {
         match self.perf.history.range {
             Range::Last(length) => match PRESETS.iter().find(|(_, l)| *l == length) {
                 Some((id, _)) => label(&format!("history.range.{id}")),
-                None => duration_label(length),
+                None => units::duration_label(length),
             },
             Range::All => label("history.range.all"),
             Range::Today => label("history.picker.today"),

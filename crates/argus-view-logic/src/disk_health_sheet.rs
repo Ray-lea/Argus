@@ -1,6 +1,7 @@
 //! Disk details SMART/health assessment, attribute table formatting, and
 //! responsive multi-table [`Sheet`] layout solver.
 
+use argus_core::hardware::DiskInfo;
 use argus_core::hardware::disk_details::{
     AtaHealth, AtaMetric, DiskCounter, DiskDetails, NvmeHealth, PcieLinkRate, SmartHealth,
     SmartSource, UsbLink, UsbSpeed,
@@ -270,6 +271,40 @@ pub fn interface(bus: &str) -> String {
         "" => missing(),
         _ => argus_core::i18n::text("performance.disk.bus.other"),
     }
+}
+
+/// A disk's medium and bus where they are known: "SSD (NVMe)". A bus without
+/// a name here is left out, where `interface` calls it another kind.
+pub fn disk_kind(info: &DiskInfo) -> String {
+    let bus = match info.bus {
+        "nvme" => "NVMe",
+        "iscsi" => "iSCSI",
+        "usb" => "USB",
+        "sata" => "SATA",
+        "ata" => "ATA",
+        "scsi" => "SCSI",
+        "sas" => "SAS",
+        "raid" => "RAID",
+        _ => "",
+    };
+    let media = match info.ssd {
+        Some(true) => "SSD".into(),
+        Some(false) => "HDD".into(),
+        None if info.removable => argus_core::i18n::text("performance.disk.removableMedia"),
+        None => String::new(),
+    };
+    [
+        media,
+        if bus.is_empty() {
+            String::new()
+        } else {
+            format!("({bus})")
+        },
+    ]
+    .into_iter()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join(" ")
 }
 
 /// The local time of day of a Unix millisecond timestamp.
@@ -802,6 +837,23 @@ mod tests {
     #[test]
     fn iscsi_bus_has_its_interface_name() {
         assert_eq!(interface("iscsi"), "iSCSI");
+    }
+
+    #[test]
+    fn iscsi_bus_is_shown_without_inventing_an_unknown_media_kind() {
+        let mut disk = DiskInfo::default();
+        disk.bus = "nvme";
+        disk.ssd = Some(true);
+        assert_eq!(disk_kind(&disk), "SSD (NVMe)");
+        disk.bus = "iscsi";
+        assert_eq!(disk_kind(&disk), "SSD (iSCSI)");
+        disk.ssd = Some(false);
+        assert_eq!(disk_kind(&disk), "HDD (iSCSI)");
+        disk.ssd = None;
+        assert_eq!(disk_kind(&disk), "(iSCSI)");
+        // Neither known: nothing, rather than empty brackets.
+        disk.bus = "";
+        assert_eq!(disk_kind(&disk), "");
     }
 
     #[test]

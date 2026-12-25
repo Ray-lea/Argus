@@ -307,27 +307,10 @@ impl MetricFormat {
                 value = net_rate(value, bits),
                 alt = net_rate(value, !bits)
             ),
-            Self::Watts => format!("{} W", watts(value)),
+            Self::Watts => format!("{} W", units::watts(value)),
             Self::Celsius => format!("{} °C", value.round()),
             Self::Unit(unit, digits) => crate::regional::number!("{value:.digits$} {unit}"),
         }
-    }
-}
-/// Watts with sensible precision: 7.4, 78, and the sub-watt readings of an
-/// idle integrated GPU kept: 0.012.
-pub(in crate::frontend) fn watts(value: f64) -> String {
-    if value > 0. && value < 1. {
-        crate::regional::number!("{value:.3}")
-    } else {
-        watts_tenths(value)
-    }
-}
-/// Watts to a tenth below 10 W, as the history page shows them: 7.4, 78.
-pub(in crate::frontend) fn watts_tenths(value: f64) -> String {
-    if value < 10. {
-        crate::regional::number!("{value:.1}")
-    } else {
-        format!("{}", value.round())
     }
 }
 /// A byte rate with its unit always shown: "0 KB/s", "312 KB/s", "1.2 MB/s".
