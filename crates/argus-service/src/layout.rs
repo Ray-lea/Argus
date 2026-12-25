@@ -345,6 +345,12 @@ mod tests {
     use super::test_files::{Scratch, running};
     use super::*;
 
+    /// `swap_in` with a longer wait: a scanner reading the files just written
+    /// takes longer than `RENAME_WAIT` on a busy machine.
+    fn swap(staged: &Path, target: &Path) -> Swapped {
+        swap_in_within(staged, target, "app", crate::snapshot::tests::PATIENCE).unwrap()
+    }
+
     #[test]
     fn aside_names_are_numbered_and_recognized() {
         assert_eq!(aside("argus-taskmgr-ui", 1), "argus-taskmgr-ui.old.exe");
@@ -374,13 +380,13 @@ mod tests {
         let (target, staged) = (scratch.0.join("app.exe"), scratch.0.join("app.new"));
         // Nothing in place yet: nothing to keep aside.
         fs::write(&staged, b"one").unwrap();
-        let swapped = swap_in(&staged, &target, "app").unwrap();
+        let swapped = swap(&staged, &target);
         assert!(swapped.aside.is_none());
         swapped.release();
         assert_eq!(scratch.names(), ["app.exe"]);
 
         fs::write(&staged, b"two").unwrap();
-        let swapped = swap_in(&staged, &target, "app").unwrap();
+        let swapped = swap(&staged, &target);
         assert_eq!(fs::read(&target).unwrap(), b"two");
         let aside = swapped.aside.clone().unwrap();
         assert_eq!(fs::read(&aside).unwrap(), b"one");
@@ -389,7 +395,7 @@ mod tests {
 
         // Undone: the earlier file is back under its name.
         fs::write(&staged, b"three").unwrap();
-        let swapped = swap_in(&staged, &target, "app").unwrap();
+        let swapped = swap(&staged, &target);
         swapped.undo(&target).unwrap();
         assert_eq!(fs::read(&target).unwrap(), b"two");
         assert_eq!(scratch.names(), ["app.exe"]);
@@ -405,7 +411,7 @@ mod tests {
         fs::write(&staged, b"new").unwrap();
         assert_eq!(rename(&staged, &target), Err(5));
 
-        let swapped = swap_in(&staged, &target, "app").unwrap();
+        let swapped = swap(&staged, &target);
         assert_eq!(fs::read(&target).unwrap(), b"new");
         let aside = swapped.aside.clone().unwrap();
         assert_eq!(aside, scratch.0.join("app.old.exe"));
@@ -415,7 +421,7 @@ mod tests {
 
         // Another update meanwhile: the running aside is skipped.
         fs::write(&staged, b"newer").unwrap();
-        let swapped = swap_in(&staged, &target, "app").unwrap();
+        let swapped = swap(&staged, &target);
         assert_eq!(
             swapped.aside.as_deref(),
             Some(&*scratch.0.join("app.old-2.exe"))
@@ -425,7 +431,7 @@ mod tests {
 
         // Undoing while the replaced program runs brings it back in place.
         fs::write(&staged, b"newest").unwrap();
-        let swapped = swap_in(&staged, &target, "app").unwrap();
+        let swapped = swap(&staged, &target);
         swapped.undo(&target).unwrap();
         assert_eq!(fs::read(&target).unwrap(), b"newer");
 

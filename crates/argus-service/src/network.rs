@@ -186,10 +186,7 @@ impl NetworkMonitor {
         Self {
             reader: crate::snapshot::Reader::spawn(
                 "network-test",
-                crate::snapshot::Policy {
-                    period: Duration::from_millis(10),
-                    ..POLICY
-                },
+                crate::snapshot::tests::POLICY,
                 move || crate::snapshot::tests::Callback(read),
             ),
         }

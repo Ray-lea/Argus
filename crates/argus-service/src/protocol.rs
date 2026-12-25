@@ -14,6 +14,7 @@ pub const MAX_FRAME: usize = 16 * 1024;
 pub const MAX_REPLY: usize = 1024 * 1024;
 
 #[derive(Debug, Serialize, Deserialize)]
+#[cfg_attr(test, derive(Clone))]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Operation {
     Ping,

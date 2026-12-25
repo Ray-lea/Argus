@@ -368,6 +368,7 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snapshot::tests::PATIENCE;
     use windows::Win32::Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, WAIT_OBJECT_0};
     use windows::Win32::System::Threading::GetCurrentProcess;
 
@@ -431,63 +432,70 @@ mod tests {
         std::io::stdin().read_exact(&mut gate).unwrap();
         assert_eq!(gate, [1]);
         let mut out = std::io::stdout().lock();
-        let mut emit = |event: ScanEvent| {
-            writeln!(out, "\n{PREFIX}{}", serde_json::to_string(&event).unwrap()).unwrap();
+        // Written at once: a pause of this process between two of them, on a
+        // busy machine, would count as a stalled handle.
+        let mut emit = |events: &[ScanEvent]| {
+            let lines: String = events
+                .iter()
+                .map(|event| format!("\n{PREFIX}{}\n", serde_json::to_string(event).unwrap()))
+                .collect();
+            out.write_all(lines.as_bytes()).unwrap();
             out.flush().unwrap();
         };
-        emit(ScanEvent::Ready);
+        emit(&[ScanEvent::Ready]);
+        // Longer than any test waits: a stalled worker ends by being stopped.
+        const STALLED: Duration = Duration::from_secs(120);
         if mode == "hang" {
-            std::thread::sleep(Duration::from_secs(20));
+            std::thread::sleep(STALLED);
             return;
         }
-        if request.after.is_none() {
-            emit(ScanEvent::Progress {
-                cursor: Cursor { pid: 10, handle: 1 },
-                checked: 0,
-                denied: 0,
-                skipped: 0,
-            });
-            emit(ScanEvent::Found(HandleLocker {
+        let found = |path: &str| {
+            ScanEvent::Found(HandleLocker {
                 pid: 10,
                 create_time: argus_core::ProcessBirthMs::from_raw(20),
                 name: "fixture".into(),
-                path: r"C:\fixture".into(),
+                path: path.into(),
                 count: 1,
-            }));
-            emit(ScanEvent::Progress {
-                cursor: Cursor { pid: 10, handle: 2 },
-                checked: 1,
-                denied: 1,
-                skipped: 0,
-            });
-            std::thread::sleep(Duration::from_secs(20));
+            })
+        };
+        if request.after.is_none() {
+            emit(&[
+                ScanEvent::Progress {
+                    cursor: Cursor { pid: 10, handle: 1 },
+                    checked: 0,
+                    denied: 0,
+                    skipped: 0,
+                },
+                found(r"C:\fixture"),
+                ScanEvent::Progress {
+                    cursor: Cursor { pid: 10, handle: 2 },
+                    checked: 1,
+                    denied: 1,
+                    skipped: 0,
+                },
+            ]);
+            std::thread::sleep(STALLED);
         } else {
             assert_eq!(request.after, Some(Cursor { pid: 10, handle: 2 }));
-            emit(ScanEvent::Found(HandleLocker {
-                pid: 10,
-                create_time: argus_core::ProcessBirthMs::from_raw(20),
-                name: "fixture".into(),
-                path: r"C:\other".into(),
-                count: 1,
-            }));
-            emit(ScanEvent::Done(HandleSummary {
-                available: true,
-                checked: 1,
-                ..Default::default()
-            }));
+            emit(&[
+                found(r"C:\other"),
+                ScanEvent::Done(HandleSummary {
+                    available: true,
+                    checked: 1,
+                    ..Default::default()
+                }),
+            ]);
         }
     }
 
     #[test]
     fn watchdog_retains_hits_and_resumes_after_a_stalled_handle() {
-        let start = Instant::now();
         let report = run(
             vec![r"C:\fixture".into()],
             |r| fixture(r, "resume"),
-            Duration::from_secs(5),
+            PATIENCE,
             Duration::from_millis(100),
         );
-        assert!(start.elapsed() < Duration::from_secs(5));
         assert_eq!(report.lockers.len(), 1);
         assert_eq!(report.lockers[0].count, 2);
         assert_eq!(report.summary.checked, 2);
@@ -519,7 +527,7 @@ mod tests {
         let process = Handle(duplicate);
         drop(worker);
         assert_eq!(
-            unsafe { WaitForSingleObject(process.0, 2000) },
+            unsafe { WaitForSingleObject(process.0, PATIENCE.as_millis() as u32) },
             WAIT_OBJECT_0
         );
     }

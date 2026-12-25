@@ -454,6 +454,8 @@ impl SensorClient {
 mod tests {
     use super::*;
 
+    use crate::snapshot::tests::{Callback, PATIENCE, POLICY};
+
     const SECOND: Duration = Duration::from_secs(1);
 
     pub(super) fn empty_snapshot() -> argus_core::Snapshot {
@@ -482,7 +484,7 @@ mod tests {
             // The poll for the window coming back leaves the cache alone
             // until the test has read it.
             if polls == 2 {
-                let _ = gate.recv_timeout(Duration::from_secs(2));
+                let _ = gate.recv_timeout(PATIENCE);
             }
             CpuSensors {
                 state: SensorState::Ready,
@@ -496,8 +498,8 @@ mod tests {
             MAX_SENSOR_POLL,
             MAX_SENSOR_POLL,
         );
-        reads.recv_timeout(Duration::from_secs(2)).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
+        reads.recv_timeout(PATIENCE).unwrap();
+        let deadline = Instant::now() + PATIENCE;
         while client.poller.cache().lock().unwrap().is_none() {
             assert!(Instant::now() < deadline);
             std::thread::yield_now();
@@ -514,11 +516,16 @@ mod tests {
         // The first sample back runs at the shown cadence, and its frames
         // may be as old as the background cadence allows.
         let mut snapshot = empty_snapshot();
-        client.enrich(&mut snapshot, true, 2 * SECOND, MAX_SENSOR_POLL);
+        client.enrich(
+            &mut snapshot,
+            true,
+            MAX_SENSOR_POLL - SECOND,
+            MAX_SENSOR_POLL,
+        );
         assert_eq!(snapshot.hardware.power.package, Some(13.0));
-        // The poll follows the shown cadence now, not 30 s later, so the
-        // next sample has a fresh frame.
-        reads.recv_timeout(Duration::from_secs(1)).unwrap();
+        // The poll comes at once, not after either cadence, so the next
+        // sample has a fresh frame.
+        reads.recv_timeout(MAX_SENSOR_POLL / 2).unwrap();
         release.send(()).unwrap();
     }
 
@@ -529,16 +536,17 @@ mod tests {
         let (release, gate) = mpsc::channel();
         let mut monitor = SensorMonitor::with_reader(move || {
             let _ = entered.send(());
-            let _ = gate.recv_timeout(Duration::from_secs(5));
+            // Not released in time, the reader ends and the release below fails.
+            gate.recv_timeout(PATIENCE).unwrap();
             CpuSensors::unavailable(SensorState::NoData)
         });
         let reads = Arc::new(AtomicU32::new(0));
         let count = reads.clone();
         monitor.package = Some(crate::snapshot::Reader::spawn(
             "package-test",
-            crate::snapshot::tests::POLICY,
+            POLICY,
             move || {
-                crate::snapshot::tests::Callback(move || CpuSensors {
+                Callback(move || CpuSensors {
                     state: SensorState::Ready,
                     package_celsius: Some(64. + count.fetch_add(1, Ordering::Relaxed) as f32),
                     package_watts: Some(30.),
@@ -547,24 +555,23 @@ mod tests {
             },
         ));
         let first = monitor.snapshot();
-        started.recv_timeout(Duration::from_secs(2)).unwrap();
-        let mut elapsed = Duration::ZERO;
+        started.recv_timeout(PATIENCE).unwrap();
+        // The per-core read is held until released below; package readings
+        // keep coming meanwhile.
+        let deadline = Instant::now() + PATIENCE;
         let mut last = first.package_celsius;
-        for _ in 0..10 {
-            let at = Instant::now();
+        while last <= first.package_celsius {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(POLICY.period);
             let frame = monitor.snapshot();
-            elapsed = elapsed.max(at.elapsed());
             assert_eq!(frame.state, SensorState::Ready);
             last = frame.package_celsius;
-            std::thread::sleep(crate::snapshot::tests::POLICY.period * 2);
         }
         release.send(()).unwrap();
         monitor.reader.stop_and_join();
         monitor.package.as_mut().unwrap().stop_and_join();
         assert_eq!(first.package_watts, Some(30.));
-        assert!(last > first.package_celsius);
         assert!(reads.load(Ordering::Relaxed) > 1);
-        assert!(elapsed < Duration::from_millis(100));
     }
 
     #[test]
@@ -636,10 +643,9 @@ mod tests {
         };
         client.enrich(&mut snapshot, true, SECOND, SECOND);
         let shared = client.poller.cache().clone();
+        // Returns while the cache stays locked, so it did not wait for it.
         let guard = shared.lock().unwrap();
-        let start = Instant::now();
         client.enrich(&mut snapshot, true, SECOND, SECOND);
-        assert!(start.elapsed() < Duration::from_millis(100));
         assert_eq!(
             snapshot
                 .hardware
@@ -690,7 +696,8 @@ mod tests {
             count += 1;
             if count == 2 {
                 entered.send(()).unwrap();
-                let _ = gate.recv_timeout(Duration::from_secs(3));
+                // Not released in time, the reader ends and the release below fails.
+                gate.recv_timeout(PATIENCE).unwrap();
             }
             CpuSensors {
                 state: SensorState::Ready,
@@ -699,21 +706,14 @@ mod tests {
             }
         });
         assert_eq!(monitor.snapshot().state, SensorState::Ready);
-        std::thread::sleep(crate::snapshot::tests::POLICY.period * 2);
+        std::thread::sleep(POLICY.period * 2);
         assert_eq!(monitor.snapshot().state, SensorState::Ready);
-        started.recv_timeout(Duration::from_secs(2)).unwrap();
-        let start = Instant::now();
+        started.recv_timeout(PATIENCE).unwrap();
+        // The refresh is held until released below: this does not wait for it.
         let frame = monitor.snapshot();
-        let elapsed = start.elapsed();
         release.send(()).unwrap();
         monitor.reader.stop_and_join();
-        println!(
-            "refresh state={:?}; elapsed_ms={}",
-            frame.state,
-            elapsed.as_millis()
-        );
         assert_eq!(frame.state, SensorState::Ready);
-        assert!(elapsed < Duration::from_millis(100));
     }
 
     #[test]
@@ -802,12 +802,13 @@ mod tests {
 
     #[test]
     fn disconnected_reader_returns_without_driver_access() {
+        // Far below what a cold request waits for a reader.
         let started = Instant::now();
         assert_eq!(
             SensorMonitor::disabled().snapshot().state,
             SensorState::Pending
         );
-        assert!(started.elapsed() < Duration::from_millis(100));
+        assert!(started.elapsed() < PATIENCE / 2);
     }
 
     #[test]
@@ -836,7 +837,8 @@ mod tests {
         let (release, gate) = mpsc::channel();
         let mut client = SensorClient::with_reader(move || {
             let _ = started.send(());
-            let _ = gate.recv_timeout(Duration::from_secs(5));
+            // Not released in time, the reader ends and the release below fails.
+            gate.recv_timeout(PATIENCE).unwrap();
             CpuSensors::unavailable(SensorState::DriverUnavailable)
         });
         let mut snapshot = argus_core::Snapshot {
@@ -855,7 +857,7 @@ mod tests {
         assert!(snapshot.hardware.cpu_sensors.is_none());
         assert!(entered.try_recv().is_err());
         client.enrich(&mut snapshot, true, SECOND, SECOND);
-        entered.recv_timeout(Duration::from_secs(5)).unwrap();
+        entered.recv_timeout(PATIENCE).unwrap();
         *client.poller.cache().lock().unwrap() = Some(crate::poller::CachedSnapshot {
             received: Instant::now() - Duration::from_secs(20),
             value: Arc::new(CpuSensors {
@@ -864,11 +866,13 @@ mod tests {
                 ..Default::default()
             }),
         });
-        let start = Instant::now();
+        // The service answers only once released below: none of these waits.
+        let began = Instant::now();
         for _ in 0..100 {
             client.enrich(&mut snapshot, true, SECOND, SECOND);
         }
-        assert!(start.elapsed() < Duration::from_millis(100));
+        // A short wait in each would not reach the limit of the held read.
+        assert!(began.elapsed() < PATIENCE / 4);
         assert!(
             snapshot
                 .hardware

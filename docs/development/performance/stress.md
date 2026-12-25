@@ -81,13 +81,13 @@ cargo test -p argus-service resource_soak_running_service_reads -- --ignored --n
 
 ### 慢读取下的管道
 
-以下测试通过普通权限下的独立管道，模拟 0.9–1.2 秒的底层读取，检查并发回复、有效快照、Ping 与采样推进：
+以下测试通过普通权限下的独立管道，让三种底层读取停在途中，检查其间并发请求和 Ping 照常得到回复、快照保持有效，读取结束后采样继续推进：
 
 ```powershell
 cargo test -p argus-service slow_native_reads_leave_the_pipe_responsive_and_keep_recent_snapshots -- --nocapture --test-threads=1
 ```
 
-设置环境变量 `ARGUS_SERVICE_SOAK_SECONDS=30` 可延长到 30 秒，记录请求延迟、句柄和私有提交；延迟样本的数量有固定上限。
+设置环境变量 `ARGUS_SERVICE_SOAK_SECONDS=30` 可改为计时运行 30 秒：底层读取每次耗时 0.9–1.2 秒，每个请求须在 500 毫秒内得到回复，并记录请求延迟、句柄和私有提交；延迟样本的数量有固定上限。
 
 `cold_readers_coalesce_waiters_and_keep_ping_available` 检查冷读取期间管道的可用性。缓存过期、停止请求后的空闲开销和租期回收，由 `snapshot` 模块的测试覆盖。
 

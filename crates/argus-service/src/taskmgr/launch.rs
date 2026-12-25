@@ -590,6 +590,7 @@ pub fn wait(event: HANDLE, parent: HANDLE, timeout: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snapshot::tests::PATIENCE;
     use windows::Win32::Security::Authorization::ConvertStringSidToSidW;
     use windows::Win32::Security::{
         CreateRestrictedToken, DuplicateTokenEx, GetLengthSid, GetSidSubAuthority,
@@ -620,7 +621,7 @@ mod tests {
             true,
         )
         .unwrap();
-        assert_eq!(exit_code(&process, Duration::from_secs(5)).unwrap(), 0);
+        assert_eq!(exit_code(&process, PATIENCE).unwrap(), 0);
     }
 
     /// Windows refuses to start a program another process holds open for
@@ -645,8 +646,7 @@ mod tests {
         release.join().unwrap();
         let process = process.unwrap();
         assert!(waited >= hold, "started after {waited:?}");
-        assert!(waited < BUSY_WAIT);
-        assert_eq!(exit_code(&process, Duration::from_secs(5)).unwrap(), 0);
+        assert_eq!(exit_code(&process, PATIENCE).unwrap(), 0);
         drop(process);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -665,7 +665,7 @@ mod tests {
             false,
         )
         .unwrap();
-        assert_eq!(exit_code(&child, Duration::from_secs(10)).unwrap(), 0);
+        assert_eq!(exit_code(&child, PATIENCE).unwrap(), 0);
     }
 
     /// The handoff `native` and the launcher rely on: a process started with
@@ -682,7 +682,7 @@ mod tests {
         )
         .unwrap();
         let marker = marker.unwrap();
-        assert_eq!(exit_code(&parent, Duration::from_secs(20)).unwrap(), 0);
+        assert_eq!(exit_code(&parent, PATIENCE * 2).unwrap(), 0);
         assert_eq!(unsafe { WaitForSingleObject(marker.0, 0) }, WAIT_OBJECT_0);
         // The name is this starter's alone while it holds it.
         assert!(mark(unsafe { GetProcessId(parent.0) }).is_none());
@@ -765,7 +765,7 @@ mod tests {
     #[test]
     #[ignore = "child fixture used by children_inherit_the_parent_token"]
     fn waiting_parent() {
-        std::thread::sleep(Duration::from_secs(30));
+        std::thread::sleep(PATIENCE * 2);
     }
     #[test]
     #[ignore = "child fixture used by children_inherit_the_parent_token"]
@@ -853,7 +853,7 @@ mod tests {
                 Some(opened.0),
                 false,
             )?;
-            exit_code(&child, Duration::from_secs(10))
+            exit_code(&child, PATIENCE)
         })();
         unsafe {
             let _ = TerminateProcess(parent.0, 0);

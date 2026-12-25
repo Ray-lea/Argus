@@ -294,7 +294,28 @@ pub(crate) mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
     use windows::Win32::System::Threading::SetEvent;
 
+    use crate::snapshot::tests::PATIENCE;
+
     static NEXT: AtomicU32 = AtomicU32::new(0);
+
+    /// Asks for something read-only, again while the server refuses for want of
+    /// a free worker: one that has answered gives its place back only when it
+    /// gets its next turn. A worker a slow read keeps busy never does.
+    fn answer(name: &str, operation: Operation) -> Reply {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            match request_with_timeout(name, std::process::id(), operation.clone(), PATIENCE) {
+                Ok(reply) => return reply,
+                Err(code) => {
+                    assert!(
+                        matches!(code, 109 | 121 | 231..=233 | 1460) && Instant::now() < deadline,
+                        "{operation:?} failed: {code}"
+                    );
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+        }
+    }
 
     #[test]
     fn persistent_workers_defer_thread_local_cleanup_until_shutdown() {
@@ -303,7 +324,7 @@ pub(crate) mod tests {
         impl Drop for DelayedExit {
             fn drop(&mut self) {
                 let _ = self.0.send(());
-                let _ = self.1.recv_timeout(Duration::from_secs(3));
+                let _ = self.1.recv_timeout(PATIENCE);
             }
         }
         thread_local! { static EXIT: RefCell<Option<DelayedExit>> = const { RefCell::new(None) }; }
@@ -323,12 +344,12 @@ pub(crate) mod tests {
         })
         .unwrap();
         tx.send(()).unwrap();
-        let first = replies.recv_timeout(Duration::from_secs(2)).unwrap();
+        let first = replies.recv_timeout(PATIENCE).unwrap();
         tx.send(()).unwrap();
-        let second = replies.recv_timeout(Duration::from_millis(150));
+        let second = replies.recv_timeout(PATIENCE);
         let idle = waiting.try_recv().is_err();
         drop(tx);
-        let stopping = waiting.recv_timeout(Duration::from_secs(2)).is_ok();
+        let stopping = waiting.recv_timeout(PATIENCE).is_ok();
         release.send(()).unwrap();
         for worker in workers {
             worker.join().unwrap();
@@ -381,7 +402,7 @@ pub(crate) mod tests {
                     })
                 })
             };
-            rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            rx.recv_timeout(PATIENCE).unwrap();
             Self {
                 name,
                 stop,
@@ -427,21 +448,16 @@ pub(crate) mod tests {
                     Arc::new(Context::testing()),
                     || {
                         ready.send(()).unwrap();
-                        gate.recv_timeout(Duration::from_secs(5)).unwrap();
+                        gate.recv_timeout(PATIENCE).unwrap();
                     },
                 )
             })
         };
-        waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+        waiting.recv_timeout(PATIENCE).unwrap();
         // Connect and close while the server is deliberately still before accept.
         drop(connect(&name).unwrap());
         resume.send(()).unwrap();
-        let reply = request_with_timeout(
-            &name,
-            std::process::id(),
-            Operation::Ping,
-            Duration::from_secs(2),
-        );
+        let reply = request_with_timeout(&name, std::process::id(), Operation::Ping, PATIENCE);
         unsafe {
             SetEvent(stop.0).unwrap();
         }
@@ -620,7 +636,7 @@ pub(crate) mod tests {
             }
             seen
         });
-        listening.recv_timeout(Duration::from_secs(5)).unwrap();
+        listening.recv_timeout(PATIENCE).unwrap();
         server
     }
 
@@ -808,7 +824,7 @@ pub(crate) mod tests {
                 seen
             })
         };
-        listening.recv_timeout(Duration::from_secs(5)).unwrap();
+        listening.recv_timeout(PATIENCE).unwrap();
         for op in [
             Operation::NetworkSnapshot,
             Operation::DiskSnapshot {},
@@ -843,7 +859,9 @@ pub(crate) mod tests {
         ));
         let start = Instant::now();
         drop(server);
-        assert!(start.elapsed() < Duration::from_secs(2));
+        // A stop that waited for the stalled request would take what is left
+        // of its `READ_TIMEOUT`.
+        assert!(start.elapsed() < READ_TIMEOUT * 4 / 5);
     }
 
     #[test]
@@ -859,7 +877,7 @@ pub(crate) mod tests {
             if matches!(server.call(Operation::Ping), Ok(Reply::Pong { .. })) {
                 break;
             }
-            assert!(start.elapsed() < Duration::from_secs(2));
+            assert!(start.elapsed() < PATIENCE);
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -1383,7 +1401,7 @@ pub(crate) mod tests {
                 )
             })
         };
-        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        rx.recv_timeout(PATIENCE).unwrap();
         assert!(matches!(
             request(&name, std::process::id(), Operation::Ping).unwrap(),
             Reply::Pong {
@@ -1670,22 +1688,42 @@ pub(crate) mod tests {
                 (handles, memory.PrivateUsage)
             }
         }
-        let seconds = std::env::var("ARGUS_SERVICE_SOAK_SECONDS")
+        // The long run measures latency and resources with reads as long as a
+        // stalling driver's. An ordinary run goes by order instead: its slow
+        // reads last until the test ends them, so whatever is answered
+        // meanwhile was answered without them.
+        let soak = std::env::var("ARGUS_SERVICE_SOAK_SECONDS")
             .ok()
             .and_then(|s| s.parse::<u64>().ok())
-            .filter(|s| (5..=300).contains(s));
+            .filter(|s| (5..=300).contains(s))
+            .map(Duration::from_secs);
         let slow = Arc::new(AtomicBool::new(false));
-        let reads = Arc::new([
-            AtomicUsize::new(0),
-            AtomicUsize::new(0),
-            AtomicUsize::new(0),
-        ]);
-        let network = {
-            let (slow, reads) = (slow.clone(), reads.clone());
-            crate::network::NetworkMonitor::with_reader(move || {
-                if slow.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(1200));
+        // How many slow reads each reader has begun, and how many of any kind
+        // it has finished.
+        let counters = || Arc::new([const { AtomicUsize::new(0) }; 3]);
+        let (stalled, reads) = (counters(), counters());
+        let stall = |reader: usize, time: Duration| {
+            let (slow, stalled) = (slow.clone(), stalled.clone());
+            move || {
+                if !slow.load(Ordering::SeqCst) {
+                    return;
                 }
+                stalled[reader].fetch_add(1, Ordering::SeqCst);
+                if soak.is_some() {
+                    std::thread::sleep(time);
+                    return;
+                }
+                let until = Instant::now() + PATIENCE;
+                while slow.load(Ordering::SeqCst) && Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+        };
+        let network = {
+            let reads = reads.clone();
+            let stall = stall(0, Duration::from_millis(1200));
+            crate::network::NetworkMonitor::with_reader(move || {
+                stall();
                 let serial = reads[0].fetch_add(1, Ordering::Relaxed) as u64;
                 Some(crate::NetworkFrame {
                     epoch: "isolated-test".into(),
@@ -1698,11 +1736,10 @@ pub(crate) mod tests {
             })
         };
         let sensors = {
-            let (slow, reads) = (slow.clone(), reads.clone());
+            let reads = reads.clone();
+            let stall = stall(1, Duration::from_millis(1100));
             crate::sensors::SensorMonitor::with_reader(move || {
-                if slow.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(1100));
-                }
+                stall();
                 reads[1].fetch_add(1, Ordering::Relaxed);
                 CpuSensors {
                     state: SensorState::Ready,
@@ -1720,11 +1757,10 @@ pub(crate) mod tests {
             })
         };
         let disk = {
-            let (slow, reads) = (slow.clone(), reads.clone());
+            let reads = reads.clone();
+            let stall = stall(2, Duration::from_millis(900));
             crate::disk::DiskMonitor::with_reader(move || {
-                if slow.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(900));
-                }
+                stall();
                 let serial = reads[2].fetch_add(1, Ordering::Relaxed) as u64;
                 Ok(DiskSnapshot {
                     sampled_at_ms: serial * 900,
@@ -1746,34 +1782,48 @@ pub(crate) mod tests {
             security::current_sid().unwrap(),
             Context::with_readers(network, sensors, disk),
         );
-        let deadline = Instant::now() + Duration::from_secs(3);
-        loop {
-            let a = matches!(
-                server.call(Operation::NetworkSnapshot).unwrap(),
-                Reply::Network(Some(_))
-            );
-            let b = matches!(server.call(Operation::SensorSnapshot {}).unwrap(), Reply::Sensors(frame) if frame.state == SensorState::Ready);
-            let c = matches!(
-                server.call(Operation::DiskSnapshot {}).unwrap(),
-                Reply::Disk(Some(_))
-            );
-            if a && b && c {
-                break;
-            }
-            assert!(Instant::now() < deadline);
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let before: Vec<_> = reads
-            .iter()
-            .map(|count| count.load(Ordering::Relaxed))
-            .collect();
-        slow.store(true, Ordering::Relaxed);
         let name = &server.name;
+        // Asks each reader once and checks that a recent frame came back.
+        let warm = |reply: Reply| match reply {
+            Reply::Network(Some(_)) | Reply::Disk(Some(_)) => {}
+            Reply::Sensors(frame) => assert_eq!(frame.state, SensorState::Ready),
+            _ => panic!("recent snapshot lost during a bounded slow read"),
+        };
+        let operation = |reader| match reader {
+            0 => Operation::NetworkSnapshot,
+            1 => Operation::SensorSnapshot {},
+            _ => Operation::DiskSnapshot {},
+        };
+        for reader in 0..3 {
+            warm(answer(name, operation(reader)));
+        }
+        slow.store(true, Ordering::SeqCst);
+        // Ask on until every reader is in a slow read.
+        let deadline = Instant::now() + PATIENCE;
+        for reader in 0..3 {
+            while stalled[reader].load(Ordering::SeqCst) == 0 {
+                assert!(Instant::now() < deadline);
+                warm(answer(name, operation(reader)));
+            }
+        }
+        let counts = || reads.each_ref().map(|count| count.load(Ordering::SeqCst));
+        let before = counts();
+        const REQUESTS: usize = 30;
+        let ask = |operation| match soak {
+            Some(_) => request_with_timeout(
+                name,
+                std::process::id(),
+                operation,
+                Duration::from_millis(500),
+            )
+            .unwrap(),
+            None => answer(name, operation),
+        };
         let began = Instant::now();
-        let until = began
-            + seconds
-                .map(Duration::from_secs)
-                .unwrap_or(Duration::from_millis(2600));
+        let more = |sent: usize| match soak {
+            Some(time) => began.elapsed() < time,
+            None => sent < REQUESTS,
+        };
         let mut checkpoints = Vec::new();
         let mut next_checkpoint = began + Duration::from_secs(5);
         let samples = std::thread::scope(|scope| {
@@ -1783,49 +1833,26 @@ pub(crate) mod tests {
                         let mut elapsed = Vec::new();
                         let mut count = 0usize;
                         let mut max_us = 0u128;
-                        while Instant::now() < until {
-                            let operation = match client % 3 {
-                                0 => Operation::NetworkSnapshot,
-                                1 => Operation::SensorSnapshot {},
-                                _ => Operation::DiskSnapshot {},
-                            };
+                        while more(count) {
                             let started = Instant::now();
-                            let reply = request_with_timeout(
-                                name,
-                                std::process::id(),
-                                operation,
-                                Duration::from_millis(500),
-                            )
-                            .unwrap();
+                            let reply = ask(operation(client % 3));
                             let micros = started.elapsed().as_micros();
                             count += 1;
                             max_us = max_us.max(micros);
                             if elapsed.len() < 4096 {
                                 elapsed.push(micros);
                             }
-                            match reply {
-                                Reply::Network(Some(_)) | Reply::Disk(Some(_)) => {}
-                                Reply::Sensors(frame) => {
-                                    assert_eq!(frame.state, SensorState::Ready)
-                                }
-                                _ => panic!("recent snapshot lost during a bounded slow read"),
-                            }
+                            warm(reply);
                             std::thread::sleep(Duration::from_millis(2));
                         }
                         (count, max_us, elapsed)
                     })
                 })
                 .collect();
-            while Instant::now() < until {
-                assert!(matches!(
-                    request_with_timeout(
-                        name,
-                        std::process::id(),
-                        Operation::Ping,
-                        Duration::from_millis(500)
-                    ),
-                    Ok(Reply::Pong { .. })
-                ));
+            let mut pings = 0;
+            while more(pings) {
+                assert!(matches!(ask(Operation::Ping), Reply::Pong { .. }));
+                pings += 1;
                 std::thread::sleep(Duration::from_millis(10));
                 if Instant::now() >= next_checkpoint {
                     let (handles, private) = resources();
@@ -1842,6 +1869,21 @@ pub(crate) mod tests {
                 .map(|client| client.join().unwrap())
                 .collect::<Vec<_>>()
         });
+        if soak.is_none() {
+            assert_eq!(counts(), before, "the slow reads were still under way");
+            slow.store(false, Ordering::SeqCst);
+            // The reads end now, and their readers go on.
+            let deadline = Instant::now() + PATIENCE;
+            while counts()
+                .iter()
+                .zip(&before)
+                .any(|(now, before)| now <= before)
+            {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            return;
+        }
         let requests: usize = samples.iter().map(|sample| sample.0).sum();
         let max_us = samples.iter().map(|sample| sample.1).max().unwrap();
         let mut samples = samples
@@ -1851,10 +1893,10 @@ pub(crate) mod tests {
         samples.sort_unstable();
         println!(
             "{}",
-            serde_json::json!({"requests":requests,"latencySamples":samples.len(),"p95Us":samples[samples.len()*95/100],"maxUs":max_us,"readsBefore":before,"readsAfter":reads.iter().map(|count|count.load(Ordering::Relaxed)).collect::<Vec<_>>()})
+            serde_json::json!({"requests":requests,"latencySamples":samples.len(),"p95Us":samples[samples.len()*95/100],"maxUs":max_us,"readsBefore":before,"readsAfter":counts()})
         );
-        for (count, before) in reads.iter().zip(before) {
-            assert!(count.load(Ordering::Relaxed) > before);
+        for (now, before) in counts().into_iter().zip(before) {
+            assert!(now > before);
         }
         assert!(samples.len() > 100);
         if let (Some(first), Some(last)) = (checkpoints.first(), checkpoints.last()) {
@@ -1880,7 +1922,7 @@ pub(crate) mod tests {
             let entered = entered.clone();
             move || {
                 let _ = entered.send(());
-                let until = Instant::now() + Duration::from_secs(4);
+                let until = Instant::now() + PATIENCE;
                 while !released.load(Ordering::Relaxed) && Instant::now() < until {
                     std::thread::sleep(Duration::from_millis(1));
                 }
@@ -1926,40 +1968,25 @@ pub(crate) mod tests {
             ]
             .into_iter()
             .map(|op| {
-                scope.spawn(move || {
-                    request_with_timeout(name, std::process::id(), op, Duration::from_secs(2))
-                })
+                scope.spawn(move || request_with_timeout(name, std::process::id(), op, PATIENCE))
             })
             .collect();
             for _ in 0..3 {
-                started.recv_timeout(Duration::from_secs(2)).unwrap();
+                started.recv_timeout(PATIENCE).unwrap();
             }
-            let start = Instant::now();
+            // All three reads go on until released below, so none of these
+            // requests waited for them.
             for _ in 0..20 {
                 assert!(matches!(
-                    request_with_timeout(
-                        name,
-                        std::process::id(),
-                        Operation::NetworkSnapshot,
-                        Duration::from_millis(500)
-                    ),
-                    Ok(Reply::Network(None))
+                    answer(name, Operation::NetworkSnapshot),
+                    Reply::Network(None)
                 ));
-                assert!(matches!(
-                    request_with_timeout(
-                        name,
-                        std::process::id(),
-                        Operation::Ping,
-                        Duration::from_millis(500)
-                    ),
-                    Ok(Reply::Pong { .. })
-                ));
+                assert!(matches!(answer(name, Operation::Ping), Reply::Pong { .. }));
             }
             released.store(true, Ordering::Relaxed);
             for client in waiting {
                 assert!(client.join().unwrap().is_ok());
             }
-            assert!(start.elapsed() < Duration::from_millis(500));
         });
     }
 }

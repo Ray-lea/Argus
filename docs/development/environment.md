@@ -173,7 +173,7 @@
 
 各变量在测试中的作用：
 
-- `ARGUS_SERVICE_SOAK_SECONDS`：慢读取阶段持续的秒数。
+- `ARGUS_SERVICE_SOAK_SECONDS`：改为计时运行，慢读取阶段持续的秒数。
 - `ARGUS_TASKBAR_SAMPLES`：测试输出任务栏监控各样式的样张，另存一张放大 4 倍的图。
 - `ARGUS_TASKBAR_PARTS`：只读读取当前桌面各任务栏的部件位置与耗时，不修改任务栏。
 - `ARGUS_TASKS_HOST`：测试经桌面外壳启动其辅助进程。
