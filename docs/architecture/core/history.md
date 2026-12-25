@@ -26,6 +26,7 @@
 | `writer/` | 日文件打开与写入：采样线程暂存、`.tail` 两代轮换、后台 `argus-hist-seal` 封块线程与断尾恢复 |
 | `index/`、`summaries.rs` | 日索引构建、有界 LRU 缓存与空闲回收、解码缓存及 `.tail` 叠加 |
 | `reading.rs`、`series.rs`、`table/`、`events.rs` | 跨日帧/曲线/空档查询、并行区间进程表累计与历史资源事件扫描 |
+| `marker.rs`、`publication.rs` | 历史目录的标记文件，以及日文件替换与删除的读写锁、目录租约、改名、删除与隔离 |
 | `files.rs`、`maintenance.rs`、`usage.rs`、`directory.rs`、`migration.rs`、`health.rs` | 日文件清理与保留、空间统计、目录迁移、写入健康与跨权限核对（`standard_access.rs`） |
 
 ### 写入与退出

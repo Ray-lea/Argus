@@ -95,7 +95,7 @@ impl V5DayWorkerState {
             && !self.shared.abandoned.load(Ordering::Acquire)
         {
             for g in 0..2 {
-                if maintenance::remove_if_exists(&tail_path_gen(&self.hist_path, g)).is_ok() {
+                if publication::remove_if_exists(&tail_path_gen(&self.hist_path, g)).is_ok() {
                     self.shared.gen_released[g].store(true, Ordering::Release);
                 }
             }

@@ -47,6 +47,7 @@ pub use events::{HistoryEvent, HistoryEvents, HistoryTop, ResourceKind, events};
 mod options;
 pub use options::*;
 mod marker;
+mod publication;
 pub(crate) use marker::owned_directory;
 mod directory;
 pub use directory::{prepare_directory, remove_directory, select_directory, validate_directory};

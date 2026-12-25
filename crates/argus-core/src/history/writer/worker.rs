@@ -305,7 +305,7 @@ impl V5DayWorkerState {
     /// generation once the name is really free. Otherwise the deletion is retried later
     /// (`retry_pending_removals`) and the sampler keeps writing its current generation.
     pub(super) fn release_tail(&mut self, g: usize, path: &Path) -> bool {
-        let gone = maintenance::remove_if_exists(path).is_ok() && tail_name_free(path);
+        let gone = publication::remove_if_exists(path).is_ok() && tail_name_free(path);
         if gone {
             self.pending_removals[g & 1] = None;
             self.shared.gen_released[g & 1].store(true, Ordering::Release);
@@ -403,7 +403,7 @@ impl V5DayWorkerState {
         };
         if let Some(tf) = unwanted {
             drop(tf);
-            let _ = maintenance::remove_if_exists(path);
+            let _ = publication::remove_if_exists(path);
             lock(&self.shared.standby_tails[g]).preparing = false;
         }
         #[cfg(test)]

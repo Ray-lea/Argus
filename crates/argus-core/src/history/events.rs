@@ -569,7 +569,7 @@ pub fn events(dir: &Path, from: i64, to: i64) -> Option<HistoryEvents> {
     if from >= to || from.abs_diff(to) > (400 * DAY_MS) as u64 {
         return None;
     }
-    let _read = maintenance::PUBLICATION
+    let _read = publication::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
     let days = days(dir);

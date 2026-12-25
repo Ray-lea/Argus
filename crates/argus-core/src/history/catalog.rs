@@ -398,7 +398,7 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
 }
 
 pub fn channels(dir: &Path, from: i64, to: i64) -> Vec<HistoryChannel> {
-    let _read = maintenance::PUBLICATION
+    let _read = publication::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
     if from > to {

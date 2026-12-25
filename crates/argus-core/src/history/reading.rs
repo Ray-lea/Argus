@@ -849,7 +849,7 @@ thread_local! {
 }
 
 pub fn frame(dir: &Path, ts: i64) -> Option<HistoryFrame> {
-    let _read = maintenance::PUBLICATION
+    let _read = publication::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
     let lo = ts.saturating_sub(60_000);
@@ -908,7 +908,7 @@ pub fn frame(dir: &Path, ts: i64) -> Option<HistoryFrame> {
 }
 
 pub fn range(dir: &Path) -> Option<(i64, i64)> {
-    let _read = maintenance::PUBLICATION
+    let _read = publication::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
     let days = days(dir);

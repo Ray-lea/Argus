@@ -10,7 +10,7 @@ pub(super) fn create_tail_file(path: &Path) -> io::Result<File> {
     let mut tf = open_writable_create_new(path)?;
     if let Err(e) = tf.write_all(v5::V5_TAIL_MAGIC) {
         drop(tf);
-        let _ = maintenance::remove_if_exists(path);
+        let _ = publication::remove_if_exists(path);
         return Err(e);
     }
     Ok(tf)

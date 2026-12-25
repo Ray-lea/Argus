@@ -1,5 +1,5 @@
-use super::maintenance::{RenameMode, rename_file};
 use super::marker::{MARKER, PUBLISH, mark, pin_marker};
+use super::publication::{RenameMode, rename_file};
 use super::*;
 
 const STAGING: &str = ".argus-history-copy";

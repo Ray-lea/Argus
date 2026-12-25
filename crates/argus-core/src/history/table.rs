@@ -135,7 +135,7 @@ fn read_tables(
     if from >= to || trend_points > MAX_POINTS {
         return tables;
     }
-    let _read = maintenance::PUBLICATION
+    let _read = publication::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
     // Days are loaded one after another, or a few ahead for longer ranges,
