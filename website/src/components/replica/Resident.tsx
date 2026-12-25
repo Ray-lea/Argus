@@ -138,7 +138,7 @@ export function TrayPanel({ tick, card, close }: { tick: number; card: boolean; 
   ] as const;
   if (card)
     return (
-      <div className="w-popup w-tray-popup is-card" role="tooltip" aria-label="悬停卡片">
+      <div className={"w-popup w-tray-popup is-card" + (w.cardHints ? " has-hints" : "")} role="tooltip" aria-label="悬停卡片">
         <header>
           <img src="/assets/argus.svg" width="16" height="16" alt="" />
           <b>Argus</b>

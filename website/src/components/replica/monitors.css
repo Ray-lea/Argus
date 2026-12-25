@@ -1077,9 +1077,11 @@
 }
 .w-tray-popup.is-card {
   width: 254px;
-  min-height: 204px;
   padding: 12px;
   gap: 12px;
+}
+.w-tray-popup.is-card.has-hints {
+  min-height: 204px;
 }
 .w-card-readings {
   display: grid;

@@ -127,7 +127,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/shell/foreground.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]);
   assert(stepFilesFor("src-gpui/src/shell/gdi_icon.rs").includes("tray-icon"));
   assert(stepFilesFor("src-gpui/src/shell/gdi_icon.rs").includes("monitor-metrics"));
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/tray.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon", "taskbar-overflow", "taskbar-detail", "desk-detail"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/tray.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon", "tray-card-hints", "taskbar-overflow", "taskbar-detail", "desk-detail"]);
   // The desktop monitor's hover, beside the files it shares with the rest of the monitor.
   assert.deepEqual(stepFilesFor("src-gpui/src/shell/desk/hover.rs"), ["desk-detail"]);
   assert(stepFilesFor("src-gpui/src/shell/desk.rs").includes("desk-looks"));

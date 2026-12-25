@@ -127,12 +127,14 @@ export default function Components({ tick }: { tick: number }) {
                 >
                   <Switch state label="悬停卡片" checked={w.card} onChange={(card) => setWidgets({ card })} />
                 </Row>
-                <Row
-                  title="悬停卡片提示"
-                  desc="在悬停卡片底部显示单击与右键单击的作用。"
-                >
-                  <Switch state label="悬停卡片提示" checked={w.cardHints} onChange={(cardHints) => setWidgets({ cardHints })} />
-                </Row>
+                {w.card && (
+                  <Row
+                    title="悬停卡片提示"
+                    desc="在悬停卡片底部显示单击与右键单击的作用。"
+                  >
+                    <Switch state label="悬停卡片提示" checked={w.cardHints} onChange={(cardHints) => setWidgets({ cardHints })} />
+                  </Row>
+                )}
                 <Row title="右键单击托盘图标">
                   <Segments
                     label="右键单击托盘图标"
