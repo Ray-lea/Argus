@@ -70,7 +70,7 @@ nightly 的任务如下：
 | [特权服务与任务管理器替换](#特权服务与任务管理器替换) | `windows-latest`、`windows-2022` | 用 `scripts/privileged-smoke.mjs` 检查特权服务与任务管理器替换 |
 | 编译受检程序 | `windows-latest` | 为实机测试与界面检查编译 x64 的测试程序、开发构建与窗口探针 |
 | [实机测试](#实机测试) | `windows-latest`、`windows-2022` | 用 `scripts/live-tests.mjs` 运行需要真实机器的测试 |
-| ARM64 测试 | `windows-11-arm` | 在 ARM64 上原生运行 `cargo test --workspace`、五分钟的语言插件变异测试与实机测试 |
+| ARM64 测试 | `windows-11-arm` | 在 ARM64 上原生运行 `cargo test --workspace`、五分钟的语言插件变异测试、全部模糊测试目标（每个 15 秒，种子为运行编号）与实机测试 |
 | [界面检查](#界面检查) | `windows-latest`、`windows-2022` | 运行开发构建的 `ui-smoke` 与步骤文件，每种系统分四个任务 |
 
 `windows-2022` 是 Windows 10 那一代的系统（内部版本 20348，早于 24H2），用来覆盖旧版任务栏与旧系统上的采集路径。

@@ -314,6 +314,19 @@ jobs:
         run: cargo test -p argus-plugin --test fuzz --locked
         env:
           ARGUS_FUZZ_SECONDS: "300"
+      # Every fuzz target, from another seed each night; what broke one is in
+      # the artifact.
+      - name: Fuzz targets
+        id: fuzz
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node scripts/fuzz.mjs --seconds 15 --seed "$GITHUB_RUN_NUMBER" --output target/nightly/fuzz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.fuzz.outcome == 'failure' }}
+        with:
+          name: nightly-fuzz
+          path: target/nightly/fuzz
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Ignored tests that need a real machine
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/live-tests.mjs --programs target/nightly/live-programs --output target/nightly/live-tests
