@@ -19,7 +19,7 @@ mod argus_hover;
 mod argus_primitives;
 mod argus_transform;
 pub(crate) use argus_hover::{HoverQuad, HoverQuadLink};
-pub use argus_primitives::{OverlayFade, RetainedBar, ScrollRegion};
+pub use argus_primitives::{OverlayFade, ScrollRegion};
 pub use argus_transform::{LiveTransform, LiveTransformValue, OpacityBand, VisualTransform};
 
 mod argus_layers;
@@ -76,14 +76,10 @@ pub struct Scene {
     pub composition_overlay: Option<DrawOrder>,
     /// The solid fill of that overlay, which the compositor can animate.
     pub overlay_fade: Option<(OverlayFade, Hsla)>,
-    /// Source geometry of retained load bars, indexed after scene sorting.
-    pub retained_bars: std::collections::BTreeMap<usize, RetainedBar>,
     pub scroll_regions: Vec<ScrollRegion>,
     pub(crate) hover_quads: Vec<HoverQuad>,
     transform_stack: Vec<VisualTransform>,
     placed_operations: gpui_util::collections::FxHashMap<usize, Primitive>,
-    pub(crate) bar_operations:
-        gpui_util::collections::FxHashMap<usize, (RetainedBar, Option<VisualTransform>)>,
     pub(crate) paint_operations: Vec<PaintOperation>,
     primitive_bounds: BoundsTree,
     layer_stack: Vec<usize>,
@@ -110,11 +106,9 @@ impl Scene {
         self.sample_only_charts = false;
         self.composition_overlay = None;
         self.overlay_fade = None;
-        self.retained_bars.clear();
         self.hover_quads.clear();
         self.transform_stack.clear();
         self.placed_operations.clear();
-        self.bar_operations.clear();
         self.paint_operations.clear();
         self.primitive_bounds.clear();
         self.layer_stack.clear();
@@ -385,11 +379,6 @@ impl Scene {
                     } else {
                         self.insert_primitive(primitive.clone());
                     }
-                    if let Some(&(bar, _)) = prev_scene.bar_operations.get(&source)
-                        && self.paint_operations.len() != recorded
-                    {
-                        self.record_bar(recorded, bar);
-                    }
                     if self.paint_operations.len() == recorded {
                         // Recorded inside a transform and clipped out without
                         // it: nothing to draw, but it keeps its place.
@@ -428,7 +417,6 @@ impl Scene {
 
     pub fn finish(&mut self) {
         debug_assert!(self.layer_stack.is_empty(), "unbalanced scene layers");
-        self.rank_retained_bars();
         let keys = &mut Vec::new();
         sort_in_place(&mut self.shadows, keys, |shadow| (shadow.order, 0));
         sort_in_place(&mut self.quads, keys, |quad| (quad.order, 0));

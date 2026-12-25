@@ -310,7 +310,7 @@ impl D3D11Renderer {
     }
 
     /// A scene with a suffix from `animated_order` on that can change without
-    /// a paint (chart curves, load bars). Its prefix stays in a texture and is
+    /// a paint (chart curves). Its prefix stays in a texture and is
     /// repaired where it changed. The suffix is drawn over it when it changed
     /// or when its background has to be restored.
     #[allow(clippy::too_many_arguments)]

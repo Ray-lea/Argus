@@ -43,21 +43,6 @@ impl Scene {
         }
     }
 
-    pub(crate) fn record_bar(&mut self, operation: usize, bar: RetainedBar) {
-        let transform = self
-            .transform_stack
-            .last()
-            .copied()
-            .filter(|t| *t != VisualTransform::moved(Point::default(), 1.));
-        self.bar_operations.insert(operation, (bar, transform));
-        if let Some(transform) = self.transform_stack.last()
-            && let PaintOperation::Primitive(primitive) = &self.paint_operations[operation]
-            && let Some(placed) = self.placed_operations.get_mut(&operation)
-        {
-            *placed = transform.apply(primitive);
-        }
-    }
-
     pub(super) fn placed_at(&mut self, index: usize) -> Option<Primitive> {
         self.placed_operations
             .remove(&index)
@@ -68,75 +53,31 @@ impl Scene {
     }
 
     pub(super) fn set_retained_order(p: &mut Primitive, order: DrawOrder) {
-        match p {
-            Primitive::Quad(q) => q.order = order,
-            Primitive::PolychromeSprite(s) => s.order = order,
-            _ => {}
+        if let Primitive::PolychromeSprite(s) = p {
+            s.order = order;
         }
     }
 
-    pub(super) fn finish_placed(
-        &mut self,
-        index: usize,
-        mut primitive: Primitive,
-        order: DrawOrder,
-    ) {
+    pub(super) fn finish_placed(&mut self, index: usize, primitive: Primitive, order: DrawOrder) {
         if let PaintOperation::Primitive(p) = &mut self.paint_operations[index] {
             Self::set_retained_order(p, order);
         }
-        if let Primitive::Quad(q) = &mut primitive {
-            if let Ok(i) = self
+        if let Primitive::Quad(q) = &primitive
+            && let Ok(i) = self
                 .hover_quads
                 .binary_search_by_key(&index, |h| h.operation)
-            {
-                self.hover_quads[i].placed = Some(Quad { order, ..*q });
-            }
-            if let Some(&(bar, transform)) = self.bar_operations.get(&index)
-                && let PaintOperation::Primitive(Primitive::Quad(source)) =
-                    self.paint_operations[index]
-            {
-                let (placed, bar) = bar.placed(source, transform);
-                *q = placed;
-                self.retained_bars.insert(self.quads.len(), bar);
-            }
+        {
+            self.hover_quads[i].placed = Some(Quad { order, ..*q });
         }
         self.push_primitive(primitive, order);
     }
 
-    pub(super) fn rank_retained_bars(&mut self) {
-        let mut retained = std::mem::take(&mut self.retained_bars)
-            .into_iter()
-            .peekable();
-        if retained.peek().is_some() {
-            // Stable sorting preserves each quad's ordinal within its order.
-            // This linear pass also keeps identical static and animated quads distinct.
-            let mut counts = std::collections::BTreeMap::new();
-            let mut ranked = Vec::with_capacity(retained.len());
-            for (index, quad) in self.quads.iter().enumerate() {
-                let ordinal = counts.entry(quad.order).or_insert(0usize);
-                if retained.peek().is_some_and(|(i, _)| *i == index) {
-                    ranked.push((quad.order, *ordinal, retained.next().unwrap().1));
-                }
-                *ordinal += 1;
-            }
-            let mut offset = 0;
-            for count in counts.values_mut() {
-                let length = *count;
-                *count = offset;
-                offset += length;
-            }
-            for (order, ordinal, bar) in ranked {
-                self.retained_bars.insert(counts[&order] + ordinal, bar);
-            }
-        }
-    }
     pub(super) fn set_animated_order(&mut self) {
         for order in self
             .polychrome_sprites
             .iter()
             .filter(|s| s.has_retained_bounds())
             .map(|s| s.order)
-            .chain(self.retained_bars.keys().map(|i| self.quads[*i].order))
         {
             self.animated_order = Some(self.animated_order.map_or(order, |old| old.min(order)));
         }

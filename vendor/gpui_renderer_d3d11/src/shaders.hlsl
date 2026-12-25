@@ -402,7 +402,7 @@ float4 background_color(PreparedBackground prepared, Background background, Boun
             }
 
             // Dither to reduce banding in gradients (especially dark/alpha).
-            float dither = background.pad == 0u ? dither_offset(position) : 0.0;
+            float dither = dither_offset(position);
             color.rgb += dither * 1.0 / 255.0;
             color.a   += dither * 1.5 / 255.0;
             break;

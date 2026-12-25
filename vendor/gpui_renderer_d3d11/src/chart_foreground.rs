@@ -121,7 +121,6 @@ impl OverlayPatch {
         let mut layers = 0;
         for batch in &moving {
             match batch {
-                PrimitiveBatch::Quads(range) => layers += range.len(),
                 PrimitiveBatch::PolychromeSprites { range, .. } => {
                     if scene.polychrome_sprites[range.clone()]
                         .iter()
@@ -456,10 +455,6 @@ pub(super) fn plan(
     let mut regions = Vec::new();
     for batch in moving {
         match batch {
-            PrimitiveBatch::Quads(range) => regions.extend(range.clone().map(|i| {
-                let q = &scene.quads[i];
-                ((q.order, rank::QUAD, i), q.content_mask.bounds)
-            })),
             PrimitiveBatch::PolychromeSprites { range, .. } => {
                 regions.extend(range.clone().map(|i| {
                     let s = &scene.polychrome_sprites[i];
@@ -585,9 +580,33 @@ pub(super) fn plan(
     (plan.near.is_some() || plan.detached.is_some()).then(|| plan.finish(motion))
 }
 
+/// A chart that moves between paints and fills its clip.
+#[cfg(test)]
+pub(super) fn moving_chart(order: u32, bounds: Bounds<ScaledPixels>) -> PolychromeSprite {
+    PolychromeSprite {
+        order,
+        pad: PolychromeSprite::IN_SCENE_AREA_FILTER,
+        grayscale: false.into(),
+        coverage_tint: 0,
+        opacity: 1.,
+        bounds,
+        content_mask: ContentMask { bounds },
+        corner_radii: Default::default(),
+        tile: AtlasTile {
+            texture_id: AtlasTextureId {
+                index: 0,
+                kind: gpui::AtlasTextureKind::Polychrome,
+            },
+            tile_id: gpui::TileId(0),
+            padding: 0,
+            bounds: Default::default(),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Foreground, RECT, baked_damage, overlay_bounds};
+    use super::{Foreground, RECT, baked_damage, moving_chart, overlay_bounds};
 
     fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
         RECT {
@@ -660,8 +679,10 @@ mod tests {
     }
 
     #[test]
-    fn ink_drawn_after_a_moving_bar_at_its_order_stays_above_it() {
-        use gpui::{Bounds, ContentMask, PrimitiveBatch, Quad, ScaledPixels, Scene, point, size};
+    fn ink_drawn_after_a_moving_chart_at_its_order_stays_above_it() {
+        use gpui::{
+            Bounds, PolychromeSprite, PrimitiveBatch, Quad, ScaledPixels, Scene, point, size,
+        };
         let bounds = |x, y, w, h| {
             Bounds::new(
                 point(ScaledPixels(x), ScaledPixels(y)),
@@ -671,30 +692,45 @@ mod tests {
         // Two batches handed in at one draw order, filled in by hand: the
         // later one is drawn above the other (`DrawStep`), as the scroll copy
         // compares them. Charts in use giving foreground and moving ink one
-        // order is not established: a retained bar takes a layer of its own
-        // (`paint_reserved_layer`), and a label painted over it a later order.
-        let quad = |x, y, w, h| Quad {
-            order: 1,
-            bounds: bounds(x, y, w, h),
-            content_mask: ContentMask {
-                bounds: bounds(0., 0., 200., 100.),
-            },
-            background: gpui::white().into(),
-            ..Default::default()
+        // order is not established: a moving chart takes a layer of its own
+        // (`paint_reserved_layer`), and an icon painted over it a later order.
+        let image = |pad, bounds| PolychromeSprite {
+            pad,
+            ..moving_chart(1, bounds)
         };
         let mut scene = Scene::default();
-        scene.quads = vec![quad(10., 10., 100., 20.), quad(20., 15., 30., 10.)];
-        let (bar, label) = ([PrimitiveBatch::Quads(0..1)], [PrimitiveBatch::Quads(1..2)]);
-        assert!(super::plan(&scene, &bar, &label, 200, 100).is_some());
-        // Ink drawn before a moving bar it overlaps stays under it.
-        assert!(super::plan(&scene, &label, &bar, 200, 100).is_none());
+        scene.polychrome_sprites = vec![
+            image(
+                PolychromeSprite::IN_SCENE_AREA_FILTER,
+                bounds(10., 10., 100., 20.),
+            ),
+            image(0, bounds(20., 15., 30., 10.)),
+        ];
+        let batch = |range| PrimitiveBatch::PolychromeSprites {
+            texture_id: scene.polychrome_sprites[0].tile.texture_id,
+            range,
+        };
+        let (chart, icon) = ([batch(0..1)], [batch(1..2)]);
+        assert!(super::plan(&scene, &chart, &icon, 200, 100).is_some());
+        // Ink drawn before a moving chart it overlaps stays under it: an
+        // earlier image, and any quad, which is drawn before the images.
+        assert!(super::plan(&scene, &icon, &chart, 200, 100).is_none());
+        let mask = scene.polychrome_sprites[1].content_mask;
+        scene.quads = vec![Quad {
+            order: 1,
+            bounds: mask.bounds,
+            content_mask: mask,
+            background: gpui::white().into(),
+            ..Default::default()
+        }];
+        assert!(super::plan(&scene, &chart, &[PrimitiveBatch::Quads(0..1)], 200, 100).is_none());
     }
 
     #[test]
     fn a_subpixel_glyph_stays_only_on_opaque_ink_of_the_layer() {
         use gpui::{
             AtlasTextureId, AtlasTextureKind, AtlasTile, Bounds, ContentMask, Corners,
-            PrimitiveBatch, Quad, ScaledPixels, Scene, SubpixelSprite, TileId,
+            PolychromeSprite, PrimitiveBatch, Quad, ScaledPixels, Scene, SubpixelSprite, TileId,
             TransformationMatrix, hsla, point, size,
         };
         let bounds = |x, y, w, h| {
@@ -710,20 +746,19 @@ mod tests {
             index: 0,
             kind: AtlasTextureKind::Subpixel,
         };
-        // A moving bar, the quads of a tooltip's box drawn after it and one
+        // A moving chart, the quads of a tooltip's box drawn after it and one
         // glyph of the tooltip's text.
         let planned = |tooltip: Vec<Quad>, order, x, y| {
             let mut scene = Scene::default();
-            scene.quads = vec![Quad {
-                order: 1,
-                bounds: bounds(10., 60., 100., 20.),
+            let chart = PolychromeSprite {
                 content_mask: window,
-                background: gpui::white().into(),
-                ..Default::default()
-            }];
-            scene
-                .quads
-                .extend(tooltip.into_iter().map(|quad| Quad { order: 2, ..quad }));
+                ..moving_chart(1, bounds(10., 60., 100., 20.))
+            };
+            scene.polychrome_sprites = vec![chart];
+            scene.quads = tooltip
+                .into_iter()
+                .map(|quad| Quad { order: 2, ..quad })
+                .collect();
             let quads = scene.quads.len();
             scene.subpixel_sprites = vec![SubpixelSprite {
                 order,
@@ -743,9 +778,12 @@ mod tests {
                 texture_id,
                 range: 0..1,
             };
-            let bar = [PrimitiveBatch::Quads(0..1)];
-            let foreground = [PrimitiveBatch::Quads(1..quads), text];
-            super::plan(&scene, &bar, &foreground, 200, 100).is_some()
+            let chart = [PrimitiveBatch::PolychromeSprites {
+                texture_id: chart.tile.texture_id,
+                range: 0..1,
+            }];
+            let foreground = [PrimitiveBatch::Quads(0..quads), text];
+            super::plan(&scene, &chart, &foreground, 200, 100).is_some()
         };
         let tooltip = |alpha, left: f32, radius| Quad {
             bounds: bounds(left, 10., 100., 40.),

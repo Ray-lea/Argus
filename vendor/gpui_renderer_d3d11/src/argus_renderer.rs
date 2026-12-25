@@ -1371,29 +1371,6 @@ impl<T> PipelineState<T> {
     fn shrink_idle(&mut self, device: &ID3D11Device) -> Result<()> {
         self.instances.shrink_idle(device, self.initial_size)
     }
-    pub(super) fn draw(
-        &self,
-        device_context: &ID3D11DeviceContext,
-        topology: D3D_PRIMITIVE_TOPOLOGY,
-        vertex_count: u32,
-        instance_count: u32,
-    ) -> Result<()> {
-        set_pipeline_state(
-            device_context,
-            slice::from_ref(&self.instances.view),
-            topology,
-            &self.vertex,
-            &self.fragment,
-            &self.blend_state,
-            &self.depth_stencil_state,
-        );
-        unsafe {
-            self.draw_calls.set(self.draw_calls.get().wrapping_add(1));
-            device_context.DrawInstanced(vertex_count, instance_count, 0, 0);
-        }
-        Ok(())
-    }
-
     fn draw_cached_range(
         &self,
         device_context: &ID3D11DeviceContext,
