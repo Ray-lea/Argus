@@ -189,8 +189,10 @@ impl WalSyncController {
             worker: None,
             detach_on_drop: false,
             close_deadline: None,
+            // Tests go on to rewrite or remove the file, which a worker left
+            // behind on a busy disk would still hold.
             #[cfg(test)]
-            close_timeout_override: None,
+            close_timeout_override: Some(Duration::from_secs(60)),
         }
     }
 

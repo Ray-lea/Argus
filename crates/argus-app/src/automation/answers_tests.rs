@@ -167,7 +167,13 @@ fn recorded_answer(
     record(&mut recorder);
     let result = ask(&fake, query);
     drop(recorder);
-    std::fs::remove_dir_all(dir).unwrap();
+    // The recorder leaves its worker behind after a second, as on a machine
+    // too busy to write the last frames by then: the worker still adds them.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while let Err(error) = std::fs::remove_dir_all(&dir) {
+        assert!(std::time::Instant::now() < deadline, "{error}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     result.unwrap()
 }
 
