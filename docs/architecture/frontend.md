@@ -264,7 +264,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 规则窗口
 
-`frontend/rules.rs` 管理独立的规则窗口，`rules/` 下的 `list`、`editor` 与 `programs` 分别绘制规则列表、编辑区与可添加的程序。可选程序的排序与筛选、核心选择与规则之间的换算在 `argus-view-logic` 的 `rules` 模块。
+`frontend/rules.rs` 管理独立的规则窗口，`rules/` 下的 `list`、`editor` 与 `programs` 分别绘制规则列表、编辑区与可添加的程序。可选程序的排序与筛选、核心选择与规则之间的换算在 `argus-view-logic` 的 `rules` 模块。窗口由 `tool_window.rs` 打开，与监控的编辑窗口共用：按界面缩放与屏幕确定大小和位置，并记录创建失败。
 
 - 状态保存在 `Desktop` 的 `rules` 中，窗口的视图只负责绘制；文本框属于该窗口，窗口关闭时一并释放。
 - 命令一律经主窗口发出（`in_main`），窗口提前关闭时仍能收到回复。规则窗口绘制时也读取 `Desktop`，因此 `Desktop` 以 `App::keep_in_window` 固定在主窗口中更新；否则 GPUI 会改用最后绘制它的窗口，后台任务随该窗口关闭而终止。

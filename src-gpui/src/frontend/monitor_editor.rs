@@ -9,6 +9,7 @@
 //! (`Desktop::request`), which is there to take them however soon this one
 //! closes.
 use super::monitors::{Monitor, MonitorPatch};
+use super::tool_window::ToolWindow;
 use super::widgets::Tone;
 use super::*;
 use crate::app_command::{AppCommand, UiCommand};
@@ -209,78 +210,25 @@ impl Desktop {
         if self.editor.opening {
             return;
         }
-        let scale = self.nav.ui_scale as f32 / 100.;
-        // Hidden in the tray, the main window is nowhere to open beside.
-        let beside = self.main_visible();
-        let screen = beside
-            .then(|| window.display(cx))
-            .flatten()
-            .or_else(|| cx.primary_display())
-            .map(|display| display.visible_bounds());
-        let within = |wanted: Size<f32>| {
-            let wanted = size(px(wanted.width * scale), px(wanted.height * scale));
-            screen.map_or(wanted, |screen| wanted.min(&screen.size))
-        };
-        let wanted = match monitor {
-            Monitor::Desktop => SIZE,
-            Monitor::Taskbar => Size {
-                height: BAR_HEIGHT,
-                ..SIZE
+        self.open_tool_window(
+            ToolWindow {
+                size: match monitor {
+                    Monitor::Desktop => SIZE,
+                    Monitor::Taskbar => Size {
+                        height: BAR_HEIGHT,
+                        ..SIZE
+                    },
+                },
+                least: LEAST,
+                beside: self.main_visible(),
+                creation: "monitor editor creation",
             },
-        };
-        let middle = match screen {
-            Some(screen) if !beside => screen.center(),
-            _ => window.bounds().center(),
-        };
-        let mut bounds = Bounds::centered_at(middle, within(wanted));
-        if let Some(screen) = screen {
-            let last = screen.bottom_right() - point(bounds.size.width, bounds.size.height);
-            bounds.origin = bounds.origin.min(&last).max(&screen.origin);
-        }
-        let test = self.options.test;
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            focus: !test,
-            show: !test,
-            app_id: Some(self.options.identifier.clone()),
-            window_min_size: Some(within(LEAST)),
-            window_background: if crate::platform::supports_backdrop() {
-                WindowBackgroundAppearance::MicaBackdrop
-            } else {
-                WindowBackgroundAppearance::Opaque
-            },
-            ..TitleBar::window_options()
-        };
-        let owner = cx.weak_entity();
-        let creating = crate::graphics_startup::hold();
-        let opened = gpui_kit::open_window(options, cx, move |window, cx| {
-            crate::graphics_startup::opened(creating, window);
-            let view = cx.new(|cx| EditorWindow {
-                desktop: owner.clone(),
-                focus: cx.focus_handle(),
-            });
-            let _ = owner.update(cx, |this, cx| this.editor_opened(&view, window, cx));
-            if test {
-                crate::platform::show_beneath(window, bounds);
-                window.bounds_changed(cx);
-                window.refresh();
-            }
-            view
-        });
-        self.editor.opening = true;
-        cx.spawn(async move |this, cx| {
-            let opened = opened.await;
-            let _ = this.update(cx, |this, _| {
-                this.editor.opening = false;
-                if let Err(error) = opened {
-                    argus_core::diagnostics::warn(
-                        "monitor editor creation",
-                        argus_core::diagnostics::error_chain(error.as_ref()),
-                    );
-                }
-            });
-        })
-        .detach();
+            |this| &mut this.editor.opening,
+            |desktop, focus| EditorWindow { desktop, focus },
+            Self::editor_opened,
+            window,
+            cx,
+        );
     }
 
     /// Turns the editor to `monitor`, at `tab` if one is given; the other

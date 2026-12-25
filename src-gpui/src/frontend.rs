@@ -57,6 +57,7 @@ mod tables;
 mod test_control;
 mod theme;
 mod tips;
+mod tool_window;
 mod tray;
 mod treemap;
 mod type_search;
