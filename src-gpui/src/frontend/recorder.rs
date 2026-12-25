@@ -1,41 +1,12 @@
 //! Global hotkey rules and recording.
 //!
-//! The host and recorder share one key table. Native messages supply virtual
+//! Which combinations are refused, and the key table, are the host's
+//! (`crate::hotkey`); this side adds the warnings. Native messages supply virtual
 //! keys and modifiers; synthetic input uses the layout-aware character fallback.
 //! Modifiers precede the main key; release commits the chord so auto-repeat
 //! cannot trigger a newly registered hotkey while the key is still held.
-use crate::hotkey::HotkeyError;
+use crate::hotkey::{self, ALT, CTRL, HotkeyError, Key, SHIFT, WIN, key_by_code, stored_form};
 use serde::Deserialize;
-use std::sync::LazyLock;
-
-#[derive(Deserialize)]
-struct Table {
-    keys: Vec<Key>,
-    reserved: Vec<String>,
-    #[serde(rename = "taskManager")]
-    task_manager: Vec<String>,
-    editing: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct Key {
-    code: String,
-    group: String,
-    #[serde(default)]
-    label: Option<String>,
-}
-
-static TABLE: LazyLock<Table> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../../resources/hotkey-table.json"))
-        .expect("hotkey-table.json")
-});
-
-fn key_by_code(code: &str) -> Option<&'static Key> {
-    TABLE
-        .keys
-        .iter()
-        .find(|k| k.code.eq_ignore_ascii_case(code))
-}
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Mods {
@@ -48,68 +19,14 @@ impl Mods {
     fn any(&self) -> bool {
         self.ctrl || self.alt || self.shift || self.win
     }
-}
 
-struct Accelerator {
-    mods: Mods,
-    key: &'static Key,
-}
-
-fn modifier(token: &str) -> Option<fn(&mut Mods)> {
-    Some(match token.to_ascii_lowercase().as_str() {
-        "ctrl" | "control" | "commandorcontrol" | "commandorctrl" | "cmdorctrl"
-        | "cmdorcontrol" => |m| m.ctrl = true,
-        "alt" | "option" => |m| m.alt = true,
-        "shift" => |m| m.shift = true,
-        "super" | "win" | "meta" | "cmd" | "command" => |m| m.win = true,
-        _ => return None,
-    })
-}
-
-fn key_from_token(token: &str) -> Option<&'static Key> {
-    let lower = token.to_ascii_lowercase();
-    let name = match lower.as_str() {
-        "esc" => "Escape".to_string(),
-        "numpadenter" => "Enter".to_string(),
-        "up" | "down" | "left" | "right" => format!("Arrow{lower}"),
-        s if s.len() == 1 && s.as_bytes()[0].is_ascii_lowercase() => format!("Key{s}"),
-        s if s.len() == 1 && s.as_bytes()[0].is_ascii_digit() => format!("Digit{s}"),
-        _ => lower,
-    };
-    key_by_code(&name)
-}
-
-fn parse(text: &str) -> Result<Accelerator, &'static str> {
-    let tokens: Vec<&str> = text.split('+').map(str::trim).collect();
-    if tokens.iter().any(|t| t.is_empty()) {
-        return Err("invalid");
+    /// The bits `crate::hotkey` takes.
+    fn bits(self) -> u32 {
+        u32::from(self.ctrl) * CTRL
+            + u32::from(self.alt) * ALT
+            + u32::from(self.shift) * SHIFT
+            + u32::from(self.win) * WIN
     }
-    let (last, rest) = tokens.split_last().ok_or("invalid")?;
-    let mut mods = Mods::default();
-    for token in rest {
-        modifier(token).ok_or("invalid")?(&mut mods);
-    }
-    if modifier(last).is_some() {
-        return Err("noKey");
-    }
-    let key = key_from_token(last).ok_or("unsupported")?;
-    Ok(Accelerator { mods, key })
-}
-
-fn canonical(mods: Mods, code: &str) -> String {
-    let mut parts = Vec::new();
-    for (on, name) in [
-        (mods.ctrl, "Ctrl"),
-        (mods.alt, "Alt"),
-        (mods.shift, "Shift"),
-        (mods.win, "Super"),
-    ] {
-        if on {
-            parts.push(name);
-        }
-    }
-    parts.push(code);
-    parts.join("+")
 }
 
 /// What the rules say about a combination.
@@ -124,47 +41,24 @@ pub enum Verdict {
 
 /// Parses and judges a combination in one go.
 pub fn judge(text: &str) -> Verdict {
-    let a = match parse(text) {
+    let a = match hotkey::parse(text).and_then(|a| hotkey::check(&a).map(|()| a)) {
         Ok(a) => a,
-        Err(issue) => return Verdict::Block(issue),
+        Err(issue) => return Verdict::Block(issue.as_str()),
     };
-    let key = a.key;
-    match key.group.as_str() {
-        "media" => return Verdict::Block("unsupported"),
-        "lock" => return Verdict::Block("lockKey"),
-        _ => {}
-    }
-    let name = canonical(a.mods, &key.code);
-    if TABLE.reserved.contains(&name) {
-        return Verdict::Block("reserved");
-    }
-    if TABLE.task_manager.contains(&name) {
-        return Verdict::Block("taskManager");
-    }
-    if TABLE.editing.contains(&name) {
-        return Verdict::Block("editing");
-    }
-    // With Ctrl down the keyboard sends Break, which Windows reports as
-    // VK_CANCEL: a hotkey on Ctrl+…+Pause would never fire.
-    if key.code == "Pause" && a.mods.ctrl {
-        return Verdict::Block("unsupported");
-    }
-    let m = a.mods;
-    let shift_function = m.shift && !m.ctrl && !m.alt && !m.win && key.group == "function";
-    if !m.ctrl && !m.alt && !m.win && key.group != "extra" && !shift_function {
-        return Verdict::Block("needsModifier");
-    }
+    let (key, mods, name) = (a.key(), a.modifiers(), a.canonical());
     let in_app = (1..=7)
         .any(|n| name == format!("Ctrl+Digit{n}") || name == format!("Ctrl+Numpad{n}"))
         || name == "Ctrl+KeyF"
         || name == "Ctrl+Shift+KeyF";
     let f_key = key.group == "function" || key.group == "extra";
+    let shift_function = mods == SHIFT && key.group == "function";
+    let apart = mods & WIN != 0 || mods & (CTRL | ALT) == (CTRL | ALT) || f_key;
     let mut warnings = Vec::new();
     if in_app {
         warnings.push("inApp");
     } else if name == "Ctrl+Space" {
         warnings.push("imeSwitch");
-    } else if shift_function || (!m.win && !(m.ctrl && m.alt) && !f_key) {
+    } else if shift_function || !apart {
         warnings.push("common");
     }
     if key.group == "numpad" {
@@ -417,7 +311,7 @@ impl Recording {
             shift: mods.shift || shifted,
             ..mods
         };
-        self.pending = Some((code.clone(), canonical(held, &code), held));
+        self.pending = Some((code.clone(), stored_form(held.bits(), &code), held));
         self.order = false;
         self.hint = None;
         Effect::None
