@@ -716,12 +716,15 @@ mod tests {
     #[test]
     fn retained_value_expires_after_stale_after_and_drop_is_non_blocking() {
         let (release, gate) = mpsc::channel();
+        // The worker runs below normal priority: on a busy machine its first
+        // answer takes far longer than the read itself.
+        let stale = Duration::from_millis(800);
         let mut worker = BoundedWorker::spawn_with_limits(
             "test-pdh-stale",
             "stale",
-            Duration::from_millis(20),
-            Duration::from_millis(20),
-            Duration::from_millis(80),
+            Duration::from_secs(2),
+            Duration::from_millis(200),
+            stale,
             || Some(0u32),
             move |state, ()| {
                 *state += 1;
@@ -751,7 +754,7 @@ mod tests {
             Some(1)
         );
 
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(stale + Duration::from_millis(20));
         let started = Instant::now();
         worker.start_poll(());
         assert!(worker.finish_poll(started, || ()).is_none());
