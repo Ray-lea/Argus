@@ -402,7 +402,7 @@
 
 ### 规则窗口、监控、托盘与历史页字段
 
-`rules`、`editor`、`monitors`、`tray` 与 `history.pickerState` 导出规则窗口、监控的编辑窗口、监控、托盘浮层与历史范围对话框的诊断状态。完整字段定义见 `src-gpui/src/frontend/inspect.rs`（以及 `shell/taskbar.rs` 的投影），常用组摘要如下：
+`rules`、`editor`、`monitors`、`tray` 与 `history.pickerState` 导出规则窗口、监控的编辑窗口、监控、托盘浮层与历史范围对话框的诊断状态。报告由 `src-gpui/src/frontend/test_control/report.rs` 汇总，各组的完整字段见其中调用的函数。常用组摘要如下：
 
 | 组 | 主要字段 |
 | --- | --- |
