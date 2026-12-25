@@ -984,9 +984,10 @@ mod tests {
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow,
         GetMessageW, GetWindowThreadProcessId, HWND_BOTTOM, HWND_TOPMOST, IsWindow, MSG, PM_REMOVE,
         PeekMessageW, PostThreadMessageW, RegisterClassW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SetWindowPos, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_QUIT, WNDCLASSW,
-        WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-        WS_EX_TRANSPARENT, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+        SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos, TranslateMessage, WINDOW_EX_STYLE,
+        WINDOW_STYLE, WM_QUIT, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_OVERLAPPEDWINDOW, WS_POPUP,
+        WS_VISIBLE,
     };
     use windows::core::{PCWSTR, w};
 
@@ -1137,6 +1138,20 @@ mod tests {
                 None,
             )
             .expect("create test window");
+            // A program started hidden, as a script starts the tests, has
+            // that applied to the first window it creates.
+            if style.contains(WS_VISIBLE) {
+                SetWindowPos(
+                    hwnd,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )
+                .expect("show test window");
+            }
             let mut msg = MSG::default();
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                 let _ = TranslateMessage(&msg);
