@@ -115,11 +115,6 @@ impl D3D11Renderer {
             .as_ref()
             .expect("devices missing")
             .device_context;
-        static LINEAR_AREA: OnceLock<bool> = OnceLock::new();
-        let linear_area_filter = u32::from(
-            *LINEAR_AREA
-                .get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_LINEAR_AREA").is_none()),
-        );
         let FontRenderingParams {
             gamma_ratios,
             grayscale_enhanced_contrast,
@@ -133,7 +128,7 @@ impl D3D11Renderer {
             subpixel_enhanced_contrast,
             is_bgr: is_bgr as u32,
             compose_prefix: resources.compose_prefix as u32,
-            linear_area_filter,
+            _register_padding: 0,
             depth_scale: 0.,
             target_origin: resources.target_origin,
             subpixel_backdrop: self.subpixel_backdrop.packed(),

@@ -6,7 +6,7 @@ cbuffer GlobalParams: register(b0) {
     uint is_bgr;
     float depth_scale;
     uint compose_prefix;
-    uint linear_area_filter;
+    uint global_pad;
     // The window pixel the target's first pixel stands for, so that a
     // coverage image's ink dithers by window row on a chart's local surface
     // too (`dithered_ink`). Only `y` is read; `x` takes no more room in the

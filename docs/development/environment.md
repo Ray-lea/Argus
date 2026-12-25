@@ -33,7 +33,6 @@
 | `ARGUS_GPUI_DISABLE_SCENE_CACHE` | 设置即开启 | 关闭静态画面缓存与局部绘制，每帧完整绘制；滚动复制随之关闭 |
 | `ARGUS_GPUI_DISABLE_PREFIX_REPAIR` | 设置即开启 | 缓存的静态前缀不做局部修补，变化后完整重绘 |
 | `ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION` | 设置即开启 | 关闭曲线背景合成 |
-| `ARGUS_GPUI_DISABLE_LINEAR_AREA` | 设置即开启 | 预乘曲线纹理改用逐纹素面积采样 |
 | `ARGUS_GPUI_DISABLE_SCROLL_COPY` | 设置即开启 | 关闭列表滚动与页面切换时对上一帧像素的复制 |
 | `ARGUS_GPUI_TEST_DYNAMIC_CHARTS` | 设置即开启 | 仅带 `--test` 的实例：强制使用局部重绘表面的路径 |
 | `ARGUS_GPUI_TEST_MAX_CHART_BUDGET` | 设置即开启 | 带 `--test` 的实例使用 256 MiB 合成树预算，便于在小显存设备上复查大预算下的图层选择 |

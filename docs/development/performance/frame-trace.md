@@ -133,7 +133,7 @@
 
 ## 曲线合成的诊断开关
 
-同一 EXE 对照曲线背景合成与纹理采样，可使用 `ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION`、`ARGUS_GPUI_DISABLE_LINEAR_AREA` 与 `ARGUS_GPUI_DIAGNOSTICS`。其中后者通过 `gpu-composition-reject` 记录回退原因，各开关定义见[环境变量](../environment.md#渲染与帧诊断)。
+同一 EXE 对照曲线背景合成，可使用 `ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION` 与 `ARGUS_GPUI_DIAGNOSTICS`。其中后者通过 `gpu-composition-reject` 记录回退原因，各开关定义见[环境变量](../environment.md#渲染与帧诊断)。
 
 ## GPU 时间戳
 
