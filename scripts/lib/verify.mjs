@@ -243,12 +243,13 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
   add("feature sharing", "node", ["scripts/feature-sharing.mjs"], why((f) => /(^|\/)Cargo\.toml$|^Cargo\.lock$/.test(f)));
 
   // Rust: format the changed packages, Clippy them with what depends on them,
-  // test the changed ones. Vendored GPUI is checked through Argus.
+  // test the changed ones. Vendored GPUI is checked through Argus. The build
+  // scripts of several packages share `build-support`.
   const changed = new Set();
   const reasons = new Map();
   for (const file of files.filter(isRust)) {
     const own = packageOf(file);
-    const name = own ?? (/^vendor\/gpui/.test(file) ? "argus" : /^Cargo\.(toml|lock)$/.test(file) ? "*" : null);
+    const name = own ?? (/^vendor\/gpui/.test(file) ? "argus" : /^Cargo\.(toml|lock)$|^build-support\//.test(file) ? "*" : null);
     if (!name) continue;
     changed.add(name);
     reasons.set(name, [...(reasons.get(name) ?? []), file]);

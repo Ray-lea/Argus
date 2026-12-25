@@ -196,6 +196,12 @@ test("the interface's logic outside GPUI runs the step files of the module that 
   );
 });
 
+test("a helper that several build scripts share checks the whole workspace", () => {
+  const checks = plan(["build-support/packed-text.rs"]).checks;
+  assert.deepEqual(checks.map((check) => check.name), ["rustfmt", "clippy", "portable clippy", "rust tests"]);
+  assert.ok(checks.find((check) => check.name === "rust tests").args.includes("--workspace"));
+});
+
 test("the lock file checks the whole workspace and the notices", () => {
   const result = plan(["Cargo.lock"]);
   assert.deepEqual(names(result), ["feature sharing", "rustfmt", "clippy", "portable clippy", "rust tests", "third-party notices"]);
