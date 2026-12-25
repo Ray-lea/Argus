@@ -146,7 +146,7 @@ const child = spawn(
     "--identifier",
     identifier,
     "--stop-after",
-    // The scroll-copy cases take 56 wheel steps, 112 stable images and 56
+    // The scroll-copy cases take 59 wheel steps, 118 stable images and 59
     // comparisons: over three minutes on a slow machine, after which the
     // instance would exit and the next capture find no window.
     String(scrollCopy ? 600 : 180 + 12 * retainedDevices.length),
@@ -649,12 +649,16 @@ try {
       // Inside the list of the 1000 × 680 window at each scale.
       ["scale-125", { theme: "dark", preference: { uiScale: 125 } }, [300, 330]],
       ["scale-150", { theme: "light", preference: { uiScale: 150 } }, [300, 300]],
+      // Without interface motion a notch jumps in a single frame, which
+      // there is no earlier frame of the glide to copy from.
+      ["jump", { theme: "dark", uiMotion: "off", preference: { uiScale: 100 } }, [300, 450]],
       // Last: the grouping stays for the cases that follow.
       ["groups", { theme: "dark", ...groups, preference: { ...groups.preference, uiScale: 100 } }, [300, 450], 2000],
       ["groups-light", { theme: "light", ...groups }, [300, 450], 2000],
     ]) {
       let caseCopied = 0;
-      send({ page: "processes", uiMotion: "off", motion: "fluid", details: false, pointerOutside: true, ...state });
+      const jumps = state.uiMotion === "off";
+      send({ page: "processes", uiMotion: "on", motion: "fluid", details: false, pointerOutside: true, ...state });
       await sleep(1600);
       // Curves hold still: only the list changes between the two captures.
       send({ chartTime: fixture.snapshot.timestamp + 700 });
@@ -670,10 +674,10 @@ try {
         ["sideways", { lines: -3, shift: true }],
         ["sideways-back", { lines: 3, shift: true }],
         ["down-late", { lines: -3 }],
-      ]) {
+      ].slice(0, jumps ? 3 : undefined)) {
         const start = events.length;
         send({ wheel: { x: at[0], y: at[1], ...wheel }, passive: true });
-        // A glide lasts at most 200 ms.
+        // A glide lasts at most 400 ms.
         await sleep(settle);
         const before = `${name}-${step}-copied`, after = `${name}-${step}-full`;
         await captureSettled(before);
@@ -691,7 +695,8 @@ try {
       }
       // The list scrolled: some frames were copied (the sideways steps move
       // each row on its own and are drawn the usual way).
-      if (!process.env.ARGUS_GPUI_DISABLE_SCROLL_COPY) assert(caseCopied > 0, `${name}: no scroll frame was copied`);
+      if (jumps) assert.equal(caseCopied, 0, `${name}: a jump was copied`);
+      else if (!process.env.ARGUS_GPUI_DISABLE_SCROLL_COPY) assert(caseCopied > 0, `${name}: no scroll frame was copied`);
     }
     if (process.env.ARGUS_GPUI_DISABLE_SCROLL_COPY) assert.equal(copied, 0, "scroll copy ran while disabled");
     else assert(copied > 0, "no scroll frame was copied");
