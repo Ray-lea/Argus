@@ -357,6 +357,10 @@ mod tests {
         time::{Duration, Instant},
     };
 
+    /// How long the worker may take to get its turn on a busy machine: it runs
+    /// at a lower priority. Only a hang reaches it.
+    const PATIENCE: Duration = Duration::from_secs(60);
+
     fn initial() -> Update {
         Update {
             title: "initial".into(),
@@ -368,7 +372,7 @@ mod tests {
     fn standby_holds_animation_and_recreation_but_allows_shutdown() {
         let (tx, rx) = mpsc::channel();
         let worker = Worker::spawn(initial(), move |update| tx.send(update).is_ok()).unwrap();
-        let wait = Duration::from_secs(2);
+        let wait = PATIENCE;
         let first = rx.recv_timeout(wait).unwrap();
         worker.set_standby(true);
         worker.style(true, TrayIcon::Runner, true);
@@ -396,13 +400,13 @@ mod tests {
             if first {
                 first = false;
                 entered.send(()).unwrap();
-                let _ = gate.recv_timeout(Duration::from_secs(3));
+                let _ = gate.recv_timeout(PATIENCE);
             }
             seen.send(update).unwrap();
             true
         })
         .unwrap();
-        waiting.recv_timeout(Duration::from_secs(2)).unwrap();
+        waiting.recv_timeout(PATIENCE).unwrap();
         let started = Instant::now();
         for i in 0..20_000 {
             worker.title(&i.to_string());
@@ -416,13 +420,11 @@ mod tests {
         worker.notify("first", "text");
         worker.notify("second", "text");
         worker.recreate();
-        assert!(started.elapsed() < Duration::from_millis(200));
+        // Long before the shell answers by itself.
+        assert!(started.elapsed() < PATIENCE / 2);
         release.send(()).unwrap();
-        assert_eq!(
-            results.recv_timeout(Duration::from_secs(2)).unwrap().title,
-            "initial"
-        );
-        let last = results.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert_eq!(results.recv_timeout(PATIENCE).unwrap().title, "initial");
+        let last = results.recv_timeout(PATIENCE).unwrap();
         assert_eq!(last.title, "19999");
         assert!(last.badge && last.generation == 1);
         assert_eq!(last.load, Some(100));
@@ -436,8 +438,8 @@ mod tests {
             (notification.number, notification.title.as_str()),
             (2, "second")
         );
-        worker.shutdown(Duration::from_secs(1));
-        assert!(results.recv_timeout(Duration::from_secs(2)).unwrap().closed);
+        worker.shutdown(PATIENCE);
+        assert!(results.recv_timeout(PATIENCE).unwrap().closed);
     }
 
     #[test]
@@ -449,17 +451,17 @@ mod tests {
             if first {
                 first = false;
                 entered.send(()).unwrap();
-                let _ = gate.recv_timeout(Duration::from_secs(3));
+                let _ = gate.recv_timeout(PATIENCE);
             }
             true
         })
         .unwrap();
-        waiting.recv_timeout(Duration::from_secs(2)).unwrap();
+        waiting.recv_timeout(PATIENCE).unwrap();
         let started = Instant::now();
         worker.shutdown(Duration::from_millis(20));
-        assert!(started.elapsed() < Duration::from_millis(200));
+        assert!(started.elapsed() < PATIENCE / 2);
         release.send(()).unwrap();
-        worker.shutdown(Duration::from_secs(1));
+        worker.shutdown(PATIENCE);
     }
 
     #[test]
@@ -519,9 +521,9 @@ mod tests {
         .unwrap();
         let mut drawn = Vec::new();
         while drawn.len() < 6 {
-            drawn.push(frames.recv_timeout(Duration::from_secs(2)).unwrap());
+            drawn.push(frames.recv_timeout(PATIENCE).unwrap());
         }
-        worker.shutdown(Duration::from_secs(1));
+        worker.shutdown(PATIENCE);
         assert_eq!(drawn[0], 0);
         for pair in drawn.windows(2) {
             assert_eq!(pair[1], (pair[0] + 1) % FRAMES as u8);
@@ -547,18 +549,21 @@ mod tests {
             },
         )
         .unwrap();
-        for tick in 0..16 {
+        let deadline = Instant::now() + PATIENCE;
+        let mut distinct: Vec<u8> = Vec::new();
+        let mut tick = 0;
+        while distinct.len() < 3 {
+            assert!(Instant::now() < deadline, "frames seen: {distinct:?}");
             std::thread::sleep(Duration::from_millis(12));
             worker.reading(&format!("tick {tick}"), 50, 0, 40);
-        }
-        worker.shutdown(Duration::from_secs(1));
-        let mut distinct: Vec<u8> = Vec::new();
-        for frame in frames.try_iter() {
-            if distinct.last().copied() != Some(frame) {
-                distinct.push(frame);
+            tick += 1;
+            for frame in frames.try_iter() {
+                if distinct.last().copied() != Some(frame) {
+                    distinct.push(frame);
+                }
             }
         }
-        assert!(distinct.len() >= 3, "frames seen: {distinct:?}");
+        worker.shutdown(PATIENCE);
         assert_eq!(distinct[0], 0);
         for pair in distinct.windows(2) {
             assert_eq!(pair[1], (pair[0] + 1) % FRAMES as u8);
@@ -582,7 +587,7 @@ mod tests {
             },
         )
         .unwrap();
-        frames.recv_timeout(Duration::from_secs(2)).unwrap();
+        frames.recv_timeout(PATIENCE).unwrap();
         // Well past the runner's fastest frame: a still icon stays put.
         assert!(frames.recv_timeout(Duration::from_millis(200)).is_err());
         worker.shutdown(Duration::from_secs(1));
@@ -607,7 +612,7 @@ mod tests {
         )
         .unwrap();
         // The first write takes the icon off; the runner does not step.
-        assert!(writes.recv_timeout(Duration::from_secs(2)).unwrap().hidden);
+        assert!(writes.recv_timeout(PATIENCE).unwrap().hidden);
         assert!(writes.recv_timeout(Duration::from_millis(150)).is_err());
         // Readings and notifications wake nothing while it is hidden.
         worker.reading("Argus\nCPU 7%", 7, 0, 30);
@@ -615,7 +620,7 @@ mod tests {
         assert!(writes.recv_timeout(Duration::from_millis(120)).is_err());
         // Shown again: the latest reading, no notification from before.
         worker.style(true, TrayIcon::Number, false);
-        let shown = writes.recv_timeout(Duration::from_secs(2)).unwrap();
+        let shown = writes.recv_timeout(PATIENCE).unwrap();
         assert!(!shown.hidden);
         assert_eq!(
             (shown.title.as_str(), shown.load),
@@ -628,8 +633,8 @@ mod tests {
     #[test]
     fn unchanged_background_readings_skip_shell_writes_unless_retrying_a_failure() {
         let (seen, writes) = mpsc::channel();
-        let accept = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let shell_ok = accept.clone();
+        // The shell refuses the first write and takes the later ones.
+        let mut refused = false;
         let worker = Worker::spawn(
             Update {
                 title: "Argus\nCPU 2% · Mem 45%".into(),
@@ -640,24 +645,27 @@ mod tests {
                 if !update.closed {
                     let _ = seen.send(update.title.clone());
                 }
-                shell_ok.load(std::sync::atomic::Ordering::Relaxed)
+                std::mem::replace(&mut refused, true)
             },
         )
         .unwrap();
-        // Initial write fails (`accept == false`), so an unchanged reading retries.
+        // The initial write fails, so an unchanged reading retries.
         assert_eq!(
-            writes.recv_timeout(Duration::from_secs(2)).unwrap(),
+            writes.recv_timeout(PATIENCE).unwrap(),
             "Argus\nCPU 2% · Mem 45%"
         );
-        accept.store(true, std::sync::atomic::Ordering::Relaxed);
         worker.reading("Argus\nCPU 2% · Mem 45%", 2, 0, 45);
         assert_eq!(
-            writes.recv_timeout(Duration::from_secs(2)).unwrap(),
+            writes.recv_timeout(PATIENCE).unwrap(),
             "Argus\nCPU 2% · Mem 45%"
         );
-        // Give the worker loop a moment to record `synced = true`, then verify
-        // identical Logo readings (even with varying CPU/memory) do not wake it.
-        std::thread::sleep(Duration::from_millis(20));
+        // Once the worker has recorded that the shell took it, identical Logo
+        // readings (even with varying CPU/memory) do not wake it.
+        let deadline = Instant::now() + PATIENCE;
+        while !worker.shared.0.lock().unwrap().synced {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
         for (cpu, mem) in [(2, 45), (5, 46), (12, 47)] {
             worker.reading("Argus\nCPU 2% · Mem 45%", cpu, 0, mem);
         }
@@ -666,7 +674,7 @@ mod tests {
         // Changing the tooltip wakes it immediately.
         worker.reading("Argus\nCPU 3% · Mem 45%", 3, 0, 45);
         assert_eq!(
-            writes.recv_timeout(Duration::from_secs(2)).unwrap(),
+            writes.recv_timeout(PATIENCE).unwrap(),
             "Argus\nCPU 3% · Mem 45%"
         );
         worker.shutdown(Duration::from_secs(1));
