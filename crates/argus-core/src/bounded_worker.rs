@@ -133,7 +133,7 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
         .ok()
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn spawn_with_limits<S>(
         thread_name: &'static str,
         label: &'static str,

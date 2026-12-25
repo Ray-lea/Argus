@@ -391,10 +391,12 @@ use parse::{HostWorkUnits, parse_perf_block};
 
 /// Parses a standalone command line. The collector also knows the actual
 /// image name, which is more reliable than argv[0].
-pub fn parse_role(command_line: &str) -> Option<SubprocessRole> {
+#[cfg(test)]
+fn parse_role(command_line: &str) -> Option<SubprocessRole> {
     parse_image_role(None, command_line)
 }
 
+#[cfg(any(windows, test))]
 pub(crate) fn parse_image_role(image: Option<&str>, command_line: &str) -> Option<SubprocessRole> {
     if !command_line.contains("--type=") && !command_line.contains("-contentproc") {
         return None;
@@ -508,6 +510,7 @@ pub(crate) fn parse_image_role(image: Option<&str>, command_line: &str) -> Optio
 
 /// Splits a Windows command line into arguments (enough to reliably extract
 /// switches like `--type=...` and `-contentproc` across quoted paths).
+#[cfg(any(windows, test))]
 fn split_command_line(line: &str) -> Vec<String> {
     let mut args = Vec::new();
     let mut cur = String::new();
