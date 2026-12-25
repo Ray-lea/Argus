@@ -1,7 +1,8 @@
 // Dependency cycles between the top-level modules of a Rust crate
 // (scripts/module-cycles.mjs): which modules reach each other through
-// `crate::` and `super::` paths, with test code left out. Read from the text
-// with comments and literals blanked, not with a parser: enough to tell that
+// `crate::` and `super::` paths, those through a name the crate root
+// re-exports included, with test code left out. Read from the text with
+// comments and literals blanked, not with a parser: enough to tell that
 // `install` names `taskmgr` and `taskmgr` names `install`.
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -103,8 +104,8 @@ function members(list) {
   let depth = 0;
   let start = 0;
   for (let i = 0; i <= list.length; i++) {
-    if (list[i] === "(") depth++;
-    else if (list[i] === ")") depth--;
+    if (list[i] === "(" || list[i] === "{") depth++;
+    else if (list[i] === ")" || list[i] === "}") depth--;
     else if ((list[i] === "," && depth === 0) || i === list.length) {
       parts.push(list.slice(start, i).trim());
       start = i + 1;
@@ -188,20 +189,46 @@ export function modulePath(file) {
 /** The first segments a path continues with after `at`: one name, or those of a `{a::b, c}` group. */
 function firstSegments(code, at) {
   if (code[at] !== "{") return [/^[A-Za-z0-9_]+/.exec(code.slice(at, at + 80))?.[0]].filter(Boolean);
-  const inner = code.slice(at + 1, closing(code, at) - 1);
-  const names = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i <= inner.length; i++) {
-    if (inner[i] === "{") depth++;
-    else if (inner[i] === "}") depth--;
-    else if ((inner[i] === "," && depth === 0) || i === inner.length) {
-      const name = /^\s*([A-Za-z0-9_]+)/.exec(inner.slice(start, i))?.[1];
-      if (name) names.push(name);
-      start = i + 1;
-    }
+  return members(code.slice(at + 1, closing(code, at) - 1))
+    .map((member) => /^[A-Za-z0-9_]+/.exec(member)?.[0])
+    .filter(Boolean);
+}
+
+/** The `[name, path segments]` pairs a `use` tree brings in; those behind a glob are not known here. */
+function imports(tree, prefix = []) {
+  const group = /^((?:[A-Za-z0-9_]+\s*::\s*)*)\{([\s\S]*)\}$/.exec(tree);
+  if (group) {
+    const path = [...prefix, ...(group[1].match(/[A-Za-z0-9_]+/g) ?? [])];
+    return members(group[2]).flatMap((member) => imports(member, path));
   }
-  return names;
+  const single = /^([A-Za-z0-9_]+(?:\s*::\s*[A-Za-z0-9_]+)*)(?:\s+as\s+([A-Za-z0-9_]+))?$/.exec(tree);
+  if (!single) return [];
+  const path = [...prefix, ...single[1].match(/[A-Za-z0-9_]+/g)];
+  if (path.at(-1) === "self") path.pop();
+  return [[single[2] ?? path.at(-1), path]];
+}
+
+/**
+ * The names the `use` items of a crate's root file bring in, from its blanked
+ * code, each with the first segment of its path: `pub use tasks::{Error as
+ * TaskError}` gives `TaskError` from `tasks`. Private ones count as well:
+ * every module of the crate can name them.
+ */
+export function rootImports(code) {
+  const found = new Map();
+  let depth = 0;
+  const token = /[{}]|\buse\s+([^;]+);/g;
+  let match;
+  while ((match = token.exec(code))) {
+    if (match[0] === "{") depth++;
+    else if (match[0] === "}") depth--;
+    else if (depth === 0)
+      for (const [name, path] of imports(match[1].trim())) {
+        const from = path.find((segment) => segment !== "crate" && segment !== "self");
+        if (from && name !== "_") found.set(name, from);
+      }
+  }
+  return found;
 }
 
 /**
@@ -235,9 +262,10 @@ export function rootNames(code, depth) {
  * The modules of a crate and which of them each names: `sources` are
  * `{ path, text }` with paths relative to the crate's src folder, forward
  * slashes. A module is a file or folder directly under src; `bin` holds
- * other programs and the root file is no module. `edges` maps a module to
- * the modules it names, each with the first place that does
- * (`path:line`).
+ * other programs and the root file is no module, but a name it imports or
+ * re-exports (`pub use b::Item`) leads to the module it comes from, so that
+ * `crate::Item` counts as naming `b`. `edges` maps a module to the modules
+ * it names, each with the first place that does (`path:line`).
  */
 export function moduleGraph(sources) {
   const read = sources
@@ -249,9 +277,13 @@ export function moduleGraph(sources) {
   const files = read.filter(({ path, own }) => own.length && !isTest(path));
   const modules = [...new Set(files.map(({ own }) => own[0]))].sort();
   const edges = new Map(modules.map((name) => [name, new Map()]));
+  // With both, main.rs is a crate of its own that uses the library.
+  const root = rootImports((read.find(({ path }) => path === "lib.rs") ?? read.find(({ path }) => path === "main.rs"))?.code ?? "");
   for (const { path, own, code } of files)
-    for (const { name, line } of rootNames(code, own.length))
+    for (const { name: named, line } of rootNames(code, own.length)) {
+      const name = edges.has(named) ? named : root.get(named);
       if (name !== own[0] && edges.has(name) && !edges.get(own[0]).has(name)) edges.get(own[0]).set(name, `${path}:${line}`);
+    }
   return { modules, edges };
 }
 

@@ -74,7 +74,12 @@ rustup override set stable-x86_64-pc-windows-msvc
 - 下层模块需要通知上层时，由上层在安装时传入回调（如 `window_motion::install`）；跨多个模块的流程放在 crate 根，如宿主的 `exit_now`。
 - 持有全部状态的对象只引用不依赖它的状态类型：宿主的 `Host` 引用 `hotkey.rs` 与 `update_state.rs`，用到 `Host` 的系统接入放在 `shell/hotkey.rs` 与 `updater.rs`。
 
-脚本从源码文本中读取 `crate::` 与 `super::` 路径，不含仅在测试中编译的代码。经 `use super::*` 引入后直接使用的名称不计入，结果是实际依赖的下限。
+脚本从源码文本中读取 `crate::` 与 `super::` 路径，不含仅在测试中编译的代码。路径指向 crate 根文件用 `use` 引入或重导出的名称时，计为引用该名称所在的模块。
+
+以下引用不计入，因此结果是实际依赖的下限：
+
+- 经 `use super::*` 引入后直接使用的名称，以及根文件通配重导出（`pub use 模块::*`）的名称。
+- 定义在根文件中的函数与类型，以及导出到 crate 根的宏。
 
 ## 模糊测试
 
