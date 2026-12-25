@@ -887,7 +887,7 @@ pub(super) fn catalogue(
             )
             .trend("gpu")
             .of_device(&device, text.trim_start_matches("history.device."));
-            reading.total = total.map(&key);
+            reading.total = total.map(key);
             match part {
                 "util" => {
                     reading.tip = TipList::Processes("gpu");
