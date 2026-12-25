@@ -57,8 +57,11 @@ rustup override set stable-x86_64-pc-windows-msvc
 | `--since <提交>` | 另加该提交以来的提交 |
 | `--no-ui` | 不运行步骤文件 |
 | `--plan` | 只列出要运行的检查，不运行 |
+| `--local` | 不使用构建机，全部在本机运行 |
 
 路径与检查的对应关系在 `scripts/lib/verify.mjs` 中定义。
+
+配置构建机后，Clippy 与 Rust 测试在构建机上运行，见[在构建机上编译与测试](remote-build.md)。
 
 ## 模块依赖环
 

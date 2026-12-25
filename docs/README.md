@@ -43,6 +43,7 @@
 
 - [环境与命令](development/README.md)：环境要求、常用命令、开发版、验证采集数据与分析崩溃转储
 - [构建与缓存](development/build.md)：工具链、构建脚本、quick 构建与构建缓存
+- [在构建机上编译与测试](development/remote-build.md)：把 Clippy、Rust 测试与构建交给局域网内的另一台 Windows 机器
 - [GPUI 开发](development/gpui.md)：代码结构与平台边界
   - [界面验证](development/gpui/verification.md)：启动参数、模拟快照、冒烟检查，以及按步骤文件截图、录制与对照
   - [测试控制](development/gpui/test-controls.md)：各类测试控制的作用与取值，以及布局检查的字段

@@ -78,6 +78,7 @@ const pageIcons = {
   "docs/guide/troubleshooting.md": "Wrench",
   "docs/development/README.md": "Terminal",
   "docs/development/build.md": "Hammer",
+  "docs/development/remote-build.md": "ServerCog",
   "docs/development/performance.md": "Gauge",
   "docs/development/gpui.md": "AppWindow",
   "docs/development/environment.md": "Variable",
