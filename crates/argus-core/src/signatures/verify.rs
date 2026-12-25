@@ -466,17 +466,19 @@ mod tests {
         assert!(listed.state.verified(), "{listed:?}");
         assert!(listed.signer.is_some());
 
-        // The boot loader carries its signature: it runs before any catalog.
-        let loader = system.join("winload.exe");
-        let text = loader.to_str().unwrap();
-        let Look::Whole(size) = look(text, None, false) else {
-            panic!("read through at once");
+        // The code integrity library carries its own signature: the boot
+        // loader checks it before any catalog can be read. Every edition of
+        // Windows has it, unlike winload.exe, which starts only a BIOS machine.
+        let library = system.join("ci.dll");
+        let looked = look(library.to_str().unwrap(), None, false);
+        let Look::Whole(size) = looked else {
+            panic!("{looked:?}");
         };
         assert!(size > 0);
         let dir = std::env::temp_dir().join(format!("argus-verify-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let copy = dir.join("copy.exe");
-        std::fs::copy(&loader, &copy).unwrap();
+        let copy = dir.join("copy.dll");
+        std::fs::copy(&library, &copy).unwrap();
         let signed = checked(&copy);
         assert_eq!(signed.state, State::Embedded);
         assert!(signed.signer.is_some());
