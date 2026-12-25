@@ -68,9 +68,9 @@ nightly 的任务如下：
 | 打包 | `windows-latest`、`windows-11-arm` | 调用 `package.yml` 构建两种架构的未签名安装包与免安装程序，并做安装冒烟 |
 | [升级](#升级) | `windows-latest` | 用 `scripts/upgrade-smoke.mjs` 检查从最新的正式版覆盖安装 |
 | [特权服务与任务管理器替换](#特权服务与任务管理器替换) | `windows-latest`、`windows-2022` | 用 `scripts/privileged-smoke.mjs` 检查特权服务与任务管理器替换 |
-| [实机测试](#实机测试) | `windows-latest`、`windows-2022`、`windows-11-arm` | 用 `scripts/live-tests.mjs` 运行需要真实机器的测试 |
-| ARM64 测试 | `windows-11-arm` | 在 ARM64 上原生运行 `cargo test --workspace` |
-| 编译受检程序 | `windows-latest` | 为界面检查编译开发构建与窗口探针 |
+| 编译受检程序 | `windows-latest` | 为实机测试与界面检查编译 x64 的测试程序、开发构建与窗口探针 |
+| [实机测试](#实机测试) | `windows-latest`、`windows-2022` | 用 `scripts/live-tests.mjs` 运行需要真实机器的测试 |
+| ARM64 测试 | `windows-11-arm` | 在 ARM64 上原生运行 `cargo test --workspace`、五分钟的语言插件变异测试与实机测试 |
 | [界面检查](#界面检查) | `windows-latest`、`windows-2022` | 运行开发构建的 `ui-smoke` 与步骤文件，每种系统分四个任务 |
 
 `windows-2022` 是 Windows 10 那一代的系统（内部版本 20348，早于 24H2），用来覆盖旧版任务栏与旧系统上的采集路径。
@@ -100,6 +100,15 @@ nightly 的任务如下：
 `scripts/live-tests.mjs` 按组运行标了 `#[ignore]`、需要真实机器的测试，组的清单在 `scripts/lib/live-tests.mjs`。这些测试涉及实时采集、计划任务、回收站、自有子进程、跨卷移动历史、非活动桌面上的窗口激活，以及桌面窗口管理器退出期间的绘制。耗时过长、不宜在每次检查中运行的测试也列在其中，如按十倍容量写入程序观察文件。
 
 运行器以管理员身份运行且关闭了 UAC，需要标准权限或 UAC 的组记为跳过，并写明原因；这些组在开启 UAC 的虚拟机里以标准账户运行。`windows-11-arm` 只有一个卷，跨卷的组同样记为跳过。
+
+脚本用一次 `cargo test --no-run` 编译所选的组用到的全部测试程序，再逐组直接运行。编译与运行也可以分开，运行的机器不需要 Rust：
+
+```powershell
+node scripts/live-tests.mjs --build-only <目录>   # 只编译，把测试程序放入该目录
+node scripts/live-tests.mjs --programs <目录>     # 运行该目录中的测试程序
+```
+
+`--build-only` 不运行测试，可在开发机上使用。`--programs` 要求同一提交的源码位于编译时的路径，因为部分测试读取源码目录中的文件；用到 `argus.exe` 的组还需要 `target/debug/argus.exe`。nightly 的 x64 实机测试以此共用一次编译，ARM64 的实机测试与普通测试在同一个任务中编译。
 
 #### 界面检查
 

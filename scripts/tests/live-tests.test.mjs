@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
-import { GROUPS, cargoArgs, environmentOf, outcomes, placeholders, splitToken, unmet } from "../lib/live-tests.mjs";
+import { GROUPS, buildArgs, builtProgram, builtPrograms, environmentOf, outcomes, placeholders, programOf, splitToken, testArgs, unmet } from "../lib/live-tests.mjs";
 
 /** Every `#[ignore]` test function of a source tree: its name and the file it is in. */
 function ignoredFunctions(directory, found = []) {
@@ -19,12 +19,10 @@ function ignoredFunctions(directory, found = []) {
 }
 
 /** The root file of the test program a group runs (`--lib` or `--test <name>`), and the folder of its module files. */
-function programOf(root, group) {
-  const name = group.cargo[group.cargo.indexOf("-p") + 1];
+function sourcesOf(root, group) {
+  const { package: name, target } = programOf(group);
   const crate = join(root, name === "argus" ? "src-gpui" : name.startsWith("gpui") ? join("vendor", name) : join("crates", name));
-  const test = group.cargo.indexOf("--test");
-  if (test === -1) return { file: join(crate, "src", "lib.rs"), folder: join(crate, "src") };
-  const target = group.cargo[test + 1];
+  if (target === "lib") return { file: join(crate, "src", "lib.rs"), folder: join(crate, "src") };
   return { file: join(crate, "tests", `${target}.rs`), folder: join(crate, "tests", target) };
 }
 
@@ -49,7 +47,7 @@ test("every listed live test is an ignored test at its full path in its group's 
   const all = GROUPS.flatMap((group) => group.tests);
   assert.equal(new Set(all).size, all.length, "a test is listed twice");
   for (const group of GROUPS) {
-    const program = programOf(root, group);
+    const program = sourcesOf(root, group);
     for (const name of group.tests) {
       const modules = name.split("::");
       const function_ = modules.pop();
@@ -70,10 +68,45 @@ test("every listed live test is an ignored test at its full path in its group's 
 
 test("a group runs only its ignored tests, exactly and one at a time", () => {
   const group = { name: "g", cargo: ["-p", "argus-core", "--lib"], tests: ["a::b", "c"], env: { X: "{argus}", Y: "plain" } };
-  assert.deepEqual(cargoArgs(group), ["test", "--locked", "-p", "argus-core", "--lib", "--", "--ignored", "--exact", "--test-threads=1", "a::b", "c"]);
+  assert.deepEqual(testArgs(group), ["--ignored", "--exact", "--test-threads=1", "a::b", "c"]);
   assert.deepEqual(environmentOf(group, { argus: "D:\\a\\argus.exe" }), { X: "D:\\a\\argus.exe", Y: "plain" });
   assert.throws(() => environmentOf(group, {}), /no value for \{argus\}/);
   assert.deepEqual([...placeholders(GROUPS)].sort(), ["account", "argus", "secondVolume"]);
+});
+
+test("one cargo call builds the programs of all groups, each package and target once", () => {
+  const groups = [
+    { name: "a", cargo: ["-p", "argus-core", "--lib"] },
+    { name: "b", cargo: ["-p", "argus-core", "--lib"] },
+    { name: "c", cargo: ["-p", "argus-app", "--test", "process_watch"] },
+    { name: "d", cargo: ["-p", "argus", "--test", "compositor_loss"] },
+  ];
+  const build = ["test", "--locked", "--no-run", "--message-format=json-render-diagnostics"];
+  assert.deepEqual(buildArgs(groups), [...build, "-p", "argus-core", "-p", "argus-app", "-p", "argus", "--lib", "--test", "process_watch", "--test", "compositor_loss"]);
+  assert.deepEqual(buildArgs(groups.slice(2, 3)), [...build, "-p", "argus-app", "--test", "process_watch"]);
+});
+
+test("each group's program is found in cargo's messages", () => {
+  const artifact = (id, folder, target, executable, test = true) =>
+    JSON.stringify({ reason: "compiler-artifact", package_id: id, manifest_path: join(folder, "Cargo.toml"), target, profile: { test }, executable });
+  const messages = [
+    artifact("registry+https://github.com/rust-lang/crates.io-index#serde@1.0.230", "serde", { kind: ["lib"], name: "serde" }, null, false),
+    artifact("path+file:///D:/argus/crates/argus-core#0.9.2", "crates/argus-core", { kind: ["lib"], name: "argus_core" }, "argus_core-1.exe"),
+    // Beside an integration test cargo builds the package's programs, which are no tests.
+    artifact("path+file:///D:/argus/src-gpui#argus@0.9.2", "src-gpui", { kind: ["bin"], name: "argus" }, "argus.exe", false),
+    artifact("path+file:///D:/argus/src-gpui#argus@0.9.2", "src-gpui", { kind: ["test"], name: "compositor_loss" }, "compositor_loss-2.exe"),
+    artifact("path+file:///D:/argus/vendor/gpui_platform_windows#0.3.0", "vendor/gpui_platform_windows", { kind: ["lib"], name: "gpui_platform_windows" }, "gpui_platform_windows-3.exe"),
+    JSON.stringify({ reason: "build-finished", success: true }),
+    "",
+  ].join("\r\n");
+  const programs = builtPrograms(messages);
+  assert.equal(programs.length, 3);
+  const executable = (...cargo) => builtProgram({ name: "g", cargo }, programs).executable;
+  assert.equal(executable("-p", "argus-core", "--lib"), "argus_core-1.exe");
+  assert.equal(executable("-p", "argus", "--test", "compositor_loss"), "compositor_loss-2.exe");
+  assert.equal(executable("-p", "gpui_platform_windows", "--lib"), "gpui_platform_windows-3.exe");
+  assert.equal(programs[0].folder, join("crates", "argus-core"));
+  assert.throws(() => executable("-p", "argus", "--lib"), /g: no program was built for argus \(lib\)/);
 });
 
 test("outcomes come from libtest's lines; a test that never ran is missing", () => {

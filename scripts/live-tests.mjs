@@ -6,12 +6,19 @@
 // ARGUS_DISPOSABLE_MACHINE=1.
 //
 //   node scripts/live-tests.mjs [GROUP…] [--second-volume <folder>] [--output <folder>] [--list]
+//     [--build-only <folder> | --programs <folder>]
+//
+// --build-only puts the test programs into a folder and runs nothing, so it
+// needs no disposable machine; --programs runs them from there, on a machine
+// without Rust. That one needs the same checkout at the same path (tests read
+// its files), and the development build in target/debug for the groups that
+// start Argus.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join, parse, resolve } from "node:path";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join, parse, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { GROUPS, cargoArgs, environmentOf, outcomes, placeholders, splitToken, unmet } from "./lib/live-tests.mjs";
+import { GROUPS, buildArgs, builtProgram, builtPrograms, environmentOf, outcomes, placeholders, splitToken, testArgs, unmet } from "./lib/live-tests.mjs";
 import { currentSid, elevated, registryValue, requireDisposable, shellElevationType } from "./lib/machine-smoke.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -25,6 +32,30 @@ const chosen = named.length ? GROUPS.filter((group) => named.includes(group.name
 if (argv.includes("--list")) {
   for (const group of chosen)
     console.log(`${group.name}: ${group.about}${group.requires ? ` (needs ${group.requires.join(", ")})` : ""}\n    ${group.tests.join("\n    ")}`);
+  process.exit(0);
+}
+
+/** Builds the test programs of `groups` and lists them. */
+function build(groups) {
+  const built = spawnSync("cargo", buildArgs(groups), { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
+  assert.equal(built.status, 0, "building the test programs failed");
+  const programs = builtPrograms(built.stdout);
+  for (const group of groups) builtProgram(group, programs);
+  return programs;
+}
+
+const buildOnly = option("--build-only");
+if (argv.includes("--build-only")) {
+  assert(buildOnly, "--build-only needs a folder");
+  const folder = resolve(buildOnly);
+  mkdirSync(folder, { recursive: true });
+  const programs = build(chosen).map((program) => {
+    const file = basename(program.executable);
+    copyFileSync(program.executable, join(folder, file));
+    return { package: program.package, target: program.target, file, folder: relative(root, program.folder).replaceAll("\\", "/") };
+  });
+  writeFileSync(join(folder, "programs.json"), `${JSON.stringify(programs, null, 2)}\n`);
+  console.log(`${programs.length} test programs in ${folder}`);
   process.exit(0);
 }
 requireDisposable();
@@ -66,11 +97,22 @@ const facts = {
   missing: { secondVolume: "needs a second writable volume; this machine has only the one %TEMP% is on" },
 };
 const runnable = chosen.filter((group) => !unmet(group, { ...facts, values: { ...facts.values, argus: "later" } }));
+const prebuilt = argv.includes("--programs") ? resolve(option("--programs")) : null;
+const programs = prebuilt
+  ? JSON.parse(readFileSync(join(prebuilt, "programs.json"), "utf8")).map((program) => ({ ...program, executable: join(prebuilt, program.file), folder: resolve(program.folder) }))
+  : runnable.length
+    ? build(runnable)
+    : [];
 if (placeholders(runnable).has("argus")) {
-  // The development build, as `cargo build -p argus` makes it.
-  const built = spawnSync("cargo", ["build", "--locked", "-p", "argus", "--bin", "argus"], { stdio: "inherit", windowsHide: true });
-  assert.equal(built.status, 0, "cargo build -p argus failed");
+  // The development build, as `cargo build -p argus` makes it. After the test
+  // programs: with an integration test cargo builds argus.exe as well, there
+  // with the test features of its dependencies.
+  if (!prebuilt) {
+    const built = spawnSync("cargo", ["build", "--locked", "-p", "argus", "--bin", "argus"], { stdio: "inherit", windowsHide: true });
+    assert.equal(built.status, 0, "cargo build -p argus failed");
+  }
   facts.values.argus = resolve("target/debug/argus.exe");
+  assert(existsSync(facts.values.argus), `no ${facts.values.argus}: --programs needs the development build there`);
 }
 console.log(`elevated: ${facts.elevated}; split token: ${facts.splitToken}; second volume: ${facts.values.secondVolume ?? "none"}`);
 
@@ -84,7 +126,10 @@ for (const group of chosen) {
     continue;
   }
   const started = Date.now();
-  const run = spawnSync("cargo", cargoArgs(group), {
+  const program = builtProgram(group, programs);
+  const run = spawnSync(program.executable, testArgs(group), {
+    // Where cargo runs a package's tests.
+    cwd: program.folder,
     encoding: "utf8",
     windowsHide: true,
     maxBuffer: 256 * 1024 * 1024,

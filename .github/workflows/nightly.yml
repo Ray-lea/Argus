@@ -241,20 +241,13 @@ jobs:
 
   live:
     name: Live tests (${{ matrix.runner }})
-    needs: changes
-    if: needs.changes.outputs.changed == 'true'
+    needs: programs
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: windows-latest
-            toolchain: stable-x86_64-pc-windows-msvc
-          - runner: windows-2022
-            toolchain: stable-x86_64-pc-windows-msvc
-          - runner: windows-11-arm
-            toolchain: stable-aarch64-pc-windows-msvc
+        runner: [windows-latest, windows-2022]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -265,16 +258,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - name: Install Rust
-        run: |
-          rustup toolchain install ${{ matrix.toolchain }} --profile minimal --no-self-update
-          rustup default ${{ matrix.toolchain }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          shared-key: nightly-live-${{ matrix.runner }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          name: nightly-programs-live
+          path: target/nightly/live-programs
       - name: Ignored tests that need a real machine
-        run: node scripts/live-tests.mjs --output target/nightly/live-tests
+        run: node scripts/live-tests.mjs --programs target/nightly/live-programs --output target/nightly/live-tests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -283,7 +272,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Release builds already compile for ARM64; this runs the tests there.
+  # Release builds already compile for ARM64; this runs the tests there, the
+  # ordinary ones and the live ones, from one build.
   arm64:
     name: Tests on ARM64
     needs: changes
@@ -297,25 +287,46 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
       - name: Install Rust
         run: |
           rustup toolchain install stable-aarch64-pc-windows-msvc --profile minimal --no-self-update
           rustup default stable-aarch64-pc-windows-msvc
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: nightly-arm64-tests
+          shared-key: nightly-arm64
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # A test that fails hides neither the other programs nor the step below.
+      # The live tests take the crates of the workspace's.
+      - name: Build the tests
+        id: build
+        run: |
+          cargo test --workspace --locked --no-run
+          node scripts/live-tests.mjs --build-only target/nightly/live-programs
+      - run: echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
+      # A test that fails hides neither the other programs nor the steps below.
       - name: Tests
         run: cargo test --workspace --locked --no-fail-fast
       # Five minutes instead of the two seconds of an ordinary test run.
       - name: Damaged plugin files
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: cargo test -p argus-plugin --test fuzz --locked
         env:
           ARGUS_FUZZ_SECONDS: "300"
+      - name: Ignored tests that need a real machine
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node scripts/live-tests.mjs --programs target/nightly/live-programs --output target/nightly/live-tests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: nightly-live-windows-11-arm
+          path: target/nightly/live-tests
+          if-no-files-found: ignore
+          retention-days: 7
 
-  # The x64 programs of the interface checks, built once for all of them.
+  # The x64 programs of the interface checks and the live tests, built once for
+  # all the jobs that run them.
   programs:
     name: Build the checked programs
     needs: changes
@@ -329,6 +340,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
       - name: Install Rust
         run: |
           rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --no-self-update
@@ -337,6 +351,10 @@ jobs:
         with:
           shared-key: nightly-x64
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Before the development program: beside an integration test cargo builds
+      # argus.exe as well, there with the test features of its dependencies.
+      - name: Build the live tests
+        run: node scripts/live-tests.mjs --build-only target/nightly/live-programs
       - name: Build the development program and the window probe
         run: |
           cargo build --locked -p argus --bin argus
@@ -349,6 +367,12 @@ jobs:
           path: |
             target/debug/argus.exe
             target/release/argus-window-probe.exe
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-programs-live
+          path: target/nightly/live-programs
           if-no-files-found: error
           retention-days: 1
 

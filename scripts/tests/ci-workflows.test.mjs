@@ -70,6 +70,6 @@ test("the interface jobs run every part of the step files on both systems", () =
   // What they run is what the job before them built: the two agree on the artifact.
   const uploads = stepsOf(text, "programs").filter((step) => /uses: actions\/upload-artifact@/.test(step.text));
   const name = (step) => /^ +name: (\S+)$/m.exec(step.text)[1];
-  for (const job of ["ui"])
+  for (const job of ["ui", "live"])
     for (const step of stepsOf(text, job).filter((step) => /uses: actions\/download-artifact@/.test(step.text))) assert(uploads.some((upload) => name(upload) === name(step)), `${job}: ${name(step)}`);
 });

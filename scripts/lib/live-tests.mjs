@@ -9,6 +9,8 @@
 // Values in braces are filled in by the runner: {argus} the development
 // build of argus.exe, {account} the current account, {secondVolume} a
 // writable folder on another volume than %TEMP%.
+import { dirname } from "node:path";
+
 export const GROUPS = [
   {
     name: "collectors",
@@ -179,9 +181,60 @@ export function placeholders(groups) {
   return names;
 }
 
-/** `cargo test` arguments for one group: only its ignored tests, exactly, one at a time. */
-export function cargoArgs(group) {
-  return ["test", "--locked", ...group.cargo, "--", "--ignored", "--exact", "--test-threads=1", ...group.tests];
+/** The test program a group runs: its package and its target, `lib` or the name of an integration test. */
+export function programOf(group) {
+  const test = group.cargo.indexOf("--test");
+  return { package: group.cargo[group.cargo.indexOf("-p") + 1], target: test === -1 ? "lib" : group.cargo[test + 1] };
+}
+
+/**
+ * `cargo test` arguments that build the groups' programs, all in one call:
+ * cargo unifies the dependencies' features over the packages of a call, so a
+ * call per group compiled the same crates again and again. With all groups the
+ * features are those of `cargo test --workspace`, whose crates serve here too.
+ */
+export function buildArgs(groups) {
+  const programs = groups.map(programOf);
+  const packages = [...new Set(programs.map((program) => program.package))];
+  const tests = [...new Set(programs.map((program) => program.target))].filter((target) => target !== "lib");
+  return [
+    "test", "--locked", "--no-run", "--message-format=json-render-diagnostics",
+    ...packages.flatMap((name) => ["-p", name]),
+    ...(programs.some((program) => program.target === "lib") ? ["--lib"] : []),
+    ...tests.flatMap((name) => ["--test", name]),
+  ];
+}
+
+/** The test programs in cargo's messages: package, target, executable, and the package's folder. */
+export function builtPrograms(messages) {
+  const programs = [];
+  for (const line of messages.split(/\r?\n/)) {
+    if (!line.startsWith("{")) continue;
+    const message = JSON.parse(line);
+    if (message.reason !== "compiler-artifact" || !message.executable || !message.profile.test) continue;
+    // path+file:///D:/argus/crates/argus-core#0.9.2, or …/src-gpui#argus@0.9.2 when the folder has another name.
+    const [, folder, name] = /([^/#]+)#(?:(.+)@)?[^@]*$/.exec(message.package_id);
+    programs.push({
+      package: name ?? folder,
+      target: message.target.kind.includes("test") ? message.target.name : "lib",
+      executable: message.executable,
+      folder: dirname(message.manifest_path),
+    });
+  }
+  return programs;
+}
+
+/** The built program of a group; throws when the build made none. */
+export function builtProgram(group, programs) {
+  const { package: name, target } = programOf(group);
+  const program = programs.find((built) => built.package === name && built.target === target);
+  if (!program) throw new Error(`${group.name}: no program was built for ${name} (${target})`);
+  return program;
+}
+
+/** What a group's program is run with: only its ignored tests, exactly, one at a time. */
+export function testArgs(group) {
+  return ["--ignored", "--exact", "--test-threads=1", ...group.tests];
 }
 
 /**
