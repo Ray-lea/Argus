@@ -23,7 +23,9 @@ use argus_core::i18n::Locale;
 use argus_core::rules::ProcessRule;
 pub use closing::ShownMonitors;
 pub use graphics::{GraphicsAdapter, SelectedAdapter, adapter_ordinals};
-pub use monitors::{DesktopMonitorPatch, TaskbarMonitorPatch, ThresholdsPatch};
+pub use monitors::{
+    DesktopMonitorPatch, TaskbarBackgroundPatch, TaskbarMonitorPatch, ThresholdsPatch,
+};
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use store::saved;
@@ -186,13 +188,14 @@ pub struct TrayPatch {
 }
 
 pub use argus_core::monitors::{
-    ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_TILES_WIDTH, DEFAULT_VALUE_COLOR, DESK_ZOOM, Decimals,
-    DeskColumns, DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS,
-    Limit, MAX_AVERAGE, MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading,
-    TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarMonitor, TaskbarOffsets, TaskbarPlace, TaskbarSize,
-    TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family, lenient_metrics,
-    lenient_monitor, lenient_order, normalize_hex_color, parse_hex_color, taskbar_name,
-    taskbar_names, taskbar_swapped,
+    ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_TASKBAR_BACKGROUND_COLOR,
+    DEFAULT_TASKBAR_BACKGROUND_OPACITY, DEFAULT_TILES_WIDTH, DEFAULT_VALUE_COLOR, DESK_ZOOM,
+    Decimals, DeskColumns, DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor,
+    LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET, MONITOR_OPACITIES,
+    Metric, Reading, TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarBackgroundColorMode,
+    TaskbarMonitor, TaskbarOffsets, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
+    ValueFormat, desk_name_of, font_family, lenient_metrics, lenient_monitor, lenient_order,
+    normalize_hex_color, parse_hex_color, taskbar_name, taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -516,6 +519,11 @@ impl Settings {
             norm_or(&self.taskbar_monitor.label_color, DEFAULT_LABEL_COLOR);
         self.taskbar_monitor.value_color =
             norm_or(&self.taskbar_monitor.value_color, DEFAULT_VALUE_COLOR);
+        self.taskbar_monitor.background_color = norm_or(
+            &self.taskbar_monitor.background_color,
+            argus_core::monitors::DEFAULT_TASKBAR_BACKGROUND_COLOR,
+        );
+        self.taskbar_monitor.background_opacity = self.taskbar_monitor.background_opacity.min(100);
         if !TASKBAR_FONT_WEIGHTS.contains(&self.taskbar_monitor.font_weight) {
             self.taskbar_monitor.font_weight = 0;
         }
@@ -1001,6 +1009,10 @@ mod tests {
                 value_color_mode: ColorMode::Custom,
                 value_color: "#4FD18B".into(),
                 opacity: 70,
+                background_enabled: true,
+                background_color_mode: TaskbarBackgroundColorMode::Custom,
+                background_color: "#112233".into(),
+                background_opacity: 75,
                 card: false,
                 display: r"\\?\DISPLAY#ACM0001#5&1&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}"
                     .into(),

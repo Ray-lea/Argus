@@ -6,8 +6,8 @@ use super::*;
 use crate::frontend::state::ColorTarget;
 use crate::frontend::widgets::Handler;
 use crate::settings::{
-    ColorMode, DEFAULT_TILES_WIDTH, DESK_ZOOM, DeskColumns, DeskGrouping, DeskStyle,
-    DesktopMonitor, MONITOR_OPACITIES, TILES_WIDTH,
+    ColorMode, DEFAULT_TASKBAR_BACKGROUND_OPACITY, DEFAULT_TILES_WIDTH, DESK_ZOOM, DeskColumns,
+    DeskGrouping, DeskStyle, DesktopMonitor, MONITOR_OPACITIES, TILES_WIDTH,
 };
 use gpui_kit::component::slider::SliderEvent;
 
@@ -20,6 +20,8 @@ pub(in crate::frontend) enum Slide {
     /// How opaque all of the desktop's monitor is, and the taskbar's.
     Opacity,
     BarOpacity,
+    /// How opaque the taskbar monitor's background card is.
+    BarBackground,
 }
 
 /// The least and the most of the opacities offered, and how far apart they
@@ -41,6 +43,10 @@ impl Slide {
             Self::Width => ("desktopWidth", "components.desktop.width"),
             Self::Opacity => ("desktopOpacity", "components.desktop.opacity"),
             Self::BarOpacity => ("taskbarOpacity", "components.taskbar.opacity"),
+            Self::BarBackground => (
+                "taskbarBackgroundOpacity",
+                "components.taskbar.background.opacity",
+            ),
         }
     }
 
@@ -65,6 +71,7 @@ impl Slide {
                 let (least, most, step) = opacities();
                 (least, most, step, 100)
             }
+            Self::BarBackground => (0, 100, 1, u16::from(DEFAULT_TASKBAR_BACKGROUND_OPACITY)),
         }
     }
 
@@ -76,6 +83,7 @@ impl Slide {
             Self::Width => desktop.tiles_width,
             Self::Opacity => u16::from(desktop.opacity),
             Self::BarOpacity => u16::from(settings.taskbar_monitor.opacity),
+            Self::BarBackground => u16::from(settings.taskbar_monitor.background_opacity),
         }
     }
 
@@ -85,6 +93,15 @@ impl Slide {
             Self::BarOpacity => {
                 return MonitorPatch::Taskbar(TaskbarMonitorPatch {
                     opacity: percent,
+                    ..Default::default()
+                });
+            }
+            Self::BarBackground => {
+                return MonitorPatch::Taskbar(TaskbarMonitorPatch {
+                    background: Some(Box::new(crate::settings::TaskbarBackgroundPatch {
+                        opacity: percent,
+                        ..Default::default()
+                    })),
                     ..Default::default()
                 });
             }
@@ -473,12 +490,13 @@ mod tests {
     use super::Slide;
     use crate::settings::{MONITOR_OPACITIES, Settings};
 
-    const ALL: [Slide; 5] = [
+    const ALL: [Slide; 6] = [
         Slide::Background,
         Slide::Zoom,
         Slide::Width,
         Slide::Opacity,
         Slide::BarOpacity,
+        Slide::BarBackground,
     ];
 
     #[test]

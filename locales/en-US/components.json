@@ -488,6 +488,23 @@
     "card": {
       "title": "Reading card on hover",
       "desc": "While the pointer rests on a reading, shows an overview of its device and the busiest apps; on “+N”, lists the readings not shown."
+    },
+    "background": {
+      "title": "Background card",
+      "desc": "Draw a rounded card behind readings to improve contrast on transparent or bright taskbars; off by default.",
+      "color": {
+        "title": "Background color",
+        "desc": "Choose the fill color for the background card, or pick any hex color under Custom.",
+        "theme": "Theme",
+        "dark": "Dark",
+        "light": "Light",
+        "custom": "Custom",
+        "pick": "Color"
+      },
+      "opacity": {
+        "title": "Background opacity",
+        "desc": "Adjust the background card opacity independently without fading the text."
+      }
     }
   },
   "planned": {

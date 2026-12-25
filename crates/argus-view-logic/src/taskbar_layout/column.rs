@@ -23,8 +23,8 @@
 //! taskbar narrower than 32 px (at 100 %) shows nothing.
 use super::{
     Cell, Fonts, Group, Layout, Lit, Look, Mark, Paint, Pill, Reserve, Run, Shade, Shape, Spot,
-    Style, Target, Tile, curve_paint, figure, figure_width, font_size, held, keys, label_paint,
-    size_scale, split, value_paint,
+    Style, Target, Tile, attach_background, curve_paint, figure, figure_width, font_size, held,
+    keys, label_paint, size_scale, split, value_paint,
 };
 use std::time::Instant;
 
@@ -45,6 +45,7 @@ pub fn lay_out_column(
     room: i32,
 ) -> Layout {
     let narrow = width < (32. * scale).round() as i32;
+    let bar_scale = scale;
     let scale = size_scale(width, scale) * look.size.factor();
     let mut layout = Layout {
         width,
@@ -137,6 +138,7 @@ pub fn lay_out_column(
     );
     layout.light_shown(groups);
     layout.runs = column.runs;
+    attach_background(&mut layout, look, bar_scale, false);
     layout
 }
 

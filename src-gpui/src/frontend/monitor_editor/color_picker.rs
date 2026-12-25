@@ -30,6 +30,7 @@ fn anchor_id(target: ColorTarget) -> &'static str {
         ColorTarget::DesktopValue => "color-swatch-desktop-value",
         ColorTarget::TaskbarLabel => "color-swatch-taskbar-label",
         ColorTarget::TaskbarValue => "color-swatch-taskbar-value",
+        ColorTarget::TaskbarBackground => "color-swatch-taskbar-background",
     }
 }
 
@@ -108,6 +109,7 @@ impl Desktop {
             ColorTarget::DesktopValue => &self.held.settings.desktop_monitor.value_color,
             ColorTarget::TaskbarLabel => &self.held.settings.taskbar_monitor.label_color,
             ColorTarget::TaskbarValue => &self.held.settings.taskbar_monitor.value_color,
+            ColorTarget::TaskbarBackground => &self.held.settings.taskbar_monitor.background_color,
         }
     }
 
@@ -143,6 +145,19 @@ impl Desktop {
                 self.change_monitor(
                     MonitorPatch::Taskbar(TaskbarMonitorPatch {
                         value_color: Some(hex.into_boxed_str()),
+                        ..Default::default()
+                    }),
+                    window,
+                    cx,
+                );
+            }
+            ColorTarget::TaskbarBackground => {
+                self.change_monitor(
+                    MonitorPatch::Taskbar(TaskbarMonitorPatch {
+                        background: Some(Box::new(crate::settings::TaskbarBackgroundPatch {
+                            color: Some(hex.into_boxed_str()),
+                            ..Default::default()
+                        })),
                         ..Default::default()
                     }),
                     window,

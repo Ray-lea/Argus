@@ -403,6 +403,7 @@ pub(in crate::frontend) enum ColorTarget {
     DesktopValue,
     TaskbarLabel,
     TaskbarValue,
+    TaskbarBackground,
 }
 
 /// Active mouse drag inside the colour picker popover.

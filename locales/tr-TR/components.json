@@ -488,6 +488,23 @@
     "card": {
       "title": "Üzerine gelince değer kartı",
       "desc": "İşaretçi bir değerin üzerinde durduğunda cihazın özetini ve en yoğun uygulamaları gösterir; “+N” üzerinde ise gösterilmeyen değerleri listeler."
+    },
+    "background": {
+      "title": "Arka plan kartı",
+      "desc": "Saydam veya açık renkli görev çubuklarında okunabilirliği artırmak için değerlerin arkasına yuvarlatılmış bir kart çizer; varsayılan olarak kapalıdır.",
+      "color": {
+        "title": "Arka plan rengi",
+        "desc": "Arka plan kartının dolgu rengini seçin veya Özel altında herhangi bir renk belirleyin.",
+        "theme": "Tema",
+        "dark": "Koyu",
+        "light": "Açık",
+        "custom": "Özel",
+        "pick": "Renk"
+      },
+      "opacity": {
+        "title": "Arka plan opaklığı",
+        "desc": "Metnin netliğini azaltmadan arka plan kartının opaklığını bağımsız olarak ayarlar."
+      }
     }
   },
   "planned": {

@@ -1452,6 +1452,12 @@ impl Desktop {
                 &monitor.value_color,
             ),
             monitor.opacity,
+            (
+                monitor.background_enabled,
+                monitor.background_color_mode,
+                &monitor.background_color,
+                monitor.background_opacity,
+            ),
             (&monitor.font, monitor.font_weight),
             light,
             scale.to_bits(),
@@ -1791,6 +1797,34 @@ impl Desktop {
                 .map(|kind| kind.key)
                 .collect::<Vec<_>>()
         };
+        let taskbar_panel = self
+            .taskbar_panel_kinds()
+            .iter()
+            .map(|kind| {
+                let devices = kind
+                    .devices
+                    .iter()
+                    .map(|device| {
+                        let options = device
+                            .options
+                            .iter()
+                            .map(|option| {
+                                json!({"key": option.key, "on": option.on, "cut": option.cut})
+                            })
+                            .collect::<Vec<_>>();
+                        json!({
+                            "tab": device.tab,
+                            "chosen": device.chosen,
+                            "options": options,
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                json!({
+                    "kind": kind.key,
+                    "devices": devices,
+                })
+            })
+            .collect::<Vec<_>>();
         json!({
             "desktop": desk,
             "desktopNames": {
@@ -1805,6 +1839,10 @@ impl Desktop {
             "taskbarValueColorMode": taskbar.value_color_mode,
             "colorPickerOpen": self.overlay.color_picker.is_some(),
             "taskbarOpacity": taskbar.opacity,
+            "taskbarBackgroundEnabled": taskbar.background_enabled,
+            "taskbarBackgroundColorMode": taskbar.background_color_mode,
+            "taskbarBackgroundColor": taskbar.background_color,
+            "taskbarBackgroundOpacity": taskbar.background_opacity,
             "taskbarFormat": taskbar.format,
             // The values it was last given, in its format: a list per
             // reading.
@@ -1852,14 +1890,7 @@ impl Desktop {
             "taskbarFont": taskbar.font,
             "taskbarOn": crate::shell::taskbar_monitor_on().map(|(display, fallback)| json!({"display": display, "fallback": fallback})),
             "displays": crate::shell::displays::displays().iter().map(|display| display.key.clone()).collect::<Vec<_>>(),
-            "taskbarPanel": self.taskbar_panel_kinds().iter().map(|kind| json!({
-                "kind": kind.key,
-                "devices": kind.devices.iter().map(|device| json!({
-                    "tab": device.tab,
-                    "chosen": device.chosen,
-                    "options": device.options.iter().map(|option| json!({"key": option.key, "on": option.on, "cut": option.cut})).collect::<Vec<_>>(),
-                })).collect::<Vec<_>>(),
-            })).collect::<Vec<_>>(),
+            "taskbarPanel": taskbar_panel,
         })
     }
 }

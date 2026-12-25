@@ -492,6 +492,23 @@
     "card": {
       "title": "Tarjeta de lecturas al pasar el puntero",
       "desc": "Mientras el puntero está sobre una lectura, muestra un resumen del dispositivo y las aplicaciones más activas; sobre «+N», enumera las lecturas no mostradas."
+    },
+    "background": {
+      "title": "Tarjeta de fondo",
+      "desc": "Dibuja una tarjeta redondeada detrás de las lecturas para mejorar la legibilidad en barras de tareas transparentes o claras; desactivada de forma predeterminada.",
+      "color": {
+        "title": "Color de fondo",
+        "desc": "Elige el color de relleno de la tarjeta de fondo o especifica cualquier color en Personalizado.",
+        "theme": "Tema",
+        "dark": "Oscuro",
+        "light": "Claro",
+        "custom": "Personalizado",
+        "pick": "Color"
+      },
+      "opacity": {
+        "title": "Opacidad de fondo",
+        "desc": "Ajusta la opacidad de la tarjeta de fondo de forma independiente sin atenuar el texto."
+      }
     }
   },
   "planned": {

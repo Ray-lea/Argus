@@ -488,6 +488,23 @@
     "card": {
       "title": "Messwertkarte beim Daraufzeigen",
       "desc": "Ruht der Mauszeiger auf einem Wert, erscheint eine Übersicht des Geräts mit den Apps mit der höchsten Auslastung; auf „+N“ werden die nicht angezeigten Werte aufgelistet."
+    },
+    "background": {
+      "title": "Hintergrundkarte",
+      "desc": "Zeichnet eine abgerundete Karte hinter den Werten für bessere Lesbarkeit auf transparenten oder hellen Taskleisten; standardmäßig deaktiviert.",
+      "color": {
+        "title": "Hintergrundfarbe",
+        "desc": "Wählt die Füllfarbe der Hintergrundkarte oder unter Benutzerdefiniert eine beliebige Hex-Farbe.",
+        "theme": "Design",
+        "dark": "Dunkel",
+        "light": "Hell",
+        "custom": "Benutzerdefiniert",
+        "pick": "Farbe"
+      },
+      "opacity": {
+        "title": "Hintergrund-Deckkraft",
+        "desc": "Passt die Deckkraft der Hintergrundkarte unabhängig vom Text an."
+      }
     }
   },
   "planned": {

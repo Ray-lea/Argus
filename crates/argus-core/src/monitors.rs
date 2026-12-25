@@ -342,7 +342,7 @@ pub const MONITOR_OPACITIES: [u8; 5] = [100, 90, 80, 70, 60];
 macro_rules! named {
     ($(#[$meta:meta])* $name:ident { $($(#[$variant_meta:meta])* $variant:ident = $text:literal),+ $(,)? }) => {
         $(#[$meta])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
         #[serde(from = "String", into = "String")]
         pub enum $name {
             $($(#[$variant_meta])* $variant),+
@@ -931,6 +931,20 @@ impl From<ColorMode> for String {
 /// Default custom color for labels (pure black) and values (status green).
 pub const DEFAULT_LABEL_COLOR: &str = "#000000";
 pub const DEFAULT_VALUE_COLOR: &str = "#1F9D55";
+/// Default custom color and opacity for the taskbar monitor's background card.
+pub const DEFAULT_TASKBAR_BACKGROUND_COLOR: &str = "#18181B";
+pub const DEFAULT_TASKBAR_BACKGROUND_OPACITY: u8 = 80;
+
+named! {
+    /// How the taskbar monitor colors its optional background card.
+    TaskbarBackgroundColorMode {
+        #[default]
+        Theme = "theme",
+        Dark = "dark",
+        Light = "light",
+        Custom = "custom",
+    }
+}
 
 pub const TASKBAR_FONT_WEIGHTS: [u16; 2] = [0, 700];
 
@@ -1000,8 +1014,22 @@ pub struct TaskbarMonitor {
     #[serde(deserialize_with = "lenient_monitor")]
     pub value_color: String,
     /// How opaque the monitor is, percent; one of `MONITOR_OPACITIES`. The
-    /// taskbar's own background always shows through.
+    /// taskbar's own background always shows through when the background card
+    /// is off.
     pub opacity: u8,
+    /// Whether to draw a rounded background card behind the monitor.
+    pub background_enabled: bool,
+    /// How the background card is colored (`theme`, `dark`, `light`, `custom`).
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub background_color_mode: TaskbarBackgroundColorMode,
+    /// Custom `#RRGGBB` color for the background card when
+    /// `background_color_mode` is `custom`.
+    #[serde(deserialize_with = "lenient_background_color")]
+    pub background_color: String,
+    /// Opacity of the background card, percent (`0..=100`), independent of
+    /// foreground text opacity.
+    #[serde(deserialize_with = "lenient_background_opacity")]
+    pub background_opacity: u8,
     /// The pointer resting on it opens a card: of the device whose readings
     /// it is on, or of the readings with no room.
     pub card: bool,
@@ -1106,6 +1134,10 @@ impl Default for TaskbarMonitor {
             value_color_mode: ColorMode::Monochrome,
             value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
+            background_enabled: false,
+            background_color_mode: TaskbarBackgroundColorMode::default(),
+            background_color: DEFAULT_TASKBAR_BACKGROUND_COLOR.to_owned(),
+            background_opacity: DEFAULT_TASKBAR_BACKGROUND_OPACITY,
             card: true,
             display: String::new(),
             format: ValueFormat::default(),
@@ -1125,10 +1157,45 @@ where
     Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or_default())
 }
 
+/// Reads the taskbar background card's opacity, clamping valid numbers to
+/// `0..=100` and falling back to [`DEFAULT_TASKBAR_BACKGROUND_OPACITY`].
+pub fn lenient_background_opacity<'de, D>(d: D) -> Result<u8, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(d)?;
+    let parsed = value
+        .as_u64()
+        .and_then(|n| u8::try_from(n).ok().or(Some(100)))
+        .or_else(|| {
+            value
+                .as_f64()
+                .filter(|f| f.is_finite() && *f >= 0.)
+                .map(|f| f.round().clamp(0., 100.) as u8)
+        });
+    Ok(parsed
+        .map(|v| v.min(100))
+        .unwrap_or(DEFAULT_TASKBAR_BACKGROUND_OPACITY))
+}
+
+/// Reads and normalizes the taskbar background card's custom color, falling
+/// back to [`DEFAULT_TASKBAR_BACKGROUND_COLOR`] on invalid input.
+pub fn lenient_background_color<'de, D>(d: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(value
+        .as_str()
+        .and_then(normalize_hex_color)
+        .unwrap_or_else(|| DEFAULT_TASKBAR_BACKGROUND_COLOR.to_owned()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        Decimals, DeskGraph, DeskStyle, DesktopMonitor, Limit, Metric, TaskbarMonitor,
+        DEFAULT_TASKBAR_BACKGROUND_COLOR, DEFAULT_TASKBAR_BACKGROUND_OPACITY, Decimals, DeskGraph,
+        DeskStyle, DesktopMonitor, Limit, Metric, TaskbarBackgroundColorMode, TaskbarMonitor,
         TaskbarStyle, Thresholds, ValueFormat, font_family, taskbar_name, taskbar_names,
         taskbar_swapped,
     };
@@ -1404,5 +1471,77 @@ mod tests {
                 "cpuClock": { "high": 4.8 },
             })
         );
+    }
+
+    #[test]
+    fn taskbar_background_card_defaults_and_lenient_deserialization() {
+        let default = TaskbarMonitor::default();
+        assert!(!default.background_enabled);
+        assert_eq!(
+            default.background_color_mode,
+            TaskbarBackgroundColorMode::Theme
+        );
+        assert_eq!(default.background_color, DEFAULT_TASKBAR_BACKGROUND_COLOR);
+        assert_eq!(
+            default.background_opacity,
+            DEFAULT_TASKBAR_BACKGROUND_OPACITY
+        );
+
+        // Older settings without background keys stay compatible.
+        let legacy: TaskbarMonitor =
+            serde_json::from_value(serde_json::json!({ "style": "capsules" })).unwrap();
+        assert!(!legacy.background_enabled);
+        assert_eq!(
+            legacy.background_color_mode,
+            TaskbarBackgroundColorMode::Theme
+        );
+        assert_eq!(legacy.background_color, DEFAULT_TASKBAR_BACKGROUND_COLOR);
+        assert_eq!(
+            legacy.background_opacity,
+            DEFAULT_TASKBAR_BACKGROUND_OPACITY
+        );
+
+        // Invalid fields fall back safely and out-of-range opacity clamps.
+        let edited: TaskbarMonitor = serde_json::from_value(serde_json::json!({
+            "backgroundEnabled": true,
+            "backgroundColorMode": "unknown",
+            "backgroundColor": "not-a-color",
+            "backgroundOpacity": 150,
+        }))
+        .unwrap();
+        assert!(edited.background_enabled);
+        assert_eq!(
+            edited.background_color_mode,
+            TaskbarBackgroundColorMode::Theme
+        );
+        assert_eq!(edited.background_color, DEFAULT_TASKBAR_BACKGROUND_COLOR);
+        assert_eq!(edited.background_opacity, 100);
+
+        let wrong_type: TaskbarMonitor = serde_json::from_value(serde_json::json!({
+            "backgroundColor": 123,
+            "backgroundOpacity": "oops",
+        }))
+        .unwrap();
+        assert_eq!(
+            wrong_type.background_color,
+            DEFAULT_TASKBAR_BACKGROUND_COLOR
+        );
+        assert_eq!(
+            wrong_type.background_opacity,
+            DEFAULT_TASKBAR_BACKGROUND_OPACITY
+        );
+
+        let custom: TaskbarMonitor = serde_json::from_value(serde_json::json!({
+            "backgroundColorMode": "custom",
+            "backgroundColor": " #2b3a4c ",
+            "backgroundOpacity": 65.4,
+        }))
+        .unwrap();
+        assert_eq!(
+            custom.background_color_mode,
+            TaskbarBackgroundColorMode::Custom
+        );
+        assert_eq!(custom.background_color, "#2B3A4C");
+        assert_eq!(custom.background_opacity, 65);
     }
 }

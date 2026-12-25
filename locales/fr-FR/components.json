@@ -492,6 +492,23 @@
     "card": {
       "title": "Fiche de mesure au survol",
       "desc": "Lorsque le pointeur reste sur une mesure, affiche un aperçu du périphérique et les applications les plus actives ; sur « +N », énumère les mesures non affichées."
+    },
+    "background": {
+      "title": "Carte d’arrière-plan",
+      "desc": "Dessine une carte arrondie derrière les mesures pour améliorer la lisibilité sur les barres des tâches transparentes ou claires ; désactivée par défaut.",
+      "color": {
+        "title": "Couleur d’arrière-plan",
+        "desc": "Choisissez la couleur de remplissage de la carte d’arrière-plan ou une couleur personnalisée.",
+        "theme": "Thème",
+        "dark": "Sombre",
+        "light": "Clair",
+        "custom": "Personnalisé",
+        "pick": "Couleur"
+      },
+      "opacity": {
+        "title": "Opacité de l’arrière-plan",
+        "desc": "Règle indépendamment l’opacité de la carte d’arrière-plan sans atténuer le texte."
+      }
     }
   },
   "planned": {

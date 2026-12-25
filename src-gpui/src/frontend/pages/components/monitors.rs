@@ -117,7 +117,7 @@ const DESKTOP: [Moved; 10] = [
     ),
 ];
 
-const TASKBAR: [Moved; 13] = [
+const TASKBAR: [Moved; 14] = [
     moved(
         Tab::Content,
         "SortIcon",
@@ -195,6 +195,16 @@ const TASKBAR: [Moved; 13] = [
         "EyeIcon",
         "components.taskbar.opacity.title",
         &[],
+    ),
+    moved(
+        Tab::Look,
+        "ThemeIcon",
+        "components.taskbar.background.title",
+        &[
+            "components.taskbar.background.desc",
+            "components.taskbar.background.color.title",
+            "components.taskbar.background.opacity.title",
+        ],
     ),
     moved(
         Tab::Place,

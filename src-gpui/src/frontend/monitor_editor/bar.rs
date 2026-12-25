@@ -7,7 +7,9 @@ use super::*;
 use crate::frontend::pages::components::{TASKBAR_STYLES, TaskbarChoice, display_choices};
 use crate::frontend::state::ColorTarget;
 use crate::frontend::widgets::ButtonExt;
-use crate::settings::{ColorMode, TaskbarMonitor, TaskbarPlace, TaskbarSize};
+use crate::settings::{
+    ColorMode, TaskbarBackgroundColorMode, TaskbarMonitor, TaskbarPlace, TaskbarSize,
+};
 
 fn picture(style: &str) -> Picture {
     match TaskbarStyle::from(style.to_owned()) {
@@ -81,7 +83,85 @@ impl Desktop {
         let mut colors = self.bar_color_rows(&monitor, cx);
         colors.push(self.slide_row(Slide::BarOpacity, window, cx));
         let colors = self.editor_card(Some(label("components.editor.look.colors")), colors);
-        (vec![styles, text], vec![colors])
+        let background = self.bar_background_rows(&monitor, window, cx);
+        let background = self.editor_card(
+            Some(label("components.taskbar.background.title")),
+            background,
+        );
+        (vec![styles, text], vec![colors, background])
+    }
+
+    fn bar_background_rows(
+        &mut self,
+        monitor: &TaskbarMonitor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let title = "components.taskbar.background.title";
+        let toggle = self.setting_toggle(
+            "editor-taskbarBackground",
+            title,
+            monitor.background_enabled,
+            |on| {
+                AppCommand::SetTaskbarMonitor(TaskbarMonitorPatch {
+                    background: Some(Box::new(crate::settings::TaskbarBackgroundPatch {
+                        enabled: Some(on),
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                })
+            },
+            window,
+            cx,
+        );
+        let mut rows = vec![self.editor_row(
+            label(title),
+            Some(label("components.taskbar.background.desc")),
+            vec![toggle],
+        )];
+        if monitor.background_enabled {
+            let color_modes = self.bar_segments(
+                "setting-taskbarBackgroundColor",
+                [
+                    ("background.color.theme", TaskbarBackgroundColorMode::Theme),
+                    ("background.color.dark", TaskbarBackgroundColorMode::Dark),
+                    ("background.color.light", TaskbarBackgroundColorMode::Light),
+                    (
+                        "background.color.custom",
+                        TaskbarBackgroundColorMode::Custom,
+                    ),
+                ]
+                .into_iter()
+                .map(|(text, mode)| {
+                    let patch = TaskbarMonitorPatch {
+                        background: Some(Box::new(crate::settings::TaskbarBackgroundPatch {
+                            color_mode: Some(mode),
+                            ..Default::default()
+                        })),
+                        ..Default::default()
+                    };
+                    (text, patch, monitor.background_color_mode == mode)
+                })
+                .collect(),
+                cx,
+            );
+            let color_pick = (monitor.background_color_mode == TaskbarBackgroundColorMode::Custom)
+                .then(|| {
+                    self.color_swatch_button(
+                        ColorTarget::TaskbarBackground,
+                        label("components.taskbar.background.color.pick"),
+                        &monitor.background_color,
+                        cx,
+                    )
+                });
+            rows.push(self.editor_row(
+                label("components.taskbar.background.color.title"),
+                Some(label("components.taskbar.background.color.desc")),
+                color_pick.into_iter().chain([color_modes]).collect(),
+            ));
+            rows.push(self.slide_row(Slide::BarBackground, window, cx));
+        }
+        rows
     }
 
     fn bar_style_rows(&self, monitor: &TaskbarMonitor, cx: &mut Context<Self>) -> Vec<AnyElement> {

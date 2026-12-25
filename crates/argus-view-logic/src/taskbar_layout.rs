@@ -35,7 +35,9 @@
 //! The layout measures text through `Fonts`; the interface sets and draws it
 //! with DirectWrite (`shell/taskbar_draw.rs` in `src-gpui`, its `Painter`).
 use argus_core::monitors::{
-    ColorMode, Metric, Reading, TaskbarMonitor, TaskbarSize, TaskbarStyle as Style, parse_hex_color,
+    ColorMode, DEFAULT_TASKBAR_BACKGROUND_COLOR, DEFAULT_TASKBAR_BACKGROUND_OPACITY, Metric,
+    Reading, TaskbarBackgroundColorMode, TaskbarMonitor, TaskbarSize, TaskbarStyle as Style,
+    parse_hex_color,
 };
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -387,6 +389,20 @@ pub enum Shape {
     Pill,
 }
 
+/// The rounded background card behind the whole monitor, independent of
+/// foreground text opacity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Background {
+    /// Outer rectangle of the card, in pixels of the image.
+    pub rect: [i32; 4],
+    /// Corner radius in pixels.
+    pub radius: f32,
+    pub mode: TaskbarBackgroundColorMode,
+    pub color: [u8; 3],
+    /// Opacity of the card background, percent (`0..=100`).
+    pub opacity: u8,
+}
+
 /// The monitor laid out at one size.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
@@ -401,6 +417,8 @@ pub struct Layout {
     /// How much of the text and tiles shows, percent; the taskbar's own
     /// background shows through the rest.
     pub opacity: u8,
+    /// Optional rounded background card drawn behind the monitor.
+    pub background: Option<Background>,
     /// Laid out down a vertical taskbar (`lay_out_column`), its width the
     /// taskbar's, rather than along a horizontal one.
     pub vertical: bool,
@@ -430,6 +448,7 @@ impl Default for Layout {
             pills: Vec::new(),
             font: 0,
             opacity: 100,
+            background: None,
             vertical: false,
             cut: Vec::new(),
             more: None,
@@ -684,6 +703,11 @@ pub struct Look {
     /// How much of the text and tiles shows, percent; one of the
     /// interface's monitor opacities.
     pub opacity: u8,
+    pub background_enabled: bool,
+    pub background_color_mode: TaskbarBackgroundColorMode,
+    pub background_color: [u8; 3],
+    /// How opaque the background card is, percent (`0..=100`).
+    pub background_opacity: u8,
     pub font_weight: u16,
     /// What the pointer is on lights up, as resting there opens its card.
     pub card: bool,
@@ -700,6 +724,11 @@ impl Default for Look {
             value_color_mode: ColorMode::Monochrome,
             value_color: [0x1F, 0x9D, 0x55],
             opacity: 100,
+            background_enabled: false,
+            background_color_mode: TaskbarBackgroundColorMode::default(),
+            background_color: parse_hex_color(DEFAULT_TASKBAR_BACKGROUND_COLOR)
+                .unwrap_or([0x18, 0x18, 0x1B]),
+            background_opacity: DEFAULT_TASKBAR_BACKGROUND_OPACITY,
             font_weight: 0,
             card: true,
         }
@@ -717,6 +746,12 @@ impl From<&TaskbarMonitor> for Look {
             value_color_mode: monitor.value_color_mode,
             value_color: parse_hex_color(&monitor.value_color).unwrap_or([0x1F, 0x9D, 0x55]),
             opacity: monitor.opacity,
+            background_enabled: monitor.background_enabled,
+            background_color_mode: monitor.background_color_mode,
+            background_color: parse_hex_color(&monitor.background_color)
+                .or_else(|| parse_hex_color(DEFAULT_TASKBAR_BACKGROUND_COLOR))
+                .unwrap_or([0x18, 0x18, 0x1B]),
+            background_opacity: monitor.background_opacity.min(100),
             font_weight: monitor.font_weight,
             card: monitor.card,
         }
@@ -1011,6 +1046,7 @@ pub fn lay_out_within(
     if last.x + pad <= room {
         layout.spots = spots_along(groups, &ends.list, ends.gap, [layout.width, height], false);
         layout.light_shown(groups);
+        attach_background(&mut layout, look, bar_scale, low);
         return layout;
     }
     // The first readings shown, in their order: the most that fit with the
@@ -1018,7 +1054,7 @@ pub fn lay_out_within(
     // none, the most that fit without it.
     let mark = Mark::at(scale, height);
     let cut_after = |layout, ends: &Ends, laid: &[Group], index, cut, more| {
-        CutShort {
+        let mut out = CutShort {
             layout,
             ends,
             laid,
@@ -1028,7 +1064,9 @@ pub fn lay_out_within(
             more,
             mark,
         }
-        .lay_out(fonts)
+        .lay_out(fonts);
+        attach_background(&mut out, look, bar_scale, low);
+        out
     };
     if style == Style::Graphs || (style == Style::Labels && !low && look.rows >= 2) {
         let mut width = 2 * pad;
@@ -1130,6 +1168,71 @@ impl CutShort<'_> {
         layout.light_shown(laid);
         layout
     }
+}
+
+/// Attaches the optional rounded background card geometry to `layout`,
+/// keeping generous horizontal breathing room and shrinking vertical margins
+/// gracefully on low taskbars so glyphs remain centred without clipping.
+pub(super) fn attach_background(layout: &mut Layout, look: Look, bar_scale: f32, low: bool) {
+    if !look.background_enabled || layout.width <= 0 || layout.height <= 0 {
+        layout.background = None;
+        return;
+    }
+    let (inset_x, mut inset_y) = if layout.vertical {
+        (
+            (2. * bar_scale).round().max(1.) as i32,
+            (2. * bar_scale).round().max(1.) as i32,
+        )
+    } else if low {
+        (
+            (1. * bar_scale).round().max(1.) as i32,
+            (1. * bar_scale).round().max(1.) as i32,
+        )
+    } else if layout.height < (44. * bar_scale).round() as i32 {
+        (
+            (2. * bar_scale).round().max(1.) as i32,
+            (2. * bar_scale).round().max(1.) as i32,
+        )
+    } else if layout.tiles.is_empty() {
+        (
+            (2. * bar_scale).round().max(1.) as i32,
+            (4. * bar_scale).round().max(2.) as i32,
+        )
+    } else {
+        // Curve tiles span 40 px centred on a 48 px taskbar; give them a
+        // slightly taller card so the 1 px inner border stays clear of the tile.
+        (
+            (2. * bar_scale).round().max(1.) as i32,
+            (2. * bar_scale).round().max(1.) as i32,
+        )
+    };
+    if !layout.vertical {
+        // Ensure curve tiles (e.g. Large on a 40 px taskbar) stay fully inside the card.
+        if let (Some(tile_top), Some(tile_bottom)) = (
+            layout.tiles.iter().map(|t| t.rect[1]).min(),
+            layout.tiles.iter().map(|t| t.rect[3]).max(),
+        ) {
+            inset_y = inset_y
+                .min(tile_top.max(0))
+                .min((layout.height - tile_bottom).max(0));
+        }
+    }
+    let rect = [
+        inset_x,
+        inset_y,
+        (layout.width - inset_x).max(inset_x + 1),
+        (layout.height - inset_y).max(inset_y + 1),
+    ];
+    let card_h = (rect[3] - rect[1]).max(1) as f32;
+    let card_w = (rect[2] - rect[0]).max(1) as f32;
+    let radius = (6. * bar_scale).min(card_h / 2.).min(card_w / 2.);
+    layout.background = Some(Background {
+        rect,
+        radius,
+        mode: look.background_color_mode,
+        color: look.background_color,
+        opacity: look.background_opacity.min(100),
+    });
 }
 
 /// No reading fits: an empty layout (no width), all of them left out.
@@ -1751,9 +1854,11 @@ fn figures(
 mod tests {
     use super::{
         Cell, Fonts, Group, Layout, Level, Look, Paint, Run, Shade, Tone, columns, font_size,
-        lay_out, lay_out_within, size_scale, split,
+        lay_out, lay_out_column, lay_out_within, size_scale, split,
     };
-    use argus_core::monitors::{ColorMode, TaskbarSize, TaskbarStyle as Style};
+    use argus_core::monitors::{
+        ColorMode, TaskbarBackgroundColorMode, TaskbarSize, TaskbarStyle as Style,
+    };
 
     fn look(style: Style) -> Look {
         Look {
@@ -3020,5 +3125,111 @@ mod tests {
         assert_eq!(split("—"), ("—", ""));
         // An uptime stays whole.
         assert_eq!(split("5 d 14 h"), ("5 d 14 h", ""));
+    }
+
+    #[test]
+    fn background_card_respects_all_styles_heights_and_vertical_column() {
+        let groups = [single("CPU", "41%"), single("MEM", "72%")];
+        let base = Look {
+            background_enabled: true,
+            background_color_mode: TaskbarBackgroundColorMode::Custom,
+            background_color: [0x18, 0x18, 0x1B],
+            background_opacity: 80,
+            ..look(Style::Labels)
+        };
+        // Off by default leaves layout geometry untouched.
+        let off = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
+        assert!(off.background.is_none());
+
+        for style in [
+            Style::Labels,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            for height in [48, 40, 32] {
+                let current = Look { style, ..base };
+                let layout = lay_out(&groups, height, 1., current, &Even, None);
+                assert_eq!(
+                    layout.width,
+                    lay_out(&groups, height, 1., look(style), &Even, None).width
+                );
+                let bg = layout.background.expect("background enabled");
+                assert!(bg.rect[0] >= 0 && bg.rect[1] >= 0);
+                assert!(bg.rect[2] <= layout.width && bg.rect[3] <= layout.height);
+                assert!(bg.rect[2] > bg.rect[0] && bg.rect[3] > bg.rect[1]);
+                assert!(bg.radius >= 0. && bg.radius <= 6.);
+                assert_eq!(bg.opacity, 80);
+                assert_eq!(bg.mode, TaskbarBackgroundColorMode::Custom);
+                assert_eq!(bg.color, [0x18, 0x18, 0x1B]);
+                assert!(!layout.spots.is_empty());
+                assert!(!layout.lit.is_empty());
+                if height == 48 {
+                    let expected_y = if style == Style::Curves {
+                        (2, 46)
+                    } else {
+                        (4, 44)
+                    };
+                    assert_eq!((bg.rect[1], bg.rect[3]), expected_y);
+                } else if height == 40 {
+                    assert_eq!((bg.rect[1], bg.rect[3]), (2, 38));
+                } else {
+                    assert_eq!((bg.rect[1], bg.rect[3]), (1, 31));
+                }
+            }
+            // Vertical taskbar column.
+            let col = lay_out_column(&groups, 64, 1., Look { style, ..base }, &Even, None, 400);
+            let bg = col.background.expect("vertical background enabled");
+            assert!(bg.rect[0] >= 0 && bg.rect[1] >= 0);
+            assert!(bg.rect[2] <= col.width && bg.rect[3] <= col.height);
+            assert!(bg.rect[2] > bg.rect[0] && bg.rect[3] > bg.rect[1]);
+        }
+
+        // Large Curves on a 40 px horizontal taskbar keeps its tile fully inside the card.
+        let large_curves_40 = lay_out(
+            &groups,
+            40,
+            1.,
+            Look {
+                style: Style::Curves,
+                size: TaskbarSize::Large,
+                ..base
+            },
+            &Even,
+            None,
+        );
+        let bg40 = large_curves_40
+            .background
+            .expect("40 px Large Curves background enabled");
+        for tile in &large_curves_40.tiles {
+            assert!(
+                bg40.rect[1] <= tile.rect[1] && bg40.rect[3] >= tile.rect[3],
+                "card {:?} must contain tile {:?}",
+                bg40.rect,
+                tile.rect
+            );
+        }
+
+        // Truncated (+N) layout keeps background card fitted to the trimmed width.
+        let many_groups = [
+            groups[0].clone(),
+            groups[1].clone(),
+            single("GPU", "63%"),
+            single("NET", "12M"),
+        ];
+        let full_many = lay_out(&many_groups, 48, 1., base, &Even, None);
+        let cut = lay_out_within(
+            &many_groups,
+            48,
+            1.,
+            base,
+            &Even,
+            None,
+            full_many.width - 10,
+        );
+        assert!(!cut.cut.is_empty(), "expected readings to be truncated");
+        assert!(cut.more.is_some(), "expected +N mark in truncated layout");
+        let bg = cut.background.expect("truncated background enabled");
+        assert!(bg.rect[2] <= cut.width && bg.rect[3] <= cut.height);
     }
 }
