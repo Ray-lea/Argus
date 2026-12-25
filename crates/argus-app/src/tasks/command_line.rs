@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
+use argus_core::command_line::quote;
 use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
 use windows::Win32::Globalization::{CSTR_EQUAL, CSTR_LESS_THAN, CompareStringOrdinal};
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
@@ -12,7 +13,7 @@ use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject}
 use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 use windows::core::PCWSTR;
 
-use super::tokens::{quote, wide};
+use super::tokens::wide;
 use super::{Existing, TaskError, environment_block, environment_entries, split_command};
 
 /// What `CreateProcess*` starts by itself: images (a screen saver is one), and

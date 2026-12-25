@@ -1,6 +1,7 @@
 use super::state::Result;
 use crate::security::token_user;
 use crate::util::{Handle, wide};
+use argus_core::command_line::quote;
 use std::ffi::c_void;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -29,23 +30,6 @@ use windows::core::{PCWSTR, PWSTR};
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn ProcessIdToSessionId(pid: u32, session: *mut u32) -> i32;
-}
-
-pub fn quote(value: &str) -> String {
-    let mut result = String::from("\"");
-    let mut slashes = 0;
-    for c in value.chars() {
-        if c == '\\' {
-            slashes += 1;
-            continue;
-        }
-        result.push_str(&"\\".repeat(if c == '"' { slashes * 2 + 1 } else { slashes }));
-        slashes = 0;
-        result.push(c);
-    }
-    result.push_str(&"\\".repeat(slashes * 2));
-    result.push('"');
-    result
 }
 
 pub fn system_directory() -> Result<std::path::PathBuf> {
@@ -737,12 +721,6 @@ mod tests {
             standard_shell_token(elevated.0, own.0),
             Err(crate::taskmgr::errors::TaskmgrError::NoStandardToken)
         ));
-    }
-
-    #[test]
-    fn windows_arguments_are_quoted_without_shell_interpretation() {
-        assert_eq!(quote(r"C:\with space\"), "\"C:\\with space\\\\\"");
-        assert_eq!(quote("a\"b"), "\"a\\\"b\"");
     }
 
     fn integrity(token: HANDLE) -> u32 {

@@ -9,6 +9,7 @@ pub mod app_windows;
 #[cfg(windows)]
 pub(crate) mod bounded_worker;
 pub mod collector;
+pub mod command_line;
 pub mod connections;
 #[cfg(windows)]
 mod cpu;

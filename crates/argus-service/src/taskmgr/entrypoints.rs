@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
+use argus_core::command_line::quote;
 use argus_core::i18n::{Locale, text_in};
 use argus_core::tr;
 use windows::Win32::Foundation::{ERROR_CANCELLED, ERROR_ELEVATION_REQUIRED};
@@ -431,11 +432,7 @@ pub(super) fn read_failure(path: &Path, since: SystemTime) -> Option<Failure> {
 fn elevate(exe: &Path, args: &[String]) -> std::result::Result<(), Box<Failure>> {
     let helper = |error| Box::new(Failure::new(Step::Helper, error));
     let started = SystemTime::now();
-    let params = args
-        .iter()
-        .map(|s| launch::quote(s))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let params = args.iter().map(|s| quote(s)).collect::<Vec<_>>().join(" ");
     let directory = launch::system_directory().map_err(helper)?;
     let code = crate::uac::run(&crate::uac::Request {
         exe,

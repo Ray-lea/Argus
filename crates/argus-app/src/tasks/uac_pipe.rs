@@ -8,6 +8,7 @@
 //! a one-shot `ShellExecuteExW("runas")` helper that receives its request over
 //! a single-instance local pipe bound to the spawned helper PID.
 
+use argus_core::command_line::quote;
 use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{
     ERROR_ALREADY_EXISTS, ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, GENERIC_READ, GENERIC_WRITE,
@@ -47,7 +48,7 @@ use super::credentials::{
 use super::options::{TaskIdentity, TaskOptions};
 use super::tokens::{
     Handle, current_session_id, launch_administrator_all_privileges, launch_as_system,
-    launch_as_trusted_installer, quote, token_user_sid_string, wide,
+    launch_as_trusted_installer, token_user_sid_string, wide,
 };
 use super::{ErrorKind, TaskError, activate, run_worker, standard};
 
