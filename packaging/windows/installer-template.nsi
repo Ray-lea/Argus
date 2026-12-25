@@ -13,6 +13,9 @@ ManifestDPIAwareness PerMonitorV2
 !else
   ; Set the compression algorithm. We default to LZMA.
   SetCompressor /SOLID "{{compression}}"
+  ; In MB. The default of 8 misses what repeats across a program of this size.
+  ; The running installer needs as much memory.
+  SetCompressorDictSize 32
 !endif
 
 !include MUI2.nsh
