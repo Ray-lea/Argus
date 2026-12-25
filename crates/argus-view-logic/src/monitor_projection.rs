@@ -3135,6 +3135,7 @@ mod tests {
 
     #[test]
     fn a_fan_keeps_its_number_while_it_stands_still() {
+        crate::catalog::register();
         let fan = Reading {
             metric: Metric::BoardFan,
             device: Some(fan_key(1)),

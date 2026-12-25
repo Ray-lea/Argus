@@ -1097,6 +1097,21 @@ mod tests {
         unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
     }
 
+    /// Registers the class of the test windows. Every test that creates one calls this, directly
+    /// or through `spawn_window_thread`: the tests run in any order, or alone.
+    fn register_test_class() {
+        static CLASS: OnceLock<()> = OnceLock::new();
+        CLASS.get_or_init(|| unsafe {
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(test_wndproc),
+                hInstance: GetModuleHandleW(None).unwrap().into(),
+                lpszClassName: w!("ArgusTestAppWindow"),
+                ..Default::default()
+            };
+            assert_ne!(RegisterClassW(&wc), 0, "register the test window class");
+        });
+    }
+
     fn spawn_window_thread(
         desktop: usize,
         ex_style: WINDOW_EX_STYLE,
@@ -1105,17 +1120,8 @@ mod tests {
         let (ready_tx, ready_rx) = mpsc::channel();
         let handle = std::thread::spawn(move || unsafe {
             enter_isolated_desktop(desktop);
-            static CLASS: OnceLock<()> = OnceLock::new();
+            register_test_class();
             let hinstance = GetModuleHandleW(None).unwrap();
-            CLASS.get_or_init(|| {
-                let wc = WNDCLASSW {
-                    lpfnWndProc: Some(test_wndproc),
-                    hInstance: hinstance.into(),
-                    lpszClassName: w!("ArgusTestAppWindow"),
-                    ..Default::default()
-                };
-                let _ = RegisterClassW(&wc);
-            });
             let hwnd = CreateWindowExW(
                 ex_style,
                 w!("ArgusTestAppWindow"),
@@ -1943,6 +1949,7 @@ mod tests {
                 let (done_tx, done_rx) = mpsc::channel::<()>();
                 let join = std::thread::spawn(move || unsafe {
                     enter_isolated_desktop(desktop);
+                    register_test_class();
                     let hinstance = GetModuleHandleW(None).unwrap();
                     let hwnd = CreateWindowExW(
                         ex,

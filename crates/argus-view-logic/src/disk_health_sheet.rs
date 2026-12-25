@@ -808,6 +808,7 @@ mod tests {
 
     #[test]
     fn a_usb_link_names_the_fastest_only_when_running_slower() {
+        crate::catalog::register();
         let link = |speed, capable| UsbLink {
             speed,
             super_speed_capable: capable,
