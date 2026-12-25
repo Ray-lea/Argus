@@ -332,6 +332,7 @@ dependencies = [
  "image",
  "log",
  "minisign-verify",
+ "miniz_oxide 0.9.1",
  "raw-window-handle",
  "reqwest 0.13.5",
  "rfd",

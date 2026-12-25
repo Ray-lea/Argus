@@ -27,6 +27,17 @@ impl Text {
     }
 }
 
+/// The text of a file that the build script of the calling crate packed
+/// (`packed_text::file`), by its file name.
+#[macro_export]
+macro_rules! packed_text {
+    ($name:literal) => {{
+        static TEXT: $crate::packed::Text =
+            $crate::packed::Text::new(include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".z")));
+        TEXT.read()
+    }};
+}
+
 #[cfg(test)]
 mod tests {
     use super::Text;

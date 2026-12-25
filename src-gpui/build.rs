@@ -2,11 +2,18 @@
 mod app_resource;
 #[path = "../build-support/build-version.rs"]
 mod build_version;
+#[path = "../build-support/packed-text.rs"]
+mod packed_text;
 #[path = "../build-support/windows-runtime.rs"]
 mod windows_runtime;
 
 fn main() {
     windows_runtime::configure();
+    for language in packed_text::LANGUAGES {
+        packed_text::file(&format!("changelog/{language}.md"));
+    }
+    packed_text::file("LICENSE");
+    packed_text::file("THIRD-PARTY-NOTICES.txt");
     let version = build_version::detect();
     println!("cargo:rustc-env=ARGUS_VERSION={}", version.full);
     println!("cargo:rustc-env=ARGUS_BUILD_NUMBER={}", version.build);

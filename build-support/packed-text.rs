@@ -1,6 +1,8 @@
 //! Text compiled into the programs, deflated here and inflated by
-//! `argus_core::packed` where it is first shown: the translation catalogs
-//! would take several megabytes as they are in the repository.
+//! `argus_core::packed` where it is first shown: the translation catalogs,
+//! the changelogs and the licence texts would take several megabytes as they
+//! are in the repository.
+#![allow(dead_code)] // No build script uses all of it.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -10,7 +12,7 @@ use std::{
 
 /// The interface languages, as their folders in `locales/` are named, in the
 /// order of `argus_core::i18n::Locale::ALL`.
-const LANGUAGES: [&str; 15] = [
+pub const LANGUAGES: [&str; 15] = [
     "zh-CN", "zh-TW", "en-US", "es-ES", "de-DE", "ja-JP", "ko-KR", "fr-FR", "ru-RU", "tr-TR",
     "pt-BR", "it-IT", "he-IL", "uk-UA", "ar-SA",
 ];
@@ -65,6 +67,17 @@ pub fn catalogs(name: &str, files: &[(&str, &str)]) {
         code += &include(format!("{name}-{language}.z"), join(texts.collect()));
     }
     fs::write(output(&format!("{name}.rs")), code + "])").unwrap();
+}
+
+/// Packs one file of the repository as `<file name>.z`.
+pub fn file(path: &str) {
+    let path = source(path);
+    let name = path.file_name().unwrap().to_str().unwrap();
+    fs::write(
+        output(&format!("{name}.z")),
+        deflate(&fs::read(&path).unwrap()),
+    )
+    .unwrap();
 }
 
 /// Nested objects become dotted keys: `{"tray": {"quit": "…"}}` is `tray.quit`.

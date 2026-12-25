@@ -379,12 +379,12 @@ impl Desktop {
             "update" => (String::new(), String::new(), None),
             "license" => (
                 "GNU Affero General Public License".into(),
-                include_str!("../../../LICENSE").into(),
+                argus_core::packed_text!("LICENSE").into(),
                 None,
             ),
             "notices" => (
                 label("settings.about.notices.dialog"),
-                include_str!("../../../THIRD-PARTY-NOTICES.txt").into(),
+                argus_core::packed_text!("THIRD-PARTY-NOTICES.txt").into(),
                 None,
             ),
             "shortcuts" => (label("settings.shortcuts.title"), String::new(), None),
