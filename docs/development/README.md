@@ -230,6 +230,7 @@ cargo run -p argus-core --example gpu_diagnostics --release -- <PID> 10 # 连续
 cargo run -p argus-core --example gpu_compute --release          # NVIDIA Turing 及以上：有界 CUDA 测试负载
 cargo run -p argus-core --example app_windows --release          # 归入“应用”的进程（拥有任务栏窗口）与查找耗时
 cargo run -p argus-core --example sessions --release             # 有用户登录的会话、各会话的进程数与枚举耗时
+cargo run -p argus-core --example signatures --release           # 检查正在运行的程序的签名：各状态的文件数与耗时，以及命中缓存文件时的耗时
 cargo run -p argus-core --example history --release -- 60        # 记录 60 秒历史：每次采样的开销、每帧大小、查询耗时
 cargo run -p argus-core --example history_switch --release -- <历史目录的副本> # 历史页各时间范围（5 分钟至 7 天）按图表宽度查询的耗时
 cargo run -p argus-core --example cpu_identity --release         # CPU 型号、基准频率及其来源、处理器数与 Windows 报告的空闲状态驻留
