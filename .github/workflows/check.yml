@@ -19,6 +19,28 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Whether a pull request touches anything the Rust jobs read. Their `if`
+  # runs them unless this says no: without an answer, as in the workflows that
+  # call this one or after a failure here, they run.
+  scope:
+    name: Scope of the change
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.files.outputs.rust }}
+    steps:
+      # The pull request merged into its base: the first parent is the base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - id: files
+        run: node scripts/ci-scope.mjs HEAD^1 HEAD
+
   commits:
     name: Commit messages
     if: github.event_name == 'pull_request'
@@ -104,6 +126,8 @@ jobs:
 
   clippy:
     name: Clippy, dependencies and notices
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.rust != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -144,6 +168,8 @@ jobs:
 
   test:
     name: Rust tests
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.rust != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
