@@ -134,6 +134,19 @@
 
 需要同时运行第二个官网开发服务器时，把 `ARGUS_NEXT_DIR` 设为另一个目录（如 `.next-<名称>`），并用 `start-website.bat dev --port <端口>` 换用其他端口。用完后删除该目录，并撤销 Next.js 在 `website/tsconfig.json` 的 `include` 中加入的对应项。`website/scripts/build.mjs` 构建时忽略该变量，始终使用 `.next`。
 
+## 模糊测试
+
+以下变量由名称以 `fuzz_` 开头的测试读取，用法见[模糊测试](README.md#模糊测试)。`scripts/fuzz.mjs` 设置前三个变量：
+
+| 变量 | 取值 | 作用 |
+| --- | --- | --- |
+| `ARGUS_FUZZ_SECONDS` | 正整数（秒） | 每个目标运行的时间；未设置时运行固定的次数 |
+| `ARGUS_FUZZ_SEED` | 非负整数 | 随机种子，默认 1 |
+| `ARGUS_FUZZ_OUT` | 目录 | 保存失败的输入 |
+| `ARGUS_FUZZ_INPUT` | 文件路径 | 只运行该文件中的输入 |
+
+`argus-plugin` 的目标只读取 `ARGUS_FUZZ_SECONDS` 与 `ARGUS_FUZZ_SEED`。
+
 ## 仅供个别测试使用
 
 以下变量只被标有 `#[ignore]` 或需要特定环境的测试读取，日常的 `cargo test` 不需要它们。
@@ -143,7 +156,6 @@
 
 | 变量 | 取值 | 包 | 测试 |
 | --- | --- | --- | --- |
-| `ARGUS_FUZZ_SECONDS` | 秒数，默认 2 | `argus-plugin` | `no_file_breaks_the_reader` |
 | `ARGUS_SERVICE_SOAK_SECONDS` | 5–300 的整数 | `argus-service` | `slow_native_reads_leave_the_pipe_responsive_and_keep_recent_snapshots` |
 | `ARGUS_TASKBAR_SAMPLES` | PNG 输出路径 | `argus` | `cargo test -p argus --lib taskbar_samples -- --ignored` |
 | `ARGUS_TASKBAR_PARTS` | 正整数（采样次数） | `argus` | `cargo test -p argus --lib read_this_desktops_taskbars -- --ignored` |
@@ -161,7 +173,6 @@
 
 各变量在测试中的作用：
 
-- `ARGUS_FUZZ_SECONDS`：语言插件解析的变异测试持续的秒数，每晚的工作流设为 300。
 - `ARGUS_SERVICE_SOAK_SECONDS`：慢读取阶段持续的秒数。
 - `ARGUS_TASKBAR_SAMPLES`：测试输出任务栏监控各样式的样张，另存一张放大 4 倍的图。
 - `ARGUS_TASKBAR_PARTS`：只读读取当前桌面各任务栏的部件位置与耗时，不修改任务栏。

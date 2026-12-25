@@ -582,3 +582,29 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+    use argus_fuzz::Fuzz;
+
+    #[test]
+    fn fuzz_process_disk_records() {
+        let mut query = DiskQuery::default();
+        let len = query_system_information(SYSTEM_INFORMATION_CLASS(148), &mut query.buf)
+            .unwrap_or_default()
+            .min(24 << 10);
+        let mut seeds = vec![vec![0u8; 512]];
+        seeds.push(unsafe { std::slice::from_raw_parts(query.buf.as_ptr(), len) }.to_vec());
+        Fuzz::new("core-disk-records", seeds).run(|bytes| {
+            let _ = decode(bytes);
+            let word = |at: usize| {
+                bytes
+                    .get(at..at + 8)
+                    .map_or(0, |b| u64::from_le_bytes(b.try_into().unwrap()))
+                    as usize
+            };
+            let _ = standard_trailer(bytes, word(0), word(8), word(16), word(24));
+        });
+    }
+}

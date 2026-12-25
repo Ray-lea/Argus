@@ -275,3 +275,82 @@ pub(crate) mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use super::tests::{DATA, DATA_SIG, keys, pq_key};
+    use super::{Signatures, verify_signed, verify_update};
+    use argus_update_signature::{Arch, Artifact};
+    use base64::{Engine, engine::general_purpose::STANDARD};
+
+    /// Signatures are read before anything about them is known to be true:
+    /// a proxy can send any text.
+    #[test]
+    fn fuzz_update_signatures() {
+        let artifact = Artifact::Installer(Arch::X64);
+        let pq = pq_key().sign(artifact, "1.2.3", DATA).unwrap();
+        let trusted = keys(Some(&pq_key()), true);
+        assert!(
+            verify_update(
+                DATA,
+                Signatures {
+                    minisign: DATA_SIG,
+                    pq: Some(&pq)
+                },
+                &trusted,
+                artifact,
+                "1.2.3"
+            )
+            .is_ok()
+        );
+        let plain = STANDARD.decode(DATA_SIG).unwrap();
+        argus_fuzz::Fuzz::new(
+            "host-update-signatures",
+            [
+                plain,
+                DATA_SIG.as_bytes().to_vec(),
+                STANDARD.decode(&pq).unwrap(),
+            ],
+        )
+        .words(&[
+            "untrusted comment: ",
+            "trusted comment: ",
+            "\n",
+            "\r\n",
+            "\tversion:1.2.3",
+            "RUQ",
+            "=",
+            "é",
+        ])
+        .run(|input| {
+            let whole = STANDARD.encode(input);
+            let text = String::from_utf8_lossy(input);
+            for minisign in [whole.as_str(), &text] {
+                if verify_signed(DATA, minisign, &trusted.minisign, "1.2.3").is_ok() {
+                    // All but the untrusted comment is as it was signed.
+                    let lines = |base64: &str| {
+                        let text =
+                            String::from_utf8(STANDARD.decode(base64.trim()).unwrap()).unwrap();
+                        text.lines()
+                            .skip(1)
+                            .take(3)
+                            .map(str::to_owned)
+                            .collect::<Vec<_>>()
+                    };
+                    assert_eq!(lines(minisign), lines(DATA_SIG));
+                }
+                let _ = verify_signed(DATA, DATA_SIG, minisign, "1.2.3");
+                let signatures = Signatures {
+                    minisign: DATA_SIG,
+                    pq: Some(minisign),
+                };
+                if verify_update(DATA, signatures, &trusted, artifact, "1.2.3").is_ok() {
+                    assert_eq!(
+                        STANDARD.decode(minisign.trim()).unwrap(),
+                        STANDARD.decode(&pq).unwrap()
+                    );
+                }
+            }
+        });
+    }
+}

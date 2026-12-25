@@ -49,3 +49,6 @@ pub mod update_notice;
 pub mod value_format;
 pub mod views;
 pub mod visibility;
+
+#[cfg(test)]
+mod fuzz;

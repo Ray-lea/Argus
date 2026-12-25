@@ -317,6 +317,7 @@ dependencies = [
  "anyhow",
  "argus-app",
  "argus-core",
+ "argus-fuzz",
  "argus-plugin",
  "argus-service",
  "argus-update-signature",
@@ -355,6 +356,7 @@ version = "0.9.2"
 dependencies = [
  "anyhow",
  "argus-core",
+ "argus-fuzz",
  "argus-plugin",
  "argus-service",
  "log",
@@ -371,12 +373,20 @@ name = "argus-core"
 version = "0.9.2"
 dependencies = [
  "arc-swap",
+ "argus-fuzz",
  "log",
  "miniz_oxide 0.9.1",
  "png",
  "serde",
  "serde_json",
  "windows 0.101.0",
+]
+
+[[package]]
+name = "argus-fuzz"
+version = "0.9.2"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -402,6 +412,7 @@ name = "argus-service"
 version = "0.9.2"
 dependencies = [
  "argus-core",
+ "argus-fuzz",
  "embed-resource",
  "reqwest 0.13.5",
  "serde",
@@ -440,6 +451,7 @@ name = "argus-view-logic"
 version = "0.9.2"
 dependencies = [
  "argus-core",
+ "argus-fuzz",
  "argus-plugin",
  "base64 0.23.1",
  "log",

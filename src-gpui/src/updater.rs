@@ -1807,6 +1807,31 @@ pub fn open_release_page(version: &str) -> Result<(), String> {
     crate::shell::open_url(&format!("{REPO}/releases/tag/v{version}"))
 }
 
+/// The rest of what a manifest or a notes file holds.
+#[cfg(test)]
+pub(crate) fn fuzz_manifest(raw: serde_json::Value) {
+    let keys = crate::update_signature::tests::keys(None, false);
+    for interface in ["zh-CN", "pt-BR", ""] {
+        std::hint::black_box(notes_locale(&raw, interface));
+    }
+    if let Some(notes) = signed_notes(&raw) {
+        let _ = std::hint::black_box(open_notes(&notes, &keys, "1.2.3", Some("zh-CN")));
+    }
+    // As if it had been signed.
+    if let Ok(payload) = serde_json::from_value::<NotesPayload>(raw.clone()) {
+        std::hint::black_box(payload.releases.len());
+    }
+    signed_notes_in(raw);
+}
+
+#[cfg(test)]
+pub(crate) fn fuzz_text(text: &str) {
+    if let Ok(proxy) = normalize_proxy(text) {
+        let _ = std::hint::black_box(via("https://github.com/a/b", Some(&proxy)));
+    }
+    let _ = std::hint::black_box((via(text, None), file_name(text)));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

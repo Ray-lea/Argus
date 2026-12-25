@@ -536,3 +536,41 @@ mod tests {
         assert!(report.summary.truncated && report.summary.error.is_some());
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+
+    /// What the handle worker prints: another process, killed at any byte.
+    #[test]
+    fn fuzz_handle_lines() {
+        let seeds = [
+            format!("{PREFIX}{{\"paths\":[\"C:\\\\a\"],\"after\":null}}\nnoise\n{PREFIX}[1,2]\n"),
+            format!("{PREFIX}{{}}\r\n{PREFIX}"),
+        ];
+        argus_fuzz::Fuzz::new("service-handle-lines", seeds)
+            .words(&[PREFIX, "\n", "{\"paths\":[", "null"])
+            .run(|input| {
+                for limit in [16, MAX_LINE] {
+                    let mut whole = input.to_vec();
+                    let lines = decode_lines::<serde_json::Value>(&mut whole, limit);
+                    // Read in two parts, the lines are the same.
+                    let (first, rest) = input.split_at(input.len() / 2);
+                    let mut parts = first.to_vec();
+                    let halves = decode_lines::<serde_json::Value>(&mut parts, limit).and_then(
+                        |mut read| {
+                            parts.extend_from_slice(rest);
+                            read.extend(decode_lines::<serde_json::Value>(&mut parts, limit)?);
+                            Ok(read)
+                        },
+                    );
+                    if let (Ok(lines), Ok(halves)) = (&lines, &halves) {
+                        assert_eq!(lines, halves);
+                        assert_eq!(whole, parts);
+                    }
+                }
+                let mut request = input.to_vec();
+                let _ = decode_lines::<WorkerRequest>(&mut request, MAX_LINE);
+            });
+    }
+}

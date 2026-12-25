@@ -1271,3 +1271,126 @@ mod category_tests {
         }
     }
 }
+
+#[cfg(all(test, windows))]
+mod fuzz {
+    use super::*;
+
+    fn block(path: &str) -> Vec<u8> {
+        let path = wide(path);
+        unsafe {
+            let size = GetFileVersionInfoSizeW(PCWSTR(path.as_ptr()), None);
+            let mut data = vec![0u8; size as usize];
+            GetFileVersionInfoW(PCWSTR(path.as_ptr()), None, size, data.as_mut_ptr().cast())
+                .unwrap();
+            data
+        }
+    }
+
+    unsafe extern "system" {
+        fn BeginUpdateResourceW(file: PCWSTR, delete: i32) -> isize;
+        fn UpdateResourceW(
+            update: isize,
+            kind: usize,
+            name: usize,
+            language: u16,
+            data: *const u8,
+            size: u32,
+        ) -> i32;
+        fn EndUpdateResourceW(update: isize, discard: i32) -> i32;
+    }
+
+    /// A program file whose version resource can be replaced: never run.
+    struct Program {
+        path: std::path::PathBuf,
+        bytes: Vec<u8>,
+        /// Where the resource and the entry that says its size are.
+        data: usize,
+        entry: usize,
+        room: usize,
+    }
+
+    impl Program {
+        fn new(name: &str, room: usize) -> Self {
+            let root = std::env::var("SystemRoot").unwrap();
+            let folder =
+                std::env::temp_dir().join(format!("argus-fuzz-version-{}", std::process::id()));
+            std::fs::create_dir_all(&folder).unwrap();
+            let path = folder.join(name);
+            std::fs::write(
+                &path,
+                std::fs::read(format!(r"{root}\System32\where.exe")).unwrap(),
+            )
+            .unwrap();
+            let mark: Vec<u8> = (0..room).map(|i| (i * 31 % 251) as u8).collect();
+            let wpath = wide(&path.to_string_lossy());
+            unsafe {
+                let update = BeginUpdateResourceW(PCWSTR(wpath.as_ptr()), 1);
+                assert_ne!(update, 0);
+                assert_ne!(
+                    UpdateResourceW(update, 16, 1, 0x409, mark.as_ptr(), room as u32),
+                    0
+                );
+                assert_ne!(EndUpdateResourceW(update, 0), 0);
+            }
+            let bytes = std::fs::read(&path).unwrap();
+            let data = bytes.windows(room).position(|w| w == mark).unwrap();
+            // The one resource data entry left: RVA, size, code page 0, reserved 0.
+            let size = (room as u32).to_le_bytes();
+            let entry = (0..data)
+                .rev()
+                .find(|&at| bytes[at..at + 4] == size && bytes[at + 4..at + 12] == [0; 8])
+                .unwrap();
+            Self {
+                path,
+                bytes,
+                data,
+                entry,
+                room,
+            }
+        }
+
+        fn set(&mut self, resource: &[u8]) {
+            let size = resource.len().min(self.room);
+            self.bytes[self.entry..self.entry + 4].copy_from_slice(&(size as u32).to_le_bytes());
+            let place = &mut self.bytes[self.data..self.data + self.room];
+            place.fill(0);
+            place[..size].copy_from_slice(&resource[..size]);
+            std::fs::write(&self.path, &self.bytes).unwrap();
+        }
+    }
+
+    impl Drop for Program {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(self.path.parent().unwrap());
+        }
+    }
+
+    /// The version resource of any program that runs, damaged in the file and
+    /// read through Windows, as `version_info` gets it.
+    #[test]
+    fn fuzz_version_files() {
+        let root = std::env::var("SystemRoot").unwrap();
+        let mut program = Program::new("fuzz.exe", 4096);
+        let seeds = [r"System32\kernel32.dll", r"System32\notepad.exe"].map(|name| {
+            let block = block(&format!(r"{root}\{name}"));
+            let length = u16::from_le_bytes([block[0], block[1]]) as usize;
+            block[..length.min(block.len())].to_vec()
+        });
+        // The whole path works before it is damaged.
+        program.set(&seeds[0]);
+        let read = version_info(&program.path.to_string_lossy());
+        assert_eq!(
+            read.company.as_deref(),
+            Some("Microsoft Corporation"),
+            "{read:?}"
+        );
+        argus_fuzz::Fuzz::new("core-version-files", seeds)
+            .longest(4096)
+            .cases(50)
+            .run(|input| {
+                program.set(input);
+                std::hint::black_box(version_info(&program.path.to_string_lossy()));
+            });
+    }
+}

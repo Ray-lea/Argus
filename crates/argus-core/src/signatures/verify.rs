@@ -558,3 +558,16 @@ mod tests {
         ));
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use argus_fuzz::Fuzz;
+
+    /// The headers of programs on disk.
+    #[test]
+    fn fuzz_program_header() {
+        let own = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        Fuzz::new("core-program-header", [own[..8192].to_vec()])
+            .run(|bytes| drop(super::has_signature(&mut std::io::Cursor::new(bytes))));
+    }
+}

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "crates/argus-view-logic", "src-gpui", "tools/window-probe", "tools/update-signer", "crates/argus-update-signature", "crates/argus-plugin", "tools/plugin-cli"]
+members = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "crates/argus-view-logic", "src-gpui", "tools/window-probe", "tools/update-signer", "crates/argus-update-signature", "crates/argus-plugin", "tools/plugin-cli", "crates/argus-fuzz"]
 default-members = ["src-gpui"]
 exclude = ["vendor/gpui", "vendor/gpui_platform_windows", "vendor/gpui_renderer_d3d11"]
 
@@ -141,6 +141,10 @@ debug = false
 # ~125. At level 2 a one-line change in the interface crate rebuilds in about
 # a minute, nearly all of it code generation of that one crate.
 [profile.dev.package.argus]
+opt-level = 2
+
+# Only its own work, damaging inputs, is to take little of a target's time.
+[profile.dev.package.argus-fuzz]
 opt-level = 2
 
 # The interface's logic outside GPUI (process rows, columns, formats), which

@@ -296,3 +296,38 @@ mod tests {
         time("-9999-01-01T00:00:00Z");
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    /// The time a settings file says it was exported at, as the dialog that
+    /// asks before importing shows it (`confirm_import_config`).
+    #[test]
+    fn fuzz_import_dialog_time() {
+        let file = |stamp: &str| {
+            serde_json::json!({"argusConfig": 1, "appVersion": "0.9.1", "exportedAt": stamp, "settings": {}, "preferences": {}})
+                .to_string()
+        };
+        argus_fuzz::Fuzz::new(
+            "host-import-time",
+            [
+                "2026-12-10T12:00:00+08:00",
+                "9999-12-31T01:00:00Z",
+                "0000-01-01T00:00:00Z",
+            ],
+        )
+        .words(&[
+            "9999-12-31",
+            "0000-01-01",
+            "T23:59:59",
+            "Z",
+            "+23:59",
+            "-23:59",
+        ])
+        .longest(40)
+        .run(|input| {
+            let bytes = file(&String::from_utf8_lossy(input));
+            let imported = argus_app::settings::transfer::parse(bytes.as_bytes()).unwrap();
+            std::hint::black_box(super::exported_at(&imported));
+        });
+    }
+}

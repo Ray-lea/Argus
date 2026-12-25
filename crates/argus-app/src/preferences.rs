@@ -419,3 +419,38 @@ mod tests {
         assert!(!placement([0, 0, 0, 800]).valid());
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+
+    #[test]
+    fn fuzz_preferences_file() {
+        argus_fuzz::Fuzz::new(
+            "app-preferences",
+            [
+                &br#"{"values":{"page":"history","processes.columns":["cpu"]},"window":{"rect":[-1920,0,-20,1040],"maximized":true}}"#[..],
+                br#"{"values":{},"window":null,"other":[1]}{"values""#,
+                br#"{"page":"history","rect":[0,0,100,100]}"#,
+            ],
+        )
+        .json()
+        .words(&["-2147483648", "2147483647", "null", "{", "}"])
+        .run(|input| {
+            let (contents, _) = parse(input);
+            let root = match contents {
+                Contents::Intact(root) => root,
+                Contents::Trailing { root, end } => {
+                    assert!(end <= input.len());
+                    root
+                }
+                Contents::Unreadable => return,
+            };
+            std::hint::black_box(values_of(&root));
+            let window = root
+                .get("window")
+                .and_then(|w| serde_json::from_value::<WindowPlacement>(w.clone()).ok());
+            std::hint::black_box(window.is_some_and(WindowPlacement::valid));
+        });
+    }
+}

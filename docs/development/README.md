@@ -31,6 +31,7 @@ rustup override set stable-x86_64-pc-windows-msvc
 | `start.bat check` | 完整检查：文案、格式、文档、脚本测试、依赖特性、Clippy 与 Rust 测试 |
 | `pnpm verify [文件…]` | 只运行改动涉及的检查，见[按改动运行检查](#按改动运行检查) |
 | `pnpm docs:lint [文件…]` | 检查文档，见[文档规范](docs-style.md#检查工具) |
+| `node scripts/fuzz.mjs [目标…]` | 限时运行模糊测试，见[模糊测试](#模糊测试) |
 | `start.bat build` | 构建原生程序 `target/release/argus.exe`，内含任务管理器辅助程序 |
 | `start.bat build installer` | 构建原生程序并生成 NSIS 安装包 |
 | `start.bat clean` | 清理应用产物，保留依赖缓存 |
@@ -74,6 +75,61 @@ rustup override set stable-x86_64-pc-windows-msvc
 - 持有全部状态的对象只引用不依赖它的状态类型：宿主的 `Host` 引用 `hotkey.rs` 与 `update_state.rs`，用到 `Host` 的系统接入放在 `shell/hotkey.rs` 与 `updater.rs`。
 
 脚本从源码文本中读取 `crate::` 与 `super::` 路径，不含仅在测试中编译的代码。经 `use super::*` 引入后直接使用的名称不计入，结果是实际依赖的下限。
+
+## 模糊测试
+
+读取外部数据的代码配有模糊测试：把真实样例随机改坏后交给解析代码，核对程序不崩溃、不停滞，也不因损坏的长度字段申请过大的内存。发布构建在 panic 时直接退出，因此这类缺陷会让 Argus 无法使用。
+
+每个目标是一个名称以 `fuzz_` 开头的普通 Rust 测试，与被测代码放在一起。`cargo test` 以固定种子运行固定的次数，不计时，结果与机器负载无关。需要更多用例时，用脚本限时运行：
+
+```powershell
+node scripts/fuzz.mjs                                     # 全部目标，每个 60 秒
+node scripts/fuzz.mjs history watch --seconds 600         # 名称含 history 或 watch 的目标，每个 10 分钟
+node scripts/fuzz.mjs --list                              # 列出目标
+```
+
+| 参数 | 作用 |
+| --- | --- |
+| `--seconds <秒>` | 每个目标运行的时间，默认 60 |
+| `--seed <整数>` | 随机种子，默认取当前时间；种子相同，用例的顺序也相同 |
+| `--jobs <个数>` | 同时运行的目标数，默认为处理器数的一半，最多 8 |
+| `--output <目录>` | 日志与失败输入的目录，默认 `target/fuzz` |
+
+限时运行时还检查停滞：同一输入连续三次都超过 1.5 秒视为失败，45 秒仍未返回则结束该目标。
+
+### 重现失败
+
+目标失败时输出失败的位置、调用栈和缩减后的输入，并把输入保存为 `<输出目录>/<名称>/<类型>-<序号>.bin`，其中名称为 `Fuzz::new` 的第一个参数。设置 `ARGUS_FUZZ_INPUT` 后，目标只运行这一个输入：
+
+```powershell
+$env:ARGUS_FUZZ_INPUT = "D:\Argus\target\fuzz\host-import-time\panic-0.bin"
+cargo test -p argus --lib fuzz_import_dialog_time -- --nocapture
+```
+
+修复后，为该输入另写一个说明问题的普通测试，与修复一同提交。
+
+### 新增目标
+
+目标用 `argus-fuzz` 编写，不需要登记，`scripts/fuzz.mjs` 按名称找到它：
+
+```rust
+#[test]
+fn fuzz_saved_columns() {
+    argus_fuzz::Fuzz::new("view-saved-columns", [r#"{"name":180}"#])
+        .json()
+        .run(|input| {
+            std::hint::black_box(parse(input));
+        });
+}
+```
+
+- 样例须是有效的输入，并覆盖格式的各个分支。`words` 给出格式中的关键字，`json` 让一半的用例改动 JSON 的值。
+- 数据带校验和时，目标先改动内容，再重算校验和，否则用例都停在校验处。
+- 被测代码接受数值而非字节时，用 `Fuzz::values` 与 `Source` 从输入中取值。
+- 单个用例较慢时用 `cases` 减少次数，使目标在 `cargo test` 中不超过约 1 秒。
+- 目标不得改动系统，也不得访问输入中的路径，因为路径可能指向网络位置。
+
+`argus-plugin` 的依赖受限，其目标 `fuzz_language_plugins` 不使用 `argus-fuzz`，但读取相同的[环境变量](environment.md#模糊测试)。
 
 ## 开发版
 

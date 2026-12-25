@@ -11,7 +11,7 @@ import { join, relative } from "node:path";
  * package folder. The tools are single-purpose programs and are left out
  * (the tests hold this list to Cargo.toml's members).
  */
-export const CRATES = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "crates/argus-view-logic", "src-gpui", "crates/argus-update-signature", "crates/argus-plugin"];
+export const CRATES = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "crates/argus-view-logic", "src-gpui", "crates/argus-update-signature", "crates/argus-plugin", "crates/argus-fuzz"];
 
 const IDENT = /[A-Za-z0-9_]/;
 const spaces = (text) => text.replace(/[^\n]/g, " ");

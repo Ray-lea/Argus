@@ -5,5 +5,6 @@
   "crates/argus-view-logic/src": [],
   "src-gpui/src": [],
   "crates/argus-update-signature/src": [],
-  "crates/argus-plugin/src": []
+  "crates/argus-plugin/src": [],
+  "crates/argus-fuzz/src": []
 }

@@ -1142,3 +1142,161 @@ fn an_empty_history_folder_answers_with_nothing_recorded() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// What a client, or anything else that can open the pipe, may send: MCP
+/// lines through the bridge's session, and requests as the instance reads
+/// them, answered from a recorded day.
+#[test]
+fn fuzz_automation_messages() {
+    use crate::automation::{mcp, protocol, tools};
+    use argus_core::startup::StartupItem;
+
+    struct Local(Fake);
+    impl mcp::Backend for Local {
+        fn ask(&mut self, query: &Query) -> Result<Value, String> {
+            // As it goes over the pipe.
+            let sent = serde_json::to_vec(&protocol::Request {
+                protocol: protocol::PROTOCOL,
+                query: query.clone(),
+            })
+            .unwrap();
+            let request = protocol::read_request(&sent).expect("the bridge's own request");
+            answer(&request.query, &self.0).map_err(|(_, message)| message)
+        }
+        fn now(&self) -> i64 {
+            NOW
+        }
+        fn offset_at(&self, ms: i64) -> i32 {
+            crate::automation::format::local_offset(ms)
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!("argus-mcp-fuzz-{}", std::process::id()));
+    history::prepare_directory(&dir, None).unwrap();
+    let mut recorder = history::HistoryRecorder::new(dir.clone());
+    for i in 0..40 {
+        let mut sample = Snapshot {
+            timestamp: NOW - 400_000 + i * 5_000,
+            ..Default::default()
+        };
+        sample.system.cpu = i as f32;
+        sample.processes = vec![row(100, 4, "browser.exe", 30., 900)];
+        recorder.record(&sample);
+    }
+    drop(recorder);
+    let mut fake = machine();
+    fake.history = Some(dir.clone());
+    fake.startup = vec![StartupItem::default()];
+    let mut backend = Local(fake);
+
+    let request = |query: Query| {
+        serde_json::to_vec(&protocol::Request {
+            protocol: protocol::PROTOCOL,
+            query,
+        })
+        .unwrap()
+    };
+    let (from, to) = (NOW - 500_000, NOW);
+    let mut seeds = vec![
+        request(Query::Overview),
+        request(Query::Startup),
+        request(Query::Process { pid: 100 }),
+        request(Query::HistoryMetrics { from, to }),
+        request(Query::HistoryEvents { from, to, limit: 5 }),
+        request(Query::HistoryMoment {
+            at: from + 200_000,
+            limit: 5,
+        }),
+        request(Query::HistoryProcesses {
+            from,
+            to,
+            sort: HistorySort::CpuPeak,
+            limit: 5,
+        }),
+        request(Query::HistorySeries {
+            metrics: SeriesMetrics::Keys(vec!["cpu".into(), "memUsed".into()]),
+            from,
+            to,
+            points: 60,
+        }),
+        request(Query::ProcessHistory {
+            pid: 100,
+            metrics: vec![ProcessMetric::Cpu, ProcessMetric::Network],
+            from,
+            to,
+            points: 60,
+        }),
+        request(Query::Processes {
+            sort: ProcessSort::Gpu,
+            limit: 5,
+            name: Some("Browser".into()),
+            by_name: true,
+        }),
+    ];
+    seeds.push(br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#.to_vec());
+    for tool in tools::list()["tools"].as_array().unwrap() {
+        let call = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": tool["name"],
+            "arguments": {"from": "2026-12-04T14:32", "to": "now", "at": "2026-12-04 10:00:05+08:00",
+                "keys": ["cpu"], "pid": 100, "sortBy": "cpu", "limit": 3, "points": 9},
+        }});
+        seeds.push(serde_json::to_vec(&call).unwrap());
+        seeds.push(serde_json::to_vec(&json!([call])).unwrap());
+    }
+    argus_fuzz::Fuzz::new("app-automation", seeds)
+        .json()
+        .words(&[
+            "9223372036854775807", "-9223372036854775808", "253402300799999", "from", "to", "at",
+            "0001-01-01T00:00:00Z", "9999-12-31T23:59:59+23:59", "now", "points", "limit", "null",
+        ])
+        .longest(16 << 10)
+        .run(|input| {
+            let mut session = mcp::Session::default();
+            let hello = br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#;
+            session.handle(hello, &mut backend);
+            for line in input.split(|&b| b == b'\n').take(4) {
+                if let Some(reply) = session.handle(line, &mut backend) {
+                    std::hint::black_box(serde_json::to_vec(&reply).unwrap());
+                }
+            }
+            if let Ok(request) = protocol::read_request(input) {
+                let _ = std::hint::black_box(answer(&request.query, &backend.0));
+            }
+        });
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Times and paths alone: what a model writes, and what programs are called.
+#[test]
+fn fuzz_automation_text() {
+    use crate::automation::format::{iso, parse_time, path};
+    let folders = [
+        (r"C:\Users\Contoso\AppData\Local".to_owned(), "LOCALAPPDATA"),
+        (r"\\contoso-files\home".to_owned(), "HOMESHARE"),
+        (HOME.to_owned(), "USERPROFILE"),
+    ];
+    argus_fuzz::Fuzz::new(
+        "app-automation-text",
+        [
+            "2026-12-04T14:32:05+08:00",
+            "2026-12-04 14:32",
+            "9999-12-31T23:59:60-23:59",
+            r"\\?\UNC\contoso-files\home\a",
+            r"C:\Users\Contoso\AppData\Local\x.exe",
+            r"\\?\C:\Users\Contoso",
+        ],
+    )
+    .words(&[
+        "T", "Z", "+", ":", r"\\?\", r"UNC\", "C:", "\\", "é", "\u{202e}",
+    ])
+    .run(|input| {
+        let text = String::from_utf8_lossy(input);
+        for offset in [0, 8 * 3600, -86_399] {
+            if let Some(at) = parse_time(&text, NOW, |_| offset) {
+                std::hint::black_box(iso(at, offset));
+            }
+        }
+        std::hint::black_box(path(&text, &folders));
+        std::hint::black_box(client_name(&text));
+    });
+}

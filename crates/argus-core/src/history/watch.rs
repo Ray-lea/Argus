@@ -520,6 +520,9 @@ fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
+#[cfg(test)]
+mod fuzz;
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;

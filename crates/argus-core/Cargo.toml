@@ -26,6 +26,9 @@ serde_json = "1.0.154"
 png = "0.18.1"
 windows = { workspace = true }
 
+[dev-dependencies]
+argus-fuzz = { path = "../argus-fuzz" }
+
 [[test]]
 name = "watch_bench"
 required-features = ["watch-bench"]

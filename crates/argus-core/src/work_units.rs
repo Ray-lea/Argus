@@ -924,3 +924,79 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+    use argus_fuzz::Fuzz;
+
+    /// Performance counter data of the Work Unit provider: browsers write it.
+    #[test]
+    fn fuzz_perf_block() {
+        let name = |text: &str| {
+            let mut units: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            units.extend([0, 0]);
+            while !units.len().is_multiple_of(8) {
+                units.push(0);
+            }
+            units
+        };
+        let mut instances = Vec::new();
+        for (text, pid) in [
+            ("WorkUnit|1|100|1005|Contoso - News", 7u32),
+            ("WorkUnit|2|100|1001|日本語", 7),
+        ] {
+            let name = name(text);
+            let mut one = ((8 + name.len()) as u32).to_le_bytes().to_vec();
+            one.extend(1u32.to_le_bytes());
+            one.extend(name);
+            for value in [pid, 100] {
+                one.extend(4u32.to_le_bytes());
+                one.extend(16u32.to_le_bytes());
+                one.extend(value.to_le_bytes());
+                one.extend([0; 4]);
+            }
+            instances.extend(one);
+        }
+        let mut block = 16u32.to_le_bytes().to_vec();
+        for word in [2u32, 1, 2, 8 + instances.len() as u32, 2] {
+            block.extend(word.to_le_bytes());
+        }
+        block.extend(instances);
+        let mut raw = ((48 + 16 + block.len()) as u32).to_le_bytes().to_vec();
+        raw.extend(1u32.to_le_bytes());
+        raw.resize(48, 0);
+        for word in [0, 6, 16 + block.len() as u32, 0] {
+            raw.extend(word.to_le_bytes());
+        }
+        raw.extend(block);
+        assert!(
+            !parse_perf_block(&raw).is_empty(),
+            "the seed reads as units"
+        );
+        Fuzz::new("core-perf-block", [raw])
+            .words(&["W\0o\0r\0k\0U\0n\0i\0t\0|\0"])
+            .run(|bytes| drop(parse_perf_block(bytes)));
+    }
+
+    /// Command lines of other processes.
+    #[test]
+    fn fuzz_command_line_roles() {
+        Fuzz::new(
+            "core-command-line-roles",
+            [
+                r#""C:\Contoso\app.exe" --type=renderer --extension-process --lang=en -- x"#,
+                r#"msedgewebview2.exe --embedded-browser-webview=1 --webview-exe-name=Contoso.exe --type=utility --utility-sub-type=network.mojom.NetworkService"#,
+                r#""C:\Program Files\Mozilla Firefox\firefox.exe" -contentproc -parentBuildID 1 -ipcHandle 2 {abc} 12 tab"#,
+            ],
+        )
+        .words(&["--type=", "--utility-sub-type=", "-contentproc", " -- ", "\\\"", "\"\"", "--webview-exe-name=", " tab"])
+        .run(|bytes| {
+            let line = String::from_utf8_lossy(bytes);
+            let _ = parse_role(&line);
+            let _ = parse_image_role(Some("chrome.exe"), &line);
+            #[cfg(windows)]
+            crate::webview::fuzz_hint(&line);
+        });
+    }
+}

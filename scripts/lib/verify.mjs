@@ -165,6 +165,7 @@ export const RUST_PACKAGE_PATHS = {
   "crates/argus-update-signature": "argus-update-signature",
   "crates/argus-plugin": "argus-plugin",
   "tools/plugin-cli": "argus-plugin-cli",
+  "crates/argus-fuzz": "argus-fuzz",
 };
 
 /** The workspace package a path belongs to, or null. */

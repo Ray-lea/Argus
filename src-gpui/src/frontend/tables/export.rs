@@ -298,3 +298,58 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use super::{inert, write_record};
+
+    /// The cells of a record as RFC 4180 reads them.
+    fn read_record(text: &str) -> Vec<String> {
+        let (mut cells, mut cell, mut quoted) = (Vec::new(), String::new(), false);
+        let mut chars = text
+            .strip_suffix("\r\n")
+            .expect("a whole record")
+            .chars()
+            .peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' if quoted && chars.peek() == Some(&'"') => cell.extend(chars.next()),
+                '"' => quoted = !quoted,
+                ',' if !quoted => cells.push(std::mem::take(&mut cell)),
+                _ => cell.push(c),
+            }
+        }
+        assert!(!quoted, "a quote is left open");
+        cells.push(cell);
+        cells
+    }
+
+    /// Names, descriptions and command lines are what other programs say:
+    /// none breaks the table apart or becomes a formula.
+    #[test]
+    fn fuzz_csv_records() {
+        argus_fuzz::Fuzz::new(
+            "host-csv-records",
+            [
+                "a\x1fb,\"c\"\r\nd\x1f=1+1",
+                "\t=cmd|' /C calc'!A0\x1f -1\x1f\x1f\u{feff}@x",
+            ],
+        )
+        .words(&[
+            "\"", "\"\"", ",", "\r\n", "\n", "=", "@", "\x1f", "\u{3000}", "\u{a0}=",
+        ])
+        .run(|input| {
+            let text = String::from_utf8_lossy(input);
+            let cells: Vec<String> = text.split('\x1f').map(|cell| inert(cell.into())).collect();
+            for cell in &cells {
+                assert!(
+                    !cell.trim_start().starts_with(['=', '+', '-', '@']),
+                    "{cell:?}"
+                );
+            }
+            let mut out = Vec::new();
+            write_record(&mut out, cells.iter()).unwrap();
+            assert_eq!(read_record(std::str::from_utf8(&out).unwrap()), cells);
+        });
+    }
+}

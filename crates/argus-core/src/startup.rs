@@ -1356,3 +1356,51 @@ mod tests {
         assert_eq!(found, 1, "the file is in the Recycle Bin, once");
     }
 }
+
+#[cfg(all(test, windows))]
+mod fuzz {
+    use super::native::{LONGEST_COMMAND, program_of};
+
+    /// Commands of `Run` values and tasks, on a disk that has what the input
+    /// says it has.
+    #[test]
+    fn fuzz_startup_commands() {
+        argus_fuzz::Fuzz::new(
+            "core-startup-commands",
+            [
+                &b"\x00\"C:\\Program Files\\Contoso\\agent.exe\" --hidden"[..],
+                b"\x01C:\\Program Files\\Contoso Agent\\agent.exe -s user@contoso.com",
+                b"\x07C:\\Contoso 2.0\\Tool & Co\\agent.BAT key=value",
+                b"\x02rundll32.exe\tcontoso.dll,Start",
+                b"\x03\\\\?\\C:\\Contoso\\agent helper.exe",
+            ],
+        )
+        .words(&[
+            "\"", " ", "\t", ".exe", ".cmd", "\\", ":", "=", "\u{3000}", "\u{a0}",
+        ])
+        .longest(LONGEST_COMMAND)
+        .run(|input| {
+            let Some((&seen, text)) = input.split_first() else {
+                return;
+            };
+            let command = String::from_utf8_lossy(text);
+            let mut asked = 0;
+            let found = program_of(&command, Some("".as_ref()), |path| {
+                asked += 1;
+                seen != 0 && path.as_os_str().len() % usize::from(seen) == 1
+            });
+            assert!(asked <= 522, "{asked} names looked for");
+            // What it answers is the program, never all of a longer command.
+            if let Some(found) = found
+                && !command.trim().starts_with('"')
+            {
+                let first = command.trim().split([' ', '\t']).next().unwrap();
+                assert!(
+                    found.len() <= first.len().max(4 * 260) + 4,
+                    "{} bytes",
+                    found.len()
+                );
+            }
+        });
+    }
+}

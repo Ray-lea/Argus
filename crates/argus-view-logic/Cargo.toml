@@ -17,3 +17,6 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 log = { version = "0.4", features = ["std"] }
 time = { version = "0.3", features = ["parsing", "local-offset"] }
+
+[dev-dependencies]
+argus-fuzz = { path = "../argus-fuzz" }

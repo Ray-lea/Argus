@@ -1318,3 +1318,32 @@ mod tests {
         assert_eq!(rates.value(42, b10), moved(0, 0));
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+    use argus_fuzz::Fuzz;
+
+    /// Events of the network provider, and Windows's list of its sessions.
+    #[test]
+    fn fuzz_network_events() {
+        let mut event = 1234u32.to_le_bytes().to_vec();
+        event.extend(1500u32.to_le_bytes());
+        event.extend([192, 0, 2, 1, 192, 0, 2, 2, 1, 187, 200, 1]);
+        event.resize(64, 0);
+        let mut sessions = 2u32.to_ne_bytes().to_vec();
+        sessions.extend([0; 4]);
+        for next in [48u32, 0] {
+            for word in [next, 1, 7, 0] {
+                sessions.extend(word.to_ne_bytes());
+            }
+            sessions.extend([1, 0, 0, 0, 4, 0, 3, 0]);
+            sessions.extend([0; 24]);
+        }
+        Fuzz::new("core-network-events", [event, sessions]).run(|bytes| {
+            let _ = traffic::is_loopback(bytes, false);
+            let _ = traffic::is_loopback(bytes, true);
+            let _ = enabled_sessions(bytes);
+        });
+    }
+}

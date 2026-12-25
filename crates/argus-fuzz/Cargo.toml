@@ -1,0 +1,14 @@
+[package]
+name = "argus-fuzz"
+description = "Fuzzing for the tests of the other crates: damages real inputs, watches what a parser does with them and shrinks what fails."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+serde_json = "1"

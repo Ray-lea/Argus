@@ -746,3 +746,73 @@ mod tests {
         assert_eq!(reexported, bytes);
     }
 }
+
+/// A configuration file someone was sent, and the settings file itself: both
+/// are read with the same types and brought up to date the same way.
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+
+    #[test]
+    fn fuzz_settings_files() {
+        let now = OffsetDateTime::from_unix_timestamp(1_796_365_925).unwrap();
+        let mut whole = serde_json::to_value(Settings::default()).unwrap();
+        // The keys of what is off by default, too.
+        whole["disabledValue"] = Value::Null;
+        let mut preferences = Preferences::new();
+        preferences.insert(
+            "processes.columns".into(),
+            serde_json::json!(["cpu", "memory"]),
+        );
+        preferences.insert("page".into(), "history".into());
+        let bundle = |settings: &Value| {
+            serde_json::to_vec(&serde_json::json!({
+                "argusConfig": 1, "appVersion": "0.9.0", "exportedAt": "2026-12-10T12:00:00+08:00",
+                "settings": settings, "preferences": preferences,
+            }))
+            .unwrap()
+        };
+        argus_fuzz::Fuzz::new(
+            "app-settings",
+            [
+                export(&Settings::default(), &preferences, "0.9.0", now).unwrap(),
+                bundle(&whole),
+                serde_json::to_vec(&whole).unwrap(),
+            ],
+        )
+        .json()
+        .words(&[
+            "null",
+            "true",
+            "-1",
+            "1e308",
+            "4294967295",
+            "\"\"",
+            "[]",
+            "{}",
+        ])
+        .run(|input| {
+            let settings = match parse(input) {
+                Ok(read) => Some(read.settings),
+                Err(_) => serde_json::from_slice::<Settings>(input).ok().map(|mut s| {
+                    s.migrate();
+                    s
+                }),
+            };
+            let Some(settings) = settings else {
+                return;
+            };
+            // What is read once is written and read the same from then on.
+            let saved = export(&settings, &Preferences::new(), "0.9.0", now).unwrap();
+            let again =
+                parse(&saved).unwrap_or_else(|e| panic!("what was exported is refused: {e:?}"));
+            let twice = export(&again.settings, &Preferences::new(), "0.9.0", now).unwrap();
+            let once: Value = serde_json::from_slice(&saved).unwrap();
+            let twice: Value = serde_json::from_slice(&twice).unwrap();
+            assert_eq!(
+                once["settings"], twice["settings"],
+                "settings change each time they are read"
+            );
+        });
+    }
+}

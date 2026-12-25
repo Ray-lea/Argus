@@ -20,3 +20,6 @@ zeroize = "1.9"
 [target.'cfg(windows)'.dependencies]
 argus-service = { path = "../argus-service" }
 windows.workspace = true
+
+[dev-dependencies]
+argus-fuzz = { path = "../argus-fuzz" }

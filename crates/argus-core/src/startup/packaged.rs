@@ -698,3 +698,51 @@ mod tests {
         assert!(!decode_state(Some(1), None, false, managed[0].kind));
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+
+    /// The manifest of any installed app.
+    #[test]
+    fn fuzz_app_manifests() {
+        let _apartment = Apartment::new();
+        let xml = r#"<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5" xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10">
+  <Applications><Application Id="App" Executable="app\Desktop.exe"><Extensions>
+    <uap5:Extension Category="windows.startupTask" Executable="helper.exe" uap10:Parameters="--hidden &amp; --tray">
+      <uap5:StartupTask TaskId="Helper" DisplayName="Helper &amp; tray" Enabled="true"/>
+    </uap5:Extension>
+  </Extensions></Application></Applications>
+  <Capabilities/>
+</Package>"#;
+        assert_eq!(tasks(xml).unwrap().len(), 1, "the seed declares a task");
+        let root = Path::new(r"C:\Program Files\WindowsApps\Contoso");
+        argus_fuzz::Fuzz::new("core-app-manifests", [xml])
+            .words(&[
+                "<uap5:Extension Category=\"windows.startupTask\">",
+                "</uap5:Extension>",
+                "<uap5:StartupTask TaskId=\"",
+                "<!DOCTYPE a [<!ENTITY b \"c\">]>",
+                "&b;",
+                "&#x10FFFF;",
+                "<Package>",
+                "</Package>",
+                "..\\",
+                "C:\\",
+            ])
+            .run(|input| {
+                for task in tasks(&String::from_utf8_lossy(input)).unwrap_or_default() {
+                    assert!(valid_component(&task.id));
+                    if let Some(path) = executable_path(root, &task.executable) {
+                        let inside = Path::new(&path).strip_prefix(root).expect("in the package");
+                        assert!(
+                            inside
+                                .components()
+                                .all(|c| matches!(c, Component::Normal(_)))
+                        );
+                    }
+                }
+            });
+    }
+}

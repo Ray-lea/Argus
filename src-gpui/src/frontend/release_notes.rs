@@ -329,3 +329,120 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use super::{Locale, parse, source};
+    use gpui_kit::component::text::TextView;
+    use gpui_test::{
+        AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled,
+        TestAppContext, Window, div, px,
+    };
+
+    /// Signed release notes, and the ones built in.
+    #[test]
+    fn fuzz_release_notes() {
+        let seeds = [Locale::ZhCn, Locale::EnUs, Locale::ArSa].map(|locale| {
+            let text = source(locale);
+            let end = (0..=6000.min(text.len()))
+                .rev()
+                .find(|&at| text.is_char_boundary(at))
+                .unwrap();
+            text[..end].to_owned()
+        });
+        argus_fuzz::Fuzz::new("host-release-notes", seeds)
+            .words(&[
+                "**", "### ", "- ", "* ", "：", ":", "\n\n", "****", "\u{2028}", "[a](b)", "`",
+            ])
+            .run(|input| {
+                let note = parse(&String::from_utf8_lossy(input));
+                assert!(note.groups.iter().all(|group| !group.items.is_empty()));
+                std::hint::black_box(note.changes());
+            });
+    }
+
+    struct Change(SharedString);
+
+    impl Render for Change {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let text = TextView::markdown("change", self.0.clone());
+            div().w(px(400.)).child(text)
+        }
+    }
+
+    /// The text of one change, laid out as the update window does. The view
+    /// takes some 9 KB of stack in a development build for each quote or list
+    /// inside another. Only signed or built-in notes reach it, which nest a level
+    /// or two, so deeper text gets the stack that it needs here.
+    #[test]
+    fn fuzz_release_note_markdown() {
+        std::thread::Builder::new()
+            .stack_size(64 << 20)
+            .spawn(draw_changes)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    fn draw_changes() {
+        let open = || {
+            let mut cx = TestAppContext::single();
+            cx.update(gpui_kit::init);
+            let window = cx.add_window(|_, _| Change("".into()));
+            (cx, window)
+        };
+        let mut kept = None;
+        argus_fuzz::Fuzz::new(
+            "host-release-note-markdown",
+            [
+                "**进程**：`argus.exe` 的_名称_ [链接](https://example.com)",
+                "- a\n  1. b\n     - [ ] c\n\n> d\n\n| a | b |\n|--|:-:|\n| c | d |",
+                "# a\n\n```rust\nfn a() {}\n```\n\n<b>a</b><br>&amp;\n\n---\n\n[a]: b \"c\"",
+            ],
+        )
+        .words(&[
+            "**",
+            "__",
+            "~~",
+            "`",
+            "```",
+            "[",
+            "](",
+            ")",
+            "<a href=\"",
+            ">",
+            "</",
+            "|",
+            "|--|",
+            "- ",
+            "1. ",
+            "    ",
+            "\n\n",
+            "&#x0;",
+            "[^1]",
+            "[^1]: ",
+            "$$",
+            "\u{202e}",
+        ])
+        .longest(2 << 10)
+        .cases(100)
+        .run(|input| {
+            // The notes hold no images. A line break in the description of one
+            // trips an assertion of the component that release builds leave out.
+            let text = String::from_utf8_lossy(input).replace("![", "[");
+            let text = SharedString::from(text);
+            // The window of a case that panicked is of no more use.
+            let (mut cx, window) = kept.take().unwrap_or_else(open);
+            window
+                .update(&mut cx, |change, _, cx| {
+                    change.0 = text;
+                    cx.notify();
+                })
+                .unwrap();
+            cx.run_until_parked();
+            cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+            kept = Some((cx, window));
+        });
+    }
+}

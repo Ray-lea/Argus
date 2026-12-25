@@ -53,6 +53,7 @@ gpui_windows = { package = "gpui_platform_windows", version = "=0.3.0", default-
 windows-sys = { version = "0.61.2", features = ["Win32_System_SystemServices"] }
 
 [dev-dependencies]
+argus-fuzz = { path = "../crates/argus-fuzz" }
 argus-update-signature = { path = "../crates/argus-update-signature", features = ["sign"] }
 gpui_test = { package = "gpui", version = "=0.3.0", features = ["test-support"] }
 

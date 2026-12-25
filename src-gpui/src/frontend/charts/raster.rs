@@ -1169,4 +1169,54 @@ mod tests {
         assert!(differ * 1000 < a.len() / 4, "{differ} texels differ");
         assert!(worst <= 64, "a texel differs by {worst}");
     }
+
+    /// Curves of any readings, a damaged day's included, at any size.
+    #[test]
+    fn fuzz_chart_rasters() {
+        argus_fuzz::Fuzz::values("host-chart-rasters")
+            .cases(200)
+            .run(|input| {
+                let mut s = argus_fuzz::Source::new(input);
+                let extreme = s.u8().is_multiple_of(3);
+                let value = |s: &mut argus_fuzz::Source| {
+                    if extreme {
+                        s.f64()
+                    } else {
+                        f64::from(s.near(120.)) - 10.
+                    }
+                };
+                let mut at = -30.;
+                let points = s.list(120, |s| {
+                    at += if s.u8() == 0 {
+                        0.
+                    } else {
+                        f64::from(s.near(6.))
+                    };
+                    (at, s.option(value).filter(|v| v.is_finite()))
+                });
+                let mut p = plot(points);
+                p.fill = s.bool();
+                p.smooth = s.bool();
+                p.corner = s.near(4.);
+                p.max = if extreme { s.f64() } else { 100. };
+                p.min = if extreme { s.f64() } else { 0. };
+                if s.bool() {
+                    Arc::make_mut(&mut p.series)[0].dashed = true;
+                }
+                if s.bool() {
+                    p.ticks = Some((
+                        Arc::new((0..8).map(|i| f64::from(i) * 15.).collect()),
+                        rgb(0x808080).into(),
+                    ));
+                }
+                if s.bool() {
+                    p.curve_fade = Some((s.near(1.), s.near(1.)));
+                }
+                let (width, height) = (s.near(900.), s.near(300.));
+                let density = *s.pick(&[1., 1.25, 1.5, 2., 3.]);
+                std::hint::black_box(
+                    rasterize(&Input::new(&p, size(px(width), px(height)), density)).is_some(),
+                );
+            });
+    }
 }

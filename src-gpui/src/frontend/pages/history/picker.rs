@@ -2065,3 +2065,44 @@ mod tests {
         assert_eq!(typed("2026/11/01 01:30"), AUTUMN - HOUR / 2);
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use super::{date_of, day_start, format_local, month_days, parse_local, shift_month};
+
+    /// What is typed into the picker's boxes, and any time a record holds.
+    #[test]
+    fn fuzz_history_times() {
+        argus_fuzz::Fuzz::new(
+            "host-history-times",
+            [
+                "2026/11/19 16:40",
+                "9999/12/31 23:59",
+                "0/1/1 0:0",
+                "9999-12-31 24:00",
+                "1601.01.01",
+            ],
+        )
+        .words(&["9999", "12", "31", "24:00", "/", " ", "0", "4294967296"])
+        .longest(64)
+        .run(|input| {
+            let text = String::from_utf8_lossy(input);
+            if let Some(ts) = parse_local(&text) {
+                std::hint::black_box(day_start(ts));
+                let shown = format_local(ts);
+                if ts % 60_000 == 0 && !shown.is_empty() {
+                    assert_eq!(parse_local(&shown).map(format_local), Some(shown));
+                }
+                if let Some(date) = date_of(ts) {
+                    let mut month = (date.year(), u8::from(date.month()));
+                    for by in [1, 1, -1, -12, 14] {
+                        month = shift_month(month, by);
+                        std::hint::black_box(month_days(month.0, month.1));
+                    }
+                }
+            }
+            let mut s = argus_fuzz::Source::new(input);
+            std::hint::black_box(format_local(s.i64()));
+        });
+    }
+}
