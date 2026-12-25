@@ -133,6 +133,8 @@ macOS 支持已列入[路线图](roadmap.md)。社区的 macOS 分支稳定之�
 
 其他语言可由第三方以[语言插件](guide/settings/language-plugins.md)提供，译文由插件作者维护，不收入本仓库。制作方法见[编写语言插件](development/plugins.md)。
 
+`README.md` 与 `readme/` 中的各语言版本只为界面支持的语言提供，不接受其他语言的译本，例如 [#800](https://github.com/Ray-lea/Argus/pull/800)。
+
 现有语言的译文仍可改进：用“翻译问题”模板提交 Issue，或直接修改 `locales/`，规则见[多语言](development/i18n.md)。
 
 ### 许可证与官网抓取策略
