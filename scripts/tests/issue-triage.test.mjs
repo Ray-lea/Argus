@@ -759,6 +759,44 @@ test("all message templates interpolate day constants and end with the expected 
   }
 });
 
+test("a refused update of the weekly digest is a warning, any other failure of it an error", async () => {
+  const refusal = { type: "FORBIDDEN", path: ["updateDiscussion"], message: "Resource not accessible by integration" };
+  const nightly = async (errors) => {
+    const writes = [];
+    const lines = [];
+    const fetchImpl = async (url, options = {}) => {
+      const method = options.method ?? "GET";
+      if (url.endsWith("/graphql")) {
+        const { query } = JSON.parse(options.body);
+        const category = { id: "DIC_general", name: "General", slug: "general" };
+        const digest = { id: "D_557", number: 557, body: `old ${MARKERS.DIGEST}`, author: { login: "github-actions" } };
+        if (query.includes("discussionCategories")) return Response.json({ data: { repository: { id: "R_1", discussionCategories: { nodes: [category] } } } });
+        if (query.includes("discussions(first: 100")) return Response.json({ data: { repository: { discussions: { nodes: [digest] } } } });
+        assert.match(query, /updateDiscussion/);
+        return Response.json({ data: { updateDiscussion: null }, errors });
+      }
+      if (method !== "GET") writes.push(`${method} ${new URL(url).pathname}`);
+      if (url.includes("/search/issues")) return Response.json({ total_count: 1, items: [{ number: 5 }] });
+      return Response.json([]);
+    };
+    const client = createTriageClient({ repo: REPO, token: "test-token", dryRun: false, fetchImpl, log: () => {} });
+    // A Monday: the digest is due.
+    const result = await runNightly(client, { now: Date.parse("2026-12-28T18:23:00Z"), stepSummaryPath: null, log: (line) => lines.push(line) });
+    return { ...result, writes, lines };
+  };
+
+  const refused = await nightly([refusal]);
+  assert.deepEqual([refused.counts.digestPublished, refused.counts.digestRefused], [false, true]);
+  assert.match(refused.summary, /Weekly digest updated: refused by GitHub/);
+  const warnings = refused.lines.filter((line) => line.startsWith("::warning "));
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /#557/);
+  assert.deepEqual(refused.writes, [`PUT /repos/${REPO}/issues/5/lock`], "the rest of the night's work is done");
+
+  await assert.rejects(nightly([{ type: "SERVICE_UNAVAILABLE", message: "try later" }]), /SERVICE_UNAVAILABLE/);
+  await assert.rejects(nightly([{ message: "no type" }]), /no type/);
+});
+
 test("workflows follow security rules, pin actions to 40-char SHAs, and wire nightly triage into summary", () => {
   const triageWf = readFileSync(join(ROOT, ".github/workflows/issue-triage.yml"), "utf8");
   const nightlyWf = readFileSync(join(ROOT, ".github/workflows/nightly.yml"), "utf8");

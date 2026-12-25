@@ -203,7 +203,10 @@ export function createTriageClient({
     });
     const payload = await response.json();
     if (!response.ok || payload.errors) {
-      throw new Error(`GitHub GraphQL ${response.status}: ${JSON.stringify(payload.errors ?? payload)}`);
+      const error = new Error(`GitHub GraphQL ${response.status}: ${JSON.stringify(payload.errors ?? payload)}`);
+      // The token may not do this, as opposed to a request that went wrong.
+      error.forbidden = Array.isArray(payload.errors) && payload.errors.some(({ type }) => type === "FORBIDDEN");
+      throw error;
     }
     return payload.data;
   }
@@ -807,6 +810,7 @@ export async function runNightly(
     closed: 0,
     locked: 0,
     digestPublished: false,
+    digestRefused: false,
   };
 
   // 1. Timeouts on open `needs-info` issues and open `waiting-for-author` PRs.
@@ -942,11 +946,21 @@ export async function runNightly(
 
     const { repositoryId, categoryId, existing } = await client.getDiscussionSetup();
     if (existing) {
-      await client.updateDigestDiscussion(existing.id, existing.number, digestBody);
+      try {
+        await client.updateDigestDiscussion(existing.id, existing.number, digestBody);
+        counts.digestPublished = true;
+      } catch (error) {
+        // GitHub has refused the workflow's token an edit of the discussion it
+        // created itself. The triage above is done and the digest only sums up
+        // the lists, so a warning is enough. Any other failure fails the run.
+        if (!error.forbidden) throw error;
+        counts.digestRefused = true;
+        log(`::warning title=Weekly digest::${t(`GitHub 拒绝更新维护周报 #${existing.number}`, `GitHub refused the update of the weekly digest #${existing.number}`)}`);
+      }
     } else {
       await client.createDigestDiscussion(repositoryId, categoryId, DIGEST_TITLE, digestBody);
+      counts.digestPublished = true;
     }
-    counts.digestPublished = true;
   }
 
   // 5. Console & GITHUB_STEP_SUMMARY output.
@@ -960,7 +974,7 @@ export async function runNightly(
     `- Timeout reminders sent: ${counts.reminded}`,
     `- Closed after timeout: ${counts.closed}`,
     `- Locked (>90d closed): ${counts.locked}`,
-    `- Weekly digest updated: ${counts.digestPublished ? "yes" : "no"}`,
+    `- Weekly digest updated: ${counts.digestPublished ? "yes" : counts.digestRefused ? "refused by GitHub" : "no"}`,
   ];
   if (client.actions.length > 0) {
     summaryLines.push("", "#### Actions", "");
@@ -971,8 +985,8 @@ export async function runNightly(
   const summaryText = summaryLines.join("\n");
   log(
     t(
-      `每晚整理完成${client.dryRun ? "（演练）" : ""}：恢复待审 ${counts.requeued}，提醒 ${counts.reminded}，超时关闭 ${counts.closed}，锁定 ${counts.locked}，周报 ${counts.digestPublished ? "已更新" : "跳过"}`,
-      `Nightly triage complete${client.dryRun ? " (dry-run)" : ""}: requeued ${counts.requeued}, reminded ${counts.reminded}, closed ${counts.closed}, locked ${counts.locked}, digest ${counts.digestPublished ? "updated" : "skipped"}`,
+      `每晚整理完成${client.dryRun ? "（演练）" : ""}：恢复待审 ${counts.requeued}，提醒 ${counts.reminded}，超时关闭 ${counts.closed}，锁定 ${counts.locked}，周报 ${counts.digestPublished ? "已更新" : counts.digestRefused ? "被拒绝" : "跳过"}`,
+      `Nightly triage complete${client.dryRun ? " (dry-run)" : ""}: requeued ${counts.requeued}, reminded ${counts.reminded}, closed ${counts.closed}, locked ${counts.locked}, digest ${counts.digestPublished ? "updated" : counts.digestRefused ? "refused" : "skipped"}`,
     ),
   );
   if (stepSummaryPath) {
