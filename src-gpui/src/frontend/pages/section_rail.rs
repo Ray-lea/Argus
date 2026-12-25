@@ -38,7 +38,8 @@ pub(in crate::frontend) struct Located {
     /// The card's id.
     pub item: String,
     pub at: Instant,
-    /// Where the card was last laid out; none before it first is.
+    /// Where the card was last laid out, as if the page were not scrolled;
+    /// none before it first is.
     pub bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
 
@@ -365,7 +366,7 @@ impl SectionRail {
 
     /// Moves the mark with the scroll, unless a section was just picked;
     /// shows a section opened, with the card pointed out in it (`located`,
-    /// where it was last laid out) in view, and plays a picked section's
+    /// where it is with the page not scrolled) in view, and plays a picked section's
     /// smooth scroll.
     fn follow(
         &mut self,
@@ -390,10 +391,12 @@ impl SectionRail {
             self.picked = true;
             match handle.bounds_for_item(index) {
                 Some(child) if fresh && container.size.height > px(0.) => {
-                    // The card's bounds are where it was drawn, scrolled.
-                    let scrolled = container.top() + handle.offset().y;
-                    let card =
-                        located.map(|card| (card.top() - scrolled, card.bottom() - scrolled));
+                    let card = located.map(|card| {
+                        (
+                            card.top() - container.top(),
+                            card.bottom() - container.top(),
+                        )
+                    });
                     let target = opening_offset(
                         child.top() - container.top(),
                         card,
@@ -626,16 +629,12 @@ impl Desktop {
         };
         // The card pointed out, and whether all of it is in the page's view.
         let located = self.nav.located.as_ref().map(|located| {
-            let rail = if self.nav.page == Page::Components {
-                &self.nav.components_rail
-            } else {
-                &self.nav.settings_rail
-            };
-            let view = rail.scroll.bounds();
-            let shown = located
-                .bounds
-                .get()
-                .is_some_and(|card| card.top() >= view.top() && card.bottom() <= view.bottom());
+            let scroll = self.located_scroll();
+            let view = scroll.bounds();
+            let shown = located.bounds.get().is_some_and(|card| {
+                let card = card + scroll.offset();
+                card.top() >= view.top() && card.bottom() <= view.bottom()
+            });
             json!({ "item": located.item, "shown": shown })
         });
         json!({

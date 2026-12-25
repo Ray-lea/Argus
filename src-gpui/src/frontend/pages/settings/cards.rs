@@ -54,12 +54,22 @@ impl Desktop {
         )
     }
 
+    /// The scroll of the page that a card is pointed out on.
+    pub(in crate::frontend) fn located_scroll(&self) -> &ScrollHandle {
+        if self.nav.page == Page::Components {
+            &self.nav.components_rail.scroll
+        } else {
+            &self.nav.settings_rail.scroll
+        }
+    }
+
     /// A located card's 1 px accent ring just outside its border (the
     /// keyframe's `box-shadow: 0 0 0 1px`), fading with it. Absolute inside
     /// the card: a GPUI shadow would tint the translucent card under it.
     /// It notes where the card is, for the page to scroll to.
     pub(super) fn located_ring(&self, tint: f32) -> Option<AnyElement> {
         let bounds = self.nav.located.as_ref()?.bounds.clone();
+        let scroll = self.located_scroll().clone();
         (tint > 0.).then(|| {
             div()
                 .absolute()
@@ -71,9 +81,12 @@ impl Desktop {
                 .border_1()
                 .border_color(self.nav.palette.accent.opacity(tint))
                 .child(
-                    canvas(move |ring, _, _| bounds.set(Some(ring)), |_, _, _, _| {})
-                        .absolute()
-                        .inset_0(),
+                    canvas(
+                        move |ring, _, _| bounds.set(Some(ring - scroll.offset())),
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
                 )
                 .into_any_element()
         })
