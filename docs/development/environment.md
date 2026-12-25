@@ -30,7 +30,6 @@
 | `ARGUS_GPUI_DISABLE_CHART_LAYERS` | 设置即开启 | 关闭图表合成图层，曲线经交换链逐帧绘制 |
 | `ARGUS_GPUI_DISABLE_CHART_BACKDROP_CACHE` | 设置即开启 | 填充曲线不交给合成图层，在窗口内逐帧合成 |
 | `ARGUS_GPUI_DISABLE_SCENE_CACHE` | 设置即开启 | 关闭静态画面缓存与局部绘制，每帧完整绘制；滚动复制随之关闭 |
-| `ARGUS_GPUI_DISABLE_PREFIX_REPAIR` | 设置即开启 | 缓存的静态前缀不做局部修补，变化后完整重绘 |
 | `ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION` | 设置即开启 | 关闭曲线背景合成 |
 | `ARGUS_GPUI_DISABLE_SCROLL_COPY` | 设置即开启 | 关闭列表滚动与页面切换时对上一帧像素的复制 |
 | `ARGUS_GPUI_TEST_DYNAMIC_CHARTS` | 设置即开启 | 仅带 `--test` 的实例：强制使用局部重绘表面的路径 |
