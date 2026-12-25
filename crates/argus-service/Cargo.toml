@@ -9,6 +9,19 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
+# No doc examples: scripts/tests/rust-test-targets.test.mjs holds the crate to that.
+[lib]
+doctest = false
+
+# Two calls into the library each: their test programs were empty.
+[[bin]]
+name = "argus-taskmgr-launcher"
+test = false
+
+[[bin]]
+name = "argus-taskmgr-recover"
+test = false
+
 [dependencies]
 argus-core = { path = "../argus-core" }
 serde = { version = "1.0.230", features = ["derive"] }

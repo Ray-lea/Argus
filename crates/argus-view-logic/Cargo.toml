@@ -9,6 +9,10 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
+# No doc examples: scripts/tests/rust-test-targets.test.mjs holds the crate to that.
+[lib]
+doctest = false
+
 [dependencies]
 argus-core = { path = "../argus-core" }
 argus-plugin = { path = "../argus-plugin" }

@@ -10,8 +10,16 @@ repository.workspace = true
 homepage.workspace = true
 default-run = "argus"
 
+# No doc examples and no tests in main.rs: scripts/tests/rust-test-targets.test.mjs
+# holds them to that.
 [lib]
 name = "argus_native"
+doctest = false
+
+[[bin]]
+name = "argus"
+path = "src/main.rs"
+test = false
 
 [dependencies]
 argus-core = { path = "../crates/argus-core" }
