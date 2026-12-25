@@ -138,6 +138,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert(stepFilesFor("src-gpui/src/shell/taskbar/parts.rs").includes("taskbar-overflow"));
   assert(stepFilesFor("src-gpui/src/shell/taskbar/input.rs").includes("taskbar-detail"));
   assert(stepFilesFor("src-gpui/src/shell/taskbar/flags.rs").includes("monitors"));
+  assert.deepEqual(stepFilesFor("src-gpui/src/shell/taskbar/geometry.rs"), stepFilesFor("src-gpui/src/shell/taskbar.rs"));
   assert(stepFilesFor("src-gpui/src/shell/taskbar_draw/masks.rs").includes("taskbar-format"));
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/color_picker.rs"), ["monitors", "desk-looks", "taskbar-font"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/sensor_hint.rs"), ["cpu-cores", "sensor-metrics", "taskbar-detail", "taskbar-format"]);
