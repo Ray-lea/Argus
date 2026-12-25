@@ -94,13 +94,11 @@ impl V5DayWorkerState {
             && self.may_touch_tails()
             && !self.shared.abandoned.load(Ordering::Acquire)
         {
-            let tr0 = DiagClock::start();
             for g in 0..2 {
                 if maintenance::remove_if_exists(&tail_path_gen(&self.hist_path, g)).is_ok() {
                     self.shared.gen_released[g].store(true, Ordering::Release);
                 }
             }
-            diag_add(Diag::TailRotateNs, tr0.ns());
         }
         Ok(self.shared.take_committed())
     }

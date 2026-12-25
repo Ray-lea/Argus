@@ -93,9 +93,6 @@ pub use recorder::{HistoryRecorder, recent_memory, recent_size};
 pub use series::{Column, HistorySeries, SERIES_BUCKETS_MS, plot_series, series};
 pub use table::{HistoryTable, TableProcess, TableSort, table, table_sorted, tables_of_pid};
 pub use usage::{Breakdown, HistoryEstimate, HistoryUsage, usage, usage_with};
-#[cfg(feature = "seal-breakdown")]
-#[doc(hidden)]
-pub use writer::{reset_seal_breakdown, seal_breakdown, stage_marks, worker_phase};
 
 // The parts share their items with one another and with the modules above
 // (`use super::*`) through this module.

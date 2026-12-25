@@ -14,8 +14,6 @@ homepage.workspace = true
 doctest = false
 
 [features]
-# Seal stage timings for the `history` example (`--features seal-breakdown --breakdown`).
-seal-breakdown = []
 # Builds the `watch_bench` test target (run command in its header).
 watch-bench = []
 
