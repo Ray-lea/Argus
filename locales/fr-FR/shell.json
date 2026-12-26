@@ -69,7 +69,19 @@
   "search": {
     "processes": "Rechercher un nom, PID, un chemin ou un service",
     "short": "Rechercher",
-    "clear": "Effacer la recherche"
+    "clear": "Effacer la recherche",
+    "suggest": {
+      "fields": "Champs de filtre",
+      "values": "Valeurs pour {field}:",
+      "hint": "Espace pour ET, | pour OU · Tab pour compléter",
+      "window": "Titre de la fenêtre",
+      "user": "Utilisateur",
+      "port": "Port local ou distant",
+      "address": "Adresse locale ou distante",
+      "account": "Compte d’ouverture de session",
+      "entry": "Nom de l’entrée",
+      "frozen": "Gelé"
+    }
   },
   "viewMode": {
     "apps": {

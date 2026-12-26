@@ -65,7 +65,19 @@
   "search": {
     "processes": "이름, PID, 경로 또는 서비스 검색",
     "short": "검색",
-    "clear": "검색어 지우기"
+    "clear": "검색어 지우기",
+    "suggest": {
+      "fields": "필터 필드",
+      "values": "{field}: 값 후보",
+      "hint": "공백은 AND, |는 OR · Tab으로 자동 완성",
+      "window": "창 제목",
+      "user": "사용자",
+      "port": "로컬 또는 원격 포트",
+      "address": "로컬 또는 원격 주소",
+      "account": "로그온 계정",
+      "entry": "항목 이름",
+      "frozen": "일시 중지됨(동결)"
+    }
   },
   "viewMode": {
     "apps": {

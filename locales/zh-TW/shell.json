@@ -65,7 +65,19 @@
   "search": {
     "processes": "搜尋名稱、PID、路徑或服務",
     "short": "搜尋",
-    "clear": "清除搜尋"
+    "clear": "清除搜尋",
+    "suggest": {
+      "fields": "篩選欄位",
+      "values": "{field}: 可選值",
+      "hint": "空格表示「且」，| 表示「或」· Tab 補全",
+      "window": "視窗標題",
+      "user": "使用者",
+      "port": "本機或遠端連接埠",
+      "address": "本機或遠端位址",
+      "account": "登入帳戶",
+      "entry": "項目名稱",
+      "frozen": "已凍結"
+    }
   },
   "viewMode": {
     "apps": {

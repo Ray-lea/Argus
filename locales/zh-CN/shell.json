@@ -65,7 +65,19 @@
   "search": {
     "processes": "搜索名称、PID、路径或服务",
     "short": "搜索",
-    "clear": "清除搜索"
+    "clear": "清除搜索",
+    "suggest": {
+      "fields": "筛选字段",
+      "values": "{field}: 可选值",
+      "hint": "空格表示“且”，| 表示“或” · Tab 补全",
+      "window": "窗口标题",
+      "user": "用户",
+      "port": "本地或远程端口",
+      "address": "本地或远程地址",
+      "account": "登录账户",
+      "entry": "条目名称",
+      "frozen": "已冻结"
+    }
   },
   "viewMode": {
     "apps": {
