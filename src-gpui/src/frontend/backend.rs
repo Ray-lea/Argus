@@ -108,7 +108,25 @@ impl Desktop {
             skipped: &mut self.trace.skipped_request,
         };
         match self.backend.dispatch(command, &meta, standing, cx) {
-            DispatchOutcome::Handled => {}
+            DispatchOutcome::Handled => {
+                // A fixture skips "Run new task" without sending it; the
+                // control's later `resolve` completes this same request, so
+                // keep its metadata (not a default one made up at resolve).
+                if self.options.fixture.is_some()
+                    && matches!(&pending_cmd, PendingCommand::Unit("run_task"))
+                {
+                    self.next_request += 1;
+                    let id = self.next_request;
+                    self.pending.insert(
+                        id,
+                        Pending {
+                            command: pending_cmd,
+                            cache: None,
+                            meta,
+                        },
+                    );
+                }
+            }
             DispatchOutcome::Immediate(result) => {
                 self.next_request += 1;
                 let id = self.next_request;

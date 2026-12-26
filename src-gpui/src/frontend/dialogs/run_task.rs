@@ -294,7 +294,7 @@ impl Desktop {
             .map(|v| v.read(cx).value().to_string())
             .unwrap_or_default();
 
-        let Some((identity_key, all_privileges, other_elevated)) =
+        let Some((identity_key, all_privileges, other_elevated, remember_identity)) =
             self.task_modal_mut().map(|modal| {
                 modal.args["failure"] = Value::Null;
                 let mut id_key = text(&modal.args, "identity").to_owned();
@@ -307,7 +307,12 @@ impl Desktop {
                     modal.args["identity"] = json!("administrator");
                 }
                 let other_elev = boolean(&modal.args, "otherElevated");
-                (id_key, all_priv, other_elev)
+                (
+                    id_key,
+                    all_priv,
+                    other_elev,
+                    boolean(&modal.args, "rememberIdentity"),
+                )
             })
         else {
             return;
@@ -322,31 +327,21 @@ impl Desktop {
             other_elevated,
             elevated: None,
         };
+        let meta = crate::app_command::RequestMeta {
+            run_task_identity: remember_identity.then(|| identity_key.clone()),
+            ..Default::default()
+        };
 
         self.overlay.busy.insert("task".into());
         self.request(
             crate::app_command::AppCommand::RunTask(options),
             None,
-            crate::app_command::RequestMeta::default(),
+            meta,
             window,
             cx,
         );
         window.refresh();
         cx.notify();
-    }
-
-    /// Remembers the identity a task actually started with, for a dialog that
-    /// opened with the remembered choice. A cancelled authorization or a
-    /// failed start leaves the remembered identity unchanged.
-    pub(super) fn remember_task_identity(&mut self) {
-        let Some(modal) = self.task_modal_mut() else {
-            return;
-        };
-        if !boolean(&modal.args, "rememberIdentity") {
-            return;
-        }
-        let identity = text(&modal.args, "identity").to_owned();
-        argus_view_logic::task_identity::remember(&mut self.prefs, &identity);
     }
 
     pub(super) fn task_dialog(
