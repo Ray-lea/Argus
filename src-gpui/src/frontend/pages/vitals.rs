@@ -391,6 +391,10 @@ impl Face {
                 }))
                 .into_any_element(),
         };
+        // Large text and a wide card can take the figure to its maximum.
+        // Tighten the two gaps before flex layout clips the last line.
+        let lines = small * (2. * 1.4) + self.figure_size * 1.05;
+        let spare = theme::dimension("vitalsHeight") - px(2. + 11. + 2.) - lines;
         div()
             .absolute()
             .top_0()
@@ -400,7 +404,7 @@ impl Face {
             .px(px(16.))
             .flex()
             .flex_col()
-            .gap(px(5.))
+            .gap((spare / 2.).clamp(px(0.), px(5.)))
             .overflow_hidden()
             .font_family(self.family.clone())
             .line_height(relative(1.4))
