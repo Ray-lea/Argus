@@ -8,6 +8,7 @@
 //! once between releases), and an instance refuses a request of another
 //! protocol before reading it, so that neither side misreads the other.
 
+use argus_core::ending::EndOutcome;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -86,6 +87,47 @@ pub enum Query {
         limit: usize,
     },
     Startup,
+    /// Not a question but a step of ending a process (`ending`), which the
+    /// instance's host takes; `answers` has none for it.
+    End(EndCall),
+}
+
+/// What the bridge says of a process an AI client wants ended. The bridge
+/// ends it itself, once the user has accepted: the instance only asks the
+/// user and passes the answer on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "step",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum EndCall {
+    Propose {
+        target: Target,
+        /// As the bridge read it from the process; the instance reads it
+        /// again and refuses another.
+        path: String,
+        /// The client's words.
+        reason: String,
+    },
+    /// Asks for the user's answer.
+    Collect { id: u64, target: Target },
+    Report {
+        id: u64,
+        target: Target,
+        outcome: EndOutcome,
+    },
+}
+
+/// The process a proposal is about. Every step names it: an ID alone may be
+/// another proposal's once Argus has started anew.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Target {
+    pub pid: u32,
+    /// Its exact start, Unix milliseconds.
+    pub started: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -138,6 +180,9 @@ pub enum Refusal {
     Invalid,
     /// What the query reads is not there: no sample yet, no history.
     Unavailable,
+    /// Ending the process is not offered to the user: turned off, a limit,
+    /// or a process AI clients may not end.
+    Denied,
     /// The bridge speaks another protocol: the two are different versions.
     Protocol,
 }
@@ -256,6 +301,48 @@ mod tests {
         };
         let bytes = serde_json::to_vec(&request).unwrap();
         assert_eq!(read_request(&bytes).unwrap(), request);
+    }
+
+    #[test]
+    fn a_step_of_ending_a_process_round_trips() {
+        let target = Target {
+            pid: 100,
+            started: 1_796_365_925_123,
+        };
+        for call in [
+            EndCall::Propose {
+                target,
+                path: r"D:\Contoso\app.exe".into(),
+                reason: "It hangs.".into(),
+            },
+            EndCall::Collect { id: 1, target },
+            EndCall::Report {
+                id: 1,
+                target,
+                outcome: EndOutcome::Denied(argus_core::ending::EndDenied::Changed),
+            },
+            EndCall::Report {
+                id: 1,
+                target,
+                outcome: EndOutcome::Failed(argus_core::actions::ActionError::Os { code: 5 }),
+            },
+        ] {
+            let request = Request {
+                protocol: PROTOCOL,
+                query: Query::End(call),
+            };
+            let bytes = serde_json::to_vec(&request).unwrap();
+            assert_eq!(read_request(&bytes).unwrap(), request);
+        }
+        // Without the process it is about, or with more than that.
+        for query in [
+            json!({"kind": "end", "step": "collect", "id": 1}),
+            json!({"kind": "end", "step": "collect", "id": 1, "target": target, "force": true}),
+            json!({"kind": "end", "step": "endNow", "target": target}),
+        ] {
+            let bytes = serde_json::to_vec(&json!({"protocol": PROTOCOL, "query": query})).unwrap();
+            assert!(read_request(&bytes).is_err(), "{query}");
+        }
     }
 
     #[test]

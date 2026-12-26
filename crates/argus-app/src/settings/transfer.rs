@@ -28,8 +28,8 @@ pub const MAX_BYTES: u64 = 4 * 1024 * 1024;
 /// Copies machine-local, installation-local and security-sensitive settings
 /// from `local` onto `target`: the onboarding and seen version, the history
 /// folder, hardware acceleration and the graphics adapter, kernel sensors
-/// (enabling them installs a driver), AI access and the desktop monitor's
-/// position on screen.
+/// (enabling them installs a driver), AI access with what it may do, and the
+/// desktop monitor's position on screen.
 ///
 /// Export passes `&Settings::default()` as `local` so sparse serialization
 /// omits every excluded field; import passes the running machine's current
@@ -45,6 +45,7 @@ pub fn keep_local(target: &mut Settings, local: &Settings) {
     target.kernel_sensors = local.kernel_sensors;
     target.sensor_setup_pending = local.sensor_setup_pending;
     target.ai_access = local.ai_access;
+    target.ai_end_process = local.ai_end_process;
     target.desktop_monitor.position = local.desktop_monitor.position;
 }
 
@@ -372,6 +373,7 @@ mod tests {
             kernel_sensors: true,
             sensor_setup_pending: true,
             ai_access: true,
+            ai_end_process: true,
             ..Settings::default()
         };
         settings.desktop_monitor.position = Some([-1440, 64]);
@@ -410,6 +412,7 @@ mod tests {
             "kernelSensors",
             "sensorSetupPending",
             "aiAccess",
+            "aiEndProcess",
             "desktopMonitor",
             "language",
             "trayVisible",
@@ -457,6 +460,7 @@ mod tests {
                 "graphicsAdapter": "auto",
                 "kernelSensors": false,
                 "aiAccess": false,
+                "aiEndProcess": false,
                 "desktopMonitor": {
                     "layout": "strip",
                     "position": [500, 600]
@@ -490,6 +494,7 @@ mod tests {
         assert_eq!(merged.kernel_sensors, local.kernel_sensors);
         assert_eq!(merged.sensor_setup_pending, local.sensor_setup_pending);
         assert_eq!(merged.ai_access, local.ai_access);
+        assert_eq!(merged.ai_end_process, local.ai_end_process);
         assert_eq!(
             merged.desktop_monitor.position,
             local.desktop_monitor.position
@@ -705,6 +710,7 @@ mod tests {
             graphics_adapter: GraphicsAdapter::Auto,
             kernel_sensors: false,
             ai_access: false,
+            ai_end_process: false,
             ..Settings::default()
         };
         let merged = merge_settings(&imported.settings, &destination_local);
