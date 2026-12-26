@@ -16,7 +16,7 @@
 - 周期采样不得唤醒已断电显卡或妨碍硬盘停转：新增显卡驱动查询放进 `GpuTracker::sample` 的 `Access::Read` 分支，厂商库调用经 `VendorGpu::sample` 名单限定，不要用 `HybridDiscrete`/`RuntimePowerManagement` 标志判断适配器是否在输出画面；新增到达磁盘的周期请求沿用电源状态与机械硬盘 I/O 计数判断，不要对未经筛选的磁盘逐次调 `GetDevicePowerState`。
 - 第三方 SDK DLL（IGCL/ADL/NVML）卸载前须确认无残留回调；`ControlLib.dll` 需保持 `Library::pin` 固定。排查崩溃看事件日志 Application Error 1000 与 `%LOCALAPPDATA%\CrashDumps`（注意输入法注入的 CrashRpt 弹窗非 Argus 自身）。
 - 每进程网络 ETW 会话（GUI 与服务各自独立，不能互停）启动前清理同名残留，退出或安装更新前经 `stop_network_session` 停止。
-- 进程状态修改须经 `actions::open_with_policy` / `open_verified` 核对 PID 与启动时间；不得对 Windows 冻结应用包（`process::frozen`）提供或执行 `NtResumeProcess`（见 `docs/architecture/core/operations.md`）。
+- 进程状态修改须经 `actions::open_with_policy` / `open_verified` 核对 PID 与启动时间（`ending.rs` 例外：它从首次核对到结束持有同一个句柄，并在该句柄上核对）；不得对 Windows 冻结应用包（`process::frozen`）提供或执行 `NtResumeProcess`（见 `docs/architecture/core/operations.md`）。
 - `handles::scan` 仅在可终止的辅助进程中运行，绝不放进 UI、采样或服务线程，也不关闭来源进程句柄；结果合并与终止保留 PID + 启动时间。
 - 进程缓存句柄在快照线程数归零或进程消失时关闭，零线程记录不得建缓存句柄；按 PID 补齐映像路径须经已核验句柄或夹住读取的两次快照确认归属，不得先读路径再核对。规则引擎经独立宿主线程驱动，不阻塞采样。
 - 历史日文件与观察文件格式边界见 `docs/architecture/core/history.md`：保持 0.8.0 的 v3/v4 与 `ARGWCH01` 就地兼容；代码与 `VERSION`/`V3_VERSION`/`MINUTE_VERSION`/`V4_VERSION` 常量比较而不写字面数字；改动 v5 包类型须同步索引扫描、增量检查点与断尾恢复，v3 保持定长步长契约。改动采集或历史路径用对应示例核对（命令见 `docs/development/README.md#验证采集数据`；历史改动用 `--trace` 交替跑至少三轮对照）。
