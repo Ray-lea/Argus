@@ -565,7 +565,7 @@ impl Desktop {
         };
         let info = self.held.details.get(key);
         let mono = theme::mono_font();
-        let mut subtitle = div().mt(px(2.)).text_color(p.muted).child(if picked.group {
+        let name = if picked.group {
             format!(
                 "{} · {}",
                 process.name,
@@ -581,10 +581,12 @@ impl Desktop {
             format!("{} · {role}", process.name)
         } else {
             process.name.to_string()
-        });
-        if let Some(company) = process.company.as_deref().filter(|c| !c.is_empty()) {
-            subtitle = subtitle.child(company.to_owned());
-        }
+        };
+        let subtitle = details_process_subtitle(
+            name,
+            process.company.as_deref().filter(|c| !c.is_empty()),
+            p.muted,
+        );
         let watch_target = if picked.group {
             picked
                 .members
@@ -661,7 +663,7 @@ impl Desktop {
             }));
         let head = self.details_head(
             self.details_process_icon(process, window, cx),
-            model::title(process),
+            selectable_ordered("details-title", model::title(process), 1),
             Some(subtitle),
             controls.into_any_element(),
         );
@@ -1289,7 +1291,7 @@ impl Desktop {
     fn details_head(
         &self,
         glyph: AnyElement,
-        title: String,
+        title: impl IntoElement,
         subtitle: Option<Div>,
         controls: AnyElement,
     ) -> Div {
@@ -1298,22 +1300,7 @@ impl Desktop {
             .items_start()
             .gap(px(12.))
             .child(div().size(px(32.)).flex_shrink_0().child(glyph))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .font_family(theme::display_font())
-                            .text_size(theme::font(18.))
-                            .font_weight(theme::LABEL_WEIGHT)
-                            .line_height(relative(1.25))
-                            .child(title),
-                    )
-                    .children(subtitle.map(|subtitle| subtitle.flex().flex_col())),
-            )
+            .child(details_head_text(title, subtitle))
             .child(controls)
     }
 
@@ -1993,12 +1980,51 @@ impl Desktop {
     }
 }
 
+/// Wrapping title and subtitle column, keeping text selection inside the header.
+fn details_head_text(title: impl IntoElement, subtitle: Option<Div>) -> AnyElement {
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .font_family(theme::display_font())
+                .text_size(theme::font(18.))
+                .font_weight(theme::LABEL_WEIGHT)
+                .line_height(relative(1.25))
+                .child(title),
+        )
+        .children(subtitle.map(|subtitle| subtitle.flex().flex_col()))
+        .contain_text_selection("details-head-text")
+        .into_any_element()
+}
+
+/// Process name and optional publisher lines under the details heading.
+fn details_process_subtitle(name: String, company: Option<&str>, muted: Hsla) -> Div {
+    let mut subtitle =
+        div()
+            .mt(px(2.))
+            .text_color(muted)
+            .child(selectable_ordered("details-name", name, 2));
+    if let Some(company) = company {
+        subtitle = subtitle.child(selectable_ordered("details-company", company, 3));
+    }
+    subtitle
+}
+
 /// Selectable plain text with a stable identity.
 fn selectable(id: &str, value: impl ToString) -> AnyElement {
+    selectable_ordered(id, value, 0)
+}
+
+/// Selectable plain text with an explicit reading order inside a contained region.
+fn selectable_ordered(id: &str, value: impl ToString, order: u64) -> AnyElement {
     SelectableText::new(
         ElementId::Name(SharedString::from(id.to_owned())),
         value.to_string(),
     )
+    .document_order(order)
     .into_any_element()
 }
 
@@ -2078,8 +2104,20 @@ fn capacity(bytes: f64) -> String {
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
-    use super::{bit_rate, byte_rate, capacity, cpu_time, joined, link_speed};
+    use super::{
+        bit_rate, byte_rate, capacity, cpu_time, details_head_text, details_process_subtitle,
+        joined, link_speed, selectable, selectable_ordered,
+    };
     use crate::regional;
+    use gpui_kit::base::{TextSelection, TextSelectionLayer};
+    use gpui_kit::gpui::{
+        AppContext as _, Bounds, Context, Hsla, IntoElement, Modifiers, MouseButton,
+        ParentElement as _, Pixels, Render, Styled as _, VisualTestContext, Window, WindowHandle,
+        canvas, div, point, px,
+    };
+    use gpui_test::TestAppContext;
+    use std::cell::RefCell;
+    use std::rc::Rc;
 
     const MB: f64 = 1_048_576.;
     const GB: f64 = 1_073_741_824.;
@@ -2109,5 +2147,151 @@ mod tests {
         assert_eq!(link_speed(1e9), "1 Gbps");
         assert_eq!(link_speed(1e8), "100 Mbps");
         assert_eq!(joined(["a".into(), String::new(), "b".into()]), "a · b");
+    }
+
+    #[derive(Default)]
+    struct HeadBounds {
+        head: Option<Bounds<Pixels>>,
+        pid: Option<Bounds<Pixels>>,
+    }
+
+    struct HeaderSelectionView {
+        bounds: Rc<RefCell<HeadBounds>>,
+    }
+
+    impl Render for HeaderSelectionView {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let head_bounds = self.bounds.clone();
+            let pid_bounds = self.bounds.clone();
+            let subtitle = details_process_subtitle(
+                "argus-taskmgr-ui.exe".into(),
+                Some("Argus contributors"),
+                Hsla::default(),
+            );
+            div()
+                .size_full()
+                .p(px(16.))
+                .flex()
+                .flex_col()
+                .gap(px(16.))
+                .child(TextSelectionLayer)
+                .child(
+                    div()
+                        .relative()
+                        .w(px(300.))
+                        .flex()
+                        .child(details_head_text(
+                            selectable_ordered("details-title", "Argus", 1),
+                            Some(subtitle),
+                        ))
+                        .child(
+                            canvas(
+                                move |bounds, _, _| head_bounds.borrow_mut().head = Some(bounds),
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .inset_0(),
+                        ),
+                )
+                .child(
+                    div()
+                        .relative()
+                        .w(px(300.))
+                        .child(selectable("details-pid", "31300"))
+                        .child(
+                            canvas(
+                                move |bounds, _, _| pid_bounds.borrow_mut().pid = Some(bounds),
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .inset_0(),
+                        ),
+                )
+        }
+    }
+
+    fn draw_header(cx: &mut TestAppContext, window: WindowHandle<HeaderSelectionView>) {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+    }
+
+    fn drag_select(
+        cx: &mut TestAppContext,
+        window: WindowHandle<HeaderSelectionView>,
+        from: gpui_kit::gpui::Point<Pixels>,
+        to: gpui_kit::gpui::Point<Pixels>,
+    ) -> String {
+        let mut visual = VisualTestContext::from_window(window.into(), cx);
+        visual.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        visual.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        visual.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        draw_header(cx, window);
+        cx.update_window(window.into(), |_, window, cx| {
+            TextSelection::selected_text(window, cx)
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn header_lines_select_in_order_and_stay_contained() {
+        let mut cx = TestAppContext::single();
+        cx.update(gpui_kit::init);
+        let bounds = Rc::new(RefCell::new(HeadBounds::default()));
+        let window = cx.add_window({
+            let bounds = bounds.clone();
+            |_, _| HeaderSelectionView { bounds }
+        });
+        draw_header(&mut cx, window);
+
+        let head = bounds.borrow().head.expect("header bounds");
+        let pid = bounds.borrow().pid.expect("pid bounds");
+        let left = head.left() + px(1.);
+        let right = head.right() - px(1.);
+        let title_y = head.top() + px(10.);
+        let name_y = head.top() + px(30.);
+        let company_y = head.bottom() - px(6.);
+        let pid_y = pid.top() + pid.size.height / 2.;
+
+        assert_eq!(
+            drag_select(&mut cx, window, point(left, title_y), point(right, title_y)),
+            "Argus"
+        );
+        assert_eq!(
+            drag_select(&mut cx, window, point(left, name_y), point(right, name_y)),
+            "argus-taskmgr-ui.exe"
+        );
+        assert_eq!(
+            drag_select(
+                &mut cx,
+                window,
+                point(left, company_y),
+                point(right, company_y)
+            ),
+            "Argus contributors"
+        );
+        // Dragging past the header onto PID keeps all three header lines in
+        // reading order without leaking into the fact rows below.
+        assert_eq!(
+            drag_select(&mut cx, window, point(left, title_y), point(right, pid_y)),
+            "Argus\nargus-taskmgr-ui.exe\nArgus contributors"
+        );
+        // Dragging upward across the header still copies top to bottom.
+        assert_eq!(
+            drag_select(
+                &mut cx,
+                window,
+                point(right, company_y),
+                point(left, title_y)
+            ),
+            "Argus\nargus-taskmgr-ui.exe\nArgus contributors"
+        );
+        // Dragging upward from PID never leaks into the header.
+        assert_eq!(
+            drag_select(&mut cx, window, point(right, pid_y), point(left, title_y)),
+            "31300"
+        );
     }
 }
