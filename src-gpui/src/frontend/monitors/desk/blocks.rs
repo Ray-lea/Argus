@@ -259,7 +259,7 @@ pub(super) const REST: Face = Face {
     display: false,
 };
 /// The room between a mark and its value.
-pub(super) const MARK_GAP: f32 = 4.;
+pub(super) const MARK_GAP: f32 = 3.;
 
 const WARNING_SIZE: f32 = 8.;
 const WARNING_GAP: f32 = 3.;

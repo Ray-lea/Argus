@@ -117,7 +117,7 @@ const DESKTOP: [Moved; 10] = [
     ),
 ];
 
-const TASKBAR: [Moved; 13] = [
+const TASKBAR: [Moved; 14] = [
     moved(
         Tab::Content,
         "SortIcon",
@@ -158,6 +158,12 @@ const TASKBAR: [Moved; 13] = [
         Tab::Look,
         "ColumnsIcon",
         "components.taskbar.rows.title",
+        &[],
+    ),
+    moved(
+        Tab::Look,
+        "FitWidthIcon",
+        "components.taskbar.compactLayout",
         &[],
     ),
     moved(

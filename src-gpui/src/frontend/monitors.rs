@@ -1470,6 +1470,7 @@ impl Desktop {
             readings,
             String::from(monitor.size),
             monitor.rows,
+            monitor.compact_layout,
             (
                 monitor.label_color_mode,
                 &monitor.label_color,

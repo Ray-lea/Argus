@@ -337,6 +337,7 @@
       "two": "Two rows",
       "one": "One row"
     },
+    "compactLayout": "Compact layout",
     "color": {
       "title": "Value color",
       "desc": "Value color in normal state; changes by thresholds when exceeded.",

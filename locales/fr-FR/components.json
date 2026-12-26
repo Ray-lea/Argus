@@ -337,6 +337,7 @@
       "two": "Deux lignes",
       "one": "Une ligne"
     },
+    "compactLayout": "Disposition compacte",
     "color": {
       "title": "Couleur des valeurs",
       "desc": "Couleur des valeurs à l’état normal ; change selon les seuils en cas de dépassement.",

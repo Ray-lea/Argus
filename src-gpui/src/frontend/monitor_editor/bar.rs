@@ -74,7 +74,22 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, Vec<AnyElement>) {
         let monitor = self.held.settings.taskbar_monitor.clone();
-        let styles = self.bar_style_rows(&monitor, cx);
+        let mut styles = self.bar_style_rows(&monitor, cx);
+        let title = "components.taskbar.compactLayout";
+        let compact = self.setting_toggle(
+            "editor-taskbarCompactLayout",
+            title,
+            monitor.compact_layout,
+            |on| {
+                AppCommand::SetTaskbarMonitor(TaskbarMonitorPatch {
+                    compact_layout: Some(on),
+                    ..Default::default()
+                })
+            },
+            window,
+            cx,
+        );
+        styles.push(self.editor_row(label(title), None, vec![compact]));
         let styles = self.editor_card(Some(label("components.taskbar.style.title")), styles);
         let text = self.bar_text_rows(&monitor, cx);
         let text = self.editor_card(Some(label("components.editor.look.text")), text);

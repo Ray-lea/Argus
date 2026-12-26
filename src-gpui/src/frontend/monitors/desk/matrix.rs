@@ -14,16 +14,16 @@ use argus_view_logic::desk_blocks::{Block, Cell as Value};
 
 /// A line's height, and around the lines.
 const LINE: f32 = 22.;
-const SIDE: f32 = 12.;
+const SIDE: f32 = 9.;
 const EDGE: f32 = 6.;
 /// Between columns, and between the two halves of the double form.
-const GAP: f32 = 8.;
-const HALVES: f32 = 22.;
+const GAP: f32 = 6.;
+const HALVES: f32 = 14.;
 /// A device's mark, and what lies between it and its name.
-const MARK: f32 = 9.;
+const MARK: f32 = 8.;
 /// The names' column: as wide as the longest, within these. A name of one's
 /// own always fits; only an adapter's may be cut short.
-const NAMES: std::ops::RangeInclusive<f32> = 24.0..=160.0;
+const NAMES: std::ops::RangeInclusive<f32> = 0.0..=160.0;
 const TITLE: f32 = 12.5;
 
 const MAIN: Face = Face {
@@ -46,8 +46,23 @@ const STRIP: Face = Face {
 /// values are, and what the lines take in all.
 struct Columns {
     names: f32,
-    main: f32,
+    single: f32,
+    pair: f32,
     width: f32,
+}
+
+impl Columns {
+    // Align the two directions across devices without making short
+    // percentages take a rate's width. Uptime has no following reading.
+    fn leading(&self, block: &Block) -> f32 {
+        if block.main.len() > 1 {
+            self.pair
+        } else if block.metric == Metric::Uptime {
+            0.
+        } else {
+            self.single
+        }
+    }
 }
 
 /// The values of `block` after its first in the form shown.
@@ -110,26 +125,35 @@ fn columns(blocks: &[Block], form: DeskColumns, window: &Window, cx: &App) -> Co
         .map(|block| text_width(&block.brief, TITLE, FontWeight::MEDIUM, false, window, cx))
         .fold(*NAMES.start(), f32::max)
         .min(*NAMES.end());
-    let main = blocks
-        .iter()
-        .map(|block| leading(block, window, cx).1)
-        .fold(0., f32::max);
-    let after = blocks
+    let scale = window.scale_factor();
+    let mut columns = Columns {
+        names: whole_pixels(names, scale),
+        single: 0.,
+        pair: 0.,
+        width: 0.,
+    };
+    for block in blocks {
+        let room = whole_pixels(leading(block, window, cx).1, scale);
+        if block.main.len() > 1 {
+            columns.pair = columns.pair.max(room);
+        } else if block.metric == Metric::Uptime {
+            columns.width = columns.width.max(room);
+        } else {
+            columns.single = columns.single.max(room);
+        }
+    }
+    let values = blocks
         .iter()
         .map(|block| {
-            others(block, form)
+            let after = others(block, form)
                 .into_iter()
                 .map(|value| GAP + other_width(block, value, window, cx))
-                .sum::<f32>()
+                .sum::<f32>();
+            columns.leading(block) + after
         })
-        .fold(0., f32::max);
-    let scale = window.scale_factor();
-    let (names, main) = (whole_pixels(names, scale), whole_pixels(main, scale));
-    Columns {
-        names,
-        main,
-        width: MARK + names + GAP + main + after,
-    }
+        .fold(columns.width, f32::max);
+    columns.width = MARK + columns.names + GAP + values;
+    columns
 }
 
 /// `blocks` as the form shows them: in one column, or in two of which the
@@ -245,7 +269,7 @@ pub(super) fn panel(shown: &Shown, p: &Palette, window: &Window, cx: &App) -> Di
                     // Anchor both marks at their column starts. Only a lone
                     // value follows the right edge of the first column.
                     .when(block.main.len() == 1, |column| column.justify_end())
-                    .min_w(px(columns.main))
+                    .min_w(px(columns.leading(block)))
                     .child(first(&block.main[0], &text, MAIN, i)),
             )
             .children(others(block, form).into_iter().map(|value| {
@@ -354,7 +378,7 @@ pub(super) fn strip(
             div()
                 .flex()
                 .items_center()
-                .px(px(4.))
+                .px(px(2.))
                 .child(mark(block, 29., i, p))
                 .child(
                     div()

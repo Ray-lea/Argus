@@ -337,6 +337,7 @@
       "two": "Zwei Zeilen",
       "one": "Eine Zeile"
     },
+    "compactLayout": "Kompaktes Layout",
     "color": {
       "title": "Wertfarbe",
       "desc": "Farbe der Werte im Normalzustand; bei Überschreitung gelten die Schwellenwerte.",

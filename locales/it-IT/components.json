@@ -337,6 +337,7 @@
       "two": "Due righe",
       "one": "Una riga"
     },
+    "compactLayout": "Layout compatto",
     "color": {
       "title": "Colore valori",
       "desc": "Colore dei valori in stato normale; cambia in base alle soglie quando vengono superate.",

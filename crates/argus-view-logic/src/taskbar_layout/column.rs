@@ -43,7 +43,7 @@ pub fn lay_out_column(
     room: i32,
 ) -> Layout {
     let narrow = width < (32. * scale).round() as i32;
-    let scale = size_scale(width, scale) * look.size.factor();
+    let scale = size_scale(width, scale) * look.text_scale();
     let mut layout = Layout {
         width,
         font: font_size(scale),
@@ -256,6 +256,10 @@ fn units(cell: &Cell) -> (&str, &str) {
 impl<F: Fonts> Column<'_, F> {
     fn px(&self, logical: f32) -> i32 {
         (logical * self.scale).round() as i32
+    }
+
+    fn gap(&self, normal: f32, compact: f32) -> i32 {
+        self.px(self.look.spacing(normal, compact))
     }
 
     /// A reading's sizes from their logical pixels.
@@ -522,7 +526,7 @@ impl<F: Fonts> Column<'_, F> {
     fn rates(&mut self, group: &Group, sizes: Sizes) {
         for (row, cell) in group.cells.iter().enumerate() {
             if row > 0 {
-                self.y += self.px(3.);
+                self.y += self.gap(3., 1.);
             }
             let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
             let name = Name {
@@ -567,7 +571,7 @@ impl<F: Fonts> Column<'_, F> {
     /// at the column's ends.
     fn labels(&mut self, groups: &[Group]) -> i32 {
         let sizes = self.sizes(12., 14., 11., 14.);
-        let (side, pad, gap) = (self.px(4.), self.px(6.), self.px(7.));
+        let (side, pad, gap) = (self.gap(4., 2.), self.gap(6., 3.), self.gap(7., 3.));
         self.gap = gap;
         (self.left, self.right) = (side, self.right - side);
         self.y = pad;
@@ -609,7 +613,7 @@ impl<F: Fonts> Column<'_, F> {
         // beside it.
         let large = self.sizes(11., 20., 12., 16.);
         let body = self.sizes(12., 14., 11., 14.);
-        let (side, pad, gap) = (self.px(4.), self.px(6.), self.px(8.));
+        let (side, pad, gap) = (self.gap(4., 2.), self.gap(6., 3.), self.gap(8., 4.));
         self.gap = gap;
         (self.left, self.right) = (side, self.right - side);
         self.y = pad;
@@ -649,11 +653,11 @@ impl<F: Fonts> Column<'_, F> {
     fn curves(&mut self, groups: &[Group], tiles: &mut Vec<Tile>) -> i32 {
         let sizes = self.sizes(11., 13., 11., 13.);
         let (side, inside, pad, gap, curve) = (
-            self.px(3.),
-            self.px(3.),
-            self.px(4.),
-            self.px(4.),
-            self.px(14.),
+            self.gap(3., 2.),
+            self.gap(3., 2.),
+            self.gap(4., 2.),
+            self.gap(4., 2.),
+            self.gap(14., 10.),
         );
         self.gap = gap;
         let (left, right) = (side, self.right - side);
@@ -668,7 +672,7 @@ impl<F: Fonts> Column<'_, F> {
                 self.y += gap;
             }
             let top = self.y;
-            self.y += self.px(4.);
+            self.y += self.gap(4., 2.);
             match group.cells.as_slice() {
                 [cell] => {
                     let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
@@ -703,11 +707,11 @@ impl<F: Fonts> Column<'_, F> {
     fn capsules(&mut self, groups: &[Group], pills: &mut Vec<Pill>) -> i32 {
         let sizes = self.sizes(11., 14., 11., 14.);
         let (side, inside, pad, gap, ends) = (
-            self.px(3.),
-            self.px(3.),
-            self.px(4.),
-            self.px(4.),
-            self.px(7.),
+            self.gap(3., 2.),
+            self.gap(3., 2.),
+            self.gap(4., 2.),
+            self.gap(4., 2.),
+            self.gap(7., 4.),
         );
         self.gap = gap;
         let (left, right) = (side, self.right - side);

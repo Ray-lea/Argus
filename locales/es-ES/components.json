@@ -337,6 +337,7 @@
       "two": "Dos filas",
       "one": "Una fila"
     },
+    "compactLayout": "Diseño compacto",
     "color": {
       "title": "Color de los valores",
       "desc": "Color de los valores en estado normal; cambia según los umbrales al superarlos.",

@@ -12,7 +12,7 @@ use crate::settings::DeskGraph;
 use argus_view_logic::desk_blocks::{Block, Cell as Value, TILE_GAP, tile_rows};
 
 /// Beside a tile's content.
-const SIDE: f32 = 12.;
+const SIDE: f32 = 10.;
 /// Over it and under it.
 const EDGE: f32 = 9.;
 const TITLE: f32 = 12.5;
@@ -45,11 +45,12 @@ const COLUMN_BAR: Face = Face {
     unit: 11.,
     display: false,
 };
-const COLUMN_GAP: f32 = 18.;
+const COLUMN_GAP: f32 = 12.;
 /// Between a tile's name and what stands beside it, and between the halves
 /// of a pair with bars.
-const HEAD_GAP: f32 = 10.;
-const HALVES_GAP: f32 = 10.;
+const HEAD_GAP: f32 = 7.;
+const HALVES_GAP: f32 = 8.;
+const RATE_GAP: f32 = 8.;
 
 /// What every tile is drawn with.
 struct Tiles<'a> {
@@ -210,7 +211,7 @@ impl Tiles<'_> {
             div()
                 .flex()
                 .flex_wrap()
-                .gap_x(px(10.))
+                .gap_x(px(7.))
                 .children(values.iter().map(|value| {
                     rest(value, REST, &self.i)
                         .min_w(px(rest_width(value, REST, self.window, self.cx)))
@@ -298,7 +299,7 @@ impl Tiles<'_> {
             })
             .collect::<Vec<_>>();
         let values_width = if pair && wide {
-            value_widths.iter().sum::<f32>() + 14.
+            value_widths.iter().sum::<f32>() + RATE_GAP
         } else {
             value_widths.iter().copied().fold(0., f32::max)
         };
@@ -316,7 +317,7 @@ impl Tiles<'_> {
                 .flex()
                 .mt(px(1.))
                 .when(!wide, |values| values.flex_col())
-                .when(wide, |values| values.gap(px(14.)))
+                .when(wide, |values| values.gap(px(RATE_GAP)))
                 .children(block.main.iter().zip(&value_widths).map(|(value, width)| {
                     self.half(value, &value.text, PAIR, marks)
                         .h(theme::font(if wide { 26. } else { 19. }))
@@ -334,7 +335,7 @@ impl Tiles<'_> {
             .iter()
             .map(|value| rest_width(value, REST, self.window, self.cx))
             .sum::<f32>()
-            + 10. * under.len().saturating_sub(1) as f32;
+            + 7. * under.len().saturating_sub(1) as f32;
         let head = div()
             .flex()
             .items_center()
@@ -566,7 +567,7 @@ impl Tiles<'_> {
     /// A column a reading, its name before its value, a bar under both where
     /// it has a limit; none where `room` does not hold them all.
     fn bar_columns(&self, block: &Block, room: f32, color: Hsla) -> Option<Div> {
-        const GAP: f32 = 12.;
+        const GAP: f32 = 8.;
         let widths = block
             .rest
             .iter()
@@ -627,7 +628,7 @@ impl Tiles<'_> {
         let values = div()
             .flex()
             .items_start()
-            .gap(px(12.))
+            .gap(px(RATE_GAP))
             .line_height(theme::font(23.))
             .children(block.main.iter().map(|value| {
                 let (shown, width) = if pair {
@@ -664,7 +665,7 @@ impl Tiles<'_> {
             .flex()
             .flex_col()
             .justify_center()
-            .px(px(11.))
+            .px(px(8.))
             .py(px(7.))
             .child(
                 div()

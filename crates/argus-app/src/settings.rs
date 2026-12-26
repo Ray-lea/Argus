@@ -748,6 +748,33 @@ mod tests {
     }
 
     #[test]
+    fn taskbar_compact_layout_is_independent_of_format_and_text_size() {
+        let mut settings: Settings =
+            serde_json::from_str(r#"{"taskbarMonitor":{"size":"large","format":{"brief":true}}}"#)
+                .unwrap();
+        let monitor = &mut settings.taskbar_monitor;
+        assert!(!monitor.compact_layout);
+        let format = monitor.format;
+        let mut patch = TaskbarMonitorPatch::default();
+        patch.merge(TaskbarMonitorPatch {
+            compact_layout: Some(true),
+            ..Default::default()
+        });
+        patch.merge(TaskbarMonitorPatch {
+            rows: Some(1),
+            ..Default::default()
+        });
+        patch.apply(monitor);
+        assert!(monitor.compact_layout);
+        assert_eq!(monitor.size, TaskbarSize::Large);
+        assert_eq!(monitor.format, format);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["taskbarMonitor"]["compactLayout"], true);
+        let restored: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.taskbar_monitor, settings.taskbar_monitor);
+    }
+
+    #[test]
     fn taskbar_font_weight_defaults_and_accepts_partial_updates() {
         let mut settings: Settings =
             serde_json::from_str(r#"{"taskbarMonitor":{"fontWeight":350}}"#).unwrap();
@@ -1055,6 +1082,7 @@ mod tests {
                 style: TaskbarStyle::Curves,
                 size: TaskbarSize::Large,
                 rows: 1,
+                compact_layout: true,
                 label_color_mode: ColorMode::Custom,
                 label_color: "#111111".into(),
                 value_color_mode: ColorMode::Custom,

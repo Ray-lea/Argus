@@ -337,6 +337,7 @@
       "two": "İki satır",
       "one": "Tek satır"
     },
+    "compactLayout": "Kompakt düzen",
     "color": {
       "title": "Değer rengi",
       "desc": "Normal durumdaki değer rengi; eşikler aşıldığında renklendirilir.",

@@ -1045,8 +1045,8 @@ pub(in crate::frontend) fn strip(
                 .relative()
                 .flex()
                 .items_center()
-                .gap(px(14.))
-                .px(px(16.))
+                .gap(px(8.))
+                .px(px(9.))
                 .when(first.bar, |group| {
                     group.child(
                         div()

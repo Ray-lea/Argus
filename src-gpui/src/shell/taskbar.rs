@@ -1689,7 +1689,7 @@ impl Worker {
         let scale = unsafe { GetDpiForWindow(host) }.max(96) as f32 / 96.;
         let across = if vertical { width } else { height };
         let font = super::taskbar_draw::font_size(
-            super::taskbar_draw::size_scale(across, scale) * state.look.size.factor(),
+            super::taskbar_draw::size_scale(across, scale) * state.look.text_scale(),
         );
         let font_weight = state.look.font_weight;
         let face_changed = self.painter.as_ref().is_none_or(|painter| {

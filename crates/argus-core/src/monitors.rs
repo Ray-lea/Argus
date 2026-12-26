@@ -987,6 +987,9 @@ pub struct TaskbarMonitor {
     /// One row of labels or two on a horizontal taskbar; the other styles
     /// need two rows and ignore it.
     pub rows: u8,
+    /// Tighter spacing and type, independent of the value format.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub compact_layout: bool,
     /// How taskbar labels are colored (`monochrome`, `colored`, `custom`).
     #[serde(deserialize_with = "lenient_monitor")]
     pub label_color_mode: ColorMode,
@@ -1101,6 +1104,7 @@ impl Default for TaskbarMonitor {
             font: String::new(),
             font_weight: 0,
             rows: 2,
+            compact_layout: false,
             label_color_mode: ColorMode::Colored,
             label_color: DEFAULT_LABEL_COLOR.to_owned(),
             value_color_mode: ColorMode::Monochrome,
