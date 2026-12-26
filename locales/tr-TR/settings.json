@@ -215,6 +215,7 @@
     },
     "outdated": "{service} hizmet sürümü Argus {app} ile eşleşmiyor. Hizmeti güncelle'ye tıklayın.",
     "incompatible": "Argus ile eşleşen sürümü yüklemek için Hizmeti güncelle'ye tıklayın; Argus ardından ona bağlanır.",
+    "devClientMismatch": "Geliştirme hizmeti bu derlemeyi doğrulayamadı. Her derlemede güncelleme isteniyorsa start.bat dosyasını yeniden çalıştırıp yeni pencerede hizmeti bir kez güncelleyin.",
     "install": {
       "title": "Ayrıcalıklı hizmet etkinleştirilsin mi?",
       "body": "Hizmet Windows ile başlar ve Argus’un yeniden onay almadan şunları yapmasını sağlar:\n· herhangi bir kullanıcının işlemlerini (kritik sistem işlemleri hariç) sonlandırma, askıya alma veya sürdürme ve önceliklerini, CPU çekirdeklerini ve verimlilik modlarını değiştirme;\n· güvenlik yazılımlarına ve Windows Update'e ait olanlar dahil herhangi bir Windows hizmetini başlatma, durdurma ve silme ve başlangıç türünü değiştirme;\n· herhangi bir IPv4 TCP bağlantısını kapatma ve her işlemin dosya kilitlerini, ağ trafiğini, disk okuma ve yazmalarını görme;\n· disk SMART ve çekirdek sensörü verilerini salt okunur olarak sorgulama.\n\nHizmeti yalnızca bu hesaptaki doğrulanmış Argus kopyaları kullanabilir. Yalnızca kişisel hesabınıza yükleyin. Kurulum yönetici onayı gerektirir. Hizmeti Ayarlar’dan kaldırabilirsiniz.",
@@ -233,6 +234,7 @@
     },
     "start": "Hizmeti başlat",
     "update": "Hizmeti güncelle",
+    "manualUpdate": "Elle güncelle",
     "ready": "Ayrıcalıklı hizmet hazır.",
     "uninstalled": "Ayrıcalıklı hizmet kaldırıldı.",
     "broken": {

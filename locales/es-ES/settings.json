@@ -215,6 +215,7 @@
     },
     "outdated": "La versión del servicio {service} no coincide con Argus {app}. Haga clic en «Actualizar servicio».",
     "incompatible": "Haga clic en «Actualizar servicio» para instalar la versión correspondiente a Argus y establecer la conexión.",
+    "devClientMismatch": "El servicio de desarrollo no pudo verificar esta compilación. Si pide una actualización tras cada compilación, reinicie start.bat y actualice el servicio una vez en la nueva ventana.",
     "install": {
       "title": "¿Habilitar el servicio privilegiado?",
       "body": "El servicio se inicia con Windows y permite a Argus, sin nueva autorización:\n· finalizar, suspender o reanudar procesos de cualquier usuario, excepto los críticos del sistema, y cambiar su prioridad, núcleos de CPU y modo de eficiencia;\n· iniciar, detener y eliminar cualquier servicio de Windows y cambiar su tipo de inicio, incluidos los del software de seguridad y Windows Update;\n· cerrar cualquier conexión IPv4 TCP y consultar los archivos en uso, el tráfico de red y las lecturas y escrituras de disco de todos los procesos;\n· consultar, en modo de solo lectura, los datos SMART de los discos y los sensores del núcleo.\n\nSolo las copias verificadas de Argus de esta cuenta pueden usar el servicio. Instálelo solo en una cuenta personal. Se requiere autorización de administrador. Puede desinstalarlo en Configuración.",
@@ -233,6 +234,7 @@
     },
     "start": "Iniciar servicio",
     "update": "Actualizar servicio",
+    "manualUpdate": "Actualizar manualmente",
     "ready": "El servicio privilegiado está listo.",
     "uninstalled": "El servicio privilegiado ha sido desinstalado.",
     "broken": {

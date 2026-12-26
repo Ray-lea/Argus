@@ -215,6 +215,7 @@
     },
     "outdated": "Die Dienstversion {service} stimmt nicht mit Argus {app} überein. Klicken Sie auf Dienst aktualisieren.",
     "incompatible": "Klicken Sie auf „Dienst aktualisieren“, um die zu Argus passende Version zu installieren und die Verbindung herzustellen.",
+    "devClientMismatch": "Der Entwicklungsdienst konnte diesen Build nicht prüfen. Erscheint der Hinweis nach jedem Build, starten Sie start.bat neu und aktualisieren Sie den Dienst einmal im neuen Fenster.",
     "install": {
       "title": "Privilegierten Dienst aktivieren?",
       "body": "Der Dienst startet mit Windows. Argus kann ohne erneute Freigabe:\n· Prozesse beliebiger Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse, und deren Priorität, CPU-Kerne und Effizienzmodus ändern;\n· beliebige Windows-Dienste starten, beenden und löschen und ihren Starttyp ändern, einschließlich Diensten von Sicherheitssoftware und Windows Update;\n· beliebige IPv4 TCP-Verbindungen schließen und Dateisperren, Netzwerkverkehr sowie Datenträger-Lese- und Schreibzugriffe aller Prozesse abfragen;\n· SMART-Daten der Datenträger und Kernelsensoren ausschließlich lesend abfragen.\n\nNur geprüfte Argus-Kopien dieses Kontos können den Dienst nutzen. Nur für ein persönliches Konto installieren. Die Installation erfordert Administratorrechte. Der Dienst lässt sich in den Einstellungen entfernen.",
@@ -233,6 +234,7 @@
     },
     "start": "Dienst starten",
     "update": "Dienst aktualisieren",
+    "manualUpdate": "Manuell aktualisieren",
     "ready": "Der privilegierte Dienst ist bereit.",
     "uninstalled": "Der privilegierte Dienst wurde deinstalliert.",
     "broken": {

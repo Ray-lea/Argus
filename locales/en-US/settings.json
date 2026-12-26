@@ -215,6 +215,7 @@
     },
     "outdated": "Service version {service} doesn't match Argus {app}. Click Update service.",
     "incompatible": "Click Update service to install the version that matches Argus; Argus then connects to it.",
+    "devClientMismatch": "The development service couldn’t verify this build. If each rebuild prompts for an update, restart start.bat, then update the service once in the new window.",
     "install": {
       "title": "Enable the privileged service?",
       "body": "The service starts with Windows and lets Argus perform these actions without further approval:\n· end, suspend or resume processes of any user (except critical system processes) and change their priority, CPU cores and efficiency mode;\n· start, stop and delete any Windows service and change its startup type, including services of security software and Windows Update;\n· close any IPv4 TCP connection, and see every process's file locks, network traffic, and disk reads and writes;\n· query disk SMART and kernel sensor data, read-only.\n\nOnly verified copies of Argus running under this account can use the service. Install it only on a personal account. Installation requires administrator approval. You can uninstall it in Settings.",
@@ -233,6 +234,7 @@
     },
     "start": "Start service",
     "update": "Update service",
+    "manualUpdate": "Update manually",
     "ready": "The privileged service is ready.",
     "uninstalled": "The privileged service has been uninstalled.",
     "broken": {
