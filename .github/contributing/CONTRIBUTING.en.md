@@ -13,6 +13,12 @@ Thank you for your interest in Argus. Please read this guide before opening an i
 - When Argus says that hardware is not supported yet, use the hardware support template: open **About → Hardware support**, click **View**, then click **Copy report** and paste the result. Logs are not required. See [hardware support](../../docs/guide/hardware-support.md) (in Chinese) for what the report contains and what happens next. Before writing support code yourself, read [supporting new hardware](../../docs/development/hardware-support.md) (in Chinese).
 - Do not disclose security vulnerabilities publicly; report them privately according to the [security policy](../SECURITY.md) (in Chinese).
 
+## Contributing translations
+
+Argus has reached its limit of 15 built-in interface languages. To contribute another language, create an `.argusplugin` file and share it in [Language Plugins](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins). The [pinned guide in English and Chinese](https://github.com/Ray-lea/Argus/discussions/913) explains how to publish and update a plugin.
+
+To improve an existing translation, use the **Translation issue** template or submit a pull request with changes to `locales/`.
+
 ## Pull Requests
 
 - For larger changes (new features, architectural changes, new dependencies), check the [requests that are not planned](../../docs/not-planned.md) (in Chinese) first, then open an issue to discuss the direction.

@@ -13,6 +13,12 @@ Argus'a gösterdiğiniz ilgi için teşekkür ederiz. Bir sorun bildirimi (issue
 - Argus bir donanımın henüz desteklenmediğini bildirirse donanım desteği şablonunu kullanın: **Hakkında → Donanım desteği** bölümünde **Görüntüle** düğmesine, ardından **Raporu kopyala** düğmesine tıklayın ve sonucu yapıştırın. Günlük eklemek gerekmez. Raporun içeriği ve sonraki adımlar için [donanım desteği](../../docs/guide/hardware-support.md) (Çince) sayfasına bakın. Destek kodunu kendiniz yazmadan önce [yeni donanım ekleme](../../docs/development/hardware-support.md) (Çince) sayfasını okuyun.
 - Güvenlik açıklarını herkese açık şekilde paylaşmayın; bunları [güvenlik politikasına](../SECURITY.md) (Çince) göre gizli olarak bildirin.
 
+## Çeviriyle katkıda bulunma
+
+Argus, yerleşik arayüz dilleri için belirlenen 15 dil sınırına ulaştı. Başka bir dil eklemek için bir `.argusplugin` dosyası oluşturup [Language Plugins](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins) kategorisinde paylaşın. Eklenti yayımlama ve güncelleme adımları [İngilizce ve Çince sabitlenmiş rehberde](https://github.com/Ray-lea/Argus/discussions/913) yer alır.
+
+Mevcut bir çeviriyi iyileştirmek için **Translation issue** şablonuyla bir sorun bildirin veya `locales/` dizinindeki düzeltmeleri bir çekme isteğiyle gönderin.
+
 ## Çekme İstekleri (Pull Requests)
 
 - Daha büyük değişiklikler (yeni özellikler, mimari değişiklikler, yeni bağımlılıklar) için önce [planlanmayan isteklere](../../docs/not-planned.md) (Çince) bakın, ardından yönü tartışmak üzere bir issue açın.

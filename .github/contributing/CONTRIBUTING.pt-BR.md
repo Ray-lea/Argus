@@ -13,6 +13,12 @@ Obrigado pelo interesse no Argus. Leia este guia antes de abrir uma issue ou um 
 - Quando o Argus informar que um hardware ainda não é compatível, use o modelo de suporte a hardware: em **Sobre → Suporte a hardware**, clique em **Ver**, depois em **Copiar relatório** e cole o resultado. Não é preciso anexar logs. O conteúdo do relatório e as próximas etapas estão em [suporte a hardware](../../docs/guide/hardware-support.md) (em chinês). Antes de escrever o código, leia [como adicionar hardware](../../docs/development/hardware-support.md) (em chinês).
 - Não divulgue vulnerabilidades de segurança publicamente; relate-as de forma privada conforme a [política de segurança](../SECURITY.md) (em chinês).
 
+## Contribuir com traduções
+
+O Argus atingiu o limite de 15 idiomas integrados à interface. Para contribuir com outro idioma, crie um arquivo `.argusplugin` e compartilhe-o na categoria [Language Plugins](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins). O [guia fixado em inglês e chinês](https://github.com/Ray-lea/Argus/discussions/913) explica como publicar e atualizar um plug-in.
+
+Para melhorar uma tradução existente, use o modelo **Translation issue** ou envie um pull request com alterações em `locales/`.
+
 ## Pull Requests
 
 - Para alterações maiores (novos recursos, mudanças de arquitetura, novas dependências), consulte primeiro as [solicitações não planejadas](../../docs/not-planned.md) (em chinês) e depois abra uma issue para discutir a abordagem.
