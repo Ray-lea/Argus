@@ -1,8 +1,10 @@
 //! Memory performance view and physical/compressed composition breakdown.
 use super::super::super::units::{ByteUnit, ByteUnitExt, GIGA, MEGA, TERA};
 use super::super::super::*;
-use super::{MAIN_MIN, gb, gb_symbol, missing};
-use charts::{ChartHeight, Line, Look, MetricFormat, Scale};
+use super::{HALF_MIN, MAIN_MIN, MEMORY_BANDWIDTH, gb, gb_symbol, missing};
+use argus_core::hardware::{Hardware, SensorState};
+use argus_view_logic::sensor_gap::SensorGap;
+use charts::{ChartHeight, Line, Look, MetricFormat, RateScale, Scale};
 
 /// Memory parts that do not overlap; standby and the rest are unknown without the page lists.
 fn memory_composition(
@@ -50,6 +52,176 @@ pub(super) fn memory_model(snapshot: &argus_core::Snapshot) -> String {
 }
 
 impl Desktop {
+    pub(in crate::frontend) fn sync_memory_bandwidth(&self) {
+        self.host
+            .app()
+            .sampler
+            .send(crate::sampler::Control::SetMemoryBandwidth(
+                self.prefs.get(MEMORY_BANDWIDTH, false),
+            ));
+    }
+
+    fn bandwidth_status(&self, hw: &Hardware, cx: &Context<Self>) -> AnyElement {
+        let cpu = hw.cpu_sensors.as_ref();
+        let state = cpu.map(|s| s.state).unwrap_or_default();
+        let (message, gap) = if !self.held.settings.kernel_sensors {
+            (
+                label("performance.memory.bandwidthEnable"),
+                Some(SensorGap::Off),
+            )
+        } else if state == SensorState::Ready && cpu.is_some_and(|s| !s.memory_bandwidth_available)
+        {
+            (
+                label("performance.memory.updateService"),
+                Some(SensorGap::Failing(SensorState::ServiceUnavailable)),
+            )
+        } else {
+            let state = hw.memory_bandwidth.map(|b| b.state).unwrap_or_else(|| {
+                if state == SensorState::Ready {
+                    SensorState::Pending
+                } else {
+                    state
+                }
+            });
+            let gap = match state {
+                SensorState::ServiceUnavailable
+                | SensorState::DriverUnavailable
+                | SensorState::ModuleRejected => Some(SensorGap::Failing(state)),
+                _ => None,
+            };
+            (
+                label(&format!("performance.cpu.sensorState.{}", state.as_str())),
+                gap,
+            )
+        };
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .text_color(self.nav.palette.muted)
+            .child(message)
+            .when_some(gap, |d, gap| {
+                d.child(
+                    self.btn_small(
+                        "memory-bandwidth-settings",
+                        label("shell.page.settings"),
+                        None,
+                        widgets::Tone::Ghost,
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.go_to_sensors(Some(gap), window, cx)
+                    })),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn bandwidth_panel(
+        &self,
+        hw: &Hardware,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        if !self.kernel_sensors_supported()
+            || !argus_service::SensorClient::memory_bandwidth_supported(hw)
+        {
+            return Vec::new();
+        }
+        let enabled = self.prefs.get(MEMORY_BANDWIDTH, false);
+        let title = label("performance.memory.bandwidth");
+        let switch = self.toggle(
+            "memory-bandwidth",
+            title.clone(),
+            enabled,
+            false,
+            |this, on, window, cx| this.preference(MEMORY_BANDWIDTH, json!(on), window, cx),
+            window,
+            cx,
+        );
+        let mut row = div()
+            .mt(px(14.))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .flex_shrink_0()
+            .gap_2()
+            .text_size(theme::font(13.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(title)
+                    .child(switch),
+            );
+        if !enabled {
+            return vec![row.into_any_element()];
+        }
+        let Some(bw) = hw
+            .memory_bandwidth
+            .filter(|b| b.state == SensorState::Ready)
+        else {
+            return vec![row.child(self.bandwidth_status(hw, cx)).into_any_element()];
+        };
+        let read = label("performance.disk.read");
+        let write = label("performance.disk.write");
+        let color = self.nav.palette.memory;
+        let rate = |v: u64| charts::byte_rate(v as f64);
+        row = row.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_x(px(16.))
+                .gap_y(px(4.))
+                .children(
+                    [
+                        (read.clone(), bw.read),
+                        (write.clone(), bw.write),
+                        (label("performance.memory.bandwidthTotal"), bw.total),
+                    ]
+                    .into_iter()
+                    .map(|(name, value)| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(div().text_color(self.nav.palette.muted).child(name))
+                            .child(left_to_right(
+                                div().font_weight(theme::LABEL_WEIGHT).child(rate(value)),
+                            ))
+                    }),
+                ),
+        );
+        let chart = self.chart_view(
+            "memory-bandwidth-rate",
+            &[
+                Line::new("hardware.memoryBandwidth.read", color).label(read.clone()),
+                Line::new("hardware.memoryBandwidth.write", color)
+                    .dashed()
+                    .label(write.clone()),
+            ],
+            Some(Scale::Rate(RateScale::Disk)),
+            ChartHeight::Fill,
+            Look::boxed(label("performance.memory.bandwidthChart"))
+                .format(MetricFormat::ByteRate)
+                .min_height(px(HALF_MIN))
+                .legend(vec![(read, false), (write, true)]),
+            cx,
+        );
+        vec![
+            row.into_any_element(),
+            div()
+                .mt(px(8.))
+                .flex_1()
+                .flex()
+                .flex_col()
+                .child(chart)
+                .into_any_element(),
+        ]
+    }
+
     pub(super) fn memory_view(
         &self,
         window: &mut Window,
@@ -377,7 +549,7 @@ impl Desktop {
                 plain(units.figure(reserved, MEGA, 0)),
             ));
         }
-        vec![
+        let mut content = vec![
             head,
             self.chart_view(
                 "memory-usage",
@@ -392,7 +564,9 @@ impl Desktop {
             ),
             bar.into_any_element(),
             legend.into_any_element(),
-            self.perf_stats(stats, rows, false, window),
-        ]
+        ];
+        content.extend(self.bandwidth_panel(&snapshot.hardware, window, cx));
+        content.push(self.perf_stats(stats, rows, false, window));
+        content
     }
 }

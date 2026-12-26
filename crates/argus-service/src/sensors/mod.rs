@@ -1,6 +1,7 @@
 //! Leased sensor reader in the SYSTEM service, and a nonblocking GUI client.
 //! IPC accepts only a snapshot request, never an address, module, or write.
 
+mod bandwidth;
 mod cpu;
 pub(crate) mod guard;
 mod memory;
@@ -35,6 +36,9 @@ const POLICY: crate::snapshot::Policy = crate::snapshot::Policy {
 };
 
 pub(crate) struct SensorMonitor {
+    smu_traffic: Option<Arc<cpu::SmuTraffic>>,
+    bandwidth:
+        std::sync::OnceLock<Option<crate::snapshot::Reader<argus_core::hardware::MemoryBandwidth>>>,
     memory:
         Option<std::sync::OnceLock<crate::snapshot::Reader<argus_core::hardware::MemorySensors>>>,
     reader: crate::snapshot::Reader<CpuSensors>,
@@ -43,13 +47,17 @@ pub(crate) struct SensorMonitor {
 
 impl SensorMonitor {
     pub fn spawn() -> Self {
+        let smu_traffic = cpu::SmuTraffic::current().map(Arc::new);
         Self {
+            smu_traffic: smu_traffic.clone(),
             memory: Some(Default::default()),
-            reader: crate::snapshot::Reader::spawn(
-                "argus-service-sensors",
-                POLICY,
-                NativeSource::default,
-            ),
+            bandwidth: Default::default(),
+            reader: crate::snapshot::Reader::spawn("argus-service-sensors", POLICY, move || {
+                NativeSource {
+                    smu_traffic,
+                    ..Default::default()
+                }
+            }),
             package: cpu::CpuReader::supports_package_reader().then(|| {
                 crate::snapshot::Reader::spawn("argus-service-package", POLICY, || NativeSource {
                     package_only: true,
@@ -62,7 +70,9 @@ impl SensorMonitor {
     #[cfg(test)]
     pub fn disabled() -> Self {
         Self {
+            smu_traffic: None,
             memory: None,
+            bandwidth: None.into(),
             reader: crate::snapshot::Reader::disabled(POLICY),
             package: None,
         }
@@ -89,6 +99,11 @@ impl SensorMonitor {
     }
 
     pub fn shutdown(&self) {
+        // Closing an unused slot and starting its first reader are mutually
+        // exclusive. If initialization won, wait for it and stop that reader.
+        if let Some(worker) = self.bandwidth.get_or_init(|| None) {
+            worker.stop();
+        }
         if let Some(worker) = self.memory.as_ref().and_then(|slot| slot.get()) {
             worker.stop();
         }
@@ -101,7 +116,9 @@ impl SensorMonitor {
     #[cfg(test)]
     pub(crate) fn with_reader(read: impl FnMut() -> CpuSensors + Send + 'static) -> Self {
         Self {
+            smu_traffic: None,
             memory: None,
+            bandwidth: None.into(),
             reader: crate::snapshot::Reader::spawn(
                 "sensor-test",
                 crate::snapshot::tests::POLICY,
@@ -166,6 +183,7 @@ fn combine_package(
 
 #[derive(Default)]
 struct NativeSource {
+    smu_traffic: Option<Arc<cpu::SmuTraffic>>,
     reader: Option<cpu::CpuReader>,
     attempt: Option<Instant>,
     driver_version: Option<u32>,
@@ -212,12 +230,19 @@ impl crate::snapshot::Source for NativeSource {
                 if self.package_only {
                     reader.sample_package()
                 } else {
-                    reader.sample()
+                    let frame = reader.sample();
+                    if let Some(traffic) = &self.smu_traffic {
+                        traffic.publish(reader, &frame);
+                    }
+                    frame
                 }
             })
             .unwrap_or_else(|| self.closed.frame())
     }
     fn idle(&mut self) {
+        if let Some(traffic) = &self.smu_traffic {
+            traffic.clear();
+        }
         self.reader = None;
         self.attempt = None;
         self.closed = cpu::Closed::default();
@@ -250,6 +275,7 @@ impl DriverReport {
 }
 
 pub struct SensorClient {
+    bandwidth: bandwidth::Client,
     memory: memory::Client,
     poller: HostSnapshotPoller<Arc<CpuSensors>>,
     support: argus_core::hardware::SupportLog,
@@ -316,6 +342,7 @@ impl SensorClient {
     fn with_reader(mut read: impl FnMut() -> CpuSensors + Send + 'static) -> Self {
         Self {
             memory: Default::default(),
+            bandwidth: Default::default(),
             poller: HostSnapshotPoller::spawn_cadence("argus-sensor-client", move || {
                 Arc::new(read())
             }),
@@ -324,7 +351,15 @@ impl SensorClient {
         }
     }
 
+    pub fn set_memory_bandwidth(&mut self, enabled: bool) {
+        self.bandwidth.enabled = enabled;
+        if !enabled {
+            self.bandwidth.reset();
+        }
+    }
+
     pub fn disable(&mut self) {
+        self.bandwidth.reset();
         self.memory.reset();
         if self.last.take().is_some() {
             let _ = self.poller.set_cadence(None);
@@ -345,6 +380,7 @@ impl SensorClient {
         stale_after: Duration,
     ) {
         snapshot.hardware.memory_sensors = None;
+        snapshot.hardware.memory_bandwidth = None;
         if !enabled {
             self.disable();
             snapshot.hardware.cpu_sensors = None;
@@ -375,6 +411,18 @@ impl SensorClient {
             snapshot.hardware.memory_sensors = self.memory.sample(stale_after);
         } else {
             self.memory.reset();
+        }
+        if self.bandwidth.enabled
+            && Self::memory_bandwidth_supported(&snapshot.hardware)
+            && snapshot
+                .hardware
+                .cpu_sensors
+                .as_ref()
+                .is_some_and(|c| c.state == SensorState::Ready && c.memory_bandwidth_available)
+        {
+            snapshot.hardware.memory_bandwidth = self.bandwidth.sample(cadence, stale_after);
+        } else {
+            self.bandwidth.reset();
         }
         // Here rather than in the service: its own log is fetched only when
         // the sensors fail, and these are ones that read.

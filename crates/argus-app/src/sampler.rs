@@ -146,6 +146,7 @@ pub enum Control {
         tray: Duration,
     },
     SetKernelSensors(bool),
+    SetMemoryBandwidth(bool),
     /// Which process rows carry the counters only optional columns and the
     /// details pane show. With `fill`, rows that join are sampled at once
     /// rather than after an interval.
@@ -550,6 +551,10 @@ impl Sampler {
                     };
                     let state = window.as_ref().map_or(WindowState::Shown, |probe| probe());
                     let forced = match received {
+                        Ok(Control::SetMemoryBandwidth(enabled)) => {
+                            sensors.set_memory_bandwidth(enabled);
+                            continue;
+                        }
                         Ok(Control::SetKernelSensors(enabled)) => {
                             kernel_sensors = enabled;
                             if !enabled {

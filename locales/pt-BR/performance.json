@@ -335,7 +335,11 @@
     "enableSensors": "Ative os sensores do kernel para ler as temporizações e temperaturas disponíveis.",
     "updateService": "Atualize o serviço privilegiado para ler os sensores de memória.",
     "noTiming": "Nenhuma temporização válida.",
-    "noTemperature": "Nenhum sensor de temperatura da memória acessível."
+    "noTemperature": "Nenhum sensor de temperatura da memória acessível.",
+    "bandwidth": "Largura de banda da memória",
+    "bandwidthTotal": "Total",
+    "bandwidthChart": "Taxas de leitura e gravação",
+    "bandwidthEnable": "Ative os sensores do kernel para monitorar a largura de banda da memória."
   },
   "disk": {
     "title": "Disco {index}",

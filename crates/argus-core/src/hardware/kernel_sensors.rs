@@ -440,6 +440,8 @@ pub struct CpuSensors {
     pub unsupported_cpu: Option<UnsupportedCpu>,
     /// Older builds sharing this development protocol have no memory operation.
     pub memory_snapshot_available: bool,
+    /// Only send the optional, fixed bandwidth request to a broker advertising it.
+    pub memory_bandwidth_available: bool,
     pub package_celsius: Option<f32>,
     /// AMD control temperature; do not silently present Tctl as Tdie.
     pub control_celsius: Option<f32>,

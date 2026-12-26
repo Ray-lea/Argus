@@ -335,7 +335,11 @@
     "enableSensors": "Activer les capteurs du noyau pour afficher les timings et températures disponibles.",
     "updateService": "Mettre à jour le service privilégié pour lire les capteurs mémoire.",
     "noTiming": "Aucun timing mémoire valide.",
-    "noTemperature": "Aucun capteur de température mémoire accessible."
+    "noTemperature": "Aucun capteur de température mémoire accessible.",
+    "bandwidth": "Bande passante mémoire",
+    "bandwidthTotal": "Total",
+    "bandwidthChart": "Débits de lecture et d’écriture",
+    "bandwidthEnable": "Activez les capteurs du noyau pour surveiller la bande passante mémoire."
   },
   "disk": {
     "performanceUnavailable": "Les compteurs de performances du disque sont temporairement indisponibles.",

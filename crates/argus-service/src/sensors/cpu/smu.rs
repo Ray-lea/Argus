@@ -1,5 +1,8 @@
 //! Fixed SMU telemetry calls only. Table layouts are exact-version matches;
 //! no arbitrary mailbox command, address or physical-memory access is exposed.
+mod traffic;
+pub(in crate::sensors) use traffic::Traffic;
+
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 

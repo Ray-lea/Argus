@@ -13,6 +13,7 @@
   - PawnIO 驱动提供 ARM64 版本，但 Argus [内嵌的签名模块](architecture/privileged-service/sensors.md#pawnio-模块)均限定在 x64 上加载。
   - 截至 PawnIO.Modules 0.2.12，官方唯一的 ARM64 模块 ARMMSR 仅允许读取处理器标识寄存器 `MIDR_EL1`，不提供温度、频率或功耗。
 - [ ] **内存控制器与温度**：在[现有适配范围](architecture/core/hardware.md#内存控制器)外补充更多处理器的时序布局。主板提供可靠映射时，将温度传感器与内存插槽对应。
+- [ ] **服务器与新款 Ryzen 内存带宽**。等待支持 Xeon E5 和 Xeon Scalable 的固定签名模块，按插槽核对各控制器计数及整机汇总。为 EPYC 和新款 Ryzen 确认可用的读写计数器或固件表版本，验证单位与采样周期。
 - [ ] **其他消费级硬件**：按已确认的接口和传感器布局扩展 2010 年以来的机型。[支持的硬件](guide/hardware-support/supported.md)列出当前覆盖范围，尚未覆盖的机型可[提交适配数据](guide/hardware-support.md)。
 
 ## 界面与操作

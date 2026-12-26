@@ -319,7 +319,11 @@
     "enableSensors": "開啟核心感測器後可讀取支援的記憶體時序和溫度。",
     "updateService": "目前的特權服務不支援記憶體感測器，請更新服務。",
     "noTiming": "未取得有效的記憶體時序。",
-    "noTemperature": "未偵測到可讀取的記憶體溫度感測器。"
+    "noTemperature": "未偵測到可讀取的記憶體溫度感測器。",
+    "bandwidth": "記憶體頻寬",
+    "bandwidthTotal": "總計",
+    "bandwidthChart": "讀寫速率",
+    "bandwidthEnable": "啟用核心感測器後即可監視記憶體頻寬。"
   },
   "disk": {
     "title": "磁碟 {index}",

@@ -331,7 +331,11 @@
     "enableSensors": "Kernelsensoren für verfügbare RAM-Timings und Temperaturen aktivieren.",
     "updateService": "Für RAM-Sensoren den privilegierten Dienst aktualisieren.",
     "noTiming": "Keine gültigen RAM-Timings verfügbar.",
-    "noTemperature": "Keine auslesbaren RAM-Temperatursensoren gefunden."
+    "noTemperature": "Keine auslesbaren RAM-Temperatursensoren gefunden.",
+    "bandwidth": "Speicherbandbreite",
+    "bandwidthTotal": "Gesamt",
+    "bandwidthChart": "Lese- und Schreibrate",
+    "bandwidthEnable": "Aktivieren Sie die Kernelsensoren, um die Speicherbandbreite zu überwachen."
   },
   "disk": {
     "performanceUnavailable": "Festplattenleistungsindikatoren sind vorübergehend nicht verfügbar.",

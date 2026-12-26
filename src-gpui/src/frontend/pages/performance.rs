@@ -46,6 +46,7 @@ const SIDE_COLUMNS: usize = 3;
 const SPECS_MIN: f32 = 280.;
 /// Smallest chart heights before the page scrolls (main, half, small).
 const MAIN_MIN: f32 = 120.;
+pub(super) const MEMORY_BANDWIDTH: &str = "memoryBandwidth";
 const HALF_MIN: f32 = 80.;
 const SMALL_MIN: f32 = 64.;
 

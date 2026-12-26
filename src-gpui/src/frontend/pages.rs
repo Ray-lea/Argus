@@ -756,6 +756,9 @@ impl Desktop {
         if key == columns::PREFERENCE {
             self.sync_extra_counters(true);
         }
+        if key == performance::MEMORY_BANDWIDTH {
+            self.sync_memory_bandwidth();
+        }
         cx.notify();
     }
     /// Shows a process in the list: clears the search, unfolds its category, group

@@ -84,6 +84,9 @@ pub fn execute(operation: Operation, context: &Context, client_pid: u32) -> Repl
         }
         Operation::NetworkSnapshot => return Reply::Network(context.network.snapshot()),
         Operation::MemorySnapshot {} => return Reply::Memory(context.sensors.memory()),
+        Operation::MemoryBandwidthSnapshot {} => {
+            return Reply::MemoryBandwidth(context.sensors.bandwidth());
+        }
         Operation::SmuTableSample {} => {
             return Reply::SmuTable(Box::new(crate::sensors::sample_smu_table(
                 |at, tolerance| context.sensors.table_reference(at, tolerance),
@@ -92,6 +95,7 @@ pub fn execute(operation: Operation, context: &Context, client_pid: u32) -> Repl
         Operation::SensorSnapshot {} => {
             let mut frame = context.sensors.snapshot();
             frame.memory_snapshot_available = true;
+            frame.memory_bandwidth_available = true;
             return Reply::Sensors(Box::new(frame));
         }
         Operation::DiskSnapshot {} => {

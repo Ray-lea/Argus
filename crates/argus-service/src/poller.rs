@@ -31,6 +31,14 @@ impl<T: Send + 'static> HostSnapshotPoller<T> {
         name: &'static str,
         mut read: impl FnMut() -> T + Send + 'static,
     ) -> Self {
+        Self::spawn_filtered(name, move || Some(read()))
+    }
+
+    /// A cancelled or coalesced trigger must not replace or redate the cache.
+    pub(crate) fn spawn_filtered(
+        name: &'static str,
+        mut read: impl FnMut() -> Option<T> + Send + 'static,
+    ) -> Self {
         let (tx, rx) = mpsc::sync_channel(1);
         let cache: Arc<Mutex<Option<CachedSnapshot<T>>>> = Arc::default();
         let shared = cache.clone();
@@ -38,7 +46,7 @@ impl<T: Send + 'static> HostSnapshotPoller<T> {
             .name(name.into())
             .spawn(move || {
                 while rx.recv().is_ok() {
-                    let Some(value) = argus_core::standby::read(&mut read) else {
+                    let Some(value) = argus_core::standby::read(&mut read).flatten() else {
                         continue;
                     };
                     *shared.lock().unwrap_or_else(|p| p.into_inner()) = Some(CachedSnapshot {

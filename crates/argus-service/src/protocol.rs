@@ -22,6 +22,7 @@ pub enum Operation {
     NetworkSnapshot,
     SensorSnapshot {},
     MemorySnapshot {},
+    MemoryBandwidthSnapshot {},
     /// Frames of the AMD power table, only where its layout is not known.
     SmuTableSample {},
     DiskSnapshot {},
@@ -131,6 +132,7 @@ pub enum Reply {
     DiskDetails(Box<argus_core::hardware::disk_details::DiskDetails>),
     Sensors(Box<argus_core::hardware::CpuSensors>),
     Memory(Option<argus_core::hardware::MemorySensors>),
+    MemoryBandwidth(Option<argus_core::hardware::MemoryBandwidth>),
     SmuTable(Box<argus_core::hardware::SmuTableSample>),
     Handles(argus_core::handles::HandleReport),
     Priority(Priority),
@@ -190,6 +192,20 @@ impl RpcOperation for MemorySnapshotOp {
     fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
         match reply {
             Reply::Memory(frame) => Ok(frame),
+            _ => Err(crate::util::INCOMPATIBLE),
+        }
+    }
+}
+
+pub(crate) struct MemoryBandwidthOp;
+impl RpcOperation for MemoryBandwidthOp {
+    type Output = Option<argus_core::hardware::MemoryBandwidth>;
+    fn into_operation(self) -> Operation {
+        Operation::MemoryBandwidthSnapshot {}
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        match reply {
+            Reply::MemoryBandwidth(frame) => Ok(frame),
             _ => Err(crate::util::INCOMPATIBLE),
         }
     }
@@ -350,6 +366,7 @@ impl Operation {
             | Self::NetworkSnapshot
             | Self::SensorSnapshot {}
             | Self::MemorySnapshot {}
+            | Self::MemoryBandwidthSnapshot {}
             | Self::SmuTableSample {}
             | Self::DiskSnapshot {}
             | Self::RestoreTaskManager => {}
