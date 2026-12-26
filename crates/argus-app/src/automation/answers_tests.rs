@@ -80,6 +80,7 @@ fn machine() -> Fake {
         ..Default::default()
     };
     let mut browser = row(100, 4, "browser.exe", 30., 900);
+    browser.user_name = Some("process-account".into());
     browser.path = Some(format!(r"{HOME}\AppData\Local\Browser\browser.exe").into());
     browser.description = Some("Contoso Browser".into());
     snapshot.processes = vec![
@@ -230,6 +231,7 @@ fn no_answer_names_the_account_its_folders_addresses_or_command_lines() {
         for secret in [
             "Contoso\\\\",
             "alice",
+            "process-account",
             "CONTOSO-PC",
             "secret",
             "02-00-5E",

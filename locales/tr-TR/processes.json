@@ -386,6 +386,10 @@
     "disk": {
       "label": "Disk",
       "title": "Saniyede diskten okunan ve diske yazılan toplam bayt sayısı, ağ ve diğer cihaz I/O'su hariç"
+    },
+    "userName": {
+      "label": "Kullanıcı adı",
+      "title": "İşlemin çalıştığı Windows hesabı."
     }
   },
   "noMatch": "“{query}” ile eşleşen işlem yok",

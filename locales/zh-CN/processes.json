@@ -135,7 +135,7 @@
     },
     "elevated": {
       "label": "已提升",
-      "title": "进程是否以管理员权限运行。"
+      "title": "进程是否以管理员权限运行，对应任务管理器的“特权”列。"
     },
     "commandLine": {
       "label": "命令行",
@@ -380,6 +380,10 @@
     "disk": {
       "label": "磁盘",
       "title": "每秒磁盘读取和写入的字节数合计，不包含网络及其他设备 I/O"
+    },
+    "userName": {
+      "label": "用户名",
+      "title": "运行此进程的 Windows 账户。"
     }
   },
   "noMatch": "没有与“{query}”匹配的进程",

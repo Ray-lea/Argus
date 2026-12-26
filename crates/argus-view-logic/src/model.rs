@@ -1358,6 +1358,37 @@ mod tests {
     }
 
     #[test]
+    fn user_names_sort_by_process_account_and_only_agreeing_groups_show_one() {
+        let mut processes = procs_from(&[
+            json!({"pid":1,"createTime":1,"name":"sample.exe","sessionId":1,"userName":"Morgan"}),
+            json!({"pid":2,"ppid":1,"createTime":2,"name":"sample.exe","sessionId":1,"userName":"Alex"}),
+            json!({"pid":3,"createTime":3,"name":"other.exe","sessionId":1}),
+        ]);
+        let sorted = |descending| {
+            pids(&rows_of(
+                &processes,
+                "list",
+                "",
+                "userName",
+                descending,
+                &HashMap::new(),
+            ))
+        };
+        assert_eq!(sorted(false), [2, 1, 3]);
+        assert_eq!(sorted(true), [1, 2, 3]);
+        let group = |processes: &[ProcessRow]| {
+            let rows = rows_of(processes, "apps", "", "userName", false, &HashMap::new());
+            assert_eq!(rows.len(), 1);
+            rows[0].column_text(col("userName")).map(str::to_owned)
+        };
+        assert_eq!(group(&processes[..2]), None);
+        processes[1].user_name = None;
+        assert_eq!(group(&processes[..2]), None);
+        processes[1].user_name = processes[0].user_name.clone();
+        assert_eq!(group(&processes[..2]).as_deref(), Some("Morgan"));
+    }
+
+    #[test]
     fn extra_text_and_numeric_columns_sort_with_missing_values_last() {
         let processes = procs_from(&[
             json!({"pid":1,"createTime":1,"name":"one.exe","company":"Team10","workingSet":40}),

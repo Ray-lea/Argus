@@ -269,9 +269,13 @@ impl Desktop {
         // pane has the selected one checked itself (`details_track`).
         crate::commands::set_signature_checks(
             self.host.app(),
-            shown.shows_signatures()
+            shown.shows(columns::ProcessColumn::Signature)
                 || argus_view_logic::name_marks::Shown::load(&self.prefs).signature,
         );
+        let user_names = shown.shows(columns::ProcessColumn::UserName);
+        if self.process_user_names.replace(user_names) != user_names {
+            crate::commands::set_process_user_names(self.host.app(), user_names);
+        }
         let rows = if shown.needs_extra_counters() {
             ExtraCounters::All
         } else if self.nav.page == Page::Processes && self.details_shown() {

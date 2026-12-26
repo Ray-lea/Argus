@@ -386,6 +386,10 @@
     "disk": {
       "label": "Disk",
       "title": "Total bytes read from and written to disk per second, excluding network and other device I/O"
+    },
+    "userName": {
+      "label": "User name",
+      "title": "The Windows account the process runs under."
     }
   },
   "noMatch": "No processes match “{query}”",

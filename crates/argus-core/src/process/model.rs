@@ -41,6 +41,9 @@ pub struct ProcessRow {
     /// Unix ms. Together with `pid` this identifies a process instance.
     pub create_time: ProcessBirthMs,
     pub name: Arc<str>,
+    /// Account running this instance, when the user name column is enabled.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_name: Option<Arc<str>>,
     pub path: Option<Arc<str>>,
     /// A packaged app's display name for its own executable, otherwise the
     /// executable's file description.
@@ -232,6 +235,7 @@ impl Clone for ProcessRow {
             ppid: self.ppid,
             create_time: self.create_time,
             name: self.name.clone(),
+            user_name: self.user_name.clone(),
             path: self.path.clone(),
             description: self.description.clone(),
             company: self.company.clone(),
@@ -305,6 +309,7 @@ impl Clone for ProcessRow {
             ppid,
             create_time,
             name,
+            user_name,
             path,
             description,
             company,
@@ -376,6 +381,7 @@ impl Clone for ProcessRow {
         if !Arc::ptr_eq(&self.name, name) {
             self.name = name.clone();
         }
+        clone_arc_opt(&mut self.user_name, user_name);
         clone_arc_opt(&mut self.path, path);
         clone_arc_opt(&mut self.description, description);
         clone_arc_opt(&mut self.company, company);
@@ -453,6 +459,7 @@ struct ProcessRowWire {
     ppid: u32,
     create_time: ProcessBirthMs,
     name: Arc<str>,
+    user_name: Option<Arc<str>>,
     path: Option<Arc<str>>,
     description: Option<Arc<str>>,
     company: Option<Arc<str>>,
@@ -623,6 +630,7 @@ impl<'de> Deserialize<'de> for ProcessRow {
             ppid: w.ppid,
             create_time: w.create_time,
             name: w.name,
+            user_name: w.user_name,
             path: w.path,
             description: w.description,
             company: w.company,
@@ -880,6 +888,7 @@ mod tests {
             ppid: 4,
             create_time: ProcessBirthMs(1_700_000_000_000),
             name: "contoso.exe".into(),
+            user_name: Some("Contoso".into()),
             path: Some(r"C:\Program Files\Contoso\contoso.exe".into()),
             description: Some("Contoso".into()),
             company: Some("Contoso Ltd.".into()),
@@ -1027,6 +1036,10 @@ mod tests {
         target.clone_from(&source);
 
         assert!(Arc::ptr_eq(&target.name, &source.name));
+        assert!(Arc::ptr_eq(
+            target.user_name.as_ref().unwrap(),
+            source.user_name.as_ref().unwrap()
+        ));
         assert!(Arc::ptr_eq(
             target.path.as_ref().unwrap(),
             source.path.as_ref().unwrap()

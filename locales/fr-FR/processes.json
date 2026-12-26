@@ -388,6 +388,10 @@
     "disk": {
       "label": "Disque",
       "title": "Total des octets lus et écrits sur le disque par seconde, hors I/O du réseau et des autres périphériques"
+    },
+    "userName": {
+      "label": "Nom d’utilisateur",
+      "title": "Compte Windows sous lequel le processus s’exécute."
     }
   },
   "noMatch": "Aucun processus ne correspond à « {query} »",

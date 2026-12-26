@@ -92,6 +92,10 @@ pub(crate) fn set_extra_counters(state: &AppState, rows: argus_core::ExtraCounte
     app_commands::set_extra_counters(&state.sampler, rows, fill);
 }
 
+pub(crate) fn set_process_user_names(state: &AppState, enabled: bool) {
+    app_commands::set_process_user_names(&state.sampler, enabled);
+}
+
 /// Whether the programs that processes run have their signatures checked in
 /// the background.
 pub(crate) fn set_signature_checks(state: &AppState, checks: bool) {

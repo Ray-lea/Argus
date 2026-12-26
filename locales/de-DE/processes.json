@@ -386,6 +386,10 @@
     "disk": {
       "label": "Datenträger",
       "title": "Pro Sekunde insgesamt vom Datenträger gelesene und darauf geschriebene Bytes, ohne Netzwerk- und sonstige Geräte-I/O"
+    },
+    "userName": {
+      "label": "Benutzername",
+      "title": "Windows-Konto, unter dem der Prozess ausgeführt wird."
     }
   },
   "noMatch": "Keine Prozesse stimmen mit „{query}“ überein.",

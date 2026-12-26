@@ -412,6 +412,7 @@ struct Desktop {
     /// The process rows last asked to carry the optional counters
     /// (`sync_extra_counters`).
     extra_counters: RefCell<argus_core::ExtraCounters>,
+    process_user_names: Cell<bool>,
     snapshot_pending: bool,
     last_poll: Instant,
     last_privilege: Instant,
@@ -592,6 +593,7 @@ impl Desktop {
             paused: false,
             control_paused: false,
             extra_counters: RefCell::default(),
+            process_user_names: Cell::default(),
             snapshot_pending: false,
             last_poll: Instant::now() - Duration::from_secs(10),
             last_privilege: Instant::now() - Duration::from_secs(60),

@@ -388,6 +388,10 @@
     "disk": {
       "label": "Disco",
       "title": "Total de bytes lidos e gravados em disco por segundo, excluindo a rede e as operações de I/O de outros dispositivos"
+    },
+    "userName": {
+      "label": "Nome de usuário",
+      "title": "Conta do Windows que executa o processo."
     }
   },
   "noMatch": "Nenhum processo corresponde a “{query}”",

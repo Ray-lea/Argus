@@ -193,6 +193,10 @@ pub fn set_extra_counters(sampler: &Sampler, rows: argus_core::ExtraCounters, fi
     sampler.send(Control::SetExtraCounters { rows, fill });
 }
 
+pub fn set_process_user_names(sampler: &Sampler, enabled: bool) {
+    sampler.send(Control::SetProcessUserNames(enabled));
+}
+
 pub fn process_details(pid: u32, path: Option<String>) -> ProcessDetails {
     process_details_instance(pid, ProcessBirthMs::PENDING, path)
 }
