@@ -34,8 +34,7 @@ pub(super) struct NameFacts {
     pub member_count: SharedString,
     /// Category count as JSON renders it, including missing/malformed values.
     pub entry_count: SharedString,
-    /// Startup name dimming and the missing-target badge, respectively.
-    pub startup_disabled: bool,
+    /// The startup item's missing-target badge.
     pub startup_missing: bool,
     /// The leak alert the row carries (`LeakAnnotations::row_kind`).
     pub leak: Option<crate::frontend::leaks::LeakKind>,
@@ -126,7 +125,6 @@ impl NameFacts {
                 Some(0) => SharedString::new_static("0"),
                 Some(c) => c.to_string().into(),
             },
-            startup_disabled: startup.is_some_and(|s| !s.enabled),
             startup_missing: startup.is_some_and(|s| !s.exists && s.path.is_some()),
             leak: leaks.row_kind(row),
             marks,
@@ -208,9 +206,38 @@ impl CellSpec {
         leaks: &crate::frontend::leaks::LeakAnnotations,
     ) -> Self {
         let p = &style.palette;
+        let value = display::cell_value(row, field, bits);
+        let col = processes
+            .then(|| columns::ProcessColumn::from_key(field.key))
+            .flatten();
+        let reading = match field.kind {
+            CellKind::Percent
+            | CellKind::Rate
+            | CellKind::NetworkRate
+            | CellKind::EventRate
+            | CellKind::Power
+            | CellKind::Memory => col.and_then(|c| row.metric(c)),
+            _ => None,
+        };
+        // Keep idle readings quiet even in the column the list is sorted by.
+        let idle = reading.is_some_and(|v| match field.kind {
+            CellKind::Percent => v < 0.05,
+            CellKind::Rate | CellKind::NetworkRate | CellKind::EventRate => v < 1.,
+            CellKind::Power => columns::power_level(v) == 0,
+            _ => false,
+        });
+        let delayed =
+            col.is_some_and(|c| row.native_pending(c)) && row.members().any(|member| member.stale);
+        let color = if value.is_none() || idle || delayed {
+            Some(p.faint)
+        } else if row.section.is_some() {
+            row.expanded.then_some(p.muted)
+        } else {
+            field.secondary().then_some(p.muted)
+        };
         let mut spec = Self {
-            text: display_cell(row, field, bits).into(),
-            color: None,
+            text: value.unwrap_or_else(|| label("format.missing")).into(),
+            color,
             background: None,
             font_family: None,
             font_size: style.key.font_size,
@@ -219,7 +246,6 @@ impl CellSpec {
             hint_area: HintArea::None,
         };
         if row.section.is_some() {
-            spec.color = Some(if row.expanded { p.faint } else { p.muted });
             spec.font_size = style.key.small_font;
             if processes && field.key == "mem" {
                 spec.hint_area = HintArea::SectionMemory;
@@ -233,66 +259,44 @@ impl CellSpec {
             | CellKind::ProcessType
             | CellKind::ConnectionState
             | CellKind::Protocol => return spec,
-            CellKind::Mono | CellKind::MonoDim | CellKind::Port | CellKind::PortDim => {
+            CellKind::Mono | CellKind::Port => {
                 spec.font_family = Some(style.key.mono_font.clone());
                 spec.font_size = style.key.small_font;
                 spec.truncate = true;
                 spec.hint_area = HintArea::Text;
-                if matches!(field.kind, CellKind::MonoDim | CellKind::PortDim) {
-                    spec.color = Some(p.faint);
-                }
             }
-            CellKind::Dim
+            CellKind::Text
             | CellKind::ServicePid
             | CellKind::StartupLocation
             | CellKind::StartupTrigger
             | CellKind::ProcessText
             | CellKind::Pid
             | CellKind::Identifier => {
-                spec.color = Some(p.faint);
                 spec.truncate = true;
                 spec.hint_area = HintArea::Text;
             }
             // What nothing limits stays quiet, so that the limited stand out.
             CellKind::Cores => {
-                let limited = row.core_limits().is_some_and(|limits| !limits.is_free());
-                let stale = row.members().any(|member| member.stale);
-                if !limited || stale {
-                    spec.color = Some(p.faint);
+                if spec.color.is_none() && row.core_limits().is_some_and(|limits| limits.is_free())
+                {
+                    spec.color = Some(p.muted);
                 }
                 spec.truncate = true;
                 spec.hint_area = HintArea::Text;
             }
             CellKind::StartType => {
                 // A start type pending a restart shows as what it will be.
-                let start = row
-                    .service_info()
-                    .and_then(|s| s.pending_start_type.or(s.start_type))
-                    .unwrap_or("");
-                spec.color = match start {
-                    "manual" => Some(p.faint),
-                    "disabled" => Some(p.io),
-                    _ => None,
-                };
+                if spec.color.is_none()
+                    && row
+                        .service_info()
+                        .and_then(|s| s.pending_start_type.or(s.start_type))
+                        == Some("disabled")
+                {
+                    spec.color = Some(p.io);
+                }
             }
             _ => {
                 spec.hint_area = HintArea::Whole;
-                let col = columns::ProcessColumn::from_key(field.key);
-                // Reuse this reading for both the idle tone and the heat fill.
-                let reading = col.and_then(|c| row.metric(c));
-                let dim = match field.kind {
-                    CellKind::Percent => reading.is_none_or(|v| v < 0.05),
-                    CellKind::Rate | CellKind::NetworkRate | CellKind::EventRate => {
-                        reading.is_none_or(|v| v < 1.)
-                    }
-                    CellKind::Power => reading.is_none_or(|v| columns::power_level(v) == 0),
-                    _ => false,
-                };
-                let delayed = col.is_some_and(|c| row.native_pending(c))
-                    && row.members().any(|member| member.stale);
-                if dim || delayed {
-                    spec.color = Some(p.faint);
-                }
                 // The count a handle leak alert is about, in its amber.
                 if processes
                     && field.key == "handles"
@@ -802,7 +806,7 @@ impl NativeTable {
                                 });
                             });
                         });
-                let state = plain().when(!enabled, |d| d.text_color(faint)).child(value);
+                let state = plain().child(value);
                 element = match hint {
                     // A blocked switch says why over itself and its state (`.switch-cell`).
                     Some(hint) => element.child(
@@ -1504,7 +1508,7 @@ impl NativeTable {
                     )
                     .flex_shrink_0()
                     .text_size(theme::font(12.))
-                    .text_color(p.faint),
+                    .text_color(p.muted),
                 );
         }
         if let Some(section) = &row.section {
@@ -1618,7 +1622,6 @@ impl NativeTable {
             });
         }
         let group = (processes || grouped) && facts.members > 1;
-        let off = self.page == Page::Startup && facts.startup_disabled;
         let name = cell_text::cached_inline_text(
             facts.title.clone(),
             style_epoch,
@@ -1628,8 +1631,7 @@ impl NativeTable {
         .flex_shrink(1.)
         .truncate()
         .when(group, |d| d.font_weight(theme::LABEL_WEIGHT))
-        .when(processes && facts.suspended, |d| d.text_color(p.muted))
-        .when(off, |d| d.text_color(p.muted));
+        .when(processes && facts.suspended, |d| d.text_color(p.muted));
         // The name and the marks after it carry their own `title`s.
         element = element.child(if near {
             self.hint_text(name, row, "name", self.name_hint(row, cx))
@@ -1695,7 +1697,7 @@ impl NativeTable {
                 .flex_shrink(1000.)
                 .min_w_0()
                 .truncate()
-                .text_color(p.faint),
+                .text_color(p.muted),
             );
         }
         // Alerts first (not responding, a broken signature, a leak), then
@@ -2016,7 +2018,7 @@ mod tests {
             let style = cache.style();
             let leaks = LeakAnnotations::default();
             let cpu = field("cpu", CellKind::Percent);
-            for (reading, dim) in [(0.049f32, true), (0.05, false), (19., false)] {
+            for (reading, dim) in [(0f32, true), (0.049, true), (0.05, false), (19., false)] {
                 for stale in [false, true] {
                     let snap = Arc::new(Snapshot {
                         processes: vec![ProcessRow {
@@ -2047,38 +2049,115 @@ mod tests {
             for expanded in [false, true] {
                 heading.expanded = expanded;
                 let spec = CellSpec::of(&heading, &memory, false, true, style, &leaks);
-                assert_eq!(
-                    spec.color,
-                    Some(if expanded {
-                        style.palette.faint
-                    } else {
-                        style.palette.muted
-                    })
-                );
+                assert_eq!(spec.color, expanded.then_some(style.palette.muted));
+                for field in [
+                    &cpu,
+                    &field("diskRead", CellKind::Rate),
+                    &field("net", CellKind::NetworkRate),
+                ] {
+                    let idle_or_missing = CellSpec::of(&heading, field, false, true, style, &leaks);
+                    assert_eq!(idle_or_missing.color, Some(style.palette.faint));
+                }
                 assert_eq!(spec.font_size, style.key.small_font);
                 assert!(spec.background.is_none());
                 assert_eq!(spec.hint_area, HintArea::SectionMemory);
             }
+            let snap = Arc::new(Snapshot {
+                processes: vec![ProcessRow {
+                    pid: 42,
+                    disk_read: Some(0),
+                    disk_write: None,
+                    path: Some("Contoso.exe".into()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            let row = Row::process(&snap, 0, "42:0".into(), String::new(), String::new());
+            let spec =
+                |key, kind| CellSpec::of(&row, &field(key, kind), false, true, style, &leaks);
+            assert_eq!(spec("pid", CellKind::Pid).color, None);
+            assert_eq!(
+                spec("path", CellKind::ProcessText).color,
+                Some(style.palette.muted)
+            );
+            let idle = spec("diskRead", CellKind::Rate);
+            let missing = spec("diskWrite", CellKind::Rate);
+            assert_eq!(idle.color, Some(style.palette.faint));
+            assert_eq!(missing.color, Some(style.palette.faint));
+            assert!(idle.background.is_some() && missing.background.is_none());
+        });
+    }
+
+    #[test]
+    fn list_fields_keep_identity_and_state_readable_next_to_descriptions() {
+        let cx = TestAppContext::single();
+        cx.update(|cx| {
+            cx.set_global(Theme::default());
+            let mut cache = CellValues::default();
+            cache.prepare(cx);
+            let style = cache.style();
+            let leaks = LeakAnnotations::default();
+            let spec = |row: &Row, page, key: &str| {
+                let fields = super::fields(page, Default::default(), 1024.);
+                let column = fields.iter().find(|column| column.key == key).unwrap();
+                CellSpec::of(row, column, false, false, style, &leaks)
+            };
             let conn = Row::connection(
                 Arc::new(argus_core::connections::Connection {
-                    local_port: 80,
+                    pid: 42,
+                    local_address: "192.0.2.10".into(),
+                    local_port: 50123,
+                    remote_address: Some("203.0.113.1".into()),
+                    remote_port: Some(443),
                     ..Default::default()
                 }),
                 "item".into(),
                 String::new(),
             );
-            let port = CellSpec::of(
-                &conn,
-                &field("localPort", CellKind::PortDim),
-                false,
-                false,
-                style,
-                &leaks,
+            for key in ["localAddress", "localPort", "remoteAddress", "remotePort"] {
+                let endpoint = spec(&conn, Page::Network, key);
+                assert_eq!(endpoint.font_family.as_ref(), Some(&style.key.mono_font));
+                assert!(endpoint.truncate && !endpoint.text.is_empty());
+                assert_eq!(endpoint.color, None);
+                assert_eq!(endpoint.hint_area, HintArea::Text);
+            }
+            assert_eq!(spec(&conn, Page::Network, "pid").color, None);
+            let item = Row::startup(
+                Arc::new(StartupItem {
+                    enabled: false,
+                    location: "userTask",
+                    triggers: vec!["logon"],
+                    command: "Contoso.exe".into(),
+                    publisher: Some("Contoso".into()),
+                    ..Default::default()
+                }),
+                "item".into(),
+                String::new(),
             );
-            assert_eq!(port.font_family.as_ref(), Some(&style.key.mono_font));
-            assert!(port.truncate);
-            assert_eq!(port.color, Some(style.palette.faint));
-            assert_eq!(port.hint_area, HintArea::Text);
+            for key in ["publisher", "enabled", "location", "trigger"] {
+                assert_eq!(spec(&item, Page::Startup, key).color, None);
+            }
+            let command = spec(&item, Page::Startup, "command");
+            assert_eq!(command.font_family.as_ref(), Some(&style.key.mono_font));
+            assert_eq!(command.color, Some(style.palette.muted));
+            let manual = Row::service(
+                Arc::new(ServiceInfo {
+                    name: "Contoso".into(),
+                    pid: 42,
+                    start_type: Some("manual"),
+                    description: Some("Contoso".into()),
+                    ..Default::default()
+                }),
+                "svc".into(),
+                String::new(),
+            );
+            for key in ["name", "pid", "startType"] {
+                assert_eq!(spec(&manual, Page::Services, key).color, None);
+            }
+            assert_eq!(
+                spec(&manual, Page::Services, "description").color,
+                Some(style.palette.muted)
+            );
             let svc = Row::service(
                 Arc::new(ServiceInfo {
                     start_type: Some("disabled"),
@@ -2169,7 +2248,7 @@ mod tests {
             String::new(),
         );
         let facts = NameFacts::of(&item, &leaks, None, None);
-        assert!(facts.startup_disabled && facts.startup_missing && facts.all_suspended);
+        assert!(facts.startup_missing && facts.all_suspended);
         assert_eq!(facts.entry_count, "null");
     }
 

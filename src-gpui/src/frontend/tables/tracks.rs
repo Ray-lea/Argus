@@ -15,7 +15,7 @@ pub(super) enum ListEntries<'a> {
 pub(super) struct TableLayout<'a> {
     pub(super) available: Pixels,
     pub(super) columns: &'a columns::Preferences,
-    pub(super) totals: HashMap<String, String>,
+    pub(super) totals: HashMap<String, totals::Total>,
     pub(super) bits: bool,
     pub(super) scope: (&'a str, &'a str),
     /// The process list the automatic column widths measure (`WidthRows`).
@@ -523,7 +523,7 @@ impl NativeTable {
     fn share(&self, field: &Field) -> widths::Share {
         let natural = self.auto_widths.natural.get(field.key).copied();
         match field.track {
-            Track::Fit(minimum, _) if matches!(field.kind, CellKind::Name | CellKind::Dim) => {
+            Track::Fit(minimum, _) if matches!(field.kind, CellKind::Name | CellKind::Text) => {
                 widths::Share::Text {
                     natural: natural.unwrap_or(widths::Natural::fixed(minimum)),
                     min: minimum,
@@ -750,7 +750,7 @@ impl Desktop {
                 .iter()
                 .filter_map(|field| {
                     let total = delegate.totals.get(field.key)?;
-                    Some((field.key.to_string(), json!(total)))
+                    Some((field.key.to_string(), json!(total.text)))
                 })
                 .collect::<serde_json::Map<_, _>>()
         });

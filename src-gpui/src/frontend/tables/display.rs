@@ -54,42 +54,38 @@ impl<'a> ListEntry<'a> {
     }
 }
 
-fn cell(row: &Row, field: &Field) -> String {
-    let missing = || label("format.missing");
+/// None is a missing reading. An empty string is an intentionally blank cell,
+/// e.g. a listener's remote address or a group without a single PID.
+pub(super) fn cell_value(row: &Row, field: &Field, bits: bool) -> Option<String> {
     let col = columns::ProcessColumn::from_key(field.key);
     let metric = || col.and_then(|c| row.metric(c));
     // A window has a title and no figures, as in Windows Task Manager.
     if row.window().is_some() && field.kind != CellKind::Name {
-        return String::new();
+        return Some(String::new());
     }
-    match field.kind {
+    Some(match field.kind {
         CellKind::Name => row.title.clone(),
-        CellKind::ProcessText | CellKind::ProcessType => col
-            .and_then(|c| row.column_text(c))
-            .map(|value| columns::shown(field.key, value).into_owned())
-            .unwrap_or_else(missing),
+        CellKind::ProcessText | CellKind::ProcessType => {
+            columns::shown(field.key, row.column_text(col?)?).into_owned()
+        }
         // A process's priority class by name; groups mix them and show none.
-        CellKind::Identifier if field.key == "basePriority" => metric()
-            .and_then(|_| row.primary_process().and_then(base_priority))
-            .unwrap_or_else(missing),
-        CellKind::Identifier => metric()
-            .map(|value| crate::regional::number!("{value:.0}"))
-            .unwrap_or_else(missing),
-        CellKind::Duration => metric().map(pages::cpu_time).unwrap_or_else(missing),
-        CellKind::Timestamp => metric().map(pages::date_time).unwrap_or_else(missing),
-        CellKind::AddressSpace => metric()
-            .map(|value| theme::bytes(value, false))
-            .unwrap_or_else(missing),
-        CellKind::ProcessBoolean => metric()
-            .map(|value| {
-                label(match (field.key, value > 0.) {
-                    ("suspended" | "elevated", true) => "processes.columns.yes",
-                    ("suspended" | "elevated", false) => "processes.columns.no",
-                    (_, true) => "common.on",
-                    (_, false) => "common.off",
-                })
-            })
-            .unwrap_or_else(missing),
+        CellKind::Identifier if field.key == "basePriority" => {
+            metric()?;
+            base_priority(row.primary_process()?)?
+        }
+        CellKind::Identifier => {
+            let value = metric()?;
+            crate::regional::number!("{value:.0}")
+        }
+        CellKind::Duration => pages::cpu_time(metric()?),
+        CellKind::Timestamp => pages::date_time(metric()?),
+        CellKind::AddressSpace => theme::bytes(metric()?, false),
+        CellKind::ProcessBoolean => label(match (field.key, metric()? > 0.) {
+            ("suspended" | "elevated", true) => "processes.columns.yes",
+            ("suspended" | "elevated", false) => "processes.columns.no",
+            (_, true) => "common.on",
+            (_, false) => "common.off",
+        }),
         CellKind::Pid => {
             if row.member_count() > 1 || row.section.is_some() {
                 String::new()
@@ -100,61 +96,57 @@ fn cell(row: &Row, field: &Field) -> String {
                     .unwrap_or_default()
             }
         }
-        CellKind::Count | CellKind::EventRate => metric().map(theme::count).unwrap_or_else(missing),
-        CellKind::Percent => metric()
-            .map(|value| format!("{}%", theme::cpu(value)))
-            .unwrap_or_else(missing),
-        CellKind::Memory => metric()
-            .map(|value| {
-                if columns::byte_count(field.key) {
-                    theme::bytes(value, false)
-                } else {
-                    theme::memory(value)
-                }
-            })
-            .unwrap_or_else(missing),
-        CellKind::Rate | CellKind::NetworkRate => metric()
-            .map(|v| theme::bytes(v, true))
-            .unwrap_or_else(missing),
-        CellKind::Power => metric().map(columns::power_label).unwrap_or_else(missing),
-        CellKind::Cores => cores::of_row(row)
-            .map(|(layout, limits)| cores::brief_limits(&layout, limits))
-            .unwrap_or_else(missing),
-        _ => ListEntry::from_row(row)
-            .map(|entry| entry_cell(entry, field))
-            .unwrap_or_default(),
-    }
+        CellKind::Count | CellKind::EventRate => theme::count(metric()?),
+        CellKind::Percent => format!("{}%", theme::cpu(metric()?)),
+        CellKind::Memory if columns::byte_count(field.key) => theme::bytes(metric()?, false),
+        CellKind::Memory => theme::memory(metric()?),
+        CellKind::Rate => theme::bytes(metric()?, true),
+        CellKind::NetworkRate => {
+            let value = metric()?;
+            if value < 1. {
+                "0".into()
+            } else {
+                theme::network(value, bits)
+            }
+        }
+        CellKind::Power => columns::power_label(metric()?),
+        CellKind::Cores => {
+            let (layout, limits) = cores::of_row(row)?;
+            cores::brief_limits(&layout, limits)
+        }
+        _ => match ListEntry::from_row(row) {
+            Some(entry) => entry_value(entry, field)?,
+            None => String::new(),
+        },
+    })
 }
 
 /// What a service, startup or connection cell shows, read from the entry
 /// alone (the lists' widths measure entries, not rows); empty for a name or
 /// a process reading.
 pub(super) fn entry_cell(entry: ListEntry<'_>, field: &Field) -> String {
-    let missing = || label("format.missing");
-    match (entry, field.kind) {
-        (ListEntry::Service(s), CellKind::Dim | CellKind::Mono | CellKind::MonoDim) => {
-            match field.key {
-                "displayName" => s.display_name.clone(),
-                "name" => s.name.clone(),
-                "description" => s.description.as_deref().unwrap_or("").to_owned(),
-                _ => String::new(),
-            }
-        }
-        (ListEntry::Startup(s), CellKind::Dim | CellKind::Mono | CellKind::MonoDim) => {
-            match field.key {
-                "name" => s.name.clone(),
-                "publisher" => s.publisher.clone().unwrap_or_else(missing),
-                "command" => s.command.clone(),
-                _ => String::new(),
-            }
-        }
-        (ListEntry::Connection(c), CellKind::Dim | CellKind::Mono | CellKind::MonoDim) => {
-            match field.key {
-                "localAddress" => c.local_address.clone(),
-                "remoteAddress" => c.remote_address.clone().unwrap_or_default(),
-                _ => String::new(),
-            }
-        }
+    entry_value(entry, field).unwrap_or_else(|| label("format.missing"))
+}
+
+fn entry_value(entry: ListEntry<'_>, field: &Field) -> Option<String> {
+    Some(match (entry, field.kind) {
+        (ListEntry::Service(s), CellKind::Text) => match field.key {
+            "displayName" => s.display_name.clone(),
+            "name" => s.name.clone(),
+            "description" => s.description.as_deref().unwrap_or("").to_owned(),
+            _ => String::new(),
+        },
+        (ListEntry::Startup(s), CellKind::Text | CellKind::Mono) => match field.key {
+            "name" => s.name.clone(),
+            "publisher" => s.publisher.clone()?,
+            "command" => s.command.clone(),
+            _ => String::new(),
+        },
+        (ListEntry::Connection(c), CellKind::Mono) => match field.key {
+            "localAddress" => c.local_address.clone(),
+            "remoteAddress" => c.remote_address.clone().unwrap_or_default(),
+            _ => String::new(),
+        },
         // A stopped service has no process.
         (ListEntry::Service(s), CellKind::ServicePid) => {
             if s.pid != 0 {
@@ -168,7 +160,7 @@ pub(super) fn entry_cell(entry: ListEntry<'_>, field: &Field) -> String {
         }
         (ListEntry::Service(s), CellKind::StartType) => {
             match (s.start_type, s.pending_start_type) {
-                (None, _) => missing(),
+                (None, _) => return None,
                 (_, Some(pending)) => {
                     // Written to the registry; the SCM still runs the old value.
                     pending_start_type(pending)
@@ -193,7 +185,7 @@ pub(super) fn entry_cell(entry: ListEntry<'_>, field: &Field) -> String {
             .collect::<Vec<_>>()
             .join(" · "),
         (ListEntry::Connection(c), CellKind::Protocol) => c.protocol.to_uppercase(),
-        (ListEntry::Connection(c), CellKind::Port | CellKind::PortDim) => match field.key {
+        (ListEntry::Connection(c), CellKind::Port) => match field.key {
             "localPort" => c.local_port.to_string(),
             "remotePort" => c.remote_port.map(|v| v.to_string()).unwrap_or_default(),
             _ => String::new(),
@@ -203,7 +195,7 @@ pub(super) fn entry_cell(entry: ListEntry<'_>, field: &Field) -> String {
             _ => String::new(),
         },
         _ => String::new(),
-    }
+    })
 }
 
 /// What copying `row`'s cell in `field` gives: its text, with what the cell
@@ -228,23 +220,7 @@ fn protocol_copy(protocol: String, ipv6: bool) -> String {
 }
 
 pub(super) fn display_cell(row: &Row, field: &Field, bits: bool) -> String {
-    if row.window().is_some() {
-        return cell(row, field);
-    }
-    if field.kind == CellKind::NetworkRate {
-        columns::ProcessColumn::from_key(field.key)
-            .and_then(|c| row.metric(c))
-            .map(|value| {
-                if value < 1. {
-                    "0".into()
-                } else {
-                    theme::network(value, bits)
-                }
-            })
-            .unwrap_or_else(|| label("format.missing"))
-    } else {
-        cell(row, field)
-    }
+    cell_value(row, field, bits).unwrap_or_else(|| label("format.missing"))
 }
 /// A start type written to the registry that takes effect after a restart.
 pub(super) fn pending_start_type(start_type: &str) -> String {
