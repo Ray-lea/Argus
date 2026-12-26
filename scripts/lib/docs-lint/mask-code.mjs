@@ -1,5 +1,9 @@
 const blank = (text) => text.replace(/[^\n]/g, " ");
 
+// Read comments and code spans in source order. Consume escapes and unmatched
+// backtick runs whole so a suffix cannot open a code span.
+const INLINE = /\\[\\`]|<!--[\s\S]*?-->|(`+)(?!`)[^\n]*?(?<!`)\1(?!`)|`+/g;
+
 /**
  * Markdown with fenced code, inline code and HTML comments blanked out
  * (lengths and line breaks kept), so that examples of links in code are not
@@ -19,8 +23,5 @@ export function maskCode(markdown) {
       lines[i] = blank(line);
     }
   }
-  return lines
-    .join("\n")
-    .replace(/<!--[\s\S]*?-->/g, blank)
-    .replace(/(`+)(?!`)[^\n]*?[^`\n]\1(?!`)|(`+)[^`\n]\2(?!`)/g, blank);
+  return lines.join("\n").replace(INLINE, (text, ticks) => (ticks || text.startsWith("<!--") ? blank(text) : text));
 }

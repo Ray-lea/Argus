@@ -244,6 +244,18 @@ test("named anchors in inline examples and HTML comments are not link targets", 
   assert.deepEqual([...anchorsOf(markdown)], ["real", "visible"]);
 });
 
+test("literal delimiters leave real anchors visible", () => {
+  const markdown = [
+    'Use `<!--` then <a id="real"></a> then `-->`.',
+    'Use ``text <a id="unmatched"></a>`.',
+    'Use \\` <a id="escaped"></a> \\`.',
+    'Use \\\\`<a id="code"></a>`.',
+    '<!-- ` --> <a name="after"></a> <!-- ` -->',
+    'Use ``a ` <a id="nested"></a>``.',
+  ].join("\n");
+  assert.deepEqual([...anchorsOf(markdown)], ["real", "unmatched", "escaped", "after"]);
+});
+
 test("named anchors inside a code fence with an info string on a fence-like line are ignored", () => {
   const markdown = ["```markdown", "```html", '<a id="example"></a>', "```", '<a name="real"></a>'].join("\n");
   assert.deepEqual([...anchorsOf(markdown)], ["real"]);
