@@ -353,6 +353,7 @@
 | `caption` | **置顶显示**是否开启、置顶按钮是否属于客户区，以及标题栏按钮下方能否拖动窗口 |
 | `device` | 性能页选中的设备标识 |
 | `performance` | 性能页列出与隐藏的设备、显示名称的设备（`named`）及顺序、CPU 图表的视图与核心网格、内核时间与磁盘详情 |
+| `performance.appCard` | 悬停卡片的设备标识（`device`）、应用排名（`listed`）和缺测提示（`unavailable`）。关闭时为 `null` |
 | `cpuPlot` | CPU 概览曲线区的边界数组，依次为左、上、宽、高；未绘制时为 `null` |
 | `performanceScrollY` | 性能页详情卡片的纵向滚动范围，为 0 时内容无需滚动 |
 | `performanceCardHeight` | 性能页详情卡片的内容高度，首次布局前为 `null` |

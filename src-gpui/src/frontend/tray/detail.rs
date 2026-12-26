@@ -197,7 +197,7 @@ impl Detail {
                 "button": note.button.as_ref().map(|(_, card)| card),
                 "failing": note.failing,
             })),
-            "listed": self.apps.listed.iter().map(|app| &app.name).collect::<Vec<_>>(),
+            "listed": self.apps.listed_names(),
             "rest": self.apps.rest.as_ref().map(|(count, _)| count),
             "unknown": self.apps.unknown.is_some(),
             "byMemory": self.apps.by_memory,
@@ -636,6 +636,18 @@ impl Flyout {
 }
 
 impl ApplicationList {
+    fn listed_names(&self) -> Vec<&str> {
+        self.listed.iter().map(|app| app.name.as_str()).collect()
+    }
+
+    pub(in crate::frontend) fn inspect_device_card(&self, device: &str) -> Value {
+        json!({
+            "device": device,
+            "listed": self.listed_names(),
+            "unavailable": self.unknown,
+        })
+    }
+
     /// The monitors and the Performance page share the same list. Only
     /// the flyout reserves room for a menu at the end of each row.
     pub(in crate::frontend) fn view(

@@ -1,5 +1,5 @@
 {
-  "about": "Hover devices without selecting them. Follow a new sample and open the busiest application's process from the updated CPU card.",
+  "about": "Hover devices without selecting them. Check the device ID, ranked applications and missing-data message in performance.appCard. Follow a new sample and open the busiest application's process.",
   "window": [1240, 860],
   "steps": [
     { "control": { "page": "performance", "device": "memory", "pointerOutside": true } },
@@ -15,14 +15,25 @@
     { "control": { "pointer": { "at": "device-disk:0", "dx": 30, "event": "down" } }, "wait": 60 },
     { "control": { "pointer": { "event": "up" } }, "inspect": "layout", "label": "next-device",
       "expect": { "page": "performance", "performance.selected": "disk:0" } },
-    { "control": { "device": "cpu", "pointerOutside": true }, "wait": 650, "capture": "dismissed" },
-    { "control": { "hoverAnchor": "device-disk:0" }, "wait": 900, "capture": "disk" },
+    { "control": { "device": "cpu", "pointerOutside": true }, "wait": 650, "capture": "dismissed",
+      "inspect": "layout", "label": "dismissed", "expect": { "performance.appCard": null } },
+    { "note": "Give Everything, Steam and Spotify distinct leads on disk, network and GPU 0. GPU 0 must ignore Everything's higher load on GPU 1." },
+    { "control": { "sample": { "at": 0, "set": {
+      "/processes/103/diskWrite": 1048576, "/processes/117/diskRead": 10485760,
+      "/processes/103/netReceived": 33554432,
+      "/processes/116/gpu": 60, "/processes/116/gpuEngine": "GPU 0 - 3D",
+      "/processes/117/gpu": 90, "/processes/117/gpuEngine": "GPU 1 - 3D"
+    } } } },
+    { "control": { "hoverAnchor": "device-disk:0" }, "wait": 900, "capture": "disk",
+      "inspect": "layout", "label": "disk", "expect": { "performance.appCard.device": "disk:0", "performance.appCard.listed": ["Everything", "Steam"] } },
     { "control": { "pointerOutside": true }, "wait": 500 },
-    { "control": { "hoverAnchor": "device-nic:1" }, "wait": 900, "capture": "network" },
-    { "control": { "sample": { "at": 0, "set": { "/processNetwork": false } } }, "capture": "unavailable" },
+    { "control": { "hoverAnchor": "device-nic:1" }, "wait": 900, "capture": "network",
+      "inspect": "layout", "label": "network", "expect": { "performance.appCard.device": "nic:1", "performance.appCard.listed.0": "Steam", "performance.appCard.unavailable": null } },
+    { "control": { "sample": { "set": { "/processNetwork": false } } }, "capture": "unavailable",
+      "inspect": "layout", "label": "unavailable", "expect": { "performance.appCard.device": "nic:1", "performance.appCard.listed": [], "performance.appCard.unavailable": "暂无逐进程网络流量数据。" } },
     { "control": { "pointerOutside": true }, "wait": 500 },
     { "control": { "hoverAnchor": "device-gpu:7001" }, "wait": 900, "capture": "gpu",
-      "inspect": "layout", "label": "still-cpu", "expect": { "performance.selected": "cpu" } },
+      "inspect": "layout", "label": "still-cpu", "expect": { "performance.selected": "cpu", "performance.appCard.device": "gpu:7001", "performance.appCard.listed.0": "Spotify" } },
 
     { "note": "The original device stays clickable when the tooltip would otherwise cover the pointer." },
     { "control": { "pointerOutside": true, "fontSize": 20, "navPosition": "side", "preference": { "navExpanded": false } }, "probe": "size 640 480", "wait": 650 },

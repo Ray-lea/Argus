@@ -98,7 +98,7 @@
 > [!IMPORTANT]
 > 与旧构建对照时，不要设置 `ARGUS_TEST_DATA_ROOT`：引入这个变量之前的构建不认它。
 
-模拟快照下，表格导出结果由 `inspectLayout.tableCsv` 提供，见[布局检查的字段](gpui/test-controls.md#布局检查的字段)。
+模拟快照下，`inspectLayout.tableCsv` 提供表格导出结果，`inspectLayout.performance.appCard` 提供性能页设备悬停卡片的内容。见[布局检查的字段](gpui/test-controls.md#布局检查的字段)。
 
 ## 语言
 

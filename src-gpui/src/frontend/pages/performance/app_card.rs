@@ -93,7 +93,7 @@ fn card_layout(preferred: Pixels, viewport: Pixels, x: Pixels, edge: Pixels) -> 
     (px(0.), preferred.min(x.max(viewport - x) - px(2.)))
 }
 
-struct AppCard {
+pub(in crate::frontend) struct AppCard {
     desktop: WeakEntity<Desktop>,
     id: String,
     metric: Metric,
@@ -106,7 +106,12 @@ struct AppCard {
 }
 
 impl AppCard {
-    fn card(&mut self, window: &Window, cx: &App) -> Option<Div> {
+    pub(super) fn inspect(&self) -> Option<Value> {
+        let (device, apps) = self.content.as_ref()?;
+        Some(apps.inspect_device_card(&device.id))
+    }
+
+    fn card(&mut self, window: &Window, cx: &Context<Self>) -> Option<Div> {
         let owner = self.desktop.upgrade()?;
         let desktop = owner.read(cx);
         if desktop.nav.page != Page::Performance
@@ -120,6 +125,9 @@ impl AppCard {
         let p = desktop.nav.palette;
         let snapshot = desktop.snapshot.as_ref()?;
         if !std::ptr::eq(self.sample.as_ptr(), Arc::as_ptr(snapshot)) {
+            if desktop.options.fixture.is_some() {
+                desktop.trace.device_card.replace(Some(cx.weak_entity()));
+            }
             self.sample = Arc::downgrade(snapshot);
             self.content = available_devices(Some(snapshot), p)
                 .into_iter()

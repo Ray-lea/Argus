@@ -49,6 +49,7 @@
 | --- | --- |
 | `cargo test -p argus --test touch_input` | 检查触点标识复用、捕获丢失、多指接触、点按、双击、滑动取消、消息重入与长按菜单 |
 | [`touch-input.json`](../../../tools/window-probe/steps/touch-input.json) | 用隔离窗口复核进程树、重新排序后的长按目标、菜单、图表、150% 界面缩放下的页面滚动及滚动条拖动与取消 |
+| [`device-apps.json`](../../../tools/window-probe/steps/device-apps.json) | 通过 `inspectLayout` 检查性能页设备悬停卡片的应用排序、缺少网络数据时的提示和卡片关闭后的状态 |
 | `cargo test -p argus --test image_atlas_edges` | 在始终隐藏的窗口中读取 GPU 绘制结果，检查放大、缩小、半透明及单纹素图片的四条边 |
 | `cargo test -p argus --test display_reentry` | 检查显示器回调在窗口更新期间重入、连续通知合并、原生嵌套消息循环及窗口关闭后的延迟处理 |
 | `cargo test -p argus --test frame_reentry` | 检查应用更新期间到达的帧请求推迟到更新之后，已排队的下一帧回调不丢失 |
