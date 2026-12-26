@@ -70,6 +70,7 @@ use crate::{Options, native_runtime::Host};
 use answers::Answer;
 use argus_core::tr;
 pub(in crate::frontend) use argus_view_logic::page::Page;
+use argus_view_logic::side_nav::{self, SideNav};
 pub(in crate::frontend) use argus_view_logic::views::{
     ConnectionView, CpuMode, DevicePage, ProcessView, TreemapMode,
 };
@@ -531,8 +532,10 @@ impl Desktop {
             .get("detailsWidth", f32::from(theme::dimension("detailsWidth")))
             .clamp(Self::DETAILS_MIN_WIDTH, Self::DETAILS_MAX_WIDTH);
         let nav_top = prefs.get::<String>("navPosition", "top".into()) == "top";
-        let nav_expanded = prefs.get("navExpanded", false);
-        let nav_width = Desktop::clamp_nav_width(prefs.get("navWidth", layout::NAV_WIDTH));
+        let side_nav = SideNav::new(
+            prefs.get("navExpanded", false),
+            prefs.get("navWidth", side_nav::DEFAULT),
+        );
         let sections: HashSet<String> = prefs
             .get::<Vec<String>>("collapsedSections", vec![])
             .into_iter()
@@ -722,8 +725,7 @@ impl Desktop {
                 render_count: Default::default(),
                 regions: regions::Regions::default(),
                 nav_top,
-                nav_expanded,
-                nav_width,
+                side_nav,
                 mark: Default::default(),
                 navigation_regions: Rc::new(RefCell::new([Bounds::default(); PAGES.len() + 1])),
                 toolbar_regions: Rc::new(RefCell::new([Bounds::default(); 3])),

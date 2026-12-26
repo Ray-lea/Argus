@@ -719,7 +719,10 @@ impl Desktop {
                 }
             }
             "navPosition" => self.nav.nav_top = value.as_str() != Some("side"),
-            "navExpanded" => self.nav.nav_expanded = value.as_bool().unwrap_or(false),
+            "navExpanded" => self
+                .nav
+                .side_nav
+                .set_expanded(value.as_bool().unwrap_or(false)),
             "historyRange" => {
                 if let Some(id) = value.as_str() {
                     self.history_range_preference(id, window, cx);

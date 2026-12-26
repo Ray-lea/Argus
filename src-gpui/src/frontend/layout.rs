@@ -6,13 +6,6 @@ use gpui_kit::base::ElementExt;
 use gpui_kit::base::motion::MotionStatus;
 use gpui_kit::component::ActiveTheme;
 
-/// The side navigation's default expanded width is 184 px.
-/// Dragging its edge adjusts it within these
-/// limits; collapsed, it is a 48 px rail.
-pub(in crate::frontend) const NAV_WIDTH: f32 = 184.;
-const NAV_MIN_WIDTH: f32 = 150.;
-const NAV_MAX_WIDTH: f32 = 320.;
-const NAV_RAIL: f32 = 48.;
 /// The narrowest page beside the side navigation: a narrower window moves
 /// the navigation to the top for as long as it stays that narrow.
 const MIN_PAGE_CONTENT_WIDTH: f32 = 160.;
@@ -20,8 +13,7 @@ const MIN_PAGE_CONTENT_WIDTH: f32 = 160.;
 /// navigation narrows (down to the rail), its saved width unchanged.
 const MIN_INTERACTIVE_PAGE_WIDTH: f32 = 256.;
 const NAV_INSET: f32 = 4.;
-/// Navigation width change per arrow key on its edge.
-const NAV_KEY_STEP: f32 = 16.;
+const NAV_SPACING: f32 = 12.;
 /// The page bar's compact levels (`fit_toolbar`), after the full bar (0):
 /// the labelled choices fold into drop-downs, the top navigation's tabs show
 /// only their icons, and last the page's controls take a row of their own
@@ -63,6 +55,47 @@ fn process_view_glyph(view: ProcessView) -> &'static str {
     }
 }
 type SelectedTabGeometry = (usize, Bounds<Pixels>, Bounds<Pixels>);
+
+/// Share the space left by the widest page name between the two insets
+/// and the icon gap. Keep the full name on the tab and its tooltip even
+/// when only a short label (or just the icon) fits beside the scrollbar.
+fn side_labels(
+    names: &[String; PAGES.len()],
+    width: f32,
+    window: &Window,
+    cx: &App,
+) -> (f32, [Option<SharedString>; PAGES.len()]) {
+    let size = cx.theme().font_size;
+    let widths = names
+        .each_ref()
+        .map(|name| theme::text_width(name, size, window, cx));
+    let widest = widths.into_iter().max().unwrap_or_default().ceil();
+    let room = px(width - 2. * NAV_INSET) - window.rem_size();
+    let spacing = (f32::from(room - widest) / 3.)
+        .floor()
+        .clamp(5., NAV_SPACING);
+    let available = room - px(3. * spacing);
+    let labels = std::array::from_fn(|i| {
+        let name = &names[i];
+        if widths[i] <= available {
+            return Some(name.clone().into());
+        }
+        let run = theme::text_run(name, FontWeight::NORMAL, cx);
+        let (line, _) = gpui_kit::gpui::shape_single_line_truncated(
+            name.clone().into(),
+            &run.font,
+            size,
+            std::slice::from_ref(&run),
+            Some(available),
+            "…",
+            TruncateFrom::End,
+            window,
+            cx,
+        )?;
+        (!line.text.is_empty() && line.text.as_ref() != "…").then_some(line.text)
+    });
+    (spacing, labels)
+}
 
 /// The top tabs' horizontal scroll in a window too narrow for them.
 #[derive(Default)]
@@ -139,37 +172,31 @@ impl Desktop {
         self.restyle_editor(cx);
         cx.notify();
     }
-    /// A saved or dragged navigation width within its limits.
-    pub(in crate::frontend) fn clamp_nav_width(width: f32) -> f32 {
-        if width.is_finite() {
-            width.round().clamp(NAV_MIN_WIDTH, NAV_MAX_WIDTH)
-        } else {
-            NAV_WIDTH
+    fn save_side_nav(&mut self) {
+        let nav = &self.nav.side_nav;
+        if nav.expanded() && nav.width() != self.prefs.get("navWidth", side_nav::DEFAULT) {
+            self.prefs.set("navWidth", nav.width());
+        }
+        if nav.expanded() != self.prefs.get("navExpanded", false) {
+            self.prefs.set("navExpanded", nav.expanded());
         }
     }
-    /// The side navigation's width now: its expanded width, or the rail.
-    pub(in crate::frontend) fn side_nav_width(&self) -> f32 {
-        if self.nav.nav_expanded {
-            self.nav.nav_width
-        } else {
-            NAV_RAIL
-        }
+    fn side_nav_limit(window: &Window) -> f32 {
+        (f32::from(window.viewport_size().width) - MIN_INTERACTIVE_PAGE_WIDTH).max(side_nav::RAIL)
     }
     /// The side navigation's width as drawn: its width now, narrowed while
     /// the window leaves the page less than `MIN_INTERACTIVE_PAGE_WIDTH`.
     pub(in crate::frontend) fn visible_side_nav_width(&self, window: &Window) -> f32 {
-        let available =
-            (f32::from(window.viewport_size().width) - MIN_INTERACTIVE_PAGE_WIDTH).max(NAV_RAIL);
-        self.side_nav_width().min(available)
+        self.nav.side_nav.width().min(Self::side_nav_limit(window))
     }
     /// Whether the navigation is at the top: chosen there, or moved there
     /// while the window is too narrow for it beside the page.
     pub(in crate::frontend) fn navigation_at_top(&self, window: &Window) -> bool {
         self.nav.nav_top
             || f32::from(window.viewport_size().width)
-                < self.side_nav_width() + MIN_PAGE_CONTENT_WIDTH
+                < self.nav.side_nav.width() + MIN_PAGE_CONTENT_WIDTH
     }
-    /// The expanded side navigation's right edge: drag it, use the arrow keys,
+    /// The side navigation's edge, also on the rail: drag it, use the arrow keys,
     /// Home or End, or double-click to go back to the default width.
     fn nav_splitter(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
@@ -216,32 +243,38 @@ impl Desktop {
             .aria_label(label("shell.nav.resize"))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    // Stopping the press also skips the default focus transfer.
+                    focus.focus(window, cx);
                     if event.click_count >= 2 {
                         this.nav.drag = None;
-                        this.nav.nav_width = NAV_WIDTH;
-                        this.prefs.set("navWidth", this.nav.nav_width);
+                        this.nav.side_nav = SideNav::new(true, side_nav::DEFAULT);
+                        this.save_side_nav();
                     } else {
-                        this.nav.drag = Some(("nav".into(), event.position, this.nav.nav_width));
+                        let start = this.visible_side_nav_width(window);
+                        this.nav.drag = Some(("nav".into(), event.position, start));
                     }
                     cx.stop_propagation();
                     cx.notify();
                 }),
             )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                let width = match mirror::logical_key(event.keystroke.key.as_str()) {
-                    "left" => this.nav.nav_width - NAV_KEY_STEP,
-                    "right" => this.nav.nav_width + NAV_KEY_STEP,
-                    "home" => NAV_MIN_WIDTH,
-                    "end" => NAV_MAX_WIDTH,
+                let nav = &mut this.nav.side_nav;
+                match mirror::logical_key(event.keystroke.key.as_str()) {
+                    "left" => nav.step(false),
+                    "right" => nav.step(true),
+                    "home" => *nav = SideNav::new(true, side_nav::MIN),
+                    "end" => *nav = SideNav::new(true, side_nav::MAX),
                     _ => return,
-                };
-                this.nav.nav_width = Self::clamp_nav_width(width);
-                this.prefs.set("navWidth", this.nav.nav_width);
+                }
+                this.save_side_nav();
                 cx.stop_propagation();
                 cx.notify();
             }))
             .child(grip)
+            .when(self.options.test, |d| {
+                d.child(anchor_probe("nav-splitter", self.nav.anchors.clone()))
+            })
             .into_any_element()
     }
     pub(in crate::frontend) fn navigation(
@@ -256,20 +289,18 @@ impl Desktop {
             .position(|page| page.0 == self.nav.page)
             .unwrap_or(0);
         let names = PAGES.map(|(page, _)| label(&format!("shell.page.{page}")));
-        // On a user-narrowed rail, give the translated labels room before
-        // spending the remaining width on the two insets and the icon gap.
-        let spacing = if !top && self.nav.nav_expanded {
-            let widest = names
-                .iter()
-                .map(|name| theme::text_width(name, theme::font(13.), window, cx))
-                .max()
-                .unwrap_or_default();
-            let space = self.visible_side_nav_width(window)
-                - 2. * NAV_INSET
-                - f32::from(window.rem_size() + widest.ceil());
-            (space / 3.).floor().clamp(0., 12.)
+        let nav_scroll = window
+            .use_keyed_state("page-navigation-scroll", cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
+        let scrolls = nav_scroll.max_offset().y >= px(0.5);
+        let expanded = self.nav.side_nav.expanded();
+        let (spacing, labels) = if !top && expanded {
+            let width =
+                self.visible_side_nav_width(window) - if scrolls { scrollbar::SIZE } else { 0. };
+            side_labels(&names, width, window, cx)
         } else {
-            12.
+            (NAV_SPACING, [const { None }; PAGES.len()])
         };
         // Short of room (the compact level `ICONS`), the top tabs show only
         // their icons, as the collapsed side rail does. In between they morph
@@ -405,10 +436,6 @@ impl Desktop {
                     cx,
                 )
             });
-        let nav_scroll = window
-            .use_keyed_state("page-navigation-scroll", cx, |_, _| ScrollHandle::new())
-            .read(cx)
-            .clone();
         let top_tabs = window
             .use_keyed_state("page-navigation-top-scroll", cx, |_, _| {
                 Rc::new(TopTabScroll::default())
@@ -590,8 +617,12 @@ impl Desktop {
                                 .children(dot().map(|dot| dot.top(px(-2.)).right(px(-3.)))),
                         )
                         .child(self.icon_probe(&control))
-                        .when(self.nav.nav_expanded, |tab| {
-                            let name = div().min_w_0().truncate().child(name.clone());
+                        .when_some(labels[index].clone(), |tab, label| {
+                            let name = div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .child(Text::new_inaccessible(label));
                             tab.child(if fade_names {
                                 name.with_animation(
                                     ("page-navigation-name", index),
@@ -666,12 +697,11 @@ impl Desktop {
                 });
             return self.page_bar(tabs.into_any_element(), window, cx);
         }
-        let toggle_tip = label(if self.nav.nav_expanded {
+        let toggle_tip = label(if expanded {
             "shell.nav.collapse"
         } else {
             "shell.nav.expand"
         });
-        let scrolls = nav_scroll.max_offset().y >= px(0.5);
         let side_scroll = nav_scroll.clone();
         let side_owner = owner.clone();
         let mut items = gpui_kit::base::Tabs::new("page-navigation")
@@ -734,7 +764,7 @@ impl Desktop {
                 // at the start of the open pane (Button centres by default).
                 Button::new("nav-toggle")
                     .h(px(36.))
-                    .px(px(12.))
+                    .px(px(spacing))
                     .flex()
                     .items_center()
                     .justify_start()
@@ -743,8 +773,11 @@ impl Desktop {
                     .hover(move |s| s.bg(hover).text_color(p.ink))
                     .active(move |s| s.bg(press))
                     .accessibility_label(toggle_tip)
-                    .aria_expanded(self.nav.nav_expanded)
+                    .aria_expanded(expanded)
                     .child(theme::glyph("MenuIcon"))
+                    .when(self.options.test, |button| {
+                        button.child(anchor_probe("nav-toggle", self.nav.anchors.clone()))
+                    })
                     .tooltip({
                         // Named for what a click does now: a tip that comes
                         // up after a click must not name the previous state.
@@ -752,7 +785,7 @@ impl Desktop {
                         move |window, cx| {
                             let expanded = owner
                                 .upgrade()
-                                .is_some_and(|desktop| desktop.read(cx).nav.nav_expanded);
+                                .is_some_and(|desktop| desktop.read(cx).nav.side_nav.expanded());
                             widgets::tooltip(
                                 label(if expanded {
                                     "shell.nav.collapse"
@@ -768,7 +801,7 @@ impl Desktop {
                         this.act(
                             FrontendAction::Preference(
                                 "navExpanded".into(),
-                                json!(!this.nav.nav_expanded),
+                                json!(!this.nav.side_nav.expanded()),
                             ),
                             window,
                             cx,
@@ -781,9 +814,7 @@ impl Desktop {
                 &nav_scroll,
                 self.nav.palette.dark,
             ))
-            .when(self.nav.nav_expanded, |d| {
-                d.child(self.nav_splitter(window, cx))
-            })
+            .child(self.nav_splitter(window, cx))
             .into_any_element()
     }
     /// A toolbar button with the shared button style: 32 px, a stroke border with a
@@ -2232,7 +2263,8 @@ impl Desktop {
             } else if kind == "perf-sidebar" {
                 self.prefs.set("perfSideWidth", self.perf.sidebar_width);
             } else if kind == "nav" {
-                self.prefs.set("navWidth", self.nav.nav_width);
+                self.nav.side_nav.finish_drag();
+                self.save_side_nav();
             }
         }
         cx.notify();
@@ -2261,9 +2293,19 @@ impl Desktop {
                     (*start + mirror::logical_x(event.position.x - origin.x)).clamp(200., 440.);
                 cx.notify();
             } else if kind == "nav" {
-                self.nav.nav_width =
-                    Self::clamp_nav_width(*start + mirror::logical_x(event.position.x - origin.x));
-                cx.notify();
+                let width = *start + mirror::logical_x(event.position.x - origin.x);
+                let limit = Self::side_nav_limit(window);
+                let nav = &mut self.nav.side_nav;
+                let before = nav.width();
+                if *start >= limit && width >= *start {
+                    // An edge already constrained by the window hasn't moved.
+                    nav.set_expanded(true);
+                } else {
+                    nav.drag_to(width.min(limit));
+                }
+                if nav.width() != before {
+                    cx.notify();
+                }
             }
         }
     }

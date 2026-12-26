@@ -1,5 +1,5 @@
 {
-  "about": "检查顶部导航在页面栏空间不足时收为图标，以及 Ctrl+Tab、Ctrl+Shift+Tab 依次切换页面。`inspectLayout.pageBar` 输出页面栏的紧凑级别 `level`（0 完整；2 标签只显示图标；3 页面控件另起一行，标签可换行）与 `tabIcons`（顶部标签是否显示为图标）。进程页在 780 px 宽时收为图标、控件仍在同一行，性能页没有控件，同一宽度下仍显示文字；640 px 时进程页的控件移到下一行。录制 `narrow-morph`、`page-morph`、`wide-morph` 为标签在文字与图标之间的形变：宽度缓动，文字先淡出、图标随后淡入，形变期间放不下的部分在拖动区之前裁去，页面栏末端的控件不移动。侧边导航不经过图标这一级。检查展开和收起的侧栏：在 1000×680 的窗口中，所选项填满可用宽度；窗口缩到 480 高并把界面放大到 150% 时，为滚动条留出空间；恢复高度与缩放后再次填满。",
+  "about": "检查顶部导航在页面栏空间不足时收为图标，以及 Ctrl+Tab、Ctrl+Shift+Tab 依次切换页面。`inspectLayout.pageBar` 输出页面栏的紧凑级别 `level`（0 完整；2 标签只显示图标；3 页面控件另起一行，标签可换行）与 `tabIcons`（顶部标签是否显示为图标）。进程页在 780 px 宽时收为图标、控件仍在同一行，性能页没有控件，同一宽度下仍显示文字；640 px 时进程页的控件移到下一行。录制 `narrow-morph`、`page-morph`、`wide-morph` 为标签在文字与图标之间的形变：宽度缓动，文字先淡出、图标随后淡入，形变期间放不下的部分在拖动区之前裁去，页面栏末端的控件不移动。侧边导航通过 `tabViewport` 核对拖动收窄、收起、反向展开、按钮恢复上次宽度、双击复位与键盘调宽。窗口缩到 480 高并放大到 150% 时为滚动条留出空间，恢复后所选项再次填满可用宽度。",
   "window": [1000, 680],
   "steps": [
     {"control": {"page": "processes"}, "wait": 1200, "inspect": "layout", "label": "wide", "expect": {"pageBar.level": 0, "pageBar.tabIcons": false}, "capture": "text-1000"},
@@ -22,9 +22,30 @@
     {"control": {"theme": "light"}, "wait": 1200, "capture": "icons-640-light"},
     {"control": {"navPosition": "side"}, "wait": 900, "inspect": "layout", "label": "side", "expect": {"pageBar.tabIcons": false}, "expectNot": {"pageBar.level": 2}, "capture": "side-640"},
     {"probe": "size 1000 680", "control": {"navExpanded": false}, "inspect": "layout", "label": "side-collapsed", "expect": {"pageBar.sideMarker.fullWidth": true}, "capture": "side-collapsed"},
-    {"control": {"navExpanded": true}, "inspect": "layout", "label": "side-expanded", "expect": {"pageBar.sideMarker.fullWidth": true}, "capture": "side-expanded"},
+    {"control": {"navExpanded": true}, "inspect": "layout", "label": "side-expanded", "expect": {"pageBar.sideMarker.fullWidth": true, "pageBar.tabViewport.2": 180}, "capture": "side-expanded"},
+    {"note": "The tab viewport ends 4 px before the splitter. Narrow the pane, cross the snap point, then reverse without releasing."},
+    {"control": {"pointer": {"at": "nav-splitter", "event": "down"}}},
+    {"control": {"pointer": {"event": "move", "dx": -104}}, "inspect": "layout", "label": "side-minimum", "expect": {"pageBar.tabViewport.2": 76}, "capture": "side-minimum"},
+    {"control": {"pointer": {"event": "move", "dx": -136}}, "inspect": "layout", "label": "side-snapped", "expectSame": {"pageBar.tabViewport.2": "side-collapsed"}},
+    {"control": {"pointer": {"event": "move", "dx": -88}}},
+    {"control": {"pointer": {"event": "up", "dx": -88}}, "inspect": "layout", "label": "side-reversed", "expect": {"pageBar.tabViewport.2": 92}},
+    {"drag": {"at": "nav-splitter", "dx": -48, "steps": 4, "interval": 40}},
+    {"inspect": "layout", "label": "side-drag-closed", "expectSame": {"pageBar.tabViewport.2": "side-collapsed"}},
+    {"control": {"clickAnchor": "nav-toggle"}, "inspect": "layout", "label": "side-toggle-restore", "expectSame": {"pageBar.tabViewport.2": "side-reversed"}},
+    {"control": {"navExpanded": false}},
+    {"drag": {"at": "nav-splitter", "dx": 32, "steps": 4, "interval": 40}},
+    {"inspect": "layout", "label": "side-drag-open", "expectSame": {"pageBar.tabViewport.2": "side-minimum"}},
+    {"control": {"pointer": {"at": "nav-splitter", "event": "double"}}, "inspect": "layout", "label": "side-reset", "expectSame": {"pageBar.tabViewport.2": "side-expanded"}},
+    {"control": {"keys": ["home"]}, "inspect": "layout", "label": "side-home", "expectSame": {"pageBar.tabViewport.2": "side-minimum"}},
+    {"control": {"keys": ["left"]}, "inspect": "layout", "label": "side-left", "expectSame": {"pageBar.tabViewport.2": "side-collapsed"}},
+    {"control": {"keys": ["right"]}, "inspect": "layout", "label": "side-right", "expectSame": {"pageBar.tabViewport.2": "side-minimum"}},
+    {"control": {"keys": ["end"]}, "inspect": "layout", "label": "side-end", "expect": {"pageBar.tabViewport.2": 316}},
+    {"control": {"keys": ["home"]}},
     {"probe": "size 1000 480", "control": {"uiScale": 150}, "inspect": "layout", "label": "short-expanded", "expect": {"pageBar.sideMarker.fullWidth": false}},
     {"control": {"navExpanded": false}, "inspect": "layout", "label": "short-collapsed", "expect": {"pageBar.sideMarker.fullWidth": false}},
-    {"probe": "size 1000 680", "control": {"uiScale": 100}, "inspect": "layout", "label": "side-height-restored", "expect": {"pageBar.sideMarker.fullWidth": true}}
+    {"probe": "size 1000 680", "control": {"uiScale": 100}, "inspect": "layout", "label": "side-height-restored", "expect": {"pageBar.sideMarker.fullWidth": true}},
+    {"note": "Long names share the 80 px rail with their icons. The tooltip keeps the full name and shortcut."},
+    {"control": {"language": "en-US", "fontSize": 20, "navExpanded": true, "pointerOutside": true}, "inspect": "layout", "label": "side-long", "expectSame": {"pageBar.tabViewport.2": "side-minimum"}, "capture": "side-long"},
+    {"control": {"hoverAnchor": "page-nav-performance"}, "wait": 1200, "capture": "side-long-tooltip"}
   ]
 }

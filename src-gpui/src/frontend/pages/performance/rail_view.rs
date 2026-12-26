@@ -857,7 +857,7 @@ impl Desktop {
         let navigation = if self.navigation_at_top(window) {
             0.
         } else {
-            self.visible_side_nav_width(window) + if self.nav.nav_expanded { 8. } else { 0. }
+            self.visible_side_nav_width(window) + if self.nav.side_nav.expanded() { 8. } else { 0. }
         };
         f32::from(window.viewport_size().width) - navigation - 2. * PAGE_GAP
     }

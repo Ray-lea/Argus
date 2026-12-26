@@ -40,6 +40,7 @@ pub mod search_fold;
 pub mod section_search;
 pub mod selection;
 pub mod sensor_gap;
+pub mod side_nav;
 pub mod signatures;
 pub mod taskbar_layout;
 pub mod treemap;
