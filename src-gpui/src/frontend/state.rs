@@ -352,6 +352,8 @@ pub(in crate::frontend) struct OverlayModalState {
     pub offer_service: bool,
     pub administrator_announced: bool,
     pub core_picker: Option<dialogs::CorePicker>,
+    /// The AI client's proposal to end a process being followed.
+    pub ai_end: Option<dialogs::Asking>,
     pub order_drag: RefCell<Option<flip::Drag>>,
     pub order_flips: flip::Flips,
     pub forms: HashMap<String, Entity<InputState>>,

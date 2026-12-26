@@ -109,6 +109,8 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/(rules(\.rs$|\/)|pages\/settings\/rules\.rs$|dialogs\/core_picker\.rs$)|^crates\/(argus-view-logic\/src\/rules\.rs$|argus-core\/src\/rules(\.rs$|\/))/, ["rules-window"]],
   [/^src-gpui\/src\/frontend\/dialogs\/hide_tray\.rs$/, ["tray-hide"]],
   [/^src-gpui\/src\/frontend\/dialogs\/close_quit\.rs$|^src-gpui\/src\/shell\/main_wndproc\.rs$|^crates\/argus-app\/src\/settings\/closing\.rs$/, ["tray-close-quit"]],
+  // An AI client asks to end a process: the window that answers it.
+  [/^src-gpui\/src\/frontend\/dialogs\/ai_end\.rs$|^src-gpui\/src\/automation\/end\.rs$|^crates\/argus-app\/src\/automation\/ending\.rs$/, ["ai-end"]],
   [/^src-gpui\/src\/(portable_cleanup\.rs$|frontend\/dialogs\/portable_cleanup\.rs$)|^crates\/argus-service\/src\/portable_cleanup\.rs$/, ["portable-cleanup"]],
   [/^src-gpui\/src\/frontend\/dialogs(\.rs$|\/(frame|scrim|toasts|outcomes|presence)\.rs$)/, ["localization"]],
   [/^src-gpui\/src\/frontend\/leaks\.rs$/, ["leak-alerts"]],

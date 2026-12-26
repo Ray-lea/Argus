@@ -765,7 +765,7 @@
   },
   "ai": {
     "title": "Autoriser les clients IA",
-    "desc": "Les clients IA de cet ordinateur peuvent lire les processus, les performances, l’historique, les services et les éléments de démarrage via MCP. Ils ne peuvent ni arrêter de processus ni modifier les paramètres.",
+    "desc": "Les clients IA de cet ordinateur peuvent lire les processus, les performances, l’historique, les services et les éléments de démarrage via MCP. Ils ne peuvent pas modifier les paramètres.",
     "scope": "Les lignes de commande, noms de compte, connexions réseau et adresses ne sont pas fournis ; les dossiers utilisateur des chemins apparaissent sous forme de variables d’environnement.",
     "guide": "Guide",
     "error": "Impossible d’enregistrer le paramètre : {error}",
@@ -797,6 +797,10 @@
       "copy": "Copier l’instruction",
       "what": "instruction",
       "text": "Ajoutez Argus comme serveur MCP local (nom argus, transport stdio, commande `{program}`, arguments `{args}`) à la configuration MCP de ce client IA, puis expliquez comment la recharger pour que la modification prenne effet."
+    },
+    "end": {
+      "title": "Autoriser les demandes d’arrêt de processus",
+      "desc": "Argus affiche le processus et le motif du client et vous demande à chaque fois ; rien ne s’arrête sans votre accord. Les processus Windows et ceux exécutés en tant qu’administrateur sont exclus."
     }
   },
   "fonts": {

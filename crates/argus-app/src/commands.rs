@@ -965,6 +965,22 @@ pub fn set_ai_access(
     Ok(())
 }
 
+/// Saves whether AI clients may propose ending a process; `withdraw` takes
+/// back an open proposal once they may not.
+pub fn set_ai_end_process(
+    store: &SettingsStore,
+    value: bool,
+    withdraw: impl FnOnce(),
+) -> Result<(), String> {
+    store
+        .update(|s| s.ai_end_process = value)
+        .map_err(|e| os_message::io_error(&e))?;
+    if !value {
+        withdraw();
+    }
+    Ok(())
+}
+
 /// Saves the tray's settings `patch` gives; the icon follows at once.
 pub fn set_tray(
     store: &SettingsStore,

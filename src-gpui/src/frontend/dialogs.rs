@@ -1,4 +1,5 @@
 use super::*;
+mod ai_end;
 mod close_quit;
 mod core_change;
 mod core_picker;
@@ -16,6 +17,7 @@ mod service_actions;
 mod support_report;
 mod toasts;
 
+pub(super) use ai_end::Asking;
 pub(super) use core_picker::{CoreHost, CorePicker, chip_name};
 pub(super) use frame::{Ask, DialogFrame, Modal, ModalKind};
 pub(in crate::frontend) use outcomes::{SHARED_HOSTS, deleted_name};
@@ -405,6 +407,7 @@ impl Desktop {
                 label("components.tray.hide.body"),
                 Some((label("components.tray.hide.confirm"), false)),
             ),
+            "aiEnd" => (tr!("actions.end.title", name = name), String::new(), None),
             "closeQuit" => (
                 label("components.tray.closeQuit.title"),
                 label(close_quit::body_key(&args)),
@@ -746,7 +749,9 @@ impl Desktop {
             ModalKind::FileLock
             | ModalKind::Update
             | ModalKind::Inspector
-            | ModalKind::HardwareSupport => {}
+            | ModalKind::HardwareSupport
+            // Its buttons alone answer.
+            | ModalKind::AiEnd => {}
             _ => self.act(FrontendAction::Confirm, window, cx),
         }
     }
@@ -803,6 +808,12 @@ impl Desktop {
             ModalKind::CloseQuit => {
                 self.close_overlay(window, cx);
                 self.keep_running(window, cx);
+                return;
+            }
+            // Its own button accepts; a confirmation from anywhere else
+            // refuses.
+            ModalKind::AiEnd => {
+                self.decide_ai_end(modal.id, false, window, cx);
                 return;
             }
             ModalKind::HideTray => {

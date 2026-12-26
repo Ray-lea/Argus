@@ -8,6 +8,21 @@
     "error": {
       "critical": "Es handelt sich um einen kritischen Systemprozess. Das Beenden würde Windows zum Absturz bringen; die Aktion wurde blockiert.",
       "criticalityUnknown": "Argus konnte nicht prüfen, ob es sich um einen kritischen Systemprozess handelt; die Aktion wurde blockiert."
+    },
+    "ai": {
+      "asks": "{client} möchte diesen Prozess beenden.",
+      "asksUnnamed": "Ein KI-Client möchte diesen Prozess beenden.",
+      "unverified": "{publisher} (Signatur nicht überprüft)",
+      "reason": "Vom KI-Client angegebener Grund, von Argus nicht geprüft",
+      "unsaved": "Nicht gespeicherte Daten in diesem Programm gehen verloren.",
+      "expires": {
+        "one": "Noch {count} Sekunde; keine Antwort gilt als Ablehnung.",
+        "other": "Noch {count} Sekunden; keine Antwort gilt als Ablehnung."
+      },
+      "refuse": "Ablehnen",
+      "expired": "Die Anfrage zum Beenden von {name} ist ohne Antwort abgelaufen. Es wurde nichts beendet.",
+      "notCarriedOut": "{name} wurde nicht beendet: Der KI-Client ist nicht mehr erreichbar, oder der Prozess hat sich geändert oder ist geschützt.",
+      "unknown": "Argus konnte nicht feststellen, ob {name} beendet wurde."
     }
   },
   "endGroup": {

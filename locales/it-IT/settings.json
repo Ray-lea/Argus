@@ -765,7 +765,7 @@
   },
   "ai": {
     "title": "Consenti client IA",
-    "desc": "I client IA su questo computer possono leggere processi, prestazioni, cronologia, servizi ed elementi di avvio tramite MCP. Non possono terminare processi né modificare impostazioni.",
+    "desc": "I client IA su questo computer possono leggere processi, prestazioni, cronologia, servizi ed elementi di avvio tramite MCP. Non possono modificare le impostazioni.",
     "scope": "Righe di comando, nomi account, connessioni di rete e indirizzi vengono omessi; le cartelle utente nei percorsi appaiono come variabili d'ambiente.",
     "guide": "Guida",
     "error": "Impossibile salvare l'impostazione: {error}",
@@ -797,6 +797,10 @@
       "copy": "Copia istruzione",
       "what": "istruzione",
       "text": "Aggiungi Argus come server MCP locale (nome argus, trasporto stdio, comando `{program}`, argomenti `{args}`) alla configurazione MCP di questo client IA e spiega come ricaricarla affinché la modifica abbia effetto."
+    },
+    "end": {
+      "title": "Consenti richieste di terminare processi",
+      "desc": "Argus mostra il processo e il motivo del client e chiede conferma ogni volta; nulla viene terminato senza il tuo consenso. Sono esclusi i processi di Windows e quelli eseguiti come amministratore."
     }
   },
   "fonts": {

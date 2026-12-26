@@ -525,8 +525,7 @@ impl Desktop {
                 HostEvent::HotkeyChanged => self.hotkey_changed(window, cx),
                 HostEvent::ShowUpdate => self.open_dialog("update", json!({}), window, cx),
                 HostEvent::CloseQuits(monitors) => self.close_quits(monitors, window, cx),
-                // Unanswered until the dialog is there: a refusal.
-                HostEvent::EndProposed => {}
+                HostEvent::EndProposed => self.end_proposed(window, cx),
                 HostEvent::TrayPanel(anchor) => {
                     self.tray_flyout(super::tray::Kind::Panel, anchor, window, cx)
                 }

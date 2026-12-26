@@ -672,6 +672,14 @@ pub enum AppCommand {
     SetAiAccess {
         enabled: bool,
     },
+    SetAiEndProcess {
+        enabled: bool,
+    },
+    /// The user's answer to an AI client's proposal to end a process.
+    AnswerAiEnd {
+        id: u64,
+        accept: bool,
+    },
     AiAccessStatus,
     SetTray(TrayPatch),
     SetDesktopMonitor(DesktopMonitorPatch),
@@ -1083,6 +1091,7 @@ impl AppReply {
             | "note_version_seen"
             | "set_close_to_tray"
             | "set_ai_access"
+            | "set_ai_end_process"
             | "set_tray"
             | "set_desktop_monitor"
             | "set_taskbar_monitor"
@@ -1218,6 +1227,8 @@ impl AppCommand {
             Self::NoteVersionSeen => "note_version_seen",
             Self::SetCloseToTray { .. } => "set_close_to_tray",
             Self::SetAiAccess { .. } => "set_ai_access",
+            Self::SetAiEndProcess { .. } => "set_ai_end_process",
+            Self::AnswerAiEnd { .. } => "answer_ai_end",
             Self::AiAccessStatus => "ai_access_status",
             Self::SetTray(_) => "set_tray",
             Self::SetDesktopMonitor(_) => "set_desktop_monitor",
@@ -1646,12 +1657,14 @@ impl AppCommand {
             | Self::SetUpdateNotify { enabled }
             | Self::SetCloseToTray { enabled }
             | Self::SetAiAccess { enabled }
+            | Self::SetAiEndProcess { enabled }
             | Self::SetHotkeyEnabled { enabled }
             | Self::SetAutostart { enabled }
             | Self::SetHistoryEnabled { enabled } => json!({ "enabled": enabled }),
             Self::SetKernelSensors { enabled, replace } => {
                 json!({ "enabled": enabled, "replace": replace })
             }
+            Self::AnswerAiEnd { id, accept } => json!({ "id": id, "accept": accept }),
             Self::SetTray(patch) => json!(patch),
             Self::SetBackgroundIntervals { minimized, tray } => {
                 json!({ "minimized": minimized, "tray": tray })

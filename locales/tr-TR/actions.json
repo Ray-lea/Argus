@@ -8,6 +8,21 @@
     "error": {
       "critical": "Bu, kritik bir sistem işlemi. Sonlandırılması Windows'un çökmesine yol açacağından eylem engellendi.",
       "criticalityUnknown": "Argus bunun kritik bir sistem işlemi olup olmadığını denetleyemediği için eylem engellendi."
+    },
+    "ai": {
+      "asks": "{client} bu işlemin sonlandırılmasını istiyor.",
+      "asksUnnamed": "Bir yapay zekâ istemcisi bu işlemin sonlandırılmasını istiyor.",
+      "unverified": "{publisher} (imza doğrulanmadı)",
+      "reason": "Yapay zekâ istemcisinin yazdığı neden; Argus tarafından doğrulanmadı",
+      "unsaved": "Bu programdaki kaydedilmemiş veriler kaybolacak.",
+      "expires": {
+        "one": "{count} saniye kaldı; yanıt verilmemesi ret sayılır.",
+        "other": "{count} saniye kaldı; yanıt verilmemesi ret sayılır."
+      },
+      "refuse": "Reddet",
+      "expired": "{name} için sonlandırma isteği yanıtsız kaldığından süresi doldu. Hiçbir şey sonlandırılmadı.",
+      "notCarriedOut": "{name} sonlandırılmadı: yapay zekâ istemcisi artık yok ya da işlem değişti veya korunuyor.",
+      "unknown": "Argus, {name} uygulamasının sonlanıp sonlanmadığını doğrulayamadı."
     }
   },
   "endGroup": {

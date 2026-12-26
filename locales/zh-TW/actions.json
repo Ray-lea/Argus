@@ -8,6 +8,20 @@
     "error": {
       "critical": "該處理程序是系統關鍵處理程序，結束它會導致系統當機，操作已封鎖。",
       "criticalityUnknown": "未能確認該處理程序是否為系統關鍵處理程序，操作已封鎖。"
+    },
+    "ai": {
+      "asks": "{client} 要求結束該處理程序。",
+      "asksUnnamed": "AI 用戶端要求結束該處理程序。",
+      "unverified": "{publisher}（簽章未驗證）",
+      "reason": "AI 用戶端填寫的理由，未經 Argus 核實",
+      "unsaved": "該程式中未儲存的資料將會遺失。",
+      "expires": {
+        "other": "剩餘 {count} 秒，未回應視為拒絕。"
+      },
+      "refuse": "拒絕",
+      "expired": "結束 {name} 的要求未獲回應，已過期，未結束任何處理程序。",
+      "notCarriedOut": "未結束 {name}：AI 用戶端已無法使用，或該處理程序已變更或受保護。",
+      "unknown": "未能確認 {name} 是否已結束。"
     }
   },
   "endGroup": {

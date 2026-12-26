@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use argus_app::automation::answers::LAUNCHERS;
 use argus_app::automation::ending::{
-    Asker, EXPIRY, EndStatus, Proposals, REASON_MAX, Shown, clean, denied_message, failed_message,
-    watch,
+    Asker, EXPIRY, EndStatus, Proposal, Proposals, REASON_MAX, Shown, clean, denied_message,
+    failed_message, watch,
 };
 use argus_app::automation::protocol::{EndCall, Query, Target};
 use argus_app::automation::tools::EndRequest;
@@ -58,6 +58,20 @@ fn step<R>(take: impl FnOnce(&mut Proposals, Instant) -> R) -> R {
 /// Withdraws what is open: AI access or ending processes was turned off.
 pub fn cancel() {
     step(Proposals::cancel);
+}
+
+/// The latest proposal as it stands, and the time left to answer it.
+pub fn proposal() -> Option<(Proposal, Duration)> {
+    step(|proposals, now| {
+        proposals
+            .view(now)
+            .map(|proposal| (proposal.clone(), proposal.left(now)))
+    })
+}
+
+/// The user's answer to the proposal `id`.
+pub fn answer(id: u64, accept: bool) {
+    step(|proposals, now| proposals.answer(now, id, accept));
 }
 
 fn allowed(host: &Host) -> bool {
