@@ -171,7 +171,12 @@ fn judge(
 ///
 /// A program may start the bridge from a helper of its own (an editor's
 /// extension host): what is spared below the client begins at the topmost of
-/// its parents in a row that run the same `image`.
+/// its parents in a row that run the same program.
+///
+/// `image` gives a program's path or, where that cannot be read, as of a
+/// service's process, its bare file name; one of that name then counts as the
+/// same program, so that more is spared rather than less. With neither for a
+/// process that matters here, the client is not told.
 fn requester_in(
     bridge: u32,
     born: ProcessBirthMs,
@@ -181,9 +186,17 @@ fn requester_in(
     launchers: &[&str],
 ) -> Option<Requester> {
     let find = |pid: u32| lineage.iter().find(|entry| entry.0 == pid).copied();
-    let launcher = |path: &str| {
-        let name = path.rsplit('\\').next().unwrap_or_default();
-        launchers.iter().any(|l| l.eq_ignore_ascii_case(name))
+    let name = |image: &str| image.rsplit('\\').next().unwrap_or_default().to_owned();
+    let launcher = |image: &str| {
+        let name = name(image);
+        launchers.iter().any(|l| l.eq_ignore_ascii_case(&name))
+    };
+    let same = |a: &str, b: &str| {
+        if a.contains('\\') && b.contains('\\') {
+            a.eq_ignore_ascii_case(b)
+        } else {
+            name(a).eq_ignore_ascii_case(&name(b))
+        }
     };
     let mut child = find(bridge).filter(|entry| entry.2 == born)?;
     let mut spared = HashSet::from([bridge]);
@@ -199,12 +212,12 @@ fn requester_in(
             break;
         }
         if !settled {
-            let path = image(parent.0);
+            let image = image(parent.0)?;
             (client, top) = (Some(parent), Some(parent));
-            settled = !path.as_deref().is_some_and(launcher);
-            program = path;
+            settled = !launcher(&image);
+            program = Some(image);
         } else if let Some(own) = &program {
-            if image(parent.0).is_some_and(|path| path.eq_ignore_ascii_case(own)) {
+            if same(&image(parent.0)?, own) {
                 top = Some(parent);
             } else {
                 program = None;
@@ -246,8 +259,8 @@ mod native {
     use super::{EndDenied, EndOutcome, Expected, Facts, Requester, Spared, judge, requester_in};
     use crate::actions::ActionError;
     use crate::identity::{NtBirthTicks, ProcessBirthMs};
+    use crate::nt::with_system_processes;
     use crate::process::category::Roots;
-    use crate::process::list_lineage;
     use crate::util::{OwnedHandle, filetime_ticks};
 
     /// How long an ended process may take to be gone before it is told as
@@ -268,8 +281,30 @@ mod native {
         shell: Option<u32>,
         launchers: &[&str],
     ) -> Option<Requester> {
-        let image = |pid| EndTarget::open(pid, false).ok()?.path();
-        requester_in(bridge, born, shell, &list_lineage(), &image, launchers)
+        let (lineage, names): (Vec<_>, Vec<_>) = with_system_processes(|iter| {
+            iter.map(|e| {
+                (
+                    (
+                        e.info.unique_process_id.0 as usize as u32,
+                        e.info.inherited_from_unique_process_id.0 as usize as u32,
+                        NtBirthTicks(e.info.create_time).to_birth_ms(),
+                    ),
+                    unsafe { e.info.image_name.to_string_lossy() },
+                )
+            })
+            .filter(|((pid, ..), _)| *pid != 0)
+            .unzip()
+        })
+        .ok()?;
+        let image = |pid| {
+            let at = lineage.iter().position(|entry| entry.0 == pid)?;
+            EndTarget::open(pid, false)
+                .ok()
+                .filter(|process| process.birth() == Some(lineage[at].2))
+                .and_then(|process| process.path())
+                .or_else(|| Some(names[at].clone()).filter(|name| !name.is_empty()))
+        };
+        requester_in(bridge, born, shell, &lineage, &image, launchers)
     }
 
     /// One process, held from the first check to its end.
@@ -733,8 +768,8 @@ mod tests {
     }
 
     /// The client of `bridge` below the shell (10), and what is spared.
-    /// `images` names the programs of some processes; the others run each
-    /// their own.
+    /// `images` names the programs of some processes, after a `?` those whose
+    /// path cannot be read; the others run each their own.
     fn client(
         entries: &[(u32, u32)],
         bridge: u32,
@@ -742,7 +777,10 @@ mod tests {
     ) -> Option<(u32, Vec<u32>)> {
         let image = |pid: u32| {
             Some(match images.iter().find(|named| named.0 == pid) {
-                Some((_, name)) => format!(r"D:\Contoso\{name}"),
+                Some((_, name)) => match name.strip_prefix('?') {
+                    Some(name) => name.to_owned(),
+                    None => format!(r"D:\Contoso\{name}"),
+                },
                 None => format!(r"D:\Contoso\{pid}.exe"),
             })
         };
@@ -821,6 +859,43 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_path_never_spares_less() {
+        // The editor above again, its main process unreadable but for its
+        // name: its window (22) is spared all the same.
+        let entries = [(10, 9), (20, 10), (22, 20), (25, 20), (33, 25)];
+        assert_eq!(
+            client(&entries, 33, &[(20, "?editor.exe"), (25, "Editor.exe")]),
+            Some((25, vec![20, 22, 25, 33]))
+        );
+        assert_eq!(
+            client(&entries, 33, &[(20, "Editor.exe"), (25, "?Editor.exe")]),
+            Some((25, vec![20, 22, 25, 33]))
+        );
+        // A service (20) that started the client, as Windows starts packaged
+        // apps: another name is another program, and its others are not the
+        // client's.
+        assert_eq!(
+            client(&entries, 33, &[(20, "?svchost.exe"), (25, "Editor.exe")]),
+            Some((25, vec![20, 25, 33]))
+        );
+        // Not even a name, of the client or of what may be its program.
+        for unknown in [20, 25] {
+            let image = |pid: u32| (pid != unknown).then(|| r"D:\Contoso\Editor.exe".to_owned());
+            assert_eq!(
+                requester_in(
+                    33,
+                    ProcessBirthMs(33),
+                    Some(10),
+                    &lineage(&entries),
+                    &image,
+                    LAUNCHERS
+                ),
+                None
+            );
+        }
+    }
+
+    #[test]
     fn a_bridge_started_in_a_console_has_the_console_for_its_client() {
         // Below the shell there are launchers alone: the topmost, not the
         // shell, whose other children (40) stay ordinary.
@@ -861,8 +936,9 @@ mod tests {
         );
         // Parents in a circle end the walk.
         let circle = [(30, 33, ProcessBirthMs(5)), (33, 30, ProcessBirthMs(5))];
+        let image = |pid: u32| Some(format!(r"D:\Contoso\{pid}.exe"));
         assert_eq!(
-            requester_in(33, ProcessBirthMs(5), None, &circle, &|_| None, LAUNCHERS).map(|c| c.pid),
+            requester_in(33, ProcessBirthMs(5), None, &circle, &image, LAUNCHERS).map(|c| c.pid),
             Some(30)
         );
     }

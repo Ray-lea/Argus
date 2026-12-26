@@ -173,9 +173,8 @@ impl Desktop {
             .as_ref()
             .filter(|asking| asking.id == id)
             .map(|asking| asking.answered);
-        let current = crate::automation::proposal().filter(|(proposal, _)| proposal.id == id);
-        let Some((answered, (proposal, left))) = answered.zip(current) else {
-            // A later proposal took its place: only its dialog is left.
+        let Some((proposal, left)) = crate::automation::proposal_of(id) else {
+            // Two later proposals took its place: only its dialog is left.
             if self.overlay.modal.as_ref().is_some_and(asks) {
                 self.begin_leaving(false, window, cx);
             }
@@ -187,7 +186,7 @@ impl Desktop {
                 .any(asks);
         };
         match proposal.state {
-            State::Pending if answered => {}
+            State::Pending if answered == Some(true) => {}
             State::Pending => {
                 let ready = self.ai_end_ready(id, window);
                 let modal = self
@@ -216,7 +215,10 @@ impl Desktop {
                 if self.overlay.modal.as_ref().is_some_and(asks) {
                     self.begin_leaving(false, window, cx);
                 }
-                self.overlay.ai_end = None;
+                // Another proposal may be asked by now.
+                if answered.is_some() {
+                    self.overlay.ai_end = None;
+                }
                 if let Some((kind, key)) = outcome(&proposal.state) {
                     self.notify_toast(
                         kind,

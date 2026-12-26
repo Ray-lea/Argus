@@ -18,7 +18,7 @@
       "expires": "剩余 {count} 秒，未回答视为拒绝。",
       "refuse": "拒绝",
       "expired": "结束 {name} 的请求未获回答，已过期，未结束任何进程。",
-      "notCarriedOut": "未结束 {name}：AI 客户端已不可用，或该进程已变化或受保护。",
+      "notCarriedOut": "结束 {name} 的请求未执行。",
       "unknown": "未能确认 {name} 是否已结束。"
     }
   },

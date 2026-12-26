@@ -11,7 +11,7 @@
 
 mod end;
 
-pub use end::{answer, cancel, proposal};
+pub use end::{answer, cancel, proposal, proposal_of};
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};

@@ -21,7 +21,7 @@
       },
       "refuse": "Reddet",
       "expired": "{name} için sonlandırma isteği yanıtsız kaldığından süresi doldu. Hiçbir şey sonlandırılmadı.",
-      "notCarriedOut": "{name} sonlandırılmadı: yapay zekâ istemcisi artık yok ya da işlem değişti veya korunuyor.",
+      "notCarriedOut": "{name} için sonlandırma isteği yerine getirilmedi.",
       "unknown": "Argus, {name} uygulamasının sonlanıp sonlanmadığını doğrulayamadı."
     }
   },

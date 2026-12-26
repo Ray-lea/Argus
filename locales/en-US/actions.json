@@ -21,7 +21,7 @@
       },
       "refuse": "Refuse",
       "expired": "The request to end {name} expired without an answer. Nothing was ended.",
-      "notCarriedOut": "{name} was not ended: the AI client is gone, or the process has changed or is protected.",
+      "notCarriedOut": "The request to end {name} was not carried out.",
       "unknown": "Argus couldn't confirm whether {name} has ended."
     }
   },

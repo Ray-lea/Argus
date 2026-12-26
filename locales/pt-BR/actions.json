@@ -22,7 +22,7 @@
       },
       "refuse": "Recusar",
       "expired": "A solicitação para finalizar {name} expirou sem resposta. Nada foi finalizado.",
-      "notCarriedOut": "{name} não foi finalizado: o cliente de IA não está mais disponível, ou o processo mudou ou está protegido.",
+      "notCarriedOut": "A solicitação para finalizar {name} não foi executada.",
       "unknown": "O Argus não conseguiu confirmar se {name} foi finalizado."
     }
   },

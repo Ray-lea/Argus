@@ -69,6 +69,16 @@ pub fn proposal() -> Option<(Proposal, Duration)> {
     })
 }
 
+/// The proposal `id` as `proposal` tells the latest, also right after another
+/// has followed it.
+pub fn proposal_of(id: u64) -> Option<(Proposal, Duration)> {
+    step(|proposals, now| {
+        proposals
+            .view_of(now, id)
+            .map(|proposal| (proposal.clone(), proposal.left(now)))
+    })
+}
+
 /// The user's answer to the proposal `id`.
 pub fn answer(id: u64, accept: bool) {
     step(|proposals, now| proposals.answer(now, id, accept));

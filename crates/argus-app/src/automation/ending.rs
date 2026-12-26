@@ -8,6 +8,7 @@
 //! client can start its bridge anew, and with it everything the bridge knows.
 
 use std::collections::VecDeque;
+use std::hash::{BuildHasher, Hasher, RandomState};
 use std::time::{Duration, Instant};
 
 use argus_core::ProcessBirthMs;
@@ -188,6 +189,8 @@ pub enum Collected {
     Accepted,
     Refused,
     Expired,
+    /// The user accepted, and the bridge asked too late to be told so.
+    TooLate,
     /// No such proposal of this bridge's for this process.
     Unknown,
 }
@@ -205,6 +208,10 @@ pub struct Event {
 pub struct Proposals {
     /// The latest, open or not.
     last: Option<Proposal>,
+    /// The one before it, over by then: the window may not have told its
+    /// outcome yet, nor its bridge reported it.
+    displaced: Option<Proposal>,
+    /// The latest ID; 0 before the first.
     count: u64,
     /// When the user was asked lately.
     asked: VecDeque<Instant>,
@@ -218,6 +225,7 @@ impl Proposals {
     pub const fn new() -> Self {
         Self {
             last: None,
+            displaced: None,
             count: 0,
             asked: VecDeque::new(),
             refusals: 0,
@@ -232,6 +240,12 @@ impl Proposals {
     }
 
     fn become_state(&mut self, state: State) {
+        if let Some(last) = &mut self.last {
+            Self::become_of(last, &mut self.events, state);
+        }
+    }
+
+    fn become_of(proposal: &mut Proposal, events: &mut Vec<Event>, state: State) {
         let what = match &state {
             State::Pending => "proposed".to_owned(),
             State::Accepted(_) => "answer=accepted".to_owned(),
@@ -244,14 +258,12 @@ impl Proposals {
             // Kinds and codes alone: neither type carries text.
             State::Done(outcome) => format!("result={outcome:?}"),
         };
-        if let Some(last) = &mut self.last {
-            last.state = state;
-            self.events.push(Event {
-                id: last.id,
-                pid: last.target.pid,
-                what,
-            });
-        }
+        proposal.state = state;
+        events.push(Event {
+            id: proposal.id,
+            pid: proposal.target.pid,
+            what,
+        });
     }
 
     fn refused(&mut self, now: Instant) {
@@ -311,7 +323,13 @@ impl Proposals {
             return Err(Limit::Rate(left(self.asked[0])));
         }
         self.asked.push_back(now);
+        if self.count == 0 {
+            // Anywhere: a bridge that outlives this Argus still asks after
+            // its earlier proposal, which is none of the next one's.
+            self.count = RandomState::new().build_hasher().finish() >> 32;
+        }
         self.count += 1;
+        self.displaced = self.last.take();
         self.last = Some(Proposal {
             id: self.count,
             target,
@@ -328,6 +346,16 @@ impl Proposals {
     pub fn view(&mut self, now: Instant) -> Option<&Proposal> {
         self.settle(now);
         self.last.as_ref()
+    }
+
+    /// The proposal `id` as it stands, while it is the latest or the one
+    /// before.
+    pub fn view_of(&mut self, now: Instant, id: u64) -> Option<&Proposal> {
+        self.settle(now);
+        [&self.last, &self.displaced]
+            .into_iter()
+            .flatten()
+            .find(|proposal| proposal.id == id)
     }
 
     /// The user's answer to the proposal `id`; without effect on one that is
@@ -350,8 +378,7 @@ impl Proposals {
         }
     }
 
-    /// The proposal `id` if this bridge made it for this process. IDs start
-    /// over with Argus: the ID alone could be another process's by now.
+    /// The proposal `id` if this bridge made it for this process.
     fn own(&self, asker: Asker, id: u64, target: Target) -> Option<&Proposal> {
         self.last
             .as_ref()
@@ -369,12 +396,14 @@ impl Proposals {
                 Collected::Accepted
             }
             Some(State::Refused | State::Cancelled) => Collected::Refused,
-            Some(State::Expired | State::NotCarriedOut) => Collected::Expired,
+            Some(State::Expired) => Collected::Expired,
+            Some(State::NotCarriedOut) => Collected::TooLate,
             Some(State::Collected(_) | State::Unknown | State::Done(_)) => Collected::Unknown,
         }
     }
 
-    /// What came of the end the bridge collected, late or not.
+    /// What came of the end the bridge collected, late or not; also once
+    /// another proposal has followed.
     pub fn report(
         &mut self,
         now: Instant,
@@ -384,11 +413,17 @@ impl Proposals {
         outcome: EndOutcome,
     ) {
         self.settle(now);
-        if self
-            .own(asker, id, target)
-            .is_some_and(|own| matches!(own.state, State::Collected(_) | State::Unknown))
-        {
-            self.become_state(State::Done(outcome));
+        let collected = [&mut self.last, &mut self.displaced]
+            .into_iter()
+            .flatten()
+            .find(|own| {
+                own.id == id
+                    && own.asker == asker
+                    && own.target == target
+                    && matches!(own.state, State::Collected(_) | State::Unknown)
+            });
+        if let Some(own) = collected {
+            Self::become_of(own, &mut self.events, State::Done(outcome));
         }
     }
 
@@ -498,8 +533,8 @@ pub fn failed_message(error: &argus_core::actions::ActionError) -> &'static str 
 /// user's answer and, accepted, ends the process by `end`, once. `said` is
 /// given what became of it. `elapsed` counts from the proposal.
 ///
-/// It stops for good where Argus does not know the proposal: Argus started
-/// anew, and an answer it has under the same ID is to something else.
+/// It stops for good where Argus does not know the proposal, as after Argus
+/// started anew: an answer it has then is to something else.
 pub fn watch(
     id: u64,
     target: Target,
@@ -525,6 +560,11 @@ pub fn watch(
             Ok(Collected::Accepted) => break,
             Ok(Collected::Refused) => return said(EndStatus::Refused),
             Ok(Collected::Expired) => return said(EndStatus::Expired),
+            Ok(Collected::TooLate) => {
+                return said(EndStatus::Failed(
+                    "The user accepted, but this MCP server asked for the answer too late. Nothing was ended. This was no refusal: you may request it again.",
+                ));
+            }
             Ok(Collected::Unknown) | Err(_) => {
                 return said(EndStatus::Failed(
                     "Argus no longer knows this request. Nothing was ended.",
@@ -648,7 +688,7 @@ mod tests {
         let id = open(&mut proposals, start);
         proposals.answer(start, id, true);
         let late = start + COLLECT_WITHIN;
-        assert_eq!(proposals.collect(late, BRIDGE, id, APP), Collected::Expired);
+        assert_eq!(proposals.collect(late, BRIDGE, id, APP), Collected::TooLate);
         assert_eq!(state(&mut proposals, late), State::NotCarriedOut);
 
         let id = open(&mut proposals, late);
@@ -696,15 +736,64 @@ mod tests {
         );
     }
 
-    /// Argus starts anew and gives the same bridge's next proposal the ID of
-    /// an earlier one, which that bridge still asks after: the acceptance is
-    /// for the process the user saw, and the earlier process stays.
+    /// Argus started anew while a bridge still asks after its proposal, and
+    /// the same bridge proposed the same process again: the acceptance is the
+    /// later request's alone.
+    #[test]
+    fn an_acceptance_after_a_restart_is_for_the_later_request() {
+        let start = Instant::now();
+        let stale = open(&mut Proposals::new(), start);
+        let mut proposals = Proposals::new();
+        let id = open(&mut proposals, start);
+        assert_ne!(stale, id);
+        proposals.answer(start, id, true);
+        assert_eq!(
+            proposals.collect(start, BRIDGE, stale, APP),
+            Collected::Unknown
+        );
+        assert_eq!(
+            proposals.collect(start, BRIDGE, id, APP),
+            Collected::Accepted
+        );
+    }
+
+    /// The window looks every half second: a proposal that follows at once
+    /// does not take the outcome before it away, nor a late report of it.
+    #[test]
+    fn an_outcome_outlasts_the_next_proposal() {
+        let start = Instant::now();
+        let mut proposals = Proposals::new();
+        let id = open(&mut proposals, start);
+        proposals.answer(start, id, true);
+        proposals.collect(start, BRIDGE, id, APP);
+        let late = start + REPORT_WITHIN;
+        let next = open(&mut proposals, late);
+        assert_eq!(proposals.view_of(late, id).unwrap().state, State::Unknown);
+        proposals.events();
+        proposals.report(late, BRIDGE, id, APP, EndOutcome::Ended);
+        assert_eq!(
+            proposals.view_of(late, id).unwrap().state,
+            State::Done(EndOutcome::Ended)
+        );
+        assert_eq!(proposals.events()[0].id, id);
+        // The next one is as it was.
+        assert_eq!(state(&mut proposals, late), State::Pending);
+        proposals.answer(late, next, false);
+        open(&mut proposals, late);
+        assert!(proposals.view_of(late, id).is_none());
+    }
+
+    /// Should two proposals ever share an ID, the acceptance is for the
+    /// process the user saw, and the earlier process stays.
     #[test]
     fn an_acceptance_never_reaches_a_request_for_another_process() {
         let start = Instant::now();
         let mut earlier = Proposals::new();
         let stale = open(&mut earlier, start);
-        let mut proposals = Proposals::new();
+        let mut proposals = Proposals {
+            count: stale - 1,
+            ..Proposals::new()
+        };
         let id = proposals
             .propose(start, BRIDGE, OTHER, Shown::default())
             .unwrap();
@@ -878,6 +967,7 @@ mod tests {
         for (answer, status) in [
             (told(Collected::Refused), Some(EndStatus::Refused)),
             (told(Collected::Expired), Some(EndStatus::Expired)),
+            (told(Collected::TooLate), None),
             (told(Collected::Unknown), None),
             (Ok(json!("else")), None),
         ] {

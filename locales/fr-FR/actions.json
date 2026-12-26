@@ -22,7 +22,7 @@
       },
       "refuse": "Refuser",
       "expired": "La demande d’arrêt de {name} a expiré sans réponse. Rien n’a été arrêté.",
-      "notCarriedOut": "{name} n’a pas été arrêté : le client IA n’est plus disponible, ou le processus a changé ou est protégé.",
+      "notCarriedOut": "La demande d’arrêt de {name} n’a pas été exécutée.",
       "unknown": "Argus n’a pas pu confirmer si {name} s’est arrêté."
     }
   },

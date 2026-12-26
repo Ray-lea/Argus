@@ -120,8 +120,8 @@ pub enum EndCall {
     },
 }
 
-/// The process a proposal is about. Every step names it: an ID alone may be
-/// another proposal's once Argus has started anew.
+/// The process a proposal is about. Every step names it, so that an answer
+/// never reaches a request for another process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Target {

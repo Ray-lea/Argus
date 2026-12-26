@@ -101,7 +101,7 @@ AI 客户端可调用以下工具：
 
 `get_process_history` 只能查到历史保留的进程。默认每帧只记录占用较高的约 20 个进程，占用较低的进程在部分时段没有读数，或完全查不到。要保留更多进程，在**设置 → 数据与历史**中把**每帧记录的进程**改为约 40 个或全部活跃进程，更改后开始生效，已保存的记录不会补全。
 
-开启[请求结束进程](#请求结束进程)后，另有 `request_end_process` 与 `get_end_process_result` 两个工具，分别用于提出请求和读取结果。未开启时，客户端仍会列出这两个工具，调用时提示该功能已关闭。
+开启[请求结束进程](#请求结束进程)后，另有 `request_end_process` 与 `get_end_process_result` 两个工具，分别用于提出请求和读取结果。未开启时，客户端仍会列出这两个工具，提出请求时提示该功能已关闭；此前请求的结果仍可读取。
 
 要查看一张网卡的接收与发送速率，可向 `get_history_series` 传入 `{"adapter":"Wi-Fi"}`。名称须与 `list_history_metrics` 在同一时段列出的 `label` 完全一致。结果包含网卡名称与两项速率，单位为字节每秒。
 
@@ -134,6 +134,6 @@ Argus 以管理员身份运行时，回答包含 Argus 以该身份读取到的�
 | `Argus answered in a form this program cannot read.` | 更新后，正在运行的 Argus 与 `argus.exe` 的版本不同 | 重新启动 Argus |
 | `Argus has not taken its first sample yet.` | Argus 刚刚启动 | 稍后重试 |
 | `Ending processes for AI clients is turned off in Argus.` | **允许请求结束进程**已关闭 | 在设置页开启 |
-| `This AI client runs as administrator, or User Account Control is off.` | AI 客户端以管理员身份运行，或系统关闭了 UAC | 以普通权限启动 AI 客户端 |
+| `This AI client runs as administrator, or User Account Control is off.` | AI 客户端以管理员身份运行，或系统关闭了 UAC | 以普通权限启动 AI 客户端；UAC 已关闭时，先开启 UAC 并重新启动 Windows |
 
 更新 Argus 期间，安装程序替换 `argus.exe` 前会结束正在运行的桥接进程。AI 客户端随即重新启动的桥接进程向标准错误写入 `argus --mcp: Argus is being updated; connect again once the update is done` 后立即退出，不占用正在替换的程序文件。更新完成后，AI 客户端重新连接即可。

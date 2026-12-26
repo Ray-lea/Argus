@@ -20,7 +20,7 @@
       },
       "refuse": "拒絕",
       "expired": "結束 {name} 的要求未獲回應，已過期，未結束任何處理程序。",
-      "notCarriedOut": "未結束 {name}：AI 用戶端已無法使用，或該處理程序已變更或受保護。",
+      "notCarriedOut": "結束 {name} 的要求未執行。",
       "unknown": "未能確認 {name} 是否已結束。"
     }
   },
