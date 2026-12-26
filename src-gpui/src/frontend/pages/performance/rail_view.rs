@@ -854,11 +854,7 @@ impl Desktop {
     }
 
     fn page_width(&self, window: &Window) -> f32 {
-        let navigation = if self.navigation_at_top(window) {
-            0.
-        } else {
-            self.visible_side_nav_width(window) + if self.nav.side_nav.expanded() { 8. } else { 0. }
-        };
+        let navigation = self.chart_nav_width(window);
         f32::from(window.viewport_size().width) - navigation - 2. * PAGE_GAP
     }
 

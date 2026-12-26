@@ -5,13 +5,20 @@ pub const MIN: f32 = 80.;
 pub const DEFAULT: f32 = 184.;
 pub const MAX: f32 = 320.;
 
-/// Keep a small dead band around the midpoint so an unsteady pointer
-/// doesn't repeatedly switch between the rail and the first labelled width.
+/// Hysteresis decides where to settle on release. It never moves the
+/// divider while the pointer is still down.
 const MIDPOINT: f32 = (RAIL + MIN) / 2.;
 const HYSTERESIS: f32 = 4.;
 
+/// Reveal the same label in both directions, easing at the endpoints.
+pub fn label_progress(width: f32) -> f32 {
+    let t = ((width - RAIL) / (MIN - RAIL)).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
 pub struct SideNav {
     width: f32,
+    expanded: bool,
     /// The toggle restores the last width accepted with labels showing,
     /// even if a drag passed through several widths before collapsing.
     last_expanded: f32,
@@ -26,6 +33,7 @@ impl SideNav {
         };
         Self {
             width: if expanded { last_expanded } else { RAIL },
+            expanded,
             last_expanded,
         }
     }
@@ -35,10 +43,11 @@ impl SideNav {
     }
 
     pub fn expanded(&self) -> bool {
-        self.width != RAIL
+        self.expanded
     }
 
     pub fn set_expanded(&mut self, expanded: bool) {
+        self.expanded = expanded;
         self.width = if expanded { self.last_expanded } else { RAIL };
     }
 
@@ -49,17 +58,15 @@ impl SideNav {
         } else {
             MIDPOINT + HYSTERESIS
         };
-        self.width = if width < threshold {
-            RAIL
-        } else {
-            width.round().clamp(MIN, MAX)
-        };
+        self.expanded = width >= threshold;
+        self.width = width.clamp(RAIL, MAX);
     }
 
     pub fn finish_drag(&mut self) {
         if self.expanded() {
-            self.last_expanded = self.width;
+            self.last_expanded = self.width.round().max(MIN);
         }
+        self.set_expanded(self.expanded);
     }
 
     /// Arrow keys stop at the smallest labelled width before crossing to the rail.
@@ -75,17 +82,20 @@ impl SideNav {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT, MAX, MIN, RAIL, SideNav};
+    use super::{DEFAULT, MAX, MIN, RAIL, SideNav, label_progress};
 
     #[test]
     fn drag_can_reverse_and_the_toggle_remembers_the_last_release() {
         let mut nav = SideNav::new(false, DEFAULT);
         nav.drag_to(64.);
-        assert_eq!(nav.width(), RAIL);
+        assert!(!nav.expanded());
+        assert_eq!(nav.width(), 64.);
         nav.drag_to(68.);
-        assert_eq!(nav.width(), MIN);
+        assert!(nav.expanded());
+        assert_eq!(nav.width(), 68.);
         nav.drag_to(64.);
-        assert_eq!(nav.width(), MIN);
+        assert!(nav.expanded());
+        assert_eq!(nav.width(), 64.);
         nav.drag_to(59.);
         assert!(!nav.expanded());
         nav.drag_to(105.6);
@@ -96,6 +106,37 @@ mod tests {
         assert!(!nav.expanded());
         nav.set_expanded(true);
         assert_eq!(nav.width(), 106.);
+    }
+
+    #[test]
+    fn follow_each_pointer_position_and_snap_only_on_release() {
+        for (start, end, rest) in [
+            (true, 59., RAIL),
+            (true, 61., MIN),
+            (false, 66., RAIL),
+            (false, 68., MIN),
+        ] {
+            let mut nav = SideNav::new(start, DEFAULT);
+            let origin = if start { MIN } else { RAIL };
+            for i in 0..=64 {
+                let x = origin + (end - origin) * (i as f32 / 64.);
+                nav.drag_to(x);
+                assert_eq!(nav.width(), x);
+            }
+            nav.finish_drag();
+            assert_eq!(nav.width(), rest);
+        }
+    }
+
+    #[test]
+    fn labels_fade_continuously_across_the_gap() {
+        assert_eq!(label_progress(RAIL), 0.);
+        assert_eq!(label_progress(MIN), 1.);
+        assert_eq!(label_progress(DEFAULT), 1.);
+        for x in RAIL as i32..MIN as i32 {
+            let change = label_progress(x as f32 + 1.) - label_progress(x as f32);
+            assert!(change > 0. && change < 0.05);
+        }
     }
 
     #[test]

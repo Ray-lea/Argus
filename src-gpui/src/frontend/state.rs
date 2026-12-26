@@ -257,6 +257,8 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub regions: regions::Regions,
     pub nav_top: bool,
     pub side_nav: SideNav,
+    /// One width sampled by the desktop for all its regions this frame.
+    pub side_width: f32,
     pub mark: Cell<widgets::NavMark>,
     pub navigation_regions: Rc<RefCell<[Bounds<Pixels>; PAGES.len() + 1]>>,
     /// Title row's brand, search box, and the row itself.

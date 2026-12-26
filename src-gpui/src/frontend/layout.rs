@@ -56,9 +56,9 @@ fn process_view_glyph(view: ProcessView) -> &'static str {
 }
 type SelectedTabGeometry = (usize, Bounds<Pixels>, Bounds<Pixels>);
 
-/// Share the space left by the widest page name between the two insets
-/// and the icon gap. Keep the full name on the tab and its tooltip even
-/// when only a short label (or just the icon) fits beside the scrollbar.
+/// Keep the icon in the same place as on the rail. Only the gap after it
+/// and the trailing inset yield to the labels, without rounding either
+/// independently: a narrower pane must never fit *more* letters.
 fn side_labels(
     names: &[String; PAGES.len()],
     width: f32,
@@ -69,12 +69,12 @@ fn side_labels(
     let widths = names
         .each_ref()
         .map(|name| theme::text_width(name, size, window, cx));
-    let widest = widths.into_iter().max().unwrap_or_default().ceil();
-    let room = px(width - 2. * NAV_INSET) - window.rem_size();
-    let spacing = (f32::from(room - widest) / 3.)
-        .floor()
-        .clamp(5., NAV_SPACING);
-    let available = room - px(3. * spacing);
+    let widest = widths.into_iter().max().unwrap_or_default().ceil() + px(1.);
+    let room = px(width - 2. * NAV_INSET - NAV_SPACING) - window.rem_size();
+    let spare = f32::from(room - widest);
+    let gap = (spare / 2.).clamp(6., NAV_SPACING);
+    let end = (spare - gap).clamp(1., NAV_SPACING);
+    let available = room - px(gap + end);
     let labels = std::array::from_fn(|i| {
         let name = &names[i];
         if widths[i] <= available {
@@ -94,7 +94,7 @@ fn side_labels(
         )?;
         (!line.text.is_empty() && line.text.as_ref() != "…").then_some(line.text)
     });
-    (spacing, labels)
+    (gap, labels)
 }
 
 /// The top tabs' horizontal scroll in a window too narrow for them.
@@ -187,7 +187,33 @@ impl Desktop {
     /// The side navigation's width as drawn: its width now, narrowed while
     /// the window leaves the page less than `MIN_INTERACTIVE_PAGE_WIDTH`.
     pub(in crate::frontend) fn visible_side_nav_width(&self, window: &Window) -> f32 {
-        self.nav.side_nav.width().min(Self::side_nav_limit(window))
+        self.nav.side_width.min(Self::side_nav_limit(window))
+    }
+    /// Reserve the charts' extra inset gradually as the names appear.
+    pub(in crate::frontend) fn chart_nav_width(&self, window: &Window) -> f32 {
+        if self.navigation_at_top(window) {
+            return 0.;
+        }
+        let width = self.visible_side_nav_width(window);
+        width + 8. * side_nav::label_progress(width)
+    }
+    fn resizing_nav(&self) -> bool {
+        self.nav
+            .drag
+            .as_ref()
+            .is_some_and(|(kind, _, _)| kind == "nav")
+    }
+    /// The drag itself has no lag. On release, toggle or keyboard input
+    /// the whole layout eases from the last displayed width to its target.
+    fn sample_side_width(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let target = self.nav.side_nav.width();
+        let policy = if self.resizing_nav() || self.navigation_at_top(window) {
+            gpui_kit::base::motion::Transition::new(Duration::ZERO)
+        } else {
+            theme::fluent(167, theme::ease_move)
+        };
+        self.nav.side_width =
+            gpui_kit::base::motion::transition("side-nav-width", target, policy, window, cx);
     }
     /// Whether the navigation is at the top: chosen there, or moved there
     /// while the window is too narrow for it beside the page.
@@ -206,11 +232,7 @@ impl Desktop {
             })
             .read(cx)
             .clone();
-        let dragging = self
-            .nav
-            .drag
-            .as_ref()
-            .is_some_and(|(kind, _, _)| kind == "nav");
+        let dragging = self.resizing_nav();
         let shown = dragging || focus.is_focused(window);
         let grip = div()
             .absolute()
@@ -252,6 +274,10 @@ impl Desktop {
                         this.save_side_nav();
                     } else {
                         let start = this.visible_side_nav_width(window);
+                        // A new press can interrupt an unfinished slide.
+                        if this.nav.side_width != this.nav.side_nav.width() {
+                            this.nav.side_nav.drag_to(start);
+                        }
                         this.nav.drag = Some(("nav".into(), event.position, start));
                     }
                     cx.stop_propagation();
@@ -295,9 +321,12 @@ impl Desktop {
             .clone();
         let scrolls = nav_scroll.max_offset().y >= px(0.5);
         let expanded = self.nav.side_nav.expanded();
-        let (spacing, labels) = if !top && expanded {
-            let width =
-                self.visible_side_nav_width(window) - if scrolls { scrollbar::SIZE } else { 0. };
+        let side_width = self.visible_side_nav_width(window);
+        let reveal = side_nav::label_progress(side_width);
+        let (gap, labels) = if !top && reveal > 0. {
+            // Keep the minimum-width spelling while fading to icons. No
+            // intermediate ellipsis, and reversing the drag retraces it.
+            let width = side_width.max(side_nav::MIN) - if scrolls { scrollbar::SIZE } else { 0. };
             side_labels(&names, width, window, cx)
         } else {
             (NAV_SPACING, [const { None }; PAGES.len()])
@@ -342,7 +371,7 @@ impl Desktop {
             (0., 0., false)
         };
         let icons = !morphing && morph >= 1.;
-        let icon_tab = window.rem_size() + px(2. * spacing);
+        let icon_tab = window.rem_size() + px(2. * NAV_SPACING);
         // Each tab's width while morphing: its name's in the selected weight
         // (as the tab reserves at rest), or the icon's, and the insets.
         let widths = if morphing {
@@ -359,7 +388,7 @@ impl Desktop {
                             None,
                         )
                         .width
-                        + px(2. * spacing);
+                        + px(2. * NAV_SPACING);
                     named + (icon_tab - named) * morph
                 })
                 .collect::<Vec<_>>()
@@ -384,8 +413,6 @@ impl Desktop {
         let update_waiting = self.held.updates.get().is_some_and(|status| {
             matches!(status.state, UpdatePhase::Ready | UpdatePhase::Available)
         });
-        // The names fade in as the pane opens (`fade-in`, 167 ms linear).
-        let fade_names = !cx.reduce_motion();
         let marker_width = theme::dimension("navigationIndicatorWidth");
         // Where the selection mark is: across on top, down at the side. The
         // regions describe the position they were measured in (the entries'
@@ -395,7 +422,10 @@ impl Desktop {
         let marker = (regions[0].size.height > px(0.) && regions[selected + 1].size.width > px(0.))
             .then(|| {
                 let mut mark = self.nav.mark.get();
-                if mark.selected == selected && mark.size != regions[0].size {
+                if mark.selected == selected
+                    && (mark.size.height != regions[0].size.height
+                        || (top && mark.size.width != regions[0].size.width))
+                {
                     mark.epoch += 1;
                 }
                 mark.selected = selected;
@@ -454,7 +484,8 @@ impl Desktop {
             Some(&nav_scroll)
         };
         let container_scroll = entry_scroll.cloned();
-        let track_container = track_region(0, self.nav.navigation_regions.clone(), owner.clone());
+        let track_container =
+            track_region(0, top, self.nav.navigation_regions.clone(), owner.clone());
         let measure_container = move |bounds, window: &mut Window, cx: &mut App| {
             track_container(
                 navigation_content_bounds(bounds, container_scroll.as_ref()),
@@ -480,7 +511,7 @@ impl Desktop {
                 .flex_shrink_0()
                 .items_center()
                 .rounded(px(4.))
-                .px(px(spacing))
+                .px(px(NAV_SPACING))
                 .text_color(if chosen { p.ink } else { p.muted })
                 // The chosen page keeps its stronger fill while hovered or pressed.
                 .hover(move |s| {
@@ -494,6 +525,7 @@ impl Desktop {
                     // they are, without drawing the desktop again each time.
                     let track = track_region(
                         index + 1,
+                        top,
                         self.nav.navigation_regions.clone(),
                         owner.clone(),
                     );
@@ -606,7 +638,10 @@ impl Desktop {
                 .when(!top, |tab| {
                     tab.h(px(36.))
                         .justify_start()
-                        .gap(px(spacing))
+                        .pr(px(0.))
+                        // Give the fading name its gap back before the edge
+                        // reaches the last glyph. The icon never moves.
+                        .gap(px(gap * reveal * reveal))
                         .when(chosen, |tab| tab.bg(hover_strong))
                         .child(
                             div()
@@ -619,20 +654,21 @@ impl Desktop {
                         .child(self.icon_probe(&control))
                         .when_some(labels[index].clone(), |tab, label| {
                             let name = div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
+                                .flex_shrink_0()
+                                .whitespace_nowrap()
                                 .child(Text::new_inaccessible(label));
-                            tab.child(if fade_names {
-                                name.with_animation(
-                                    ("page-navigation-name", index),
-                                    Animation::new(Duration::from_millis(167)),
-                                    |name, delta| name.opacity(delta),
+                            if reveal < 1. {
+                                tab.child(
+                                    div()
+                                        .flex()
+                                        .min_w_0()
+                                        .overflow_hidden()
+                                        .opacity(reveal)
+                                        .child(crop::partly_shown(name, point(true, false))),
                                 )
-                                .into_any_element()
                             } else {
-                                name.into_any_element()
-                            })
+                                tab.child(name)
+                            }
                         })
                 })
         };
@@ -764,7 +800,7 @@ impl Desktop {
                 // at the start of the open pane (Button centres by default).
                 Button::new("nav-toggle")
                     .h(px(36.))
-                    .px(px(spacing))
+                    .px(px(NAV_SPACING))
                     .flex()
                     .items_center()
                     .justify_start()
@@ -2324,6 +2360,7 @@ impl Render for Desktop {
             self.hold_entrance(window, cx);
         }
         let p = self.nav.palette;
+        self.sample_side_width(window, cx);
         let navigation_at_top = self.navigation_at_top(window);
         let bar_level = self.fit_toolbar(window, cx);
         let bar_extra = self.bar_extra(bar_level, window);
@@ -2437,6 +2474,11 @@ impl Render for Desktop {
                 )
             })
             .child(body)
+            // Keep the resize cursor and suppress tab hover while dragging
+            // across the rail. The window capture listeners still get input.
+            .when(self.resizing_nav(), |d| {
+                d.child(div().absolute().inset_0().occlude().cursor_col_resize())
+            })
             .children(overlays);
         if let Some(render_started) = render_started {
             println!(
@@ -2471,6 +2513,7 @@ fn unscrolled(mut entry: Bounds<Pixels>, offset: Point<Pixels>, mirrored: bool) 
 
 fn track_region<const N: usize>(
     index: usize,
+    top: bool,
     regions: Rc<RefCell<[Bounds<Pixels>; N]>>,
     owner: WeakEntity<Desktop>,
 ) -> impl Fn(Bounds<Pixels>, &mut Window, &mut App) + 'static {
@@ -2481,6 +2524,14 @@ fn track_region<const N: usize>(
             return;
         }
         regions.borrow_mut()[index] = bounds;
+        // Only vertical changes can move the side marker. A changing
+        // divider would otherwise queue another render for every tab.
+        if !top
+            && previous.origin.y == bounds.origin.y
+            && previous.size.height == bounds.size.height
+        {
+            return;
+        }
         // The entries' container (the first region) only longer or shorter
         // along its row or column, as when the window is resized, moves none
         // of the entries (those that move are measured themselves): it is

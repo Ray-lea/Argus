@@ -725,6 +725,7 @@ impl Desktop {
                 render_count: Default::default(),
                 regions: regions::Regions::default(),
                 nav_top,
+                side_width: side_nav.width(),
                 side_nav,
                 mark: Default::default(),
                 navigation_regions: Rc::new(RefCell::new([Bounds::default(); PAGES.len() + 1])),
