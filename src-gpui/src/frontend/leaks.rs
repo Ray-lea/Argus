@@ -317,7 +317,7 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 label("processes.leak.settings"),
-                FrontendAction::SettingsSection("language".into()),
+                FrontendAction::LocateSetting("language", ALERTS),
             )
             .icon("SettingsIcon"),
         );
@@ -489,7 +489,7 @@ impl Desktop {
             );
         }
         self.setting_text(
-            "leakAlerts",
+            ALERTS,
             "WarningIcon",
             "settings.leaks.title",
             "settings.leaks.desc",

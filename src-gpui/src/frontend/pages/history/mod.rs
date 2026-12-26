@@ -2077,8 +2077,8 @@ impl Desktop {
                     .retain(|cache, _| !matches!(cache, Answer::HistoryCurve(_)));
             }
             Command::Settings => {
-                self.act(FrontendAction::SettingsSection("data".into()), window, cx);
-                self.act(FrontendAction::Page(Page::Settings), window, cx);
+                self.locate_setting("data", "history", window, cx);
+                cx.notify();
                 return;
             }
             Command::Picker => {

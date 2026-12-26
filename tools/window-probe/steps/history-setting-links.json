@@ -1,0 +1,15 @@
+{
+  "about": "历史页打开设置的两个链接，核对 sections.settings，并在标出卡片的约 2 秒内核对它完整显示在视野内（`sections.located`）。先是进程表的“网络”列因缺少特权服务而没有记录时（模拟快照中 processNetwork 为 false，进程没有网络读数），提示中的“安装特权服务…”打开“特权服务”卡片；再在矮窗口中关闭历史记录，页脚的“打开设置”打开“记录历史”卡片。",
+  "window": [1280, 900],
+  "steps": [
+    { "control": { "page": "settings", "settingsSection": "language" }, "inspect": "layout", "label": "before", "expect": { "sections.settings": "language" } },
+    { "control": { "sample": { "set": { "/processNetwork": false, "/processes": [
+      { "pid": 10, "name": "Alpha.exe", "createTime": 10, "cpu": 5 }, { "pid": 20, "name": "Beta.exe", "createTime": 20, "cpu": 1 }] } }, "page": "history", "pointerOutside": true }, "wait": 800, "inspect": "layout", "label": "history", "capture": "notice", "expect": { "page": "history" } },
+    { "control": { "clickAnchor": "history-net-service" }, "settle": false, "wait": 400, "inspect": "layout", "label": "service", "capture": "service",
+      "expect": { "page": "settings", "sections.settings": "privilege", "sections.located.item": "privilegedService", "sections.located.shown": true } },
+    { "control": { "page": "history", "data": { "settings": { "history": false } }, "pointerOutside": true }, "probe": "size 1000 560", "wait": 800 },
+    { "control": { "wheel": { "x": 990, "y": 400, "lines": -40 }, "pointerOutside": true }, "wait": 400, "capture": "off" },
+    { "control": { "clickAnchor": "history-open-settings" }, "settle": false, "wait": 400, "inspect": "layout", "label": "recording", "capture": "recording",
+      "expect": { "page": "settings", "sections.settings": "data", "sections.located.item": "history", "sections.located.shown": true } }
+  ]
+}
