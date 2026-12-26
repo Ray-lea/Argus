@@ -259,6 +259,7 @@
     "search": "Search processes",
     "emptyRange": "No processes recorded in this range",
     "netService": "Recording network usage per process with standard permissions requires the privileged service.",
+    "netSlotsFull": "Windows has no event tracing sessions left, so per-process network traffic cannot be measured for now.",
     "live": "Latest processes"
   },
   "column": {

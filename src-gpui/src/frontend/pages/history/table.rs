@@ -442,6 +442,24 @@ struct PreparedTable {
     rows: Vec<PreparedRow>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NetworkNotice {
+    NeedsService,
+    SlotsFull,
+    Unavailable,
+}
+
+fn network_notice(snapshot: &argus_core::Snapshot, privileged: bool) -> NetworkNotice {
+    // A standard host does not retry ETW quota failures on its own.
+    if !privileged {
+        NetworkNotice::NeedsService
+    } else if columns::Sources::of(snapshot).network_slots_full {
+        NetworkNotice::SlotsFull
+    } else {
+        NetworkNotice::Unavailable
+    }
+}
+
 impl CachedHistoryTable {
     pub(super) fn retained(&self) -> argus_core::diagnostics::memory::Estimate {
         let mut size = argus_core::diagnostics::memory::Estimate::vector(&self.data.rows);
@@ -864,7 +882,6 @@ impl Desktop {
                     Some(Listed::Moment(None)) | None => Vec::new(),
                 }
             };
-            // Per-process network needs the privileged service under a standard user.
             let net_missing = self.snapshot.as_ref().is_some_and(|s| !s.process_network)
                 && !processes.iter().any(|p| p.value("net").unwrap_or(0.) > 0.);
             let aggregate = |instances: &[ProcRef<'_>]| -> Vec<Option<f64>> {
@@ -1205,7 +1222,13 @@ impl Desktop {
             let desktop = cx.entity_id();
             window.defer(cx, move |window, _| window.request_view_redraw(desktop));
         }
-        let net_missing = prepared.net_missing;
+        // Service status can change while the table reuses the same snapshot.
+        let net_notice = self
+            .snapshot
+            .as_ref()
+            .filter(|_| prepared.net_missing)
+            .map(|s| network_notice(s, self.privileged()));
+        let needs_service = net_notice == Some(NetworkNotice::NeedsService);
         let net_shown = shown.iter().any(|c| c.key == "net");
         let column_name = |key: &str| label(&format!("history.column.{mode_key}.{key}"));
         // Each column as wide as set, or as its heading with the sort arrow
@@ -1219,7 +1242,7 @@ impl Desktop {
                 let text =
                     |text: &str| f32::from(theme::text_width(text, theme::font(12.), window, cx));
                 let heading = text(&format!("{name} ↓")).max(text(&name) + 4. + 12.);
-                let mark = if column.key == "net" && net_missing {
+                let mark = if column.key == "net" && needs_service {
                     12. + 4.
                 } else {
                     0.
@@ -1273,7 +1296,7 @@ impl Desktop {
                 Some(*width),
                 sort_key,
                 descending,
-                column.key == "net" && net_missing,
+                column.key == "net" && needs_service,
                 cx,
             ));
         }
@@ -1839,7 +1862,7 @@ impl Desktop {
             )
             .checked(shown_keys.contains(&column.key))
             .stay();
-            if column.key == "net" && net_missing {
+            if column.key == "net" && needs_service {
                 item = item.detail(label("history.menu.needsService"));
             }
             item
@@ -1930,11 +1953,20 @@ impl Desktop {
                         self.nav.anchors.clone(),
                     )),
             );
-        // Without the privileged service the network column has no records.
-        let notice = (net_shown && net_missing).then(|| {
+        let notice = net_notice.filter(|_| net_shown).map(|reason| {
+            let message = match reason {
+                NetworkNotice::NeedsService => "history.table.netService",
+                NetworkNotice::SlotsFull => "history.table.netSlotsFull",
+                NetworkNotice::Unavailable => "components.taskbar.detail.networkUnavailable",
+            };
+            let symbol = if needs_service {
+                "ShieldAlertIcon"
+            } else {
+                "InfoIcon"
+            };
             div()
                 .flex()
-                .flex_wrap()
+                .when(needs_service, |d| d.flex_wrap())
                 .items_center()
                 .gap_2()
                 .mx(px(14.))
@@ -1945,9 +1977,9 @@ impl Desktop {
                 .bg(p.io.opacity(0.08))
                 .text_size(theme::font(12.))
                 .text_color(p.muted)
-                .child(icon("ShieldAlertIcon", p.io).size(px(14.)))
-                .child(label("history.table.netService"))
-                .child(
+                .child(icon(symbol, p.io).size(px(14.)).flex_shrink_0())
+                .child(div().min_w_0().whitespace_normal().child(label(message)))
+                .children(needs_service.then(|| {
                     div()
                         .id("history-net-service")
                         .text_color(p.accent)
@@ -1960,8 +1992,8 @@ impl Desktop {
                                 cx,
                             );
                             this.act(FrontendAction::Page(Page::Settings), window, cx);
-                        })),
-                )
+                        }))
+                }))
         });
         let recording_off = !self.held.settings.history;
         let foot = div()
@@ -2348,6 +2380,30 @@ mod tests {
         process_value, px, tables,
     };
     use time::{Date, Month, PrimitiveDateTime, Time, UtcOffset};
+
+    #[test]
+    fn missing_network_data_only_prompts_for_a_service_without_privileges() {
+        use super::{NetworkNotice, network_notice};
+        use argus_core::collector::LocalNetworkState;
+
+        let mut snapshot = argus_core::Snapshot {
+            local_network: LocalNetworkState::AccessDenied,
+            ..Default::default()
+        };
+        assert_eq!(
+            network_notice(&snapshot, false),
+            NetworkNotice::NeedsService
+        );
+        // A connected service can supply data even when the local trace is denied.
+        assert_eq!(network_notice(&snapshot, true), NetworkNotice::Unavailable);
+
+        snapshot.local_network = LocalNetworkState::ProviderLimit;
+        assert_eq!(
+            network_notice(&snapshot, false),
+            NetworkNotice::NeedsService
+        );
+        assert_eq!(network_notice(&snapshot, true), NetworkNotice::SlotsFull);
+    }
 
     #[test]
     fn tooltip_values_never_substitute_cpu_for_a_missing_metric() {

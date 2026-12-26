@@ -263,6 +263,7 @@
     "search": "Cerca processi",
     "emptyRange": "Nessun processo registrato in questo intervallo",
     "netService": "La registrazione dell'utilizzo di rete per processo con autorizzazioni standard richiede il servizio privilegiato.",
+    "netSlotsFull": "Windows non ha più sessioni di traccia eventi disponibili, quindi il traffico di rete per processo non può essere misurato al momento.",
     "live": "Ultimi processi"
   },
   "column": {

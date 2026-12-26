@@ -263,6 +263,7 @@
     "search": "Rechercher des processus",
     "emptyRange": "Aucun processus enregistré dans cette plage",
     "netService": "Avec des droits standard, l’enregistrement du trafic réseau par processus nécessite le service privilégié.",
+    "netSlotsFull": "Windows n’a plus de session de suivi d’événements disponible : le trafic réseau par processus ne peut pas être mesuré pour le moment.",
     "live": "Processus les plus récents"
   },
   "column": {
