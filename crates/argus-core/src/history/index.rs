@@ -36,6 +36,17 @@ pub(super) struct Stamp {
     pub(super) awake: i64,
     pub(super) stop: u8,
 }
+impl Stamp {
+    /// A rollover opens the day at the sample time, at or after its aligned
+    /// frame start. Only an earlier marker distinguishes a new session.
+    /// Keep that marker on the first edge alone, including after minute merge.
+    pub(super) fn first_edge(mut self, opened_at: Option<i64>) -> Self {
+        if opened_at.is_some_and(|ts| ts < self.ts) {
+            self.stop = 1;
+        }
+        self
+    }
+}
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
 pub struct Gap {
     pub from: i64,
@@ -113,7 +124,8 @@ pub(super) fn gap((a, version): (Stamp, u8), b: Stamp) -> Option<Gap> {
         }
         // On Modern Standby machines the display can stay off for minutes
         // while the recorder is alive and the awake clock keeps advancing.
-        let paused = matches!(version, VERSION | MINUTE_VERSION) && a.stop == 0 && continuous;
+        let paused =
+            matches!(version, VERSION | MINUTE_VERSION) && a.stop == 0 && b.stop != 1 && continuous;
         if elapsed <= MAX_CADENCE_MS || paused {
             "unknown"
         } else {
@@ -181,6 +193,7 @@ pub(super) struct Index {
     pub(super) gaps: Vec<Gap>,
     pub(super) first: Option<Stamp>,
     pub(super) last: Option<Stamp>,
+    pub(super) v5_start_marker: Option<i64>,
     pub(super) boot: i64,
     pub(super) proc_end: u64,
     pub(super) process_bytes: u64,
@@ -290,7 +303,8 @@ impl Index {
         {
             self.gaps.push(g);
         }
-        self.first.get_or_insert(s);
+        self.first
+            .get_or_insert_with(|| s.first_edge(self.v5_start_marker));
         self.last = Some(s);
     }
 

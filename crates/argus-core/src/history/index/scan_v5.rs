@@ -305,6 +305,9 @@ impl Index {
             v5::V5_MARKER if p.len() == 25 => match p[0] {
                 1 => {
                     self.boot = i64::from_le_bytes(field(p, 9)?);
+                    if self.first.is_none() {
+                        self.v5_start_marker = Some(i64::from_le_bytes(field(p, 1)?));
+                    }
                     // A new start may be the only boundary after a crash.
                     if let Some(last) = &mut self.last
                         && last.stop == 0

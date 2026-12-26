@@ -189,6 +189,7 @@ pub struct HistoryRecorder {
     dir: PathBuf,
     bg_worker: Arc<Mutex<Option<V5RecorderWorker>>>,
     file: Option<DayFile>,
+    opened_at: Option<i64>,
     window: Window,
     pub(super) catalog: Catalog,
     live: Live,
@@ -317,6 +318,7 @@ impl HistoryRecorder {
             dir,
             bg_worker,
             file: None,
+            opened_at: None,
             window: Window::default(),
         }
     }
@@ -331,6 +333,7 @@ impl HistoryRecorder {
         }
         self.window = Window::default();
         self.boot = None;
+        self.opened_at = None;
         self.live = Live::default();
         self.catalog = Catalog::default();
         self.shared.store(Arc::default());
@@ -446,7 +449,10 @@ impl HistoryRecorder {
                 awake: w.awake,
                 stop: 0,
             };
-            self.live.first.get_or_insert(stamp);
+            // A query can reach the new session before its first frame is on disk.
+            self.live
+                .first
+                .get_or_insert_with(|| stamp.first_edge(self.opened_at));
             if let Some(prev) = self.live.previous
                 && let Some(g) = gap(prev, stamp)
             {
@@ -587,6 +593,7 @@ impl HistoryRecorder {
         let mut file = open_day_with_worker(&self.dir, day, Some(Arc::clone(&self.bg_worker)))?;
         forget(&self.dir);
         file.marker(1, ts, boot, awake)?;
+        self.opened_at = Some(ts);
         // A same-day reopen after a write failure also starts a new run in the index.
         if let Some((prev, _)) = &mut self.live.previous
             && prev.ts.div_euclid(DAY_MS) == day
@@ -1066,6 +1073,43 @@ mod tests {
             }
         }
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn midnight_gap_distinguishes_a_restart_from_a_day_rollover() {
+        let midnight = 20_737 * DAY_MS;
+        for (restart, reason) in [(false, "unknown"), (true, "notRunning")] {
+            let dir = temp_dir("midnight-restart");
+            let mut rec = HistoryRecorder::new(dir.clone());
+            rec.boot = Some(12345);
+            rec.record(&snapshot(midnight - 60_000, 1., vec![]));
+            rec.window.awake = 100_000;
+            if restart {
+                // Crash without a stop marker, then open before the first
+                // snapshot as HistoryRecorder::start does on the same boot.
+                rec.flush_window();
+                rec.file = None;
+                drop(rec);
+                rec = HistoryRecorder::new(dir.clone());
+                rec.boot = Some(12345);
+                rec.open(midnight + 59_000, 12345, 219_000).unwrap();
+            }
+            rec.record(&snapshot(midnight + 60_000, 1., vec![]));
+            rec.window.awake = 220_000;
+            assert_eq!(rec.live.first.unwrap().stop, u8::from(restart));
+            drop(rec);
+            for merged in [false, true] {
+                if merged {
+                    minute::merge(&dir, 20_737, 0).unwrap();
+                }
+                let missing = gaps(&dir, midnight - 60_000, midnight + 60_000);
+                assert_eq!(
+                    missing[0].reason, reason,
+                    "restart={restart}, merged={merged}"
+                );
+            }
+            fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     #[test]
