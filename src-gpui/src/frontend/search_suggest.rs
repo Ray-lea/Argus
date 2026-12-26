@@ -107,7 +107,8 @@ impl Desktop {
             return None;
         }
         let input = self.process.search.read(cx);
-        if !input.focus_handle(cx).is_focused(window) {
+        // The box can start its own composition after it has taken focus.
+        if input.is_composing() || !input.focus_handle(cx).is_focused(window) {
             return None;
         }
         let scope = SearchScope::for_page(self.nav.page)?;
@@ -127,7 +128,13 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> bool {
         let m = &keystroke.modifiers;
-        if m.control || m.alt || m.platform {
+        let key = keystroke.key.as_str();
+        if m.control
+            || m.alt
+            || m.platform
+            || m.shift
+            || !matches!(key, "up" | "down" | "tab" | "enter" | "escape")
+        {
             return false;
         }
         let Some(set) = self.active_search_completions(window, cx) else {
@@ -136,7 +143,6 @@ impl Desktop {
         if set.items.is_empty() {
             return false;
         }
-        let key = keystroke.key.as_str();
         let count = set.items.len();
         let current = self.process.search_suggest.selected.min(count - 1);
         match key {
@@ -199,20 +205,19 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let current = self.process.search.read(cx).value().to_string();
+        let input = self.process.search.read(cx);
+        if input.is_composing() {
+            return;
+        }
+        let current = input.value();
         let (next, new_cursor) = apply_completion(&current, replace, item);
         self.process.search.update(cx, |state, cx| {
-            state.set_value(next.clone(), window, cx);
+            // This records a single undoable edit. InputEvent::Change updates
+            // the filter and the suggestions just as it does for typed text.
+            state.replace_all(next, window, cx);
             state.set_selections(vec![(new_cursor..new_cursor, false)], cx);
             state.focus(window, cx);
         });
-        self.process.query = next.clone();
-        self.process
-            .search_suggest
-            .sync_context(self.nav.page, &next, new_cursor);
-        self.process.search_suggest.dismissed = false;
-        self.rebuild_rows(false, cx);
-        cx.notify();
     }
 
     /// Syncs suggestion state when the search input's value or cursor moves.

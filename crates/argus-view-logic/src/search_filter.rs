@@ -453,9 +453,9 @@ pub struct StructuredQuery {
 impl StructuredQuery {
     pub fn parse(scope: SearchScope, text: &str) -> Self {
         let mut branches = Vec::new();
-        for branch_slice in split_unquoted_or(text) {
+        for branch_slice in split_unquoted(text, |ch| ch == '|') {
             let mut clauses = Vec::new();
-            for raw in split_unquoted_tokens(branch_slice) {
+            for raw in split_unquoted(branch_slice, char::is_whitespace) {
                 if let Some(clause) = parse_token(scope, raw)
                     && !clauses.contains(&clause)
                 {
@@ -497,8 +497,8 @@ impl StructuredQuery {
             .any(|branch| branch.iter().all(|clause| eval(clause, branch.len())))
     }
 
-    /// Whether any branch contains a `Clause::Text` or `Clause::Field` that
-    /// matches `haystack` as a plain text query (used only when `!self.has_fields()`).
+    /// A plain-text branch can match an app as a whole even if a different
+    /// OR branch restricts individual processes by field.
     pub fn matches_plain_text(&self, haystack: &str) -> bool {
         self.matches(|clause, _| match clause {
             Clause::Text(term) => search_fold::contains(haystack, term),
@@ -515,7 +515,8 @@ pub fn is_blank(scope: SearchScope, text: &str) -> bool {
     if !text.contains(':') && !text.contains('"') {
         return false;
     }
-    StructuredQuery::parse(scope, text).is_empty()
+    split_unquoted(text, |ch| ch == '|' || ch.is_whitespace())
+        .all(|raw| token_parts(scope, raw).1.is_empty())
 }
 
 /// Prefix match on a decimal `u32` (PID, PPID, port).
@@ -575,46 +576,15 @@ pub fn matches_enum(code: &str, localized: Option<&str>, value: &str) -> bool {
 
 // ---- Tokenization ---------------------------------------------------------------
 
-fn split_unquoted_or(text: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
-    let mut start = 0;
+fn split_unquoted(text: &str, separator: impl Fn(char) -> bool) -> impl Iterator<Item = &str> {
     let mut in_quotes = false;
-    for (idx, ch) in text.char_indices() {
-        match ch {
-            '"' => in_quotes = !in_quotes,
-            '|' if !in_quotes => {
-                parts.push(&text[start..idx]);
-                start = idx + 1;
-            }
-            _ => {}
-        }
-    }
-    parts.push(&text[start..]);
-    parts
-}
-
-fn split_unquoted_tokens(branch: &str) -> Vec<&str> {
-    let mut tokens = Vec::new();
-    let mut start: Option<usize> = None;
-    let mut in_quotes = false;
-    for (idx, ch) in branch.char_indices() {
+    text.split(move |ch| {
         if ch == '"' {
-            if start.is_none() {
-                start = Some(idx);
-            }
             in_quotes = !in_quotes;
-        } else if ch.is_whitespace() && !in_quotes {
-            if let Some(s) = start.take() {
-                tokens.push(&branch[s..idx]);
-            }
-        } else if start.is_none() {
-            start = Some(idx);
         }
-    }
-    if let Some(s) = start {
-        tokens.push(&branch[s..]);
-    }
-    tokens
+        !in_quotes && separator(ch)
+    })
+    .filter(|part| !part.is_empty())
 }
 
 fn strip_quotes(raw: &str) -> &str {
@@ -641,23 +611,22 @@ fn split_known_field(scope: SearchScope, raw: &str) -> Option<(&'static FieldSpe
     Some((spec, &raw[colon + 1..]))
 }
 
+fn token_parts(scope: SearchScope, raw: &str) -> (Option<&'static str>, &str) {
+    let (field, value) =
+        split_known_field(scope, raw).map_or((None, raw), |(spec, value)| (Some(spec.name), value));
+    (field, strip_quotes(value).trim())
+}
+
 fn parse_token(scope: SearchScope, raw: &str) -> Option<Clause> {
-    if let Some((spec, val_raw)) = split_known_field(scope, raw) {
-        let val = strip_quotes(val_raw).trim();
-        if val.is_empty() {
-            // Incomplete `field:` while typing: leave unfiltered until a value is entered.
-            return None;
-        }
-        return Some(Clause::Field {
-            field: spec.name,
-            value: fold(val),
-        });
-    }
-    let cleaned = strip_quotes(raw).trim();
+    let (field, cleaned) = token_parts(scope, raw);
     if cleaned.is_empty() {
         return None;
     }
-    Some(Clause::Text(fold(cleaned)))
+    let value = fold(cleaned);
+    Some(match field {
+        Some(field) => Clause::Field { field, value },
+        None => Clause::Text(value),
+    })
 }
 
 // ---- Autocomplete Engine --------------------------------------------------------
@@ -962,6 +931,28 @@ mod tests {
         }
         assert!(!is_blank(SearchScope::Processes, "pid:1"));
         assert!(!is_blank(SearchScope::Processes, "pid: chrome"));
+        for scope in [
+            SearchScope::Processes,
+            SearchScope::Network,
+            SearchScope::Services,
+        ] {
+            for text in [
+                r#"name:"  " | pid:"#,
+                r#""pid:""#,
+                "lport:",
+                "cmd:",
+                "state: |",
+                r#"name:"a | b""#,
+                "|| |",
+                "地址",
+            ] {
+                assert_eq!(
+                    is_blank(scope, text),
+                    StructuredQuery::parse(scope, text).is_empty(),
+                    "{scope:?}: {text:?}"
+                );
+            }
+        }
     }
 
     #[test]

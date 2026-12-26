@@ -14,6 +14,7 @@ use crate::collation::{self, SortKey};
 use crate::columns::{self, Format, ProcessColumn};
 use crate::cores;
 use crate::gpu_usage::{self, GpuUsage};
+use crate::search_filter::{Clause, SearchScope, StructuredQuery};
 use crate::signatures;
 use crate::views::ProcessView;
 
@@ -52,34 +53,12 @@ pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Ve
     let by_app = matches!(options.mode, ProcessView::Apps | ProcessView::Treemap);
     let keys = by_app
         .then(|| AppKeys::of_shown(&snapshot.processes, |p| super::shown_process(&options, p)));
-    // The widths measured with every row open leave the windows out: a
-    // long title would widen the Name column for every row. Window titles are
-    // also indexed when a structured query filters by `win:`.
-    let has_win_filter = !options.open
-        && crate::search_filter::StructuredQuery::parse(
-            crate::search_filter::SearchScope::Processes,
-            options.query,
-        )
-        .branches()
-        .iter()
-        .any(|b| {
-            b.iter()
-                .any(|c| matches!(c, crate::search_filter::Clause::Field { field: "win", .. }))
-        });
-    let windows = ((by_app && !options.open) || has_win_filter).then(|| Windows::of(snapshot));
+    let search = ProcessSearch::new(snapshot, &options, by_app);
     let mut rows = match options.users {
-        Some(users) => user_rows(snapshot, users, &options, keys.as_ref(), windows.as_ref()),
+        Some(users) => user_rows(snapshot, users, &options, keys.as_ref(), &search),
         None => {
             let indices: Vec<u32> = (0..snapshot.processes.len() as u32).collect();
-            group_rows(
-                snapshot,
-                &indices,
-                &options,
-                keys.as_ref(),
-                windows.as_ref(),
-                None,
-            )
-            .rows
+            group_rows(snapshot, &indices, &options, keys.as_ref(), &search, None).rows
         }
     };
     // A service host's description says nothing; the services it runs do. App
@@ -263,6 +242,45 @@ pub fn split_scope(key: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// One query and its lookup tables for the entire snapshot, shared by all user groups.
+struct ProcessSearch<'a> {
+    query: StructuredQuery,
+    windows: Option<Windows>,
+    sessions: HashMap<u32, &'a argus_core::sessions::LogonSession>,
+}
+
+impl<'a> ProcessSearch<'a> {
+    fn new(snapshot: &'a Snapshot, options: &ProcessOptions<'_>, by_app: bool) -> Self {
+        let query = StructuredQuery::parse(SearchScope::Processes, options.query);
+        let mut needs_windows = by_app;
+        let mut needs_sessions = false;
+        for clause in query.branches().iter().flatten() {
+            match clause {
+                Clause::Text(_) | Clause::Field { field: "win", .. } => needs_windows = true,
+                Clause::Field { field: "user", .. } => needs_sessions = true,
+                _ => {}
+            }
+        }
+        // Width measurement leaves out windows so a long title cannot widen the column.
+        let windows = (needs_windows && !options.open).then(|| Windows::of(snapshot));
+        let sessions = if needs_sessions {
+            snapshot
+                .sessions
+                .iter()
+                .filter(|s| !s.user.is_empty())
+                .map(|s| (s.id, s))
+                .collect()
+        } else {
+            HashMap::new()
+        };
+        Self {
+            query,
+            windows,
+            sessions,
+        }
+    }
+}
+
 /// The list grouped by user: each group under its heading, built as the whole
 /// list is without them. Groups keep their order whatever the sort.
 fn user_rows(
@@ -270,23 +288,19 @@ fn user_rows(
     users: &UserGroups,
     options: &ProcessOptions<'_>,
     keys: Option<&AppKeys>,
-    windows: Option<&Windows>,
+    search: &ProcessSearch<'_>,
 ) -> Vec<Row> {
     let mut parts: Vec<Vec<u32>> = vec![Vec::new(); users.groups.len()];
     for (idx, process) in snapshot.processes.iter().enumerate() {
         parts[users.group_of(process)].push(idx as u32);
     }
-    let searching = !crate::search_filter::StructuredQuery::parse(
-        crate::search_filter::SearchScope::Processes,
-        options.query,
-    )
-    .is_empty();
+    let searching = !search.query.is_empty();
     let mut out = Vec::with_capacity(snapshot.processes.len() + users.groups.len());
     for (group, part) in users.groups.iter().zip(parts) {
         if part.is_empty() {
             continue;
         }
-        let listed = group_rows(snapshot, &part, options, keys, windows, Some(group));
+        let listed = group_rows(snapshot, &part, options, keys, search, Some(group));
         // Nothing of this user passes the search or the visibility rules.
         if listed.rows.is_empty() {
             continue;
@@ -343,12 +357,12 @@ fn user_rows(
     out
 }
 
-pub(super) fn group_rows(
+fn group_rows(
     snapshot: &Arc<Snapshot>,
     indices: &[u32],
     options: &ProcessOptions<'_>,
     keys: Option<&AppKeys>,
-    windows: Option<&Windows>,
+    search: &ProcessSearch<'_>,
     user: Option<&UserGroup>,
 ) -> Listed {
     let processes = &snapshot.processes;
@@ -358,12 +372,8 @@ pub(super) fn group_rows(
         Some(group) => scoped_key(&key, &group.id),
         None => key,
     };
-    let query = crate::search_filter::StructuredQuery::parse(
-        crate::search_filter::SearchScope::Processes,
-        options.query,
-    );
-    let sessions_by_id: HashMap<u32, &argus_core::sessions::LogonSession> =
-        snapshot.sessions.iter().map(|s| (s.id, s)).collect();
+    let query = &search.query;
+    let windows = search.windows.as_ref();
     let window_matches = |idx: u32, needle: &str| {
         windows.is_some_and(|windows| {
             windows
@@ -410,7 +420,7 @@ pub(super) fn group_rows(
                         .hosted
                         .get(&u64::from(p.pid))
                         .is_some_and(|names| names.iter().any(|name| contains(name, value))),
-                    "user" => match sessions_by_id.get(&p.session_id) {
+                    "user" => match search.sessions.get(&p.session_id) {
                         Some(session) => {
                             contains(&session.user, value)
                                 || (!session.domain.is_empty()
@@ -605,11 +615,11 @@ pub(super) fn group_rows(
                 } else {
                     String::new()
                 };
-                // A plain search that names the app shows all of it; structured
-                // field filters always check each member individually.
+                // A plain branch naming the app shows all of it. A branch with
+                // fields always checks each member individually.
                 let shown = if !query.is_empty()
-                    && (query.has_fields()
-                        || (!query.matches_plain_text(&label) && !query.matches_plain_text(name)))
+                    && !query.matches_plain_text(&label)
+                    && !query.matches_plain_text(name)
                 {
                     let shown: Vec<u32> = members
                         .iter()
@@ -686,7 +696,7 @@ pub(super) fn group_rows(
                 snapshot,
                 indices,
                 options,
-                &query,
+                query,
                 &matches,
                 &named_process,
                 user.is_some(),
@@ -1394,6 +1404,11 @@ mod tests {
         assert_eq!(rows[0].member_count(), 3);
         assert_eq!(rows[0].title, "notes");
         assert_eq!(rows[0].primary_process().map(|p| p.pid), Some(21));
+        // Adding an unrelated OR branch must not hide the other members of
+        // an application whose name alone matches the first branch.
+        let plain = searched(&snapshot, "notes.exe", &none);
+        let mixed = searched(&snapshot, "notes.exe | pid:999", &none);
+        assert_eq!(keys(&mixed), keys(&plain));
     }
 
     /// `processes` with the taskbar windows `windows` (owner PID, handle, title).
@@ -1986,6 +2001,9 @@ mod tests {
         assert_eq!(pids(ProcessView::List, "ppid:10068"), [10069]);
         assert_eq!(pids(ProcessView::List, "cmd:4200"), [10068]);
         assert_eq!(pids(ProcessView::List, "win:design"), [10068]);
+        assert_eq!(pids(ProcessView::List, "design"), [10068]);
+        assert_eq!(pids(ProcessView::Tree, "design"), [10068]);
+        assert_eq!(pids(ProcessView::Tree, "pid:10069"), [10068, 10069]);
         assert_eq!(pids(ProcessView::List, "user:alice"), [10068, 10069]);
         assert_eq!(pids(ProcessView::List, "user:system"), [2048]);
         assert_eq!(pids(ProcessView::List, "status:efficiency"), [10069]);

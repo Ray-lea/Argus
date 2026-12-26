@@ -155,6 +155,18 @@
       "capture": "network-after-tab"
     },
     {
+      "control": { "keys": ["ctrl-z"] },
+      "inspect": "layout",
+      "label": "network-undo-completion",
+      "expect": { "keyboardFocus": "titleSearch", "visibility.pids": [10068, 10069] }
+    },
+    {
+      "control": { "keys": ["ctrl-y"] },
+      "inspect": "layout",
+      "label": "network-redo-completion",
+      "expect": { "keyboardFocus": "titleSearch", "visibility.pids": [10069] }
+    },
+    {
       "control": { "keys": ["escape"] },
       "wait": 200,
       "inspect": "layout",

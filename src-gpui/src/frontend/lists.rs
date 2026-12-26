@@ -386,7 +386,10 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                                     matches_enum(group, group_loc.as_deref(), value)
                                         || matches_enum(s.location, Some(&loc), value)
                                 }
-                                "enabled" => matches_bool(s.enabled, value),
+                                "enabled" => {
+                                    s.blocked != Some("unavailable")
+                                        && matches_bool(s.enabled, value)
+                                }
                                 "trigger" => s.triggers.iter().any(|t| {
                                     let loc = label(&format!("startup.trigger.{t}"));
                                     matches_enum(t, Some(&loc), value)
@@ -1523,6 +1526,8 @@ mod tests {
                 .collect()
         };
         assert_eq!(conn_pids("pid:10068"), [10068]);
+        assert!(conn_pids("80").is_empty());
+        assert_eq!(conn_pids("port:80"), [10068]);
         assert_eq!(conn_pids("pid:100"), [10068, 10069]);
         assert_eq!(conn_pids("proto:tcp6"), [10069]);
         assert_eq!(conn_pids("proto:tcp state:listen"), [10068]);
@@ -1560,6 +1565,7 @@ mod tests {
         let startup: Vec<Arc<StartupItem>> = [
             json!({"id": "hkcuRun|One", "name": "One", "entry": "OneEntry", "command": "one.exe", "location": "hkcuRun", "enabled": true, "publisher": "Contoso"}),
             json!({"id": "userTask|\\Two", "name": "Two", "entry": "TwoTask", "command": "two.exe", "location": "userTask", "enabled": false, "triggers": ["logon"]}),
+            json!({"id": "package|Three", "name": "Three", "location": "package", "enabled": false, "blocked": "unavailable"}),
         ]
         .into_iter()
         .map(|value| Arc::new(serde_json::from_value(value).unwrap()))
@@ -1573,6 +1579,8 @@ mod tests {
                 .collect()
         };
         assert_eq!(st_names("location:registry enabled:true"), ["One"]);
+        assert_eq!(st_names("enabled:false"), ["Two"]);
+        assert_eq!(st_names("location:package"), ["Three"]);
         assert_eq!(st_names("trigger:logon enabled:false"), ["Two"]);
         assert_eq!(
             st_names("publisher:contoso | entry:twotask"),
