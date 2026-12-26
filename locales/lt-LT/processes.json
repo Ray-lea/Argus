@@ -1,0 +1,745 @@
+{
+  "treemap": {
+    "unattributed": "Nepriskirta (branduolys / talpykla / bendra)",
+    "idle": "Tuščia eiga",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Atmintis",
+      "sideBySide": "Greta",
+      "stacked": "Sukrauta"
+    },
+    "other": "Kita",
+    "filtered": "Neatitinka"
+  },
+  "visibility": {
+    "toggle": "Slėpti sistemos procesus",
+    "show": "Rodyti sistemos procesus",
+    "processHint": "Slėpti Windows komponentus ir papildomo slėpimo sąrašo procesus, paliekant visada rodomų sąrašą. Keičiamas tik rodomas sąrašas.",
+    "networkHint": "Slėpti sistemos procesams priklausančius ryšius ir įrašus be savininko proceso (PID 0). Keičiamas tik rodomas sąrašas.",
+    "edit": "Redaguoti slėpimo taisykles",
+    "description": "Procesai ir Ryšiai dalijasi šiomis taisyklėmis. Kiekvienas puslapis turi savo matomumo jungiklį.",
+    "keep": "Visada rodyti",
+    "keepHint": "Turi pirmenybę prieš sistemos procesų filtravimą ir papildomą slėpimo sąrašą.",
+    "hide": "Taip pat slėpti",
+    "hideHint": "Galioja tik įjungus Slėpti sistemos procesus.",
+    "namesHint": "Įveskite vykdomųjų failų pavadinimus, atskirtus kableliais ar kabliataškiais, iki 128 sąraše. Pavadinimuose raidžių dydis nesvarbus.",
+    "invalid": "Įveskite galiojančius vykdomųjų failų pavadinimus be kelių ar pakaitos simbolių, iki 128 sąraše.",
+    "reset": "Atkurti numatytąsias taisykles",
+    "empty": "Joks elementas neatitinka dabartinių filtrų.",
+    "clear": "Rodyti visus ir valyti filtrus"
+  },
+  "identityPending": "Tvirtinama proceso tapatybė. Netrukus bandykite dar kartą.",
+  "countersPending": "Renkami šio proceso išteklių skaitikliai.",
+  "refreshPending": "Atnaujinami proceso duomenys. Rodomas paskutinis sėkmingai surinktas rodmuo.",
+  "diskUnavailable": {
+    "pending": "Naujo proceso disko rodmenys paprastai pasirodo po kito atnaujinimo.",
+    "enable": "Įjunkite privilegijuotą paslaugą Nustatymuose disko rodmenims pagal procesą gauti.",
+    "update": "Privilegijuota paslauga nesuderinama. Atnaujinkite ją Nustatymuose disko rodmenims gauti.",
+    "start": "Privilegijuota paslauga sustabdyta. Paleiskite ją Nustatymuose disko rodmenims gauti.",
+    "service": "Disko duomenų perskaityti nepavyko. Patikrinkite privilegijuotą paslaugą Nustatymuose.",
+    "unavailable": "Šio proceso disko rodmenys nepasiekiami.",
+    "requests": "Privilegijuota paslauga per sena disko skaitymui ir rašymui pranešti. Atnaujinkite ją Nustatymuose, kad juos matytumėte."
+  },
+  "serviceHost": "Paslaugų priegloba: {names}",
+  "webView": {
+    "host": "WebView2: {name}",
+    "role": {
+      "browser": "Naršyklės procesas",
+      "renderer": "Atvaizdavimo procesas",
+      "gpu": "GPU procesas",
+      "network": "Tinklo paslauga",
+      "storage": "Saugyklos paslauga",
+      "audio": "Garso paslauga",
+      "utility": "Pagalbinis procesas",
+      "crashpad": "Gedimų tvarkyklė"
+    }
+  },
+  "total": {
+    "one": "{count} procesas",
+    "few": "{count} procesai",
+    "many": "{count} proceso",
+    "other": "{count} procesų"
+  },
+  "totalHidden": {
+    "one": "{total} (paslėptas {count})",
+    "few": "{total} (paslėpti {count})",
+    "many": "{total} (paslėpta {count})",
+    "other": "{total} (paslėpta {count})"
+  },
+  "filtered": "Sąrašą filtruoja paieška",
+  "orderHeld": "Rikiavimas pristabdytas. Rodmenys vis tiek atnaujinami. Patraukite rodiklį arba uždarykite meniu ar dialogo langą rikiavimui tęsti.",
+  "groupIn": "{user} · {group}",
+  "groupPlace": "{index} / {total}",
+  "column": {
+    "name": {
+      "label": "Pavadinimas",
+      "title": "Programos pavadinimas ar failo aprašas; antrinis tekstas rodo vykdomojo failo pavadinimą."
+    },
+    "pid": {
+      "label": "PID",
+      "title": "Proceso ID"
+    },
+    "cpu": {
+      "label": "CPU",
+      "title": "Visos procesoriaus galios dalis"
+    },
+    "mem": {
+      "label": "Atmintis",
+      "title": "Privatus darbinis rinkinys: fizinė atmintis, kurią naudoja tik šis procesas"
+    },
+    "diskRead": {
+      "label": "Disko skaitymas",
+      "title": "Disko baitai, nuskaitomi per sekundę; neįtraukiama tinklo ir kitų įrenginių I/O"
+    },
+    "diskWrite": {
+      "label": "Disko rašymas",
+      "title": "Disko baitai, įrašomi per sekundę; neįtraukiama tinklo ir kitų įrenginių I/O"
+    },
+    "io": {
+      "label": "I/O",
+      "title": "Visa skaitymo, rašymo ir kita I/O, įskaitant failus, tinklą ir įrenginius"
+    },
+    "gpu": {
+      "label": "GPU",
+      "title": "Laiko dalis, kurią procesas naudoja užimčiausią GPU variklį"
+    },
+    "net": {
+      "label": "Tinklas",
+      "title": "Baitai, išsiunčiami ir gaunami per sekundę, neįtraukiant grįžtamojo ryšio"
+    },
+    "threads": {
+      "label": "Gijos",
+      "title": "Gijų skaičius"
+    },
+    "handles": {
+      "label": "Rankenėlės",
+      "title": "Rankenėlių skaičius"
+    },
+    "imageName": {
+      "label": "Atvaizdo pavadinimas",
+      "title": "Vykdomojo failo pavadinimas."
+    },
+    "ppid": {
+      "label": "Pirminis PID",
+      "title": "Kuriant įrašytas pirminio proceso ID."
+    },
+    "path": {
+      "label": "Atvaizdo kelias",
+      "title": "Visas proceso vykdomojo failo kelias."
+    },
+    "description": {
+      "label": "Aprašas",
+      "title": "Vykdomojo failo aprašas ar supakuotos programos pavadinimas."
+    },
+    "company": {
+      "label": "Įmonė",
+      "title": "Įmonės pavadinimas iš vykdomojo failo versijos informacijos."
+    },
+    "version": {
+      "label": "Failo versija",
+      "title": "Failo versija iš vykdomojo failo versijos informacijos."
+    },
+    "architecture": {
+      "label": "Architektūra",
+      "title": "Procesoriaus architektūra, kuria veikia procesas."
+    },
+    "elevated": {
+      "label": "Padidinta",
+      "title": "Ar procesas veikia administratoriaus teisėmis."
+    },
+    "commandLine": {
+      "label": "Komandinė eilutė",
+      "title": "Visa komandinė eilutė, kuria procesas paleistas, įskaitant argumentus."
+    },
+    "sessionId": {
+      "label": "Seanso ID",
+      "title": "Windows seansas, kuriame yra procesas."
+    },
+    "createTime": {
+      "label": "Paleidimo laikas",
+      "title": "Proceso sukūrimo laikas vietinėje laiko juostoje."
+    },
+    "suspended": {
+      "label": "Pristabdyta",
+      "title": "Visos proceso gijos laukia pristabdytoje būsenoje."
+    },
+    "efficiency": {
+      "label": "Efektyvumo režimas",
+      "title": "Proceso EcoQoS energijos efektyvumo būsena."
+    },
+    "power": {
+      "label": "Energijos naudojimas",
+      "title": "Dabartinis energijos naudojimas, įvertintas pagal CPU, GPU ir disko veiklą."
+    },
+    "powerTrend": {
+      "label": "Energijos naudojimo tendencija",
+      "title": "Įvertintas vidutinis energijos naudojimas maždaug per paskutines dvi minutes."
+    },
+    "cpuTime": {
+      "label": "CPU laikas",
+      "title": "Sukauptas vartotojo ir branduolio CPU laikas."
+    },
+    "cpuUserTime": {
+      "label": "Vartotojo CPU laikas",
+      "title": "Sukauptas CPU laikas vartotojo režimu."
+    },
+    "cpuKernelTime": {
+      "label": "Branduolio CPU laikas",
+      "title": "Sukauptas CPU laikas branduolio režimu."
+    },
+    "basePriority": {
+      "label": "Bazinis prioritetas",
+      "title": "Paprastai rodomas kaip prioriteto klasė. Baziniai prioritetai tarp klasių rodomi skaičiais."
+    },
+    "workingSet": {
+      "label": "Darbinis rinkinys",
+      "title": "Rezidentinė fizinė atmintis, įskaitant bendrus puslapius."
+    },
+    "peakWorkingSet": {
+      "label": "Didžiausias darbinis rinkinys",
+      "title": "Didžiausias proceso darbinis rinkinys nuo paleidimo."
+    },
+    "commit": {
+      "label": "Patvirtintas dydis",
+      "title": "Privati patvirtinta proceso atmintis."
+    },
+    "virtualSize": {
+      "label": "Virtuali adresų erdvė",
+      "title": "Rezervuoti ir patvirtinti vieno proceso adresų diapazonai. Patvirtintas dydis rodo patvirtintą privačią atmintį."
+    },
+    "pageFaults": {
+      "label": "Puslapių klaidos",
+      "title": "Sukauptos puslapių klaidos, įskaitant minkštąsias ir sunkias."
+    },
+    "memoryPriority": {
+      "label": "Atminties prioritetas",
+      "title": "Kaip greitai Windows spaudimo metu atsiima proceso atminties puslapius; žemesnis eina pirmas."
+    },
+    "ioRead": {
+      "label": "I/O skaitymas",
+      "title": "I/O baitai, nuskaitomi per sekundę, įskaitant failus, tinklą ir įrenginius."
+    },
+    "ioWrite": {
+      "label": "I/O rašymas",
+      "title": "I/O baitai, įrašomi per sekundę, įskaitant failus, tinklą ir įrenginius."
+    },
+    "ioOther": {
+      "label": "Kita I/O",
+      "title": "Baitai, perduodami per sekundę kitomis I/O operacijomis."
+    },
+    "ioReadTotal": {
+      "label": "Iš viso I/O nuskaityta",
+      "title": "Iš viso I/O baitų, nuskaitytų per proceso gyvavimo laiką."
+    },
+    "ioWriteTotal": {
+      "label": "Iš viso I/O įrašyta",
+      "title": "Iš viso I/O baitų, įrašytų per proceso gyvavimo laiką."
+    },
+    "ioOtherTotal": {
+      "label": "Iš viso kitos I/O",
+      "title": "Iš viso baitų, perduotų kita I/O per proceso gyvavimo laiką."
+    },
+    "ioPriority": {
+      "label": "I/O prioritetas",
+      "title": "Prioriteto užuomina proceso disko ir kitiems I/O prašymams."
+    },
+    "netReceived": {
+      "label": "Tinklo gavimas",
+      "title": "Tinklo srautas, proceso gaunamas per sekundę, neįtraukiant grįžtamojo ryšio."
+    },
+    "netSent": {
+      "label": "Tinklo siuntimas",
+      "title": "Tinklo srautas, proceso siunčiamas per sekundę, neįtraukiant grįžtamojo ryšio."
+    },
+    "gpuEngine": {
+      "label": "GPU variklis",
+      "title": "Užimčiausias proceso GPU variklis."
+    },
+    "gpuDedicated": {
+      "label": "Skirtoji GPU atmintis",
+      "title": "Dabartinė rezidentinė skirtoji proceso GPU atmintis."
+    },
+    "gpuShared": {
+      "label": "Bendra GPU atmintis",
+      "title": "Dabartinė rezidentinė bendra proceso GPU atmintis."
+    },
+    "peakThreads": {
+      "label": "Didžiausias gijų skaičius",
+      "title": "Daugiausia vienu metu proceso turėtų gijų nuo paleidimo."
+    },
+    "children": {
+      "label": "Antriniai procesai",
+      "title": "Veikiantys šio proceso paleisti procesai."
+    },
+    "runtime": {
+      "label": "Veikimo laikas",
+      "title": "Laikas nuo proceso paleidimo."
+    },
+    "cpuKernel": {
+      "label": "Branduolio CPU",
+      "title": "Branduolio režimo CPU naudojimo dalis."
+    },
+    "cpuUser": {
+      "label": "Vartotojo CPU",
+      "title": "Vartotojo režimo CPU naudojimo dalis."
+    },
+    "contextSwitchRate": {
+      "label": "Konteksto perjungimai/s",
+      "title": "Proceso gijų konteksto perjungimai per sekundę."
+    },
+    "contextSwitches": {
+      "label": "Konteksto perjungimai",
+      "title": "Sukaupti dabartinių proceso gijų konteksto perjungimai."
+    },
+    "sharedWs": {
+      "label": "Bendras darbinis rinkinys",
+      "title": "Darbinio rinkinio dalis, kuria galima dalytis su kitais procesais."
+    },
+    "peakCommit": {
+      "label": "Didžiausias patvirtintas dydis",
+      "title": "Didžiausia privati patvirtinta proceso atmintis nuo paleidimo."
+    },
+    "peakVirtualSize": {
+      "label": "Didžiausia virtuali adresų erdvė",
+      "title": "Didžiausia rezervuota ir patvirtinta adresų erdvė nuo paleidimo."
+    },
+    "pagedPool": {
+      "label": "Puslapiuotas telkinys",
+      "title": "Branduolio puslapiuoto telkinio atmintis, priskirta procesui."
+    },
+    "nonPagedPool": {
+      "label": "Nepuslapiuotas telkinys",
+      "title": "Branduolio nepuslapiuoto telkinio atmintis, priskirta procesui (visada rezidentinė fizinėje atmintyje)."
+    },
+    "pageFaultRate": {
+      "label": "Puslapių klaidos/s",
+      "title": "Puslapių klaidos per sekundę (minkštosios ir sunkios)."
+    },
+    "hardFaults": {
+      "label": "Sunkios klaidos",
+      "title": "Sukauptos sunkios puslapių klaidos, išspręstos iš disko."
+    },
+    "hardFaultRate": {
+      "label": "Sunkios klaidos/s",
+      "title": "Sunkios puslapių klaidos per sekundę; nuolat didelės vertės paprastai rodo mažai fizinės atminties."
+    },
+    "diskReadOps": {
+      "label": "Disko skaitymo oper./s",
+      "title": "Disko skaitymo prašymai per sekundę; neįtraukiama tinklo ir kitų įrenginių I/O."
+    },
+    "diskWriteOps": {
+      "label": "Disko rašymo oper./s",
+      "title": "Disko rašymo prašymai per sekundę; neįtraukiama tinklo ir kitų įrenginių I/O."
+    },
+    "diskReadTotal": {
+      "label": "Iš viso disko nuskaityta",
+      "title": "Iš viso baitų, nuskaitytų iš disko per proceso gyvavimo laiką."
+    },
+    "diskWriteTotal": {
+      "label": "Iš viso disko įrašyta",
+      "title": "Iš viso baitų, įrašytų į diską per proceso gyvavimo laiką."
+    },
+    "diskReadOpsTotal": {
+      "label": "Iš viso disko skaitymo oper.",
+      "title": "Iš viso disko skaitymo prašymų per proceso gyvavimo laiką."
+    },
+    "diskWriteOpsTotal": {
+      "label": "Iš viso disko rašymo oper.",
+      "title": "Iš viso disko rašymo prašymų per proceso gyvavimo laiką."
+    },
+    "ioReadOps": {
+      "label": "I/O skaitymo oper./s",
+      "title": "I/O skaitymo operacijos per sekundę, įskaitant failus, tinklą ir įrenginius."
+    },
+    "ioWriteOps": {
+      "label": "I/O rašymo oper./s",
+      "title": "I/O rašymo operacijos per sekundę, įskaitant failus, tinklą ir įrenginius."
+    },
+    "ioOtherOps": {
+      "label": "Kitos I/O oper./s",
+      "title": "I/O operacijos, išskyrus skaitymą ir rašymą, per sekundę, pvz., įrenginio valdymo prašymai."
+    },
+    "ioReadOpsTotal": {
+      "label": "Iš viso I/O skaitymo oper.",
+      "title": "Iš viso I/O skaitymo operacijų per proceso gyvavimo laiką."
+    },
+    "ioWriteOpsTotal": {
+      "label": "Iš viso I/O rašymo oper.",
+      "title": "Iš viso I/O rašymo operacijų per proceso gyvavimo laiką."
+    },
+    "ioOtherOpsTotal": {
+      "label": "Iš viso kitų I/O oper.",
+      "title": "Iš viso kitų I/O operacijų per proceso gyvavimo laiką."
+    },
+    "type": {
+      "label": "Tipas",
+      "title": "Task Manager klasifikacija: programa, fono procesas ar Windows procesas."
+    },
+    "signature": {
+      "label": "Skaitmeninis parašas",
+      "title": "Kas pasirašė programos failą arba kad jis nepasirašytas ar parašo patikrinimas nepavyko."
+    },
+    "netLoopback": {
+      "label": "Grįžtamasis ryšys",
+      "title": "Baitai, apsikeičiami su programomis šiame kompiuteryje per sekundę. Šis srautas nepraeina jokio tinklo adapterio ir stulpelyje Tinklas praleidžiamas."
+    },
+    "cores": {
+      "label": "CPU branduoliai",
+      "title": "Branduoliai, kuriuos procesas gali naudoti, ribojami CPU rinkinių ar CPU giminingumo; visi branduoliai, kai niekas neriboja."
+    }
+  },
+  "noMatch": "Joks procesas neatitinka „{query}“",
+  "efficiencyCount": {
+    "one": "{count} procesas efektyvumo režimu",
+    "few": "{count} procesai efektyvumo režimu",
+    "many": "{count} proceso efektyvumo režimu",
+    "other": "{count} procesų efektyvumo režimu"
+  },
+  "suspended": "Pristabdyta",
+  "netRates": "Siunčiama {sent}, gaunama {received}",
+  "netLoopbackRates": "Grįžtamasis ryšys: siunčiama {sent}, gaunama {received}",
+  "netLoopbackUnavailable": "Privilegijuota paslauga per sena grįžtamojo ryšio srautui atskirti, todėl stulpelyje Tinklas jis įtrauktas. Atnaujinkite paslaugą Nustatymuose, kad matytumėte atskirai.",
+  "section": {
+    "apps": "Programos",
+    "background": "Fono procesai",
+    "windows": "Windows procesai"
+  },
+  "user": {
+    "system": "Sistema",
+    "disconnected": "Atjungta",
+    "manage": "Valdyti vartotojų paskyras",
+    "manageFailed": "Nepavyko atidaryti Vartotojų paskyrų Valdymo skyde.",
+    "signOut": {
+      "action": "Atsijungti",
+      "title": "Atjungti {name}?",
+      "body": "Visos šio vartotojo veikiančios programos bus uždarytos. Neišsaugoti duomenys gali būti prarasti.",
+      "bodyCurrent": "Visos dabartinėje paskyroje veikiančios programos bus uždarytos, įskaitant Argus. Neišsaugoti duomenys gali būti prarasti.",
+      "needsAdmin": "Reikia administratoriaus teisių",
+      "done": "{name} atjungta",
+      "denied": "Nepavyko atjungti {name}: prieiga uždrausta. Paleiskite Argus administratoriaus teisėmis ir bandykite dar kartą.",
+      "gone": "{name} jau neprisijungusi.",
+      "failed": "Nepavyko atjungti {name}: {error}"
+    }
+  },
+  "sectionSearching": "Ieškant rodomi visi atitikmenys; išvalykite paiešką grupėms suskleisti",
+  "servicesSummary": "{names} ir kitos ({count} paslaugos)",
+  "pidExited": "PID {pid} jau baigė darbą.",
+  "priority": {
+    "realtime": "Realaus laiko",
+    "high": "Aukštas",
+    "aboveNormal": "Virš įprasto",
+    "normal": "Įprastas",
+    "belowNormal": "Žemiau įprasto",
+    "idle": "Žemas"
+  },
+  "ioPriority": {
+    "veryLow": "Labai žemas",
+    "low": "Žemas",
+    "normal": "Įprastas",
+    "high": "Aukštas",
+    "critical": "Kritiškas"
+  },
+  "memoryPriority": {
+    "veryLow": "Labai žemas",
+    "low": "Žemas",
+    "medium": "Vidutinis",
+    "belowNormal": "Žemiau įprasto",
+    "normal": "Įprastas"
+  },
+  "power": {
+    "veryLow": "Labai žemas",
+    "low": "Žemas",
+    "moderate": "Vidutinis",
+    "high": "Aukštas",
+    "veryHigh": "Labai aukštas"
+  },
+  "menu": {
+    "endAll": {
+      "one": "Baigti {count} procesą",
+      "few": "Baigti visus {count} procesus",
+      "many": "Baigti visus {count} proceso",
+      "other": "Baigti visus {count} procesų"
+    },
+    "setPriority": "Nustatyti prioritetą",
+    "priorityAndCores": "Prioritetas ir branduoliai",
+    "ioPriority": "I/O prioritetas",
+    "memoryPriority": "Atminties prioritetas",
+    "cores": "CPU branduoliai",
+    "suspend": "Pristabdyti procesą",
+    "resume": "Tęsti procesą",
+    "advanced": "Išplėstiniai",
+    "addRule": "Pridėti taisyklę",
+    "debug": "Derinti",
+    "createDump": "Sukurti atminties išklotinės failą",
+    "dumpCredentials": "Turi prisijungimo kredencialų",
+    "copyPid": "Kopijuoti PID",
+    "copyPidWhat": "PID",
+    "copyColumn": "Kopijuoti „{column}“",
+    "columnWhat": "„{column}“",
+    "details": "Išsamūs duomenys"
+  },
+  "tree": {
+    "expandAll": "Išskleisti viską",
+    "collapseAll": "Suskleisti viską"
+  },
+  "vitals": {
+    "open": "Žiūrėti {device} Našume",
+    "diskActive": "Aktyvu {value}%",
+    "netTitle": "G: gauta, S: išsiųsta",
+    "netRates": "G: {received} S: {sent}"
+  },
+  "memoryScope": {
+    "vital": "Visos sistemos fizinės atminties naudojimas yra bendra atmintis minus pasiekiama. Įtraukta naudojama ir pakeista atmintis.",
+    "header": "Procentai yra visos sistemos fizinės atminties naudojimas. Eilutėse rodomi privatūs darbiniai rinkiniai, grupėms sumuojami.",
+    "section": "Privačių darbinių rinkinių suma šioje kategorijoje. Bendra ir sistemos atmintis skaičiuojama atskirai."
+  },
+  "columns": {
+    "choose": "Pasirinkti stulpelius",
+    "autoWidth": "Automatiniai pločiai",
+    "fullWidth": "Visas plotis",
+    "fitWidth": "Automatiškai pritaikyti šį stulpelį",
+    "edgeHint": "Vilkite dydžiui keisti, dukart spustelėkite automatiškai pritaikyti",
+    "yes": "Taip",
+    "no": "Ne",
+    "reset": "Atkurti numatytuosius stulpelius",
+    "apply": "Gerai",
+    "chooseMore": "Pasirinkti stulpelius…",
+    "sortAscending": "Rikiuoti didėjančiai",
+    "sortDescending": "Rikiuoti mažėjančiai",
+    "hide": "Slėpti stulpelį {name}",
+    "description": "Vilkite elementus dešiniajame sąraše arba stulpelių antraštes stulpelių tvarkai pakeisti.",
+    "networkUnavailable": "Pasirinkti tinklo stulpeliai pasirodo, kai pasiekiami srauto duomenys.",
+    "networkSlotsFull": "Windows nebeliko įvykių sekimo seansų, todėl tinklo srauto pagal procesą kol kas išmatuoti negalima. Argus bando dar kartą automatiškai; kitų programų palikti seansai taip pat užima vietas, o paleidus kompiuterį iš naujo jos atlaisvinamos.",
+    "gpuUnavailable": "GPU neaptikta. Pasirinkti GPU stulpeliai paslėpti.",
+    "category": {
+      "general": "Bendra",
+      "cpu": "CPU",
+      "memory": "Atmintis",
+      "io": "Diskas ir I/O",
+      "network": "Tinklas",
+      "gpu": "GPU",
+      "all": "Visi"
+    },
+    "order": "Stulpelių tvarka",
+    "moveUp": "Perkelti aukštyn",
+    "moveDown": "Perkelti žemyn",
+    "remove": "Pašalinti",
+    "search": "Ieškoti stulpelių ar aprašų",
+    "selectAll": "Pasirinkti visus",
+    "clear": "Valyti",
+    "noMatch": "Atitinkančių stulpelių nėra",
+    "fixed": "Fiksuotas",
+    "selectionSummary": "Pasirinkta: {count}",
+    "virtualAliases": "virtuali atmintis virtualūs baitai adreso rezervavimas"
+  },
+  "basePriorityBetween": "Bazinį prioritetą nustatė Windows, tarp {below} ir {above}.",
+  "basePriorityCustom": "Šio proceso bazinį prioritetą nustatė Windows.",
+  "leak": {
+    "kind": {
+      "handles": "Rankenėlių nuotėkis",
+      "children": "Besikaupiantys antriniai",
+      "orphans": "Likutinis procesas"
+    },
+    "mark": {
+      "one": "{count} galimas išteklių nuotėkis",
+      "few": "{count} galimi išteklių nuotėkiai",
+      "many": "{count} galimo išteklių nuotėkio",
+      "other": "{count} galimų išteklių nuotėkių"
+    },
+    "handlesExtreme": "Turi {handles} rankenėlių, daug daugiau nei procesai paprastai",
+    "handlesExtremeGrowing": "Turi {handles} rankenėlių, daug daugiau nei procesai paprastai, ir per {span} gavo dar {growth}",
+    "handlesGrowing": "Rankenėlių skaičius kilo {span}, padidėjo {growth} iki {handles}",
+    "childrenGrowing": "Per {span} paleido {growth} antrinių procesų, kurie niekada nebaigė darbo; dabar veikia {children}",
+    "orphansIdle": "{instances} {name} procesai išgyveno pirminį ir bent {span} nenaudojo procesoriaus laiko",
+    "brief": {
+      "handles": "{handles} rankenėlių",
+      "children": "{children} antrinių procesų",
+      "orphans": "{instances} likutinių egzempliorių"
+    },
+    "title": {
+      "handles": "Galimas rankenėlių nuotėkis",
+      "children": "Antriniai procesai vis kaupiasi",
+      "orphans": "Likutiniai procesai"
+    },
+    "advice": {
+      "handles": "Baigus ar paleidus procesą iš naujo šios rankenėlės atlaisvinamos. Jei tai kartojasi, atnaujinkite arba pašalinkite programinę įrangą, kuriai jis priklauso.",
+      "children": "Išskleiskite procesą jo antriniams procesams pamatyti ir baikite nebereikalingus. Jei tai kartojasi, atnaujinkite arba pašalinkite programinę įrangą, kuriai jis priklauso.",
+      "orphans": "Paprastai juos palieka uždaryti terminalai ar įrankiai. Baikite juos, kai būsite tikri, kad nebereikalingi."
+    },
+    "trend": {
+      "handles": "Rankenėlės · paskutinės {span}",
+      "children": "Antriniai procesai · paskutinės {span}"
+    },
+    "ignore": "Nepaisyti šios programos",
+    "ignored": "{name} išteklių nuotėkiai nebus nurodomi. Tai galima atkurti Nustatymuose.",
+    "undo": "Atšaukti",
+    "settings": "Nuotėkio įspėjimų nustatymai"
+  },
+  "selection": {
+    "end": {
+      "one": "Baigti {count} pasirinktą procesą",
+      "few": "Baigti {count} pasirinktus procesus",
+      "many": "Baigti {count} pasirinkto proceso",
+      "other": "Baigti {count} pasirinktų procesų"
+    },
+    "names": {
+      "one": "{names} ({count} elementas)",
+      "few": "{names} ir daugiau, iš viso {count} elementai",
+      "many": "{names} ir daugiau, iš viso {count} elemento",
+      "other": "{names} ir daugiau, iš viso {count} elementų"
+    },
+    "count": {
+      "one": "Pasirinktas {count} elementas",
+      "few": "Pasirinkti {count} elementai",
+      "many": "Pasirinkta {count} elemento",
+      "other": "Pasirinkta {count} elementų"
+    },
+    "items": "Pasirinkti elementai ({count})",
+    "only": "Pasirinkti tik šį elementą"
+  },
+  "window": {
+    "label": "Langas",
+    "bringToFront": "Perkelti į priekį",
+    "restore": "Atkurti",
+    "minimize": "Sumažinti",
+    "maximize": "Padidinti",
+    "close": "Uždaryti langą",
+    "copyTitle": "Kopijuoti pavadinimą"
+  },
+  "type": {
+    "apps": "Programa",
+    "background": "Fono procesas",
+    "windows": "Windows procesas"
+  },
+  "appMark": {
+    "windows": {
+      "one": "Programa: {count} užduočių juostos langas",
+      "few": "Programa: {count} užduočių juostos langai",
+      "many": "Programa: {count} užduočių juostos lango",
+      "other": "Programa: {count} užduočių juostos langų"
+    },
+    "suspended": "Programa: Windows pristabdyta"
+  },
+  "featured": {
+    "title": "Išskirti procesai",
+    "description": "Pridėkite programas, kurias laikyti akyse, po vieną. Procesas išskiriamas, kai jo failo pavadinime yra įrašas, nepaisant raidžių dydžio: argus apima argus.exe ir argus-helper.exe.",
+    "entryHint": "Failo pavadinimas ar jo dalis; kelis atskirkite |, pvz., argus|code.exe",
+    "addEntry": "Pridėti",
+    "removeEntry": "Pašalinti „{name}“",
+    "emptyList": "Išskirtų procesų dar nėra",
+    "notRunning": "Neveikia",
+    "duplicate": "Šis įrašas jau sąraše.",
+    "full": "Galima išskirti iki 100 įrašų.",
+    "done": "Atlikta",
+    "showOnly": "Rodyti tik išskirtus procesus",
+    "showAll": "Rodyti visus procesus",
+    "manage": "Išskirti procesai…",
+    "manageHint": "Išskirtus procesus valdykite meniu Daugiau veiksmų.",
+    "addProcess": "Pridėti prie išskirtų",
+    "removeProcess": "Pašalinti iš išskirtų",
+    "none": "Joks išskirtas procesas neveikia."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Plėtinio procesas",
+      "media": "Medijos paslauga",
+      "plugin": "Įskiepio procesas"
+    }
+  },
+  "marks": {
+    "hung": "Nereaguoja",
+    "hungFor": "Langas nereaguoja apie {span}",
+    "hungMember": "{name} langas nereaguoja apie {span}",
+    "hungCount": {
+      "one": "{count} procesas su nereaguojančiu langu, ilgiausiai apie {span}",
+      "few": "{count} procesai su nereaguojančiu langu, ilgiausiai apie {span}",
+      "many": "{count} proceso su nereaguojančiu langu, ilgiausiai apie {span}",
+      "other": "{count} procesų su nereaguojančiu langu, ilgiausiai apie {span}"
+    },
+    "x86": "32 bitų",
+    "x86Hint": "32 bitų programa",
+    "x86Count": {
+      "one": "{count} 32 bitų procesas",
+      "few": "{count} 32 bitų procesai",
+      "many": "{count} 32 bitų proceso",
+      "other": "{count} 32 bitų procesų"
+    },
+    "elevated": "Veikia administratoriaus teisėmis",
+    "elevatedCount": {
+      "one": "{count} procesas veikia administratoriaus teisėmis",
+      "few": "{count} procesai veikia administratoriaus teisėmis",
+      "many": "{count} proceso veikia administratoriaus teisėmis",
+      "other": "{count} procesų veikia administratoriaus teisėmis"
+    },
+    "invalid": "Negaliojantis parašas",
+    "invalidHint": "Skaitmeninio parašo patikrinimas nepavyko",
+    "invalidReason": "Skaitmeninio parašo patikrinimas nepavyko: {reason}",
+    "invalidCount": {
+      "one": "{count} procesas, kurio skaitmeninio parašo patikrinimas nepavyko",
+      "few": "{count} procesai, kurių skaitmeninio parašo patikrinimas nepavyko",
+      "many": "{count} proceso, kurio skaitmeninio parašo patikrinimas nepavyko",
+      "other": "{count} procesų, kurių skaitmeninio parašo patikrinimas nepavyko"
+    },
+    "unsigned": "Nepasirašyta",
+    "unsignedHint": "Programos failas neturi skaitmeninio parašo, todėl leidėjo patvirtinti negalima",
+    "unsignedCount": {
+      "one": "{count} procesas, kurio programos failas neturi skaitmeninio parašo",
+      "few": "{count} procesai, kurių programų failai neturi skaitmeninio parašo",
+      "many": "{count} proceso, kurio programos failas neturi skaitmeninio parašo",
+      "other": "{count} procesų, kurių programų failai neturi skaitmeninio parašo"
+    }
+  },
+  "cores": {
+    "all": "Visi branduoliai",
+    "performance": "Tik P-branduoliai",
+    "efficient": "Tik E-branduoliai",
+    "cache": "Talpyklos grupė {index}",
+    "group": "Procesoriaus grupė {index}",
+    "large": "Didesnė talpykla",
+    "current": "Dabar: {cores}",
+    "currentAffinity": "Giminingumas: {cores}",
+    "choose": "Pasirinkti branduolius…",
+    "title": "Pasirinkti CPU branduolius",
+    "recommended": "Rekomenduojama",
+    "sets": {
+      "name": "CPU rinkiniai",
+      "desc": "Windows teikia pirmenybę pasirinktiems branduoliams. Programos matomas giminingumas lieka tas pats, o jos pačios susietos gijos paliekamos ramybėje."
+    },
+    "affinity": {
+      "name": "CPU giminingumas",
+      "desc": "Griežtai riboja naudojamus branduolius. Programa apribojimą mato, o vėliau jos paleisti antriniai procesai jį paveldi."
+    },
+    "invert": "Apversti",
+    "single": "Viena gija branduoliui",
+    "numbers": "CPU numeriai",
+    "none": "Branduolių nepasirinkta",
+    "chosen": "Pasirinkta: {cores}",
+    "hint": "Vilkite keliems pasirinkti; laikykite Alt vienai gijai",
+    "hintCores": "Vilkite keliems pasirinkti",
+    "note": {
+      "all": "Apribojimo nėra: Windows planuoja visuose branduoliuose.",
+      "sets": "Paprastai veikia tik pasirinktuose branduoliuose. Galioja, kol procesas baigs darbą.",
+      "affinity": "Programos pačios susietos gijos perkeliamos į pasirinktus branduolius, o atkūrus numatytąjį jų susiejimai negrąžinami.",
+      "group": "CPU giminingumas lieka vienoje procesoriaus grupėje. Nustačius procesas kitų grupių naudoti negali, kol nebus paleistas iš naujo.",
+      "differ": "Šie procesai dabar naudoja skirtingus branduolius; pritaikius taps vienodi.",
+      "unread": "Dabar naudojamų branduolių perskaityti negalima."
+    },
+    "other": {
+      "affinity": "Taip pat galioja CPU giminingumas: {cores}. Naudojami tik abiejuose esantys branduoliai.",
+      "affinityOnly": "Taip pat galioja CPU giminingumas: {cores}. Jis su jūsų pasirinkimu bendrų branduolių neturi, todėl CPU rinkiniai poveikio neturėtų.",
+      "sets": "Taip pat galioja CPU rinkiniai: {cores}. Naudojami tik abiejuose esantys branduoliai.",
+      "setsIgnored": "Taip pat galioja CPU rinkiniai: {cores}. Jie su jūsų pasirinkimu bendrų branduolių neturi, todėl giminingumas turi pirmenybę.",
+      "liftAffinity": "Taip pat pašalinti giminingumo apribojimą",
+      "liftSets": "Taip pat pašalinti CPU rinkinių apribojimą"
+    },
+    "error": {
+      "unreadable": "Įveskite skaičius ar diapazonus, pvz., 0–7, 16.",
+      "beyond": "Didžiausias skaičius yra {most}.",
+      "groups": "CPU giminingumas gali turėti tik vienos procesoriaus grupės branduolius.",
+      "none": "Pasirinkite bent vieną branduolį."
+    },
+    "reset": "Atkurti numatytąjį",
+    "apply": "Taikyti"
+  }
+}

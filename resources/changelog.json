@@ -1,20 +1,85 @@
 {
   "languages": [
-    { "locale": "zh-CN", "name": "简体中文", "title": "更新日志" },
-    { "locale": "zh-TW", "name": "繁體中文", "title": "更新記錄" },
-    { "locale": "en-US", "name": "English", "title": "Changelog" },
-    { "locale": "es-ES", "name": "Español", "title": "Registro de cambios" },
-    { "locale": "de-DE", "name": "Deutsch", "title": "Änderungsprotokoll" },
-    { "locale": "ja-JP", "name": "日本語", "title": "更新履歴" },
-    { "locale": "ko-KR", "name": "한국어", "title": "업데이트 기록" },
-    { "locale": "fr-FR", "name": "Français", "title": "Journal des modifications" },
-    { "locale": "ru-RU", "name": "Русский", "title": "История изменений" },
-    { "locale": "tr-TR", "name": "Türkçe", "title": "Değişiklik günlüğü" },
-    { "locale": "pt-BR", "name": "Português (Brasil)", "title": "Registro de alterações" },
-    { "locale": "it-IT", "name": "Italiano", "title": "Registro delle modifiche" },
-    { "locale": "he-IL", "name": "עברית", "title": "היסטוריית שינויים" },
-    { "locale": "uk-UA", "name": "Українська", "title": "Журнал змін" },
-    { "locale": "ar-SA", "name": "العربية", "title": "سجل التغييرات" }
+    {
+      "locale": "zh-CN",
+      "name": "简体中文",
+      "title": "更新日志"
+    },
+    {
+      "locale": "zh-TW",
+      "name": "繁體中文",
+      "title": "更新記錄"
+    },
+    {
+      "locale": "en-US",
+      "name": "English",
+      "title": "Changelog"
+    },
+    {
+      "locale": "es-ES",
+      "name": "Español",
+      "title": "Registro de cambios"
+    },
+    {
+      "locale": "de-DE",
+      "name": "Deutsch",
+      "title": "Änderungsprotokoll"
+    },
+    {
+      "locale": "ja-JP",
+      "name": "日本語",
+      "title": "更新履歴"
+    },
+    {
+      "locale": "ko-KR",
+      "name": "한국어",
+      "title": "업데이트 기록"
+    },
+    {
+      "locale": "fr-FR",
+      "name": "Français",
+      "title": "Journal des modifications"
+    },
+    {
+      "locale": "ru-RU",
+      "name": "Русский",
+      "title": "История изменений"
+    },
+    {
+      "locale": "tr-TR",
+      "name": "Türkçe",
+      "title": "Değişiklik günlüğü"
+    },
+    {
+      "locale": "pt-BR",
+      "name": "Português (Brasil)",
+      "title": "Registro de alterações"
+    },
+    {
+      "locale": "it-IT",
+      "name": "Italiano",
+      "title": "Registro delle modifiche"
+    },
+    {
+      "locale": "he-IL",
+      "name": "עברית",
+      "title": "היסטוריית שינויים"
+    },
+    {
+      "locale": "uk-UA",
+      "name": "Українська",
+      "title": "Журнал змін"
+    },
+    {
+      "locale": "ar-SA",
+      "name": "العربية",
+      "title": "سجل التغييرات"
+    },
+    {
+      "locale": "lt-LT",
+      "name": "Lietuvių",
+      "title": "Pakeitimų žurnalas"
+    }
   ],
   "sections": {
     "breaking": {
@@ -32,7 +97,8 @@
       "it-IT": ["Modifiche incompatibili"],
       "he-IL": ["שינויים שוברי תאימות"],
       "uk-UA": ["Несумісні зміни"],
-      "ar-SA": ["تغييرات غير متوافقة"]
+      "ar-SA": ["تغييرات غير متوافقة"],
+      "lt-LT": ["Nesuderinami pakeitimai"]
     },
     "feature": {
       "zh-CN": ["新功能", "功能"],
@@ -49,7 +115,8 @@
       "it-IT": ["Novità", "Nuove funzionalità"],
       "he-IL": ["תכונות חדשות"],
       "uk-UA": ["Нові можливості", "Функції"],
-      "ar-SA": ["ميزات جديدة"]
+      "ar-SA": ["ميزات جديدة"],
+      "lt-LT": ["Funkcijos", "Naujos funkcijos"]
     },
     "fix": {
       "zh-CN": ["修复"],
@@ -66,7 +133,8 @@
       "it-IT": ["Correzioni"],
       "he-IL": ["תיקונים"],
       "uk-UA": ["Виправлення"],
-      "ar-SA": ["إصلاحات"]
+      "ar-SA": ["إصلاحات"],
+      "lt-LT": ["Pataisymai", "Klaidų pataisymai"]
     },
     "performance": {
       "zh-CN": ["性能"],
@@ -83,7 +151,8 @@
       "it-IT": ["Prestazioni"],
       "he-IL": ["ביצועים"],
       "uk-UA": ["Продуктивність"],
-      "ar-SA": ["الأداء"]
+      "ar-SA": ["الأداء"],
+      "lt-LT": ["Našumas"]
     },
     "upgrade": {
       "zh-CN": ["升级提示"],
@@ -100,7 +169,8 @@
       "it-IT": ["Note di aggiornamento"],
       "he-IL": ["הערות שדרוג"],
       "uk-UA": ["Оновлення", "Примітки щодо оновлення"],
-      "ar-SA": ["ملاحظات التحديث"]
+      "ar-SA": ["ملاحظات التحديث"],
+      "lt-LT": ["Atnaujinimas", "Atnaujinimo pastabos"]
     },
     "known": {
       "zh-CN": ["已知限制", "已知问题"],
@@ -117,7 +187,8 @@
       "it-IT": ["Limitazioni note", "Problemi noti"],
       "he-IL": ["מגבלות ידועות", "בעיות ידועות"],
       "uk-UA": ["Відомі обмеження", "Відомі проблеми"],
-      "ar-SA": ["قيود معروفة", "مشكلات معروفة"]
+      "ar-SA": ["قيود معروفة", "مشكلات معروفة"],
+      "lt-LT": ["Žinomi apribojimai", "Žinomos problemos"]
     },
     "revert": {
       "zh-CN": ["回退"],
@@ -134,7 +205,8 @@
       "it-IT": ["Ripristini"],
       "he-IL": ["ביטולים"],
       "uk-UA": ["Скасовані зміни"],
-      "ar-SA": ["التراجعات"]
+      "ar-SA": ["التراجعات"],
+      "lt-LT": ["Atšaukimai"]
     },
     "other": {
       "zh-CN": ["其他", "包含的更新"],
@@ -151,7 +223,8 @@
       "it-IT": ["Altre modifiche", "Modifiche incluse"],
       "he-IL": ["שונות", "שינויים כלולים"],
       "uk-UA": ["Інше", "Додаткові зміни"],
-      "ar-SA": ["أخرى", "تغييرات مضمّنة"]
+      "ar-SA": ["أخرى", "تغييرات مضمّنة"],
+      "lt-LT": ["Kita", "Įtraukti pakeitimai"]
     }
   }
 }

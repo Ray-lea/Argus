@@ -1,0 +1,594 @@
+{
+  "sections": {
+    "tray": "Sistemos dėklas",
+    "desktop": "Darbalaukio monitorius",
+    "taskbar": "Užduočių juostos monitorius",
+    "thresholds": "Ribos",
+    "planned": "Daugiau komponentų"
+  },
+  "tray": {
+    "icon": {
+      "title": "Dėklo piktograma",
+      "desc": "Visi stiliai, išskyrus Programos piktogramą, tiesiogiai rodo CPU naudojimą. Tendencija, Dalis ir Skaičius keičia spalvą pagal CPU naudojimo eilutę Ribose; Bėgiko spalva rodo atminties naudojimą: gintarinė nuo 70 %, raudona nuo 90 %.",
+      "logo": "Programos piktograma",
+      "load": "Tendencija",
+      "share": "Dalis",
+      "number": "Skaičius",
+      "runner": "Bėgikas"
+    },
+    "card": {
+      "title": "Užvedimo kortelė",
+      "desc": "Rodikliui esant ant dėklo piktogramos, rodo tiesioginius CPU, atminties, GPU ir tinklo rodmenis. Išjungus rodomas sistemos patarimas."
+    },
+    "menu": {
+      "title": "Dešinysis spustelėjimas ant dėklo piktogramos",
+      "desc": "Greitajame skydelyje rodomi tiesioginiai rodmenys, užimčiausi procesai ir įprasti veiksmai; meniu išvardyti tik įprasti veiksmai.",
+      "panel": "Greitasis skydelis",
+      "menu": "Meniu"
+    },
+    "moved": {
+      "title": "Dėklas ir komponentai",
+      "desc": "Dėklo piktograma, greitasis skydelis, ką daro lango uždarymas ir atnaujinimo dažnis dėkle.",
+      "open": "Atidaryti Komponentus"
+    },
+    "show": {
+      "title": "Rodyti dėklo piktogramą",
+      "desc": "Išjungus Argus toliau veikia fone; mėginių ėmimas, istorija ir taisyklės tęsiasi.",
+      "exits": "Piktogramos slėpimas mėginių ėmimo, istorijos ar taisyklių neveikia. Uždarius langą Argus išeina, o ne lieka fone.",
+      "onlyRelaunch": "Visuotinis spartusis klavišas, užduočių juostos monitorius ir darbalaukio monitorius visi išjungti: uždarius langą, jį atidarys tik pakartotinis Argus paleidimas."
+    },
+    "hide": {
+      "title": "Slėpti dėklo piktogramą?",
+      "confirm": "Slėpti piktogramą",
+      "body": "Paslėpus langą vėl atidarykite paleisdami Argus iš naujo. Foninis mėginių ėmimas ir taisyklės veikia kaip įprasta.",
+      "toast": "Dėklo piktograma paslėpta. Bet kada vėl galite ją parodyti puslapyje Komponentai."
+    },
+    "closeQuit": {
+      "title": "Išeiti iš Argus?",
+      "body": {
+        "both": "Užduočių juostos monitorius ir darbalaukio monitorius užsidarys kartu su Argus. „Toliau veikti“ įjungia „Uždarius toliau veikti fone“.",
+        "taskbar": "Užduočių juostos monitorius užsidarys kartu su Argus. „Toliau veikti“ įjungia „Uždarius toliau veikti fone“.",
+        "desktop": "Darbalaukio monitorius užsidarys kartu su Argus. „Toliau veikti“ įjungia „Uždarius toliau veikti fone“."
+      },
+      "keep": "Toliau veikti",
+      "quit": "Vis tiek išeiti",
+      "dontAsk": "Daugiau neklausti"
+    }
+  },
+  "metrics": {
+    "title": "Rodomi rodmenys",
+    "group": {
+      "cpu": "CPU",
+      "memory": "Atmintis",
+      "gpu": "GPU",
+      "disk": "Diskas",
+      "network": "Tinklas",
+      "board": "Pagrindinė plokštė",
+      "other": "Kita"
+    },
+    "all": {
+      "disk": "Išmanusis disko rodymas",
+      "diskDetail": "Bendra sparta, didžiausias aktyvumas ir temp.",
+      "network": "Visi tinklo adapteriai",
+      "networkDetail": "Bendras dažnis",
+      "board": "Visi pagrindinės plokštės ventiliatoriai",
+      "boardDetail": "Didžiausia sparta"
+    },
+    "gpuMemory": "{memory} skirtoji",
+    "gpuMain": "{memory} · Numatytasis GPU",
+    "diskNumber": "Diskas {index}",
+    "absent": "Neprijungta"
+  },
+  "metric": {
+    "cpu": {
+      "name": "CPU",
+      "short": "CPU",
+      "option": "Naudojimas",
+      "tag": "Apkrova"
+    },
+    "cpuTemperature": {
+      "name": "CPU temperatūra",
+      "short": "CPU",
+      "option": "Temperatūra",
+      "tag": "Temp."
+    },
+    "cpuClock": {
+      "name": "CPU dažnis",
+      "short": "CPU",
+      "option": "Dažnis",
+      "tag": "Dažnis"
+    },
+    "cpuPower": {
+      "name": "CPU galia",
+      "short": "CPU",
+      "option": "Galia",
+      "tag": "Galia"
+    },
+    "memory": {
+      "name": "Atmintis",
+      "short": "RAM",
+      "option": "Procentai"
+    },
+    "memoryUsed": {
+      "name": "Naudojama atmintis",
+      "short": "RAM",
+      "option": "Naudojama"
+    },
+    "gpu": {
+      "name": "GPU",
+      "short": "GPU",
+      "option": "Naudojimas",
+      "tag": "Apkrova"
+    },
+    "gpuTemperature": {
+      "name": "GPU temperatūra",
+      "short": "GPU",
+      "option": "Temperatūra",
+      "tag": "Temp."
+    },
+    "gpuMemory": {
+      "name": "GPU atmintis",
+      "short": "VRAM",
+      "option": "Atmintis",
+      "tag": "VRAM"
+    },
+    "gpuClock": {
+      "name": "GPU dažnis",
+      "short": "GPU",
+      "option": "Dažnis",
+      "tag": "Dažnis"
+    },
+    "gpuPower": {
+      "name": "GPU galia",
+      "short": "GPU",
+      "option": "Galia",
+      "tag": "Galia"
+    },
+    "gpuFan": {
+      "name": "GPU ventiliatorius",
+      "short": "Vent.",
+      "option": "Ventiliatorius",
+      "tag": "Vent."
+    },
+    "disk": {
+      "name": "Diskas",
+      "option": "Skaitymas ir rašymas"
+    },
+    "diskActive": {
+      "name": "Disko aktyvus laikas",
+      "short": "Diskas",
+      "option": "Aktyvus laikas"
+    },
+    "diskTemperature": {
+      "name": "Disko temperatūra",
+      "short": "Diskas",
+      "option": "Temperatūra"
+    },
+    "network": {
+      "name": "Tinklas",
+      "option": "Gavimas ir siuntimas"
+    },
+    "battery": {
+      "name": "Akumuliatorius",
+      "short": "Akum.",
+      "option": "Įkrovos lygis",
+      "tag": "Įkrova"
+    },
+    "batteryPower": {
+      "name": "Akumuliatoriaus galia",
+      "short": "Akum.",
+      "option": "Akumuliatoriaus galia",
+      "tag": "Galia"
+    },
+    "uptime": {
+      "name": "Veikimo laikas",
+      "short": "Veikia",
+      "option": "Veikimo laikas"
+    },
+    "read": "S",
+    "write": "R",
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "GPU karščiausio taško temperatūra",
+      "short": "Karšt. taškas",
+      "option": "Karščiausias taškas",
+      "tag": "Karšt. taškas"
+    },
+    "gpuMemoryTemperature": {
+      "name": "VRAM temperatūra",
+      "short": "VRAM",
+      "option": "VRAM temperatūra",
+      "tag": "VRAM temp."
+    },
+    "memoryTemperature": {
+      "name": "Atminties temperatūra",
+      "short": "RAM",
+      "option": "Temperatūra"
+    },
+    "boardFan": {
+      "name": "Pagrindinės plokštės ventiliatorius",
+      "numbered": "Ventiliatorius {index}",
+      "short": "Vent.",
+      "option": "Ventiliatorius"
+    }
+  },
+  "desktop": {
+    "title": "Darbalaukio monitorius",
+    "desc": "Rodo pasirinktus rodmenis mažame lange darbalaukyje. Dukart spustelėkite atidaryti Argus arba dešiniuoju mygtuku atidaryti meniu.",
+    "color": {
+      "title": "Vertės spalva",
+      "desc": "Vertės spalva įprastoje būsenoje; viršijus keičiasi pagal ribas.",
+      "default": "Vienspalvė",
+      "custom": "Pasirinktinė",
+      "pick": "Spalva"
+    },
+    "layout": {
+      "title": "Išdėstymas",
+      "panel": "Skydelis",
+      "strip": "Juosta"
+    },
+    "style": {
+      "title": "Stilius",
+      "tiles": "Plytelės",
+      "matrix": "Matrica",
+      "list": "Sąrašas",
+      "curves": "Kreivės",
+      "gauges": "Matuokliai",
+      "classic": "Klasikinis"
+    },
+    "grouping": {
+      "title": "Grupavimas",
+      "cards": "Kortelės",
+      "stripes": "Spalvų juostos",
+      "rules": "Skirtukai"
+    },
+    "topmost": {
+      "title": "Visada viršuje"
+    },
+    "locked": {
+      "title": "Užrakinti padėtį"
+    },
+    "clickThrough": {
+      "title": "Praleisti spustelėjimus",
+      "desc": "Spustelėjimai ir vilkimai pereina į langą apačioje. Įjungus išjunkite iš Argus lango."
+    },
+    "opacity": {
+      "title": "Nepermatomumas"
+    },
+    "menu": {
+      "open": "Atidaryti Argus",
+      "topmost": "Visada viršuje",
+      "locked": "Užrakinti padėtį",
+      "settings": "Redaguoti darbalaukio monitorių…",
+      "hide": "Išjungti darbalaukio monitorių",
+      "look": "Išdėstymas",
+      "tiles": "Plytelių skydelis",
+      "matrix": "Matricos skydelis",
+      "list": "Sąrašo skydelis",
+      "curves": "Kreivių skydelis",
+      "gauges": "Matuoklių skydelis",
+      "strip": "Juosta"
+    },
+    "background": {
+      "title": "Fono nepermatomumas",
+      "fixed": "Argus veikia su nepermatomais langais, todėl tai poveikio neturi."
+    },
+    "zoom": {
+      "title": "Mastelis"
+    },
+    "width": {
+      "title": "Plotis",
+      "brief": "Trumpas",
+      "full": "Visas",
+      "double": "Du stulpeliai"
+    },
+    "graph": {
+      "title": "Grafikas",
+      "desc": "Ką plytelės rodo su vertėmis. Pakeitimas čia galioja kiekvienam įrenginiui; vienam kitą pasirinkite skiltyje Turinys.",
+      "curve": "Kreivė",
+      "bar": "Juosta",
+      "none": "Nėra"
+    },
+    "devices": {
+      "swap": "Sukeisti du rodmenis"
+    },
+    "card": {
+      "title": "Rodmens kortelė užvedus",
+      "desc": "Rodikliui esant ant rodmenų grupės, šalia rodo jos įrenginio apžvalgą ir užimčiausias programas. Nerodoma įjungus „Praleisti spustelėjimus“."
+    }
+  },
+  "taskbar": {
+    "title": "Užduočių juostos monitorius",
+    "desc": "Rodo pasirinktus rodmenis užduočių juostoje. Spustelėjimas rodo arba slepia langą; dešinysis spustelėjimas atidaro skydelį stiliui ir rodomiems rodmenims keisti.",
+    "place": {
+      "title": "Padėtis",
+      "desc": "„Kairioji pusė“ reiškia vertikalios užduočių juostos viršų. Kai gimtosios Windows 11 užduočių juostos mygtukai lygiuoti kairėje, monitorius vis tiek rodomas šalia dėklo.",
+      "tray": "Šalia dėklo",
+      "start": "Kairioji pusė"
+    },
+    "display": {
+      "title": "Ekranas",
+      "desc": "Kol pasirinktas ekranas atjungtas arba nerodo užduočių juostos, monitorius rodomas pagrindiniame ekrane.",
+      "primary": "Pagrindinis ekranas",
+      "item": "{name} ({width} × {height})",
+      "unnamed": "Ekranas {index}",
+      "absent": "Atjungtas ekranas"
+    },
+    "style": {
+      "title": "Stilius",
+      "labels": "Žymės",
+      "graphs": "Dviejų eilučių kreivės",
+      "curves": "Kreivės",
+      "capsules": "Kapsulės",
+      "figures": "Dideli skaičiai"
+    },
+    "panel": {
+      "settings": "Redaguoti užduočių juostos monitorių…",
+      "adjust": "Koreguoti padėtį",
+      "hide": "Išjungti užduočių juostos monitorių"
+    },
+    "rows": {
+      "title": "Eilutės",
+      "two": "Dvi eilutės",
+      "one": "Viena eilutė"
+    },
+    "color": {
+      "title": "Vertės spalva",
+      "desc": "Vertės spalva įprastoje būsenoje; viršijus keičiasi pagal ribas.",
+      "ink": "Vienspalvė",
+      "tone": "Spalvota",
+      "custom": "Pasirinktinė",
+      "pick": "Spalva"
+    },
+    "labelColor": {
+      "title": "Žymės spalva",
+      "system": "Vienspalvė",
+      "device": "Spalvota",
+      "custom": "Pasirinktinė",
+      "pick": "Spalva"
+    },
+    "size": {
+      "title": "Teksto dydis",
+      "small": "Mažas",
+      "medium": "Vidutinis",
+      "large": "Didelis"
+    },
+    "opacity": {
+      "title": "Nepermatomumas"
+    },
+    "format": {
+      "title": "Skaičių formatas",
+      "standard": {
+        "title": "Standartinis",
+        "desc": "Kaip darbalaukio monitoriuje"
+      },
+      "compact": {
+        "title": "Kompaktiškas",
+        "desc": "Dažniai pagal vieneto pirmąją raidę"
+      },
+      "steady": {
+        "title": "Pastovus",
+        "desc": "Paskutinių 3 mėginių vidurkis"
+      },
+      "custom": "Pasirinktinis",
+      "brief": {
+        "title": "Dažnio stilius",
+        "desc": "Trumpuose dažniuose praleidžiama B ir /s, paliekama tik vieneto pirmoji raidė."
+      },
+      "megabytes": {
+        "title": "Mažiausias dažnio vienetas",
+        "desc": "Su {unit} mažesni nei 1 {unit} dažniai taip pat rodomi {unit}.",
+        "auto": "Automatinis"
+      },
+      "decimals": {
+        "title": "Dešimtainiai",
+        "desc": "Procentų, temperatūrų ir dažnių dešimtainės vietos; Automatinis atitinka darbalaukio monitorių.",
+        "auto": "Automatinis",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Procento ženklas",
+        "show": "Rodyti",
+        "hide": "Slėpti"
+      },
+      "average": {
+        "title": "Išlyginimas",
+        "desc": "Rodo paskutinių mėginių vidurkį; mėginių ėmimas, ribos ir istorija nepaveikiami.",
+        "off": "Išjungta",
+        "two": "2 vidurkis",
+        "three": "3 vidurkis"
+      },
+      "summary": {
+        "brief": "Trumpi dažniai",
+        "megabytes": "Bent {unit}",
+        "whole": "Sveikieji skaičiai",
+        "tenths": "1 dešimtainis",
+        "bare": "Be % ženklo"
+      }
+    },
+    "cut": {
+      "title": {
+        "one": "Užduočių juostoje nėra vietos dar {count} rodmeniui",
+        "few": "Užduočių juostoje nėra vietos dar {count} rodmenims",
+        "many": "Užduočių juostoje nėra vietos dar {count} rodmens",
+        "other": "Užduočių juostoje nėra vietos dar {count} rodmenų"
+      },
+      "hint": "Dešiniuoju mygtuku pertvarkykite arba pašalinkite rodmenis",
+      "note": {
+        "one": "Užduočių juostoje nėra vietos: {count} punktyrinis rodmuo nerodomas",
+        "few": "Užduočių juostoje nėra vietos: {count} punktyriniai rodmenys nerodomi",
+        "many": "Užduočių juostoje nėra vietos: {count} punktyrinio rodmens nerodoma",
+        "other": "Užduočių juostoje nėra vietos: {count} punktyrinių rodmenų nerodoma"
+      },
+      "tag": "Nerodoma"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Temperatūra",
+        "clock": "Dažnis",
+        "power": "Galia",
+        "used": "Naudojama",
+        "available": "Pasiekiama",
+        "committed": "Patvirtinta",
+        "memory": "Atmintis",
+        "read": "Skaitymas",
+        "write": "Rašymas",
+        "connection": "Ryšys",
+        "kind": "Tipas",
+        "link": "Ryšio sparta"
+      },
+      "received": "Gauta",
+      "sent": "Išsiųsta",
+      "busiestDisk": "Užimčiausias: {disk}",
+      "rest": {
+        "one": "Dar {count} procesas",
+        "few": "Dar {count} procesai",
+        "many": "Dar {count} proceso",
+        "other": "Dar {count} procesų"
+      },
+      "idle": "Joks procesas jo nenaudoja",
+      "allDiskRates": "Programų dažniai yra sumos visuose diskuose.",
+      "allNetworkRates": "Programų dažniai yra sumos visuose tinklo adapteriuose.",
+      "networkUnavailable": "Tinklo srauto pagal procesą duomenys nepasiekiami.",
+      "more": "Daugiau veiksmų",
+      "performance": "Atidaryti Našume",
+      "history": "Žiūrėti istoriją"
+    },
+    "font": {
+      "title": "Šriftas",
+      "unsuitable": "Šriftas {name} rodmenų rodyti negali. Naudojamas numatytasis šriftas."
+    },
+    "fontWeight": {
+      "title": "Šrifto storis",
+      "standard": "Standartinis",
+      "bold": "Paryškintas"
+    },
+    "offset": {
+      "title": "Poslinkis",
+      "trayDesc": "Tarpas nuo dėklo (100 % masteliu) vietos kitiems užduočių juostos valdikliams palikti.",
+      "startDesc": "Tarpas nuo kairiojo užduočių juostos krašto (100 % masteliu) vietos kitiems valdikliams palikti.",
+      "topDesc": "Tarpas nuo viršutinio užduočių juostos krašto (100 % masteliu) vietos kitiems valdikliams palikti.",
+      "unit": "px",
+      "pixels": "Pikseliai",
+      "reset": "Atkurti numatytąjį",
+      "roomLeft": "Liko {count} px į kairę, kol rodmenys pasislėps (žyma rodo tolimiausią pilną padėtį).",
+      "roomRight": "Liko {count} px į dešinę, kol rodmenys pasislėps (žyma rodo tolimiausią pilną padėtį).",
+      "roomUp": "Liko {count} px aukštyn, kol rodmenys pasislėps (žyma rodo tolimiausią pilną padėtį).",
+      "roomDown": "Liko {count} px žemyn, kol rodmenys pasislėps (žyma rodo tolimiausią pilną padėtį).",
+      "farthest": "Tolimiausioje vietoje, kurioje vis dar rodomi visi rodmenys.",
+      "cut": {
+        "one": "Nepakanka vietos: paslėptas {count} rodmuo (+{count}).",
+        "few": "Nepakanka vietos: paslėpti {count} rodmenys (+{count}).",
+        "many": "Nepakanka vietos: paslėpta {count} rodmens (+{count}).",
+        "other": "Nepakanka vietos: paslėpta {count} rodmenų (+{count})."
+      },
+      "unknown": "Kai užduočių juostos monitorius pasirodys, čia bus pažymėta tolimiausia vieta, kurioje vis dar rodomi visi rodmenys."
+    },
+    "adjust": {
+      "title": "Koreguoti užduočių juostos monitoriaus padėtį",
+      "fromTray": "Nuo dėklo",
+      "fromStart": "Nuo kairiojo užduočių juostos krašto",
+      "fromTop": "Nuo užduočių juostos viršaus",
+      "hint": "Vilkite monitorių jam perkelti; jis prilimpa prie krašto ir tolimiausios vietos, kurioje rodomi visi rodmenys. Spustelėjimas kitur taip pat baigia.",
+      "done": "Atlikta"
+    },
+    "card": {
+      "title": "Rodmens kortelė užvedus",
+      "desc": "Rodikliui esant ant rodmens, rodo jo įrenginio apžvalgą ir užimčiausias programas; ant „+N“ išvardija nerodomus rodmenis."
+    }
+  },
+  "planned": {
+    "state": "Planuojama",
+    "lookout": {
+      "title": "Varnos lizdas",
+      "desc": "Tiesioginiai rodmenys ir pranešimai kapsulėje ekrano viršuje."
+    }
+  },
+  "panel": {
+    "label": "Argus greitasis skydelis",
+    "open": "Atidaryti Argus",
+    "busiest": "Užimčiausi",
+    "update": "Versija {version} paruošta",
+    "updateHint": "Žiūrėti, kas pasikeitė, ir įdiegti",
+    "install": "Atnaujinti",
+    "settings": "Dėklo nustatymai",
+    "quit": "Išeiti iš Argus"
+  },
+  "card": {
+    "click": "Spustelėjimas: rodyti arba slėpti langą",
+    "rightPanel": "Dešinysis spustelėjimas: atidaryti greitąjį skydelį",
+    "rightMenu": "Dešinysis spustelėjimas: atidaryti meniu",
+    "update": "Versija {version}"
+  },
+  "thresholds": {
+    "title": "Aukšta ir kritinė",
+    "desc": "Bendra darbalaukio ir užduočių juostos monitoriams; dėklo piktograma seka CPU naudojimo eilutę, išskyrus Bėgiką. Vertės ties Aukšta tampa gintarinės, ties Kritinė raudonos; Laikymas nustato, kiek laiko vertė pirmiausia turi likti virš ribos.",
+    "reading": "Rodmuo",
+    "now": "Dabar",
+    "high": "Aukšta",
+    "critical": "Kritinė",
+    "hold": "Laikymas",
+    "atOnce": "Iškart",
+    "seconds": "{seconds} s",
+    "reported": "Automatinis",
+    "reset": "Atkurti numatytuosius",
+    "resetAll": "Atkurti visus numatytuosius",
+    "note": "Disko temperatūrai pagal numatytuosius nustatymus naudojama disko įspėjimo temperatūra (arba 70 °C); akumuliatorius galioja tik maitinant iš akumuliatoriaus."
+  },
+  "editor": {
+    "edit": "Redaguoti…",
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names} ir daugiau ({count} elementas)",
+      "few": "{style} · {names} ir daugiau ({count} elementai)",
+      "many": "{style} · {names} ir daugiau ({count} elemento)",
+      "other": "{style} · {names} ir daugiau ({count} elementų)"
+    },
+    "at": "{monitor} › {tab}",
+    "openAt": "Atidaryti redaktoriuje",
+    "tab": {
+      "content": "Turinys",
+      "look": "Išvaizda",
+      "window": "Langas",
+      "place": "Padėtis"
+    },
+    "show": "Rodyti",
+    "nothing": "Rodmenų nerodoma",
+    "remove": "Pašalinti",
+    "empty": "Įrenginių nerodoma. Pridėkite vieną žemiau.",
+    "add": "Pridėti įrenginį",
+    "back": "Atgal",
+    "device": {
+      "readings": "Rodmenys",
+      "names": "Pavadinimai",
+      "graph": "Grafikas",
+      "device": "Įrenginys",
+      "single": "Standartinis",
+      "double": "Dvigubas"
+    },
+    "look": {
+      "size": "Dydis",
+      "colors": "Spalva ir nepermatomumas",
+      "text": "Tekstas"
+    },
+    "place": {
+      "end": "Pusė",
+      "drag": "Vilkite užduočių juostoje",
+      "adjust": "Koreguoti padėtį"
+    },
+    "stage": {
+      "zoomed": "Mastelis {zoom}%",
+      "width": "Tikrasis dydis · plotis {width}",
+      "actual": "Tikrasis dydis",
+      "night": "Tamsus fonas",
+      "day": "Šviesus fonas",
+      "white": "Baltas fonas",
+      "taskbar": "Užduočių juosta · {display}"
+    },
+    "title": {
+      "desktop": "Redaguoti darbalaukio monitorių",
+      "taskbar": "Redaguoti užduočių juostos monitorių"
+    }
+  }
+}

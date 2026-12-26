@@ -1,0 +1,72 @@
+{
+  "location": {
+    "hkcuRun": "Registras (dabartinis naudotojas)",
+    "hklmRun": "Registras (visi naudotojai)",
+    "hklmRun32": "Registras (visi naudotojai, 32 bitų)",
+    "userFolder": "Paleisties aplankas (dabartinis naudotojas)",
+    "commonFolder": "Paleisties aplankas (visi naudotojai)",
+    "package": "Programos paketas (dabartinis naudotojas)",
+    "userTask": "Suplanuota užduotis (dabartinis naudotojas)",
+    "commonTask": "Suplanuota užduotis (visi naudotojai)",
+    "systemTask": "Suplanuota užduotis (SYSTEM)",
+    "otherTask": "Suplanuota užduotis (kitas naudotojas)"
+  },
+  "delete": {
+    "title": "Ištrinti paleisties programą {name}?",
+    "registry": "„{entry}“ bus pašalinta iš {location}. To atšaukti negalima; pati programa išsaugoma.",
+    "file": "„{entry}“ vietoje {location} bus perkelta į Šiukšlinę; pati programa išsaugoma.",
+    "program": "„{entry}“ vietoje {location} bus perkelta į Šiukšlinę. Šis failas yra paleisties metu veikianti programa arba scenarijus.",
+    "task": "Suplanuota užduotis „{entry}“ bus pašalinta iš Užduočių planuoklio. To atšaukti negalima; pati programa išsaugoma.",
+    "done": "Paleisties programa {name} ištrinta.",
+    "error": {
+      "accessDenied": "Prieiga uždrausta: paleisties programos {name} ištrinti nepavyko. Visų naudotojų elementams reikia Argus administratoriaus teisėmis; kitus elementus gali saugoti failo ar registro teisės.",
+      "taskAccessDenied": "Prieiga uždrausta: suplanuotos užduoties {name} ištrinti nepavyko. Paleiskite Argus administratoriaus teisėmis ir bandykite dar kartą.",
+      "taskAccessDeniedElevated": "Prieiga uždrausta: suplanuotos užduoties {name} ištrinti nepavyko net Argus veikiant administratoriaus teisėmis.",
+      "notFound": "Paleisties elementas {name} nerastas.",
+      "refused": "Paleisties programos {name} ištrinti negalima. Programų paketų paleisties užduotis galima tik išjungti.",
+      "generic": "Nepavyko ištrinti paleisties programos {name}: {error}"
+    },
+    "disableOnly": "Galima tik išjungti"
+  },
+  "copied": { "command": "komanda" },
+  "search": "Ieškoti pavadinimo, leidėjo ar komandos",
+  "column": { "publisher": "Leidėjas", "location": "Vieta", "trigger": "Aktyviklis" },
+  "missing": {
+    "label": "Failo trūksta",
+    "title": "Programa, į kurią rodo ši komanda, nebeegzistuoja; šį elementą galima išjungti"
+  },
+  "toggle": {
+    "enable": "Įjungti {name}",
+    "disable": "Išjungti {name}",
+    "error": {
+      "accessDenied": "Prieiga uždrausta: paleisties elemento {name} pakeisti nepavyko. Visų naudotojų, kitų paskyrų ar SYSTEM elementams ir suplanuotoms užduotims reikia Argus administratoriaus teisėmis.",
+      "taskAccessDenied": "Prieiga uždrausta: suplanuotos užduoties {name} pakeisti nepavyko. Paleiskite Argus administratoriaus teisėmis ir bandykite dar kartą.",
+      "taskAccessDeniedElevated": "Prieiga uždrausta: suplanuotos užduoties {name} pakeisti nepavyko net Argus veikiant administratoriaus teisėmis.",
+      "notFound": "Paleisties elementas {name} nerastas.",
+      "refused": "Paleisties elemento {name} pakeisti negalima."
+    }
+  },
+  "blocked": {
+    "unavailable": "Šios paleisties užduoties būsenos nuskaityti nepavyko. Pakeitimų nepadaryta."
+  },
+  "stateUnavailable": "Nepasiekiama",
+  "loading": "Skaitomos paleisties programos…",
+  "noMatch": "Atitinkančių paleisties programų nėra",
+  "summary": "Įjungta {enabled} iš {total}",
+  "note": "Išjungtus elementus galima vėl įjungti. Visų naudotojų paleisties elementui keisti reikia administratoriaus teisių.",
+  "locationFilter": {
+    "all": "Visi",
+    "registry": "Registras",
+    "folder": "Paleisties aplankas",
+    "package": "Programos paketas",
+    "task": "Suplanuota užduotis"
+  },
+  "trigger": {
+    "boot": "Paleidimas",
+    "logon": "Prisijungimas",
+    "time": "Pagal laiką",
+    "daily": "Kasdien",
+    "weekly": "Kas savaitę",
+    "monthly": "Kas mėnesį"
+  }
+}

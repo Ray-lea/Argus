@@ -1,0 +1,73 @@
+{
+  "title": "Vykdyti naują užduotį",
+  "description": "Atidarykite programą, aplanką ar dokumentą. Palaikomi paleisties argumentai.",
+  "command": "Atidaryti",
+  "placeholder": "explorer.exe arba programos kelias",
+  "browse": "Naršyti…",
+  "administrator": "Vykdyti administratoriaus teisėmis",
+  "administratorHint": "Prieš paleidimą reikia „Windows“ autorizacijos.",
+  "run": "Vykdyti",
+  "running": "Paleidžiama…",
+  "waiting": "Laukiama, kol „Windows“ baigs paleisti užduotį arba paprašys autorizacijos.",
+  "started": "Nauja užduotis pateikta.",
+  "code": "Klaidos kodas: {code}",
+  "explorer": {
+    "title": "Paleisti „Windows Explorer“ iš naujo",
+    "restart": "Paleisti iš naujo",
+    "confirm": "Darbalaukis ir užduočių juosta trumpai dings. „Explorer“ langams ir vykdomoms failų operacijoms tai gali turėti įtakos.",
+    "restarting": "„Windows Explorer“ paleidžiama iš naujo…",
+    "done": "„Windows Explorer“ paleista iš naujo. Darbalaukis ir užduočių juosta paruošti.",
+    "recover": "Vykdyti „Windows Explorer“",
+    "errorCode": "{error} ({code})",
+    "error": {
+      "stale": "„Windows Explorer“ baigė darbą arba pasikeitė. Atnaujinkite sąrašą ir bandykite dar kartą.",
+      "unsupported": "Šis „Explorer“ egzempliorius nepalaiko saugaus paleidimo iš naujo. Jis nebuvo uždarytas.",
+      "permission": "Nepavyko pasiekti dabartinio darbalaukio „Explorer“. Ji nebuvo uždaryta.",
+      "prepare": "Nepavyko paruošti „Explorer“ paleidimo iš naujo aplinkos. Ji nebuvo uždaryta.",
+      "shutdown": "„Windows“ nebaigė paleidimo iš naujo. Bandykite dar kartą netrukus.",
+      "restore": "„Windows“ neatsigavo. Pasirinkite Vykdyti „Windows“, kad atidarytumėte ją dar kartą.",
+      "busy": "„Windows“ jau paleidžiama iš naujo. Bandykite dar kartą netrukus."
+    }
+  },
+  "error": {
+    "invalid": "Įveskite galiojantį programos pavadinimą, kelią ar komandą, iki 8192 simbolių.",
+    "emptyUser": "Įveskite galiojantį tikslinio naudotojo vardą (pvz., DOMAIN\\User arba vietinę paskyrą).",
+    "cancelled": "„Windows“ autorizacija atšaukta. Užduotis nepaleista.",
+    "notFound": "Programos ar kelio rasti nepavyko. Patikrinkite įvestį arba pasirinkite Naršyti.",
+    "accessDenied": "„Windows“ atmetė paleidimą. Patikrinkite prieigos teises.",
+    "logonFailed": "Naudotojo vardas ar slaptažodis neteisingas arba paskyra negali prisijungti interaktyviai.",
+    "identityUnavailable": "Nepavyko gauti pasirinktos sistemos tapatybės prieigos rakto. Įsitikinkite, kad jos „Windows“ paslauga neišjungta.",
+    "standardUnavailable": "Nepavyko paruošti standartinių teisių paleidimo aplinkos.",
+    "elevationRequired": "Šiai programai reikia administratoriaus teisių. Pasirinkite Vykdyti administratoriaus teisėmis ir bandykite dar kartą.",
+    "noAssociation": "Su šiuo elementu nesusieta jokia programa.",
+    "busy": "Kitas paleidimo prašymas vis dar vykdomas. Bandykite dar kartą netrukus.",
+    "os": "„Windows“ negalėjo paleisti šios užduoties."
+  },
+  "identity": {
+    "label": "Vykdyti kaip",
+    "standard": "Dabartinis naudotojas (standartinis)",
+    "administrator": "Dabartinis naudotojas (administratorius)",
+    "otherUser": "Kitas naudotojas…",
+    "system": "SYSTEM",
+    "trustedInstaller": "TrustedInstaller"
+  },
+  "allPrivileges": "Įjungti visas privilegijas",
+  "allPrivilegesHint": "Įjungti visas tiksliniame prieigos rakte esančias privilegijas (derinimo, atsarginių kopijų, atkūrimo, nuosavybės perėmimo ir kitas).",
+  "otherUser": {
+    "user": "Naudotojo vardas",
+    "userPlaceholder": "DOMAIN\\User arba vietinė paskyra",
+    "pickSession": "Pasirinkti prisijungusią paskyrą",
+    "password": "Slaptažodis",
+    "passwordPlaceholder": "Paskyros slaptažodis (palikite tuščią, jei nėra)",
+    "showPassword": "Rodyti slaptažodį",
+    "hidePassword": "Slėpti slaptažodį",
+    "elevatedHint": "Paleidžiama su tikslinės paskyros administratoriaus prieigos raktu; veikiant standartinėmis teisėmis pirma paprašo „Windows“ leidimo."
+  },
+  "danger": {
+    "hint": "Ši tapatybė gali keisti apsaugotus sistemos failus ir registrą.",
+    "title": "Didelių privilegijų įspėjimas",
+    "intro": "Ši užduotis veiks su pasirinkta tapatybe ir privilegijomis ir gali keisti apsaugotus sistemos failus bei registrą. Klaidos gali pažeisti „Windows“ arba sukelti duomenų praradimą; prieš tęsdami patikrinkite komandą ir argumentus žemiau.",
+    "identityWithPrivileges": "{identity} · Visos privilegijos",
+    "confirm": "Vis tiek vykdyti"
+  }
+}

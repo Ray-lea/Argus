@@ -1,0 +1,66 @@
+{
+  "updated": "Argus atnaujinta į {version}.",
+  "whatsNew": "Kas naujo",
+  "readyToast": "Argus {version} paruošta diegti",
+  "availableToast": "Yra Argus {version}",
+  "view": "Peržiūrėti",
+  "openDialog": "Žiūrėti kas naujo",
+  "button": {
+    "title": "Argus {version} paruošta. Spustelėkite, kad pamatytumėte naujienas ir įdiegtumėte",
+    "availableTitle": "Yra Argus {version}. Spustelėkite, kad pamatytumėte naujienas",
+    "downloadingTitle": "Atsisiunčiama Argus {version}. Baigus bus galima įdiegti. Spustelėkite, kad pamatytumėte naujienas"
+  },
+  "badge": {
+    "ready": "Įdiegti {version}",
+    "available": "Nauja versija {version}"
+  },
+  "menu": {
+    "view": "Žiūrėti kas naujo",
+    "dismiss": "Nepriminti apie šią versiją"
+  },
+  "dialog": {
+    "ready": "Argus {version} paruošta",
+    "available": "Yra Argus {version}",
+    "downloading": "Atsisiunčiama Argus {version}",
+    "installing": "Paleidžiama diegimo programa",
+    "installed": "Kas naujo Argus {version}",
+    "current": "Dabartinė versija",
+    "previous": "Prieš naujinį",
+    "next": "Nauja versija",
+    "stable": "Stabili",
+    "beta": "Beta",
+    "released": "Išleista {date}",
+    "verified": "Parašas patikrintas",
+    "source": "Iš {source}",
+    "progress": "Atsisiųsta {received} iš {total}",
+    "changes": {
+      "one": "{count} pakeitimas",
+      "few": "{count} pakeitimai",
+      "many": "{count} pakeitimo",
+      "other": "{count} pakeitimų"
+    },
+    "expandAll": "Išskleisti viską",
+    "collapseAll": "Suskleisti viską",
+    "earlier": "Ankstesnių versijų pastabos yra GitHub.",
+    "empty": "Čia nėra išleidimo pastabų; žiūrėkite išleidimus GitHub.",
+    "hint": "Diegimui reikia administratoriaus leidimo. Argus trumpai užsidaro ir baigus diegti vėl atsidaro tame pačiame puslapyje.",
+    "portable": "Nešiojamoji versija automatiškai neatsinaujina. Atsisiųskite naują versiją iš išleidimo puslapio.",
+    "github": "Peržiūrėti GitHub",
+    "website": "Peržiūrėti visą pakeitimų žurnalą svetainėje",
+    "install": "Paleisti iš naujo ir atnaujinti",
+    "starting": "Paleidžiama…",
+    "download": "Atsisiųsti",
+    "later": "Vėliau",
+    "close": "Uždaryti"
+  },
+  "service": {
+    "title": "Atnaujinti privilegijuotą paslaugą?",
+    "body": "Privilegijuotos paslaugos versija yra {serviceVersion} ir nesutampa su Argus {version}. Kai kurios funkcijos gali neveikti. Atnaujinimui reikia administratoriaus leidimo.",
+    "bodyOlder": "Privilegijuota paslauga senesnė ir nesuderinama su Argus {version}. Kol nebus atnaujinta, paslaugos veiksmai ir duomenys nepasiekiami. Atnaujinimui reikia administratoriaus leidimo.",
+    "confirm": "Atnaujinti paslaugą"
+  },
+  "notification": {
+    "ready": "Naujinys atsisiųstas ir jo parašas patikrintas. Spustelėkite, kad pamatytumėte naujienas ir įdiegtumėte.",
+    "available": "Nešiojamoji versija atnaujinama atsisiunčiant naują versiją iš išleidimo puslapio. Spustelėkite, kad pamatytumėte naujienas."
+  }
+}

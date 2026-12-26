@@ -1,0 +1,320 @@
+{
+  "endAll": "Baigti visus",
+  "end": {
+    "title": "Baigti {name}?",
+    "body": "PID {pid}. Neišsaugoti duomenys bus prarasti.",
+    "done": "{name} baigta.",
+    "failed": "Nepavyko baigti {name}. {error}",
+    "error": {
+      "critical": "Tai kritiškas sistemos procesas. Jį baigus Windows sugriūtų, todėl veiksmas užblokuotas.",
+      "criticalityUnknown": "Argus negalėjo patikrinti, ar tai kritiškas sistemos procesas, todėl veiksmas užblokuotas."
+    }
+  },
+  "endGroup": {
+    "body": {
+      "one": "{count} procesas {name} bus baigtas. Neišsaugoti duomenys bus prarasti.",
+      "few": "Visi {count} procesai {name} bus baigti. Neišsaugoti duomenys bus prarasti.",
+      "many": "Visi {count} proceso {name} bus baigti. Neišsaugoti duomenys bus prarasti.",
+      "other": "Visi {count} procesų {name} bus baigti. Neišsaugoti duomenys bus prarasti."
+    },
+    "done": {
+      "one": "Baigtas {count} procesas {name}.",
+      "few": "Baigti {count} procesai {name}.",
+      "many": "Baigta {count} proceso {name}.",
+      "other": "Baigta {count} procesų {name}."
+    },
+    "partial": "{error} (nebaigta: {count})"
+  },
+  "endTree": {
+    "title": "Baigti {name} procesų medį?",
+    "body": {
+      "one": "PID {pid} ir jo {count} antrinis procesas bus baigti. Neišsaugoti duomenys bus prarasti.",
+      "few": "PID {pid} ir jo {count} antriniai procesai bus baigti. Neišsaugoti duomenys bus prarasti.",
+      "many": "PID {pid} ir jo {count} antrinio proceso bus baigti. Neišsaugoti duomenys bus prarasti.",
+      "other": "PID {pid} ir jo {count} antrinių procesų bus baigti. Neišsaugoti duomenys bus prarasti."
+    },
+    "bodyAlone": "PID {pid} neturi antrinių procesų. Bus baigtas tik šis procesas.",
+    "done": {
+      "one": "Baigtas {count} procesas.",
+      "few": "Baigti {count} procesai.",
+      "many": "Baigta {count} proceso.",
+      "other": "Baigta {count} procesų."
+    },
+    "partial": {
+      "one": "Baigtas {count} procesas; nebaigta: {failed} (prieiga uždrausta arba jau baigė darbą).",
+      "few": "Baigti {count} procesai; nebaigta: {failed} (prieiga uždrausta arba jau baigė darbą).",
+      "many": "Baigta {count} proceso; nebaigta: {failed} (prieiga uždrausta arba jau baigė darbą).",
+      "other": "Baigta {count} procesų; nebaigta: {failed} (prieiga uždrausta arba jau baigė darbą)."
+    },
+    "unchecked": "Baigta procesų: {count}; nebaigta: {failed}, įskaitant {unchecked}, kurių kritiškumo patikrinti nepavyko.",
+    "failed": "Nepavyko baigti {name} procesų medžio. {error}"
+  },
+  "priority": {
+    "confirmTitle": "Nustatyti {name} realaus laiko prioritetą?",
+    "confirmBody": "Realaus laiko procesai veikia prieš sistemos užduotis. Jei vienas naudoja visą procesoriaus laiką, pelė ir klaviatūra gali nebereaguoti.",
+    "confirm": "Nustatyti realaus laiko",
+    "failed": "Nepavyko pakeisti {name} prioriteto. {error}",
+    "downgraded": "Realaus laiko prioritetui reikia administratoriaus teisių, todėl nustatytas aukštas.",
+    "partial": {
+      "one": "Pakeistas {count} proceso prioritetas; nepakeista: {failed} (prieiga uždrausta arba jau baigė darbą).",
+      "few": "Pakeistas {count} procesų prioritetas; nepakeista: {failed} (prieiga uždrausta arba jau baigė darbą).",
+      "many": "Pakeistas {count} proceso prioritetas; nepakeista: {failed} (prieiga uždrausta arba jau baigė darbą).",
+      "other": "Pakeistas {count} procesų prioritetas; nepakeista: {failed} (prieiga uždrausta arba jau baigė darbą)."
+    },
+    "done": "{name} prioritetas nustatytas į „{priority}“."
+  },
+  "ioPriority": {
+    "failed": "Nepavyko pakeisti {name} I/O prioriteto. {error}",
+    "partial": {
+      "one": "Pakeistas {count} proceso I/O prioritetas; nepakeista: {failed}: {error}",
+      "few": "Pakeistas {count} procesų I/O prioritetas; nepakeista: {failed}: {error}",
+      "many": "Pakeistas {count} proceso I/O prioritetas; nepakeista: {failed}: {error}",
+      "other": "Pakeistas {count} procesų I/O prioritetas; nepakeista: {failed}: {error}"
+    },
+    "done": "{name} I/O prioritetas nustatytas į „{priority}“."
+  },
+  "memoryPriority": {
+    "failed": "Nepavyko pakeisti {name} atminties prioriteto. {error}",
+    "partial": {
+      "one": "Pakeistas {count} proceso atminties prioritetas; nepakeista: {failed}: {error}",
+      "few": "Pakeistas {count} procesų atminties prioritetas; nepakeista: {failed}: {error}",
+      "many": "Pakeistas {count} proceso atminties prioritetas; nepakeista: {failed}: {error}",
+      "other": "Pakeistas {count} procesų atminties prioritetas; nepakeista: {failed}: {error}"
+    },
+    "done": "{name} atminties prioritetas nustatytas į „{priority}“."
+  },
+  "efficiency": {
+    "on": {
+      "failed": "Nepavyko įjungti {name} efektyvumo režimo. {error}",
+      "partial": {
+        "one": "Įjungtas {count} proceso efektyvumo režimas; nepakeista: {failed} (prieiga uždrausta arba jau baigė darbą).",
+        "few": "Įjungtas {count} procesų efektyvumo režimas; nepakeista: {failed} (prieiga uždrausta arba jau baigė darbą).",
+        "many": "Įjungtas {count} proceso efektyvumo režimas; nepakeista: {failed} (prieiga uždrausta arba jau baigė darbą).",
+        "other": "Įjungtas {count} procesų efektyvumo režimas; nepakeista: {failed} (prieiga uždrausta arba jau baigė darbą)."
+      },
+      "done": "{name} įjungtas efektyvumo režimas."
+    },
+    "off": {
+      "failed": "Nepavyko išjungti {name} efektyvumo režimo. {error}",
+      "partial": {
+        "one": "Išjungtas {count} proceso efektyvumo režimas; nepakeista: {failed} (prieiga uždrausta arba jau baigė darbą).",
+        "few": "Išjungtas {count} procesų efektyvumo režimas; nepakeista: {failed} (prieiga uždrausta arba jau baigė darbą).",
+        "many": "Išjungtas {count} proceso efektyvumo režimas; nepakeista: {failed} (prieiga uždrausta arba jau baigė darbą).",
+        "other": "Išjungtas {count} procesų efektyvumo režimas; nepakeista: {failed} (prieiga uždrausta arba jau baigė darbą)."
+      },
+      "done": "{name} išjungtas efektyvumo režimas."
+    }
+  },
+  "suspend": {
+    "title": "Pristabdyti {name}?",
+    "body": "PID {pid} nustos veikti, kol bus tęsiama; jo langai nebereaguos, o tinklo ryšiai gali nutrūkti.",
+    "bodyGroup": {
+      "one": "{count} procesas {name} nustos veikti, kol bus tęsiama; jo langai nebereaguos, o tinklo ryšiai gali nutrūkti.",
+      "few": "Visi {count} procesai {name} nustos veikti, kol bus tęsiami; jų langai nebereaguos, o tinklo ryšiai gali nutrūkti.",
+      "many": "Visi {count} proceso {name} nustos veikti, kol bus tęsiami; jų langai nebereaguos, o tinklo ryšiai gali nutrūkti.",
+      "other": "Visi {count} procesų {name} nustos veikti, kol bus tęsiami; jų langai nebereaguos, o tinklo ryšiai gali nutrūkti."
+    },
+    "confirm": "Pristabdyti",
+    "error": {
+      "refused": "Tai sistemos procesas, Windows užšaldytas procesas arba toks, kurį pristabdžius ekranas ar Argus nebereaguotų.",
+      "critical": "{name} yra kritiškas sistemos procesas. Jį pristabdžius Windows nebereaguotų, todėl veiksmas užblokuotas.",
+      "stillSuspended": "{name} gali vis dar būti pristabdyta: kai kurių gijų tęsti nepavyko arba jų būsenos perskaityti nepavyko. Bandykite dar kartą."
+    },
+    "on": {
+      "failed": "Nepavyko pristabdyti {name}. {error}",
+      "partial": {
+        "one": "Pristabdytas {count} procesas; nepristabdyta: {failed}: {error}",
+        "few": "Pristabdyti {count} procesai; nepristabdyta: {failed}: {error}",
+        "many": "Pristabdyta {count} proceso; nepristabdyta: {failed}: {error}",
+        "other": "Pristabdyta {count} procesų; nepristabdyta: {failed}: {error}"
+      },
+      "done": "{name} pristabdyta."
+    },
+    "off": {
+      "failed": "Nepavyko tęsti {name}. {error}",
+      "partial": {
+        "one": "Tęsiamas {count} procesas; netęsiama: {failed}: {error}",
+        "few": "Tęsiami {count} procesai; netęsiama: {failed}: {error}",
+        "many": "Tęsiama {count} proceso; netęsiama: {failed}: {error}",
+        "other": "Tęsiama {count} procesų; netęsiama: {failed}: {error}"
+      },
+      "done": "{name} tęsiama."
+    }
+  },
+  "ruleScope": {
+    "title": "Pridėti taisyklę visiems procesams šiuo pavadinimu?",
+    "body": "Taisyklės atitinka vykdomojo failo pavadinimą {name}. Taisyklė galios visiems procesams šiuo pavadinimu, visuose kompiuteriuose ir diegimo keliuose.",
+    "confirm": "Tęsti į taisyklės nustatymus"
+  },
+  "copied": "Nukopijuota: {what}.",
+  "staleProcess": "Proceso egzemplioriaus informacija pasenusi. Atnaujinkite ir bandykite dar kartą.",
+  "copyWhat": {
+    "path": "kelias",
+    "name": "pavadinimas",
+    "windowTitle": "lango pavadinimas",
+    "imageName": "atvaizdo pavadinimas",
+    "commandLine": "komandinė eilutė",
+    "details": "išsamūs duomenys",
+    "version": "versijos numeris"
+  },
+  "dump": {
+    "writing": "Kuriamas {name} atminties išklotinės failas…",
+    "done": "Sukurtas {name} atminties išklotinės failas",
+    "failed": "Nepavyko sukurti {name} atminties išklotinės failo. {error}",
+    "error": {
+      "accessDenied": "Prieiga prie {name} uždrausta. Norėdami sukurti atminties išklotinės failą, paleiskite Argus administratoriaus teisėmis.",
+      "accessDeniedPrivileged": "{name} saugo Windows, todėl atminties išklotinės failo sukurti negalima.",
+      "refused": "{name} atminties išklotinės failo sukurti negalima."
+    }
+  },
+  "debug": {
+    "title": "Derinti {name}?",
+    "body": "{debugger} prisijungs prie PID {pid}. Derinant procesas gali pristabdyti, o baigus derinti gali baigti darbą; neišsaugoti duomenys bus prarasti.",
+    "started": "{name} paleista {debugger}.",
+    "failed": "Nepavyko derinti {name}. {error}",
+    "error": {
+      "accessDenied": "Prieiga prie {name} uždrausta. Norėdami derinti, paleiskite Argus administratoriaus teisėmis.",
+      "accessDeniedPrivileged": "{name} saugo Windows ir derinti negalima.",
+      "refused": "{name} derinti negalima: kol pristabdyta, ekranas arba Argus nebereaguoja.",
+      "critical": "{name} yra kritiškas sistemos procesas. Jei baigus derinti jis baigs darbą, Windows sugrius, todėl veiksmas užblokuotas.",
+      "criticalityUnknown": "Nepavyko patikrinti, ar {name} yra kritiškas sistemos procesas. Derinimas užblokuotas."
+    }
+  },
+  "selection": {
+    "end": {
+      "title": {
+        "one": "Baigti {count} pasirinktą procesą?",
+        "few": "Baigti {count} pasirinktus procesus?",
+        "many": "Baigti {count} pasirinkto proceso?",
+        "other": "Baigti {count} pasirinktų procesų?"
+      },
+      "body": "Įtraukta: {names}. Neišsaugoti duomenys bus prarasti.",
+      "done": {
+        "one": "Baigtas {count} procesas.",
+        "few": "Baigti {count} procesai.",
+        "many": "Baigta {count} proceso.",
+        "other": "Baigta {count} procesų."
+      }
+    },
+    "suspend": {
+      "title": {
+        "one": "Pristabdyti {count} pasirinktą procesą?",
+        "few": "Pristabdyti {count} pasirinktus procesus?",
+        "many": "Pristabdyti {count} pasirinkto proceso?",
+        "other": "Pristabdyti {count} pasirinktų procesų?"
+      },
+      "body": "Įtraukta: {names}. Šie procesai nustos veikti, kol bus tęsiami; jų langai nebereaguos, o tinklo ryšiai gali nutrūkti.",
+      "on": {
+        "failed": "Nepavyko pristabdyti pasirinktų procesų. {error}",
+        "done": {
+          "one": "Pristabdytas {count} procesas.",
+          "few": "Pristabdyti {count} procesai.",
+          "many": "Pristabdyta {count} proceso.",
+          "other": "Pristabdyta {count} procesų."
+        }
+      },
+      "off": {
+        "failed": "Nepavyko tęsti pasirinktų procesų. {error}",
+        "done": {
+          "one": "Tęsiamas {count} procesas.",
+          "few": "Tęsiami {count} procesai.",
+          "many": "Tęsiama {count} proceso.",
+          "other": "Tęsiama {count} procesų."
+        }
+      }
+    },
+    "priority": {
+      "confirmTitle": {
+        "one": "Nustatyti {count} pasirinktą procesą į realaus laiko prioritetą?",
+        "few": "Nustatyti {count} pasirinktus procesus į realaus laiko prioritetą?",
+        "many": "Nustatyti {count} pasirinkto proceso į realaus laiko prioritetą?",
+        "other": "Nustatyti {count} pasirinktų procesų į realaus laiko prioritetą?"
+      },
+      "failed": "Nepavyko pakeisti pasirinktų procesų prioriteto. {error}",
+      "done": {
+        "one": "{count} proceso prioritetas nustatytas į „{priority}“.",
+        "few": "{count} procesų prioritetas nustatytas į „{priority}“.",
+        "many": "{count} proceso prioritetas nustatytas į „{priority}“.",
+        "other": "{count} procesų prioritetas nustatytas į „{priority}“."
+      }
+    },
+    "ioPriority": {
+      "failed": "Nepavyko pakeisti pasirinktų procesų I/O prioriteto. {error}",
+      "done": {
+        "one": "{count} proceso I/O prioritetas nustatytas į „{priority}“.",
+        "few": "{count} procesų I/O prioritetas nustatytas į „{priority}“.",
+        "many": "{count} proceso I/O prioritetas nustatytas į „{priority}“.",
+        "other": "{count} procesų I/O prioritetas nustatytas į „{priority}“."
+      }
+    },
+    "memoryPriority": {
+      "failed": "Nepavyko pakeisti pasirinktų procesų atminties prioriteto. {error}",
+      "done": {
+        "one": "{count} proceso atminties prioritetas nustatytas į „{priority}“.",
+        "few": "{count} procesų atminties prioritetas nustatytas į „{priority}“.",
+        "many": "{count} proceso atminties prioritetas nustatytas į „{priority}“.",
+        "other": "{count} procesų atminties prioritetas nustatytas į „{priority}“."
+      }
+    },
+    "efficiency": {
+      "on": {
+        "failed": "Nepavyko įjungti pasirinktų procesų efektyvumo režimo. {error}",
+        "done": {
+          "one": "Įjungtas {count} proceso efektyvumo režimas.",
+          "few": "Įjungtas {count} procesų efektyvumo režimas.",
+          "many": "Įjungtas {count} proceso efektyvumo režimas.",
+          "other": "Įjungtas {count} procesų efektyvumo režimas."
+        }
+      },
+      "off": {
+        "failed": "Nepavyko išjungti pasirinktų procesų efektyvumo režimo. {error}",
+        "done": {
+          "one": "Išjungtas {count} proceso efektyvumo režimas.",
+          "few": "Išjungtas {count} procesų efektyvumo režimas.",
+          "many": "Išjungtas {count} proceso efektyvumo režimas.",
+          "other": "Išjungtas {count} procesų efektyvumo režimas."
+        }
+      }
+    },
+    "cores": {
+      "failed": "Nepavyko pakeisti branduolių, kuriuose veikia pasirinkti procesai. {error}",
+      "done": "Pasirinkti procesai dabar naudoja šiuos branduolius: {cores}.",
+      "lifted": "Pasirinkti procesai vėl gali naudoti visus branduolius.",
+      "undone": "Pasirinktų procesų branduolių pakeitimas atšauktas.",
+      "held": "Kai kuriems pasirinktiems procesams galioja ir kitas apribojimas. Branduoliai, kuriuos jie iš tikrųjų gali naudoti: {cores}.",
+      "confined": "Pasirinktų procesų giminingumo apribojimas pašalintas, bet kai kurie, kol nebus paleisti iš naujo, gali naudoti tik dabartinės procesoriaus grupės branduolius."
+    }
+  },
+  "window": {
+    "failed": "Nepavyko valdyti {name} lango. {error}",
+    "error": {
+      "accessDenied": "Prieiga uždrausta. Paleiskite Argus administratoriaus teisėmis ir bandykite dar kartą.",
+      "accessDeniedPrivileged": "Langas atmetė operaciją net su administratoriaus teisėmis.",
+      "windowRejected": "Langas atmetė operaciją.",
+      "notFound": "Langas uždarytas arba procesas baigė darbą.",
+      "refused": "Argus neleidžia valdyti šio lango."
+    }
+  },
+  "error": {
+    "accessDenied": "Prieiga uždrausta. Įjunkite privilegijuotą paslaugą Nustatymuose arba paleiskite Argus administratoriaus teisėmis.",
+    "accessDeniedPrivileged": "Windows atmetė operaciją net su administratoriaus teisėmis. Windows arba saugos programinė įranga gali saugoti šį procesą.",
+    "serviceOutdated": "Prieiga uždrausta. Privilegijuotos paslaugos versija nesuderinama; atnaujinkite paslaugą ir bandykite dar kartą.",
+    "refused": "Argus neleidžia šios operacijos su šiuo procesu.",
+    "notFound": "Procesas jau baigė darbą.",
+    "notFoundNamed": "{name} jau baigė darbą."
+  },
+  "cores": {
+    "failed": "Nepavyko pakeisti branduolių, kuriuose veikia {name}. {error}",
+    "partial": {
+      "one": "Pakeisti {count} proceso branduoliai; nepakeista: {failed}: {error}",
+      "few": "Pakeisti {count} procesų branduoliai; nepakeista: {failed}: {error}",
+      "many": "Pakeisti {count} proceso branduoliai; nepakeista: {failed}: {error}",
+      "other": "Pakeisti {count} procesų branduoliai; nepakeista: {failed}: {error}"
+    },
+    "done": "{name} dabar naudoja šiuos branduolius: {cores}.",
+    "lifted": "{name} vėl gali naudoti visus branduolius.",
+    "undone": "{name} branduolių pakeitimas atšauktas.",
+    "held": "{name} galioja ir kitas apribojimas. Branduoliai, kuriuos galima iš tikrųjų naudoti: {cores}.",
+    "confined": "{name} giminingumo apribojimas pašalintas, bet kol nebus paleista iš naujo, galima naudoti tik dabartinės procesoriaus grupės branduolius."
+  }
+}

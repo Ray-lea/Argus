@@ -1,0 +1,134 @@
+{
+  "loadingProcesses": "Skaitomi procesai…",
+  "nav": {
+    "expand": "Išskleisti navigaciją",
+    "collapse": "Suskleisti navigaciją",
+    "resize": "Keisti navigacijos dydį"
+  },
+  "page": {
+    "processes": "Procesai",
+    "performance": "Našumas",
+    "services": "Paslaugos",
+    "startup": "Paleistis",
+    "network": "Ryšiai",
+    "history": "Istorija",
+    "components": "Komponentai",
+    "settings": "Nustatymai",
+    "about": "Apie"
+  },
+  "pageTitle": "{page} (Ctrl+{key})",
+  "elevation": {
+    "admin": "Administratorius",
+    "service": "Privilegijuota paslauga",
+    "standard": "Standartinis naudotojas"
+  },
+  "interval": {
+    "label": "Atnaujinimo dažnis",
+    "option": "Kas {seconds} sek."
+  },
+  "background": {
+    "notice": {
+      "minimized": "Kol langas buvo minimizuotas, Argus atsinaujindavo kas {to} sek. vietoj kas {from} sek., kad taupytų išteklius.",
+      "tray": "Kol Argus buvo dėkle, jis atsinaujindavo kas {to} sek. vietoj kas {from} sek., kad taupytų išteklius.",
+      "adjust": "Koreguoti",
+      "quiet": "Nepriminti"
+    }
+  },
+  "pause": "Pristabdyti atnaujinimus",
+  "resume": "Tęsti atnaujinimus",
+  "window": {
+    "onTop": "Visada viršuje",
+    "onTopOff": "Išjungti „visada viršuje“"
+  },
+  "more": {
+    "label": "Daugiau veiksmų",
+    "runTask": "Vykdyti naują užduotį…",
+    "fileLock": "Rasti procesus, naudojančius failą…",
+    "fileLockDetail": "Arba numeskite failus",
+    "rules": "Procesų taisyklės…",
+    "exportCsv": "Eksportuoti dabartinį puslapį kaip CSV…",
+    "csvFile": "CSV failai",
+    "csvSaved": "CSV failas eksportuotas.",
+    "csvFailed": "Nepavyko išsaugoti CSV failo. Patikrinkite, ar aplankas įrašomas ir failas nenaudojamas.",
+    "csvRows": {
+      "one": "{count} eilutė",
+      "few": "{count} eilutės",
+      "many": "{count} eilutės",
+      "other": "{count} eilučių"
+    }
+  },
+  "details": {
+    "label": "Išsami informacija",
+    "mode": {
+      "open": "Visada rodyti",
+      "auto": "Rodyti pažymėjus procesą",
+      "closed": "Slėpti"
+    },
+    "current": "Išsami informacija: {mode}",
+    "next": "Spustelėkite „{mode}“; dešiniuoju mygtuku pasirinkite"
+  },
+  "search": {
+    "processes": "Ieškoti pavadinimo, PID, kelio ar paslaugos",
+    "short": "Ieškoti",
+    "clear": "Valyti paiešką",
+    "suggest": {
+      "fields": "Filtravimo laukai",
+      "values": "Lauko {field} reikšmės:",
+      "hint": "Tarpas reiškia IR, | reiškia ARBA · Tab užbaigia",
+      "window": "Lango pavadinimas",
+      "user": "Naudotojas",
+      "port": "Vietinis arba nuotolinis prievadas",
+      "address": "Vietinis arba nuotolinis adresas",
+      "account": "Prisijungimo paskyra",
+      "entry": "Įrašo pavadinimas",
+      "frozen": "Užšaldyta"
+    }
+  },
+  "viewMode": {
+    "apps": {
+      "label": "Programos"
+    },
+    "tree": {
+      "label": "Medis"
+    },
+    "list": {
+      "label": "Sąrašas"
+    },
+    "treemap": {
+      "label": "Pasiskirstymas"
+    }
+  },
+  "status": {
+    "threads": "Gijos",
+    "handles": "Rankenėlės",
+    "cached": "Talpykloje",
+    "pagedPool": "Puslapių telkinys",
+    "uptime": "Veikimo laikas",
+    "orderHeld": "Rūšiavimas pristabdytas",
+    "orderHeldHint": "Žymeklis yra virš procesų sąrašo: eilutės išlaiko vietas, kol rodmenys atnaujinami, ir persirūšiuoja žymekliui palikus sąrašą.",
+    "paused": "Atnaujinimai pristabdyti",
+    "holdHint": "Laikykite Ctrl Procesų arba Našumo puslapyje, kad trumpai pristabdytumėte",
+    "interval": "Atnaujinama kas {seconds} sek.",
+    "version": "v{version}",
+    "versionHint": "Argus {version} · {build}\nSpustelėkite, kad pamatytumėte šios versijos naujienas; dešiniuoju mygtuku kopijuokite versijos numerį"
+  },
+  "star": {
+    "title": "Pažymėkite Argus žvaigždute GitHub",
+    "body": "Argus yra nemokamas ir atvirojo kodo. Žvaigždutė GitHub padeda daugiau žmonių jį rasti ir tęsti kūrimą.",
+    "open": "Žvaigždutė GitHub",
+    "quiet": "Nepriminti",
+    "off": "Priminimas apie žvaigždutę išjungtas. Jį vėl galima įjungti Nustatymuose.",
+    "settings": "Atidaryti nustatymus"
+  },
+  "portable": {
+    "title": "Tai nešiojamoji versija",
+    "body": "Nešiojamoji versija neturi atnaujinimų programoje, nuorodos meniu Pradėti ar „Windows“ pašalinimo įrašo. Jei įjungiate privilegijuotą paslaugą, administratoriaus paleistį ar Task Manager pakeitimą, prieš trindami vykdomąjį failą išvalykite juos Nustatymuose; kasdieniam naudojimui rekomenduojamas diegimo programa (nustatymai ir istorija išsaugomi).",
+    "website": "Atsisiųsti iš svetainės",
+    "github": "Atsisiųsti iš GitHub"
+  },
+  "pickWindow": {
+    "label": "Rasti lango procesą",
+    "hint": "Paspauskite ir vilkite ant lango, tada atleiskite, kad rastumėte jo procesą",
+    "dragNotice": "Paspauskite ir vilkite kryžmę ant tikslinio lango, tada atleiskite, kad rastumėte jo procesą."
+  }
+}

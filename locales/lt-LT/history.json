@@ -1,0 +1,427 @@
+{
+  "metric": {
+    "peak": "Didžiausia {value}"
+  },
+  "copied": {
+    "name": "pavadinimas",
+    "namePid": "pavadinimas ir PID"
+  },
+  "noRecordAt": "Šiuo momentu įrašų nėra",
+  "earliest": "Anksčiausias įrašas",
+  "note": "Paprastai įrašoma kas 5 sekundes arba rečiau, jei foninis mėginių ėmimas lėtesnis. Visi mėginiai pasiekiami už paskutines 10 minučių.",
+  "off": "Istorijos įrašymas išjungtas. <link>Atidaryti nustatymus</link>",
+  "watch": {
+    "title": "Proceso stebėjimas",
+    "empty": "Pasirinkite „Stebėti procesą“ proceso kontekstiniame meniu arba išsamiuose duomenyse, kad toliau būtų įrašomi programos atminties, CPU, GPU, disko ir tinklo rodmenys, net žemiau pagrindinio sąrašo.",
+    "openProcesses": "Eiti į Procesus",
+    "start": "Stebėti procesą",
+    "stop": "Stabdyti įrašymą",
+    "delete": "Ištrinti įrašą",
+    "note": "Įrašai saugomi iki 7 dienų; paleidus Argus iš naujo, stebėjimą reikia pradėti iš naujo.",
+    "metric": {
+      "memory": "Privatus darbinis rinkinys",
+      "commit": "Privatus patvirtinimas"
+    },
+    "state": {
+      "recording": "Įrašoma",
+      "gap": "Nėra galiojančio mėginio",
+      "exited": "Šis egzempliorius baigė darbą",
+      "stopped": "Įrašymas sustabdytas",
+      "interrupted": "Įrašymas nutrauktas; netęsiamas",
+      "limit": "Pasiektas įrašymo limitas"
+    },
+    "error": {
+      "unavailable": "Mėginių ėmiklis laiku neatsakė. Rezultatas nežinomas; prieš bandydami dar kartą patikrinkite įrašymo būseną.",
+      "identity": "Pasirinkto egzemplioriaus patvirtinti nepavyko. Atnaujinkite ir bandykite dar kartą.",
+      "access": "Šio egzemplioriaus su dabartinėmis teisėmis perskaityti negalima.",
+      "existing": "Stebėjimas jau yra. Prieš pradėdami kitą, sustabdykite ir ištrinkite jį.",
+      "missing": "Stebėjimo nėra.",
+      "storage": "Įrašo perskaityti ar įrašyti nepavyko. Įrašymas sustabdytas.",
+      "invalid": "Įrašas pažeistas arba naudoja nepalaikomą formatą. Jį galima ištrinti."
+    },
+    "runSummary": "Rodoma paleidimų: {shown}/{total}; šiame paleidime išsaugota taškų: {points}",
+    "damaged": "Kai kurie įrašai pažeisti. Paveikti intervalai tušti.",
+    "earlierRuns": "Ankstesni paleidimai",
+    "latestRuns": "Naujausi paleidimai",
+    "waiting": "Laukiama kito paleidimo",
+    "liveCount": "Veikia: {count}",
+    "unconfirmed": "Nepavyko patvirtinti {count} to paties pavadinimo egzempliorių; bandoma dar kartą kas minutę.",
+    "column": {
+      "pid": "PID",
+      "started": "Paleista",
+      "last": "Paskutinis įrašas",
+      "duration": "Trukmė",
+      "points": "Įrašai",
+      "state": "Būsena"
+    }
+  },
+  "instanceUnavailable": "Įrašytas {name} egzempliorius (PID {pid}) baigė darbą arba jo tapatybės patvirtinti negalima.",
+  "range": {
+    "5m": "5 minutės",
+    "1h": "1 valanda",
+    "3h": "3 valandos",
+    "6h": "6 valandos",
+    "1d": "1 diena",
+    "3d": "3 dienos",
+    "7d": "7 dienos",
+    "30d": "30 dienų",
+    "all": "Visi",
+    "custom": "Pasirinktinis",
+    "customMenu": "Pasirinktinis…"
+  },
+  "now": "Dabar",
+  "withOffset": "{time} ({offset})",
+  "live": {
+    "on": "Tiesiogiai",
+    "onTitle": "Pristabdyti naujausių rodmenų sekimą",
+    "off": "Grįžti prie naujausių",
+    "offTitle": "Tęsti naujausių rodmenų sekimą (dešiniuoju mygtuku spustelėkite diagramą arba paspauskite End)"
+  },
+  "toast": {
+    "latest": "Grįžta prie naujausių",
+    "paused": "Naujinimai pristabdyti"
+  },
+  "menu": {
+    "band": "Rodyti diapazoną nuo mažiausios iki didžiausios",
+    "settings": "Istorijos nustatymai…",
+    "needsService": "Reikia privilegijuotos paslaugos",
+    "notRecorded": "Neįrašoma",
+    "curve": "Rodyti kreivę diagramoje",
+    "curveOff": "Pašalinti kreivę iš diagramos",
+    "copy": "Kopijuoti pavadinimą ir PID",
+    "none": "Nėra",
+    "showTitle": "Rodyti dabartinėje juostoje",
+    "addTitle": "Pridėti juostą",
+    "overlayTitle": "Uždėti antrą rodmenį (dešinė ašis)",
+    "byService": "Teikia privilegijuota paslauga"
+  },
+  "group": {
+    "cpu": "Procesorius",
+    "memory": "Atmintis",
+    "disk": "Saugykla",
+    "network": "Tinklas",
+    "gpu": "Grafika",
+    "battery": "Akumuliatorius",
+    "system": "Sistema"
+  },
+  "reading": {
+    "long": {
+      "cpu": "CPU naudojimas",
+      "memUsed": "Naudojama atmintis",
+      "disk": "Disko skaitymas ir rašymas",
+      "network": "Tinklo siuntimas ir gavimas",
+      "gpu": "GPU naudojimas",
+      "battery": "Akumuliatoriaus įkrova",
+      "cpuKernel": "CPU branduolio laikas",
+      "cpuClock": "CPU sparta",
+      "cpuPower": "CPU paketo galia",
+      "cpuTemp": "CPU temperatūra",
+      "cpuVoltage": "CPU branduolio įtampa",
+      "commitUsed": "Patvirtinta atmintis",
+      "memCached": "Talpyklos atmintis",
+      "memCompressed": "Suspausta atmintis",
+      "pagedPool": "Puslapiuotas telkinys",
+      "nonpagedPool": "Nepuslapiuotas telkinys",
+      "memoryTemp": "Atminties temperatūra",
+      "batteryRate": "Akumuliatoriaus įkrovimo ir iškrovimo galia",
+      "batteryVoltage": "Akumuliatoriaus įtampa",
+      "batteryTemp": "Akumuliatoriaus temperatūra",
+      "processes": "Procesai",
+      "threads": "Gijos",
+      "handles": "Rankenėlės"
+    },
+    "short": {
+      "cpuKernel": "Branduolio laikas",
+      "cpuClock": "CPU sparta",
+      "cpuPower": "CPU galia",
+      "cpuTemp": "CPU temp.",
+      "cpuVoltage": "CPU įtampa",
+      "commitUsed": "Patvirtinta",
+      "memCached": "Talpykloje",
+      "memCompressed": "Suspausta",
+      "pagedPool": "Puslapiuotas telkinys",
+      "nonpagedPool": "Nepuslapiuotas telkinys",
+      "memoryTemp": "Atminties temp.",
+      "batteryRate": "Akumuliatoriaus galia",
+      "batteryVoltage": "Akumuliatoriaus įtampa",
+      "batteryTemp": "Akumuliatoriaus temp."
+    }
+  },
+  "device": {
+    "fan": "Ventiliatorius {name}",
+    "diskOf": "{name} skaitymas ir rašymas",
+    "nicOf": "{name} siuntimas ir gavimas",
+    "diskActive": "{name} aktyvus laikas",
+    "diskResponse": "{name} vidutinis atsako laikas",
+    "deviceTemp": "{name} temperatūra",
+    "gpuUtil": "{name} naudojimas",
+    "gpuDedicated": "{name} skirtoji GPU atmintis",
+    "gpuShared": "{name} bendra GPU atmintis",
+    "gpuPower": "{name} galia",
+    "gpuClock": "{name} sparta",
+    "gpuHotspot": "{name} karščiausio taško temperatūra",
+    "gpuMemoryTemp": "{name} VRAM temperatūra",
+    "gpuFan": "{name} ventiliatorius"
+  },
+  "part": {
+    "read": "Skaitymas",
+    "write": "Rašymas",
+    "receive": "Gavimas",
+    "send": "Siuntimas"
+  },
+  "gap": {
+    "sleep": "Miegas",
+    "shutdown": "Išjungta arba paleista iš naujo",
+    "notRunning": "Argus neveikė",
+    "off": "Įrašymas išjungtas",
+    "unknown": "Įrašų nėra",
+    "tip": "Įrašų nėra: {reason}",
+    "missing": "Nėra galiojančio mėginio"
+  },
+  "duration": {
+    "seconds": {
+      "one": "{count} sekundė",
+      "few": "{count} sekundės",
+      "many": "{count} sekundės",
+      "other": "{count} sekundžių"
+    },
+    "minutes": {
+      "one": "{count} minutė",
+      "few": "{count} minutės",
+      "many": "{count} minutės",
+      "other": "{count} minučių"
+    },
+    "hoursMinutes": "{hours} val. {minutes} min.",
+    "daysHours": "{days} d. {hours} val."
+  },
+  "drop": {
+    "overlay": "Uždėti šioje juostoje (dešinė ašis)",
+    "lane": "Nauja juosta",
+    "move": "Perkelti čia"
+  },
+  "lane": {
+    "add": "Juosta",
+    "addTitle": "Pridėti juostą",
+    "grip": "Vilkite tvarkai pakeisti",
+    "remove": "Pašalinti šią juostą"
+  },
+  "overlay": {
+    "add": "Uždėjimas",
+    "addTitle": "Uždėti antrą rodmenį dešinėje ašyje",
+    "shared": "Dalijasi kairiąja ašimi",
+    "right": "Dešinė ašis",
+    "remove": "Pašalinti uždėjimą",
+    "change": "Keisti uždėtą rodmenį"
+  },
+  "unrecorded": {
+    "title": "{name} įrašų nėra",
+    "hint": "Reikalingas įrenginys ar skaitiklis gali būti nepasiekiamas.",
+    "serviceTitle": "{name} reikia privilegijuotos paslaugos",
+    "serviceHint": "Įrašymas prasideda su kitu mėginiu įjungus paslaugą. Ankstesni intervalai lieka tušti.",
+    "install": "Įdiegti privilegijuotą paslaugą…",
+    "sensorsState": "Branduolio jutikliai: {state}",
+    "sensorsOff": "Branduolio jutikliai išjungti"
+  },
+  "tip": {
+    "second": "Rodmuo kas sekundę",
+    "every": "Rodmuo kas {seconds} s",
+    "frame": "5 sekundžių įrašas",
+    "average": "Vidurkis",
+    "allGpus": "Naudojimas visuose GPU (neįrašoma pagal GPU)",
+    "gpuMemoryPeaks": "Visi GPU adapteriai · procesų VRAM didžiausių verčių suma",
+    "hint": "Spustelėkite prisegti · Dešiniuoju mygtuku naujausi · Esc išvalyti",
+    "otherPrograms": {
+      "one": "Dar {count} programa",
+      "few": "Dar {count} programos",
+      "many": "Dar {count} programos",
+      "other": "Dar {count} programų"
+    }
+  },
+  "tab": {
+    "add": "Rodyti naujoje juostoje",
+    "title": "Spustelėkite rodyti dabartinėje juostoje; vilkite ant diagramos uždėti arba pridėti juostą",
+    "more": "Daugiau rodmenų"
+  },
+  "table": {
+    "latest": "Procesai {time} (naujausi)",
+    "moment": "Procesai {time}",
+    "range": "Procesai iš {range}",
+    "pid": "PID {pid}",
+    "lastSeen": "Kada Argus paskutinį kartą matė veikiant: {mark}",
+    "loading": "Skaitoma…",
+    "modeMoment": "Momentas",
+    "modeRange": "Diapazonas",
+    "columns": "Stulpeliai",
+    "chooser": {
+      "moment": "„Momento“ stulpeliai",
+      "range": "„Diapazono“ stulpeliai"
+    },
+    "trend": "Tendencijų mini diagramos",
+    "resetColumns": "Atkurti numatytuosius stulpelius",
+    "rest": {
+      "one": "Dar {count} procesas",
+      "few": "Dar {count} procesai",
+      "many": "Dar {count} proceso",
+      "other": "Dar {count} procesų"
+    },
+    "search": "Ieškoti procesų",
+    "emptyRange": "Šiame diapazone procesų neįrašyta",
+    "netService": "Tinklo naudojimo įrašymui pagal procesą su standartinėmis teisėmis reikia privilegijuotos paslaugos.",
+    "live": "Naujausi procesai"
+  },
+  "column": {
+    "moment": {
+      "cpu": "CPU",
+      "mem": "Atmintis",
+      "disk": "Diskas",
+      "diskRead": "Disko skaitymas",
+      "diskWrite": "Disko rašymas",
+      "io": "I/O",
+      "net": "Tinklas",
+      "gpu": "GPU",
+      "gpuMem": "Skirtoji GPU atmintis",
+      "power": "Energijos naudojimas",
+      "threads": "Gijos",
+      "handles": "Rankenėlės"
+    },
+    "range": {
+      "cpu": "Vidutinis CPU",
+      "cpuMax": "Didžiausias CPU",
+      "mem": "Didžiausia atmintis",
+      "disk": "Disko nuskaityta ir įrašyta",
+      "diskRead": "Disko nuskaityta",
+      "diskWrite": "Disko įrašyta",
+      "io": "Perduota I/O",
+      "net": "Perduotas tinklas",
+      "gpu": "Vidutinis GPU",
+      "gpuMem": "Didžiausia skirtoji GPU atmintis",
+      "power": "Energijos naudojimas",
+      "seen": "Įrašytas laikas",
+      "threads": "Gijos",
+      "handles": "Rankenėlės"
+    },
+    "trend": "Tendencija · {name}",
+    "trendTitle": "Pokytis pasirinktame diapazone, viršutinės juostos rodmenyje"
+  },
+  "trend": {
+    "cpu": "CPU",
+    "mem": "Atmintis",
+    "disk": "Diskas",
+    "net": "Tinklas",
+    "gpu": "GPU"
+  },
+  "clearCursor": "Išvalyti žymeklį (Esc)",
+  "selection": {
+    "zoom": "Priartinti pasirinkimą"
+  },
+  "copy": {
+    "text": "{name} (PID {pids})"
+  },
+  "error": {
+    "directory": "Pasirinkite įrašomą aplanką, nurodytą visu keliu; nauja ir dabartinė vieta negali būti viena kitoje.",
+    "standardRights": "Argus su standartinėmis teisėmis negali rašyti į šį aplanką, todėl paleidus standartinėmis teisėmis istorija nebūtų išsaugoma. Pasirinkite kitą aplanką.",
+    "move": "Istorijos perkelti nepavyko. Patikrinkite, ar paskirties vietoje nėra failų tais pačiais pavadinimais, ir abiejų aplankų prieigos teises.",
+    "save": "Istorijos nustatymų išsaugoti nepavyko.",
+    "open": "Istorijos aplanko Failų naršyklėje atidaryti nepavyko.",
+    "clear": "Istorijos išvalyti nepavyko. Patikrinkite aplanko teises ir ar jo failai nenaudojami."
+  },
+  "picker": {
+    "title": "Pasirinktinis laiko diapazonas",
+    "last5m": "Paskutinės 5 minutės",
+    "last15m": "Paskutinės 15 minučių",
+    "last1h": "Paskutinė valanda",
+    "last6h": "Paskutinės 6 valandos",
+    "last24h": "Paskutinės 24 valandos",
+    "today": "Šiandien",
+    "yesterday": "Vakar",
+    "last7d": "Paskutinės 7 dienos",
+    "last30d": "Paskutinės 30 dienų",
+    "all": "Visi įrašai",
+    "month": "{month} {year}",
+    "weekdays": "Pr An Tr Kt Pn Št Sk",
+    "start": "Pradžia",
+    "end": "Pabaiga",
+    "apply": "Taikyti",
+    "follow": "Sekti naujausius įrašus, kai baigiama dabar",
+    "overview": "Rodyti 30 dienų apžvalgą ir įvykius",
+    "dayTip": {
+      "one": "{date} · įrašyta {count} valanda · CPU vidurkis {cpu}",
+      "few": "{date} · įrašytos {count} valandos · CPU vidurkis {cpu}",
+      "many": "{date} · įrašyta {count} valandos · CPU vidurkis {cpu}",
+      "other": "{date} · įrašyta {count} valandų · CPU vidurkis {cpu}"
+    },
+    "error": {
+      "format": "Įveskite laikus kaip {example}",
+      "order": "Pabaiga turi būti vėliau nei pradžia",
+      "none": "Tada nieko neįrašyta (pirmasis įrašas iš {first})",
+      "empty": "Įrašų dar nėra"
+    },
+    "heatTitle": "30 dienų apžvalga",
+    "heatHint": "Vienas langelis per valandą",
+    "noRecord": "Įrašų nėra",
+    "heat": {
+      "cpu": "CPU naudojimas",
+      "gpu": "GPU naudojimas",
+      "mem": "Atminties naudojimas",
+      "temp": "CPU temperatūra",
+      "net": "Tinklo gavimas"
+    },
+    "eventsTitle": "Įvykiai",
+    "eventsCount": {
+      "one": "{range} · {count} įvykis",
+      "few": "{range} · {count} įvykiai",
+      "many": "{range} · {count} įvykio",
+      "other": "{range} · {count} įvykių"
+    },
+    "noEvents": "Pasirinktomis dienomis įvykių nėra",
+    "eventsLoading": "Ieškoma įvykių…",
+    "filter": {
+      "all": "Visi",
+      "cpu": "CPU",
+      "temp": "Temperatūra",
+      "mem": "Atmintis",
+      "gpu": "GPU",
+      "net": "Tinklas",
+      "disk": "Diskas",
+      "gap": "Įrašų nėra"
+    },
+    "event": {
+      "cpu": "Didelė CPU apkrova",
+      "temp": "CPU per karštas",
+      "mem": "Atminties spaudimas",
+      "gpu": "Ilga didelė GPU apkrova",
+      "net": "Didelis atsisiuntimas",
+      "disk": "Užimtas diskas"
+    },
+    "eventPeak": "{time} · didžiausia {peak}"
+  },
+  "chooser": {
+    "search": "Ieškoti rodmenų",
+    "all": "Visi",
+    "empty": "Atitinkančių rodmenų nėra"
+  },
+  "devicePart": {
+    "diskOf": "Skaitymas ir rašymas",
+    "diskActive": "Aktyvus laikas",
+    "diskResponse": "Vidutinis atsako laikas",
+    "deviceTemp": "Temperatūra",
+    "nicOf": "Siuntimas ir gavimas",
+    "gpuUtil": "Naudojimas",
+    "gpuDedicated": "Skirtoji GPU atmintis",
+    "gpuShared": "Bendra GPU atmintis",
+    "gpuPower": "Galia",
+    "gpuClock": "Sparta",
+    "gpuHotspot": "Karščiausio taško temperatūra",
+    "gpuMemoryTemp": "VRAM temperatūra",
+    "gpuFan": "Ventiliatorius"
+  },
+  "page": {
+    "system": "Sistemos istorija"
+  },
+  "notSaved": {
+    "denied": "Istorija neišsaugoma: Argus negali rašyti į istorijos aplanką.",
+    "full": "Istorija neišsaugoma: istorijos aplanko diskas pilnas.",
+    "other": "Istorija neišsaugoma: rašymas į istorijos aplanką nepavyko. Išsami informacija diagnostikos žurnale.",
+    "locate": "Keisti vietą"
+  }
+}

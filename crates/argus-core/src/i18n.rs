@@ -53,13 +53,15 @@ pub enum Locale {
     UkUa,
     #[serde(rename = "ar-SA")]
     ArSa,
+    #[serde(rename = "lt-LT")]
+    LtLt,
 }
 
 impl Locale {
     /// The catalog every other one is translated from, and the fallback for a
     /// missing key.
     pub const SOURCE: Locale = Locale::ZhCn;
-    pub const ALL: [Locale; 15] = [
+    pub const ALL: [Locale; 16] = [
         Self::ZhCn,
         Self::ZhTw,
         Self::EnUs,
@@ -75,6 +77,7 @@ impl Locale {
         Self::HeIl,
         Self::UkUa,
         Self::ArSa,
+        Self::LtLt,
     ];
 
     pub fn tag(self) -> &'static str {
@@ -94,6 +97,7 @@ impl Locale {
             Locale::HeIl => "he-IL",
             Locale::UkUa => "uk-UA",
             Locale::ArSa => "ar-SA",
+            Locale::LtLt => "lt-LT",
         }
     }
 
@@ -149,6 +153,7 @@ impl Locale {
             0x0d => Some(Self::HeIl),
             0x22 => Some(Self::UkUa),
             0x01 => Some(Self::ArSa),
+            0x27 => Some(Self::LtLt),
             _ => None,
         }
     }
@@ -478,6 +483,12 @@ fn plural(locale: Locale, count: &str) -> &'static str {
                 _ => "many",
             }
         }
+        Locale::LtLt if fraction => "many",
+        Locale::LtLt if n.fract() == 0. => match (integer % 10, integer % 100) {
+            (1, last) if !(11..=19).contains(&last) => "one",
+            (2..=9, last) if !(11..=19).contains(&last) => "few",
+            _ => "other",
+        },
         Locale::HeIl if !fraction && n.fract() == 0. && integer == 1 => "one",
         Locale::HeIl if !fraction && n.fract() == 0. && integer == 2 => "two",
         Locale::HeIl if integer == 0 && fraction => "one",

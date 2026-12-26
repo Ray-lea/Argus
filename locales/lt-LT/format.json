@@ -1,0 +1,17 @@
+{
+  "missing": "—",
+  "uptime": {
+    "days": "{days} d. {hours} val.",
+    "hours": "{hours} val. {minutes} min.",
+    "minutes": "{minutes} min. {seconds} sek."
+  },
+  "uptimeExact": "{days}<u>d.</u> {clock}",
+  "sinceBoot": "Sistemos paleidimo metu",
+  "monthDay": "{month} {day}",
+  "monthNames": "Sau Vas Kov Bal Geg Bir Lie Rgp Rgs Spa Lap Gru",
+  "dateTime": "{date}, {time}",
+  "range": {
+    "times": "{from} – {to}",
+    "dates": "{from} – {to}"
+  }
+}

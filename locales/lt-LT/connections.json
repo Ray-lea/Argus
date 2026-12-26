@@ -1,0 +1,62 @@
+{
+  "filter": {
+    "all": {
+      "label": "Visi"
+    },
+    "listen": {
+      "label": "Klausosi"
+    },
+    "established": {
+      "label": "Užmegzti"
+    }
+  },
+  "protocolFilter": {
+    "tcp": "TCP",
+    "tcp6": "TCPv6",
+    "udp": "UDP",
+    "udp6": "UDPv6"
+  },
+  "state": {
+    "listen": "Klausosi",
+    "established": "Užmegztas",
+    "synSent": "SYN išsiųsta",
+    "synReceived": "SYN gauta",
+    "finWait1": "Uždaroma",
+    "finWait2": "Uždaroma",
+    "closeWait": "Laukiama uždarymo",
+    "closing": "Uždaroma",
+    "lastAck": "Uždaroma",
+    "timeWait": "Laukimo laikas",
+    "closed": "Uždarytas"
+  },
+  "menu": {
+    "end": "Baigti {name}",
+    "close": "Uždaryti šį ryšį"
+  },
+  "copied": {
+    "local": "vietinis adresas",
+    "remote": "nuotolinis adresas"
+  },
+  "search": "Prievadas, adresas ar procesas, pvz., 8080",
+  "column": {
+    "process": "Procesas",
+    "protocol": "Protokolas",
+    "localAddress": "Vietinis adresas",
+    "localPort": "Vietinis prievadas",
+    "remoteAddress": "Nuotolinis adresas",
+    "remotePort": "Nuotolinis prievadas"
+  },
+  "exited": "Baigė darbą",
+  "unowned": "Nėra savininko proceso",
+  "loading": "Skaitomi ryšiai…",
+  "noMatch": "Atitinkančių ryšių nėra",
+  "noMatchPort": "Atitinkančių ryšių nėra: jokia programa nenaudoja prievado {port}",
+  "clearFilter": "Valyti filtrus",
+  "note": "Dukart spustelėkite ryšį, kad pereitumėte į jo procesą.",
+  "close": {
+    "failed": "Nepavyko uždaryti ryšio {local} → {remote}. {error}",
+    "error": {
+      "accessDeniedPrivileged": "Windows atmetė operaciją net su administratoriaus teisėmis."
+    }
+  }
+}

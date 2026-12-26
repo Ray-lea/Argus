@@ -1,0 +1,997 @@
+{
+  "sections": {
+    "language": "Kalba ir išvaizda",
+    "startup": "Paleidimas ir dėklas",
+    "hotkey": "Klaviatūros spartieji klavišai",
+    "privilege": "Leidimai",
+    "motion": "Animacijos",
+    "data": "Duomenys ir istorija",
+    "ai": "DI prieiga",
+    "rules": "Taisyklės",
+    "update": "Atnaujinimai",
+    "transfer": "Importavimas ir eksportavimas"
+  },
+  "toggle": {
+    "on": "Įjungta",
+    "off": "Išjungta"
+  },
+  "refreshStatus": "Atnaujinti būseną",
+  "errorHelp": "Kaip pataisyti",
+  "vitals": {
+    "title": "Procesų apžvalgos juosta",
+    "desc": "Automatinis režimas suskleidžia apžvalgos juostą, kai lange pritrūksta vietos.",
+    "auto": "Automatiškai",
+    "show": "Visada rodyti",
+    "hide": "Paslėpta"
+  },
+  "visibility": {
+    "title": "Sistemos procesų slėpimo taisyklės",
+    "desc": "Pritaikykite programas visada rodyti arba taip pat slėpti. Procesai ir Ryšiai naudoja šias taisykles; slėpimui įjungti naudokite įrankių juostos piktogramą."
+  },
+  "userGroups": {
+    "title": "Grupuoti procesus pagal vartotoją",
+    "desc": "Automatinis režimas grupuoja tik kai prisijungęs daugiau nei vienas vartotojas, įskaitant atjungtus seansus.",
+    "auto": "Automatiškai",
+    "on": "Visada grupuoti",
+    "off": "Niekada negrupuoti"
+  },
+  "holdOrder": {
+    "title": "Pristabdyti rūšiavimą laikant žymeklį",
+    "desc": "Rodmenys toliau atnaujinami; eilutės išrūšiuojamos iš naujo žymekliui palikus sąrašą."
+  },
+  "language": {
+    "title": "Rodymo kalba",
+    "notSaved": "Kalba pakeista, bet išsaugoti nepavyko; Argus kitą kartą paleidus gali grįžti prie ankstesnės kalbos. {error}"
+  },
+  "theme": {
+    "title": "Tema",
+    "system": "Tokia pat kaip Windows",
+    "light": "Šviesi",
+    "dark": "Tamsi",
+    "notSaved": "Tema pakeista, bet išsaugoti nepavyko; Argus kitą kartą paleidus gali grįžti prie ankstesnės temos. {error}"
+  },
+  "navigation": {
+    "title": "Naršymo vieta",
+    "desc": "Šoninėje srityje pagal numatytuosius nustatymus rodomos tik piktogramos; mygtukas ☰ jos viršutiniame kairiajame kampe ją išplečia.",
+    "side": "Šone",
+    "top": "Viršuje"
+  },
+  "startup": {
+    "autostart": {
+      "title": "Paleisti prisijungiant prie Windows",
+      "desc": "Paleidžiama tyliai sistemos dėkle.",
+      "portableNote": "Nešiojamoji versija įrašo šio vykdomojo failo kelią į paleidimą; prieš perkeldami ar ištrindami išjunkite.",
+      "error": "Paleidimo nustatymo pakeisti nepavyko: {error}"
+    },
+    "startPage": {
+      "title": "Numatytasis puslapis"
+    },
+    "trayPage": {
+      "title": "Vėl atidaryti iš dėklo",
+      "desc": "Taikoma vėl atidarant per dėklą ar spartųjį klavišą.",
+      "current": "Palikti dabartinį puslapį",
+      "default": "Atidaryti numatytąjį puslapį"
+    },
+    "closeToTray": {
+      "title": "Uždarius toliau veikti fone",
+      "desc": "Uždarius langą Argus lieka fone; užduočių juostos stebėjimas, darbalaukio stebėjimas, istorija ir taisyklės toliau veikia.",
+      "off": "Uždarius langą Argus išeina; užduočių juostos stebėjimas, darbalaukio stebėjimas, istorija ir taisyklės sustoja kartu.",
+      "error": "Nustatymo išsaugoti nepavyko: {error}"
+    }
+  },
+  "shortcuts": {
+    "title": "Klaviatūros spartieji klavišai",
+    "view": "Peržiūrėti sparčiuosius klavišus",
+    "scope": "Kasdieniai veiksmai, naršymas ir sąrašų spartieji klavišai.",
+    "global": "Visuotinis",
+    "globalHint": "Dabartinis nustatymas. Veikia ir naudojant kitas programas.",
+    "inputHint": "Programos spartieji klavišai kitų programų neveikia. Proceso užbaigimo spartieji klavišai neaktyvūs teksto laukuose, dialogo languose ir meniu.",
+    "disabled": "Neįjungta",
+    "navigation": "Perjungti puslapius",
+    "cyclePages": "Kitas / ankstesnis puslapis",
+    "pauseTitle": "Pristabdyti laikant",
+    "searchTitle": "Paieška",
+    "search": "Ieškoti dabartiniame puslapyje arba pereiti į procesų paiešką, kai puslapyje nėra paieškos lauko. Klavišas / taip pat veikia nerašant, o puslapyje Procesai raidės ar skaitmens rašymas pradeda paiešką.",
+    "runTask": "Paleisti programą arba atidaryti failą ar aplanką iš bet kurio puslapio. Ne rašant.",
+    "pause": "Laikyti atnaujinimams puslapiuose Procesai ar Našumas pristabdyti; atleidus grįžtama į ankstesnę būseną.",
+    "end": "Užbaigti pasirinktą procesą ar programų grupę, patvirtinus.",
+    "taskManager": "Atidaryti Argus, kai įjungtas Task Manager pakeitimas.",
+    "close": "Uždaryti nuorodą",
+    "table": "Kai sąrašas turi fokusą",
+    "select": "Pasirinkti ankstesnį / kitą elementą",
+    "page": "Pasirinkti vienu puslapiu aukštyn / žemyn",
+    "ends": "Pasirinkti pirmą / paskutinį elementą",
+    "selectRange": "Procesai: išplėsti pasirinkimą aukštyn / žemyn",
+    "selectAll": "Procesai: pasirinkti viską",
+    "pickRow": "Procesai: pridėti elementą prie pasirinkimo arba pašalinti",
+    "pickRange": "Procesai: pasirinkti kiekvieną elementą nuo paskutinio spustelėto iki šio",
+    "expand": "Procesai: suskleisti / išplėsti grupę ar kategoriją arba pasirinkti pirminį / antrinį",
+    "details": "Procesai: atidaryti išsamius duomenis",
+    "copyName": "Kopijuoti pasirinkimo pavadinimą",
+    "copyDetails": "Kopijuoti pasirinkimo išsamius duomenis",
+    "endTable": "Procesai: užbaigti pasirinkimą, patvirtinus",
+    "endDirect": "Procesai: užbaigti pasirinkimą be patvirtinimo",
+    "clear": "Išvalyti pasirinkimą; pirmiausia išvalyti procesų paiešką, jei aktyvi. Nieko neišvalius, sumažinti langą į užduočių juostą.",
+    "scrollSideways": "Žymekliui esant virš sąrašo, slinkti į šoną į kitus stulpelius",
+    "history": "Kai istorijos diagrama turi fokusą",
+    "time": "Pasirinkti ankstesnį / kitą laiko tašką",
+    "timeJump": "Judėti atgal / pirmyn didesniu kiekiu",
+    "timeFirst": "Pasirinkti ankstyviausią diagramos tašką",
+    "latest": "Grįžti prie naujausių rodmenų ir toliau atnaujinti",
+    "zoom": "Priartinti / nutolinti",
+    "zoomReset": "Rodyti visą intervalą",
+    "clearCursor": "Išvalyti žymeklį ir pasirinkimą",
+    "historyMouse": "Pelė istorijos diagramoje",
+    "mouse": {
+      "hover": "Laikyti žymeklį",
+      "hoverText": "Rodyti rodmenis ir procesus tuo metu",
+      "click": "Spustelėti",
+      "clickText": "Prisegti žymeklį; kai kreivė rodo vidurkius, pasirinkti spustelėtą atkarpą",
+      "drag": "Vilkėti diagramoje",
+      "dragText": "Pasirinkti intervalą",
+      "right": "Dešiniuoju pelės mygtuku spustelėti diagramą",
+      "rightText": "Grįžti prie naujausių rodmenų ir toliau atnaujinti",
+      "pin": "Spustelėti žymeklio žymę",
+      "pinText": "Išvalyti žymeklį ir pasirinkimą",
+      "wheel": "Ratukas",
+      "wheelText": "Priartinti laiko intervalą; rodant naujausius rodmenis, dešinysis kraštas lieka",
+      "shiftWheel": "Shift + ratukas",
+      "shiftWheelText": "Slinkti laiko intervalą ir pristabdyti atnaujinimus",
+      "ctrlClick": "Ctrl + spustelėjimas",
+      "shiftClick": "Shift + spustelėjimas",
+      "double": "Dukart spustelėti diagramą",
+      "doubleText": "Rodyti visą intervalą",
+      "navigator": "Vilkėti naršyklę",
+      "navigatorText": "Slinkti ar priartinti; tai tik pristabdo atnaujinimus ir niekada savaime negrįžta prie naujausių",
+      "divider": "Vilkėti liniją tarp juostų",
+      "dividerText": "Keisti juostų aukščius",
+      "grip": "Vilkėti rankenėlę kairėje juostos pavadinimo",
+      "gripText": "Pertvarkyti juostas",
+      "reading": "Vilkėti rodmenį ant diagramos",
+      "readingText": "Uždėti jį ant juostos arba pridėti juostą"
+    }
+  },
+  "hotkey": {
+    "title": "Rodyti ar slėpti Argus",
+    "help": "Paspauskite ir atleiskite klavišų derinį jam išsaugoti. Esc atšaukia; Backspace išjungia spartųjį klavišą.",
+    "recording": "Paspauskite naują klavišų derinį…",
+    "change": "Keisti",
+    "reset": "Atkurti numatytąjį",
+    "retry": "Bandyti dar kartą",
+    "confirmUse": "Vis tiek naudoti",
+    "rerecord": "Įrašyti dar kartą",
+    "done": {
+      "saved": "Išsaugota. Spartusis klavišas dabar {keys}",
+      "off": "Spartusis klavišas išjungtas; vėl įjunkite jungikliu."
+    },
+    "unknownKey": "Šis klavišas",
+    "hint": {
+      "order": "Pirmiausia laikykite modifikatorius (Ctrl, Alt, Shift ar Win), tada paspauskite kitą klavišą.",
+      "multipleKeys": "Visuotinis spartusis klavišas gali turėti tik vieną paprastą klavišą.",
+      "lockKey": "Caps Lock, Num Lock ir Scroll Lock nėra derinio dalis ir nepaisomi.",
+      "maybeTaken": "Jei paspaudus derinį nieko nevyksta, Windows ar kita programa gali jį naudoti."
+    },
+    "warning": {
+      "common": "{shortcut} turi savo naudojimą daugelyje programų. Kaip visuotinis spartusis klavišas, ten nustos veikti.",
+      "inApp": "{shortcut} perjungia puslapius ar ieško Argus. Kaip visuotinis spartusis klavišas, to nebedarys.",
+      "imeSwitch": "Ctrl+Space paprastai perjungia įvesties metodą. Kaip visuotinis spartusis klavišas, to nebedarys.",
+      "numpad": "Skaitmenų klaviatūros skaitmenys ir dešimtainis taškas paleidžia spartųjį klavišą tik kai įjungtas Num Lock.",
+      "printScreen": "{shortcut} gali konfliktuoti su Windows ekrano nuotrauka ar ekrano nuotraukų programa."
+    },
+    "error": {
+      "invalid": "{shortcut} negali būti naudojamas kaip spartusis klavišas: {reason}",
+      "taken": "{shortcut} naudoja Windows ar kita programa (galbūt kita veikianti Argus). Pasirinkite kitą derinį.",
+      "failed": "{shortcut} užregistruoti nepavyko (klaida {code}).",
+      "saveFailed": "Nustatymo išsaugoti nepavyko. Spartusis klavišas nepakeistas."
+    },
+    "issue": {
+      "invalid": "Derinys neatpažintas.",
+      "noKey": "Vien modifikatorių klavišai negali būti spartusis klavišas; pridėkite paprastą klavišą.",
+      "unsupported": "{key} negali būti naudojamas visuotiniame sparčiajame klaviše.",
+      "lockKey": "Caps Lock, Num Lock ir Scroll Lock negali būti derinio dalis.",
+      "needsModifier": "Deriniui reikia Ctrl, Alt ar Win (išskyrus F13–F24 ir Shift+F1–F11). Kiti tik Shift deriniai trukdytų rašyti kiekvienoje programoje.",
+      "reserved": "{shortcut} naudoja Windows ar dauguma programų.",
+      "taskManager": "Ctrl+Shift+Esc atidaro Task Manager. Kad atidarytų Argus, įjunkite „Pakeisti Task Manager“ Nustatymai → Leidimai.",
+      "editing": "{shortcut} naudojamas kopijavimui, įklijavimui ir kitam redagavimui."
+    }
+  },
+  "privilege": {
+    "desc": "Leidžia Argus, veikiančiai kaip standartinis vartotojas, valdyti sistemos procesus ir paslaugas bei rinkti duomenis, kuriems reikia administratoriaus leidimo.",
+    "statusDesc": "Argus automatiškai prisijungia prie paslaugos jai veikiant.",
+    "state": {
+      "busy": "Laukiama administratoriaus leidimo arba dirbama su paslauga…",
+      "checking": "Tikrinama paslaugos būsena…",
+      "unknown": "Būsenos šiuo metu perskaityti negalima",
+      "notInstalled": "Neįdiegta",
+      "connected": "Prisijungta · {version}",
+      "incompatible": "Veikia, nesuderinama versija",
+      "unreachable": "Veikia, bet šiuo metu prisijungti negalima",
+      "stopped": "Sustabdyta",
+      "startPending": "Paleidžiama",
+      "stopPending": "Stabdoma",
+      "unavailable": "Nepasiekiama",
+      "broken": "Pažeista",
+      "deletePending": "Šalinama"
+    },
+    "outdated": "Paslaugos versija {service} neatitinka Argus {app}. Spustelėkite Atnaujinti paslaugą.",
+    "incompatible": "Spustelėkite Atnaujinti paslaugą Argus atitinkančiai versijai įdiegti; tada Argus prie jos prisijungia.",
+    "install": {
+      "title": "Įjungti privilegijuotą paslaugą?",
+      "body": "Fono paslauga paleidžiama su Windows ir leidžia dabartinei Windows paskyrai, daugiau neprašant leidimo:\n· užbaigti, pristabdyti ar tęsti bet kurio vartotojo procesus (išskyrus kritinius sistemos procesus) ir keisti jų prioritetą, CPU branduolius ir efektyvumo režimą;\n· paleisti, stabdyti ir ištrinti bet kurią Windows paslaugą ir keisti jos paleidimo tipą, įskaitant saugumo programinės įrangos ir Windows Update paslaugas;\n· uždaryti bet kurį IPv4 TCP ryšį ir matyti kiekvieno proceso failų užraktus, tinklo srautą bei disko skaitymus ir įrašymus;\n· užklausti disko SMART ir branduolio jutiklių duomenis, tik skaityti.\n\nKitos programos šioje paskyroje taip pat gali iškviesti paslaugą, faktiškai suteikdamos dalines administratoriaus teises. Diekite tik asmeninėje paskyroje. Diegimui reikia administratoriaus leidimo ir bet kada galima pašalinti Nustatymuose.",
+      "portableWarning": "Naudojate nešiojamąją versiją, kuri neturi Windows pašalinimo įrašo. Diegimas užregistruoja automatiškai paleidžiamą paslaugą Program Files\\Argus Privileged; prieš ištrindami šį failą pašalinkite paslaugą arba naudokite „Išvalyti sistemos komponentus“ Nustatymuose. Kasdieniam naudojimui rekomenduojama diegimo programa.",
+      "action": "Įdiegti ir įjungti"
+    },
+    "uninstall": {
+      "title": "Pašalinti privilegijuotą paslaugą?",
+      "body": "{lead} Veiksmus su sistemos procesais ir paslaugomis tada riboja dabartiniai Argus leidimai. Pašalinimui reikia administratoriaus leidimo.",
+      "confirm": "Pašalinti paslaugą",
+      "action": "Pašalinti",
+      "leadRestore": "Windows Task Manager pirmiausia atkuriama, tada fono paslauga sustabdoma ir pašalinama.",
+      "leadNative": "Fono paslauga sustabdoma ir pašalinama.",
+      "leadOther": "Fono paslauga sustabdoma ir pašalinama; kitos programos Task Manager konfigūracija lieka nepakeista.",
+      "leadUnknown": "Jei Argus pakeitė Task Manager, Windows Task Manager pirmiausia atkuriama, tada fono paslauga sustabdoma ir pašalinama."
+    },
+    "start": "Paleisti paslaugą",
+    "update": "Atnaujinti paslaugą",
+    "ready": "Privilegijuota paslauga paruošta.",
+    "uninstalled": "Privilegijuota paslauga pašalinta.",
+    "broken": {
+      "repair": "Spustelėkite Pataisyti paslaugą paslaugos failams įdiegti iš naujo ir prisijungti iš naujo arba spustelėkite Pašalinti likusiai paslaugos registracijai pašalinti. Abiem reikia administratoriaus leidimo.",
+      "remove": "Spustelėkite Pašalinti likusiai paslaugos registracijai pašalinti; tada paslaugą galima įdiegti dar kartą. Pašalinimui reikia administratoriaus leidimo.",
+      "notice": "Privilegijuota paslauga pažeista ir paleisti negalima. Žr. Nustatymai → Leidimai.",
+      "view": "Peržiūrėti"
+    },
+    "stopped": "Privilegijuota paslauga sustojo, todėl branduolio jutiklių rodmenys nepasiekiami. Paleiskite ją dar kartą Nustatymai → Leidimai.",
+    "deletePending": "Paslauga pašalinta. Windows baigia ją šalinti uždarius programas, rodančias paslaugą, pvz., Paslaugų konsolę; atnaujinkite būseną patikrinti. Windows paleidimas iš naujo taip pat užbaigia pašalinimą.",
+    "repair": {
+      "title": "Pataisyti privilegijuotą paslaugą?",
+      "body": "Įgaliojimo įrašo nėra, todėl anksčiau įgaliotos paskyros patvirtinti negalima. Pataisymas įdiegia paslaugos failus iš naujo ir įgalioja dabartinę Windows paskyrą (kitos programos šioje paskyroje taip pat gali ją iškviesti; tęskite tik asmeninėje paskyroje). Bet kuris aktyvus Task Manager pakeitimas pirmiausia atkuriamas. Reikia administratoriaus leidimo.",
+      "confirm": "Pataisyti ir įjungti",
+      "action": "Pataisyti paslaugą"
+    }
+  },
+  "taskManager": {
+    "title": "Pakeisti Task Manager",
+    "desc": "Padaro, kad Ctrl+Shift+Esc ir kiti Task Manager spartieji klavišai atidarytų Argus.",
+    "confirm": {
+      "title": "Pakeisti Task Manager?",
+      "body": "Ctrl+Shift+Esc ir kiti Task Manager atidarymo būdai atidarys Argus. Pakeitimas taikomas visam kompiuteriui; kitos paskyros vis dar atidaro Windows Task Manager. Įjungimui reikia administratoriaus leidimo. Jei Argus paleisti nepavyksta, bandoma atidaryti integruotą Task Manager. Išsaugokite atskirą atkūrimo įrankį, kad pakeitimą būtų galima atšaukti, jei sąsaja ar paslauga negali veikti.",
+      "portableWarning": "Naudojate nešiojamąją versiją, kuri neturi Windows pašalinimo įrašo. Neištrinkite šio vykdomojo failo ar aplanko Argus Privileged, kol pakeitimas aktyvus, kitaip Task Manager spartieji klavišai neatidarys; pirmiausia atkurkite Windows Task Manager arba naudokite „Išvalyti sistemos komponentus“."
+    },
+    "enable": "Įjungti pakeitimą",
+    "restore": "Atkurti Windows Task Manager",
+    "openNative": "Vieną kartą atidaryti Windows Task Manager",
+    "openingNative": "Atidaroma…",
+    "openNativeHint": "Vieną kartą atidaro Windows Task Manager ir palieka dabartinį pakeitimo nustatymą.",
+    "openNativeFailed": "Windows Task Manager atidaryti nepavyko: {error}",
+    "enabled": "Task Manager pakeitimas įjungtas.",
+    "restored": "Windows Task Manager atkurta.",
+    "busy": "Taikomi Task Manager nustatymai…",
+    "checking": "Tikrinami Task Manager nustatymai…",
+    "unknown": "Pakeitimo būsenos perskaityti nepavyko",
+    "state": {
+      "disabled": "Naudojama Windows Task Manager",
+      "revoked": "Pakeitimas pašalintas",
+      "enabled": "Pakeista Argus",
+      "recoveryNeeded": "Reikia atkurti",
+      "conflict": "Sukonfigūruota kito"
+    },
+    "retry": "Atnaujinkite būseną ir bandykite dar kartą.",
+    "recovery": "Jei sąsaja neatsidaro, paleiskite atskirą atkūrimo įrankį: {path}"
+  },
+  "motion": {
+    "window": {
+      "title": "Lango perėjimai",
+      "desc": "Išblukinti langą rodant, slepiant, sumažinant ar atkuriant. Pagal numatytuosius nustatymus seka Windows Animacijos efektų nustatymą."
+    },
+    "ui": {
+      "title": "Sąsajos animacijos",
+      "desc": "Puslapių ir dialogo langų perėjimai, slenkanti pasirinkimo žymė ir piktogramų judėjimas. Pagal numatytuosius nustatymus seka Windows Animacijos efektų nustatymą."
+    },
+    "chart": {
+      "title": "Diagramų animacijos",
+      "desc": "Didesnis kadrų dažnis padaro diagramas sklandesnes, bet naudoja daugiau išteklių.",
+      "fluid": "Sklandu ({fps} fps)",
+      "balanced": "Subalansuota ({fps} fps)",
+      "pixel": "Energijos taupymas (pikselių žingsniai)",
+      "off": "Išjungta (vienas žingsnis mėginiui)"
+    },
+    "acceleration": {
+      "title": "Aparatūros spartinimas",
+      "desc": "Išjungus sąsają piešia CPU, o ne GPU, ir CPU naudojimas padidėja.",
+      "error": "Aparatūros spartinimo pakeisti nepavyko: {error}",
+      "recovery": "Ankstesnis paleidimas sustojo piešiant sąsają. Argus šiam seansui naudoja CPU. Jei kartojasi, išjunkite aparatūros spartinimą."
+    },
+    "gpu": {
+      "title": "Atvaizdavimo GPU",
+      "desc": "Pasirinkite, kuris GPU piešia sąsają, kai įjungtas aparatūros spartinimas. Pagal numatytuosius nustatymus seka sistemos pasirinkimą ir grįžta prie kito pasiekiamo GPU, jei pasirinktas GPU nepasiekiamas.",
+      "auto": "Automatiškai",
+      "numbered": "{name} #{index}",
+      "unavailable": "{name} (nepasiekiamas)",
+      "error": "Atvaizdavimo GPU pakeisti nepavyko: {error}"
+    },
+    "taskManager": {
+      "title": "Išblukti iš Task Manager sparčiųjų klavišų",
+      "desc": "Išblukinti langą, kai Ctrl+Shift+Esc, užduočių juostos meniu ar kitas Task Manager spartusis klavišas atidaro Argus. Išjungus langas pasirodo iš karto, net sistemai veikiant lėtai."
+    }
+  },
+  "data": {
+    "intervalDesc": "Trumpesni intervalai duoda smulkesnes diagramas, bet pati Argus naudoja daugiau išteklių.",
+    "minimized": {
+      "title": "Atnaujinimo dažnis sumažinus",
+      "desc": "Taikoma, kai langas sumažintas į užduočių juostą. Ilgesni intervalai sumažina fono apkrovą, o naujų procesų taisyklės ir istorijos mėginių ėmimas atitinkamai sulėtėja."
+    },
+    "tray": {
+      "title": "Atnaujinimo dažnis dėkle",
+      "desc": "Taikoma, kai Argus veikia fone su uždarytu ar dėkle paslėptu langu, ne kai langas sumažintas. Ilgesni intervalai sumažina fono apkrovą, o naujų procesų taisyklės ir istorijos mėginių ėmimas atitinkamai sulėtėja."
+    },
+    "background": {
+      "error": "Atnaujinimo dažnio išsaugoti nepavyko: {error}",
+      "fastHint": "Trumpesni nei 5 sekundžių intervalai padidina fono CPU naudojimą ir energijos sąnaudas."
+    },
+    "releaseHidden": {
+      "title": "Atlaisvinti atmintį paslėpus",
+      "desc": "Langui tiek laiko buvus sumažintam ar dėkle, Argus atlaisvina atmintį, kurią naudoja jos diagramos. Tada lango vėl atidarymas gali užtrukti akimirką.",
+      "option": "Po {minutes} min",
+      "never": "Niekada"
+    },
+    "byteUnit": {
+      "title": "Baitų vienetai",
+      "desc": "Atminties, saugyklos talpos, perdavimo dažnių ir kitų baitų kiekių vienetai. Bitų dažniai visada skaičiuojami 1000 kartotiniais.",
+      "iec": "Dvejetainiai IEC (1 MiB = 1024 KiB)",
+      "si": "Dešimtainiai SI (1 MB = 1000 KB)",
+      "traditional": "Tradiciniai (1 MB = 1024 KB)"
+    },
+    "netUnit": {
+      "title": "Tinklo greičio vienetas",
+      "desc": "Baitai atitinka disko greičių vienetą; bitai atitinka tinklo adapterio ryšio greičius ir plačiajuosčio ryšio planus."
+    },
+    "history": {
+      "title": "Įrašyti istoriją",
+      "on": "Paprastai kas 5 sekundes įrašo išteklių naudojimą ir viršutinius procesus. Duomenys lieka šiame kompiuteryje.",
+      "off": "Išjungta. Esami įrašai vis dar šalinami pagal išsaugojimo ribas arba gali būti išvalyti dabar.",
+      "error": "Istorijos nustatymo pakeisti nepavyko: {error}",
+      "saved": "Išsaugota istorija",
+      "counting": "Skaičiuojama…",
+      "size": "Naudojama {size}.",
+      "sizeSince": "Naudojama {size}, įrašai nuo {date}.",
+      "empty": "Įrašų dar nėra.",
+      "clear": "Išvalyti",
+      "confirm": {
+        "title": "Išvalyti istoriją?",
+        "body": "Visa įrašyta istorija ({size}) bus ištrinta. To atšaukti negalima."
+      },
+      "cleared": "Istorija išvalyta.",
+      "clearError": "Istorijos išvalyti nepavyko: {error}",
+      "record": {
+        "title": "Ką įrašyti",
+        "desc": "Rodmenys, kuriems reikia privilegijuotos paslaugos, įrašomi jai tapus pasiekiamai.",
+        "always": "Sistemos rodmenys",
+        "alwaysDesc": "CPU, atminties, diskų, tinklo, GPU ir baterijos bendri kiekiai",
+        "alwaysBadge": "Visada įrašoma",
+        "cpuExtra": "Procesorius",
+        "cpuExtraDesc": "Branduolio laikas, greitis, paketo galia",
+        "sensors": "Jutikliai",
+        "sensorsDesc": "CPU temperatūra, branduolio įtampa, ventiliatorių greičiai ir įrenginių temperatūros",
+        "memoryDetail": "Atminties išsamūs duomenys",
+        "memoryDetailDesc": "Įsipareigota, talpykloje, suspausta, puslapiuota ir nepuslapiuota sritis",
+        "counts": "Sistemos skaičiai",
+        "countsDesc": "Procesai, gijos, rankenėlės",
+        "disks": "Kiekvienas diskas",
+        "disksDesc": "Skaitymo ir įrašymo dažniai, aktyvus laikas, vidutinis atsako laikas",
+        "nics": "Kiekvienas tinklo adapteris",
+        "nicsDesc": "Gavimo ir siuntimo dažniai",
+        "gpus": "Kiekvienas GPU",
+        "gpusDesc": "Naudojimas, skirta GPU atmintis, galia",
+        "batteryDetail": "Baterijos išsamūs duomenys",
+        "batteryDetailDesc": "Įtampa ir temperatūra",
+        "processDisk": "Procesai: diskas",
+        "processDiskDesc": "Kiekvieno įrašyto proceso disko skaitymo ir įrašymo dažniai",
+        "processNetwork": "Procesai: tinklas",
+        "processNetworkDesc": "Kiekvieno įrašyto proceso siuntimo ir gavimo dažniai",
+        "processGpu": "Procesai: GPU atmintis ir skaičiai",
+        "processGpuDesc": "Skirta GPU atmintis, gijos, rankenėlės",
+        "processes": "Procesai kadre",
+        "processesDesc": "Daugiau procesų padaro intervalo reitingus išsamesnius ir įrašus didesnius",
+        "processes20": "Apie 20 (numatyta)",
+        "processes40": "Apie 40",
+        "processes0": "Visi aktyvūs procesai",
+        "estimate": "Su šiuo pasirinkimu visa įrašymo diena užima apie {size}."
+      },
+      "limit": {
+        "title": "Išsaugojimo ribos",
+        "time": "Laikas",
+        "space": "Vieta",
+        "none": "Be ribos",
+        "year": "1 metai",
+        "days": {
+          "one": "{count} diena",
+          "few": "{count} dienos",
+          "many": "{count} dienų",
+          "other": "{count} dienų"
+        },
+        "desc": "Nustačius abi, taikoma pirmoji pasiekta riba; seniausios dienos šalinamos pirmiausia.",
+        "estimate": {
+          "one": "Su dabartiniu įrašymu išsaugoma apie {count} diena ({by}, apie {size}).",
+          "few": "Su dabartiniu įrašymu išsaugomos apie {count} dienos ({by}, apie {size}).",
+          "many": "Su dabartiniu įrašymu išsaugoma apie {count} dienų ({by}, apie {size}).",
+          "other": "Su dabartiniu įrašymu išsaugoma apie {count} dienų ({by}, apie {size})."
+        },
+        "byTime": "ribota laiko",
+        "bySpace": "ribota vietos",
+        "unbounded": "Nenustačius nė vienos ribos, istorija toliau auga.",
+        "confirmTitle": "Sumažinti išsaugojimo ribą?",
+        "confirmBody": "Istorija už naujos ribos bus pašalinta, seniausios dienos pirmiausia. To atšaukti negalima.",
+        "apply": "Taikyti"
+      },
+      "detail": {
+        "title": "Senesnių įrašų išsamumas",
+        "full": "Išsaugoti visus 5 sekundžių įrašus",
+        "minute7": "Vienas per minutę po 7 dienų",
+        "minute30": "Vienas per minutę po 30 dienų",
+        "mergedDesc": "Sujungtos dienos išsaugo kiekvienos minutės vidurkį, piką ir užimčiausius procesus maždaug aštuntadaliu dydžio.",
+        "confirmTitle": "Sujungti senesnius įrašus?",
+        "confirmBody": {
+          "one": "Senesni nei {count} diena įrašai bus sujungti į vieną kadrą per minutę, išsaugant tik vidurkius, pikus ir užimčiausius procesus. To atšaukti negalima.",
+          "few": "Senesni nei {count} dienos įrašai bus sujungti į vieną kadrą per minutę, išsaugant tik vidurkius, pikus ir užimčiausius procesus. To atšaukti negalima.",
+          "many": "Senesni nei {count} dienų įrašai bus sujungti į vieną kadrą per minutę, išsaugant tik vidurkius, pikus ir užimčiausius procesus. To atšaukti negalima.",
+          "other": "Senesni nei {count} dienų įrašai bus sujungti į vieną kadrą per minutę, išsaugant tik vidurkius, pikus ir užimčiausius procesus. To atšaukti negalima."
+        },
+        "merge": "Sujungti"
+      },
+      "place": {
+        "title": "Vieta",
+        "default": "(numatyta)",
+        "open": "Atidaryti",
+        "change": "Keisti…",
+        "pick": "Pasirinkite aplanką istorijai",
+        "reset": "Atkurti numatytąją",
+        "new": "Nauja vieta",
+        "records": "Taip pat perkelti esamus įrašus ({size}); kitaip įrašymas naujoje vietoje prasideda iš naujo",
+        "pause": "Įrašymas perkėlimo metu pristabdomas ir po to tęsiamas.",
+        "moveAndChange": "Perkelti ir keisti",
+        "changeOnly": "Keisti vietą",
+        "moved": "Istorijos vieta pakeista.",
+        "leftBehind": {
+          "one": "Istorijos vieta pakeista. {count} failo iš ankstesnės vietos ištrinti nepavyko ir galima ištrinti ranka: {dir}",
+          "few": "Istorijos vieta pakeista. {count} failų iš ankstesnės vietos ištrinti nepavyko ir galima ištrinti ranka: {dir}",
+          "many": "Istorijos vieta pakeista. {count} failų iš ankstesnės vietos ištrinti nepavyko ir galima ištrinti ranka: {dir}",
+          "other": "Istorijos vieta pakeista. {count} failų iš ankstesnės vietos ištrinti nepavyko ir galima ištrinti ranka: {dir}"
+        }
+      },
+      "part": "{name} {size}",
+      "parts": {
+        "system": "Sistemos rodmenys",
+        "processes": "Procesai",
+        "watch": "Stebėjimai"
+      }
+    },
+    "monitorPace": {
+      "desktop": "Darbalaukio stebėjimas įjungtas: šis intervalas netaikomas, mėginiai imami kas {seconds} s.",
+      "taskbar": "Užduočių juostos stebėjimas įjungtas: šis intervalas netaikomas, mėginiai imami kas {seconds} s.",
+      "both": "Darbalaukio ir užduočių juostos stebėjimai įjungti: šis intervalas netaikomas, mėginiai imami kas {seconds} s."
+    }
+  },
+  "rules": {
+    "error": "Taisyklių išsaugoti nepavyko: {error}",
+    "efficiency": {
+      "off": "Efektyvumo režimas išjungtas",
+      "desc": "Taupo energiją ir sumažina CPU prioritetą, nebent vienas pasirinktas aukščiau."
+    },
+    "toggle": "Įjungti taisyklę {name}",
+    "delete": "Ištrinti taisyklę",
+    "deleteLabel": "Ištrinti taisyklę {name}",
+    "summary": {
+      "disabled": "Išjungta.",
+      "notSeen": "Programa dar neaptikta.",
+      "applied": {
+        "one": "Taikyta {count} procesui",
+        "few": "Taikyta {count} procesams",
+        "many": "Taikyta {count} procesų",
+        "other": "Taikyta {count} procesų"
+      },
+      "denied": {
+        "one": "{count} procesui uždrausta prieiga; įjunkite privilegijuotą paslaugą",
+        "few": "{count} procesams uždrausta prieiga; įjunkite privilegijuotą paslaugą",
+        "many": "{count} procesų uždrausta prieiga; įjunkite privilegijuotą paslaugą",
+        "other": "{count} procesų uždrausta prieiga; įjunkite privilegijuotą paslaugą"
+      },
+      "failed": {
+        "one": "Taikyti {count} procesui nepavyko; patikrinkite privilegijuotos paslaugos būseną, tada dar kartą išsaugokite taisykles",
+        "few": "Taikyti {count} procesams nepavyko; patikrinkite privilegijuotos paslaugos būseną, tada dar kartą išsaugokite taisykles",
+        "many": "Taikyti {count} procesų nepavyko; patikrinkite privilegijuotos paslaugos būseną, tada dar kartą išsaugokite taisykles",
+        "other": "Taikyti {count} procesų nepavyko; patikrinkite privilegijuotos paslaugos būseną, tada dar kartą išsaugokite taisykles"
+      },
+      "separator": ". ",
+      "sentence": "{parts}.",
+      "limited": {
+        "one": "{count} procesą kiti branduoliai laiko kito dalyko",
+        "few": "{count} procesus kiti branduoliai laiko kito dalyko",
+        "many": "{count} procesų kiti branduoliai laiko kito dalyko",
+        "other": "{count} procesų kiti branduoliai laiko kito dalyko"
+      },
+      "noAction": "Pasirinkite žemiau, ką taikyti."
+    },
+    "window": "Procesų taisyklės",
+    "title": "Taikyti prioritetus, efektyvumo režimą ir CPU branduolius programai paleidus",
+    "none": "Taisyklių dar nėra.",
+    "count": {
+      "one": "{count} taisyklė, {enabled} įjungta.",
+      "few": "{count} taisyklės, {enabled} įjungta.",
+      "many": "{count} taisyklių, {enabled} įjungta.",
+      "other": "{count} taisyklių, {enabled} įjungta."
+    },
+    "manage": "Valdyti taisykles…",
+    "filter": "Filtruoti taisykles",
+    "noMatch": "Atitinkančių taisyklių nėra.",
+    "keep": "Be pakeitimo",
+    "cpu": "CPU prioritetas",
+    "io": "Kai mažesnis, jo disko skaitymai ir įrašymai užleidžia vietą kitoms programoms.",
+    "memory": "Kai mažesnis, jo atmintis atgaunama anksčiau, kai atminties pritrūksta.",
+    "cores": {
+      "custom": "Pasirinktinis",
+      "missing": "Šis procesorius neturi branduolių, kurių prašo ši taisyklė, todėl jie netaikomi.",
+      "elsewhere": "Šie branduoliai pasirinkti kitame procesoriuje ir čia netaikomi. Pasirinkite dar kartą."
+    },
+    "brief": {
+      "priority": "Prioritetas: {level}",
+      "io": "I/O: {level}",
+      "memory": "Atmintis: {level}",
+      "none": "Nieko nenustatyta",
+      "off": "Išjungta"
+    },
+    "shared": "Daug programų dalijasi {name}. Ši taisyklė pasiekia kiekvieną procesą tuo pavadinimu.",
+    "note": "Taisyklė taikoma kiekvieną kartą jos programai paleidus ir, pakeitus, jau veikiantiems procesams. Išjungimas ar ištrynimas neatšaukia to, ką padarė; programos paleidimas iš naujo atšaukia.",
+    "removed": "Ištrinta taisyklė {name}.",
+    "programs": {
+      "hint": "Pasirinkite veikiančią programą arba įveskite pavadinimą. Taisyklė veikia pagal vykdomojo failo pavadinimą ir pasiekia kiekvieną procesą, kuris jį turi.",
+      "placeholder": "Programos pavadinimas ar kelias, pvz., chrome.exe",
+      "none": "Atitinkančių programų nėra.",
+      "ruled": "Turi taisyklę"
+    }
+  },
+  "update": {
+    "error": "Atnaujinimo nustatymų išsaugoti nepavyko: {error}",
+    "status": {
+      "loading": "Skaitoma atnaujinimo būsena…",
+      "disabled": "Atnaujinimų netikrinama",
+      "idle": "Atnaujinimų dar netikrinta",
+      "checking": "Tikrinama atnaujinimų…",
+      "upToDate": "Argus atnaujinta",
+      "available": "Pasiekiama nauja versija: {version}",
+      "downloading": "Atsisiunčiama {version}",
+      "downloadingPercent": "Atsisiunčiama {version} · {percent}%",
+      "ready": "Argus {version} paruošta",
+      "installing": "Paleidžiama {version} diegimo programa…",
+      "error": "Atnaujinimas nepavyko"
+    },
+    "current": "Dabartinė versija {version} · {build}",
+    "detail": {
+      "ready": "Diegimui reikia administratoriaus leidimo. Argus diegimo metu išeina ir baigus paleidžiama iš naujo.",
+      "downloaded": "Atsisiųsta {received} iš {source}.",
+      "downloadedOf": "Atsisiųsta {received} iš {total} iš {source}.",
+      "checked": "Paskutinį kartą tikrinta: {time}.",
+      "checkedFrom": "Paskutinį kartą tikrinta: {time}, iš {source}.",
+      "source": "Atnaujinimai gaunami iš GitHub Releases arba oficialaus Argus veidrodžio. Argus prieš diegimą patikrina diegimo programos parašą."
+    },
+    "restart": "Paleisti iš naujo ir atnaujinti",
+    "download": "Atsisiųsti",
+    "check": "Tikrinti atnaujinimų",
+    "auto": {
+      "title": "Automatiškai tikrinti atnaujinimų",
+      "desc": "Tikrina kartą per dieną. Naujos versijos atsisiunčiamos fone ir diegiamos tik patvirtinus."
+    },
+    "whatsNew": {
+      "title": "Rodyti, kas nauja, atnaujinus",
+      "desc": "Išjungus tik pranešimas apatiniame dešiniajame kampe sako, kad Argus atnaujinta.",
+      "view": "Žr. šios versijos pakeitimus"
+    },
+    "channel": {
+      "label": "Atnaujinimo kanalas",
+      "desc": "Beta gauna naujas funkcijas anksčiau, bet gali būti mažiau stabili nei Stable. Perjungus iš Beta į Stable, Argus atnaujinama tik kai stabili versija naujesnė už dabartinę.",
+      "stable": "Stable",
+      "beta": "Beta"
+    },
+    "route": {
+      "label": "Atsisiuntimo šaltinis",
+      "desc": "GitHub tarpiniai serveriai valdomi trečiųjų šalių ir gali matyti šio kompiuterio IP adresą bei atsisiunčiamus failus. Diegimo programos turi praeiti parašo ir versijos patikrinimus.",
+      "auto": "Automatiškai (GitHub, oficialus veidrodis, tada tarpiniai serveriai)",
+      "direct": "Tik GitHub",
+      "proxy": "Tik GitHub tarpinis serveris"
+    },
+    "proxy": {
+      "label": "GitHub tarpinis serveris",
+      "fallback": "Jei GitHub ir oficialus veidrodis nepasiekiami, Argus bando šį tarpinį serverį, tada kitus integruotus tarpinius serverius.",
+      "only": "Visos atnaujinimo užklausos eina per šį tarpinį serverį.",
+      "custom": "Pasirinktinis…"
+    },
+    "custom": {
+      "title": "Pasirinktinis tarpinis serveris",
+      "desc": "Priešdėlis, pridedamas prieš GitHub URL. Turi naudoti https, pvz., https://example.com/.",
+      "label": "Pasirinktinio tarpinio serverio URL",
+      "save": "Išsaugoti"
+    },
+    "star": {
+      "title": "Žvaigždutės priminimas",
+      "desc": "Kartą per dieną rodo kortelę apatiniame dešiniajame lango kampe, prašančią žvaigždutės GitHub."
+    },
+    "notify": {
+      "title": "Pranešti, kai pasiekiamas atnaujinimas",
+      "desc": "Langui paslėptam sistemos dėkle ar ne priekyje, Windows pranešimas paskelbia naujas versijas. Spustelėkite jį kas nauja pamatyti. Išjungus pranešimą rodo tik langas.",
+      "manual": "Automatiniai atnaujinimo patikrinimai išjungti: naujos versijos paskelbiamos tik spustelėjus Tikrinti atnaujinimų.",
+      "trayHidden": "Dėklo piktograma paslėpta: naujos versijos paskelbiamos lange jam atsidarius."
+    }
+  },
+  "about": {
+    "tagline": "Greitas, modernus, informacijos turtingas Windows užduočių tvarkytuvas.",
+    "admin": "Veikia administratoriaus teisėmis.",
+    "service": "Veikia kaip standartinis vartotojas. Privilegijuota paslauga prijungta ir atlieka veiksmus, kuriems reikia administratoriaus teisių.",
+    "standard": "Veikia kaip standartinis vartotojas. Kai kurių sistemos procesų informacija ir veiksmai riboti.",
+    "whatsNew": "Kas nauja",
+    "quit": "Išeiti iš Argus",
+    "support": "Projektas ir palaikymas",
+    "links": {
+      "website": {
+        "title": "Argus svetainė",
+        "download": "Atsisiųsti",
+        "guide": "Vartotojo vadovas",
+        "changelog": "Pakeitimų žurnalas"
+      },
+      "repository": {
+        "title": "GitHub saugykla",
+        "issues": "Problemos",
+        "discussions": "Diskusijos",
+        "releases": "Leidimai"
+      }
+    },
+    "onboarding": {
+      "title": "Sveikinimo vadovas",
+      "desc": "Dar kartą peržiūrėkite būtinus nustatymus ir patarimus.",
+      "open": "Atidaryti vadovą"
+    },
+    "community": {
+      "title": "Atsiliepimai ir bendruomenė",
+      "groupTitle": "QQ grupė (kinų)",
+      "desc": "Prisijunkite prie QQ grupės {group} problemoms pranešti, funkcijoms siūlyti ar patirtimi dalytis su kitais vartotojais (kinų kalba).",
+      "join": "Prisijungti prie QQ grupės",
+      "copy": "Kopijuoti grupės numerį",
+      "number": "grupės numeris"
+    },
+    "channel": {
+      "title": "Telegram kanalas",
+      "desc": "Prisijunkite prie Telegram kanalo {channel} leidimų atnaujinimams ir projekto naujienoms.",
+      "join": "Prisijungti prie kanalo",
+      "copy": "Kopijuoti nuorodą",
+      "link": "kanalo nuoroda"
+    },
+    "license": {
+      "title": "Licencija",
+      "desc": "Argus yra laisva programinė įranga, išleista pagal GNU Affero General Public License, 3 versiją ar bet kurią vėlesnę versiją (AGPL-3.0-or-later). Ją galima platinti ir keisti pagal tos licencijos sąlygas. Argus neturi garantijos.",
+      "view": "Peržiūrėti licenciją"
+    },
+    "notices": {
+      "title": "Trečiųjų šalių komponentai",
+      "view": "Peržiūrėti pranešimus",
+      "dialog": "Trečiųjų šalių pranešimai"
+    },
+    "log": {
+      "title": "Žurnalas",
+      "desc": "Diagnostikos žurnalai lieka šiame kompiuteryje ir praleidžia komandų eilutes, prisijungimo duomenis ir failų turinį. Pridėkite žurnalą pranešdami problemą; prieš dalydamiesi viešai, patikrinkite jo kelius dėl vartotojų vardų.",
+      "open": "Atidaryti žurnalo aplanką"
+    },
+    "diagnostics": {
+      "title": "Diagnostikos informacija",
+      "desc": "Kopijuokite dabartinę versiją, veikimo būseną, aparatūros ir ekrano nustatymus įklijuoti į problemos pranešimą.",
+      "copy": "Kopijuoti diagnostikos informaciją",
+      "unknown": "Nežinoma",
+      "version": "Visa Argus versija",
+      "windows": "Windows versija",
+      "build": "Versijos tipas",
+      "installation": "Diegimas",
+      "installed": "Įdiegta versija",
+      "portable": "Nešiojamoji versija",
+      "source": "Kūrimo versija",
+      "permission": "Dabartiniai leidimai",
+      "administrator": "Administratorius",
+      "standard": "Standartinis vartotojas",
+      "sampleTime": "Momentinės nuotraukos laikas (UTC)",
+      "cpuCores": "CPU branduoliai / gijos",
+      "board": "Pagrindinė plokštė ir BIOS",
+      "display": "Dabartinė ekrano raiška",
+      "window": "Lango kliento sritis",
+      "systemScale": "Windows mastelis",
+      "fontSize": "Šrifto dydis",
+      "language": "Sąsajos kalba",
+      "refresh": "Priekinio plano atnaujinimo intervalas",
+      "paused": "Mėginių ėmimas pristabdytas",
+      "sensorReadings": "Jutiklių būsena momentinėje nuotraukoje",
+      "row": "{name}: {value}"
+    },
+    "discord": {
+      "title": "Oficialus Discord serveris",
+      "join": "Prisijungti prie serverio",
+      "link": "Discord kvietimo nuoroda"
+    }
+  },
+  "sensors": {
+    "title": "Branduolio jutikliai",
+    "desc": "Skaito CPU temperatūrą, kiekvieno branduolio laikrodžius ir įtampą, galios ribas ir pagrindinės plokštės ventiliatorių greičius (reikia PawnIO tvarkyklės; išjungus tvarkyklė lieka įdiegta).",
+    "off": "Išjungta; Windows jutikliai lieka pasiekiami.",
+    "resume": "PawnIO sąranka neišsami. Kitos programos taip pat gali prarasti jutiklių rodmenis. Paleidę Windows iš naujo, vėl įjunkite branduolio jutiklius.",
+    "driver": "PawnIO svetainė",
+    "repair": "Pataisyti tvarkyklę",
+    "preparing": "Ruošiama tvarkyklė. Užbaikite administratoriaus raginimą, jei rodomas; pirmas diegimas atsisiunčia paketą.",
+    "needService": "Pirmiausia įdiekite privilegijuotą paslaugą, tada įjunkite.",
+    "driverUnavailable": "PawnIO tvarkyklė nepasiekiama ar neprieinama. Spustelėkite „Pataisyti tvarkyklę“ patikrinti dar kartą, įdiegti iš naujo ar paleisti.",
+    "moduleRejected": "PawnIO atmetė jutiklio modulį. Spustelėkite „Pataisyti tvarkyklę“ oficialiai tvarkyklei patikrinti ar atnaujinti.",
+    "portableConfirm": {
+      "title": "Įjungti branduolio jutiklius nešiojamojoje versijoje?",
+      "body": "Branduolio jutiklių įjungimas prireikus įdiegia bendrą sistemos tvarkyklę PawnIO. Kadangi kiti aparatūros stebėjimai gali ją dalytis, išjungimas ar nešiojamojo failo ištrynimas PawnIO nepašalins; jei nebereikia, pašalinkite atskirai iš Windows Nustatymai → Programos.",
+      "confirm": "Tęsti"
+    }
+  },
+  "administrator": {
+    "title": "Vykdyti administratoriaus teisėmis",
+    "allow": "Leisti vykdyti administratoriaus teisėmis",
+    "desc": "Įgaliokite vieną kartą Argus administratoriaus teisėmis vykdyti iš prisijungimo, sparčiųjų klavišų ir Task Manager įėjimo taškų.",
+    "authorized": "Įgaliota",
+    "off": "Išjungta",
+    "busy": "Dirbama",
+    "repair": "Pataisyti įgaliojimą",
+    "currentAdmin": "Dabartinis procesas: administratorius",
+    "currentStandard": "Dabartinis procesas: standartiniai leidimai",
+    "restart": "Argus perjungus paleidžiama iš naujo, išsaugant nustatymus ir istoriją.",
+    "afterOnboarding": "Tęskite sąranką įgalioję. Argus sąrankai baigus paleidžiama iš naujo pasirinktais leidimais.",
+    "portableConfirm": {
+      "title": "Įjungti vykdymą administratoriaus teisėmis nešiojamojoje versijoje?",
+      "body": "Tai užregistruoja nuolatinį užduočių planuoklės įrašą ir saugo apsaugotą kopiją Program Files\\Argus Privileged. Nešiojamoji versija neturi Windows pašalinimo įrašo; prieš perkeldami ar ištrindami šį failą išjunkite arba naudokite „Išvalyti sistemos komponentus“. Kasdieniam naudojimui rekomenduojama diegimo programa.",
+      "confirm": "Vis tiek įjungti"
+    }
+  },
+  "appearance": {
+    "scaleTitle": "Sąsajos mastelis",
+    "scaleDesc": "Keiskite teksto, piktogramų ir valdiklių dydį nuo 80% iki 150%.",
+    "fontTitle": "Šrifto dydis",
+    "fontDesc": "Pagrindinis šrifto dydis: 11–20 px. Antraštės ir antrinis tekstas keičiasi proporcingai.",
+    "familyTitle": "Sąsajos šriftas",
+    "familyDesc": "Naudojamas visam sąsajos tekstui. Simboliai, kurių šriftas neturi, naudoja sistemos šriftus.",
+    "monoTitle": "Vienodo pločio šriftas",
+    "monoDesc": "Naudojamas keliams, komandų eilutėms, tinklo adresams ir prievadams.",
+    "fontDefault": "Numatytasis ({name})",
+    "fontMissing": "Šriftas {name} neįdiegtas. Naudojamas numatytasis šriftas.",
+    "fontUnsuitable": "Šriftas {name} negali rodyti sąsajos teksto. Naudojamas numatytasis šriftas.",
+    "reset": "Atstatyti",
+    "saveFailed": "Sąsajos nuostatų išsaugoti nepavyko. Patikrinkite, ar konfigūracijos aplankas įrašomas."
+  },
+  "leaks": {
+    "title": "Išteklių nuotėkio įspėjimai",
+    "desc": "Pažymi programas puslapyje Procesai, kurios, atrodo, praranda rankenėles ar procesus.",
+    "restore": {
+      "one": "Atkurti {count} ignoruotą programą",
+      "few": "Atkurti {count} ignoruotas programas",
+      "many": "Atkurti {count} ignoruotų programų",
+      "other": "Atkurti {count} ignoruotų programų"
+    }
+  },
+  "ai": {
+    "title": "Leisti DI klientams",
+    "desc": "DI klientai šiame kompiuteryje per MCP gali skaityti procesus, našumą, istoriją, paslaugas ir paleidimo elementus. Jie negali užbaigti procesų ar keisti nustatymų.",
+    "scope": "Komandų eilutės, paskyrų vardai, tinklo ryšiai ir adresai praleidžiami; vartotojų aplankai keliuose rodomi kaip aplinkos kintamieji.",
+    "guide": "Vadovas",
+    "error": "Nustatymo išsaugoti nepavyko: {error}",
+    "state": {
+      "on": "Įjungta",
+      "off": "Išjungta",
+      "failed": "Nepavyko",
+      "checking": "Tikrinama"
+    },
+    "status": {
+      "title": "Prieigos būsena",
+      "off": "Išjungta; DI klientai prisijungti negali.",
+      "waiting": "Laukiama, kol DI klientas prisijungs.",
+      "last": "Paskutinė prieiga: {client}, {time}",
+      "unknownClient": "DI klientas",
+      "failed": "Vietinio vamzdžio sukurti nepavyko (klaida {code}). Išjunkite nustatymą ir vėl įjunkite bandyti dar kartą."
+    },
+    "client": {
+      "title": "Kliento sąranka",
+      "desc": "Pridėkite šią komandą prie DI kliento MCP nustatymų (stdio). Argus turi veikti, kol klientas skaito duomenis.",
+      "copyConfig": "Kopijuoti konfigūraciją",
+      "copyCommand": "Kopijuoti komandą",
+      "config": "MCP konfigūracija",
+      "command": "komanda"
+    },
+    "prompt": {
+      "title": "Leiskite DI klientui nustatyti",
+      "desc": "Kopijuokite šią instrukciją ir siųskite DI klientui, galinčiam vykdyti komandas ar redaguoti failus; klientas prideda Argus prie savo MCP konfigūracijos.",
+      "copy": "Kopijuoti instrukciją",
+      "what": "instrukcija",
+      "text": "Pridėkite Argus kaip vietinį MCP serverį (pavadinimas argus, transportas stdio, komanda `{program}`, argumentai `{args}`) prie šio DI kliento MCP konfigūracijos ir paaiškinkite, kaip ją perkrauti, kad pakeitimas įsigaliotų."
+    }
+  },
+  "fonts": {
+    "monoDesc": "Pasirinkite šriftą keliams, komandų eilutėms ir tinklo adresams. Išvardyti tik vienodo pločio šriftai.",
+    "search": "Ieškoti šriftų",
+    "loading": "Skaitomi įdiegti šriftai…",
+    "noMatch": "Atitinkančių šriftų nėra",
+    "sampleTitle": "Procesai ir našumas",
+    "sample": "Sekite procesus, našumą ir istoriją realiu laiku ir raskite išteklius naudojančias programas.",
+    "lacksScript": "Šis šriftas neturi kai kurių sąsajos kalbos simbolių. Jie naudoja sistemos šriftus.",
+    "proportionalDigits": "Šio šrifto skaitmenys skiriasi pločiu, todėl besikeičiantys rodmenys gali slinkti į šoną.",
+    "notMonospaced": "Šis šriftas nėra vienodo pločio, todėl kelių ir adresų simboliai nesilygiuoja stulpeliais.",
+    "apply": "Taikyti"
+  },
+  "unread": {
+    "title": "Nustatymų failo perskaityti nepavyko",
+    "notice": "Šis seansas naudoja numatytuosius nustatymus ir pakeitimų neišsaugos; istorija, klaviatūros spartusis klavišas ir atnaujinimo patikrinimai pristabdyti. Uždarykite failą naudojančią programą ir paleiskite Argus iš naujo nustatymams atkurti."
+  },
+  "search": {
+    "placeholder": "Ieškoti nustatymų",
+    "noMatch": "Atitinkančių nustatymų nėra"
+  },
+  "transfer": {
+    "title": "Konfigūracijos failas",
+    "desc": "Eksportuokite nustatymus ir sąsajos nuostatas į failą importuoti kitame kompiuteryje ar įdiegus iš naujo. Argus po importavimo paleidžiama iš naujo.",
+    "excluded": "Neįtraukia istorijos ir konkrečios mašinos elementų (paleidimo prisijungiant, leidimų, DI prieigos, GPU, aplankų ir lango vietų).",
+    "export": "Eksportuoti…",
+    "import": "Importuoti…",
+    "filter": "Argus konfigūracija",
+    "fileStem": "Argus-config",
+    "exported": "Eksportuotas konfigūracijos failas.",
+    "confirm": {
+      "title": "Importuoti konfigūraciją",
+      "body": "Tai pakeičia dabartinius nustatymus ir sąsajos nuostatas ir paleidžia Argus iš naujo.\n\nEksportuota iš Argus {version}, {time}",
+      "action": "Importuoti ir paleisti iš naujo"
+    },
+    "error": {
+      "export": "Konfigūracijos failo eksportuoti nepavyko: {error}",
+      "read": "Konfigūracijos failo perskaityti nepavyko: {error}",
+      "tooLarge": "Konfigūracijos failas viršija 4 MiB ir importuoti negalima.",
+      "notConfig": "Pasirinktas failas nėra Argus konfigūracijos failas.",
+      "newerVersion": "Šį konfigūracijos failą eksportavo naujesnė Argus versija. Pirmiausia atnaujinkite Argus.",
+      "corrupt": "Konfigūracijos failas pažeistas ir importuoti negalima.",
+      "apply": "Konfigūracijos importuoti nepavyko: {error}",
+      "restart": "Konfigūracija importuota, bet Argus paleisti iš naujo nepavyko: {error}"
+    }
+  },
+  "confirmEnd": {
+    "title": "Patvirtinti prieš užbaigiant užduotį"
+  },
+  "portable": {
+    "useInstaller": "Gauti diegimo programą"
+  },
+  "portableCleanup": {
+    "title": "Pašalinti nešiojamąją versiją",
+    "desc": "Prieš ištrindami atskirą vykdomąjį failą, vienu žingsniu atkurkite Task Manager, pašalinkite privilegijuotą paslaugą ir pašalinkite suplanuotą užduotį bei paleidimo įrašą.",
+    "activeSummary": "Šiuo metu aktyvu: {items}. Išvalykite prieš ištrindami failą, kad išvengtumėte likusių paslaugų ar neveikiančių Task Manager sparčiųjų klavišų.",
+    "cleanSummary": "Sistemos lygio komponentų neaktyvu. Galite išeiti ir tiesiogiai ištrinti vykdomąjį failą.",
+    "open": "Išvalyti sistemos komponentus",
+    "dialogTitle": "Išvalyti nešiojamuosius sistemos komponentus",
+    "dialogLead": "Aktyvūs sistemos elementai bus atkurti ir pašalinti saugiu eiliškumu (prireikus pasirodo vienas administratoriaus raginimas):",
+    "sharedScope": "Task Manager pakeitimas ir privilegijuota paslauga taikomi visam kompiuteriui, todėl pašalinami, net jei juos įjungė kita paskyra ar įdiegta Argus. Vykdymas administratoriaus teisėmis ir paleidimas prisijungiant valomi tik šiai paskyrai.",
+    "statusWillRestore": "Atkurs Windows Task Manager",
+    "statusWillUninstall": "Sustabdys ir pašalins paslaugą bei apsaugotus failus",
+    "statusWillRemove": "Pašalins",
+    "statusDeletePending": "Laukiama, kol Windows baigs pašalinimą",
+    "statusNotEnabled": "Neįjungta",
+    "statusChecking": "Tikrinama…",
+    "statusUnknown": "Patikrinti nepavyko",
+    "pawnioNote": "Bendra PawnIO tvarkyklė čia nepašalinama; jei jokia kita programinė įranga jos nenaudoja, pašalinkite atskirai Windows Nustatymai → Programos.",
+    "openApps": "Atidaryti Programų nustatymus",
+    "deleteData": "Taip pat ištrinti nustatymus, istoriją ir diagnostikos žurnalus",
+    "deleteDataHint": "Visam laikui pašalina šios paskyros konfigūracijos ir istorijos aplankus.",
+    "run": "Išvalyti",
+    "running": "Valomi sistemos komponentai; patvirtinkite administratoriaus raginimą, jei rodomas…",
+    "doneTitle": "Sistemos komponentai išvalyti",
+    "doneBody": "Dabar galite išeiti iš Argus ir ištrinti nešiojamąjį vykdomąjį failą.",
+    "doneDeletePending": "Privilegijuota paslauga pažymėta pašalinimui ir baigs valytis uždarius ją tikrinančias programas ar paleidus Windows iš naujo. Dabar galite išeiti ir ištrinti nešiojamąjį vykdomąjį failą.",
+    "doneCopyLocked": "Paslauga, suplanuota užduotis ir Task Manager pakeitimas pašalinti; šiuo metu veikianti apsaugota kopija suplanuota ištrinti kitą kartą paleidus Windows iš naujo. Dabar galite išeiti ir ištrinti nešiojamąjį vykdomąjį failą.",
+    "doneDataLeft": "Kai kurie failai šiuose duomenų aplankuose vis dar naudojami ir gali būti ištrinti išėjus iš Argus: {paths}",
+    "nothingToClean": "Sistemos komponentų valyti nereikia. Galite išeiti ir tiesiogiai ištrinti vykdomąjį failą.",
+    "uncertain": "Kai kurių sistemos komponentų patikrinti nepavyko. Paleiskite valymą prieš ištrindami failą; jis patikrina dar kartą ir pašalina visus vis dar aktyvius.",
+    "revealAndQuit": "Rodyti failą ir išeiti",
+    "quitOnly": "Išeiti iš Argus",
+    "failed": "Valymas nepavyko: {error}"
+  },
+  "nameMarks": {
+    "title": "Žymės šalia pavadinimų",
+    "desc": "Pažymi programos būseną ir kas ji yra po jos pavadinimo puslapiuose Procesai ir Istorija.",
+    "hung": "Neatsakančios programos",
+    "hungDesc": "Kai proceso langas nustoja atsakyti. Pristabdyti procesai praleidžiami.",
+    "x86": "32 bitų programos",
+    "elevated": "Veikia administratoriaus teisėmis",
+    "elevatedDesc": "Tik vartotojo seanso procesai, kurie nėra sistemos procesai.",
+    "signature": "Skaitmeninis parašas",
+    "signatureDesc": "Pažymi nepasirašytas programas ar programas, kurių parašas negalioja. Išjungus parašai tikrinami tik rodant stulpelį Skaitmeninis parašas ar atidarius išsamius duomenis.",
+    "summary": "{on} iš {total} įjungta"
+  },
+  "hardwareSupport": {
+    "title": "Aparatūros palaikymas",
+    "none": "Nepalaikomos aparatūros nerasta.",
+    "found": "Dar nepalaikoma: {items}",
+    "idle": "Nepalaikomus procesorius, pagrindines plokštes ir atmintį galima nustatyti prijungus branduolio jutiklius.",
+    "disks": "Diskai tikrinami atidarius jų išsamių duomenų puslapį.",
+    "view": "Peržiūrėti",
+    "submit": "Pateikti aparatūros duomenis",
+    "table": "Šio procesoriaus išplėstiniai jutikliai dar nepalaikomi ({version}). Trūksta galios ribų, maitinimo šynų ir atminties laikrodžių; kiti rodmenys neveikiami.",
+    "tableModel": "Išplėstiniai jutikliai ({version}) tikrinti tik kituose procesorių modeliuose; šis modelis dar nepalaikomas. Trūksta galios ribų, maitinimo šynų ir atminties laikrodžių; kiti rodmenys neveikiami.",
+    "vendor": "Šio gamintojo procesoriai dar nepalaikomi. Rodmenys, pvz., temperatūra ir įtampa, nepasiekiami.",
+    "module": "Rodmenys, pvz., temperatūra ir įtampa, nepasiekiami Hygon procesoriuose: PawnIO tvarkyklės modulis, kurio jiems reikia, šiuo metu palaiko tik AMD procesorius.",
+    "family": "Ši procesorių šeima dar nepalaikoma. Rodmenys, pvz., temperatūra ir įtampa, nepasiekiami.",
+    "sockets": "Sistemos su daugiau nei vienu procesoriumi dar nepalaikomos. Rodmenys, pvz., temperatūra ir įtampa, nepasiekiami.",
+    "boardChip": "Šios pagrindinės plokštės jutiklio lustas dar nepalaikomas ({id}). Trūksta pagrindinės plokštės ventiliatorių greičių; kiti rodmenys neveikiami.",
+    "memory": "Šios platformos atminties valdiklis dar nepalaikomas ({kind}). Trūksta atminties laiko nustatymų; kiti rodmenys neveikiami.",
+    "disk": "Šis SSD modelis dar nepalaikomas ({model}). Trūksta skaičių, pvz., likusio tarnavimo laiko ir bendrų perskaitytų bei įrašytų duomenų; SMART atributai vis dar rodomi.",
+    "usbBridge": "Šio USB disko tiltelio lustas dar nepalaikomas ({id}). Diskinio įrenginio sveikatos informacijos perskaityti negalima.",
+    "intro": "Tai visa ataskaita. Joje nėra serijos numerių, paskyrų vardų ar kelių. Argus nieko neįkelia: kopijuokite ataskaitą ir įklijuokite į GitHub formą.",
+    "load": "Imkite mėginį dar kartą esant didelei apkrovai: ataskaita išsaugo abu rinkinius, o vertes ramybės būsenoje ir esant apkrovai lengviau patikrinti.",
+    "sampling": "Imami mėginiai…",
+    "resample": "Imti mėginį dar kartą",
+    "copy": "Kopijuoti ataskaitą",
+    "open": "Atidaryti GitHub formą",
+    "report": "Aparatūros palaikymo ataskaita",
+    "updateService": "Privilegijuota paslauga nėra tos pačios versijos kaip Argus. Pirmiausia atnaujinkite paslaugą Nustatymai → Leidimai.",
+    "updateArgus": "Pasiekiama naujesnė versija ir gali jau palaikyti šią aparatūrą. Pirmiausia atnaujinkite Argus.",
+    "sampleMissing": "Ataskaitoje nėra neapdorotų jutiklių duomenų. Vis tiek galima pateikti.",
+    "sampleBusy": "Palaukite 10 sekundžių tarp mėginių, tada bandykite dar kartą.",
+    "clear": "Išvalyti mėginius",
+    "kept": "Neapdoroti mėginiai šioje ataskaitoje: {groups}. Kadrų mėginiui: {frames}.",
+    "retryFailed": "Mėginių ėmimas nepavyko. Ataskaitoje vis dar yra ankstesni neapdoroti duomenys.",
+    "recopy": "Ataskaita pasikeitė. Peržiūrėkite ir kopijuokite dar kartą."
+  },
+  "plugins": {
+    "title": "Kalbos papildiniai",
+    "desc": "Trečiųjų šalių sąsajos vertimai, Argus neperžiūrėti. Papildinys tik pakeičia sąsajos tekstą ir nieko vykdyti negali. Svarbūs raginimai, pvz., suteikiantys prieigą ar ištrinantys, visada rodo paties Argus tekstą.",
+    "add": "Pridėti…",
+    "template": "Eksportuoti šabloną…",
+    "follow": "Tiesioginė peržiūra…",
+    "use": "Naudoti",
+    "stop": "Nustoti naudoti",
+    "inUse": "Naudojama",
+    "export": "Eksportuoti kopiją…",
+    "copyReport": "Kopijuoti patikrinimo rezultatus",
+    "choice": "{name} (kalbos papildinys)",
+    "details": "{authors} · Versija {version} · Kalba {tag} · {percent}% išversta",
+    "refused": "Vertimai, kurie nepraėjo patikrinimo ir nerodomi: {texts}",
+    "stale": "Vertimai peržiūrėti, nes angliškas tekstas pasikeitė: {texts}",
+    "unreadable": "Nenaudojamas papildinys",
+    "interrupted": "Paskutinis paleidimas su kalbos papildiniu nebaigtas, todėl šį kartą praleistas. Galite naudoti dar kartą arba ištrinti.",
+    "unusable": "Pasirinkto kalbos papildinio naudoti nepavyko, todėl rodoma integruota kalba. {error}",
+    "followTitle": "Peržiūrimas papildinio failas",
+    "following": "Failo išsaugojimas atnaujina sąsają. Failas nebe naudojamas išėjus iš Argus.",
+    "unfollow": "Stabdyti peržiūrą",
+    "filter": "Argus kalbos papildinys",
+    "askTitle": "Naudoti „{name}“?",
+    "askBody": "Šį papildinį parašė trečioji šalis ir Argus jo neperžiūrėjo, todėl vertimai gali būti klaidingi. Papildinys tik pakeičia sąsajos tekstą ir nieko vykdyti negali.",
+    "keepTitle": "Palikti šią kalbą?",
+    "keepBody": "Jei nepaliksite, ankstesnė kalba grįžta po {seconds} s.",
+    "keep": "Palikti",
+    "removeTitle": "Ištrinti „{name}“?",
+    "removeBody": "Papildinys ištrinamas iš Argus. Jūsų pradinis failas neveikiamas.",
+    "templateName": "Pavadinkite failą pagal jo kalbos žymą, pvz., nl-NL.argusplugin.",
+    "exported": "Papildinio failas eksportuotas.",
+    "reportCopied": "Patikrinimo rezultatai nukopijuoti.",
+    "error": {
+      "tooLarge": "Failas didesnis nei 1 MB.",
+      "encoding": "Failas nekoduotas UTF-8 be BOM.",
+      "malformed": "Failas nėra galiojantis JSON. Klaida eilutėje {line}, stulpelyje {column}.",
+      "newer": "Šiam papildiniui reikia naujesnės Argus versijos.",
+      "kind": "Šis failas nėra kalbos papildinys.",
+      "field": "„{field}“ trūksta ar negalioja papildinio informacijoje.",
+      "tooMany": "Per daug vertimų.",
+      "duplicate": "Tas pats vertimas pasirodo daugiau nei kartą.",
+      "missing": "Papildinys nerastas.",
+      "full": "Galite pridėti iki {most} papildinių. Pirmiausia ištrinkite nenaudojamą.",
+      "linked": "Papildinio aplankas ar failas yra nuoroda. Saugumo sumetimais nenaudotas."
+    },
+    "templateHint": "Vertėjams: eksportuokite papildinio failą užpildyti.",
+    "followHint": "Vertėjams: pasirinkite redaguojamą papildinio failą. Sąsaja atnaujinama iš karto išsaugojus."
+  },
+  "typeGroups": {
+    "title": "Grupuoti procesus pagal tipą",
+    "desc": "Vaizduose Programos ir Sąrašas grupuoja procesus į programas, fono procesus ir Windows procesus. Automatinis režimas grupuoja tik rūšiuojant pagal pavadinimą.",
+    "auto": "Automatiškai",
+    "on": "Visada grupuoti",
+    "off": "Niekada negrupuoti"
+  }
+}

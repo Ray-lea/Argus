@@ -1,0 +1,66 @@
+{
+  "title": "Kas naudoja failą",
+  "intro": "Numeskite failą ar aplanką ant lango, kad patikrintumėte.",
+  "dropZone": "Numeskite failus ar aplankus ant lango arba",
+  "pickFile": "Pasirinkti failą",
+  "pickFolder": "Pasirinkti aplanką",
+  "recheck": "Tikrinti dar kartą",
+  "checking": "Tikrinama…",
+  "error": {
+    "notFound": "Failo ar aplanko rasti nepavyko.",
+    "failed": "Patikrinimas nepavyko: {error}"
+  },
+  "none": "Procesų, naudojančių šį kelią, nerasta.",
+  "found": {
+    "one": "Rastas {count} procesas, naudojantis šiuos failus ar aplankus.",
+    "few": "Rasti {count} procesai, naudojantys šiuos failus ar aplankus.",
+    "many": "Rasta {count} proceso, naudojančio šiuos failus ar aplankus.",
+    "other": "Rasta {count} procesų, naudojančių šiuos failus ar aplankus."
+  },
+  "kind": {
+    "service": "Paslauga",
+    "explorer": "Failų naršyklė",
+    "console": "Konsolė",
+    "critical": "Sistemai kritiškas"
+  },
+  "service": "Paslauga {name}",
+  "handleCount": {
+    "one": "{count} rankenėlė",
+    "few": "{count} rankenėlės",
+    "many": "{count} rankenėlės",
+    "other": "{count} rankenėlių"
+  },
+  "showProcess": "Rodyti Procesuose",
+  "end": "Baigti užduotį",
+  "checked": {
+    "one": "Patikrintas {count} failas. {handles}",
+    "few": "Patikrinti {count} failai. {handles}",
+    "many": "Patikrinta {count} failo. {handles}",
+    "other": "Patikrinta {count} failų. {handles}"
+  },
+  "handles": {
+    "service": {
+      "one": "Privilegijuota paslauga patikrino {count} rankenėlę.",
+      "few": "Privilegijuota paslauga patikrino {count} rankenėles.",
+      "many": "Privilegijuota paslauga patikrino {count} rankenėlės.",
+      "other": "Privilegijuota paslauga patikrino {count} rankenėlių."
+    },
+    "local": {
+      "one": "Vietoje patikrinta {count} rankenėlė.",
+      "few": "Vietoje patikrintos {count} rankenėlės.",
+      "many": "Vietoje patikrinta {count} rankenėlės.",
+      "other": "Vietoje patikrinta {count} rankenėlių."
+    },
+    "unfinished": "Rankenėlių užklausa nebaigta."
+  },
+  "incomplete": "Rezultatai neišsamūs. Nepasiekiami procesai: {denied}; neperskaitomos rankenėlės: {skipped}; užklausos, kurių laikas baigėsi: {timeouts}. {limit}",
+  "limitReached": "Pasiektas užklausų limitas.",
+  "serviceHint": "Įjunkite privilegijuotą paslaugą Nustatymuose, kad patikrintumėte daugiau sistemos procesų.",
+  "unchecked": {
+    "one": "Nepavyko patikrinti dar {count} failo.",
+    "few": "Nepavyko patikrinti dar {count} failų.",
+    "many": "Nepavyko patikrinti dar {count} failo.",
+    "other": "Nepavyko patikrinti dar {count} failų."
+  },
+  "truncated": "Aplanke per daug failų; patikrinti tik pirmieji {count}."
+}

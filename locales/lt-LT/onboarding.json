@@ -1,0 +1,89 @@
+{
+  "skip": "Praleisti",
+  "back": "Atgal",
+  "next": "Toliau",
+  "finish": "Pradėti",
+  "saveFailed": "Nustatymo išsaugoti nepavyko: {error}",
+  "welcome": {
+    "title": "Sveiki atvykę į Argus",
+    "intro": "<b>Argus nemokama ir atvirojo kodo.</b> Ji gali baigti procesus, valdyti paslaugas ir gauti administratoriaus teises, todėl atsisiųskite ją tik iš šių dviejų oficialių šaltinių.",
+    "only": "{site} yra vienintelė oficiali svetainė, be kitų domenų ar platinimo partnerių."
+  },
+  "display": {
+    "title": "Rodymas ir atnaujinimas",
+    "navHint": "Šoninėje srityje pagal numatytuosius nustatymus rodomos tik piktogramos, o išskleidus rodomi puslapių pavadinimai.",
+    "motionHint": "Perėjimai keičiant puslapius ir atidarant meniu bei dialogo langus.",
+    "intervalHint": "Trumpesni intervalai duomenis išlaiko naujesnius, bet pati Argus naudoja daugiau išteklių."
+  },
+  "background": {
+    "title": "Likite fone",
+    "body": "Argus gali likti dėkle, įrašydama istoriją ir taikydama taisykles, paruošta kai prireiks.",
+    "autostartHint": "Paleidžiama tyliai sistemos dėkle, be lango.",
+    "hotkey": "Bet kada paspauskite {hotkey} Argus parodyti ar paslėpti; tai galima pakeisti Nustatymuose.",
+    "hotkeyOff": "Argus rodymo ar slėpimo spartusis klavišas išjungtas. Jį vėl galima įjungti Nustatymuose.",
+    "hotkeyTaken": "{shortcut} naudoja Windows arba kita programa (galbūt kita veikianti Argus). Nustatymuose pasirinkite kitą derinį.",
+    "hotkeyProblem": "{problem} Spartųjį klavišą galima pakeisti Nustatymuose."
+  },
+  "components": {
+    "title": "Dėklas ir monitoriai",
+    "body": "Matykite, kaip sekasi sistemai, neatidarydami lango: dėklas, užduočių juosta ir darbalaukis gali rodyti tiesioginius rodmenis.",
+    "trayHint": "Visi stiliai, išskyrus programos piktogramą, tiesiogiai rodo CPU naudojimą.",
+    "taskbarHint": "Laiko CPU, atminties ir kitus rodmenis užduočių juostoje.",
+    "desktopHint": "Rodo rodmenis mažame lange darbalaukyje.",
+    "more": "Rodmenis, stilius ir ribas pasirinkite puslapyje Komponentai."
+  },
+  "update": {
+    "title": "Būkite atnaujinti",
+    "body": "Argus naujas versijas gauna iš GitHub išleidimų. Diegimo programos turi praeiti parašo patikrinimą ir niekas nediegiama be patvirtinimo.",
+    "checkHint": "Maždaug po minutės nuo paleidimo, tada kartą per dieną.",
+    "notifyHint": "Naudoja Windows pranešimus, kai Argus paslėpta ar neaktyvi.",
+    "betaHint": "Beta taip pat gauna išankstinius išleidimus: naujos funkcijos anksčiau, bet gali būti mažiau stabilu.",
+    "routeAuto": "Automatinis",
+    "unavailable": "Ši versija savęs atnaujinti negali."
+  },
+  "privilege": {
+    "title": "Privilegijuota paslauga (nebūtina)",
+    "body": "Pagal numatytuosius nustatymus Argus veikia kaip standartinis vartotojas, todėl negali skaityti informacijos apie kai kuriuos sistemos procesus ar jų baigti bei koreguoti. Nebūtina privilegijuota paslauga fone veikia kaip SYSTEM. Su ja Argus gali:",
+    "bodyElevated": "Argus veikia administratoriaus teisėmis, todėl procesų valdymui privilegijuotos paslaugos nereikia; branduolio jutikliams ir Task Manager pakeitimui vis tiek reikia. Nebūtina privilegijuota paslauga fone veikia kaip SYSTEM. Su ja Argus gali:",
+    "features": {
+      "end": "Baigti, pristabdyti ar tęsti kitų vartotojų procesus (išskyrus kritiškus sistemos procesus)",
+      "tune": "Nustatyti prioritetą ir efektyvumo režimą (taip pat taisyklėmis) bei I/O ir atminties prioritetą",
+      "inspect": "Matyti failų užraktus, tinklo ir disko srautą pagal procesą bei diskų SMART duomenis",
+      "control": "Valdyti ir ištrinti Windows paslaugas bei uždaryti tinklo ryšius",
+      "sensors": "Suteikti prieigą prie branduolio jutiklių (tvarkyklė įjungiama atskirai)"
+    },
+    "risk": "Leidimas priklauso dabartinei Windows paskyrai: bet kuri programa, veikianti su ja, gali naudoti šias funkcijas, o tai prilygsta dalinėms administratoriaus teisėms. Diekite tik paskyroje, kurią naudojate patys.",
+    "replace": "Tolimesniuose žingsniuose siūlomi branduolio jutikliai ir Task Manager pakeitimas.",
+    "manage": "Išsamią informaciją žiūrėkite, atnaujinkite ar įdiekite iš naujo Nustatymuose → Leidimai."
+  },
+  "sensors": {
+    "title": "Branduolio jutikliai (nebūtina)",
+    "body": "Skaitykite vidinius procesoriaus jutiklius temperatūros ir galios duomenims gauti.",
+    "install": "Administratoriui leidimo prašoma, kai reikia įdiegti ar paleisti PawnIO.",
+    "checking": "Tikrinama būsena",
+    "enabled": "Įjungta",
+    "disabled": "Neįjungta",
+    "needsService": "Pirmiausia įdiekite ir paleiskite privilegijuotą paslaugą. Esamą paslaugą, kuri negali prisijungti, galima atnaujinti Nustatymuose.",
+    "configureService": "Nustatyti paslaugą",
+    "enable": "Įjungti branduolio jutiklius",
+    "manage": "Rodmenis žiūrėkite puslapyje Našumas, o jutiklius išjunkite Nustatymuose → Leidimai. Juos išjungus bendra tvarkyklė nepašalinama."
+  },
+  "taskManager": {
+    "title": "Pakeisti Task Manager (nebūtina)",
+    "body": "Įjungus, Ctrl+Shift+Esc, Task Manager užduočių juostos kontekstiniame meniu ir kiti Task Manager atidarymo būdai atidaro Argus.",
+    "scope": "Tai galioja visam kompiuteriui; kitos paskyros vis tiek atidaro Windows Task Manager. Jei Argus paleisti nepavyksta, vietoj jos atsidaro Windows Task Manager.",
+    "undo": "Bet kada galima išjungti Nustatymuose → Leidimai, o atskiras atkūrimo įrankis veikia net tada, kai sąsaja ar paslauga veikti negali.",
+    "needsService": "Pakeitimas remiasi privilegijuota paslauga; pirmiausia įdiekite ir paleiskite ją žingsnyje Privilegijuota paslauga."
+  },
+  "tips": {
+    "title": "Viskas paruošta",
+    "body": "Keli būdai greičiau judėti:",
+    "pages": "{keys} arba {cycle} keičia puslapius, {search} ieško dabartiniame puslapyje",
+    "menu": "Dešiniuoju mygtuku spustelėkite procesą, kad jį baigtumėte, pakeistumėte prioritetą, įjungtumėte efektyvumo režimą ar pridėtumėte taisyklę; Ctrl + spustelėjimas arba Shift + spustelėjimas pasirenka kelis veiksmui vienu metu",
+    "pick": "Vilkite taikiklio mygtuką viršuje dešinėje ant bet kurio lango, kad rastumėte jo procesą",
+    "drop": "Numeskite failą ar aplanką ant lango, kad rastumėte jį naudojančius procesus",
+    "history": "Puslapis Istorija įrašo išteklių naudojimą ir užimčiausius procesus kiekvienu momentu; Stebėti procesą proceso kontekstiniame meniu toliau įrašo tos programos rodmenis",
+    "ai": "Įjunkite Nustatymai → AI prieiga, kad šiame kompiuteryje esantys AI klientai per MCP galėtų skaityti procesus, našumą ir istoriją",
+    "reopen": "Šį vadovą bet kada galima vėl atidaryti puslapyje Apie."
+  }
+}

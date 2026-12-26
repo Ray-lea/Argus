@@ -1,0 +1,88 @@
+{
+  "state": {
+    "running": "Veikia",
+    "stopped": "Sustabdyta",
+    "startPending": "Paleidžiama",
+    "stopPending": "Stabdoma",
+    "paused": "Pristabdyta",
+    "pausePending": "Pristabdoma",
+    "continuePending": "Tęsiama"
+  },
+  "startType": {
+    "auto": "Automatinis",
+    "autoDelayed": "Automatinis (atidėtas paleidimas)",
+    "manual": "Rankinis",
+    "disabled": "Išjungta",
+    "boot": "Įkrovos",
+    "system": "Sistemos",
+    "pending": "{type} po paleidimo iš naujo"
+  },
+  "filter": {
+    "all": "Visos",
+    "running": "Veikiančios",
+    "stopped": "Sustabdytos"
+  },
+  "search": "Ieškoti pavadinimo, aprašo ar PID",
+  "control": {
+    "start": "Paleisti paslaugą",
+    "stop": "Stabdyti paslaugą",
+    "restart": "Paleisti paslaugą iš naujo",
+    "openConsoleTitle": "Atidaryti Windows paslaugų konsolę"
+  },
+  "menu": {
+    "startType": "Paleisties tipas: {type}"
+  },
+  "delete": {
+    "title": "Ištrinti paslaugą {name}?",
+    "body": "Paslauga {service} ir jos nustatymai bus pašalinti. To atšaukti negalima; paslaugos programos failai išsaugomi.",
+    "running": "Paslauga dar nesustojo; Windows pašalins ją, kai ji sustos.",
+    "system": "Paslaugos vykdomasis failas yra Windows aplanke. Ištrynus paslaugą gali būti išjungtos sistemos funkcijos arba Windows gali nepasileisti.",
+    "done": "Paslauga {name} ištrinta.",
+    "pending": "Paslauga {name} pažymėta trinti. Windows pašalins ją, kai ji sustos ir jokia kita programa jos nenaudos.",
+    "error": {
+      "accessDenied": "Prieiga uždrausta: paslaugos {name} ištrinti nepavyko. Įjunkite privilegijuotą paslaugą Nustatymuose arba paleiskite Argus administratoriaus teisėmis.",
+      "notFound": "Paslauga {name} nerasta.",
+      "refused": "Paslaugos {name} ištrinti negalima.",
+      "serviceOutdated": "Prieiga uždrausta: paslaugos {name} ištrinti nepavyko. Privilegijuotos paslaugos versija nesuderinama; atnaujinkite paslaugą ir bandykite dar kartą.",
+      "generic": "Nepavyko ištrinti paslaugos {name}: {error}",
+      "accessDeniedPrivileged": "Windows atmetė prašymą ištrinti paslaugą „{name}“. Windows arba saugos programinė įranga gali saugoti šią paslaugą."
+    }
+  },
+  "copied": {
+    "name": "paslaugos pavadinimas"
+  },
+  "column": {
+    "display": "Paslauga",
+    "startType": "Paleisties tipas",
+    "description": "Aprašas"
+  },
+  "loading": "Skaitomos paslaugos…",
+  "noMatch": "Atitinkančių paslaugų nėra",
+  "clearFilter": "Valyti filtrus",
+  "summary": "Veikia {running} iš {total}",
+  "manageHint": "Daugumai paslaugų valdyti reikia privilegijuotos paslaugos arba administratoriaus teisių.",
+  "packaged": {
+    "title": "Keisti paleisties tipą registre?",
+    "body": "Windows atmetė supakuotos paslaugos „{name}“ paleisties tipo pakeitimą. Argus gali išsaugoti „{type}“ paslaugos registro rakte.\n\nPaslaugų sąrašas rodo, kada reikia paleisti Windows iš naujo. Programos naujinys gali atkurti ankstesnį paleisties tipą.",
+    "confirm": "Įrašyti į registrą",
+    "done": "Paleisties tipas įrašytas į registrą."
+  },
+  "error": {
+    "accessDenied": "Leidimas paslaugai „{name}“ uždraustas. Įjunkite privilegijuotą paslaugą Nustatymuose arba paleiskite Argus administratoriaus teisėmis.",
+    "notFound": "Paslauga {name} nerasta.",
+    "refused": "Argus negali pakeisti paslaugos {name}.",
+    "serviceOutdated": "Nepavyko pakeisti paslaugos {name}: prieiga uždrausta. Privilegijuotos paslaugos versija nesuderinama; atnaujinkite paslaugą ir bandykite dar kartą.",
+    "accessDeniedPrivileged": "Windows atmetė paslaugos „{name}“ pakeitimą. Windows arba saugos programinė įranga gali saugoti šią paslaugą."
+  },
+  "failed": {
+    "start": "Nepavyko paleisti paslaugos {name}: {error}",
+    "stop": "Nepavyko stabdyti paslaugos {name}: {error}",
+    "restart": "Nepavyko paleisti paslaugos {name} iš naujo: {error}",
+    "startType": "Nepavyko pakeisti paslaugos {name} paleisties tipo: {error}"
+  },
+  "cause": {
+    "notFound": "Paslauga nerasta.",
+    "refused": "Argus neleidžia šios operacijos su paslauga.",
+    "accessDeniedPrivileged": "Windows atmetė operaciją. Windows arba saugos programinė įranga gali saugoti šią paslaugą."
+  }
+}
