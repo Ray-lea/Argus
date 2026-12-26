@@ -16,6 +16,9 @@ use crate::units::{ByteUnit, ByteUnitExt, GIGA, status_uptime, watts};
 use crate::value_format;
 pub use crate::value_format::{Figure, Recent, Unit};
 
+mod device_order;
+pub use device_order::DeviceOrder;
+
 /// How far inside the work area's top-right corner it first opens, and
 /// what a strip leaves free at either side of its display.
 pub const MARGIN: f32 = 24.;
@@ -599,14 +602,24 @@ pub fn with_metrics(order: &[Metric], metrics: &[Metric]) -> Vec<Metric> {
     order_of(&kinds)
 }
 
-/// `readings` in the order the monitors show them: by kind as `order`
+/// The default order of `readings`, before applying individual disk
+/// positions (`DeviceOrder`): by kind as `order`
 /// arranges them; within a kind the default device's first, then each
 /// device's in the sample's order, those of a device that is away last;
 /// each device's metrics in the kind's order.
 pub fn arrange(
     snapshot: Option<&argus_core::Snapshot>,
     order: &[Metric],
+    readings: Vec<Reading>,
+) -> Vec<Reading> {
+    DeviceOrder::from_keys(order, &[]).readings(snapshot, order, readings)
+}
+
+fn arrange_blocks(
+    snapshot: Option<&argus_core::Snapshot>,
+    order: &[Metric],
     mut readings: Vec<Reading>,
+    blocks: &DeviceOrder,
 ) -> Vec<Reading> {
     let lists = ["gpu", "disk", "network", "fan"].map(|kind| (kind, devices(snapshot, kind)));
     let rank = |reading: &Reading| match (&reading.device, device_kind(reading.metric)) {
@@ -617,17 +630,11 @@ pub fn arrange(
             .map_or(usize::MAX, |position| position + 1),
         _ => 0,
     };
-    let kinds = arranged(order);
-    let kind_rank = |metric: Metric| {
-        kinds
-            .iter()
-            .position(|kind| kind.key == KINDS[kind_of(metric)].0)
-    };
-    let metrics = order_of(&kinds);
+    let metrics = order_of(&arranged(order));
     let metric_rank = |metric: Metric| metrics.iter().position(|of| *of == metric);
-    readings.sort_by_key(|reading| {
+    readings.sort_by_cached_key(|reading| {
         (
-            kind_rank(reading.metric),
+            blocks.reading_rank(reading),
             rank(reading),
             metric_rank(reading.metric),
         )

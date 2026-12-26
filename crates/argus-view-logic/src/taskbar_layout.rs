@@ -172,6 +172,14 @@ fn columns(groups: &[Group], rows: usize) -> Vec<Vec<(&Cell, usize)>> {
             columns.extend(group.cells.iter().map(|cell| vec![(cell, place)]));
             continue;
         }
+        // Keep disks in the order chosen in the editor. A single value may
+        // share the preceding column, but must not jump back across a pair
+        // of rates (including the disk's own read and write speeds).
+        if group.tone == Tone::Disk
+            && (group.cells.len() > 1 || open.is_some_and(|i| i + 1 < columns.len()))
+        {
+            open = None;
+        }
         match group.cells.as_slice() {
             [] => {}
             [cell] => match open.take() {
@@ -2416,6 +2424,30 @@ mod tests {
         assert_eq!(short.cut, ["network"]);
         assert_eq!(texts(&short.runs), ["CPU", "1%"]);
         assert_eq!(short.more.map(|more| more.run.text), Some("+1".into()));
+    }
+
+    #[test]
+    fn a_disk_keeps_its_position_across_rate_columns() {
+        let groups = [
+            keyed(single("CPU", "1%"), "cpu"),
+            keyed(rates("1 KB/s", "2 KB/s"), "disk@b"),
+            keyed(rates("3 KB/s", "4 KB/s"), "network"),
+            keyed(rates("5 KB/s", "6 KB/s"), "disk@a"),
+            keyed(single("A", "30%"), "diskActive@a"),
+            keyed(single("T", "40 °C"), "diskTemperature@a"),
+        ];
+        let positions = |groups: &[Group]| {
+            columns(groups, 2)
+                .iter()
+                .map(|column| column.iter().map(|(_, place)| *place).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            positions(&groups),
+            [vec![0], vec![1, 1], vec![2, 2], vec![3, 3], vec![4, 5]]
+        );
+        let singles = [groups[0].clone(), groups[2].clone(), groups[4].clone()];
+        assert_eq!(positions(&singles), [vec![0], vec![1, 1], vec![2]]);
     }
 
     #[test]

@@ -1200,11 +1200,12 @@ impl Desktop {
         &mut self,
         monitor: Monitor,
         order: Vec<Metric>,
+        positions: DeviceOrder,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let (readings, _) = self.monitor_readings(monitor);
-        let metrics = arrange(self.snapshot.as_deref(), &order, readings.to_vec());
+        let metrics = positions.readings(self.snapshot.as_deref(), &order, readings.to_vec());
         let patch = match monitor {
             Monitor::Desktop => MonitorPatch::Desktop(crate::settings::DesktopMonitorPatch {
                 order: Some(order),
@@ -1627,17 +1628,19 @@ impl Desktop {
                 }
             }
             TaskbarChoice::Readings(next) => self.choose_metrics(monitor, next, window, cx),
-            TaskbarChoice::Kinds(kinds) => {
+            TaskbarChoice::Kinds(kinds, moved) => {
                 let kinds = kinds.iter().map(String::as_str).collect::<Vec<_>>();
-                let (_, saved) = self.monitor_readings(monitor);
+                let (chosen, saved) = self.monitor_readings(monitor);
                 let order = with_kinds(saved, &kinds);
-                self.arrange_readings(monitor, order, window, cx);
+                let positions = DeviceOrder::by_kind(&order, chosen, moved.as_deref());
+                self.arrange_readings(monitor, order, positions, window, cx);
             }
             TaskbarChoice::Metrics(metrics) => {
                 let metrics = super::pages::components::metrics_named(&metrics);
-                let (_, saved) = self.monitor_readings(monitor);
+                let (chosen, saved) = self.monitor_readings(monitor);
                 let order = with_metrics(saved, &metrics);
-                self.arrange_readings(monitor, order, window, cx);
+                let positions = DeviceOrder::saved(saved, chosen);
+                self.arrange_readings(monitor, order, positions, window, cx);
             }
             TaskbarChoice::Display(display) => {
                 // The monitor leaves the panel behind on the taskbar it was on.

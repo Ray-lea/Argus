@@ -291,7 +291,7 @@ pub(in crate::frontend) struct Flyout {
     /// What the taskbar monitor's panel shows, and the device each of its
     /// kinds shows the options of.
     monitor: TaskbarPanel,
-    tabs: HashMap<&'static str, usize>,
+    tabs: HashMap<&'static str, Option<String>>,
     /// A kind of reading or a reading of the taskbar monitor's panel being
     /// dragged to another place.
     order: super::reorder::Reorder,
