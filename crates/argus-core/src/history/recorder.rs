@@ -189,6 +189,7 @@ pub struct HistoryRecorder {
     dir: PathBuf,
     bg_worker: Arc<Mutex<Option<V5RecorderWorker>>>,
     file: Option<DayFile>,
+    opened_at: Option<i64>,
     window: Window,
     pub(super) catalog: Catalog,
     live: Live,
@@ -317,6 +318,7 @@ impl HistoryRecorder {
             dir,
             bg_worker,
             file: None,
+            opened_at: None,
             window: Window::default(),
         }
     }
@@ -331,6 +333,7 @@ impl HistoryRecorder {
         }
         self.window = Window::default();
         self.boot = None;
+        self.opened_at = None;
         self.live = Live::default();
         self.catalog = Catalog::default();
         self.shared.store(Arc::default());
@@ -446,7 +449,10 @@ impl HistoryRecorder {
                 awake: w.awake,
                 stop: 0,
             };
-            self.live.first.get_or_insert(stamp);
+            // A query can reach the new session before its first frame is on disk.
+            self.live
+                .first
+                .get_or_insert_with(|| stamp.first_edge(self.opened_at));
             if let Some(prev) = self.live.previous
                 && let Some(g) = gap(prev, stamp)
             {
@@ -587,6 +593,13 @@ impl HistoryRecorder {
         let mut file = open_day_with_worker(&self.dir, day, Some(Arc::clone(&self.bg_worker)))?;
         forget(&self.dir);
         file.marker(1, ts, boot, awake)?;
+        self.opened_at = Some(ts);
+        // A same-day reopen after a write failure also starts a new run in the index.
+        if let Some((prev, _)) = &mut self.live.previous
+            && prev.ts.div_euclid(DAY_MS) == day
+        {
+            prev.stop = 1;
+        }
         self.file = Some(file);
         self.live.open_day = Some(day);
         self.shared.store(Arc::new(self.live.clone()));
@@ -633,13 +646,15 @@ impl HistoryRecorder {
                 self.note_io_success();
                 if !self.stopped {
                     self.live.frames.push_back(w.start);
-                    self.live.previous = Some(Stamp {
+                    let stamp = Stamp {
                         ts: w.start,
                         span: w.span(),
                         boot: w.boot,
                         awake: w.awake,
                         stop: 0,
-                    });
+                    };
+                    let version = self.file.as_ref().map_or(VERSION, DayFile::version);
+                    self.live.previous = Some((stamp, version));
                 }
             }
             Err(error) => self.day_write_failed(&error, w.start.div_euclid(DAY_MS)),
@@ -971,9 +986,11 @@ mod tests {
             ..start
         };
         for delta in [5_000, 10_000, 15_000, 25_000, 30_000, 35_000] {
-            assert!(gap(start, later(delta)).is_none());
+            assert!(gap((start, VERSION), later(delta)).is_none());
         }
         let next = later(30_000);
+        // Retrying a failed write can reopen the file on the same schedule.
+        assert!(gap((Stamp { stop: 1, ..start }, VERSION), next).is_none());
         for (prev, current, reason) in [
             (Stamp { stop: 2, ..start }, next, "off"),
             (Stamp { stop: 3, ..start }, next, "notRunning"),
@@ -990,9 +1007,9 @@ mod tests {
             (start, Stamp { boot: 52, ..next }, "unknown"),
             (start, later(20_000), "unknown"),
             (start, later(30_123), "unknown"),
-            (start, later(40_000), "notRunning"),
+            (start, later(40_000), "unknown"),
         ] {
-            let missing = gap(prev, current).unwrap();
+            let missing = gap((prev, VERSION), current).unwrap();
             assert_eq!(
                 (missing.from, missing.to, missing.reason),
                 (base + FRAME_MS, current.ts, reason)
@@ -1059,6 +1076,43 @@ mod tests {
     }
 
     #[test]
+    fn midnight_gap_distinguishes_a_restart_from_a_day_rollover() {
+        let midnight = 20_737 * DAY_MS;
+        for (restart, reason) in [(false, "unknown"), (true, "notRunning")] {
+            let dir = temp_dir("midnight-restart");
+            let mut rec = HistoryRecorder::new(dir.clone());
+            rec.boot = Some(12345);
+            rec.record(&snapshot(midnight - 60_000, 1., vec![]));
+            rec.window.awake = 100_000;
+            if restart {
+                // Crash without a stop marker, then open before the first
+                // snapshot as HistoryRecorder::start does on the same boot.
+                rec.flush_window();
+                rec.file = None;
+                drop(rec);
+                rec = HistoryRecorder::new(dir.clone());
+                rec.boot = Some(12345);
+                rec.open(midnight + 59_000, 12345, 219_000).unwrap();
+            }
+            rec.record(&snapshot(midnight + 60_000, 1., vec![]));
+            rec.window.awake = 220_000;
+            assert_eq!(rec.live.first.unwrap().stop, u8::from(restart));
+            drop(rec);
+            for merged in [false, true] {
+                if merged {
+                    minute::merge(&dir, 20_737, 0).unwrap();
+                }
+                let missing = gaps(&dir, midnight - 60_000, midnight + 60_000);
+                assert_eq!(
+                    missing[0].reason, reason,
+                    "restart={restart}, merged={merged}"
+                );
+            }
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    #[test]
     fn marker_reasons_survive_reopen_and_ranges_inside_empty_days() {
         let dir = temp_dir("gap-markers");
         let base = 20_737 * DAY_MS;
@@ -1083,6 +1137,8 @@ mod tests {
         drop(rec);
         let mut rec = HistoryRecorder::new(dir.clone());
         emit(&mut rec, 180_000, 12345, 152_000);
+        // Display off can pause sampling while the system stays awake.
+        emit(&mut rec, 300_000, 12345, 272_000);
         drop(rec);
         let mut rec = HistoryRecorder::new(dir.clone());
         emit(&mut rec, 3 * DAY_MS, 987654, 100);
@@ -1092,7 +1148,14 @@ mod tests {
                 .iter()
                 .map(|g| g.reason)
                 .collect::<Vec<_>>(),
-            ["off", "sleep", "notRunning", "notRunning", "shutdown"]
+            [
+                "off",
+                "sleep",
+                "notRunning",
+                "notRunning",
+                "unknown",
+                "shutdown",
+            ]
         );
         assert_eq!(
             gaps(&dir, base + DAY_MS, base + 2 * DAY_MS)[0].reason,

@@ -308,15 +308,16 @@ fn visit_gaps_loaded(
 fn visit_gaps_core(
     dir: &Path,
     in_range: &[(i64, PathBuf, Arc<Index>)],
-    older: impl Fn() -> Option<Stamp>,
+    older: impl Fn() -> Option<(Stamp, u8)>,
     newer: impl FnOnce() -> Option<Stamp>,
     from: i64,
     to: i64,
     mut visit: impl FnMut(Gap) -> bool,
 ) {
     let mut prev = None;
-    let crossing =
-        |a: Option<Stamp>, b: Option<Stamp>| gap(a?, b?).filter(|g| g.from <= to && g.to >= from);
+    let crossing = |a: Option<(Stamp, u8)>, b: Option<Stamp>| {
+        gap(a?, b?).filter(|g| g.from <= to && g.to >= from)
+    };
     for (_, _, idx) in in_range {
         if let Some(s) = idx.gap_start() {
             if prev.is_none() && s.ts >= from {
@@ -336,13 +337,13 @@ fn visit_gaps_core(
             }
         }
     }
-    if let Some(a) = prev.or_else(&older).filter(|s| s.ts + s.span <= to) {
+    if let Some((a, version)) = prev.or_else(&older).filter(|(s, _)| s.ts + s.span <= to) {
         let next = newer();
         let session = live(dir).first.filter(|s| s.ts > a.ts);
         let next = session
             .filter(|s| next.is_none_or(|b| s.ts < b.ts))
             .or(next);
-        if let Some(g) = crossing(Some(a), next) {
+        if let Some(g) = crossing(Some((a, version)), next) {
             visit(g);
         } else if next.is_none() && a.stop == 2 && a.ts + a.span < to {
             visit(Gap {

@@ -495,7 +495,7 @@ pub(in crate::history) struct Live {
     pub(in crate::history) measurement: Measurement,
     pub(in crate::history) open_day: Option<i64>,
     pub(in crate::history) evicted: bool,
-    pub(super) previous: Option<Stamp>,
+    pub(super) previous: Option<(Stamp, u8)>,
     pub(in crate::history) first: Option<Stamp>,
     pub(in crate::history) gaps: VecDeque<Gap>,
     pub(super) catalog: Arc<Vec<HistoryChannel>>,
