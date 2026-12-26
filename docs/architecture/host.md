@@ -169,7 +169,7 @@ CSV 导出、配置导入与导出以及选择历史记录位置共用文件选�
 实时托盘图标（`shell/tray_icon.rs`）在托盘线程中按 `SM_CXSMICON` 的尺寸绘制：
 
 - 走势与占比的点阵在 16、20、24、32 px 各有整像素布局；其他尺寸取能按整数倍放大、余量最小的布局并居中，点始终落在整像素上。
-- 托盘线程保留最近 6 次读数，供走势逐列显示。
+- 托盘线程保留所选指标最近 6 次读数，供走势逐列显示。切换指标时清空旧列，从最新样本中取新指标的读数。
 - 数字由 `shell/gdi_icon.rs` 的 GDI 灰度抗锯齿文字取覆盖率，启用数字样式期间复用单份 GDI DC、DIB 与字体句柄，切换样式或销毁托盘时立即释放。
 - 字形颜色读取 `SystemUsesLightTheme`，在 `WM_SETTINGCHANGE` 时更新。
 
@@ -239,7 +239,9 @@ Shell 报告 `NIN_POPUPOPEN` 后，主窗口的原生计时器（`SetTimer`）�
 
 曲线与条的长度量化为 512 级（`STEPS`），小于一级的变化不触发重绘。
 
-读数的偏高与严重等级按设置中的阈值判定（`argus-view-logic` 的 `heat`）。`monitor_projection::gauges` 给出每项读数的数值与即时等级，`frontend/monitors.rs` 的 `Heat` 再按持续时间逐次采样结算，桌面监控与任务栏监控共用结算结果。托盘图标的 CPU 等级由宿主在 `shell::set_tray_reading` 中另行结算，阈值在创建托盘与修改阈值时同步过去。
+读数的偏高与严重等级按设置中的阈值判定（`argus-view-logic` 的 `heat`）。`monitor_projection::gauges` 给出每项读数的数值与即时等级，`frontend/monitors.rs` 的 `Heat` 再按持续时间逐次采样结算，桌面监控与任务栏监控共用结算结果。
+
+托盘图标在 `shell/tray/reading.rs` 中按所选指标单独判定等级，创建托盘与修改阈值时同步阈值。切换指标或读数缺失时，超限持续时间重新计时。
 
 `frontend/monitors.rs` 以视觉等价判定与有界字宽缓存过滤亚像素浮点抖动，避免逐拍重复完整布局和无样式变更的 `SWP_FRAMECHANGED` 调用。关闭监控或显示器变更时，一并清理子类化钩子、预览图集纹理与空闲堆页。
 
