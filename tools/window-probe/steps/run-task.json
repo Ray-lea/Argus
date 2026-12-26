@@ -1,5 +1,5 @@
 {
-  "about": "检查“运行新任务”的多身份下拉框、其他用户凭据展开面板、启用全部特权及高危权限红色警告弹窗：核对五项运行身份菜单（当前用户普通权限、当前用户管理员、其他用户、SYSTEM、TrustedInstaller）；选择其他用户时展开用户名、已登录会话快捷选择、密码显隐与以管理员身份运行，核对提交请求且密码不落入记录；勾选启用全部特权时由普通权限自动切换为管理员并弹出类 sudo 三准则红色高危警告层，取消返回原表单、确认后提交 SYSTEM 与 TrustedInstaller 请求，并核对深浅主题与错误提示（窗口较矮、表单需要滚动时，启动失败后表单滚动到末尾的错误提示）；以当前用户身份成功运行后重新打开对话框，核对其沿用上次选择的管理员身份，再以普通权限成功运行后恢复默认；取消 Windows 授权或启动失败后不以管理员身份为默认；勾选启用全部特权自动切换到管理员并成功后重新打开仍默认管理员，启用全部特权不保留；任务请求处理中由 Update 对话框替换任务对话框后，成功启动仍保存派发时的身份。",
+  "about": "检查“运行新任务”的多身份下拉框、其他用户凭据展开面板、启用全部特权及高危权限红色警告弹窗：核对五项运行身份菜单（当前用户普通权限、当前用户管理员、其他用户、SYSTEM、TrustedInstaller）；选择其他用户时展开用户名、已登录会话快捷选择、密码显隐与以管理员身份运行，核对提交请求且密码不落入记录；勾选启用全部特权时由普通权限自动切换为管理员并弹出类 sudo 三准则红色高危警告层，取消返回原表单、确认后提交 SYSTEM 与 TrustedInstaller 请求，并核对深浅主题与错误提示（窗口较矮、表单需要滚动时，启动失败后表单滚动到末尾的错误提示）；以当前用户身份成功运行后重新打开对话框，核对其沿用上次选择的管理员身份，再以普通权限成功运行后恢复默认；取消 Windows 授权或启动失败不以管理员身份为默认，包括已记住管理员时普通权限启动失败仍保留管理员记忆；勾选启用全部特权自动切换到管理员并成功后重新打开仍默认管理员，启用全部特权不保留；任务请求处理中由 Update 对话框替换任务对话框后，成功启动仍保存派发时的身份。",
   "window": [1180, 820],
   "steps": [
     {
@@ -280,6 +280,60 @@
         "dialog.identity": "administrator"
       },
       "capture": "run-task-remembered-administrator"
+    },
+    {
+      "control": { "clickSelect": "task-identity" }
+    },
+    {
+      "control": { "keys": ["home", "enter"] },
+      "inspect": "layout",
+      "label": "standard-selected-before-failure-with-admin-remembered",
+      "expect": { "dialog.identity": "standard" }
+    },
+    {
+      "control": { "clickAnchor": "task-run" },
+      "wait": 200,
+      "inspect": "layout",
+      "settle": false,
+      "label": "standard-failure-dispatched",
+      "expect": {
+        "skippedRequest.command": "run_task",
+        "skippedRequest.args.options.identity": "standard"
+      }
+    },
+    {
+      "control": {
+        "resolve": {
+          "command": "run_task",
+          "ok": false,
+          "value": { "kind": "accessDenied", "code": 5 }
+        }
+      },
+      "inspect": "layout",
+      "label": "standard-launch-failed-with-admin-remembered",
+      "expect": {
+        "dialog.identity": "standard",
+        "dialog.failureKind": "accessDenied"
+      }
+    },
+    {
+      "control": { "clickAnchor": "task-cancel" },
+      "inspect": "layout",
+      "label": "standard-failure-closed",
+      "expect": { "dialog": null }
+    },
+    {
+      "control": {
+        "dialog": "task",
+        "args": { "command": "cmd.exe" }
+      },
+      "wait": 500,
+      "inspect": "layout",
+      "label": "admin-still-remembered-after-standard-failure",
+      "expect": {
+        "dialog.kind": "task",
+        "dialog.identity": "administrator"
+      }
     },
     {
       "control": { "clickSelect": "task-identity" }
