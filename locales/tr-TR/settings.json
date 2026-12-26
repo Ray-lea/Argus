@@ -593,10 +593,6 @@
       "label": "Özel proxy URL'si",
       "save": "Kaydet"
     },
-    "star": {
-      "title": "Yıldız hatırlatıcısı",
-      "desc": "Günde bir kez pencerenin sağ alt köşesinde GitHub'da yıldız isteyen bir kart gösterir."
-    },
     "notify": {
       "title": "Güncelleme olduğunda bana bildir",
       "desc": "Pencere sistem tepsisinde gizliyken veya önde değilken yeni sürümleri bir Windows bildirimi duyurur. Yenilikleri görmek için tıklayın. Kapalıyken bildirimi yalnızca pencere gösterir.",

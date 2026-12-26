@@ -1424,7 +1424,6 @@ export function Settings({
     autoUpdate: true,
     updateNotify: true,
     whatsNew: true,
-    star: true,
     bits: false,
     byteUnit: "traditional",
     startPage: "processes",
@@ -1984,9 +1983,6 @@ export function Settings({
               <Button disabled={!customProxy.trim()}>保存</Button>
             </Setting>
           )}
-          <Setting icon="star" title="Star 提醒" desc="每天在窗口右下角提醒一次，邀请在 GitHub 上为 Argus 点亮 Star。">
-            <Switch state label="Star 提醒" checked={values.star} onChange={(v) => set("star", v)} />
-          </Setting>
         </section>
     </SectionPage>
   );

@@ -1,5 +1,5 @@
 {
-  "about": "检查 Star 提醒卡片的入场、悬停点亮、两个按钮与设置开关的联动，并覆盖图表之上和浅色主题。测试实例不会自行显示该卡片，由 `starPrompt` 控制触发；`inspectLayout.star` 输出卡片是否显示及提醒是否开启。卡片叠在图表上，只使用纯色矩形、文字和图标，动效均为一次性播放：改动其绘制后，用 `--live` 加 `ARGUS_GPUI_DIAGNOSTICS=1` 在性能页确认没有 `gpu-chart-foreground-reject`。",
+  "about": "检查 Star 提醒卡片的入场、悬停点亮、两个按钮与右上角关闭按钮的行为，确认设置中没有提醒开关，并覆盖图表之上和浅色主题。测试实例不会自行显示该卡片，由 `starPrompt` 控制触发；`inspectLayout.star` 输出卡片是否显示及提醒是否开启。卡片叠在图表上，只使用纯色矩形、文字和图标，动效均为一次性播放：改动其绘制后，用 `--live` 加 `ARGUS_GPUI_DIAGNOSTICS=1` 在性能页确认没有 `gpu-chart-foreground-reject`。",
   "window": [1280, 860],
   "steps": [
     { "note": "The star request comes in over the process list, under the notices." },
@@ -10,22 +10,23 @@
     { "note": "The pointer on the button that opens GitHub fills the star." },
     { "control": { "hoverAnchor": "star-open" }, "wait": 600, "capture": "lit" },
     { "control": { "pointerOutside": true } },
-    { "note": "Don't remind me: the card leaves, a notice leads to the setting and the reminder is off." },
+    { "note": "Don't remind me dismisses the card without a follow-up notice or a settings entry." },
     { "control": { "clickAnchor": "star-quiet" }, "inspect": "layout", "label": "quiet",
-      "expect": { "star.shown": false, "star.remind": false }, "capture": "quiet" },
-    { "control": { "clickAnchor": "toast-action-1-0" }, "inspect": "layout", "label": "located",
-      "expect": { "page": "settings", "star.remind": false }, "capture": "setting-off" },
-    { "control": { "clickAnchor": "star-reminder" }, "inspect": "layout", "label": "on-again",
-      "expect": { "star.remind": true }, "capture": "setting-on" },
+      "expect": { "page": "processes", "star.shown": false, "star.remind": false, "toasts": [] }, "capture": "quiet" },
+    { "control": { "page": "settings", "settingsSection": "update", "pointerOutside": true }, "inspect": "layout", "label": "updates",
+      "expect": { "sections.settings": "update", "star.remind": false }, "capture": "updates" },
+    { "control": { "formValues": { "settingsSearch": "Star 提醒" } }, "inspect": "layout", "label": "no-setting",
+      "expect": { "sections.search.settings.cards": 0 } },
     { "note": "Over the charts; opening GitHub lights the star, the card leaves and the reminder is off." },
-    { "control": { "page": "performance", "starPrompt": true }, "wait": 1900, "capture": "over-charts" },
+    { "control": { "page": "performance", "preference": { "star.remind": true }, "starPrompt": true }, "wait": 1900,
+      "inspect": "layout", "label": "over-charts", "expect": { "star.shown": true, "star.remind": true }, "capture": "over-charts" },
     { "record": { "name": "starred", "ms": 1600 }, "wait": 200 },
     { "control": { "clickAnchor": "star-open" }, "capture": "starred" },
     { "wait": 1500, "inspect": "layout", "label": "starred", "expect": { "star.shown": false, "star.remind": false } },
-    { "note": "Light theme; turning the reminder off elsewhere sends a card that shows away." },
+    { "note": "The close button dismisses just this card and leaves reminders enabled." },
     { "control": { "theme": "light", "page": "processes", "preference": { "star.remind": true }, "starPrompt": true },
       "wait": 1900, "inspect": "layout", "label": "light", "expect": { "star.shown": true }, "capture": "light" },
-    { "control": { "preference": { "star.remind": false } }, "inspect": "layout", "label": "turned-off",
-      "expect": { "star.shown": false, "star.remind": false } }
+    { "control": { "clickAnchor": "star-close" }, "inspect": "layout", "label": "closed",
+      "expect": { "star.shown": false, "star.remind": true, "toasts": [] } }
   ]
 }

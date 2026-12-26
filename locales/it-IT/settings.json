@@ -602,10 +602,6 @@
       "label": "URL proxy personalizzato",
       "save": "Salva"
     },
-    "star": {
-      "title": "Promemoria stella",
-      "desc": "Mostra una scheda nell'angolo in basso a destra della finestra una volta al giorno, invitando a lasciare una stella su GitHub."
-    },
     "notify": {
       "title": "Notifica quando è disponibile un aggiornamento",
       "desc": "Mentre la finestra è nascosta nell'area di notifica o non è in primo piano, una notifica di Windows segnala le nuove versioni. Fare clic per vedere le novità. Quando è disattivo, l'avviso compare solo nella finestra.",

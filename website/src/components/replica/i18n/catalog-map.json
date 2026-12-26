@@ -667,8 +667,6 @@
   "添加在 GitHub 地址之前的前缀，须使用 https，例如 https://example.com/。": "settings.json:update.custom.desc",
   "自定义代理地址": "settings.json:update.custom.label",
   "保存": "settings.json:update.custom.save",
-  "Star 提醒": "settings.json:update.star.title",
-  "每天在窗口右下角提醒一次，邀请在 GitHub 上为 Argus 点亮 Star。": "settings.json:update.star.desc",
   "隐藏系统进程": "processes.json:visibility.toggle",
   "显示系统进程": "processes.json:visibility.show",
   "隐藏 Windows 系统组件及额外隐藏名单中的进程，保留始终显示名单。仅影响列表显示。": "processes.json:visibility.processHint",

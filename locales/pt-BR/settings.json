@@ -602,10 +602,6 @@
       "label": "URL do proxy personalizado",
       "save": "Salvar"
     },
-    "star": {
-      "title": "Lembrete de estrela",
-      "desc": "Exibe uma vez por dia, no canto inferior direito da janela, um cartão convidando a dar uma estrela ao Argus no GitHub."
-    },
     "notify": {
       "title": "Notificar quando houver uma nova versão",
       "desc": "Quando a janela está oculta na bandeja do sistema ou em segundo plano, uma notificação do Windows avisa sobre novas versões. Clique nela para ver as novidades. Quando desativado, o aviso aparece apenas na janela.",
