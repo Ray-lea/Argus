@@ -52,7 +52,7 @@
       "control": "Windows-Dienste steuern und löschen sowie Netzwerkverbindungen schließen",
       "sensors": "Zugriff auf Kernelsensoren bereitstellen; der Treiber wird separat aktiviert"
     },
-    "risk": "Die Berechtigung gilt für das aktuelle Windows-Konto. Jedes unter diesem Konto ausgeführte Programm kann diese Funktionen nutzen und erhält damit einen Teil der Administratorrechte. Den Dienst nur für ein selbst genutztes Konto installieren.",
+    "risk": "Desktop-Apps dieses Windows-Kontos können diese Adminfunktionen ohne Rückfrage nutzen. Schadsoftware könnte so Schutzprogramme oder Backups stören. Nur im eigenen Konto installieren und nur Programme aus vertrauenswürdigen Quellen ausführen.",
     "replace": "In den nächsten Schritten können Kernelsensoren und die Task-Manager-Ersetzung eingerichtet werden.",
     "manage": "Details anzeigen oder den Dienst aktualisieren bzw. neu installieren unter Einstellungen → Berechtigungen."
   },

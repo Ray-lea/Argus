@@ -52,7 +52,7 @@
       "control": "Controllare ed eliminare i servizi di Windows e chiudere le connessioni di rete",
       "sensors": "Fornire l'accesso ai sensori del kernel (il driver viene attivato separatamente)"
     },
-    "risk": "L'autorizzazione appartiene all'account Windows corrente: qualsiasi programma in esecuzione con tale account può usare queste funzioni, il che equivale a diritti parziali di amministratore. Installarlo solo su un account utilizzato personalmente.",
+    "risk": "Le app desktop di questo account Windows possono usare queste funzioni di amministrazione senza altre conferme. Un malware potrebbe interferire con l'antivirus o i backup. Installare il servizio solo su un account personale ed eseguire programmi di provenienza sicura.",
     "replace": "I passaggi successivi propongono i sensori del kernel e la sostituzione di Gestione attività.",
     "manage": "Vedere i dettagli, aggiornare o reinstallare in Impostazioni → Autorizzazioni."
   },

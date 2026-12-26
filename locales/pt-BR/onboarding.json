@@ -52,7 +52,7 @@
       "control": "Controlar e excluir serviços do Windows e encerrar conexões de rede",
       "sensors": "Fornecer acesso aos sensores do kernel (o driver é ativado separadamente)"
     },
-    "risk": "A autorização pertence à conta atual do Windows: qualquer programa executado nessa conta pode usar essas funções, o que equivale a privilégios parciais de administrador. Instale apenas em uma conta de uso próprio.",
+    "risk": "Os aplicativos de desktop desta conta do Windows podem usar essas funções administrativas sem nova confirmação. Programas maliciosos podem interferir no antivírus ou nos backups. Instale o serviço apenas em uma conta pessoal e execute programas de fontes confiáveis.",
     "replace": "As próximas etapas oferecem os sensores do kernel e a substituição do Gerenciador de Tarefas.",
     "manage": "Consulte os detalhes, atualize ou reinstale o serviço em Configurações → Permissões."
   },

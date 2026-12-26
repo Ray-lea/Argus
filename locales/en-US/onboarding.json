@@ -52,7 +52,7 @@
       "control": "Control and delete Windows services, and close network connections",
       "sensors": "Provide access to kernel sensors (the driver is enabled separately)"
     },
-    "risk": "The permission belongs to the current Windows account: any program running under it can use these functions, which amounts to partial administrator rights. Only install it on an account you use yourself.",
+    "risk": "Desktop apps running under this Windows account can use these admin functions without further approval. Malware could disrupt security software or backups. Install only on a personal account and run apps from trusted sources.",
     "replace": "The following steps offer kernel sensors and Task Manager replacement.",
     "manage": "See the details, update or reinstall it in Settings → Permissions."
   },

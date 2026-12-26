@@ -52,7 +52,7 @@
       "control": "Windows hizmetlerini denetleme ve silme, ağ bağlantılarını kapatma",
       "sensors": "Çekirdek sensörlerine erişim sağlama (sürücü ayrıca etkinleştirilir)"
     },
-    "risk": "İzin, geçerli Windows hesabına aittir: bu hesap altında çalışan her program bu işlevleri kullanabilir; bu da kısmi yönetici hakları anlamına gelir. Yalnızca kendi kullandığınız bir hesaba yükleyin.",
+    "risk": "Bu Windows hesabındaki masaüstü uygulamaları bu yönetici işlevlerini tekrar onay almadan kullanabilir. Kötü amaçlı yazılımlar güvenlik yazılımlarını veya yedeklemeleri aksatabilir. Hizmeti yalnızca kişisel hesabınıza yükleyin ve güvenilir kaynaklardan gelen programları çalıştırın.",
     "replace": "Sonraki adımlar çekirdek sensörlerini ve Görev Yöneticisi değiştirmesini sunar.",
     "manage": "Ayrıntıları görmek, güncellemek veya yeniden yüklemek için Ayarlar → İzinler'e gidin."
   },
