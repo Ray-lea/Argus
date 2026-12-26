@@ -131,6 +131,13 @@ enum DayWriter {
 }
 
 impl DayFile {
+    pub(super) fn version(&self) -> u8 {
+        match self.writer {
+            DayWriter::V3(_) => V3_VERSION,
+            DayWriter::V5(_) => VERSION,
+        }
+    }
+
     pub(super) fn frame(
         &mut self,
         catalog: &Catalog,

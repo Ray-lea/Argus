@@ -303,7 +303,15 @@ impl Index {
                 return self.record_dictionary(tag, p, total, frame, scratch);
             }
             v5::V5_MARKER if p.len() == 25 => match p[0] {
-                1 => self.boot = i64::from_le_bytes(field(p, 9)?),
+                1 => {
+                    self.boot = i64::from_le_bytes(field(p, 9)?);
+                    // A new start may be the only boundary after a crash.
+                    if let Some(last) = &mut self.last
+                        && last.stop == 0
+                    {
+                        last.stop = 1;
+                    }
+                }
                 2 | 3 => {
                     if let Some(s) = &mut self.last {
                         s.stop = p[0];

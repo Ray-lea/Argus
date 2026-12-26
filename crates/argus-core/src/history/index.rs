@@ -75,7 +75,8 @@ impl<'de> serde::Deserialize<'de> for Gap {
         })
     }
 }
-pub(super) fn gap(a: Stamp, b: Stamp) -> Option<Gap> {
+/// The day containing the last sample owns the gap, including across midnight.
+pub(super) fn gap((a, version): (Stamp, u8), b: Stamp) -> Option<Gap> {
     let from = a.ts.checked_add(a.span)?;
     if b.ts <= from {
         return None;
@@ -91,12 +92,14 @@ pub(super) fn gap(a: Stamp, b: Stamp) -> Option<Gap> {
         && i128::from(b.ts) - i128::from(a.ts) - i128::from(b.awake - a.awake) > 2000
     {
         "sleep"
-    } else if a.stop == 0 && b.ts.saturating_sub(a.ts) <= MAX_CADENCE_MS {
+    } else if a.stop == 3 {
+        "notRunning"
+    } else {
         // A frame never spans more than five seconds, even on a 10 s or
         // 30 s schedule. The recorder keeps the same boot stamp throughout
         // a run and starts subsequent frames on the slot grid. An explicit
         // stop, sleep or reboot always takes precedence over this inference.
-        let elapsed = b.ts - a.ts;
+        let elapsed = b.ts.saturating_sub(a.ts);
         let aligned = b.ts.rem_euclid(FRAME_MS) == 0;
         let continuous = a.boot == b.boot
             && a.awake >= 0
@@ -108,10 +111,14 @@ pub(super) fn gap(a: Stamp, b: Stamp) -> Option<Gap> {
         if aligned && continuous && sparse {
             return None;
         }
-        // Without a stop marker a short ambiguous gap is not proof of exit.
-        "unknown"
-    } else {
-        "notRunning"
+        // On Modern Standby machines the display can stay off for minutes
+        // while the recorder is alive and the awake clock keeps advancing.
+        let paused = matches!(version, VERSION | MINUTE_VERSION) && a.stop == 0 && continuous;
+        if elapsed <= MAX_CADENCE_MS || paused {
+            "unknown"
+        } else {
+            "notRunning"
+        }
     };
     Some(Gap {
         from,
@@ -271,14 +278,15 @@ impl Index {
     pub(super) fn gap_start(&self) -> Option<Stamp> {
         self.edges.map(|e| e[0]).or(self.first)
     }
-    pub(super) fn gap_end(&self) -> Option<Stamp> {
-        self.edges.map(|e| e[1]).or(self.last)
+    pub(super) fn gap_end(&self) -> Option<(Stamp, u8)> {
+        let last = self.edges.map(|e| e[1]).or(self.last)?;
+        Some((last, self.version))
     }
 
     /// Takes `s` as the day's next frame, noting the gap before it.
     pub(super) fn push_stamp(&mut self, s: Stamp) {
         if let Some(prev) = self.last
-            && let Some(g) = gap(prev, s)
+            && let Some(g) = gap((prev, self.version), s)
         {
             self.gaps.push(g);
         }
