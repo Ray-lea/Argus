@@ -1,10 +1,11 @@
 //! Application layout uses the native component rhythm and theme roles.
-use super::units::ByteUnitExt as _;
 use super::*;
 use crate::updater::{UpdatePhase, UpdateStatus};
 use gpui_kit::base::ElementExt;
 use gpui_kit::base::motion::MotionStatus;
 use gpui_kit::component::ActiveTheme;
+
+mod status;
 
 /// The narrowest page beside the side navigation: a narrower window moves
 /// the navigation to the top for as long as it stays that narrow.
@@ -144,6 +145,8 @@ pub(in crate::frontend) enum Side {
     Below,
     /// Above it, by its right edge.
     Above,
+    /// Above a status figure, aligned with its leading edge.
+    AboveStart,
 }
 impl Desktop {
     pub(in crate::frontend) fn set_theme(
@@ -1564,8 +1567,7 @@ impl Desktop {
         let items = self.filter_menu(filter);
         self.open_anchored(items, &filter.anchor(), Side::Under, window, cx);
     }
-    /// Opens `items` from the control recorded as `anchor`: under its left
-    /// edge, or by its right edge (above or below it), turning toward the
+    /// Opens `items` from the control recorded as `anchor`, turning toward the
     /// free side as menus do. Unrecorded, the menu opens at the pointer.
     pub(in crate::frontend) fn open_anchored(
         &mut self,
@@ -1586,6 +1588,14 @@ impl Desktop {
                 Side::Under => point(b.left(), b.bottom() + px(4.)),
                 Side::Below => point(b.right(), b.bottom() + px(4.)),
                 Side::Above => point(b.right(), b.top() - px(4.)),
+                Side::AboveStart => {
+                    let x = if gpui_kit::gpui::is_right_to_left_interface() {
+                        b.right()
+                    } else {
+                        b.left()
+                    };
+                    point(x, b.top() - px(4.))
+                }
             },
         );
         self.open_popup_with_anchor(items, at, Some(anchor), window, cx);
@@ -1858,61 +1868,10 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let sys = self.snapshot.as_ref().map(|s| &s.system);
         let version = match self.update_button() {
             Some(updates) => self.update_badge(updates, cx),
             None => self.version_badge(cx),
         };
-        let mut figures = div()
-            .flex()
-            .flex_wrap()
-            .flex_1()
-            .min_w_0()
-            // One line (`height: 1lh`): figures that do not fit drop out whole.
-            .h(px(17.) + theme::text_growth(12., 1.4))
-            .overflow_hidden()
-            // The first line holds this much at least, a line high, so that
-            // the first figure too wraps out of sight when it does not fit
-            // rather than being cut off; the space between figures is theirs
-            // to keep it off the line's start.
-            .child(div().w(px(0.)).h_full());
-        let cached = super::units::ByteUnit::current().figure(
-            sys.map_or(0., |s| s.cached as f64),
-            super::units::GIGA,
-            1,
-        );
-        for (index, (key, value)) in [
-            (
-                "shell.status.threads",
-                theme::count(sys.map_or(0., |s| f64::from(s.thread_count))),
-            ),
-            (
-                "shell.status.handles",
-                theme::count(sys.map_or(0., |s| f64::from(s.handle_count))),
-            ),
-            ("shell.status.cached", cached),
-            (
-                "shell.status.pagedPool",
-                theme::memory(sys.map_or(0., |s| s.kernel_paged as f64)),
-            ),
-            (
-                "shell.status.uptime",
-                units::status_uptime(sys.map_or(0., |s| s.uptime_ms as f64) / 1000.),
-            ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            figures = figures.child(
-                div()
-                    .flex()
-                    .gap_1()
-                    .when(index > 0, |figure| figure.pl(px(20.)))
-                    .whitespace_nowrap()
-                    .child(label(key))
-                    .child(div().text_color(p.muted).child(value)),
-            );
-        }
         let privilege = if self.held.info.elevated {
             "admin"
         } else if self.privileged() {
@@ -1935,7 +1894,8 @@ impl Desktop {
             && self.table_chrome.pointer_in_table
             && self.hover_holds_order()
             && !self.paused;
-        let narrow = self.statusbar_narrow(privilege, order_held, window, cx);
+        let room = self.statusbar_room(privilege, order_held, window, cx);
+        let (narrow, figures) = self.status_figures(room, window, cx);
         div()
             .pt(px(if compact { 0. } else { 6. }))
             .pb(px(if compact { 1. } else { 8. }))
@@ -1948,9 +1908,7 @@ impl Desktop {
             .text_color(p.faint)
             .whitespace_nowrap()
             .child(version)
-            // The figures make way first: none come back into the room the
-            // narrow bar leaves.
-            .child(if narrow { div().flex_1() } else { figures })
+            .child(figures)
             .when(order_held, |d| {
                 // A badge in the accent, as the privilege badge beside it;
                 // the pointer, not the pause button beside it.
@@ -2004,17 +1962,14 @@ impl Desktop {
             )
             .into_any_element()
     }
-    /// Whether the status bar keeps only the icons of its badges and of the
-    /// refresh control, closer together: while the page column is narrower
-    /// than the bar with their names (the figures drop out whole first).
-    /// Measured from the text, so that it does not change between frames.
-    fn statusbar_narrow(
+    /// Room for figures with labelled controls and with icon-only controls.
+    fn statusbar_room(
         &self,
         privilege: &str,
         order_held: bool,
         window: &Window,
         cx: &App,
-    ) -> bool {
+    ) -> (Pixels, Pixels) {
         let size = theme::font(12.);
         let text = |text: &str| theme::text_width(text, size, window, cx).ceil();
         // An outlined badge's insets and border, with an icon and a gap
@@ -2027,15 +1982,18 @@ impl Desktop {
         };
         // The border; the reading's insets, dot, gaps and chevron; the
         // divider; the pause button.
-        let refresh = px(2. + (7. + 6. + 6. + 6. + 12. + 6.) + 1. + (6. + 12. + 6.))
-            + text(&self.refresh_reading());
+        let compact_refresh = px(2. + (7. + 6. + 6. + 12. + 6.) + 1. + (6. + 12. + 6.));
+        let refresh = compact_refresh + px(6.) + text(&self.refresh_reading());
         let privilege = named + text(&label(&format!("shell.elevation.{privilege}")));
         // The version, the figures, the refresh control and the privilege.
         let mut need = px(16. * 2. + 20. * 3.) + lead + refresh + privilege;
+        let mut compact = px(8. * 2. + 4. * 3.) + lead + compact_refresh + badge + px(12.);
         if order_held {
             need += px(20.) + named + text(&label("shell.status.orderHeld"));
+            compact += px(4.) + badge + px(12.);
         }
-        need > self.page_bar_width(window)
+        let width = self.page_bar_width(window);
+        (width - need, width - compact)
     }
     /// The version in the status bar: a test build's commit count with it.
     fn version_text(&self) -> String {

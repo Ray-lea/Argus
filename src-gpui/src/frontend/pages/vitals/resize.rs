@@ -21,7 +21,7 @@ impl Desktop {
         })
     }
 
-    pub(super) fn vitals_target(&self) -> Pixels {
+    pub(in crate::frontend) fn vitals_target(&self) -> Pixels {
         if let Some(height) = self.process.vitals.preview {
             px(height)
         } else if self.resizing_vitals() {

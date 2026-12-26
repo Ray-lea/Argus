@@ -449,7 +449,7 @@ impl Desktop {
         if let Some(process) = found {
             self.act(FrontendAction::CloseOverlay, window, cx);
             self.act(FrontendAction::Page(Page::Processes), window, cx);
-            self.reveal(&process, window, cx);
+            self.locate_process(&process, value["selectOnly"] != true, window, cx);
         } else {
             self.notify_toast(
                 widgets::ToastKind::Info,
@@ -770,6 +770,17 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.locate_process(process, true, window, cx);
+    }
+
+    /// A status alert selects the row without forcing a closed pane open.
+    fn locate_process(
+        &mut self,
+        process: &argus_core::ProcessRow,
+        show_details: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self
             .visibility_rules(Page::Processes)
             .is_some_and(|rules| rules.hides_process(process))
@@ -857,11 +868,15 @@ impl Desktop {
             })
         {
             let key = row.key.clone();
-            self.reveal_details(&key);
+            if show_details {
+                self.reveal_details(&key);
+            }
             self.act(FrontendAction::Select(key), window, cx);
             return;
         }
-        self.reveal_details(&identity);
+        if show_details {
+            self.reveal_details(&identity);
+        }
         self.act(FrontendAction::Select(identity.clone()), window, cx);
         // In the middle of the list, clear of the headings held at its top;
         // a row that shows already stays where it is.

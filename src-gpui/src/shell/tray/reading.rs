@@ -5,6 +5,7 @@ use std::time::Instant;
 use argus_core::Snapshot;
 use argus_view_logic::heat::{Bounds, HIGH, Heat, Level};
 use argus_view_logic::monitor_projection::{main_gpu, measured, metric_key};
+use argus_view_logic::status::used_percent;
 
 use crate::settings::{Thresholds, TrayMetric};
 
@@ -22,12 +23,11 @@ impl From<&Snapshot> for Sample {
         let system = &snapshot.system;
         let hardware = &snapshot.hardware;
         let gpu = main_gpu(hardware);
-        let share = |used: u64, total: u64| (total > 0).then(|| used as f64 / total as f64 * 100.);
         Self {
             cpu: Some(f64::from(system.cpu)),
-            memory: share(system.mem_used, system.mem_total),
+            memory: used_percent(system.mem_used, system.mem_total),
             gpu: gpu.map(|g| f64::from(g.util)),
-            gpu_memory: gpu.and_then(|g| share(g.dedicated_used, g.info.dedicated_total)),
+            gpu_memory: gpu.and_then(|g| used_percent(g.dedicated_used, g.info.dedicated_total)),
             disk_active: hardware
                 .disks
                 .iter()

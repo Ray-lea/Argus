@@ -300,6 +300,8 @@ pub(in crate::frontend) struct MenuItem {
     hint: Option<&'static str>,
     /// A quiet figure at the end of the row, such as "4/13".
     detail: Option<String>,
+    /// A label and live value, with no action or selection state.
+    reading: bool,
     scrollable: bool,
     /// A check that toggles in place: the menu stays open for the next one.
     stay: bool,
@@ -320,6 +322,7 @@ impl MenuItem {
             danger: false,
             hint: None,
             detail: None,
+            reading: false,
             scrollable: false,
             stay: false,
             separator: false,
