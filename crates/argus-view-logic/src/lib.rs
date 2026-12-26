@@ -41,6 +41,7 @@ pub mod section_search;
 pub mod selection;
 pub mod sensor_gap;
 pub mod signatures;
+pub mod task_identity;
 pub mod taskbar_layout;
 pub mod treemap;
 pub mod type_ahead;
