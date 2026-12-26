@@ -3,7 +3,7 @@
 // Never logs, persists or includes secret values in thrown errors.
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { verifyPeArchitecture } from "./windows-target.mjs";
+import { peOffset, verifyPeArchitecture } from "./windows-target.mjs";
 
 export const DEFAULT_CLI_URL = "https://down.evsign.cn/software/evsign_v3.0.0.exe";
 const CLI_SHA256 = "5eb05d25b29474debc93d3b288e9a81431fd3692c08b2ae9e800dc6c476df445";
@@ -23,10 +23,7 @@ export function signedArtifactPrefix(version, arch, commit, mode) {
 }
 
 export function peHeaders(data) {
-  if (data.length < 0x40 || data.readUInt16LE(0) !== 0x5a4d) throw new Error("Not a PE file");
-  const pe = data.readUInt32LE(0x3c);
-  if (pe + 24 > data.length || data.readUInt32LE(pe) !== 0x4550) throw new Error("Invalid PE header");
-  const optional = pe + 24;
+  const optional = peOffset(data) + 24;
   const magic = data.readUInt16LE(optional);
   const directories = magic === 0x20b ? optional + 112 : magic === 0x10b ? optional + 96 : 0;
   if (!directories || directories + 40 > data.length) throw new Error("Invalid optional PE header");
@@ -118,10 +115,6 @@ export function buildSignArgs(files, config, network = config.networks[0]) {
   return args;
 }
 
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 // Scrubs any exact, trimmed or URL-encoded secret values as well as CLI flag or
 // header patterns before child output can reach stdout, stderr or error logs.
 export function redactSecrets(text, secrets = []) {
@@ -140,7 +133,7 @@ export function redactSecrets(text, secrets = []) {
   const ordered = [...candidates].sort((a, b) => b.length - a.length);
   for (const token of ordered) {
     const flags = token.length >= 6 && /^[A-Za-z0-9_-]+$/.test(token) ? "gi" : "g";
-    out = out.replace(new RegExp(escapeRegExp(token), flags), "[REDACTED]");
+    out = out.replace(new RegExp(RegExp.escape(token), flags), "[REDACTED]");
   }
   out = out.replace(/((?:^|[\s"'`])(?:--?key|--?password|-p))(?:\s+|=)(?:"[^"]*"|'[^']*'|[^\s"'`]+)/gi, "$1 [REDACTED]");
   out = out.replace(/((?:X-Key|X-Password)\s*:\s*)\S+/gi, "$1[REDACTED]");

@@ -1,0 +1,17 @@
+{
+  "missing": "—",
+  "uptime": {
+    "days": "{days}g {hours}h",
+    "hours": "{hours}h {minutes}m",
+    "minutes": "{minutes}m {seconds}s"
+  },
+  "uptimeExact": "{days}<u>g</u> {clock}",
+  "sinceBoot": "All'avvio del sistema",
+  "monthDay": "{day} {month}",
+  "monthNames": "gen feb mar apr mag giu lug ago set ott nov dic",
+  "dateTime": "{date}, {time}",
+  "range": {
+    "times": "{from} – {to}",
+    "dates": "{from} – {to}"
+  }
+}

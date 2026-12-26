@@ -27,6 +27,10 @@ export function resolveHref(edition: Edition, source: string, href?: string) {
   );
 }
 
+// The page's Markdown on GitHub, at the commit it was built from.
+export const githubUrl = (edition: Edition, source: string) =>
+  repo + "/blob/" + (edition.corrected?.[source] ?? edition.ref) + "/" + source;
+
 export const markdownUrl = (page: DocsPage, docsLang: DocsLang = docsLangOf(page)) =>
   "/llms.mdx" + pathOf(page, docsLang) + "content.md";
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CRATES, blank, cycles, difference, dropTests, moduleGraph, modulePath, repositoryCycles, rootNames, testOnly, witnesses } from "../lib/module-cycles.mjs";
+import { CRATES, blank, cycles, difference, dropTests, moduleGraph, modulePath, repositoryCycles, rootImports, rootNames, testOnly, witnesses } from "../lib/module-cycles.mjs";
 
 const root = join(import.meta.dirname, "..", "..");
 const names = (code, depth) => rootNames(dropTests(blank(code)).code, depth).map(({ name }) => name);
@@ -98,6 +98,55 @@ test("modules are the files and folders under src; test files, bin and the root 
   assert.deepEqual([...graph.edges.get("c")], []);
   assert.deepEqual(cycles(graph), [["a", "b"]]);
   assert.deepEqual(witnesses(graph, ["a", "b"]), ["a -> b (a.rs:1)", "b -> a (b/inner.rs:1)"]);
+});
+
+test("the root file's imports lead from a name to the module it comes from", () => {
+  const source = [
+    "pub mod a;",
+    "pub use a::Plain;",
+    "pub(crate) use b::{First, inner::{Second, Third as Renamed}, deep::{self}, other::{self as alias}};",
+    "#[cfg(windows)]",
+    "use crate::c::{",
+    "    Private,",
+    "    self as whole,",
+    "};",
+    "pub use self::d::Local;",
+    "pub use e::*;",
+    "use f::Trait as _;",
+    "#[cfg(test)]",
+    "use g::Fixture;",
+    "fn run() { use h::InBody; }",
+    "mod inline { pub use super::i::Item; }",
+    "pub use a::After;",
+  ].join("\n");
+  assert.deepEqual([...rootImports(dropTests(blank(source)).code)], [
+    ["Plain", "a"],
+    ["First", "b"],
+    ["Second", "b"],
+    ["Renamed", "b"],
+    ["deep", "b"],
+    ["alias", "b"],
+    ["Private", "c"],
+    ["whole", "c"],
+    ["Local", "d"],
+    ["After", "a"],
+  ]);
+});
+
+test("a name re-exported at the root counts as naming its module, so a cycle through it is found", () => {
+  const sources = (root) => [
+    { path: "lib.rs", text: root },
+    { path: "low.rs", text: "pub struct Issue {\n    damage: crate::Loss,\n}" },
+    { path: "high/mod.rs", text: "mod health;\npub use health::Damage;" },
+    { path: "high/health.rs", text: "use crate::low::Issue;\nfn f() { crate::flow(); }" },
+  ];
+  const graph = moduleGraph(sources("mod low; mod high;\npub use high::{Damage as Loss};\nfn flow() { low::g(); high::h(); }"));
+  assert.deepEqual(cycles(graph), [["high", "low"]]);
+  assert.deepEqual(witnesses(graph, ["high", "low"]), ["high -> low (high/health.rs:1)", "low -> high (low.rs:2)"]);
+  // Defined in the root file itself, the same name belongs to no module.
+  assert.deepEqual(cycles(moduleGraph(sources("mod low; mod high;\npub enum Loss {}\nfn flow() { low::g(); high::h(); }"))), []);
+  // Neither does another crate's, and a module goes before an item of its name.
+  assert.deepEqual([...moduleGraph([{ path: "lib.rs", text: "pub use other::Item; pub use a::b;" }, { path: "a.rs", text: "" }, { path: "b.rs", text: "" }, { path: "c.rs", text: "use crate::{Item, b::X};" }]).edges.get("c")], [["b", "c.rs:1"]]);
 });
 
 test("a cycle is every module that reaches the others, however long the way round", () => {

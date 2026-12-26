@@ -30,8 +30,7 @@
     "openConsoleTitle": "فتح وحدة تحكم خدمات Windows"
   },
   "menu": {
-    "startType": "نوع بدء التشغيل: {type}",
-    "copyName": "نسخ اسم الخدمة"
+    "startType": "نوع بدء التشغيل: {type}"
   },
   "delete": {
     "title": "هل تريد حذف الخدمة {name}؟",

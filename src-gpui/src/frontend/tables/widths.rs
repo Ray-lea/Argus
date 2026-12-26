@@ -785,10 +785,15 @@ impl AutoWidths {
         };
         // A process's type has a dot and its gap before the label
         // (`schema::cell_labels`).
-        let beside = if field.kind == CellKind::ProcessType {
-            super::schema::cell_labels(field.kind).2
-        } else {
-            0.
+        // Where cores are limited, a strip shows them before their names.
+        let beside = match field.kind {
+            CellKind::ProcessType => super::schema::cell_labels(field.kind).2,
+            CellKind::Cores
+                if text != label("processes.cores.all") && text != label("format.missing") =>
+            {
+                cores::CELL_STRIP + cores::CELL_STRIP_GAP
+            }
+            _ => 0.,
         };
         content + beside + CELL_PADDING * 2.
     }
@@ -1268,5 +1273,55 @@ mod tests {
         let columns = [set, key, Share::Fixed(90.), columns[3]];
         assert_eq!(fill(&columns, 800.).0, [300., 143., 90., 267.]);
         assert_eq!(fill(&columns, 700.).0, [270., 100., 90., 240.]);
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::{Natural, Share, allocate, fill, settled, stepped, typical};
+
+    #[test]
+    fn fuzz_column_widths() {
+        argus_fuzz::Fuzz::values("host-column-widths").run(|input| {
+            let mut s = argus_fuzz::Source::new(input);
+            let natural = |s: &mut argus_fuzz::Source| {
+                let typical = s.near(600.);
+                Natural {
+                    typical,
+                    full: typical + s.near(600.),
+                }
+            };
+            let room = if s.bool() { s.near(4000.) } else { s.f32() };
+            let columns = s.list(40, natural);
+            let widths = allocate(&columns, room);
+            assert!(
+                widths.iter().all(|w| w.is_finite() && *w >= 0.),
+                "{widths:?}"
+            );
+            let shares = s.list(12, |s| match s.u8() % 4 {
+                0 => Share::Fixed(s.near(400.)),
+                1 => Share::Fill {
+                    full: s.near(2000.),
+                    min: s.near(200.),
+                },
+                _ => Share::Text {
+                    natural: natural(s),
+                    min: s.near(200.),
+                    set: s.bool(),
+                },
+            });
+            let (widths, reach) = fill(&shares, s.near(4000.));
+            assert_eq!(widths.len(), reach.len());
+            assert!(
+                widths.iter().chain(&reach).all(|w| w.is_finite()),
+                "{widths:?} {reach:?}"
+            );
+            let list = s.list(300, argus_fuzz::Source::f32);
+            std::hint::black_box((
+                typical(list),
+                settled(Some(s.f32()), s.f32()),
+                stepped(s.f32()),
+            ));
+        });
     }
 }

@@ -75,15 +75,6 @@
     },
     "done": "La priorité mémoire de {name} est désormais « {priority} »."
   },
-  "cpuSets": {
-    "failed": "Impossible de modifier les cœurs utilisés par {name}. {error}",
-    "partial": {
-      "one": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}",
-      "many": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}",
-      "other": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}"
-    },
-    "done": "Les cœurs par défaut de {name} sont désormais « {priority} »."
-  },
   "efficiency": {
     "on": {
       "failed": "Impossible d’activer le mode d’efficacité pour {name}. {error}",
@@ -243,14 +234,6 @@
         "other": "La priorité mémoire de {count} processus est désormais « {priority} »."
       }
     },
-    "cpuSets": {
-      "failed": "Impossible de modifier les cœurs utilisés par les processus sélectionnés. {error}",
-      "done": {
-        "one": "Les cœurs par défaut de {count} processus sont désormais « {priority} ».",
-        "many": "Les cœurs par défaut de {count} processus sont désormais « {priority} ».",
-        "other": "Les cœurs par défaut de {count} processus sont désormais « {priority} »."
-      }
-    },
     "efficiency": {
       "on": {
         "failed": "Impossible d’activer le mode d’efficacité pour les processus sélectionnés. {error}",
@@ -268,6 +251,14 @@
           "other": "Mode d’efficacité désactivé pour {count} processus."
         }
       }
+    },
+    "cores": {
+      "failed": "Impossible de modifier les cœurs utilisés par les processus sélectionnés. {error}",
+      "done": "Les processus sélectionnés utilisent désormais ces cœurs : {cores}.",
+      "lifted": "Les processus sélectionnés peuvent de nouveau utiliser tous les cœurs.",
+      "undone": "La modification des cœurs des processus sélectionnés a été annulée.",
+      "held": "Une autre limite s’applique à certains des processus sélectionnés. Cœurs réellement utilisables : {cores}.",
+      "confined": "L’affinité des processus sélectionnés a été supprimée, mais certains ne peuvent utiliser que les cœurs de leur groupe de processeurs actuel jusqu’à leur redémarrage."
     }
   },
   "window": {
@@ -287,5 +278,18 @@
     "refused": "Argus n’autorise pas cette opération sur ce processus.",
     "notFound": "Le processus est déjà terminé.",
     "notFoundNamed": "{name} est déjà terminé."
+  },
+  "cores": {
+    "failed": "Impossible de modifier les cœurs utilisés par {name}. {error}",
+    "partial": {
+      "one": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}",
+      "many": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}",
+      "other": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}"
+    },
+    "done": "{name} utilise désormais ces cœurs : {cores}.",
+    "lifted": "{name} peut de nouveau utiliser tous les cœurs.",
+    "undone": "La modification des cœurs de {name} a été annulée.",
+    "held": "Une autre limite s’applique à {name}. Cœurs réellement utilisables : {cores}.",
+    "confined": "L’affinité de {name} a été supprimée, mais seuls les cœurs de son groupe de processeurs actuel sont utilisables jusqu’à son redémarrage."
   }
 }

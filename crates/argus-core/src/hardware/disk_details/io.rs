@@ -87,6 +87,7 @@ pub(super) fn query(index: u32) -> DiskDetails {
     let native_nvme = bus == "nvme";
     let usb = bus == "usb";
     let controller = super::pcie::controller(index);
+    result.driver = super::super::disk::controller::shown(controller.as_deref());
     if probe_nvme(bus, result.solid_state, controller.as_deref()) {
         let identity = nvme_query(native_nvme, |scope| {
             protocol(handle.0, scope, NVMeDataTypeIdentify.0 as u32, 1, 4096)
@@ -427,6 +428,14 @@ fn bytes<const N: usize>(data: &[u8], offset: usize) -> Result<[u8; N]> {
 
 fn u32_at(data: &[u8], offset: usize) -> Result<u32> {
     bytes(data, offset).map(u32::from_le_bytes)
+}
+
+#[cfg(test)]
+pub(super) fn fuzz(data: &[u8]) {
+    for length in [512, 4096] {
+        let _ = std::hint::black_box(protocol_payload(data, 2, length));
+    }
+    let _ = std::hint::black_box((descriptor(data, 36), identity(data)));
 }
 
 #[cfg(test)]

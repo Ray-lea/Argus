@@ -45,6 +45,7 @@
     "runTask": "运行新任务…",
     "fileLock": "查找占用文件的进程…",
     "fileLockDetail": "可拖放文件",
+    "rules": "进程规则…",
     "exportCsv": "导出当前页为 CSV…",
     "csvFile": "CSV 文件",
     "csvSaved": "已导出 CSV 文件。",

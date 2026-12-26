@@ -3,7 +3,6 @@
 //! older systems use SystemFullProcessInformation through the broker.
 
 use std::mem::{offset_of, size_of};
-use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 use windows::Wdk::System::SystemInformation::SYSTEM_INFORMATION_CLASS;
@@ -76,33 +75,7 @@ pub(crate) fn interval_rates(
 }
 
 pub(crate) fn standard_supported() -> bool {
-    static SUPPORTED: OnceLock<bool> = OnceLock::new();
-    *SUPPORTED.get_or_init(|| {
-        #[repr(C)]
-        struct Version {
-            size: u32,
-            major: u32,
-            minor: u32,
-            build: u32,
-            platform: u32,
-            service_pack: [u16; 128],
-        }
-        #[link(name = "ntdll")]
-        unsafe extern "system" {
-            fn RtlGetVersion(version: *mut Version) -> i32;
-        }
-        let mut version = Version {
-            size: size_of::<Version>() as u32,
-            major: 0,
-            minor: 0,
-            build: 0,
-            platform: 0,
-            service_pack: [0; 128],
-        };
-        (unsafe { RtlGetVersion(&mut version) }) >= 0
-            && version.major == 10
-            && version.build >= 26100
-    })
+    crate::nt::windows_build().is_some_and(|build| build >= 26100)
 }
 
 /// The Windows 11 24H2+ trailer precedes ImageName, after ordinary 80-byte
@@ -607,5 +580,31 @@ mod tests {
             interval_rates(Some(unknown), Some(counts(4, 6)), Some(1.0)),
             Some(unknown)
         );
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+    use argus_fuzz::Fuzz;
+
+    #[test]
+    fn fuzz_process_disk_records() {
+        let mut query = DiskQuery::default();
+        let len = query_system_information(SYSTEM_INFORMATION_CLASS(148), &mut query.buf)
+            .unwrap_or_default()
+            .min(24 << 10);
+        let mut seeds = vec![vec![0u8; 512]];
+        seeds.push(unsafe { std::slice::from_raw_parts(query.buf.as_ptr(), len) }.to_vec());
+        Fuzz::new("core-disk-records", seeds).run(|bytes| {
+            let _ = decode(bytes);
+            let word = |at: usize| {
+                bytes
+                    .get(at..at + 8)
+                    .map_or(0, |b| u64::from_le_bytes(b.try_into().unwrap()))
+                    as usize
+            };
+            let _ = standard_trailer(bytes, word(0), word(8), word(16), word(24));
+        });
     }
 }

@@ -61,8 +61,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (metrics, panel) = self.treemap_panels();
-        let stacked = self.process.treemap_mode == TreemapMode::Stacked;
+        let (metrics, panel) = self.treemap_panels(self.process.treemap_area.get());
         let panels: Vec<AnyElement> = metrics
             .iter()
             .map(|&metric| self.treemap_panel(metric, panel, window, cx))
@@ -87,20 +86,51 @@ impl Desktop {
         )
         .absolute()
         .inset_0();
-        div()
-            .relative()
-            .size_full()
-            .flex()
-            .when(stacked, |view| view.flex_col())
-            .gap(px(PANEL_GAP))
+        self.treemap_frame()
             .children(panels)
             .child(probe)
             .into_any_element()
     }
 
-    /// The measures the view shows, and the room each has.
-    fn treemap_panels(&self) -> (&'static [Metric], Size<Pixels>) {
-        let area = self.process.treemap_area.get();
+    /// The view as it is beside the details pane, `pane` wide, to look at
+    /// only. While the pane fades it is drawn over the view, which has all of
+    /// the card by then, and fades with the pane: the blocks go from one
+    /// width to the other without a step.
+    pub(in crate::frontend) fn treemap_beside(
+        &self,
+        pane: Pixels,
+        window: &Window,
+        cx: &App,
+    ) -> AnyElement {
+        let mut area = self.process.treemap_area.get();
+        area.width = (area.width - pane).max(px(0.));
+        let (metrics, panel) = self.treemap_panels(area);
+        let panels = metrics.iter().map(|&metric| {
+            let blocks = self.treemap_tiles(metric);
+            let blocks = blocks
+                .iter()
+                .map(|view| self.tile_content(self.tile_box(view), view, panel, window, cx));
+            panel_box().children(blocks.collect::<Vec<_>>())
+        });
+        self.treemap_frame()
+            .children(panels.collect::<Vec<_>>())
+            .into_any_element()
+    }
+
+    /// The box the panels share.
+    fn treemap_frame(&self) -> Div {
+        div()
+            .relative()
+            .size_full()
+            .flex()
+            .when(self.process.treemap_mode == TreemapMode::Stacked, |view| {
+                view.flex_col()
+            })
+            .gap(px(PANEL_GAP))
+    }
+
+    /// The measures the view shows, and the room each has in `area`.
+    fn treemap_panels(&self, area: Size<Pixels>) -> (&'static [Metric], Size<Pixels>) {
         match self.process.treemap_mode {
             TreemapMode::Cpu => (&[Metric::Cpu], area),
             TreemapMode::Memory => (&[Metric::Memory], area),
@@ -143,12 +173,7 @@ impl Desktop {
             .enumerate()
             .map(|(index, view)| self.tile(index, view, panel, scope(metric), window, cx))
             .collect();
-        div()
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .relative()
-            .overflow_hidden()
+        panel_box()
             .children(blocks)
             .children(card)
             .into_any_element()
@@ -195,34 +220,10 @@ impl Desktop {
             .child(text)
     }
 
-    /// One block: its name and value when they fit whole, else its icon.
-    fn tile(
-        &self,
-        index: usize,
-        view: &TileView,
-        panel: Size<Pixels>,
-        scope: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    /// A block's place and fill.
+    fn tile_box(&self, view: &TileView) -> Div {
         let p = self.nav.palette;
-        let (width, height) = (
-            panel.width * view.rect.w as f32,
-            panel.height * view.rect.h as f32,
-        );
-        let id = SharedString::from(format!("treemap-tile:{scope}:{}", view.key));
-        let hover_key = format!("{scope}:{}", view.key);
-        let hovered = self.process.treemap_hovered.clone();
-        let desktop = cx.entity().downgrade();
-        // A block that is a row is a tab stop, and Enter or Space presses it.
-        let focus = view.row.then(|| {
-            window
-                .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle().tab_stop(true))
-                .read(cx)
-                .clone()
-        });
-        let block = div()
-            .id(id)
+        div()
             .absolute()
             .left(relative(view.rect.x as f32))
             .top(relative(view.rect.y as f32))
@@ -238,6 +239,33 @@ impl Desktop {
             } else {
                 hsla(0., 0., 0., if p.dark { 0.35 } else { 0.09 })
             })
+    }
+
+    /// One block, to point at and press.
+    fn tile(
+        &self,
+        index: usize,
+        view: &TileView,
+        panel: Size<Pixels>,
+        scope: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.nav.palette;
+        let id = SharedString::from(format!("treemap-tile:{scope}:{}", view.key));
+        let hover_key = format!("{scope}:{}", view.key);
+        let hovered = self.process.treemap_hovered.clone();
+        let desktop = cx.entity().downgrade();
+        // A block that is a row is a tab stop, and Enter or Space presses it.
+        let focus = view.row.then(|| {
+            window
+                .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle().tab_stop(true))
+                .read(cx)
+                .clone()
+        });
+        let block = self
+            .tile_box(view)
+            .id(id)
             .hover(move |style| style.border_color(p.accent))
             .role(if view.row { Role::Button } else { Role::Group })
             .aria_label(SharedString::from(format!(
@@ -268,7 +296,24 @@ impl Desktop {
                 format!("treemap-tile:{scope}:{index}"),
                 self.nav.anchors.clone(),
             ));
+        self.tile_content(block, view, panel, window, cx)
+    }
 
+    /// What `block` shows of `view`: its name and value when they fit whole,
+    /// else its icon.
+    fn tile_content<E: Styled + ParentElement + IntoElement>(
+        &self,
+        block: E,
+        view: &TileView,
+        panel: Size<Pixels>,
+        window: &Window,
+        cx: &App,
+    ) -> AnyElement {
+        let p = self.nav.palette;
+        let (width, height) = (
+            panel.width * view.rect.w as f32,
+            panel.height * view.rect.h as f32,
+        );
         let picture = |length: Pixels| {
             view.icon
                 .and_then(|id| self.process_image(id))
@@ -329,7 +374,7 @@ impl Desktop {
         if !self.shows_treemap() {
             return Value::Null;
         }
-        let (metrics, panel) = self.treemap_panels();
+        let (metrics, panel) = self.treemap_panels(self.process.treemap_area.get());
         let panels: serde_json::Map<String, Value> = metrics
             .iter()
             .map(|&metric| {
@@ -436,6 +481,16 @@ fn scope(metric: Metric) -> &'static str {
         Metric::Cpu => "cpu",
         Metric::Memory => "memory",
     }
+}
+
+/// The box of one panel's blocks.
+fn panel_box() -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .relative()
+        .overflow_hidden()
 }
 
 /// Whether a block has room for its name and value, whole: a name cut short

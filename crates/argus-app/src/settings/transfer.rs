@@ -35,6 +35,8 @@ pub const MAX_BYTES: u64 = 4 * 1024 * 1024;
 /// omits every excluded field; import passes the running machine's current
 /// `Settings` so local values survive untouched.
 pub fn keep_local(target: &mut Settings, local: &Settings) {
+    // The plugin itself is a file of this computer's.
+    target.language_plugin.clone_from(&local.language_plugin);
     target.onboarding = local.onboarding;
     target.seen_version.clone_from(&local.seen_version);
     target.history_dir.clone_from(&local.history_dir);
@@ -302,39 +304,7 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> Result<(), TransferError> {
 }
 
 fn write_atomic(path: &Path, bytes: &[u8], stage: &mut &'static str) -> std::io::Result<()> {
-    let parent = path
-        .parent()
-        .filter(|dir| !dir.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let pid = std::process::id();
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.subsec_nanos());
-    let mut created = None;
-    for attempt in 0..64u32 {
-        let candidate = parent.join(format!(
-            ".argus-config-{pid}-{}-{attempt}.tmp",
-            nanos.wrapping_add(attempt)
-        ));
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
-            Ok(file) => {
-                created = Some((candidate, file));
-                break;
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
-        }
-    }
-    let Some((temp, mut file)) = created else {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            "temporary file name exhausted",
-        ));
-    };
+    let (temp, mut file) = crate::staging::create(path)?;
     let written = (|| -> std::io::Result<()> {
         *stage = "write temporary config export file";
         file.write_all(bytes)?;
@@ -347,7 +317,7 @@ fn write_atomic(path: &Path, bytes: &[u8], stage: &mut &'static str) -> std::io:
         return Err(error);
     }
     *stage = "replace config export file";
-    if let Err(error) = std::fs::rename(&temp, path) {
+    if let Err(error) = crate::staging::replace(&temp, path) {
         let _ = std::fs::remove_file(&temp);
         return Err(error);
     }
@@ -387,6 +357,7 @@ mod tests {
 
     fn custom_local_settings() -> Settings {
         let mut settings = Settings {
+            language_plugin: Some("contoso.nl".into()),
             onboarding: 3,
             seen_version: "0.8.0".into(),
             history_dir: Some(PathBuf::from(r"D:\LocalOnly\History")),
@@ -430,6 +401,7 @@ mod tests {
         assert_eq!(exported_settings["theme"], "dark");
         assert_eq!(exported_settings["closeToTray"], false);
         for key in [
+            "languagePlugin",
             "onboarding",
             "seenVersion",
             "historyDir",
@@ -694,6 +666,12 @@ mod tests {
             priority: Some(argus_core::actions::Priority::BelowNormal),
             efficiency: Some(true),
             enabled: true,
+            io_priority: Some(argus_core::actions::IoPriority::Low),
+            memory_priority: Some(argus_core::actions::MemoryPriority::Medium),
+            cores: Some(argus_core::rules::RuleCores {
+                affinity: true,
+                choice: argus_core::rules::CoreChoice::Efficient,
+            }),
         });
 
         let preferences = BTreeMap::from([
@@ -734,5 +712,75 @@ mod tests {
         // Re-exporting from the destination produces identical transferable JSON.
         let reexported = export(&merged, &imported.preferences, "0.8.0", sample_time()).unwrap();
         assert_eq!(reexported, bytes);
+    }
+}
+
+/// A configuration file someone was sent, and the settings file itself: both
+/// are read with the same types and brought up to date the same way.
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+
+    #[test]
+    fn fuzz_settings_files() {
+        let now = OffsetDateTime::from_unix_timestamp(1_796_365_925).unwrap();
+        let mut whole = serde_json::to_value(Settings::default()).unwrap();
+        // The keys of what is off by default, too.
+        whole["disabledValue"] = Value::Null;
+        let mut preferences = Preferences::new();
+        preferences.insert(
+            "processes.columns".into(),
+            serde_json::json!(["cpu", "memory"]),
+        );
+        preferences.insert("page".into(), "history".into());
+        let bundle = |settings: &Value| {
+            serde_json::to_vec(&serde_json::json!({
+                "argusConfig": 1, "appVersion": "0.9.0", "exportedAt": "2026-12-10T12:00:00+08:00",
+                "settings": settings, "preferences": preferences,
+            }))
+            .unwrap()
+        };
+        argus_fuzz::Fuzz::new(
+            "app-settings",
+            [
+                export(&Settings::default(), &preferences, "0.9.0", now).unwrap(),
+                bundle(&whole),
+                serde_json::to_vec(&whole).unwrap(),
+            ],
+        )
+        .json()
+        .words(&[
+            "null",
+            "true",
+            "-1",
+            "1e308",
+            "4294967295",
+            "\"\"",
+            "[]",
+            "{}",
+        ])
+        .run(|input| {
+            let settings = match parse(input) {
+                Ok(read) => Some(read.settings),
+                Err(_) => serde_json::from_slice::<Settings>(input).ok().map(|mut s| {
+                    s.migrate();
+                    s
+                }),
+            };
+            let Some(settings) = settings else {
+                return;
+            };
+            // What is read once is written and read the same from then on.
+            let saved = export(&settings, &Preferences::new(), "0.9.0", now).unwrap();
+            let again =
+                parse(&saved).unwrap_or_else(|e| panic!("what was exported is refused: {e:?}"));
+            let twice = export(&again.settings, &Preferences::new(), "0.9.0", now).unwrap();
+            let once: Value = serde_json::from_slice(&saved).unwrap();
+            let twice: Value = serde_json::from_slice(&twice).unwrap();
+            assert_eq!(
+                once["settings"], twice["settings"],
+                "settings change each time they are read"
+            );
+        });
     }
 }

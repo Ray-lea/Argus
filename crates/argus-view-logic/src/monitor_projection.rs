@@ -7,13 +7,12 @@ use std::time::Instant;
 
 use argus_core::monitors::{DeskStyle, Metric, Reading, TaskbarStyle, Thresholds, ValueFormat};
 use argus_core::tr;
-use serde_json::Value;
 
 use crate::heat::{Bounds, DISK_WARNING, GPU_HOT, HIGH, Heat, LOW_BATTERY, Level};
 use crate::model;
 use crate::sensor_gap::SensorGap;
 use crate::taskbar_layout::{Cell as TaskbarCell, Group as TaskbarGroup, Tone as TaskbarTone};
-use crate::units::{ByteUnit, ByteUnitExt, GIGA};
+use crate::units::{ByteUnit, ByteUnitExt, GIGA, status_uptime, watts};
 use crate::value_format;
 pub use crate::value_format::{Figure, Recent, Unit};
 
@@ -23,7 +22,7 @@ pub const MARGIN: f32 = 24.;
 /// Off every display: where the window is laid out before it first shows.
 pub const AWAY: i32 = -32000;
 /// An idle disk's or adapter's curve stays low below this rate, 1 MB/s.
-const RATE_FLOOR: f64 = 1_048_576.;
+pub const RATE_FLOOR: f64 = 1_048_576.;
 /// How many samples a taskbar curve shows.
 const CURVE: usize = 40;
 /// How many samples a desktop monitor curve shows.
@@ -34,6 +33,11 @@ pub const CURVE_SAMPLES: usize = 60;
 pub type Curve = Vec<Vec<f32>>;
 
 // ---- Stable device keys ---------------------------------------------------------
+//
+// What a hidden device or a monitor's reading is remembered by. Not its place
+// in the list, its drive number or its adapter LUID: those change when it is
+// plugged in again, when another device comes before it or when Windows
+// restarts. Preferences and monitor settings keep these strings.
 
 /// Bus component of a persisted disk key. Keep iSCSI under the former
 /// catch-all bus name so existing monitor readings and rail preferences match.
@@ -50,6 +54,7 @@ pub fn disk_key(info: &argus_core::hardware::DiskInfo) -> String {
     )
 }
 
+/// The connection name tells two ports of one adapter model apart.
 pub fn nic_key(info: &argus_core::hardware::NicInfo) -> String {
     format!("nic:{}|{}", info.description, info.name)
 }
@@ -72,32 +77,8 @@ pub fn battery_key(bat: &argus_core::hardware::BatteryInfo) -> String {
     format!("bat:{}|{}", bat.name, bat.serial)
 }
 
-fn field<'a>(info: &'a Value, name: &str) -> &'a str {
-    info[name].as_str().unwrap_or_default()
-}
-
-/// What a hidden device is remembered by. Not its place in the list, its
-/// drive number or its adapter LUID: those change when it is plugged in
-/// again, when another device comes before it or when Windows restarts.
-pub fn stable_key(kind: &str, info: &Value) -> String {
-    match kind {
-        "disk" => format!(
-            "disk:{}|{}|{}",
-            disk_key_bus(field(info, "bus")),
-            field(info, "model"),
-            info["size"].as_u64().unwrap_or(0)
-        ),
-        // The connection name tells two ports of one adapter model apart.
-        "network" => format!("nic:{}|{}", field(info, "description"), field(info, "name")),
-        "gpu" => format!("gpu:{}", field(info, "name")),
-        "npu" => format!("npu:{}", field(info, "name")),
-        "battery" => format!("bat:{}|{}", field(info, "name"), field(info, "serial")),
-        other => other.to_owned(),
-    }
-}
-
-/// Devices alike in everything `stable_key` reads (two drives of one model)
-/// are told apart by their order: "…", "…#1", "…#2".
+/// Devices whose keys come out alike (two drives of one model) are told apart
+/// by their order: "…", "…#1", "…#2".
 pub fn distinct(keys: Vec<String>) -> Vec<String> {
     let mut seen: HashMap<String, usize> = HashMap::new();
     keys.into_iter()
@@ -114,28 +95,6 @@ pub fn distinct(keys: Vec<String>) -> Vec<String> {
 }
 
 // ---- Metric & Device catalog ----------------------------------------------------
-
-fn watts(value: f64) -> String {
-    if value > 0. && value < 1. {
-        crate::regional::number!("{value:.3}")
-    } else if value < 10. {
-        crate::regional::number!("{value:.1}")
-    } else {
-        format!("{}", value.round())
-    }
-}
-
-fn status_uptime(seconds: f64) -> String {
-    let s = seconds as u64;
-    let (days, hours, minutes) = (s / 86400, s % 86400 / 3600, s % 3600 / 60);
-    if days > 0 {
-        tr!("format.uptime.days", days = days, hours = hours)
-    } else if hours > 0 {
-        tr!("format.uptime.hours", hours = hours, minutes = minutes)
-    } else {
-        tr!("format.uptime.minutes", minutes = minutes, seconds = s % 60)
-    }
-}
 
 /// A metric's name in settings and texts (`components.metric.*`).
 pub fn metric_key(metric: Metric) -> &'static str {
@@ -167,7 +126,7 @@ pub fn metric_key(metric: Metric) -> &'static str {
 }
 
 /// The kind of device a metric reads when it reads one of several, as the
-/// performance page names it (`stable_key`).
+/// performance page names it.
 pub fn device_kind(metric: Metric) -> Option<&'static str> {
     match metric {
         Metric::Gpu
@@ -706,6 +665,9 @@ pub struct Gauge {
     /// Its name on the desktop monitor: the metric's, or the device's with
     /// the metric's.
     pub name: String,
+    /// The name of the device it reads where it names one of several; empty
+    /// for the default device's.
+    pub device: String,
     /// Before a single value on the taskbar, and before the marks of a
     /// device's rates there.
     pub short: String,
@@ -888,7 +850,7 @@ pub fn gauges(
         )
     };
     let revolutions = |rpm: Option<f64>| {
-        let rpm = finite(rpm).filter(|rpm| *rpm > 0.);
+        let rpm = finite(rpm);
         single(
             rpm.map(|rpm| format!("{rpm:.0} RPM")),
             "8888 RPM".into(),
@@ -966,6 +928,12 @@ pub fn gauges(
                         };
                         (wanted, list.iter().find(|device| device.key == wanted))
                     });
+            let device_name = device
+                .as_ref()
+                .map(|(wanted, found)| {
+                    found.map_or_else(|| absent_name(wanted), |device| device.name.clone())
+                })
+                .unwrap_or_default();
             let (name, short) = match &device {
                 // A pair of rates goes by its marks alone.
                 None if paired(metric) => (
@@ -976,15 +944,14 @@ pub fn gauges(
                     argus_core::i18n::text(&format!("components.metric.{key}.name")),
                     argus_core::i18n::text(&format!("components.metric.{key}.short")),
                 ),
-                Some((wanted, found)) => {
-                    let device_name = found.map_or_else(|| absent_name(wanted), |d| d.name.clone());
+                Some((_, found)) => {
                     // A fan has one reading, which its name says.
                     let name = if paired(metric) || metric == Metric::BoardFan {
-                        device_name
+                        device_name.clone()
                     } else {
                         tr!(
                             "components.metric.onDevice",
-                            device = device_name,
+                            device = device_name.clone(),
                             metric =
                                 argus_core::i18n::text(&format!("components.metric.{key}.option"))
                         )
@@ -1044,7 +1011,7 @@ pub fn gauges(
                 ),
                 Metric::Memory => percent(system.and_then(|s| {
                     let total = s.mem_total as f64;
-                    (total > 0.).then(|| s.mem_used as f64 / total * 100.)
+                    (total > 0.).then_some(s.mem_used as f64 / total * 100.)
                 })),
                 Metric::MemoryUsed => {
                     let total = system.map_or(0., |s| s.mem_total as f64);
@@ -1078,7 +1045,7 @@ pub fn gauges(
                 ),
                 Metric::GpuMemory => percent(gpu.and_then(|gpu| {
                     let total = gpu.info.dedicated_total as f64;
-                    (total > 0.).then(|| gpu.dedicated_used as f64 / total * 100.)
+                    (total > 0.).then_some(gpu.dedicated_used as f64 / total * 100.)
                 })),
                 Metric::GpuClock => gigahertz(gpu.and_then(|gpu| gpu.clock_mhz.map(f64::from))),
                 Metric::GpuPower => match gpu {
@@ -1104,12 +1071,13 @@ pub fn gauges(
                     gpu => watts_shown(gpu.and_then(|gpu| gpu.board_power.map(f64::from))),
                 },
                 Metric::GpuFan => revolutions(gpu.and_then(|gpu| gpu.fan_rpm.map(f64::from))),
-                // The fastest of them without one named.
+                // The fastest of them without one named; one at rest has no
+                // reading.
                 Metric::BoardFan => revolutions(
                     fan_list
                         .iter()
                         .map(|fan| f64::from(fan.rpm))
-                        .filter(|rpm| rpm.is_finite())
+                        .filter(|rpm| rpm.is_finite() && *rpm > 0.)
                         .reduce(f64::max),
                 ),
                 Metric::Disk => pair(
@@ -1378,6 +1346,7 @@ pub fn gauges(
             Gauge {
                 reading: reading.clone(),
                 name,
+                device: device_name,
                 short,
                 parts: shown.parts,
                 fraction: shown.fraction,
@@ -1453,9 +1422,9 @@ pub fn write_values(
 }
 
 /// The processor, memory and the network's rates at made-up values,
-/// written as by default (rates in bits when `bits`): what a choice of
-/// format is shown on.
-pub fn format_sample(bits: bool) -> Vec<Gauge> {
+/// written as by default (rates in bits when `bits`).
+#[cfg(test)]
+fn format_sample(bits: bool) -> Vec<Gauge> {
     let readings = [Metric::Cpu, Metric::Memory, Metric::Network].map(Reading::from);
     let mut sample = gauges(None, &readings, bits, &Thresholds::default());
     let rate = Unit::Rate { bits };
@@ -1908,6 +1877,10 @@ pub fn panel_width(style: DeskStyle) -> f32 {
         // Two tiles a row, each with room beside its ring for a name of
         // six characters ("磁盘活动时间").
         DeskStyle::Gauges => 336.,
+        // What they start at: tiles take the width chosen, the matrix as
+        // much as its readings do.
+        DeskStyle::Tiles => 336.,
+        DeskStyle::Matrix => 268.,
     }
 }
 
@@ -1986,12 +1959,12 @@ mod tests {
     use super::*;
     use crate::taskbar_layout::Tone as TaskbarTone;
     use argus_core::hardware::{
-        BatteryStats, CpuFanReading, CpuPower, CpuSensors, DiskInfo, DiskStats, GpuDetails,
-        GpuInfo, GpuStats, Hardware, MemorySensors, MemoryTemperature, NicInfo, NicStats,
+        BatteryInfo, BatteryStats, CpuFanReading, CpuPower, CpuSensors, DiskInfo, DiskStats,
+        GpuDetails, GpuInfo, GpuStats, Hardware, MemorySensors, MemoryTemperature, NicInfo,
+        NicStats, NpuStats,
     };
     use argus_core::monitors::{Decimals, Limit};
     use argus_core::{Snapshot, SystemStats};
-    use serde_json::json;
     use std::sync::Arc;
 
     /// The gauges with the built-in limits.
@@ -2201,41 +2174,44 @@ mod tests {
 
     #[test]
     fn a_device_is_remembered_by_what_survives_replugging_and_restarts() {
-        let disk = |index: u64| {
-            json!({"index": index, "model": "Portable SSD", "size": 1000, "bus": "usb",
-                "removable": true, "volumes": ["E:"]})
-        };
-        assert_eq!(stable_key("disk", &disk(2)), stable_key("disk", &disk(5)));
-        assert_eq!(stable_key("disk", &disk(2)), "disk:usb|Portable SSD|1000");
+        // Preferences and monitor settings hold these strings: a change here
+        // would forget the saved choices.
+        for (index, volume) in [(2, "E:"), (5, "F:")] {
+            let disk = disk_info(index, "usb", "Portable SSD", 1000, vec![volume.into()]);
+            assert_eq!(disk_key(&disk), "disk:usb|Portable SSD|1000");
+        }
         let iscsi = disk_info(2, "iscsi", "SYNOLOGY Storage", 4_398_046_511_104, vec![]);
-        let info = serde_json::to_value(&iscsi).unwrap();
         assert_eq!(
             disk_key(&iscsi),
             "disk:other|SYNOLOGY Storage|4398046511104"
         );
-        assert_eq!(stable_key("disk", &info), disk_key(&iscsi));
-        let nic = |luid: &str, name: &str| json!({"id": luid, "name": name, "description": "Tunnel Adapter"});
+        for luid in ["1688849860263936", "1688849877041152"] {
+            let nic = nic_info(luid, "Tunnel", "Tunnel Adapter");
+            assert_eq!(nic_key(&nic), "nic:Tunnel Adapter|Tunnel");
+            let mut gpu = GpuInfo::default();
+            gpu.id = luid.into();
+            gpu.name = "Graphics Adapter".into();
+            assert_eq!(gpu_key(&gpu), "gpu:Graphics Adapter");
+            let npu = NpuStats {
+                id: luid.into(),
+                name: "Neural Adapter".into(),
+                util: None,
+            };
+            assert_eq!(npu_key(&npu), "npu:Neural Adapter");
+            let battery = BatteryInfo {
+                id: luid.into(),
+                name: "Primary".into(),
+                serial: "0042".into(),
+                ..Default::default()
+            };
+            assert_eq!(battery_key(&battery), "bat:Primary|0042");
+        }
+        // Two ports of one adapter model.
         assert_eq!(
-            stable_key("network", &nic("1688849860263936", "Tunnel")),
-            stable_key("network", &nic("1688849877041152", "Tunnel"))
+            nic_key(&nic_info("1", "Ethernet 2", "Tunnel Adapter")),
+            "nic:Tunnel Adapter|Ethernet 2"
         );
-        assert_ne!(
-            stable_key("network", &nic("1", "Ethernet")),
-            stable_key("network", &nic("2", "Ethernet 2"))
-        );
-        let gpu = |luid: &str| json!({"id": luid, "name": "Graphics Adapter"});
-        assert_eq!(
-            stable_key("gpu", &gpu("71234")),
-            stable_key("gpu", &gpu("98765"))
-        );
-        let npu = |luid: &str| json!({"id": luid, "name": "Neural Adapter", "util": null});
-        assert_eq!(
-            stable_key("npu", &npu("71234")),
-            stable_key("npu", &npu("98765"))
-        );
-        assert_eq!(stable_key("npu", &npu("71234")), "npu:Neural Adapter");
-        assert_eq!(stable_key("cpu", &json!(null)), "cpu");
-        assert_eq!(stable_key("memory", &json!(null)), "memory");
+        assert_eq!(fan_key(3), "fan:3");
     }
 
     #[test]
@@ -3014,6 +2990,30 @@ mod tests {
     ];
 
     #[test]
+    fn a_gpu_fan_at_rest_reads_zero_and_a_board_fan_nothing() {
+        crate::catalog::register();
+        let mut sample = sensed();
+        sample.hardware.gpus[1].fan_rpm = Some(0);
+        for fan in &mut sample.hardware.cpu_sensors.as_mut().unwrap().board_fans {
+            fan.rpm = 0.;
+        }
+        let read = |sample: &Snapshot| {
+            gauges(
+                Some(sample),
+                &plain(&[Metric::GpuFan, Metric::BoardFan]),
+                false,
+            )
+            .iter()
+            .map(|gauge| texts(gauge)[0].to_owned())
+            .collect::<Vec<_>>()
+        };
+        let missing = argus_core::i18n::text("format.missing");
+        assert_eq!(read(&sample), ["0 RPM".to_owned(), missing.to_string()]);
+        sample.hardware.gpus[1].fan_rpm = None;
+        assert_eq!(read(&sample)[0], missing.to_string());
+    }
+
+    #[test]
     fn hot_spots_memory_temperatures_and_board_fans_read_the_sample() {
         let sample = sensed();
         let mut readings = plain(&SENSED);
@@ -3097,6 +3097,7 @@ mod tests {
 
     #[test]
     fn a_fan_keeps_its_number_while_it_stands_still() {
+        crate::catalog::register();
         let fan = Reading {
             metric: Metric::BoardFan,
             device: Some(fan_key(1)),

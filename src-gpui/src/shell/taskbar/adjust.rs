@@ -7,7 +7,8 @@
 //! a strip over the monitor (`Adjusted`) and keeps it once done; until then
 //! the offset saved stays as it was.
 
-use super::super::taskbar_draw::{Rgb, blend, fill, hex, rounded};
+use super::super::pixels::{Rgb, blend, hex, rounded};
+use super::super::taskbar_draw::fill;
 use super::offset::Reach;
 use crate::settings::TaskbarPlace;
 

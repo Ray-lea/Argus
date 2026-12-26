@@ -23,6 +23,7 @@ import HistorySettings from "./HistorySettings";
 import { store, useShared } from "./store";
 import { disks, gpus, machine } from "./model";
 import { listCopy } from "./tableActions";
+import type { TypeGrouping } from "./Processes";
 import { aiCommand, aiConfig, aiPrompt } from "./ai";
 import type { Motion } from "./Curve";
 import { language, translate } from "./i18n";
@@ -1363,6 +1364,8 @@ export function Settings({
   onVitals,
   userGroups,
   onUserGroups,
+  typeGroups,
+  onTypeGroups,
   uiMotion,
   onUiMotion,
   onShortcuts,
@@ -1392,6 +1395,8 @@ export function Settings({
   onVitals: (mode: VitalsMode) => void;
   userGroups: UserGrouping;
   onUserGroups: (mode: UserGrouping) => void;
+  typeGroups: TypeGrouping;
+  onTypeGroups: (mode: TypeGrouping) => void;
   uiMotion: boolean;
   onShortcuts: () => void;
   onUiMotion: (on: boolean) => void;
@@ -1408,7 +1413,6 @@ export function Settings({
   onCopy: (text: string, what: string) => void;
 }) {
   const { recording, leakHints, ignoreLeak } = useShared();
-  const [ruleDraft, setRuleDraft] = useState("");
   const [values, setValues] = useState({
     autostart: false,
     tray: true,
@@ -1541,6 +1545,23 @@ export function Settings({
               context="userGroups"
               value={userGroups}
               onChange={onUserGroups}
+              options={[
+                { value: "auto", label: "自动" },
+                { value: "on", label: "始终分组" },
+                { value: "off", label: "不分组" },
+              ]}
+            />
+          </Setting>
+          <Setting
+            icon="layers"
+            title="按类型分组进程"
+            desc="在按应用与列表视图中，把进程分为应用、后台进程与 Windows 进程。自动模式仅在按名称排序时分组。"
+          >
+            <Select
+              label="按类型分组进程"
+              context="typeGroups"
+              value={typeGroups}
+              onChange={onTypeGroups}
               options={[
                 { value: "auto", label: "自动" },
                 { value: "on", label: "始终分组" },
@@ -1887,19 +1908,10 @@ export function Settings({
           <h2>规则</h2>
           <Setting
             icon="bolt"
-            title="程序启动时自动设置优先级或效率模式"
-            desc="保存后对正在运行的进程立即生效。也可在进程列表中右键单击进程，选择“添加规则”。"
+            title="程序启动时自动应用优先级、效率模式与 CPU 核心"
+            desc="尚未添加规则。"
           >
-            <input
-              className="a-number"
-              style={{ width: 220 }}
-              placeholder="程序名，例如 chrome.exe"
-              aria-label="新规则的程序名"
-              value={ruleDraft}
-              onChange={(event) => setRuleDraft(event.target.value)}
-            />
-            {/* Inert while empty, as the app's, without dimming. */}
-            <Button onClick={() => ruleDraft.trim() && onSay("演示窗口不会保存规则。")}>添加</Button>
+            <Button onClick={() => onSay("演示窗口不会保存规则。")}>管理规则…</Button>
           </Setting>
         </section>
         <section>

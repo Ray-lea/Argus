@@ -34,8 +34,6 @@ struct FrameKey {
     size: (u32, u32),
     opaque: bool,
 }
-const BAR_PHASES: u32 = 128;
-const MAX_BAR_BYTES: u64 = 48 * 1024 * 1024;
 const MAX_TREE_BYTES: u64 = 256 * 1024 * 1024;
 /// The tree budget of an adapter that reports no dedicated memory.
 const UNKNOWN_TREE_BYTES: u64 = 48 * 1024 * 1024;
@@ -108,8 +106,8 @@ pub(super) struct ChartComposition {
     /// The visuals of a tree a complete frame replaced, for the next tree.
     spare: Option<Skeleton>,
     output: Option<ChartOutput>,
-    /// How long complete frames have occupied the old tree's backing surface.
-    flat_since: Option<std::time::Instant>,
+    /// Complete frames occupying the old tree's backing surface.
+    flat: Option<chart_output::Handoff>,
     skipped: Option<FrameKey>,
     unavailable: bool,
     /// The software rasterizer draws the layers (`compositing_adapter`).
@@ -122,7 +120,6 @@ pub(super) struct ChartComposition {
     scan_pool: Option<backdrop::ScanPool>,
     sparse_unavailable: bool,
     readouts_unavailable: bool,
-    bars: Vec<(BarKey, IDCompositionSurface)>,
     foreground: Option<(FrameKey, ForegroundTexture)>,
     foreground_overlay: Option<(FrameKey, IDCompositionSurface)>,
     grouped_foreground: bool,
@@ -156,11 +153,6 @@ pub(super) fn separate_foreground(
             }};
         }
         match batch {
-            PrimitiveBatch::Quads(range) => split!(
-                range,
-                |i| scene.retained_bars.contains_key(&i),
-                PrimitiveBatch::Quads
-            ),
             PrimitiveBatch::PolychromeSprites { texture_id, range } => {
                 split!(
                     range,
@@ -294,7 +286,6 @@ struct Tree {
     layers: Vec<Layer>,
     visuals: Skeleton,
     stationary: Option<scene_cache::Snapshot>,
-    bar_count: usize,
     clips: Vec<RECT>,
     /// Foreground surface protected from ordinary backdrop patches.
     overlay_bounds: Option<RECT>,
@@ -389,13 +380,6 @@ enum LayerContent {
         transform: Option<IDCompositionMatrixTransform>,
         samples: f32,
         phases: Option<PhaseMotion>,
-    },
-    Bar {
-        index: usize,
-        key: BarKey,
-        left: f32,
-        bottom: f32,
-        visual: IDCompositionVisual,
     },
 }
 
@@ -572,38 +556,6 @@ fn common_motion(
         .filter(|(_, count)| *count == most)
         .map(|(at, _)| *at)
         .min_by_key(|at| !near(*at, current))
-}
-
-#[derive(Clone, Copy, PartialEq)]
-struct BarKey {
-    width: u32,
-    height: u32,
-    color: Hsla,
-    corners: Corners<ScaledPixels>,
-}
-
-impl BarKey {
-    fn new(bar: RetainedBar, quad: &Quad) -> Option<Self> {
-        let width = bar.bounds.size.width.0;
-        let height = bar.bounds.bottom().0 - bar.ceiling.0.floor();
-        if !(1. ..=64.).contains(&width)
-            || !(1. ..=120.).contains(&height)
-            || bar.bounds.top().0 < bar.ceiling.0.floor() - 1e-3
-        {
-            return None;
-        }
-        let key = Self {
-            width: width as u32,
-            height: height.round() as u32,
-            color: bar.color,
-            corners: quad.corner_radii,
-        };
-        (key.bytes() <= MAX_BAR_BYTES).then_some(key)
-    }
-
-    fn bytes(self) -> u64 {
-        4 * u64::from(self.width * BAR_PHASES) * u64::from((self.height + 1) * self.height)
-    }
 }
 
 fn key(
@@ -790,18 +742,6 @@ impl Layer {
                     && (row_phase(s.bounds.top().0) - y_phase).abs() <= 1e-5
                     && strips.iter().all(|strip| strip.fits(s.bounds))
             }),
-            LayerContent::Bar {
-                index,
-                key,
-                left,
-                bottom,
-                ..
-            } => scene.retained_bars.get(&index).is_some_and(|bar| {
-                BarKey::new(*bar, &scene.quads[index]) == Some(key)
-                    && bar.bounds.left().0 == left
-                    && (bar.bounds.bottom().0 - bottom).abs() < 1e-3
-                    && bar.bounds.size.width.0 == key.width as f32
-            }),
         }
     }
 
@@ -898,36 +838,8 @@ impl Layer {
             self.position = Some((x + offset.0, y + offset.1));
             return Ok(true);
         }
-        let (x, y) = match self.content {
-            LayerContent::Dynamic(_) => return Ok(false),
-            LayerContent::Image { .. } => unreachable!(),
-            LayerContent::Bar { index, key, .. } => {
-                let bar = scene.retained_bars[&index];
-                let phase = (bar.bounds.size.height.0 * BAR_PHASES as f32)
-                    .round()
-                    .clamp(0., (key.height * BAR_PHASES) as f32) as u32;
-                (
-                    bar.bounds.left().0 - (phase % BAR_PHASES * key.width) as f32,
-                    bar.ceiling.0.floor() - (phase / BAR_PHASES * key.height) as f32,
-                )
-            }
-        };
-        let old = self.position;
-        if old == Some((x, y)) {
-            return Ok(false);
-        }
-        if let LayerContent::Bar { visual, .. } = &self.content {
-            unsafe {
-                if old.map(|p| p.0) != Some(x) {
-                    visual.SetOffsetX2(x)?;
-                }
-                if old.map(|p| p.1) != Some(y) {
-                    visual.SetOffsetY2(y)?;
-                }
-            }
-        }
-        self.position = Some((x, y));
-        Ok(true)
+        // A dynamic image is drawn again in place.
+        Ok(false)
     }
 }
 
@@ -1241,104 +1153,6 @@ impl Filter {
     }
 }
 
-/// Each cell is painted by the same quad shader as the swap chain. A moving
-/// leading edge selects a cell, to within 1/256 of a physical pixel.
-fn bar_sheet(
-    factory: &ChartSurfaces,
-    devices: &DirectXRendererDevices,
-    globals: &mut DirectXGlobalElements,
-    pipeline: &mut PipelineState<Quad>,
-    key: BarKey,
-    template: Quad,
-) -> Result<IDCompositionSurface> {
-    let w = key.width * BAR_PHASES;
-    let h = key.height * (key.height + 1);
-    surface(
-        factory,
-        devices,
-        w,
-        h,
-        RENDER_TARGET_FORMAT,
-        DXGI_ALPHA_MODE_PREMULTIPLIED,
-        |target, offset| unsafe {
-            let ctx = &devices.device_context;
-            let mut desc = D3D11_TEXTURE2D_DESC::default();
-            target.GetDesc(&mut desc);
-            let mut view = None;
-            devices
-                .device
-                .CreateRenderTargetView(target, None, Some(&mut view))?;
-            let view = view.context("bar sheet render target")?;
-            let rect = RECT {
-                left: offset.x,
-                top: offset.y,
-                right: offset.x + w as i32,
-                bottom: offset.y + h as i32,
-            };
-            ctx.cast::<ID3D11DeviceContext1>()?
-                .ClearView(&view, &[0.; 4], Some(&[rect]));
-            ctx.OMSetRenderTargets(Some(&[Some(view)]), None);
-            ctx.RSSetViewports(Some(&[viewport(0., 0., desc.Width, desc.Height)]));
-            let global = globals
-                .global_params_buffer
-                .as_ref()
-                .context("bar viewport")?;
-            globals.last_params = None;
-            update_buffer(
-                ctx,
-                global,
-                &[GlobalParams {
-                    viewport_size: [desc.Width as f32, desc.Height as f32],
-                    ..Default::default()
-                }],
-            )?;
-            ctx.VSSetConstantBuffers(0, Some(slice::from_ref(&globals.global_params_buffer)));
-            ctx.PSSetConstantBuffers(0, Some(slice::from_ref(&globals.global_params_buffer)));
-            let batch = globals.batch_params.legacy.as_ref().context("bar batch")?;
-            update_batch_start(ctx, batch, 0)?;
-            ctx.VSSetConstantBuffers(1, Some(slice::from_ref(&globals.batch_params.legacy)));
-            let mut quads = Vec::with_capacity((key.height * BAR_PHASES) as usize);
-            for n in 1..=key.height * BAR_PHASES {
-                let left = (offset.x as u32 + n % BAR_PHASES * key.width) as f32;
-                let ceiling = (offset.y as u32 + n / BAR_PHASES * key.height) as f32;
-                let bottom = ceiling + key.height as f32;
-                let bounds = Bounds::from_corners(
-                    point(
-                        ScaledPixels(left),
-                        ScaledPixels(bottom - n as f32 / BAR_PHASES as f32),
-                    ),
-                    point(ScaledPixels(left + key.width as f32), ScaledPixels(bottom)),
-                );
-                let bar = RetainedBar {
-                    bounds,
-                    ceiling: ScaledPixels(ceiling),
-                    color: key.color,
-                };
-                if let Some((bounds, background)) = bar.paint() {
-                    quads.push(Quad {
-                        bounds,
-                        background,
-                        content_mask: ContentMask {
-                            bounds: Bounds::from_corners(
-                                point(ScaledPixels(left), ScaledPixels(ceiling)),
-                                bar.bounds.bottom_right(),
-                            ),
-                        },
-                        ..template
-                    });
-                }
-            }
-            pipeline.update_buffer(&devices.device, ctx, &quads)?;
-            pipeline.draw(
-                ctx,
-                D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP,
-                4,
-                quads.len() as u32,
-            )
-        },
-    )
-}
-
 fn child(
     comp: &IDCompositionDevice,
     root: &IDCompositionVisual,
@@ -1576,7 +1390,6 @@ impl D3D11Renderer {
             || tree.key.opaque != next.opaque
             || comp.charts.unavailable
             || comp.charts.standard_sdr != Some(true)
-            || tree.bar_count != scene.retained_bars.len()
             || comp.charts.output.is_none()
             || !tree
                 .layers
@@ -1742,7 +1555,7 @@ impl D3D11Renderer {
     /// A cached tree and its next fully painted frame must enter the same
     /// compositor transaction stream. Reattaching the flip chain here can
     /// expose its last presented chart position for one refresh.
-    pub(super) fn present_chart_frame(&mut self, scene: &Scene) -> Result<bool> {
+    pub(super) fn present_chart_frame(&mut self, scene: &Scene, uploaded: bool) -> Result<bool> {
         let Some(comp) = &mut self.direct_composition else {
             return Ok(false);
         };
@@ -1756,7 +1569,7 @@ impl D3D11Renderer {
             return Ok(false);
         }
         if comp.charts.unavailable
-            || comp.charts.flat_output_expired()
+            || comp.charts.handoff_due(uploaded)
             || comp.charts.standard_sdr != Some(true)
             || output.size != (self.width, self.height)
             || !scene.surfaces.is_empty()
@@ -1809,6 +1622,7 @@ impl D3D11Renderer {
             output.bitmap.partial(changed.as_ref())
         };
         output.bitmap.trace_copy("flat", dirty);
+        crate::frame_trace::record(29, dirty.map_or(0, |d| d.len() as u64));
         if let Some(dirty) = dirty {
             for rect in dirty {
                 output.bitmap.copy(devices, source, Some(*rect), None)?;
@@ -1816,6 +1630,7 @@ impl D3D11Renderer {
         } else {
             output.bitmap.copy(devices, source, None, None)?;
         }
+        crate::frame_trace::record(30, 0);
         unsafe {
             if let Some(tree) = tree {
                 output.root.RemoveAllVisuals()?;
@@ -1831,9 +1646,12 @@ impl D3D11Renderer {
             }
             crate::ui_activity::commit(|| comp.comp_device.Commit())?;
         }
+        comp.charts
+            .flat
+            .get_or_insert_with(chart_output::Handoff::new)
+            .committed();
         r.backdrop_damage = suffix;
         if let Some(tree) = comp.charts.tree.take() {
-            comp.charts.flat_since = Some(std::time::Instant::now());
             let spare = tree.spare();
             comp.charts.dynamic_pool = tree
                 .layers
@@ -1963,7 +1781,6 @@ impl D3D11Renderer {
         comp.overlay = None;
         comp.charts.deactivate();
         comp.charts.release_surface_pool("hidden");
-        comp.charts.bars = Vec::new();
         comp.charts.dynamic_pool = Vec::new();
         comp.charts
             .commit_surface_releases(&comp.comp_device, need_force_render)?;
@@ -2011,10 +1828,6 @@ impl D3D11Renderer {
             return Ok(false);
         };
         if comp.charts.unavailable || comp.charts.standard_sdr != Some(true) {
-            return Ok(false);
-        }
-        if tree.bar_count != scene.retained_bars.len() {
-            comp.charts.skipped = None;
             return Ok(false);
         }
         if !tree
@@ -2243,7 +2056,6 @@ impl D3D11Renderer {
         } else {
             comp.charts.dynamic_pool.clear();
         }
-        let mut bar_keys = Vec::new();
         let mut dynamic_images = std::collections::BTreeSet::new();
         let mut dynamic_bytes = 0u64;
         // Text over a curve splits its backdrop into many narrow columns, each
@@ -2348,41 +2160,6 @@ impl D3D11Renderer {
                         image_rows.push(rows);
                     }
                 }
-                PrimitiveBatch::Quads(range) => {
-                    for i in range.clone() {
-                        let Some(bar) = scene.retained_bars.get(&i) else {
-                            return Ok(false);
-                        };
-                        let Some(k) = BarKey::new(*bar, &scene.quads[i]) else {
-                            return Ok(false);
-                        };
-                        let region = Bounds::from_corners(
-                            point(bar.bounds.left(), ScaledPixels(bar.ceiling.0.floor())),
-                            bar.bounds.bottom_right(),
-                        );
-                        let bar_clip = clip(
-                            region.intersect(&scene.quads[i].content_mask.bounds),
-                            self.width,
-                            self.height,
-                        );
-                        if foreground_rect.is_some_and(|f| {
-                            f.left < bar_clip.right
-                                && bar_clip.left < f.right
-                                && f.top < bar_clip.bottom
-                                && bar_clip.top < f.bottom
-                        }) {
-                            grouped_foreground = true;
-                        }
-                        masks.push(clip(
-                            region.intersect(&scene.quads[i].content_mask.bounds),
-                            self.width,
-                            self.height,
-                        ));
-                        if !bar_keys.contains(&k) {
-                            bar_keys.push(k);
-                        }
-                    }
-                }
                 _ => return Ok(false),
             }
         }
@@ -2410,11 +2187,10 @@ impl D3D11Renderer {
             .filter(|_| grouped_foreground && comp.charts.software_device)
             .and_then(|f| split_by_clips(f, &masks, MAX_FOREGROUND_PIECES));
         // The backdrop scan below rejects any non-opaque pixel under these
-        // sheets. With no translucent bars or foreground to blend, their
-        // final BGRA colours can be placed directly over the root bitmap.
+        // sheets. With no foreground to blend, their final BGRA colours can
+        // be placed directly over the root bitmap.
         let opaque_sheets = !comp.charts.software_device
             && foreground_rect.is_none()
-            && bar_keys.is_empty()
             && dynamic_images.is_empty()
             && images == scan_regions.len()
             && i64::from(chart_bounds.right - chart_bounds.left)
@@ -2434,10 +2210,8 @@ impl D3D11Renderer {
         } else {
             inline_area
         };
-        let bar_bytes = bar_keys.iter().map(|k| k.bytes()).sum::<u64>();
         let devices = self.devices.clone().context("missing chart device")?;
-        let common_bytes =
-            bar_bytes + u64::from(self.width) * u64::from(self.height) * 4 + dynamic_bytes;
+        let common_bytes = u64::from(self.width) * u64::from(self.height) * 4 + dynamic_bytes;
         let budget = comp.charts.tree_budget;
         let available = budget.saturating_sub(common_bytes + image_bytes);
         let inline_admission = if comp.charts.software_device {
@@ -2537,8 +2311,7 @@ impl D3D11Renderer {
             comp.charts.filter = Some(Filter::new(&devices.device)?);
         }
         if !scan_regions.is_empty() {
-            // Only earlier ink could be erased by an opaque strip. Later bars
-            // still blend over the chart in their original paint order.
+            // Only earlier ink could be erased by an opaque strip.
             for &i in &marked_masks {
                 let a = masks[i];
                 if masks[..i].iter().any(|b| {
@@ -2695,10 +2468,7 @@ impl D3D11Renderer {
                 return Ok(false);
             };
             plans = selected;
-            if retain_bands
-                && bar_bytes <= MAX_BAR_BYTES
-                && base + placement.bytes() + plans.bytes <= budget
-            {
+            if retain_bands && base + placement.bytes() + plans.bytes <= budget {
                 plans.compact_rows(&regions, scene, grouped_foreground);
             }
         } else {
@@ -2718,10 +2488,7 @@ impl D3D11Renderer {
             foreground_bytes,
         } = placement;
         let tree_bytes = image_bytes + common_bytes + placement.bytes();
-        if (image_rows.is_empty() && bar_keys.is_empty())
-            || bar_bytes > MAX_BAR_BYTES
-            || tree_bytes > comp.charts.tree_budget
-        {
+        if image_rows.is_empty() || tree_bytes > comp.charts.tree_budget {
             if tree_bytes > comp.charts.tree_budget
                 && foreground_rect.is_none()
                 && comp.charts.dynamic_budget != Some(key)
@@ -2732,7 +2499,7 @@ impl D3D11Renderer {
             }
             if diagnostics() {
                 println!(
-                    "{{\"event\":\"gpu-chart-budget\",\"bytes\":{tree_bytes},\"limit\":{budget},\"imageBytes\":{image_bytes},\"barBytes\":{bar_bytes},\"groupBytes\":{group_bytes},\"foregroundBytes\":{foreground_bytes}}}"
+                    "{{\"event\":\"gpu-chart-budget\",\"bytes\":{tree_bytes},\"limit\":{budget},\"imageBytes\":{image_bytes},\"groupBytes\":{group_bytes},\"foregroundBytes\":{foreground_bytes}}}"
                 );
             }
             comp.charts.admission("tree-budget", tree_bytes, budget);
@@ -2771,7 +2538,6 @@ impl D3D11Renderer {
                 true
             }
         });
-        charts.bars.retain(|(k, _)| bar_keys.contains(k));
         let filter = charts.filter.as_ref().context("chart filter")?;
         let alpha = if comp.swap_visual.is_none() {
             DXGI_ALPHA_MODE_IGNORE
@@ -3052,54 +2818,6 @@ impl D3D11Renderer {
                         });
                     }
                 }
-                PrimitiveBatch::Quads(range) => {
-                    for i in range.clone() {
-                        let q = scene.quads[i];
-                        let bar = scene.retained_bars[&i];
-                        let k = BarKey::new(bar, &q).context("bar geometry")?;
-                        if !charts.bars.iter().any(|(key, _)| *key == k) {
-                            self.pipelines.uploaded_revision = None;
-                            let bitmap = bar_sheet(
-                                &factory,
-                                &devices,
-                                &mut self.globals,
-                                &mut self.pipelines.quad_pipeline,
-                                k,
-                                q,
-                            )?;
-                            charts.bars.push((k, bitmap));
-                        }
-                        let bitmap = &charts
-                            .bars
-                            .iter()
-                            .find(|(key, _)| *key == k)
-                            .context("bar sheet")?
-                            .1;
-                        let visual = visuals.child(
-                            Parent::Group,
-                            masks.next().context("missing bar clip")?,
-                            Look {
-                                content: bitmap,
-                                linear: false,
-                                offset: None,
-                                opacity: Some(1.),
-                                transform: None,
-                            },
-                        )?;
-                        visual_count += 1;
-                        layers.push(Layer {
-                            position: None,
-                            base: None,
-                            content: LayerContent::Bar {
-                                visual,
-                                index: i,
-                                key: k,
-                                left: bar.bounds.left().0,
-                                bottom: bar.bounds.bottom().0,
-                            },
-                        });
-                    }
-                }
                 _ => unreachable!(),
             }
         }
@@ -3205,7 +2923,7 @@ impl D3D11Renderer {
                 );
             }
             println!(
-                "{{\"event\":\"gpu-chart-layers\",\"images\":{images},\"layers\":{visual_count},\"imageSheets\":{image_sheets},\"bytes\":{tree_bytes},\"opaqueImages\":{opaque_images},\"opaqueStrips\":{opaque_strips},\"sparseImages\":{sparse_images},\"imageBytes\":{},\"untrimmedImageBytes\":{},\"barBytes\":{bar_bytes},\"groupBytes\":{group_bytes},\"foregroundBytes\":{foreground_bytes},\"foregroundGrouped\":{grouped_foreground},\"reusedVisuals\":{reused},\"revision\":{}}}",
+                "{{\"event\":\"gpu-chart-layers\",\"images\":{images},\"layers\":{visual_count},\"imageSheets\":{image_sheets},\"bytes\":{tree_bytes},\"opaqueImages\":{opaque_images},\"opaqueStrips\":{opaque_strips},\"sparseImages\":{sparse_images},\"imageBytes\":{},\"untrimmedImageBytes\":{},\"groupBytes\":{group_bytes},\"foregroundBytes\":{foreground_bytes},\"foregroundGrouped\":{grouped_foreground},\"reusedVisuals\":{reused},\"revision\":{}}}",
                 image_bytes, untrimmed_bytes, key.revision
             );
         }
@@ -3214,7 +2932,7 @@ impl D3D11Renderer {
             .take()
             .unwrap_or_else(|| scene_cache::Snapshot::stationary(scene));
         charts.output = output;
-        charts.flat_since = None;
+        charts.flat = None;
         charts.admission("installed", tree_bytes, budget);
         charts.tree = Some(Tree {
             _layer_count: crate::memory_stats::Layers::new(layers.len()),
@@ -3222,7 +2940,6 @@ impl D3D11Renderer {
             layers,
             visuals: skeleton,
             stationary,
-            bar_count: scene.retained_bars.len(),
             clips: chart_clips,
             overlay_bounds: foreground_rect
                 .filter(|_| grouped_foreground && (foreground_split.is_none() || software_readout)),
@@ -3317,7 +3034,8 @@ mod tests {
 
     #[test]
     fn a_tooltip_can_precede_a_disjoint_later_chart() {
-        use gpui::{Bounds, ContentMask, Quad, RetainedBar, ScaledPixels, Scene, point, size};
+        use super::foreground::{moving_chart, plan};
+        use gpui::{Bounds, ContentMask, Quad, ScaledPixels, Scene, point, size};
         let rect = |x, y, w, h| {
             Bounds::new(
                 point(ScaledPixels(x), ScaledPixels(y)),
@@ -3325,34 +3043,24 @@ mod tests {
             )
         };
         let mut scene = Scene::default();
-        for (order, bounds) in [
-            (2, rect(0., 0., 100., 100.)),
-            (3, rect(30., 30., 40., 20.)),
-            (4, rect(150., 0., 10., 30.)),
-        ] {
-            scene.quads.push(Quad {
-                order,
-                bounds,
-                content_mask: ContentMask { bounds },
-                ..Default::default()
-            });
-        }
-        for index in [0, 2] {
-            scene.retained_bars.insert(
-                index,
-                RetainedBar {
-                    bounds: scene.quads[index].bounds,
-                    ceiling: ScaledPixels(0.),
-                    color: gpui::white(),
-                },
-            );
-        }
+        scene.polychrome_sprites = vec![
+            moving_chart(2, rect(0., 0., 100., 100.)),
+            moving_chart(4, rect(150., 0., 10., 30.)),
+        ];
+        let bounds = rect(30., 30., 40., 20.);
+        scene.quads.push(Quad {
+            order: 3,
+            bounds,
+            content_mask: ContentMask { bounds },
+            ..Default::default()
+        });
         let (moving, foreground) = super::separate_foreground(&scene, scene.batches().collect());
+        assert_eq!(moving.len(), 2);
         assert_eq!(foreground.len(), 1);
-        assert!(super::foreground::plan(&scene, &moving, &foreground, 240, 100).is_some());
-        scene.quads[1].bounds = rect(150., 0., 10., 10.);
-        scene.quads[1].content_mask.bounds = scene.quads[1].bounds;
-        assert!(super::foreground::plan(&scene, &moving, &foreground, 240, 100).is_none());
+        assert!(plan(&scene, &moving, &foreground, 240, 100).is_some());
+        scene.quads[0].bounds = rect(150., 0., 10., 10.);
+        scene.quads[0].content_mask.bounds = scene.quads[0].bounds;
+        assert!(plan(&scene, &moving, &foreground, 240, 100).is_none());
     }
 
     #[test]
@@ -3835,9 +3543,10 @@ impl ChartComposition {
     pub(super) fn active(&self) -> bool {
         self.tree.is_some() || self.output.is_some()
     }
-    fn flat_output_expired(&self) -> bool {
-        self.flat_since
-            .is_some_and(|since| since.elapsed() >= std::time::Duration::from_secs(2))
+    fn handoff_due(&self, uploaded: bool) -> bool {
+        self.flat
+            .as_ref()
+            .is_some_and(|flat| flat.due(uploaded, self.software_device))
     }
     pub(super) fn moving_tree(&self) -> bool {
         self.tree.is_some()
@@ -3895,7 +3604,6 @@ impl ChartComposition {
         self.foreground_overlay = None;
         self.grouped_foreground = false;
         self.unavailable = true;
-        self.bars.clear();
         // The last committed tree still owns its displayed surfaces until
         // the flat frame takes over. Disabled charts will never use its pool.
         self.release_surface_pool("disabled");
@@ -3911,7 +3619,7 @@ impl ChartComposition {
     pub(super) fn deactivate(&mut self) {
         // A swap-chain frame has taken over. Give back the previous page's
         // surface pool when the flat handoff outlasted a normal tree rebuild.
-        if self.flat_output_expired() {
+        if self.handoff_due(false) {
             self.release_surface_pool("flat-timeout");
         }
         self.dynamic_budget = None;
@@ -3922,10 +3630,8 @@ impl ChartComposition {
         self.foreground = None;
         self.foreground_overlay = None;
         self.grouped_foreground = false;
-        self.bars.clear();
-        self.bars.shrink_to(16);
         self.output = None;
-        self.flat_since = None;
+        self.flat = None;
         self.tree = None;
         self.spare = None;
         self.skipped = None;

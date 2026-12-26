@@ -78,6 +78,30 @@ impl Window {
         result
     }
 
+    /// Paints `f` at the opacity of `transform` (its other values do not
+    /// count) between the window's `left` and `right`, and as it is beside
+    /// them: one side of a wide element, cached views and fills across the
+    /// edge included, fades alone. The opacity is read whenever the scene is
+    /// built, as with [`Self::with_live_transform`]. Call during paint.
+    pub fn with_live_band<R>(
+        &mut self,
+        transform: &crate::LiveTransform,
+        left: Pixels,
+        right: Pixels,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.invalidator.debug_assert_paint();
+        // On whole device pixels, so that the parts of a fill meet.
+        let edge = |x: Pixels| ScaledPixels(x.scale(self.scale_factor()).0.round());
+        let (left, right) = (edge(left), edge(right));
+        self.next_frame
+            .scene
+            .push_live_band(transform.clone(), left, right);
+        let result = f(self);
+        self.next_frame.scene.pop_transform();
+        result
+    }
+
     /// Paints `f` clipped to `bounds` without changing content masks, layout
     /// or hit testing (clips nest, with transforms too). Unlike an overflow
     /// clip, a cached view painted inside replays its last paint under a new
@@ -121,22 +145,6 @@ impl Window {
         self.platform_window.composition_overlay_visible()
     }
 
-    /// Begin a full-window overlay. A compositing backend can keep the already
-    /// painted content in one surface and the overlay and later paint in another.
-    pub fn paint_composition_overlay<R>(
-        &mut self,
-        bounds: Bounds<Pixels>,
-        draw: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        if bounds.intersect(&self.content_mask().bounds).is_empty() {
-            return draw(self);
-        }
-        self.paint_reserved_layer(bounds, |window| {
-            window.next_frame.scene.mark_composition_overlay(None);
-            draw(window)
-        })
-    }
-
     /// Paint a uniform window dim. A compositor can animate the fill between
     /// page and foreground paints. The ordinary scene also holds its sample,
     /// for image readback and windows using a single surface.
@@ -165,7 +173,7 @@ impl Window {
             window
                 .next_frame
                 .scene
-                .mark_composition_overlay(Some((fade, color)));
+                .mark_composition_overlay(fade, color);
             window.next_frame.scene.insert_fading_quad(fade, quad);
         });
     }
@@ -197,24 +205,6 @@ impl Window {
     /// its baseline at its bottom edge.
     ///
     /// This method should only be called as part of the request_layout or prepaint phase of element drawing.
-    pub fn request_measured_layout_with_baseline<F>(&mut self, style: Style, measure: F) -> LayoutId
-    where
-        F: Fn(
-                Size<Option<Pixels>>,
-                Size<AvailableSpace>,
-                &mut Window,
-                &mut App,
-            ) -> (Size<Pixels>, Option<Pixels>)
-            + 'static,
-    {
-        self.request_keyed_baseline(
-            &style,
-            (),
-            |_, _| false,
-            move |_, known, available, _, window, cx| measure(known, available, window, cx),
-        )
-    }
-
     pub(crate) fn request_keyed_baseline<K: 'static, F>(
         &mut self,
         style: &Style,

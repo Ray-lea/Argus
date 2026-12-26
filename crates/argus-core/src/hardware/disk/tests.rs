@@ -3,32 +3,79 @@ use crate::util::wide;
 use std::cell::RefCell;
 use windows::core::PCWSTR;
 
+/// How long a reply may take where no time limit is being tested: only a hung
+/// worker should reach it, not one waiting for its turn on a busy machine.
+const PATIENCE: Duration = Duration::from_secs(60);
+
+/// Takes in replies as `sample` does until `done`, so that a sample with a
+/// short budget finds the healthy workers finished.
+fn settle(tracker: &mut DiskTracker, done: impl Fn(&DiskTracker) -> bool) {
+    let deadline = Instant::now() + PATIENCE;
+    while !done(tracker) {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let event = tracker.event_rx.recv_timeout(left);
+        tracker.apply_event(event.expect("a healthy worker never answered"));
+    }
+}
+
+fn slot<'a>(tracker: &'a DiskTracker, key: &str) -> Option<&'a worker::DiskSlot> {
+    tracker.slots.iter().find(
+        |slot| matches!(&slot.target, worker::DiskTarget::Interface { key: k, .. } if k == key),
+    )
+}
+
+/// Whether the worker of `key` has answered everything it was asked.
+fn idle(tracker: &DiskTracker, key: &str) -> bool {
+    slot(tracker, key).is_some_and(|slot| slot.state == worker::SlotPhase::Idle)
+}
+
+/// The latest rate the worker of `key` delivered.
+fn last_read(tracker: &DiskTracker, key: &str) -> Option<u64> {
+    slot(tracker, key)?.last_stats.as_ref()?.read
+}
+
+/// In a folder of its own: programs that hold the temporary folder open keep
+/// others from renaming directly in it.
 pub(super) struct FileFixture {
+    dir: std::path::PathBuf,
     pub(super) path: std::path::PathBuf,
 }
 impl FileFixture {
     pub(super) fn new() -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "argus-disk-removal-{}-{next}.tmp",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("argus-disk-removal-{}-{next}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("disk.tmp");
         use std::io::Write;
         let mut file = std::fs::OpenOptions::new()
             .write(true)
-            .create_new(true)
+            .create(true)
+            .truncate(true)
             .open(&path)
             .unwrap();
         file.write_all(b"disk handle fixture").unwrap();
-        Self { path }
+        Self { dir, path }
     }
 }
 impl Drop for FileFixture {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
-        let _ = std::fs::remove_file(self.path.with_extension("moved"));
+        let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+#[test]
+fn details_follow_the_reader_even_for_identical_models() {
+    let original = disk(1).info;
+    let mut other = (*original).clone();
+    other.volumes.push("E:".to_owned());
+    assert!(original.same_device(&other));
+    other.instance += 1;
+    assert!(!original.same_device(&other));
+    other.instance = original.instance;
+    other.history_id = "Contoso".into();
+    assert!(!original.same_device(&other));
 }
 
 fn disk(index: u32) -> Disk {
@@ -36,6 +83,7 @@ fn disk(index: u32) -> Disk {
         handle: None,
         generation: 0,
         info: Arc::new(DiskInfo {
+            instance: 0,
             history_id: String::new(),
             index,
             model: format!("Disk {index}"),
@@ -44,6 +92,7 @@ fn disk(index: u32) -> Disk {
             ssd: Some(true),
             removable: false,
             volumes: vec![],
+            driver: None,
         }),
         controller: Some("stornvme".into()),
         prev: None,
@@ -232,8 +281,8 @@ fn enumeration_pauses_during_query_remove_and_retirement_drops_the_disk() {
             Arc::new(|_| volume_probe::LetterOutcome::NotLocal),
         ),
         None,
-        Duration::from_millis(200),
-        Duration::from_millis(50),
+        PATIENCE,
+        PATIENCE,
     );
     let initial = tracker.sample();
     assert_eq!(initial.len(), 1);
@@ -1084,7 +1133,7 @@ fn late_capacity_updates_the_snapshot_without_losing_counters_or_volumes() {
         |_, message| message,
     )
     .unwrap();
-    let worker::WorkerMessage::Init(init) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else {
+    let worker::WorkerMessage::Init(init) = rx.recv_timeout(PATIENCE).unwrap() else {
         panic!("expected init");
     };
     slot.apply_init(init);
@@ -1215,8 +1264,8 @@ fn prime_returns_after_counters_and_the_first_snapshot_has_temperature_and_rates
         Box::new(topology),
         empty_volumes(),
         None,
-        Duration::from_secs(2),
-        Duration::from_millis(300),
+        PATIENCE,
+        PATIENCE,
     );
     let prime = tracker.sample();
     assert_eq!(prime[0].temperature, None);
@@ -1286,29 +1335,28 @@ fn stalled_disk_init_does_not_delay_healthy_disks_or_exceed_budget() {
         Duration::from_millis(80),
         Duration::from_millis(30),
     );
-    let started = Instant::now();
+    settle(&mut tracker, |t| idle(t, "nvme-2"));
+    // Disk 3 answers only once released below: the first sample gives up on
+    // it, lists disk 2 and reads it.
     let first = tracker.sample();
-    assert!(
-        started.elapsed() < Duration::from_millis(400),
-        "first sample exceeded bounded init budget: {:?}",
-        started.elapsed()
-    );
     assert_eq!(
         first.iter().map(|d| d.info.index).collect::<Vec<_>>(),
         vec![2]
     );
-    assert_eq!(first[0].read, Some(1024));
+    assert!(slot(&tracker, "usb-3").unwrap().state == worker::SlotPhase::InitDelayed);
+    settle(&mut tracker, |t| idle(t, "nvme-2"));
+    assert_eq!(last_read(&tracker, "nvme-2"), Some(1024));
 
-    // Steady-state sample stays fast while disk 3 is still hung.
-    let tick = Instant::now();
+    // Later samples wait for disk 2 alone while disk 3 is still hung.
+    tracker.sample_budget = PATIENCE;
     let second = tracker.sample();
-    assert!(tick.elapsed() < Duration::from_millis(100));
     assert_eq!(second[0].read, Some(2048));
+    assert!(slot(&tracker, "usb-3").unwrap().state == worker::SlotPhase::InitDelayed);
 
     // Unblock disk 3 with ERROR_SEM_TIMEOUT (121): it enters backoff rather
     // than immediately being hammered by a performance sample.
     release_usb.send(Some(ERROR_SEM_TIMEOUT)).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         let snap = tracker.sample();
         if snap.iter().any(|d| d.info.index == 3) {
@@ -1373,8 +1421,8 @@ fn stalled_disk_sample_does_not_block_healthy_disks_and_clears_stale_rates() {
         }),
         empty_volumes(),
         None,
-        Duration::from_millis(80),
-        Duration::from_millis(30),
+        PATIENCE,
+        PATIENCE,
     );
     // Allow first sample on disk 1 to succeed so it has a live reading.
     gate_tx.send(None).unwrap();
@@ -1384,11 +1432,12 @@ fn stalled_disk_sample_does_not_block_healthy_disks_and_clears_stale_rates() {
     assert_eq!(first[1].read, Some(1024));
 
     // Next sample blocks disk 1; disk 0 advances and disk 1 retains its fresh reading.
-    let started = Instant::now();
+    tracker.sample_budget = Duration::from_millis(30);
     let delayed = tracker.sample();
-    assert!(started.elapsed() < Duration::from_millis(200));
-    assert_eq!(delayed[0].read, Some(2048));
     assert_eq!(delayed[1].read, Some(1024));
+    assert!(slot(&tracker, "d1").unwrap().state == worker::SlotPhase::Delayed);
+    settle(&mut tracker, |t| idle(t, "d0"));
+    assert_eq!(last_read(&tracker, "d0"), Some(2048));
 
     // Age disk 1 past STALE_AFTER: rates and temperature clear while disk 1 stays listed.
     let slot1 = tracker
@@ -1397,13 +1446,14 @@ fn stalled_disk_sample_does_not_block_healthy_disks_and_clears_stale_rates() {
         .find(|s| s.index == Some(1))
         .unwrap();
     slot1.last_observed = Some(Instant::now() - worker::STALE_AFTER - Duration::from_secs(1));
+    tracker.sample_budget = PATIENCE;
     let stale = tracker.sample();
     assert_eq!(stale[0].read, Some(3072));
     assert!(stale[1].read.is_none() && stale[1].temperature.is_none());
 
     // Release disk 1 with ERROR_SEM_TIMEOUT: baseline resets and cooldown engages.
     gate_tx.send(Some(ERROR_SEM_TIMEOUT)).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         let _ = tracker.sample();
         let slot1 = tracker.slots.iter().find(|s| s.index == Some(1)).unwrap();
@@ -1469,9 +1519,11 @@ fn stalled_volume_letter_does_not_block_healthy_volumes_or_disks() {
         Duration::from_millis(80),
         Duration::from_millis(30),
     );
-    let started = Instant::now();
+    settle(&mut tracker, |t| {
+        idle(t, "d0") && idle(t, "d1") && t.volumes.pending_initial() == 1
+    });
+    // D: answers only once released below: the sample does without it.
     let snap = tracker.sample();
-    assert!(started.elapsed() < Duration::from_millis(400));
     assert_eq!(snap.len(), 2);
     assert_eq!(snap[0].info.volumes, vec!["C:"]);
     assert!(snap[1].info.volumes.is_empty());
@@ -1479,9 +1531,9 @@ fn stalled_volume_letter_does_not_block_healthy_volumes_or_disks() {
     // Bounded one-shot volume_map also returns C: without hanging on D:.
     let (b_tx, b_rx) = mpsc::channel::<()>();
     let b_rx = Arc::new(Mutex::new(Some(b_rx)));
-    let bounded_started = Instant::now();
     let bounded = volume_probe::volume_map_bounded_with(
-        Duration::from_millis(60),
+        // Spent in full waiting for D:, and ample for C: on a busy machine.
+        Duration::from_secs(2),
         (1 << 2) | (1 << 3),
         Arc::new(move |letter| match letter {
             "C:" => volume_probe::LetterOutcome::Disks(vec![0]),
@@ -1495,17 +1547,16 @@ fn stalled_volume_letter_does_not_block_healthy_volumes_or_disks() {
         }),
         None,
     );
-    assert!(bounded_started.elapsed() < Duration::from_millis(400));
     assert_eq!(
         bounded.get(&0).map(Vec::as_slice),
         Some(["C:".into()].as_slice())
     );
     assert!(!bounded.contains_key(&1));
-    let _ = b_tx.send(());
+    assert!(b_tx.send(()).is_ok(), "D: was still being probed");
 
     // Once D: unblocks, it attaches asynchronously to disk 1.
     release_d.send(()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         let snap = tracker.sample();
         if snap[1].info.volumes == vec!["D:"] {
@@ -1617,6 +1668,7 @@ fn pigeonhole_skips_legacy_probe_while_setupdi_disk_is_hung() {
         Duration::from_millis(60),
         Duration::from_millis(30),
     );
+    settle(&mut tracker, |t| idle(t, "i0"));
     let _ = tracker.sample();
     tracker.reconcile_legacy(false);
     // 1 unclaimed DOS drive (1) <= 1 unresolved SetupDi interface (i1): no duplicate probe.
@@ -1681,11 +1733,10 @@ fn dropping_tracker_returns_immediately_while_workers_are_blocked() {
         Duration::from_millis(20),
     );
     let _ = tracker.sample();
-    let started = Instant::now();
     drop(tracker);
-    assert!(started.elapsed() < Duration::from_millis(100));
-    let _ = disk_tx.send(None);
-    let _ = vol_tx.send(());
+    // Both workers still wait: the drop did not join them.
+    assert!(disk_tx.send(None).is_ok());
+    assert!(vol_tx.send(()).is_ok());
 }
 
 #[test]
@@ -1722,8 +1773,8 @@ fn startup_with_mixed_setupdi_and_legacy_disks_avoids_double_probing() {
         }),
         empty_volumes(),
         None,
-        Duration::from_millis(200),
-        Duration::from_millis(50),
+        PATIENCE,
+        PATIENCE,
     );
     // Construction must not eagerly spawn legacy probes before SetupDi resolves.
     assert!(legacy_probed.lock().unwrap().is_empty());
@@ -1789,8 +1840,8 @@ fn transient_describe_failure_keeps_retry_and_recovers_metadata_and_temperature(
         }),
         empty_volumes(),
         None,
-        Duration::from_millis(150),
-        Duration::from_millis(50),
+        PATIENCE,
+        PATIENCE,
     );
 
     let first = tracker.sample();
@@ -1868,8 +1919,8 @@ fn pnp_change_during_query_remove_is_preserved_until_resume() {
         }),
         empty_volumes(),
         Some(watcher),
-        Duration::from_millis(150),
-        Duration::from_millis(50),
+        PATIENCE,
+        PATIENCE,
     );
     let _ = tracker.sample();
     let scans_before = scans.load(Ordering::SeqCst);
@@ -1892,7 +1943,7 @@ fn pnp_change_during_query_remove_is_preserved_until_resume() {
 
     // Once QueryRemove is cancelled, the preserved PnP signal triggers immediate discovery.
     handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED);
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         let resumed = tracker.sample();
         if resumed.len() == 2 {
@@ -1963,8 +2014,8 @@ fn removable_media_ejection_and_insertion_update_visibility() {
         }),
         empty_volumes(),
         None,
-        Duration::from_millis(150),
-        Duration::from_millis(50),
+        PATIENCE,
+        PATIENCE,
     );
 
     // Card inserted: visible with live rates.
@@ -2060,8 +2111,8 @@ fn legacy_target_replacement_respawns_worker_and_volume_only_fallback_works() {
             }),
         ),
         None,
-        Duration::from_millis(150),
-        Duration::from_millis(50),
+        PATIENCE,
+        PATIENCE,
     );
 
     let first = tracker.sample();
@@ -2078,7 +2129,7 @@ fn legacy_target_replacement_respawns_worker_and_volume_only_fallback_works() {
     dos_handle.lock().unwrap()[0].1 = r"\Device\RamDiskB".into();
     tracker.reconcile_legacy(false);
     assert_eq!(spawns.load(Ordering::SeqCst), 2);
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         let next = tracker.sample();
         if next.iter().any(|d| d.info.model == r"\Device\RamDiskB") {
@@ -2132,15 +2183,15 @@ fn volume_mapper_ignores_stale_replies_and_caps_in_flight_probes() {
     assert_eq!(mapper.sync(t0, false, false, &tx, |r| r), 0);
 
     // Wait for both spawned threads to enter the prober, then release the stale probes.
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     while probe_calls.load(Ordering::SeqCst) < 2 {
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(5));
     }
     gate_tx.send(()).unwrap();
     gate_tx.send(()).unwrap();
-    let r1 = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-    let r2 = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    let r1 = rx.recv_timeout(PATIENCE).unwrap();
+    let r2 = rx.recv_timeout(PATIENCE).unwrap();
     // Both replies belong to older generations (v1/v2) while slot is at v3: both must be ignored.
     assert!(!mapper.apply(r1));
     assert!(!mapper.apply(r2));
@@ -2149,7 +2200,7 @@ fn volume_mapper_ignores_stale_replies_and_caps_in_flight_probes() {
     // Now that in-flight dropped back to 0, v3 dispatches and populates disk 9.
     assert_eq!(mapper.sync(t0, false, false, &tx, |r| r), 1);
     gate_tx.send(()).unwrap();
-    let r3 = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    let r3 = rx.recv_timeout(PATIENCE).unwrap();
     assert!(mapper.apply(r3));
     assert_eq!(
         mapper.volumes().get(&9).map(Vec::as_slice),

@@ -29,7 +29,7 @@ pub(in crate::history) fn open_day_with_worker(
         && !bytes.starts_with(V4_MAGIC);
     if (bytes.len() < 5 && MAGIC.starts_with(&bytes)) || other {
         if other {
-            maintenance::remove_sidecars(&path)?;
+            publication::remove_sidecars(&path)?;
         }
         file.set_len(0)?;
         file.rewind()?;

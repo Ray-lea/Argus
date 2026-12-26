@@ -7,11 +7,10 @@
 // single import that version lacks keeps the executable from loading at all:
 // the system then shows "entry point not found" and the installer gets
 // 0xC0000139 instead of an answer.
+import { peOffset } from "./windows-target.mjs";
 
 function layout(data) {
-  if (data.length < 0x40 || data.readUInt16LE(0) !== 0x5a4d) throw new Error("Not a PE file");
-  const pe = data.readUInt32LE(0x3c);
-  if (pe + 24 > data.length || data.readUInt32LE(pe) !== 0x4550) throw new Error("Invalid PE header");
+  const pe = peOffset(data);
   const sectionCount = data.readUInt16LE(pe + 6);
   const optionalSize = data.readUInt16LE(pe + 20);
   const optional = pe + 24;
@@ -23,6 +22,8 @@ function layout(data) {
   const sections = [];
   for (let i = 0, at = optional + optionalSize; i < sectionCount; i++, at += 40)
     sections.push({
+      name: data.toString("latin1", at, at + 8).replace(/\0+$/, ""),
+      stored: data.readUInt32LE(at + 16),
       va: data.readUInt32LE(at + 12),
       size: Math.max(data.readUInt32LE(at + 8), data.readUInt32LE(at + 16)),
       raw: data.readUInt32LE(at + 20),
@@ -44,7 +45,12 @@ function layout(data) {
     if (end < 0) throw new Error("Unterminated string");
     return data.toString("latin1", at, end);
   };
-  return { wide, offset, directory, string };
+  return { wide, sections, offset, directory, string };
+}
+
+/** The sections with the bytes they take in the file. */
+export function peSections(data) {
+  return layout(data).sections.map(({ name, stored }) => ({ name, size: stored }));
 }
 
 function thunks(data, pe, rva) {

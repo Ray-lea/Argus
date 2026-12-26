@@ -33,8 +33,8 @@ impl Drop for StopOthersOnPanic<'_> {
 }
 
 /// Adds the days `entries` to `q`; `false` when `q` ran out of room.
-pub(super) fn fold_days(q: &mut TableQuery<'_>, entries: &[DayEntry], trend_key: &str) -> bool {
-    let binning = q.binning();
+pub(super) fn fold_days(q: &mut TableQuery<'_>, entries: &[DayEntry]) -> bool {
+    let (binning, keys, only) = (q.binning(), q.trend_keys, q.only);
     let n = entries.len();
     let budget = AtomicUsize::new(0);
     let next = AtomicUsize::new(0);
@@ -76,7 +76,7 @@ pub(super) fn fold_days(q: &mut TableQuery<'_>, entries: &[DayEntry], trend_key:
             panic_if_test_hooked(&e.path, false);
             let loaded = index_entry(e).map(|idx| {
                 let prep = (budget.load(Ordering::Relaxed) < MAX_PREPARED_TABLE_BYTES)
-                    .then(|| prepare_day_table(binning, trend_key, &e.path, e.day, &idx, &budget))
+                    .then(|| prepare_day_table(binning, keys, only, &e.path, e.day, &idx, &budget))
                     .flatten();
                 (e.day, e.path.clone(), idx, prep)
             });

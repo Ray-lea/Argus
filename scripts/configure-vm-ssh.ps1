@@ -29,6 +29,17 @@ $lines = @(
 )
 Set-Content -LiteralPath $config -Value $lines -Encoding Ascii
 & "$env:WINDIR\System32\OpenSSH\ssh-keygen.exe" -A
+# ssh-keygen leaves new keys owned by, and granted to, the current user. The service runs as
+# SYSTEM, ignores such keys and exits, while "sshd -t" below still passes for that user.
+$currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+foreach ($key in Get-ChildItem -LiteralPath $sshFolder -Filter 'ssh_host_*_key') {
+    & icacls.exe $key.FullName /setowner '*S-1-5-32-544' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to set the host key owner.' }
+    & icacls.exe $key.FullName /remove:g "*$currentUser" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to restrict the host key ACL.' }
+    & icacls.exe $key.FullName /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to restrict the host key ACL.' }
+}
 & "$env:WINDIR\System32\OpenSSH\sshd.exe" -t
 if ($LASTEXITCODE -ne 0) { throw 'The SSH server configuration is invalid.' }
 $rule = Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue

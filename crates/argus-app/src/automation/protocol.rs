@@ -70,6 +70,14 @@ pub enum Query {
         sort: HistorySort,
         limit: usize,
     },
+    /// One process over time, whatever its rank.
+    ProcessHistory {
+        pid: u32,
+        metrics: Vec<ProcessMetric>,
+        from: i64,
+        to: i64,
+        points: usize,
+    },
     HistoryMoment {
         at: i64,
         limit: usize,
@@ -125,6 +133,9 @@ pub enum ProcessSort {
     Network,
     Gpu,
 }
+
+/// What a process's history can be followed by: what the list sorts by.
+pub type ProcessMetric = ProcessSort;
 
 pub use argus_core::history::TableSort as HistorySort;
 

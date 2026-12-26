@@ -76,6 +76,11 @@ pub(in crate::hardware) fn label(controller: Option<&str>) -> String {
         .collect()
 }
 
+/// The same name for the interface; None when PnP does not tell.
+pub(in crate::hardware) fn shown(controller: Option<&str>) -> Option<String> {
+    controller.map(|name| label(Some(name)))
+}
+
 fn named(controller: Option<&str>, drivers: &[&str]) -> bool {
     controller.is_some_and(|name| {
         drivers
@@ -155,5 +160,7 @@ mod tests {
         assert_eq!(label(Some("a b;c=d\n")), "a?b?c?d?");
         assert_eq!(label(Some(&"x".repeat(200))).len(), 64);
         assert_eq!(label(None), "unknown");
+        assert_eq!(shown(Some("a b")).as_deref(), Some("a?b"));
+        assert_eq!(shown(None), None);
     }
 }

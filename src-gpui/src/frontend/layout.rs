@@ -135,6 +135,8 @@ impl Desktop {
             frame.update(cx, |_, cx| cx.notify());
         }
         self.restyle_monitors(cx);
+        self.restyle_rules(cx);
+        self.restyle_editor(cx);
         cx.notify();
     }
     /// A saved or dragged navigation width within its limits.
@@ -279,8 +281,15 @@ impl Desktop {
             } else {
                 0.
             };
-            let eased = theme::transition_slow(cx);
-            let linear = theme::transition_slow(cx).ease(|t| t);
+            // A page opened in place has its bar in place as well: the level
+            // the bar settles on for it is no change to watch.
+            let slow = if self.nav.page_direction == 0. && self.nav.bar_settling.get() {
+                gpui_kit::base::motion::Transition::new(Duration::ZERO)
+            } else {
+                theme::transition_slow(cx)
+            };
+            let eased = slow.clone();
+            let linear = slow.ease(|t| t);
             let mut sample = |id: &'static str, policy| {
                 let motion =
                     gpui_kit::base::motion::transition_with_status(id, target, policy, window, cx);
@@ -1364,6 +1373,11 @@ impl Desktop {
             )
             .icon("LockIcon")
             .detail(label("shell.more.fileLockDetail")),
+            MenuItem::new(
+                label("shell.more.rules"),
+                FrontendAction::Dialog("rule".into(), json!({})),
+            )
+            .icon("RulesIcon"),
         ];
         if self.compact_process_toolbar(window) {
             let mut controls = ProcessView::ALL
@@ -1593,12 +1607,12 @@ impl Desktop {
             .shows_treemap()
             .then(|| self.process.treemap_mode.as_str());
         let key = format!(
-            "{}|{}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{:?}|{}|{}",
             self.nav.page,
             self.nav.font_size,
             theme::font_epoch(),
             navigation_at_top,
-            argus_core::i18n::locale() as u8,
+            argus_core::i18n::revision(),
             // The history page's live button names what a click does.
             self.nav.page == Page::History && self.history_follows(),
             metric.unwrap_or_default()
@@ -1816,7 +1830,7 @@ impl Desktop {
             ),
             (
                 "shell.status.uptime",
-                status_uptime(sys.map_or(0., |s| s.uptime_ms as f64) / 1000.),
+                units::status_uptime(sys.map_or(0., |s| s.uptime_ms as f64) / 1000.),
             ),
         ]
         .into_iter()
@@ -1850,7 +1864,7 @@ impl Desktop {
             badge_color.opacity(0.4)
         };
         let hint = label(&format!("settings.about.{privilege}"));
-        let order_held = self.table_chrome.held_order
+        let order_held = self.order_held()
             && self.table_chrome.pointer_in_table
             && self.hover_holds_order()
             && !self.paused;
@@ -2200,9 +2214,9 @@ impl Desktop {
                     }
                 });
                 let ending = desktop.clone();
-                window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
                     if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                        let _ = ending.update(cx, |this, cx| this.end_drag(window, cx));
+                        let _ = ending.update(cx, |this, cx| this.end_drag(cx));
                     }
                 });
             },
@@ -2211,8 +2225,7 @@ impl Desktop {
         .size_0()
     }
     /// Ends a splitter drag and keeps the width it left.
-    fn end_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.commit_picker_drag(window, cx);
+    fn end_drag(&mut self, cx: &mut Context<Self>) {
         if let Some((kind, _, _)) = self.nav.drag.take() {
             if kind == "details" {
                 self.prefs.set("detailsWidth", self.process.details_width);
@@ -2230,18 +2243,10 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(drag) = self.overlay.color_picker.and_then(|open| open.drag) {
-            if event.pressed_button != Some(MouseButton::Left) {
-                self.commit_picker_drag(window, cx);
-            } else {
-                self.update_from_pointer(drag, event.position, window, cx);
-            }
-            return;
-        }
         // A release can come before the listeners above are painted (a click
         // within one frame); a move without the button means it came.
         if self.nav.drag.is_some() && event.pressed_button != Some(MouseButton::Left) {
-            self.end_drag(window, cx);
+            self.end_drag(cx);
             return;
         }
         if let Some((kind, origin, start)) = &self.nav.drag {
@@ -2364,10 +2369,7 @@ impl Render for Desktop {
             .on_drop(cx.listener(Self::accept_dropped_files))
             // Before any text input, which then takes over from it.
             .children(composer)
-            .when(
-                self.nav.drag.is_some() || self.overlay.color_picker.is_some(),
-                |d| d.child(self.drag_capture(cx)),
-            )
+            .when(self.nav.drag.is_some(), |d| d.child(self.drag_capture(cx)))
             // First, so its press and wheel listeners precede the page's.
             .child(self.table_chrome.tip_layer.clone())
             .child(toolbar)
@@ -2554,19 +2556,6 @@ pub(in crate::frontend) fn anchor_probe(
     )
     .absolute()
     .inset_0()
-}
-
-/// Up time in the status bar, in words: days and hours, hours and minutes, or minutes and seconds.
-pub(in crate::frontend) fn status_uptime(seconds: f64) -> String {
-    let s = seconds as u64;
-    let (days, hours, minutes) = (s / 86400, s % 86400 / 3600, s % 3600 / 60);
-    if days > 0 {
-        tr!("format.uptime.days", days = days, hours = hours)
-    } else if hours > 0 {
-        tr!("format.uptime.hours", hours = hours, minutes = minutes)
-    } else {
-        tr!("format.uptime.minutes", minutes = minutes, seconds = s % 60)
-    }
 }
 
 /// The share of an update received, once the installer's size is known.

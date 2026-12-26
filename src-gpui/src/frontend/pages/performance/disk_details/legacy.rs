@@ -17,6 +17,7 @@ impl Desktop {
         health: &SmartHealth,
         read_at: Option<String>,
         width: f32,
+        hint: Option<AnyElement>,
     ) -> AnyElement {
         let summary = details.ata_health.as_ref();
         let (status, reasons) = assess_legacy(health, summary);
@@ -168,6 +169,8 @@ impl Desktop {
                     .child(self.reading_grid(readings, width)),
             );
         }
+        // Where the figures of a supported model would be.
+        body = body.children(hint);
         if let Some(asc) = health.scsi_asc.filter(|asc| *asc != 0) {
             body = body.child(div().text_color(p.danger).child(tr!(
                 "performance.disk.scsi.sense",

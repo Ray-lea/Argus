@@ -12,6 +12,7 @@
 //! replaced, had few levels of coverage, hinted curves into steps and left
 //! the coverage uncorrected: light text on a dark taskbar looked ragged and
 //! soft.
+use super::pixels::{Rgb, blend, hex, rounded};
 pub(crate) use argus_view_logic::taskbar_layout::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -45,16 +46,6 @@ impl PaintScratch {
         self.backdrop = Vec::new();
         self.samples = Vec::new();
     }
-}
-
-pub(super) type Rgb = [f32; 3];
-
-pub(super) fn hex(value: u32) -> Rgb {
-    [
-        ((value >> 16) & 255) as f32 / 255.,
-        ((value >> 8) & 255) as f32 / 255.,
-        (value & 255) as f32 / 255.,
-    ]
 }
 
 /// The taskbar's colours: text as the system's own (`tray_icon`), names a
@@ -143,21 +134,6 @@ impl Colors {
             Shade::Unit => self.unit,
         }
     }
-}
-
-/// How much of the pixel at (x, y) a rounded rectangle covers.
-pub(super) fn rounded(x: f32, y: f32, rect: [f32; 4], radius: f32) -> f32 {
-    let [left, top, right, bottom] = rect;
-    let (hw, hh) = ((right - left) / 2., (bottom - top) / 2.);
-    let radius = radius.min(hw).min(hh).max(0.);
-    let qx = (x - (left + hw)).abs() - (hw - radius);
-    let qy = (y - (top + hh)).abs() - (hh - radius);
-    let distance = if qx > 0. && qy > 0. {
-        (qx * qx + qy * qy).sqrt()
-    } else {
-        qx.max(qy)
-    } - radius;
-    (0.5 - distance).clamp(0., 1.)
 }
 
 /// Fills `rect` of premultiplied `pixels`, `width` wide, rounded.
@@ -463,7 +439,7 @@ thread_local! {
 /// `color`. For text drawn into an image that moves as one, such as a
 /// curve's texture. None when DirectWrite fails.
 pub(crate) fn text_image(text: &str, family: &str, size: f32, color: Rgb) -> Option<TextImage> {
-    let locale = argus_core::i18n::locale().tag();
+    let locale = argus_core::i18n::shown_tag();
     let chosen = argus_core::monitors::font_family(family).unwrap_or_default();
     TEXT_PAINTERS.with_borrow_mut(|painters| {
         painters.retain(|painter| painter.locale_tag == locale);
@@ -567,7 +543,7 @@ impl Painter {
                 .ok()?;
             let mut metrics = DWRITE_FONT_METRICS::default();
             face.GetMetrics(&mut metrics);
-            let locale_tag = argus_core::i18n::locale().tag();
+            let locale_tag = argus_core::i18n::shown_tag();
             Some(Self {
                 renderer: Renderer.into(),
                 collection,
@@ -893,17 +869,6 @@ impl Fonts for Painter {
     fn cap(&self, size: i32) -> f32 {
         self.cap * size as f32
     }
-}
-
-/// Paints `color` at `a` over a premultiplied pixel.
-pub(super) fn blend(pixel: &mut [f32; 4], color: Rgb, a: f32) {
-    if a <= 0. {
-        return;
-    }
-    for channel in 0..3 {
-        pixel[channel] = color[channel] * a + pixel[channel] * (1. - a);
-    }
-    pixel[3] = a + pixel[3] * (1. - a);
 }
 
 // The interface's alpha correction (`gpui_platform_windows` `direct_write.rs`,

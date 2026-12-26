@@ -51,6 +51,9 @@ function helper(args, label) {
 }
 
 const running = () => serviceState(SERVICE) === "RUNNING";
+// The launcher waits for the interface it opened to answer, for up to about
+// 12 s, and its program file cannot be deleted before it has exited.
+const launcherGone = () => !runningImages().has("argus-taskmgr-launcher.exe");
 let caller;
 
 try {
@@ -88,7 +91,12 @@ try {
   const opened = await waitFor(() => runningImages().has("argus-taskmgr-ui.exe"), 45000);
   step("taskmgr.exe opened Argus", { opened: Boolean(opened) });
   assert(opened, "taskmgr.exe did not start argus-taskmgr-ui.exe");
+  // Ending the interface earlier would make the launcher open the system Task Manager.
+  assert(await waitFor(launcherGone, 30000), "the launcher is still running after it opened argus-taskmgr-ui.exe");
   run("taskkill.exe", ["/IM", "argus-taskmgr-ui.exe", "/F"]);
+  const closed = await waitFor(() => !runningImages().has("argus-taskmgr-ui.exe") && launcherGone(), 30000);
+  step("Argus closed", { closed });
+  assert(closed, "argus-taskmgr-ui.exe or the launcher is still running after it was ended");
 
   helper(["--argus-taskmgr-manage", "restore", sid], "task manager restored");
   const restored = registryValue(IFEO_KEY, "Debugger");
@@ -110,6 +118,8 @@ try {
   process.exitCode = 1;
 } finally {
   if (caller && caller.exitCode === null) caller.kill();
+  // A launcher that gave up writes why to taskmgr.log last.
+  if (!report.passed) await waitFor(launcherGone, 15000);
   // Logs of the interface and of each helper, for the artifact.
   const { local } = dataFolders();
   const logs = join(local, "logs", "diagnostics");

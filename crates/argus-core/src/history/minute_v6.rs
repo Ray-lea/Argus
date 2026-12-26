@@ -106,7 +106,7 @@ impl V6MinuteProcess {
             gpu_mem: t.gpu_mem,
             threads: t.threads,
             handles: t.handles,
-            power: (t.power_ms > 0).then(|| t.power / t.power_ms as f64),
+            power: (t.power_ms > 0).then_some(t.power / t.power_ms as f64),
             disk_read: t.read.map(|v| v / self.read_ms as f64),
             disk_write: t.write.map(|v| v / self.write_ms as f64),
         }

@@ -100,7 +100,7 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 </tr>
 <tr>
 <td width="50%" valign="top"><b>取代工作管理員</b><br>可<a href="../docs/architecture/task-manager.md">取代 Windows 工作管理員</a>並回應 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>（連結文件為簡體中文）；可執行新工作、重新啟動檔案總管。「執行新工作」提供五種執行身分。</td>
-<td width="50%" valign="top"><b>外觀與語言</b><br>Mica 材質，跟隨系統強調色與淺色、深色佈景主題；支援 14 種介面語言</td>
+<td width="50%" valign="top"><b>外觀與語言</b><br>Mica 材質，跟隨系統強調色與淺色、深色佈景主題；支援 15 種介面語言</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>應用程式內更新</b><br>穩定版與測試版通道，背景下載，可檢視更新內容</td>
@@ -201,7 +201,7 @@ Argus 在本機處理處理程序、硬體、網路連線與資源使用資料�
 
 已發布的變更見[更新記錄](../changelog/zh-TW.md)，後續計畫見[路線圖](../docs/roadmap.md)（簡體中文），不納入規劃的需求見[不在計畫內的需求](../docs/not-planned.md)（簡體中文）。目前的工作包括以下兩項。
 
-- [ ] **硬體感測器擴充**：透過官方 PawnIO 驅動程式持續擴大消費級硬體的感測器涵蓋範圍；詳見[硬體支援範圍](../docs/guide/hardware-data.md)（簡體中文）。
+- [ ] **硬體感測器擴充**：透過官方 PawnIO 驅動程式持續擴大消費級硬體的感測器涵蓋範圍；詳見[支援的硬體](../docs/guide/hardware-support/supported.md)（簡體中文）。
 - [ ] **快速鍵擴充**：區分左右輔助按鍵，支援僅由輔助按鍵或兩個一般按鍵組成的組合。
 
 ## 🙏 致謝

@@ -31,7 +31,6 @@
     "restore": "Rétablir l’affichage par défaut"
   },
   "cpu": {
-    "coreType": "Type de cœur",
     "coreKind": {
       "p": "Cœurs P",
       "e": "Cœurs E",
@@ -48,19 +47,9 @@
       "lp": "Cœurs LP E uniquement"
     },
     "filterAll": "Tous",
-    "filterTitle": {
-      "all": "Afficher tous les processeurs logiques",
-      "p": "Afficher uniquement les cœurs de performances (cœurs P)",
-      "e": "Afficher uniquement les cœurs efficaces (cœurs E)",
-      "lp": "Afficher uniquement les cœurs efficaces basse consommation (cœurs LP E)"
-    },
     "graph": "Graphique CPU",
     "overall": "Global",
     "logical": "Multicœur",
-    "modeTitle": {
-      "overall": "Utilisation de tous les processeurs logiques ensemble",
-      "logical": "Un graphique par processeur logique"
-    },
     "pages": "Pages CPU",
     "page": {
       "overview": "Vue d’ensemble",
@@ -68,8 +57,7 @@
     },
     "filterShort": {
       "p": "Cœurs P",
-      "e": "Cœurs E",
-      "lp": "Cœurs LP E"
+      "e": "Cœurs E"
     },
     "utilizationChart": "% d’utilisation",
     "total": "Total",
@@ -159,7 +147,6 @@
     "source": "Source : {source}",
     "smuPending": "Lecture des capteurs étendus",
     "smuUnavailable": "Capteurs étendus indisponibles",
-    "smuUnsupported": "Table de capteurs non reconnue : {version}",
     "columnCore": "Cœur",
     "columnClock": "Fréquence",
     "columnEffective": "Fréquence effective",
@@ -312,6 +299,14 @@
     "inUseCompressed": "Utilisée (compressée)",
     "available": "Disponible",
     "committed": "Validée",
+    "committedPageFile": "Fichier d’échange {value}",
+    "committedValue": "Validée {value}",
+    "committedDescription": "Mémoire que Windows a promise aux processus et à lui-même. Chaque page validée a besoin de place dans la RAM ou dans le fichier d’échange.",
+    "commitLimitValue": "Limite de validation {value}",
+    "commitLimitSplit": "Mémoire physique {memory} plus fichier d’échange {file}",
+    "commitLimitDescription": "Reste {left} ; pic de mémoire validée depuis le démarrage de Windows : {peak}",
+    "pageFileUsage": "Fichier d’échange : {used} utilisés (pic {peak}), {size} alloués",
+    "pageFileDescription": "Avec plusieurs fichiers d’échange, le pic est la somme des pics de chaque fichier",
     "cached": "En cache",
     "pagedPool": "Pool paginé",
     "nonPagedPool": "Pool non paginé",
@@ -421,6 +416,7 @@
       "serviceOutdated": "Pour afficher plus de données SMART, mettez à jour le service privilégié dans Paramètres → Autorisations.",
       "smartDisabled": "SMART est désactivé sur cet appareil."
     },
+    "vendorDriver": "Ce disque est géré par le pilote de stockage du fabricant ({driver}). Les requêtes d’état peuvent amener certains de ces pilotes à déstabiliser Windows ; Argus ne lit donc l’état et la température que par le pilote NVMe fourni avec Windows.",
     "device": "Informations sur le périphérique",
     "model": "Modèle",
     "firmware": "Micrologiciel",

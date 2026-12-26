@@ -10,6 +10,10 @@
 use std::path::Path;
 
 pub fn configure() {
+    // Without this, Cargo runs the script again and rebuilds the crate after
+    // any change in its folder, tests and documents included. A change to
+    // this file recompiles the script, which runs it again.
+    println!("cargo:rerun-if-changed=build.rs");
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
         return;
     }

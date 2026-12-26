@@ -7,22 +7,26 @@ pub(super) struct CompositionOverlay {
     root: IDCompositionVisual,
     base: IDCompositionSurface,
     foreground: IDCompositionSurface,
-    foreground_visual: IDCompositionVisual,
-    dim: Option<Dim>,
+    dim: Dim,
     painted: [Option<scene_cache::Snapshot>; 2],
 }
 
 /// A single solid texel between the page and its foreground. DWM samples
 /// the opacity even if the UI is laying out a new dialog or misses a paint.
 struct Dim {
-    visual: IDCompositionVisual,
     pixel: IDCompositionSurface,
     effect: IDCompositionEffectGroup,
     color: Option<Hsla>,
 }
 
 impl Dim {
-    fn new(device: &IDCompositionDevice, layers: &CompositionOverlay) -> Result<Self> {
+    /// Adds the texel to `root`, below the `foreground` visual.
+    fn new(
+        device: &IDCompositionDevice,
+        size: (u32, u32),
+        root: &IDCompositionVisual,
+        foreground: &IDCompositionVisual,
+    ) -> Result<Self> {
         unsafe {
             let pixel =
                 device.CreateSurface(1, 1, RENDER_TARGET_FORMAT, DXGI_ALPHA_MODE_PREMULTIPLIED)?;
@@ -35,14 +39,11 @@ impl Dim {
             )?;
             visual.SetBorderMode(DCOMPOSITION_BORDER_MODE_HARD)?;
             visual.SetTransform2(&windows_numerics::Matrix3x2::scale(
-                layers.size.0 as f32,
-                layers.size.1 as f32,
+                size.0 as f32,
+                size.1 as f32,
             ))?;
-            layers
-                .root
-                .AddVisual(&visual, false, &layers.foreground_visual)?;
+            root.AddVisual(&visual, false, foreground)?;
             Ok(Self {
-                visual,
                 pixel,
                 effect,
                 color: None,
@@ -157,13 +158,13 @@ impl CompositionOverlay {
             root.SetContent(&base)?;
             front.SetContent(&foreground)?;
             root.AddVisual(&front, true, None)?;
+            let dim = Dim::new(device, size, &root, &front)?;
             Ok(Self {
                 size,
                 root,
                 base,
                 foreground,
-                foreground_visual: front,
-                dim: None,
+                dim,
                 painted: [None, None],
             })
         }
@@ -203,6 +204,7 @@ impl D3D11Renderer {
         &mut self,
         scene: &Scene,
         order: DrawOrder,
+        fade: (OverlayFade, Hsla),
     ) -> Result<()> {
         let size = (self.width, self.height);
         let comp = self
@@ -218,7 +220,7 @@ impl D3D11Renderer {
         } else {
             comp.overlay.take().unwrap()
         };
-        let result = self.update_overlay_layers(scene, order, &mut layers, attaching);
+        let result = self.update_overlay_layers(scene, order, fade, &mut layers, attaching);
         let comp = self.direct_composition.as_mut().unwrap();
         // If updating an attached tree failed, keep it until a complete flat
         // frame can take over. A failed replacement never displaces the old tree.
@@ -239,23 +241,18 @@ impl D3D11Renderer {
         &mut self,
         scene: &Scene,
         order: DrawOrder,
+        (fade, color): (OverlayFade, Hsla),
         layers: &mut CompositionOverlay,
         attaching: bool,
     ) -> Result<()> {
-        let mut batches = split_batches(scene, Some(order));
-        if scene.overlay_fade.is_some() {
-            batches = scene_split::split_primitive_batches(
-                scene,
-                batches.into_iter(),
-                order.checked_add(1),
-            );
-        }
+        // The fill itself is on neither surface: the compositor draws it.
+        let batches = scene_split::split_primitive_batches(
+            scene,
+            split_batches(scene, Some(order)).into_iter(),
+            order.checked_add(1),
+        );
         let cut = batches.partition_point(|batch| batch_last_order(scene, batch) < order);
-        let front = if scene.overlay_fade.is_some() {
-            batches.partition_point(|batch| batch_last_order(scene, batch) <= order)
-        } else {
-            cut
-        };
+        let front = batches.partition_point(|batch| batch_last_order(scene, batch) <= order);
         let resources = self
             .resources
             .as_mut()
@@ -294,21 +291,13 @@ impl D3D11Renderer {
         self.fresh.clear();
         let comp = self.direct_composition.as_ref().unwrap();
         let mut clocks = self.overlay_clock;
-        if let Some((fade, color)) = scene.overlay_fade {
-            if layers.dim.is_none() {
-                layers.dim = Some(Dim::new(&comp.comp_device, layers)?);
-            }
-            layers.dim.as_mut().unwrap().apply(
-                &comp.comp_device,
-                self.devices.as_ref().unwrap(),
-                &mut clocks,
-                fade,
-                color,
-            )?;
-        } else if let Some(dim) = layers.dim.take() {
-            unsafe { layers.root.RemoveVisual(&dim.visual)? };
-            clocks = None;
-        }
+        layers.dim.apply(
+            &comp.comp_device,
+            self.devices.as_ref().unwrap(),
+            &mut clocks,
+            fade,
+            color,
+        )?;
         unsafe {
             if attaching {
                 comp.comp_target.SetRoot(&layers.root)?;
@@ -331,7 +320,7 @@ impl D3D11Renderer {
         background: WindowBackgroundAppearance,
     ) -> Result<PresentOutcome> {
         self.render(scene, background, false, None)?;
-        if self.present()? == PresentOutcome::Busy {
+        if self.present(false)? == PresentOutcome::Busy {
             return Ok(PresentOutcome::Busy);
         }
         // The swap chain last showed the window before the overlay did.

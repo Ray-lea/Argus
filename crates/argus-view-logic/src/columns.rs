@@ -30,6 +30,9 @@ pub enum Format {
     /// An estimate shown as one of `argus_core::power::LEVELS`, summed over
     /// a group's members and sorted by the level it shows.
     Power,
+    /// The logical processors a process is kept to, drawn and by name
+    /// (`Row::core_limits`); an app shows what all its processes share.
+    Cores,
 }
 
 #[repr(u8)]
@@ -68,6 +71,7 @@ pub enum ProcessColumn {
     CpuUserTime,
     CpuKernelTime,
     BasePriority,
+    Cores,
     ContextSwitchRate,
     ContextSwitches,
     Mem,
@@ -110,6 +114,7 @@ pub enum ProcessColumn {
     Net,
     NetReceived,
     NetSent,
+    NetLoopback,
     Gpu,
     GpuEngine,
     GpuDedicated,
@@ -170,6 +175,7 @@ impl ProcessColumn {
             "cpuUserTime" => Some(Self::CpuUserTime),
             "cpuKernelTime" => Some(Self::CpuKernelTime),
             "basePriority" => Some(Self::BasePriority),
+            "cores" => Some(Self::Cores),
             "contextSwitchRate" => Some(Self::ContextSwitchRate),
             "contextSwitches" => Some(Self::ContextSwitches),
             "mem" => Some(Self::Mem),
@@ -212,6 +218,7 @@ impl ProcessColumn {
             "net" => Some(Self::Net),
             "netReceived" => Some(Self::NetReceived),
             "netSent" => Some(Self::NetSent),
+            "netLoopback" => Some(Self::NetLoopback),
             "gpu" => Some(Self::Gpu),
             "gpuEngine" => Some(Self::GpuEngine),
             "gpuDedicated" => Some(Self::GpuDedicated),
@@ -290,6 +297,8 @@ impl ProcessColumn {
         )
     }
 
+    /// A level column's levels, lowest first. These are sampled with the
+    /// process counters, unlike the other text columns.
     pub const fn rank_levels(self) -> Option<&'static [&'static str]> {
         match self {
             // In the order the list sorted by name files them.
@@ -300,6 +309,8 @@ impl ProcessColumn {
         }
     }
 
+    /// Where a level column's value stands, lowest first; text columns without
+    /// levels sort by what they show.
     pub fn rank(self, value: &str) -> Option<usize> {
         self.rank_levels()?.iter().position(|level| *level == value)
     }
@@ -330,6 +341,7 @@ impl ProcessColumn {
                 | Self::Signature
                 | Self::Architecture
                 | Self::CommandLine
+                | Self::Cores
                 | Self::MemoryPriority
                 | Self::IoPriority
                 | Self::GpuEngine
@@ -349,6 +361,13 @@ impl ProcessColumn {
             Self::NetReceived => return (p.create_time.0 >= 0).then_some(p.net_received as f64),
             Self::Net => {
                 return (p.create_time.0 >= 0).then_some((p.net_sent + p.net_received) as f64);
+            }
+            Self::NetLoopback => {
+                return p
+                    .net_loopback_sent
+                    .zip(p.net_loopback_received)
+                    .filter(|_| p.create_time.0 >= 0)
+                    .map(|(sent, received)| (sent + received) as f64);
             }
             _ => {}
         }
@@ -447,6 +466,7 @@ impl ProcessColumn {
             | Self::Signature
             | Self::Architecture
             | Self::CommandLine
+            | Self::Cores
             | Self::MemoryPriority
             | Self::IoPriority
             | Self::GpuEngine
@@ -458,6 +478,7 @@ impl ProcessColumn {
             | Self::GpuShared
             | Self::NetSent
             | Self::NetReceived
+            | Self::NetLoopback
             | Self::Net => unreachable!(),
         }
     }
@@ -715,6 +736,7 @@ pub const DEFINITIONS: &[Definition] = &[
         100.,
         false,
     ),
+    column(ProcessColumn::Cores, "cores", "cpu", Cores, 180., false),
     column(
         ProcessColumn::ContextSwitchRate,
         "contextSwitchRate",
@@ -1002,6 +1024,14 @@ pub const DEFINITIONS: &[Definition] = &[
         110.,
         true,
     ),
+    column(
+        ProcessColumn::NetLoopback,
+        "netLoopback",
+        "network",
+        Network,
+        110.,
+        true,
+    ),
     column(ProcessColumn::Gpu, "gpu", "gpu", Percent, 70., true),
     column(
         ProcessColumn::GpuEngine,
@@ -1137,18 +1167,6 @@ pub fn power_label(estimate: f64) -> String {
         "processes.power.{}",
         argus_core::power::LEVELS[power_level(estimate)]
     ))
-}
-
-/// Where a level column's value stands, lowest first; text columns without
-/// levels sort by what they show.
-pub fn rank(key: &str, value: &str) -> Option<usize> {
-    ProcessColumn::from_key(key)?.rank(value)
-}
-
-/// A level column's levels, lowest first. These are sampled with the process
-/// counters, unlike the other text columns.
-pub fn rank_levels(key: &str) -> Option<&'static [&'static str]> {
-    ProcessColumn::from_key(key)?.rank_levels()
 }
 
 /// The columns of `category` ("all" for every one), or those matching every

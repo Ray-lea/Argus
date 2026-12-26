@@ -153,7 +153,7 @@ fn precise_now_ms() -> f64 {
 fn local(ts: i64) -> Option<time::OffsetDateTime> {
     time::OffsetDateTime::from_unix_timestamp(ts.div_euclid(1000))
         .ok()
-        .map(|t| t.to_offset(time::UtcOffset::local_offset_at(t).unwrap_or(time::UtcOffset::UTC)))
+        .and_then(crate::regional::local_time)
 }
 /// The local midnight starting the day of `ts`: buckets are counted from it, so
 /// that six-hour buckets start at 0, 6, 12 and 18 o'clock.
@@ -290,27 +290,6 @@ fn edge_label(ts: i64, span: i64, now: i64) -> String {
         moment_label(ts, false)
     }
 }
-/// A duration in words: "2 小时 5 分钟".
-pub(in crate::frontend) fn duration_label(ms: i64) -> String {
-    let minutes = ms / MINUTE;
-    if ms < MINUTE {
-        tr!("history.duration.seconds", count = (ms / SECOND).max(1))
-    } else if minutes < 60 {
-        tr!("history.duration.minutes", count = minutes)
-    } else if minutes < 24 * 60 {
-        tr!(
-            "history.duration.hoursMinutes",
-            hours = minutes / 60,
-            minutes = minutes % 60
-        )
-    } else {
-        tr!(
-            "history.duration.daysHours",
-            days = minutes / (24 * 60),
-            hours = minutes % (24 * 60) / 60
-        )
-    }
-}
 
 /// Points in a process's curve laid over the lanes.
 const CURVE_POINTS: usize = 160;
@@ -344,15 +323,29 @@ impl HistoryState {
         let (from, to) = range;
         let points = range_points(cache);
         let following = moving.then(|| self.follow_starts(to).0);
+        let refresh = refresh_every(to - from).max(Duration::from_secs(10));
         if let Some(asked) = self.ranges_asked.get(cache) {
             let same_window = asked.following == following && (moving || asked.range == range);
-            let due = now.duration_since(asked.at)
-                >= refresh_every(to - from).max(Duration::from_secs(10));
+            let due = now.duration_since(asked.at) >= refresh;
             // A slow periodic read still serves the following window. Only an actual
             // change of selection, zoom or trend should supersede it while it runs.
             if same_window && asked.trend == trend && (!moving || !due || in_flight) {
                 return None;
             }
+        }
+        // Reuse only a completed live answer, with its original timestamp.
+        // The marker for a pending read may already name a newer window.
+        if moving
+            && !in_flight
+            && *cache == Answer::HistoryTrends
+            && let Some((asked, _)) = &self.previous_trends
+            && asked.following == following
+            && asked.trend == trend
+            && now.duration_since(asked.at) < refresh
+        {
+            self.ranges_asked.insert(cache.clone(), *asked);
+            std::mem::swap(&mut self.trends, &mut self.previous_trends);
+            return None;
         }
         self.ranges_asked.insert(
             cache.clone(),
@@ -443,7 +436,7 @@ impl Desktop {
         if let Some(run) = self.perf.history.run.filter(|run| !run.live) {
             return run.last;
         }
-        match self.perf.history.points.as_ref().and_then(Points::newest) {
+        match self.perf.history.points.as_deref().and_then(Points::newest) {
             Some(newest) if newest <= now + SECOND && now - newest < 10 * SECOND => newest,
             _ => (now - SECOND).div_euclid(SECOND) * SECOND,
         }
@@ -470,6 +463,15 @@ impl Desktop {
 
     fn history_motion(&self, cx: &App) -> bool {
         !cx.reduce_motion()
+    }
+
+    /// Whether what a lane draws eases to what its readings change: its axes,
+    /// its overlay and its newest bucket. Not while the page slides in, nor
+    /// before the readings asked for then are drawn
+    /// (`HistoryState::arriving`): easing there drew the curves' textures
+    /// anew in every frame of the slide.
+    fn history_lane_motion(&self, cx: &App) -> bool {
+        self.history_motion(cx) && !self.perf.history.arriving && !self.page_entering(cx)
     }
 
     fn history_source_live(&self) -> bool {
@@ -521,8 +523,14 @@ impl Desktop {
         // curves keep the texture drawn for the readings' own window and move it.
         // The state keeps whole milliseconds; the window drawn ends at the
         // exact time, as the frames that only move the textures place them.
+        // While the page slides in, the curves stand still on it
+        // (`history_glide`): they are drawn where they are to be when the
+        // slide ends, and glide on from there. Drawn for the present, they
+        // then jumped by all the window had moved during the slide.
         let data = self.history_clock();
-        let precise = flowing.then(|| precise_now_ms() - self.history_lag() as f64);
+        let slide = self.entrance_left(cx);
+        let precise = flowing
+            .then(|| precise_now_ms() + slide.as_secs_f64() * 1000. - self.history_lag() as f64);
         let clock = precise.map_or(data, |end| end.floor() as i64);
         self.perf.history.anchor(clock);
         self.perf.history.flow_windows = None;
@@ -533,6 +541,14 @@ impl Desktop {
             self.perf.history.previous = None;
         }
         let glide_end = precise.filter(|_| !easing && self.perf.history.held_since().is_none());
+        // The first glide would bake ticks into a full-colour texture just
+        // before another switch discards it. Keep drawing the moving marks
+        // with the zoom path until the range has settled.
+        self.perf.history.separate_ticks_until = self
+            .perf
+            .history
+            .separate_ticks_until
+            .filter(|until| glide_end.is_some() && now < *until);
         if let Some(end) = glide_end {
             self.perf.history.show_flow(end, data);
         }
@@ -562,7 +578,12 @@ impl Desktop {
         let chart = self.history_chart(self.perf.history.shown_now(), window, cx);
         let glides = std::mem::take(&mut self.perf.history.glides);
         self.perf.history.gliding = None;
+        // Drawn with all that was asked for on arrival: what changes from
+        // now on eases.
+        self.perf.history.arriving &=
+            self.awaits(&Answer::HistoryPoints) || self.awaits(&Answer::HistoryChannels);
         if easing
+            || self.perf.history.separate_ticks_until.is_some()
             || lanes_moving
             || toast
             || self.perf.history.axes_moving
@@ -583,14 +604,14 @@ impl Desktop {
                 let step = Duration::from_secs_f32((pixels / speed / 1000.).clamp(0.001, 1.));
                 self.perf.history.gliding = Some(state::Gliding {
                     plots: glides,
-                    drawn: now,
+                    drawn: now + slide,
                     end,
                     step,
                 });
                 self.schedule_history_glide(window, cx);
             } else {
                 let pixel = Duration::from_secs_f32((1. / speed / 1000.).clamp(0.016, 1.));
-                self.history_flow_later(pixel, window, cx);
+                self.history_flow_later(slide + pixel, window, cx);
             }
         }
         div()
@@ -665,7 +686,8 @@ impl Desktop {
         }
         // While the page slides in, the curves move with it as drawn: every
         // frame of the slide draws the window, and moving the textures would
-        // draw the card again in each.
+        // draw the card again in each. They were drawn for the slide's end
+        // (`history_chart_region`).
         if self.nav.page_enter_pending || self.page_entering(cx) {
             return;
         }
@@ -698,16 +720,27 @@ impl Desktop {
         let Some(gliding) = &mut self.perf.history.gliding else {
             return;
         };
-        let elapsed = gliding.drawn.elapsed();
-        let moved = elapsed < gliding.step && {
-            let end = gliding.end + elapsed.as_secs_f64() * 1000.;
+        let moved = gliding.end_at(Instant::now()).is_some_and(|end| {
             gliding.plots.iter_mut().all(|glide| {
                 glide.plot.start = glide.start.at(end);
                 glide.plot.end = end;
                 glide.plot.glide(glide.bounds.get(), end, window)
             })
-        };
+        });
         if !moved {
+            self.redraw_region_alone(regions::RegionKind::HistoryChart, window);
+        }
+    }
+
+    /// The page's slide starts again after its first frame (`hold_entrance`)
+    /// and so ends later than the card was drawn for: it is drawn again in
+    /// the frame that follows, for the new end.
+    pub(in crate::frontend) fn history_entrance_restarted(
+        &self,
+        window: &Window,
+        cx: &Context<Self>,
+    ) {
+        if self.history_flowing(cx) && self.page_entering(cx) {
             self.redraw_region_alone(regions::RegionKind::HistoryChart, window);
         }
     }
@@ -752,7 +785,7 @@ impl Desktop {
         }
     }
 
-    /// The range chosen through the preference (the test controls' `historyRange`).
+    /// Apply the same range transition for the preset menu and a preference.
     pub(in crate::frontend) fn history_range_preference(
         &mut self,
         id: &str,
@@ -760,10 +793,42 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         self.history_restore();
+        let live = self.history_table_live() && self.perf.history.selection.is_none();
         let clock = self.history_clock();
         self.perf.history.set_range(Range::parse(id), clock);
         self.load_history(window, cx);
-        cx.notify();
+        if !live || !self.history_redraw_live_chart(window, cx) {
+            cx.notify();
+        }
+    }
+
+    /// Redraw the reading tabs and chart together. The live table can
+    /// replay until its snapshot or its separate trend answer changes.
+    fn history_redraw_live_chart(&self, window: &Window, cx: &mut Context<Self>) -> bool {
+        use regions::RegionKind;
+        if self.nav.page != Page::History
+            || self.perf.history.source != Source::System
+            || self.nav.page_enter_pending
+            || self.page_entering(cx)
+            || self.overlay.modal.is_some()
+            || self.overlay.popup.is_some()
+            || !self.has_region(RegionKind::Page)
+            || !self.has_region(RegionKind::HistoryChart)
+            || !self.history_table_live()
+            || self.perf.history.selection.is_some()
+        {
+            return false;
+        }
+        if self.history_live_rows_current() {
+            self.redraw_region(RegionKind::Page, window);
+            self.refresh_region(RegionKind::HistoryChart, cx);
+        } else {
+            // A cached trend can change the rows in the same turn as the
+            // range. Use the same page refresh as a newly received table.
+            self.refresh_region(RegionKind::Page, cx);
+        }
+        window.request_view_redraw(cx.entity_id());
+        true
     }
 
     /// Whether the table lists the running processes: in moment mode, while
@@ -884,7 +949,7 @@ impl Desktop {
             }
             Source::Watch => readings::watch_catalogue(&self.nav.palette),
         };
-        self.perf.history.catalogue_key = (self.nav.palette.dark, argus_core::i18n::locale() as u8);
+        self.perf.history.catalogue_key = (self.nav.palette.dark, argus_core::i18n::revision());
     }
 
     // Adapters can arrive, leave or change order without changing any channel.
@@ -1153,6 +1218,7 @@ impl Desktop {
         self.history_ask_overview(window, cx);
         self.history_ask_table(window, cx);
         self.history_wait_for_points(window, cx);
+        self.history_prepare_long_range(window, cx);
     }
 
     /// A window waiting for its points eases without them once `HOLD` has
@@ -1197,13 +1263,15 @@ impl Desktop {
     }
 
     /// The page comes into view: a following window ends at the present at
-    /// once (`HistoryState::settle`), with no pointer or drag left over from
-    /// when the page was last shown.
+    /// once (`HistoryState::settle`), the lanes show their first readings
+    /// without easing to them (`HistoryState::arriving`), and no pointer or
+    /// drag is left over from when the page was last shown.
     pub(in crate::frontend) fn history_enter(&mut self) {
         self.history_restore();
         let clock = self.history_clock();
         self.perf.history.anchor(clock);
         self.perf.history.settle();
+        self.perf.history.arriving = true;
         self.perf.history.hover = None;
         self.perf.history.drag = None;
     }
@@ -1243,8 +1311,8 @@ impl Desktop {
         // Points kept for this window (a range switched away from, or read
         // ahead by the range's drop-down) are taken up at once; what is newer
         // than them is asked for below.
-        if !self.perf.history.points.as_ref().is_some_and(covers)
-            && let Some(at) = self.perf.history.stash.iter().position(covers)
+        if !self.perf.history.points.as_deref().is_some_and(covers)
+            && let Some(at) = self.perf.history.stash.iter().position(|p| covers(p))
         {
             let kept = self.perf.history.stash.remove(at);
             if let Some(old) = self.perf.history.points.replace(kept) {
@@ -1259,7 +1327,7 @@ impl Desktop {
             self.perf.history.points_again = true;
             return;
         }
-        let fresh = self.perf.history.points.as_ref().is_some_and(covers);
+        let fresh = self.perf.history.points.as_deref().is_some_and(covers);
         if fresh {
             if !follow
                 || self
@@ -1548,8 +1616,8 @@ impl Desktop {
                 // records; there are none before that is told.
                 self.perf.history.points = match watch {
                     Heard::NotYet => None,
-                    Heard::Nothing => Some(watch_fixture_points(&[])),
-                    Heard::Told(watch) => Some(watch_fixture_points(&watch.points)),
+                    Heard::Nothing => Some(Rc::new(watch_fixture_points(&[]))),
+                    Heard::Told(watch) => Some(Rc::new(watch_fixture_points(&watch.points))),
                 };
                 self.perf.history.fixture_watch = watch.clone();
             }
@@ -1570,14 +1638,14 @@ impl Desktop {
             self.perf.history.points = given.points.as_deref().map(|given| {
                 // The readings the series holds are those asked for.
                 let keys = given.series.series.keys().cloned().collect();
-                Points::from_series(
+                Rc::new(Points::from_series(
                     given.series.clone(),
                     given.from,
                     given.to,
                     FRAME,
                     given.origin,
                     keys,
-                )
+                ))
             });
             self.perf.history.fixture_points = given.points.clone();
         }
@@ -1689,9 +1757,11 @@ impl Desktop {
             }
             return true;
         }
-        // A range's points read ahead while the drop-down is open: kept for
-        // when it is chosen.
+        // Keep a preview only while the page is still open.
         if matches!(cache, Some(Answer::HistoryAhead(_))) {
+            if self.nav.page != Page::History {
+                return true;
+            }
             if let (
                 Ok(AppReply::Series(series)),
                 PendingCommand::HistoryPoints {
@@ -1711,34 +1781,27 @@ impl Desktop {
                 },
             ) = (result, pending)
             {
-                self.perf.history.stash_points(Points::from_series(
+                self.perf.history.stash_points(Rc::new(Points::from_series(
                     series.clone(),
                     *from,
                     *to,
                     *bucket,
                     *origin,
                     keys.clone(),
-                ));
-                // Chosen while on its way: taken up now (the window waiting
-                // for it eases).
-                if self.nav.page == Page::History {
-                    let before = self
-                        .perf
-                        .history
-                        .points
-                        .as_ref()
-                        .map(|p| (p.bucket, p.from));
-                    self.history_ask_points(window, cx);
-                    if self
-                        .perf
-                        .history
-                        .points
-                        .as_ref()
-                        .map(|p| (p.bucket, p.from))
-                        != before
-                    {
-                        self.history_redraw(window, cx);
-                    }
+                )));
+                // Don't refresh the current view just because a different
+                // range finished loading in the background.
+                if series::bucket_for(self.perf.history.span(), self.history_plot_width(window))
+                    != *bucket
+                {
+                    return true;
+                }
+                let before = self.perf.history.points.clone();
+                self.history_ask_points(window, cx);
+                if let Some(points) = self.perf.history.points.as_ref()
+                    && before.as_ref().is_none_or(|old| !Rc::ptr_eq(old, points))
+                {
+                    self.history_redraw(window, cx);
                 }
             }
             return true;
@@ -1791,15 +1854,15 @@ impl Desktop {
                     if let Some(existing) = slot
                         && existing.matches(points.bucket, points.origin, &points.keys)
                     {
-                        existing.merge(points);
+                        Rc::make_mut(existing).merge(points);
                     }
                 } else {
-                    *slot = Some(points);
+                    *slot = Some(Rc::new(points));
                 }
                 // A window following the clock for hours keeps a bounded list.
                 let keep = self.perf.history.extent.0 - self.perf.history.span();
                 if let Some(points) = &mut self.perf.history.points {
-                    points.trim(keep);
+                    Rc::make_mut(points).trim(keep);
                 }
                 if !overview {
                     // A new range's window eases there now, with its points.
@@ -1840,7 +1903,10 @@ impl Desktop {
             ) => {
                 let table = Rc::new(table.clone());
                 match cache {
-                    Some(Answer::HistoryTrends) => self.perf.history.trends = Some(table),
+                    Some(Answer::HistoryTrends) => self
+                        .perf
+                        .history
+                        .keep_trends(table, self.nav.page == Page::History),
                     Some(Answer::HistoryCurve(_)) => {
                         if let Some(key) = ["cpu", "mem", "disk", "net", "gpu"]
                             .into_iter()
@@ -1862,7 +1928,11 @@ impl Desktop {
             }
             _ => {}
         }
-        self.history_redraw(window, cx);
+        if !matches!(pending, PendingCommand::HistoryPoints { .. })
+            || !self.history_redraw_live_chart(window, cx)
+        {
+            self.history_redraw(window, cx);
+        }
         true
     }
 
@@ -1939,6 +2009,8 @@ impl Desktop {
     ) {
         let clock = self.history_clock();
         let motion = self.history_motion(cx);
+        // What the user changes eases, whatever is still being read.
+        self.perf.history.arriving = false;
         match command {
             Command::Show(id) => self.perf.history.show(&id),
             Command::AddLane(id) => {
@@ -1950,8 +2022,10 @@ impl Desktop {
             Command::Overlay(lane, id) => self.perf.history.set_overlay(lane, id),
             Command::RemoveLane(lane) => self.perf.history.remove_lane(lane, motion),
             Command::Range(id) => {
-                self.perf.history.set_range(Range::parse(id), clock);
                 self.prefs.set(&self.perf.history.source.pref("range"), id);
+                self.history_save_lanes();
+                self.history_range_preference(id, window, cx);
+                return;
             }
             Command::Latest => {
                 self.perf.history.go_latest(clock);
@@ -2243,6 +2317,7 @@ impl Desktop {
     /// The page's state for the test controls (`inspectLayout.history`).
     pub(in crate::frontend) fn history_inspect(&self, window: &Window, cx: &App) -> Value {
         let h = &self.perf.history;
+        let (groups, instances) = self.history_table_rows();
         json!({
             "page": h.source.as_str(),
             "follow": h.follow,
@@ -2260,6 +2335,9 @@ impl Desktop {
             "pin": h.pin,
             "selection": h.selection.map(|(a, b)| [a, b]),
             "tableSelected": h.selected,
+            "tableGroups": groups,
+            "tableInstances": instances,
+            "heldOrder": self.history_order_held(),
             "tableFocused": h.table_focus.as_ref().is_some_and(|focus| focus.is_focused(window)),
             "mode": if h.mode == TableMode::Range { "range" } else { "moment" },
             "lanes": h.live_lanes().map(|l| json!({"id": l.id, "reading": l.reading, "overlay": l.overlay, "weight": l.weight})).collect::<Vec<_>>(),
@@ -2282,8 +2360,7 @@ impl Desktop {
             return self.watch_view(window, cx);
         }
         self.history_restore();
-        if self.perf.history.catalogue_key
-            != (self.nav.palette.dark, argus_core::i18n::locale() as u8)
+        if self.perf.history.catalogue_key != (self.nav.palette.dark, argus_core::i18n::revision())
             || self.history_gpus_changed()
         {
             self.history_catalogue();

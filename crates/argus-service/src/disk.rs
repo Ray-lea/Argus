@@ -58,10 +58,7 @@ impl DiskMonitor {
         Self {
             reader: crate::snapshot::Reader::spawn(
                 "disk-test",
-                crate::snapshot::Policy {
-                    period: Duration::from_millis(10),
-                    ..POLICY
-                },
+                crate::snapshot::tests::POLICY,
                 move || crate::snapshot::tests::Callback(read),
             ),
         }
@@ -210,6 +207,8 @@ impl DiskClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snapshot::tests::PATIENCE;
+
     #[test]
     fn missing_source_is_unavailable_and_worker_never_blocks_sampler() {
         assert!(DiskMonitor::disabled().snapshot().is_none());
@@ -220,7 +219,7 @@ mod tests {
             if first {
                 first = false;
                 entered.send(()).unwrap();
-                wait_release.recv_timeout(Duration::from_secs(2)).unwrap();
+                wait_release.recv_timeout(PATIENCE).unwrap();
             }
             Err(None)
         });
@@ -237,7 +236,7 @@ mod tests {
             local_network: Default::default(),
         };
         client.enrich(&mut snapshot, Duration::from_secs(1));
-        wait_entered.recv_timeout(Duration::from_secs(2)).unwrap();
+        wait_entered.recv_timeout(PATIENCE).unwrap();
         // This must return while the worker is still waiting for release.
         client.enrich(&mut snapshot, Duration::from_secs(1));
         release.send(()).unwrap();
@@ -283,7 +282,7 @@ mod tests {
         let (gate, wait) = mpsc::channel::<()>();
         let client = DiskClient::with_reader(move || {
             let _ = called.send(());
-            let _ = wait.recv_timeout(Duration::from_secs(5));
+            let _ = wait.recv_timeout(PATIENCE);
             Err(None)
         });
         (client, calls, gate)
@@ -427,7 +426,7 @@ mod tests {
         // The first snapshot is only a baseline for the rates.
         cache(&client, 1000, 0, Duration::ZERO);
         assert_eq!(sample(&mut client), (None, None, None, Some(0)));
-        calls.recv_timeout(Duration::from_secs(2)).unwrap();
+        calls.recv_timeout(PATIENCE).unwrap();
         cache(&client, 2000, 4096, Duration::ZERO);
         assert_eq!(
             sample(&mut client),

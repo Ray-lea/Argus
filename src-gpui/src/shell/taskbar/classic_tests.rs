@@ -1,6 +1,7 @@
 use super::*;
 use argus_core::monitors::TaskbarStyle;
 use argus_view_logic::taskbar_layout::Cell;
+use std::sync::MutexGuard;
 
 thread_local! {
     static RESIZES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -69,9 +70,38 @@ struct Fixture {
     buttons: HWND,
     worker: Worker,
     axis: usize,
+    /// Held once the monitor is being moved (`begin_adjusting`). Let go
+    /// after `drop` detached the worker, which writes `ADJUSTED` once more.
+    adjusting: Option<MutexGuard<'static, ()>>,
 }
 
 impl Fixture {
+    /// What a monitor shares with the interface, showing `groups`.
+    fn shared(groups: Vec<Group>) -> Arc<Shared> {
+        Arc::new(Shared {
+            state: Mutex::new(State {
+                place: Some(TaskbarPlace::Tray),
+                offsets: TaskbarOffsets::default(),
+                look: Look {
+                    style: TaskbarStyle::Curves,
+                    ..Default::default()
+                },
+                display: String::new(),
+                font: String::new(),
+                groups: Arc::new(groups),
+                format: Default::default(),
+                revision: 1,
+                closed: false,
+                seek: false,
+            }),
+            control: AtomicIsize::new(0),
+            done: (Mutex::new(false), Condvar::new()),
+            test_hover: Mutex::new(None),
+            adjust: Mutex::new(Vec::new()),
+            replaced: Mutex::new(false),
+        })
+    }
+
     fn new(vertical: bool) -> Self {
         let root = w!("ArgusTestClassicTaskbar");
         let strip = w!("WorkerW");
@@ -111,28 +141,7 @@ impl Fixture {
                 ..Default::default()
             })
             .collect();
-        let shared = Arc::new(Shared {
-            state: Mutex::new(State {
-                place: TaskbarPlace::Tray,
-                offsets: TaskbarOffsets::default(),
-                look: Look {
-                    style: TaskbarStyle::Curves,
-                    ..Default::default()
-                },
-                display: String::new(),
-                font: String::new(),
-                groups: Arc::new(groups),
-                format: Default::default(),
-                revision: 1,
-                closed: false,
-                seek: false,
-            }),
-            control: AtomicIsize::new(0),
-            done: (Mutex::new(false), Condvar::new()),
-            test_hover: Mutex::new(None),
-            adjust: Mutex::new(Vec::new()),
-        });
-        let mut worker = Worker::new(shared, host, true);
+        let mut worker = Worker::new(Self::shared(groups), host, true);
         worker.host = Some(Host {
             window: host,
             stand_in: false,
@@ -146,7 +155,19 @@ impl Fixture {
             buttons,
             worker,
             axis: usize::from(vertical),
+            adjusting: None,
         }
+    }
+
+    /// The monitor begins being moved. What the interface hears of that
+    /// (`ADJUSTED`) is the whole process's, and tests run side by side: one
+    /// test at a time moves its monitor, until its fixture goes.
+    fn begin_adjusting(&mut self) {
+        static SERIAL: Mutex<()> = Mutex::new(());
+        // A test that failed holding it leaves nothing to mend.
+        self.adjusting
+            .get_or_insert_with(|| SERIAL.lock().unwrap_or_else(|e| e.into_inner()));
+        self.worker.adjusting = Some(adjust::Adjusting::default());
     }
 
     // Keep the simulated bar 48 DIPs thick so it draws curves even at
@@ -183,7 +204,7 @@ impl Fixture {
             self.host,
             &state,
             Instant::now(),
-            argus_core::i18n::locale().tag(),
+            argus_core::i18n::shown_tag(),
         );
     }
 
@@ -193,7 +214,7 @@ impl Fixture {
     }
 
     fn place_at_start(&self) {
-        self.worker.shared.state.lock().unwrap().place = TaskbarPlace::Start;
+        self.worker.shared.state.lock().unwrap().place = Some(TaskbarPlace::Start);
     }
 
     fn gap(&self) -> i32 {
@@ -378,7 +399,7 @@ fn classic_bar_holds_its_place_while_the_shell_nudges_the_narrowed_buttons() {
 #[test]
 fn classic_bar_takes_the_space_before_a_centred_start_button_without_narrowing() {
     let mut bar = Fixture::new(false);
-    bar.worker.shared.state.lock().unwrap().place = TaskbarPlace::Start;
+    bar.worker.shared.state.lock().unwrap().place = Some(TaskbarPlace::Start);
     register(START_CLASS, Some(stand_in_procedure), None);
     let start = window(START_CLASS, Some(bar.host), [400, 0, 45, 48]);
     // StartAllBack keeps the weather at the taskbar's start, shown (on a
@@ -652,7 +673,7 @@ fn classic_bar_gives_the_buttons_one_edge_back_before_it_takes_the_other() {
     assert!(at_start.0 > natural.0);
     assert_eq!(at_start.1, natural.1);
 
-    bar.worker.shared.state.lock().unwrap().place = TaskbarPlace::Tray;
+    bar.worker.shared.state.lock().unwrap().place = Some(TaskbarPlace::Tray);
     bar.refresh();
     let by_tray = bar.span();
     assert_eq!(by_tray.0, natural.0);
@@ -954,7 +975,7 @@ fn classic_bar_moved_by_hand_at_the_start_lies_where_it_was_moved_to() {
     // One reading, as long wherever it lies.
     Arc::make_mut(&mut bar.worker.shared.state.lock().unwrap().groups).truncate(1);
     let natural = bar.span();
-    bar.worker.adjusting = Some(adjust::Adjusting::default());
+    bar.begin_adjusting();
     bar.refresh();
     let adjusting = bar.worker.adjusting.as_ref().unwrap();
     assert_eq!(adjusting.side, Some(TaskbarPlace::Start));
@@ -979,6 +1000,48 @@ fn classic_bar_moved_by_hand_at_the_start_lies_where_it_was_moved_to() {
     assert_eq!(bar.span(), natural);
 }
 
+/// Turned off while the shell holds its thread up, a monitor may still run
+/// when the next one is on the taskbar: it neither overwrites nor clears what
+/// that one says of itself.
+#[test]
+fn a_monitor_that_goes_on_beside_the_next_one_leaves_its_state_alone() {
+    let mut old = Fixture::new(false);
+    old.begin_adjusting();
+    old.refresh();
+    let said = adjusted().unwrap();
+    old.worker.shared.replace();
+    assert_eq!(adjusted(), None, "what it said goes as the next one starts");
+
+    let next = Fixture::shared(Vec::new());
+    let said = Adjusted { cut: 7, ..said };
+    assert_eq!(
+        next.publish(|| ADJUSTED.lock().unwrap().replace(said)),
+        Some(None)
+    );
+    // Its thread gets out of the shell, lays the monitor out, and ends.
+    old.refresh();
+    assert_eq!(adjusted(), Some(said));
+    old.worker.detach();
+    assert_eq!(old.worker.shared.publish(clear_published), None);
+    assert_eq!(adjusted(), Some(said));
+    next.publish(|| *ADJUSTED.lock().unwrap() = None);
+}
+
+/// The next monitor's thread may have registered the window classes, or found
+/// them there, before the one before it ends.
+#[test]
+fn a_monitor_that_ends_leaves_the_window_classes_to_the_next_one() {
+    let shared = Fixture::shared(Vec::new());
+    shared.state.lock().unwrap().closed = true;
+    std::thread::spawn(move || run(shared, HWND::default(), true))
+        .join()
+        .unwrap();
+    for class in [CONTROL_CLASS, WINDOW_CLASS] {
+        let mut found = WNDCLASSW::default();
+        unsafe { GetClassInfoW(Some(instance()), class, &mut found) }.unwrap();
+    }
+}
+
 /// How many times the monitor asked the main window (here: its taskbar) to
 /// show or hide the window, since asked last.
 fn toggles(host: HWND) -> usize {
@@ -993,7 +1056,7 @@ fn toggles(host: HWND) -> usize {
 #[test]
 fn a_click_begun_on_the_monitor_being_moved_lets_the_pointer_go_and_shows_nothing() {
     let mut bar = Fixture::new(false);
-    bar.worker.adjusting = Some(adjust::Adjusting::default());
+    bar.begin_adjusting();
     bar.refresh();
     let window = bar.worker.window.unwrap();
     toggles(bar.host);

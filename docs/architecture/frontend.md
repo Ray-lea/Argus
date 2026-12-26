@@ -7,18 +7,23 @@
 界面中不依赖 GPUI、操作系统接口及 `argus-app` 的逻辑集中在 [`crates/argus-view-logic`](../../crates/argus-view-logic)，包括：
 
 - `model/`（`app_keys`、`core_grid`、`process_rows`、`process_tree`、`sensor_layout`、`timeline`、`user_groups`）
-- `collation`、`fonts`、`gpu_usage`、`prefs`、`units`、`update_notice`、`regional`
+- `collation`、`fonts`、`gpu_usage`、`prefs`、`update_notice`、`regional`，以及 `units` 的带单位数值（容量、速率、功耗与时长）
 - `columns` 的列定义与列偏好（`ProcessColumn`）
 - `visibility` 的系统进程筛选规则、`featured` 的关注进程匹配、`search_fold` 与 `type_ahead` 的列表搜索和直接键入，以及 `selection` 的多选（Ctrl、Shift 与全选）
+- `name_marks`（进程名称后的标记）与 `signatures`（数字签名的说明文字）
+- `cores`（处理器的核心与缓存分组，供核心选择使用）与 `rules`（规则窗口的可选程序与核心）
 - `section_search`（设置页与组件页的分组和设置项搜索）与 `inspector`（进程检查页签与导出格式）
-- `history_series`（历史曲线分桶）与 `taskbar_layout`（任务栏监控排版）
+- `history_series`（历史曲线分桶）、`held_order`（暂停排序时历史页进程表的行序）与 `taskbar_layout`（任务栏监控排版）
 - `rate_scale`（磁盘、网络吞吐量图表的纵轴上限和单位标签）
-- `disk_health_sheet`（磁盘健康评估与多表响应式 `Sheet` 布局求解）
+- `disk_health_sheet`（磁盘健康评估、介质与总线名称，以及多表响应式 `Sheet` 布局求解）
 - `monitor_projection`（桌面监控、任务栏监控与设备列表共用的仪表、曲线与设备键投影，以及读数在任务栏上的名称）与 `heat`（读数的偏高与严重等级及其持续判定）
+- `desk_blocks`（桌面监控的磁贴与矩阵各显示哪些读数、如何分配宽度）与 `treemap`（分布视图的矩形排布）
 - `reading_card`（悬停读数卡片的数据与前 5 名应用聚合）与 `sensor_gap`（内核传感器缺失原因与引导动作）
 - `value_format`（任务栏监控的数值格式：预设，按格式写出的占比、温度与速率，以及数值平滑所用的最近几次采样）
 - `page`（窗口的九个页面 `Page`：导航顺序，以及偏好、文案键与测试控制使用的名称）
 - `views`（页面内的选择：进程与连接的视图、CPU 图表的模式、设备的概览与详情页，以及各自保存的名称）
+- `hardware_report`（硬件支持报告的内容）与 `report_text`（硬件与系统文字写入报告前的处理）
+- `plugins`（语言插件核对所用的英文文案与可翻译范围）
 - `catalog::register` 界面文案目录注册
 
 平台相关能力通过注入端口接入：
@@ -27,7 +32,7 @@
 - `src-gpui/src/platform/regional.rs` 实现 `RegionalFormatProvider`。
 - `crates/argus-app/src/preferences.rs` 的 `FilePreferenceStore` 实现 `PreferenceStore`。
 
-`src-gpui` 在原路径保留同名模块，只重新导出其中的项，调用方的写法不变。需要 GPUI 或 DirectWrite 的部分留在 `src-gpui`：列对话框、筛选规则编辑、任务栏监控的 `Painter` 与 `catalog::set_locale`。
+`src-gpui` 中的 `model`、`units` 等同名模块只重新导出其中的项，其余模块由调用方直接引用 `argus_view_logic`。需要 GPUI 或 DirectWrite 的部分留在 `src-gpui`：列对话框、筛选规则编辑、任务栏监控的 `Painter` 与 `catalog::set_locale`。
 
 该 crate 不依赖 `gpui` 与 `gpui_kit`。改动其中的逻辑后，用 `cargo test -p argus-view-logic` 运行测试，只需重编这一个 crate（耗时见[构建与缓存](../development/build.md)）。
 
@@ -41,11 +46,11 @@
 
 `model/` 另以 `RowKind::Window` 表示按应用视图中的窗口行，仅保存 `Snapshot::windows` 的下标与所属进程的下标。窗口行不代表进程，`members()`、`pid()` 与 `primary_process()` 均为空，进程操作、多选（`selection::Picks`）与详情窗格会跳过此类行。
 
-各列表的排序列是该表自己的类型（`tables/sorting.rs`）：进程页用 `ProcessColumn`，服务、启动项、连接与历史页的进程表各有一个只列出可排序列的枚举，合为 `SortColumn`。四个列表页的当前顺序集中保存在 `Sorts`，切换页面不必保存和恢复；历史页进程表的顺序只保存在偏好里。表头是否可单击排序，取决于该列在本表的排序列枚举里有没有对应项。
+各列表的排序列是该表自己的类型（`tables/sorting.rs`）：进程页用 `ProcessColumn`，服务、启动项、连接与历史页的进程表各有一个只列出可排序列的枚举，合为 `SortColumn`。四个列表页的当前顺序集中保存在 `Sorts`，切换页面不必保存和恢复；历史页进程表的顺序只保存在偏好里，暂停排序时的行序记在表格缓存中（`Places`）。表头是否可单击排序，取决于该列在本表的排序列枚举里有没有对应项。
 
 `model/timeline.rs` 以强类型 `SeriesKey` 管理曲线时间线，跳过空可选传感器的键构造，并在进程突发退出或降频采样后收缩缓冲区高水位容量。`model/sensor_layout.rs` 的 `SensorFieldMask` 仅记录出现过的传感器字段而非数值，在采样短暂缺测时保留卡片结构。`frontend/leaks.rs` 从 `Snapshot::leaks` 与过滤规则计算不可变的 `LeakAnnotations` 侧表，无泄漏或关闭检测时走零分配快速路径。
 
-`collation` 经 `CollationProvider` 在 Windows 上调用 Win32 NLS（`LCMapStringEx`）按界面语言生成排序键并缓存：数字按数值比较，拉丁字母排在汉字之前，忽略大小写与重音。列表搜索提供零分配 ASCII 大小写折叠匹配与栈上 PID 前缀匹配。
+`collation` 经 `CollationProvider` 在 Windows 上调用 Win32 NLS（`LCMapStringEx`）按界面语言生成排序键并缓存：数字按数值比较，拉丁字母排在汉字之前，忽略大小写与重音。使用语言插件时按插件的语言标签排序，Windows 不认识该标签时采用不区分语言的顺序。列表搜索提供零分配 ASCII 大小写折叠匹配与栈上 PID 前缀匹配。
 
 暂停排序期间行位置固定，数值继续更新；展开或折叠时同样保持，新显示的行跟在所属条目之后（`Desktop::holds_order`）。新出现的进程仅在同一层级中排位，不插入其他条目的子树（`Row::keep_places`）。在指针处打开的右键菜单或对话框会结束表格的悬停，但不算指针离开列表：此后指针是否离开，由表格区域外的鼠标移动或指针移出窗口判断（`Desktop::leave_watch`），菜单关闭时指针仍在列表上则继续保持行位置。直接移出窗口时，平台补丁补发窗口外的移动。
 
@@ -63,7 +68,13 @@
 
 单击选中的可展开行时，`frontend/row_click.rs` 立即清除选择。双击间隔从首次按下起算。第二次按下命中同一行时恢复选中，松开时展开或折叠。`Desktop::details_target` 在双击范围内暂时保留进程标识，用于常显面板和恢复临时查看。
 
-自动显示和临时查看的面板由 `Desktop::details_visible_key` 决定是否收起。开启动画时，分隔线随取消选择开始移动，先用面板内边距容纳短距离移动，随后滑出。收起期间 `closing_details` 保留原进程内容，第二次按下可反向播放同一段过渡。关闭动画时，面板最多等待 100 ms 合并快速双击，系统的双击识别时限照常生效。
+自动显示和临时查看的面板由 `Desktop::details_visible_key` 决定是否收起，`frontend/fade.rs` 的 `PaneFade` 让面板在原位淡入淡出。淡入淡出期间，列表延伸到面板下方，面板区域内的部分按与面板互补的不透明度显示（`PaneFade::under`），因此不会出现空白，淡出结束时画面也不会突变。整行底色跨越面板边缘，由 `Window::with_live_band` 在边缘处分开绘制；滚动条与分组条在面板旁和卡片边缘各画一份，同样交叉淡化。
+
+列宽按面板是否占位（`PaneFade::placed`）分配：选中时立即让出宽度，面板完全淡出后才过渡到新的宽度，因此淡出期间各列的位置不变。分布视图的图块按可用宽度的比例排布，淡入淡出期间同时绘制面板旁与铺满卡片的两种宽度并交叉淡化（`Desktop::treemap_beside`）。
+
+淡出的面板继续显示原来的内容（`PaneFade::subject`）；此时重新选中一行，面板从当前不透明度淡入。淡出起步平缓，快速双击的第二次按下时面板只略微变淡；其余变化均匀展开，面板不会骤然消失。
+
+面板停留时改选其他行，只有内容重新淡入；上一次淡入尚未结束时，新内容从当前不透明度继续，连续切换不会闪烁。关闭动画时，面板最多等待 100 ms 合并快速双击，系统的双击识别时限照常生效。
 
 行重建后只保留仍显示的行（`Desktop::follow_picks`），批量操作的进程按 PID 与创建时间去重，再逐个执行。桌面把选中行同步回表格组件时按顺序记下行号（`NativeTable::echo`），组件随后报告的选中事件逐一认领，不当作新的单击。
 
@@ -116,11 +127,11 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 隐藏设备的标识
 
-`perfHiddenDevices` 与 `perfHiddenDeviceNames` 中的标识由 `argus-view-logic` 中 `monitor_projection::stable_key`（由 `performance/rail.rs` 重导出）生成：
+`perfHiddenDevices`、`perfHiddenDeviceNames` 与 `perfDeviceOrder` 中的标识由 `argus-view-logic` 的 `monitor_projection` 生成。每种设备有自己的函数：`disk_key`、`nic_key`、`gpu_key`、`npu_key` 与 `battery_key`，由 `performance/rail.rs` 重导出。标识的组成如下：
 
 - **磁盘**：总线、型号与容量。
 - **网络适配器**：适配器型号与连接名称。
-- **显卡**：名称。
+- **显卡与 NPU**：名称。
 - **电池**：名称与序列号。
 
 标识相同的设备按列表顺序追加序号。磁盘编号和适配器 LUID 随插拔顺序与重启变化，不用作标识。
@@ -245,7 +256,30 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 进程优先级与核心共用一个子菜单。`menus/tabs.rs` 按所有页签中最宽和最高的内容确定面板位置，切换时保留页签栏的位置，面板高度随当前选项数变化。单选、应用组与多选共用 `Desktop::batch_items` 生成的选项。
 
+“CPU 核心”页签由 `frontend/cores.rs` 生成，首项是不可选中的核心条，按指针所在的选项预览核心。处理器的划分、快捷选项、编号解析与对话框的选择规则在 `argus-view-logic` 的 `cores` 模块，不依赖界面库。`dialogs/core_picker.rs` 只负责绘制与输入，`dialogs/core_change.rs` 提交更改、比较回读结果并提供撤销。规则窗口与该对话框共用核心图，由 `CoreHost` 区分所在的窗口。
+
+进程列表的“CPU 核心”列与详细信息面板读取采样结果中的 `core_limits`，不另外查询进程。`cores/reading.rs` 比较各进程的限制并计算单元格内核心条的几何：以整设备像素分配每格的宽度，线程过多时改为每核或每几个核心一格，同一格只有部分线程可用时标为 `Lit::Part`。整条核心条由一个 `canvas` 绘制，不为每格创建元素。
+
 菜单及其子菜单关闭时直接消失，不播放退出动画；菜单打开期间，表格与控件的悬停提示都不显示。
+
+### 规则窗口
+
+`frontend/rules.rs` 管理独立的规则窗口，`rules/` 下的 `list`、`editor` 与 `programs` 分别绘制规则列表、编辑区与可添加的程序。可选程序的排序与筛选、核心选择与规则之间的换算在 `argus-view-logic` 的 `rules` 模块。窗口由 `tool_window.rs` 打开，与监控的编辑窗口共用：按界面缩放与屏幕确定大小和位置，并记录创建失败。
+
+- 状态保存在 `Desktop` 的 `rules` 中，窗口的视图只负责绘制；文本框属于该窗口，窗口关闭时一并释放。
+- 命令一律经主窗口发出（`in_main`），窗口提前关闭时仍能收到回复。规则窗口绘制时也读取 `Desktop`，因此 `Desktop` 以 `App::keep_in_window` 固定在主窗口中更新；否则 GPUI 会改用最后绘制它的窗口，后台任务随该窗口关闭而终止。
+- 连续选择核心时合并为一次保存，停止操作 400 ms 后写入；切换规则、关闭窗口与退出前先写入尚未保存的选择。
+- 每次采样只通知该窗口重绘，不影响主窗口的缓存区域；主题、语言与界面缩放变化时同步更新该窗口。
+
+### 监控的编辑窗口
+
+`frontend/monitor_editor.rs` 管理桌面监控与任务栏监控共用的编辑窗口，命令的发出、重绘通知与窗口关闭的处理与规则窗口相同，状态保存在 `Desktop` 的 `editor` 中。各部分在 `monitor_editor/` 下：
+
+- `stage`：预览。绘制与监控自身共用同一函数（`monitors/desk` 与 `shell::taskbar_preview`），预览区域的位置与大小只取决于窗口，不随设置改变。背景只是绘制的示意，不读取桌面。
+- `content`：设备列表。`option_rows` 给出的选项按 `desk_blocks::block_key` 归并为设备，与桌面监控的分块一致；`names` 为展开的设备准备名称输入框，未在输入时与已保存的名称保持同步。
+- `look`、`bar`：桌面监控与任务栏监控的外观及窗口、位置；`font`、`offset`、`value_format` 与 `color_picker` 为其中较大的控件。
+
+组件页的监控卡片（`pages/components/monitors.rs`）绘制同一预览的一部分。编辑窗口中的设置在该文件的 `DESKTOP` 与 `TASKBAR` 两张表中登记所在的标签页，组件页的搜索据此列出结果；编辑窗口新增设置时，在表中增加一项。
 
 ## 区域绘制与曲线
 
@@ -295,11 +329,11 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 页面切换
 
-切换页面和性能设备时，先按目标位置布局，绘制时再滑入。页面与导航选中标记的移动都用 250 ms。
+切换页面和性能设备时，先按目标位置布局，绘制时再滑入。页面与导航选中标记的移动都用 250 ms。从托盘恢复并打开默认页时，窗口本身刚刚出现，页面、选中标记与顶部选项卡直接就位（`FrontendAction::PageInPlace`）。
 
 页面滑入从新页面首次呈现的那一帧起计时。新页面的第一帧要完整布局与绘制，性能页还要先测量布局而不呈现；若从切换时刻计时，页面一出现就已滑过大半距离。
 
-页面不淡入，曲线取 ease-out cubic；Fluent 的入场曲线把位移集中在开头，交给淡入掩盖。详情窗格和多核网格用实时变换重放画面，图表与所属区域在同一帧移动和裁剪。
+页面不淡入，曲线取 ease-out cubic；Fluent 的入场曲线把位移集中在开头，交给淡入掩盖。多核网格用实时变换重放画面，图表与所属区域在同一帧移动和裁剪；详细信息面板用同样的方式淡入淡出，其中的曲线取相同的不透明度。
 
 ### 图表层
 
@@ -374,7 +408,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 各字体列表取本机已安装的第一项。设置中选定的界面字体（偏好 `fontFamily`）取代 `sans`、`display` 与 `tooltip` 列表的首选，等宽字体（`monoFontFamily`）取代 `mono`。两项按 DirectWrite 的英文家族名保存，空值为主题字体。
 
-选定字体缺少字符时，先尝试同一列表中的其余字体。`argus_view_logic::fonts::fallbacks` 再按界面语言选择 `japanese`、`korean`、`traditionalChinese`、`hebrew`、`arabic` 或 `fallback` 列表。
+选定字体缺少字符时，先尝试同一列表中的其余字体。`argus_view_logic::fonts::fallbacks` 再按界面语言选择 `japanese`、`korean`、`traditionalChinese`、`hebrew`、`arabic` 或 `fallback` 列表。语言插件的文字不属于内置语言时，由 `catalog::script_fonts` 按语言标签对应的文字选择列表，如泰文、老挝文与高棉文使用 `southeastAsian`，天城文、泰米尔文等使用 `indic`。
 
 保存的字体未安装、为符号字体或不含拉丁字母时（`system_fonts`），沿用主题字体并在设置卡片上说明原因，偏好保持不变。GPUI 把找不到的字体固定解析为回退字体，之后安装的同名字体在重新启动后才生效。
 

@@ -43,19 +43,26 @@ pub fn route(id: &str, args: &[String]) -> bool {
     }
 }
 
-/// Once per process, off the window's thread: when an installer running as
+/// Whether this start may change where the account's shortcuts and sign-in
+/// entry lead. They are the installation's: a portable copy (a build run from
+/// the source tree is one too) has the installed identifier, and with it the
+/// same administrator startup folder, but leaves them alone, as a test does.
+/// What they start goes on working until then. `supported`: debug builds have
+/// no administrator start (`argus_service::admin::supported`).
+fn may_follow_layout(supported: bool, test: bool, portable: bool) -> bool {
+    supported && !test && !portable
+}
+
+/// At the start, off the window's thread: when an installer running as
 /// another account moved this account's administrator startup folder, its
 /// shortcuts and sign-in entry follow the launcher there
 /// (`argus_service::admin::follow_layout`).
-#[allow(dead_code)]
-pub fn follow_layout_once(id: &str) {
-    static CHECKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if !argus_service::admin::supported()
-        || CHECKED.swap(true, std::sync::atomic::Ordering::Relaxed)
-    {
+pub fn follow_layout(app: &Host, test: bool) {
+    let portable = crate::updater::status(app).portable;
+    if !may_follow_layout(argus_service::admin::supported(), test, portable) {
         return;
     }
-    let id = id.to_owned();
+    let id = app.config().identifier.clone();
     let spawned = std::thread::Builder::new()
         .name("argus-admin-layout".into())
         .spawn(move || argus_service::admin::follow_layout(&id));
@@ -168,4 +175,17 @@ pub fn apply_mode(app: &Host) -> Result<(), Guided> {
         app.exit(0);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::may_follow_layout;
+
+    #[test]
+    fn only_the_installation_moves_the_shortcuts_and_the_sign_in_entry() {
+        assert!(may_follow_layout(true, false, false));
+        assert!(!may_follow_layout(true, false, true), "a portable copy");
+        assert!(!may_follow_layout(true, true, false), "a test instance");
+        assert!(!may_follow_layout(false, false, false), "a debug build");
+    }
 }

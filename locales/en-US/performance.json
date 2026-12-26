@@ -29,7 +29,6 @@
     "restore": "Restore default view"
   },
   "cpu": {
-    "coreType": "Core type",
     "coreKind": {
       "p": "P-cores",
       "e": "E-cores",
@@ -46,19 +45,9 @@
       "lp": "LP E-cores only"
     },
     "filterAll": "All",
-    "filterTitle": {
-      "all": "Show all logical processors",
-      "p": "Show performance cores (P-cores) only",
-      "e": "Show efficient cores (E-cores) only",
-      "lp": "Show low-power efficient cores (LP E-cores) only"
-    },
     "graph": "CPU graph",
     "overall": "Overall",
     "logical": "Logical",
-    "modeTitle": {
-      "overall": "Utilization of all logical processors together",
-      "logical": "One chart per logical processor"
-    },
     "pages": "CPU pages",
     "page": {
       "overview": "Overview",
@@ -66,8 +55,7 @@
     },
     "filterShort": {
       "p": "P-cores",
-      "e": "E-cores",
-      "lp": "LP E-cores"
+      "e": "E-cores"
     },
     "utilizationChart": "% Utilization",
     "total": "Total",
@@ -155,7 +143,6 @@
     "source": "Source: {source}",
     "smuPending": "Reading extended sensors",
     "smuUnavailable": "Extended sensors unavailable",
-    "smuUnsupported": "Unrecognized sensor table: {version}",
     "columnCore": "Core",
     "columnClock": "Clock",
     "columnEffective": "Effective clock",
@@ -308,6 +295,14 @@
     "inUseCompressed": "In use (Compressed)",
     "available": "Available",
     "committed": "Committed",
+    "committedPageFile": "Page file {value}",
+    "committedValue": "Committed {value}",
+    "committedDescription": "Memory Windows has promised to processes and to itself. Each committed page needs room in RAM or in the page file.",
+    "commitLimitValue": "Commit limit {value}",
+    "commitLimitSplit": "Physical memory {memory} plus page file {file}",
+    "commitLimitDescription": "{left} left; commit has peaked at {peak} since Windows started",
+    "pageFileUsage": "Page file {used} in use (peak {peak}), {size} allocated",
+    "pageFileDescription": "With several page files, the peak is the sum of each file's peak",
     "cached": "Cached",
     "pagedPool": "Paged pool",
     "nonPagedPool": "Non-paged pool",
@@ -417,6 +412,7 @@
       "serviceOutdated": "Update the privileged service in Settings → Permissions for more SMART data.",
       "smartDisabled": "SMART is disabled on this device."
     },
+    "vendorDriver": "This disk is served by the vendor’s storage driver ({driver}). Health queries can make some vendor drivers destabilize Windows, so Argus reads health and temperature only through the NVMe driver included with Windows.",
     "device": "Device information",
     "model": "Model",
     "firmware": "Firmware",

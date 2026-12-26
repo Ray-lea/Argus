@@ -11,6 +11,19 @@ use crate::frontend::layout::anchor_probe;
 pub(in crate::frontend) const BODY_INDENT: f32 = 36.;
 
 impl Desktop {
+    /// A button tests reach by its id (`clickAnchor`).
+    pub(super) fn anchored(
+        &self,
+        id: impl Into<SharedString>,
+        button: impl IntoElement,
+    ) -> AnyElement {
+        div()
+            .relative()
+            .child(button)
+            .child(anchor_probe(id, self.nav.anchors.clone()))
+            .into_any_element()
+    }
+
     /// A card glyph at the cards' 20 px.
     pub(in crate::frontend) fn glyph(&self, name: &str) -> AnyElement {
         icon(name, self.nav.palette.ink)

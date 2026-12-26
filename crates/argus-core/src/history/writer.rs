@@ -16,7 +16,6 @@ use std::time::{Duration, Instant};
 
 mod close;
 mod day;
-mod diag;
 mod frame;
 #[cfg(test)]
 mod hooks;
@@ -32,7 +31,6 @@ mod worker;
 
 use close::*;
 use day::*;
-use diag::*;
 use frame::*;
 use queue::*;
 use recovery::*;
@@ -43,11 +41,6 @@ use tail::*;
 use v3::*;
 use worker::*;
 
-pub(super) use diag::DiagClock;
-#[cfg(feature = "seal-breakdown")]
-pub use diag::{reset_seal_breakdown, seal_breakdown};
-#[cfg(feature = "seal-breakdown")]
-pub use diag::{stage_marks, worker_phase};
 #[cfg(test)]
 pub(super) use hooks::{
     GatePoint, TestBgGate, fail_test_hist_writes, fail_test_proc_writes, fail_test_tail_write,

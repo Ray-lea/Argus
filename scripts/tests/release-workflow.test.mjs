@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-
-const workflowsDir = new URL("../../.github/workflows/", import.meta.url);
-const workflowFiles = readdirSync(workflowsDir)
-  .filter((name) => /\.ya?ml$/.test(name))
-  .sort();
-const workflows = new Map(
-  workflowFiles.map((name) => [name, readFileSync(new URL(name, workflowsDir), "utf8")]),
-);
+import { jobsOf, stepsOf, triggersOf, workflows } from "./workflow-yaml.mjs";
 
 const workflow = workflows.get("release.yml");
 const wingetWorkflow = workflows.get("winget.yml");
@@ -24,104 +17,6 @@ const secretRefs = (text) =>
   );
 
 const keys = (text) => secretRefs(text).filter((name) => UPDATE_SECRETS.includes(name));
-
-/**
- * A job's steps in `yamlText`, read by how deep YAML nests each line rather than
- * at fixed columns: each step's name, its text without comments, whether it runs
- * an action, and the lines of its `run` script.
- */
-function stepsOf(yamlText, job) {
-  const lines = yamlText.split(/\r?\n/);
-  const depth = (i) => lines[i].length - lines[i].trimStart().length;
-  const text = (i) => lines[i].trim();
-  const block = (at, inside) => {
-    const found = [];
-    for (let i = at + 1; i < lines.length; i++) {
-      if (!text(i) || text(i).startsWith("#")) continue;
-      if (!inside(i)) break;
-      found.push(i);
-    }
-    return found;
-  };
-  const child = (at, name) => {
-    const nested = block(at, (i) => depth(i) > depth(at));
-    const level = Math.min(...nested.map(depth));
-    const found = nested.find((i) => depth(i) === level && new RegExp(`^${name}:(\\s|$)`).test(text(i)));
-    assert(found !== undefined, `workflow has no ${name}`);
-    return found;
-  };
-  const list = child(child(lines.findIndex((line) => /^jobs:(\s|$)/.test(line)), job), "steps");
-  const level = depth(block(list, () => true)[0]);
-  const items = block(list, (i) => depth(i) > level || (depth(i) === level && text(i).startsWith("-")));
-  const starts = items.filter((i) => depth(i) === level);
-  return starts.map((start, n) => {
-    const own = items.filter((i) => i >= start && (n + 1 === starts.length || i < starts[n + 1]));
-    const dash = /^-\s*/.exec(text(start))[0];
-    const keyed = level + dash.length;
-    const entries = own.map((i) => (i === start ? [keyed, text(i).slice(dash.length)] : [depth(i), text(i)]));
-    const field = (name) => entries.find(([at, line]) => at === keyed && line.startsWith(`${name}:`));
-    const value = (entry) => entry[1].replace(/^[\w-]+:\s*/, "");
-    let run = [];
-    const script = field("run");
-    if (script && /^[|>][-+\d]*(\s+#.*)?$/.test(value(script))) {
-      const rest = entries.slice(entries.indexOf(script) + 1);
-      const end = rest.findIndex(([at]) => at <= keyed);
-      run = (end < 0 ? rest : rest.slice(0, end)).map(([, line]) => line);
-    } else if (script) {
-      run = [value(script).replace(/^(['"])(.*)\1$/, "$2")];
-    }
-    return {
-      name: field("name") ? value(field("name")) : "",
-      text: own.map((i) => lines[i]).join("\n"),
-      action: Boolean(field("uses")),
-      run,
-    };
-  });
-}
-
-function jobsOf(yamlText) {
-  const lines = yamlText.split(/\r?\n/);
-  const depth = (i) => lines[i].length - lines[i].trimStart().length;
-  const text = (i) => lines[i].trim();
-  const jobsAt = lines.findIndex((line) => /^jobs:(\s|$)/.test(line));
-  assert(jobsAt >= 0, "workflow has no jobs:");
-  const nested = [];
-  for (let i = jobsAt + 1; i < lines.length; i++) {
-    if (!text(i) || text(i).startsWith("#")) continue;
-    if (depth(i) <= depth(jobsAt)) break;
-    nested.push(i);
-  }
-  const jobDepth = Math.min(...nested.map(depth));
-  return nested
-    .filter((i) => depth(i) === jobDepth && /^[\w-]+:(\s|$)/.test(text(i)))
-    .map((i) => ({ name: text(i).replace(/:.*$/, ""), line: i }));
-}
-
-function triggersOf(yamlText) {
-  const lines = yamlText.split(/\r?\n/);
-  const depth = (i) => lines[i].length - lines[i].trimStart().length;
-  const text = (i) => lines[i].trim();
-  const onAt = lines.findIndex((line) => /^on:(\s|$)/.test(line));
-  assert(onAt >= 0, "workflow has no on:");
-  const inline = text(onAt).replace(/^on:\s*/, "");
-  if (inline) {
-    return inline
-      .replace(/^\[|\]$/g, "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-  }
-  const nested = [];
-  for (let i = onAt + 1; i < lines.length; i++) {
-    if (!text(i) || text(i).startsWith("#")) continue;
-    if (depth(i) <= depth(onAt)) break;
-    nested.push(i);
-  }
-  const triggerDepth = Math.min(...nested.map(depth));
-  return nested
-    .filter((i) => depth(i) === triggerDepth && /^[\w-]+:(\s|$)/.test(text(i)))
-    .map((i) => text(i).replace(/:.*$/, ""));
-}
 
 // The signer an earlier step built, given arguments and nothing else, and
 // the shell's own conditionals around it.

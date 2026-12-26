@@ -137,6 +137,31 @@ pub fn is_unsafe_path(code: u32) -> bool {
     code == UNSAFE_PATH || decode_unsafe_path(code).is_some()
 }
 
+/// What a registered service lacks of its files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Damage {
+    /// The service folder.
+    Directory,
+    /// The authorization record: absent, or not an account's SID.
+    Owner,
+    /// The executable the registration names.
+    Image,
+    OwnerAndImage,
+}
+
+impl Damage {
+    /// For the diagnostic log, in fixed words.
+    pub fn log(self) -> &'static str {
+        match self {
+            Self::Directory => "service folder missing",
+            Self::Owner => "authorization record missing or unreadable",
+            Self::Image => "registered image missing",
+            Self::OwnerAndImage => "registered image and authorization record missing",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ServiceIssue {
@@ -166,7 +191,7 @@ pub enum ServiceIssue {
         path: String,
     },
     Damaged {
-        damage: crate::Damage,
+        damage: Damage,
         other_owner: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         code: Option<u32>,

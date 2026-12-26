@@ -1,0 +1,4 @@
+{
+  "x64": { "program": 42380000, "installer": 13540000 },
+  "arm64": { "program": 38210000, "installer": 11630000 }
+}

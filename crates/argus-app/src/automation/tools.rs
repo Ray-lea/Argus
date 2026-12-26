@@ -8,7 +8,9 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::format::parse_time;
-use super::protocol::{HardwareSection, HistorySort, ProcessSort, Query, SeriesMetrics};
+use super::protocol::{
+    HardwareSection, HistorySort, ProcessMetric, ProcessSort, Query, SeriesMetrics,
+};
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
@@ -81,7 +83,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "list_processes",
-        description: "Running processes from Argus's latest sample, sorted by the use of one resource, highest first. CPU is percent of the whole machine; memory is the private working set. byName adds up the processes of each program (for example every chrome.exe).",
+        description: "Running processes from Argus's latest sample, sorted by the use of one resource, highest first. CPU is percent of the whole machine; memory is the private working set. byName adds up the processes of each program (for example every chrome.exe). null means not measured, as for a process that has just started.",
         arguments: || {
             vec![
                 (
@@ -103,7 +105,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_process",
-        description: "Details of one running process by its PID: path, publisher, version and digital signature, parent and children, titles of its taskbar windows, CPU, memory, disk, network and GPU use, threads, handles, and whether it is elevated, suspended or in efficiency mode.",
+        description: "Details of one running process by its PID: path, publisher, version and digital signature, parent and children, titles of its taskbar windows, CPU, memory, disk, network and GPU use, threads, handles, and whether it is elevated, suspended or in efficiency mode. null means not known or not measured, as for a process that has just started.",
         arguments: || {
             vec![(
                 "pid",
@@ -164,6 +166,29 @@ const TOOLS: &[Tool] = &[
             arguments
         },
         required: &[],
+    },
+    Tool {
+        name: "get_process_history",
+        description: "How one process's CPU, memory, disk, network or GPU use changed over a recorded time range, for example whether its memory keeps growing. Takes the PID from list_processes or get_history_processes, also of a process that has ended. A PID that Windows used again gives one entry for each process.",
+        arguments: || {
+            let mut arguments = vec![
+                (
+                    "pid",
+                    json!({"type": "integer", "minimum": 0, "description": "Process ID."}),
+                ),
+                (
+                    "metrics",
+                    json!({"type": "array", "items": {"type": "string", "enum": ["cpu", "memory", "disk", "network", "gpu"]}, "minItems": 1, "maxItems": 5, "description": "What to follow; cpu and memory when left out."}),
+                ),
+                (
+                    "points",
+                    json!({"type": "integer", "minimum": 1, "maximum": 200, "description": "Most buckets to return; 60 when left out."}),
+                ),
+            ];
+            arguments.extend(range_arguments());
+            arguments
+        },
+        required: &["pid"],
     },
     Tool {
         name: "get_history_moment",
@@ -243,6 +268,15 @@ pub enum CallError {
     Arguments(String),
 }
 
+/// What processes are sorted by, and what one is followed by.
+const RESOURCES: &[(&str, ProcessSort)] = &[
+    ("cpu", ProcessSort::Cpu),
+    ("memory", ProcessSort::Memory),
+    ("disk", ProcessSort::Disk),
+    ("network", ProcessSort::Network),
+    ("gpu", ProcessSort::Gpu),
+];
+
 /// The query a tool call asks. `now` is Unix milliseconds; `offset_at`
 /// gives local time's offset from UTC in seconds at a moment.
 pub fn query(
@@ -288,25 +322,12 @@ pub fn query(
             section: args.choice("section", HardwareSection::All, SECTIONS)?,
         },
         "list_processes" => Query::Processes {
-            sort: args.choice(
-                "sortBy",
-                ProcessSort::Cpu,
-                &[
-                    ("cpu", ProcessSort::Cpu),
-                    ("memory", ProcessSort::Memory),
-                    ("disk", ProcessSort::Disk),
-                    ("network", ProcessSort::Network),
-                    ("gpu", ProcessSort::Gpu),
-                ],
-            )?,
+            sort: args.choice("sortBy", ProcessSort::Cpu, RESOURCES)?,
             limit: args.limit(15, 100)?,
             name: args.text("nameContains")?,
             by_name: args.flag("byName")?,
         },
-        "get_process" => Query::Process {
-            pid: u32::try_from(args.integer("pid")?.unwrap_or(-1))
-                .map_err(|_| bad("`pid` is a process ID."))?,
-        },
+        "get_process" => Query::Process { pid: args.pid()? },
         "list_history_metrics" => {
             let (from, to) = args.range()?;
             Query::HistoryMetrics { from, to }
@@ -359,6 +380,20 @@ pub fn query(
                 limit: args.limit(15, 100)?,
             }
         }
+        "get_process_history" => {
+            let (from, to) = args.range()?;
+            Query::ProcessHistory {
+                pid: args.pid()?,
+                metrics: args.choices(
+                    "metrics",
+                    &[ProcessMetric::Cpu, ProcessMetric::Memory],
+                    RESOURCES,
+                )?,
+                from,
+                to,
+                points: args.count("points", 60, 200)?,
+            }
+        }
         "get_history_moment" => Query::HistoryMoment {
             at: args.time("at")?.unwrap_or(now),
             limit: args.limit(15, 100)?,
@@ -379,6 +414,24 @@ pub fn query(
 
 fn bad(message: impl Into<String>) -> CallError {
     CallError::Arguments(message.into())
+}
+
+/// The one of `choices` that `text` names, ignoring case.
+fn chosen<T: Copy>(name: &str, text: &str, choices: &[(&str, T)]) -> Result<T, CallError> {
+    choices
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(text))
+        .map(|(_, value)| *value)
+        .ok_or_else(|| {
+            bad(format!(
+                "`{name}` is one of {}.",
+                choices
+                    .iter()
+                    .map(|(k, _)| *k)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))
+        })
 }
 
 struct Args<'a> {
@@ -419,6 +472,10 @@ impl Args<'_> {
         }
     }
 
+    fn pid(&self) -> Result<u32, CallError> {
+        u32::try_from(self.integer("pid")?.unwrap_or(-1)).map_err(|_| bad("`pid` is a process ID."))
+    }
+
     fn count(&self, name: &str, default: usize, max: usize) -> Result<usize, CallError> {
         match self.integer(name)? {
             None => Ok(default),
@@ -439,21 +496,30 @@ impl Args<'_> {
     ) -> Result<T, CallError> {
         match self.text(name)? {
             None => Ok(default),
-            Some(text) => choices
-                .iter()
-                .find(|(key, _)| key.eq_ignore_ascii_case(&text))
-                .map(|(_, value)| *value)
-                .ok_or_else(|| {
-                    bad(format!(
-                        "`{name}` is one of {}.",
-                        choices
-                            .iter()
-                            .map(|(k, _)| *k)
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    ))
-                }),
+            Some(text) => chosen(name, &text, choices),
         }
+    }
+
+    /// A list of `choices`, each once.
+    fn choices<T: Copy + PartialEq>(
+        &self,
+        name: &str,
+        default: &[T],
+        choices: &[(&str, T)],
+    ) -> Result<Vec<T>, CallError> {
+        let Some(given) = self.get(name) else {
+            return Ok(default.to_vec());
+        };
+        let given = Vec::<String>::deserialize(given)
+            .map_err(|_| bad(format!("`{name}` is a list of names.")))?;
+        let mut list = Vec::new();
+        for text in given {
+            let value = chosen(name, &text, choices)?;
+            if !list.contains(&value) {
+                list.push(value);
+            }
+        }
+        Ok(list)
     }
 
     fn time(&self, name: &str) -> Result<Option<i64>, CallError> {
@@ -514,7 +580,7 @@ mod tests {
     fn every_tool_is_answered_with_its_defaults() {
         for tool in TOOLS {
             let arguments = match tool.name {
-                "get_process" => json!({"pid": 4}),
+                "get_process" | "get_process_history" => json!({"pid": 4}),
                 "get_history_series" => json!({"keys": ["cpu"]}),
                 "get_history_moment" => json!({"at": "now"}),
                 _ => json!({}),
@@ -569,6 +635,27 @@ mod tests {
                 points: 30
             })
         );
+        for (metrics, expected) in [
+            (json!(null), vec![ProcessMetric::Cpu, ProcessMetric::Memory]),
+            (
+                json!(["Disk", "cpu", "disk"]),
+                vec![ProcessMetric::Disk, ProcessMetric::Cpu],
+            ),
+        ] {
+            assert_eq!(
+                ask(
+                    "get_process_history",
+                    json!({"pid": 8, "metrics": metrics, "points": 30})
+                ),
+                Ok(Query::ProcessHistory {
+                    pid: 8,
+                    metrics: expected,
+                    from: NOW - DAY_MS,
+                    to: NOW,
+                    points: 30
+                })
+            );
+        }
         // Clients that fill unset optional arguments with null are answered
         // as if they had left them out.
         assert_eq!(
@@ -606,6 +693,12 @@ mod tests {
             ("list_processes", json!({"limit": 101})),
             ("get_process", json!({})),
             ("get_process", json!({"pid": -1})),
+            ("get_process_history", json!({})),
+            (
+                "get_process_history",
+                json!({"pid": 4, "metrics": ["temperature"]}),
+            ),
+            ("get_process_history", json!({"pid": 4, "points": 201})),
             ("get_history_series", json!({"keys": []})),
             ("get_history_series", json!({})),
             ("get_history_series", json!({"keys": null, "adapter": null})),

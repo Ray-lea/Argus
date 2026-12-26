@@ -39,29 +39,54 @@ C:\Program Files NT SERVICE\TrustedInstaller:(F)
                  APPLICATION PACKAGE AUTHORITY\ALL RESTRICTED APPLICATION PACKAGES:(OI)(CI)(IO)(GR,GE)
 ```
 
-### 目录允许其他账户写入
+### 恢复默认权限
 
-`icacls` 的输出中，TrustedInstaller、SYSTEM 与 Administrators 以外的账户或组带有 `F`、`M`、`W`、`WD`、`AD`、`D`、`DC`、`WDAC`、`WO` 等写入类权限时，检查不通过。`C:\Program Files` 或服务目录的输出中带 `(I)` 的条目表示开启了权限继承，也不是默认设置。常见原因是在文件夹属性中为 Users 或当前账户添加了“完全控制”，或开启了继承。
+以下命令把 `C:\Program Files` 或服务目录的所有者与权限恢复为默认设置，其他账户额外获得的权限随之移除。继承该目录权限的子文件夹同步更新，单独设置过权限的子文件夹保持不变。
 
 > [!CAUTION]
 > 只修改报错中的目录本身：不要运行 `icacls /reset`、`icacls /t` 或 `takeown /r`，也不要勾选属性中替换所有子对象权限或所有者的选项。这些操作会改写其中每个程序的权限，且无法撤销。
 
-报错中的目录为 `C:\Program Files` 时，依次运行以下命令。第一条把所有者设为 Administrators 组：所有者为 TrustedInstaller 时，管理员也无法修改该目录的权限，而 Argus 接受 Administrators 组作为所有者。第二条关闭继承并移除继承来的条目，第三条把 Users 恢复为默认的只读权限：
+命令须在 PowerShell 中运行，命令提示符不支持。它们先把当前的所有者与权限保存到用户目录，再写入默认设置。报错中的目录为 `C:\Program Files` 时运行：
 
 ```powershell
-takeown /f "C:\Program Files" /a
-icacls "C:\Program Files" /inheritance:r
-icacls "C:\Program Files" /remove:g "*S-1-5-32-545" /grant "*S-1-5-32-545:(RX)" "*S-1-5-32-545:(OI)(CI)(IO)(GR,GE)"
+$folder = "C:\Program Files"
+$acl = Get-Acl $folder
+$acl.Sddl | Set-Content "$HOME\Argus-permissions-$(Get-Date -Format yyyyMMdd-HHmmss).txt"
+$acl.SetSecurityDescriptorSddlForm("O:S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464D:PAI(A;OICIIO;GA;;;CO)(A;OICIIO;GA;;;SY)(A;;0x1301bf;;;SY)(A;OICIIO;GA;;;BA)(A;;0x1301bf;;;BA)(A;OICIIO;GXGR;;;BU)(A;;0x1200a9;;;BU)(A;CIIO;GA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;;FA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;;0x1200a9;;;AC)(A;OICIIO;GXGR;;;AC)(A;;0x1200a9;;;S-1-15-2-2)(A;OICIIO;GXGR;;;S-1-15-2-2)", "Owner, Access")
+Set-Acl $folder $acl
 ```
 
 报错中的目录为服务目录时运行：
 
 ```powershell
-icacls "C:\Program Files\Argus Privileged" /inheritance:r
-icacls "C:\Program Files\Argus Privileged" /remove:g "*S-1-5-32-545" /grant "*S-1-5-32-545:(OI)(CI)(RX)"
+$folder = "C:\Program Files\Argus Privileged"
+$acl = Get-Acl $folder
+$acl.Sddl | Set-Content "$HOME\Argus-permissions-$(Get-Date -Format yyyyMMdd-HHmmss).txt"
+$acl.SetSecurityDescriptorSddlForm("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)", "Owner, Access")
+Set-Acl $folder $acl
 ```
 
-输出中仍有其他账户或组带有写入权限时（如 Authenticated Users、Everyone 或当前账户），用以下命令逐个移除，`<账户或组>` 为 `icacls` 输出中冒号前的名称。再次运行 `icacls` 确认后，回到 Argus 重试：
+目录中的文件较多时耗时较长，完成前不要关闭终端。完成后再次查看该目录的权限与所有者，确认已恢复默认设置，然后回到 Argus 重试。需要撤销时运行以下命令，`<目录>` 为修改过的目录，`<备份文件>` 为用户目录中保存的 `Argus-permissions-` 开头的文件：
+
+```powershell
+$acl = Get-Acl "<目录>"
+$acl.SetSecurityDescriptorSddlForm((Get-Content "<备份文件>"), "Owner, Access")
+Set-Acl "<目录>" $acl
+```
+
+### 修改权限后程序无法打开或安装
+
+用 `icacls /inheritance:r` 修改 `C:\Program Files` 后，程序可能提示拒绝访问，安装程序可能无法写入文件。按[恢复默认权限](#恢复默认权限)处理 `C:\Program Files` 即可恢复。
+
+该目录继承 `C:\` 的权限时，这一参数会移除 SYSTEM 与 Administrators 的权限。此后 `icacls` 无法更新所有者为 SYSTEM 或 TrustedInstaller 的子文件夹，但仍显示处理成功。
+
+### 目录允许其他账户写入
+
+`icacls` 的输出中，TrustedInstaller、SYSTEM 与 Administrators 以外的账户或组带有 `F`、`M`、`W`、`WD`、`AD`、`D`、`DC`、`WDAC`、`WO` 等写入类权限时，检查不通过。`C:\Program Files` 或服务目录的输出中带 `(I)` 的条目表示开启了权限继承，也不是默认设置。常见原因是在文件夹属性中为 Users 或当前账户添加了“完全控制”，或开启了继承。
+
+报错中的目录为 `C:\Program Files` 或服务目录时，按[恢复默认权限](#恢复默认权限)处理。
+
+其他目录用以下命令逐个移除这些账户或组，`<账户或组>` 为 `icacls` 输出中冒号前的名称。带 `(I)` 的条目继承自上级目录，须在上级目录中移除。再次运行 `icacls` 确认后，回到 Argus 重试：
 
 ```powershell
 icacls "<目录>" /remove:g "<账户或组>"
@@ -71,10 +96,12 @@ icacls "<目录>" /remove:g "<账户或组>"
 
 `(Get-Acl "<目录>").Owner` 显示的不是 SYSTEM、Administrators 组或 TrustedInstaller 时检查不通过，常见于在属性的“高级”中把所有者改成了当前账户。名为 Administrator 的账户是单个用户，不等同于 Administrators 组。
 
+报错中的目录为 `C:\Program Files` 或服务目录时，按[恢复默认权限](#恢复默认权限)处理，所有者与权限一并恢复。
+
 > [!WARNING]
 > `takeown` 必须带 `/a`，且不要加 `/r`：不带 `/a` 会把所有者设为当前账户，加 `/r` 会改写目录中所有文件的所有者。
 
-运行以下命令，把所有者设为 Administrators 组后重试：
+其他目录运行以下命令，把所有者设为 Administrators 组后重试：
 
 ```powershell
 takeown /f "<目录>" /a
@@ -96,7 +123,7 @@ cmd /c rmdir "C:\Program Files\Argus Privileged"
 
 目录没有权限列表（所有账户均可完全控制），或含有 Argus 无法判断的条目（如带条件的权限条目）时，检查不通过。这类设置多由第三方的权限管理或安全工具写入。
 
-可在该工具中撤销对此目录的改动，或在文件夹属性的**安全 → 高级**中按[默认权限](#目录权限)逐项恢复。无法确定来源时，可在缺陷报告中附上 `icacls` 的输出与[诊断日志](README.md#日志)。
+可在该工具中撤销对此目录的改动。无法撤销时，`C:\Program Files` 与服务目录按[恢复默认权限](#恢复默认权限)处理，其他目录在文件夹属性的**安全 → 高级**中移除异常的条目。无法确定来源时，可在缺陷报告中附上 `icacls` 的输出与[诊断日志](README.md#日志)。
 
 ### 目录中的文件或子文件夹权限异常
 
@@ -117,18 +144,10 @@ cmd /c dir /al /s "<目录>"
 
 安装、更新或卸载特权服务时，Windows 可能返回“拒绝访问”。常见原因如下：
 
-- Administrators 组失去了 `C:\Program Files` 的修改权限，常见于按其他方法修改过该目录的权限。正常时 `icacls "C:\Program Files"` 的输出中有 `BUILTIN\Administrators:(M)` 一行。
+- Administrators 组失去了 `C:\Program Files` 的修改权限，常见于按其他方法修改过该目录的权限。
 - 安全软件拦截了对 Program Files 的写入或服务的创建。可查看安全软件的拦截记录，并按[信任列表的路径](settings/task-manager.md#信任列表的路径)把 Argus 加入信任列表。
 
-> [!WARNING]
-> 以下命令只修改 `C:\Program Files` 本身，不要加 `/t` 或 `/r`。
-
-缺少 `BUILTIN\Administrators:(M)` 一行时，运行以下命令后重试：
-
-```powershell
-takeown /f "C:\Program Files" /a
-icacls "C:\Program Files" /grant "*S-1-5-32-544:(M)"
-```
+`icacls "C:\Program Files"` 的输出中，`BUILTIN\Administrators` 应有一行带 `(M)` 或 `(F)`，且同一行没有 `(IO)`：带 `(IO)` 的条目只对子文件夹生效。没有这样的一行时，按[恢复默认权限](#恢复默认权限)处理后重试。
 
 ### 当前账户不是管理员
 

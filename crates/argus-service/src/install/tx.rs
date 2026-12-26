@@ -367,7 +367,7 @@ pub(super) fn clean(
     for image in directory.names(image_name)? {
         result = result.and(directory.remove_file(&image));
     }
-    for name in crate::sensors::guard::FILES {
+    for name in crate::layout::SENSOR_PROBE_FILES {
         result = result.and(directory.remove_file(name));
     }
     if recovery_files_unused {

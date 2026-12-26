@@ -13,6 +13,7 @@ pub(in crate::frontend) use raster::{
 pub(in crate::frontend) use rate::{
     RateScale, ceiling as rate_ceiling, label as rate_ceiling_label,
 };
+pub(in crate::frontend) use sprites::release_sparklines;
 pub(super) fn retained(cx: &App) -> [argus_core::diagnostics::memory::Estimate; 2] {
     [sprites::retained_sparks(), raster::retained_rasters(cx)]
 }
@@ -306,27 +307,10 @@ impl MetricFormat {
                 value = net_rate(value, bits),
                 alt = net_rate(value, !bits)
             ),
-            Self::Watts => format!("{} W", watts(value)),
+            Self::Watts => format!("{} W", units::watts(value)),
             Self::Celsius => format!("{} °C", value.round()),
             Self::Unit(unit, digits) => crate::regional::number!("{value:.digits$} {unit}"),
         }
-    }
-}
-/// Watts with sensible precision: 7.4, 78, and the sub-watt readings of an
-/// idle integrated GPU kept: 0.012.
-pub(in crate::frontend) fn watts(value: f64) -> String {
-    if value > 0. && value < 1. {
-        crate::regional::number!("{value:.3}")
-    } else {
-        watts_tenths(value)
-    }
-}
-/// Watts to a tenth below 10 W, as the history page shows them: 7.4, 78.
-pub(in crate::frontend) fn watts_tenths(value: f64) -> String {
-    if value < 10. {
-        crate::regional::number!("{value:.1}")
-    } else {
-        format!("{}", value.round())
     }
 }
 /// A byte rate with its unit always shown: "0 KB/s", "312 KB/s", "1.2 MB/s".
@@ -438,6 +422,9 @@ pub struct TimePlot {
     /// (the history page's chart card), not the views around it: drawing
     /// the whole page for it held the page's entrance still.
     pub(in crate::frontend) redraw_alone: bool,
+    /// The incoming curve has zero opacity. Start its raster in prepaint,
+    /// but do not block the UI thread for an invisible first frame.
+    pub(in crate::frontend) prewarming: bool,
     /// How long a window the texture is drawn for, from `geometry_start`,
     /// when it is not the one shown: a curve drawn once for a window and
     /// moved and scaled as the window shown eases to or from it (the history
@@ -671,30 +658,6 @@ fn with_lives(
     }
 }
 
-/// How the details pane is drawn while it opens or closes, away from where it
-/// is laid out (`Desktop::details_pane`): its charts move and fade with it,
-/// clipped to the pane's own clip.
-pub(super) struct PaneMotion {
-    /// The charts the details region drew when it last rendered.
-    pub(super) charts: HashSet<String>,
-    pub(super) offset: Point<Pixels>,
-    pub(super) opacity: f32,
-    /// Where the pane is drawn: where it is laid out, widened to the left
-    /// while it is drawn wider (easing to a narrower width). It does not
-    /// move with the offset.
-    pub(super) clip: Option<Bounds<Pixels>>,
-}
-impl Default for PaneMotion {
-    fn default() -> Self {
-        Self {
-            charts: HashSet::new(),
-            offset: Point::default(),
-            opacity: 1.,
-            clip: None,
-        }
-    }
-}
-
 // One animation entity owns all plot surfaces. Layout still belongs to Desktop;
 // chart frames reuse its measured rectangles and never build a flex subtree.
 pub(super) struct ChartLayer {
@@ -703,7 +666,7 @@ pub(super) struct ChartLayer {
     active: Rc<RefCell<HashSet<String>>>,
     /// Where the entering page is drawn, from where it is laid out (`shift.rs`).
     shift: Rc<Cell<Point<Pixels>>>,
-    pane: Rc<RefCell<PaneMotion>>,
+    pane: Rc<super::fade::PaneFade>,
     /// Animations of live transforms, stepped before each frame (`shift::LiveMotions`).
     motions: Rc<super::shift::LiveMotions>,
     last_end: f64,
@@ -740,7 +703,7 @@ impl ChartLayer {
         clock: Rc<RefCell<motion::Clock>>,
         active: Rc<RefCell<HashSet<String>>>,
         shift: Rc<Cell<Point<Pixels>>>,
-        pane: Rc<RefCell<PaneMotion>>,
+        pane: Rc<super::fade::PaneFade>,
         motions: Rc<super::shift::LiveMotions>,
     ) -> Self {
         Self {
@@ -995,7 +958,7 @@ impl Render for ChartLayer {
                     }
                     // Read the current offset after the cached desktop has rendered.
                     let shift = page_shift.get();
-                    let pane = pane.borrow();
+                    let pane_charts = pane.charts.borrow();
                     let placements = placements.borrow();
                     let clock = clock.borrow();
                     let now = clock.end(Instant::now());
@@ -1021,23 +984,19 @@ impl Render for ChartLayer {
                         let Some(placement) = placements.get(key) else {
                             continue;
                         };
-                        let (moved, mask, alpha) = if pane.charts.contains(key) {
-                            // The chart's own clip (its frame) moves with the
-                            // pane; the pane's clip stays where it is drawn.
-                            let mask = placement.mask + pane.offset;
-                            (
-                                placement.bounds + pane.offset,
-                                pane.clip.map_or(mask, |clip| mask.intersect(&clip)),
-                                pane.opacity,
-                            )
-                        } else if let Some(slide) = &placement.slide {
+                        let (moved, mask) = if let Some(slide) = &placement.slide {
                             (
                                 placement.bounds + slide.offset,
                                 (placement.mask + slide.offset).intersect(&slide.viewport.get()),
-                                1.,
                             )
                         } else {
-                            (placement.bounds, placement.mask, 1.)
+                            (placement.bounds, placement.mask)
+                        };
+                        // The details pane's curves fade with what is around them.
+                        let alpha = if pane_charts.contains(key) {
+                            pane.opacity()
+                        } else {
+                            1.
                         };
                         let plot_bounds = moved + shift;
                         let mut clip = plot_bounds.intersect(&(mask + shift)).intersect(&bounds);
@@ -1194,7 +1153,7 @@ struct ChartRevision {
     lines: Vec<Line>,
     scale: Option<Scale>,
     interval: u64,
-    locale: argus_core::i18n::Locale,
+    language: argus_core::i18n::Revision,
     mode: motion::Mode,
     paused: bool,
     interactive: bool,
@@ -1366,11 +1325,12 @@ impl Plot for TimePlot {
         // The dots sit on the curve as drawn this frame; the text reads it on
         // the readout's own clock (see `readout_end`).
         let dots = read(at);
-        let mut end_read = self.readout_end(x, end, false);
+        let now = Instant::now();
+        let mut end_read = self.readout_end(x, end, false, now);
         let mut rows = read(at + (end_read - end));
         if rows.is_empty() && end_read != end {
             // The curve under the cursor only just began: read it now.
-            end_read = self.readout_end(x, end, true);
+            end_read = self.readout_end(x, end, true, now);
             rows = read(at);
         }
         if rows.is_empty() || dots.is_empty() {
@@ -1501,7 +1461,7 @@ impl TimePlot {
     /// unless the pointer moves, a sample arrives or the mode changes.
     /// Pixel and off modes move the curve a pixel or a sample at a time, so the
     /// text follows each step, as there. `fresh` reads anew regardless.
-    fn readout_end(&self, x: Pixels, end: f64, fresh: bool) -> f64 {
+    fn readout_end(&self, x: Pixels, end: f64, fresh: bool, now: Instant) -> f64 {
         let Some(clock) = &self.live_clock else {
             return end;
         };
@@ -1509,7 +1469,6 @@ impl TimePlot {
         // The layer moves `start` and `end` on every frame; the drawing's
         // first time changes only with the data.
         let key = (f32::from(x).to_bits(), self.geometry_start.to_bits(), mode);
-        let now = Instant::now();
         let shown = self.readout.get();
         let held = !fresh
             && matches!(mode, motion::Mode::Fluid | motion::Mode::Balanced)
@@ -1580,8 +1539,8 @@ impl Desktop {
         retain_present_previews(&mut self.charts.placements.borrow_mut(), &present);
     }
 
-    /// Reclaims inactive non-preview chart entries/placements after leaving a
-    /// large chart grid (such as 64–256 logical CPU cores).
+    /// Reclaim large grids when changing devices. The device list still
+    /// needs its previews, including ones scrolled out of view.
     pub(in crate::frontend) fn prune_inactive_charts(&self) {
         let entries_len = self.charts.entries.borrow().len();
         let active = self.charts.active.borrow();
@@ -1591,13 +1550,32 @@ impl Desktop {
                 .len()
                 .saturating_add(previews)
                 .saturating_add(16)
-                .max(64)
+                .max(32)
         {
             return;
         }
         let keep = |id: &String| id.starts_with(DEVICE_PREVIEW) || active.contains(id);
         self.charts.entries.borrow_mut().retain(|id, _| keep(id));
         self.charts.placements.borrow_mut().retain(|id, _| keep(id));
+    }
+
+    /// The performance page has been gone for several frames. Drop its
+    /// series, placements and device previews, preserving the charts of
+    /// other regions (such as process details) that are still displayed.
+    pub(in crate::frontend) fn release_inactive_charts(&self) {
+        let active = self.charts.active.borrow();
+        let mut entries = self.charts.entries.borrow_mut();
+        entries.retain(|id, _| active.contains(id));
+        self.charts.preview_count.set(
+            entries
+                .keys()
+                .filter(|id| id.starts_with(DEVICE_PREVIEW))
+                .count(),
+        );
+        let mut placements = self.charts.placements.borrow_mut();
+        placements.retain(|id, _| active.contains(id));
+        entries.shrink_to(16);
+        placements.shrink_to(16);
     }
 
     /// How many series chart `id` draws, layers included (test control `inspectLayout`).
@@ -1860,7 +1838,7 @@ impl Desktop {
             lines: lines.to_vec(),
             scale,
             interval: self.interval,
-            locale: argus_core::i18n::locale(),
+            language: argus_core::i18n::revision(),
             mode: self.charts.clock.borrow().mode,
             paused: self.paused || self.control_paused,
             interactive: look.tooltip,
@@ -2030,6 +2008,7 @@ impl Desktop {
             readout,
             captions: None,
             redraw_alone: false,
+            prewarming: false,
             raster_span: None,
             corner: 0.,
         };
@@ -2436,6 +2415,7 @@ mod tests {
         cell::{Cell, RefCell},
         collections::{HashMap, HashSet},
         rc::Rc,
+        time::{Duration, Instant},
     };
     fn live_plot(clock: Rc<RefCell<motion::Clock>>) -> TimePlot {
         TimePlot {
@@ -2470,6 +2450,7 @@ mod tests {
             readout: Default::default(),
             captions: None,
             redraw_alone: false,
+            prewarming: false,
             raster_span: None,
             corner: 0.,
         }
@@ -2478,20 +2459,23 @@ mod tests {
     fn readout_text_reads_a_gliding_curve_ten_times_a_second() {
         let clock = Rc::new(RefCell::new(motion::Clock::new(motion::Mode::Fluid)));
         let mut plot = live_plot(clock.clone());
-        assert_eq!(plot.readout_end(px(40.), 1000., false), 1000.);
+        let start = Instant::now();
+        let after = |ms| start + Duration::from_millis(ms);
+        assert_eq!(plot.readout_end(px(40.), 1000., false, start), 1000.);
         // The next frames: the text still reads where it did.
-        assert_eq!(plot.readout_end(px(40.), 1006., false), 1000.);
+        assert_eq!(plot.readout_end(px(40.), 1006., false, after(6)), 1000.);
+        assert_eq!(plot.readout_end(px(40.), 1099., false, after(99)), 1000.);
         // The pointer moves, or a sample arrives: it reads at once.
-        assert_eq!(plot.readout_end(px(41.), 1012., false), 1012.);
+        assert_eq!(plot.readout_end(px(41.), 1012., false, after(12)), 1012.);
         plot.geometry_start += 1000.;
-        assert_eq!(plot.readout_end(px(41.), 1018., false), 1018.);
-        assert_eq!(plot.readout_end(px(41.), 1024., true), 1024.);
-        std::thread::sleep(READOUT_EVERY);
-        assert_eq!(plot.readout_end(px(41.), 1130., false), 1130.);
+        assert_eq!(plot.readout_end(px(41.), 1018., false, after(18)), 1018.);
+        assert_eq!(plot.readout_end(px(41.), 1024., true, after(24)), 1024.);
+        let next = start + Duration::from_millis(24) + READOUT_EVERY;
+        assert_eq!(plot.readout_end(px(41.), 1130., false, next), 1130.);
         // A curve moving a pixel (or a sample) at a time is read at each step.
         clock.borrow_mut().mode = motion::Mode::Pixel;
-        assert_eq!(plot.readout_end(px(41.), 1131., false), 1131.);
-        assert_eq!(plot.readout_end(px(41.), 1132., false), 1132.);
+        assert_eq!(plot.readout_end(px(41.), 1131., false, next), 1131.);
+        assert_eq!(plot.readout_end(px(41.), 1132., false, next), 1132.);
     }
     #[test]
     fn smoothing_preserves_peaks_and_uneven_sample_times() {

@@ -169,6 +169,23 @@ fn parse_with_separator(text: &str, separator: &str) -> Option<f64> {
     raw.parse::<f64>().ok().filter(|value| value.is_finite())
 }
 
+/// `value` as the system's clock shows it at that moment, daylight saving
+/// time included; in UTC where the time zone cannot be told. None at the ends
+/// of what a date holds, such as 9999-12-31T23:59:59Z east of Greenwich:
+/// `to_offset` panics there, and files name any time.
+pub fn local_time(value: time::OffsetDateTime) -> Option<time::OffsetDateTime> {
+    local_time_with(value, |utc| time::UtcOffset::local_offset_at(utc).ok())
+}
+
+fn local_time_with(
+    value: time::OffsetDateTime,
+    offset_at: impl Fn(time::OffsetDateTime) -> Option<time::UtcOffset>,
+) -> Option<time::OffsetDateTime> {
+    // `local_offset_at` converts to UTC itself and panics where that fails.
+    let utc = value.checked_to_offset(time::UtcOffset::UTC)?;
+    utc.checked_to_offset(offset_at(utc).unwrap_or(time::UtcOffset::UTC))
+}
+
 /// Input is already converted with the offset valid at this instant, including DST.
 pub fn date_time(value: time::OffsetDateTime) -> String {
     date_time_with(value, provider())
@@ -266,8 +283,8 @@ pub fn ticks_with_offset(
 #[cfg(test)]
 mod tests {
     use super::{
-        FallbackRegionalProvider, NumberFormat, date_time_with, decimal_with, group, offset_label,
-        parse_decimal, parse_with_separator, ticks_with_offset,
+        FallbackRegionalProvider, NumberFormat, date_time_with, decimal_with, group, local_time,
+        local_time_with, offset_label, parse_decimal, parse_with_separator, ticks_with_offset,
     };
 
     #[test]
@@ -309,6 +326,28 @@ mod tests {
             date_time_with(dt, &FallbackRegionalProvider),
             "2026-03-29 10:20:30"
         );
+    }
+
+    #[test]
+    fn times_at_the_ends_of_the_calendar_have_no_local_time() {
+        let hours = |h| time::UtcOffset::from_hms(h, 0, 0).unwrap();
+        let last = time::Date::MAX.with_hms(23, 59, 59).unwrap().assume_utc();
+        let first = time::Date::MIN.midnight().assume_utc();
+        assert_eq!(local_time_with(last, |_| Some(hours(1))), None);
+        assert_eq!(local_time_with(last, |_| Some(hours(8))), None);
+        assert_eq!(local_time_with(first, |_| Some(hours(-8))), None);
+        let shown = local_time_with(last, |_| Some(hours(-8))).unwrap();
+        assert_eq!((shown.year(), shown.hour()), (9999, 15));
+        assert_eq!(local_time_with(last, |_| None), Some(last));
+        // Past the end in UTC already, whatever the system's time zone.
+        let beyond = time::Date::MAX
+            .with_hms(1, 0, 0)
+            .unwrap()
+            .assume_offset(time::UtcOffset::from_hms(-23, -59, 0).unwrap());
+        assert_eq!(local_time(beyond), None);
+        assert_eq!(local_time_with(beyond, |_| unreachable!()), None);
+        let now = time::OffsetDateTime::from_unix_timestamp(1_796_365_925).unwrap();
+        assert_eq!(local_time(now), Some(now));
     }
 
     #[test]

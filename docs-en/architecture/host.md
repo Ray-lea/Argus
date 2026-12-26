@@ -489,7 +489,7 @@ The pipe name is `\\.\pipe\Argus.Automation.<AppID>.<Session>.<User SID>`, creat
 
 The server verifies the client token: same user, not inside an AppContainer, and at least Medium integrity. The bridge verifies the server token under the same rules; when Argus runs as administrator, a Medium-integrity bridge can still read its token, refusing the connection if it cannot.
 
-Each connection handles a single request. Framing is a 4-byte little-endian length prefix followed by JSON, capped at 64 KiB for requests and 1 MiB for responses. Requests carry a protocol version (`PROTOCOL = 2`). Mismatched versions are rejected before reading the query payload.
+Each connection handles a single request. Framing is a 4-byte little-endian length prefix followed by JSON, capped at 64 KiB for requests and 1 MiB for responses. Requests carry a protocol version (`PROTOCOL = 3`). Mismatched versions are rejected before reading the query payload.
 
 ### Response Data Sources
 

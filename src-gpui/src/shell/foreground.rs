@@ -88,6 +88,16 @@ pub fn show_main(app: &Host) {
     show_with(app, crate::window_motion::show);
 }
 
+/// `show_main` for a page the caller opens, before or after this call: a
+/// return from the tray stays on it, whatever page `trayPage` opens. The
+/// interface hears of the return only later, once both are done. On the
+/// window's thread, where showing it reports the return at once.
+pub fn show_main_at_page(app: &Host) {
+    RUNTIME.page_asked.store(true, Ordering::Relaxed);
+    show_main(app);
+    RUNTIME.page_asked.store(false, Ordering::Relaxed);
+}
+
 /// Shows the window for a Task Manager entry: at once, or with a fade in
 /// when `fade` (the `motion.taskManager` preference) asks for one.
 pub(crate) fn show_task_manager(app: &Host, fade: bool) {
@@ -202,12 +212,6 @@ fn watch_active_app() {
     if RUNTIME.watching_active_app.swap(true, Ordering::Relaxed) {
         return;
     }
-    let foreground = unsafe { GetForegroundWindow() };
-    if !is_taskbar(foreground) {
-        RUNTIME
-            .active_app
-            .store(foreground.0 as isize, Ordering::Relaxed);
-    }
     unsafe {
         let hook = SetWinEventHook(
             EVENT_SYSTEM_FOREGROUND,
@@ -223,6 +227,14 @@ fn watch_active_app() {
                 .active_app_hook
                 .store(hook.0 as isize, Ordering::Relaxed);
         }
+    }
+    // Asked with the hook in place: a change from here on is heard of, and
+    // comes to this thread's message loop after what is noted here.
+    let foreground = unsafe { GetForegroundWindow() };
+    if !is_taskbar(foreground) {
+        RUNTIME
+            .active_app
+            .store(foreground.0 as isize, Ordering::Relaxed);
     }
 }
 
@@ -307,6 +319,7 @@ pub fn resync_visibility(hwnd: HWND) {
                     .and_then(|a| a.1)
                     .map_or(0, |i| i.elapsed().as_millis() as u64),
                 first_show: Some(first_show),
+                page_asked: RUNTIME.page_asked.load(Ordering::Relaxed),
             }));
         }
     } else {

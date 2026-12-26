@@ -10,6 +10,7 @@ mod registry;
 mod state;
 mod status;
 
+use argus_core::command_line::quote;
 use errors::TaskmgrError;
 use state::{Result, Value};
 use std::fs::{self, OpenOptions};
@@ -92,7 +93,7 @@ pub fn is_interface_copy(path: &Path) -> bool {
 fn replacement(dir: &Path) -> Value {
     Value::string(&format!(
         "{} --task-manager",
-        launch::quote(&dir.join(LAUNCHER).to_string_lossy())
+        quote(&dir.join(LAUNCHER).to_string_lossy())
     ))
 }
 

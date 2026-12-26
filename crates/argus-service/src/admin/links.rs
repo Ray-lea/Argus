@@ -464,6 +464,45 @@ mod tests {
         assert_eq!(without_run_as_admin("RUNASADMINISTRATOR"), None);
     }
 
+    /// A development or test instance has folders of its own: following their
+    /// move, it changes nothing of the Argus installed beside it.
+    #[test]
+    fn another_identifier_leaves_the_installed_entries_alone() {
+        let installed = "dev.argus.taskmanager";
+        let folder = |root: &str, id: &str| {
+            let root = Path::new(r"C:\Program Files").join(root).join(id);
+            root.join(r"S-1-5-21-1-2-3-1001\argus-launcher.exe")
+        };
+        let moved = |id: &str| folder("Argus Runtime", id);
+        let launcher = |id: &str| folder(r"Argus Privileged\runtime", id);
+        for id in [
+            "dev.argus.taskmanager.test.ui",
+            "dev.argus.taskmanager.dev.0123456789ab",
+        ] {
+            let (from, to) = (moved(id), launcher(id));
+            let other = Targets {
+                id,
+                source: None,
+                launcher: &to,
+                moved: Some(&from),
+            };
+            for entry in [moved(installed), launcher(installed)] {
+                assert!(!wanted(
+                    &other,
+                    &entry,
+                    &format!("--argus-launch {installed}")
+                ));
+                assert_eq!(moved_command(&command(installed, &entry), &from, &to), None);
+            }
+            // Its own do follow.
+            assert!(wanted(&other, &from, &format!("--argus-launch {id}")));
+            assert_eq!(
+                moved_command(&command(id, &from), &from, &to),
+                Some(command(id, &to))
+            );
+        }
+    }
+
     #[test]
     fn only_what_starts_the_moved_launcher_follows_it() {
         let id = "dev.argus.taskmanager";

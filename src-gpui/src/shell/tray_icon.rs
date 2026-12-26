@@ -11,6 +11,7 @@
 //! averaged over each target pixel, and its colour says how much memory is
 //! in use.
 
+use super::pixels::{Rgb, blend, hex, rounded};
 use std::sync::OnceLock;
 
 /// How many recent loads a live icon keeps: the widest layout's columns.
@@ -61,16 +62,6 @@ pub(crate) const HIGH: u8 = 80;
 
 /// Where a figure goes, in pixels: left, top, right, bottom.
 pub(crate) type Rect = [f32; 4];
-
-type Rgb = [f32; 3];
-
-fn hex(value: u32) -> Rgb {
-    [
-        ((value >> 16) & 255) as f32 / 255.,
-        ((value >> 8) & 255) as f32 / 255.,
-        (value & 255) as f32 / 255.,
-    ]
-}
 
 struct Colors {
     ink: Rgb,
@@ -152,14 +143,7 @@ impl Canvas {
         for (index, pixel) in self.pixels.iter_mut().enumerate() {
             let x = (index as u32 % self.size) as f32 + 0.5;
             let y = (index as u32 / self.size) as f32 + 0.5;
-            let a = alpha * coverage(x, y, index).clamp(0., 1.);
-            if a <= 0. {
-                continue;
-            }
-            for channel in 0..3 {
-                pixel[channel] = color[channel] * a + pixel[channel] * (1. - a);
-            }
-            pixel[3] = a + pixel[3] * (1. - a);
+            blend(pixel, color, alpha * coverage(x, y, index).clamp(0., 1.));
         }
     }
 
@@ -193,18 +177,6 @@ impl Canvas {
 /// How much of the pixel at (x, y) a disc covers.
 fn disc(x: f32, y: f32, cx: f32, cy: f32, r: f32) -> f32 {
     (r + 0.5 - ((x - cx).powi(2) + (y - cy).powi(2)).sqrt()).clamp(0., 1.)
-}
-
-/// How much of the pixel at (x, y) a rounded rectangle covers.
-fn rounded(x: f32, y: f32, rect: Rect, radius: f32) -> f32 {
-    let [left, top, right, bottom] = rect;
-    let (hw, hh) = ((right - left) / 2., (bottom - top) / 2.);
-    let radius = radius.min(hw).min(hh).max(0.);
-    let qx = (x - (left + hw)).abs() - (hw - radius);
-    let qy = (y - (top + hh)).abs() - (hh - radius);
-    let outside = (qx.max(0.).powi(2) + qy.max(0.).powi(2)).sqrt();
-    let distance = outside + qx.max(qy).min(0.) - radius;
-    (0.5 - distance).clamp(0., 1.)
 }
 
 /// A layout drawn for `size` pixels, placed on a larger icon: scaled by a

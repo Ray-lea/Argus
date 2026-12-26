@@ -26,11 +26,24 @@
 [`check.yml`](../../.github/workflows/check.yml) 在拉取请求时运行，nightly 与发布时分别由 `nightly.yml`、`release.yml` 调用；也可在 Actions 页面手动运行，或运行 `gh workflow run check.yml`。检查的内容：
 
 - 提交信息的格式，仅在拉取请求中检查，包括拉取请求的标题
-- 依赖的安全审计：`pnpm audit --audit-level low` 与 `cargo audit`
+- 依赖的安全审计：`pnpm audit --audit-level low` 与 `cargo audit`，后者见[Rust 依赖审计](#rust-依赖审计)
 - Biome、文档检查（`pnpm docs:lint`）、文案检查与脚本测试
 - rustfmt、x64 与 ARM64 的 Clippy，以及 Rust 测试
-- `argus-core`、`argus-view-logic` 与 `argus-app` 在 macOS 目标下的 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)
+- `argus-plugin`、`argus-core`、`argus-view-logic` 与 `argus-app` 在 macOS 目标下的 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)
+- 依赖特性是否与整个工作区一致，见[依赖特性对齐](build.md#依赖特性对齐)
 - 第三方许可声明是否最新
+
+#### 检查任务
+
+检查分在几个并行的任务里：提交信息、依赖的安全审计、文案与脚本（含 rustfmt）、Clippy（含依赖特性与许可声明）、Rust 测试。一个任务失败不影响其他任务给出结果。Rust 测试带 `--no-fail-fast` 运行，一次列出全部失败的测试程序。调用 `check.yml` 的工作流等全部任务通过后才继续。
+
+首次贡献者的拉取请求须由维护者在 Actions 页面批准（Approve and run）后才运行检查。未经批准就合并或关闭的拉取请求，其检查显示为失败，但没有任何任务和日志，显示的时长只是等待批准的时间。需要检查结果时，应在合并前批准运行。
+
+#### Rust 依赖审计
+
+工作流中的 `cargo audit` 由 `node scripts/cargo-audit.mjs` 运行。脚本下载 RustSec 项目发布的 x64 Linux 版 cargo-audit，核对 SHA-256 后再执行；摘要不符时审计失败。
+
+升级 cargo-audit 时，在 `scripts/lib/cargo-audit.mjs` 中同时修改版本号与摘要，两个工作流不需要改动。在开发机上，用 `cargo install cargo-audit --locked` 安装后运行 `cargo audit`。
 
 ### package
 
@@ -48,16 +61,17 @@ nightly 的任务如下：
 
 | 任务 | 运行器 | 内容 |
 | --- | --- | --- |
-| 检查 | `windows-latest` | 调用 `check.yml`，与拉取请求的检查相同，提交信息的检查除外 |
+| 检查 | `windows-latest`、`ubuntu-latest` | 调用 `check.yml`，与拉取请求的检查相同，提交信息的检查除外 |
 | 安全审计 | `ubuntu-latest` | `main` 没有变化时单独运行 `pnpm audit` 与 `cargo audit` |
 | 外部链接 | `ubuntu-latest` | 每晚用 lychee 检查文档中的外部网址，配置见 `lychee.toml` |
 | [issue 整理](#issue-triage) | `ubuntu-latest` | 每晚处理超时提醒与关闭、旧项锁定，每周一更新维护周报 |
 | 打包 | `windows-latest`、`windows-11-arm` | 调用 `package.yml` 构建两种架构的未签名安装包与免安装程序，并做安装冒烟 |
 | [升级](#升级) | `windows-latest` | 用 `scripts/upgrade-smoke.mjs` 检查从最新的正式版覆盖安装 |
 | [特权服务与任务管理器替换](#特权服务与任务管理器替换) | `windows-latest`、`windows-2022` | 用 `scripts/privileged-smoke.mjs` 检查特权服务与任务管理器替换 |
-| [实机测试](#实机测试) | `windows-latest`、`windows-2022`、`windows-11-arm` | 用 `scripts/live-tests.mjs` 运行需要真实机器的测试 |
-| ARM64 测试 | `windows-11-arm` | 在 ARM64 上原生运行 `cargo test --workspace` |
-| [界面检查](#界面检查) | `windows-latest`、`windows-2022` | 运行开发构建的 `ui-smoke` 与步骤文件 |
+| 编译受检程序 | `windows-latest` | 为实机测试与界面检查编译 x64 的测试程序、开发构建与窗口探针 |
+| [实机测试](#实机测试) | `windows-latest`、`windows-2022` | 用 `scripts/live-tests.mjs` 运行需要真实机器的测试 |
+| ARM64 测试 | `windows-11-arm` | 在 ARM64 上原生运行 `cargo test --workspace`、全部模糊测试目标（每个 30 秒，种子为运行编号）与实机测试 |
+| [界面检查](#界面检查) | `windows-latest`、`windows-2022` | 运行开发构建的 `ui-smoke` 与步骤文件，每种系统分四个任务 |
 
 `windows-2022` 是 Windows 10 那一代的系统（内部版本 20348，早于 24H2），用来覆盖旧版任务栏与旧系统上的采集路径。
 
@@ -67,7 +81,7 @@ nightly 的任务如下：
 
 `scripts/upgrade-smoke.mjs` 按以下顺序检查升级：
 
-1. 装上最新的正式版并运行一次，让它保存设置、写下历史。
+1. 装上最新的正式版并运行一次，让它保存设置、写下历史。当晚的提交就是最新的正式版时，改用它的上一个正式版。
 2. 用当晚的安装包覆盖安装并运行。
 3. 核对设置未被重置，日志里没有 panic、错误或设置与历史的读写失败，新版本继续写历史。
 4. 卸载。
@@ -78,18 +92,29 @@ nightly 的任务如下：
 
 1. 为当前账户安装特权服务，再更新。
 2. 删掉授权记录后修复。
-3. 开启任务管理器替换，确认 `taskmgr.exe` 打开 Argus，再恢复。
+3. 开启任务管理器替换，确认 `taskmgr.exe` 打开 Argus，等启动器退出后结束 Argus，再恢复。
 4. 用卸载程序的命令删除服务，确认注册与服务文件都已清除。
 
 #### 实机测试
 
-`scripts/live-tests.mjs` 按组运行标了 `#[ignore]`、需要真实机器的测试，组的清单在 `scripts/lib/live-tests.mjs`。这些测试涉及实时采集、计划任务、回收站、自有子进程、跨卷移动历史和非活动桌面上的窗口激活。
+`scripts/live-tests.mjs` 按组运行标了 `#[ignore]`、需要真实机器的测试，组的清单在 `scripts/lib/live-tests.mjs`。这些测试涉及实时采集、计划任务、回收站、自有子进程、跨卷移动历史、非活动桌面上的窗口激活，以及桌面窗口管理器退出期间的绘制。耗时过长、不宜在每次检查中运行的测试也列在其中，如按十倍容量写入程序观察文件。
 
 运行器以管理员身份运行且关闭了 UAC，需要标准权限或 UAC 的组记为跳过，并写明原因；这些组在开启 UAC 的虚拟机里以标准账户运行。`windows-11-arm` 只有一个卷，跨卷的组同样记为跳过。
+
+脚本用一次 `cargo test --no-run` 编译所选的组用到的全部测试程序，再逐组直接运行。编译与运行也可以分开，运行的机器不需要 Rust：
+
+```powershell
+node scripts/live-tests.mjs --build-only <目录>   # 只编译，把测试程序放入该目录
+node scripts/live-tests.mjs --programs <目录>     # 运行该目录中的测试程序
+```
+
+`--build-only` 不运行测试，可在开发机上使用。`--programs` 要求同一提交的源码位于编译时的路径，因为部分测试读取源码目录中的文件；用到 `argus.exe` 的组还需要 `target/debug/argus.exe`。nightly 的 x64 实机测试以此共用一次编译，ARM64 的实机测试与普通测试在同一个任务中编译。
 
 #### 界面检查
 
 界面检查运行开发构建的 `ui-smoke` 与步骤文件。运行器没有显卡，靠软件渲染，字体也与开发机不同。因此，结果只与同一运行器上一次的结果比较，不与开发机的截图比较。
+
+程序只编译一次，由各个检查任务下载使用。测试窗口共用一个屏幕，步骤文件只能逐个运行，因此在每种系统上分给三个运行器（`ui-steps.mjs --shard K/3`），另一个运行器做 `ui-smoke` 与滚动复制的检查。各任务的制品名称以 `smoke` 或 `steps-<序号>` 结尾，某个步骤文件的结果在哪一份中，可用 `node scripts/ui-steps.mjs --list --skip-recordings --shard K/3` 查看。
 
 运行器上的检查另有以下调整：
 
@@ -97,7 +122,7 @@ nightly 的任务如下：
 - 录制帧的步骤文件记为跳过（`ui-steps.mjs --skip-recordings`）。
 - 两条绘制路径的逐像素对照允许色差 2（`--parity-tolerance 2`）：软件渲染下，滚动后的表格每次运行都有这样的差异。
 - 列表滚动复制的逐像素对照（`ui-smoke --scroll-copy`）带 `--software-rendering` 运行：软件渲染下，随复制移动的字形与在新位置重绘的字形，边缘可差两个色阶。
-  每次滚动后，检查等待界面空闲且连续两次窗口截图一致，再与同样稳定的完整重绘画面比较。七个场景共保留 112 张截图，做 56 次比较。
+  每次滚动后，检查等待界面空闲且连续两次窗口截图一致，再与同样稳定的完整重绘画面比较。八个场景共保留 118 张截图，做 59 次比较，其中一个场景关闭界面动画，核对直接跳转的画面。
 
 #### 在实验虚拟机中运行
 
@@ -144,8 +169,9 @@ node scripts/live-tests.mjs [组名…]   # --list 列出各组
 [`issue-triage.yml`](../../.github/workflows/issue-triage.yml) 与 `nightly.yml` 的 `triage` 任务按 `scripts/lib/issue-triage.mjs` 维护状态标签、响应维护者评论指令并做每晚巡检（仅从默认分支稀疏检出脚本，不运行 PR 代码）：
 
 - **状态与检查标签**：自动流转 `needs-triage`、`needs-info`、`waiting-for-author`、`confirmed`/`planned` 与关闭结论标签。非草稿 PR 改动界面、文案或官网且未附截图/豁免说明时加 `needs-screenshot`，新增文件与其他打开 PR 重叠时留言提示。
-- **维护者斜杠指令**：评论中支持 `/dup <号>`、`/info [logs|steps|diag|shot|perfmon]`、`/scope`、`/wontfix`、`/confirm`、`/plan`，成功加 `+1` 反应，失败加 `confused`。
-- **每晚巡检与周报**：对超期无回复项提醒并关闭（30 天内有活动自动重开），90 天无活动的已关闭项按 `resolved` 锁定，每周一在讨论区 **General** 更新维护周报。
+- **硬件适配**：带 `hardware-support` 标签的新 issue 按特征码（如 `amd-smu:004C0007`，取自标题或表单的“特征码”一栏）查找同一硬件的 issue 并留言给出链接，不自动关闭。等待数据的 issue 用 `confirmed` 与 `help wanted`，不用 `needs-info`，以免超时关闭。
+- **维护者斜杠指令**：评论中支持 `/dup <号>`、`/info [logs|steps|diag|shot|perfmon|report]`、`/scope`、`/wontfix`、`/confirm`、`/plan`，成功加 `+1` 反应，失败加 `confused`。
+- **每晚巡检与周报**：对超期无回复项提醒并关闭（30 天内有活动自动重开），90 天无活动的已关闭项按 `resolved` 锁定，每周一在讨论区 **General** 更新维护周报。GitHub 拒绝更新已有的周报时，运行给出警告而不失败，当晚的其他整理不受影响。
 
 本地演练或回填可加 `--dry-run`（需 `GH_TOKEN`）：
 
@@ -166,6 +192,16 @@ node scripts/issue-ai.mjs judge --repo Ray-lea/Argus --issue 412 --out target/is
 node scripts/issue-ai.mjs apply --repo Ray-lea/Argus --in target/issue-ai.json
 node scripts/issue-ai.mjs backtest --repo Ray-lea/Argus --sample dup:3,other:2 --dry-run
 ```
+
+### 构建缓存
+
+工作流用 [rust-cache](https://github.com/Swatinem/rust-cache) 保存依赖的编译结果，仓库自有的 crate 每次重新编译。GitHub 为每个仓库提供 10 GB 缓存，超出后先删除最久未用的条目，CodeQL 的数据库也计入其中。缓存的用法如下：
+
+- 只有 `main` 上的运行保存缓存，即 nightly 与在 `main` 上手动运行的工作流。拉取请求与标签上的运行只读取：它们保存的缓存只有同一引用能用，还会占去 `main` 的额度。
+- 每份缓存用 `shared-key` 命名，内容相同的任务共用一份。
+- 编译成功后，工作流把 `CACHE_ON_FAILURE` 设为 `true`，之后的检查失败时仍保存缓存。编译本身失败时不保存：同一个键的缓存不会被覆盖，不完整的内容会一直留到依赖变化。
+- 发布与签名的任务不使用缓存，发布的程序总从头编译。
+- pnpm 不使用缓存，直接安装更快。
 
 ## 提交信息
 
@@ -334,7 +370,7 @@ pnpm commitlint --message "feat(ui): 新功能"  # 检查一条信息
 
 按以下顺序准备：
 
-1. 审查代码：逐项查看本周期的改动，找出回归、半途的改动、遗留的调试代码与未同步的文档，修复后按类型分别提交。改动面大时另请一次独立审查。
+1. 审查代码：逐项查看本周期的改动，找出回归、半途的改动、遗留的调试代码与未同步的文档，修复后按类型分别提交。改动面大时另请一次独立审查。另运行 `node scripts/smu-upstream.mjs` 与 `node scripts/drivedb-upstream.mjs`，分别按[核对上游布局](hardware-support.md#核对上游布局)与[核对 smartmontools 数据库](hardware-support.md#核对-smartmontools-数据库)处理差异。
 2. 更新文档：`docs/guide/` 与 `docs/architecture/` 按本周期的行为变化更新，包括快捷键、设置项、默认值与模块职责；`docs/known-issues.md` 与 `docs/roadmap.md` 去掉已解决的条目。随后对照本周期的 `docs/` 改动集中同步英文文档 `docs-en/`。
 3. 核对 README：各语言版本的特性列表、快捷键表与系统要求保持一致。界面有明显变化时，重新生成预览图、特性演示与使用指南截图，并逐张核对各语言：
 

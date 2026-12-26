@@ -2,8 +2,9 @@
 //! buttons' end for a monitor by the tray, off their start for one at the
 //! taskbar's start (the buttons moved along, keeping their end).
 
+use super::Layout;
+use super::geometry::{Geometry, Room, next_band, rect_of};
 use super::offset::{Placed, counted, reach};
-use super::{Geometry, Layout, Room, rect_of};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{
     GetParent, GetWindowInfo, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos, WINDOWINFO,
@@ -382,7 +383,7 @@ impl ClassicSpace {
             if saved.at_end {
                 // Another program's share too (`others`), as far as the
                 // strip and its next band leave the buttons room.
-                let room = super::next_band(saved.band.strip, saved.band.tasks, axis)
+                let room = next_band(saved.band.strip, saved.band.tasks, axis)
                     .map_or(bounds.strip, |next| {
                         (next[axis] - bounds.origin).min(bounds.strip)
                     });

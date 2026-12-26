@@ -1,4 +1,6 @@
 //! Context menu geometry, entries and keyboard/pointer interaction.
+use super::cores::CoreItem;
+use super::menu_presence::Presence;
 use super::*;
 
 mod tabs;
@@ -220,22 +222,6 @@ fn entered(since: Instant, reduce: bool) -> f32 {
     } else {
         theme::ease_out((since.elapsed().as_secs_f32() / ENTER_SECONDS).min(1.))
     }
-}
-
-/// Whether a menu is open.
-#[derive(Default)]
-struct Presence {
-    open: bool,
-}
-
-impl Global for Presence {}
-
-/// Whether a menu is open. No hover hint shows meanwhile
-/// (`widgets::tooltip`): a hint's delay and the element it belongs to know
-/// nothing of a menu opened over them, and the hint would show on top of it.
-pub(super) fn in_the_way(cx: &App) -> bool {
-    cx.try_global::<Presence>()
-        .is_some_and(|presence| presence.open)
 }
 
 /// A menu's border box and where each entry starts in it.
@@ -1242,6 +1228,14 @@ impl Desktop {
             _ => false,
         };
         let open_owner = popup.sub.as_ref().map(|sub| sub.owner);
+        // The cores of the choice pointed at, or the keys are on.
+        let pointed = items.iter().enumerate().find_map(|(index, item)| {
+            let at = popup.hovered == Some(entry(index)) || popup.focus_visible && focused(index);
+            match &item.cores {
+                Some(CoreItem::Choice(cores)) if at => Some(cores),
+                _ => None,
+            }
+        });
         let rows = items
             .iter()
             .enumerate()
@@ -1254,6 +1248,16 @@ impl Desktop {
                         .mx(px(-INSET))
                         .my(px(INSET))
                         .bg(p.stroke);
+                }
+                if let Some(CoreItem::Strip(layout, now)) = &item.cores {
+                    return div()
+                        .id(("menu-cores", index))
+                        .flex()
+                        .flex_shrink_0()
+                        .items_center()
+                        .h(px(ROW))
+                        .px(px(GAP))
+                        .child(super::cores::strip(layout, pointed.unwrap_or(now), p));
                 }
                 let this_entry = entry(index);
                 let owner = !sub && !item.children.is_empty();
@@ -1722,11 +1726,13 @@ impl Desktop {
             );
         }
         items.push(MenuItem::separator());
-        let hybrid = self
-            .snapshot
-            .as_ref()
-            .is_some_and(|snapshot| hybrid_cpu(&snapshot.hardware.cpu));
-        items.extend(Self::batch_items(&members, &args, identity_ready, hybrid));
+        let cores = self.processor_layout();
+        items.extend(Self::batch_items(
+            &members,
+            &args,
+            identity_ready,
+            cores.as_ref(),
+        ));
         let mut advanced = Vec::new();
         if !group && primary.create_time.0 > 0 {
             advanced.push(
@@ -1989,7 +1995,7 @@ impl Desktop {
         members: &[&argus_core::ProcessRow],
         base: &Value,
         identity_ready: bool,
-        hybrid: bool,
+        cores: Option<&Rc<argus_view_logic::cores::Layout>>,
     ) -> Vec<MenuItem> {
         let with = |field: &str, value: Value| {
             let mut args = base.clone();
@@ -2040,7 +2046,7 @@ impl Desktop {
             .checked(efficient),
         );
         let page = |title: &str, kind: &str, levels: &[&str], current: Option<&str>| {
-            let mut choices: Vec<_> = levels
+            let choices = levels
                 .iter()
                 .map(|&level| {
                     MenuItem::new(
@@ -2050,17 +2056,6 @@ impl Desktop {
                     .checked(current == Some(level))
                 })
                 .collect();
-            // Core sets chosen elsewhere are visible but cannot be applied.
-            if current == Some("custom") {
-                choices.push(
-                    MenuItem::new(
-                        label("processes.cpuSets.custom"),
-                        FrontendAction::CloseOverlay,
-                    )
-                    .checked(true)
-                    .disabled(true),
-                );
-            }
             MenuItem::new(label(title), FrontendAction::CloseOverlay).submenu(choices)
         };
         let mut tabs = vec![
@@ -2083,16 +2078,12 @@ impl Desktop {
                 shared_text(members, |m| m.memory_priority.map(|p| p.as_str())),
             ),
         ];
-        // The service may still set cores when a member's current set is unknown.
-        if hybrid {
-            tabs.push(page(
-                "processes.menu.cpuSets",
-                "cpuSets",
-                &CPU_SETS,
-                shared_text(members, |m| m.cpu_sets.map(|s| s.as_str())),
-            ));
+        // The service may still set cores when what a member is kept to can't
+        // be read.
+        if let Some(layout) = cores {
+            tabs.push(super::cores::menu_page(layout, members, base));
         }
-        let title = if hybrid {
+        let title = if cores.is_some() {
             "processes.menu.priorityAndCores"
         } else {
             "details.priority"
@@ -2358,14 +2349,6 @@ impl Desktop {
 /// The I/O priorities a user can set; Windows keeps high and critical.
 const IO_PRIORITIES: [&str; 3] = ["veryLow", "low", "normal"];
 const MEMORY_PRIORITIES: [&str; 5] = ["veryLow", "low", "medium", "belowNormal", "normal"];
-/// The CPU Sets a user can choose on a hybrid CPU.
-const CPU_SETS: [&str; 3] = ["all", "performance", "efficient"];
-
-/// Whether the CPU has performance and efficiency cores: the topology the
-/// core sets are built from counts its performance cores only then.
-pub(super) fn hybrid_cpu(cpu: &argus_core::hardware::CpuInfo) -> bool {
-    cpu.performance_cores > 0
-}
 
 /// The text value `value_of` gives that every member shares; None when they differ or one lacks it.
 fn shared_text(
@@ -2527,7 +2510,7 @@ mod tests {
         let members = [&running, &paused, &frozen];
         let base =
             json!({"name": "Running.exe, Paused.exe, Frozen.exe", "members": members, "picked": 3});
-        let actions = Desktop::batch_items(&members, &base, true, false);
+        let actions = Desktop::batch_items(&members, &base, true, None);
         let mut checked = 0;
         for action in actions {
             if let FrontendAction::Dialog(kind, args) = action.action
@@ -2567,15 +2550,14 @@ mod tests {
         let members = [&a, &b];
         let base = json!({"members":members,"picked":2});
         for ready in [true, false] {
-            let menu = Desktop::batch_items(&members, &base, ready, true);
+            let menu = Desktop::batch_items(&members, &base, ready, None);
             let panel = menu.iter().find(|item| item.tabbed).unwrap();
             assert_eq!(panel.disabled, !ready);
-            assert_eq!(panel.children.len(), 4);
+            assert_eq!(panel.children.len(), 3);
             for (tab, (kind, count)) in panel.children.iter().zip([
                 ("priority", 6),
                 ("ioPriority", 3),
                 ("memoryPriority", 5),
-                ("cpuSets", 3),
             ]) {
                 assert_eq!(tab.children.len(), count);
                 for choice in &tab.children {
@@ -2592,61 +2574,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn the_core_submenu_follows_the_cpu_and_checks_what_members_share() {
-        use super::{Desktop, hybrid_cpu};
-        use argus_core::ProcessRow;
-        use argus_core::actions::CpuSets;
-        use serde_json::json;
-        let mut cpu = argus_core::hardware::CpuInfo::default();
-        assert!(!hybrid_cpu(&cpu));
-        cpu.performance_cores = 8;
-        assert!(hybrid_cpu(&cpu));
-
-        let row = |pid, sets| ProcessRow {
-            pid,
-            name: "Game.exe".into(),
-            cpu_sets: sets,
-            ..Default::default()
-        };
-        let core_menu = |members: &[&ProcessRow], hybrid| {
-            let base = json!({"name": "Game.exe", "members": members});
-            Desktop::batch_items(members, &base, true, hybrid)
-                .into_iter()
-                .flat_map(|item| item.children)
-                .find(|item| {
-                    item.children.iter().any(|child| {
-                        matches!(&child.action, FrontendAction::Dialog(kind, _) if kind == "cpuSets")
-                    })
-                })
-        };
-        let checked = |menu: &MenuItem| {
-            menu.children
-                .iter()
-                .filter(|child| child.checked)
-                .map(|child| match &child.action {
-                    FrontendAction::Dialog(_, args) => {
-                        args["priority"].as_str().unwrap().to_owned()
-                    }
-                    _ => "custom".to_owned(),
-                })
-                .collect::<Vec<_>>()
-        };
-        let performance = row(1, Some(CpuSets::Performance));
-        // Not offered without a choice of cores, whatever the process reads.
-        assert!(core_menu(&[&performance], false).is_none());
-        // A process whose sets can't be read is offered them, unchecked.
-        assert!(checked(&core_menu(&[&row(2, None)], true).unwrap()).is_empty());
-        let both = core_menu(&[&performance, &row(3, Some(CpuSets::Performance))], true).unwrap();
-        assert_eq!(checked(&both), ["performance"]);
-        let mixed = core_menu(&[&performance, &row(4, Some(CpuSets::All))], true).unwrap();
-        assert!(checked(&mixed).is_empty());
-        // A set chosen elsewhere is shown, checked, and can't be chosen here.
-        let custom = core_menu(&[&row(5, Some(CpuSets::Custom))], true).unwrap();
-        assert_eq!(checked(&custom), ["custom"]);
-        assert!(custom.children.last().unwrap().disabled);
     }
 
     fn device_visibility_item(label: &str, key: &str, hidden: bool) -> MenuItem {

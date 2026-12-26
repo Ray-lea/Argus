@@ -11,6 +11,11 @@ use std::collections::HashMap;
 /// this weight. Requesting 600 selects YaHei UI Bold for Chinese text.
 pub const LABEL_WEIGHT: FontWeight = FontWeight::MEDIUM;
 
+/// How much of the accent tints a selected row of a list on a page or in a
+/// dialog (`widgets::selection_mark`); the component tables' `table_active`
+/// too.
+pub(in crate::frontend) const SELECTED_TINT: f32 = 0.15;
+
 #[derive(Clone, Copy)]
 #[cfg_attr(test, derive(Default))]
 pub struct Palette {
@@ -268,7 +273,7 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     theme.colors.table_row_border = color("stroke").opacity(0.);
     // Selected rows: the accent at 15%, with the mark drawn by the row itself
     // (`widgets::selection_mark`).
-    theme.colors.table_active = theme.colors.primary.opacity(super::widgets::SELECTED_TINT);
+    theme.colors.table_active = theme.colors.primary.opacity(SELECTED_TINT);
     theme.colors.table_active_border = theme.colors.primary.opacity(0.);
     theme.list.active_highlight = true;
     // The library's danger role colours the caption close button: Windows red, white glyph.
@@ -432,7 +437,7 @@ thread_local! {
     static THEME_FAMILIES: RefCell<Option<[SharedString; 4]>> = const { RefCell::new(None) };
     static FAMILIES: RefCell<Option<Families>> = const { RefCell::new(None) };
     /// The fallback lists by kind and interface language.
-    static FALLBACKS: RefCell<HashMap<(u8, u8), FontFallbacks>> = RefCell::default();
+    static FALLBACKS: RefCell<HashMap<(u8, &'static str), FontFallbacks>> = RefCell::default();
     /// Changes with the families in use (`font_epoch`).
     static FONT_EPOCH: Cell<u32> = const { Cell::new(0) };
 }
@@ -501,26 +506,19 @@ fn theme_list(key: &str) -> Vec<&'static str> {
 }
 
 /// The families of a kind's theme list after the one in use, then the
-/// interface language's CJK families, for the characters it lacks.
+/// interface language's families for its script, for the characters it lacks.
 fn fallbacks(kind: Kind) -> FontFallbacks {
-    let locale = argus_core::i18n::locale();
-    let key = (kind as u8, locale as u8);
+    let key = (kind as u8, argus_core::i18n::shown_tag());
     if let Some(cached) = FALLBACKS.with(|cache| cache.borrow().get(&key).cloned()) {
         return cached;
     }
-    let script = match locale {
-        argus_core::i18n::Locale::JaJp => "japanese",
-        argus_core::i18n::Locale::KoKr => "korean",
-        argus_core::i18n::Locale::ZhTw => "traditionalChinese",
-        // Segoe UI Variable has no Hebrew; Segoe UI does.
-        argus_core::i18n::Locale::HeIl => "hebrew",
-        argus_core::i18n::Locale::ArSa => "arabic",
-        _ => "fallback",
-    };
     let fallbacks = FontFallbacks::from_fonts(argus_view_logic::fonts::fallbacks(
         &family(kind),
         &theme_list(kind.key()),
-        &theme_list(script),
+        &crate::catalog::script_fonts()
+            .iter()
+            .flat_map(|list| theme_list(list))
+            .collect::<Vec<_>>(),
     ));
     FALLBACKS.with(|cache| cache.borrow_mut().insert(key, fallbacks.clone()));
     fallbacks
@@ -683,7 +681,7 @@ pub fn heat_alpha(field: &str, value: f64) -> f32 {
         "cpu" | "cpuKernel" | "cpuUser" | "gpu" => "percent",
         "mem" | "workingSet" | "commit" | "gpuDedicated" | "gpuShared" => "memory",
         "io" | "ioRead" | "ioWrite" | "ioOther" | "diskRead" | "diskWrite" | "net"
-        | "netReceived" | "netSent" => "rate",
+        | "netReceived" | "netSent" | "netLoopback" => "rate",
         _ => return 0.,
     };
     let rule = &heat[kind];

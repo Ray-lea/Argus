@@ -6,7 +6,7 @@ cbuffer GlobalParams: register(b0) {
     uint is_bgr;
     float depth_scale;
     uint compose_prefix;
-    uint linear_area_filter;
+    uint global_pad;
     // The window pixel the target's first pixel stands for, so that a
     // coverage image's ink dithers by window row on a chart's local surface
     // too (`dithered_ink`). Only `y` is read; `x` takes no more room in the
@@ -402,7 +402,7 @@ float4 background_color(PreparedBackground prepared, Background background, Boun
             }
 
             // Dither to reduce banding in gradients (especially dark/alpha).
-            float dither = background.pad == 0u ? dither_offset(position) : 0.0;
+            float dither = dither_offset(position);
             color.rgb += dither * 1.0 / 255.0;
             color.a   += dither * 1.5 / 255.0;
             break;

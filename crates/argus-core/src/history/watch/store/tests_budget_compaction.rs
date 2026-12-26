@@ -101,16 +101,28 @@ fn seven_day_five_second_expiry_avoids_partial_rewrites_and_caches_front_bounds(
     std::fs::remove_file(&p).unwrap();
 }
 
-// Long-running 10x capacity (1,310,720 points = 10,240 segments) with random segment sizes keeps
-// file size strictly bounded and never fragments past `MAX_BYTES`.
+// Recording far past the capacity with random segment sizes keeps the file size strictly bounded
+// and never fragments past `MAX_BYTES`. Every segment has been replaced twice after three times
+// the capacity (393,216 points = 3,072 segments).
 #[test]
+fn random_segment_sizes_past_the_capacity_keep_the_file_bounded() {
+    random_segment_sizes(3);
+}
+
+// The same over ten times the capacity (1,310,720 points = 10,240 segments).
+#[test]
+#[ignore = "takes a minute or more; the nightly live tests run it"]
 fn ten_times_capacity_random_segment_sizes_keep_file_bounded() {
-    let p = path("ten-times-fragmentation");
+    random_segment_sizes(10);
+}
+
+fn random_segment_sizes(capacities: usize) {
+    let p = path(&format!("random-fragmentation-{capacities}"));
     let _ = std::fs::remove_file(&p);
     let mut store = Store::create(&p, meta()).unwrap();
     let mut rng = 0x7777_8888_9999_aaaau64;
     let mut ts = 1_700_000_000_000i64;
-    let total_points = CAPACITY * 10;
+    let total_points = CAPACITY * capacities;
     let mut mode = 0u64;
     let mut peak_bytes = 0u64;
 
@@ -152,7 +164,7 @@ fn ten_times_capacity_random_segment_sizes_keep_file_bounded() {
     assert_eq!(store.entries.len(), CAPACITY);
     assert!(
         peak_bytes <= 18 << 20,
-        "10x capacity random-size peak arena file_end {peak_bytes} exceeded 18 MiB bound"
+        "{capacities}x capacity random-size peak arena file_end {peak_bytes} exceeded 18 MiB bound"
     );
     let final_end = store.file_end;
     drop(store);

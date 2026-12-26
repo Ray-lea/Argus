@@ -12,7 +12,7 @@ pub(crate) use crate::owner::owner;
 pub(super) use crate::owner::{OWNER_FILE, read_owner};
 use crate::registration::{marked_for_deletion, open, registration, scm};
 use crate::security;
-use crate::util::{Handle, ORPHANED, Result, ServiceIssue, io, issue};
+use crate::util::{Damage, Handle, ORPHANED, Result, ServiceIssue, io, issue};
 
 /// Authorization record operations required by service installation and updates.
 pub(super) trait OwnerStore {
@@ -153,31 +153,6 @@ impl ServiceStatus {
     /// whose it is (a missing folder or record), which `damage` reports.
     pub fn other_owner(&self) -> bool {
         self.other_owner
-    }
-}
-
-/// What a registered service lacks of its files.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Damage {
-    /// The service folder.
-    Directory,
-    /// The authorization record: absent, or not an account's SID.
-    Owner,
-    /// The executable the registration names.
-    Image,
-    OwnerAndImage,
-}
-
-impl Damage {
-    /// For the diagnostic log, in fixed words.
-    pub fn log(self) -> &'static str {
-        match self {
-            Self::Directory => "service folder missing",
-            Self::Owner => "authorization record missing or unreadable",
-            Self::Image => "registered image missing",
-            Self::OwnerAndImage => "registered image and authorization record missing",
-        }
     }
 }
 

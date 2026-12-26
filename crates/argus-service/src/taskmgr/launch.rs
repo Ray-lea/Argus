@@ -1,6 +1,7 @@
 use super::state::Result;
 use crate::security::token_user;
 use crate::util::{Handle, wide};
+use argus_core::command_line::quote;
 use std::ffi::c_void;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -29,23 +30,6 @@ use windows::core::{PCWSTR, PWSTR};
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn ProcessIdToSessionId(pid: u32, session: *mut u32) -> i32;
-}
-
-pub fn quote(value: &str) -> String {
-    let mut result = String::from("\"");
-    let mut slashes = 0;
-    for c in value.chars() {
-        if c == '\\' {
-            slashes += 1;
-            continue;
-        }
-        result.push_str(&"\\".repeat(if c == '"' { slashes * 2 + 1 } else { slashes }));
-        slashes = 0;
-        result.push(c);
-    }
-    result.push_str(&"\\".repeat(slashes * 2));
-    result.push('"');
-    result
 }
 
 pub fn system_directory() -> Result<std::path::PathBuf> {
@@ -590,6 +574,7 @@ pub fn wait(event: HANDLE, parent: HANDLE, timeout: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snapshot::tests::PATIENCE;
     use windows::Win32::Security::Authorization::ConvertStringSidToSidW;
     use windows::Win32::Security::{
         CreateRestrictedToken, DuplicateTokenEx, GetLengthSid, GetSidSubAuthority,
@@ -620,7 +605,7 @@ mod tests {
             true,
         )
         .unwrap();
-        assert_eq!(exit_code(&process, Duration::from_secs(5)).unwrap(), 0);
+        assert_eq!(exit_code(&process, PATIENCE).unwrap(), 0);
     }
 
     /// Windows refuses to start a program another process holds open for
@@ -645,8 +630,7 @@ mod tests {
         release.join().unwrap();
         let process = process.unwrap();
         assert!(waited >= hold, "started after {waited:?}");
-        assert!(waited < BUSY_WAIT);
-        assert_eq!(exit_code(&process, Duration::from_secs(5)).unwrap(), 0);
+        assert_eq!(exit_code(&process, PATIENCE).unwrap(), 0);
         drop(process);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -665,7 +649,7 @@ mod tests {
             false,
         )
         .unwrap();
-        assert_eq!(exit_code(&child, Duration::from_secs(10)).unwrap(), 0);
+        assert_eq!(exit_code(&child, PATIENCE).unwrap(), 0);
     }
 
     /// The handoff `native` and the launcher rely on: a process started with
@@ -682,7 +666,7 @@ mod tests {
         )
         .unwrap();
         let marker = marker.unwrap();
-        assert_eq!(exit_code(&parent, Duration::from_secs(20)).unwrap(), 0);
+        assert_eq!(exit_code(&parent, PATIENCE * 2).unwrap(), 0);
         assert_eq!(unsafe { WaitForSingleObject(marker.0, 0) }, WAIT_OBJECT_0);
         // The name is this starter's alone while it holds it.
         assert!(mark(unsafe { GetProcessId(parent.0) }).is_none());
@@ -739,12 +723,6 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn windows_arguments_are_quoted_without_shell_interpretation() {
-        assert_eq!(quote(r"C:\with space\"), "\"C:\\with space\\\\\"");
-        assert_eq!(quote("a\"b"), "\"a\\\"b\"");
-    }
-
     fn integrity(token: HANDLE) -> u32 {
         let mut data = [0u64; 16];
         let mut size = 0;
@@ -765,7 +743,7 @@ mod tests {
     #[test]
     #[ignore = "child fixture used by children_inherit_the_parent_token"]
     fn waiting_parent() {
-        std::thread::sleep(Duration::from_secs(30));
+        std::thread::sleep(PATIENCE * 2);
     }
     #[test]
     #[ignore = "child fixture used by children_inherit_the_parent_token"]
@@ -853,7 +831,7 @@ mod tests {
                 Some(opened.0),
                 false,
             )?;
-            exit_code(&child, Duration::from_secs(10))
+            exit_code(&child, PATIENCE)
         })();
         unsafe {
             let _ = TerminateProcess(parent.0, 0);

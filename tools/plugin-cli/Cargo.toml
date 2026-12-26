@@ -1,0 +1,18 @@
+[package]
+name = "argus-plugin-cli"
+description = "Makes, checks and updates Argus language plugins, by the rules Argus itself uses."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "argus-plugin"
+path = "src/main.rs"
+
+[dependencies]
+argus-app = { path = "../../crates/argus-app" }
+argus-plugin = { path = "../../crates/argus-plugin" }
+argus-view-logic = { path = "../../crates/argus-view-logic" }
+

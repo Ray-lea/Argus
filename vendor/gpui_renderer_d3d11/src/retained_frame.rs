@@ -3,6 +3,9 @@
 //! again, and the animated suffix over the prefix when it changed.
 use super::*;
 
+#[path = "prefix_upload.rs"]
+mod prefix_upload;
+
 /// How the last frame was drawn.
 pub(super) enum Last {
     /// Whole, from a scene without an animated suffix.
@@ -18,7 +21,12 @@ pub(super) enum Last {
         frame: u64,
     },
     /// Over the cached prefix; its prefix and suffix are in the resources.
-    Cached { opaque: bool },
+    Cached {
+        opaque: bool,
+        /// The snapshot and drawn frame include this region. The prefix
+        /// texture is valid only outside it until the next repair.
+        deferred: Option<RECT>,
+    },
 }
 
 /// How a frame begins in the render target.
@@ -302,7 +310,7 @@ impl D3D11Renderer {
     }
 
     /// A scene with a suffix from `animated_order` on that can change without
-    /// a paint (chart curves, load bars). Its prefix stays in a texture and is
+    /// a paint (chart curves). Its prefix stays in a texture and is
     /// repaired where it changed. The suffix is drawn over it when it changed
     /// or when its background has to be restored.
     #[allow(clippy::too_many_arguments)]
@@ -324,9 +332,6 @@ impl D3D11Renderer {
         let clear_color = if opaque { [1.0f32; 4] } else { [0.0f32; 4] };
         let (width, height) = (self.width, self.height);
         let prefix_key = (scene.paint_revision, animated_order, opaque);
-        static REPAIR: OnceLock<bool> = OnceLock::new();
-        let repair_enabled =
-            *REPAIR.get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_PREFIX_REPAIR").is_none());
         static COMPOSE: OnceLock<bool> = OnceLock::new();
         let compose_enabled = *COMPOSE
             .get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION").is_none());
@@ -334,7 +339,11 @@ impl D3D11Renderer {
         r.compose_prefix = false;
         // The last frame compares with this one when it was also drawn over
         // the cached prefix, on the same background.
-        let continued = matches!(r.last, Some(Last::Cached { opaque: was }) if was == opaque);
+        let continued = matches!(r.last, Some(Last::Cached { opaque: was, .. }) if was == opaque);
+        let deferred = match r.last {
+            Some(Last::Cached { deferred, .. }) if continued && r.prefix_key.is_none() => deferred,
+            _ => None,
+        };
         let same_prefix = r.prefix_key == Some(prefix_key);
         // The overlay planner already compared the prefix with this exact
         // texture. A scrolling pane can reuse both its snapshot and damage.
@@ -355,8 +364,7 @@ impl D3D11Renderer {
         // A separate foreground surface only needs the up-to-date prefix.
         // The swap chain is scratch for this pass. Its stale buffers and the
         // moving curves will be restored if a complete frame is shown later.
-        if repair_enabled
-            && only.is_some_and(|r| r.left >= r.right || r.top >= r.bottom)
+        if only.is_some_and(|r| r.left >= r.right || r.top >= r.bottom)
             && r.prefix_key.is_some_and(|key| key.2 == opaque)
             && let Some(scene_cache::Repair::Region(rect)) = locality
         {
@@ -376,6 +384,11 @@ impl D3D11Renderer {
                 (rect.right - rect.left) as u64 * (rect.bottom - rect.top) as u64;
             return Ok(());
         }
+        // A deferred region has never been published as a complete prefix.
+        // Repair it even if the scene has stopped moving or reverted.
+        let changing = matches!(locality, Some(scene_cache::Repair::Region(rect))
+            if (rect.right - rect.left) as u64 * (rect.bottom - rect.top) as u64 >= 256 * 1024);
+        let locality = prefix_upload::include_deferred(locality, deferred);
         let previous_generation = r.prefix_generation;
         let retain_scan = r.prefix_key.is_some_and(|key| key.2 == opaque)
             && self.direct_composition.as_ref().is_some_and(|c| {
@@ -395,9 +408,8 @@ impl D3D11Renderer {
                 > u64::from(width) * u64::from(height));
         let repair = locality.filter(|_| {
             !large
-                && repair_enabled
                 && r.prefix.is_some()
-                && r.prefix_key.is_some_and(|key| key.2 == opaque)
+                && (deferred.is_some() || r.prefix_key.is_some_and(|key| key.2 == opaque))
         });
         let repair_rect = match repair {
             Some(scene_cache::Repair::Region(rect)) => Some(rect),
@@ -405,12 +417,31 @@ impl D3D11Renderer {
         };
         let reuse_prefix = same_prefix || matches!(repair, Some(scene_cache::Repair::Unchanged));
         let reuse_background = same_prefix || repair.is_some();
+        // A full redraw can be cheaper than a wide scissor. Its bounding box
+        // would also force subsequent flip buffers to restore the whole window.
+        // Only refine it when both snapshots describe the same cached surface.
+        let sparse = if continued
+            && partial
+            && !reuse_background
+            && !scroll_moving
+            && r.prefix.is_some()
+            && r.prefix_key.is_some_and(|key| key.2 == opaque)
+        {
+            snapshot
+                .as_ref()
+                .zip(r.prefix_snapshot.as_ref())
+                .and_then(|(now, old)| now.sparse_changes(old, width, height, &self.fresh))
+        } else {
+            None
+        };
         report.step("prefix");
         // What this frame changes from the last one drawn.
         let mut change = if !continued {
             Damage::Full
         } else if same_prefix {
             Damage::NONE
+        } else if let Some(rects) = &sparse {
+            Damage::Rects(rects.clone())
         } else {
             match locality {
                 Some(scene_cache::Repair::Unchanged) => Damage::NONE,
@@ -446,6 +477,7 @@ impl D3D11Renderer {
         // What the back buffer must have drawn anew: this frame's change and
         // what it missed of the frames since it was last drawn.
         let mut restore = r.frames.stale();
+        let stale_full = matches!(restore, Damage::Full);
         restore.extend(&change);
         if !partial || !reuse_background {
             restore = Damage::Full;
@@ -485,7 +517,7 @@ impl D3D11Renderer {
         };
         // Composed images restore their own background; only the rest of the
         // suffix and the changed regions are copied from the prefix.
-        let base = match &composed {
+        let mut base = match &composed {
             Some(plan) => {
                 let mut regions = Damage::Rects(plan.restore.clone());
                 regions.extend(&restore);
@@ -493,6 +525,31 @@ impl D3D11Renderer {
             }
             None => needed,
         };
+        if crate::frame_trace::enabled() {
+            let flags = [
+                matches!(base, Damage::Full),
+                stale_full,
+                matches!(change, Damage::Full),
+                !partial,
+                !reuse_background,
+                !continued,
+                locality.is_none(),
+                large,
+                suffix_damage.is_none(),
+                repair_rect.is_some(),
+                draw_suffix,
+                same_prefix,
+                sparse.is_some(),
+            ];
+            crate::frame_trace::record(
+                22,
+                flags
+                    .iter()
+                    .enumerate()
+                    .fold(0, |v, (i, b)| v | (u64::from(*b) << i)),
+            );
+            crate::frame_trace::record(24, base.pixels(width, height));
+        }
         // Over a run of complete paints for changes that are not local, or
         // while a scroll container actively moves, the next frame repaints the
         // scrolled content again: skip saving a full-window prefix copy until
@@ -504,17 +561,37 @@ impl D3D11Renderer {
         // prefix's own primitives, uploading only those that reach it, and
         // copies just the repaired rectangle into the cache.
         let complete = draw_suffix || !reuse_background;
+        // The redraw can absorb narrow restore strips. Only the original
+        // repair changed in the saved prefix and needs copying back.
+        let repaint = if complete && reuse_background {
+            repair_rect.map(|rect| base.omit_repair(rect, composed.is_none(), width, height))
+        } else {
+            repair_rect
+        };
         let redraw = match &restore {
             Damage::Rects(rects) if !complete => Some(passes(rects)),
             _ => None,
         };
         report.reused = reuse_background;
+        // A zoom repaints the plot at the next tick. Avoid writing the same
+        // large rectangle back after every draw. Readers needing a complete
+        // prefix (a composed suffix or an active tree) still get it now.
+        let defer = changing
+            && complete
+            && draw_suffix
+            && repair_rect.is_some()
+            && composed.is_none()
+            && partial
+            && only.is_none()
+            && !scroll_moving
+            && self
+                .direct_composition
+                .as_ref()
+                .is_some_and(|c| !c.charts.active() && !c.charts.is_software());
         report.suffix = draw_suffix;
         report.repaired_pixels = match &redraw {
             Some(_) => restore.pixels(width, height),
-            None => {
-                repair_rect.map_or(0, |r| (r.right - r.left) as u64 * (r.bottom - r.top) as u64)
-            }
+            None => repaint.map_or(0, |r| (r.right - r.left) as u64 * (r.bottom - r.top) as u64),
         };
         report.step("plan");
         self.pre_draw(
@@ -527,9 +604,24 @@ impl D3D11Renderer {
         )?;
         self.timing_mark(1);
         report.step("base");
+        // Compact only after computing damage against the original snapshots.
+        // Both passes use a single upload with the suffix rebased to match.
+        let scratch = repaint
+            .filter(|_| complete && draw_suffix && primitive_count(scene) >= 256)
+            .and_then(|rect| self.compact_prefix(scene, batches, prefix_end, rect));
+        let (upload, draws, split) = if let Some((local, list, end)) = &scratch {
+            report.local = Some((primitive_count(local), primitive_count(scene)));
+            self.pipelines.uploaded_revision = None;
+            (local, list.as_slice(), *end)
+        } else {
+            (scene, batches, prefix_end)
+        };
         if complete {
-            self.upload_scene_buffers(scene)?;
-            self.prepare_batches(batches)?;
+            self.upload_scene_buffers(upload)?;
+            if scratch.is_some() {
+                self.pipelines.uploaded_revision = None;
+            }
+            self.prepare_batches(draws)?;
             self.timing_mark(2);
             report.step("upload");
         }
@@ -544,18 +636,29 @@ impl D3D11Renderer {
             }
         } else if let Some(rect) = repair_rect {
             if complete {
-                self.clear_and_scissor(rect, &clear_color)?;
-                self.draw_batches(scene, batches, 0..prefix_end)?;
+                let rect = repaint.unwrap_or(rect);
+                let covered =
+                    scratch.is_some() && prefix_upload::solid_cover(upload, &draws[..split], rect);
+                self.set_repair_scissor(rect, (!covered).then_some(&clear_color))?;
+                self.draw_batches(upload, draws, 0..split)?;
                 self.restore_rasterizer();
             } else {
                 report.local =
                     self.draw_region(scene, &batches[..prefix_end], &[rect], &clear_color, report)?;
             }
-            self.save_scene_prefix(prefix_key, Some(rect))?;
+            if !defer {
+                self.save_scene_prefix(prefix_key, Some(rect))?;
+            }
         } else if !reuse_background {
             self.draw_batches(scene, batches, 0..prefix_end)?;
             if keep_complete {
-                self.save_scene_prefix(prefix_key, None)?;
+                if let Some(rects) = sparse {
+                    for rect in rects {
+                        self.save_scene_prefix(prefix_key, Some(rect))?;
+                    }
+                } else {
+                    self.save_scene_prefix(prefix_key, None)?;
+                }
             }
         }
         self.timing_mark(3);
@@ -564,8 +667,12 @@ impl D3D11Renderer {
             if composed.is_some() {
                 self.compose_suffix()?;
             }
-            self.draw_batches(scene, batches, prefix_end..batches.len())?;
+            self.draw_batches(upload, draws, split..draws.len())?;
             report.step("suffixDrawn");
+        }
+        if let Some((local, list, _)) = scratch {
+            self.local = local;
+            self.local_batches = list;
         }
         let r = self.resources.as_mut().context("resources missing")?;
         let intact = !suffix_changed
@@ -603,13 +710,19 @@ impl D3D11Renderer {
             comp.charts
                 .advance_scan(previous_generation, r.prefix_generation);
         }
-        if repair.is_some() {
+        if defer {
+            r.prefix_key = None;
+            r.backdrop_damage = None;
+        } else if repair.is_some() {
             r.prefix_key = Some(prefix_key);
         } else if !reuse_background && !keep_complete {
             r.prefix_key = None;
         }
         r.streak = !reuse_background && (locality.is_none() || large);
-        r.last = Some(Last::Cached { opaque });
+        r.last = Some(Last::Cached {
+            opaque,
+            deferred: repair_rect.filter(|_| defer),
+        });
         r.frames.drew(change);
         r.present_dirty = present_regions(partial, &r.frames.unpresented);
         report.step("record");
@@ -675,7 +788,7 @@ impl D3D11Renderer {
                     .collect::<Vec<_>>()
             });
             for (pass, rect) in rects.iter().enumerate() {
-                self.clear_and_scissor(*rect, clear_color)?;
+                self.set_repair_scissor(*rect, Some(clear_color))?;
                 let bit = (pass < 8).then_some(1u8 << pass).unwrap_or(0);
                 self.draw_batches_filtered(
                     draw_scene,
@@ -693,9 +806,9 @@ impl D3D11Renderer {
         result
     }
 
-    /// Clears `rect` and confines the following draws to it until
-    /// [`restore_rasterizer`](Self::restore_rasterizer).
-    fn clear_and_scissor(&mut self, rect: RECT, clear_color: &[f32; 4]) -> Result<()> {
+    /// Confine draws to the repair. Omit the clear only when the first
+    /// primitive overwrites the entire scissor with opaque pixels.
+    fn set_repair_scissor(&mut self, rect: RECT, clear_color: Option<&[f32; 4]>) -> Result<()> {
         let r = self.resources.as_ref().context("resources missing")?;
         let ctx = &self
             .devices
@@ -703,17 +816,19 @@ impl D3D11Renderer {
             .context("devices missing")?
             .device_context;
         unsafe {
-            ctx.cast::<ID3D11DeviceContext1>()?.ClearView(
-                r.render_target_view
-                    .as_ref()
-                    .context("render target view missing")?,
-                clear_color,
-                Some(&[rect]),
-            );
+            if let Some(clear_color) = clear_color {
+                ctx.cast::<ID3D11DeviceContext1>()?.ClearView(
+                    r.render_target_view
+                        .as_ref()
+                        .context("render target view missing")?,
+                    clear_color,
+                    Some(&[rect]),
+                );
+                self.work.clears += 1;
+            }
             ctx.RSSetState(&r.prefix_scissor);
             ctx.RSSetScissorRects(Some(&[rect]));
         }
-        self.work.clears += 1;
         Ok(())
     }
 

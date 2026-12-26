@@ -1,0 +1,88 @@
+{
+  "state": {
+    "running": "In esecuzione",
+    "stopped": "Arrestato",
+    "startPending": "Avvio in corso",
+    "stopPending": "Arresto in corso",
+    "paused": "In pausa",
+    "pausePending": "Sospensione in corso",
+    "continuePending": "Ripresa in corso"
+  },
+  "startType": {
+    "auto": "Automatico",
+    "autoDelayed": "Automatico (avvio ritardato)",
+    "manual": "Manuale",
+    "disabled": "Disabilitato",
+    "boot": "Avvio",
+    "system": "Sistema",
+    "pending": "{type} dopo il riavvio"
+  },
+  "filter": {
+    "all": "Tutti",
+    "running": "In esecuzione",
+    "stopped": "Arrestati"
+  },
+  "search": "Cerca nome, descrizione o PID",
+  "control": {
+    "start": "Avvia servizio",
+    "stop": "Arresta servizio",
+    "restart": "Riavvia servizio",
+    "openConsoleTitle": "Apri la console Servizi di Windows"
+  },
+  "menu": {
+    "startType": "Tipo di avvio: {type}"
+  },
+  "delete": {
+    "title": "Eliminare il servizio {name}?",
+    "body": "Il servizio {service} e le relative impostazioni verranno rimossi. L'operazione non può essere annullata; i file di programma del servizio vengono mantenuti.",
+    "running": "Il servizio non è ancora stato arrestato; Windows lo rimuoverà una volta arrestato.",
+    "system": "L'eseguibile del servizio si trova nella cartella di Windows. L'eliminazione del servizio potrebbe disattivare funzionalità di sistema o impedire l'avvio di Windows.",
+    "done": "Servizio {name} eliminato.",
+    "pending": "Il servizio {name} è contrassegnato per l'eliminazione. Windows lo rimuoverà una volta arrestato e quando nessun altro programma lo starà usando.",
+    "error": {
+      "accessDenied": "Accesso negato: impossibile eliminare il servizio {name}. Attivare il servizio privilegiato nelle Impostazioni oppure eseguire Argus come amministratore.",
+      "notFound": "Servizio {name} non trovato.",
+      "refused": "Impossibile eliminare il servizio {name}.",
+      "serviceOutdated": "Accesso negato: impossibile eliminare il servizio {name}. La versione del servizio privilegiato non è compatibile; aggiornare il servizio e riprovare.",
+      "generic": "Impossibile eliminare il servizio {name}: {error}",
+      "accessDeniedPrivileged": "Windows ha negato la richiesta di eliminare il servizio «{name}». Windows o un software di sicurezza potrebbe proteggere questo servizio."
+    }
+  },
+  "copied": {
+    "name": "nome servizio"
+  },
+  "column": {
+    "display": "Servizio",
+    "startType": "Tipo di avvio",
+    "description": "Descrizione"
+  },
+  "loading": "Lettura servizi in corso…",
+  "noMatch": "Nessun servizio corrispondente",
+  "clearFilter": "Cancella filtri",
+  "summary": "{running} su {total} in esecuzione",
+  "manageHint": "La gestione della maggior parte dei servizi richiede il servizio privilegiato o i diritti di amministratore.",
+  "packaged": {
+    "title": "Cambiare il tipo di avvio nel registro?",
+    "body": "Windows ha negato la modifica del tipo di avvio per il servizio pacchettizzato «{name}». Argus può salvare «{type}» nella chiave del registro di sistema del servizio.\n\nL'elenco dei servizi mostra quando è necessario un riavvio di Windows. Un aggiornamento dell'app potrebbe ripristinare il tipo di avvio precedente.",
+    "confirm": "Scrivi nel registro",
+    "done": "Tipo di avvio scritto nel registro."
+  },
+  "error": {
+    "accessDenied": "Autorizzazione negata per il servizio «{name}». Abilitare il servizio privilegiato nelle Impostazioni oppure eseguire Argus come amministratore.",
+    "notFound": "Servizio {name} non trovato.",
+    "refused": "Argus non può modificare il servizio {name}.",
+    "serviceOutdated": "Impossibile modificare il servizio {name}: accesso negato. La versione del servizio privilegiato non è compatibile; aggiornare il servizio e riprovare.",
+    "accessDeniedPrivileged": "Windows ha negato la modifica al servizio «{name}». Windows o un software di sicurezza potrebbe proteggere questo servizio."
+  },
+  "failed": {
+    "start": "Impossibile avviare il servizio {name}: {error}",
+    "stop": "Impossibile arrestare il servizio {name}: {error}",
+    "restart": "Impossibile riavviare il servizio {name}: {error}",
+    "startType": "Impossibile cambiare il tipo di avvio del servizio {name}: {error}"
+  },
+  "cause": {
+    "notFound": "Servizio non trovato.",
+    "refused": "Argus non consente questa operazione sul servizio.",
+    "accessDeniedPrivileged": "Windows ha negato l'operazione. Windows o un software di sicurezza potrebbe proteggere questo servizio."
+  }
+}

@@ -234,12 +234,23 @@ impl Desktop {
                 "aboutScroll":{"max":about_max,"offset":about_offset,"canScroll":about_max > 0.5,
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
                 "settingsScrollY":f32::from(self.nav.settings_rail.scroll.max_offset().y),"settingsTop":self.nav.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
+            layout["rules"] = self.rules_state();
+            layout["editor"] = self.editor_state(cx);
             layout["keyboardFocus"] = json!(self.keyboard_focus_state(window, cx));
+            layout["typeGroups"] = json!({
+                "mode": self.type_grouping().key(),
+                "headings": self.process.rows.iter().filter(|row| row.section.is_some() && row.user.is_none()).map(|row| json!({"key": row.key, "title": row.title, "count": row.entry_count(), "expanded": row.expanded})).collect::<Vec<_>>(),
+            });
             // The details pane's saved mode, and whether it shows now: a
-            // hidden one shows for a row whose details were asked for.
+            // hidden one shows for a row whose details were asked for. What
+            // it is about and how opaque, while it takes its place: it keeps
+            // both until it has faded out.
+            let fade = &self.charts.pane_fade;
             layout["details"] = json!({
                 "mode": self.process.details_mode.key(),
                 "shown": self.details_shown(),
+                "opacity": fade.pane_opacity(),
+                "subject": fade.subject().map(|subject| subject.id().to_owned()),
             });
             // The rows picked together with the selected one (`picks`).
             layout["pickedRows"] = json!(
@@ -267,6 +278,7 @@ impl Desktop {
                 Value::Null
             };
             layout["watchAction"] = json!(self.trace.watch_action);
+            layout["languagePlugins"] = self.overlay.plugins.test_state();
             layout["inspector"] = self.inspector_test_state(cx);
             // What a copy put in place of the clipboard (`Desktop::copy_text`).
             layout["lastCopy"] = json!(
@@ -297,6 +309,7 @@ impl Desktop {
                     f32::from(pick.right()) <= f32::from(more.left()) + 0.5
                         && (f32::from(pick.top()) - f32::from(more.top())).abs() < 0.5
                 });
+            layout["pageDirection"] = json!(self.nav.page_direction);
             layout["pageBar"] = json!({
                 "level": level,
                 "tabIcons": tab_icons,

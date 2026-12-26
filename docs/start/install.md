@@ -90,7 +90,7 @@ Get-FileHash .\Argus_<版本>_arm64-setup.exe -Algorithm SHA256
 免安装版的处理方式取决于开启过的系统组件：
 
 - 未开启特权服务、管理员运行、任务管理器替换与开机自启时，退出后直接删除程序文件即可。
-- 已开启上述任意一项时，请勿直接删除程序文件或 `C:\Program Files\Argus Privileged`。先在免安装版的**设置 → 权限**或**关于**页单击**清理系统组件**，按提示一次完成任务管理器恢复、特权服务卸载、管理员运行计划任务与开机自启的清理（可按需勾选同时删除应用数据），再退出并删除程序文件。
+- 已开启上述任意一项时，请勿直接删除程序文件或 `C:\Program Files\Argus Privileged`。先在免安装版的**设置 → 权限**或**关于**页单击**清理系统组件**，按提示一次完成任务管理器恢复、特权服务卸载、管理员运行计划任务与开机自启的清理（可按需勾选同时删除应用数据；删除后，退出前所做的设置更改不再保存），再退出并删除程序文件。
 - 已误删程序文件且此前开启过任务管理器替换时，可运行 `C:\Program Files\Argus Privileged\argus-taskmgr-recover.exe` 恢复 Windows 任务管理器，或重新下载免安装版在设置中完成清理。
 
 **清理系统组件**的范围如下：
@@ -108,6 +108,7 @@ Get-FileHash .\Argus_<版本>_arm64-setup.exe -Algorithm SHA256
 | --- | --- |
 | 设置与界面偏好 | `%APPDATA%\dev.argus.taskmanager` |
 | 历史记录 | `%LOCALAPPDATA%\dev.argus.taskmanager\history`，可在设置中更改 |
+| 语言插件 | `%LOCALAPPDATA%\dev.argus.taskmanager\plugins\language` |
 | 数字签名的校验结果 | `%LOCALAPPDATA%\dev.argus.taskmanager\signatures.json` |
 | 诊断日志 | `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics` |
 

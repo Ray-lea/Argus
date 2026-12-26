@@ -21,7 +21,6 @@
 !define /ifndef SS_CENTER 0x1
 !define /ifndef SS_PATHELLIPSIS 0x8000
 !define /ifndef STM_SETICON 0x170
-!define /ifndef STM_SETIMAGE 0x172
 !define /ifndef PBM_SETBARCOLOR 0x409
 !define /ifndef PBM_SETBKCOLOR 0x2001
 !define /ifndef PBS_SMOOTH 0x1

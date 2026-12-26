@@ -8,9 +8,9 @@ body:
       value: |
         **读数异常报告必须附上诊断日志，未提供日志的 Issue 将直接关闭。/ Diagnostic logs are required. Issues without logs will be closed directly.**
 
-        用于 Argus 显示的数值错误、缺失或与对照工具不一致。功能失效、显示错位或 Argus 自身占用过高请使用“缺陷报告”。提交前请搜索已有的 Issue。可使用中文或英文。
+        用于 Argus 显示的数值错误、缺失或与对照工具不一致。Argus 提示“尚未适配”或“未识别”时，请使用“硬件适配”。功能失效、显示错位或 Argus 自身占用过高请使用“缺陷报告”。提交前请搜索已有的 Issue。可使用中文或英文。
 
-        Use this form when a value in Argus is wrong, missing or different from a reference tool. For a failure, a layout problem or high resource use by Argus, use "Bug report". Search the existing issues first. Write in Chinese or English.
+        Use this form when a value in Argus is wrong, missing or different from a reference tool. If Argus says that hardware is "not supported yet" or "not recognized", use "Hardware support". For a failure, a layout problem or high resource use by Argus, use "Bug report". Search the existing issues first. Write in Chinese or English.
   - type: textarea
     id: reading
     attributes:

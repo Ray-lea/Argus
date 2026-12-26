@@ -26,8 +26,11 @@ pub(crate) struct DirectXAtlas {
 #[path = "atlas_pages.rs"]
 mod atlas_pages;
 
+#[path = "atlas_upload.rs"]
+mod atlas_upload;
+
 const SHARED_PAGE_SIDE: i32 = 1024;
-const MAX_SPARE_PAGES: usize = 8;
+const MAX_SPARE_PAGES: usize = 16;
 const MAX_SPARE_BYTES: u64 = 16 << 20;
 
 // Both image formats share one index space; each page holds only one format.
@@ -50,9 +53,10 @@ struct DirectXAtlasTextures {
     monochrome_textures: AtlasTextureList<DirectXAtlasTexture>,
     polychrome_textures: AtlasTextureList<DirectXAtlasTexture>,
     subpixel_textures: AtlasTextureList<DirectXAtlasTexture>,
-    // Empty image pages, detached from the live atlas until an upload in this
-    // batch needs a page of the same format and physical dimensions.
+    // Empty pages are detached until an upload of the same format and
+    // physical dimensions needs them. See atlas_pages for the expiry policy.
     spares: Vec<DirectXAtlasTexture>,
+    staging: Option<atlas_upload::Staging>,
     recycle_pages: bool,
     // Tiles uploaded since the renderer last took them. A recycled page or a
     // freed slot gives the next image the id of the one it replaces.
@@ -68,6 +72,7 @@ struct DirectXAtlasTexture {
     texture: ID3D11Texture2D,
     view: [Option<ID3D11ShaderResourceView>; 1],
     live_atlas_keys: u32,
+    returned: Option<std::time::Instant>,
 }
 
 impl DirectXAtlas {
@@ -92,6 +97,7 @@ impl DirectXAtlas {
             polychrome_textures: Default::default(),
             subpixel_textures: Default::default(),
             spares: Vec::new(),
+            staging: None,
             recycle_pages: false,
             fresh: Default::default(),
         });
@@ -166,7 +172,7 @@ impl DirectXAtlas {
         (lock.backend.upload_calls, lock.backend.upload_bytes)
     }
 
-    /// Release unmatched pages before presentation. Hidden or resizing
+    /// Release expired pages before presentation. Hidden or resizing
     /// windows also stop collecting them until the next draw.
     pub(crate) fn finish_page_updates(&self, visible: bool) {
         self.state.lock().backend.finish_page_updates(visible);
@@ -218,14 +224,17 @@ impl AtlasBackend for DirectXAtlasTextures {
             let tile = self
                 .allocate(size, kind, is_image)
                 .ok_or_else(|| anyhow::anyhow!("failed to allocate"))?;
-            let texture = self
-                .texture(tile.texture_id)
-                .ok_or_else(|| anyhow::anyhow!("allocated tile refers to a missing texture"))?;
-            let Some(uploaded) = texture.upload(&self.device_context, tile.bounds, bytes) else {
+            crate::frame_trace::record(25, tile.texture_id.index as u64);
+            let uploaded = self.stage_large_tile(&tile, bytes).or_else(|| {
+                self.texture(tile.texture_id)?
+                    .upload(&self.device_context, tile.bounds, bytes)
+            });
+            let Some(uploaded) = uploaded else {
                 // Do not publish a stale image when the replacement upload is incomplete.
                 self.remove(tile);
                 anyhow::bail!("atlas upload has fewer bytes than the tile requires");
             };
+            crate::frame_trace::record(26, uploaded as u64);
             if image_kind(kind)
                 && let Some(rows) = &mut self.chart_rows
             {
@@ -294,6 +303,7 @@ impl AtlasBackend for DirectXAtlasTextures {
                         <= MAX_SPARE_BYTES
                 {
                     texture.allocator.clear();
+                    texture.returned = texture.wide_mask().then(std::time::Instant::now);
                     texture.accounting = crate::memory_stats::Page::new(None, texture.bytes());
                     self.spares.push(texture);
                 } else {
@@ -341,11 +351,8 @@ fn ink_rows(
 impl DirectXAtlasTextures {
     fn finish_page_updates(&mut self, visible: bool) {
         self.recycle_pages = visible;
-        for page in self.spares.drain(..) {
-            self.polychrome_textures
-                .free_list
-                .push(page.id.index as usize);
-        }
+        self.retire_staging(visible);
+        self.retire_pages(visible);
     }
 
     fn allocate(
@@ -402,6 +409,7 @@ impl DirectXAtlasTextures {
             })
         {
             let mut page = self.spares.swap_remove(i);
+            page.returned = None;
             let index = page.id.index as usize;
             // A spare is empty, so it can change between images and glyphs.
             page.is_image = is_image;
@@ -449,6 +457,10 @@ impl DirectXAtlasTextures {
             MiscFlags: 0,
         };
         let mut texture: Option<ID3D11Texture2D> = None;
+        crate::frame_trace::record(
+            27,
+            (texture_desc.Width as u64) << 32 | texture_desc.Height as u64,
+        );
         unsafe {
             // This only returns None if the device is lost, which we will recreate later.
             // So it's ok to return None here.
@@ -457,6 +469,7 @@ impl DirectXAtlasTextures {
                 .ok()?;
         }
         let texture = texture.unwrap();
+        crate::frame_trace::record(28, 0);
 
         let texture_list = match kind {
             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
@@ -490,6 +503,7 @@ impl DirectXAtlasTextures {
             texture,
             view,
             live_atlas_keys: 0,
+            returned: None,
         };
         // Publish an atlas page only once it contains its first tile.
         atlas_texture.trace_page("create");

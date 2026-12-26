@@ -1,5 +1,56 @@
 //! The window bitmap shared by complete frames and moving chart trees.
 use super::*;
+use std::time::{Duration, Instant};
+
+/// The first complete frame replaces the tree in one compositor transaction.
+/// Give a replacement tree time to arrive, but bound the number of extra
+/// bitmap copies during a sustained repaint. Avoid adding the root fence to
+/// the frame that just uploaded new atlas tiles.
+pub(super) struct Handoff {
+    start: Instant,
+    frames: u16,
+}
+
+impl Handoff {
+    const COPY_LIMIT: u16 = 48;
+    const TIME_LIMIT: Duration = Duration::from_secs(2);
+
+    pub(super) fn new() -> Self {
+        Self {
+            start: Instant::now(),
+            frames: 0,
+        }
+    }
+
+    pub(super) fn committed(&mut self) {
+        self.frames = self.frames.saturating_add(1);
+    }
+
+    pub(super) fn due(&self, uploaded: bool, software: bool) -> bool {
+        self.start.elapsed() >= Self::TIME_LIMIT
+            || (!software && !uploaded && self.frames >= Self::COPY_LIMIT)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Handoff;
+
+    #[test]
+    fn handoff_preserves_short_bursts_and_avoids_uploads_until_timeout() {
+        let mut flat = Handoff::new();
+        for _ in 0..Handoff::COPY_LIMIT {
+            assert!(!flat.due(false, false));
+            flat.committed();
+        }
+        assert!(flat.due(false, false));
+        assert!(!flat.due(true, false));
+        assert!(!flat.due(false, true));
+        flat.start -= Handoff::TIME_LIMIT;
+        assert!(flat.due(true, false));
+        assert!(flat.due(true, true));
+    }
+}
 
 #[derive(Clone)]
 pub(super) struct WindowBitmap {
