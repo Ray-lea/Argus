@@ -1,0 +1,117 @@
+{
+  "loadingProcesses": "Đang đọc tiến trình…",
+  "nav": {
+    "expand": "Mở rộng điều hướng",
+    "collapse": "Thu gọn điều hướng",
+    "resize": "Đổi kích thước điều hướng"
+  },
+  "page": {
+    "processes": "Tiến trình",
+    "performance": "Hiệu năng",
+    "services": "Dịch vụ",
+    "startup": "Khởi động",
+    "network": "Kết nối",
+    "history": "Lịch sử",
+    "components": "Thành phần",
+    "settings": "Cài đặt",
+    "about": "Giới thiệu"
+  },
+  "pageTitle": "{page} (Ctrl+{key})",
+  "elevation": {
+    "admin": "Quản trị viên",
+    "service": "Dịch vụ đặc quyền",
+    "standard": "Người dùng chuẩn"
+  },
+  "interval": {
+    "label": "Tốc độ làm mới",
+    "option": "Mỗi {seconds} giây"
+  },
+  "background": {
+    "notice": {
+      "minimized": "Khi cửa sổ thu nhỏ, Argus làm mới mỗi {to} giây thay vì mỗi {from} giây để tiết kiệm tài nguyên.",
+      "tray": "Khi Argus ở trong khay hệ thống, ứng dụng làm mới mỗi {to} giây thay vì mỗi {from} giây để tiết kiệm tài nguyên.",
+      "adjust": "Điều chỉnh",
+      "quiet": "Không nhắc lại"
+    }
+  },
+  "pause": "Tạm dừng cập nhật",
+  "resume": "Tiếp tục cập nhật",
+  "window": {
+    "onTop": "Luôn ở trên cùng",
+    "onTopOff": "Tắt luôn ở trên cùng"
+  },
+  "more": {
+    "label": "Thêm thao tác",
+    "runTask": "Chạy tác vụ mới…",
+    "fileLock": "Tìm tiến trình đang dùng tệp…",
+    "fileLockDetail": "Hoặc thả tệp",
+    "rules": "Quy tắc tiến trình…",
+    "exportCsv": "Xuất trang hiện tại ra CSV…",
+    "csvFile": "Tệp CSV",
+    "csvSaved": "Đã xuất tệp CSV.",
+    "csvFailed": "Không thể lưu tệp CSV. Kiểm tra xem thư mục có thể ghi và tệp không đang được sử dụng.",
+    "csvRows": "{count} hàng"
+  },
+  "details": {
+    "label": "Ngăn chi tiết",
+    "mode": {
+      "open": "Luôn hiển thị",
+      "auto": "Hiển thị khi chọn tiến trình",
+      "closed": "Ẩn"
+    },
+    "current": "Ngăn chi tiết: {mode}",
+    "next": "Nhấp cho “{mode}”; nhấp chuột phải để chọn"
+  },
+  "search": {
+    "processes": "Tìm tên, PID, đường dẫn hoặc dịch vụ",
+    "short": "Tìm kiếm",
+    "clear": "Xóa tìm kiếm"
+  },
+  "viewMode": {
+    "apps": {
+      "label": "Ứng dụng"
+    },
+    "tree": {
+      "label": "Cây"
+    },
+    "list": {
+      "label": "Danh sách"
+    },
+    "treemap": {
+      "label": "Phân bố"
+    }
+  },
+  "status": {
+    "threads": "Luồng",
+    "handles": "Handle",
+    "cached": "Đã lưu đệm",
+    "pagedPool": "Paged pool",
+    "uptime": "Thời gian hoạt động",
+    "orderHeld": "Đã tạm dừng sắp xếp",
+    "orderHeldHint": "Con trỏ đang ở trên danh sách tiến trình: các hàng giữ nguyên vị trí khi chỉ số cập nhật và sẽ sắp xếp lại khi con trỏ rời khỏi danh sách.",
+    "paused": "Đã tạm dừng cập nhật",
+    "holdHint": "Giữ Ctrl trên trang Tiến trình hoặc Hiệu năng để tạm dừng nhanh",
+    "interval": "Cập nhật mỗi {seconds} giây",
+    "version": "v{version}",
+    "versionHint": "Argus {version} · {build}\nNhấp để xem có gì mới trong phiên bản này; nhấp chuột phải để sao chép số phiên bản"
+  },
+  "star": {
+    "title": "Gắn sao Argus trên GitHub",
+    "body": "Argus miễn phí và mã nguồn mở. Một ngôi sao trên GitHub giúp nhiều người biết đến hơn và duy trì việc phát triển.",
+    "open": "Gắn sao trên GitHub",
+    "quiet": "Không nhắc lại",
+    "off": "Đã tắt lời nhắc gắn sao. Có thể bật lại trong Cài đặt.",
+    "settings": "Mở Cài đặt"
+  },
+  "portable": {
+    "title": "Đây là phiên bản portable",
+    "body": "Bản portable không có cập nhật trong ứng dụng, lối tắt menu Start hoặc mục gỡ cài đặt Windows. Nếu bạn bật dịch vụ đặc quyền, khởi động với quyền quản trị viên hoặc thay thế Trình quản lý tác vụ, hãy dọn dẹp chúng trong Cài đặt trước khi xóa tệp thực thi; nên dùng trình cài đặt cho sử dụng hằng ngày (cài đặt và lịch sử vẫn được giữ nguyên).",
+    "website": "Tải từ trang web",
+    "github": "Tải từ GitHub"
+  },
+  "pickWindow": {
+    "label": "Tìm tiến trình của cửa sổ",
+    "hint": "Nhấn và kéo vào một cửa sổ, sau đó thả ra để định vị tiến trình của nó",
+    "dragNotice": "Nhấn và kéo tâm ngắm vào cửa sổ mục tiêu, sau đó thả ra để định vị tiến trình của nó."
+  }
+}

@@ -12,9 +12,9 @@ use std::{
 
 /// The interface languages, as their folders in `locales/` are named, in the
 /// order of `argus_core::i18n::Locale::ALL`.
-pub const LANGUAGES: [&str; 15] = [
+pub const LANGUAGES: [&str; 16] = [
     "zh-CN", "zh-TW", "en-US", "es-ES", "de-DE", "ja-JP", "ko-KR", "fr-FR", "ru-RU", "tr-TR",
-    "pt-BR", "it-IT", "he-IL", "uk-UA", "ar-SA",
+    "pt-BR", "it-IT", "he-IL", "uk-UA", "ar-SA", "vi-VN",
 ];
 
 /// Packs the catalogs `locales/<language>/<file>.json`, given with what comes

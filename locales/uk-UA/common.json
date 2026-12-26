@@ -74,7 +74,8 @@
     "itIT": "Italiano",
     "heIL": "עברית",
     "ukUA": "Українська",
-    "arSA": "العربية"
+    "arSA": "العربية",
+    "viVN": "Tiếng Việt"
   },
   "build": {
     "development": "Тестова збірка",

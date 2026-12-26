@@ -1,0 +1,73 @@
+{
+  "title": "Chạy tác vụ mới",
+  "description": "Mở một ứng dụng, thư mục hoặc tài liệu. Hỗ trợ các tham số khởi chạy.",
+  "command": "Mở",
+  "placeholder": "explorer.exe hoặc đường dẫn ứng dụng",
+  "browse": "Duyệt…",
+  "administrator": "Chạy với quyền quản trị viên",
+  "administratorHint": "Cần có xác nhận của Windows trước khi khởi chạy.",
+  "run": "Chạy",
+  "running": "Đang bắt đầu…",
+  "waiting": "Đang chờ Windows hoàn tất khởi chạy tác vụ hoặc yêu cầu xác nhận.",
+  "started": "Đã gửi tác vụ mới.",
+  "code": "Mã lỗi: {code}",
+  "explorer": {
+    "title": "Khởi động lại Windows Explorer",
+    "restart": "Khởi động lại",
+    "confirm": "Màn hình nền và thanh tác vụ sẽ biến mất trong giây lát. Các cửa sổ Explorer và thao tác tệp đang diễn ra có thể bị ảnh hưởng.",
+    "restarting": "Đang khởi động lại Windows Explorer…",
+    "done": "Đã khởi động lại Windows Explorer. Màn hình nền và thanh tác vụ đã sẵn sàng.",
+    "recover": "Chạy Windows Explorer",
+    "errorCode": "{error} ({code})",
+    "error": {
+      "stale": "Windows Explorer đã thoát hoặc thay đổi. Hãy làm mới danh sách và thử lại.",
+      "unsupported": "Phiên bản Explorer này không hỗ trợ khởi động lại an toàn. Nó chưa bị đóng.",
+      "permission": "Không thể truy cập Explorer của màn hình nền hiện tại. Nó chưa bị đóng.",
+      "prepare": "Không thể chuẩn bị môi trường khởi động lại Explorer. Nó chưa bị đóng.",
+      "shutdown": "Windows Explorer chưa khởi động lại xong. Hãy thử lại sau ít phút.",
+      "restore": "Windows Explorer chưa được khôi phục. Chọn Chạy Windows Explorer để mở lại.",
+      "busy": "Windows Explorer đang được khởi động lại. Hãy thử lại sau ít phút."
+    }
+  },
+  "error": {
+    "invalid": "Nhập tên ứng dụng, đường dẫn hoặc lệnh hợp lệ, tối đa 8192 ký tự.",
+    "emptyUser": "Nhập tên người dùng mục tiêu hợp lệ (như DOMAIN\\User hoặc tài khoản cục bộ).",
+    "cancelled": "Xác nhận của Windows đã bị hủy. Tác vụ chưa được khởi chạy.",
+    "notFound": "Không thể tìm thấy ứng dụng hoặc đường dẫn. Kiểm tra nội dung nhập hoặc chọn Duyệt.",
+    "accessDenied": "Windows đã từ chối khởi chạy. Kiểm tra quyền truy cập.",
+    "logonFailed": "Tên người dùng hoặc mật khẩu không đúng, hoặc tài khoản không thể đăng nhập tương tác.",
+    "identityUnavailable": "Không thể lấy mã thông báo cho danh tính hệ thống đã chọn. Đảm bảo dịch vụ Windows của nó không bị tắt.",
+    "standardUnavailable": "Không thể chuẩn bị môi trường khởi chạy quyền chuẩn.",
+    "elevationRequired": "Ứng dụng này yêu cầu quyền quản trị viên. Chọn Chạy với quyền quản trị viên và thử lại.",
+    "noAssociation": "Không có ứng dụng nào được liên kết với mục này.",
+    "busy": "Một yêu cầu khởi chạy khác vẫn đang diễn ra. Hãy thử lại sau ít phút.",
+    "os": "Windows không thể khởi chạy tác vụ này."
+  },
+  "identity": {
+    "label": "Chạy với tư cách",
+    "standard": "Người dùng hiện tại (chuẩn)",
+    "administrator": "Người dùng hiện tại (quản trị viên)",
+    "otherUser": "Người dùng khác…",
+    "system": "SYSTEM",
+    "trustedInstaller": "TrustedInstaller"
+  },
+  "allPrivileges": "Bật tất cả đặc quyền",
+  "allPrivilegesHint": "Bật tất cả đặc quyền có trong mã thông báo mục tiêu (gỡ lỗi, sao lưu, khôi phục, chiếm quyền sở hữu và các quyền khác).",
+  "otherUser": {
+    "user": "Tên người dùng",
+    "userPlaceholder": "DOMAIN\\User hoặc tài khoản cục bộ",
+    "pickSession": "Chọn tài khoản đã đăng nhập",
+    "password": "Mật khẩu",
+    "passwordPlaceholder": "Mật khẩu tài khoản (để trống nếu không có)",
+    "showPassword": "Hiện mật khẩu",
+    "hidePassword": "Ẩn mật khẩu",
+    "elevatedHint": "Khởi chạy với mã thông báo quản trị viên của tài khoản mục tiêu; hỏi quyền Windows trước khi chạy với quyền chuẩn."
+  },
+  "danger": {
+    "hint": "Danh tính này có thể sửa đổi các tệp hệ thống được bảo vệ và registry.",
+    "title": "Cảnh báo đặc quyền cao",
+    "intro": "Tác vụ này sẽ chạy với danh tính và các đặc quyền đã chọn và có thể sửa đổi các tệp hệ thống được bảo vệ và registry. Sai sót có thể làm hỏng Windows hoặc gây mất dữ liệu; hãy kiểm tra lệnh và tham số bên dưới trước khi tiếp tục.",
+    "identityWithPrivileges": "{identity} · Tất cả đặc quyền",
+    "confirm": "Vẫn chạy"
+  }
+}

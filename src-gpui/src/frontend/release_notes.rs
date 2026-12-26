@@ -27,6 +27,7 @@ pub(super) fn source(locale: Locale) -> &'static str {
         Locale::HeIl => packed_text!("he-IL.md"),
         Locale::UkUa => packed_text!("uk-UA.md"),
         Locale::ArSa => packed_text!("ar-SA.md"),
+        Locale::ViVn => packed_text!("vi-VN.md"),
     }
 }
 

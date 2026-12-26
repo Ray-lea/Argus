@@ -53,13 +53,15 @@ pub enum Locale {
     UkUa,
     #[serde(rename = "ar-SA")]
     ArSa,
+    #[serde(rename = "vi-VN")]
+    ViVn,
 }
 
 impl Locale {
     /// The catalog every other one is translated from, and the fallback for a
     /// missing key.
     pub const SOURCE: Locale = Locale::ZhCn;
-    pub const ALL: [Locale; 15] = [
+    pub const ALL: [Locale; 16] = [
         Self::ZhCn,
         Self::ZhTw,
         Self::EnUs,
@@ -75,6 +77,7 @@ impl Locale {
         Self::HeIl,
         Self::UkUa,
         Self::ArSa,
+        Self::ViVn,
     ];
 
     pub fn tag(self) -> &'static str {
@@ -94,6 +97,7 @@ impl Locale {
             Locale::HeIl => "he-IL",
             Locale::UkUa => "uk-UA",
             Locale::ArSa => "ar-SA",
+            Locale::ViVn => "vi-VN",
         }
     }
 
@@ -149,6 +153,7 @@ impl Locale {
             0x0d => Some(Self::HeIl),
             0x22 => Some(Self::UkUa),
             0x01 => Some(Self::ArSa),
+            0x2a => Some(Self::ViVn),
             _ => None,
         }
     }
@@ -470,7 +475,7 @@ fn plural(locale: Locale, count: &str) -> &'static str {
         .split_once('.')
         .is_some_and(|(_, digits)| !digits.is_empty());
     match locale {
-        Locale::ZhCn | Locale::ZhTw | Locale::JaJp | Locale::KoKr => "other",
+        Locale::ZhCn | Locale::ZhTw | Locale::JaJp | Locale::KoKr | Locale::ViVn => "other",
         Locale::RuRu | Locale::UkUa if !fraction && n.fract() == 0. => {
             match (integer % 10, integer % 100) {
                 (1, last) if last != 11 => "one",
@@ -624,6 +629,8 @@ mod tests {
             ("AR_eg", Locale::ArSa),
             ("it", Locale::ItIt),
             ("it-CH", Locale::ItIt),
+            ("vi", Locale::ViVn),
+            ("vi-VN", Locale::ViVn),
             ("zh-Hant-TW", Locale::ZhTw),
             ("zh_HK", Locale::ZhTw),
             ("zh-MO", Locale::ZhTw),
@@ -659,6 +666,7 @@ mod tests {
             (0x0c01, Locale::ArSa),
             (0x0410, Locale::ItIt),
             (0x0810, Locale::ItIt),
+            (0x042a, Locale::ViVn),
             (0x0404, Locale::ZhTw),
             (0x0c04, Locale::ZhTw),
             (0x1404, Locale::ZhTw),
@@ -707,7 +715,13 @@ mod tests {
             assert_eq!(plural(Locale::RuRu, count), form, "{count}");
             assert_eq!(plural(Locale::UkUa, count), form, "{count}");
         }
-        for locale in [Locale::ZhCn, Locale::ZhTw, Locale::JaJp, Locale::KoKr] {
+        for locale in [
+            Locale::ZhCn,
+            Locale::ZhTw,
+            Locale::JaJp,
+            Locale::KoKr,
+            Locale::ViVn,
+        ] {
             for count in ["0", "1", "2", "1.5"] {
                 assert_eq!(plural(locale, count), "other");
             }

@@ -1,0 +1,675 @@
+{
+  "treemap": {
+    "unattributed": "Chưa phân bổ (nhân / bộ đệm / dùng chung)",
+    "idle": "Nhàn rỗi",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Bộ nhớ",
+      "sideBySide": "Song song",
+      "stacked": "Xếp chồng"
+    },
+    "other": "Khác",
+    "filtered": "Không khớp"
+  },
+  "visibility": {
+    "toggle": "Ẩn tiến trình hệ thống",
+    "show": "Hiện tiến trình hệ thống",
+    "processHint": "Ẩn các thành phần Windows và tiến trình trong danh sách ẩn bổ sung, giữ lại danh sách luôn hiện. Chỉ thay đổi danh sách hiển thị.",
+    "networkHint": "Ẩn các kết nối thuộc tiến trình hệ thống và các mục không có tiến trình sở hữu (PID 0). Chỉ thay đổi danh sách hiển thị.",
+    "edit": "Sửa quy tắc ẩn",
+    "description": "Tiến trình và Kết nối dùng chung các quy tắc này. Mỗi trang có công tắc hiển thị riêng.",
+    "keep": "Luôn hiện",
+    "keepHint": "Được ưu tiên hơn bộ lọc tiến trình hệ thống và danh sách ẩn bổ sung.",
+    "hide": "Cũng ẩn",
+    "hideHint": "Chỉ áp dụng khi bật Ẩn tiến trình hệ thống.",
+    "namesHint": "Nhập tên tệp thực thi cách nhau bằng dấu phẩy hoặc dấu chấm phẩy, tối đa 128 mục mỗi danh sách. Không phân biệt chữ hoa chữ thường.",
+    "invalid": "Nhập tên tệp thực thi hợp lệ không có đường dẫn hoặc ký tự đại diện, tối đa 128 mục mỗi danh sách.",
+    "reset": "Khôi phục quy tắc mặc định",
+    "empty": "Không có mục nào khớp với bộ lọc hiện tại.",
+    "clear": "Hiện tất cả và xóa bộ lọc"
+  },
+  "identityPending": "Đang xác nhận danh tính tiến trình. Hãy thử lại sau ít phút.",
+  "countersPending": "Đang thu thập bộ đếm tài nguyên cho tiến trình này.",
+  "refreshPending": "Đang cập nhật dữ liệu tiến trình. Đang hiển thị chỉ số thu thập thành công gần nhất.",
+  "diskUnavailable": {
+    "pending": "Chỉ số đĩa cho tiến trình mới thường xuất hiện sau lần làm mới tiếp theo.",
+    "enable": "Bật dịch vụ đặc quyền trong Cài đặt để xem chỉ số đĩa theo từng tiến trình.",
+    "update": "Dịch vụ đặc quyền không tương thích. Hãy cập nhật trong Cài đặt để xem chỉ số đĩa.",
+    "start": "Dịch vụ đặc quyền đã dừng. Hãy khởi động trong Cài đặt để xem chỉ số đĩa.",
+    "service": "Không thể đọc dữ liệu đĩa. Kiểm tra dịch vụ đặc quyền trong Cài đặt.",
+    "unavailable": "Chỉ số đĩa không khả dụng cho tiến trình này.",
+    "requests": "Dịch vụ đặc quyền quá cũ để báo cáo lượt đọc và ghi đĩa. Hãy cập nhật trong Cài đặt để xem."
+  },
+  "serviceHost": "Máy chủ dịch vụ: {names}",
+  "webView": {
+    "host": "WebView2: {name}",
+    "role": {
+      "browser": "Tiến trình trình duyệt",
+      "renderer": "Tiến trình kết xuất",
+      "gpu": "Tiến trình GPU",
+      "network": "Dịch vụ mạng",
+      "storage": "Dịch vụ lưu trữ",
+      "audio": "Dịch vụ âm thanh",
+      "utility": "Tiến trình tiện ích",
+      "crashpad": "Trình xử lý sự cố"
+    }
+  },
+  "total": "{count} tiến trình",
+  "totalHidden": "{total} ({count} đã ẩn)",
+  "filtered": "Danh sách đang được lọc theo tìm kiếm",
+  "orderHeld": "Đã tạm dừng sắp xếp. Chỉ số vẫn cập nhật. Di chuyển con trỏ ra ngoài hoặc đóng menu hay hộp thoại để tiếp tục sắp xếp.",
+  "groupIn": "{user} · {group}",
+  "groupPlace": "{index} / {total}",
+  "column": {
+    "name": {
+      "label": "Tên",
+      "title": "Tên ứng dụng hoặc mô tả tệp; văn bản phụ hiển thị tên tệp thực thi."
+    },
+    "pid": {
+      "label": "PID",
+      "title": "ID tiến trình"
+    },
+    "cpu": {
+      "label": "CPU",
+      "title": "Tỷ lệ phần trăm tổng công suất bộ xử lý"
+    },
+    "mem": {
+      "label": "Bộ nhớ",
+      "title": "Private working set: bộ nhớ vật lý chỉ riêng tiến trình này sử dụng"
+    },
+    "diskRead": {
+      "label": "Đọc đĩa",
+      "title": "Số byte đọc từ đĩa mỗi giây; không bao gồm mạng và I/O thiết bị khác"
+    },
+    "diskWrite": {
+      "label": "Ghi đĩa",
+      "title": "Số byte ghi vào đĩa mỗi giây; không bao gồm mạng và I/O thiết bị khác"
+    },
+    "io": {
+      "label": "I/O",
+      "title": "Tất cả hoạt động đọc, ghi và I/O khác, bao gồm tệp, mạng và thiết bị"
+    },
+    "gpu": {
+      "label": "GPU",
+      "title": "Tỷ lệ thời gian tiến trình sử dụng công cụ GPU bận rộn nhất của nó"
+    },
+    "net": {
+      "label": "Mạng",
+      "title": "Số byte gửi và nhận mỗi giây, không tính loopback"
+    },
+    "threads": {
+      "label": "Luồng",
+      "title": "Số lượng luồng"
+    },
+    "handles": {
+      "label": "Handle",
+      "title": "Số lượng handle"
+    },
+    "imageName": {
+      "label": "Tên ảnh tiến trình",
+      "title": "Tên của tệp thực thi."
+    },
+    "ppid": {
+      "label": "PID cha",
+      "title": "ID tiến trình cha được ghi nhận khi tạo."
+    },
+    "path": {
+      "label": "Đường dẫn ảnh",
+      "title": "Đường dẫn đầy đủ của tệp thực thi tiến trình."
+    },
+    "description": {
+      "label": "Mô tả",
+      "title": "Mô tả tệp thực thi hoặc tên ứng dụng đóng gói."
+    },
+    "company": {
+      "label": "Công ty",
+      "title": "Tên công ty từ thông tin phiên bản của tệp thực thi."
+    },
+    "version": {
+      "label": "Phiên bản tệp",
+      "title": "Phiên bản tệp từ thông tin phiên bản của tệp thực thi."
+    },
+    "architecture": {
+      "label": "Kiến trúc",
+      "title": "Kiến trúc bộ xử lý mà tiến trình đang chạy."
+    },
+    "elevated": {
+      "label": "Nâng quyền",
+      "title": "Tiến trình có đang chạy với quyền quản trị viên hay không."
+    },
+    "commandLine": {
+      "label": "Dòng lệnh",
+      "title": "Dòng lệnh đầy đủ mà tiến trình được khởi chạy, bao gồm các tham số."
+    },
+    "sessionId": {
+      "label": "ID phiên",
+      "title": "Phiên Windows chứa tiến trình."
+    },
+    "createTime": {
+      "label": "Thời gian bắt đầu",
+      "title": "Thời gian tạo tiến trình theo múi giờ địa phương."
+    },
+    "suspended": {
+      "label": "Đã tạm dừng",
+      "title": "Tất cả luồng của tiến trình đang chờ ở trạng thái tạm dừng."
+    },
+    "efficiency": {
+      "label": "Chế độ hiệu quả",
+      "title": "Trạng thái tiết kiệm năng lượng EcoQoS của tiến trình."
+    },
+    "power": {
+      "label": "Mức tiêu thụ điện",
+      "title": "Mức tiêu thụ điện hiện tại ước tính từ hoạt động CPU, GPU và đĩa."
+    },
+    "powerTrend": {
+      "label": "Xu hướng tiêu thụ điện",
+      "title": "Mức tiêu thụ điện trung bình ước tính trong khoảng hai phút gần nhất."
+    },
+    "cpuTime": {
+      "label": "Thời gian CPU",
+      "title": "Thời gian CPU chế độ người dùng và chế độ nhân tích lũy."
+    },
+    "cpuUserTime": {
+      "label": "Thời gian CPU người dùng",
+      "title": "Thời gian CPU tích lũy ở chế độ người dùng."
+    },
+    "cpuKernelTime": {
+      "label": "Thời gian CPU nhân",
+      "title": "Thời gian CPU tích lũy ở chế độ nhân."
+    },
+    "basePriority": {
+      "label": "Mức ưu tiên cơ bản",
+      "title": "Thường hiển thị dưới dạng lớp ưu tiên. Các mức ưu tiên cơ bản nằm giữa các lớp sẽ hiển thị dạng số."
+    },
+    "workingSet": {
+      "label": "Working set",
+      "title": "Bộ nhớ vật lý thường trú, bao gồm các trang dùng chung."
+    },
+    "peakWorkingSet": {
+      "label": "Working set đỉnh",
+      "title": "Working set cao nhất của tiến trình kể từ khi khởi động."
+    },
+    "commit": {
+      "label": "Kích thước commit",
+      "title": "Bộ nhớ riêng đã commit của tiến trình."
+    },
+    "virtualSize": {
+      "label": "Không gian địa chỉ ảo",
+      "title": "Các dải địa chỉ đã đặt trước và đã commit của một tiến trình. Kích thước commit hiển thị bộ nhớ riêng đã commit."
+    },
+    "pageFaults": {
+      "label": "Lỗi trang",
+      "title": "Lỗi trang tích lũy, bao gồm lỗi mềm và lỗi cứng."
+    },
+    "memoryPriority": {
+      "label": "Mức ưu tiên bộ nhớ",
+      "title": "Mức độ sớm mà Windows thu hồi các trang bộ nhớ của tiến trình khi thiếu bộ nhớ; mức thấp hơn bị thu hồi trước."
+    },
+    "ioRead": {
+      "label": "Đọc I/O",
+      "title": "Số byte I/O đọc mỗi giây, bao gồm tệp, mạng và thiết bị."
+    },
+    "ioWrite": {
+      "label": "Ghi I/O",
+      "title": "Số byte I/O ghi mỗi giây, bao gồm tệp, mạng và thiết bị."
+    },
+    "ioOther": {
+      "label": "I/O khác",
+      "title": "Số byte truyền mỗi giây bởi các thao tác I/O khác."
+    },
+    "ioReadTotal": {
+      "label": "Tổng đọc I/O",
+      "title": "Tổng số byte I/O đã đọc trong suốt thời gian chạy tiến trình."
+    },
+    "ioWriteTotal": {
+      "label": "Tổng ghi I/O",
+      "title": "Tổng số byte I/O đã ghi trong suốt thời gian chạy tiến trình."
+    },
+    "ioOtherTotal": {
+      "label": "Tổng I/O khác",
+      "title": "Tổng số byte đã truyền bởi các thao tác I/O khác trong suốt thời gian chạy tiến trình."
+    },
+    "ioPriority": {
+      "label": "Mức ưu tiên I/O",
+      "title": "Gợi ý ưu tiên cho các yêu cầu đĩa và I/O khác của tiến trình."
+    },
+    "netReceived": {
+      "label": "Nhận mạng",
+      "title": "Lưu lượng mạng tiến trình nhận được mỗi giây, không tính loopback."
+    },
+    "netSent": {
+      "label": "Gửi mạng",
+      "title": "Lưu lượng mạng tiến trình gửi đi mỗi giây, không tính loopback."
+    },
+    "gpuEngine": {
+      "label": "Công cụ GPU",
+      "title": "Công cụ GPU bận rộn nhất của tiến trình."
+    },
+    "gpuDedicated": {
+      "label": "Bộ nhớ GPU riêng",
+      "title": "Bộ nhớ GPU riêng thường trú hiện tại của tiến trình."
+    },
+    "gpuShared": {
+      "label": "Bộ nhớ GPU dùng chung",
+      "title": "Bộ nhớ GPU dùng chung thường trú hiện tại của tiến trình."
+    },
+    "peakThreads": {
+      "label": "Luồng đỉnh",
+      "title": "Số luồng đồng thời nhiều nhất mà tiến trình từng có kể từ khi khởi động."
+    },
+    "children": {
+      "label": "Tiến trình con",
+      "title": "Các tiến trình đang chạy được khởi chạy bởi tiến trình này."
+    },
+    "runtime": {
+      "label": "Thời gian chạy",
+      "title": "Thời gian đã trôi qua kể từ khi tiến trình bắt đầu."
+    },
+    "cpuKernel": {
+      "label": "CPU nhân",
+      "title": "Phần sử dụng CPU ở chế độ nhân."
+    },
+    "cpuUser": {
+      "label": "CPU người dùng",
+      "title": "Phần sử dụng CPU ở chế độ người dùng."
+    },
+    "contextSwitchRate": {
+      "label": "Chuyển ngữ cảnh/giây",
+      "title": "Số lần chuyển đổi ngữ cảnh của các luồng thuộc tiến trình mỗi giây."
+    },
+    "contextSwitches": {
+      "label": "Chuyển đổi ngữ cảnh",
+      "title": "Số lần chuyển đổi ngữ cảnh tích lũy của các luồng hiện tại thuộc tiến trình."
+    },
+    "sharedWs": {
+      "label": "Working set dùng chung",
+      "title": "Phần working set có thể dùng chung với các tiến trình khác."
+    },
+    "peakCommit": {
+      "label": "Kích thước commit đỉnh",
+      "title": "Bộ nhớ riêng đã commit cao nhất của tiến trình kể từ khi khởi động."
+    },
+    "peakVirtualSize": {
+      "label": "Không gian địa chỉ ảo đỉnh",
+      "title": "Không gian địa chỉ đã đặt trước và đã commit cao nhất kể từ khi khởi động."
+    },
+    "pagedPool": {
+      "label": "Paged pool",
+      "title": "Bộ nhớ paged pool của nhân được tính cho tiến trình."
+    },
+    "nonPagedPool": {
+      "label": "Non-paged pool",
+      "title": "Bộ nhớ non-paged pool của nhân được tính cho tiến trình (luôn nằm trong bộ nhớ vật lý)."
+    },
+    "pageFaultRate": {
+      "label": "Lỗi trang/giây",
+      "title": "Số lỗi trang mỗi giây (lỗi mềm và lỗi cứng)."
+    },
+    "hardFaults": {
+      "label": "Lỗi cứng",
+      "title": "Số lỗi trang cứng tích lũy được giải quyết từ đĩa."
+    },
+    "hardFaultRate": {
+      "label": "Lỗi cứng/giây",
+      "title": "Số lỗi trang cứng mỗi giây; giá trị cao kéo dài thường cho thấy thiếu bộ nhớ vật lý."
+    },
+    "diskReadOps": {
+      "label": "Đọc đĩa/giây",
+      "title": "Số yêu cầu đọc đĩa mỗi giây; không bao gồm mạng và I/O thiết bị khác."
+    },
+    "diskWriteOps": {
+      "label": "Ghi đĩa/giây",
+      "title": "Số yêu cầu ghi đĩa mỗi giây; không bao gồm mạng và I/O thiết bị khác."
+    },
+    "diskReadTotal": {
+      "label": "Tổng đọc đĩa",
+      "title": "Tổng số byte đọc từ đĩa trong suốt thời gian chạy tiến trình."
+    },
+    "diskWriteTotal": {
+      "label": "Tổng ghi đĩa",
+      "title": "Tổng số byte ghi vào đĩa trong suốt thời gian chạy tiến trình."
+    },
+    "diskReadOpsTotal": {
+      "label": "Tổng lượt đọc đĩa",
+      "title": "Tổng số yêu cầu đọc đĩa trong suốt thời gian chạy tiến trình."
+    },
+    "diskWriteOpsTotal": {
+      "label": "Tổng lượt ghi đĩa",
+      "title": "Tổng số yêu cầu ghi đĩa trong suốt thời gian chạy tiến trình."
+    },
+    "ioReadOps": {
+      "label": "Đọc I/O/giây",
+      "title": "Số thao tác đọc I/O mỗi giây, bao gồm tệp, mạng và thiết bị."
+    },
+    "ioWriteOps": {
+      "label": "Ghi I/O/giây",
+      "title": "Số thao tác ghi I/O mỗi giây, bao gồm tệp, mạng và thiết bị."
+    },
+    "ioOtherOps": {
+      "label": "I/O khác/giây",
+      "title": "Số thao tác I/O ngoài đọc và ghi mỗi giây, chẳng hạn yêu cầu điều khiển thiết bị."
+    },
+    "ioReadOpsTotal": {
+      "label": "Tổng lượt đọc I/O",
+      "title": "Tổng số thao tác đọc I/O trong suốt thời gian chạy tiến trình."
+    },
+    "ioWriteOpsTotal": {
+      "label": "Tổng lượt ghi I/O",
+      "title": "Tổng số thao tác ghi I/O trong suốt thời gian chạy tiến trình."
+    },
+    "ioOtherOpsTotal": {
+      "label": "Tổng lượt I/O khác",
+      "title": "Tổng số thao tác I/O khác trong suốt thời gian chạy tiến trình."
+    },
+    "type": {
+      "label": "Loại",
+      "title": "Phân loại của Trình quản lý tác vụ: ứng dụng, tiến trình nền hoặc tiến trình Windows."
+    },
+    "signature": {
+      "label": "Chữ ký số",
+      "title": "Đơn vị đã ký tệp chương trình, hoặc trạng thái chưa ký / xác minh chữ ký thất bại."
+    },
+    "netLoopback": {
+      "label": "Loopback",
+      "title": "Số byte trao đổi với các chương trình trên chính máy tính này mỗi giây. Lưu lượng này không đi qua bộ điều hợp mạng và cột Mạng không tính nó."
+    },
+    "cores": {
+      "label": "Nhân CPU",
+      "title": "Các nhân mà tiến trình có thể dùng, theo giới hạn của CPU Sets hoặc gắn kết CPU; dùng tất cả nhân khi không có giới hạn."
+    }
+  },
+  "noMatch": "Không có tiến trình nào khớp với “{query}”",
+  "efficiencyCount": "{count} tiến trình đang ở Chế độ hiệu quả",
+  "suspended": "Đã tạm dừng",
+  "netRates": "Gửi {sent}, nhận {received}",
+  "netLoopbackRates": "Loopback: gửi {sent}, nhận {received}",
+  "netLoopbackUnavailable": "Dịch vụ đặc quyền quá cũ để phân biệt lưu lượng loopback, nên cột Mạng đang tính gộp cả phần này. Hãy cập nhật dịch vụ trong Cài đặt để xem riêng.",
+  "section": {
+    "apps": "Ứng dụng",
+    "background": "Tiến trình nền",
+    "windows": "Tiến trình Windows"
+  },
+  "user": {
+    "system": "Hệ thống",
+    "disconnected": "Đã ngắt kết nối",
+    "manage": "Quản lý tài khoản người dùng",
+    "manageFailed": "Không thể mở Tài khoản người dùng trong Bảng điều khiển.",
+    "signOut": {
+      "action": "Đăng xuất",
+      "title": "Đăng xuất {name}?",
+      "body": "Tất cả chương trình người dùng này đang chạy sẽ bị đóng. Dữ liệu chưa lưu có thể bị mất.",
+      "bodyCurrent": "Tất cả chương trình đang chạy trong tài khoản hiện tại sẽ bị đóng, bao gồm cả Argus. Dữ liệu chưa lưu có thể bị mất.",
+      "needsAdmin": "Yêu cầu quyền quản trị viên",
+      "done": "Đã đăng xuất {name}",
+      "denied": "Không thể đăng xuất {name}: từ chối truy cập. Chạy Argus với quyền quản trị viên và thử lại.",
+      "gone": "{name} không còn đăng nhập nữa.",
+      "failed": "Không thể đăng xuất {name}: {error}"
+    }
+  },
+  "sectionSearching": "Khi tìm kiếm, mọi kết quả khớp đều hiển thị; xóa tìm kiếm để thu gọn các nhóm",
+  "servicesSummary": "{names} và các dịch vụ khác ({count} dịch vụ)",
+  "pidExited": "PID {pid} đã thoát.",
+  "priority": {
+    "realtime": "Thời gian thực",
+    "high": "Cao",
+    "aboveNormal": "Trên bình thường",
+    "normal": "Bình thường",
+    "belowNormal": "Dưới bình thường",
+    "idle": "Thấp"
+  },
+  "ioPriority": {
+    "veryLow": "Rất thấp",
+    "low": "Thấp",
+    "normal": "Bình thường",
+    "high": "Cao",
+    "critical": "Tới hạn"
+  },
+  "memoryPriority": {
+    "veryLow": "Rất thấp",
+    "low": "Thấp",
+    "medium": "Trung bình",
+    "belowNormal": "Dưới bình thường",
+    "normal": "Bình thường"
+  },
+  "power": {
+    "veryLow": "Rất thấp",
+    "low": "Thấp",
+    "moderate": "Vừa phải",
+    "high": "Cao",
+    "veryHigh": "Rất cao"
+  },
+  "menu": {
+    "endAll": "Kết thúc tất cả {count} tiến trình",
+    "setPriority": "Đặt mức ưu tiên",
+    "priorityAndCores": "Mức ưu tiên và nhân",
+    "ioPriority": "Mức ưu tiên I/O",
+    "memoryPriority": "Mức ưu tiên bộ nhớ",
+    "cores": "Nhân CPU",
+    "suspend": "Tạm dừng tiến trình",
+    "resume": "Tiếp tục tiến trình",
+    "advanced": "Nâng cao",
+    "addRule": "Thêm quy tắc",
+    "debug": "Gỡ lỗi",
+    "createDump": "Tạo tệp kết xuất bộ nhớ",
+    "dumpCredentials": "Chứa thông tin đăng nhập",
+    "copyPid": "Sao chép PID",
+    "copyPidWhat": "PID",
+    "copyColumn": "Sao chép “{column}”",
+    "columnWhat": "“{column}”",
+    "details": "Chi tiết"
+  },
+  "tree": {
+    "expandAll": "Mở rộng tất cả",
+    "collapseAll": "Thu gọn tất cả"
+  },
+  "vitals": {
+    "open": "Xem {device} trong Hiệu năng",
+    "diskActive": "Hoạt động {value}%",
+    "netTitle": "N: đã nhận, G: đã gửi",
+    "netRates": "N: {received} G: {sent}"
+  },
+  "memoryScope": {
+    "vital": "Mức sử dụng bộ nhớ vật lý toàn hệ thống bằng tổng bộ nhớ trừ bộ nhớ khả dụng. Bao gồm bộ nhớ đang dùng và bộ nhớ đã sửa đổi.",
+    "header": "Phần trăm là mức sử dụng bộ nhớ vật lý toàn hệ thống. Các hàng hiển thị private working set, cộng gộp theo nhóm.",
+    "section": "Tổng private working set trong danh mục này. Bộ nhớ dùng chung và bộ nhớ hệ thống được tính riêng."
+  },
+  "columns": {
+    "choose": "Chọn cột",
+    "autoWidth": "Độ rộng tự động",
+    "fullWidth": "Độ rộng đầy đủ",
+    "fitWidth": "Tự khớp cột này",
+    "edgeHint": "Kéo để đổi kích thước, nhấp đúp để tự khớp",
+    "yes": "Có",
+    "no": "Không",
+    "reset": "Khôi phục cột mặc định",
+    "apply": "OK",
+    "chooseMore": "Chọn cột…",
+    "sortAscending": "Sắp xếp tăng dần",
+    "sortDescending": "Sắp xếp giảm dần",
+    "hide": "Ẩn cột {name}",
+    "description": "Kéo các mục trong danh sách bên phải hoặc kéo tiêu đề cột để sắp xếp lại cột.",
+    "networkUnavailable": "Các cột mạng đã chọn sẽ xuất hiện khi có dữ liệu lưu lượng.",
+    "networkSlotsFull": "Windows không còn phiên theo dõi sự kiện nào khả dụng, nên tạm thời không thể đo lưu lượng mạng theo từng tiến trình. Argus sẽ tự động thử lại; các phiên do chương trình khác để lại cũng chiếm chỗ và việc khởi động lại máy sẽ giải phóng chúng.",
+    "gpuUnavailable": "Không phát hiện GPU. Các cột GPU đã chọn đang bị ẩn.",
+    "category": {
+      "general": "Chung",
+      "cpu": "CPU",
+      "memory": "Bộ nhớ",
+      "io": "Đĩa và I/O",
+      "network": "Mạng",
+      "gpu": "GPU",
+      "all": "Tất cả"
+    },
+    "order": "Thứ tự cột",
+    "moveUp": "Di chuyển lên",
+    "moveDown": "Di chuyển xuống",
+    "remove": "Xóa",
+    "search": "Tìm cột hoặc mô tả",
+    "selectAll": "Chọn tất cả",
+    "clear": "Xóa",
+    "noMatch": "Không có cột phù hợp",
+    "fixed": "Cố định",
+    "selectionSummary": "Đã chọn {count}",
+    "virtualAliases": "bộ nhớ ảo virtual memory virtual bytes đặt trước địa chỉ"
+  },
+  "basePriorityBetween": "Mức ưu tiên cơ bản do Windows đặt, nằm giữa {below} và {above}.",
+  "basePriorityCustom": "Mức ưu tiên cơ bản do Windows đặt cho tiến trình này.",
+  "leak": {
+    "kind": {
+      "handles": "Rò rỉ handle",
+      "children": "Tiến trình con tích tụ",
+      "orphans": "Tiến trình sót lại"
+    },
+    "mark": "{count} dấu hiệu rò rỉ tài nguyên",
+    "handlesExtreme": "Đang giữ {handles} handle, nhiều hơn hẳn mức bình thường của các tiến trình",
+    "handlesExtremeGrowing": "Đang giữ {handles} handle, nhiều hơn hẳn mức bình thường và tăng thêm {growth} trong {span}",
+    "handlesGrowing": "Số lượng handle liên tục tăng trong {span}, tăng {growth} lên {handles}",
+    "childrenGrowing": "Đã khởi chạy {growth} tiến trình con trong {span} mà không thoát; hiện có {children} tiến trình đang chạy",
+    "orphansIdle": "{instances} tiến trình {name} tồn tại lâu hơn tiến trình cha và không dùng thời gian bộ xử lý ít nhất {span}",
+    "brief": {
+      "handles": "{handles} handle",
+      "children": "{children} tiến trình con",
+      "orphans": "{instances} phiên bản sót lại"
+    },
+    "title": {
+      "handles": "Có thể bị rò rỉ handle",
+      "children": "Tiến trình con tiếp tục tích tụ",
+      "orphans": "Tiến trình sót lại"
+    },
+    "advice": {
+      "handles": "Kết thúc hoặc khởi động lại tiến trình sẽ giải phóng các handle này. Nếu tình trạng vẫn tiếp diễn, hãy cập nhật hoặc gỡ cài đặt phần mềm tương ứng.",
+      "children": "Mở rộng tiến trình để xem các tiến trình con và kết thúc những tiến trình không còn cần thiết. Nếu tình trạng vẫn tiếp diễn, hãy cập nhật hoặc gỡ cài đặt phần mềm tương ứng.",
+      "orphans": "Các tiến trình này thường bị sót lại sau khi đóng terminal hoặc công cụ. Hãy kết thúc chúng khi bạn chắc chắn không còn cần nữa."
+    },
+    "trend": {
+      "handles": "Handle · {span} gần nhất",
+      "children": "Tiến trình con · {span} gần nhất"
+    },
+    "ignore": "Bỏ qua chương trình này",
+    "ignored": "Sẽ không cảnh báo rò rỉ tài nguyên ở {name}. Bạn có thể khôi phục trong Cài đặt.",
+    "undo": "Hoàn tác",
+    "settings": "Cài đặt cảnh báo rò rỉ"
+  },
+  "selection": {
+    "end": "Kết thúc {count} tiến trình đã chọn",
+    "names": "{names} và các mục khác, tổng cộng {count} mục",
+    "count": "Đã chọn {count} mục",
+    "items": "Các mục đã chọn ({count})",
+    "only": "Chỉ chọn mục này"
+  },
+  "window": {
+    "label": "Cửa sổ",
+    "bringToFront": "Đưa lên trước",
+    "restore": "Khôi phục",
+    "minimize": "Thu nhỏ",
+    "maximize": "Phóng to",
+    "close": "Đóng cửa sổ",
+    "copyTitle": "Sao chép tiêu đề"
+  },
+  "type": {
+    "apps": "Ứng dụng",
+    "background": "Tiến trình nền",
+    "windows": "Tiến trình Windows"
+  },
+  "appMark": {
+    "windows": "Ứng dụng: {count} cửa sổ trên thanh tác vụ",
+    "suspended": "Ứng dụng: bị Windows tạm dừng"
+  },
+  "featured": {
+    "title": "Tiến trình nổi bật",
+    "description": "Thêm các chương trình cần theo dõi từng cái một. Một tiến trình được đánh dấu nổi bật khi tên tệp của nó chứa một mục nhập, không phân biệt hoa thường: argus khớp với argus.exe và argus-helper.exe.",
+    "entryHint": "Tên tệp hoặc một phần tên; ngăn cách nhiều mục bằng |, ví dụ argus|code.exe",
+    "addEntry": "Thêm",
+    "removeEntry": "Xóa “{name}”",
+    "emptyList": "Chưa có tiến trình nổi bật nào",
+    "notRunning": "Không chạy",
+    "duplicate": "Mục này đã có trong danh sách.",
+    "full": "Có thể thêm tối đa 100 mục nổi bật.",
+    "done": "Xong",
+    "showOnly": "Chỉ hiện tiến trình nổi bật",
+    "showAll": "Hiện tất cả tiến trình",
+    "manage": "Tiến trình nổi bật…",
+    "manageHint": "Quản lý tiến trình nổi bật từ menu Thêm thao tác.",
+    "addProcess": "Thêm vào nổi bật",
+    "removeProcess": "Xóa khỏi nổi bật",
+    "none": "Không có tiến trình nổi bật nào đang chạy."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Tiến trình tiện ích mở rộng",
+      "media": "Dịch vụ phương tiện",
+      "plugin": "Tiến trình plugin"
+    }
+  },
+  "marks": {
+    "hung": "Không phản hồi",
+    "hungFor": "Cửa sổ không phản hồi khoảng {span}",
+    "hungMember": "Một cửa sổ của {name} không phản hồi khoảng {span}",
+    "hungCount": "{count} tiến trình có cửa sổ không phản hồi, lâu nhất khoảng {span}",
+    "x86": "32-bit",
+    "x86Hint": "Chương trình 32-bit",
+    "x86Count": "{count} tiến trình 32-bit",
+    "elevated": "Đang chạy với quyền quản trị viên",
+    "elevatedCount": "{count} tiến trình đang chạy với quyền quản trị viên",
+    "invalid": "Chữ ký không hợp lệ",
+    "invalidHint": "Xác minh chữ ký số thất bại",
+    "invalidReason": "Xác minh chữ ký số thất bại: {reason}",
+    "invalidCount": "{count} tiến trình có chữ ký số xác minh thất bại",
+    "unsigned": "Chưa ký",
+    "unsignedHint": "Tệp chương trình không có chữ ký số nên không thể xác nhận nhà phát hành",
+    "unsignedCount": "{count} tiến trình có tệp chương trình không có chữ ký số"
+  },
+  "cores": {
+    "all": "Tất cả nhân",
+    "performance": "Chỉ nhân P",
+    "efficient": "Chỉ nhân E",
+    "cache": "Nhóm bộ đệm {index}",
+    "group": "Nhóm bộ xử lý {index}",
+    "large": "Bộ đệm lớn hơn",
+    "current": "Hiện tại: {cores}",
+    "currentAffinity": "Gắn kết: {cores}",
+    "choose": "Chọn nhân…",
+    "title": "Chọn nhân CPU",
+    "recommended": "Khuyên dùng",
+    "sets": {
+      "name": "CPU Sets",
+      "desc": "Windows ưu tiên các nhân đã chọn. Độ gắn kết mà chương trình nhìn thấy giữ nguyên và các luồng do chính nó tự gắn sẽ được giữ nguyên."
+    },
+    "affinity": {
+      "name": "Gắn kết CPU",
+      "desc": "Giới hạn nghiêm ngặt các nhân có thể sử dụng. Chương trình có thể thấy giới hạn này và các tiến trình con được khởi chạy sau đó sẽ kế thừa nó."
+    },
+    "invert": "Đảo ngược",
+    "single": "Một luồng mỗi nhân",
+    "numbers": "Số hiệu CPU",
+    "none": "Chưa chọn nhân nào",
+    "chosen": "Đã chọn: {cores}",
+    "hint": "Kéo để chọn nhiều; giữ Alt để chọn một luồng",
+    "hintCores": "Kéo để chọn nhiều",
+    "note": {
+      "all": "Không giới hạn: Windows lập lịch trên tất cả các nhân.",
+      "sets": "Thông thường chỉ chạy trên các nhân đã chọn. Có hiệu lực cho đến khi tiến trình thoát.",
+      "affinity": "Các luồng do chương trình tự gắn sẽ chuyển sang các nhân đã chọn, và khôi phục mặc định sẽ không khôi phục lại gắn kết cũ của chúng.",
+      "group": "Gắn kết CPU chỉ nằm trong một nhóm bộ xử lý. Sau khi đặt, tiến trình không thể dùng các nhóm khác cho đến khi được khởi động lại.",
+      "differ": "Các tiến trình này hiện đang dùng các nhân khác nhau; áp dụng sẽ khiến chúng giống nhau.",
+      "unread": "Không thể đọc các nhân đang sử dụng hiện tại."
+    },
+    "other": {
+      "affinity": "Gắn kết CPU cũng đang áp dụng: {cores}. Chỉ các nhân có trong cả hai mới được dùng.",
+      "affinityOnly": "Gắn kết CPU cũng đang áp dụng: {cores}. Không có nhân chung nào với lựa chọn của bạn nên CPU Sets sẽ không có tác dụng.",
+      "sets": "CPU Sets cũng đang áp dụng: {cores}. Chỉ các nhân có trong cả hai mới được dùng.",
+      "setsIgnored": "CPU Sets cũng đang áp dụng: {cores}. Không có nhân chung nào với lựa chọn của bạn nên gắn kết sẽ được ưu tiên.",
+      "liftAffinity": "Đồng thời gỡ bỏ giới hạn gắn kết",
+      "liftSets": "Đồng thời gỡ bỏ giới hạn CPU Sets"
+    },
+    "error": {
+      "unreadable": "Nhập các số hoặc dải số, chẳng hạn 0–7, 16.",
+      "beyond": "Số cao nhất là {most}.",
+      "groups": "Gắn kết CPU chỉ có thể chứa các nhân của một nhóm bộ xử lý.",
+      "none": "Chọn ít nhất một nhân."
+    },
+    "reset": "Khôi phục mặc định",
+    "apply": "Áp dụng"
+  }
+}

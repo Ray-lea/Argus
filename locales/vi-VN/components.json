@@ -1,0 +1,569 @@
+{
+  "sections": {
+    "tray": "Khay hệ thống",
+    "desktop": "Màn hình nền",
+    "taskbar": "Thanh tác vụ",
+    "thresholds": "Ngưỡng cảnh báo",
+    "planned": "Thành phần khác"
+  },
+  "tray": {
+    "icon": {
+      "title": "Biểu tượng khay",
+      "desc": "Mọi kiểu trừ Biểu tượng ứng dụng đều hiển thị mức sử dụng CPU trực tiếp. Xu hướng, Tỷ lệ và Số đổi màu theo hàng Mức sử dụng CPU trong Ngưỡng cảnh báo; màu của Người chạy hiển thị mức dùng bộ nhớ: hổ phách từ 70%, đỏ từ 90%.",
+      "logo": "Biểu tượng ứng dụng",
+      "load": "Xu hướng",
+      "share": "Tỷ lệ",
+      "number": "Số",
+      "runner": "Người chạy"
+    },
+    "card": {
+      "title": "Thẻ khi di chuột",
+      "desc": "Hiển thị chỉ số CPU, bộ nhớ, GPU và mạng trực tiếp khi con trỏ dừng trên biểu tượng khay. Khi tắt, chú giải hệ thống sẽ hiển thị thay thế."
+    },
+    "menu": {
+      "title": "Nhấp chuột phải vào biểu tượng khay",
+      "desc": "Bảng nhanh hiển thị chỉ số trực tiếp, các tiến trình bận rộn nhất và các thao tác thường dùng; menu chỉ liệt kê các thao tác thường dùng.",
+      "panel": "Bảng nhanh",
+      "menu": "Menu"
+    },
+    "moved": {
+      "title": "Khay hệ thống và thành phần",
+      "desc": "Biểu tượng khay, bảng nhanh, hành động khi đóng cửa sổ và tốc độ làm mới trong khay.",
+      "open": "Mở Thành phần"
+    },
+    "show": {
+      "title": "Hiện biểu tượng khay",
+      "desc": "Khi tắt, Argus vẫn tiếp tục chạy ở nền; việc lấy mẫu, lịch sử và quy tắc vẫn tiếp diễn.",
+      "exits": "Ẩn biểu tượng không ảnh hưởng đến lấy mẫu, lịch sử hay quy tắc. Đóng cửa sổ sẽ thoát Argus thay vì để chạy ở nền.",
+      "onlyRelaunch": "Phím tắt toàn cục, màn hình thanh tác vụ và màn hình nền đều đang tắt: sau khi đóng cửa sổ, chỉ có thể mở lại bằng cách khởi chạy lại Argus."
+    },
+    "hide": {
+      "title": "Ẩn biểu tượng khay?",
+      "confirm": "Ẩn biểu tượng",
+      "body": "Sau khi ẩn, mở lại cửa sổ bằng cách khởi chạy lại Argus. Việc lấy mẫu nền và quy tắc vẫn tiếp tục chạy bình thường.",
+      "toast": "Đã ẩn biểu tượng khay. Bạn có thể hiện lại bất kỳ lúc nào trên trang Thành phần."
+    },
+    "closeQuit": {
+      "title": "Thoát Argus?",
+      "body": {
+        "both": "Màn hình thanh tác vụ và màn hình nền sẽ đóng cùng Argus. Tiếp tục chạy sẽ bật “Tiếp tục chạy ở nền khi đóng”.",
+        "taskbar": "Màn hình thanh tác vụ sẽ đóng cùng Argus. Tiếp tục chạy sẽ bật “Tiếp tục chạy ở nền khi đóng”.",
+        "desktop": "Màn hình nền sẽ đóng cùng Argus. Tiếp tục chạy sẽ bật “Tiếp tục chạy ở nền khi đóng”."
+      },
+      "keep": "Tiếp tục chạy",
+      "quit": "Vẫn thoát",
+      "dontAsk": "Không hỏi lại"
+    }
+  },
+  "metrics": {
+    "title": "Chỉ số hiển thị",
+    "group": {
+      "cpu": "CPU",
+      "memory": "Bộ nhớ",
+      "gpu": "GPU",
+      "disk": "Đĩa",
+      "network": "Mạng",
+      "board": "Bo mạch chủ",
+      "other": "Khác"
+    },
+    "all": {
+      "disk": "Hiển thị đĩa thông minh",
+      "diskDetail": "Tổng tốc độ, hoạt động tối đa & nhiệt độ",
+      "network": "Tất cả bộ điều hợp mạng",
+      "networkDetail": "Tổng tốc độ",
+      "board": "Tất cả quạt bo mạch chủ",
+      "boardDetail": "Tốc độ cao nhất"
+    },
+    "gpuMemory": "{memory} riêng",
+    "gpuMain": "{memory} · GPU mặc định",
+    "diskNumber": "Đĩa {index}",
+    "absent": "Chưa kết nối"
+  },
+  "metric": {
+    "cpu": {
+      "name": "CPU",
+      "short": "CPU",
+      "option": "Mức sử dụng",
+      "tag": "Tải"
+    },
+    "cpuTemperature": {
+      "name": "Nhiệt độ CPU",
+      "short": "CPU",
+      "option": "Nhiệt độ",
+      "tag": "Nhiệt"
+    },
+    "cpuClock": {
+      "name": "Xung nhịp CPU",
+      "short": "CPU",
+      "option": "Xung nhịp",
+      "tag": "Xung"
+    },
+    "cpuPower": {
+      "name": "Công suất CPU",
+      "short": "CPU",
+      "option": "Công suất",
+      "tag": "Điện"
+    },
+    "memory": {
+      "name": "Bộ nhớ",
+      "short": "RAM",
+      "option": "Phần trăm"
+    },
+    "memoryUsed": {
+      "name": "Bộ nhớ đang dùng",
+      "short": "RAM",
+      "option": "Đang dùng"
+    },
+    "gpu": {
+      "name": "GPU",
+      "short": "GPU",
+      "option": "Mức sử dụng",
+      "tag": "Tải"
+    },
+    "gpuTemperature": {
+      "name": "Nhiệt độ GPU",
+      "short": "GPU",
+      "option": "Nhiệt độ",
+      "tag": "Nhiệt"
+    },
+    "gpuMemory": {
+      "name": "Bộ nhớ GPU",
+      "short": "VRAM",
+      "option": "Bộ nhớ",
+      "tag": "VRAM"
+    },
+    "gpuClock": {
+      "name": "Xung nhịp GPU",
+      "short": "GPU",
+      "option": "Xung nhịp",
+      "tag": "Xung"
+    },
+    "gpuPower": {
+      "name": "Công suất GPU",
+      "short": "GPU",
+      "option": "Công suất",
+      "tag": "Điện"
+    },
+    "gpuFan": {
+      "name": "Quạt GPU",
+      "short": "Quạt",
+      "option": "Quạt",
+      "tag": "Quạt"
+    },
+    "disk": {
+      "name": "Đĩa",
+      "option": "Đọc & ghi"
+    },
+    "diskActive": {
+      "name": "Thời gian hoạt động đĩa",
+      "short": "Đĩa",
+      "option": "Hoạt động"
+    },
+    "diskTemperature": {
+      "name": "Nhiệt độ đĩa",
+      "short": "Đĩa",
+      "option": "Nhiệt độ"
+    },
+    "network": {
+      "name": "Mạng",
+      "option": "Nhận & gửi"
+    },
+    "battery": {
+      "name": "Pin",
+      "short": "Pin",
+      "option": "Mức sạc",
+      "tag": "Sạc"
+    },
+    "batteryPower": {
+      "name": "Công suất pin",
+      "short": "Pin",
+      "option": "Công suất pin",
+      "tag": "Điện"
+    },
+    "uptime": {
+      "name": "Thời gian hoạt động",
+      "short": "Chạy",
+      "option": "Thời gian hoạt động"
+    },
+    "read": "Đ",
+    "write": "G",
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "Nhiệt độ điểm nóng GPU",
+      "short": "Điểm nóng",
+      "option": "Điểm nóng",
+      "tag": "Điểm nóng"
+    },
+    "gpuMemoryTemperature": {
+      "name": "Nhiệt độ VRAM",
+      "short": "VRAM",
+      "option": "Nhiệt độ VRAM",
+      "tag": "Nhiệt VRAM"
+    },
+    "memoryTemperature": {
+      "name": "Nhiệt độ bộ nhớ",
+      "short": "RAM",
+      "option": "Nhiệt độ"
+    },
+    "boardFan": {
+      "name": "Quạt bo mạch chủ",
+      "numbered": "Quạt {index}",
+      "short": "Quạt",
+      "option": "Quạt"
+    }
+  },
+  "desktop": {
+    "title": "Màn hình nền",
+    "desc": "Hiển thị các chỉ số đã chọn trong một cửa sổ nhỏ trên màn hình nền. Nhấp đúp để mở Argus hoặc nhấp chuột phải để mở menu.",
+    "color": {
+      "title": "Màu giá trị",
+      "desc": "Màu giá trị ở trạng thái bình thường; đổi màu theo ngưỡng khi vượt quá.",
+      "default": "Đơn sắc",
+      "custom": "Tùy chỉnh",
+      "pick": "Màu"
+    },
+    "layout": {
+      "title": "Bố cục",
+      "panel": "Bảng",
+      "strip": "Dải"
+    },
+    "style": {
+      "title": "Kiểu",
+      "tiles": "Ô",
+      "matrix": "Ma trận",
+      "list": "Danh sách",
+      "curves": "Đường cong",
+      "gauges": "Đồng hồ đo",
+      "classic": "Cổ điển"
+    },
+    "grouping": {
+      "title": "Nhóm",
+      "cards": "Thẻ",
+      "stripes": "Dải màu",
+      "rules": "Đường phân cách"
+    },
+    "topmost": {
+      "title": "Luôn ở trên cùng"
+    },
+    "locked": {
+      "title": "Khóa vị trí"
+    },
+    "clickThrough": {
+      "title": "Nhấp xuyên qua",
+      "desc": "Thao tác nhấp và kéo sẽ đi tới cửa sổ bên dưới. Khi đã bật, hãy tắt từ cửa sổ Argus."
+    },
+    "opacity": {
+      "title": "Độ mờ"
+    },
+    "menu": {
+      "open": "Mở Argus",
+      "topmost": "Luôn ở trên cùng",
+      "locked": "Khóa vị trí",
+      "settings": "Chỉnh sửa màn hình nền…",
+      "hide": "Tắt màn hình nền",
+      "look": "Bố cục",
+      "tiles": "Bảng ô",
+      "matrix": "Bảng ma trận",
+      "list": "Bảng danh sách",
+      "curves": "Bảng đường cong",
+      "gauges": "Bảng đồng hồ đo",
+      "strip": "Dải"
+    },
+    "background": {
+      "title": "Độ mờ nền",
+      "fixed": "Argus đang chạy với cửa sổ không trong suốt nên tùy chọn này không có tác dụng."
+    },
+    "zoom": {
+      "title": "Thu phóng"
+    },
+    "width": {
+      "title": "Chiều rộng",
+      "brief": "Gọn",
+      "full": "Đầy đủ",
+      "double": "Hai cột"
+    },
+    "graph": {
+      "title": "Đồ thị",
+      "desc": "Nội dung các ô hiển thị cùng giá trị. Thay đổi ở đây áp dụng cho mọi thiết bị; chọn kiểu khác cho từng thiết bị trong Nội dung.",
+      "curve": "Đường cong",
+      "bar": "Thanh",
+      "none": "Không có"
+    },
+    "devices": {
+      "swap": "Hoán đổi hai chỉ số"
+    },
+    "card": {
+      "title": "Thẻ chỉ số khi di chuột",
+      "desc": "Khi con trỏ dừng trên một nhóm chỉ số, hiển thị tổng quan thiết bị và các ứng dụng bận rộn nhất bên cạnh. Không hiển thị khi đang bật “Nhấp xuyên qua”."
+    }
+  },
+  "taskbar": {
+    "title": "Màn hình thanh tác vụ",
+    "desc": "Hiển thị các chỉ số đã chọn trên thanh tác vụ. Nhấp để hiện hoặc ẩn cửa sổ; nhấp chuột phải để mở bảng đổi kiểu và các chỉ số hiển thị.",
+    "place": {
+      "title": "Vị trí",
+      "desc": "“Bên trái” có nghĩa là phía trên của thanh tác vụ dọc. Khi các nút trên thanh tác vụ Windows 11 gốc được căn trái, màn hình vẫn xuất hiện cạnh khay hệ thống.",
+      "tray": "Cạnh khay hệ thống",
+      "start": "Bên trái"
+    },
+    "display": {
+      "title": "Màn hình",
+      "desc": "Khi màn hình đã chọn bị ngắt kết nối hoặc không hiển thị thanh tác vụ, màn hình theo dõi sẽ xuất hiện trên màn hình chính.",
+      "primary": "Màn hình chính",
+      "item": "{name} ({width} × {height})",
+      "unnamed": "Màn hình {index}",
+      "absent": "Màn hình đã ngắt kết nối"
+    },
+    "style": {
+      "title": "Kiểu",
+      "labels": "Nhãn",
+      "graphs": "Đường cong hai hàng",
+      "curves": "Đường cong",
+      "capsules": "Viên nang",
+      "figures": "Số lớn"
+    },
+    "panel": {
+      "settings": "Chỉnh sửa màn hình thanh tác vụ…",
+      "adjust": "Điều chỉnh vị trí",
+      "hide": "Tắt màn hình thanh tác vụ"
+    },
+    "rows": {
+      "title": "Số hàng",
+      "two": "Hai hàng",
+      "one": "Một hàng"
+    },
+    "color": {
+      "title": "Màu giá trị",
+      "desc": "Màu giá trị ở trạng thái bình thường; đổi màu theo ngưỡng khi vượt quá.",
+      "ink": "Đơn sắc",
+      "tone": "Có màu",
+      "custom": "Tùy chỉnh",
+      "pick": "Màu"
+    },
+    "labelColor": {
+      "title": "Màu nhãn",
+      "system": "Đơn sắc",
+      "device": "Có màu",
+      "custom": "Tùy chỉnh",
+      "pick": "Màu"
+    },
+    "size": {
+      "title": "Cỡ chữ",
+      "small": "Nhỏ",
+      "medium": "Trung bình",
+      "large": "Lớn"
+    },
+    "opacity": {
+      "title": "Độ mờ"
+    },
+    "format": {
+      "title": "Định dạng số",
+      "standard": {
+        "title": "Chuẩn",
+        "desc": "Giống trên màn hình nền"
+      },
+      "compact": {
+        "title": "Gọn",
+        "desc": "Tốc độ bằng chữ cái đầu của đơn vị"
+      },
+      "steady": {
+        "title": "Ổn định",
+        "desc": "Trung bình của 3 mẫu gần nhất"
+      },
+      "custom": "Tùy chỉnh",
+      "brief": {
+        "title": "Kiểu tốc độ",
+        "desc": "Tốc độ rút gọn bỏ B và /s, chỉ giữ chữ cái đầu của đơn vị."
+      },
+      "megabytes": {
+        "title": "Đơn vị tốc độ nhỏ nhất",
+        "desc": "Với {unit}, các tốc độ dưới 1 {unit} cũng hiển thị bằng {unit}.",
+        "auto": "Tự động"
+      },
+      "decimals": {
+        "title": "Chữ số thập phân",
+        "desc": "Số chữ số thập phân của phần trăm, nhiệt độ và tốc độ; Tự động khớp với màn hình nền.",
+        "auto": "Tự động",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Dấu phần trăm",
+        "show": "Hiện",
+        "hide": "Ẩn"
+      },
+      "average": {
+        "title": "Làm mượt",
+        "desc": "Hiển thị trung bình của các mẫu gần nhất; việc lấy mẫu, ngưỡng và lịch sử không bị ảnh hưởng.",
+        "off": "Tắt",
+        "two": "Trung bình 2 mẫu",
+        "three": "Trung bình 3 mẫu"
+      },
+      "summary": {
+        "brief": "Tốc độ rút gọn",
+        "megabytes": "Ít nhất {unit}",
+        "whole": "Số nguyên",
+        "tenths": "1 số thập phân",
+        "bare": "Không dấu %"
+      }
+    },
+    "cut": {
+      "title": "Không đủ chỗ trên thanh tác vụ cho {count} chỉ số nữa",
+      "hint": "Nhấp chuột phải để sắp xếp lại hoặc xóa chỉ số",
+      "note": "Không đủ chỗ trên thanh tác vụ: {count} chỉ số nét đứt không được hiển thị",
+      "tag": "Không hiển thị"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Nhiệt độ",
+        "clock": "Xung nhịp",
+        "power": "Công suất",
+        "used": "Đang dùng",
+        "available": "Khả dụng",
+        "committed": "Đã commit",
+        "memory": "Bộ nhớ",
+        "read": "Đọc",
+        "write": "Ghi",
+        "connection": "Kết nối",
+        "kind": "Loại",
+        "link": "Tốc độ liên kết"
+      },
+      "received": "Đã nhận",
+      "sent": "Đã gửi",
+      "busiestDisk": "Bận nhất: {disk}",
+      "rest": "Còn {count} tiến trình nữa",
+      "idle": "Không có tiến trình nào đang sử dụng",
+      "allDiskRates": "Tốc độ ứng dụng là tổng trên tất cả các đĩa.",
+      "allNetworkRates": "Tốc độ ứng dụng là tổng trên tất cả các bộ điều hợp mạng.",
+      "networkUnavailable": "Dữ liệu lưu lượng mạng theo từng tiến trình không khả dụng.",
+      "more": "Thêm thao tác",
+      "performance": "Mở trong Hiệu năng",
+      "history": "Xem lịch sử"
+    },
+    "font": {
+      "title": "Phông chữ",
+      "unsuitable": "Phông chữ {name} không thể hiển thị các chỉ số. Đang dùng phông chữ mặc định."
+    },
+    "fontWeight": {
+      "title": "Độ đậm chữ",
+      "standard": "Chuẩn",
+      "bold": "Đậm"
+    },
+    "offset": {
+      "title": "Độ lệch",
+      "trayDesc": "Khoảng cách từ khay hệ thống (ở tỷ lệ 100%) để chừa chỗ cho các tiện ích thanh tác vụ khác.",
+      "startDesc": "Khoảng cách từ cạnh trái thanh tác vụ (ở tỷ lệ 100%) để chừa chỗ cho các tiện ích khác.",
+      "topDesc": "Khoảng cách từ cạnh trên thanh tác vụ (ở tỷ lệ 100%) để chừa chỗ cho các tiện ích khác.",
+      "unit": "px",
+      "pixels": "Pixel",
+      "reset": "Khôi phục mặc định",
+      "roomLeft": "Còn {count} px sang trái trước khi ẩn chỉ số (vạch đánh dấu vị trí đầy đủ xa nhất).",
+      "roomRight": "Còn {count} px sang phải trước khi ẩn chỉ số (vạch đánh dấu vị trí đầy đủ xa nhất).",
+      "roomUp": "Còn {count} px lên trên trước khi ẩn chỉ số (vạch đánh dấu vị trí đầy đủ xa nhất).",
+      "roomDown": "Còn {count} px xuống dưới trước khi ẩn chỉ số (vạch đánh dấu vị trí đầy đủ xa nhất).",
+      "farthest": "Đang ở điểm xa nhất mà vẫn hiển thị mọi chỉ số.",
+      "cut": "Không đủ chỗ: đã ẩn {count} chỉ số (+{count}).",
+      "unknown": "Khi màn hình thanh tác vụ hiển thị, điểm xa nhất vẫn hiển thị mọi chỉ số sẽ được đánh dấu tại đây."
+    },
+    "adjust": {
+      "title": "Điều chỉnh vị trí màn hình thanh tác vụ",
+      "fromTray": "Từ khay hệ thống",
+      "fromStart": "Từ cạnh trái thanh tác vụ",
+      "fromTop": "Từ cạnh trên thanh tác vụ",
+      "hint": "Kéo màn hình để di chuyển; nó sẽ bám vào cạnh và điểm xa nhất hiển thị mọi chỉ số. Nhấp ra ngoài cũng sẽ hoàn tất.",
+      "done": "Xong"
+    },
+    "card": {
+      "title": "Thẻ chỉ số khi di chuột",
+      "desc": "Khi con trỏ dừng trên một chỉ số, hiển thị tổng quan thiết bị và các ứng dụng bận rộn nhất; trên “+N”, liệt kê các chỉ số không hiển thị."
+    }
+  },
+  "planned": {
+    "state": "Đã lên kế hoạch",
+    "lookout": {
+      "title": "Đài quan sát",
+      "desc": "Chỉ số trực tiếp và thông báo trong một viên nang ở đầu màn hình."
+    }
+  },
+  "panel": {
+    "label": "Bảng nhanh Argus",
+    "open": "Mở Argus",
+    "busiest": "Bận nhất",
+    "update": "Phiên bản {version} đã sẵn sàng",
+    "updateHint": "Xem thay đổi và cài đặt",
+    "install": "Cập nhật",
+    "settings": "Cài đặt khay",
+    "quit": "Thoát Argus"
+  },
+  "card": {
+    "click": "Nhấp: hiện hoặc ẩn cửa sổ",
+    "rightPanel": "Nhấp chuột phải: mở bảng nhanh",
+    "rightMenu": "Nhấp chuột phải: mở menu",
+    "update": "Phiên bản {version}"
+  },
+  "thresholds": {
+    "title": "Cao và tới hạn",
+    "desc": "Dùng chung cho màn hình nền và màn hình thanh tác vụ; biểu tượng khay theo hàng Mức sử dụng CPU, trừ Người chạy. Giá trị chuyển màu hổ phách ở mức Cao và đỏ ở mức Tới hạn; Giữ đặt thời gian giá trị phải duy trì vượt ngưỡng trước khi đổi màu.",
+    "reading": "Chỉ số",
+    "now": "Hiện tại",
+    "high": "Cao",
+    "critical": "Tới hạn",
+    "hold": "Giữ",
+    "atOnce": "Ngay lập tức",
+    "seconds": "{seconds} giây",
+    "reported": "Tự động",
+    "reset": "Khôi phục mặc định",
+    "resetAll": "Khôi phục tất cả mặc định",
+    "note": "Nhiệt độ đĩa mặc định theo nhiệt độ cảnh báo của ổ đĩa (hoặc 70 °C); pin chỉ áp dụng khi dùng nguồn pin."
+  },
+  "editor": {
+    "edit": "Chỉnh sửa…",
+    "shows": "{style} · {names}",
+    "showsMore": "{style} · {names} và {count} mục khác",
+    "at": "{monitor} › {tab}",
+    "openAt": "Mở trong trình chỉnh sửa",
+    "tab": {
+      "content": "Nội dung",
+      "look": "Giao diện",
+      "window": "Cửa sổ",
+      "place": "Vị trí"
+    },
+    "show": "Hiển thị",
+    "nothing": "Không hiển thị chỉ số nào",
+    "remove": "Xóa",
+    "empty": "Chưa có thiết bị nào được hiển thị. Thêm một thiết bị bên dưới.",
+    "add": "Thêm thiết bị",
+    "back": "Quay lại",
+    "device": {
+      "readings": "Chỉ số",
+      "names": "Tên",
+      "graph": "Đồ thị",
+      "device": "Thiết bị",
+      "single": "Chuẩn",
+      "double": "Kép"
+    },
+    "look": {
+      "size": "Kích thước",
+      "colors": "Màu sắc và độ mờ",
+      "text": "Văn bản"
+    },
+    "place": {
+      "end": "Bên",
+      "drag": "Kéo trên thanh tác vụ",
+      "adjust": "Điều chỉnh vị trí"
+    },
+    "stage": {
+      "zoomed": "Thu phóng {zoom}%",
+      "width": "Kích thước thực · rộng {width}",
+      "actual": "Kích thước thực",
+      "night": "Nền tối",
+      "day": "Nền sáng",
+      "white": "Nền trắng",
+      "taskbar": "Thanh tác vụ · {display}"
+    },
+    "title": {
+      "desktop": "Chỉnh sửa màn hình nền",
+      "taskbar": "Chỉnh sửa màn hình thanh tác vụ"
+    }
+  }
+}

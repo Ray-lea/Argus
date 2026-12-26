@@ -1,6 +1,6 @@
 # Registro delle modifiche
 
-[简体中文](zh-CN.md) · [繁體中文](zh-TW.md) · [English](en-US.md) · [Español](es-ES.md) · [Deutsch](de-DE.md) · [日本語](ja-JP.md) · [한국어](ko-KR.md) · [Français](fr-FR.md) · [Русский](ru-RU.md) · [Türkçe](tr-TR.md) · [Português (Brasil)](pt-BR.md) · **Italiano** · [עברית](he-IL.md) · [Українська](uk-UA.md) · [العربية](ar-SA.md)
+[简体中文](zh-CN.md) · [繁體中文](zh-TW.md) · [English](en-US.md) · [Español](es-ES.md) · [Deutsch](de-DE.md) · [日本語](ja-JP.md) · [한국어](ko-KR.md) · [Français](fr-FR.md) · [Русский](ru-RU.md) · [Türkçe](tr-TR.md) · [Português (Brasil)](pt-BR.md) · **Italiano** · [עברית](he-IL.md) · [Українська](uk-UA.md) · [العربية](ar-SA.md) · [Tiếng Việt](vi-VN.md)
 
 Modifiche visibili agli utenti in ogni versione di Argus. Le versioni seguono il [Versionamento Semantico](https://semver.org/lang/it/). Questo file è tradotto voce per voce dal [registro delle modifiche in cinese semplificato](zh-CN.md).
 

@@ -1410,7 +1410,7 @@ pub fn website_page(homepage: &str, locale: Locale, path: &str) -> String {
         Locale::RuRu => "/ru",
         Locale::TrTr => "/tr",
         Locale::UkUa => "/uk",
-        Locale::PtBr | Locale::ItIt | Locale::HeIl | Locale::ArSa => "/en",
+        Locale::PtBr | Locale::ItIt | Locale::HeIl | Locale::ArSa | Locale::ViVn => "/en",
     };
     format!("{}{folder}{path}", homepage.trim_end_matches('/'))
 }
@@ -2061,12 +2061,12 @@ mod tests {
             .filter(|locale| {
                 !matches!(
                     locale,
-                    Locale::PtBr | Locale::ItIt | Locale::HeIl | Locale::ArSa
+                    Locale::PtBr | Locale::ItIt | Locale::HeIl | Locale::ArSa | Locale::ViVn
                 )
             })
             .map(|locale| website_page("https://argustask.com", *locale, "/download/"))
             .collect::<std::collections::HashSet<_>>();
-        assert_eq!(pages.len(), Locale::ALL.len() - 4);
+        assert_eq!(pages.len(), Locale::ALL.len() - 5);
         assert_eq!(
             website_page("https://argustask.com", Locale::KoKr, "/download/"),
             "https://argustask.com/ko/download/"

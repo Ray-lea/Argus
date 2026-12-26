@@ -1,0 +1,78 @@
+{
+  "location": {
+    "hkcuRun": "Registry (người dùng hiện tại)",
+    "hklmRun": "Registry (tất cả người dùng)",
+    "hklmRun32": "Registry (tất cả người dùng, 32-bit)",
+    "userFolder": "Thư mục Khởi động (người dùng hiện tại)",
+    "commonFolder": "Thư mục Khởi động (tất cả người dùng)",
+    "package": "Gói ứng dụng (người dùng hiện tại)",
+    "userTask": "Tác vụ đã lên lịch (người dùng hiện tại)",
+    "commonTask": "Tác vụ đã lên lịch (tất cả người dùng)",
+    "systemTask": "Tác vụ đã lên lịch (SYSTEM)",
+    "otherTask": "Tác vụ đã lên lịch (người dùng khác)"
+  },
+  "delete": {
+    "title": "Xóa ứng dụng khởi động {name}?",
+    "registry": "“{entry}” sẽ bị xóa khỏi {location}. Thao tác này không thể hoàn tác; bản thân chương trình vẫn được giữ lại.",
+    "file": "“{entry}” trong {location} sẽ được chuyển vào Thùng rác; bản thân chương trình vẫn được giữ lại.",
+    "program": "“{entry}” trong {location} sẽ được chuyển vào Thùng rác. Tệp này là chương trình hoặc tập lệnh chạy khi khởi động.",
+    "task": "Tác vụ đã lên lịch “{entry}” sẽ bị xóa khỏi Task Scheduler. Thao tác này không thể hoàn tác; bản thân chương trình vẫn được giữ lại.",
+    "done": "Đã xóa ứng dụng khởi động {name}.",
+    "error": {
+      "accessDenied": "Từ chối truy cập: không thể xóa ứng dụng khởi động {name}. Các mục cho tất cả người dùng cần Argus chạy với quyền quản trị viên; các mục khác có thể được bảo vệ bởi quyền tệp hoặc registry.",
+      "taskAccessDenied": "Từ chối truy cập: không thể xóa tác vụ đã lên lịch {name}. Chạy Argus với quyền quản trị viên và thử lại.",
+      "taskAccessDeniedElevated": "Từ chối truy cập: không thể xóa tác vụ đã lên lịch {name}, ngay cả khi Argus chạy với quyền quản trị viên.",
+      "notFound": "Không tìm thấy mục khởi động {name}.",
+      "refused": "Không thể xóa ứng dụng khởi động {name}. Tác vụ khởi động của gói ứng dụng chỉ có thể tắt.",
+      "generic": "Không thể xóa ứng dụng khởi động {name}: {error}"
+    },
+    "disableOnly": "Chỉ có thể tắt"
+  },
+  "copied": {
+    "command": "lệnh"
+  },
+  "search": "Tìm tên, nhà phát hành hoặc lệnh",
+  "column": {
+    "publisher": "Nhà phát hành",
+    "location": "Vị trí",
+    "trigger": "Trình kích hoạt"
+  },
+  "missing": {
+    "label": "Thiếu tệp",
+    "title": "Chương trình mà lệnh này trỏ tới không còn tồn tại; có thể tắt mục này"
+  },
+  "toggle": {
+    "enable": "Bật {name}",
+    "disable": "Tắt {name}",
+    "error": {
+      "accessDenied": "Từ chối truy cập: không thể thay đổi mục khởi động {name}. Các mục và tác vụ đã lên lịch cho tất cả người dùng, tài khoản khác hoặc SYSTEM yêu cầu chạy Argus với quyền quản trị viên.",
+      "taskAccessDenied": "Từ chối truy cập: không thể thay đổi tác vụ đã lên lịch {name}. Chạy Argus với quyền quản trị viên và thử lại.",
+      "taskAccessDeniedElevated": "Từ chối truy cập: không thể thay đổi tác vụ đã lên lịch {name}, ngay cả khi Argus chạy với quyền quản trị viên.",
+      "notFound": "Không tìm thấy mục khởi động {name}.",
+      "refused": "Không thể thay đổi mục khởi động {name}."
+    }
+  },
+  "blocked": {
+    "unavailable": "Không thể đọc trạng thái của tác vụ khởi động này. Không có thay đổi nào được thực hiện."
+  },
+  "stateUnavailable": "Không khả dụng",
+  "loading": "Đang đọc ứng dụng khởi động…",
+  "noMatch": "Không có ứng dụng khởi động phù hợp",
+  "summary": "Đã bật {enabled} / {total}",
+  "note": "Các mục đã tắt có thể được bật lại. Việc thay đổi mục khởi động cho tất cả người dùng yêu cầu quyền quản trị viên.",
+  "locationFilter": {
+    "all": "Tất cả",
+    "registry": "Registry",
+    "folder": "Thư mục Khởi động",
+    "package": "Gói ứng dụng",
+    "task": "Tác vụ đã lên lịch"
+  },
+  "trigger": {
+    "boot": "Khởi động",
+    "logon": "Đăng nhập",
+    "time": "Theo giờ",
+    "daily": "Hằng ngày",
+    "weekly": "Hằng tuần",
+    "monthly": "Hằng tháng"
+  }
+}
