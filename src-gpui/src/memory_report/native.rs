@@ -147,6 +147,9 @@ pub(super) type Segments = [Option<(u64, u64)>; 2];
 
 impl Video {
     pub fn query(&mut self, id: u64) -> Segments {
+        if argus_core::standby::active().is_none() {
+            return [None; 2];
+        }
         if self.adapter.as_ref().map(|(key, _)| *key) != Some(id) {
             self.adapter = None;
             if id == 0 {

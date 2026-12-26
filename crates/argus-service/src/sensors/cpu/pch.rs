@@ -25,6 +25,12 @@ impl Pch {
     pub fn sample(&mut self, frame: &mut CpuSensors) {
         if !self.attempted {
             self.attempted = true;
+            // Recorded on disk first (`guard`): it reads chipset registers.
+            // It waits for no bus, so it begins at once.
+            use crate::sensors::guard::{Probe, admit, begin};
+            if !admit(Probe::ChipsetThermal) || !begin(Probe::ChipsetThermal) {
+                return;
+            }
             // The module refuses to load without a supported chipset; that is
             // final for this machine, so loading is tried once.
             self.module = Module::open(BLOB)
@@ -59,6 +65,13 @@ fn celsius(raw: u64, route: u64) -> Option<f32> {
     };
     // A bus fill value or an unpowered sensor reads at the ends of the scale.
     valid(value, 1., 125.)
+}
+
+#[cfg(test)]
+pub(super) fn fuzz(raw: u64) {
+    for route in [ROUTE_THERMAL_BAR, ROUTE_PWRM, raw] {
+        std::hint::black_box(celsius(raw, route));
+    }
 }
 
 #[cfg(test)]

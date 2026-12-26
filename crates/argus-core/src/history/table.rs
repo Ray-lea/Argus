@@ -9,11 +9,11 @@ mod parallel;
 mod prepared;
 mod query;
 
-pub(super) use query::{TableBinning, TableQuery};
+pub(super) use query::{TableBinning, TableQuery, TrendKey};
 #[cfg(test)]
 pub(super) use {
     parallel::set_test_table_panic,
-    query::{TrendKey, merge_observation, parse_valid_v5_rolls},
+    query::{merge_observation, parse_valid_v5_rolls},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
@@ -96,13 +96,48 @@ pub fn table_sorted(
     trend_points: usize,
     sort: TableSort,
 ) -> HistoryTable {
-    let _read = maintenance::PUBLICATION
+    let keys = [TrendKey::of(trend_key)];
+    let q = TableQuery::new(from, to, &keys, trend_points);
+    read_tables(dir, q, sort, 500).swap_remove(0)
+}
+
+/// The instances of one process ID, however little they used and however many
+/// there were: a table for each trend, with the same rows in the same order,
+/// all from one reading of the history. An ID used again gives a row for each
+/// process. The trends are in buckets of `bucket` ms, the last cut at `to`.
+pub fn tables_of_pid(
+    dir: &Path,
+    from: i64,
+    to: i64,
+    trend_keys: &[&str],
+    bucket: u64,
+    pid: u32,
+) -> Vec<HistoryTable> {
+    let keys: Vec<_> = trend_keys.iter().map(|key| TrendKey::of(key)).collect();
+    let bucket = bucket.max(1);
+    let points = to.abs_diff(from).div_ceil(bucket);
+    let mut q = TableQuery::new(from, to, &keys, points as usize);
+    q.bins_end = from.saturating_add_unsigned(points.saturating_mul(bucket));
+    q.only = Some(pid);
+    read_tables(dir, q, TableSort::Cpu, usize::MAX)
+}
+
+/// The table of `q`, with at most `limit` rows, once for each of its trends.
+fn read_tables(
+    dir: &Path,
+    mut q: TableQuery<'_>,
+    sort: TableSort,
+    limit: usize,
+) -> Vec<HistoryTable> {
+    let (from, to, trend_points) = (q.from, q.to, q.points);
+    let trends = q.trend_keys.len();
+    let mut tables = vec![HistoryTable::default(); trends];
+    if from >= to || trend_points > MAX_POINTS {
+        return tables;
+    }
+    let _read = publication::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
-    if from >= to || trend_points > MAX_POINTS {
-        return HistoryTable::default();
-    }
-    let mut q = TableQuery::new(from, to, trend_key, trend_points);
     // Days are loaded one after another, or a few ahead for longer ranges,
     // so that a long range never holds every day's index at once.
     let (first_day, last_day) = (from.div_euclid(DAY_MS), (to - 1).div_euclid(DAY_MS));
@@ -112,8 +147,8 @@ pub fn table_sorted(
         day_entries_in(dir, first_day, last_day)
     };
     if entries.len() >= 4 {
-        if !parallel::fold_days(&mut q, &entries, trend_key) {
-            return HistoryTable::default();
+        if !parallel::fold_days(&mut q, &entries) {
+            return tables;
         }
     } else {
         for e in &entries {
@@ -122,7 +157,7 @@ pub fn table_sorted(
             };
             q.day(&e.path, e.day, idx);
             if q.exhausted {
-                return HistoryTable::default();
+                return tables;
             }
         }
     }
@@ -151,48 +186,49 @@ pub fn table_sorted(
         .then_with(|| ia.name.cmp(&ib.name))
     });
     let recorded = q.recorded;
-    let processes = rows
-        .into_iter()
-        .take(500)
-        .map(|(id, row)| {
-            let t = row.totals;
-            let (gpu_adapters, gpu_untold) = by_id(&t.gpu_shares, &adapters, 1. / recorded as f64);
-            TableProcess {
-                gpu_adapters,
-                gpu_untold,
-                name: id.name.to_string(),
-                pid: id.pid,
-                create_time: (id.created > 0).then_some(id.created),
-                cpu: t.cpu / recorded as f64,
-                cpu_max: t.cpu_max,
-                mem: t.mem,
-                io: bytes(t.io),
-                net: finite(t.net).map(bytes),
-                disk: (t.disk_ms > 0).then(|| bytes(t.disk)),
-                disk_read: t.read.map(bytes),
-                disk_write: t.write.map(bytes),
-                gpu: t.gpu / recorded as f64,
-                gpu_mem: t.gpu_mem,
-                power: (t.power_ms > 0).then(|| t.power / t.power_ms as f64),
-                threads: t.threads,
-                handles: t.handles,
-                first: t.first,
-                last: t.last,
-                seen: t.seen,
-                trend: {
-                    let mut points = vec![None; trend_points];
-                    for (bin, v, n) in row.trend {
-                        points[bin] = Some(v / n as f64);
-                    }
-                    points
-                },
-            }
-        })
-        .collect();
-    HistoryTable {
-        recorded,
-        processes,
+    for table in &mut tables {
+        table.recorded = recorded;
     }
+    for (id, row) in rows.into_iter().take(limit) {
+        let t = row.totals;
+        let (gpu_adapters, gpu_untold) = by_id(&t.gpu_shares, &adapters, 1. / recorded as f64);
+        let process = TableProcess {
+            gpu_adapters,
+            gpu_untold,
+            name: id.name.to_string(),
+            pid: id.pid,
+            create_time: (id.created > 0).then_some(id.created),
+            cpu: t.cpu / recorded as f64,
+            cpu_max: t.cpu_max,
+            mem: t.mem,
+            io: bytes(t.io),
+            net: finite(t.net).map(bytes),
+            disk: (t.disk_ms > 0).then(|| bytes(t.disk)),
+            disk_read: t.read.map(bytes),
+            disk_write: t.write.map(bytes),
+            gpu: t.gpu / recorded as f64,
+            gpu_mem: t.gpu_mem,
+            power: (t.power_ms > 0).then_some(t.power / t.power_ms as f64),
+            threads: t.threads,
+            handles: t.handles,
+            first: t.first,
+            last: t.last,
+            seen: t.seen,
+            trend: Vec::new(),
+        };
+        for (k, table) in tables.iter_mut().enumerate() {
+            let mut trend = vec![None; trend_points];
+            for bin in row.trend.chunks(trends) {
+                let (bin, v, n) = bin[k];
+                trend[bin] = (n > 0).then_some(v / n as f64);
+            }
+            table.processes.push(TableProcess {
+                trend,
+                ..process.clone()
+            });
+        }
+    }
+    tables
 }
 
 #[cfg(test)]
@@ -248,6 +284,152 @@ mod tests {
             rolled,
             serde_json::to_value(table(&dir, base, end, "disk", 2)).unwrap()
         );
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn one_process_id_is_told_past_the_row_limit_and_over_many_days() {
+        let dir = temp_dir("table-pid");
+        let base = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        rec.configure(Recording {
+            processes: 0,
+            ..Default::default()
+        });
+        // Five days, so that the days are folded ahead by helper threads.
+        for day in 0..5 {
+            for i in 0..3 {
+                let mut rows: Vec<_> = (1000..1510)
+                    .map(|pid| proc(pid, "busy.exe", 0.1, 4096))
+                    .collect();
+                rows.push(proc(7, "quiet.exe", 0., 1024 * (day as u64 + 1)));
+                rec.record(&snapshot(base + day * DAY_MS + i * 5000, 1., rows));
+            }
+        }
+        drop(rec);
+        let (from, to) = (base, base + 5 * DAY_MS);
+        let all = table(&dir, from, to, "mem", 5);
+        assert_eq!(all.processes.len(), 500);
+        assert!(all.processes.iter().all(|p| p.pid != 7));
+        let day = DAY_MS as u64;
+        let [one, cpu] = &tables_of_pid(&dir, from, to, &["mem", "cpu"], day, 7)[..] else {
+            panic!("a table for each trend");
+        };
+        assert_eq!(cpu.processes[0].trend, [Some(0.); 5]);
+        assert_eq!(one.recorded, all.recorded);
+        assert_eq!(one.processes.len(), 1);
+        assert_eq!(one.processes[0].name, "quiet.exe");
+        assert_eq!(
+            one.processes[0].trend,
+            [1024., 2048., 3072., 4096., 5120.].map(Some)
+        );
+        assert!(
+            tables_of_pid(&dir, from, to, &["mem"], day, 8)[0]
+                .processes
+                .is_empty()
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn every_process_that_shared_an_id_is_told() {
+        let dir = temp_dir("table-pid-reused");
+        let base = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        rec.configure(Recording {
+            processes: 0,
+            ..Default::default()
+        });
+        for i in 0..502 {
+            let mut p = proc(7, "again.exe", 0.1, 4096);
+            p.create_time = crate::identity::ProcessBirthMs::from_raw(base + i * 5000);
+            rec.record(&snapshot(base + i * 5000, 1., vec![p]));
+        }
+        drop(rec);
+        let to = base + 502 * 5000;
+        assert_eq!(table(&dir, base, to, "mem", 1).processes.len(), 500);
+        let told = tables_of_pid(&dir, base, to, &["mem"], 502 * 5000, 7);
+        assert_eq!(told[0].processes.len(), 502);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Each trend of `tables_of_pid` is, with the totals beside it, the row
+    /// that the table of every process has for that trend.
+    fn assert_as_in_the_tables(dir: &Path, from: i64, to: i64, points: usize) {
+        let keys = ["cpu", "mem", "disk", "net", "gpu"];
+        let bucket = to.abs_diff(from) / points as u64;
+        let told = tables_of_pid(dir, from, to, &keys, bucket, 7);
+        assert_eq!(told.len(), keys.len());
+        for (key, told) in keys.iter().zip(told) {
+            let mut all = table(dir, from, to, key, points);
+            all.processes.retain(|p| p.pid == 7);
+            assert_eq!(all.processes.len(), 1);
+            assert_eq!(
+                serde_json::to_value(told).unwrap(),
+                serde_json::to_value(all).unwrap(),
+                "{key} in {from}..{to}"
+            );
+        }
+    }
+
+    #[test]
+    fn trends_read_together_are_those_of_the_table_of_each() {
+        let dir = temp_dir("table-pid-trends");
+        let first = 20_737;
+        let base = first * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        for day in 0..6 {
+            // Long enough for a saved summary, and frames past the last one.
+            for i in 0..80 {
+                let v = (i + day) as u64;
+                let mut p = proc(7, "worker.exe", (v % 9) as f32, 4096 * (v + 1));
+                // Not measured in every frame, nor always both of them.
+                p.disk_read = (i % 3 != 0).then_some(100 * v);
+                p.disk_write = (i % 4 != 0).then_some(10 * v);
+                p.net_received = 30 * v;
+                p.gpu = (v % 5) as f32;
+                let mut rows = vec![proc(8, "other.exe", 50., 1 << 20)];
+                if i % 7 != 0 {
+                    rows.push(p);
+                }
+                rec.record(&snapshot(base + day * DAY_MS + i * FRAME_MS, 1., rows));
+            }
+        }
+        drop(rec);
+        let check = || {
+            // One day, days read one after another, and days folded ahead;
+            // bins of whole minutes and bins that cut frames and minutes.
+            for days in [1, 3, 6] {
+                assert_as_in_the_tables(&dir, base, base + days * DAY_MS, 24);
+                assert_as_in_the_tables(&dir, base, base + days * DAY_MS, 1440);
+                let to = base + (days - 1) * DAY_MS + 301_500;
+                assert_as_in_the_tables(&dir, base + 1500, to, 100);
+            }
+        };
+        check();
+        for day in first..first + 5 {
+            minute::merge(&dir, day, 20).unwrap();
+            assert!(minute::is_merged(&day_path(&dir, day)).unwrap());
+        }
+        check();
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_process_s_totals_and_last_bucket_stop_at_the_end_of_the_range() {
+        let dir = temp_dir("table-pid-end");
+        let base = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        for i in 0..6 {
+            let p = proc(7, "grows.exe", 10. * i as f32, 1024 * (i as u64 + 1));
+            rec.record(&snapshot(base + i * FRAME_MS, 1., vec![p]));
+        }
+        drop(rec);
+        // The second bucket would go on to the sixth frame.
+        let told = tables_of_pid(&dir, base, base + 20_000, &["cpu"], 15_000, 7);
+        assert_eq!(told[0].recorded, 20_000);
+        let p = &told[0].processes[0];
+        assert_eq!((p.cpu, p.cpu_max, p.mem), (15., 30., 4096));
+        assert_eq!(p.last, base + 15_000);
+        assert_eq!(p.trend, [Some(10.), Some(30.)]);
         fs::remove_dir_all(dir).unwrap();
     }
 }

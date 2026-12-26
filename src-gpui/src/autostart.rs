@@ -78,8 +78,8 @@ fn approve(name: &str) {
     }
 }
 
-/// `argus-taskmgr-ui.exe`, as the replacement names its copy (Argus 0.5 and
-/// earlier: `argus-taskmgr-ui-<GUID>.exe`), or the name a replaced copy keeps.
+/// `argus-taskmgr-ui.exe`, as the replacement names its copy, or the name a
+/// replaced copy keeps.
 pub fn is_interface_copy(path: &Path) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
@@ -221,7 +221,6 @@ mod tests {
         for copy in [
             r"C:\Program Files\Argus Privileged\argus-taskmgr-ui.exe",
             r"C:\Program Files\Argus Privileged\argus-taskmgr-ui.old-2.exe",
-            r"C:\Program Files\Argus Privileged\argus-taskmgr-ui-d0a67540-30bd-4012-a790-1e6626c98fd5.exe",
         ] {
             assert!(is_interface_copy(Path::new(copy)), "{copy}");
             assert!(
@@ -262,10 +261,7 @@ mod tests {
             (r"C:\Program Files\Argus", ""),
             (r"C:\Program Files\Argus", r"..\other.exe"),
             (r"C:\Program Files\Argus", "bin/argus.exe"),
-            (
-                r"C:\Program Files\Argus Privileged",
-                "argus-taskmgr-ui-d0a67540-30bd-4012-a790-1e6626c98fd5.exe",
-            ),
+            (r"C:\Program Files\Argus Privileged", "argus-taskmgr-ui.exe"),
         ] {
             assert_eq!(install_path(location, binary), None, "{location} {binary}");
         }

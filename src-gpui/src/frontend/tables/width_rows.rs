@@ -19,15 +19,17 @@ pub(in crate::frontend) struct WidthRows {
     built: Instant,
 }
 /// What the measured list depends on besides the sample: the view, the
-/// category headings of the name order, grouping by user, the columns
-/// chosen, the language and the byte units.
+/// category headings of the name order, grouping by user and category, the
+/// columns chosen, the marks after the names, the language and the byte units.
 #[derive(PartialEq)]
 struct WidthShape {
     view: ProcessView,
     sections: bool,
     users: model::UserGrouping,
+    types: model::TypeGrouping,
     columns: Vec<String>,
-    locale: argus_core::i18n::Locale,
+    marks: name_marks::Shown,
+    language: argus_core::i18n::Revision,
     byte_unit: ByteUnit,
 }
 /// What the measured list is built from besides the sample, taken on the
@@ -64,6 +66,7 @@ impl WidthSource {
                 featured: None,
                 users: users.as_ref(),
                 user_folds: &none,
+                type_grouping: self.shape.types,
                 open: true,
             },
         );
@@ -71,7 +74,7 @@ impl WidthSource {
         WidthRows {
             rows: Arc::new(
                 rows.iter()
-                    .map(|row| WidthRow::of(row, &fields, self.bits, &leaks))
+                    .map(|row| WidthRow::of(row, &fields, self.bits, &leaks, self.shape.marks))
                     .collect(),
             ),
             shape: self.shape,
@@ -89,8 +92,10 @@ impl Desktop {
             view: self.process.view,
             sections: self.process.sorts.processes.0 == columns::ProcessColumn::Name,
             users: self.user_grouping(),
+            types: self.type_grouping(),
             columns: keys,
-            locale: argus_core::i18n::locale(),
+            marks: name_marks::Shown::load(&self.prefs),
+            language: argus_core::i18n::revision(),
             byte_unit: ByteUnit::current(),
         }
     }
@@ -100,7 +105,7 @@ impl Desktop {
     /// while the process page sizes its columns automatically, and no build
     /// is under way.
     pub(in crate::frontend) fn width_source(&self, older: Option<Duration>) -> Option<WidthSource> {
-        if self.nav.page != Page::Processes || self.process.width_pending {
+        if self.nav.page != Page::Processes || self.process.width_pending || self.shows_treemap() {
             return None;
         }
         let columns = columns::Preferences::load(&self.prefs);

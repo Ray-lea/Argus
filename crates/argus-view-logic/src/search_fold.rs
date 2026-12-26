@@ -98,6 +98,16 @@ impl Query {
         self.terms.is_empty() || self.terms.iter().any(|term| contains(haystack, term))
     }
 
+    /// Whether `haystack` contains any term other than one made only of
+    /// digits; false when there is no such term. For long texts full of
+    /// numbers, such as command lines, where a process ID typed in the box
+    /// would otherwise also find unrelated processes.
+    pub fn finds_text(&self, haystack: &str) -> bool {
+        self.terms
+            .iter()
+            .any(|term| !is_digits(term) && contains(haystack, term))
+    }
+
     /// Whether any term made only of digits starts `pid`'s decimal form.
     pub fn finds_pid(&self, pid: u32) -> bool {
         self.digit_terms().any(|term| pid_starts_with(pid, term))
@@ -113,8 +123,12 @@ impl Query {
         self.terms
             .iter()
             .map(String::as_str)
-            .filter(|term| term.bytes().all(|b| b.is_ascii_digit()))
+            .filter(|term| is_digits(term))
     }
+}
+
+fn is_digits(term: &str) -> bool {
+    term.bytes().all(|b| b.is_ascii_digit())
 }
 
 #[cfg(test)]
@@ -152,6 +166,15 @@ mod tests {
         assert!(query.finds_number(42));
         assert!(!query.finds_number(420));
         assert!(!Query::parse("code").finds_pid(42));
+    }
+
+    #[test]
+    fn text_search_leaves_digit_terms_to_the_process_id() {
+        let line = r#""node.exe" server.js --port 4200"#;
+        assert!(!Query::parse("4200").finds_text(line));
+        assert!(Query::parse("4200|server").finds_text(line));
+        assert!(Query::parse("port 4200").finds_text(line));
+        assert!(!Query::parse("").finds_text(line));
     }
 
     #[test]

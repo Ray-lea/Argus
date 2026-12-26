@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use argus_core::net_process::{NetworkRetry, NetworkTracker, StartError};
+use argus_core::net_process::{NetworkBytes, NetworkRetry, NetworkTracker, StartError};
 use serde::{Deserialize, Serialize};
 use windows::Win32::System::Com::CoCreateGuid;
 
@@ -16,28 +16,72 @@ const POLICY: crate::snapshot::Policy = crate::snapshot::Policy {
 };
 const RESTART: Duration = Duration::from_secs(30);
 const RETAIN: Duration = Duration::from_secs(30);
-pub(crate) const MAX_COUNTERS: usize = 8192;
+/// The most a reply holds with every counter at its largest.
+pub(crate) const MAX_COUNTERS: usize = 7168;
 pub(crate) const SESSION: &str = if cfg!(debug_assertions) {
     "Argus Service Network (dev)"
 } else {
     "Argus Service Network"
 };
 
-/// Tuples keep a bounded, large process set comfortably below the reply limit:
-/// PID, counter generation, first observation (us), sent bytes, received bytes.
+/// Tuples keep a bounded, large process set comfortably below the reply limit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NetworkFrame {
     pub epoch: String,
     pub elapsed_us: u64,
+    /// PID, counter generation, first observation (us), sent bytes, received
+    /// bytes. Traffic within this computer is not among them, except from a
+    /// privileged service built before it was told apart.
     pub counters: Vec<(u32, u64, u64, u64, u64)>,
+    /// Bytes each process in `counters` sent and received within this
+    /// computer, in the same order. An older service leaves this empty, and an
+    /// older host ignores it, so the protocol stays as it was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loopback: Vec<(u64, u64)>,
+}
+
+/// One process's cumulative counters in a frame.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FrameCounter {
+    pub pid: u32,
+    pub generation: u64,
+    pub first_us: u64,
+    pub bytes: NetworkBytes,
+}
+
+impl NetworkFrame {
+    /// Traffic within this computer is told apart for every process.
+    pub(crate) fn splits_loopback(&self) -> bool {
+        self.loopback.len() == self.counters.len()
+    }
+
+    pub(crate) fn counts(&self) -> impl Iterator<Item = FrameCounter> + '_ {
+        let loopback = self.splits_loopback().then_some(&self.loopback);
+        self.counters.iter().enumerate().map(
+            move |(i, &(pid, generation, first_us, sent, received))| {
+                let (loopback_sent, loopback_received) =
+                    loopback.map(|all| all[i]).unwrap_or_default();
+                FrameCounter {
+                    pid,
+                    generation,
+                    first_us,
+                    bytes: NetworkBytes {
+                        sent,
+                        received,
+                        loopback_sent,
+                        loopback_received,
+                    },
+                }
+            },
+        )
+    }
 }
 
 struct Counter {
     generation: u64,
     first_us: u64,
     last: Instant,
-    sent: u64,
-    received: u64,
+    bytes: NetworkBytes,
 }
 
 struct Counters {
@@ -57,7 +101,7 @@ impl Counters {
         })
     }
 
-    fn update(&mut self, deltas: HashMap<u32, (u64, u64)>, now: Instant) -> Option<NetworkFrame> {
+    fn update(&mut self, deltas: HashMap<u32, NetworkBytes>, now: Instant) -> Option<NetworkFrame> {
         self.values
             .retain(|_, entry| now.duration_since(entry.last) <= RETAIN);
         let reserve = self.values.len() + 32;
@@ -68,7 +112,7 @@ impl Counters {
             .duration_since(self.start)
             .as_micros()
             .min(u64::MAX as u128) as u64;
-        for (pid, (sent, received)) in deltas {
+        for (pid, bytes) in deltas {
             if !self.values.contains_key(&pid) && self.values.len() == MAX_COUNTERS {
                 return None;
             }
@@ -78,12 +122,10 @@ impl Counters {
                     generation: self.next,
                     first_us: elapsed_us,
                     last: now,
-                    sent: 0,
-                    received: 0,
+                    bytes: NetworkBytes::default(),
                 }
             });
-            entry.sent = entry.sent.checked_add(sent)?;
-            entry.received = entry.received.checked_add(received)?;
+            entry.bytes = entry.bytes.checked_add(bytes)?;
             entry.last = now;
         }
         Some(NetworkFrame {
@@ -92,7 +134,20 @@ impl Counters {
             counters: self
                 .values
                 .iter()
-                .map(|(&pid, c)| (pid, c.generation, c.first_us, c.sent, c.received))
+                .map(|(&pid, c)| {
+                    (
+                        pid,
+                        c.generation,
+                        c.first_us,
+                        c.bytes.sent,
+                        c.bytes.received,
+                    )
+                })
+                .collect(),
+            loopback: self
+                .values
+                .values()
+                .map(|c| (c.bytes.loopback_sent, c.bytes.loopback_received))
                 .collect(),
         })
     }
@@ -131,10 +186,7 @@ impl NetworkMonitor {
         Self {
             reader: crate::snapshot::Reader::spawn(
                 "network-test",
-                crate::snapshot::Policy {
-                    period: Duration::from_millis(10),
-                    ..POLICY
-                },
+                crate::snapshot::tests::POLICY,
                 move || crate::snapshot::tests::Callback(read),
             ),
         }
@@ -148,11 +200,11 @@ impl Drop for NetworkMonitor {
 }
 
 trait Traffic {
-    fn deltas(&mut self) -> Option<HashMap<u32, (u64, u64)>>;
+    fn deltas(&mut self) -> Option<HashMap<u32, NetworkBytes>>;
 }
 
 impl Traffic for NetworkTracker {
-    fn deltas(&mut self) -> Option<HashMap<u32, (u64, u64)>> {
+    fn deltas(&mut self) -> Option<HashMap<u32, NetworkBytes>> {
         self.is_active().then(|| self.take_bytes())
     }
 }
@@ -231,14 +283,49 @@ impl<F: FnMut() -> Result<T, StartError> + 'static, T: Traffic + 'static> crate:
 mod tests {
     use super::*;
 
+    fn moved(sent: u64, received: u64) -> NetworkBytes {
+        NetworkBytes {
+            sent,
+            received,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn loopback_bytes_travel_beside_the_counters_and_older_frames_lack_them() {
+        let mut counters = Counters::new().unwrap();
+        let now = counters.start + Duration::from_secs(1);
+        let bytes = |pid: u32| NetworkBytes {
+            sent: u64::from(pid),
+            received: 2,
+            loopback_sent: u64::from(pid) * 10,
+            loopback_received: 4,
+        };
+        let deltas = |pids: std::ops::Range<u32>| pids.map(|pid| (pid, bytes(pid))).collect();
+        counters.update(deltas(1..40), now).unwrap();
+        let frame = counters.update(deltas(1..40), now).unwrap();
+        assert!(frame.splits_loopback());
+        for counter in frame.counts() {
+            let once = bytes(counter.pid);
+            assert_eq!(Some(counter.bytes), once.checked_add(once));
+        }
+        // What a service from before the split sends, and what its hosts read.
+        let mut json = serde_json::to_value(&frame).unwrap();
+        json.as_object_mut().unwrap().remove("loopback");
+        let older: NetworkFrame = serde_json::from_value(json).unwrap();
+        assert!(!older.splits_loopback());
+        assert_eq!(older.counters, frame.counters);
+        assert!(older.counts().all(|c| c.bytes.loopback_sent == 0));
+    }
+
     #[test]
     fn new_lease_retries_immediately_and_keeps_backoff_until_recovery() {
         use crate::snapshot::Source;
         use argus_core::net_process::Stage;
         struct Fake;
         impl Traffic for Fake {
-            fn deltas(&mut self) -> Option<HashMap<u32, (u64, u64)>> {
-                Some(HashMap::from([(42, (31, 79))]))
+            fn deltas(&mut self) -> Option<HashMap<u32, NetworkBytes>> {
+                Some(HashMap::from([(42, moved(31, 79))]))
             }
         }
         let full = StartError {
@@ -282,14 +369,16 @@ mod tests {
     fn readers_do_not_consume_each_others_bytes_and_expired_pids_get_new_generation() {
         let mut c = Counters::new().unwrap();
         let now = c.start + Duration::from_secs(1);
-        let a = c.update(HashMap::from([(42, (100, 200))]), now).unwrap();
+        let a = c
+            .update(HashMap::from([(42, moved(100, 200))]), now)
+            .unwrap();
         let b = c
             .update(HashMap::new(), now + Duration::from_secs(1))
             .unwrap();
         assert_eq!(a.counters, b.counters);
         let d = c
             .update(
-                HashMap::from([(42, (20, 40))]),
+                HashMap::from([(42, moved(20, 40))]),
                 now + RETAIN + Duration::from_secs(1),
             )
             .unwrap();
@@ -307,7 +396,9 @@ mod tests {
         let mut counters = Counters::new().unwrap();
         for hour in 0..720u32 {
             let now = counters.start + Duration::from_secs(u64::from(hour) * 3600);
-            let deltas = (0..128).map(|i| (hour * 128 + i, (100, 200))).collect();
+            let deltas = (0..128)
+                .map(|i| (hour * 128 + i, moved(100, 200)))
+                .collect();
             let frame = counters.update(deltas, now).unwrap();
             assert_eq!(frame.counters.len(), 128);
             let expired = counters

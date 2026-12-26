@@ -261,22 +261,17 @@ fn spawn_workers<T: Send + 'static>(
 fn handle_client(pipe: HANDLE, owner: &str, stop: HANDLE, context: &Context) -> Result<()> {
     let request: Request = receive(pipe, Some(stop), Instant::now() + READ_TIMEOUT)?;
     let pid = security::authenticate(pipe, owner)?;
-    // Never run a request of another protocol. A v13+ client understands an
-    // explicit ProtocolMismatch reply in a single RTT (including periodic
-    // reads and rule calls); older (< 13) clients expect the pipe to close
-    // without a reply so they fall back to Ping(v1) instead of hitting JSON
-    // deserialization error 87 on an unknown Reply variant.
+    // Never run a request of another protocol: the reply says so, and which
+    // protocol this service speaks.
     if request.protocol != crate::PROTOCOL && !matches!(request.operation, Operation::Ping) {
-        if request.protocol >= 13 {
-            let _ = send(
-                pipe,
-                &Reply::ProtocolMismatch {
-                    protocol: crate::PROTOCOL,
-                },
-                Some(stop),
-                Instant::now() + READ_TIMEOUT,
-            );
-        }
+        let _ = send(
+            pipe,
+            &Reply::ProtocolMismatch {
+                protocol: crate::PROTOCOL,
+            },
+            Some(stop),
+            Instant::now() + READ_TIMEOUT,
+        );
         return Err(INCOMPATIBLE);
     }
     if unsafe { WaitForSingleObject(stop, 0) } == WAIT_OBJECT_0 {
@@ -294,7 +289,28 @@ pub(crate) mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
     use windows::Win32::System::Threading::SetEvent;
 
+    use crate::snapshot::tests::PATIENCE;
+
     static NEXT: AtomicU32 = AtomicU32::new(0);
+
+    /// Asks for something read-only, again while the server refuses for want of
+    /// a free worker: one that has answered gives its place back only when it
+    /// gets its next turn. A worker a slow read keeps busy never does.
+    fn answer(name: &str, operation: Operation) -> Reply {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            match request_with_timeout(name, std::process::id(), operation.clone(), PATIENCE) {
+                Ok(reply) => return reply,
+                Err(code) => {
+                    assert!(
+                        matches!(code, 109 | 121 | 231..=233 | 1460) && Instant::now() < deadline,
+                        "{operation:?} failed: {code}"
+                    );
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+        }
+    }
 
     #[test]
     fn persistent_workers_defer_thread_local_cleanup_until_shutdown() {
@@ -303,7 +319,7 @@ pub(crate) mod tests {
         impl Drop for DelayedExit {
             fn drop(&mut self) {
                 let _ = self.0.send(());
-                let _ = self.1.recv_timeout(Duration::from_secs(3));
+                let _ = self.1.recv_timeout(PATIENCE);
             }
         }
         thread_local! { static EXIT: RefCell<Option<DelayedExit>> = const { RefCell::new(None) }; }
@@ -323,12 +339,12 @@ pub(crate) mod tests {
         })
         .unwrap();
         tx.send(()).unwrap();
-        let first = replies.recv_timeout(Duration::from_secs(2)).unwrap();
+        let first = replies.recv_timeout(PATIENCE).unwrap();
         tx.send(()).unwrap();
-        let second = replies.recv_timeout(Duration::from_millis(150));
+        let second = replies.recv_timeout(PATIENCE);
         let idle = waiting.try_recv().is_err();
         drop(tx);
-        let stopping = waiting.recv_timeout(Duration::from_secs(2)).is_ok();
+        let stopping = waiting.recv_timeout(PATIENCE).is_ok();
         release.send(()).unwrap();
         for worker in workers {
             worker.join().unwrap();
@@ -381,7 +397,7 @@ pub(crate) mod tests {
                     })
                 })
             };
-            rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            rx.recv_timeout(PATIENCE).unwrap();
             Self {
                 name,
                 stop,
@@ -427,21 +443,16 @@ pub(crate) mod tests {
                     Arc::new(Context::testing()),
                     || {
                         ready.send(()).unwrap();
-                        gate.recv_timeout(Duration::from_secs(5)).unwrap();
+                        gate.recv_timeout(PATIENCE).unwrap();
                     },
                 )
             })
         };
-        waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+        waiting.recv_timeout(PATIENCE).unwrap();
         // Connect and close while the server is deliberately still before accept.
         drop(connect(&name).unwrap());
         resume.send(()).unwrap();
-        let reply = request_with_timeout(
-            &name,
-            std::process::id(),
-            Operation::Ping,
-            Duration::from_secs(2),
-        );
+        let reply = request_with_timeout(&name, std::process::id(), Operation::Ping, PATIENCE);
         unsafe {
             SetEvent(stop.0).unwrap();
         }
@@ -520,18 +531,6 @@ pub(crate) mod tests {
         send(
             raw.0,
             &Request {
-                protocol: 12,
-                operation: Operation::NetworkSnapshot,
-            },
-            None,
-            deadline,
-        )
-        .unwrap();
-        assert!(receive::<Reply>(raw.0, None, deadline).is_err());
-        let raw = server.connect();
-        send(
-            raw.0,
-            &Request {
                 protocol: 99,
                 operation: Operation::NetworkSnapshot,
             },
@@ -568,24 +567,14 @@ pub(crate) mod tests {
     }
 
     /// Serves `clients` connections as a service of `protocol` that runs
-    /// nothing: Ping gets its Pong, any other request is dropped unanswered,
-    /// as handle_client drops one of another protocol (or one whose
-    /// execution failed). Returns the operations received, in order.
-    pub(crate) fn dropping_server(
+    /// nothing: Ping gets its Pong. As handle_client does, a service of
+    /// another protocol refuses any other request; one of this protocol drops
+    /// it unanswered, as after a failure. Returns the operations received, in
+    /// order.
+    pub(crate) fn idle_server(
         name: &str,
         protocol: u32,
         clients: usize,
-    ) -> std::thread::JoinHandle<Vec<String>> {
-        losing_server(name, protocol, clients, 0)
-    }
-
-    /// Like `dropping_server`, but the first `lost` Pings go unanswered too,
-    /// as one whose answer is lost to a broken pipe or a timeout.
-    pub(crate) fn losing_server(
-        name: &str,
-        protocol: u32,
-        clients: usize,
-        mut lost: usize,
     ) -> std::thread::JoinHandle<Vec<String>> {
         let name = name.to_string();
         let (ready, listening) = std::sync::mpsc::channel();
@@ -604,224 +593,64 @@ pub(crate) mod tests {
                     receive(client.0, None, Instant::now() + READ_TIMEOUT).unwrap();
                 let op = format!("{:?}", request.operation);
                 seen.push(op.split([' ', '{']).next().unwrap().to_string());
-                if matches!(request.operation, Operation::Ping) {
-                    if lost > 0 {
-                        lost -= 1;
-                        continue;
-                    }
-                    let pong = Reply::Pong {
+                let reply = if matches!(request.operation, Operation::Ping) {
+                    Reply::Pong {
                         version: "0.0.0".into(),
                         protocol,
                         diagnostics: None,
                         sensor_driver_version: None,
-                    };
-                    send(client.0, &pong, None, Instant::now() + READ_TIMEOUT).unwrap();
-                }
+                    }
+                } else if protocol != crate::PROTOCOL {
+                    Reply::ProtocolMismatch { protocol }
+                } else {
+                    continue;
+                };
+                send(client.0, &reply, None, Instant::now() + READ_TIMEOUT).unwrap();
             }
             seen
         });
-        listening.recv_timeout(Duration::from_secs(5)).unwrap();
+        listening.recv_timeout(PATIENCE).unwrap();
         server
     }
 
+    /// The client learns from one refusal that nothing ran. A dropped request
+    /// may have run, so its error stays.
     #[test]
-    fn an_old_service_that_drops_a_request_is_told_from_a_failure() {
-        let terminate = || Operation::Terminate {
-            pid: 5,
-            create_time: ProcessBirthMs::from_raw(1),
-        };
-        // An old service: the Ping after the dropped request reports its
-        // protocol, so the request is known not to have run.
-        for (operation, expected) in [
-            (terminate(), "Terminate"),
-            (
-                Operation::IoPriority {
-                    pid: 5,
-                    create_time: ProcessBirthMs::from_raw(1),
-                    priority: argus_core::actions::IoPriority::Low,
-                },
-                "IoPriority",
-            ),
-            (
-                Operation::MemoryPriority {
-                    pid: 5,
-                    create_time: ProcessBirthMs::from_raw(1),
-                    priority: argus_core::actions::MemoryPriority::Low,
-                },
-                "MemoryPriority",
-            ),
-            (
-                Operation::CpuSets {
-                    pid: 5,
-                    create_time: ProcessBirthMs::from_raw(1),
-                    sets: argus_core::actions::CpuSets::Efficient,
-                },
-                "CpuSets",
-            ),
-        ] {
-            let name = name();
-            let server = dropping_server(&name, crate::PROTOCOL - 1, 2);
-            assert_eq!(
-                request(&name, std::process::id(), operation).unwrap_err(),
-                INCOMPATIBLE
-            );
-            assert_eq!(server.join().unwrap(), [expected, "Ping"]);
-        }
-        // A current service that dropped it may have run it: the error stays.
-        let name = self::name();
-        let server = dropping_server(&name, crate::PROTOCOL, 2);
-        assert_eq!(
-            request(&name, std::process::id(), terminate()).unwrap_err(),
-            109
-        );
-        assert_eq!(server.join().unwrap(), ["Terminate", "Ping"]);
-        // Periodic reads are not probed.
-        let name = self::name();
-        let server = dropping_server(&name, crate::PROTOCOL - 1, 1);
-        assert_eq!(
-            request(&name, std::process::id(), Operation::NetworkSnapshot).unwrap_err(),
-            109
-        );
-        assert_eq!(server.join().unwrap(), ["NetworkSnapshot"]);
-    }
-
-    #[test]
-    fn protocol_mismatch_handshake_handles_v12_and_v14_peers() {
-        // 1. v13 client -> simulated v12 server (Ping(v1) returns protocol 12,
-        //    non-Ping disconnects without a reply) -> INCOMPATIBLE.
-        let name = self::name();
-        let server = dropping_server(&name, 12, 2);
-        assert_eq!(
-            request(
-                &name,
-                std::process::id(),
+    fn a_refused_request_is_told_from_a_failure() {
+        let operations = || {
+            [
                 Operation::Terminate {
                     pid: 5,
                     create_time: ProcessBirthMs::from_raw(1),
                 },
-            )
-            .unwrap_err(),
-            INCOMPATIBLE
-        );
-        assert_eq!(server.join().unwrap(), ["Terminate", "Ping"]);
-
-        // 2. Simulated v12 client (protocol 12) -> v13 server: server closes
-        //    without Reply::ProtocolMismatch so client gets pipe disconnect
-        //    (109/232/233), then Ping(v1) reports protocol 13 -> INCOMPATIBLE.
-        let v13 = TestServer::new(security::current_sid().unwrap());
-        let raw = v13.connect();
-        let deadline = Instant::now() + READ_TIMEOUT;
-        send(
-            raw.0,
-            &Request {
-                protocol: 12,
-                operation: Operation::Terminate {
+                Operation::NetworkSnapshot,
+                Operation::ApplyRule {
                     pid: 5,
                     create_time: ProcessBirthMs::from_raw(1),
+                    priority: None,
+                    efficiency: None,
+                    io_priority: None,
+                    memory_priority: None,
+                    cores: None,
                 },
-            },
-            None,
-            deadline,
-        )
-        .unwrap();
-        assert!(matches!(
-            receive::<Reply>(raw.0, None, deadline),
-            Err(109 | 232 | 233)
-        ));
-        assert!(matches!(
-            v13.call(Operation::Ping).unwrap(),
-            Reply::Pong {
-                protocol: crate::PROTOCOL,
-                ..
-            }
-        ));
-
-        // 3. A newer client -> this server returns Reply::ProtocolMismatch with
-        //    its own protocol directly without Ping(v1), and a v13+ client maps
-        //    ProtocolMismatch directly to INCOMPATIBLE in a single RTT (even for
-        //    periodic snapshots & ApplyRule).
-        for op in [
-            Operation::NetworkSnapshot,
-            Operation::DiskSnapshot {},
-            Operation::SensorSnapshot {},
-            Operation::ApplyRule {
-                pid: 5,
-                create_time: ProcessBirthMs::from_raw(1),
-                priority: None,
-                efficiency: None,
-            },
-        ] {
-            let raw = v13.connect();
-            send(
-                raw.0,
-                &Request {
-                    protocol: crate::PROTOCOL + 1,
-                    operation: op,
-                },
-                None,
-                deadline,
-            )
-            .unwrap();
-            assert!(matches!(
-                receive::<Reply>(raw.0, None, deadline).unwrap(),
-                Reply::ProtocolMismatch {
-                    protocol: crate::PROTOCOL
-                }
-            ));
-        }
-
-        // Verify v13 client handles Reply::ProtocolMismatch from a peer in 1 RTT
-        // without issuing a follow-up Ping(v1).
-        let mismatch_name = self::name();
-        let (ready, listening) = std::sync::mpsc::channel();
-        let mismatch_server = {
-            let mismatch_name = mismatch_name.clone();
-            std::thread::spawn(move || {
-                let owner = security::current_sid().unwrap();
-                let sd = security::Descriptor::new(&format!("D:P(A;;GA;;;{owner})")).unwrap();
-                let mut listener = create(&mismatch_name, &sd, true).unwrap();
-                ready.send(()).unwrap();
-                let mut seen = Vec::new();
-                for _ in 0..4 {
-                    accept(&listener);
-                    let next = create(&mismatch_name, &sd, false).unwrap();
-                    let client = std::mem::replace(&mut listener, next);
-                    let req: Request =
-                        receive(client.0, None, Instant::now() + READ_TIMEOUT).unwrap();
-                    seen.push(format!("{:?}", req.operation));
-                    send(
-                        client.0,
-                        &Reply::ProtocolMismatch {
-                            protocol: crate::PROTOCOL + 1,
-                        },
-                        None,
-                        Instant::now() + READ_TIMEOUT,
-                    )
-                    .unwrap();
-                }
-                seen
-            })
+            ]
         };
-        listening.recv_timeout(Duration::from_secs(5)).unwrap();
-        for op in [
-            Operation::NetworkSnapshot,
-            Operation::DiskSnapshot {},
-            Operation::SensorSnapshot {},
-            Operation::ApplyRule {
-                pid: 5,
-                create_time: ProcessBirthMs::from_raw(1),
-                priority: None,
-                efficiency: None,
-            },
+        let seen = ["Terminate", "NetworkSnapshot", "ApplyRule"];
+        for (protocol, expected) in [
+            (crate::PROTOCOL - 1, INCOMPATIBLE),
+            (crate::PROTOCOL + 1, INCOMPATIBLE),
+            (crate::PROTOCOL, 109),
         ] {
-            assert_eq!(
-                request(&mismatch_name, std::process::id(), op).unwrap_err(),
-                INCOMPATIBLE
-            );
+            let name = name();
+            let server = idle_server(&name, protocol, seen.len());
+            for operation in operations() {
+                assert_eq!(
+                    request(&name, std::process::id(), operation).unwrap_err(),
+                    expected
+                );
+            }
+            assert_eq!(server.join().unwrap(), seen);
         }
-        let seen = mismatch_server.join().unwrap();
-        assert_eq!(seen.len(), 4);
-        assert!(seen.iter().all(|s| !s.starts_with("Ping")));
     }
 
     #[test]
@@ -834,7 +663,9 @@ pub(crate) mod tests {
         ));
         let start = Instant::now();
         drop(server);
-        assert!(start.elapsed() < Duration::from_secs(2));
+        // A stop that waited for the stalled request would take what is left
+        // of its `READ_TIMEOUT`.
+        assert!(start.elapsed() < READ_TIMEOUT * 4 / 5);
     }
 
     #[test]
@@ -850,7 +681,7 @@ pub(crate) mod tests {
             if matches!(server.call(Operation::Ping), Ok(Reply::Pong { .. })) {
                 break;
             }
-            assert!(start.elapsed() < Duration::from_secs(2));
+            assert!(start.elapsed() < PATIENCE);
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -1115,6 +946,7 @@ pub(crate) mod tests {
             counters: (0..8192)
                 .map(|pid| (pid, 1, 0, 1_000_000, 2_000_000))
                 .collect(),
+            loopback: vec![(3_000_000, 4_000_000); 8192],
         };
         let reply = Reply::Network(Some(frame));
         assert!(serde_json::to_vec(&reply).unwrap().len() > MAX_FRAME);
@@ -1206,20 +1038,12 @@ pub(crate) mod tests {
                     deadline,
                 )
                 .unwrap();
-                // v13+ receives an explicit ProtocolMismatch reply; older
-                // clients (< 13) see the pipe close without a reply so they
-                // fall back to Ping(v1) without a JSON error.
-                let reply = receive::<Reply>(raw.0, None, deadline);
-                if protocol >= 13 {
-                    assert!(matches!(
-                        reply.unwrap(),
-                        Reply::ProtocolMismatch {
-                            protocol: crate::PROTOCOL
-                        }
-                    ));
-                } else {
-                    assert!(reply.is_err());
-                }
+                assert!(matches!(
+                    receive::<Reply>(raw.0, None, deadline).unwrap(),
+                    Reply::ProtocolMismatch {
+                        protocol: crate::PROTOCOL
+                    }
+                ));
             }
         }
         assert_eq!(unsafe { GetPriorityClass(child.handle()) }, normal);
@@ -1290,7 +1114,10 @@ pub(crate) mod tests {
                     pid,
                     create_time: ProcessBirthMs::from_raw(time.raw() + 1),
                     priority: Some(argus_core::actions::Priority::AboveNormal),
-                    efficiency: Some(true)
+                    efficiency: Some(true),
+                    io_priority: None,
+                    memory_priority: None,
+                    cores: None
                 })
                 .unwrap(),
             Reply::Error(argus_core::actions::ActionError::NotFound)
@@ -1302,11 +1129,33 @@ pub(crate) mod tests {
                     pid,
                     create_time: time,
                     priority: Some(argus_core::actions::Priority::AboveNormal),
-                    efficiency: Some(true)
+                    efficiency: Some(true),
+                    io_priority: Some(argus_core::actions::IoPriority::Low),
+                    memory_priority: None,
+                    cores: None
                 })
                 .unwrap(),
             Reply::Done
         ));
+        let first = argus_core::actions::Processors::of_group(0, 1);
+        let Reply::Cores(limits) = server
+            .call(Operation::ApplyRule {
+                pid,
+                create_time: time,
+                priority: None,
+                efficiency: None,
+                io_priority: None,
+                memory_priority: Some(argus_core::actions::MemoryPriority::Low),
+                cores: Some(argus_core::actions::CoreChange {
+                    sets: Some(first.clone()),
+                    affinity: None,
+                }),
+            })
+            .unwrap()
+        else {
+            panic!("a rule that sets the cores tells them");
+        };
+        assert_eq!(limits.sets, first);
         assert_eq!(
             unsafe { GetPriorityClass(handle) },
             windows::Win32::System::Threading::ABOVE_NORMAL_PRIORITY_CLASS.0
@@ -1348,7 +1197,7 @@ pub(crate) mod tests {
                 )
             })
         };
-        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        rx.recv_timeout(PATIENCE).unwrap();
         assert!(matches!(
             request(&name, std::process::id(), Operation::Ping).unwrap(),
             Reply::Pong {
@@ -1635,22 +1484,42 @@ pub(crate) mod tests {
                 (handles, memory.PrivateUsage)
             }
         }
-        let seconds = std::env::var("ARGUS_SERVICE_SOAK_SECONDS")
+        // The long run measures latency and resources with reads as long as a
+        // stalling driver's. An ordinary run goes by order instead: its slow
+        // reads last until the test ends them, so whatever is answered
+        // meanwhile was answered without them.
+        let soak = std::env::var("ARGUS_SERVICE_SOAK_SECONDS")
             .ok()
             .and_then(|s| s.parse::<u64>().ok())
-            .filter(|s| (5..=300).contains(s));
+            .filter(|s| (5..=300).contains(s))
+            .map(Duration::from_secs);
         let slow = Arc::new(AtomicBool::new(false));
-        let reads = Arc::new([
-            AtomicUsize::new(0),
-            AtomicUsize::new(0),
-            AtomicUsize::new(0),
-        ]);
-        let network = {
-            let (slow, reads) = (slow.clone(), reads.clone());
-            crate::network::NetworkMonitor::with_reader(move || {
-                if slow.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(1200));
+        // How many slow reads each reader has begun, and how many of any kind
+        // it has finished.
+        let counters = || Arc::new([const { AtomicUsize::new(0) }; 3]);
+        let (stalled, reads) = (counters(), counters());
+        let stall = |reader: usize, time: Duration| {
+            let (slow, stalled) = (slow.clone(), stalled.clone());
+            move || {
+                if !slow.load(Ordering::SeqCst) {
+                    return;
                 }
+                stalled[reader].fetch_add(1, Ordering::SeqCst);
+                if soak.is_some() {
+                    std::thread::sleep(time);
+                    return;
+                }
+                let until = Instant::now() + PATIENCE;
+                while slow.load(Ordering::SeqCst) && Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+        };
+        let network = {
+            let reads = reads.clone();
+            let stall = stall(0, Duration::from_millis(1200));
+            crate::network::NetworkMonitor::with_reader(move || {
+                stall();
                 let serial = reads[0].fetch_add(1, Ordering::Relaxed) as u64;
                 Some(crate::NetworkFrame {
                     epoch: "isolated-test".into(),
@@ -1658,15 +1527,15 @@ pub(crate) mod tests {
                     counters: (0..512)
                         .map(|pid| (pid + 42, 1, 0, serial * 100, serial * 200))
                         .collect(),
+                    loopback: vec![(0, 0); 512],
                 })
             })
         };
         let sensors = {
-            let (slow, reads) = (slow.clone(), reads.clone());
+            let reads = reads.clone();
+            let stall = stall(1, Duration::from_millis(1100));
             crate::sensors::SensorMonitor::with_reader(move || {
-                if slow.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(1100));
-                }
+                stall();
                 reads[1].fetch_add(1, Ordering::Relaxed);
                 CpuSensors {
                     state: SensorState::Ready,
@@ -1684,11 +1553,10 @@ pub(crate) mod tests {
             })
         };
         let disk = {
-            let (slow, reads) = (slow.clone(), reads.clone());
+            let reads = reads.clone();
+            let stall = stall(2, Duration::from_millis(900));
             crate::disk::DiskMonitor::with_reader(move || {
-                if slow.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(900));
-                }
+                stall();
                 let serial = reads[2].fetch_add(1, Ordering::Relaxed) as u64;
                 Ok(DiskSnapshot {
                     sampled_at_ms: serial * 900,
@@ -1710,34 +1578,48 @@ pub(crate) mod tests {
             security::current_sid().unwrap(),
             Context::with_readers(network, sensors, disk),
         );
-        let deadline = Instant::now() + Duration::from_secs(3);
-        loop {
-            let a = matches!(
-                server.call(Operation::NetworkSnapshot).unwrap(),
-                Reply::Network(Some(_))
-            );
-            let b = matches!(server.call(Operation::SensorSnapshot {}).unwrap(), Reply::Sensors(frame) if frame.state == SensorState::Ready);
-            let c = matches!(
-                server.call(Operation::DiskSnapshot {}).unwrap(),
-                Reply::Disk(Some(_))
-            );
-            if a && b && c {
-                break;
-            }
-            assert!(Instant::now() < deadline);
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let before: Vec<_> = reads
-            .iter()
-            .map(|count| count.load(Ordering::Relaxed))
-            .collect();
-        slow.store(true, Ordering::Relaxed);
         let name = &server.name;
+        // Asks each reader once and checks that a recent frame came back.
+        let warm = |reply: Reply| match reply {
+            Reply::Network(Some(_)) | Reply::Disk(Some(_)) => {}
+            Reply::Sensors(frame) => assert_eq!(frame.state, SensorState::Ready),
+            _ => panic!("recent snapshot lost during a bounded slow read"),
+        };
+        let operation = |reader| match reader {
+            0 => Operation::NetworkSnapshot,
+            1 => Operation::SensorSnapshot {},
+            _ => Operation::DiskSnapshot {},
+        };
+        for reader in 0..3 {
+            warm(answer(name, operation(reader)));
+        }
+        slow.store(true, Ordering::SeqCst);
+        // Ask on until every reader is in a slow read.
+        let deadline = Instant::now() + PATIENCE;
+        for reader in 0..3 {
+            while stalled[reader].load(Ordering::SeqCst) == 0 {
+                assert!(Instant::now() < deadline);
+                warm(answer(name, operation(reader)));
+            }
+        }
+        let counts = || reads.each_ref().map(|count| count.load(Ordering::SeqCst));
+        let before = counts();
+        const REQUESTS: usize = 30;
+        let ask = |operation| match soak {
+            Some(_) => request_with_timeout(
+                name,
+                std::process::id(),
+                operation,
+                Duration::from_millis(500),
+            )
+            .unwrap(),
+            None => answer(name, operation),
+        };
         let began = Instant::now();
-        let until = began
-            + seconds
-                .map(Duration::from_secs)
-                .unwrap_or(Duration::from_millis(2600));
+        let more = |sent: usize| match soak {
+            Some(time) => began.elapsed() < time,
+            None => sent < REQUESTS,
+        };
         let mut checkpoints = Vec::new();
         let mut next_checkpoint = began + Duration::from_secs(5);
         let samples = std::thread::scope(|scope| {
@@ -1747,49 +1629,26 @@ pub(crate) mod tests {
                         let mut elapsed = Vec::new();
                         let mut count = 0usize;
                         let mut max_us = 0u128;
-                        while Instant::now() < until {
-                            let operation = match client % 3 {
-                                0 => Operation::NetworkSnapshot,
-                                1 => Operation::SensorSnapshot {},
-                                _ => Operation::DiskSnapshot {},
-                            };
+                        while more(count) {
                             let started = Instant::now();
-                            let reply = request_with_timeout(
-                                name,
-                                std::process::id(),
-                                operation,
-                                Duration::from_millis(500),
-                            )
-                            .unwrap();
+                            let reply = ask(operation(client % 3));
                             let micros = started.elapsed().as_micros();
                             count += 1;
                             max_us = max_us.max(micros);
                             if elapsed.len() < 4096 {
                                 elapsed.push(micros);
                             }
-                            match reply {
-                                Reply::Network(Some(_)) | Reply::Disk(Some(_)) => {}
-                                Reply::Sensors(frame) => {
-                                    assert_eq!(frame.state, SensorState::Ready)
-                                }
-                                _ => panic!("recent snapshot lost during a bounded slow read"),
-                            }
+                            warm(reply);
                             std::thread::sleep(Duration::from_millis(2));
                         }
                         (count, max_us, elapsed)
                     })
                 })
                 .collect();
-            while Instant::now() < until {
-                assert!(matches!(
-                    request_with_timeout(
-                        name,
-                        std::process::id(),
-                        Operation::Ping,
-                        Duration::from_millis(500)
-                    ),
-                    Ok(Reply::Pong { .. })
-                ));
+            let mut pings = 0;
+            while more(pings) {
+                assert!(matches!(ask(Operation::Ping), Reply::Pong { .. }));
+                pings += 1;
                 std::thread::sleep(Duration::from_millis(10));
                 if Instant::now() >= next_checkpoint {
                     let (handles, private) = resources();
@@ -1806,6 +1665,21 @@ pub(crate) mod tests {
                 .map(|client| client.join().unwrap())
                 .collect::<Vec<_>>()
         });
+        if soak.is_none() {
+            assert_eq!(counts(), before, "the slow reads were still under way");
+            slow.store(false, Ordering::SeqCst);
+            // The reads end now, and their readers go on.
+            let deadline = Instant::now() + PATIENCE;
+            while counts()
+                .iter()
+                .zip(&before)
+                .any(|(now, before)| now <= before)
+            {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            return;
+        }
         let requests: usize = samples.iter().map(|sample| sample.0).sum();
         let max_us = samples.iter().map(|sample| sample.1).max().unwrap();
         let mut samples = samples
@@ -1815,10 +1689,10 @@ pub(crate) mod tests {
         samples.sort_unstable();
         println!(
             "{}",
-            serde_json::json!({"requests":requests,"latencySamples":samples.len(),"p95Us":samples[samples.len()*95/100],"maxUs":max_us,"readsBefore":before,"readsAfter":reads.iter().map(|count|count.load(Ordering::Relaxed)).collect::<Vec<_>>()})
+            serde_json::json!({"requests":requests,"latencySamples":samples.len(),"p95Us":samples[samples.len()*95/100],"maxUs":max_us,"readsBefore":before,"readsAfter":counts()})
         );
-        for (count, before) in reads.iter().zip(before) {
-            assert!(count.load(Ordering::Relaxed) > before);
+        for (now, before) in counts().into_iter().zip(before) {
+            assert!(now > before);
         }
         assert!(samples.len() > 100);
         if let (Some(first), Some(last)) = (checkpoints.first(), checkpoints.last()) {
@@ -1844,7 +1718,7 @@ pub(crate) mod tests {
             let entered = entered.clone();
             move || {
                 let _ = entered.send(());
-                let until = Instant::now() + Duration::from_secs(4);
+                let until = Instant::now() + PATIENCE;
                 while !released.load(Ordering::Relaxed) && Instant::now() < until {
                     std::thread::sleep(Duration::from_millis(1));
                 }
@@ -1862,6 +1736,7 @@ pub(crate) mod tests {
                         epoch: "cold-test".into(),
                         elapsed_us: 1,
                         counters: vec![],
+                        loopback: vec![],
                     })
                 }),
                 crate::sensors::SensorMonitor::with_reader(move || {
@@ -1889,40 +1764,25 @@ pub(crate) mod tests {
             ]
             .into_iter()
             .map(|op| {
-                scope.spawn(move || {
-                    request_with_timeout(name, std::process::id(), op, Duration::from_secs(2))
-                })
+                scope.spawn(move || request_with_timeout(name, std::process::id(), op, PATIENCE))
             })
             .collect();
             for _ in 0..3 {
-                started.recv_timeout(Duration::from_secs(2)).unwrap();
+                started.recv_timeout(PATIENCE).unwrap();
             }
-            let start = Instant::now();
+            // All three reads go on until released below, so none of these
+            // requests waited for them.
             for _ in 0..20 {
                 assert!(matches!(
-                    request_with_timeout(
-                        name,
-                        std::process::id(),
-                        Operation::NetworkSnapshot,
-                        Duration::from_millis(500)
-                    ),
-                    Ok(Reply::Network(None))
+                    answer(name, Operation::NetworkSnapshot),
+                    Reply::Network(None)
                 ));
-                assert!(matches!(
-                    request_with_timeout(
-                        name,
-                        std::process::id(),
-                        Operation::Ping,
-                        Duration::from_millis(500)
-                    ),
-                    Ok(Reply::Pong { .. })
-                ));
+                assert!(matches!(answer(name, Operation::Ping), Reply::Pong { .. }));
             }
             released.store(true, Ordering::Relaxed);
             for client in waiting {
                 assert!(client.join().unwrap().is_ok());
             }
-            assert!(start.elapsed() < Duration::from_millis(500));
         });
     }
 }

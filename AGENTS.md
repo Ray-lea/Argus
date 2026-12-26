@@ -24,7 +24,7 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 - 开始前先看 `git status` 和 `git diff`：识别其他人或其他代理未提交的改动，不悄悄覆盖；需要替换时先把原改动另存为补丁并在回复中说明。构建在未触碰符号上失败时，稍后重试或改在独立工作树构建。
 - 按问题选择证据：功能缺陷用复现、日志或测试验证，性能结论须有测量依据，窗口视觉问题用窗口捕获核对实际画面（见 `docs/design/window.md`）；文档、注释与静态文字按下文范围核对。
 - 不要在开发机上自己提权。需要管理员环境的代码先在普通权限下用等价实验验证关键假设，再到一次性环境（nightly 运行器或实验虚拟机 `scripts/lab-vm.mjs`，无需另行征得同意；环境边界见 `docs/development/environment.md`）实测，并在回复中说明仍未经实测的部分。
-- 破坏性变更（不再读取旧格式、移除兼容代码、删除功能）每次都要先征得用户同意并说明收益与维护负担（一次同意仅对该项有效）。默认保持已有数据与行为可用；读取或迁移 0.5 及之后版本数据的代码是升级兼容，不要当作遗留代码清理。
+- 破坏性变更（不再读取旧格式、移除兼容代码、删除功能）每次都要先征得用户同意并说明收益与维护负担（一次同意仅对该项有效）。默认保持已有数据与行为可用；读取或迁移 0.8 及之后版本数据的代码是升级兼容，不要当作遗留代码清理。
 - 推送、打标签和发布须等用户明确要求。版本号只通过 `pnpm release` 修改，不手改版本文件；推送 `v*` 标签即正式发布。
 - 不得替换 `resources/app.json` 中的更新公钥（`updater.pubkey`）、取消版本号验签或读取/索要私钥；后量子公钥 `updater.pqPubkeys` 与 `pqRequired` 仅由维护者按 `docs/development/release.md#后量子签名` 调整，测试签名只在一次性克隆里用临时密钥（详见 `docs/development/release.md#更新签名密钥`）。
 - 不要在开发机上运行打包出来的安装程序：它会覆盖已安装 Argus 的卸载项和快捷方式。
@@ -60,8 +60,9 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 | 官网 | 遵循 `website/AGENTS.md`，只验证受影响的页面和交互 |
 
 - `pnpm verify <自己改动的文件…>` 按上表运行自动化检查（用法见 `docs/development/README.md#按改动运行检查`；共用工作区须传文件名以免带入他人改动）；新增步骤文件或页面模块时在 `scripts/lib/verify.mjs` 登记对应关系。
+- 配置了构建机时（`node scripts/remote.mjs status` 可查），Clippy、Rust 测试与发布构建都在构建机运行：`pnpm verify` 与 `pnpm check` 自动使用，单独的 cargo 或构建命令经 `node scripts/remote.mjs run --or-here <命令>` 运行。开发构建、界面步骤、截图、性能测量与真实硬件读数留在本机，见 `docs/development/remote-build.md`。
 - 复用已有检查结果，后续只改文档、注释或提交信息时不重跑代码检查；失败或新增改动只补跑受影响项。编译检查、Clippy、开发构建按目的选择，不依次全跑。
-- 完整检查仅用于用户明确要求，或公共接口/数据格式/依赖/构建链广泛变更。发布前不在本地或 CI 上另行完整检查：推送标签后 `release.yml` 会先运行 `check.yml`（见 `docs/development/release.md#发布工作流中的检查`）。验证通过即可收尾，回复简述完成的验证及与本次改动直接相关的遗漏。
+- 完整检查仅用于用户明确要求，或公共接口/数据格式/依赖/构建链广泛变更。发布前不在本地或 CI 上另行完整检查：推送标签后 `release.yml` 会运行 `check.yml`，通过后才发布（见 `docs/development/release.md#发布工作流中的检查`）。验证通过即可收尾，回复简述完成的验证及与本次改动直接相关的遗漏。
 
 ## 提交
 
@@ -84,7 +85,7 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 ## 约定
 
 - 与用户交流使用用户语言；代码注释用英文。
-- 用户可见文字写入 `locales/`（`node scripts/locale-keys.mjs add <文案文件>` 同步全部语言），界面用 `theme::label` 或 `argus_core::tr!`（详见 `docs/development/i18n.md`）；日志、panic 与注释不翻译。中文文案与文档遵循书面语与用词规范（见 `docs/development/docs-style.md`）。
+- 用户可见文字写入 `locales/`（`node scripts/locale-keys.mjs add <文案文件>` 同步全部语言；不属于已有分组的新键先在 `resources/plugin-policy.json` 归类），界面用 `theme::label` 或 `argus_core::tr!`（详见 `docs/development/i18n.md`）；日志、panic 与注释不翻译。中文文案与文档遵循书面语与用词规范（见 `docs/development/docs-style.md`）。
 - Rust 测试不断言具体文案、不调用 `set_locale`；CI 英文 1024×768 限制见 `.github/AGENTS.md`，本地可用 `ARGUS_LOCALE=en-US cargo test --workspace` 模拟。
 - 改了行为要同步对应中文文档（`docs/`），日常不自动同步 `docs-en/`（见 `docs/AGENTS.md`）。
 - 改设置或偏好默认值不写迁移（`settings.json` 只存非默认值，分组结构体加 `#[serde(default)]`）；已保存值须随升级变更时在 `crates/argus-view-logic/src/prefs.rs` 的 `MIGRATIONS` 末尾追加一步，格式或含义变化在读取处转换，`Settings::migrate` 只放幂等修正。

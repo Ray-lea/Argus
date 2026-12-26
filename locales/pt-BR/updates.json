@@ -42,10 +42,10 @@
     "collapseAll": "Recolher tudo",
     "earlier": "As notas de versões anteriores estão disponíveis no GitHub.",
     "empty": "Não há notas de versão para exibir aqui; consulte os lançamentos no GitHub.",
-    "language": "Algumas dessas notas de versão estão disponíveis apenas em chinês.",
     "hint": "A instalação requer permissão de administrador. O Argus será fechado brevemente e reaberto na mesma página ao término da instalação.",
     "portable": "A versão portátil não é atualizada automaticamente. Baixe a nova versão na página de lançamentos.",
     "github": "Ver no GitHub",
+    "website": "Ver o registro de alterações completo no site",
     "install": "Reiniciar e atualizar",
     "starting": "Iniciando…",
     "download": "Baixar",
@@ -60,6 +60,6 @@
   },
   "notification": {
     "ready": "A atualização foi baixada e sua assinatura foi verificada. Clique para ver as novidades e instalar.",
-    "available": "A versão portátil é atualizada baixando a nova versão na página de lançamentos. Clique para ver as novidades."
+    "available": "Para atualizar a versão portátil, baixe a nova versão na página de lançamentos. Clique para ver as novidades."
   }
 }

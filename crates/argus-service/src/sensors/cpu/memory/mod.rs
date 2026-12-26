@@ -177,3 +177,19 @@ impl crate::snapshot::Source for Source {
         *self = Self::default()
     }
 }
+
+/// Memory controllers that answer any register with anything.
+#[cfg(test)]
+pub(super) fn fuzz(model: u32, mut next: impl FnMut() -> Option<u64>) {
+    for kind in [Dram::Ddr3, Dram::Ddr4, Dram::Ddr5, Dram::Lp4, Dram::Lp5] {
+        let mut kept = std::collections::BTreeMap::new();
+        std::hint::black_box(amd::sample(kind, |at| {
+            *kept.entry(at).or_insert_with(|| next().map(|v| v as u32))
+        }));
+        if let Some(layout) = intel::Layout::detect(model, kind) {
+            std::hint::black_box(intel::sample(layout, kind, |_, wide| {
+                next().map(|v| if wide { v } else { v & 0xffff_ffff })
+            }));
+        }
+    }
+}

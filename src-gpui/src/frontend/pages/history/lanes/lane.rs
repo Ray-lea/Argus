@@ -277,15 +277,17 @@ impl Desktop {
                 axes,
                 bucket,
             );
-            let (view_from, view_to) = self.perf.history.view;
-            let curve = history_curve(
+            let mut curve = history_curve(
                 format!("history-lane-{id}-{generation}"),
                 series,
                 axes,
                 (from, to),
                 match fade {
                     // Drawn once for the window the switch goes to.
-                    Some(_) => (view_from as f64, Some((view_to - view_from) as f64)),
+                    Some(_) => state::FlowWindow::incoming(
+                        self.perf.history.view,
+                        self.history_flowing(cx).then(|| self.history_clock()),
+                    ),
                     // While the window glides, the texture stays the one drawn
                     // for the newest reading's window, moved under the window on
                     // screen.
@@ -299,6 +301,7 @@ impl Desktop {
                 hatch,
             );
             if let Some((_, _, alpha)) = fade {
+                curve.prewarming = alpha == 0.;
                 plot = plot.child(div().absolute().inset_0().opacity(alpha).child(curve));
             } else if let Some((lanes, _)) = self.perf.history.flow_windows {
                 // The plot fills the box: its bounds are the box's.
@@ -652,11 +655,26 @@ impl Desktop {
                 if dy == 0. && dx == 0. {
                     return;
                 }
-                // Over the plots the wheel zooms, and with Shift pans.
+                // Over the plots the wheel zooms, and with Shift pans; a
+                // touchpad's sideways swipe pans, the plot under the fingers.
                 cx.stop_propagation();
                 let was_following = this.perf.history.follow;
                 let before_moment = this.history_moment();
-                if event.modifiers.shift {
+                let swipe = matches!(event.delta, ScrollDelta::Pixels(_)) && dx.abs() > dy.abs();
+                if swipe {
+                    let width = this.perf.history.geometry.borrow().plot_x();
+                    let Some((_, width)) = width else {
+                        return;
+                    };
+                    let dt = gestures::swipe_pan(dx, width, this.perf.history.span());
+                    if !this
+                        .perf
+                        .history
+                        .pan_if_moved(dt, std::time::Duration::ZERO)
+                    {
+                        return;
+                    }
+                } else if event.modifiers.shift {
                     let span = this.perf.history.span();
                     let step = if dx != 0. { dx } else { dy };
                     this.perf
@@ -674,23 +692,28 @@ impl Desktop {
                         this.history_toast("history.toast.paused");
                     }
                 }
-                this.load_history(window, cx);
-                if was_following == this.perf.history.follow
-                    && this.has_region(regions::RegionKind::Page)
-                {
-                    // When already paused, toolbar/navigation and moment-mode
-                    // table rows stay unchanged until query answers arrive.
-                    this.redraw_region(regions::RegionKind::Page, window);
-                    this.refresh_region(regions::RegionKind::HistoryChart, cx);
-                    if this.perf.history.mode == state::TableMode::Range
-                        || this.history_moment() != before_moment
-                    {
-                        this.refresh_region(regions::RegionKind::HistoryTable, cx);
-                    }
-                    window.request_view_redraw(cx.entity_id());
-                } else {
-                    cx.notify();
+                this.history_reframed(was_following, before_moment, window, cx);
+            }))
+            // A touchpad's pinch zooms about its centre, following the fingers.
+            .on_pinch(cx.listener(move |this, event: &PinchEvent, window, cx| {
+                if event.delta == 0. {
+                    return;
                 }
+                cx.stop_propagation();
+                let Some(at) = this.history_time_at(event.position.x, true) else {
+                    return;
+                };
+                let was_following = this.perf.history.follow;
+                let before_moment = this.history_moment();
+                if this.perf.history.zoom_at(
+                    gestures::pinch_factor(event.delta),
+                    at,
+                    std::time::Duration::ZERO,
+                ) && was_following
+                {
+                    this.history_toast("history.toast.paused");
+                }
+                this.history_reframed(was_following, before_moment, window, cx);
             }));
         // The axes' labels either side.
         let label_column = |marks: &[Mark], reading: Option<&Reading>, color: Hsla, right: bool| {
@@ -816,6 +839,32 @@ impl Desktop {
                 }),
             )
             .into_any_element()
+    }
+
+    /// After the wheel, a swipe or a pinch moved the window: loads what it
+    /// now shows and redraws what changed with it.
+    fn history_reframed(
+        &mut self,
+        was_following: bool,
+        before_moment: i64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.load_history(window, cx);
+        if was_following == self.perf.history.follow && self.has_region(regions::RegionKind::Page) {
+            // When already paused, toolbar/navigation and moment-mode
+            // table rows stay unchanged until query answers arrive.
+            self.redraw_region(regions::RegionKind::Page, window);
+            self.refresh_region(regions::RegionKind::HistoryChart, cx);
+            if self.perf.history.mode == state::TableMode::Range
+                || self.history_moment() != before_moment
+            {
+                self.refresh_region(regions::RegionKind::HistoryTable, cx);
+            }
+            window.request_view_redraw(cx.entity_id());
+        } else {
+            cx.notify();
+        }
     }
 
     /// A reading not recorded: why, and what records it.

@@ -28,11 +28,6 @@ impl NtBirthTicks {
     pub const fn to_birth_ms(self) -> ProcessBirthMs {
         ProcessBirthMs(ticks_to_unix_ms(self.0))
     }
-
-    /// Whether the raw timestamp holds a positive NT tick value.
-    pub const fn is_valid(self) -> bool {
-        self.0 > 0
-    }
 }
 
 /// A strictly positive (`> 0`) Unix-millisecond birth timestamp identifying a
@@ -187,9 +182,6 @@ mod tests {
 
         assert!(UnixBirthMs::try_from(0_i64).is_err());
         assert!(UnixBirthMs::try_from(-5_i64).is_err());
-        assert!(!NtBirthTicks(0).is_valid());
-        assert!(!NtBirthTicks(-1).is_valid());
-        assert!(NtBirthTicks(116_444_736_010_000_000).is_valid());
         assert_eq!(
             NtBirthTicks(116_444_736_010_000_000).to_birth_ms(),
             ProcessBirthMs::from_raw(1_000)

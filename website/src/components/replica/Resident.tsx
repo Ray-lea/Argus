@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Icon, ProcessIcon } from "./icons";
 import { appVersion, machineTotals, processes, readings, sampleAt, rate } from "./model";
 import { byMetric } from "./metrics";
+import { defaults, level } from "./limits";
 import { store, useShared, setWidgets, setMonitor, type Request } from "./store";
 import { MiniCurve, MonitorFace, Styles, Readings } from "./MonitorReadings";
 import { Button } from "./widgets";
@@ -41,17 +42,19 @@ function RunnerGlyph({ load, mem }: { load: number; mem: number }) {
 export function TrayGlyph({ tick, style }: { tick: number; style: string }) {
   const sample = sampleAt(tick);
   const load = Math.min(100, Math.round(sample.cpu));
-  const high = load >= 80;
+  const current = useShared().widgets.limits.cpu;
+  const high = level("cpu", current ?? defaults("cpu"), tick, t => sampleAt(t).cpu);
+  const warning = high === "critical" ? "var(--tg-critical)" : "var(--tg-high)";
   if (style === "应用图标") return <img src="/assets/argus.svg" width="20" height="20" alt="" />;
   if (style === "奔跑") return <RunnerGlyph load={load} mem={Math.round(sample.mem)} />;
   if (style === "数字")
     return (
       <svg className="w-tray-glyph" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-        <text x="10" y="13.4" textAnchor="middle" fontSize={load > 99 ? 10 : 13} fontWeight="600" fill={high ? "var(--tg-high)" : "currentColor"}>
+        <text x="10" y="13.4" textAnchor="middle" fontSize={load > 99 ? 10 : 13} fontWeight="600" fill={high ? warning : "currentColor"}>
           {load}
         </text>
         <rect x="1" y="17" width="18" height="2" rx="1" fill="currentColor" opacity="0.22" />
-        <rect x="1" y="17" width={(18 * load) / 100} height="2" rx="1" fill={high ? "var(--tg-high)" : "var(--tg-load)"} />
+        <rect x="1" y="17" width={(18 * load) / 100} height="2" rx="1" fill={high ? warning : "var(--tg-load)"} />
       </svg>
     );
   if (style === "占比")
@@ -71,7 +74,7 @@ export function TrayGlyph({ tick, style }: { tick: number; style: string }) {
               width="2"
               height="2"
               rx=".5"
-              fill={on ? (high ? "var(--tg-high)" : "var(--tg-accent)") : "currentColor"}
+              fill={on ? (high ? warning : "var(--tg-accent)") : "currentColor"}
               opacity={on ? 1 : letter ? 0.42 : 0.2}
             />
           );
@@ -97,7 +100,7 @@ export function TrayGlyph({ tick, style }: { tick: number; style: string }) {
       </mask>
       <rect x="1" y="1" width="18" height="18" rx="4.5" fill="currentColor" mask={`url(#${id})`} />
       {Array.from({ length: dots[4].rows }, (_, k) => (
-        <rect key={k} x="15" y={9 + (2 - k) * 3} width="2" height="2" rx=".5" fill={high ? "var(--tg-high)" : "var(--tg-accent)"} />
+        <rect key={k} x="15" y={9 + (2 - k) * 3} width="2" height="2" rx=".5" fill={high ? warning : "var(--tg-accent)"} />
       ))}
     </svg>
   );

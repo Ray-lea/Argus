@@ -23,6 +23,7 @@ import HistorySettings from "./HistorySettings";
 import { store, useShared } from "./store";
 import { disks, gpus, machine } from "./model";
 import { listCopy } from "./tableActions";
+import type { TypeGrouping } from "./Processes";
 import { aiCommand, aiConfig, aiPrompt } from "./ai";
 import type { Motion } from "./Curve";
 import { language, translate } from "./i18n";
@@ -476,9 +477,12 @@ export function Services({
   );
 }
 
-type StartupCol = "name" | "publisher" | "enabled" | "location" | "command";
+type StartupCol = "name" | "publisher" | "enabled" | "location" | "trigger" | "command";
+const triggerText = (item: StartupItem) => item.triggers?.map(t => translate(t, "trigger")).join(" · ") ?? "";
 // The app's keys of the places, which the column sorts by.
 const locationKeys: Record<string, string> = {
+  "计划任务（当前用户）": "userTask",
+  "计划任务（所有用户）": "commonTask",
   "启动文件夹（所有用户）": "commonFolder",
   "注册表（当前用户）": "hkcuRun",
   "注册表（所有用户）": "hklmRun",
@@ -515,7 +519,7 @@ export function Startup({
         i.command.toLowerCase().includes(q),
     ),
     // Locations sort by their keys, as the app's do.
-    (i) => (sort.key === "enabled" ? (i.enabled ? 1 : 0) : sort.key === "location" ? (locationKeys[i.location] ?? i.location) : i[sort.key]),
+    (i) => sort.key === "trigger" ? triggerText(i) : sort.key === "enabled" ? (i.enabled ? 1 : 0) : sort.key === "location" ? (locationKeys[i.location] ?? i.location) : i[sort.key],
     sort.desc,
   );
   const columns = useMemo<ListColumn[]>(
@@ -533,6 +537,11 @@ export function Startup({
       // The switch and its gap before the label.
       { key: "enabled", label: "状态", kind: "labels", min: 0, widths: (m) => ["已启用", "已禁用", "无法读取"].map((t) => m(t) + 36 + CELL) },
       { key: "location", label: "位置", kind: "fit", min: 100, max: 280, widths: (m) => items.map((i) => m(i.location) + CELL) },
+      {
+        key: "trigger", label: "触发器", kind: "fit", min: 60, max: 160,
+        widths: m => items.map(i => (i.triggers ?? []).reduce(
+          (width, trigger, index) => width + (index ? m(" · ") : 0) + m(trigger, 13, false, "trigger"), CELL)),
+      },
       { key: "command", label: "命令", kind: "fill", min: 240, widths: (m) => items.map((i) => m(i.command, 12, true) + CELL) },
     ],
     [items],
@@ -551,6 +560,7 @@ export function Startup({
               { key: "publisher", label: "发布者", className: "a-c-publisher" },
               { key: "enabled", label: "状态" },
               { key: "location", label: "位置", className: "a-c-location" },
+              { key: "trigger", label: "触发器" },
               { key: "command", label: "命令", className: "a-col-wide", fixed: true },
             ]}
           />
@@ -622,6 +632,9 @@ export function Startup({
                 </span>
                 <span role="gridcell" className="a-td is-faint a-c-location">
                   <span className="a-cell-text">{item.location}</span>
+                </span>
+                <span role="gridcell" className="a-td is-faint" translate="no" title={triggerText(item)}>
+                  <span className="a-cell-text" translate="no">{triggerText(item)}</span>
                 </span>
                 <span role="gridcell" className="a-td is-faint a-mono a-col-wide" title={item.command}>
                   <span className="a-cell-text">{item.command}</span>
@@ -1044,7 +1057,7 @@ export interface Ask {
   run: () => void;
 }
 // The accelerating proxies the updater knows (argus-app config.rs, PROXY_PRESETS).
-const proxies = ["gh-proxy.com", "gh-proxy.org", "ghfast.top"];
+const proxies = ["gh-proxy.com", "gh-proxy.org"];
 // The sampling choices while minimized or in the tray (argus-app settings.rs).
 const backgroundIntervals = [500, 1000, 2000, 5000, 10000, 30000];
 // The pages a start can open on, with their navigation icons: the card wears the chosen one's.
@@ -1067,6 +1080,40 @@ const sections: [string, string, UiIcon][] = [
   ["rules", "规则", "bolt"],
   ["update", "更新", "update"],
 ];
+function MarkSettings() {
+  const { marks } = useShared();
+  const [open, setOpen] = useState(false);
+  const rows = [
+    ["hung", "窗口未响应", "进程的窗口停止响应时标出；已暂停的进程不标。"],
+    ["signature", "数字签名", "标出未签名或签名无效的程序。关闭后，只在显示“数字签名”列或查看详细信息时校验。"],
+    ["elevated", "以管理员身份运行", "只标出用户会话中的非系统进程。"],
+    ["x86", "32 位程序", ""],
+  ] as const;
+  return (
+    <div className="a-setting a-setting-card a-mark-settings">
+      <button type="button" className="a-setting-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="layers" />
+        <span className="a-setting-text">
+          <b>名称旁的标识</b>
+          <span>在进程页与历史页的名称后标出程序的状态与特征。</span>
+        </span>
+        <span className="a-setting-controls">
+          <small>{`已开启 ${Object.values(marks).filter(Boolean).length}/${rows.length} 项`}</small>
+          <span className="a-btn is-small">{open ? "折叠" : "展开"}</span>
+        </span>
+      </button>
+      {open && rows.map(([key, label, desc]) => {
+        const title = translate(label, "markSetting");
+        return (
+          <div className="a-setting-head" key={key}>
+            <div className="a-setting-text"><div>{title}</div>{desc && <span>{desc}</span>}</div>
+            <Switch state label={title} checked={marks[key]} onChange={on => store.set({ marks: { ...marks, [key]: on } })} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 function Setting({
   icon,
   title,
@@ -1317,6 +1364,8 @@ export function Settings({
   onVitals,
   userGroups,
   onUserGroups,
+  typeGroups,
+  onTypeGroups,
   uiMotion,
   onUiMotion,
   onShortcuts,
@@ -1346,6 +1395,8 @@ export function Settings({
   onVitals: (mode: VitalsMode) => void;
   userGroups: UserGrouping;
   onUserGroups: (mode: UserGrouping) => void;
+  typeGroups: TypeGrouping;
+  onTypeGroups: (mode: TypeGrouping) => void;
   uiMotion: boolean;
   onShortcuts: () => void;
   onUiMotion: (on: boolean) => void;
@@ -1362,12 +1413,12 @@ export function Settings({
   onCopy: (text: string, what: string) => void;
 }) {
   const { recording, leakHints, ignoreLeak } = useShared();
-  const [ruleDraft, setRuleDraft] = useState("");
   const [values, setValues] = useState({
     autostart: false,
     tray: true,
     hotkey: true,
     windowMotion: true,
+    taskManagerFade: false,
     hardwareAcceleration: true,
     graphicsAdapter: "auto",
     autoUpdate: true,
@@ -1501,8 +1552,26 @@ export function Settings({
               ]}
             />
           </Setting>
+          <Setting
+            icon="layers"
+            title="按类型分组进程"
+            desc="在按应用与列表视图中，把进程分为应用、后台进程与 Windows 进程。自动模式仅在按名称排序时分组。"
+          >
+            <Select
+              label="按类型分组进程"
+              context="typeGroups"
+              value={typeGroups}
+              onChange={onTypeGroups}
+              options={[
+                { value: "auto", label: "自动" },
+                { value: "on", label: "始终分组" },
+                { value: "off", label: "不分组" },
+              ]}
+            />
+          </Setting>
           <Setting icon="order" title="指针悬停时暂停排序" desc="读数照常刷新，指针移出列表后重新排序。"><Switch state label="指针悬停时暂停排序" checked={pauseSorting} onChange={onPauseSorting}/></Setting>
           <Setting icon="warning" title="资源泄漏提示" desc="在进程页标出可能泄漏句柄或进程的程序。">{ignoreLeak&&<Button small tone="ghost" onClick={()=>store.set({ignoreLeak:false})}>恢复 1 个已忽略的程序</Button>}<Switch state label="资源泄漏提示" checked={leakHints} onChange={v=>store.set({leakHints:v})}/></Setting>
+          <MarkSettings />
         </section>
         <section>
           <h2>启动与后台</h2>
@@ -1625,6 +1694,11 @@ export function Settings({
           <Setting icon="genericApp" title="窗口过渡动画" desc="窗口显示、隐藏、最小化与还原时的淡入淡出。默认跟随 Windows 的“动画效果”设置。">
             <Switch state label="窗口过渡动画" checked={values.windowMotion} onChange={(v) => set("windowMotion", v)} />
           </Setting>
+          {values.windowMotion && (
+            <Setting icon="keyboard" title="任务管理器入口淡入" desc="从 Ctrl+Shift+Esc、任务栏右键菜单等入口打开 Argus 时同样淡入。关闭时窗口直接显示，系统卡顿时也能尽快看到。">
+              <Switch state label="任务管理器入口淡入" checked={values.taskManagerFade} onChange={v => set("taskManagerFade", v)} />
+            </Setting>
+          )}
           <Setting icon="sparkle" title="界面动画" desc="页面和弹窗的过渡、滑动的选中标记，以及图标的动效。默认跟随 Windows 的“动画效果”设置。">
             <Switch state label="界面动画" checked={uiMotion} onChange={onUiMotion} />
           </Setting>
@@ -1682,7 +1756,7 @@ export function Settings({
           <Setting
             icon="minimize"
             title="最小化时的刷新间隔"
-            desc="间隔越长，后台开销越低，但新进程规则与历史采样会相应延后。"
+            desc="窗口最小化到任务栏时生效。间隔越长，后台开销越低，但新进程规则与历史采样会相应延后。"
           >
             <Select label="最小化时的刷新间隔" value={values.minimized} onChange={minimized} options={slow} />
           </Setting>
@@ -1834,19 +1908,10 @@ export function Settings({
           <h2>规则</h2>
           <Setting
             icon="bolt"
-            title="程序启动时自动设置优先级或效率模式"
-            desc="保存后对正在运行的进程立即生效。也可在进程列表中右键单击进程，选择“添加规则”。"
+            title="程序启动时自动应用优先级、效率模式与 CPU 核心"
+            desc="尚未添加规则。"
           >
-            <input
-              className="a-number"
-              style={{ width: 220 }}
-              placeholder="程序名，例如 chrome.exe"
-              aria-label="新规则的程序名"
-              value={ruleDraft}
-              onChange={(event) => setRuleDraft(event.target.value)}
-            />
-            {/* Inert while empty, as the app's, without dimming. */}
-            <Button onClick={() => ruleDraft.trim() && onSay("演示窗口不会保存规则。")}>添加</Button>
+            <Button onClick={() => onSay("演示窗口不会保存规则。")}>管理规则…</Button>
           </Setting>
         </section>
         <section>
@@ -1857,8 +1922,11 @@ export function Settings({
           <Setting icon="timer" title="自动检查更新" desc="每天检查一次，新版本在后台下载，安装前需手动确认。">
             <Switch state label="自动检查更新" checked={values.autoUpdate} onChange={(v) => set("autoUpdate", v)} />
           </Setting>
-          <Setting icon="bell" title="有新版本时发送通知" desc="窗口隐藏在托盘或未处于前台时，通过 Windows 通知提示新版本，单击通知可查看更新内容。关闭后仅在窗口中提示。">
-            <Switch state label="有新版本时发送通知" checked={values.updateNotify} onChange={(v) => set("updateNotify", v)} />
+          <Setting icon="bell" title="有新版本时发送通知" desc="窗口隐藏在托盘或未处于前台时，通过 Windows 通知提示新版本，单击通知可查看更新内容。关闭后仅在窗口中提示。"
+            note={!values.autoUpdate && <span className="a-manual-note"><Icon name="info" size={14} />自动检查更新已关闭，只在单击“检查更新”后提示新版本。</span>}>
+            <span className={values.autoUpdate ? undefined : "a-superseded"}>
+              <Switch state label="有新版本时发送通知" checked={values.updateNotify} onChange={(v) => set("updateNotify", v)} />
+            </span>
           </Setting>
           <Setting icon="notes" title="更新后显示更新内容" desc="关闭后仅在右下角提示已更新。">
             <Button onClick={onWhatsNew}>查看本版本更新</Button>
@@ -2034,6 +2102,16 @@ export function About({
 }) {
   const lang = language();
   const guideUrl = `https://argustask.com${lang === "zh" || lang === "zh-TW" ? "" : "/en"}/docs/guide/`;
+  const [checking, setChecking] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const check = () => {
+    setChecking(true);
+    timer.current = setTimeout(() => {
+      setChecking(false);
+      onSay("已是最新版本。");
+    }, 600);
+  };
   return (
     <div className="a-page a-about a-scroll">
       <div className="a-about-inner">
@@ -2052,6 +2130,7 @@ export function About({
           </div>
           <div className="a-setting-controls">
             <Button onClick={onWhatsNew}>更新内容</Button>
+            <Button icon="update" disabled={checking} onClick={check}>检查更新</Button>
             <Button onClick={onQuit}>退出 Argus</Button>
           </div>
         </div>

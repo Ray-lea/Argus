@@ -1,168 +1,160 @@
-//! Windows ICU collation provider (`icu.dll`), registered with `argus_view_logic::collation`.
-use argus_core::i18n::Locale;
+//! Windows NLS collation provider (`LCMapStringEx`), registered with
+//! `argus_view_logic::collation`. Matches Windows Task Manager and File
+//! Explorer ordering: numeric sequences by value, Latin letters before CJK
+//! ideographs, and Chinese ideographs in Pinyin order under `zh-CN`.
 use argus_view_logic::collation::CollationProvider;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use windows::core::{PCWSTR, w};
 
-struct CollatorState {
-    locale: Option<Locale>,
-    collator: Option<icu::Collator>,
-    utf16: Vec<u16>,
-    out: Vec<u8>,
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn LCMapStringEx(
+        locale_name: PCWSTR,
+        map_flags: u32,
+        src_str: PCWSTR,
+        cch_src: i32,
+        dest_str: *mut u8,
+        cch_dest: i32,
+        version_information: *const core::ffi::c_void,
+        reserved: *const core::ffi::c_void,
+        sort_handle: isize,
+    ) -> i32;
 }
 
-/// ICU-backed collation provider using Windows' `icu.dll`.
-#[derive(Default)]
-pub(crate) struct Win32CollationProvider {
-    state: Mutex<Option<CollatorState>>,
+const LCMAP_SORTKEY: u32 = 0x0000_0400;
+const NORM_IGNORESONSPACE: u32 = 0x0000_0002;
+const LINGUISTIC_IGNORECASE: u32 = 0x0000_0010;
+const NORM_LINGUISTIC_CASING: u32 = 0x0800_0000;
+const SORT_DIGITSASNUMBERS: u32 = 0x0000_0008;
+
+const SORT_FLAGS: u32 = LCMAP_SORTKEY
+    | NORM_IGNORESONSPACE
+    | LINGUISTIC_IGNORECASE
+    | NORM_LINGUISTIC_CASING
+    | SORT_DIGITSASNUMBERS;
+
+/// `language` as Windows takes a locale's name, with its terminating zero.
+fn locale_name(language: &str) -> [u16; 36] {
+    let mut name = [0; 36];
+    // The last unit stays zero; tags are ASCII and at most 35 long.
+    for (slot, unit) in name[..35].iter_mut().zip(language.encode_utf16()) {
+        *slot = unit;
+    }
+    name
 }
+
+/// Stateless Win32 NLS collation provider backed by `kernel32!LCMapStringEx`.
+pub(crate) struct Win32CollationProvider;
 
 impl CollationProvider for Win32CollationProvider {
-    fn sort_key(&self, locale: &Locale, text: &str) -> Option<Arc<[u8]>> {
-        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        let state = guard.get_or_insert_with(|| CollatorState {
-            locale: None,
-            collator: None,
-            utf16: Vec::new(),
-            out: Vec::new(),
-        });
-        if state.locale != Some(*locale) {
-            state.locale = Some(*locale);
-            state.collator = icu::Collator::new(locale.tag());
+    fn sort_key(&self, language: &str, text: &str) -> Option<Arc<[u8]>> {
+        if text.is_empty() {
+            return Some(Arc::default());
         }
-        let collator = state.collator.as_ref()?;
-        Some(collator.key(text, &mut state.utf16, &mut state.out))
+        // Windows orders by no language's rules where it does not know one.
+        sort_key_in(PCWSTR(locale_name(language).as_ptr()), text)
+            .or_else(|| sort_key_in(w!(""), text))
     }
 }
 
-mod icu {
-    use std::ffi::CString;
-    use std::sync::{Arc, OnceLock};
-    use windows::Win32::Globalization::{
-        UCOL_NORMALIZATION_MODE, UCOL_NUMERIC_COLLATION, UCOL_ON, UCOL_PRIMARY, UCOL_STRENGTH,
-        UColAttribute, UColAttributeValue, UCollator, UErrorCode,
-    };
-    use windows::Win32::System::LibraryLoader::{
-        GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
-    };
-    use windows::core::{PCSTR, s, w};
-
-    type Open = unsafe extern "C" fn(PCSTR, *mut UErrorCode) -> *mut UCollator;
-    type SetAttribute =
-        unsafe extern "C" fn(*mut UCollator, UColAttribute, UColAttributeValue, *mut UErrorCode);
-    type GetSortKey = unsafe extern "C" fn(*const UCollator, *const u16, i32, *mut u8, i32) -> i32;
-    type Close = unsafe extern "C" fn(*mut UCollator);
-
-    struct Api {
-        open: Open,
-        set_attribute: SetAttribute,
-        sort_key: GetSortKey,
-        close: Close,
-    }
-
-    /// The ICU entry points; the module stays loaded for the process's life.
-    fn api() -> Option<&'static Api> {
-        static API: OnceLock<Option<Api>> = OnceLock::new();
-        API.get_or_init(|| unsafe {
-            let module = LoadLibraryExW(w!("icu.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
-            Some(Api {
-                open: std::mem::transmute::<unsafe extern "system" fn() -> isize, Open>(
-                    GetProcAddress(module, s!("ucol_open"))?,
-                ),
-                set_attribute: std::mem::transmute::<
-                    unsafe extern "system" fn() -> isize,
-                    SetAttribute,
-                >(GetProcAddress(module, s!("ucol_setAttribute"))?),
-                sort_key: std::mem::transmute::<unsafe extern "system" fn() -> isize, GetSortKey>(
-                    GetProcAddress(module, s!("ucol_getSortKey"))?,
-                ),
-                close: std::mem::transmute::<unsafe extern "system" fn() -> isize, Close>(
-                    GetProcAddress(module, s!("ucol_close"))?,
-                ),
-            })
-        })
-        .as_ref()
-    }
-
-    /// An ICU collator set up as the interface's: primary strength (`sensitivity:
-    /// "base"`), numeric ordering, and canonical equivalence as ECMA-402 requires.
-    pub struct Collator(*mut UCollator);
-    // Used only under the provider's mutex.
-    unsafe impl Send for Collator {}
-
-    impl Collator {
-        pub fn new(tag: &str) -> Option<Self> {
-            let api = api()?;
-            let tag = CString::new(tag).ok()?;
-            let mut status = UErrorCode(0);
-            let raw = unsafe { (api.open)(PCSTR(tag.as_ptr().cast()), &mut status) };
-            // Warnings (negative codes) report a fallback locale, which is expected.
-            if raw.is_null() {
-                return None;
-            }
-            let collator = Self(raw);
-            for (attribute, value) in [
-                (UCOL_STRENGTH, UCOL_PRIMARY),
-                (UCOL_NUMERIC_COLLATION, UCOL_ON),
-                (UCOL_NORMALIZATION_MODE, UCOL_ON),
-            ] {
-                unsafe { (api.set_attribute)(raw, attribute, value, &mut status) };
-            }
-            (status.0 <= 0).then_some(collator)
-        }
-
-        pub fn key(&self, text: &str, utf16: &mut Vec<u16>, out: &mut Vec<u8>) -> Arc<[u8]> {
-            let Some(api) = api() else {
-                return Arc::default();
-            };
-            utf16.clear();
-            utf16.extend(text.encode_utf16());
-            let length = i32::try_from(utf16.len()).unwrap_or(i32::MAX);
-            if out.len() < 64 {
-                out.resize(64, 0);
-            }
-            loop {
-                let capacity = i32::try_from(out.len()).unwrap_or(i32::MAX);
-                let needed = unsafe {
-                    (api.sort_key)(self.0, utf16.as_ptr(), length, out.as_mut_ptr(), capacity)
-                };
-                let Ok(needed) = usize::try_from(needed) else {
-                    return Arc::default();
-                };
-                if needed <= out.len() {
-                    // The key ends with a zero byte, which orders nothing.
-                    return out[..needed.saturating_sub(1)].into();
+fn sort_key_in(name: PCWSTR, text: &str) -> Option<Arc<[u8]>> {
+    {
+        let mut stack_utf16 = [0u16; 128];
+        let mut heap_utf16 = Vec::new();
+        let utf16: &[u16] = {
+            let mut len = 0usize;
+            let mut overflow = false;
+            for unit in text.encode_utf16() {
+                if let Some(slot) = stack_utf16.get_mut(len) {
+                    *slot = unit;
+                    len += 1;
+                } else {
+                    overflow = true;
+                    break;
                 }
-                out.resize(needed, 0);
             }
-        }
-    }
+            if overflow {
+                heap_utf16.extend(text.encode_utf16());
+                &heap_utf16
+            } else {
+                &stack_utf16[..len]
+            }
+        };
+        let src_len = i32::try_from(utf16.len()).ok()?;
 
-    impl Drop for Collator {
-        fn drop(&mut self) {
-            if let Some(api) = api() {
-                unsafe { (api.close)(self.0) };
-            }
+        let mut stack_out = [0u8; 512];
+        let written = unsafe {
+            LCMapStringEx(
+                name,
+                SORT_FLAGS,
+                PCWSTR(utf16.as_ptr()),
+                src_len,
+                stack_out.as_mut_ptr(),
+                stack_out.len() as i32,
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+            )
+        };
+        if let Ok(written) = usize::try_from(written)
+            && written > 0
+        {
+            // The key ends with a terminating zero byte, which orders nothing.
+            return Some(stack_out[..written - 1].into());
         }
+
+        let needed = unsafe {
+            LCMapStringEx(
+                name,
+                SORT_FLAGS,
+                PCWSTR(utf16.as_ptr()),
+                src_len,
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+            )
+        };
+        let needed_len = usize::try_from(needed).ok().filter(|&n| n > 0)?;
+        let mut heap_out = vec![0u8; needed_len];
+        let written = unsafe {
+            LCMapStringEx(
+                name,
+                SORT_FLAGS,
+                PCWSTR(utf16.as_ptr()),
+                src_len,
+                heap_out.as_mut_ptr(),
+                needed,
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+            )
+        };
+        let written = usize::try_from(written).ok().filter(|&n| n > 0)?;
+        heap_out.truncate(written - 1);
+        Some(heap_out.into())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::Win32CollationProvider;
+    use argus_core::i18n::Locale;
     use argus_view_logic::collation::key_with;
 
     /// Sorts `names` in `locale` without touching the process-wide locale.
     fn sorted(locale: Locale, names: &[&str]) -> Vec<String> {
-        let provider = Win32CollationProvider::default();
+        let provider = Win32CollationProvider;
         let mut names: Vec<_> = names
             .iter()
-            .map(|name| (key_with(&provider, &locale, name), name.to_string()))
+            .map(|name| (key_with(&provider, locale.tag(), name), name.to_string()))
             .collect();
         names.sort_by(|a, b| a.0.cmp(&b.0));
         names.into_iter().map(|(_, name)| name).collect()
     }
 
-    // Expected orders are those of ICU's collation for each locale.
+    // Expected orders are those of Windows NLS collation for each locale.
     const NAMES: [&str; 14] = [
         "Argus",
         "东方财富终端",
@@ -181,24 +173,24 @@ mod tests {
     ];
 
     #[test]
-    fn chinese_puts_han_first_in_pinyin_order_then_latin() {
+    fn chinese_puts_latin_first_then_han_in_pinyin_order() {
         assert_eq!(
             sorted(Locale::ZhCn, &NAMES),
             [
                 "9x",
                 "10x",
-                "东方财富终端",
-                "网易UU远程",
-                "微信输入法",
-                "中文45",
-                "中文123",
-                "终端",
                 "ACCUserPS",
                 "Argus",
                 "chrome.exe",
                 "item 9",
                 "item 10",
                 "Windows 小组件",
+                "东方财富终端",
+                "网易UU远程",
+                "微信输入法",
+                "中文45",
+                "中文123",
+                "终端",
             ]
         );
     }
@@ -228,19 +220,31 @@ mod tests {
 
     #[test]
     fn case_and_accents_do_not_order_names() {
-        let provider = Win32CollationProvider::default();
-        for locale in Locale::ALL {
+        let provider = Win32CollationProvider;
+        assert_eq!(
+            key_with(&provider, Locale::EnUs.tag(), ""),
+            key_with(&provider, Locale::ZhCn.tag(), "")
+        );
+        // One Windows has no rules for is ordered by no language's.
+        let others = ["nl-NL", "sr-Latn-RS", "tlh"];
+        for language in Locale::ALL.map(Locale::tag).into_iter().chain(others) {
             for (a, b) in [("Résumé", "RESUME"), ("Zeta", "zeta"), ("ärger", "Arger")] {
                 assert_eq!(
-                    key_with(&provider, &locale, a),
-                    key_with(&provider, &locale, b),
+                    key_with(&provider, language, a),
+                    key_with(&provider, language, b),
                     "{a} {b}"
                 );
             }
             assert!(
-                key_with(&provider, &locale, "item09") < key_with(&provider, &locale, "item10")
+                key_with(&provider, language, "item09") < key_with(&provider, language, "item10")
             );
-            assert!(key_with(&provider, &locale, "a2b") < key_with(&provider, &locale, "a10b"));
+            assert!(key_with(&provider, language, "a2b") < key_with(&provider, language, "a10b"));
         }
+        let long_a = format!("{}9", "东方财富终端".repeat(40));
+        let long_b = format!("{}10", "东方财富终端".repeat(40));
+        assert!(
+            key_with(&provider, Locale::ZhCn.tag(), &long_a)
+                < key_with(&provider, Locale::ZhCn.tag(), &long_b)
+        );
     }
 }

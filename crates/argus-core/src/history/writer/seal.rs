@@ -68,7 +68,6 @@ impl V5DayWorkerState {
         self.hist_buf.clear();
         self.proc_buf.clear();
 
-        worker_phase_set(WORKER_SEAL_META);
         for item in chunk.meta.drain(..) {
             match item {
                 StagedMetaItem::Raw(bytes) => self.hist_buf.extend_from_slice(&bytes),
@@ -112,10 +111,7 @@ impl V5DayWorkerState {
         }
         self.hist_buf.extend_from_slice(post_hist_pkt);
 
-        let tw0 = DiagClock::start();
-        worker_phase_set(WORKER_WRITE);
         self.write_frame_buffers(proc_start, hist_start)?;
-        diag_add(Diag::WriteNs, tw0.ns());
 
         // A failed sync leaves the written chunk in place: it is whole, and the kept `.tail`
         // copies of its frames are skipped by the replay as older than it.
@@ -126,9 +122,7 @@ impl V5DayWorkerState {
         // The superseded `.tail` handle closes here rather than on the sampler: closing can
         // wait for file system filters (antivirus scans). The file is deleted only once `.proc`
         // and `.hist` are synced, as until then it holds the only durable copy of the frames.
-        let tr_close0 = DiagClock::start();
         drop(old_tail_file.take());
-        diag_add(Diag::TailRotateNs, tr_close0.ns());
         if self.may_touch_tails()
             && let Some((old_gen, old_tail)) = &superseded_tail
             && self.release_tail(*old_gen, old_tail)
@@ -162,10 +156,8 @@ impl V5DayWorkerState {
         let can_seal = m >= V5_MIN_SEAL_ON_CLOSE
             && sys_raw_bytes.saturating_add(m * 3 + 1) <= lz::MAX_CHUNK_RAW_BYTES
             && proc_raw_bytes.saturating_add(m * 3 + 1) <= lz::MAX_CHUNK_RAW_BYTES;
-        diag_max(Diag::MaxLzArena, chunk.lz_arena.capacity() as u64);
-        worker_phase_set(WORKER_PACK);
         if can_seal
-            && let Some((sys_arena, sys_offs, packed_proc, p_pack_ns)) = v5::pack_v5_lz_chunk_arenas(
+            && let Some((sys_arena, sys_offs, packed_proc)) = v5::pack_v5_lz_chunk_arenas(
                 m,
                 sys_raw_bytes,
                 &mut chunk.lz_arena,
@@ -173,12 +165,8 @@ impl V5DayWorkerState {
             )
         {
             let proc_deflate_level = if proc_raw_bytes > 49_152 { 6 } else { 9 };
-            diag_max(Diag::MaxPackedProc, packed_proc.capacity() as u64);
             // The compressed blob goes to `.proc` block by block as Deflate emits it: no
-            // copy of it is held next to the packed planes and the compressor. Its time
-            // counts as compression.
-            let tcp = DiagClock::start();
-            worker_phase_set(WORKER_PROC_BLOB);
+            // copy of it is held next to the packed planes and the compressor.
             #[cfg(test)]
             let mut fail_after_first = hooks::take_test_proc_write_failure(&self.proc_path);
             let write_res = self.write_proc_with(|pf| {
@@ -192,14 +180,11 @@ impl V5DayWorkerState {
                 })
             });
             drop(packed_proc);
-            let p_comp_ns = tcp.ns();
             let proc_blob_len =
                 write_res.inspect_err(|_| self.rollback_frames(proc_start, hist_start))? as usize;
-            worker_phase_set(WORKER_SYS_PAYLOAD);
 
             // The raw system frames go once they are packed, and the packet is built in
             // `hist_buf` itself: Deflate runs next to the packed frames only.
-            let tsp = DiagClock::start();
             let packed_sys = {
                 let sys_slices: Vec<&[u8]> = sys_offs
                     .windows(2)
@@ -209,17 +194,13 @@ impl V5DayWorkerState {
             };
             drop(sys_arena);
             drop(sys_offs);
-            let s_pack_ns = tsp.ns();
-            let s_comp_ns = v5::write_v5_sealed_chunk_packet(
+            v5::write_v5_sealed_chunk_packet(
                 &mut self.hist_buf,
                 &chunk.clocks,
                 proc_blob_len,
                 packed_sys,
                 9,
             );
-            diag_add(Diag::Chunks, 1);
-            diag_add(Diag::PackNs, p_pack_ns + s_pack_ns);
-            diag_add(Diag::CompressNs, p_comp_ns + s_comp_ns);
             return Ok(proc_blob_len as u64);
         }
 
@@ -284,11 +265,9 @@ impl V5DayWorkerState {
         }
         index::evict_cached_day(&self.hist_path);
         let index_before = self.index_written();
-        let tw0 = DiagClock::start();
         let (proc_start, hist_start) = (self.proc_pos, self.hist_pos);
         self.write_hist(bytes)
             .inspect_err(|_| self.rollback_frames(proc_start, hist_start))?;
-        diag_add(Diag::WriteNs, tw0.ns());
         let total = bytes.len() as u64 + self.index_written().saturating_sub(index_before);
         self.shared.add_committed(epoch, total);
         Ok(total)

@@ -349,7 +349,7 @@ fn read_window(path: &Path, f: &mut File, start: usize, len: u64) -> Option<Vec<
 
 impl Index {
     /// Starts the index of the day at `path` from the file's `magic`. Only
-    /// v3 to v6 are read; v1 and v2 days of releases before 0.6 are not.
+    /// v3 to v6 are read.
     fn start(&mut self, path: &Path, magic: &[u8]) -> Option<()> {
         if magic != MAGIC && magic != V3_MAGIC && magic != MINUTE_MAGIC && magic != V4_MAGIC {
             return None;

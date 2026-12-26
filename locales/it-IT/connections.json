@@ -1,0 +1,62 @@
+{
+  "filter": {
+    "all": {
+      "label": "Tutte"
+    },
+    "listen": {
+      "label": "In ascolto"
+    },
+    "established": {
+      "label": "Stabilite"
+    }
+  },
+  "protocolFilter": {
+    "tcp": "TCP",
+    "tcp6": "TCPv6",
+    "udp": "UDP",
+    "udp6": "UDPv6"
+  },
+  "state": {
+    "listen": "In ascolto",
+    "established": "Stabilita",
+    "synSent": "SYN inviato",
+    "synReceived": "SYN ricevuto",
+    "finWait1": "In chiusura",
+    "finWait2": "In chiusura",
+    "closeWait": "In attesa di chiusura",
+    "closing": "In chiusura",
+    "lastAck": "In chiusura",
+    "timeWait": "Tempo di attesa",
+    "closed": "Chiusa"
+  },
+  "menu": {
+    "end": "Termina {name}",
+    "close": "Chiudi questa connessione"
+  },
+  "copied": {
+    "local": "indirizzo locale",
+    "remote": "indirizzo remoto"
+  },
+  "search": "Porta, indirizzo o processo, es. 8080",
+  "column": {
+    "process": "Processo",
+    "protocol": "Protocollo",
+    "localAddress": "Indirizzo locale",
+    "localPort": "Porta locale",
+    "remoteAddress": "Indirizzo remoto",
+    "remotePort": "Porta remota"
+  },
+  "exited": "Terminato",
+  "unowned": "Nessun processo proprietario",
+  "loading": "Lettura delle connessioni…",
+  "noMatch": "Nessuna connessione corrispondente",
+  "noMatchPort": "Nessuna connessione corrispondente: nessun programma sta usando la porta {port}",
+  "clearFilter": "Cancella filtri",
+  "note": "Fare doppio clic su una connessione per passare al relativo processo.",
+  "close": {
+    "failed": "Impossibile chiudere la connessione {local} → {remote}. {error}",
+    "error": {
+      "accessDeniedPrivileged": "Windows ha negato l'operazione, anche con i diritti di amministratore."
+    }
+  }
+}

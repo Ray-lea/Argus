@@ -1,20 +1,20 @@
 {
-  "about": "进程右键菜单的优先级与核心面板。模拟单个后台进程，检查主菜单分组、默认页、鼠标切换页签、键盘循环切换、各页勾选与实时确认。切换为同类核心处理器后核对核心页隐藏，用 inspectMenu 读取焦点与选项。所有操作仅作用于模拟快照。",
+  "about": "进程右键菜单的优先级与核心面板。模拟单个后台进程，检查主菜单分组、默认页、鼠标切换页签、键盘循环切换、各页勾选与实时确认；核心页的核心条不可选中，其他核心组合勾选“选择核心…”。用 inspectMenu 读取焦点与选项。所有操作仅作用于模拟快照。",
   "window": [960, 650],
   "steps": [
-    {"control":{"page":"processes","view":"list","motion":"off","details":"closed","pointerOutside":true,
-      "sample":{"set":{"/processes":[{"name":"Review.exe","pid":10001,"createTime":100,"path":"C:/Contoso/Review.exe","basePriority":8,"ioPriority":"low","memoryPriority":"medium","cpuSets":"custom"}]}}}},
+    {"control":{"page":"processes","view":"list","motion":"off","details":"closed","pointerOutside":true,"sample":{"set":{"/processes":[{"name":"Review.exe","pid":10001,"createTime":100,"path":"C:/Contoso/Review.exe","basePriority":8,"ioPriority":"low","memoryPriority":"medium","coreLimits":{"sets":[255]}}]}}}},
     {"control":{"rowMenu":0},"inspect":"menu","label":"single","expect":{"state.items":["结束进程","结束进程树","","暂停进程","效率模式","优先级与核心","高级","","观察进程","添加到关注","","打开文件位置","复制","详细信息"]},"capture":"single"},
     {"control":{"keys":["down","down","down","down","enter"]},"inspect":"menu","label":"priority","expect":{"state.focus.in":"tab","state.focus.item.label":"进程","state.submenuItems.length":6,"state.submenuItems.3.checked":true},"capture":"priority"},
     {"control":{"clickAnchor":"menu-tab-1"},"inspect":"menu","label":"io","expect":{"state.focus.item.label":"I/O","state.submenuItems.length":3,"state.submenuItems.1.checked":true},"capture":"io"},
     {"control":{"keys":["right"]},"inspect":"menu","label":"memory","expect":{"state.focus.item.label":"内存","state.submenuItems.length":5,"state.submenuItems.2.checked":true},"capture":"memory"},
-    {"control":{"keys":["right"]},"inspect":"menu","label":"cores","expect":{"state.focus.item.label":"CPU 核心","state.submenuItems.3.checked":true,"state.submenuItems.3.disabled":true},"capture":"cores"},
-    {"control":{"keys":["up"]},"inspect":"menu","label":"skip-custom","expect":{"state.focus.in":"submenu","state.focus.index":2}},
+    {"control":{"keys":["right"]},"inspect":"menu","label":"cores","expect":{"state.focus.item.label":"CPU 核心","state.submenuItems.length":6,"state.submenuItems.0.disabled":true,"state.submenuItems.1.checked":false,"state.submenuItems.5.label":"选择核心…","state.submenuItems.5.checked":true},"capture":"cores"},
+    {"control":{"keys":["up"]},"inspect":"menu","label":"last","expect":{"state.focus.in":"submenu","state.focus.index":5}},
+    {"control":{"keys":["down"]},"inspect":"menu","label":"wrap","expect":{"state.focus.in":"tab"}},
     {"control":{"keys":["escape","enter"]},"inspect":"menu","label":"reopen","expect":{"state.focus.item.label":"进程"}},
     {"control":{"keys":["down","enter"]},"inspect":"layout","label":"realtime","expect":{"dialog.kind":"priority"}},
     {"control":{"keys":["escape"]}},
-    {"control":{"theme":"light","pointerOutside":true,"sample":{"set":{"/hardware/cpu/performanceCores":0,"/hardware/cpu/efficiencyCores":0}}},"wait":500},
-    {"control":{"rowMenu":0},"inspect":"menu","label":"plain","expect":{"state.items.5":"优先级"}},
-    {"control":{"keys":["down","down","down","down","enter","left"]},"inspect":"menu","label":"no-cores","expect":{"state.focus.item.label":"内存","state.focus.index":2},"capture":"no-cores-light"}
+    {"control":{"theme":"light","pointerOutside":true,"sample":{"set":{"/processes":[{"name":"Review.exe","pid":10001,"createTime":100,"path":"C:/Contoso/Review.exe","basePriority":8,"ioPriority":"low","memoryPriority":"medium","coreLimits":{}}]}}},"wait":500},
+    {"control":{"rowMenu":0}},
+    {"control":{"keys":["down","down","down","down","enter","left"]},"inspect":"menu","label":"free","expect":{"state.focus.item.label":"CPU 核心","state.submenuItems.1.checked":true,"state.submenuItems.5.checked":false},"capture":"cores-light"}
   ]
 }

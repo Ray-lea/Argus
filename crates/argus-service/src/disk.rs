@@ -58,10 +58,7 @@ impl DiskMonitor {
         Self {
             reader: crate::snapshot::Reader::spawn(
                 "disk-test",
-                crate::snapshot::Policy {
-                    period: Duration::from_millis(10),
-                    ..POLICY
-                },
+                crate::snapshot::tests::POLICY,
                 move || crate::snapshot::tests::Callback(read),
             ),
         }
@@ -120,7 +117,9 @@ type Read = Result<DiskSnapshot, Option<DiskUnavailable>>;
 /// A read through the privileged service.
 fn from_service(reply: crate::util::Result<crate::Reply>) -> Read {
     match reply {
-        Ok(crate::Reply::Disk(Some(frame))) => Ok(frame),
+        Ok(crate::Reply::Disk(Some(frame))) if frame.counters.len() == frame.operations.len() => {
+            Ok(frame)
+        }
         Ok(crate::Reply::DiskFailed(failure)) => Err(Some(DiskUnavailable::Service(failure))),
         Ok(crate::Reply::Disk(None)) => Err(Some(DiskUnavailable::ServiceEmpty)),
         Ok(_) => Err(Some(DiskUnavailable::ServiceReply)),
@@ -210,6 +209,8 @@ impl DiskClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snapshot::tests::PATIENCE;
+
     #[test]
     fn missing_source_is_unavailable_and_worker_never_blocks_sampler() {
         assert!(DiskMonitor::disabled().snapshot().is_none());
@@ -220,7 +221,7 @@ mod tests {
             if first {
                 first = false;
                 entered.send(()).unwrap();
-                wait_release.recv_timeout(Duration::from_secs(2)).unwrap();
+                wait_release.recv_timeout(PATIENCE).unwrap();
             }
             Err(None)
         });
@@ -237,7 +238,7 @@ mod tests {
             local_network: Default::default(),
         };
         client.enrich(&mut snapshot, Duration::from_secs(1));
-        wait_entered.recv_timeout(Duration::from_secs(2)).unwrap();
+        wait_entered.recv_timeout(PATIENCE).unwrap();
         // This must return while the worker is still waiting for release.
         client.enrich(&mut snapshot, Duration::from_secs(1));
         release.send(()).unwrap();
@@ -283,7 +284,7 @@ mod tests {
         let (gate, wait) = mpsc::channel::<()>();
         let client = DiskClient::with_reader(move || {
             let _ = called.send(());
-            let _ = wait.recv_timeout(Duration::from_secs(5));
+            let _ = wait.recv_timeout(PATIENCE);
             Err(None)
         });
         (client, calls, gate)
@@ -347,6 +348,23 @@ mod tests {
         }
         assert_eq!(client.reported.len(), MAX_REPORTED);
         drop(gate);
+    }
+
+    #[test]
+    fn service_snapshots_require_one_request_pair_per_process() {
+        let missing = r#"{"kind":"disk","value":{"sampled_at_ms":1,"counters":[[17,10,1,2]]}}"#;
+        assert!(serde_json::from_str::<crate::Reply>(missing).is_err());
+        for operations in [vec![], vec![(1, 2), (3, 4)]] {
+            let frame = DiskSnapshot {
+                sampled_at_ms: 1,
+                counters: vec![(17, argus_core::ProcessBirthMs::from_raw(10), 1, 2)],
+                operations,
+            };
+            assert_eq!(
+                from_service(Ok(crate::Reply::Disk(Some(frame)))).unwrap_err(),
+                Some(DiskUnavailable::ServiceReply)
+            );
+        }
     }
 
     #[test]
@@ -427,7 +445,7 @@ mod tests {
         // The first snapshot is only a baseline for the rates.
         cache(&client, 1000, 0, Duration::ZERO);
         assert_eq!(sample(&mut client), (None, None, None, Some(0)));
-        calls.recv_timeout(Duration::from_secs(2)).unwrap();
+        calls.recv_timeout(PATIENCE).unwrap();
         cache(&client, 2000, 4096, Duration::ZERO);
         assert_eq!(
             sample(&mut client),

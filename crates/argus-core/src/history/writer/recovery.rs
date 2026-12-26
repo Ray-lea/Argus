@@ -291,7 +291,7 @@ impl TailReplay<'_> {
     /// Moves a `.tail` that cannot be replayed to `.tail.bad`; when that fails, it stays.
     fn set_aside(&mut self, g: usize, tpath: &Path) {
         let bad_path = bad_tail_path_gen(self.path, g);
-        if let Err(e) = maintenance::quarantine_file(tpath, &bad_path) {
+        if let Err(e) = publication::quarantine_file(tpath, &bad_path) {
             crate::diagnostics::file_failure("history tail quarantine", tpath, &e);
             self.kept = true;
         }
@@ -317,7 +317,7 @@ impl TailReplay<'_> {
                         crate::diagnostics::path(tpath)
                     ));
                 }
-                let _ = maintenance::remove_if_exists(tpath);
+                let _ = publication::remove_if_exists(tpath);
             }
             return;
         }
@@ -350,7 +350,7 @@ impl TailReplay<'_> {
                     tbytes.len(),
                     crate::diagnostics::path(tpath)
                 ));
-                let _ = maintenance::remove_if_exists(tpath);
+                let _ = publication::remove_if_exists(tpath);
             }
             return;
         }
@@ -401,7 +401,7 @@ impl TailReplay<'_> {
                     crate::diagnostics::path(tpath)
                 ));
             }
-            let _ = maintenance::remove_if_exists(tpath);
+            let _ = publication::remove_if_exists(tpath);
         }
     }
 }

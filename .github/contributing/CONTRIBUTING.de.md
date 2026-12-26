@@ -1,19 +1,21 @@
 # Beitragsrichtlinien
 
-[简体中文](../CONTRIBUTING.md) · [繁體中文](CONTRIBUTING.zh-TW.md) · [English](CONTRIBUTING.en.md) · [Español](CONTRIBUTING.es.md) · **Deutsch** · [日本語](CONTRIBUTING.ja.md) · [한국어](CONTRIBUTING.ko.md) · [Français](CONTRIBUTING.fr.md) · [Русский](CONTRIBUTING.ru.md) · [Türkçe](CONTRIBUTING.tr.md)
+[简体中文](../CONTRIBUTING.md) · [繁體中文](CONTRIBUTING.zh-TW.md) · [English](CONTRIBUTING.en.md) · [Español](CONTRIBUTING.es.md) · **Deutsch** · [日本語](CONTRIBUTING.ja.md) · [한국어](CONTRIBUTING.ko.md) · [Français](CONTRIBUTING.fr.md) · [Русский](CONTRIBUTING.ru.md) · [Türkçe](CONTRIBUTING.tr.md) · [Português (Brasil)](CONTRIBUTING.pt-BR.md)
 
 Vielen Dank für das Interesse an Argus. Bitte diese Hinweise vor dem Erstellen eines Issues oder Pull Requests lesen.
 
 ## Probleme melden
 
-- Die Issue-Vorlagen decken Fehlerberichte, fehlerhafte Messwerte, Funktionsvorschläge und Übersetzungsprobleme ab; allgemeine Anwendungsfragen gehören in [Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). Jeder Issue sollte genau ein Problem oder Anliegen behandeln.
-- Fehlerberichte und Meldungen zu auffälligen Messwerten erfordern Diagnoseinformationen: Auf der Seite **Info** auf **Diagnoseinformationen kopieren** klicken und den Inhalt einfügen (Version, Laufzeitstatus, Hardware- und Anzeigeeinstellungen). Falls diese Schaltfläche in einer älteren Version fehlt oder Argus nicht startet, bitte vollständige Argus-Version, Windows-Version und Installationsart angeben.
+- Die Issue-Vorlagen decken Fehlerberichte, fehlerhafte Messwerte, Hardwareunterstützung, Funktionsvorschläge und Übersetzungsprobleme ab; allgemeine Anwendungsfragen gehören in [Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). Jeder Issue sollte genau ein Problem oder Anliegen behandeln.
+- Vor einem Funktionsvorschlag die [nicht geplanten Anforderungen](../../docs/not-planned.md) (auf Chinesisch) prüfen.
+- Fehlerberichte und Meldungen zu auffälligen Messwerten erfordern Diagnoseinformationen: Auf der Seite **Info** auf **Diagnoseinformationen kopieren** klicken und den Inhalt einfügen (Version, Laufzeitstatus, Hardware- und Anzeigeeinstellungen). Falls Argus nicht startet, bitte vollständige Argus-Version, Windows-Version und Installationsart angeben.
 - Fehlerberichte und Meldungen zu fehlerhaften Messwerten müssen Diagnoseprotokolle enthalten; Issues ohne Protokolle werden direkt geschlossen. Die Protokolle finden sich unter **Info → Protokollordner öffnen**. Startet Argus nicht, in der Adressleiste des Datei-Explorers `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics` eingeben. Protokolle für den betreffenden Zeitraum anhängen sowie Zeitpunkt und Zeitzone angeben. Bei Systemabstürzen oder Bluescreens vorhandene Protokolle verwenden und den Fehler nicht erneut auslösen.
+- Meldet Argus, dass Hardware noch nicht unterstützt wird, bitte die Vorlage zur Hardwareunterstützung verwenden: unter **Info → Hardwareunterstützung** auf **Anzeigen** und dann auf **Bericht kopieren** klicken und den Inhalt einfügen. Protokolle sind nicht erforderlich. Inhalt des Berichts und weiterer Ablauf: [Hardwareunterstützung](../../docs/guide/hardware-support.md) (auf Chinesisch). Vor eigenem Code bitte [Neue Hardware unterstützen](../../docs/development/hardware-support.md) (auf Chinesisch) lesen.
 - Sicherheitslücken nicht öffentlich melden, sondern vertraulich gemäß der [Sicherheitsrichtlinie](../SECURITY.md) (auf Chinesisch).
 
 ## Pull Requests
 
-- Größere Änderungen (neue Funktionen, Architekturanpassungen, neue Abhängigkeiten) vorab in einem Issue besprechen.
+- Größere Änderungen (neue Funktionen, Architekturanpassungen, neue Abhängigkeiten) zuerst mit den [nicht geplanten Anforderungen](../../docs/not-planned.md) (auf Chinesisch) abgleichen und dann in einem Issue besprechen.
 - Jeder Pull Request behandelt genau ein Thema.
 - Funktionen, die Administratorrechte oder einen Kerneltreiber erfordern, vorab in einem Issue hinsichtlich Notwendigkeit und Sicherheitsgrenzen erläutern.
 

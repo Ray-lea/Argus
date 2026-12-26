@@ -371,7 +371,9 @@ mod tests {
         client.set_memory_bandwidth(true);
         assert!(sample(&mut client, false).is_none());
         assert!(calls.try_recv().is_err());
-        let deadline = Instant::now() + tick;
+        // The cadence worker can coalesce disable and re-enable. If the first
+        // CPU frame was cleared, the next one is due a full tick later.
+        let deadline = Instant::now() + TIMEOUT;
         while sample(&mut client, true).is_none() {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(1));

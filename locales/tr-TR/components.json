@@ -34,6 +34,7 @@
     "show": {
       "title": "Sistem tepsisi simgesini göster",
       "desc": "Kapalıyken Argus arka planda çalışmaya devam eder; örnekleme, geçmiş ve kurallar sürer.",
+      "exits": "Simgeyi gizlemek örneklemeyi, geçmişi ve kuralları etkilemez. Pencere kapatıldığında Argus arka planda kalmaz, kapanır.",
       "onlyRelaunch": "Genel kısayol, görev çubuğu izleyicisi ve masaüstü izleyicisi kapalı: pencere kapatıldıktan sonra yalnızca Argus yeniden başlatılarak açılabilir."
     },
     "hide": {
@@ -41,12 +42,21 @@
       "confirm": "Simgeyi gizle",
       "body": "Gizlendikten sonra pencereyi açmak için Argus'u yeniden başlatmanız gerekir. Arka plan örneklemesi ve kurallar normal şekilde sürer.",
       "toast": "Tepsi simgesi gizlendi. Bileşenler sayfasından istediğiniz zaman yeniden gösterebilirsiniz."
+    },
+    "closeQuit": {
+      "title": "Argus'tan çıkılsın mı?",
+      "body": {
+        "both": "Görev çubuğu izleyicisi ve masaüstü izleyicisi Argus ile birlikte kapanır. “Çalışmaya devam et”, “Pencere kapatıldığında arka planda çalışmaya devam et” ayarını açar.",
+        "taskbar": "Görev çubuğu izleyicisi Argus ile birlikte kapanır. “Çalışmaya devam et”, “Pencere kapatıldığında arka planda çalışmaya devam et” ayarını açar.",
+        "desktop": "Masaüstü izleyicisi Argus ile birlikte kapanır. “Çalışmaya devam et”, “Pencere kapatıldığında arka planda çalışmaya devam et” ayarını açar."
+      },
+      "keep": "Çalışmaya devam et",
+      "quit": "Yine de çık",
+      "dontAsk": "Bir daha sorma"
     }
   },
   "metrics": {
     "title": "Gösterilen değerler",
-    "desc": "Sırayı değiştirmek için bir kategoriyi veya değeri sürükleyin. Birden fazla GPU, disk veya ağ bağdaştırıcısı varsa değerler her cihaz için ayrı seçilebilir.",
-    "taskbarDesc": "Sıralamak için kategorileri veya değerleri sürükleyin; seçili bir değerin üzerine gelerek adını değiştirin veya okuma/yazma yerlerini değiştirin.",
     "group": {
       "cpu": "CPU",
       "memory": "Bellek",
@@ -207,19 +217,20 @@
     "desc": "Seçilen değerleri masaüstündeki küçük bir pencerede gösterir. Argus'u açmak için çift tıklayın, menüyü açmak için sağ tıklayın.",
     "layout": {
       "title": "Düzen",
-      "desc": "Panel, cihaz gruplarını dikey olarak üst üste dizer; şerit onları yatay olarak sıralar ve yer kalmadığında gruplar arasında alt satıra geçer.",
       "panel": "Panel",
       "strip": "Şerit"
     },
     "style": {
       "title": "Stil",
+      "tiles": "Kutucuklar",
+      "matrix": "Matris",
       "list": "Liste",
       "curves": "Eğriler",
-      "gauges": "Göstergeler"
+      "gauges": "Göstergeler",
+      "classic": "Klasik"
     },
     "grouping": {
       "title": "Gruplama",
-      "desc": "Liste ve Eğriler stillerinin her cihazın değerlerini nasıl ayırdığı.",
       "cards": "Kartlar",
       "stripes": "Renk şeritleri",
       "rules": "Ayırıcılar"
@@ -239,7 +250,7 @@
     },
     "clickThrough": {
       "title": "Tıklamaları geçir",
-      "desc": "Tıklamalar ve sürüklemeler alttaki pencereye gider. Açıldıktan sonra yalnızca bu sayfadan kapatılabilir."
+      "desc": "Tıklamalar ve sürüklemeler alttaki pencereye gider. Açıldıktan sonra Argus penceresinden kapatılabilir."
     },
     "opacity": {
       "title": "Opaklık"
@@ -248,13 +259,42 @@
       "open": "Argus'u aç",
       "topmost": "Her zaman üstte",
       "locked": "Konumu kilitle",
-      "settings": "Bileşen ayarları…",
+      "settings": "Masaüstü izleyicisini düzenle…",
       "hide": "Masaüstü izleyicisini kapat",
       "look": "Düzen",
+      "tiles": "Kutucuk paneli",
+      "matrix": "Matris paneli",
       "list": "Liste paneli",
       "curves": "Eğri paneli",
       "gauges": "Gösterge paneli",
       "strip": "Şerit"
+    },
+    "background": {
+      "title": "Arka plan opaklığı",
+      "fixed": "Argus opak pencerelerle çalışıyor; bu ayarın etkisi yok."
+    },
+    "zoom": {
+      "title": "Yakınlaştırma"
+    },
+    "width": {
+      "title": "Genişlik",
+      "brief": "Kısa",
+      "full": "Tam",
+      "double": "İki sütun"
+    },
+    "graph": {
+      "title": "Grafik",
+      "desc": "Kutucukların değerlerle birlikte gösterdiği grafik. Değişiklik tüm cihazlara uygulanır; tek bir cihaz için İçerik bölümünden başkasını seçin.",
+      "curve": "Eğri",
+      "bar": "Çubuk",
+      "none": "Yok"
+    },
+    "devices": {
+      "swap": "İki değerin yerini değiştir"
+    },
+    "card": {
+      "title": "Üzerine gelince değer kartı",
+      "desc": "İşaretçi bir değer grubunun üzerinde durduğunda, yanında cihazın özetini ve en yoğun uygulamaları gösterir. “Tıklamaları geçir” açıkken gösterilmez."
     }
   },
   "taskbar": {
@@ -276,20 +316,19 @@
     },
     "style": {
       "title": "Stil",
-      "desc": "Eğriler, kapsüller ve büyük rakamlar iki satır metin için yer ister; daha alçak bir görev çubuğunda etiket olarak gösterilirler.",
       "labels": "Etiketler",
+      "graphs": "İki satır eğri",
       "curves": "Eğriler",
       "capsules": "Kapsüller",
       "figures": "Büyük rakamlar"
     },
     "panel": {
-      "settings": "Bileşen ayarları…",
+      "settings": "Görev çubuğu izleyicisini düzenle…",
       "adjust": "Konumu ayarla",
       "hide": "Görev çubuğu izleyicisini kapat"
     },
     "rows": {
       "title": "Satırlar",
-      "desc": "Yatay görev çubuğunda etiketleri iki veya tek satırda düzenler; alçak bir görev çubuğu her zaman tek satır kullanır.",
       "two": "İki satır",
       "one": "Tek satır"
     },
@@ -303,7 +342,6 @@
     },
     "labelColor": {
       "title": "Etiket rengi",
-      "desc": "Yalnızca CPU, RAM ve GPU gibi cihaz etiketlerinin rengini belirler. Eşiklere göre değişmez.",
       "system": "Tek renk",
       "device": "Renkli",
       "custom": "Özel",
@@ -316,8 +354,7 @@
       "large": "Büyük"
     },
     "opacity": {
-      "title": "Opaklık",
-      "desc": "İzleyicinin metin ve kutucuklarının opaklığı. Penceresi arka plan çizmediğinden görev çubuğu her zaman arkadan görünür."
+      "title": "Opaklık"
     },
     "format": {
       "title": "Sayı biçimi",
@@ -334,8 +371,6 @@
         "desc": "Son 3 örneğin ortalaması"
       },
       "custom": "Özel",
-      "unfold": "Seçenekleri göster",
-      "fold": "Seçenekleri gizle",
       "brief": {
         "title": "Hız stili",
         "desc": "Kısa hızlar B ve /s kısımlarını atar, yalnızca birimin ilk harfini tutar."
@@ -371,14 +406,6 @@
         "tenths": "1 ondalık",
         "bare": "% işareti yok"
       }
-    },
-    "name": {
-      "open": "Görev çubuğunda yeniden adlandır",
-      "label": "Görev çubuğundaki ad",
-      "hint": "Yalnızca görev çubuğu izleyicisi için, en fazla {max} karakter. Varsayılan adı kullanmak için boş bırakın.",
-      "preview": "Görev çubuğu önizlemesi",
-      "reset": "Varsayılan adı geri yükle",
-      "shown": "“{name}”"
     },
     "cut": {
       "title": {
@@ -422,17 +449,12 @@
       "performance": "Performans'ta aç",
       "history": "Geçmişi görüntüle"
     },
-    "swap": {
-      "label": "Sırayı değiştir",
-      "undo": "Varsayılan sırayı geri yükle"
-    },
     "font": {
       "title": "Yazı tipi",
       "unsuitable": "{name} yazı tipi değerleri gösteremiyor. Varsayılan yazı tipi kullanılıyor."
     },
     "fontWeight": {
       "title": "Yazı kalınlığı",
-      "desc": "Standart ayarda etiketler normal, değerler orta kalınlıktadır. Kalın ayarında görev çubuğu izleyicisindeki tüm metinler kalın gösterilir.",
       "standard": "Standart",
       "bold": "Kalın"
     },
@@ -462,6 +484,10 @@
       "fromTop": "Üst kenardan",
       "hint": "Taşımak için izleyiciyi sürükleyin; kenara ve tüm değerlerin göründüğü en uzak noktaya yapışır. Başka bir yere tıklamak da işlemi bitirir.",
       "done": "Bitti"
+    },
+    "card": {
+      "title": "Üzerine gelince değer kartı",
+      "desc": "İşaretçi bir değerin üzerinde durduğunda cihazın özetini ve en yoğun uygulamaları gösterir; “+N” üzerinde ise gösterilmeyen değerleri listeler."
     }
   },
   "planned": {
@@ -501,5 +527,58 @@
     "reset": "Varsayılanları geri yükle",
     "resetAll": "Tüm varsayılanları geri yükle",
     "note": "Disk sıcaklığı varsayılan olarak diskin uyarı sıcaklığını (bildirilmiyorsa 70 °C) kullanır; pil yalnızca pil gücünde değerlendirilir."
+  },
+  "editor": {
+    "edit": "Düzenle…",
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names} ve diğerleri ({count} öğe)",
+      "other": "{style} · {names} ve diğerleri ({count} öğe)"
+    },
+    "at": "{monitor} › {tab}",
+    "openAt": "Düzenleyicide aç",
+    "tab": {
+      "content": "İçerik",
+      "look": "Görünüm",
+      "window": "Pencere",
+      "place": "Konum"
+    },
+    "show": "Göster",
+    "nothing": "Gösterilen değer yok",
+    "remove": "Kaldır",
+    "empty": "Gösterilen cihaz yok. Aşağıdan ekleyebilirsiniz.",
+    "add": "Cihaz ekle",
+    "back": "Geri",
+    "device": {
+      "readings": "Değerler",
+      "names": "Adlar",
+      "graph": "Grafik",
+      "device": "Cihaz",
+      "single": "Standart",
+      "double": "Çift"
+    },
+    "look": {
+      "size": "Boyut",
+      "colors": "Renk ve opaklık",
+      "text": "Metin"
+    },
+    "place": {
+      "end": "Taraf",
+      "drag": "Görev çubuğunda sürükle",
+      "adjust": "Konumu ayarla"
+    },
+    "stage": {
+      "zoomed": "Yakınlaştırma %{zoom}",
+      "width": "Gerçek boyut · genişlik {width}",
+      "actual": "Gerçek boyut",
+      "night": "Koyu arka plan",
+      "day": "Açık arka plan",
+      "white": "Beyaz arka plan",
+      "taskbar": "Görev çubuğu · {display}"
+    },
+    "title": {
+      "desktop": "Masaüstü izleyicisini düzenle",
+      "taskbar": "Görev çubuğu izleyicisini düzenle"
+    }
   }
 }

@@ -15,7 +15,7 @@ pub(super) const PRESENCE: u8 = 8;
 /// frame that counts it.
 pub(super) const PROGRAM: u8 = 14;
 /// The program counts of the frame (or minute) just before, written after
-/// every frame since 0.6: how many programs (u16), then `PROGRAMS_KEPT`
+/// every frame: how many programs (u16), then `PROGRAMS_KEPT`
 /// slots of dictionary id and count (u16 each; a count of 0 ends the list).
 /// At a fixed size, frames keep fixed strides in checkpointed runs
 /// (`FRAME_RUN_COUNTED`); it is not copied into the checkpoints.

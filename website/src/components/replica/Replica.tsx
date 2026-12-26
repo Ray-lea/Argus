@@ -1,6 +1,8 @@
 /** @jsxImportSource @/components/replica/i18n */
 "use client";
 import {
+  lazy,
+  Suspense,
   memo,
   useCallback,
   useEffect,
@@ -78,11 +80,13 @@ import {
   type Row,
   type SheetContext,
   type SortKey,
+  type TypeGrouping,
   type View,
 } from "./Processes";
-import { store, useShared, type Page } from "./store";
+import { setWidgets, store, useShared, type Page } from "./store";
+import type { MapMode } from "./Treemap";
 import { exportTable, copyEntries, listCopy, rowCopy } from "./tableActions";
-import { Button, revealMenuRow, scaleOf, Segments, slideIn, useIsoLayoutEffect } from "./widgets";
+import { Button, revealMenuRow, scaleOf, Segments, Select, slideIn, useIsoLayoutEffect } from "./widgets";
 
 // Only the processes page shows at first; the others' code loads off the
 // first paint's path. React.lazy would hold a page that loads late behind a
@@ -90,6 +94,11 @@ import { Button, revealMenuRow, scaleOf, Segments, slideIn, useIsoLayoutEffect }
 // loaded when the browser is idle, or at once when their page opens first.
 const IS_PROD = process.env.NODE_ENV === "production";
 const loadPages = () => import("./Pages");
+const Treemap = lazy(() => import("./Treemap"));
+const mapOptions: { value: MapMode; label: string }[] = [
+  { value: "cpu", label: "CPU" }, { value: "mem", label: "内存" },
+  { value: "sideBySide", label: "左右" }, { value: "stacked", label: "上下" },
+];
 const loadHistory = () => import("./History");
 const loadComponents = () => import("./Components");
 const loadPerformance = () => import("./Performance");
@@ -190,6 +199,7 @@ interface MenuState {
   id: number;
 }
 type Dialog =
+  | { kind: "closeQuit"; message: string }
   | { kind: "lock" }
   | { kind: "run" }
   | { kind: "end"; row: Row; tree: boolean }
@@ -264,6 +274,7 @@ export default function Replica({
     [],
   );
   const [view, setView] = useState<View>("apps");
+  const [mapMode, setMapMode] = useState<MapMode>("cpu");
   // The list opens sorted by name, as the app's does.
   const [sort, setSort] = useState<SortKey>("name");
   const [descending, setDescending] = useState(false);
@@ -283,7 +294,7 @@ export default function Replica({
   // When the details pane shows, as the app's toolbar button cycles it:
   // always, while a process is selected, or never.
   const [detailsMode, setDetailsMode] = useState<DetailsMode>("open");
-  // The pane slides in when it is opened, not when the page is shown again.
+  // The pane fades in when it is opened, not when the page is shown again.
   const [paneEnters, setPaneEnters] = useState(false);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
@@ -295,10 +306,11 @@ export default function Replica({
   const [vitalsMode, setVitalsMode] = useState<VitalsMode>("auto");
   // One user is signed in to the demo: "auto" leaves the list ungrouped.
   const [userGroups, setUserGroups] = useState<UserGrouping>("auto");
+  const [typeGroups, setTypeGroups] = useState<TypeGrouping>("auto");
   const [uiMotion, setUiMotion] = useState(true);
   const [pauseSorting, setPauseSorting] = useState(true);
   const [hovering, setHold] = useState(false);
-  const hold = hovering && pauseSorting && page === "processes";
+  const hold = hovering && pauseSorting && page === "processes" && view !== "treemap";
   const sortSnapshot = useRef<Map<number, Reading> | null>(null);
   const [ended, setEnded] = useState<Set<number>>(() => new Set());
   const [efficiency, setEfficiency] = useState<Set<number>>(() => new Set());
@@ -360,6 +372,24 @@ export default function Replica({
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [tray, setTray] = useState<null | "tray" | "exited">(null);
+  const quietExit = useRef(false);
+  useIsoLayoutEffect(() => {
+    const exited = tray === "exited";
+    if (store.get().exited !== exited) store.set({ exited });
+  }, [tray]);
+  const closeWindow = () => {
+    const { closeToTray, desktop, taskbar } = shared.widgets;
+    if (closeToTray) return setTray("tray");
+    if (quietExit.current || (!desktop.enabled && !taskbar.enabled)) return setTray("exited");
+    setDialog({
+      kind: "closeQuit",
+      message: desktop.enabled && taskbar.enabled
+        ? "任务栏监控与桌面监控将随 Argus 一并关闭。选择“继续运行”会开启“关闭窗口后继续在后台运行”。"
+        : desktop.enabled
+          ? "桌面监控将随 Argus 一并关闭。选择“继续运行”会开启“关闭窗口后继续在后台运行”。"
+          : "任务栏监控将随 Argus 一并关闭。选择“继续运行”会开启“关闭窗口后继续在后台运行”。",
+    });
+  };
   // The demo shows everything the app can, run as administrator.
   const [pinned, setPinned] = useState(false);
   const togglePinned = () => setPinned((previous) => !previous);
@@ -661,16 +691,18 @@ export default function Replica({
     if (!isProcesses) return { rows: EMPTY_ROWS, heldOrder: false };
     const opts = {
       view,
+      marks: shared.marks,
       sort,
       descending,
       query,
       list: listed,
       now,
       open,
-      closed,
+      closed: view === "treemap" ? new Set<string>() : closed,
       treeOpen,
       sortValue: (row: Row) => columnSortValue(sort, row, cellContext),
       users: userGroups === "on",
+      types: typeGroups,
     };
     const currentRows = buildRows({ ...opts, sortReadings: holding ? (sortSnapshot.current ?? undefined) : undefined });
     if (!holding) return { rows: currentRows, heldOrder: false };
@@ -685,7 +717,7 @@ export default function Replica({
       }
     }
     return { rows: currentRows, heldOrder: diff };
-  }, [isProcesses, view, sort, descending, query, listed, now, open, closed, treeOpen, cellContext, userGroups, holding]);
+  }, [isProcesses, view, sort, descending, query, listed, now, open, closed, treeOpen, cellContext, userGroups, typeGroups, holding, shared.marks]);
   // What the column widths measure: the list with every group open and nothing searched.
   // Keep cached across tab switches so returning to Processes never rebuilds 184 rows synchronously.
   const measuredRows = useMemo(
@@ -693,6 +725,7 @@ export default function Replica({
       visitedProcesses
         ? buildRows({
             view,
+            marks: shared.marks,
             sort,
             descending,
             query: "",
@@ -703,11 +736,12 @@ export default function Replica({
             treeOpen,
             sortValue: (row: Row) => columnSortValue(sort, row, cellContext),
             users: userGroups === "on",
+            types: typeGroups,
             openAll: true,
           })
         : EMPTY_ROWS,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [visitedProcesses, view, listed, userGroups, efficiency, priority, resourcePriority, leaks],
+    [visitedProcesses, view, listed, userGroups, typeGroups, efficiency, priority, resourcePriority, leaks, shared.marks],
   );
   const selectedRow = rows.find((r) => r.key === selected) ?? null;
   const detailsOpen = detailsMode === "open" || (detailsMode === "auto" && selectedRow !== null);
@@ -756,12 +790,12 @@ export default function Replica({
     const bar = body?.querySelector<HTMLElement>(".a-page-bar");
     const status = body?.querySelector<HTMLElement>(".a-status");
     const header = el?.querySelector<HTMLElement>(".a-thead");
-    if (!el || !area || !body || !bar || !status || !header) return;
+    if (!el || !area || !body || !bar || !status) return;
     const measure = () => {
       if (!isProcessesRef.current || !el.offsetHeight) return;
       // Read all layout metrics before mutating CSS variables to avoid double forced reflows.
       const rowHeight = el.querySelector<HTMLElement>(".a-tr[data-row]")?.offsetHeight || 30;
-      const headerHeight = header.offsetHeight;
+      const headerHeight = header?.offsetHeight ?? 0;
       const bodyHeight = body.clientHeight;
       const statusHeight = status.offsetHeight;
       const barHeight = bar.offsetHeight;
@@ -792,11 +826,11 @@ export default function Replica({
     measureProcessBand.current = measure;
     measure();
     const observer = new ResizeObserver(measure);
-    for (const element of [body, bar, status, header]) observer.observe(element);
+    for (const element of [body, bar, status, header]) if (element) observer.observe(element);
     return () => {
       observer.disconnect();
     };
-  }, [visitedProcesses, stableRowsThrough, vitalsMode]);
+  }, [visitedProcesses, stableRowsThrough, vitalsMode, view]);
   const bandShown = vitalsMode !== "hide" && bandFits;
   // Clipped only while it folds or opens; the curves keep their usual path at rest.
   const [bandMoving, setBandMoving] = useState(false);
@@ -1404,17 +1438,21 @@ export default function Replica({
   const controls =
     page === "processes" ? (
       <>
+        {view === "treemap" && (
+          <Select className="a-map-choice" label="分布" value={mapMode} options={mapOptions} onChange={setMapMode} context="treemap" />
+        )}
         <Segments
           key="processes"
           label="视图"
           value={view}
-          onChange={setView}
+          onChange={next => { setHold(false); setView(next); }}
           iconsOnly
           items={[
             // Icons only, each named in its tooltip (layout.rs `page_bar_controls`).
             { value: "apps", label: "按应用", icon: "apps", tour: "view-apps" },
             { value: "tree", label: "进程树", icon: "tree", tour: "view-tree" },
             { value: "list", label: "列表", icon: "list", tour: "view-list" },
+            { value: "treemap", label: "分布", icon: "treemap", tour: "view-treemap" },
           ]}
         />
         {hideToggle}
@@ -1558,7 +1596,7 @@ export default function Replica({
     <Navigation page={page} side={navLeft} open={navOpen} onToggle={() => setNavOpen(!navOpen)} onPage={go} />
   );
   const pageBar = useRef<HTMLDivElement>(null);
-  usePageBarFit(pageBar, [page, navLeft, lang, compactPerformance, performancePages.hidden]);
+  usePageBarFit(pageBar, [page, view, navLeft, lang, compactPerformance, performancePages.hidden]);
   // The status bar keeps only the icons of its badges and of the refresh
   // control, closer together, while its column is narrower than the bar with
   // their names (layout.rs `statusbar`, `statusbar_narrow`).
@@ -1660,7 +1698,7 @@ export default function Replica({
               aria-label="关闭"
               title="关闭"
               className="is-close"
-              onClick={() => setTray(shared.widgets.closeToTray ? "tray" : "exited")}
+              onClick={closeWindow}
             >
               <CaptionIcon name="close" />
             </button>
@@ -1741,7 +1779,7 @@ export default function Replica({
                               icon: "download" as const,
                               // Named after the page (and the process view), as the app names it.
                               run: () => {
-                                const views = { apps: "按应用", tree: "进程树", list: "列表" };
+                                const views = { apps: "按应用", tree: "进程树", list: "列表", treemap: "分布" };
                                 // The process table puts every row in the page for the export to read.
                                 flushSync(() => setExporting(true));
                                 const pane = content.current?.querySelector<HTMLElement>(":scope > :not([data-pane-hidden])") ?? content.current!;
@@ -1814,7 +1852,12 @@ export default function Replica({
                     </div>
                     <div className={"a-work" + (query.trim() ? " is-filtered" : "")}>
                       <div className="a-work-clip">
-                        <ProcessTable
+                        {view === "treemap" && !exporting ? (
+                          <Suspense fallback={null}>
+                            <Treemap mode={mapMode} rows={rows} tick={tick} now={now} scale={fontSize / 13}
+                              selected={selected} onSelect={setSelected} />
+                          </Suspense>
+                        ) : <ProcessTable
                           tick={tick}
                           rows={rows}
                           whole={exporting}
@@ -1849,7 +1892,7 @@ export default function Replica({
                           onHold={setHold}
                           onHeaderMenu={openHeaderMenu}
                           onMoveColumn={(key, before) => setColumnPrefs((p) => moveBefore(p, key, before))}
-                        />
+                        />}
                         {detailsOpen && (
                           <Details
                             entering={paneEnters}
@@ -1942,7 +1985,9 @@ export default function Replica({
                         kind: "delete",
                         title: `删除启动项 ${item.name}？`,
                         // A file in a startup folder goes to the Recycle Bin.
-                        body: item.location.startsWith("启动文件夹")
+                        body: item.triggers
+                          ? `将从任务计划程序中删除计划任务“${item.entry ?? item.name}”，此操作无法撤销；程序本身保留。`
+                          : item.location.startsWith("启动文件夹")
                           ? `将把${item.location}中的“${item.entry ?? item.name}”移到回收站；程序本身保留。`
                           : `将从${item.location}中删除“${item.entry ?? item.name}”，此操作无法撤销；程序本身保留。`,
                         accept: () => {
@@ -1994,7 +2039,7 @@ export default function Replica({
                     onOpen={showPid}
                   />
                 )}
-                {page === "components" && Components && <Components />}
+                {page === "components" && Components && <Components tick={tick} />}
                 {page === "settings" && Settings && (
                   <Settings
                     pauseSorting={pauseSorting}
@@ -2017,6 +2062,8 @@ export default function Replica({
                     onVitals={setVitalsMode}
                     userGroups={userGroups}
                     onUserGroups={setUserGroups}
+                    typeGroups={typeGroups}
+                    onTypeGroups={setTypeGroups}
                     uiMotion={uiMotion}
                     onUiMotion={setUiMotion}
                     onShortcuts={() => setDialog({ kind: "shortcuts" })}
@@ -2171,6 +2218,31 @@ export default function Replica({
               />
             )}
             {dialog.kind === "whatsnew" && WhatsNew && <WhatsNew onClose={() => setDialog(null)} />}
+            {dialog.kind === "closeQuit" && (
+              <div className="a-dialog is-close-quit" role="alertdialog" tabIndex={-1} aria-modal="true" aria-labelledby="a-dialog-title">
+                <div className="a-dialog-body">
+                  <span className="a-tray-badge"><Icon name="tray" size={20} /></span>
+                  <div>
+                    <h3 id="a-dialog-title">退出 Argus？</h3>
+                    <p className="a-dialog-text">{dialog.message}</p>
+                    <label><input type="checkbox" name="quietExit" />不再询问</label>
+                  </div>
+                </div>
+                <div className="a-dialog-foot">
+                  <button type="button" className="a-btn is-wide is-accent" data-primary onClick={() => {
+                    setWidgets({ closeToTray: true });
+                    setDialog(null);
+                    setTray("tray");
+                  }}>继续运行</button>
+                  <button type="button" className="a-btn is-wide" onClick={event => {
+                    quietExit.current = !!event.currentTarget.closest(".a-dialog")?.querySelector("input:checked");
+                    setDialog(null);
+                    setTray("exited");
+                  }}>仍然退出</button>
+                  <button type="button" className="a-btn is-wide" onClick={() => setDialog(null)}>取消</button>
+                </div>
+              </div>
+            )}
             {dialog.kind === "ask" && (
               // A page's confirmation (dialogs.rs `ask`): the accept button first, then Cancel.
               <div className="a-dialog" role="alertdialog" tabIndex={-1} aria-modal="true" aria-labelledby="a-dialog-title">

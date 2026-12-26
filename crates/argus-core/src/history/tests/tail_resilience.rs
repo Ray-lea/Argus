@@ -521,12 +521,7 @@ fn stop_retains_live_open_day_and_samples_until_background_close_completes() {
 
 #[test]
 fn directory_generation_eviction_and_partial_hist_checks_never_serve_stale_cache() {
-    // 1. The seal breakdown has functions of its own (feature `seal-breakdown`): paths in
-    // `recent_memory` that once asked for it are plain paths now.
-    assert!(recent_memory(Path::new("__argus_seal_breakdown__")).is_none());
-    assert!(recent_memory(Path::new("__argus_seal_breakdown_reset__")).is_none());
-
-    // 2. Evicting beyond capacity in `record_dir_generation_in` evicts only the single oldest
+    // 1. Evicting beyond capacity in `record_dir_generation_in` evicts only the single oldest
     // directory and monotonically advances generation counters without resetting to 0 (tested on
     // an isolated table so parallel sibling tests' `INDEXES` entries are not evicted mid-assert).
     let mut local_gens = std::collections::HashMap::new();
@@ -566,7 +561,7 @@ fn directory_generation_eviction_and_partial_hist_checks_never_serve_stale_cache
     );
     assert_eq!(s_initial.ts.len(), 2);
 
-    // 3. Usage fallback estimate ignores 5-byte standby `.tail1` files when no unsealed overlay exists.
+    // 2. Usage fallback estimate ignores 5-byte standby `.tail1` files when no unsealed overlay exists.
     let _ = fs::remove_file(hist.with_extension("measure"));
     let u_clean = usage(&dir);
     fs::write(hist.with_extension("tail1"), v5::V5_TAIL_MAGIC).unwrap();
@@ -577,7 +572,7 @@ fn directory_generation_eviction_and_partial_hist_checks_never_serve_stale_cache
     );
     let _ = fs::remove_file(hist.with_extension("tail1"));
 
-    // 4. Simulate reader racing with an in-progress `.hist` append: file length is already the
+    // 3. Simulate reader racing with an in-progress `.hist` append: file length is already the
     // final size, but trailing packet bytes are temporarily zeroed (incomplete write), then filled
     // in with the same `(len, modified)`. `hist_fully_valid()` makes the cache scan again.
     let mut rec2 = HistoryRecorder::new(dir.clone());

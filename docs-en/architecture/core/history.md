@@ -4,7 +4,7 @@ This page describes the history file format, writing, background maintenance, qu
 
 ## History
 
-`history/` aggregates system readings and the top resource-using processes into 5-second frames stored by UTC day. Newly written raw daily files use v5 (`ARGH\x05`), and minute-merged files use v6 (`ARGH\x06`). Version 0.8 v3 raw daily files and v4 minute-merged files remain directly readable: on upgrade, an already-open v3 daily file for the current day continues appending in v3 through the end of that day and switches to v5 after UTC day rollover. Pre-0.6 v1/v2 daily files are not read. By default, history keeps 30 days with a 2 GiB cap, and daily files older than 7 days are merged to one frame per minute.
+`history/` aggregates system readings and the top resource-using processes into 5-second frames stored by UTC day. New raw daily files use v5 (`ARGH\x05`), and minute-merged files use v6 (`ARGH\x06`). Argus also reads v3 raw and v4 minute-merged files written by v0.8.0. After an upgrade, it continues appending to the current day's v3 file until midnight UTC, then starts a v5 file. Argus skips daily files with other format versions and leaves their contents intact. By default, history keeps 30 days with a 2 GiB cap, and daily files older than 7 days are merged to one frame per minute.
 
 At each 5-second window commit boundary (`flush_window`), each frame also summarizes the top 8 programs by process count and the total program count from the window's last sampled process-name list, avoiding per-second sorting and counting; programs are grouped by name case-insensitively. After minute merging, each minute retains the counts from its last frame. Changes to recorded groups and the process limit take effect on the next sample.
 
@@ -54,6 +54,8 @@ The following items exceed that bound:
 Background maintenance runs at startup, on UTC day rollover, on settings updates, and roughly once per hour while recording. Maintenance first removes whole sets of files from the oldest days to enforce the day count and total byte caps; the current UTC day and any daily file still being written are always kept.
 
 Minute merging writes each day to a separate temporary file, flushes and atomically replaces the main file, and then removes the original detail and index files. Minute frames store per-channel averages and extrema, peak CPU, and process summaries. Sub-minute queries detect minute resolution from the 60,000 ms frame span.
+
+`.proc` is created only when process details are first sealed. A daily file that ended before any block was sealed and was not reopened afterward has no `.proc`, and merging reads those frames' details from `.tail`. When merging a daily file fails because of invalid records, later maintenance in the same process does not retry it while the main file's length and modification time stay unchanged, avoiding a full reread every hour; other failures (such as the file being in use) are retried as usual. Such daily files are left as they are and are removed by the retention period once they expire.
 
 Daily storage usage is estimated by multiplying actual 5-second frame bytes written by 17,280; when no sample with the same configuration is available, it is estimated from the enabled groups and process count.
 

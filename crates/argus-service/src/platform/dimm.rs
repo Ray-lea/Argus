@@ -13,7 +13,6 @@ pub const DDR5_SPD5118_ADDR_BASE: u8 = 0x50;
 pub const DDR4_TSOD_REG_TEMP: u8 = 0x05;
 /// DDR5 SPD5118 MR49 (temperature LSB) and MR50 (temperature MSB) registers.
 pub const DDR5_SPD5118_REG_TEMP_LSB: u8 = 0x31;
-pub const DDR5_SPD5118_REG_TEMP_MSB: u8 = 0x32;
 
 /// Decoded DDR4 JC42.4 / TSE2004av temperature reading and thermal trip flags.
 #[derive(Clone, Copy, Debug, PartialEq)]

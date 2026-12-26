@@ -453,14 +453,25 @@ mod tests {
         assert!(!holds_credentials("svchost.exe"));
     }
 
-    /// A child of the test that keeps running for half a minute.
+    /// A child of the test that has started and does nothing until it is
+    /// ended: it waits for an answer to the prompt read here. While a process
+    /// still starts, what it unmaps under a direct dump fails the dump with
+    /// ERROR_PARTIAL_COPY.
     fn child() -> std::process::Child {
+        use std::io::Read;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::process::Command::new(std::env::var("ComSpec").unwrap())
-            .args(["/d", "/c", "ping -n 30 127.0.0.1 >nul"])
+        let mut child = std::process::Command::new(std::env::var("ComSpec").unwrap())
+            .args(["/d", "/c", "set /p answer=?"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
-            .unwrap()
+            .unwrap();
+        let mut prompt = [0];
+        let out = child.stdout.as_mut().unwrap();
+        out.read_exact(&mut prompt).unwrap();
+        assert_eq!(prompt, *b"?");
+        child
     }
 
     /// The kinds of the streams a minidump file holds (`MINIDUMP_HEADER`:

@@ -33,9 +33,7 @@ pub const STANDARD_ONCE: &str = "--argus-standard-once";
 pub const STARTED: &str = "--argus-admin-started";
 pub const HANDOFF: &str = "--argus-admin-handoff";
 pub use ticket::{Prepared, acknowledge, handoff_args, prepare, trusted_handoff};
-/// The administrator copy of Argus the task starts. Argus 0.5 and earlier gave
-/// each copy a name of its own, `argus-admin-<GUID>.exe`, which a record may
-/// still name.
+/// The administrator copy of Argus the task starts.
 const IMAGE: &str = "argus-admin.exe";
 const STEM: &str = "argus-admin";
 const LAUNCHER: &str = "argus-launcher.exe";
@@ -46,10 +44,6 @@ const ICON: &str = "argus.ico";
 /// into Program Files for longer than `layout::RENAME_WAIT`, and the account
 /// already waits on the grant it asked for.
 const WAIT: std::time::Duration = std::time::Duration::from_secs(10);
-/// A key of the registry hive that holds the Task Scheduler's registrations
-/// (`Schedule\TaskCache`), which reach the disk lazily, as the SCM's do.
-/// Flushing any key writes its whole hive; this one every account may open.
-const TASK_HIVE: &str = "SOFTWARE";
 
 static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 /// A persistent grant is offered by release builds only, never by a mutable
@@ -147,44 +141,13 @@ fn root(id: &str) -> Result<PathBuf> {
     }
     Ok(crate::layout::runtime()?.join(id))
 }
-/// Where Argus 0.5 and earlier kept them: `Program Files\Argus Runtime\<id>`.
-fn legacy_root(id: &str) -> Result<PathBuf> {
-    if !valid_id(id) {
-        return Err(87);
-    }
-    Ok(crate::layout::legacy_runtime()?.join(id))
-}
-fn directory(id: &str, sid: &str) -> Result<PathBuf> {
+/// The account's folder: its copy of Argus, its launcher and its records.
+pub(crate) fn directory(id: &str, sid: &str) -> Result<PathBuf> {
     security::validate_sid(sid)?;
     Ok(root(id)?.join(sid))
 }
-fn legacy_directory(id: &str, sid: &str) -> Result<PathBuf> {
-    security::validate_sid(sid)?;
-    Ok(legacy_root(id)?.join(sid))
-}
-/// Whether `dir` holds an account's records.
-fn records(dir: &Path) -> bool {
-    dir.join("launch.json").exists() || dir.join("grant.json").exists()
-}
-/// The account's folder that holds its records: the protected folder's, or
-/// one Argus 0.5 or earlier made, until a grant or maintenance moves it
-/// (`install_inner`). Records are only ever written to the protected folder.
-fn located(id: &str, sid: &str) -> Result<PathBuf> {
-    Ok(located_in(directory(id, sid)?, legacy_directory(id, sid)?))
-}
-fn located_in(dir: PathBuf, legacy: PathBuf) -> PathBuf {
-    let granted = |dir: &Path| dir.join("grant.json").exists();
-    // A grant the move has not committed yet (cut short after the launch
-    // record) is still the earlier folder's: revocation deletes both.
-    let moving = granted(&legacy) && !granted(&dir);
-    if (records(&dir) && !moving) || !records(&legacy) {
-        dir
-    } else {
-        legacy
-    }
-}
 fn grant(id: &str, sid: &str) -> Result<Option<(PathBuf, Grant)>> {
-    let dir = located(id, sid)?;
+    let dir = directory(id, sid)?;
     if !dir.exists() {
         return Ok(None);
     }
@@ -226,41 +189,36 @@ fn staged_file(name: &str) -> bool {
     .iter()
     .any(|(prefix, suffix)| guid_name(name, prefix, suffix))
 }
-/// What a record may name: `IMAGE`, or a copy of Argus 0.5 or earlier.
+/// What a record may name: `IMAGE`.
 fn image_name(name: &str) -> bool {
-    name.eq_ignore_ascii_case(IMAGE) || legacy_image_name(name)
-}
-fn legacy_image_name(name: &str) -> bool {
-    guid_name(name, "argus-admin-", ".exe")
+    name.eq_ignore_ascii_case(IMAGE)
 }
 /// An administrator copy's file: one a record may name, or the name a
 /// replaced copy keeps while it still runs.
 fn copy_name(name: &str) -> bool {
     image_name(name) || crate::layout::is_aside(STEM, name)
 }
-/// Whether `path` is an administrator copy of this account's, in its folder
-/// or the one Argus 0.5 or earlier kept.
+/// Whether `path` is an administrator copy of this account's, in its folder.
 pub fn is_copy(path: &Path, id: &str) -> bool {
-    let Ok(sid) = security::current_sid() else {
-        return false;
-    };
-    let within = |dir: Result<PathBuf>| {
-        dir.is_ok_and(|dir| {
-            path.parent().is_some_and(|p| {
-                p.to_string_lossy()
-                    .eq_ignore_ascii_case(&dir.to_string_lossy())
-            })
+    security::current_sid().is_ok_and(|sid| is_account_copy(path, id, &sid))
+}
+/// Whether `path` is an administrator copy of the account `sid`, in its
+/// folder.
+pub fn is_account_copy(path: &Path, id: &str, sid: &str) -> bool {
+    directory(id, sid).is_ok_and(|dir| {
+        path.parent().is_some_and(|parent| {
+            parent
+                .to_string_lossy()
+                .eq_ignore_ascii_case(&dir.to_string_lossy())
         })
-    };
-    (within(directory(id, &sid)) || within(legacy_directory(id, &sid)))
-        && path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .is_some_and(copy_name)
+    }) && path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .is_some_and(copy_name)
 }
 pub fn source(id: &str) -> Option<PathBuf> {
     let sid = security::current_sid().ok()?;
-    let dir = located(id, &sid).ok()?;
+    let dir = directory(id, &sid).ok()?;
     if !dir.exists() {
         return None;
     }
@@ -272,7 +230,7 @@ pub fn source(id: &str) -> Option<PathBuf> {
 }
 pub fn launcher(id: &str) -> Option<PathBuf> {
     let sid = security::current_sid().ok()?;
-    let dir = located(id, &sid).ok()?;
+    let dir = directory(id, &sid).ok()?;
     if !dir.exists() {
         return None;
     }
@@ -372,7 +330,7 @@ pub fn status(id: &str) -> Status {
     let install_root = crate::layout::root().ok();
     let result = (|| {
         let sid = security::current_sid()?;
-        let dir = located(id, &sid)?;
+        let dir = directory(id, &sid)?;
         // Every grant creates this directory before it registers the task.
         // Without it there is nothing to show or revoke, and no reason to
         // start Task Scheduler on every launch.
@@ -432,25 +390,8 @@ fn install_inner(id: &str, sid: &str, enable: bool, maintenance: bool) -> Result
     if !enable && !maintenance {
         // Establish Task Scheduler's COM security before shell folder resolution.
         let scheduler = task::Scheduler::new()?;
-        let current = located(id, sid)?;
-        revoke(&current, || scheduler.remove(id, sid))?;
-        let (dir, legacy) = (directory(id, sid)?, legacy_directory(id, sid)?);
-        if current != dir {
-            return Ok(());
-        }
-        // A grant of Argus 0.5 or earlier the move did not finish goes too,
-        // or it would count again.
-        revoke(&legacy, || Ok(()))?;
-        // The standard launcher stays; this account's shortcuts and sign-in
-        // entry follow it from where Argus 0.5 or earlier kept it, if one was
-        // left there to forward. That goes once the task's deletion is on
-        // disk, which could otherwise bring back one that names its copy.
-        let moved = legacy.join(LAUNCHER);
-        let followed = !moved.is_file() || links::follow(id, &moved, &dir.join(LAUNCHER));
-        if flush_tasks() {
-            retire_legacy(id, sid, !followed);
-        }
-        return Ok(());
+        // The standard launcher stays, with the shortcuts that start it.
+        return revoke(&directory(id, sid)?, || scheduler.remove(id, sid));
     }
     // Establish Task Scheduler's COM security before shell folder resolution.
     let early_scheduler = if enable {
@@ -459,7 +400,7 @@ fn install_inner(id: &str, sid: &str, enable: bool, maintenance: bool) -> Result
         None
     };
     let root = root(id)?;
-    if !enable && !root.exists() && !legacy_root(id)?.exists() {
+    if !enable && !root.exists() {
         return Ok(());
     }
     // Program Files and the protected folder, which administrator startup
@@ -482,11 +423,7 @@ fn install_inner(id: &str, sid: &str, enable: bool, maintenance: bool) -> Result
             .open(&lock)
             .map_err(io),
     )?;
-    // Where the records are until this moves them: Argus 0.5 and earlier
-    // kept them in a folder of their own.
-    let current_dir = located(id, sid)?;
-    let moving = current_dir != dir;
-    let previous = grant(id, sid)?;
+    let previous = grant(id, sid)?.map(|(_, record)| record);
     let scheduler = match early_scheduler {
         Some(scheduler) => scheduler,
         None => task::Scheduler::new()?,
@@ -494,9 +431,8 @@ fn install_inner(id: &str, sid: &str, enable: bool, maintenance: bool) -> Result
     let current = std::env::current_exe().map_err(io)?;
     let source = if is_copy(&current, id) {
         previous
-            .as_ref()
-            .map(|(_, r)| r.clone())
-            .or_else(|| read_launch(&current_dir).ok())
+            .clone()
+            .or_else(|| read_launch(&dir).ok())
             .ok_or(13u32)?
             .source
     } else {
@@ -520,21 +456,8 @@ fn install_inner(id: &str, sid: &str, enable: bool, maintenance: bool) -> Result
             swapped: None,
         },
         enable,
-        moving,
         same_account,
     )
-}
-
-/// Writes the Task Scheduler's registrations to disk; false when that failed.
-fn flush_tasks() -> bool {
-    util::stage(
-        "administrator task registration flush",
-        crate::install::flush_key(
-            windows::Win32::System::Registry::HKEY_LOCAL_MACHINE,
-            TASK_HIVE,
-        ),
-    )
-    .is_ok()
 }
 
 /// Writes this build's launcher into `dir` in place of the one there, which
@@ -620,76 +543,6 @@ fn stage_and_replace_with(
     Ok(())
 }
 
-/// Once the account's records are in the protected folder, deletes what
-/// Argus 0.5 or earlier left where it kept them. With `forward` the old
-/// launcher stays, brought to this build, and starts what the protected
-/// folder's records name (`launcher_mode`): another account's shortcuts, or
-/// those of this account that could not be changed (`links::retarget`), may
-/// still start it. The account's next grant, revocation or the uninstaller
-/// deletes it then. Failures leave files for a later maintenance to delete.
-fn retire_legacy(id: &str, sid: &str, forward: bool) {
-    let (Ok(dir), Ok(legacy)) = (directory(id, sid), legacy_directory(id, sid)) else {
-        return;
-    };
-    if !records(&dir) || located_in(dir, legacy.clone()) == legacy || !legacy.exists() {
-        return;
-    }
-    let result = retire(&legacy, forward);
-    if let Err(code) = &result {
-        argus_core::diagnostics::warn(
-            "administrator earlier folder cleanup",
-            format!(
-                "{}; path={}",
-                argus_core::diagnostics::code(*code),
-                util::log_path(&legacy)
-            ),
-        );
-    }
-    if let Ok(root) = legacy_root(id) {
-        remove_empty_runtime(&root);
-    }
-}
-
-/// Deletes the known files of a folder Argus 0.5 or earlier kept, by name,
-/// trusting none of it; with `forward`, all but the launcher, brought to this
-/// build first, and its icon, which shortcuts show.
-fn retire(legacy: &Path, forward: bool) -> Result<()> {
-    if forward {
-        let Some(bytes) = crate::taskmgr::launcher_asset() else {
-            // Nothing to forward with: the folder stays as it is.
-            return Ok(());
-        };
-        // A program is only written to a folder that is still protected.
-        let install_root = crate::layout::root()?;
-        let _pin = security::protect_directory(legacy, &install_root)?;
-        put_launcher(legacy, bytes)?;
-    }
-    let Some(directory) = crate::cleanup::Directory::open(legacy)? else {
-        return Ok(());
-    };
-    let lock = match directory.lock("install.lock", false) {
-        Ok(lock) => lock,
-        Err(32) => return Err(32),
-        Err(_) => None,
-    };
-    let mut result = Ok(());
-    for name in directory.names(runtime_file)? {
-        let kept = name.eq_ignore_ascii_case("install.lock")
-            || (forward
-                && (name.eq_ignore_ascii_case(LAUNCHER) || name.eq_ignore_ascii_case(ICON)));
-        if !kept {
-            // A copy still running stays for a later maintenance.
-            result = result.and(directory.remove_file(&name));
-        }
-    }
-    drop(lock);
-    if !forward && result.is_ok() {
-        directory.remove_file("install.lock")?;
-        directory.remove_empty()?;
-    }
-    result
-}
-
 /// Deletes `root` (`<runtime>\<id>`) and the folder above it when empty.
 fn remove_empty_runtime(root: &Path) {
     if let Ok(Some(folder)) = crate::cleanup::Directory::open(root) {
@@ -702,25 +555,6 @@ fn remove_empty_runtime(root: &Path) {
     }
 }
 
-/// For an account whose folder an installer running as another account
-/// moved: points this account's shortcuts and sign-in entry at the protected
-/// launcher, from the one Argus 0.5 or earlier kept, which still forwards to
-/// it. Needs no elevation; the old launcher goes with the account's next
-/// grant or revocation, or the uninstaller.
-pub fn follow_layout(id: &str) {
-    let Ok(sid) = security::current_sid() else {
-        return;
-    };
-    let (Ok(dir), Ok(legacy)) = (directory(id, &sid), legacy_directory(id, &sid)) else {
-        return;
-    };
-    let moved = legacy.join(LAUNCHER);
-    if !records(&dir) || located_in(dir.clone(), legacy) != dir || !moved.is_file() {
-        return;
-    }
-    // What fails is logged; the next start tries again.
-    links::follow(id, &moved, &dir.join(LAUNCHER));
-}
 /// Revocation trusts neither the owner nor the ACL of the runtime directory
 /// (#46). It still takes the lock that enable and maintenance hold while they
 /// change the task and the grant record, so the two always end up together,
@@ -809,7 +643,7 @@ pub fn launcher_mode() -> Option<i32> {
                     return Err(87);
                 }
                 let sid = security::current_sid()?;
-                let dir = located(id, &sid)?;
+                let dir = directory(id, &sid)?;
                 let record = read_launch(&dir)?;
                 let image = dir.join(&record.image);
                 let install_root = crate::layout::root()?;
@@ -992,13 +826,7 @@ pub fn run_mode(id: &str) -> Option<i32> {
                 [_, token] => ticket::broker(id, token),
                 _ => Err(87),
             },
-            "--argus-admin-refresh" if args.len() == 1 => {
-                // Every installation runs this. What the sensor driver's setups
-                // of Argus 0.5 and earlier left goes now: this version keeps
-                // it in the protected folder.
-                let _ = crate::driver::retire_legacy_setup();
-                refresh(id, false)
-            }
+            "--argus-admin-refresh" if args.len() == 1 => refresh(id, false),
             "--argus-admin-remove" if args.len() == 1 => refresh(id, true),
             _ => ticket::standard_mode(id, &args).unwrap_or(Err(87)),
         },
@@ -1012,47 +840,22 @@ fn refresh(id: &str, remove: bool) -> Result<()> {
         task::Scheduler::new()?.remove_all(id)?;
         return remove_runtime(id);
     }
-    // The accounts with a folder here or where Argus 0.5 and earlier kept
-    // them: maintenance moves the latter.
-    let mut accounts = std::collections::BTreeSet::new();
-    let mut guards = Vec::new();
-    let legacy = legacy_root(id)?;
     let root = root(id)?;
-    let install_root = crate::layout::root()?;
-    if root.exists() {
-        guards.push(security::protect_directory(&root, &install_root)?);
-        for entry in fs::read_dir(&root).map_err(io)? {
-            let entry = entry.map_err(io)?;
-            let sid = entry.file_name().to_string_lossy().into_owned();
-            security::validate_sid(&sid)?;
-            accounts.insert(sid);
-        }
+    if !root.exists() {
+        return Ok(());
     }
-    // The earlier folder is not held, so that maintenance can delete it once
-    // empty, and what is wrong with it holds up no account's maintenance.
-    if legacy.exists() {
-        let listed = security::protect_directory(&legacy, &install_root).and_then(|_guard| {
-            Ok(fs::read_dir(&legacy)
-                .map_err(io)?
-                .flatten()
-                .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                .filter(|sid| security::validate_sid(sid).is_ok())
-                .collect::<Vec<_>>())
-        });
-        match listed {
-            Ok(sids) => accounts.extend(sids),
-            Err(code) => argus_core::diagnostics::warn(
-                "administrator earlier folder listing",
-                argus_core::diagnostics::code(code),
-            ),
-        }
+    let install_root = crate::layout::root()?;
+    let _root = security::protect_directory(&root, &install_root)?;
+    let mut accounts = Vec::new();
+    for entry in fs::read_dir(&root).map_err(io)? {
+        let entry = entry.map_err(io)?;
+        let sid = entry.file_name().to_string_lossy().into_owned();
+        security::validate_sid(&sid)?;
+        accounts.push(sid);
     }
     for sid in accounts {
-        let dir = located(id, &sid)?;
-        if !dir.exists() {
-            continue;
-        }
-        let pin = security::protect_directory(&dir, &install_root)?;
+        let dir = directory(id, &sid)?;
+        let _pin = security::protect_directory(&dir, &install_root)?;
         let authorized = grant(id, &sid)?.is_some();
         // Existing protected records are the only authority for maintenance;
         // an installer cannot create a new grant for a different account.
@@ -1060,26 +863,18 @@ fn refresh(id: &str, remove: bool) -> Result<()> {
             continue;
         }
         read_launch(&dir)?;
-        // Not held either: the folder may be the earlier one, which goes.
-        drop(pin);
         install_inner(id, &sid, authorized, true)?;
     }
-    drop(guards);
-    remove_empty_runtime(&legacy);
     Ok(())
 }
 
-/// For the uninstaller: every account's files of this identifier, in the
-/// protected folder and where Argus 0.5 and earlier kept them.
+/// For the uninstaller: every account's files of this identifier.
 fn remove_runtime(id: &str) -> Result<()> {
-    let mut result = Ok(());
-    for root in [root(id)?, legacy_root(id)?] {
-        result = result.and(remove_runtime_in(&root));
-        // The shared `runtime` (`Argus Runtime`) goes with its last
-        // identifier, including one an earlier version left empty. An empty
-        // folder never fails the uninstall.
-        remove_empty_runtime(&root);
-    }
+    let root = root(id)?;
+    let result = remove_runtime_in(&root);
+    // The shared `runtime` goes with its last identifier. An empty folder
+    // never fails the uninstall.
+    remove_empty_runtime(&root);
     // So does the protected folder, when nothing else is left in it.
     if let Ok(base) = crate::layout::root()
         && let Ok(Some(base)) = crate::cleanup::Directory::open(&base)
@@ -1087,6 +882,134 @@ fn remove_runtime(id: &str) -> Result<()> {
         let _ = base.remove_empty();
     }
     result
+}
+
+/// For portable cleanup: the administrator startup of one account, `sid`,
+/// its scheduled task and its files. Every other account's grant stays; only
+/// the uninstaller removes all of them (`refresh`). A copy still running is
+/// scheduled for deletion on the next restart, and `Ok(true)` says so only
+/// once Windows has taken that request.
+pub(crate) fn remove_for_cleanup(id: &str, sid: &str) -> Result<bool> {
+    if !argus_core::privilege::is_elevated() {
+        return Err(5);
+    }
+    if !valid_id(id) {
+        return Err(87);
+    }
+    security::validate_sid(sid)?;
+    task::Scheduler::new()?.remove(id, sid)?;
+    let root = root(id)?;
+    let result = remove_account_in_cleanup(&root, sid, schedule_delete_on_reboot);
+    remove_empty_runtime(&root);
+    if let Ok(base) = crate::layout::root()
+        && let Ok(Some(base_dir)) = crate::cleanup::Directory::open(&base)
+    {
+        let _ = base_dir.remove_empty();
+        if result == Ok(true) {
+            schedule_folder_on_reboot(&base, schedule_delete_on_reboot);
+        }
+    }
+    result
+}
+
+/// The files of `sid`'s folder in `root` (`<runtime>\<id>`), and the folder;
+/// the other accounts' folders beside it are never opened. True when a
+/// running copy waits for the next restart, as `schedule` arranged. The
+/// folders holding it are scheduled after it, to go once they are empty.
+fn remove_account_in_cleanup(
+    root: &Path,
+    sid: &str,
+    schedule: impl Fn(&Path) -> Result<()>,
+) -> Result<bool> {
+    security::validate_sid(sid)?;
+    let dir = root.join(sid);
+    let Some(pin) = crate::cleanup::Directory::open(&dir)? else {
+        return Ok(false);
+    };
+    let locked = remove_runtime_files_cleanup(&dir, &schedule)?;
+    let _ = pin.remove_empty();
+    if locked {
+        for folder in [Some(dir.as_path()), Some(root), root.parent()]
+            .into_iter()
+            .flatten()
+        {
+            schedule_folder_on_reboot(folder, &schedule);
+        }
+    }
+    Ok(locked)
+}
+
+/// Deletes the runtime files in `dir`. A copy still running is left to
+/// `schedule`; when that fails too, the copy's own error is returned, as
+/// nothing will delete it.
+fn remove_runtime_files_cleanup(
+    dir: &Path,
+    schedule: impl Fn(&Path) -> Result<()>,
+) -> Result<bool> {
+    let Some(directory) = crate::cleanup::Directory::open(dir)? else {
+        return Ok(false);
+    };
+    let mut locked = false;
+    for file in fs::read_dir(dir).map_err(io)? {
+        let file = file.map_err(io)?;
+        let name = file.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if !runtime_file(name_str) {
+            continue;
+        }
+        match remove_retrying(&directory, name_str) {
+            Ok(()) => {}
+            Err(code @ (5 | 32)) if copy_name(name_str) => {
+                let path = dir.join(name_str);
+                if let Err(scheduled) = schedule(&path) {
+                    argus_core::diagnostics::warn(
+                        "administrator copy reboot deletion",
+                        format!(
+                            "{}; path={}",
+                            argus_core::diagnostics::code(scheduled),
+                            util::log_path(&path)
+                        ),
+                    );
+                    return Err(code);
+                }
+                locked = true;
+            }
+            Err(code) => return Err(code),
+        }
+    }
+    Ok(locked)
+}
+
+/// Asks Windows to delete `path` on the next restart.
+fn schedule_delete_on_reboot(path: &Path) -> Result<()> {
+    use windows::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
+    let wide_path = wide(&path.to_string_lossy());
+    unsafe {
+        MoveFileExW(
+            PCWSTR(wide_path.as_ptr()),
+            None,
+            MOVEFILE_DELAY_UNTIL_REBOOT,
+        )
+    }
+    .map_err(win)
+}
+
+/// A folder left only by a copy waiting for the next restart: Windows
+/// deletes it then if nothing else is in it. A refusal leaves an empty
+/// folder at most, and is only logged.
+fn schedule_folder_on_reboot(path: &Path, schedule: impl Fn(&Path) -> Result<()>) {
+    if let Err(code) = schedule(path) {
+        argus_core::diagnostics::warn(
+            "administrator folder reboot deletion",
+            format!(
+                "{}; path={}",
+                argus_core::diagnostics::code(code),
+                util::log_path(path)
+            ),
+        );
+    }
 }
 
 fn remove_runtime_in(root: &Path) -> Result<()> {
@@ -1193,10 +1116,10 @@ mod tests {
             assert!(!valid_id(id));
         }
         assert!(valid_id("dev.argus.taskmanager.admin-test"));
-        assert!(!image_name("argus-admin-../../other.exe"));
-        assert!(image_name(
-            "argus-admin-12345678-1234-1234-1234-123456789abc.exe"
-        ));
+        for name in ["argus-admin-../../other.exe", r"..\argus-admin.exe", ""] {
+            assert!(!image_name(name), "{name}");
+        }
+        assert!(image_name("ARGUS-ADMIN.EXE"));
     }
     #[test]
     fn incomplete_runtime_cleanup_keeps_unknown_files_and_needs_no_records() {
@@ -1206,7 +1129,6 @@ mod tests {
         for name in [
             "install.lock".into(),
             "grant.json".into(),
-            format!("argus-admin-{nonce}.exe"),
             "argus-admin.exe".into(),
             "argus-admin.old.exe".into(),
             "argus-admin.old-2.exe".into(),
@@ -1244,10 +1166,9 @@ mod tests {
         assert!(!dir.exists());
 
         fs::create_dir(&dir).unwrap();
-        let image = format!("argus-admin-{}.exe", guid().unwrap());
-        let stale = format!("argus-admin-{}.exe", guid().unwrap());
+        let stale = crate::layout::aside(STEM, 1);
         let record = Grant {
-            image: image.clone(),
+            image: IMAGE.into(),
             source: dir.join("argus.exe"),
         };
         fs::write(dir.join("grant.json"), serde_json::to_vec(&record).unwrap()).unwrap();
@@ -1256,7 +1177,7 @@ mod tests {
             serde_json::to_vec(&record).unwrap(),
         )
         .unwrap();
-        fs::write(dir.join(&image), b"image").unwrap();
+        fs::write(dir.join(IMAGE), b"image").unwrap();
         fs::write(dir.join(&stale), b"image").unwrap();
         // The open that enable and maintenance hold while changing both.
         let held = fs::OpenOptions::new()
@@ -1275,7 +1196,7 @@ mod tests {
         assert!(!dir.join("grant.json").exists());
         // A user-owned directory is not trusted to name the launcher's image.
         assert!(security::protect_directory(&dir, &dir).is_err());
-        assert!(dir.join(&image).exists() && dir.join(&stale).exists());
+        assert!(dir.join(IMAGE).exists() && dir.join(&stale).exists());
 
         // A link in place of the lock is never opened, and does not keep the
         // account's privileges in place.
@@ -1302,82 +1223,56 @@ mod tests {
         fs::remove_dir(dir).unwrap();
     }
     #[test]
-    fn records_are_read_where_they_are_until_they_move() {
-        let base = std::env::temp_dir().join(format!("argus-located-{}", guid().unwrap()));
-        let (dir, legacy) = (base.join("new"), base.join("legacy"));
-        fs::create_dir_all(&dir).unwrap();
-        fs::create_dir_all(&legacy).unwrap();
-        let at = || located_in(dir.clone(), legacy.clone());
-        // Neither: new records go to the protected folder.
-        assert_eq!(at(), dir);
-        // Argus 0.5 or earlier kept them, and nothing moved them yet.
-        fs::write(legacy.join("launch.json"), b"{}").unwrap();
-        assert_eq!(at(), legacy);
-        fs::write(legacy.join("grant.json"), b"{}").unwrap();
-        fs::remove_file(legacy.join("launch.json")).unwrap();
-        assert_eq!(at(), legacy);
-        // A copy or launcher alone written here moves nothing.
-        fs::write(dir.join(IMAGE), b"image").unwrap();
-        fs::write(dir.join(LAUNCHER), b"launcher").unwrap();
-        assert_eq!(at(), legacy);
-        // A grant writes the launch record once the task names the copy
-        // here, then commits the grant: until then the earlier folder's
-        // grant is the one read, as when a crash cut the move short.
-        fs::write(dir.join("launch.json"), b"{}").unwrap();
-        assert_eq!(at(), legacy);
-        fs::write(dir.join("grant.json"), b"{}").unwrap();
-        assert_eq!(at(), dir);
-        // A revoked grant's move: only launch records on either side.
-        fs::remove_file(dir.join("grant.json")).unwrap();
-        fs::remove_file(legacy.join("grant.json")).unwrap();
-        fs::write(legacy.join("launch.json"), b"{}").unwrap();
-        assert_eq!(at(), dir);
-        fs::remove_dir_all(base).unwrap();
-    }
-    #[test]
-    fn the_earlier_folder_goes_by_name_and_a_running_copy_waits() {
-        use std::os::windows::fs::OpenOptionsExt;
-        let base = std::env::temp_dir().join(format!("argus-retire-{}", guid().unwrap()));
-        let legacy = base.join("S-1-5-21-1-2-3-1001");
-        fs::create_dir_all(&legacy).unwrap();
-        let copy = format!("argus-admin-{}.exe", guid().unwrap());
-        for name in [
-            copy.as_str(),
-            "grant.json",
-            "launch.json",
-            LAUNCHER,
-            ICON,
-            "install.lock",
-            "notes.txt",
-        ] {
-            fs::write(legacy.join(name), b"x").unwrap();
+    fn portable_cleanup_removes_only_the_asking_accounts_folder() {
+        let root = std::env::temp_dir().join(format!("argus-accounts-{}", guid().unwrap()));
+        let (mine, theirs) = ("S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002");
+        for sid in [mine, theirs] {
+            fs::create_dir_all(root.join(sid)).unwrap();
+            for name in ["grant.json", "launch.json", IMAGE, LAUNCHER, ICON] {
+                fs::write(root.join(sid).join(name), b"x").unwrap();
+            }
         }
-        // Still running: it stays, and so does the folder.
-        let running = fs::OpenOptions::new()
-            .read(true)
-            .share_mode(1)
-            .open(legacy.join(&copy))
-            .unwrap();
-        assert!(retire(&legacy, false).is_err());
-        let mut left: Vec<_> = fs::read_dir(&legacy)
+        let never = |_: &Path| -> Result<()> { panic!("nothing is running") };
+        assert_eq!(remove_account_in_cleanup(&root, mine, never), Ok(false));
+        assert!(!root.join(mine).exists());
+        let mut left: Vec<_> = fs::read_dir(root.join(theirs))
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
             .collect();
         left.sort();
-        assert_eq!(left, [copy.as_str(), "install.lock", "notes.txt"]);
+        assert_eq!(left, [IMAGE, LAUNCHER, ICON, "grant.json", "launch.json"]);
+        // An account without a folder here has nothing to remove.
+        assert_eq!(remove_account_in_cleanup(&root, mine, never), Ok(false));
+        // Only an account's own folder is ever named.
+        assert!(remove_account_in_cleanup(&root, "..", never).is_err());
+        assert!(root.join(theirs).join(IMAGE).exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
+    #[test]
+    fn a_running_copy_counts_as_scheduled_only_once_windows_takes_it() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("argus-reboot-{}", guid().unwrap()));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join(IMAGE), b"running").unwrap();
+        fs::write(dir.join("grant.json"), b"{}").unwrap();
+        let running = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(dir.join(IMAGE))
+            .unwrap();
+        let refused = |_: &Path| -> Result<()> { Err(5) };
+        assert_eq!(remove_runtime_files_cleanup(&dir, refused), Err(32));
+        assert!(dir.join(IMAGE).exists());
+        let taken = std::cell::RefCell::new(Vec::new());
+        let take = |path: &Path| -> Result<()> {
+            taken.borrow_mut().push(path.to_path_buf());
+            Ok(())
+        };
+        assert_eq!(remove_runtime_files_cleanup(&dir, take), Ok(true));
+        assert_eq!(*taken.borrow(), [dir.join(IMAGE)]);
+        assert!(!dir.join("grant.json").exists());
         drop(running);
-        // Only known files go: the folder stays for what Argus did not write.
-        assert_eq!(retire(&legacy, false), Ok(()));
-        assert!(!legacy.exists() || fs::read_dir(&legacy).unwrap().count() == 1);
-        fs::remove_file(legacy.join("notes.txt")).unwrap();
-        assert!(retire(&legacy, false).is_ok());
-        assert!(!legacy.exists());
-        // A development build has no launcher to forward with: nothing goes.
-        fs::create_dir(&legacy).unwrap();
-        fs::write(legacy.join("launch.json"), b"{}").unwrap();
-        assert_eq!(retire(&legacy, true), Ok(()));
-        assert!(legacy.join("launch.json").exists());
-        fs::remove_dir_all(base).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
     }
     #[test]
     fn interrupted_runtime_cleanup_can_be_retried_after_a_file_is_released() {
@@ -1456,11 +1351,9 @@ mod tests {
         let nonce = guid().unwrap();
         let upper = guid().unwrap().to_ascii_uppercase();
         let icon_bak = format!("icon-{nonce}.ico.bak");
-        let legacy_copy = format!("argus-admin-{nonce}.exe");
         for name in [
             IMAGE.into(),
             "argus-admin.old.exe".into(),
-            legacy_copy,
             LAUNCHER.into(),
             "argus-launcher.old.exe".into(),
             ICON.into(),

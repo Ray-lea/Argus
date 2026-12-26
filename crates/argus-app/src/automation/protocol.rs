@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 3;
 /// The longest request the instance reads.
 pub const MAX_REQUEST: usize = 64 * 1024;
 /// The longest reply the bridge reads.
@@ -51,7 +51,7 @@ pub enum Query {
         to: i64,
     },
     HistorySeries {
-        keys: Vec<String>,
+        metrics: SeriesMetrics,
         from: i64,
         to: i64,
         points: usize,
@@ -67,6 +67,14 @@ pub enum Query {
         sort: HistorySort,
         limit: usize,
     },
+    /// One process over time, whatever its rank.
+    ProcessHistory {
+        pid: u32,
+        metrics: Vec<ProcessMetric>,
+        from: i64,
+        to: i64,
+        points: usize,
+    },
     HistoryMoment {
         at: i64,
         limit: usize,
@@ -80,6 +88,26 @@ pub enum Query {
     Startup,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SeriesMetrics {
+    Keys(Vec<String>),
+    Adapter(String),
+}
+
+impl SeriesMetrics {
+    // Both the bridge and the instance validate the selection before reading history.
+    pub(super) fn validate(&self) -> Result<(), &'static str> {
+        match self {
+            Self::Keys(keys) if !(1..=8).contains(&keys.len()) => {
+                Err("Ask for one to eight metric keys.")
+            }
+            Self::Adapter(name) if name.trim().is_empty() => Err("Provide an adapter name."),
+            _ => Ok(()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ProcessSort {
@@ -89,6 +117,9 @@ pub enum ProcessSort {
     Network,
     Gpu,
 }
+
+/// What a process's history can be followed by: what the list sorts by.
+pub type ProcessMetric = ProcessSort;
 
 pub use argus_core::history::TableSort as HistorySort;
 

@@ -45,6 +45,7 @@
     "runTask": "Exécuter une nouvelle tâche…",
     "fileLock": "Rechercher les processus utilisant un fichier…",
     "fileLockDetail": "Ou déposer des fichiers",
+    "rules": "Règles des processus…",
     "exportCsv": "Exporter la page actuelle au format CSV…",
     "csvFile": "Fichiers CSV",
     "csvSaved": "Fichier CSV exporté.",
@@ -68,7 +69,19 @@
   "search": {
     "processes": "Rechercher un nom, PID, un chemin ou un service",
     "short": "Rechercher",
-    "clear": "Effacer la recherche"
+    "clear": "Effacer la recherche",
+    "suggest": {
+      "fields": "Champs de filtre",
+      "values": "Valeurs pour {field}:",
+      "hint": "Espace pour ET, | pour OU · Tab pour compléter",
+      "window": "Titre de la fenêtre",
+      "user": "Utilisateur",
+      "port": "Port local ou distant",
+      "address": "Adresse locale ou distante",
+      "account": "Compte d’ouverture de session",
+      "entry": "Nom de l’entrée",
+      "frozen": "Gelé"
+    }
   },
   "viewMode": {
     "apps": {
@@ -79,6 +92,9 @@
     },
     "list": {
       "label": "Liste"
+    },
+    "treemap": {
+      "label": "Répartition"
     }
   },
   "status": {
@@ -105,7 +121,7 @@
   },
   "portable": {
     "title": "Vous utilisez la version portable",
-    "body": "La version portable n’offre ni mises à jour intégrées, ni raccourci dans le menu Démarrer, ni entrée de désinstallation, et ne met pas à jour le service automatiquement. La version installée est recommandée au quotidien (réglages et historique conservés).",
+    "body": "La version portable n’offre ni mises à jour intégrées, ni raccourci Démarrer, ni entrée de désinstallation Windows. Si vous activez le service privilégié, le démarrage administrateur ou le remplacement du Gestionnaire des tâches, nettoyez-les dans les paramètres avant de supprimer l’exécutable ; la version installée est recommandée au quotidien (réglages et historique conservés).",
     "website": "Télécharger depuis le site Web",
     "github": "Télécharger depuis GitHub"
   },

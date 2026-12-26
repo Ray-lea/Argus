@@ -38,19 +38,29 @@ jobs:
     needs: verify
     uses: ./.github/workflows/check.yml
 
+  # Beside the checks, not after them: compiling and signing take longer than
+  # they do. Update signatures and everything after wait for both, so a tag
+  # that fails a check is never published.
+  signed:
+    needs: verify
+    uses: ./.github/workflows/signing.yml
+    secrets:
+      EVSIGN_KEY: ${{ secrets.EVSIGN_KEY }}
+      EVSIGN_PASSWORD: ${{ secrets.EVSIGN_PASSWORD }}
+
   build:
-    name: Build (${{ matrix.arch }})
-    needs: check
+    name: Sign updates (${{ matrix.arch }})
+    needs: [check, signed]
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: x64
             runner: windows-latest
-            toolchain: stable-x86_64-pc-windows-msvc
+            host: x86_64-pc-windows-msvc
           - arch: arm64
             runner: windows-11-arm
-            toolchain: stable-aarch64-pc-windows-msvc
+            host: aarch64-pc-windows-msvc
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:
@@ -63,33 +73,36 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      # No dependency or build caches: release binaries come from a clean build.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 12.29.0
+      # No build cache: release binaries come from a clean build.
       - name: Install Rust
         run: |
-          rustup toolchain install ${{ matrix.toolchain }} --profile minimal --no-self-update
-          rustup default ${{ matrix.toolchain }}
-      - run: pnpm install --frozen-lockfile
+          toolchain="$(cat .rust-version)-${{ matrix.host }}"
+          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          rustup default "$toolchain"
       - name: Version
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
-      # Builds the embedded task manager helpers, the native argus.exe, the
-      # NSIS installer and the signer, without the signing keys: the build
-      # scripts of every dependency and the packaging run here. Local builds
-      # leave the updater artifacts off, so they need no key either.
-      - name: Install NSIS
+      # The updater signer runs on a fresh runner that never runs evsign.
+      - name: Build the update signer
+        run: cargo build --locked -p argus-update-signer
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Argus-signed-release-${{ matrix.arch }}-${{ github.sha }}
+          path: signed
+      - name: Verify both Authenticode signatures before signing updates
         shell: pwsh
-        run: ./scripts/install-nsis.ps1
-      # A release shows its version alone; other builds name their commit
-      # (build-support/build-version.rs).
-      - name: Build
-        env:
-          ARGUS_BUILD_METADATA: ""
         run: |
-          node scripts/build.mjs --installer --arch "${{ matrix.arch }}"
-          cargo build --locked -p argus-update-signer
+          $ErrorActionPreference = "Stop"
+          $prefix = "signed/Argus_${env:VERSION}_${{ matrix.arch }}"
+          $report = Get-Content -LiteralPath "signed/signatures.json" -Raw | ConvertFrom-Json
+          foreach ($path in "$prefix.exe", "$prefix-setup.exe") {
+            $name = if ($path -eq "$prefix.exe") { "argus.exe" } else { Split-Path -Leaf $path }
+            $entry = @($report | Where-Object file -eq $name)
+            if ($entry.Count -ne 1 -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $entry[0].sha256) {
+              throw "Signed artifact differs from its verified build output: $name"
+            }
+          }
+          ./scripts/verify-authenticode.ps1 -Files @("$prefix.exe", "$prefix-setup.exe")
 
       # The update dialog shows only notes signed with the same key, bound to
       # the version like the installer; the next step signs them:
@@ -108,7 +121,7 @@ jobs:
           ARGUS_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           ARGUS_PQ_SIGNING_KEY: ${{ secrets.ARGUS_PQ_SIGNING_KEY }}
         run: |
-          target/debug/argus-update-signer.exe "$VERSION" "target/release/bundle/nsis/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
+          target/debug/argus-update-signer.exe "$VERSION" "signed/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
           if [[ "${{ matrix.arch }}" == "x64" ]]; then
             target/debug/argus-update-signer.exe "$VERSION" notes/*.json
           fi
@@ -117,7 +130,7 @@ jobs:
       # every installed copy rejects.
       - name: Check the update signatures
         run: |
-          setup="target/release/bundle/nsis/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
+          setup="signed/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
           node scripts/release.mjs check-signature "$VERSION" "$setup" "$setup.sig"
           if [[ "${{ matrix.arch }}" == "x64" ]]; then
             for notes in notes/*.json; do
@@ -130,7 +143,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $setup = (Resolve-Path "target/release/bundle/nsis/Argus_${env:VERSION}_${{ matrix.arch }}-setup.exe").Path
+          $setup = (Resolve-Path "signed/Argus_${env:VERSION}_${{ matrix.arch }}-setup.exe").Path
           $dir = Join-Path $env:RUNNER_TEMP "argus-smoke"
           # Installed for all users (the runner is an administrator), so the entry is under HKLM.
           $key = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Argus"
@@ -146,7 +159,7 @@ jobs:
           if ($entry.Publisher -ne "Argus contributors") { throw "卸载项的发布者是 $($entry.Publisher)" }
           # The installed image updates through the installer. Administrator and
           # Task Manager copies count by their protected folders and records
-          # (unit tests in src-gpui/src/updater.rs), which the runner cannot set up.
+          # (unit tests in src-gpui/src/updater.rs). The signing job checks those copies.
           function Assert-UpdateKind($exe, $expected) {
             $probe = Start-Process $exe -ArgumentList "--argus-updater-check" -WindowStyle Hidden -PassThru
             if (-not $probe.WaitForExit(30000)) { $probe.Kill(); throw "更新安装类型检查超时：$exe" }
@@ -162,7 +175,7 @@ jobs:
           # A nearby uninstaller must not turn the portable download into an
           # installed image. No probe opens a window or changes machine state.
           $portable = Join-Path $copies "argus-portable.exe"
-          Copy-Item "target/release/argus.exe" $portable
+          Copy-Item "signed/Argus_${env:VERSION}_${{ matrix.arch }}.exe" $portable
           Assert-UpdateKind $portable 1
           Copy-Item (Join-Path $dir "uninstall.exe") (Join-Path $copies "uninstall.exe")
           Assert-UpdateKind $portable 1
@@ -172,10 +185,10 @@ jobs:
       - name: Stage release artifacts
         run: |
           mkdir staged
-          setup="target/release/bundle/nsis/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
+          setup="signed/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
           cp "$setup" "$setup.sig" staged/
           if [[ -f "$setup.pqsig" ]]; then cp "$setup.pqsig" staged/; fi
-          cp target/release/argus.exe "staged/Argus_${VERSION}_${{ matrix.arch }}.exe"
+          cp "signed/Argus_${VERSION}_${{ matrix.arch }}.exe" staged/
           if [[ "${{ matrix.arch }}" == "x64" ]]; then
             mkdir staged/notes
             cp notes/* staged/notes/
@@ -319,12 +332,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node scripts/release.mjs notes "$VERSION" > notes.md
-          cat >> notes.md <<'POLICY'
-
-          ---
-
-          [代码签名策略（Code signing policy）](https://github.com/Ray-lea/Argus/blob/main/README.md#code-signing-policy) · [Code signing policy (English)](https://github.com/Ray-lea/Argus/blob/main/readme/README.en.md#code-signing-policy)
-          POLICY
           if [[ "$VERSION" == *-* ]]; then
             gh release create "$GITHUB_REF_NAME" assets/* --verify-tag --prerelease \
               --title "Argus $GITHUB_REF_NAME" --notes-file notes.md

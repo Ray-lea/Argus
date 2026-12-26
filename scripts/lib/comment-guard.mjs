@@ -60,6 +60,7 @@ const SAVE = [
   new RegExp(String.raw`\.downloadfile(?:async|taskasync)?\s*\([^,\n]*,\s*${PATH}`, "g"),
 ];
 
+// Not RegExp.escape: comment-guard.yml runs this with the runner's own Node, which may be older than ours.
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Whether a download's operand names something: not left out (`...`), not a placeholder (`URL`). */
@@ -130,11 +131,17 @@ function expressionEnd(text, at) {
   return i;
 }
 
+// HTML numeric references use the replacement character for null, surrogates and out-of-range values.
+function numericCharacter(code) {
+  if (code === 0 || (code >= 0xd800 && code <= 0xdfff) || code > 0x10ffff) return "\uFFFD";
+  return String.fromCodePoint(code);
+}
+
 /** The text as PowerShell and cmd read it: look-alike and invisible characters, `` i`ex `` and `i^ex`. */
 export function plain(text) {
   return text
-    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
-    .replace(/&#(\d+);?/g, (_, dec) => String.fromCodePoint(Number(dec)))
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => numericCharacter(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);?/g, (_, dec) => numericCharacter(Number(dec)))
     .replace(/&(?:vert|verbar);/gi, "|")
     .replace(/&lpar;/gi, "(")
     .replace(/&rpar;/gi, ")")

@@ -170,6 +170,8 @@ enum NameShape {
         suspended: bool,
         /// A leak alert's tag (`LeakAnnotations::row_kind`).
         leak: Option<crate::frontend::leaks::LeakKind>,
+        /// The marks after the name that the settings show.
+        marks: name_marks::Counts,
     },
 }
 
@@ -183,7 +185,11 @@ struct Name<'a> {
 }
 
 impl<'a> Name<'a> {
-    fn of(row: &'a Row, leaks: &crate::frontend::leaks::LeakAnnotations) -> Self {
+    fn of(
+        row: &'a Row,
+        leaks: &crate::frontend::leaks::LeakAnnotations,
+        shown: name_marks::Shown,
+    ) -> Self {
         let shape = if row.user.is_some() {
             NameShape::User
         } else if row.section.is_some() {
@@ -207,6 +213,7 @@ impl<'a> Name<'a> {
                 efficiency: has_efficiency,
                 suspended: count > 0 && all_suspended,
                 leak: leaks.row_kind(row),
+                marks: name_marks::Counts::of_row(row).shown(shown),
             }
         };
         Self {
@@ -240,9 +247,10 @@ impl WidthRow {
         fields: &[Field],
         bits: bool,
         leaks: &crate::frontend::leaks::LeakAnnotations,
+        marks: name_marks::Shown,
     ) -> Self {
         Self {
-            shape: Name::of(row, leaks).shape,
+            shape: Name::of(row, leaks, marks).shape,
             title: row.title.clone(),
             detail: row.detail.clone(),
             mark_key: row.mark_key.clone(),
@@ -668,7 +676,7 @@ impl AutoWidths {
         const FOLD: f32 = 18.;
         let edges = CELL_PADDING * 2. + 6.;
         let inset = |nested: bool| if nested { USER_INSET } else { 0. };
-        let (nested, depth, members, efficiency, suspended, leak) = match name.shape {
+        let (nested, depth, members, efficiency, suspended, leak, marks) = match name.shape {
             NameShape::User => {
                 return edges
                     + FOLD
@@ -695,7 +703,8 @@ impl AutoWidths {
                 efficiency,
                 suspended,
                 leak,
-            } => (nested, depth, members, efficiency, suspended, leak),
+                marks,
+            } => (nested, depth, members, efficiency, suspended, leak, marks),
         };
         // The fold button overlaps the icon's gap by 4 px; a row that cannot
         // fold keeps 14 px in its place.
@@ -717,6 +726,15 @@ impl AutoWidths {
         if !name.detail.is_empty() {
             width += GAP + self.measure(name.detail, Role::Cell, system, cx);
         }
+        if marks.hung > 0 {
+            width +=
+                GAP + self.measure(&label("processes.marks.hung"), Role::Badge, system, cx) + 14.;
+        }
+        if marks.invalid > 0 {
+            width += GAP
+                + self.measure(&label("processes.marks.invalid"), Role::Badge, system, cx)
+                + 14.;
+        }
         if efficiency {
             width += GAP + 12.;
         }
@@ -732,6 +750,19 @@ impl AutoWidths {
                     system,
                     cx,
                 ) + 14.;
+        }
+        // The administrator's shield, then the chips (`mark_chip`).
+        if marks.elevated > 0 {
+            width += GAP + 12.;
+        }
+        if marks.x86 > 0 {
+            width +=
+                GAP + self.measure(&label("processes.marks.x86"), Role::Badge, system, cx) + 10.;
+        }
+        if marks.unsigned > 0 {
+            width += GAP
+                + self.measure(&label("processes.marks.unsigned"), Role::Badge, system, cx)
+                + 10.;
         }
         if name.pinned {
             width += GAP + 16.;
@@ -754,10 +785,15 @@ impl AutoWidths {
         };
         // A process's type has a dot and its gap before the label
         // (`schema::cell_labels`).
-        let beside = if field.kind == CellKind::ProcessType {
-            super::schema::cell_labels(field.kind).2
-        } else {
-            0.
+        // Where cores are limited, a strip shows them before their names.
+        let beside = match field.kind {
+            CellKind::ProcessType => super::schema::cell_labels(field.kind).2,
+            CellKind::Cores
+                if text != label("processes.cores.all") && text != label("format.missing") =>
+            {
+                cores::CELL_STRIP + cores::CELL_STRIP_GAP
+            }
+            _ => 0.,
         };
         content + beside + CELL_PADDING * 2.
     }
@@ -787,7 +823,12 @@ impl AutoWidths {
             {
                 return None;
             }
-            return Some(self.name_width(Name::of(row, &contents.values.leaks), system, cx));
+            let values = &contents.values;
+            return Some(self.name_width(
+                Name::of(row, &values.leaks, values.shown_marks),
+                system,
+                cx,
+            ));
         }
         let spec = match column_hint.filter(|&col| col > 0) {
             Some(col) => contents.values.get_column(col, index, row, field),
@@ -1232,5 +1273,55 @@ mod tests {
         let columns = [set, key, Share::Fixed(90.), columns[3]];
         assert_eq!(fill(&columns, 800.).0, [300., 143., 90., 267.]);
         assert_eq!(fill(&columns, 700.).0, [270., 100., 90., 240.]);
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::{Natural, Share, allocate, fill, settled, stepped, typical};
+
+    #[test]
+    fn fuzz_column_widths() {
+        argus_fuzz::Fuzz::values("host-column-widths").run(|input| {
+            let mut s = argus_fuzz::Source::new(input);
+            let natural = |s: &mut argus_fuzz::Source| {
+                let typical = s.near(600.);
+                Natural {
+                    typical,
+                    full: typical + s.near(600.),
+                }
+            };
+            let room = if s.bool() { s.near(4000.) } else { s.f32() };
+            let columns = s.list(40, natural);
+            let widths = allocate(&columns, room);
+            assert!(
+                widths.iter().all(|w| w.is_finite() && *w >= 0.),
+                "{widths:?}"
+            );
+            let shares = s.list(12, |s| match s.u8() % 4 {
+                0 => Share::Fixed(s.near(400.)),
+                1 => Share::Fill {
+                    full: s.near(2000.),
+                    min: s.near(200.),
+                },
+                _ => Share::Text {
+                    natural: natural(s),
+                    min: s.near(200.),
+                    set: s.bool(),
+                },
+            });
+            let (widths, reach) = fill(&shares, s.near(4000.));
+            assert_eq!(widths.len(), reach.len());
+            assert!(
+                widths.iter().chain(&reach).all(|w| w.is_finite()),
+                "{widths:?} {reach:?}"
+            );
+            let list = s.list(300, argus_fuzz::Source::f32);
+            std::hint::black_box((
+                typical(list),
+                settled(Some(s.f32()), s.f32()),
+                stepped(s.f32()),
+            ));
+        });
     }
 }

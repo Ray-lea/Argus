@@ -37,9 +37,14 @@ impl Desktop {
             .flex()
             .items_center()
             .gap(px(8.))
-            // The active lane (of several) is the one a reading's click shows in.
+            // The active lane (of several) is the one a reading's click shows
+            // in: marked as a selected row is.
+            .relative()
             .rounded(px(6.))
-            .when(active, |d| d.bg(p.hover))
+            .when(active, |d| {
+                d.bg(p.accent.opacity(theme::SELECTED_TINT))
+                    .child(widgets::selection_mark(p.accent))
+            })
             .when(!multi, |row| row.child(gutter()));
         if multi {
             row = row.child(

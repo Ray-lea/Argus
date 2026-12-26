@@ -5,20 +5,20 @@ use gpui_kit::{Pixels, px};
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-/// The saved keys of the hidden devices (`stable_key`).
+/// The saved stable keys of the hidden devices (`disk_key` and the like).
 pub(in crate::frontend) const HIDDEN: &str = "perfHiddenDevices";
 /// Hides or shows one device: `{"key": <stable key>, "hidden": bool}`.
 pub(in crate::frontend) const HIDE: &str = "perfDeviceHidden";
 /// Shows every device again, with its name.
 pub(in crate::frontend) const RESTORE: &str = "perfDevicesRestore";
-/// The saved keys of the devices listed without their names (`stable_key`):
-/// every device shows its name until it is turned off here.
+/// The saved stable keys of the devices listed without their names: every
+/// device shows its name until it is turned off here.
 pub(in crate::frontend) const NAMELESS: &str = "perfHiddenDeviceNames";
 /// Shows or leaves out one device's name:
 /// `{"key": <stable key>, "hidden": bool}`.
 pub(in crate::frontend) const HIDE_NAME: &str = "perfDeviceNameHidden";
 
-/// The devices' order as arranged by dragging, by stable key (`stable_key`).
+/// The devices' order as arranged by dragging, by stable key.
 pub(in crate::frontend) const ORDER: &str = "perfDeviceOrder";
 /// How the disks are ordered among themselves (`DiskOrder`); set from the
 /// menu as a preference of the same name.

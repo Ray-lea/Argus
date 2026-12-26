@@ -18,7 +18,7 @@
 | `move <dx> <dy>` | 移动窗口，每个方向不超过 32 像素 |
 | `hide` | 隐藏窗口 |
 | `show` | 不激活地显示在最底层，并输出 `restoring` |
-| `close` | 发送关闭按钮的 `WM_CLOSE` |
+| `close` | 发送关闭按钮的 `WM_CLOSE`；有监控显示且设置为关闭即退出时，弹出确认框而不退出（见下文） |
 | `minimize` | 不激活其他窗口地最小化 |
 | `begin-move`、`end-move` | 发送 `WM_ENTERSIZEMOVE`、`WM_EXITSIZEMOVE`，模拟拖动窗口的开始与结束 |
 | `preview-active`、`preview-inactive` | 在 Mica 背景窗口上发送 `WM_NCACTIVATE` 切换边框外观而不转移输入焦点，输出同名事件 |
@@ -33,7 +33,7 @@
 
 旧探针按物理像素理解 `size`，不在 `started` 中给出 `logicalSize`。`ui-shots.mjs`、`perf-native.mjs` 等脚本遇到这样的探针时要求重新构建。工作树没有自己的探针时，脚本借用主检出的探针（`scripts/lib/window-probe.mjs`），它是旧探针时同样需要重新构建。
 
-`record` 与 `stop` 由脚本自己发送，步骤的 `probe` 不接受。录制命令为 `record [--from-first-frame] <目录> <毫秒> [左 上 宽 高]`。开始下一段录制时，上一段在后台写出。
+`record` 与 `stop` 由脚本自己发送，步骤的 `probe` 不接受。`stop` 经 `WM_CLOSE` 关闭实例，有监控显示时会弹出确认框（同 `close`），`ui-shots.mjs` 因此先发测试控制 `exit`。录制命令为 `record [--from-first-frame] <目录> <毫秒> [左 上 宽 高]`。开始下一段录制时，上一段在后台写出。
 
 截图与图像类的 `capture`、`capture-flyout`、`capture-window`、`capture-preview`、`compare`、`crop`、`sheet`、`frame-contrast`、`track-chart` 可作为子命令单独运行。进程检查类的 `inspect`、`startup` 与 `latency` 同样可作为子命令单独运行。
 

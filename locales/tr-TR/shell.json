@@ -45,6 +45,7 @@
     "runTask": "Yeni görev çalıştır…",
     "fileLock": "Bir dosyayı kullanan işlemleri bul…",
     "fileLockDetail": "Ya da dosyaları bırakın",
+    "rules": "İşlem kuralları…",
     "exportCsv": "Geçerli sayfayı CSV olarak dışa aktar…",
     "csvFile": "CSV dosyaları",
     "csvSaved": "CSV dosyası dışa aktarıldı.",
@@ -67,7 +68,19 @@
   "search": {
     "processes": "Ad, PID, yol veya hizmet ara",
     "short": "Ara",
-    "clear": "Aramayı temizle"
+    "clear": "Aramayı temizle",
+    "suggest": {
+      "fields": "Filtre alanları",
+      "values": "{field}: için değerler",
+      "hint": "Boşluk VE, | VEYA · Tamamlamak için Tab",
+      "window": "Pencere başlığı",
+      "user": "Kullanıcı",
+      "port": "Yerel veya uzak bağlantı noktası",
+      "address": "Yerel veya uzak adres",
+      "account": "Oturum açma hesabı",
+      "entry": "Girdi adı",
+      "frozen": "Dondurulmuş"
+    }
   },
   "viewMode": {
     "apps": {
@@ -78,6 +91,9 @@
     },
     "list": {
       "label": "Liste"
+    },
+    "treemap": {
+      "label": "Dağılım"
     }
   },
   "status": {
@@ -104,7 +120,7 @@
   },
   "portable": {
     "title": "Bu, taşınabilir sürüm",
-    "body": "Taşınabilir sürümde uygulama içi güncelleme, Başlat menüsü kısayolu ve kaldırma girdisi yoktur; hizmet de otomatik güncellenmez. Günlük kullanım için yüklü sürüm önerilir (ayarlar ve geçmiş korunur).",
+    "body": "Taşınabilir sürümde uygulama içi güncelleme, Başlat kısayolu ve Windows kaldırma girdisi yoktur. Ayrıcalıklı hizmeti, yönetici başlatmayı veya Görev Yöneticisi değiştirmesini açtıysanız dosyayı silmeden önce Ayarlar'dan temizleyin; günlük kullanım için yüklü sürüm önerilir (ayarlar ve geçmiş korunur).",
     "website": "Web sitesinden indir",
     "github": "GitHub'dan indir"
   },

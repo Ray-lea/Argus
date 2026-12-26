@@ -19,6 +19,7 @@ This section contains the following settings:
 | Pause sorting while hovering | On (default), Off | Keeps row positions fixed while the pointer rests over the process list; see [Sorting paused](../processes.md#sorting-paused) |
 | Confirm before ending a task | On (default), Off | Whether to ask before ending a process or process tree (Shift+Delete skips confirmation once while on) |
 | Resource leak alerts | On (default), Off | Marks programs that appear to leak handles or processes and restores ignored items; see [Resource leak alerts](../processes.md#resource-leak-alerts) |
+| Marks beside names | Programs not responding, digital signature (unsigned or invalid signature), running as administrator, and 32-bit programs, all on by default | Marks after names on the Processes and History pages; click **Expand** to toggle each one, see [Marks beside names](../processes.md#marks-beside-names) |
 
 ## Display language
 

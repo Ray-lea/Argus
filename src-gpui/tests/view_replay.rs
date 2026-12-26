@@ -107,38 +107,33 @@ fn a_cached_composition_overlay_replays_at_its_current_draw_order() {
 }
 
 #[test]
-fn a_transformed_bar_keeps_its_compositor_geometry_across_replay() {
-    use gpui_test::{Bounds, size};
+fn a_moved_image_keeps_its_bounds_across_replay() {
+    use gpui_test::{Bounds, RenderImage, size};
 
-    struct Bar(
+    /// A chart image, as wide and as tall as given, 8 pixels into the window.
+    fn chart(top: f32, height: f32) -> Bounds<gpui_test::Pixels> {
+        Bounds::new(point(px(8.), px(top)), size(px(12.), px(height)))
+    }
+    struct Chart(
         Rc<Cell<usize>>,
         Rc<Cell<Option<gpui_test::PaintedPrimitive>>>,
+        std::sync::Arc<RenderImage>,
     );
-    impl Render for Bar {
+    impl Render for Chart {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             self.0.set(self.0.get() + 1);
-            let handle = self.1.clone();
+            let (handle, image) = (self.1.clone(), self.2.clone());
             gpui_test::canvas(
                 |_, _, _| {},
-                move |region, _, window, _| {
-                    window.with_visual_transform(point(px(4.), px(0.)), 0.5, |window| {
-                        let bar = Bounds::new(
-                            region.origin + point(px(8.), px(8.)),
-                            size(px(12.), px(20.)),
-                        );
-                        handle.set(window.paint_animated_rect(
-                            bar,
-                            region,
-                            rgb(0x336699).into(),
-                            px(0.),
-                        ));
-                    });
+                move |_, _, window, _| {
+                    let painted = window.paint_image_subpixel_in_scene(chart(8., 20.), image, 0);
+                    handle.set(painted.unwrap());
                 },
             )
             .size_full()
         }
     }
-    struct Page(Entity<Bar>);
+    struct Page(Entity<Chart>);
     impl Render for Page {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             div().size_full().child(
@@ -151,29 +146,31 @@ fn a_transformed_bar_keeps_its_compositor_geometry_across_replay() {
     let mut cx = TestAppContext::single();
     let renders = Rc::new(Cell::new(0));
     let handle = Rc::new(Cell::new(None));
-    let window = cx.add_window(|_, cx| Page(cx.new(|_| Bar(renders.clone(), handle.clone()))));
-    for frame in 0..2 {
+    let frame = image::Frame::new(image::RgbaImage::new(12, 20));
+    let image = std::sync::Arc::new(RenderImage::new(vec![frame]));
+    let window =
+        cx.add_window(|_, cx| Page(cx.new(|_| Chart(renders.clone(), handle.clone(), image))));
+    for (before, after) in [
+        (chart(8., 20.), chart(12., 16.)),
+        // Replayed into this scene, the image is where it was moved to, and
+        // the handle of the paint before no longer reaches it.
+        (chart(12., 16.), chart(12., 16.)),
+    ] {
         cx.run_until_parked();
         window
             .update(&mut cx, |_, window, cx| {
-                let scene = window.rendered_scene();
-                assert_eq!(scene.retained_bars.len(), 1);
-                let (&index, bar) = scene.retained_bars.first_key_value().unwrap();
-                let (bounds, fill) = bar.paint().unwrap();
-                assert_eq!(scene.quads[index].bounds, bounds);
-                assert_eq!(scene.quads[index].background, fill);
-                assert_eq!(bar.color.a, 0.5);
-                if frame == 0 {
-                    let new_bounds = Bounds::new(point(px(8.), px(12.)), size(px(12.), px(16.)));
-                    assert!(window.update_painted_bounds(&handle.get().unwrap(), new_bounds));
-                }
-                let bar = window
-                    .rendered_scene()
-                    .retained_bars
-                    .first_key_value()
-                    .unwrap()
-                    .1;
-                assert_eq!(bar.bounds.size.height, px(16.).scale(window.scale_factor()));
+                let shown = |window: &Window| {
+                    let scene = window.rendered_scene();
+                    assert_eq!(scene.polychrome_sprites.len(), 1);
+                    let image = &scene.polychrome_sprites[0];
+                    assert_eq!(scene.animated_order, Some(image.order));
+                    image.bounds
+                };
+                let scale = window.scale_factor();
+                assert_eq!(shown(window), before.scale(scale));
+                let moved = window.update_painted_bounds(&handle.get().unwrap(), after);
+                assert_eq!(moved, before != after);
+                assert_eq!(shown(window), after.scale(scale));
                 cx.notify();
             })
             .unwrap();
@@ -882,4 +879,202 @@ fn a_following_view_renders_with_the_view_around_it_and_alone_when_isolated() {
     layer.update(&mut cx, |_, cx| cx.notify());
     cx.run_until_parked();
     assert_eq!(renders(&counts), (2, 2, 4));
+}
+
+/// A row as wide as its view, filled under the pointer, and a box beside it.
+struct Wide {
+    renders: Rc<Cell<usize>>,
+}
+impl Render for Wide {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        bump(&self.renders);
+        div()
+            .size_full()
+            .hover_fills_in_place()
+            .child(
+                div()
+                    .id("row")
+                    .w_full()
+                    .h(px(40.))
+                    .bg(rgb(0x223344))
+                    .hover(|style| style.bg(rgb(0x334455))),
+            )
+            .child(div().w(px(20.)).h(px(20.)).bg(rgb(0x556677)))
+    }
+}
+
+#[test]
+fn one_side_of_a_replayed_view_fades_alone_across_its_fills() {
+    use gpui_test::{LiveTransform, LiveTransformValue};
+
+    /// The view, the part of it from `EDGE` on at the opacity of `fade`.
+    struct Page {
+        fade: LiveTransform,
+        fading: bool,
+        wide: Entity<Wide>,
+    }
+    const EDGE: f32 = 100.;
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let wide = self
+                .wide
+                .clone()
+                .cached(StyleRefinement::default().size_full());
+            div().size_full().child(Banded {
+                child: wide.into_any_element(),
+                fade: self.fading.then(|| self.fade.clone()),
+            })
+        }
+    }
+    struct Banded {
+        child: gpui_test::AnyElement,
+        fade: Option<LiveTransform>,
+    }
+    impl gpui_test::Element for Banded {
+        type RequestLayoutState = ();
+        type PrepaintState = ();
+        fn id(&self) -> Option<gpui_test::ElementId> {
+            None
+        }
+        fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+            None
+        }
+        fn request_layout(
+            &mut self,
+            _: Option<&gpui_test::GlobalElementId>,
+            _: Option<&gpui_test::InspectorElementId>,
+            window: &mut Window,
+            cx: &mut gpui_test::App,
+        ) -> (gpui_test::LayoutId, ()) {
+            (self.child.request_layout(window, cx), ())
+        }
+        fn prepaint(
+            &mut self,
+            _: Option<&gpui_test::GlobalElementId>,
+            _: Option<&gpui_test::InspectorElementId>,
+            _: gpui_test::Bounds<gpui_test::Pixels>,
+            _: &mut (),
+            window: &mut Window,
+            cx: &mut gpui_test::App,
+        ) {
+            self.child.prepaint(window, cx);
+        }
+        fn paint(
+            &mut self,
+            _: Option<&gpui_test::GlobalElementId>,
+            _: Option<&gpui_test::InspectorElementId>,
+            bounds: gpui_test::Bounds<gpui_test::Pixels>,
+            _: &mut (),
+            _: &mut (),
+            window: &mut Window,
+            cx: &mut gpui_test::App,
+        ) {
+            match self.fade.take() {
+                Some(fade) => window.with_live_band(&fade, px(EDGE), bounds.right(), |window| {
+                    self.child.paint(window, cx)
+                }),
+                None => self.child.paint(window, cx),
+            }
+        }
+    }
+
+    /// What the scene shows of `fill`: each part's visible left and right
+    /// edge in logical pixels, and its opacity.
+    fn parts(window: &Window, fill: u32) -> Vec<(f32, f32, f32)> {
+        let color = gpui_test::Hsla::from(rgb(fill));
+        let mut parts: Vec<_> = window
+            .rendered_scene()
+            .quads
+            .iter()
+            .filter_map(|quad| {
+                let shown = quad.background.as_solid()?;
+                (shown.opacity(1.) == color.opacity(shown.a)).then(|| {
+                    let seen = quad.bounds.intersect(&quad.content_mask.bounds);
+                    let scale = window.scale_factor();
+                    (seen.left().0 / scale, seen.right().0 / scale, shown.a)
+                })
+            })
+            .collect();
+        parts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        parts
+    }
+
+    let mut cx = TestAppContext::single();
+    let renders = Rc::new(Cell::new(0));
+    let faded = |opacity: f32| LiveTransformValue {
+        opacity,
+        ..LiveTransformValue::default()
+    };
+    let fade = LiveTransform::new(faded(0.25));
+    let window = cx.add_window({
+        let (renders, fade) = (renders.clone(), fade.clone());
+        |_, cx| Page {
+            fade,
+            fading: true,
+            wide: cx.new(|_| Wide { renders }),
+        }
+    });
+    cx.run_until_parked();
+    // The pointer rests at the window's corner, on the row.
+    let mut visual = VisualTestContext::from_window(window.into(), &cx);
+    visual.simulate_mouse_move(point(px(10.), px(200.)), None, Modifiers::default());
+    let settled = renders.get();
+    let width = window
+        .update(&mut cx, |_, window, cx| {
+            let width = f32::from(window.viewport_size().width);
+            assert_eq!(
+                parts(window, 0x223344),
+                [(0., EDGE, 1.), (EDGE, width, 0.25)]
+            );
+            // What lies on one side is drawn whole.
+            assert_eq!(parts(window, 0x556677), [(0., 20., 1.)]);
+            fade.set(faded(0.75));
+            cx.notify();
+            width
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .update(&mut cx, |_, window, _| {
+            assert_eq!(
+                parts(window, 0x223344),
+                [(0., EDGE, 1.), (EDGE, width, 0.75)]
+            );
+        })
+        .unwrap();
+    assert_eq!(
+        renders.get(),
+        settled,
+        "a new opacity rendered the view again"
+    );
+
+    // A hover cannot fill one quad in place there: the view draws again, and
+    // both sides show the fill.
+    let mut visual = VisualTestContext::from_window(window.into(), &cx);
+    visual.simulate_mouse_move(point(px(10.), px(10.)), None, Modifiers::default());
+    window
+        .update(&mut cx, |page, window, cx| {
+            assert_eq!(
+                parts(window, 0x334455),
+                [(0., EDGE, 1.), (EDGE, width, 0.75)]
+            );
+            page.fading = false;
+            cx.notify();
+        })
+        .unwrap();
+    // Drawn whole again, it changes in place as before.
+    cx.run_until_parked();
+    let settled = renders.get();
+    let mut visual = VisualTestContext::from_window(window.into(), &cx);
+    visual.simulate_mouse_move(point(px(10.), px(200.)), None, Modifiers::default());
+    window
+        .update(&mut cx, |_, window, _| {
+            assert_eq!(parts(window, 0x223344), [(0., width, 1.)]);
+        })
+        .unwrap();
+    assert_eq!(
+        renders.get(),
+        settled,
+        "a hover fill rendered the view again"
+    );
 }

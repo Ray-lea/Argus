@@ -60,4 +60,4 @@ UI changes are verified against isolated test instances: the window probe in `to
 
 ## Vendored GPUI Patches and Upgrades
 
-`vendor/gpui-pre` and `vendor/gpui-pre-windows` are snapshots of the crates.io packages of the same names with local patches applied. For patch script usage, setting up the upstream branch in a fresh clone, and upgrading upstream, see [Vendored GPUI Patches and Upgrades](gpui/vendor.md).
+`vendor/gpui`, `vendor/gpui_platform_windows`, and `vendor/gpui_renderer_d3d11` are snapshots of the crates.io packages of the same names with local patches applied. For patch script usage, setting up the upstream branch in a fresh clone, and upgrading upstream, see [Vendored GPUI Patches and Upgrades](gpui/vendor.md).

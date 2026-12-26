@@ -41,7 +41,7 @@
 探针需先构建：
 
 ```powershell
-cargo build --release -p argus-window-probe --features capture
+node scripts/build.mjs --probe
 ```
 
 工作树里没有自己的探针时，`ui-shots`、`ui-smoke`、`perf-native` 等脚本使用主工作区构建的探针，并打印其路径。工作树改动了探针本身时，在工作树里构建探针。
@@ -99,6 +99,7 @@ cargo build --release -p argus-window-probe --features capture
 - `"live": true`：使用实时数据。
 - `"env"`：测试实例的环境变量，仅限 `ARGUS_` 开头的名称。
 - `"settings"`：实例启动时已保存的设置，按顶层键覆盖每次运行写入的设置与模拟快照中的设置。用于检查启动时按设置执行的行为，例如 `desk-start.json` 以已开启的桌面监控启动。
+- `"files"`：启动前放入实例本机数据目录的文件，键为相对路径，值为仓库中的文件，或以 `null` 表示空文件。用于检查启动时读取的数据，例如 `language-plugin.json` 使用已添加的语言插件启动。
 - `"parity"`：一组环境变量，表示设了它们之后每张截图都应与不设时逐像素相同，由 `ui-steps.mjs` 负责对照，见[环境变量的对照运行](#环境变量的对照运行)。
 - `"audit": false`：关闭整个步骤文件的文字审计。
 
@@ -134,7 +135,7 @@ cargo build --release -p argus-window-probe --features capture
 - `expectNot`：如 `{ "state.scroll.y": 0 }`，只知道状态必须已经离开某个值时使用。
 - `expectSame`：如 `{ "state.visible.0.width": "folded-widths" }`，值为之前某次检查的 `label`。用于随机器而变、只需保持不变的值，例如随系统字体变化的列宽。
 - `captureFlyout`：捕获的是测试实例的可见工具窗口。
-- `captureWindow`：`{ "name", "class", "title"? }`，捕获指定窗口类、标题含 `title` 的可见窗口。例如桌面监控（`Zed::Window`，标题为界面语言的“桌面监控”）与替身任务栏（`ArgusTestTaskbar`）。
+- `captureWindow`：`{ "name", "class", "title"? }`，捕获指定窗口类、标题含 `title` 的可见窗口，标题与 `title` 完全相同的窗口优先。例如桌面监控（`Zed::Window`，标题为界面语言的“桌面监控”）、监控的编辑窗口（标题为“编辑桌面监控”）与替身任务栏（`ArgusTestTaskbar`）。
 - `audit`：`true` 或 `false`。已等待空闲的截图步骤默认执行文字审计；无截图的步骤写 `true` 时以 `step-<序号>` 为标签执行一次文字审计；模拟快照下写了 `"settle": false` 的步骤写 `true` 时照常审计，用于有意持续转动的画面（如挂起请求的加载图标）。
 - `crop`：`{ "from", "name", "region": [x, y, 宽, 高], "scale"? }`。
 - `sheet`：`{ "name", "from", "region", "columns"?, "scale"?, "every"?, "limit"? }`。
@@ -159,7 +160,7 @@ cargo build --release -p argus-window-probe --features capture
 
 实时数据下，采样与移动的曲线让窗口一直忙碌，因此步骤默认不等待空闲，只在写了 `"settle": true` 的步骤上等待。
 
-不认识 `settle` 的旧构建（`--executable` 指定的对照程序）不回答，脚本在首次无回复后改为每步固定停顿 600 ms。
+以 `--executable` 指定 v0.8.0 的构建作对照时，加上 `--legacy-controls`：该版本不回答 `inspectText`，脚本在首次无回复后不再执行[文字审计](#文字审计与通用守卫)。不加该参数时，任何一次无回复都使这次运行失败。
 
 ### 自动检查
 
@@ -169,7 +170,7 @@ cargo build --release -p argus-window-probe --features capture
 
 在已等待空闲的截图步骤（`capture`、`captureFlyout`、`captureWindow`）之后，以及无截图但写了 `"audit": true` 且已等待空闲的步骤上，脚本发送[测试控制](test-controls.md#检查与诊断) `inspectText` 检查全部窗口的文字排版。写了 `"settle": false`（模拟快照下同时写了 `"audit": true` 的除外）或实时数据下未写 `"settle": true` 的步骤不执行文字审计。挂起请求等有意持续转动的画面永远等不到空闲，这类步骤写 `"settle": false`，否则记为未静止。
 
-步骤写 `"audit": false` 可跳过该步，步骤文件写 `run.audit: false` 关闭整个文件的文字审计，命令行 `--no-audit` 关闭全部文字审计。不认识 `inspectText` 的旧构建在首次 5 秒超时后不再审计，状态记为 `unsupported`，不算失败。
+步骤写 `"audit": false` 可跳过该步，步骤文件写 `run.audit: false` 关闭整个文件的文字审计，命令行 `--no-audit` 关闭全部文字审计。加上 `--legacy-controls` 时，不认识 `inspectText` 的旧构建在首次 5 秒超时后不再审计，状态记为 `unsupported`，不算失败。
 
 文字审计与四项通用守卫按以下规则判定严重性：
 
@@ -223,8 +224,11 @@ cargo build --release -p argus-window-probe --features capture
 | `--list` | 只列出步骤文件及其说明，不运行 |
 | `--skip-recordings` | 带 `record` 步骤的文件不运行，记为跳过；nightly 使用 |
 | `--parity-tolerance N` | 对照运行的截图允许每个通道相差不超过 N |
+| `--shard K/N` | 把所选的步骤文件分成 N 份，只运行第 K 份；nightly 使用 |
 
 `--skip-recordings` 用于窗口捕获拒绝测试窗口的环境，例如托管的 CI 运行器：静态截图改用 `PrintWindow`，录制无法进行。跳过的文件写入汇总，不影响退出码。
+
+`--shard` 按预计时长分配，各份耗时相近，合起来恰好是全部文件。份的划分取决于步骤文件的内容与 `--skip-recordings`，不需要在运行器之间传递清单。`summary.json` 的 `shard` 记录本次运行的是哪一份。与指定名称时一样，不判断 `*` 豁免条目是否过期：这需要在一次运行中看到全部步骤文件。nightly 只分份运行，因此存在 `*` 条目时仅给出警告；添加这类条目或修复其对应的缺陷后，在本机不带名称和 `--shard` 运行一次。
 
 `tools/window-probe/known-failures.json` 以 `{ "名称": "原因" }` 登记已知失败的步骤文件。已登记的文件照常运行并报告，不影响退出码。未登记的文件失败，或已登记的文件通过（名单已过期）时，退出码为 1。
 

@@ -16,7 +16,7 @@ export const PROBE = "target/release/argus-window-probe.exe";
  */
 export function outdatedSize(started, path) {
   if (started?.logicalSize) return null;
-  return `${path} predates "size" in logical pixels: rebuild it, e.g. cargo build --release -p argus-window-probe --features capture`;
+  return `${path} predates "size" in logical pixels: rebuild it, e.g. node scripts/build.mjs --probe`;
 }
 
 /** The folder of the main checkout of the repository at `cwd`, or null. */

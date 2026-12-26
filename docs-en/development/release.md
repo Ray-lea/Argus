@@ -4,12 +4,13 @@ This page describes CI workflows, commit message and version number conventions,
 
 ## Continuous Integration
 
-The following GitHub Actions workflows handle checks, releases, website deployment, comment protection, and issue triage. Windows builds and tests use stable MSVC Rust. A separate [SignPath test signing workflow](signing.md#test-workflow) also exists.
+The following GitHub Actions workflows handle checks, releases, code signing verification, website deployment, comment protection, and issue triage. Windows builds and tests use stable MSVC Rust.
 
 | Workflow | Triggers | Purpose |
 | --- | --- | --- |
 | [`check.yml`](#check) | Pull requests, manual dispatch, called by nightly and release | Check commit messages, dependency security, docs, formatting, locales, Clippy, and tests |
 | [`package.yml`](#package) | Manual dispatch, called by nightly | Build unsigned test installers and portable executables |
+| [`signing.yml`](signing.md#verification-workflow) | Manual dispatch on `main`, called by release | Build and sign both architectures with Authenticode and verify installed and privileged copies |
 | [`nightly.yml`](#nightly) | Daily at 18:23 UTC (02:23 Beijing time), manual dispatch | Run checks on `main` that cannot run on a dev machine |
 | [`release.yml`](#release) | Pushing a `v*` tag | Verify tag, build, sign, and publish GitHub Release |
 | [`website.yml`](#website) | Manual dispatch, called after release | Build and deploy the website from the published stable release |
@@ -33,7 +34,7 @@ Before routine commits and branch pushes, run verification matching the scope of
 
 ### package
 
-[`package.yml`](../../.github/workflows/package.yml) can be run manually (`gh workflow run package.yml -f arch=arm64`) and is called by nightly. It builds unsigned test installers and portable executables directly on `windows-11-arm` or `windows-latest`, runs silent install/uninstall smoke tests, and uploads artifacts without test certificates or creating a Release.
+[`package.yml`](../../.github/workflows/package.yml) can be run manually (`gh workflow run package.yml -f arch=arm64`) and is called by nightly. It builds unsigned test installers and portable executables directly on `windows-11-arm` or `windows-latest`, runs silent install/uninstall smoke tests, and uploads the artifacts to the workflow run.
 
 ### nightly
 
@@ -114,7 +115,8 @@ node scripts/live-tests.mjs [group...]   # --list lists all groups
 
 - Verifies the tag, version numbers, `changelog/zh-CN.md`, completed translations in other languages, and the update public key, confirming the tag is on `main`.
 - Runs `check.yml`.
-- Builds on x64 and ARM64 runners, signs installers for in-app updates, and verifies signatures and embedded versions against the repository's public key. When [post-quantum public keys](#post-quantum-signatures) are configured, also generates and verifies ML-DSA signatures.
+- Calls `signing.yml` to build and [sign the Windows executables](signing.md) on native x64 and ARM64 runners and verify installed copies.
+- Verifies both Authenticode signatures on fresh runners, signs the installers for in-app updates, and verifies the update signatures and embedded versions. When [post-quantum public keys](#post-quantum-signatures) are configured, also generates and verifies ML-DSA signatures.
 - Runs silent install on each native architecture, verifies uninstall registry entries and package-type detection for installed files, running copies, and portable binaries, then silently uninstalls.
 - Signs and verifies the release notes shown in the update dialog.
 - Generates the dual-architecture update manifest.
@@ -133,7 +135,9 @@ The workflow reads `SHA256SUMS.txt` and the publication date from the published 
 
 ### comment-guard
 
-[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) inspects comments created or edited by external accounts on other users' issues, pull requests, or discussions (excluding org members, contributors, bots, and the thread author). The script detects malicious "download and execute" commands disguised as troubleshooting advice (such as `irm … | iex`, excluding quoted lines, security warnings, and official Scoop/uv/Chocolatey bootstrap commands). Matching comments are minimized and receive a one-time bilingual warning in place; false positives can be manually restored via **Unhide**. Matching rules live in `scripts/lib/comment-guard.mjs`, and local verification runs via `node scripts/comment-guard.mjs <file>`.
+[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) inspects comments created or edited by external accounts on other users' issues, pull requests, or discussions (excluding org members, contributors, bots, and the thread author). The script detects malicious "download and execute" commands disguised as troubleshooting advice (such as `irm … | iex`, excluding quoted lines, security warnings, and official Scoop/uv/Chocolatey bootstrap commands). Matching comments are minimized and receive a one-time bilingual warning in place; false positives can be manually restored via **Unhide**.
+
+Before matching commands, the script decodes HTML numeric character references, replacing null characters, surrogate code points, and out-of-range values with `U+FFFD` and continuing the check. Matching rules live in `scripts/lib/comment-guard.mjs`, and local verification runs via `node scripts/comment-guard.mjs <file>`.
 
 ### issue-triage
 
@@ -268,9 +272,9 @@ When no version is specified, the next version is inferred from commits since th
 
 ### Test Build Versions
 
-Builds from commits without a `v<version>` tag append SemVer build metadata consisting of commit count and short hash (for example, `0.3.4+583.g4c638d7`). The full version with metadata appears on the **About** page, status bar, **Settings → Updates**, diagnostic logs, and EXE file properties (with the commit count as the fourth numeric version component). Logic lives in `build-support/build-version.rs`.
+For commits without a `v<version>` tag, the build appends the commit count and short hash as SemVer build metadata, for example `0.9.2+2265.g48271ea`. The full version appears on the **About** page, status bar, **Settings → Updates**, diagnostic logs, and EXE file properties. The fourth numeric version component is the commit count. See `build-support/build-version.rs`.
 
-Build metadata does not affect version precedence, so test builds compare equal to `0.3.4`:
+Build metadata does not affect version precedence. In this example, these checks use `0.9.2`.
 
 - Update checks, privileged service version checks, and first-launch release notes are unaffected.
 - Installer uninstall entries use the release version.
@@ -278,7 +282,7 @@ Build metadata does not affect version precedence, so test builds compare equal 
 
 **Settings**, status bar tooltips, and **About** display Dev, Beta, or Stable based on the actual build; the update channel independently controls where future checks look. Installer UI, file properties, and installer filenames retain the full build identifier.
 
-Using `0.3.4+583.g4c638d7` preserves the same version precedence as `0.3.4`, whereas `0.3.4-583` would be a pre-release with lower precedence than `0.3.4`.
+`0.9.2+2265.g48271ea` has the same precedence as `0.9.2`. A pre-release such as `0.9.2-2265` has lower precedence than `0.9.2`.
 
 The release workflow clears `ARGUS_BUILD_METADATA` before building and verifies the EXE version after silent install. Local builds can also set this variable or leave it empty to omit metadata.
 
@@ -489,7 +493,7 @@ Each GitHub Release contains:
 | `Argus_<version>_x64.exe`, `Argus_<version>_arm64.exe` | Portable main executables for x64 and ARM64 (`argus.exe`) |
 | `SHA256SUMS.txt` | SHA-256 checksums for the installers and portable executables above and for each language's release-notes file below, verifiable with `sha256sum -c SHA256SUMS.txt` |
 | `release-notes.<locale>.json` | Signed release notes for each language; 0.9.0 and later download the one for their UI language; see [Signing Release Notes](#signing-release-notes) |
-| `latest.json`, `beta.json` | Dual-architecture in-app update manifests (`windows-x86_64` and `windows-aarch64`) with release notes attached, read by 0.8.0 and earlier; hosted on the latest stable release; see [Update Channels](#update-channels) |
+| `latest.json`, `beta.json` | Dual-architecture manifests (`windows-x86_64` and `windows-aarch64`) on the latest stable release, with release notes for 0.8.0 and as a fallback for newer builds. See [Update Channels](#update-channels) |
 | `latest-v2.json`, `beta-v2.json` | Manifests read by 0.9.0 and later, without release notes, listing each language's release-notes file instead; hosted on the latest stable release |
 
 Versions with a pre-release suffix are marked as Pre-release.
@@ -508,17 +512,15 @@ The installer installs into Program Files with administrator elevation, checks n
 
 The download guide compares the recommended `setup` installer and portable EXE across usage, updates, shortcuts/uninstallation, and synchronization of the privileged service and Task Manager replacement. Both stable and pre-release versions share this generator, while in-app update notes continue to read from the changelog entries.
 
-The GitHub Release body also includes Chinese and English links to the [Code signing policy](../../README.md#code-signing-policy).
-
 ## Update Signing Keys
 
-These keys verify in-app updates and are managed separately from Windows code signing certificates. For Windows Authenticode test signing, see [Windows Code Signing](signing.md); the test signing workflow is independent of official releases.
+In-app updates use keys managed separately from [Windows code signing](signing.md).
 
 In-app updates install only packages signed with this key. The signature also covers the version number (the `version:` field in the trusted comment, re-verified before installation). This is unrelated to Authenticode and does not remove SmartScreen prompts.
 
 The repository keeps its existing release key, public key, and Actions Secrets without rotating keys. The release workflow maps Secrets to `ARGUS_SIGNING_PRIVATE_KEY` and `ARGUS_SIGNING_PRIVATE_KEY_PASSWORD`, read only inside the signer process. The signer expects the Base64 private key text, so the environment variable must hold the Base64 content.
 
-Signing private keys (including the post-quantum key `ARGUS_PQ_SIGNING_KEY`) are exposed only to the dedicated signing step. Build steps receive no private keys and handle compiling the app and signer, running build scripts, bundling, and NSIS. The signing step executes only the prebuilt `target/debug/argus-update-signer.exe` without compiling or running anything else. `scripts/tests/release-workflow.test.mjs` enforces this separation in `.github/workflows/release.yml`.
+Only the update signing step receives the updater private keys, including `ARGUS_PQ_SIGNING_KEY`. It runs only the prebuilt `target/debug/argus-update-signer.exe`. Authenticode and update signing run on separate runners. `scripts/tests/release-workflow.test.mjs` checks the execution order and credential isolation across both workflows.
 
 ### Signing Installers
 
@@ -537,7 +539,7 @@ The folder holds two kinds of files:
 
 | File | Reader | Contents |
 | --- | --- | --- |
-| `release-notes.json` | 0.8.0 and earlier, through `argus` in `latest.json` and `beta.json` | Simplified Chinese entries, with full Traditional Chinese and English translations and the other languages in full or as summaries; at most 512 KiB |
+| `release-notes.json` | 0.8.0, through `argus` in `latest.json` and `beta.json` | Simplified Chinese entries, with full Traditional Chinese and English translations and the other languages in full or as summaries, up to 512 KiB |
 | `release-notes.<locale>.json` | 0.9.0 and later, downloaded for the UI language | Full entries in one language, up to 15 releases; at most 4 MiB |
 
 #### Language Files and Fallback
@@ -613,7 +615,7 @@ Before uploading a Release, the workflow runs `node scripts/update-acceptance.mj
 
 `--split <manifest>` also gives `latest-v2.json`, which the new build verifies too, along with every `release-notes.<locale>.json` it lists.
 
-Next, the script fetches published `latest.json` and `beta.json`, downloads those versions' portable EXEs, and runs the same verification with them; 0.9.0 and later (including their pre-releases) also verify `latest-v2.json`. Versions 0.7.0 and earlier lack this command and verify Minisign only, so the script skips downloading and running them. Any failure aborts Release publication.
+Next, the script reads the published `latest.json` and `beta.json` manifests. If either channel points to a version before 0.8.0, the script fails before downloading any executable to avoid starting a build that lacks the verification command. It downloads the supported portable EXEs and runs the same checks. Versions 0.9.0 and later, including their pre-releases, also verify `latest-v2.json`. Any failure stops publication.
 
 Because `SHA256SUMS.txt` lives on the same Release as the EXE (so an attacker who could swap the EXE could swap the checksums too), before running any published EXE the script also requires all of the following, failing that version otherwise:
 
@@ -652,9 +654,9 @@ node scripts/publish-beta.mjs manifest-v2.json beta-v2.json
 
 Manifests are generated by `node scripts/release.mjs manifest` and include `version`, `pub_date`, and per-platform `platforms` entries (installer URL and signature).
 
-`argus.releaseNotes` and `argus.signature` hold the signed release-notes JSON and its signature (see [Signing Release Notes](#signing-release-notes)), the only fields the update dialog of 0.8.0 and earlier reads. The `-v2` manifests (`manifest --split-notes <folder>`) have no `argus` and instead have `notes`: the locale tags for which `release-notes.<locale>.json` is published, in order of preference.
+The 0.8.0 update dialog reads the signed release notes and their signature from `argus.releaseNotes` and `argus.signature`. See [Signing Release Notes](#signing-release-notes). The `-v2` manifests (`manifest --split-notes <folder>`) replace `argus` with `notes`, which lists the locale tags with published `release-notes.<locale>.json` files in order of preference.
 
-When `resources/app.json` lists post-quantum public keys, each `platforms` entry and `argus` also include `pqSignature` (the ML-DSA signature; see [Post-Quantum Signatures](#post-quantum-signatures)). Older clients ignore this field; if it is not a string, clients treat the post-quantum signature as absent without affecting other fields in that entry.
+When `resources/app.json` lists post-quantum public keys, each `platforms` entry and `argus` also include `pqSignature`, the ML-DSA signature described in [Post-Quantum Signatures](#post-quantum-signatures). If its value is not a string, the client treats the signature as absent and retains the entry's other fields.
 
 ## When a Critical Issue Is Found After Release
 

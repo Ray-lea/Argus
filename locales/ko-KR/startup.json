@@ -11,9 +11,6 @@
     "systemTask": "예약된 작업(SYSTEM)",
     "otherTask": "예약된 작업(다른 사용자)"
   },
-  "menu": {
-    "copyCommand": "명령 복사"
-  },
   "delete": {
     "title": "시작 프로그램 ‘{name}’ 항목을 삭제할까요?",
     "registry": "‘{location}’ 위치에서 ‘{entry}’ 항목을 삭제합니다. 이 작업은 되돌릴 수 없지만 프로그램 자체는 남습니다.",
@@ -37,7 +34,8 @@
   "search": "이름, 게시자 또는 명령 검색",
   "column": {
     "publisher": "게시자",
-    "location": "위치"
+    "location": "위치",
+    "trigger": "트리거"
   },
   "missing": {
     "label": "파일 없음",
@@ -68,5 +66,13 @@
     "folder": "시작 프로그램 폴더",
     "package": "앱 패키지",
     "task": "예약된 작업"
+  },
+  "trigger": {
+    "boot": "부팅",
+    "logon": "로그온",
+    "time": "예약",
+    "daily": "매일",
+    "weekly": "매주",
+    "monthly": "매월"
   }
 }

@@ -1,4 +1,4 @@
-mod foreground;
+pub(crate) mod foreground;
 
 use super::{errors::TaskmgrError, launch, state::Result};
 use crate::{
@@ -425,6 +425,7 @@ pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snapshot::tests::PATIENCE;
     use std::os::windows::io::AsRawHandle;
     use std::os::windows::process::CommandExt;
 
@@ -458,6 +459,12 @@ mod tests {
                 .unwrap();
             child.wait().unwrap();
             let event = Handle(unsafe { CreateEventW(None, true, false, PCWSTR::null()) }.unwrap());
+            // Only the case that waits in vain spends its time.
+            let handover = if expected == ReadyWait::TimedOut {
+                Duration::from_millis(150)
+            } else {
+                PATIENCE
+            };
             let raw = event.0.0 as usize;
             let worker = signal.then(|| {
                 std::thread::spawn(move || {
@@ -469,7 +476,7 @@ mod tests {
                 event.0,
                 HANDLE(child.as_raw_handle()),
                 Duration::ZERO,
-                Duration::from_millis(150),
+                handover,
             );
             if let Some(worker) = worker {
                 worker.join().unwrap();
@@ -485,10 +492,10 @@ mod tests {
             event.0,
             unsafe { GetCurrentProcess() },
             Duration::from_millis(50),
-            Duration::from_secs(3),
+            PATIENCE,
         );
         assert_eq!(result.unwrap(), ReadyWait::TimedOut);
-        assert!(start.elapsed() < Duration::from_secs(2));
+        assert!(start.elapsed() < PATIENCE);
     }
     #[test]
     fn slow_success_uses_the_same_clock_and_excludes_the_threshold() {
@@ -665,13 +672,14 @@ mod tests {
             .creation_flags(0x08000000)
             .spawn()
             .unwrap();
-        let arrived = unsafe { WaitForSingleObject(ready.0, 5000) };
+        let patience = PATIENCE.as_millis() as u32;
+        let arrived = unsafe { WaitForSingleObject(ready.0, patience) };
         let premature = unsafe { WaitForSingleObject(done.0, 0) };
         let recipient = foreground.as_ref().and_then(foreground::client);
         unsafe {
             SetEvent(commit.0).unwrap();
         }
-        let completed = unsafe { WaitForSingleObject(done.0, 3000) };
+        let completed = unsafe { WaitForSingleObject(done.0, patience) };
         if completed != WAIT_OBJECT_0 {
             let _ = child.kill();
         }

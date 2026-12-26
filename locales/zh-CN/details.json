@@ -11,8 +11,7 @@
     "selectTip": "单击应用或进程查看详细信息，再次单击取消选中。",
     "closeTip": "单击页面栏的 {icon} 可收起面板。",
     "tips": "操作提示",
-    "tipsCollapse": "收起操作提示",
-    "tipsExpand": "展开操作提示",
+    "tipsDismiss": "不再显示操作提示",
     "cpu": "处理器",
     "cores": "{count} 核",
     "hybrid": "（{performance} 性能核 + {efficiency} 能效核）",
@@ -46,7 +45,7 @@
     "totals": "累计",
     "location": "文件位置",
     "commandLine": "命令行",
-    "version": "文件版本"
+    "version": "版本与签名"
   },
   "parent": "父进程",
   "parentLink": "{name}（{pid}）",
@@ -77,6 +76,7 @@
   "workingSet": "工作集",
   "commit": "提交大小",
   "peak": "（峰值 {value}）",
+  "inBrackets": "（{text}）",
   "contextSwitches": "上下文切换",
   "pageFaults": "缺页",
   "eventRate": "{value} 次/秒",
@@ -123,5 +123,22 @@
     "wait": "等待原因码",
     "cpu": "CPU 时间（毫秒）",
     "switches": "上下文切换"
+  },
+  "signature": {
+    "verified": "已验证",
+    "signed": "已验证 · {signer}",
+    "catalog": "（Windows 系统目录签名）",
+    "package": "应用包",
+    "packageOf": "应用包 · {signer}",
+    "installed": "（由 Windows 安装时验证）",
+    "offline": "签名与文件内容相符，证书受此计算机信任。校验在本机进行，不联网查询证书是否已被吊销。",
+    "invalid": "签名无效：{reason}",
+    "modified": "文件在签名后被修改",
+    "untrusted": "证书不受此计算机信任",
+    "expired": "证书已过期",
+    "damaged": "签名数据或证书不符合要求",
+    "unconfirmed": "无法确认",
+    "unconfirmedHint": "文件带有数字签名，但此计算机缺少确认其证书所需的上级证书，Argus 不会联网获取。",
+    "checking": "正在校验…"
   }
 }

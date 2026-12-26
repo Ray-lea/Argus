@@ -27,7 +27,6 @@
     "restore": "既定の表示に戻す"
   },
   "cpu": {
-    "coreType": "コアタイプ",
     "coreKind": {
       "p": "P-コア",
       "e": "E-コア",
@@ -44,19 +43,9 @@
       "lp": "LP E-コアのみ"
     },
     "filterAll": "すべて",
-    "filterTitle": {
-      "all": "すべての論理プロセッサを表示",
-      "p": "高性能コア（P コア）のみを表示",
-      "e": "高効率コア（E コア）のみを表示",
-      "lp": "低消費電力の高効率コア（LP E コア）のみを表示"
-    },
     "graph": "CPUグラフ",
     "overall": "全体",
     "logical": "マルチコア",
-    "modeTitle": {
-      "overall": "すべての論理プロセッサの全体使用率",
-      "logical": "論理プロセッサごとに 1 つのチャート"
-    },
     "pages": "CPUページ",
     "page": {
       "overview": "概要",
@@ -64,13 +53,13 @@
     },
     "filterShort": {
       "p": "P-コア",
-      "e": "E-コア",
-      "lp": "LP E-コア"
+      "e": "E-コア"
     },
     "utilizationChart": "使用率（%）",
     "total": "合計",
     "kernel": "カーネル",
     "kernelTime": "カーネル時間",
+    "showCoreMetrics": "コアごとの指標を表示",
     "showKernelTime": "カーネル時間を表示",
     "coreTip": "論理プロセッサ {index}、物理コア {core}",
     "coreTipP": "論理プロセッサ {index}、物理コア {core}（P-core）",
@@ -151,7 +140,6 @@
     "source": "出典：{source}",
     "smuPending": "拡張センサーの読み取り",
     "smuUnavailable": "拡張センサーは使用不可",
-    "smuUnsupported": "未認識センサーテーブル：{version}",
     "columnCore": "コア",
     "columnClock": "クロック",
     "columnEffective": "実効クロック",
@@ -304,6 +292,14 @@
     "inUseCompressed": "使用中（圧縮）",
     "available": "利用可能",
     "committed": "コミット済み",
+    "committedPageFile": "ページング ファイル {value}",
+    "committedValue": "コミット済み {value}",
+    "committedDescription": "Windows がプロセスと自身に提供を約束したメモリです。コミットされた各ページには、物理メモリかページング ファイルに領域が必要です。",
+    "commitLimitValue": "コミット制限 {value}",
+    "commitLimitSplit": "物理メモリ {memory} とページング ファイル {file}",
+    "commitLimitDescription": "残り {left}、Windows 起動以降のコミット量のピーク {peak}",
+    "pageFileUsage": "ページング ファイル：使用中 {used}（ピーク {peak}）、割り当て済み {size}",
+    "pageFileDescription": "ページング ファイルが複数ある場合、ピークは各ファイルのピークの合計",
     "cached": "キャッシュ済み",
     "pagedPool": "ページ プール",
     "nonPagedPool": "非ページ プール",
@@ -417,6 +413,7 @@
       "serviceOutdated": "追加の SMART 情報を表示するには、「設定 → 権限」で特権サービスを更新します。",
       "smartDisabled": "このデバイスでは SMART が無効になっています。"
     },
+    "vendorDriver": "このディスクはメーカー製のストレージドライバー（{driver}）で管理されています。一部のメーカー製ドライバーは正常性の照会によってシステムを不安定にするため、Argus は Windows 標準の NVMe ドライバーからのみ正常性情報と温度を読み取ります。",
     "device": "デバイス情報",
     "model": "モデル",
     "firmware": "ファームウェア",

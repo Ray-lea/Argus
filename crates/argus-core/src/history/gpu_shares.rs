@@ -8,8 +8,8 @@
 //! a file's), and by a query's own list where days of different catalogs
 //! meet (`TableQuery`).
 //!
-//! What was recorded without the adapters (on one adapter, or by releases
-//! that did not tell them apart) is `untold`: a row, summary or table row
+//! What was recorded without the adapters (on one adapter, or past
+//! `SHARE_ADAPTERS` of them) is `untold`: a row, summary or table row
 //! carries how much of its use no adapter is known for, and readers show
 //! the use over all adapters there instead.
 use super::*;
@@ -19,9 +19,7 @@ use super::*;
 pub(super) const SHARE_ADAPTERS: usize = 4;
 
 /// Added, times `MAX_INSTANCES`, to the identity number of a process row
-/// (`.proc`, `.roll` and v4 minutes) that tells its GPU use by adapter. A
-/// reader of 0.7.0 rejects such a row (an identity out of range) rather than
-/// misread the bytes after it.
+/// (`.proc`, `.roll` and v4 minutes) that tells its GPU use by adapter.
 pub(super) const SHARES_FLAG: usize = 4;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]

@@ -403,10 +403,10 @@ mod tests {
         diagnostics::capture_helper_failures();
 
         // A failed registration names the protected program, whose folder is
-        // the account SID: `Argus Runtime\<id>\<SID>\argus-admin-<guid>.exe`.
-        let runtime = Path::new(r"C:\Program Files\Argus Runtime\dev.argus.taskmanager")
+        // the account SID: `runtime\<id>\<SID>\argus-admin.exe`.
+        let runtime = Path::new(r"C:\Program Files\Argus Privileged\runtime\dev.argus.taskmanager")
             .join(sid)
-            .join("argus-admin-12345678-1234-1234-1234-123456789abc.exe");
+            .join(IMAGE);
         diagnostics::warn(
             "administrator task registration context",
             registration_facts(
@@ -424,9 +424,11 @@ mod tests {
             .into_iter()
             .find(|entry| entry.message.contains("registration context"))
             .expect("registration context");
-        assert!(registration.message.contains(
-            r"Argus Runtime\\dev.argus.taskmanager\\<SID>\\argus-admin-12345678-1234-1234-1234-123456789abc.exe"
-        ));
+        assert!(
+            registration.message.contains(
+                r"Argus Privileged\\runtime\\dev.argus.taskmanager\\<SID>\\argus-admin.exe"
+            )
+        );
 
         for field in [
             "enabled",

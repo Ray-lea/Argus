@@ -232,6 +232,7 @@
     "moment": "{time} 시점의 프로세스",
     "range": "{range} 구간의 프로세스",
     "pid": "PID {pid}",
+    "lastSeen": "Argus가 마지막으로 실행을 확인했을 때: {mark}",
     "loading": "불러오는 중…",
     "modeMoment": "시점",
     "modeRange": "구간",

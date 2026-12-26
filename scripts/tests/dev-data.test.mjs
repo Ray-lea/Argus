@@ -63,7 +63,6 @@ test("a raised revision clears that kind's files once", () => {
       "2026-11-12.merge-tmp",
     ];
     const watch = [
-      "process-watch.jsonl",
       "program-watch.v1.bin",
       "program-watch.v2.bin",
       "program-watch.v2.upgrade-tmp",

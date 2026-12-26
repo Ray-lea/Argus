@@ -1,6 +1,7 @@
 //! Disk performance overview view and disk title/medium helpers.
 use super::super::super::*;
 use super::{Device, HALF_MIN, fmt_capacity, missing};
+use argus_view_logic::disk_health_sheet::disk_kind;
 use charts::{ChartHeight, Line, Look, MetricFormat, RateScale, Scale};
 
 pub(super) fn disk_title(info: &argus_core::hardware::DiskInfo) -> String {
@@ -13,38 +14,6 @@ pub(super) fn disk_title(info: &argus_core::hardware::DiskInfo) -> String {
             volumes = info.volumes.join(" ")
         )
     }
-}
-
-/// A disk's medium and bus, e.g. "SSD (NVMe)".
-pub(super) fn disk_kind(info: &argus_core::hardware::DiskInfo) -> String {
-    let bus = match info.bus {
-        "nvme" => "NVMe",
-        "usb" => "USB",
-        "sata" => "SATA",
-        "ata" => "ATA",
-        "scsi" => "SCSI",
-        "sas" => "SAS",
-        "raid" => "RAID",
-        _ => "",
-    };
-    let media = match info.ssd {
-        Some(true) => "SSD".into(),
-        Some(false) => "HDD".into(),
-        None if info.removable => label("performance.disk.removableMedia"),
-        None => String::new(),
-    };
-    [
-        media,
-        if bus.is_empty() {
-            String::new()
-        } else {
-            format!("({bus})")
-        },
-    ]
-    .into_iter()
-    .filter(|part| !part.is_empty())
-    .collect::<Vec<_>>()
-    .join(" ")
 }
 
 impl Desktop {

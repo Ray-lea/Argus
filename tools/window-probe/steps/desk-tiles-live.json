@@ -1,0 +1,19 @@
+{
+  "about": "以实时数据运行，查看桌面监控磁贴样式中的曲线、部分设备单独改用条、半透明与全透明背景下的曲线，以及磁贴横条：模拟快照没有历史采样，画不出曲线。",
+  "window": [1100, 900],
+  "run": { "live": true },
+  "steps": [
+    {"control":{"page":"components"},"wait":700},
+    {"control":{"desktopMonitor":{"enabled":true,"style":"tiles","metrics":["cpu","cpuTemperature","cpuClock","memory","memoryUsed","gpu","gpuTemperature","gpuMemory","disk","network"]}},"wait":15000},
+    {"inspect":"layout","label":"curves","expect":{"monitors.desktop.style":"tiles","monitors.desktop.blocks.0.graph":"curve","monitors.desktop.onScreen":true}},
+    {"captureWindow":{"name":"tiles-live-dark","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"desktopMonitor":{"widen":{"cpu":true},"graphs":{"memory":"bar"}}},"wait":1500,"captureWindow":{"name":"tiles-live-mixed-dark","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"desktopMonitor":{"background":40}},"wait":1500,"captureWindow":{"name":"tiles-live-half-dark","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"desktopMonitor":{"background":0}},"wait":1500,"captureWindow":{"name":"tiles-live-clear-dark","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"desktopMonitor":{"background":100,"layout":"strip"}},"wait":1500,"captureWindow":{"name":"tiles-live-strip-dark","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"theme":"light"},"wait":1500,"captureWindow":{"name":"tiles-live-strip-light","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"desktopMonitor":{"layout":"panel"}},"wait":1500,"captureWindow":{"name":"tiles-live-light","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"desktopMonitor":{"enabled":false}},"wait":900},
+    {"inspect":"layout","label":"off","expect":{"monitors.desktop":null}}
+  ]
+}

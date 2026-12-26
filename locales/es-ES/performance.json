@@ -31,7 +31,6 @@
     "restore": "Restaurar vista predeterminada"
   },
   "cpu": {
-    "coreType": "Tipo de núcleo",
     "coreKind": {
       "p": "Núcleos P",
       "e": "Núcleos E",
@@ -48,19 +47,9 @@
       "lp": "Solo núcleos LP E"
     },
     "filterAll": "Todos",
-    "filterTitle": {
-      "all": "Mostrar todos los procesadores lógicos",
-      "p": "Mostrar solo núcleos de rendimiento (P)",
-      "e": "Mostrar solo núcleos de eficiencia (E)",
-      "lp": "Mostrar solo núcleos de eficiencia de bajo consumo (LP E)"
-    },
     "graph": "Gráfico de CPU",
     "overall": "Total",
     "logical": "Multinúcleo",
-    "modeTitle": {
-      "overall": "Utilización de todos los procesadores lógicos juntos",
-      "logical": "Un gráfico por procesador lógico"
-    },
     "pages": "Páginas de CPU",
     "page": {
       "overview": "Resumen",
@@ -68,13 +57,13 @@
     },
     "filterShort": {
       "p": "Núcleos P",
-      "e": "Núcleos E",
-      "lp": "Núcleos LP E"
+      "e": "Núcleos E"
     },
     "utilizationChart": "% de utilización",
     "total": "Total",
     "kernel": "Núcleo",
     "kernelTime": "Tiempo del núcleo",
+    "showCoreMetrics": "Mostrar métricas por núcleo",
     "showKernelTime": "Mostrar tiempo del núcleo",
     "coreTip": "Procesador lógico {index}, núcleo físico {core}",
     "coreTipP": "Procesador lógico {index}, núcleo físico {core} (rendimiento)",
@@ -159,7 +148,6 @@
     "source": "Fuente: {source}",
     "smuPending": "Lectura de sensores extendidos",
     "smuUnavailable": "Sensores extendidos no disponibles",
-    "smuUnsupported": "Tabla de sensores no reconocida: {version}",
     "columnCore": "Núcleo",
     "columnClock": "Frecuencia",
     "columnEffective": "Frecuencia efectiva",
@@ -312,6 +300,14 @@
     "inUseCompressed": "En uso (comprimida)",
     "available": "Disponible",
     "committed": "Confirmada",
+    "committedPageFile": "Archivo de paginación {value}",
+    "committedValue": "Confirmada {value}",
+    "committedDescription": "Memoria que Windows ha prometido a los procesos y a sí mismo. Cada página confirmada necesita espacio en la RAM o en el archivo de paginación.",
+    "commitLimitValue": "Límite de confirmación {value}",
+    "commitLimitSplit": "Memoria física {memory} más archivo de paginación {file}",
+    "commitLimitDescription": "Quedan {left}; máximo de memoria confirmada desde que se inició Windows: {peak}",
+    "pageFileUsage": "Archivo de paginación: {used} en uso (máximo {peak}), {size} asignados",
+    "pageFileDescription": "Con varios archivos de paginación, el máximo es la suma de los máximos de cada archivo",
     "cached": "En caché",
     "pagedPool": "Bloque paginado",
     "nonPagedPool": "Bloque no paginado",
@@ -425,6 +421,7 @@
       "serviceOutdated": "Para ver más datos SMART, actualice el servicio privilegiado en Configuración → Permisos.",
       "smartDisabled": "SMART está deshabilitado en este dispositivo."
     },
+    "vendorDriver": "Este disco funciona con el controlador de almacenamiento del fabricante ({driver}). Las consultas de estado pueden hacer que algunos de estos controladores desestabilicen Windows, por lo que Argus solo lee el estado y la temperatura a través del controlador NVMe incluido en Windows.",
     "device": "Información del dispositivo",
     "model": "Modelo",
     "firmware": "Firmware",

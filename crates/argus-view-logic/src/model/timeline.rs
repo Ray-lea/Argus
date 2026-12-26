@@ -284,6 +284,23 @@ pub struct Timeline {
     tick: u64,
 }
 
+/// Grouping inputs tracked per process; any change triggers an `AppKeys`
+/// recomputation for the timeline.
+#[derive(Default, PartialEq, Eq)]
+struct ProcessOrigin {
+    path_len: usize,
+    has_web_view: bool,
+    web_view_host: Option<(u32, argus_core::ProcessBirthMs)>,
+    has_app_id: bool,
+    has_package: bool,
+    package_apps: Option<u16>,
+    in_apps: bool,
+    detaches_from_parent: bool,
+    console_host_pid: Option<u32>,
+    windows_core: bool,
+    non_aggregatable: bool,
+}
+
 /// Rolling CPU and memory of one process or app, aligned with the end of `Timeline::times`.
 #[derive(Default)]
 pub(super) struct Usage {
@@ -291,10 +308,10 @@ pub(super) struct Usage {
     cpu: VecDeque<f64>,
     mem: VecDeque<f64>,
     /// The app row a process belongs to (`AppKeys`), worked out again when
-    /// processes start or exit or their path, WebView or package details
-    /// arrive or change (`origin`).
+    /// processes start or exit or their path, WebView, package, manifest app
+    /// count, window, fixed-isolation or core-system status changes (`origin`).
     app: Option<String>,
-    origin: (usize, bool, bool, bool),
+    origin: ProcessOrigin,
     tick: u64,
     /// A process's session, which it keeps for life.
     session: Option<u32>,
@@ -745,12 +762,22 @@ impl Timeline {
             if fresh {
                 usage.session = Some(p.session_id);
             }
-            let origin = (
-                p.path.as_deref().map_or(0, str::len),
-                p.web_view.is_none(),
-                p.app_id.is_none(),
-                p.package.is_none(),
-            );
+            let origin = ProcessOrigin {
+                path_len: p.path.as_deref().map_or(0, str::len),
+                has_web_view: p.web_view.is_some(),
+                web_view_host: p
+                    .web_view
+                    .as_deref()
+                    .and_then(|w| w.host_pid.zip(w.host_create_time)),
+                has_app_id: p.app_id.is_some(),
+                has_package: p.package.is_some(),
+                package_apps: p.package_apps,
+                in_apps: p.in_apps(),
+                detaches_from_parent: p.detaches_from_parent(),
+                console_host_pid: p.console_host_pid,
+                windows_core: p.windows_core,
+                non_aggregatable: p.is_non_aggregatable(),
+            };
             if fresh || usage.origin != origin {
                 usage.origin = origin;
                 regroup = true;
@@ -1100,6 +1127,56 @@ mod tests {
                 (3., Some(0.0)),
                 (4., None),
             ]
+        );
+    }
+
+    #[test]
+    fn opening_an_app_window_detaches_a_childs_timeline_from_its_launcher() {
+        let mut timeline = Timeline::new();
+        let launcher = ProcessRow {
+            pid: 10,
+            create_time: ProcessBirthMs(1_000),
+            instance_key: Some(Arc::from("10:1000")),
+            name: Arc::from("launcher.exe"),
+            cpu: 2.0,
+            private_ws: 1_000,
+            ..Default::default()
+        };
+        let mut child = ProcessRow {
+            pid: 20,
+            ppid: 10,
+            create_time: ProcessBirthMs(2_000),
+            instance_key: Some(Arc::from("20:2000")),
+            name: Arc::from("client.exe"),
+            cpu: 5.0,
+            private_ws: 4_000,
+            ..Default::default()
+        };
+        timeline.push(
+            &Snapshot {
+                timestamp: 1_000,
+                processes: vec![launcher.clone(), child.clone()],
+                ..Default::default()
+            },
+            1_000.0,
+        );
+        assert_eq!(
+            timeline.processes["20:2000"].app.as_deref(),
+            Some("g:tree:10:1000")
+        );
+
+        child.app_window = true;
+        timeline.push(
+            &Snapshot {
+                timestamp: 2_000,
+                processes: vec![launcher, child],
+                ..Default::default()
+            },
+            1_000.0,
+        );
+        assert_eq!(
+            timeline.processes["20:2000"].app.as_deref(),
+            Some("g:tree:20:2000")
         );
     }
 }

@@ -323,8 +323,8 @@ mod tests {
             id: id.into(),
             name: name.into(),
             enabled: true,
-            priority: None,
             efficiency: Some(true),
+            ..Default::default()
         }
     }
 

@@ -22,6 +22,7 @@ pub(crate) struct HostSnapshotPoller<T> {
     signal: Option<Signal>,
     cache: Arc<Mutex<Option<CachedSnapshot<T>>>>,
     last: Option<CachedSnapshot<T>>,
+    cleared: Option<Instant>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -45,7 +46,9 @@ impl<T: Send + 'static> HostSnapshotPoller<T> {
             .name(name.into())
             .spawn(move || {
                 while rx.recv().is_ok() {
-                    let Some(value) = read() else { continue };
+                    let Some(value) = argus_core::standby::read(&mut read).flatten() else {
+                        continue;
+                    };
                     *shared.lock().unwrap_or_else(|p| p.into_inner()) = Some(CachedSnapshot {
                         value,
                         received: Instant::now(),
@@ -63,6 +66,7 @@ impl<T: Send + 'static> HostSnapshotPoller<T> {
             signal: thread.is_some().then_some(Signal::Trigger(tx)),
             cache,
             last: None,
+            cleared: None,
             thread,
         }
     }
@@ -78,7 +82,11 @@ impl<T: Send + 'static> HostSnapshotPoller<T> {
             .name(name.into())
             .spawn(move || {
                 cadence::run(rx, || {
-                    let value = read();
+                    // The host sampler can still be blocked in a driver when
+                    // the window receives the suspend notification.
+                    let Some(value) = argus_core::standby::read(&mut read) else {
+                        return;
+                    };
                     if let Ok(mut guard) = shared.lock() {
                         *guard = Some(CachedSnapshot {
                             value,
@@ -98,6 +106,7 @@ impl<T: Send + 'static> HostSnapshotPoller<T> {
             signal: thread.is_some().then_some(Signal::Cadence(tx)),
             cache,
             last: None,
+            cleared: None,
             thread,
         }
     }
@@ -123,6 +132,7 @@ impl<T> HostSnapshotPoller<T> {
     {
         if let Ok(guard) = self.cache.try_lock()
             && let Some(snapshot) = guard.as_ref()
+            && self.cleared.is_none_or(|at| snapshot.received >= at)
         {
             self.last = Some(snapshot.clone());
         }
@@ -131,6 +141,7 @@ impl<T> HostSnapshotPoller<T> {
 
     pub(crate) fn clear_last(&mut self) {
         self.last = None;
+        self.cleared = Some(Instant::now());
     }
 
     #[cfg(test)]
@@ -156,6 +167,7 @@ impl<T> Drop for HostSnapshotPoller<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snapshot::tests::PATIENCE;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     #[test]
@@ -175,15 +187,15 @@ mod tests {
             let _keep = &guard;
             if let Some(g) = gate.take() {
                 let _ = entered.send(());
-                let _ = g.recv_timeout(Duration::from_secs(2));
+                let _ = g.recv_timeout(PATIENCE);
             }
             42u32
         });
         poller.trigger();
-        started.recv_timeout(Duration::from_secs(2)).unwrap();
+        started.recv_timeout(PATIENCE).unwrap();
         assert!(poller.poll_latest().is_none());
         release.send(()).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + PATIENCE;
         while Instant::now() < deadline {
             if let Some(frame) = poller.poll_latest() {
                 assert_eq!(frame.value, 42);
@@ -213,7 +225,7 @@ mod tests {
             counter.fetch_add(1, Ordering::SeqCst) + 1
         });
         assert!(poller.set_cadence(Some(Duration::from_millis(10))));
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + PATIENCE;
         while count.load(Ordering::SeqCst) < 2 {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(5));

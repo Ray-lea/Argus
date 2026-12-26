@@ -1,6 +1,8 @@
 /** @jsxImportSource @/components/replica/i18n */
 "use client";
 import SectionPage from "./SectionPage";
+import Thresholds from "./Thresholds";
+import { translate } from "./i18n";
 import { useState, type ReactNode } from "react";
 import { Segments, Select, Switch } from "./widgets";
 import { Icon, type UiIcon } from "./icons";
@@ -11,6 +13,7 @@ const sections: [string, string, UiIcon][] = [
   ["托盘", "托盘", "tray"],
   ["桌面监控", "桌面监控", "computer"],
   ["任务栏监控", "任务栏监控", "gauge"],
+  ["阈值", "阈值", "pulse"],
   ["更多组件", "更多组件", "blocks"],
 ];
 const rowIcons: Record<string, UiIcon> = {
@@ -31,7 +34,7 @@ const rowIcons: Record<string, UiIcon> = {
   样式: "pulse",
   后台常驻时的刷新间隔: "timer",
   从托盘打开: "genericApp",
-  关闭窗口时保留在托盘: "dismiss",
+  关闭窗口后继续在后台运行: "dismiss",
   桌面监控: "computer",
   任务栏监控: "gauge",
   显示的读数: "list",
@@ -48,9 +51,8 @@ const descriptions: Record<string, string> = {
   数值颜色: "正常状态的数值颜色，超限时按阈值变色。",
   位置: "“任务栏左侧”在垂直任务栏上为顶部；Windows 11 原生任务栏的按钮靠左排列时，仍显示在托盘旁。",
   显示器: "所选显示器未连接或未显示任务栏时，显示在主显示器上。",
-  后台常驻时的刷新间隔: "间隔越长，后台开销越低，但新进程规则与历史采样会相应延后。",
+  后台常驻时的刷新间隔: "窗口关闭到后台或隐藏到托盘时生效，最小化时不生效。间隔越长，后台开销越低，但新进程规则与历史采样会相应延后。",
   从托盘打开: "通过托盘或快捷键重新打开窗口时生效。",
-  关闭窗口时保留在托盘: "隐藏期间历史记录与规则照常运行。",
   显示的读数: "拖动类别或读数可调整顺序。有多块显卡、磁盘或多个网卡时，可为每个设备单独选择。",
 };
 function Row({
@@ -80,7 +82,7 @@ function Row({
     </div>
   );
 }
-export default function Components() {
+export default function Components({ tick }: { tick: number }) {
   const { widgets: w, request } = useShared(),
     { section } = w;
   const opts = (list: string[]) => list.map((value) => ({ value, label: value }));
@@ -100,10 +102,10 @@ export default function Components() {
           <section
             key={key}
             data-component-section={
-              key === "桌面监控" ? "desktop" : key === "任务栏监控" ? "taskbar" : key === "托盘" ? "tray" : "planned"
+              key === "桌面监控" ? "desktop" : key === "任务栏监控" ? "taskbar" : key === "托盘" ? "tray" : key === "阈值" ? "thresholds" : "planned"
             }
           >
-            <h2>{section}</h2>
+            <h2>{section === "阈值" ? translate(section, "limit") : section}</h2>
             {section === "托盘" ? (
               <>
                 <Row
@@ -131,10 +133,18 @@ export default function Components() {
                     items={opts(["快捷面板", "菜单"])}
                   />
                 </Row>
-                <Row title="关闭窗口时保留在托盘">
+                {/* The description says what closing the window does as set: off, it exits. */}
+                <Row
+                  title="关闭窗口后继续在后台运行"
+                  desc={
+                    w.closeToTray
+                      ? "关闭窗口后 Argus 留在后台，任务栏监控、桌面监控、历史记录与规则照常运行。"
+                      : "关闭窗口即退出 Argus，任务栏监控、桌面监控、历史记录与规则随之停止。"
+                  }
+                >
                   <Switch
                     state
-                    label="关闭窗口时保留在托盘"
+                    label="关闭窗口后继续在后台运行"
                     checked={w.closeToTray}
                     onChange={(closeToTray) => setWidgets({ closeToTray })}
                   />
@@ -159,6 +169,8 @@ export default function Components() {
                   />
                 </Row>
               </>
+            ) : section === "阈值" ? (
+              <Thresholds tick={tick} />
             ) : section === "更多组件" ? (
               <Row title="瞭望台" desc="在屏幕顶部以胶囊形式显示实时读数与通知。">
                 <span className="a-pill">规划中</span>
@@ -194,7 +206,7 @@ export default function Components() {
                   </Row>
                 )}
                 {(kind === "taskbar" || w.desktop.layout === "面板") && (
-                  <Row title="样式" wide icon={kind === "desktop" ? "theme" : "pulse"} desc={kind === "taskbar" ? "曲线、胶囊与大数字需要两行文字的高度，任务栏较矮时显示为标签。" : undefined}>
+                  <Row title="样式" wide icon={kind === "desktop" ? "theme" : "pulse"} desc={kind === "taskbar" ? "曲线、双排曲线、胶囊与大数字需要两行文字的高度，任务栏较矮时显示为标签。" : undefined}>
                     <Styles kind={kind} />
                   </Row>
                 )}
@@ -239,24 +251,24 @@ export default function Components() {
                 ) : (
                   <>
                     {w.taskbar.style === "标签" && (
-                      <>
-                        <Row title="行数">
-                          <Segments
-                            label="行数"
-                            value={w.taskbar.rows}
-                            onChange={(rows) => setMonitor("taskbar", { rows })}
-                            items={opts(["两行", "一行"])}
-                          />
-                        </Row>
-                        <Row title="数值颜色">
-                          <Segments
-                            label="数值颜色"
-                            value={w.taskbar.color}
-                            onChange={(color) => setMonitor("taskbar", { color })}
-                            items={opts(["单色", "彩色"])}
-                          />
-                        </Row>
-                      </>
+                      <Row title="行数">
+                        <Segments
+                          label="行数"
+                          value={w.taskbar.rows}
+                          onChange={(rows) => setMonitor("taskbar", { rows })}
+                          items={opts(["两行", "一行"])}
+                        />
+                      </Row>
+                    )}
+                    {(w.taskbar.style === "标签" || w.taskbar.style === "双排曲线") && (
+                      <Row title="数值颜色">
+                        <Segments
+                          label="数值颜色"
+                          value={w.taskbar.color}
+                          onChange={(color) => setMonitor("taskbar", { color })}
+                          items={opts(["单色", "彩色"])}
+                        />
+                      </Row>
                     )}
                     <Row title="字号" i18n="taskbar">
                       <Segments

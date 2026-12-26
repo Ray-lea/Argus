@@ -34,6 +34,10 @@ test("CSP includes executable inline scripts and speculation rules, not inert co
   assert.ok(!policyFor(html).includes("script-src 'self' 'unsafe-inline'"));
 });
 
+test("pages connect only to the site and to GitHub's API", () => {
+  assert.match(policyFor("<p>Content</p>"), /(?:^|; )connect-src 'self' https:\/\/api\.github\.com(?:;|$)/);
+});
+
 test("CSP is inserted into the real head without changing script bytes", async () => {
   const root = resolve(await mkdtemp(join(tmpdir(), "argus-csp-test-")));
   try {

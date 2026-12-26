@@ -31,7 +31,6 @@
     "restore": "Restaurar exibição padrão"
   },
   "cpu": {
-    "coreType": "Tipo de núcleo",
     "coreKind": {
       "p": "Núcleos P",
       "e": "Núcleos E",
@@ -48,19 +47,9 @@
       "lp": "Apenas núcleos LP E"
     },
     "filterAll": "Todos",
-    "filterTitle": {
-      "all": "Mostrar todos os processadores lógicos",
-      "p": "Mostrar apenas núcleos de desempenho (núcleos P)",
-      "e": "Mostrar apenas núcleos de eficiência (núcleos E)",
-      "lp": "Mostrar apenas núcleos de eficiência de baixo consumo (núcleos LP E)"
-    },
     "graph": "Gráfico de CPU",
     "overall": "Geral",
     "logical": "Lógicos",
-    "modeTitle": {
-      "overall": "Utilização combinada de todos os processadores lógicos",
-      "logical": "Um gráfico por processador lógico"
-    },
     "pages": "Páginas de CPU",
     "page": {
       "overview": "Visão geral",
@@ -68,13 +57,13 @@
     },
     "filterShort": {
       "p": "Núcleos P",
-      "e": "Núcleos E",
-      "lp": "Núcleos LP E"
+      "e": "Núcleos E"
     },
     "utilizationChart": "% de utilização",
     "total": "Total",
     "kernel": "Kernel",
     "kernelTime": "Tempo de kernel",
+    "showCoreMetrics": "Mostrar métricas por núcleo",
     "showKernelTime": "Mostrar tempos de kernel",
     "coreTip": "Processador lógico {index}, núcleo físico {core}",
     "coreTipP": "Processador lógico {index}, núcleo físico {core} (núcleo P)",
@@ -93,9 +82,9 @@
     },
     "utilization": "Utilização",
     "speed": "Velocidade",
-    "pCoreSpeed": "Clock núcleos P",
-    "eCoreSpeed": "Clock núcleos E",
-    "lpCoreSpeed": "Clock núcleos LP E",
+    "pCoreSpeed": "Freq. dos núcleos P",
+    "eCoreSpeed": "Freq. dos núcleos E",
+    "lpCoreSpeed": "Freq. dos núcleos LP E",
     "packagePower": "Potência do pacote",
     "corePower": "Potência dos núcleos",
     "processes": "Processos",
@@ -110,7 +99,7 @@
     "coresHybridLpOnly": "{cores} ({performance}P + {lowPower}LPE)",
     "logicalProcessors": "Processadores lógicos",
     "virtualization": "Virtualização",
-    "notEnabled": "Desabilitada",
+    "notEnabled": "Desativado",
     "cache": "Cache L{level}",
     "thermalSource": "Fonte de temperatura",
     "thermalNone": "Indisponível",
@@ -154,12 +143,11 @@
       "other": "{count} ventoinhas"
     },
     "thermalThrottle": "Limitação térmica",
-    "throttleActive": "Ativa",
-    "throttleInactive": "Inativa",
+    "throttleActive": "Ativo",
+    "throttleInactive": "Inativo",
     "source": "Fonte: {source}",
     "smuPending": "Lendo sensores estendidos",
     "smuUnavailable": "Sensores estendidos indisponíveis",
-    "smuUnsupported": "Tabela de sensores não reconhecida: {version}",
     "columnCore": "Núcleo",
     "columnClock": "Frequência",
     "columnEffective": "Frequência efetiva",
@@ -255,7 +243,7 @@
     "limitsNone": "Nenhum limite ativo",
     "limitReasons": "Motivos de limite",
     "limitCurrent": "Atual",
-    "limitHistory": "Registrado",
+    "limitHistory": "Histórico",
     "limitLogged": "Registrado",
     "limitNever": "Não registrado",
     "limitHistoryHint": "Pode incluir eventos anteriores ao início do Argus.",
@@ -311,7 +299,15 @@
     "inUse": "Em uso",
     "inUseCompressed": "Em uso (compactada)",
     "available": "Disponível",
-    "committed": "Confirmada",
+    "committed": "Confirmado",
+    "committedPageFile": "Arquivo de paginação {value}",
+    "committedValue": "Confirmado {value}",
+    "committedDescription": "Memória que o Windows prometeu aos processos e a si mesmo. Cada página confirmada precisa de espaço na RAM ou no arquivo de paginação.",
+    "commitLimitValue": "Limite de confirmação {value}",
+    "commitLimitSplit": "Memória física {memory} mais arquivo de paginação {file}",
+    "commitLimitDescription": "Restam {left}; pico de memória confirmada desde que o Windows foi iniciado: {peak}",
+    "pageFileUsage": "Arquivo de paginação: {used} em uso (pico {peak}), {size} alocados",
+    "pageFileDescription": "Com vários arquivos de paginação, o pico é a soma dos picos de cada arquivo",
     "cached": "Em cache",
     "pagedPool": "Pool paginado",
     "nonPagedPool": "Pool não paginado",
@@ -425,6 +421,7 @@
       "serviceOutdated": "Atualize o serviço privilegiado em Configurações → Permissões para ver mais dados SMART.",
       "smartDisabled": "O SMART está desativado neste dispositivo."
     },
+    "vendorDriver": "Este disco é gerenciado pelo driver de armazenamento do fabricante ({driver}). Consultas de integridade podem fazer com que alguns desses drivers desestabilizem o Windows; por isso, o Argus só lê a integridade e a temperatura pelo driver NVMe incluído no Windows.",
     "device": "Informações do dispositivo",
     "model": "Modelo",
     "firmware": "Firmware",
@@ -651,7 +648,7 @@
     "maxCoreClock": "Frequência máxima do núcleo",
     "powerState": "Estado de energia",
     "lowPower": "Em suspensão",
-    "lowPowerHint": "As leituras de temperatura, velocidade da ventoinha, frequência, tensão e potência são retomadas quando a GPU sair da suspensão.",
+    "lowPowerHint": "As leituras de temperatura, velocidade da ventoinha, frequência, tensão e potência serão retomadas quando a GPU sair da suspensão.",
     "powerSource": "Fonte de medição de potência",
     "sources": {
       "nvml": "NVIDIA NVML · placa",
@@ -726,7 +723,7 @@
     },
     "hoursMinutes": "{hours} h {minutes} min",
     "minutes": "{minutes} min",
-    "timeLeft": "{time} restantes",
+    "timeLeft": "{time} rest.",
     "onBattery": "Na bateria",
     "chargeRate": "Potência de carga",
     "dischargeRate": "Potência de descarga",

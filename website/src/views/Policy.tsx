@@ -9,7 +9,6 @@ const summary = (lang: Language, policy: PolicyName) => {
     privacy: localize(lang, en
       ? "How Argus stores data and connects to update services."
       : "Argus 的本地数据存储、更新请求与网络连接。"),
-    signing: localize(lang, en ? "The project's public code signing policy." : "Argus 项目的公开代码签名策略。"),
     security: localize(lang, en
       ? "Report a vulnerability privately to the Argus maintainers."
       : "向 Argus 维护者私下报告安全漏洞。"),
@@ -29,7 +28,7 @@ export function Policy({ lang, policy }: { lang: Language; policy: PolicyName })
     title = text[lang][policy];
   return (
     <SiteFrame lang={lang} path={"/" + policy + "/"} title={title}>
-      <div className="site-wrap">
+      <div className="site-wrap policy">
         <header className="page-head">
           <h1 data-rise="">{title}</h1>
           <p data-rise="2">{summary(lang, policy)}</p>

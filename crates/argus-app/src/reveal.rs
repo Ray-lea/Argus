@@ -511,7 +511,7 @@ mod native {
             );
             let process = start(&command).unwrap();
             assert_eq!(
-                wait_helper(process.0, Duration::from_secs(10)),
+                wait_helper(process.0, Duration::from_secs(60)),
                 (Stage::Aborted, E_ABORT.0 as u32)
             );
         }

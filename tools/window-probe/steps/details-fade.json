@@ -1,0 +1,30 @@
+{
+  "about": "进程页详细信息面板的淡入淡出（自动显示，界面动画开启，模拟快照）。取消选择后面板原地淡出：inspectLayout 的 details.shown 立即为 false，details.subject 仍是原来的进程，淡出结束后 details.opacity 为 0；重新选中时淡入。连续切换所选应用时面板保持显示，details.opacity 始终为 1。隐藏模式下按 Enter 临时查看后改选另一行，淡出期间仍显示原来的进程。录制淡出、淡入与连续切换并拼图，核对面板与列表都不滑动。",
+  "window": [1040, 680],
+  "steps": [
+    {"control":{"page":"processes","view":"list","details":"auto","motion":"off","uiMotion":"on","sort":"name","pointerOutside":true}},
+    {"control":{"selectRow":1},"inspect":"layout","label":"selected","expect":{"details.shown":true,"details.opacity":1},"capture":"selected"},
+
+    {"record":{"name":"fade-out","ms":1100},"wait":500,"settle":false},
+    {"control":{"keys":["escape"]},"wait":40,"settle":false,"inspect":"layout","label":"leaving","expect":{"selectedRow":null,"details.shown":false},"expectSame":{"details.subject":"selected"}},
+    {"wait":800,"inspect":"layout","label":"gone","expect":{"details.shown":false,"details.opacity":0},"capture":"gone"},
+    {"sheet":{"name":"fade-out-sheet","from":"fade-out","region":[300,280,740,190],"columns":3,"scale":1,"every":2,"limit":18}},
+
+    {"record":{"name":"fade-in","ms":1100},"wait":500,"settle":false},
+    {"control":{"selectRow":1},"wait":800,"inspect":"layout","label":"back","expect":{"details.shown":true,"details.opacity":1},"expectSame":{"details.subject":"selected"}},
+    {"sheet":{"name":"fade-in-sheet","from":"fade-in","region":[300,280,740,190],"columns":3,"scale":1,"every":2,"limit":18}},
+
+    {"record":{"name":"switching","ms":1400},"wait":500,"settle":false},
+    {"control":{"selectRow":2},"wait":70,"settle":false},
+    {"control":{"selectRow":3},"wait":70,"settle":false},
+    {"control":{"selectRow":4},"wait":70,"settle":false,"inspect":"layout","label":"switching","expect":{"details.shown":true,"details.opacity":1},"expectNot":{"details.subject":null}},
+    {"control":{"selectRow":5},"wait":900,"inspect":"layout","label":"switched","expect":{"details.shown":true,"details.opacity":1},"capture":"switched"},
+    {"sheet":{"name":"switching-sheet","from":"switching","region":[840,280,200,190],"columns":9,"scale":1,"limit":54}},
+
+    {"control":{"details":"closed"}},
+    {"control":{"selectRow":1}},
+    {"control":{"keys":["enter"]},"inspect":"layout","label":"peek","expect":{"details.mode":"closed","details.shown":true,"details.opacity":1},"expectSame":{"details.subject":"selected"}},
+    {"control":{"selectRow":2},"wait":40,"settle":false,"inspect":"layout","label":"peek-leaving","expect":{"details.shown":false},"expectSame":{"details.subject":"selected"}},
+    {"inspect":"layout","label":"peek-gone","settle":true,"expect":{"details.shown":false,"details.opacity":0}}
+  ]
+}

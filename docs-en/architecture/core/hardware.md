@@ -28,7 +28,7 @@ CPU virtualization status prefers Windows availability flags. When Hyper-V or VB
 
 ## CPU frequency
 
-Once an Intel hybrid processor receives a ready kernel-sensor frame, `sensors/hybrid.rs` cross-checks readings by processor group, within-group index, physical core, and core type. Dividing each physical core's effective frequency by its C0 active ratio yields its operating frequency, shared across sibling threads on the same core. Overall speed divides the sum of physical cores' effective frequencies by the sum of their active ratios. If any core is missing, has an active ratio below 0.5%, or produces an out-of-range result, the existing frequency path is kept. The first time a complete comparison is obtained, the diagnostic log records average frequencies from both sources by core type.
+Once an Intel hybrid processor receives a ready kernel-sensor frame, `sensors/hybrid.rs` cross-checks readings by processor group, within-group index, physical core, and core type. Dividing each physical core's effective frequency by its C0 active ratio yields its operating frequency, shared across sibling threads on the same core; cores with an active ratio below 0.5% or an invalid result use the actual frequency converted from `IA32_PERF_STATUS` in the same frame instead. Overall speed is weighted by active ratio, and when all cores are idle it takes the thread average. When both readings are missing or the topology does not match, the existing path is kept and `hybrid clocks fallback` is logged with rate limiting. The first time a comparison including active cores is obtained, the diagnostic log records average frequencies from both sources by core type.
 
 `clock.rs` reads raw overall and per-logical-processor frequency counters via Windows PCW with standard permissions. It pairs consecutive samples by instance and handles 32-bit base wraparound and instance replacement. `sensors.rs` merges these frequency readings, keeping PCW and PDH queries independent. When kernel sensors are enabled, physical core clocks can fill in their corresponding threads. During a cold start via a Task Manager entry point, the first snapshot uses PCW frequencies as usual; if the background PDH query is not yet ready, frequencies, idle-state residency, and power readings that depend on it are filled in on subsequent samples.
 
@@ -52,7 +52,7 @@ For structure definitions, see [phnt performance domain query structures](https:
 
 Energy-meter PDH queries run on a background thread, waiting at most 50 ms per sample and leaving late readings for the next sample. While the provider is slow, the UI keeps the last reading for up to 10 seconds from when it was obtained. History assigns readings to the 5-second frame in which the request was issued and accepts only readings delivered for the first time in that frame. CPU power and meter-reported integrated GPU power that arrive in a later frame or are merely repeated are recorded as missing in history; power filled in by kernel sensors is recorded normally.
 
-The host pauses issuing energy-meter queries while the system is suspended, and on Modern Standby systems also pauses while the console display is turned off (dimming screen brightness does not trigger a pause). Power notifications only update state, allowing already-issued calls to return on their thread. Upon resuming, the worker thread rebuilds the query, establishes a baseline on its first pass, and discards pre-pause caches and late results. Other sensors keep their respective sampling policies.
+While the system is suspended, the host [pauses periodic sampling](../host.md#sampling-scheduling). On Modern Standby systems it also pauses while the console display is turned off (dimming screen brightness does not trigger a pause). Already-issued calls return on their thread. Upon resuming, the energy-meter worker thread rebuilds the query, establishes a baseline on its first pass, and discards pre-pause caches and late results.
 
 Core power source selection follows these rules:
 
@@ -106,6 +106,10 @@ Temperature queries are gated by drive state before sending:
 - When `GetDevicePowerState` reports the disk is not in its working state, no query is sent and the reading is cleared; a query is issued once the disk returns to working state.
 - Spinning hard drives are queried only when `IOCTL_DISK_PERFORMANCE` read/write counts have changed since the last query; while idle, the last reading is kept.
 - After a disk rejects the query, retries run once every 60 seconds. If a disk has never succeeded since its handle was opened, querying stops after 3 rejections until the handle is reopened, logging once to diagnostics. Some NVMe SSDs append an error-log entry for every unsupported request ([#593](https://github.com/Ray-lea/Argus/issues/593)).
+
+Temperature is first queried with `StorageDeviceTemperatureProperty`. When an NVMe disk on `stornvme` rejects that query (with an error or an invalid reading), the collector immediately switches to the composite temperature from the NVMe health log (02h); the warning temperature comes from WCTEMP in Identify Controller and is read only once per handle open. Both are converted by subtracting 273 from kelvin and rounding to an integer, matching the property's reading.
+
+Once the health log answers, only the health log is read until the handle is reopened. Some SSDs, such as the Kingston KC3000, return `ERROR_IO_DEVICE` (1117) for the property yet answer the health log; every rejected property query also adds an entry to the drive's error log, while reading the health log does not ([#738](https://github.com/Ray-lea/Argus/issues/738)). The health log uses the same zero-access handle, power-state check, and retry rules. Only when both are rejected does it count as one rejection, and the next attempt still queries the property first. When the switch succeeds, the property's error is logged once to diagnostics.
 
 ## Storage driver restrictions
 
@@ -168,6 +172,8 @@ At startup, the collector queries DirectX capabilities on the first GPU driver r
 
 NVIDIA's frame-generation module can terminate a process during Direct3D initialization ([#357](https://github.com/Ray-lea/Argus/issues/357)). The first time an NVIDIA adapter is encountered, `smooth_motion.rs` looks up the application profile for the current executable's full path via the [NVAPI Driver Settings API](https://docs.nvidia.com/nvapi/group__drsapi.html), reading the active global profile if no per-application profile exists.
 
+When an application profile is found, the diagnostic log records one `NVIDIA application profile` line: the name of a driver-predefined profile is recorded, while a user-created profile's name is not; the line also records whether the matching rule specifies a full path or only a file name. The driver-predefined "GOM - Optical Measuring Techniques" profile matches `argus.exe` by file name only, so the NVIDIA App treats Argus as a game ([#572](https://github.com/Ray-lea/Argus/issues/572)); this line can confirm that.
+
 Window creation and the sampling thread share the per-process query result. When Smooth Motion is active for Direct3D 11 or 12, the sampling thread skips both capability queries on NVIDIA adapters—even if the window is already using software rendering. Other GPUs and periodic sampling behave normally.
 
 ## GPU power states
@@ -193,6 +199,8 @@ All other adapters are queried on every sample and have their power state checke
 The sampling thread stores vendor readings per adapter (`VendorSlot`), reusing the last reading on idle adapters between queries. Replies are ordered by the request they answer so an older reply never overwrites a newer reading, while fields missing from a reply clear immediately. Readings are cleared if more than three sampling intervals (clamped to 1–30 seconds) pass without a reply after re-querying, or when the adapter powers down or re-enumerates. Staleness is measured from when the driver was actually read, because at startup and re-enumeration requests wait until vendor libraries finish loading.
 
 ### AMD and Intel
+
+ADL enumeration keeps AMD adapters marked as existing (`iExist`) or as having a connected display (`iPresent`): when the monitor is off or the session is connected via Remote Desktop, ADL marks every index of a GPU as having no connected display, while PMLog can still be read. When one GPU has multiple indices, the index with a connected display is preferred.
 
 ADL distinguishes discrete and integrated GPUs via `ADL2_Adapter_ASICFamilyType_Get`, adopting board or full-chip power only when confirmed discrete; failed checks are not cached and retry on the next pass. On Granite Ridge (PCI device ID `13C0`) and Raphael (`164E`), Radeon 610M integrated GPUs can report tens of watts at idle in ADL graphics-core readings with an unconfirmed measurement scope, so the collector skips their wattage readings and retains only the Windows TDP percentage.
 

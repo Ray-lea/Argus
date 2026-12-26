@@ -7,7 +7,7 @@
 - 只用 NT 原生接口与 Win32 API，不引入 WMI；标准用户权限可用是前提，打不开的进程或设备降级缺省而不报错。
 - 数据模型与采集源特征须无条件编译（跨平台 `pnpm check:portable` 门控），NT/Win32 采集与控制代码统一加 `#[cfg(windows)]`；控制、句柄扫描与服务链路只返回结构化错误枚举，不调用 `tr!` 预翻译。改了 serde 类型须同步界面模型适配与测试。
 - `windows` 特性统一加在根 `Cargo.toml` 的 `[workspace.dependencies]`。工作区（0.101）与 vendored GPUI（0.62）并存规则见 `docs/development/gpui/vendor.md#验证升级`：两边之间只传原始句柄值，不传 `windows` 类型。
-- 每核温度、CPU 电压等需读 MSR/SMU 的数据只经特权服务的 PawnIO 固定模块读取（支持范围见 `docs/guide/hardware-data.md`），不另找途径。
+- 每核温度、CPU 电压等需读 MSR/SMU 的数据只经特权服务的 PawnIO 固定模块读取（支持范围见 `docs/guide/hardware-support/supported.md`），不另找途径。
 - 禁止查询 PDH `\Thermal Zone Information(*)`：部分笔记本会因此触发 `acpi.sys` 被动限频锁频直至重启（GitHub issue 218）；CPU 温度仅经内核传感器读取。
 - `Collector::sample_unsealed` 的 GPU 预取、进程快照顺序与原始采样时间戳不可打乱（见 `docs/architecture/core/process.md`）。窗口后台时复用优先级与效率模式属性；新增采集项须量耗时，长期缓存与高水位缓冲须有界回收。
 - ARM64 的 `CPU`/`CPU_*` EMI 计量匹配仅在 ARM64 启用且不区分大小写，x64 不启用 `CPU_RAILS`；`GPU`/`NPU` 计量映射前先核对 `sensor sources` 日志行确认所属芯片。Intel LP E 核不要依赖未文档化的 `SchedulingClass`，新一代混合架构须核对缓存拓扑。

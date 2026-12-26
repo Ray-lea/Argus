@@ -7,18 +7,27 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use argus_core::hardware::{
-    CoreTemperature, CpuMetricKind as Kind, CpuSensorSource as Source, CpuSensors, SmuState,
+    CoreTemperature, CpuMetric, CpuMetricKind as Kind, CpuSensorSource as Source, CpuSensors,
+    SmuState, UnsupportedSmuTable,
 };
 use serde::Deserialize;
 
 use super::telemetry::CoreSampler;
 use super::{AMD_READING_MAX_AGE, Identity, Module, PciGuard, known_smu, valid};
 
-const BLOB: &[u8] = include_bytes!("../../../vendor/pawnio/RyzenSMU.bin");
+pub(super) const BLOB: &[u8] = include_bytes!("../../../vendor/pawnio/RyzenSMU.bin");
 
 #[derive(Debug, Deserialize)]
-struct Layout {
+struct Processor {
+    family: u32,
+    first: u32,
+    last: u32,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct Layout {
     version: u32,
+    processor: Option<Processor>,
     bytes: usize,
     fclk: i32,
     uclk: i32,
@@ -39,6 +48,56 @@ fn layouts() -> &'static [Layout] {
         serde_json::from_str(include_str!("../../../vendor/cpu-layouts/amd-smu.json"))
             .expect("embedded SMU layouts")
     })
+}
+
+/// Tables of a known size whose offsets nobody has confirmed. They bound a
+/// sample for a support report; no reading comes from them.
+fn candidates() -> &'static [Layout] {
+    static VALUE: OnceLock<Vec<Layout>> = OnceLock::new();
+    VALUE.get_or_init(|| {
+        serde_json::from_str(include_str!(
+            "../../../vendor/cpu-layouts/amd-smu-candidates.json"
+        ))
+        .expect("embedded SMU candidate layouts")
+    })
+}
+
+/// The confirmed layout of a table on this processor, or why there is none.
+pub(super) fn layout_for(
+    version: u32,
+    id: Identity,
+) -> Result<&'static Layout, UnsupportedSmuTable> {
+    let layout = layouts()
+        .iter()
+        .find(|l| l.version == version)
+        .ok_or(UnsupportedSmuTable::Version)?;
+    if layout.processor.as_ref().is_none_or(|p| {
+        !id.intel && id.family == p.family && (p.first..=p.last).contains(&id.model)
+    }) {
+        Ok(layout)
+    } else {
+        Err(UnsupportedSmuTable::Processor)
+    }
+}
+
+/// The size of a table, confirmed layout or not.
+pub(super) fn table_bytes(version: u32) -> Option<usize> {
+    layouts()
+        .iter()
+        .chain(candidates())
+        .find(|l| l.version == version)
+        .map(|l| l.bytes)
+}
+
+/// What the unconfirmed offsets of a table give, for a support report only.
+pub(super) fn candidate_metrics(version: u32, words: &[u32]) -> Vec<CpuMetric> {
+    let Some(layout) = candidates().iter().find(|l| l.version == version) else {
+        return Vec::new();
+    };
+    let table: Vec<f32> = words.iter().map(|word| f32::from_bits(*word)).collect();
+    let mut frame = CpuSensors::default();
+    decode(layout, &table, &mut frame, &[]);
+    frame.metrics
 }
 
 #[derive(Default)]
@@ -98,16 +157,15 @@ impl Smu {
             self.resolved = Some(Instant::now());
         }
         frame.smu_table_version = self.version;
-        let Some(layout) = layouts().iter().find(|l| Some(l.version) == self.version) else {
-            self.cached = None;
-            frame.smu_state = Some(SmuState::UnsupportedTable);
-            return;
+        let layout = match layout_for(self.version.unwrap_or_default(), id) {
+            Ok(layout) => layout,
+            Err(reason) => {
+                self.cached = None;
+                frame.smu_state = Some(SmuState::UnsupportedTable);
+                frame.unsupported_smu_table = Some(reason);
+                return;
+            }
         };
-        if !known_smu::eligible(layout.version, id) {
-            self.cached = None;
-            frame.smu_state = Some(SmuState::UnsupportedTable);
-            return;
-        }
         // The signed module maps at most one page. Large Threadripper tables
         // still have their scalar rail/clock fields within this first page.
         let cells = layout.bytes.min(4096).div_ceil(8);
@@ -345,6 +403,16 @@ fn decode(layout: &Layout, table: &[f32], frame: &mut CpuSensors, cores: &[CoreS
         .or(frame.core_vid);
 }
 
+/// Every table layout, on a table of any length.
+#[cfg(test)]
+pub(super) fn fuzz(table: &[f32], cores: &[CoreSampler]) -> CpuSensors {
+    let mut frame = CpuSensors::default();
+    for layout in layouts().iter().chain(candidates()) {
+        decode(layout, table, &mut frame, cores);
+    }
+    frame
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,7 +470,9 @@ mod tests {
     #[test]
     fn table_layouts_are_bounded_unique_and_never_fall_back_to_candidates() {
         let mut versions = std::collections::HashSet::new();
-        for layout in layouts() {
+        // A version is either confirmed or a candidate, never both.
+        for layout in layouts().iter().chain(candidates()) {
+            assert_eq!(layout.bytes % 4, 0);
             assert!(versions.insert(layout.version));
             assert!((64..=64 * 1024).contains(&layout.bytes));
             for offset in [
@@ -465,6 +535,28 @@ mod tests {
         assert_eq!(frame.value(Kind::EdcAmps), Some(110.0));
         assert_eq!(frame.value(Kind::MemoryMhz), None);
         assert!(frame.metrics.iter().all(|m| m.value.is_finite()));
+    }
+
+    #[test]
+    fn a_table_is_long_enough_for_the_last_field_decoded_from_it() {
+        for (version, index, kind) in [
+            (0x540004, 540, Kind::L3Ccd2Celsius),
+            (0x1e0004, 178, Kind::MemoryMhz),
+            (0x370000, 0x72c / 4, Kind::VddpVolts),
+            (0x621202, 596, Kind::L3Ccd2Celsius),
+        ] {
+            let layout = layouts().iter().find(|l| l.version == version).unwrap();
+            let mut table = vec![f32::NAN; layout.bytes.div_ceil(4)];
+            let value = match kind {
+                Kind::VddpVolts => 0.9,
+                Kind::MemoryMhz => 1600.0,
+                _ => 50.0,
+            };
+            *table.get_mut(index).unwrap() = value;
+            let mut frame = CpuSensors::default();
+            decode(layout, &table, &mut frame, &[]);
+            assert_eq!(frame.value(kind), Some(value), "{version:x}");
+        }
     }
 
     #[test]

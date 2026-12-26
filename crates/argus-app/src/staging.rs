@@ -3,6 +3,7 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
+    time::{Duration, Instant},
 };
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -44,9 +45,61 @@ pub(crate) fn create(path: &Path) -> io::Result<(PathBuf, fs::File)> {
     Err(taken.unwrap_or_else(|| io::Error::from(io::ErrorKind::AlreadyExists)))
 }
 
+/// How long `replace` tries again while another program holds the old file, or
+/// the new one: a virus scanner, a backup or a sync client mostly lets go
+/// within milliseconds, and someone may wait for the save.
+const HELD_PATIENCE: Duration = Duration::from_millis(500);
+/// The pause between two attempts.
+const HELD_RETRY: Duration = Duration::from_millis(20);
+
+/// Puts the finished file of `create` in the place of `path`. On an error the
+/// file of `create` is still there, and so is the old one.
+pub(crate) fn replace(staging: &Path, path: &Path) -> io::Result<()> {
+    let started = Instant::now();
+    replace_waiting(staging, path, |pause| {
+        std::thread::sleep(pause);
+        started.elapsed()
+    })
+}
+
+/// `wait` pauses between two attempts and returns the time passed since the
+/// first.
+fn replace_waiting(
+    staging: &Path,
+    path: &Path,
+    mut wait: impl FnMut(Duration) -> Duration,
+) -> io::Result<()> {
+    let mut passed = Duration::ZERO;
+    loop {
+        match fs::rename(staging, path) {
+            Err(error) if passed < HELD_PATIENCE && may_be_held(&error, path) => {
+                passed = wait(HELD_RETRY);
+            }
+            done => return done,
+        }
+    }
+}
+
+/// Windows reports a file another program has open as either of two errors.
+/// One that is read-only, or a folder of that name, does not go away.
+#[cfg(windows)]
+fn may_be_held(error: &io::Error, path: &Path) -> bool {
+    use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, WIN32_ERROR};
+    let code = |known: WIN32_ERROR| error.raw_os_error() == i32::try_from(known.0).ok();
+    code(ERROR_SHARING_VIOLATION)
+        || code(ERROR_ACCESS_DENIED)
+            && fs::metadata(path).map_or(true, |old| old.is_file() && !old.permissions().readonly())
+}
+
+/// Elsewhere an open file can be replaced.
+#[cfg(not(windows))]
+fn may_be_held(_: &io::Error, _: &Path) -> bool {
+    false
+}
+
 /// How long a temporary file of `create` may stay before a later write takes
 /// it for one a crash or a power loss left: a write lasts milliseconds.
-const STALE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+const STALE: Duration = Duration::from_secs(10 * 60);
 
 /// Removes the temporary files of `create` for `path` that writes cut short
 /// left beside it, as each name is used once and none is written again.
@@ -90,8 +143,70 @@ fn is_staging(name: &str, file: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{create, is_staging};
+    use super::{HELD_PATIENCE, create, is_staging, replace_waiting};
     use std::io::Write;
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::time::Duration;
+
+    #[test]
+    fn a_file_another_program_holds_for_a_moment_is_still_replaced() {
+        let directory = crate::test_dir::TestDir::new("staging-held");
+        let target = directory.path().join("settings.json");
+        let read_only_sharing = || {
+            std::fs::File::options()
+                .read(true)
+                .share_mode(windows::Win32::Storage::FileSystem::FILE_SHARE_READ.0)
+                .open(&target)
+                .unwrap()
+        };
+        std::fs::write(&target, b"old").unwrap();
+        let (staging, mut file) = create(&target).unwrap();
+        file.write_all(b"new").unwrap();
+        drop(file);
+
+        // Held throughout: an error in the end, and both files as they were.
+        let held = read_only_sharing();
+        let mut passed = Duration::ZERO;
+        let refused = replace_waiting(&staging, &target, |pause| {
+            passed += pause;
+            passed
+        });
+        assert!(refused.is_err());
+        assert!(passed >= HELD_PATIENCE);
+        assert_eq!(std::fs::read(&target).unwrap(), b"old");
+        assert_eq!(std::fs::read(&staging).unwrap(), b"new");
+        drop(held);
+
+        // Let go during the first pause.
+        let mut held = Some(read_only_sharing());
+        let mut pauses = 0;
+        replace_waiting(&staging, &target, |pause| {
+            pauses += 1;
+            held = None;
+            pause
+        })
+        .unwrap();
+        assert_eq!(pauses, 1);
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
+        assert!(!staging.exists());
+    }
+
+    #[test]
+    fn a_folder_or_a_read_only_file_in_the_way_is_reported_at_once() {
+        let directory = crate::test_dir::TestDir::new("staging-refused");
+        let target = directory.path().join("settings.json");
+        let (staging, file) = create(&target).unwrap();
+        drop(file);
+        std::fs::create_dir(&target).unwrap();
+        std::fs::write(target.join("inside"), b"").unwrap();
+        let mut pauses = 0;
+        let refused = replace_waiting(&staging, &target, |pause| {
+            pauses += 1;
+            pause
+        });
+        assert!(refused.is_err());
+        assert_eq!(pauses, 0);
+    }
 
     #[test]
     fn only_temporary_names_of_the_same_file_are_swept() {

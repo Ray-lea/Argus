@@ -13,9 +13,8 @@ import { MARK_END, MARK_START, badgePath, readmeBlock, readmes, states, themes }
 const root = resolve(import.meta.dirname, "..");
 const out = join(root, "docs/images/languages");
 
-// Find the marker block (or the legacy plain-text language line on first run)
-// in every README before writing anything.
-const LEGACY_LINE = /简体中文[\s\S]*Português \(Brasil\)/;
+// Find the marker block in every README before writing anything. A README for
+// a new language starts as a copy of an existing one, with the markers.
 const edits = [];
 for (const { lang, file } of readmes) {
   const path = join(root, file);
@@ -24,17 +23,8 @@ for (const { lang, file } of readmes) {
   const block = readmeBlock(lang).replace(/\n/g, eol);
   const start = raw.indexOf(MARK_START);
   const end = raw.indexOf(MARK_END);
-  let next;
-  if (start >= 0 && end > start) {
-    next = raw.slice(0, start) + block + raw.slice(end + MARK_END.length);
-  } else {
-    const lines = raw.split(/\r?\n/);
-    const at = lines.flatMap((line, i) => (LEGACY_LINE.test(line) ? [i] : []));
-    if (at.length !== 1) throw Error(t(`${file} 中找到 ${at.length} 处语言导航行，应为 1 处`, `${file} has ${at.length} language navigation lines, expected 1`));
-    lines[at[0]] = block;
-    next = lines.join(eol);
-  }
-  edits.push([path, next]);
+  if (start < 0 || end < start) throw Error(t(`${file} 缺少语言导航的标记 ${MARK_START} 与 ${MARK_END}`, `${file} lacks the language navigation markers ${MARK_START} and ${MARK_END}`));
+  edits.push([path, raw.slice(0, start) + block + raw.slice(end + MARK_END.length)]);
 }
 
 const { Browser } = await import(pathToFileURL(join(root, "website/scripts/browser.mjs")).href);

@@ -13,7 +13,6 @@ export const WINGET_SCHEMA = "1.28.0";
 export const WINGET_DEFAULT_LOCALE = "en-US";
 export const WINGET_LOCALES = ["en-US", "zh-CN"];
 export const MINIMUM_OS_VERSION = "10.0.19045.0";
-export const SCOOP_NAME = "argus";
 export const WINGET_MAX_RELEASE_NOTES = 10_000;
 
 // Some hosted validators compare schema URLs against an older embedded schema.
@@ -55,7 +54,7 @@ const WINGET_DESCRIPTIONS = {
       "- Performance: per-core CPU (P-cores/E-cores, frequency, temperature, power), memory, disks, network, GPU, and battery.",
       "- History: record and inspect resource usage and top processes over custom time ranges.",
       "- Tools: file lock lookup, TCP/UDP port connections, Windows services, startup apps and scheduled tasks, and optional read-only MCP access for local AI clients.",
-      "- Integration: system tray, desktop and taskbar monitors, Mica backdrop, 14 interface languages, optional privileged service, and optional Task Manager replacement.",
+      "- Integration: system tray, desktop and taskbar monitors, Mica backdrop, 15 interface languages, optional privileged service, and optional Task Manager replacement.",
     ].join("\n"),
     packageUrl: `${PACKAGE_ORIGIN}/en/`,
     privacyUrl: `${PACKAGE_ORIGIN}/en/privacy/`,
@@ -72,7 +71,7 @@ const WINGET_DESCRIPTIONS = {
       "- 性能：展示 CPU 每核心（性能核／能效核、频率、温度、功耗）、内存、磁盘、网络、GPU 与电池数据。",
       "- 历史回溯：持续记录资源负载，可按时间范围查看任意时段最忙的进程。",
       "- 实用工具：文件占用查询、连接与端口管理、服务与启动项（含计划任务）管理，以及可选的本机 AI 客户端只读 MCP 访问。",
-      "- 系统集成：托盘图标、桌面与任务栏监控、Mica 材质、14 种界面语言、可选特权服务与系统任务管理器替换。",
+      "- 系统集成：托盘图标、桌面与任务栏监控、Mica 材质、15 种界面语言、可选特权服务与系统任务管理器替换。",
     ].join("\n"),
     packageUrl: `${PACKAGE_ORIGIN}/`,
     privacyUrl: `${PACKAGE_ORIGIN}/privacy/`,

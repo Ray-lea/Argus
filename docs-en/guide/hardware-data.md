@@ -42,7 +42,7 @@ Readings include overall and per-logical-processor speed plus per-core actual cl
 
 Overall CPU speed and logical-processor speeds usually use the same raw counters as Windows 10 Task Manager, computed between consecutive samples with standard permissions.
 
-On Intel hybrid processors with Kernel sensors enabled, if every core has complete effective-clock and C0 readings and each core's active residency is at least 0.5%, Argus prefers active-time frequency (shared across sibling threads of the same physical core), falling back to Windows readings across the whole set otherwise.
+On Intel hybrid processors with Kernel sensors enabled, Argus prefers active-time frequency. Cores with active residency below 0.5% or without a valid effective clock use the actual frequency from the same read instead. Sibling threads of the same physical core share the reading. When a core has neither reading, or the core topology does not match, the whole set falls back to Windows readings.
 
 Fallbacks when direct readings are missing:
 
@@ -63,13 +63,13 @@ Intel Core Ultra low-power efficiency cores (LP E-cores) are distinguished from 
 
 CPU temperature comes from internal processor sensors and requires **Settings → Permissions → Kernel sensors**; when disabled or unavailable, status labels and action links appear as described in [Hints when readings are missing](settings/kernel-sensors.md#hints-when-readings-are-missing). The Performance page labels the active source, and the temperature curve records whichever reading each sample used: package temperature first, then highest core temperature.
 
-On AMD Ryzen and Threadripper, brief misses in package, Tctl, or CCD temperatures hold their last valid reading for up to 3 seconds.
+On AMD Ryzen and Threadripper, brief misses in package, Tctl, or CCD temperatures hold their last valid reading for up to 3 seconds; in the tray or when minimized, the sampling interval is longer, and a single miss still keeps the previous reading.
 
 If the source or hottest core changes, existing curve history is preserved; missing readings leave gaps in the curve while keeping earlier history until it scrolls out of range.
 
 #### CPU Power
 
-Argus pauses reading Windows energy meters while the system suspends—pausing earlier when the display turns off on Modern Standby PCs—and rebuilds baselines on resume, during which those power readings may briefly show as missing.
+Argus [pauses sampling](settings/data.md#refresh-intervals) while the system suspends, pausing earlier when the display turns off on Modern Standby PCs. On resume, Windows energy meters need to rebuild their baselines, during which those power readings may briefly show as missing.
 
 The Overview prefers package power and falls back to core power. CPU Details plots package and core power separately, while integrated GPU power appears on the GPU page. Sleep and abnormal energy deltas reset baselines, and 0 W readings are distinguished from missing data.
 
@@ -111,6 +111,8 @@ Sources for disk metrics:
 #### Disk Temperature
 
 Argus displays temperature for NVMe, SATA, and ATA drives managed by Windows inbox storage drivers whenever the drive reports it. Drives behind vendor storage drivers (Intel RST/VMD, vendor NVMe, or RAID drivers) and drives on USB, SCSI, or SAS buses are not queried for temperature; see [Storage driver restrictions](../architecture/core/hardware.md#storage-driver-restrictions).
+
+When an NVMe disk does not answer Windows' temperature query, Argus reads the temperature and warning temperature from its health log instead, matching the readings in disk details.
 
 Spun-down or powered-off disks are not queried until active again. Mechanical HDDs refresh temperature only after I/O activity, holding the last reading while idle so Windows can spin them down according to power settings.
 
@@ -184,7 +186,7 @@ Temperature, fan speed, clocks, and voltage appear when supported by the driver 
 - **Intel**: Effective clock, VRAM temperature and voltage, VR temperature, and VRAM read/write bandwidth (from direct driver readings or cumulative byte and device-time deltas).
 - **NVIDIA**: Driver-reported VRAM temperature, clock policies, current PCIe generation and width, TX/RX rates (GPU-centric, averaged over 20 ms by the driver; link generation may drop in power-saving states), and device replay counter:
   - **Thermal headroom**: Degrees remaining before thermal throttling begins, as reported by the driver.
-  - **Clock slowdown time**: Cumulative seconds since Argus started during which the driver reduced clocks due to power cap, thermal limit (driver or hardware), or hardware power brake—capturing brief throttling missed by point-in-time clock policies (resetting from the new baseline if the driver counter resets, such as on driver reload).
+  - **Clock slowdown time**: Cumulative seconds since Argus started during which the driver reduced clocks due to power cap, thermal limit (driver or hardware), or hardware power brake—capturing brief throttling missed by point-in-time clock policies. Some drivers keep adding to the counters even when clock policies report no throttling and power is far below the cap, so Argus counts only periods for which the clock policy reported the corresponding reason on either the earlier or later sample; for periods where neither sample reported it, the increment is counted only if, after 30 accumulated seconds, it does not exceed half of that time. When the driver counter resets (such as on driver reload), the accumulated time is kept and counting continues from the new value.
 
 #### Low-Power GPUs
 
@@ -230,6 +232,10 @@ Speeds are shown in MT/s: configured speed and configured voltage reflect active
 **Live memory timings** come from currently programmed memory-controller registers in clock cycles (`MC` and `CH` for Intel controllers and channels, `UMC` for AMD memory controllers). `tCL`, `tRCD`, `tRP`, and `tRAS` represent CAS latency, RAS-to-CAS delay, row precharge time, and minimum row active time (`tRCDRD` and `tRCDWR` split when read/write delays differ), with additional timings shown as supported; see [Hardware collection](../architecture/core/hardware.md).
 
 **Memory temperatures** come from DDR4 TSOD or DDR5 SPD5118 sensors. Because sensor addresses have no universal mapping to SMBIOS slot numbers, temperatures are listed by sensor type and address. When memory is soldered onboard, lacks thermal sensors, has thermal polling disabled by firmware, or sits on an inaccessible bus, firmware slot details remain available.
+
+Intel server and HEDT platforms (X99, X299, W790, and the corresponding Xeons) do not provide memory temperatures: on these platforms the DIMM temperature sensors connect to the processor's memory controller, and Argus does not read that bus.
+
+When other monitoring software briefly holds the bus or a single read fails, each DIMM keeps its last reading from within 10 seconds. After more than 10 seconds of consecutive failures, Argus releases the bus and searches for sensors again 1 minute later.
 
 ## System Compatibility
 

@@ -87,13 +87,15 @@ fn run(root: &Path, name: &str, budget: u64, apply: bool, now: SystemTime) -> io
         return Ok(());
     }
     let lock = fs::read_to_string(root.join("Cargo.lock"))?;
-    let locked = scan::versions(&lock);
-    if locked.is_empty() {
+    let locked = scan::Lock::parse(&lock);
+    if locked.versions.is_empty() {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    let mut entries = scan::inventory(&dir, &locked);
+    let entries = scan::inventory(&dir, &locked);
     let total = entries.iter().map(|e| e.state.bytes).sum::<u64>();
-    let candidates = scan::plan(&mut entries, budget, now);
+    let candidates = scan::plan(&entries, budget, now);
+    // Counted for the report, whatever the mode: never among the candidates.
+    let superseded = scan::superseded(&entries, &candidates, budget, now);
     let mut by_reason = [0u64; 3];
     let mut removed = 0u64;
     for (e, reason) in &candidates {
@@ -128,11 +130,13 @@ fn run(root: &Path, name: &str, budget: u64, apply: bool, now: SystemTime) -> io
         }
     }
     println!(
-        "{total} {} {} {} {} {count} {removed}",
+        "{total} {} {} {} {} {count} {removed} {} {}",
         candidates.len(),
         by_reason[0],
         by_reason[1],
-        by_reason[2]
+        by_reason[2],
+        superseded.len(),
+        superseded.iter().map(|e| e.state.bytes).sum::<u64>()
     );
     Ok(())
 }

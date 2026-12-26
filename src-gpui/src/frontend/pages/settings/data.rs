@@ -222,8 +222,11 @@ impl Desktop {
         )
     }
 
-    /// A background interval's card. While the interval does not apply (the
-    /// desktop or taskbar monitor keeps sampling at the refresh interval,
+    /// A background interval's card, its description saying when it applies
+    /// (`sampler::WindowState`): minimized to the taskbar, or closed to the
+    /// background or hidden in the tray, so the two are not taken for each
+    /// other. While the interval does not apply (the desktop or taskbar
+    /// monitor keeps sampling at the refresh interval,
     /// `shell::sampling_state`), its drop-down is faded and a note under the
     /// description says which monitor and how often it samples instead. The
     /// note unfolds and folds away as a monitor turns on and off, saying
@@ -240,7 +243,7 @@ impl Desktop {
         let superseded = self.background_superseded(away);
         let select = self.background_select(place, away, superseded.is_some(), cx);
         let title = label(&format!("settings.data.{away}.title"));
-        let desc_text = label("settings.data.background.desc");
+        let desc_text = label(&format!("settings.data.{away}.desc"));
         let note = SharedString::from(format!("{place}-{id}-pace"));
         let last = window
             .use_keyed_state(SharedString::from(format!("{note}-last")), cx, |_, _| {

@@ -14,12 +14,13 @@ mod pch;
 mod smn;
 mod smu;
 pub(super) use smu::Traffic as SmuTraffic;
+pub(super) mod smu_sample;
 mod telemetry;
 
 use crate::platform::locks::{Bus, BusLock};
 use crate::util::Handle;
 use argus_core::hardware::{
-    CoreTemperature, CpuMetricKind, CpuSensorSource, CpuSensors, SensorState,
+    CoreTemperature, CpuMetricKind, CpuSensorSource, CpuSensors, SensorState, UnsupportedCpu,
 };
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
@@ -269,6 +270,59 @@ impl Identity {
     }
 }
 
+/// Why the processor's readers could not open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Closed {
+    state: SensorState,
+    unsupported: Option<UnsupportedCpu>,
+}
+
+impl Closed {
+    pub fn frame(self) -> CpuSensors {
+        CpuSensors {
+            unsupported_cpu: self.unsupported,
+            ..CpuSensors::unavailable(self.state)
+        }
+    }
+}
+
+impl From<SensorState> for Closed {
+    fn from(state: SensorState) -> Self {
+        Self {
+            state,
+            unsupported: None,
+        }
+    }
+}
+
+impl From<UnsupportedCpu> for Closed {
+    fn from(reason: UnsupportedCpu) -> Self {
+        Self {
+            state: SensorState::Unsupported,
+            unsupported: Some(reason),
+        }
+    }
+}
+
+/// The module that reads this processor, or why none does.
+fn module_for(id: Option<Identity>, sockets: u32) -> Result<(Identity, &'static [u8]), Closed> {
+    let id = id.ok_or(UnsupportedCpu::Vendor)?;
+    let blob = match (id.intel, id.family) {
+        (true, 6) => INTEL,
+        (false, 0x10..=0x16) => AMD_OLD,
+        (false, 0x17..=0x1a) => AMD_ZEN,
+        _ => return Err(UnsupportedCpu::Family.into()),
+    };
+    // AMD's SMN module addresses node 0. Do not mislabel a socket as the
+    // whole machine on configurations outside the consumer single socket.
+    match sockets {
+        1 => Ok((id, blob)),
+        // Windows did not say how many there are.
+        0 => Err(SensorState::Unsupported.into()),
+        _ => Err(UnsupportedCpu::Sockets.into()),
+    }
+}
+
 pub(super) struct CpuReader {
     module: Module,
     id: Identity,
@@ -291,28 +345,17 @@ impl CpuReader {
         Identity::current().is_some_and(|id| id.intel && id.family == 6)
     }
 
-    pub fn open() -> Result<Self, SensorState> {
+    pub fn open() -> Result<Self, Closed> {
         Self::open_with_cores(true)
     }
 
-    pub fn open_package() -> Result<Self, SensorState> {
+    pub fn open_package() -> Result<Self, Closed> {
         Self::open_with_cores(false)
     }
 
-    fn open_with_cores(with_cores: bool) -> Result<Self, SensorState> {
-        let id = Identity::current().ok_or(SensorState::Unsupported)?;
-        let blob = match (id.intel, id.family) {
-            (true, 6) => INTEL,
-            (false, 0x10..=0x16) => AMD_OLD,
-            (false, 0x17..=0x1a) => AMD_ZEN,
-            _ => return Err(SensorState::Unsupported),
-        };
+    fn open_with_cores(with_cores: bool) -> Result<Self, Closed> {
         let info = argus_core::hardware::cpu_info();
-        // AMD's SMN module addresses node 0. Do not mislabel a socket as the
-        // whole machine on configurations outside the consumer single socket.
-        if info.sockets != 1 {
-            return Err(SensorState::Unsupported);
-        }
+        let (id, blob) = module_for(Identity::current(), info.sockets)?;
         let module = Module::open(blob)?;
         let processors: Vec<_> = (0..unsafe { GetActiveProcessorGroupCount() })
             .flat_map(|group| {
@@ -373,6 +416,7 @@ impl CpuReader {
                 readers.sample(&mut frame);
             }
         } else {
+            frame.reference_started = Some(started);
             self.telemetry.resolve_smu_mapping(&self.module);
             self.amd(&mut frame);
             self.telemetry
@@ -415,9 +459,13 @@ impl CpuReader {
                 .module
                 .msr(unit_register)
                 .map_or(0.0, |unit| energy_unit(self.id, unit as u32));
-            frame.package_watts =
-                self.energy
-                    .sample(self.module.msr(energy_register), scale, Instant::now());
+            let energy = self.module.msr(energy_register);
+            let now = Instant::now();
+            let interval = self.energy.interval_ms(now);
+            frame.package_watts = self.energy.sample(energy, scale, now);
+            if frame.package_watts.is_some() {
+                frame.package_interval_ms = interval;
+            }
         }
     }
 
@@ -656,6 +704,27 @@ mod tests {
         }
     }
     #[test]
+    fn a_processor_without_a_module_says_why() {
+        let id = |intel, family| {
+            Some(Identity {
+                intel,
+                family,
+                model: 1,
+                thermal: 0,
+            })
+        };
+        let why = |id, sockets| module_for(id, sockets).err().unwrap().unsupported;
+        assert!(module_for(id(true, 6), 1).is_ok());
+        assert!(module_for(id(false, 0x19), 1).is_ok());
+        assert_eq!(why(None, 1), Some(UnsupportedCpu::Vendor));
+        assert_eq!(why(id(true, 15), 1), Some(UnsupportedCpu::Family));
+        assert_eq!(why(id(false, 0x1b), 1), Some(UnsupportedCpu::Family));
+        assert_eq!(why(id(true, 6), 2), Some(UnsupportedCpu::Sockets));
+        // An unknown number of processors is no property of the hardware.
+        assert_eq!(why(id(true, 6), 0), None);
+    }
+
+    #[test]
     fn affinity_is_restored_without_administrator_access() {
         use windows::Win32::System::Threading::GetThreadGroupAffinity;
         let mut before = GROUP_AFFINITY::default();
@@ -733,5 +802,91 @@ mod tests {
         };
         assert_eq!(energy_unit(core, 16 << 8), 1.0 / 65536.0);
         assert_eq!(energy_unit(atom, 16 << 8), 0.065536);
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::telemetry::CoreSampler;
+    use super::*;
+    use std::hint::black_box;
+    use std::time::Duration;
+
+    /// Power tables, model-specific registers and memory controllers of a
+    /// processor nobody has tested.
+    #[test]
+    fn fuzz_sensor_registers() {
+        argus_fuzz::Fuzz::values("service-sensors")
+            .longest(12 << 10)
+            .run(|input| {
+                let mut s = argus_fuzz::Source::new(input);
+                let id = Identity {
+                    intel: s.bool(),
+                    family: *s.pick(&[6, 0x15, 0x16, 0x17, 0x19, 0x1a]),
+                    model: s.u8().into(),
+                    thermal: s.u32(),
+                };
+                let slots = s.below(24);
+                let cores: Vec<_> = (0..s.below(20))
+                    .map(|core| {
+                        CoreSampler::fixture(core as u32, (core * 3 + slots) % 40, core as u8)
+                    })
+                    .collect();
+                let table: Vec<f32> =
+                    s.list(900, |s| if s.bool() { s.near(200.) } else { s.f32() });
+                let mut frame = smu::fuzz(&table, &cores);
+                for version in [0x620205, 0x620105, 0x540104, 0x380905, s.u32()] {
+                    known_smu::decode(version, &table, &mut frame, &cores);
+                    let words: Vec<u32> = table.iter().map(|v| v.to_bits()).collect();
+                    black_box(smu::candidate_metrics(version, &words));
+                }
+                known_smu::percentages(&mut frame);
+                let ids = s.list(20, |s| s.usize() % 24);
+                let fuses = s.list(3, |s| s.u32());
+                if let Some(lanes) = telemetry::core_slots(&ids, &fuses) {
+                    assert!(lanes.iter().all(|lane| *lane < 16));
+                }
+                let raw = s.u64();
+                telemetry::fuzz(raw, s.f64(), s.f64());
+                black_box(intel::limits(raw, id.thermal, s.bool()));
+                black_box((
+                    counters::intel_vid(id, raw),
+                    counters::amd_clock(id.family, raw, s.f32()),
+                ));
+                black_box((
+                    counters::legacy_vid(id, raw, true),
+                    counters::legacy_vid(id, raw, false),
+                ));
+                igpu::fuzz(|| s.option(argus_fuzz::Source::u32));
+                pch::fuzz(raw);
+                memory::fuzz(id.model, || s.option(argus_fuzz::Source::u64));
+                let at = Instant::now();
+                let mut energy = counters::EnergyCounter::default();
+                let mut clock = counters::ClockCounter::default();
+                let mut temperatures = smn::Temperatures::new(id, s.f32());
+                for step in 0..4 {
+                    let now = at + Duration::from_millis(u64::from(s.u8()) * step * 40);
+                    black_box(energy.sample(
+                        s.option(argus_fuzz::Source::u64),
+                        s.f64(),
+                        at.max(now),
+                    ));
+                    black_box(clock.sample(
+                        s.option(argus_fuzz::Source::u64),
+                        s.option(argus_fuzz::Source::u64),
+                        s.option(argus_fuzz::Source::f32),
+                        now,
+                    ));
+                    temperatures.sample(&mut frame, now, |_| s.option(argus_fuzz::Source::u32));
+                }
+                black_box(crate::platform::dimm::decode_ddr4_tsod(raw as u16));
+                black_box(crate::platform::dimm::decode_ddr5_spd5118_temp(
+                    raw as u8,
+                    (raw >> 8) as u8,
+                ));
+                // What the pipe carries must be readable again.
+                let sent = serde_json::to_vec(&frame).unwrap();
+                serde_json::from_slice::<CpuSensors>(&sent).unwrap();
+            });
     }
 }

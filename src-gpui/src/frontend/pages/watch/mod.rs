@@ -318,6 +318,7 @@ impl Desktop {
                             .text_color(p.ink)
                             .child(watch.name.clone()),
                     )
+                    .children(self.watched_marks(watch))
                     .child(self.watch_status_pill(state, waiting))
                     .when(live_runs > 1, |d| {
                         d.child(
@@ -419,7 +420,7 @@ impl Desktop {
                     last.unwrap_or(0)
                 };
                 let duration = first
-                    .map(|first| super::history::duration_label((end - first).max(0)))
+                    .map(|first| units::duration_label((end - first).max(0)))
                     .unwrap_or_else(|| label("format.missing"));
                 let stamp = |ts: Option<i64>| {
                     ts.map(|ts| date_time(ts as f64))
@@ -440,22 +441,13 @@ impl Desktop {
                     .text_size(theme::font(13.))
                     .font_features(theme::tabular())
                     .text_color(p.ink)
-                    .when(selected, |d| d.bg(p.accent.opacity(0.12)))
+                    .when(selected, |d| d.bg(p.accent.opacity(theme::SELECTED_TINT)))
                     .when(!selected, |d| {
                         d.cursor_pointer().hover(move |s| s.bg(p.hover))
                     })
-                    // The run drawn: an accent bar at the row's start.
+                    // The run drawn: the selection mark at the row's start.
                     .when(selected, |d| {
-                        d.child(
-                            div()
-                                .absolute()
-                                .left(px(4.))
-                                .top(px(7.))
-                                .bottom(px(7.))
-                                .w(px(3.))
-                                .rounded_full()
-                                .bg(p.accent),
-                        )
+                        d.child(widgets::selection_mark(p.accent).left(px(4.)))
                     })
                     .child(
                         div()

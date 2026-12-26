@@ -2,7 +2,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { languages } from "../src/lib/languages.ts";
-import { exact, patterns } from "../src/components/replica/i18n/en.ts";
+import { exact, patterns, plurals } from "../src/components/replica/i18n/en.ts";
 import { repoRoot, websiteRoot, contentDir, putIfChanged } from "./paths.mjs";
 
 const forms = new Set(["one", "few", "many", "other"]);
@@ -53,7 +53,7 @@ export async function prepareReplicaCatalogs({ strict = true } = {}) {
     .sort((a,b) => b[1].replace(/\{\w+\}/g, "").length - a[1].replace(/\{\w+\}/g, "").length)
     .map(([key, value]) => ({ key, ...pattern(value) }));
   const tagOf = id => languages.find(item => item.id === id).tag;
-  const all = { zh: { exact: {}, patterns: [], ...(await formats(tagOf("zh"))) }, en: { exact, patterns, ...(await formats(tagOf("en"))) } }, missing = new Set();
+  const all = { zh: { exact: {}, patterns: [], ...(await formats(tagOf("zh"))) }, en: { exact, patterns, plurals, ...(await formats(tagOf("en"))) } }, missing = new Set();
   for (const { id, tag } of languages.filter(item => !["zh", "en"].includes(item.id))) {
     const app = await appCatalog(tag), messages = JSON.parse(await readFile(join(websiteRoot, "src/locales", id + ".json"), "utf8"));
     const dictionary = { exact: {}, patterns: [], plurals: {}, ...(await formats(tag)) };

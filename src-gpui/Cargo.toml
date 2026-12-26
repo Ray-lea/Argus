@@ -10,15 +10,24 @@ repository.workspace = true
 homepage.workspace = true
 default-run = "argus"
 
+# No doc examples and no tests in main.rs: scripts/tests/rust-test-targets.test.mjs
+# holds them to that.
 [lib]
 name = "argus_native"
+doctest = false
+
+[[bin]]
+name = "argus"
+path = "src/main.rs"
+test = false
 
 [dependencies]
 argus-core = { path = "../crates/argus-core" }
 argus-service = { path = "../crates/argus-service" }
 argus-app = { path = "../crates/argus-app" }
+argus-plugin = { path = "../crates/argus-plugin" }
 argus-view-logic = { path = "../crates/argus-view-logic" }
-gpui-kit = { version = "=0.12.0", features = ["profiler"] }
+gpui-kit = { version = "=1.0.0", features = ["profiler"] }
 anyhow = "1"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
@@ -42,17 +51,24 @@ futures-util = "0.3"
 time = { version = "0.3", features = ["parsing", "local-offset"] }
 rfd = "0.18"
 tempfile = "3"
+# Not used directly: with the features other members ask for, building argus
+# alone shares its dependencies with the workspace (scripts/feature-sharing.mjs).
+digest = { version = "0.11", features = ["mac"] }
 
 [target.'cfg(windows)'.dependencies]
-gpui_windows = { package = "gpui-pre-windows", version = "=0.3.15", default-features = false }
+gpui_windows = { package = "gpui_platform_windows", version = "=0.3.0", default-features = false, features = ["d3d11"] }
+# Not used directly, as `digest` above.
+windows-sys = { version = "0.61.2", features = ["Win32_System_SystemServices"] }
 
 [dev-dependencies]
+argus-fuzz = { path = "../crates/argus-fuzz" }
 argus-update-signature = { path = "../crates/argus-update-signature", features = ["sign"] }
-gpui_test = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }
+gpui_test = { package = "gpui", version = "=0.3.0", features = ["test-support"] }
 
 [target.'cfg(windows)'.dev-dependencies]
-gpui_windows = { package = "gpui-pre-windows", version = "=0.3.15", features = ["test-support"] }
+gpui_windows = { package = "gpui_platform_windows", version = "=0.3.0", features = ["test-support"] }
 
 [build-dependencies]
 embed-resource = "3"
+miniz_oxide = "0.9.1"
 serde_json = "1"

@@ -105,10 +105,11 @@ Before spawning the isolated process, the probe sets a 2 GiB commit limit on the
 
 ### Measurement Scenarios
 
-`tools/window-probe/scenarios` provides seven preset scenario files. The following four pair with `--fixture tools/window-probe/fixtures/desktop.json --stream-fixture`:
+`tools/window-probe/scenarios` provides eight preset scenario files. The following five pair with `--fixture tools/window-probe/fixtures/desktop.json --stream-fixture`:
 
 - `process-scroll.json`: Continuously scrolls up and down via mouse wheel in Apps and List views on the Processes page while advancing samples mid-phase.
 - `sampling.json`: Advances samples once per second on the Processes page, CPU overview, and logical-processor view.
+- `treemap.json`: Stays in the Apps and List views and in each metric of the Distribution view on the Processes page, advancing samples once per second.
 - `stationary-pages.json`: Idles on the Processes page, each Performance device, History, Services, and Settings while advancing samples once per second.
 - `high-speed-scroll.json`: High-speed vertical scrolling in both Processes views and a Services page injected with 240 synthetic rows, plus horizontal chart panning and vertical process-table scrolling on the History page.
 

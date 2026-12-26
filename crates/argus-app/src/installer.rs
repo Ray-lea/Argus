@@ -400,7 +400,16 @@ mod native {
                 .is_some_and(|name| name.eq_ignore_ascii_case("argus.exe"))
             && info.Process.ProcessStartTime != FILETIME::default()
             && ![RmService, RmCritical, RmExplorer].contains(&info.ApplicationType)
-            && image.is_some_and(|path| same_path(path, target))
+            && image.is_some_and(|path| names_target(path, target))
+    }
+
+    /// Whether a process's image path names `target`, which `canonicalize`
+    /// resolved. A process started through a short (8.3) name reports its
+    /// image by it, as `C:\PROGRA~1\Argus\argus.exe`: resolved as the target
+    /// was, it names the installed file by its long names.
+    fn names_target(image: &Path, target: &Path) -> bool {
+        same_path(image, target)
+            || std::fs::canonicalize(image).is_ok_and(|image| same_path(&image, target))
     }
 
     fn lockers(target: &Path, log: &mut Journal) -> Result<Vec<Locker>, Failure> {
@@ -1038,6 +1047,12 @@ mod native {
             argus_core::privilege::is_elevated(),
             diagnostics::path(&target)
         ));
+        // Before the instances end: an AI client that starts its bridge again
+        // at once finds the file being replaced and the bridge exits.
+        let installing = crate::installing::hold(&target);
+        if installing.is_none() {
+            log.event("installing mutex unavailable");
+        }
         loop {
             // Argus instances running from the folder end first: replacing the
             // folder moves it aside, which a running program can prevent.
@@ -1085,6 +1100,7 @@ mod native {
         use std::os::windows::process::CommandExt;
         use std::process::{Child, Command, Stdio};
         use std::time::Instant;
+        use windows::Win32::Storage::FileSystem::GetShortPathNameW;
         use windows::Win32::System::Memory::{
             CreateFileMappingW, FILE_MAP_READ, MapViewOfFile, PAGE_READONLY, UnmapViewOfFile,
         };
@@ -1401,6 +1417,88 @@ mod native {
                 info.ApplicationType = kind;
                 assert!(!may_close(&info, Some(target), target));
             }
+        }
+
+        #[test]
+        #[ignore = "subprocess fixture, run by a parent test"]
+        fn running_instance_fixture() {
+            // The running program holds its own image, as an Argus in the
+            // tray holds the installed argus.exe.
+            let directory = PathBuf::from(std::env::var_os("ARGUS_INSTALLER_TEST_DIR").unwrap());
+            std::fs::write(directory.join("ready"), b"").unwrap();
+            std::thread::sleep(Duration::from_secs(180));
+        }
+
+        /// The short (8.3) name of `path`, where the volume made one.
+        fn short_name(path: &Path) -> Option<PathBuf> {
+            let long: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+            let mut buffer = vec![0u16; 32768];
+            let size =
+                unsafe { GetShortPathNameW(PCWSTR(long.as_ptr()), Some(&mut buffer)) } as usize;
+            (size > 0 && size < buffer.len())
+                .then(|| PathBuf::from(OsString::from_wide(&buffer[..size])))
+                .filter(|short| short.as_path() != path)
+        }
+
+        #[test]
+        fn an_instance_started_through_a_short_name_is_closed() {
+            // Started through a short name, a process reports its image by
+            // it, as `C:\PROGRA~1\Argus\argus.exe`: it is still the installed
+            // program. A folder name with spaces has a short name.
+            let directory = scratch("argus installer short name test");
+            let target = directory.join("argus.exe");
+            std::fs::copy(std::env::current_exe().unwrap(), &target).unwrap();
+            let Some(short) = short_name(&target) else {
+                eprintln!("skipped: this volume makes no short names");
+                std::fs::remove_dir_all(directory).unwrap();
+                return;
+            };
+            let mut child = Fixture(
+                Command::new(&short)
+                    .args([
+                        "--exact",
+                        &format!(
+                            "{}::running_instance_fixture",
+                            module_path!().split_once("::").unwrap().1
+                        ),
+                        "--ignored",
+                        "--nocapture",
+                    ])
+                    .env("ARGUS_INSTALLER_TEST_DIR", &directory)
+                    // DETACHED_PROCESS: no console, as argus.exe has none.
+                    // The Restart Manager asks a console program to close
+                    // with Ctrl+C and gives it 30 s, and that Ctrl+C may end
+                    // it before its answer is read.
+                    .creation_flags(0x8)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .unwrap(),
+            );
+            let until = Instant::now() + Duration::from_secs(60);
+            while !directory.join("ready").exists() {
+                assert!(Instant::now() < until, "the instance did not start");
+                assert!(child.0.try_wait().unwrap().is_none());
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            let mut log = Journal::new();
+            let result = prepare(&target, &mut log);
+            let path = log.path.clone().unwrap();
+            drop(log);
+            let recorded = std::fs::read_to_string(&path).unwrap();
+            assert!(result.is_ok(), "the instance was left running:\n{recorded}");
+            assert!(recorded.contains("close_allowed=true"));
+            assert!(recorded.contains("stage=RmShutdown(Argus processes only); success"));
+            // Before the fixture would end by itself.
+            let until = Instant::now() + Duration::from_secs(60);
+            while child.0.try_wait().unwrap().is_none() {
+                assert!(Instant::now() < until, "the instance did not exit");
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            drop(child);
+            std::fs::remove_file(path).unwrap();
+            std::fs::remove_dir_all(directory).unwrap();
         }
 
         #[test]

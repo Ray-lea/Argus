@@ -35,7 +35,7 @@ The **Configuration file** card under **Settings → Import and export** saves s
 
 The following machine-, installation-, or privacy-specific items are excluded from export and keep their existing local values on import:
 
-- Recorded history data and the history folder
+- Recorded history data and the history folder, plus the categories and name marks the History page remembers for programs it saw running
 - **Start when signing in to Windows**, **Run as administrator**, and **Kernel sensors**
 - **Allow AI clients**
 - **Hardware acceleration** and **Rendering GPU**

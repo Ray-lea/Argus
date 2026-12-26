@@ -11,9 +11,6 @@
     "systemTask": "Scheduled task (SYSTEM)",
     "otherTask": "Scheduled task (other user)"
   },
-  "menu": {
-    "copyCommand": "Copy command"
-  },
   "delete": {
     "title": "Delete startup app {name}?",
     "registry": "“{entry}” will be removed from {location}. This cannot be undone; the program itself is kept.",
@@ -37,7 +34,8 @@
   "search": "Search name, publisher or command",
   "column": {
     "publisher": "Publisher",
-    "location": "Location"
+    "location": "Location",
+    "trigger": "Trigger"
   },
   "missing": {
     "label": "File missing",
@@ -68,5 +66,13 @@
     "folder": "Startup folder",
     "package": "App package",
     "task": "Scheduled task"
+  },
+  "trigger": {
+    "boot": "Boot",
+    "logon": "Logon",
+    "time": "Timed",
+    "daily": "Daily",
+    "weekly": "Weekly",
+    "monthly": "Monthly"
   }
 }

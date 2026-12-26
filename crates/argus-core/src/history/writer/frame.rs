@@ -52,7 +52,6 @@ impl V5DayWriter {
             self.system.finish_v5_raw(&self.catalog, &mut sys_roll);
             committed += self.seal_before_frame(&mut deferred, sys_roll)?;
         }
-        stage_mark(STAGE_SYS_ROLL);
 
         let changed_channels = self.map_channels(catalog, w);
         let presence_changed = self.update_presence();
@@ -66,7 +65,6 @@ impl V5DayWriter {
         {
             committed += self.seal_before_frame(&mut deferred, Vec::new())?;
         }
-        stage_mark(STAGE_FRAME_SEAL);
 
         let mut tail_meta = Vec::new();
         if !changed_channels.is_empty() {
@@ -93,10 +91,8 @@ impl V5DayWriter {
 
         let mut names = NewNames::default();
         self.process_rows(w, picked, groups, &mut names);
-        stage_mark(STAGE_PROCESS_ROWS);
 
         // Rows sorted by id (a rare duplicate dropped) for the delta coding of the keep-mask.
-        let t_enc0 = DiagClock::start();
         self.rows_state_buf.sort_unstable_by_key(|(id, _)| *id);
         self.rows_state_buf.dedup_by_key(|row| row.0);
 
@@ -143,7 +139,6 @@ impl V5DayWriter {
             self.values_buf.extend_from_slice(&self.raw_values_backup);
             self.encode_rows(w, groups);
         }
-        stage_mark(STAGE_ENCODE);
 
         // The `.tail` gets the dictionary entries uncompressed, keeping Deflate off the sampler;
         // the worker compresses them for `.hist` when it seals the chunk. Without a `.tail` they
@@ -188,8 +183,6 @@ impl V5DayWriter {
 
         // Before the seal below, so that a quarter's process summary goes with its last chunk.
         self.add_to_roll(w.start, span, groups);
-        diag_max(Diag::SamplerMaxEncodeNs, t_enc0.ns());
-        stage_mark(STAGE_SUMMARIES);
 
         let clock = FrameClock {
             keyframe,
@@ -203,7 +196,6 @@ impl V5DayWriter {
             committed += self.write_direct_frame(tail_meta, clock, quarter_boundary)?;
         } else {
             self.stage_frame(changed_channels, presence_pkt, names, clock);
-            stage_mark(STAGE_TAIL_ENCODE);
             if self.closing_inline {
                 // The stop seals the chunk itself; it takes the quarter's summary from here.
                 if quarter_boundary {
@@ -222,7 +214,6 @@ impl V5DayWriter {
         }
 
         self.trim_scratch();
-        stage_mark(STAGE_SCRATCH);
 
         deferred.finish(&mut self.last_err_path, committed)
     }
@@ -644,11 +635,9 @@ impl V5DayWriter {
                 true
             }
         };
-        stage_mark(STAGE_TAIL_WRITE);
 
         let mut committed = 0;
         if seal_now || tail_failed {
-            let t0 = DiagClock::start();
             let mut sys_roll = Vec::new();
             let mut roll = None;
             if quarter_boundary {
@@ -663,9 +652,7 @@ impl V5DayWriter {
             }
             let res = self.submit_staged_seal(sys_roll, Vec::new(), roll);
             committed = self.note_before_tail(deferred, res)?;
-            diag_max(Diag::SamplerMaxSealSubmitNs, t0.ns());
         }
-        stage_mark(STAGE_SEAL_SUBMIT);
         Ok(committed)
     }
 

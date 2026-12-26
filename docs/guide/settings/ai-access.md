@@ -49,16 +49,23 @@ AI 客户端可调用以下工具：
 | --- | --- |
 | `get_overview` | CPU、内存、磁盘、网络适配器、GPU 与电池的当前读数，进程数量、疑似泄漏，以及历史记录的时间范围 |
 | `list_processes` | 按 CPU、内存、磁盘、网络或 GPU 占用排序的进程，可按名称筛选，或按程序合并 |
-| `get_process` | 单个进程的路径、发布者与版本、父进程与子进程、任务栏窗口标题、资源占用，以及是否以管理员身份运行、已暂停或处于效率模式 |
+| `get_process` | 单个进程的路径、发布者、版本与数字签名、父进程与子进程、任务栏窗口标题、资源占用，以及是否以管理员身份运行、已暂停或处于效率模式 |
 | `list_history_metrics` | 一段时间内记录了哪些读数 |
-| `get_history_series` | 最多 8 项读数在一段时间内的平均值与最大值，最多 200 个点 |
+| `get_history_series` | 最多 8 项读数或指定名称的网卡收发速率在一段时间内的平均值与最大值，最多 200 个点 |
 | `find_history_events` | 历史记录中 CPU、内存、GPU、磁盘、网络占用或 CPU 温度较高的时段，以及占用最多的程序 |
 | `get_history_processes` | 一段时间内各进程的平均或峰值 CPU、峰值内存、磁盘与网络总量、平均 GPU |
+| `get_process_history` | 一个进程的 CPU、内存、磁盘、网络或 GPU 占用在一段时间内的变化，最多 200 个点；已结束的进程也可查询 |
 | `get_history_moment` | 某一时刻记录的系统读数与 CPU 占用最高的进程 |
 | `list_services` | Windows 服务的状态、启动类型与进程 ID，可按状态或名称筛选 |
 | `list_startup_items` | 启动项的名称、发布者、位置、是否启用、更改时是否需要管理员权限及程序路径 |
 
 历史工具读取[数据与历史](data.md)中保存的记录。关闭**记录历史**后，仍可查询已保存的记录。
+
+`get_process_history` 只能查到历史保留的进程。默认每帧只记录占用较高的约 20 个进程，占用较低的进程在部分时段没有读数，或完全查不到。要保留更多进程，在**设置 → 数据与历史**中把**每帧记录的进程**改为约 40 个或全部活跃进程，更改后开始生效，已保存的记录不会补全。
+
+要查看一张网卡的接收与发送速率，可向 `get_history_series` 传入 `{"adapter":"Wi-Fi"}`。名称须与 `list_history_metrics` 在同一时段列出的 `label` 完全一致。结果包含网卡名称与两项速率，单位为字节每秒。
+
+多张网卡同名，或所选时段只记录了接收和发送中的一项时，改用 `keys` 指定所需读数的键，不传 `adapter`。网卡改名后，读数的键保持不变。一次最多查询 8 个键。
 
 Argus 以管理员身份运行时，回答包含 Argus 以该身份读取到的数据，例如普通权限下不可见的计划任务。
 
@@ -86,3 +93,5 @@ Argus 以管理员身份运行时，回答包含 Argus 以该身份读取到的�
 | `Argus did not answer: it answers only programs of the same Windows user that are not sandboxed.` | AI 客户端以其他 Windows 用户身份运行，或运行在沙盒、低完整性级别中 | 以运行 Argus 的用户身份在沙盒外启动 AI 客户端 |
 | `Argus answered in a form this program cannot read.` | 更新后，正在运行的 Argus 与 `argus.exe` 的版本不同 | 重新启动 Argus |
 | `Argus has not taken its first sample yet.` | Argus 刚刚启动 | 稍后重试 |
+
+更新 Argus 期间，安装程序替换 `argus.exe` 前会结束正在运行的桥接进程。AI 客户端随即重新启动的桥接进程向标准错误写入 `argus --mcp: Argus is being updated; connect again once the update is done` 后立即退出，不占用正在替换的程序文件。更新完成后，AI 客户端重新连接即可。

@@ -57,10 +57,12 @@ export const KEYS = [
   "processes:menu.suspend",
   "processes:menu.priorityAndCores",
   "processes:menu.advanced",
-  "processes:menu.cpuSets",
+  "processes:menu.cores",
   "processes:column.io.label",
   "details:section.process",
   ...["realtime", "high", "aboveNormal", "normal", "belowNormal", "idle"].map((k) => `processes:priority.${k}`),
+  "common:goToProcess",
+  "common:edit.copy",
   "common:endProcess",
   "common:endProcessTree",
   "common:efficiencyMode",
@@ -91,7 +93,8 @@ export const KEYS = [
   ...["process", "localPort", "remoteAddress", "remotePort"].map((k) => `connections:column.${k}`),
   "connections:state.listen",
   "connections:state.established",
-  ...["close", "end", "copyLocal", "copyRemote"].map((k) => `connections:menu.${k}`),
+  "connections:menu.end",
+  "connections:menu.close",
   "performance:cpu.utilization",
   "performance:cpu.speed",
   "performance:cpu.power",
@@ -1143,7 +1146,7 @@ function rules(c, m) {
   p.push(group(leafShown, leaf(leafAt, 65, t.accent), { rest: 0 }));
   const PY = 72;
   const items = [{ label: tr("common:endProcess"), hint: "Del", danger: true }, tr("common:endProcessTree"), "-", tr("processes:menu.suspend"), tr("common:efficiencyMode"), { label: tr("processes:menu.priorityAndCores"), sub: true }, { label: tr("processes:menu.advanced"), sub: true }];
-  const tabs = [tr("details:section.process"), tr("processes:column.io.label"), tr("common:resource.memory"), tr("processes:menu.cpuSets")];
+  const tabs = [tr("details:section.process"), tr("processes:column.io.label"), tr("common:resource.memory"), tr("processes:menu.cores")];
   const levels = ["realtime", "high", "aboveNormal", "normal", "belowNormal", "idle"].map((k) => tr(`processes:priority.${k}`));
   const mainWidth = menu(c, 0, 76, items).w;
   const sub = menu(c, 100 + mainWidth, H - 7 * 24 - 12, levels.map((l, i) => (i === 3 ? { label: l, checked: true } : l)), tabs);
@@ -1290,11 +1293,11 @@ function ports(c, m) {
     [8.0, { o: 1 }],
   ]);
   p.push(group(up(5, 1), group(curlShown, rect(8, Y0 + 5 * RH, 424, RH, { rx: 4, fill: t.hoverStrong, cls: m.shown([[3.75, 4.9]], 0.1) }) + both(5)), { y: -4 * RH }));
-  // The connection's menu.
+  // The connection's menu, down to the copy commands.
   const PX = 120;
   const PY = Y0 + RH + 14;
-  const mn = menu(c, PX + 4, PY + 4, [tr("connections:menu.close"), tr("connections:menu.end", { name: "curl.exe" }), "-", tr("connections:menu.copyLocal"), tr("connections:menu.copyRemote")]);
-  const close = mn.rows[0];
+  const mn = menu(c, PX + 4, PY + 4, [tr("common:goToProcess"), { label: tr("connections:menu.end", { name: "curl.exe" }), danger: true }, tr("connections:menu.close"), "-", { label: tr("common:edit.copy"), sub: true }]);
+  const close = mn.rows[2];
   const closeX = mn.x + Math.min(mn.w - 30, 60);
   const open = m.cls([
     [3.78, { o: 0, y: -4 }, "out"],

@@ -108,18 +108,17 @@ impl Desktop {
         if self.overlay.administrator_announced {
             return false;
         }
-        if !self.held.administrator.came() {
+        // Only the status at start counts, as first told: a change may bring
+        // another before this quarter-second clock first runs.
+        let Some(start) = self.held.administrator_at_start.as_ref() else {
             return false;
-        }
-        let Some(error) = self
-            .held
-            .administrator
-            .get()
-            .filter(|status| !status.elevated)
-            .and_then(|status| status.error.as_ref())
+        };
+        let Some(error) = start
+            .error
+            .as_ref()
+            .filter(|_| !start.elevated)
             .map(crate::errors::format_admin_error)
         else {
-            // Only the status at start counts.
             self.overlay.administrator_announced = true;
             return false;
         };
@@ -329,38 +328,10 @@ impl Desktop {
     }
 
     /// The first step's note on a portable copy: concise summary shared with
-    /// the standalone toast (`shell.portable.*`), plus the two download links.
-    fn onboarding_portable(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// the standalone toast (`shell.portable.*`). The installer is at the two
+    /// addresses above it (`onboarding_sources`).
+    fn onboarding_portable(&self) -> AnyElement {
         let p = self.nav.palette;
-        let mut downloads = div().flex().flex_wrap().gap(px(8.)).mt(px(4.));
-        for (id, make) in [
-            (
-                "website",
-                (|| crate::app_command::AppCommand::OpenDownloadPage)
-                    as fn() -> crate::app_command::AppCommand,
-            ),
-            ("github", || {
-                crate::app_command::AppCommand::OpenLatestRelease
-            }),
-        ] {
-            downloads = downloads.child(
-                self.btn(
-                    format!("onboarding-portable-{id}"),
-                    label(&format!("shell.portable.{id}")),
-                    Some("ExternalIcon"),
-                    Tone::Plain,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.request(
-                        make(),
-                        None,
-                        crate::app_command::RequestMeta::default(),
-                        window,
-                        cx,
-                    )
-                })),
-            );
-        }
         div()
             .flex()
             .flex_col()
@@ -392,7 +363,6 @@ impl Desktop {
                     .text_color(p.ink)
                     .child(label("shell.portable.body")),
             )
-            .child(downloads)
             .into_any_element()
     }
 
@@ -463,7 +433,7 @@ impl Desktop {
         let mut body = div().flex().flex_col().gap(px(12.));
         match section {
             "welcome" => {
-                let portable = self.portable().then(|| self.onboarding_portable(cx));
+                let portable = self.portable().then(|| self.onboarding_portable());
                 // The hundred dots form the A, then chart the recent CPU loads.
                 // A portable copy's note takes its room from the mark, which
                 // moves beside the title, so that the step still shows whole
@@ -522,11 +492,7 @@ impl Desktop {
                 );
                 body = body
                     .child(header)
-                    .child(
-                        div()
-                            .text_color(p.muted)
-                            .child(label("onboarding.welcome.body")),
-                    )
+                    .child(self.onboarding_sources(cx))
                     .child(
                         self.onboarding_row(
                             label("settings.language.title"),

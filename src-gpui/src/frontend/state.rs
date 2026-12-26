@@ -35,11 +35,19 @@ pub(in crate::frontend) struct ProcessChromeMeasurement {
 /// details pane sizing, process icons, and window picker tracking.
 pub(in crate::frontend) struct ProcessPageState {
     pub view: ProcessView,
+    /// What the distribution view shows when that view is chosen.
+    pub treemap_mode: TreemapMode,
+    /// The distribution view's box, as last laid out.
+    pub treemap_area: Rc<Cell<Size<Pixels>>>,
+    /// The block under the pointer, by its panel and key: kept by the block's
+    /// own hover, so that it survives a sample reordering the blocks.
+    pub treemap_hovered: Rc<RefCell<Option<String>>>,
     /// The order of each list page, the process list's among them.
     pub sorts: tables::Sorts,
     pub query: String,
     pub queries: HashMap<Page, String>,
     pub search: Entity<InputState>,
+    pub search_suggest: search_suggest::SearchSuggestState,
     pub composing: Option<type_search::ComposedSearch>,
     pub expanded: HashSet<String>,
     pub tree_expanded: HashSet<String>,
@@ -63,8 +71,6 @@ pub(in crate::frontend) struct ProcessPageState {
     pub picks: argus_view_logic::selection::Picks,
     /// A row that can still receive the second press of a double click.
     pub details_hold: Option<row_click::DetailsHold>,
-    /// The outgoing pane's content during a close, never a selection.
-    pub closing_details: Option<String>,
     pub details_mode: DetailsMode,
     /// The row whose details were asked for while the pane is hidden: the
     /// pane shows while it stays selected, without changing the saved mode.
@@ -84,10 +90,19 @@ pub(in crate::frontend) struct ProcessPageState {
 }
 
 impl ProcessPageState {
-    /// Whether the search box narrows the list: it names at least one term
-    /// (`a|b`), not just separators or spaces.
+    /// Whether the search box narrows the list: it names at least one active
+    /// term (`a|b`, `pid:100`), not just separators, spaces, or incomplete `field:`.
     pub fn searching(&self) -> bool {
-        !argus_view_logic::search_fold::is_blank(&self.query)
+        !argus_view_logic::search_filter::is_blank(
+            argus_view_logic::search_filter::SearchScope::Processes,
+            &self.query,
+        )
+    }
+
+    /// Same check scoped to a specific list page.
+    pub fn searching_in(&self, page: Page) -> bool {
+        argus_view_logic::search_filter::SearchScope::for_page(page)
+            .is_some_and(|scope| !argus_view_logic::search_filter::is_blank(scope, &self.query))
     }
 }
 
@@ -190,13 +205,14 @@ pub(in crate::frontend) struct ChartRuntime {
     pub clock: Rc<RefCell<motion::Clock>>,
     pub entries: RefCell<HashMap<String, charts::ChartEntry>>,
     pub preview_count: Cell<usize>,
+    pub page_reclaim: Option<Task<()>>,
     pub layer: Option<Entity<charts::ChartLayer>>,
     pub active: Rc<RefCell<HashSet<String>>>,
     pub placements: charts::Placements,
     /// Entering page offset followed by the retained chart layer.
     pub page_shift: Rc<Cell<Point<Pixels>>>,
-    /// Details pane drawn motion, shared with its charts (`details_pane`).
-    pub pane_motion: Rc<RefCell<charts::PaneMotion>>,
+    /// How opaque the details pane is drawn, shared with its charts (`details_pane`).
+    pub pane_fade: Rc<fade::PaneFade>,
     /// Shared entrance slide for device content and separately painted plots.
     pub slide: Option<charts::DeviceSlide>,
     /// Whether charts being built draw captions inside the frame (short performance card).
@@ -219,9 +235,9 @@ pub(in crate::frontend) struct TableChromeState {
     pub filters: HashMap<&'static str, String>,
     pub pointer_in_table: bool,
     pub held_order: bool,
-    /// The row to bring into view, and how, once the table shows the
-    /// selection (`Desktop::bring_into_view`).
-    pub reveal: Option<(String, ScrollStrategy)>,
+    /// The row to bring into view, how, and whether by gliding there, once
+    /// the table shows the selection (`Desktop::bring_into_view`).
+    pub reveal: Option<(String, ScrollStrategy, bool)>,
     pub horizontal: f32,
     pub header_bounds: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     /// Table item under a touch contact, retained while live rows reorder.
@@ -238,7 +254,8 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub font_size: u32,
     pub page: Page,
     pub page_epoch: u64,
-    /// Where the last page change came from: -1, 0 (start-up), or 1.
+    /// Where the last page change came from: -1, 0 (in place: start-up or a
+    /// return from the tray), or 1.
     pub page_direction: f32,
     pub page_switched: Instant,
     pub page_enter_pending: bool,
@@ -279,9 +296,13 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub system_motion: Option<bool>,
     pub ticks: u64,
     pub located: Option<(String, Instant)>,
-    pub focus_rule: Option<(String, Instant)>,
+    /// Whether the settings card of the marks beside names shows its switches.
+    pub name_marks_open: bool,
     /// Page epoch when the About page last polled privileged service status.
     pub about_epoch: Option<u64>,
+    /// A check for updates asked for on the About page, followed until its
+    /// outcome is told.
+    pub update_check: pages::UpdateCheck,
     /// Page epoch when Settings last polled history usage and taskmgr status.
     pub settings_epoch: Option<u64>,
 }
@@ -311,6 +332,8 @@ pub(in crate::frontend) struct OverlayModalState {
     /// Top dialog fading out: `(id, started_at, cancelled)`.
     pub dialog_leaving: Option<(u64, Instant, bool)>,
     pub dialog_follow: Option<Instant>,
+    /// The support report as last built, with what it was built from.
+    pub support_preview: RefCell<Option<Rc<hardware_support::SupportPreview>>>,
     /// Release versions toggled opposite to their default open/closed fold state.
     pub release_folds: Vec<String>,
     pub release_heights: Rc<RefCell<HashMap<SharedString, Pixels>>>,
@@ -328,6 +351,7 @@ pub(in crate::frontend) struct OverlayModalState {
     /// Whether start-up noticed an older privileged service to offer updating once visible.
     pub offer_service: bool,
     pub administrator_announced: bool,
+    pub core_picker: Option<dialogs::CorePicker>,
     pub order_drag: RefCell<Option<flip::Drag>>,
     pub order_flips: flip::Flips,
     pub forms: HashMap<String, Entity<InputState>>,
@@ -379,6 +403,20 @@ pub(in crate::frontend) struct OverlayModalState {
     pub import_prefs_backup: Option<argus_app::preferences::Preferences>,
     /// The installed families the font dialog lists.
     pub fonts: FontCatalog,
+    /// The language plugins' card.
+    pub plugins: super::pages::PluginPanel,
+}
+
+impl OverlayModalState {
+    /// Drops the open drop-down, and one still rolling up, as its page goes
+    /// (`FrontendAction::Page`): its control is not on the page that comes,
+    /// where an option picked from it would make a choice out of view. What
+    /// is still being listed for it (`OpenSelect::listing`) then only
+    /// changes what the list shows the next time it opens.
+    pub(in crate::frontend) fn drop_select(&mut self) {
+        self.select = None;
+        self.select_leaving = None;
+    }
 }
 
 /// Which monitor colour field is being edited in the colour picker popover.
@@ -414,7 +452,7 @@ pub(in crate::frontend) struct ColorPickerState {
 #[derive(Default)]
 pub(in crate::frontend) struct FontCatalog {
     pub families: Option<(
-        argus_core::i18n::Locale,
+        argus_core::i18n::Revision,
         Rc<Vec<argus_view_logic::fonts::Family>>,
     )>,
     pub reading: Option<Task<()>>,

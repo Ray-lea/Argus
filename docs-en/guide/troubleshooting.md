@@ -1,6 +1,6 @@
 # Common errors
 
-This page summarizes common errors and fixes when enabling the privileged service, running as administrator, kernel sensors, or Task Manager replacement. Clicking **How to fix** below an error on the Settings page or in the welcome guide opens the corresponding section.
+This page summarizes common errors and fixes when enabling the privileged service, running as administrator, kernel sensors, or Task Manager replacement, plus recording and startup problems caused by NVIDIA driver profiles. Clicking **How to fix** below an error on the Settings page or in the welcome guide opens the corresponding section.
 
 ## Folder permissions
 
@@ -39,29 +39,54 @@ C:\Program Files NT SERVICE\TrustedInstaller:(F)
                  APPLICATION PACKAGE AUTHORITY\ALL RESTRICTED APPLICATION PACKAGES:(OI)(CI)(IO)(GR,GE)
 ```
 
-### A folder is writable by other accounts
+### Restore the default permissions
 
-The check fails if the `icacls` output grants write permissions (`F`, `M`, `W`, `WD`, `AD`, `D`, `DC`, `WDAC`, `WO`, etc.) to any account or group other than TrustedInstaller, SYSTEM, or Administrators. Entries marked `(I)` on `C:\Program Files` or the service folder indicate that permission inheritance is enabled, which is also non-default. Common causes are granting "Full control" to Users or the current account in folder Properties, or enabling inheritance.
+The commands below restore the default owner and permissions of `C:\Program Files` or the service folder, which also removes any extra access granted to other accounts. Subfolders that inherit from that folder are updated with it; subfolders with their own permissions stay unchanged.
 
 > [!CAUTION]
 > Modify only the folder named in the error: do not run `icacls /reset`, `icacls /t`, or `takeown /r`, and do not check the options in Properties to replace all child object permissions or owners. Those operations rewrite the permissions of every program inside and cannot be undone.
 
-If the error names `C:\Program Files`, run these commands in order. The first sets the owner to the Administrators group: while TrustedInstaller owns the folder, even administrators cannot change its permissions, and Argus accepts the Administrators group as the owner. The second disables inheritance and removes inherited entries, and the third restores the default read-only permissions for Users:
+Run the commands in PowerShell; they do not work in Command Prompt. They save the current owner and permissions to your user folder, then write the defaults. If the error names `C:\Program Files`, run:
 
 ```powershell
-takeown /f "C:\Program Files" /a
-icacls "C:\Program Files" /inheritance:r
-icacls "C:\Program Files" /remove:g "*S-1-5-32-545" /grant "*S-1-5-32-545:(RX)" "*S-1-5-32-545:(OI)(CI)(IO)(GR,GE)"
+$folder = "C:\Program Files"
+$acl = Get-Acl $folder
+$acl.Sddl | Set-Content "$HOME\Argus-permissions-$(Get-Date -Format yyyyMMdd-HHmmss).txt"
+$acl.SetSecurityDescriptorSddlForm("O:S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464D:PAI(A;OICIIO;GA;;;CO)(A;OICIIO;GA;;;SY)(A;;0x1301bf;;;SY)(A;OICIIO;GA;;;BA)(A;;0x1301bf;;;BA)(A;OICIIO;GXGR;;;BU)(A;;0x1200a9;;;BU)(A;CIIO;GA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;;FA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;;0x1200a9;;;AC)(A;OICIIO;GXGR;;;AC)(A;;0x1200a9;;;S-1-15-2-2)(A;OICIIO;GXGR;;;S-1-15-2-2)", "Owner, Access")
+Set-Acl $folder $acl
 ```
 
 If the error names the service folder, run:
 
 ```powershell
-icacls "C:\Program Files\Argus Privileged" /inheritance:r
-icacls "C:\Program Files\Argus Privileged" /remove:g "*S-1-5-32-545" /grant "*S-1-5-32-545:(OI)(CI)(RX)"
+$folder = "C:\Program Files\Argus Privileged"
+$acl = Get-Acl $folder
+$acl.Sddl | Set-Content "$HOME\Argus-permissions-$(Get-Date -Format yyyyMMdd-HHmmss).txt"
+$acl.SetSecurityDescriptorSddlForm("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)", "Owner, Access")
+Set-Acl $folder $acl
 ```
 
-If other accounts or groups still hold write permissions in the output (such as Authenticated Users, Everyone, or the current account), remove each one with the command below, replacing `<account or group>` with the name before the colon in `icacls` output. Run `icacls` again to confirm, then retry in Argus:
+This takes longer when the folder holds many files; keep the terminal open until it finishes. Then inspect the folder's permissions and owner again to confirm that the defaults are back, and retry in Argus. To undo the change, run the following commands, replacing `<folder>` with the folder you changed and `<backup file>` with the saved file in your user folder, whose name starts with `Argus-permissions-`:
+
+```powershell
+$acl = Get-Acl "<folder>"
+$acl.SetSecurityDescriptorSddlForm((Get-Content "<backup file>"), "Owner, Access")
+Set-Acl "<folder>" $acl
+```
+
+### Programs no longer open or install after a permission change
+
+After `icacls /inheritance:r` was run on `C:\Program Files`, programs may report that access is denied and installers may fail to write files. To fix this, [restore the default permissions](#restore-the-default-permissions) of `C:\Program Files`.
+
+When that folder inherits its permissions from `C:\`, this option removes the access of SYSTEM and Administrators. From then on, `icacls` cannot update subfolders owned by SYSTEM or TrustedInstaller, yet still reports success.
+
+### A folder is writable by other accounts
+
+The check fails if the `icacls` output grants write permissions (`F`, `M`, `W`, `WD`, `AD`, `D`, `DC`, `WDAC`, `WO`, etc.) to any account or group other than TrustedInstaller, SYSTEM, or Administrators. Entries marked `(I)` on `C:\Program Files` or the service folder indicate that permission inheritance is enabled, which is also non-default. Common causes are granting "Full control" to Users or the current account in folder Properties, or enabling inheritance.
+
+If the error names `C:\Program Files` or the service folder, [restore the default permissions](#restore-the-default-permissions).
+
+For other folders, remove each of these accounts or groups with the command below, replacing `<account or group>` with the name before the colon in `icacls` output. Entries marked `(I)` come from the parent folder and must be removed there. Run `icacls` again to confirm, then retry in Argus:
 
 ```powershell
 icacls "<folder>" /remove:g "<account or group>"
@@ -71,10 +96,12 @@ icacls "<folder>" /remove:g "<account or group>"
 
 The check fails if `(Get-Acl "<folder>").Owner` is not SYSTEM, the Administrators group, or TrustedInstaller. This commonly happens when the owner was changed to the current account in folder Properties under **Advanced**. The individual account named Administrator is a single user, not the Administrators group.
 
+If the error names `C:\Program Files` or the service folder, [restore the default permissions](#restore-the-default-permissions), which also restores the owner.
+
 > [!WARNING]
 > Pass `/a` to `takeown` and do not pass `/r`: omitting `/a` sets the owner to the current account, and adding `/r` rewrites the owner of every file inside the folder.
 
-Run the following command to set the owner to the Administrators group, then retry:
+For other folders, run the following command to set the owner to the Administrators group, then retry:
 
 ```powershell
 takeown /f "<folder>" /a
@@ -96,7 +123,7 @@ Do not pass `/s` to `rmdir`, and do not use `Remove-Item`: either may delete the
 
 The check fails if the folder has no permission list (granting every account full control) or contains entries Argus cannot evaluate, such as conditional access entries. Third-party permission managers or security tools typically write these settings.
 
-Undo the change to this folder in that tool, or restore each entry in folder Properties under **Security → Advanced** according to the [default permissions](#folder-permissions). If the source cannot be identified, attach the `icacls` output and the [diagnostic log](README.md#logs) to a bug report.
+Undo the change to this folder in that tool. If that is not possible, [restore the default permissions](#restore-the-default-permissions) of `C:\Program Files` or the service folder; for other folders, remove the unusual entries in folder Properties under **Security → Advanced**. If the source cannot be identified, attach the `icacls` output and the [diagnostic log](README.md#logs) to a bug report.
 
 ### Files or subfolders have unsafe permissions
 
@@ -117,18 +144,10 @@ The errors below appear in the **Privileged service** and **Run as administrator
 
 Windows may return "Access is denied" when installing, updating, or uninstalling the privileged service. Common causes include:
 
-- The Administrators group lost Modify permission on `C:\Program Files`, typically after changing that folder's permissions through another method. Normally, `icacls "C:\Program Files"` includes the line `BUILTIN\Administrators:(M)`.
+- The Administrators group lost Modify permission on `C:\Program Files`, typically after changing that folder's permissions through another method.
 - Security software blocked writes to Program Files or service creation. Check the security software's block log and add Argus to its allowlist using [Allowlist paths](settings/task-manager.md#allowlist-paths).
 
-> [!WARNING]
-> The commands below modify only `C:\Program Files` itself; do not pass `/t` or `/r`.
-
-If the `BUILTIN\Administrators:(M)` line is missing, run the following commands and retry:
-
-```powershell
-takeown /f "C:\Program Files" /a
-icacls "C:\Program Files" /grant "*S-1-5-32-544:(M)"
-```
+The output of `icacls "C:\Program Files"` should include a `BUILTIN\Administrators` line with `(M)` or `(F)` and without `(IO)`; entries with `(IO)` apply only to subfolders. If there is no such line, [restore the default permissions](#restore-the-default-permissions) and retry.
 
 ### The account is not an administrator
 
@@ -176,6 +195,29 @@ sc.exe delete ArgusPrivileged
 ## Slow Task Manager startup or unresponsive window
 
 If Argus starts slowly, fails to show its window, or stops responding after appearing, note the trigger time and how it was opened, locate `argus.log` in the [diagnostic logs](README.md#logs), and attach `taskmgr.log` from the same folder (if present) to your bug report. For the meaning of startup and stall diagnostic fields in the log, see [Native host](../architecture/host.md).
+
+## NVIDIA Instant Replay records automatically or Argus crashes on launch
+
+The NVIDIA display driver ships an application profile, "GOM - Optical Measuring Techniques", that identifies GOM's measurement software of the same name only by the file name `argus.exe` without checking its folder, so the Argus main program is treated as that software wherever it is. NVIDIA App then treats Argus as a game, which may cause the following:
+
+- With **Instant Replay** on, an Instant Replay indicator appears in a corner of the screen once the Argus window gets focus, and saved replays go to a folder named "GOM - Optical Measuring Techniques". Recording stops when `argus.exe` exits.
+- Versions before 0.9.0 exit immediately after launch; the Application Error entry in Windows Event Viewer lists `NvPresent64.dll` as the faulting module with exception code `0x80000003`.
+
+This profile matches only the main program `argus.exe`. `argus-taskmgr-ui.exe`, opened through Task Manager replacement, and `argus-admin.exe`, used when running as administrator, are unaffected, so recording on the same computer may appear or disappear depending on how Argus was opened.
+
+With an NVIDIA GPU, `argus.log` in the [diagnostic logs](README.md#logs) records at startup the application profile the driver chose for Argus, on a line beginning with `NVIDIA application profile`. If it names "GOM - Optical Measuring Techniques", this section applies.
+
+### Stopping automatic recording
+
+The following steps take place in NVIDIA App and must be done by you; Argus does not change driver profiles. After turning off **Instant Replay** in the NVIDIA App overlay (Alt+Z by default), showing the Argus window no longer starts recording; turn it back on when you want to record games.
+
+Do not work around this by renaming `argus.exe`: the installer and in-app updates replace only `argus.exe`, so a renamed program no longer updates with them, and Start menu shortcuts still point to the original file.
+
+### Crashing on launch
+
+The same crash record has also appeared when NVIDIA Smooth Motion (AI frame generation) took effect for Argus, and turning off Smooth Motion resolved it. Version 0.9.0 and later, on detecting that Smooth Motion is in effect, first test the GPU's rendering in a separate process and temporarily switch to another GPU or CPU rendering if the test fails; see [Hardware acceleration](settings/animation.md#hardware-acceleration).
+
+If you still use a version before 0.9.0, update to the latest version. If you cannot update for now, turn off Smooth Motion in NVIDIA App before launching Argus. If the same crash still occurs after updating, note the time of the crash and submit a bug report with `argus.log` from the [diagnostic logs](README.md#logs).
 
 ## Errors covered on other pages
 

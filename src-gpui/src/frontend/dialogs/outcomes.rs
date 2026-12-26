@@ -36,17 +36,8 @@ pub(in crate::frontend) fn deleted_name(
     }
 }
 
-pub(in crate::frontend::dialogs) const PRIORITIES: [&str; 6] = [
-    "idle",
-    "belowNormal",
-    "normal",
-    "aboveNormal",
-    "high",
-    "realtime",
-];
-
 /// Executables that host other programs; a rule on one reaches them all.
-pub(in crate::frontend::dialogs) const SHARED_HOSTS: [&str; 21] = [
+pub(in crate::frontend) const SHARED_HOSTS: [&str; 21] = [
     "msedgewebview2.exe",
     "svchost.exe",
     "dllhost.exe",
@@ -121,15 +112,24 @@ impl Desktop {
                 self.poll_page(window, cx);
             }
             PendingCommand::Unit("complete_onboarding") => self.onboarding_saved(window, cx),
+            PendingCommand::Unit("portable_cleanup") => {
+                if let AppReply::PortableCleanup(report) = reply {
+                    self.portable_cleanup_finished(report.clone(), window, cx);
+                }
+            }
             PendingCommand::Unit("batch") => {
                 if let AppReply::Batch(batch) = reply {
                     self.batch_done(batch);
                 }
             }
+            PendingCommand::Unit("set_cores") => {
+                if let AppReply::Cores(cores) = reply {
+                    self.cores_done(cores);
+                }
+            }
             PendingCommand::Unit("pick_path") => {
                 self.overlay.busy.remove("pick");
                 let AppReply::OptionalText(Some(path)) = reply else {
-                    self.overlay.busy.remove("pickHistory");
                     return;
                 };
                 let path = path.as_str();
@@ -148,11 +148,6 @@ impl Desktop {
                     }
                     Some(ModalKind::FileLock) => {
                         self.search_lockers(vec![path.to_owned()], window, cx)
-                    }
-                    // A folder for the history, from its settings card.
-                    None if self.overlay.busy.remove("pickHistory") => {
-                        self.perf.history_move_to = Some(path.to_owned());
-                        self.perf.history_move_records = true;
                     }
                     _ => {}
                 }
@@ -194,6 +189,13 @@ impl Desktop {
             }
             PendingCommand::Unit("set_tray") if meta.tray_hidden => {
                 self.notify_toast_for(ToastKind::Info, label("components.tray.hide.toast"), 4500)
+            }
+            // Closing the window asked to keep Argus running: it closes now
+            // as it would have with the setting on.
+            PendingCommand::Unit("set_close_to_tray") if meta.keep_running => {
+                if let Some(main) = self.host.get_window("main") {
+                    crate::shell::hide_main(&main);
+                }
             }
             PendingCommand::Unit("set_theme") => {
                 let saved = self.host.settings().get();
@@ -267,7 +269,6 @@ impl Desktop {
             }
             PendingCommand::Unit("pick_path") => {
                 self.overlay.busy.remove("pick");
-                self.overlay.busy.remove("pickHistory");
                 self.notify_toast(ToastKind::Error, message);
             }
             PendingCommand::Unit("find_lockers") => {
@@ -305,6 +306,7 @@ impl Desktop {
                 self.notify_toast_for(ToastKind::Error, message, 8000);
             }
             PendingCommand::Unit("sign_out_user") => self.signed_out(Some((error, &message))),
+            PendingCommand::Unit("portable_cleanup") => self.portable_cleanup_failed(message),
             // The host's message is Windows's words alone: say what failed.
             PendingCommand::Unit("reveal_in_explorer") => {
                 self.notify_toast(
