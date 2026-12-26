@@ -8,7 +8,8 @@ import parseJsonc from "markdownlint-cli2/parsers/jsonc";
 import { anchorsOf, decodeFragment, headingText, headings } from "../lib/docs-lint/anchors.mjs";
 import { autocorrectSupported, maskFences, unmask } from "../lib/docs-lint/autocorrect.mjs";
 import { clearListings, existence, globToRegExp } from "../lib/docs-lint/paths.mjs";
-import { checkReferences, findReferences, maskCode } from "../lib/docs-lint/references.mjs";
+import { maskCode } from "../lib/docs-lint/mask-code.mjs";
+import { checkReferences, findReferences } from "../lib/docs-lint/references.mjs";
 import rules from "../lib/docs-lint/rules.mjs";
 import { AUTOCORRECT, EXCLUDED, PAGES, PAGES_EN, PUBLIC, isAutocorrectTarget, isMarkdownlintTarget, targets } from "../lib/docs-lint/scope.mjs";
 import { sentences } from "../lib/docs-lint/tokens.mjs";
@@ -231,6 +232,33 @@ test("anchors as GitHub and the website make them", () => {
   assert.deepEqual(headings("标题\n===\n\n正文\n").map((heading) => heading.level), [1]);
   assert.equal(decodeFragment("%E7%B3%BB%E7%BB%9F"), "系统");
   assert.equal(decodeFragment("user-content-custom"), "custom");
+});
+
+test("named anchors in inline examples and HTML comments are not link targets", () => {
+  const markdown = [
+    'Use `<a id="example"></a>` here. <a name="real"></a>',
+    "<!--",
+    '<a name="hidden"></a>',
+    '--> <a id="visible"></a>',
+  ].join("\r\n");
+  assert.deepEqual([...anchorsOf(markdown)], ["real", "visible"]);
+});
+
+test("literal delimiters leave real anchors visible", () => {
+  const markdown = [
+    'Use `<!--` then <a id="real"></a> then `-->`.',
+    'Use ``text <a id="unmatched"></a>`.',
+    'Use \\` <a id="escaped"></a> \\`.',
+    'Use \\\\`<a id="code"></a>`.',
+    '<!-- ` --> <a name="after"></a> <!-- ` -->',
+    'Use ``a ` <a id="nested"></a>``.',
+  ].join("\n");
+  assert.deepEqual([...anchorsOf(markdown)], ["real", "unmatched", "escaped", "after"]);
+});
+
+test("a backslash can escape the start of a comment, but two leave it active", () => {
+  assert.deepEqual([...anchorsOf('Use \\<!-- <a id="real"></a> -->.')], ["real"]);
+  assert.deepEqual([...anchorsOf('Use \\\\<!-- <a id="hidden"></a> -->.')], []);
 });
 
 test("named anchors inside a code fence with an info string on a fence-like line are ignored", () => {
