@@ -27,7 +27,7 @@
   "components": {
     "title": "Bandeja do sistema e monitores",
     "body": "Acompanhe o estado do sistema sem abrir a janela: a bandeja do sistema, a barra de tarefas e a área de trabalho podem exibir leituras em tempo real.",
-    "trayHint": "Todos os estilos, exceto o ícone do aplicativo, refletem o uso da CPU em tempo real.",
+    "trayHint": "Escolha um estilo dinâmico para ver a métrica abaixo.",
     "taskbarHint": "Mantém leituras de CPU, memória e outras na barra de tarefas.",
     "desktopHint": "Exibe leituras em uma pequena janela na área de trabalho.",
     "more": "As leituras, os estilos e os limites podem ser ajustados na página Componentes."

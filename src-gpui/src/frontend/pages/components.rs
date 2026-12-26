@@ -16,7 +16,22 @@ use crate::frontend::monitors::{
     metric_color, metric_key, offered,
 };
 use crate::frontend::widgets::Tone;
-use crate::settings::{Metric, Reading, TrayIcon, TrayMenu, TrayPatch};
+use crate::settings::{Metric, Reading, TrayIcon, TrayMenu, TrayMetric, TrayPatch};
+
+const TRAY_LOOKS: [(&str, TrayIcon); 5] = [
+    ("logo", TrayIcon::Logo),
+    ("load", TrayIcon::Load),
+    ("share", TrayIcon::Share),
+    ("number", TrayIcon::Number),
+    ("runner", TrayIcon::Runner),
+];
+
+fn tray_metric_name(metric: TrayMetric) -> String {
+    label(&format!(
+        "components.metric.{}.name",
+        metric_key(metric.metric())
+    ))
+}
 
 /// A component of the page: its key (`components.*` texts), its icon and
 /// whether it is available yet. Settings of a component that ships go in a
@@ -221,7 +236,64 @@ impl Desktop {
         cx.notify();
     }
 
-    /// Whether the tray icon shows, its look, its hover card, what a right
+    /// The same choices are offered in onboarding and on the components page.
+    pub(in crate::frontend) fn tray_selects(
+        &self,
+        prefix: &str,
+        cx: &mut Context<Self>,
+    ) -> (AnyElement, AnyElement) {
+        let settings = &self.held.settings;
+        let icon = self.select(
+            format!("{prefix}-trayIcon"),
+            label("components.tray.icon.title"),
+            TRAY_LOOKS
+                .iter()
+                .map(|(name, _)| label(&format!("components.tray.icon.{name}")))
+                .collect(),
+            TRAY_LOOKS
+                .iter()
+                .position(|(_, value)| *value == settings.tray_icon),
+            false,
+            |this, index, window, cx| {
+                this.request(
+                    crate::app_command::AppCommand::SetTray(TrayPatch {
+                        icon: Some(TRAY_LOOKS[index].1),
+                        ..TrayPatch::default()
+                    }),
+                    Some(Answer::Settings),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
+            },
+            cx,
+        );
+        let metric = self.select_superseded(
+            format!("{prefix}-trayMetric"),
+            label("components.tray.metric.title"),
+            TrayMetric::ALL.into_iter().map(tray_metric_name).collect(),
+            TrayMetric::ALL
+                .iter()
+                .position(|value| *value == settings.tray_metric),
+            settings.tray_icon == TrayIcon::Logo,
+            |this, index, window, cx| {
+                this.request(
+                    crate::app_command::AppCommand::SetTray(TrayPatch {
+                        metric: Some(TrayMetric::ALL[index]),
+                        ..TrayPatch::default()
+                    }),
+                    Some(Answer::Settings),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
+            },
+            cx,
+        );
+        (icon, metric)
+    }
+
+    /// Whether the tray icon shows, its look, reading, hover card, what a right
     /// click opens, and whether closing the window keeps Argus running in
     /// the background. Hiding the icon asks first (`hideTray`) only when
     /// nothing but starting Argus again would open the window; while it is
@@ -275,36 +347,7 @@ impl Desktop {
             window,
             cx,
         );
-        let looks = [
-            ("logo", TrayIcon::Logo),
-            ("load", TrayIcon::Load),
-            ("share", TrayIcon::Share),
-            ("number", TrayIcon::Number),
-            ("runner", TrayIcon::Runner),
-        ];
-        let icon = self.select(
-            "setting-trayIcon",
-            label("components.tray.icon.title"),
-            looks
-                .iter()
-                .map(|(name, _)| label(&format!("components.tray.icon.{name}")))
-                .collect(),
-            looks.iter().position(|(_, value)| *value == look),
-            false,
-            move |this, index, window, cx| {
-                this.request(
-                    crate::app_command::AppCommand::SetTray(TrayPatch {
-                        icon: Some(looks[index].1),
-                        ..TrayPatch::default()
-                    }),
-                    Some(Answer::Settings),
-                    crate::app_command::RequestMeta::default(),
-                    window,
-                    cx,
-                );
-            },
-            cx,
-        );
+        let (icon, metric) = self.tray_selects("setting", cx);
         let menu = self.segments(
             "setting-trayMenu",
             [("panel", TrayMenu::Panel), ("menu", TrayMenu::Menu)]
@@ -352,9 +395,16 @@ impl Desktop {
             window,
             cx,
         );
-        let icon_terms = looks
+        // Keep both controls in reach when searching for a style or a metric.
+        let icon_terms: Vec<_> = TRAY_LOOKS
             .iter()
-            .map(|(name, _)| label(&format!("components.tray.icon.{name}")));
+            .map(|(name, _)| label(&format!("components.tray.icon.{name}")))
+            .chain(TrayMetric::ALL.into_iter().map(tray_metric_name))
+            .chain([
+                label("components.tray.icon.title"),
+                label("components.tray.metric.title"),
+            ])
+            .collect();
         let shown_title = label("components.tray.show.title");
         // Argus runs on without the icon, though in the background only
         // while closing the window keeps it running.
@@ -379,8 +429,7 @@ impl Desktop {
             ),
             [shown_title, shown_desc],
         );
-        // The icon's look, its hover card and its right click fold away
-        // with it.
+        // The settings that need a visible icon fold away with it.
         vec![
             shown,
             self.setting_text(
@@ -390,8 +439,21 @@ impl Desktop {
                 "components.tray.icon.desc",
                 vec![icon],
             )
-            .with_terms(icon_terms)
+            .with_terms(icon_terms.iter().cloned())
             .folded("trayIcon", visible),
+            self.setting_text(
+                "trayMetric",
+                "PulseIcon",
+                "components.tray.metric.title",
+                if look == TrayIcon::Runner {
+                    "components.tray.metric.runner"
+                } else {
+                    "components.tray.metric.desc"
+                },
+                vec![metric],
+            )
+            .with_terms(icon_terms)
+            .folded("trayMetric", visible),
             self.setting_text(
                 "trayCard",
                 "PointerIcon",

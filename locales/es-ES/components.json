@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Icono de la bandeja",
-      "desc": "Todos los estilos salvo el icono de la aplicación muestran el uso de CPU en tiempo real. Tendencia, Proporción y Cifra cambian de color según el uso de CPU en «Umbrales»; el color de Corredor indica el uso de memoria: ámbar a partir del 70 % y rojo a partir del 90 %.",
+      "desc": "El icono de la aplicación es estático. Los demás estilos muestran en tiempo real la métrica elegida abajo.",
       "logo": "Icono de la aplicación",
       "load": "Tendencia",
       "share": "Proporción",
@@ -53,6 +53,11 @@
       "keep": "Seguir ejecutando",
       "quit": "Salir de todos modos",
       "dontAsk": "No volver a preguntar"
+    },
+    "metric": {
+      "title": "Métrica mostrada",
+      "desc": "Tendencia, Proporción y Cifra cambian de color según los umbrales de esta métrica.",
+      "runner": "Cuanto mayor sea el valor, más rápido corre el corredor. Se vuelve ámbar al 70 % de uso de memoria y rojo al 90 %."
     }
   },
   "metrics": {
@@ -519,7 +524,7 @@
   },
   "thresholds": {
     "title": "Alto y crítico",
-    "desc": "Compartidos por el monitor de escritorio y el de la barra de tareas; el icono de la bandeja sigue la fila de uso de CPU, salvo Corredor. Los valores se vuelven ámbar en «Alto» y rojos en «Crítico»; «Duración» indica cuánto tiempo deben superar el umbral antes del cambio.",
+    "desc": "Los monitores de escritorio y de la barra de tareas y el icono de la bandeja, salvo Corredor, comparten estos umbrales. Los valores se vuelven ámbar en «Alto» y rojos en «Crítico». «Duración» indica cuánto tiempo deben superar el umbral antes de cambiar de color.",
     "reading": "Lectura",
     "now": "Actual",
     "high": "Alto",

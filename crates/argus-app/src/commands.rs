@@ -979,6 +979,9 @@ pub fn set_tray(
             if let Some(icon) = patch.icon {
                 s.tray_icon = icon;
             }
+            if let Some(metric) = patch.metric {
+                s.tray_metric = metric;
+            }
             if let Some(card) = patch.card {
                 s.tray_card = card;
             }

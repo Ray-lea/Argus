@@ -27,7 +27,7 @@
   "components": {
     "title": "Sistem tepsisi ve izleyiciler",
     "body": "Pencereyi açmadan sistemin durumunu görün: sistem tepsisi, görev çubuğu ve masaüstü canlı değerleri gösterebilir.",
-    "trayHint": "Uygulama simgesi dışındaki tüm stiller CPU kullanımını canlı gösterir.",
+    "trayHint": "Aşağıdaki ölçümü görmek için dinamik bir stil seçin.",
     "taskbarHint": "CPU, bellek ve diğer değerleri görev çubuğunda tutar.",
     "desktopHint": "Değerleri masaüstündeki küçük bir pencerede gösterir.",
     "more": "Değerleri, stilleri ve eşikleri Bileşenler sayfasında seçin."

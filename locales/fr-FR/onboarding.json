@@ -27,7 +27,7 @@
   "components": {
     "title": "Zone de notification et moniteurs",
     "body": "Suivez l’état du système sans ouvrir la fenêtre : la zone de notification, la barre des tâches et le bureau peuvent afficher les mesures en direct.",
-    "trayHint": "Tous les styles, sauf l’icône de l’application, affichent l’utilisation du CPU en direct.",
+    "trayHint": "Choisissez un style dynamique pour voir l’indicateur ci-dessous.",
     "taskbarHint": "Affiche en permanence le CPU, la mémoire et d’autres mesures dans la barre des tâches.",
     "desktopHint": "Affiche des mesures dans une petite fenêtre sur le bureau.",
     "more": "Les mesures, les styles et les seuils se règlent sur la page Composants."

@@ -27,7 +27,7 @@
   "components": {
     "title": "Area di notifica e monitor",
     "body": "Controllare lo stato del sistema senza aprire la finestra: l'area di notifica, la barra delle applicazioni e il desktop possono tutti mostrare letture in tempo reale.",
-    "trayHint": "Ogni stile tranne l'icona dell'app mostra l'utilizzo della CPU in tempo reale.",
+    "trayHint": "Scegli uno stile dinamico per vedere la metrica qui sotto.",
     "taskbarHint": "Mantiene CPU, memoria e altre letture sulla barra delle applicazioni.",
     "desktopHint": "Mostra le letture in una piccola finestra sul desktop.",
     "more": "Scegliere letture, stili e soglie nella pagina Componenti."
