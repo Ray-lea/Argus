@@ -122,8 +122,8 @@ pub(super) fn tree_rows(
     snapshot: &Arc<Snapshot>,
     indices: &[u32],
     options: &ProcessOptions<'_>,
-    query: &crate::search_fold::Query,
-    matches: &impl Fn(&ProcessRow) -> bool,
+    query: &crate::search_filter::StructuredQuery,
+    matches: &impl Fn(u32) -> bool,
     named: &impl Fn(u32, usize) -> Row,
     totals: bool,
 ) -> Listed {
@@ -151,7 +151,7 @@ pub(super) fn tree_rows(
     let mut visible = HashSet::new();
     if searching {
         for &idx in &visible_indices {
-            if !matches(&processes[idx as usize]) {
+            if !matches(idx) {
                 continue;
             }
             let mut current = Some(idx);

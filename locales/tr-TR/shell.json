@@ -68,7 +68,19 @@
   "search": {
     "processes": "Ad, PID, yol veya hizmet ara",
     "short": "Ara",
-    "clear": "Aramayı temizle"
+    "clear": "Aramayı temizle",
+    "suggest": {
+      "fields": "Filtre alanları",
+      "values": "{field}: için değerler",
+      "hint": "Boşluk VE, | VEYA · Tamamlamak için Tab",
+      "window": "Pencere başlığı",
+      "user": "Kullanıcı",
+      "port": "Yerel veya uzak bağlantı noktası",
+      "address": "Yerel veya uzak adres",
+      "account": "Oturum açma hesabı",
+      "entry": "Girdi adı",
+      "frozen": "Dondurulmuş"
+    }
   },
   "viewMode": {
     "apps": {

@@ -47,6 +47,7 @@ pub(in crate::frontend) struct ProcessPageState {
     pub query: String,
     pub queries: HashMap<Page, String>,
     pub search: Entity<InputState>,
+    pub search_suggest: search_suggest::SearchSuggestState,
     pub composing: Option<type_search::ComposedSearch>,
     pub expanded: HashSet<String>,
     pub tree_expanded: HashSet<String>,
@@ -89,10 +90,19 @@ pub(in crate::frontend) struct ProcessPageState {
 }
 
 impl ProcessPageState {
-    /// Whether the search box narrows the list: it names at least one term
-    /// (`a|b`), not just separators or spaces.
+    /// Whether the search box narrows the list: it names at least one active
+    /// term (`a|b`, `pid:100`), not just separators, spaces, or incomplete `field:`.
     pub fn searching(&self) -> bool {
-        !argus_view_logic::search_fold::is_blank(&self.query)
+        !argus_view_logic::search_filter::is_blank(
+            argus_view_logic::search_filter::SearchScope::Processes,
+            &self.query,
+        )
+    }
+
+    /// Same check scoped to a specific list page.
+    pub fn searching_in(&self, page: Page) -> bool {
+        argus_view_logic::search_filter::SearchScope::for_page(page)
+            .is_some_and(|scope| !argus_view_logic::search_filter::is_blank(scope, &self.query))
     }
 }
 

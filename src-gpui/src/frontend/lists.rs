@@ -259,12 +259,15 @@ fn connection_order(c: &Connection, column: tables::ConnectionSort, owners: &Own
 /// The rows of a service, startup or connection list, in the page's order with
 /// pinned rows first, as the tables show them.
 pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners) -> Vec<Row> {
-    let query = argus_view_logic::search_fold::Query::parse(&spec.query);
-    let contains = |value: &str| query.finds(value);
+    use argus_view_logic::search_filter::{
+        Clause, SearchScope, StructuredQuery, matches_bool, matches_enum, matches_protocol,
+        number_starts_with,
+    };
     let column = spec.sort.map(|sort| sort.key);
 
     match source {
         ListSource::Services(services) => {
+            let query = StructuredQuery::parse(SearchScope::Services, &spec.query);
             let ordered: Vec<(Order, Row)> = services
                 .iter()
                 .filter(|s| {
@@ -279,12 +282,53 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                     let mark_key = Some(row_key.to_lowercase());
                     let (note, pinned) = read_mark(&spec.marks, mark_key.as_ref());
                     if !query.is_empty() {
-                        let found_note = note.as_deref().is_some_and(contains);
-                        let found = query.finds_number(u64::from(s.pid))
-                            || contains(&s.name)
-                            || contains(&s.display_name)
-                            || s.description.as_deref().is_some_and(contains)
-                            || found_note;
+                        let found = query.matches(|clause, _| match clause {
+                            Clause::Field { field, value } => match *field {
+                                "pid" => number_starts_with(s.pid, value),
+                                "name" => {
+                                    model::contains_folded(&s.name, value)
+                                        || model::contains_folded(&s.display_name, value)
+                                }
+                                "desc" => s
+                                    .description
+                                    .as_deref()
+                                    .is_some_and(|d| model::contains_folded(d, value)),
+                                "state" => {
+                                    let loc = label(&format!("services.state.{}", s.state));
+                                    matches_enum(s.state, Some(&loc), value)
+                                }
+                                "start" => {
+                                    s.pending_start_type.or(s.start_type).is_some_and(|st| {
+                                        let loc = label(&format!("services.startType.{st}"));
+                                        matches_enum(st, Some(&loc), value)
+                                    })
+                                }
+                                "path" => s
+                                    .path
+                                    .as_deref()
+                                    .is_some_and(|p| model::contains_folded(p, value)),
+                                "account" => s
+                                    .account
+                                    .as_deref()
+                                    .is_some_and(|a| model::contains_folded(a, value)),
+                                "note" => note
+                                    .as_deref()
+                                    .is_some_and(|n| model::contains_folded(n, value)),
+                                _ => false,
+                            },
+                            Clause::Text(term) => {
+                                (Clause::is_digits(term)
+                                    && term.parse::<u32>().is_ok_and(|n| n == s.pid))
+                                    || model::contains_folded(&s.name, term)
+                                    || model::contains_folded(&s.display_name, term)
+                                    || s.description
+                                        .as_deref()
+                                        .is_some_and(|d| model::contains_folded(d, term))
+                                    || note
+                                        .as_deref()
+                                        .is_some_and(|n| model::contains_folded(n, term))
+                            }
+                        });
                         if !found {
                             return None;
                         }
@@ -304,6 +348,7 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
             finish_ordered(ordered, spec)
         }
         ListSource::Startup(items) => {
+            let query = StructuredQuery::parse(SearchScope::Startup, &spec.query);
             let ordered: Vec<(Order, Row)> = items
                 .iter()
                 .filter(|s| {
@@ -320,12 +365,52 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                     let mark_key = Some(row_key.clone());
                     let (note, pinned) = read_mark(&spec.marks, mark_key.as_ref());
                     if !query.is_empty() {
-                        let found_note = note.as_deref().is_some_and(contains);
-                        let found = contains(&s.name)
-                            || contains(&s.entry)
-                            || s.publisher.as_deref().is_some_and(contains)
-                            || contains(&s.command)
-                            || found_note;
+                        let found = query.matches(|clause, _| match clause {
+                            Clause::Field { field, value } => match *field {
+                                "name" => model::contains_folded(&s.name, value),
+                                "entry" => model::contains_folded(&s.entry, value),
+                                "publisher" => s
+                                    .publisher
+                                    .as_deref()
+                                    .is_some_and(|p| model::contains_folded(p, value)),
+                                "cmd" => model::contains_folded(&s.command, value),
+                                "path" => s
+                                    .path
+                                    .as_deref()
+                                    .is_some_and(|p| model::contains_folded(p, value)),
+                                "location" => {
+                                    let group = startup_location_group(s.location);
+                                    let loc = label(&format!("startup.location.{}", s.location));
+                                    let group_loc = (!group.is_empty())
+                                        .then(|| label(&format!("startup.locationFilter.{group}")));
+                                    matches_enum(group, group_loc.as_deref(), value)
+                                        || matches_enum(s.location, Some(&loc), value)
+                                }
+                                "enabled" => {
+                                    s.blocked != Some("unavailable")
+                                        && matches_bool(s.enabled, value)
+                                }
+                                "trigger" => s.triggers.iter().any(|t| {
+                                    let loc = label(&format!("startup.trigger.{t}"));
+                                    matches_enum(t, Some(&loc), value)
+                                }),
+                                "note" => note
+                                    .as_deref()
+                                    .is_some_and(|n| model::contains_folded(n, value)),
+                                _ => false,
+                            },
+                            Clause::Text(term) => {
+                                model::contains_folded(&s.name, term)
+                                    || model::contains_folded(&s.entry, term)
+                                    || s.publisher
+                                        .as_deref()
+                                        .is_some_and(|p| model::contains_folded(p, term))
+                                    || model::contains_folded(&s.command, term)
+                                    || note
+                                        .as_deref()
+                                        .is_some_and(|n| model::contains_folded(n, term))
+                            }
+                        });
                         if !found {
                             return None;
                         }
@@ -347,6 +432,7 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
             finish_ordered(ordered, spec)
         }
         ListSource::Connections(connections) => {
+            let query = StructuredQuery::parse(SearchScope::Network, &spec.query);
             // Listening sockets by owner and port: a connection on such a port is local.
             let listening: HashSet<(u32, u16)> = connections
                 .iter()
@@ -410,25 +496,64 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                     });
                     let (note, pinned) = read_mark(&spec.marks, mark_key.as_ref());
                     if !query.is_empty() {
-                        // A number finds ports and PIDs; other terms, text.
-                        let found = query.terms().iter().any(|term| match term.parse::<u64>() {
-                            Ok(n) => {
-                                u64::from(c.local_port) == n
-                                    || c.remote_port.is_some_and(|p| u64::from(p) == n)
-                                    || u64::from(c.pid) == n
-                            }
-                            Err(_) => {
-                                let contains = |value: &str| model::contains_folded(value, term);
-                                contains(&title)
-                                    || c.local_address.contains(term.as_str())
-                                    || c.remote_address
-                                        .as_deref()
-                                        .is_some_and(|a| a.contains(term.as_str()))
-                                    || process.is_some_and(|p| {
-                                        contains(&p.name) || contains(&p.description)
-                                    })
-                                    || note.as_deref().is_some_and(contains)
-                            }
+                        let found = query.matches(|clause, _| match clause {
+                            Clause::Field { field, value } => match *field {
+                                "pid" => number_starts_with(c.pid, value),
+                                "name" => {
+                                    model::contains_folded(&title, value)
+                                        || process.is_some_and(|p| {
+                                            model::contains_folded(&p.name, value)
+                                                || model::contains_folded(&p.description, value)
+                                        })
+                                }
+                                "port" => {
+                                    number_starts_with(u32::from(c.local_port), value)
+                                        || c.remote_port.is_some_and(|p| {
+                                            number_starts_with(u32::from(p), value)
+                                        })
+                                }
+                                "lport" => number_starts_with(u32::from(c.local_port), value),
+                                "rport" => c
+                                    .remote_port
+                                    .is_some_and(|p| number_starts_with(u32::from(p), value)),
+                                "addr" => {
+                                    model::contains_folded(&c.local_address, value)
+                                        || c.remote_address
+                                            .as_deref()
+                                            .is_some_and(|a| model::contains_folded(a, value))
+                                }
+                                "local" => model::contains_folded(&c.local_address, value),
+                                "remote" => c
+                                    .remote_address
+                                    .as_deref()
+                                    .is_some_and(|a| model::contains_folded(a, value)),
+                                "proto" => matches_protocol(c.protocol, c.ipv6, value),
+                                "state" => c.state.is_some_and(|st| {
+                                    let loc = label(&format!("connections.state.{st}"));
+                                    matches_enum(st, Some(&loc), value)
+                                }),
+                                "note" => note
+                                    .as_deref()
+                                    .is_some_and(|n| model::contains_folded(n, value)),
+                                _ => false,
+                            },
+                            Clause::Text(term) => match term.parse::<u64>() {
+                                Ok(n) => {
+                                    u64::from(c.local_port) == n
+                                        || c.remote_port.is_some_and(|p| u64::from(p) == n)
+                                        || u64::from(c.pid) == n
+                                }
+                                Err(_) => {
+                                    let contains = |v: &str| model::contains_folded(v, term);
+                                    contains(&title)
+                                        || contains(&c.local_address)
+                                        || c.remote_address.as_deref().is_some_and(contains)
+                                        || process.is_some_and(|p| {
+                                            contains(&p.name) || contains(&p.description)
+                                        })
+                                        || note.as_deref().is_some_and(contains)
+                                }
+                            },
                         });
                         if !found {
                             return None;
@@ -485,7 +610,10 @@ fn app_key<'a>(row: &Row, owners: &'a Owners) -> &'a str {
 /// one connection gets a heading that folds them; it shows them only when
 /// opened (`ListSpec::opened`), or while a search narrows the list.
 fn group_connections(rows: Vec<Row>, spec: &ListSpec, owners: &Owners) -> Vec<Row> {
-    let searching = !argus_view_logic::search_fold::Query::parse(&spec.query).is_empty();
+    let searching = !argus_view_logic::search_filter::is_blank(
+        argus_view_logic::search_filter::SearchScope::Network,
+        &spec.query,
+    );
     let mut order = Vec::new();
     let mut groups: HashMap<&str, Vec<Row>> = HashMap::new();
     for row in rows {
@@ -1352,5 +1480,111 @@ mod tests {
                 "{locale:?}"
             );
         }
+    }
+
+    #[test]
+    fn structured_search_filters_connections_services_and_startup() {
+        use super::{Owner, Owners};
+        crate::catalog::register();
+        // Connections: `pid:` prefix, `lport:`/`rport:`/`port:`, `proto:`, `state:`, AND/OR, and IP:port fallback.
+        let connections: Vec<Arc<Connection>> = [
+            json!({"protocol": "tcp", "ipv6": false, "localAddress": "127.0.0.1", "localPort": 8080, "remoteAddress": null, "remotePort": null, "state": "listen", "pid": 10068}),
+            json!({"protocol": "tcp", "ipv6": true, "localAddress": "::1", "localPort": 443, "remoteAddress": "2001:db8::1", "remotePort": 50000, "state": "established", "pid": 10069}),
+            json!({"protocol": "udp", "ipv6": false, "localAddress": "0.0.0.0", "localPort": 5353, "remoteAddress": null, "remotePort": null, "state": null, "pid": 2048}),
+        ]
+        .into_iter()
+        .map(|value| Arc::new(serde_json::from_value(value).unwrap()))
+        .collect();
+        let mut owners = Owners::default();
+        owners.insert(
+            10068,
+            Owner {
+                name: "node.exe".into(),
+                description: "Node.js".into(),
+                app_key: "node.exe".into(),
+                icon: None,
+                windows: false,
+            },
+        );
+        owners.insert(
+            10069,
+            Owner {
+                name: "chrome.exe".into(),
+                description: "Chrome".into(),
+                app_key: "chrome.exe".into(),
+                icon: None,
+                windows: false,
+            },
+        );
+        let conn_pids = |query: &str| -> Vec<u32> {
+            let mut s = spec("pid", false, query, json!({}));
+            s.page = Page::Network;
+            s.grouped = false;
+            list_rows(&s, ListSource::Connections(&connections), &owners)
+                .into_iter()
+                .filter_map(|r| r.connection_info().map(|c| c.pid))
+                .collect()
+        };
+        assert_eq!(conn_pids("pid:10068"), [10068]);
+        assert!(conn_pids("80").is_empty());
+        assert_eq!(conn_pids("port:80"), [10068]);
+        assert_eq!(conn_pids("pid:100"), [10068, 10069]);
+        assert_eq!(conn_pids("proto:tcp6"), [10069]);
+        assert_eq!(conn_pids("proto:tcp state:listen"), [10068]);
+        assert_eq!(conn_pids("proto:udp | lport:443"), [2048, 10069]);
+        assert_eq!(conn_pids("rport:5000"), [10069]);
+        assert_eq!(conn_pids("::1"), [10069]);
+        assert_eq!(conn_pids("pid:"), [2048, 10068, 10069]);
+
+        // Services: `pid:`, `state:`, `start:` (including pending_start_type), `account:`, AND/OR.
+        let services: Vec<Arc<ServiceInfo>> = [
+            json!({"name": "Dnscache", "displayName": "DNS Client", "state": "running", "startType": "auto", "pid": 1200, "account": "NT AUTHORITY\\NetworkService"}),
+            json!({"name": "Spooler", "displayName": "Print Spooler", "state": "stopped", "startType": "auto", "pendingStartType": "manual", "pid": 0, "account": "LocalSystem"}),
+        ]
+        .into_iter()
+        .map(|value| Arc::new(serde_json::from_value(value).unwrap()))
+        .collect();
+        let svc_names = |query: &str| -> Vec<String> {
+            let mut s = spec("name", false, query, json!({}));
+            s.page = Page::Services;
+            list_rows(&s, ListSource::Services(&services), &owners)
+                .into_iter()
+                .map(|r| r.key)
+                .collect()
+        };
+        assert_eq!(svc_names("pid:12"), ["Dnscache"]);
+        assert_eq!(svc_names("state:stopped start:manual"), ["Spooler"]);
+        assert_eq!(svc_names("start:auto"), ["Dnscache"]);
+        assert_eq!(svc_names("account:networkservice"), ["Dnscache"]);
+        assert_eq!(
+            svc_names("pid:1200 | name:spooler"),
+            ["Dnscache", "Spooler"]
+        );
+
+        // Startup: `location:`, `enabled:`, `trigger:`, `publisher:`.
+        let startup: Vec<Arc<StartupItem>> = [
+            json!({"id": "hkcuRun|One", "name": "One", "entry": "OneEntry", "command": "one.exe", "location": "hkcuRun", "enabled": true, "publisher": "Contoso"}),
+            json!({"id": "userTask|\\Two", "name": "Two", "entry": "TwoTask", "command": "two.exe", "location": "userTask", "enabled": false, "triggers": ["logon"]}),
+            json!({"id": "package|Three", "name": "Three", "location": "package", "enabled": false, "blocked": "unavailable"}),
+        ]
+        .into_iter()
+        .map(|value| Arc::new(serde_json::from_value(value).unwrap()))
+        .collect();
+        let st_names = |query: &str| -> Vec<String> {
+            let mut s = spec("name", false, query, json!({}));
+            s.page = Page::Startup;
+            list_rows(&s, ListSource::Startup(&startup), &owners)
+                .into_iter()
+                .map(|r| r.title)
+                .collect()
+        };
+        assert_eq!(st_names("location:registry enabled:true"), ["One"]);
+        assert_eq!(st_names("enabled:false"), ["Two"]);
+        assert_eq!(st_names("location:package"), ["Three"]);
+        assert_eq!(st_names("trigger:logon enabled:false"), ["Two"]);
+        assert_eq!(
+            st_names("publisher:contoso | entry:twotask"),
+            ["One", "Two"]
+        );
     }
 }

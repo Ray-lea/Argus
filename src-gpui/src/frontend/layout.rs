@@ -910,7 +910,7 @@ impl Desktop {
                 // No room for the box: forget where it was drawn last.
                 self.nav.toolbar_regions.borrow_mut()[1] = Bounds::default();
             } else {
-                let filled = !self.process.query.trim().is_empty();
+                let filled = self.process.searching_in(self.nav.page);
                 let focused = self
                     .process
                     .search

@@ -132,6 +132,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/(backend|command_backend)\.rs$/, ["localization", "process-order-held", "nav-icons"]],
   [/^src-gpui\/src\/frontend\/backend\.rs$/, ["empty-list-navigation"]],
   [/^src-gpui\/src\/frontend\/(backend\.rs$|pages\/(section_rail\.rs$|history\/(mod|table)\.rs$))|^crates\/argus-view-logic\/src\/page\.rs$/, ["search-shortcut"]],
+  [/^src-gpui\/src\/frontend\/(search_suggest|lists)\.rs$|^crates\/argus-view-logic\/src\/(search_filter|search_fold)\.rs$/, ["structured-search", "search-shortcut", "process-search-command-line"]],
   [/^src-gpui\/src\/frontend\/(pages|layout)\.rs$|^src-gpui\/src\/frontend\/tables\/filters\.rs$/, ["reveal-filtered-service"]],
   // The more menu, its items checked by position.
   [/^src-gpui\/src\/frontend\/layout\.rs$/, ["table-csv", "history-menus"]],
@@ -141,7 +142,7 @@ export const STEP_RULES = [
   [/^crates\/argus-view-logic\/src\/model\/core_grid\.rs$/, ["cpu-cores"]],
   [/^crates\/argus-view-logic\/src\/model\/process_tree\.rs$/, ["process-tree"]],
   [/^crates\/argus-view-logic\/src\/model\/user_groups\.rs$/, ["process-users"]],
-  [/^crates\/argus-view-logic\/src\/model\/(app_keys|process_rows)\.rs$/, ["process-groups", "process-facts", "process-counters", "power-columns", "process-window-rows", "process-search-command-line", "process-type-groups", "process-app-marker"]],
+  [/^crates\/argus-view-logic\/src\/model\/(app_keys|process_rows)\.rs$/, ["process-groups", "process-facts", "process-counters", "power-columns", "process-window-rows", "process-search-command-line", "process-type-groups", "process-app-marker", "structured-search"]],
   // What counts as an app.
   [/^(crates\/argus-view-logic\/src|src-gpui\/src\/frontend)\/model\.rs$/, ["localization", "process-app-marker"]],
   [/^src-gpui\/src\/frontend\/treemap\.rs$|^crates\/argus-view-logic\/src\/treemap(?:\/|\.rs$)/, ["treemap", "treemap-hover-edge", "treemap-rtl", "treemap-picks", "details-leave"]],

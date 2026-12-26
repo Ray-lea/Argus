@@ -121,7 +121,7 @@ impl Desktop {
                     list.into_any_element()
                 };
                 // A search narrows the list: an accent ring around it says so at a glance.
-                let filtered = self.process.searching();
+                let filtered = self.process.searching_in(self.nav.page);
                 let accent = self.nav.palette.accent;
                 div()
                     .relative()

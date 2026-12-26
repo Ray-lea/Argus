@@ -848,10 +848,10 @@ fn layered_text<R>(cx: &mut App, paint: impl FnOnce(&mut App) -> R) -> R {
 /// `child` painted with [`layered_text`]: for text over the curves that the
 /// chart layer does not paint itself. The hover readout is a deferred draw,
 /// and its translucent box lets the curves through.
-fn layered(child: impl IntoElement) -> Layered {
+pub(in crate::frontend) fn layered(child: impl IntoElement) -> Layered {
     Layered(child.into_any_element())
 }
-struct Layered(AnyElement);
+pub(in crate::frontend) struct Layered(AnyElement);
 impl Element for Layered {
     type RequestLayoutState = ();
     type PrepaintState = ();

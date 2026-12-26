@@ -1372,6 +1372,7 @@ impl Desktop {
                 self.process.search.update(cx, |s, cx| {
                     s.set_value(self.process.query.clone(), window, cx)
                 });
+                self.process.search_suggest.reset();
                 self.table_chrome.horizontal = 0.;
                 self.drop_menu(cx);
                 // The network page shows its last rows when they were built for
@@ -1439,7 +1440,7 @@ impl Desktop {
                     let Some(app) = key.strip_prefix(lists::APP_PREFIX) else {
                         return;
                     };
-                    if self.process.searching() {
+                    if self.process.searching_in(self.nav.page) {
                         return;
                     }
                     if !self.net_lists.connection_folds.remove(app) {
@@ -1862,7 +1863,10 @@ impl Desktop {
         {
             if let Some(index) = selected {
                 let row = self.process.rows[index].clone();
-                if row.expandable && row.expanded == (key == "left") && !self.process.searching() {
+                if row.expandable
+                    && row.expanded == (key == "left")
+                    && !self.process.searching_in(self.nav.page)
+                {
                     self.act(FrontendAction::Fold(row.key), window, cx);
                 } else {
                     let next = if key == "right" && row.expanded {
