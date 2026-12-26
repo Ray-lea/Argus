@@ -32,6 +32,15 @@ test("Arabic may spell out the counts one, zero and two but no other form", () =
   assert.equal(maySpellCount("ru-RU", "one"), false);
 });
 
+test("recovery switches must match whole options, even next to localized punctuation", () => {
+  const source = "Run --task-manager";
+  for (const changed of ["--task-manager-extra", "--task-manager2", "---task-manager", "--task-manager_backup"]) {
+    assert.deepEqual(textErrors(source, changed), ["technical identifier changed or missing: --task-manager"]);
+  }
+  assert.deepEqual(textErrors(source, "使用「--task-manager」。"), []);
+  assert.deepEqual(textErrors(source, "--task-manager-extra, --task-manager."), []);
+});
+
 test("recovery instructions preserve registry values, JSON literals, paths and switches", () => {
   const source = "Debugger: argus-taskmgr-launcher.exe --task-manager; before.debugger in taskmgr-recovery.json is null";
   assert.deepEqual(textErrors(source, `説明：${source}`), []);
