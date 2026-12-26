@@ -52,7 +52,7 @@
       "control": "Control and delete Windows services, and close network connections",
       "sensors": "Provide access to kernel sensors (the driver is enabled separately)"
     },
-    "risk": "Desktop apps running under this Windows account can use these admin functions without further approval. Malware could disrupt security software or backups. Install only on a personal account and run apps from trusted sources.",
+    "risk": "Only verified copies of Argus running under this Windows account can use the service. These actions need no further approval and can disrupt security software or backups. Use Argus from a trusted source.",
     "replace": "The following steps offer kernel sensors and Task Manager replacement.",
     "manage": "See the details, update or reinstall it in Settings → Permissions."
   },

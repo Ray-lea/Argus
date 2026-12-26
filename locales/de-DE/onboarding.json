@@ -52,7 +52,7 @@
       "control": "Windows-Dienste steuern und löschen sowie Netzwerkverbindungen schließen",
       "sensors": "Zugriff auf Kernelsensoren bereitstellen; der Treiber wird separat aktiviert"
     },
-    "risk": "Desktop-Apps dieses Windows-Kontos können diese Adminfunktionen ohne Rückfrage nutzen. Schadsoftware könnte so Schutzprogramme oder Backups stören. Nur im eigenen Konto installieren und nur Programme aus vertrauenswürdigen Quellen ausführen.",
+    "risk": "Nur geprüfte Argus-Kopien in diesem Windows-Konto können den Dienst nutzen. Diese Aktionen erfordern keine erneute Freigabe und können Schutzprogramme oder Backups stören. Argus nur aus vertrauenswürdigen Quellen beziehen.",
     "replace": "In den nächsten Schritten können Kernelsensoren und die Task-Manager-Ersetzung eingerichtet werden.",
     "manage": "Details anzeigen oder den Dienst aktualisieren bzw. neu installieren unter Einstellungen → Berechtigungen."
   },

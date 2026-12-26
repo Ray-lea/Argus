@@ -52,7 +52,7 @@
       "control": "Windows hizmetlerini denetleme ve silme, ağ bağlantılarını kapatma",
       "sensors": "Çekirdek sensörlerine erişim sağlama (sürücü ayrıca etkinleştirilir)"
     },
-    "risk": "Bu Windows hesabındaki masaüstü uygulamaları bu yönetici işlevlerini tekrar onay almadan kullanabilir. Kötü amaçlı yazılımlar güvenlik yazılımlarını veya yedeklemeleri aksatabilir. Hizmeti yalnızca kişisel hesabınıza yükleyin ve güvenilir kaynaklardan gelen programları çalıştırın.",
+    "risk": "Hizmeti yalnızca bu Windows hesabında çalışan doğrulanmış Argus kopyaları kullanabilir. Yeniden onay gerektirmeyen bu işlemler güvenlik yazılımlarını veya yedeklemeleri aksatabilir. Argus’u güvenilir bir kaynaktan indirin.",
     "replace": "Sonraki adımlar çekirdek sensörlerini ve Görev Yöneticisi değiştirmesini sunar.",
     "manage": "Ayrıntıları görmek, güncellemek veya yeniden yüklemek için Ayarlar → İzinler'e gidin."
   },

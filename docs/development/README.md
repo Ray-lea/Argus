@@ -213,7 +213,9 @@ README 预览图在启用透明效果的 Windows 11 上生成。探针让测试�
 
 ## 验证采集数据
 
-`argus-core` 与 `argus-service` 自带若干示例，直接打印采集结果，用于核对采集行为与耗时：
+`argus-core` 与 `argus-service` 自带若干示例，可直接打印采集结果。独立示例的程序文件与 Argus 不同，特权服务会拒绝其直接请求。需要服务读数时使用 Argus 本身，检查并发、授权和缓存时使用[隔离管道测试](../architecture/privileged-service.md#单元测试)。
+
+常用命令如下：
 
 ```powershell
 cargo run -p argus-core --example dump --release                 # 进程（按 CPU 排序）
@@ -226,8 +228,8 @@ cargo run -p argus-core --example gpu_memory --release -- <PID>  # 进程显存�
 cargo run -p argus-core --example hardware --release             # CPU、传感器、内存、磁盘、网络、GPU、NPU、电池，及全部能量计量与温度区（sensor sources 一行）
 cargo run -p argus-core --example hardware --release -- --details # 逐插槽内存参数和连续六次 GPU 详情采样
 cargo run -p argus-core --example disk_details --release -- 0    # 磁盘 0 的单次详情与查询耗时
-cargo run -p argus-service --example network_cadence --release -- 500 # 既有服务的半秒网络速率对照
-cargo run -p argus-service --example sensor_cadence -- 60        # 既有开发服务的传感器状态、读数与采样延迟
+cargo run -p argus-service --example network_cadence --release -- 500 # 网络采样路径对照
+cargo run -p argus-service --example sensor_cadence -- 60        # 传感器客户端的轮询与服务不可用状态
 cargo run -p argus-core --example m3 --release                   # 服务、启动项、连接与一次文件占用查询
 cargo run -p argus-core --example lockers -- C:\Windows\System32\ntdll.dll # 占用指定文件的进程
 cargo run -p argus-core --example gpu_processes --release        # 每进程 GPU 占用与采集耗时
@@ -278,7 +280,7 @@ cargo run -p argus-service --example pawnio_package --release -- <安装包> # �
 
 ### 传感器
 
-`sensor_cadence` 默认每秒经非阻塞客户端读取一次，参数为采样次数（1–300）。它只请求已运行且已授权的服务：开发构建连接开发服务，发行构建连接正式服务；不安装、启动或更新服务与驱动。
+`sensor_cadence` 默认每秒经非阻塞客户端读取一次，参数为采样次数（1–300）。开发构建请求开发服务，发行构建请求正式服务。示例不安装、启动或更新服务与驱动。启用程序验证的服务会拒绝示例，输出中的不可用状态与驱动是否正常无关。
 
 输出包括传感器状态、封装温度、各核心字段的有效数量、核心编号、指标种类与请求耗时。`sensor_cadence` 的参数：
 

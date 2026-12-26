@@ -217,7 +217,7 @@
     "incompatible": "Argus ile eşleşen sürümü yüklemek için Hizmeti güncelle'ye tıklayın; Argus ardından ona bağlanır.",
     "install": {
       "title": "Ayrıcalıklı hizmet etkinleştirilsin mi?",
-      "body": "Arka plan hizmeti Windows ile başlar ve geçerli Windows hesabının yeniden izin istemeden şunları yapmasını sağlar:\n· herhangi bir kullanıcının işlemlerini (kritik sistem işlemleri hariç) sonlandırma, askıya alma veya sürdürme ve önceliklerini, CPU çekirdeklerini ve verimlilik modlarını değiştirme;\n· güvenlik yazılımlarına ve Windows Update'e ait olanlar dahil herhangi bir Windows hizmetini başlatma, durdurma ve silme ve başlangıç türünü değiştirme;\n· herhangi bir IPv4 TCP bağlantısını kapatma ve her işlemin dosya kilitlerini, ağ trafiğini, disk okuma ve yazmalarını görme;\n· disk SMART ve çekirdek sensörü verilerini salt okunur olarak sorgulama.\n\nBu hesaptaki diğer programlar da bu hizmeti çağırabilir; bu kısmi yönetici hakları vermek anlamına gelir. Yalnızca kişisel hesabınıza yükleyin. Kurulum yönetici izni gerektirir ve Ayarlar'dan istediğiniz zaman kaldırılabilir.",
+      "body": "Hizmet Windows ile başlar ve Argus’un yeniden onay almadan şunları yapmasını sağlar:\n· herhangi bir kullanıcının işlemlerini (kritik sistem işlemleri hariç) sonlandırma, askıya alma veya sürdürme ve önceliklerini, CPU çekirdeklerini ve verimlilik modlarını değiştirme;\n· güvenlik yazılımlarına ve Windows Update'e ait olanlar dahil herhangi bir Windows hizmetini başlatma, durdurma ve silme ve başlangıç türünü değiştirme;\n· herhangi bir IPv4 TCP bağlantısını kapatma ve her işlemin dosya kilitlerini, ağ trafiğini, disk okuma ve yazmalarını görme;\n· disk SMART ve çekirdek sensörü verilerini salt okunur olarak sorgulama.\n\nHizmeti yalnızca bu hesaptaki doğrulanmış Argus kopyaları kullanabilir. Yalnızca kişisel hesabınıza yükleyin. Kurulum yönetici onayı gerektirir. Hizmeti Ayarlar’dan kaldırabilirsiniz.",
       "portableWarning": "Windows kaldırma girdisi olmayan taşınabilir sürümü kullanıyorsunuz. Kurulum, Program Files\\Argus Privileged altında otomatik başlayan bir hizmet kaydeder; bu dosyayı silmeden önce hizmeti kaldırın veya Ayarlar'da “Sistem bileşenlerini temizle” seçeneğini kullanın. Günlük kullanım için yükleyici önerilir.",
       "action": "Yükle ve etkinleştir"
     },
@@ -245,7 +245,7 @@
     "deletePending": "Hizmet kaldırıldı. Windows, hizmeti gösteren programlar (ör. Hizmetler konsolu) kapatıldığında kaldırmayı tamamlar; denetlemek için durumu yenileyin. Windows'u yeniden başlatmak da kaldırmayı tamamlar.",
     "repair": {
       "title": "Ayrıcalıklı hizmet onarılsın mı?",
-      "body": "Yetkilendirme kaydı eksik olduğundan daha önce yetkilendirilen hesap doğrulanamıyor. Onarım, hizmet dosyalarını yeniden yükler ve hizmeti geçerli Windows hesabına yetkilendirir (bu hesaptaki diğer programlar da çağırabilir; yalnızca kişisel hesapta devam edin). Etkin Görev Yöneticisi değişimi varsa önce Windows Görev Yöneticisi geri yüklenir. Yönetici izni gerekir.",
+      "body": "Yetkilendirme kaydı eksik olduğundan daha önce yetkilendirilen hesap doğrulanamıyor. Onarım, hizmet dosyalarını yeniden yükler ve hizmeti geçerli Windows hesabına yetkilendirir (yalnızca doğrulanmış Argus kopyaları için). Etkin Görev Yöneticisi değişimi varsa önce Windows Görev Yöneticisi geri yüklenir. Yönetici izni gerekir.",
       "confirm": "Onar ve etkinleştir",
       "action": "Hizmeti onar"
     }

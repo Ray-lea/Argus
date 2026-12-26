@@ -52,7 +52,7 @@
       "control": "Controlar y eliminar servicios de Windows y cerrar conexiones de red",
       "sensors": "Acceder a los sensores del kernel; el controlador se activa por separado"
     },
-    "risk": "Las aplicaciones de escritorio de esta cuenta de Windows pueden usar estas funciones de administración sin nueva autorización. El malware podría interferir con el antivirus o las copias de seguridad. Instale el servicio solo en una cuenta personal y ejecute programas de fuentes fiables.",
+    "risk": "Solo las copias verificadas de Argus de esta cuenta de Windows pueden usar el servicio. Estas acciones no requieren otra confirmación y pueden afectar al antivirus o a las copias de seguridad. Obtenga Argus de una fuente fiable.",
     "replace": "Los siguientes pasos permiten activar sensores del kernel y sustituir el Administrador de tareas.",
     "manage": "Consulte los detalles, actualice o reinstale el servicio en Configuración → Permisos."
   },
