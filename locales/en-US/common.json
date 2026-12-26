@@ -74,7 +74,8 @@
     "itIT": "Italiano",
     "heIL": "עברית",
     "ukUA": "Українська",
-    "arSA": "العربية"
+    "arSA": "العربية",
+    "faIR": "فارسی"
   },
   "build": {
     "development": "Development build",

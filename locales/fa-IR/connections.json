@@ -1,0 +1,62 @@
+{
+  "filter": {
+    "all": {
+      "label": "همه"
+    },
+    "listen": {
+      "label": "در حال گوش دادن"
+    },
+    "established": {
+      "label": "برقرارشده"
+    }
+  },
+  "protocolFilter": {
+    "tcp": "TCP",
+    "tcp6": "TCPv6",
+    "udp": "UDP",
+    "udp6": "UDPv6"
+  },
+  "state": {
+    "listen": "در حال گوش دادن",
+    "established": "برقرارشده",
+    "synSent": "SYN ارسال شده",
+    "synReceived": "SYN دریافت شده",
+    "finWait1": "در حال بسته شدن",
+    "finWait2": "در حال بسته شدن",
+    "closeWait": "در انتظار بسته شدن",
+    "closing": "در حال بسته شدن",
+    "lastAck": "در حال بسته شدن",
+    "timeWait": "در انتظار پایان مهلت",
+    "closed": "بسته‌شده"
+  },
+  "menu": {
+    "end": "متوقف کردن {name}",
+    "close": "بستن این اتصال"
+  },
+  "copied": {
+    "local": "آدرس محلی",
+    "remote": "آدرس راه دور"
+  },
+  "search": "پورت، آدرس یا پردازش؛ مثلاً 8080",
+  "column": {
+    "process": "پردازش",
+    "protocol": "پروتکل",
+    "localAddress": "آدرس محلی",
+    "localPort": "پورت محلی",
+    "remoteAddress": "آدرس راه دور",
+    "remotePort": "پورت راه دور"
+  },
+  "exited": "خارج‌شده",
+  "unowned": "بدون پردازش مالک",
+  "loading": "در حال خواندن اتصالات…",
+  "noMatch": "هیچ اتصال منطبقی یافت نشد",
+  "noMatchPort": "هیچ اتصال منطبقی یافت نشد: هیچ برنامه‌ای از پورت {port} استفاده نمی‌کند",
+  "clearFilter": "پاک کردن فیلترها",
+  "note": "برای رفتن به پردازش مربوطه، روی اتصال دوبار کلیک کنید.",
+  "close": {
+    "failed": "بستن اتصال {local} → {remote} ناموفق بود. {error}",
+    "error": {
+      "accessDeniedPrivileged": "Windows حتی با دسترسی Administrator نیز این عملیات را رد کرد."
+    }
+  }
+}
