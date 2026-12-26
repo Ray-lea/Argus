@@ -154,6 +154,8 @@ pub(in crate::frontend) struct Look {
     pub legend: Vec<(String, bool)>,
     /// A legend entry drawn part way in or out, by index, with its opacity.
     pub legend_fade: Option<(usize, f32)>,
+    /// Animate the secondary curve independently of the base curve.
+    pub layer_opacity: Option<Rc<Cell<f32>>>,
     /// What the chart layer draws over the curve.
     pub overlay: Option<Rc<Overlay>>,
 }
@@ -591,6 +593,7 @@ pub(super) struct Placement {
     /// Captions the chart layer draws inside the frame.
     captions: Option<Rc<FrameCaptions>>,
     overlay: Option<Rc<Overlay>>,
+    fade: Option<Rc<LayerFade>>,
     /// The live transforms the page draws the chart and its surroundings
     /// inside, outermost first (`shift::live`): the chart layer draws the
     /// curve inside the same ones, so that it moves, scales and fades with
@@ -600,7 +603,51 @@ pub(super) struct Placement {
 impl Placement {
     /// Whether the chart layer draws this chart other than at its laid-out place.
     fn transformed(&self) -> bool {
-        self.slide.is_some() || !self.lives.is_empty()
+        self.slide.is_some() || !self.lives.is_empty() || self.fade.is_some()
+    }
+}
+
+/// Two temporary curve textures share a plot's clock, scale and clip. Their
+/// distinct plot IDs keep the combined texture out of both raster caches.
+/// The next page render after the fade returns to the single ordinary plot.
+struct LayerFade {
+    opacity: Rc<Cell<f32>>,
+    base_id: SharedString,
+    layer_id: SharedString,
+    base: Arc<Vec<Series>>,
+    layer: Arc<Vec<Series>>,
+    surface: Rc<RefCell<raster::Surface>>,
+}
+
+impl LayerFade {
+    fn new(plot: &TimePlot, opacity: Rc<Cell<f32>>) -> Self {
+        let (layer, base) = plot.series.iter().cloned().partition(|s| s.layer);
+        Self {
+            opacity,
+            base_id: format!("{}-base", plot.id).into(),
+            layer_id: format!("{}-layer", plot.id).into(),
+            base: Arc::new(base),
+            layer: Arc::new(layer),
+            surface: Default::default(),
+        }
+    }
+
+    fn curves(&self, mut base: TimePlot) -> Div {
+        let mut layer = base.clone();
+        base.id = self.base_id.clone();
+        base.series = self.base.clone();
+        layer.id = self.layer_id.clone();
+        layer.series = self.layer.clone();
+        layer.image_surface = self.surface.clone();
+        layer.interactive = false;
+        layer.captions = None;
+        div().relative().size_full().child(base).child(
+            div()
+                .absolute()
+                .inset_0()
+                .opacity(self.opacity.get())
+                .child(layer),
+        )
     }
 }
 
@@ -1031,11 +1078,12 @@ impl Render for ChartLayer {
                         plot.large_chart_layer = large_chart_layer || placement.overlay.is_some();
                         plot.dense_grid = dense_grid;
                         let background = plot.clone();
-                        let mut element = div()
-                            .size_full()
-                            .opacity(alpha)
-                            .child(plot)
-                            .into_any_element();
+                        let frame = div().size_full().opacity(alpha);
+                        let mut element = match &placement.fade {
+                            Some(fade) => frame.child(fade.curves(plot)),
+                            None => frame.child(plot),
+                        }
+                        .into_any_element();
                         window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
                             element.layout_as_root(plot_bounds.size.into(), window, cx);
                             element.prepaint_at(plot_bounds.origin, window, cx);
@@ -1606,6 +1654,10 @@ impl Desktop {
         let slide = self.charts.slide.clone();
         let lives = self.charts.lives.borrow().clone();
         let overlay = look.overlay.clone();
+        let fade = look
+            .layer_opacity
+            .as_ref()
+            .map(|opacity| Rc::new(LayerFade::new(&plot, opacity.clone())));
         // The name and top above the frame, the span and zero below it; in a
         // short performance card, inside the frame (drawn by the chart layer).
         let captions = look.caption.as_ref().map(|caption| {
@@ -1642,6 +1694,7 @@ impl Desktop {
                         slide: slide.clone(),
                         captions: inside.clone(),
                         overlay: overlay.clone(),
+                        fade: fade.clone(),
                         lives: lives.clone(),
                     },
                 );
