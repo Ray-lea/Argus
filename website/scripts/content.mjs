@@ -150,11 +150,7 @@ export function documentPage(file, text, id, { updated = "", label = "", opensFo
   const heading = /^# (.+)$/m.exec(body);
   if (!heading) throw Error("Missing document title in " + file);
   const title = heading[1].trim();
-  let content = body
-    .slice(heading.index + heading[0].length)
-    .trimStart()
-    // Older indexes open with an ASCII folder tree; the sidebar shows the same structure.
-    .replace(/^`{3}[^\n]*\ndocs\/\n[\s\S]*?\n`{3}\s*/, "");
+  let content = body.slice(heading.index + heading[0].length).trimStart();
   // The documentation index becomes cards for each chapter group; keep its introduction.
   if (file === docsDir + "/README.md") content = content.split(/^## /m)[0].trim() + "\n";
   const lead = markdown
@@ -508,21 +504,19 @@ export function releaseNotes(text, tag) {
 }
 
 // Every language's release notes by site language: its changelog at the stable
-// tag (tags before the changelog/ folder have the Chinese and English ones at
-// the repository root). A language the tag has no edition of takes its entries
+// tag. A language the tag has no edition of takes its entries
 // for the released versions from the development commit, so a translation
 // shows before the next release; one without any is left out, and the site
 // shows the source language instead. Withdrawn releases are those of the
 // Chinese changelog.
 async function changelogs(release, at) {
-  const legacy = { "zh-CN": "CHANGELOG.md", "en-US": "CHANGELOG.en.md" };
   const files = (ref) =>
-    new Set(git(["ls-tree", "-r", "--name-only", ref, "--", "changelog", ...Object.values(legacy)]).toString().split("\n"));
+    new Set(git(["ls-tree", "-r", "--name-only", ref, "--", "changelog"]).toString().split("\n"));
   const stable = files(release.tag);
   const development = at.worktree ? null : files(at.ref);
   const atStable = (locale) => {
-    const file = [`changelog/${locale}.md`, legacy[locale]].find((name) => name && stable.has(name));
-    return file ? fileAt(release.tag, file).toString() : null;
+    const file = `changelog/${locale}.md`;
+    return stable.has(file) ? fileAt(release.tag, file).toString() : null;
   };
   const atDevelopment = async (locale) => {
     const file = `changelog/${locale}.md`;
