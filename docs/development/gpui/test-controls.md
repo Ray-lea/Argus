@@ -409,6 +409,7 @@
 | --- | --- |
 | `rules` | 是否打开（`open`）、添加视图（`adding`）、所示规则（`shown`）、核心（`chosen`/`cores`/`map`）与刚删除的规则（`removed`） |
 | `editor` | `open`、所编辑的监控（`monitor`）、`tab`、展开的设备（`device`）、`names`、`devices` 与预览区域（`stage`） |
+| `editor.settingsScrolls` | 当前设置区是否可纵向滚动。字体列表打开时（`editor.fonts` 为 `true`）返回 `false` |
 | `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称与 `desktop.spots` |
 | `tray` | 浮层状态（`adjust`/`cut`/`detail`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
 | `history.pickerState` | 自定义范围对话框状态：`range`、`column`、`picking` 与 `overview` |

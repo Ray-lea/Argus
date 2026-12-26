@@ -566,7 +566,8 @@
     "look": {
       "size": "Größe",
       "colors": "Farbe und Deckkraft",
-      "text": "Text"
+      "text": "Text",
+      "layout": "Layout"
     },
     "place": {
       "end": "Seite",

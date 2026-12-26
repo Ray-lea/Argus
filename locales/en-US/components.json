@@ -566,7 +566,8 @@
     "look": {
       "size": "Size",
       "colors": "Color and opacity",
-      "text": "Text"
+      "text": "Text",
+      "layout": "Layout"
     },
     "place": {
       "end": "Side",

@@ -571,7 +571,8 @@
     "look": {
       "size": "Taille",
       "colors": "Couleur et opacité",
-      "text": "Texte"
+      "text": "Texte",
+      "layout": "Disposition"
     },
     "place": {
       "end": "Côté",

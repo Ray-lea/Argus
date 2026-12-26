@@ -551,7 +551,8 @@
     "look": {
       "size": "尺寸",
       "colors": "顏色與不透明度",
-      "text": "文字"
+      "text": "文字",
+      "layout": "配置"
     },
     "place": {
       "end": "停靠位置",

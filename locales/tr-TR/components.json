@@ -566,7 +566,8 @@
     "look": {
       "size": "Boyut",
       "colors": "Renk ve opaklık",
-      "text": "Metin"
+      "text": "Metin",
+      "layout": "Düzen"
     },
     "place": {
       "end": "Taraf",

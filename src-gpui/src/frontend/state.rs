@@ -464,6 +464,8 @@ pub(in crate::frontend) struct ColorPickerState {
 /// the last list shows meanwhile, if it was read in the same language.
 #[derive(Default)]
 pub(in crate::frontend) struct FontCatalog {
+    /// Display names of the saved choices before the picker is opened.
+    pub names: RefCell<HashMap<String, (argus_core::i18n::Revision, String)>>,
     pub families: Option<(
         argus_core::i18n::Revision,
         Rc<Vec<argus_view_logic::fonts::Family>>,

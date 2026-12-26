@@ -571,7 +571,8 @@
     "look": {
       "size": "Tamanho",
       "colors": "Cor e opacidade",
-      "text": "Texto"
+      "text": "Texto",
+      "layout": "Layout"
     },
     "place": {
       "end": "Lado",
