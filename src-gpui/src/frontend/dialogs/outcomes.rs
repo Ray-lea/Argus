@@ -154,7 +154,9 @@ impl Desktop {
             }
             PendingCommand::Unit("run_task") => {
                 self.overlay.busy.remove("task");
-                self.remember_task_identity();
+                if let Some(identity) = meta.run_task_identity.as_deref() {
+                    argus_view_logic::task_identity::remember(&mut self.prefs, identity);
+                }
                 self.close_overlay(window, cx);
                 self.notify_toast(ToastKind::Success, label("tasks.started"));
             }
