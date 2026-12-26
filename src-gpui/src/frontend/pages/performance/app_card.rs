@@ -53,6 +53,7 @@ impl Device {
                     edge,
                     sample: Weak::new(),
                     content: None,
+                    drawn: false,
                 })
                 .into()
             })
@@ -103,10 +104,15 @@ pub(in crate::frontend) struct AppCard {
     // processes just once per sample and never keep an old snapshot alive.
     sample: Weak<argus_core::Snapshot>,
     content: Option<(Device, tray::ApplicationList)>,
+    // A menu can hide the card without invalidating the cached sample.
+    drawn: bool,
 }
 
 impl AppCard {
     pub(super) fn inspect(&self) -> Option<Value> {
+        if !self.drawn {
+            return None;
+        }
         let (device, apps) = self.content.as_ref()?;
         Some(apps.inspect_device_card(&device.id))
     }
@@ -222,7 +228,9 @@ impl AppCard {
 
 impl Render for AppCard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        charts::layered(self.card(window, cx).unwrap_or_else(div))
+        let card = self.card(window, cx);
+        self.drawn = card.is_some();
+        charts::layered(card.unwrap_or_else(div))
     }
 }
 
