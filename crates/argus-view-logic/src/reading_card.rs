@@ -246,26 +246,36 @@ fn ranked(
         /// The process that names it (`model::lead_order`).
         lead: &'a ProcessRow,
     }
+    // An idle reading needs no application keys. Once any process is busy,
+    // group all of them: an idle parent can still name a busy child.
+    let mut rows = processes.iter().filter(|p| p.pid > 0);
     let mut known = false;
-    let mut groups: HashMap<String, Group> = HashMap::new();
+    let busy = rows.clone().filter_map(&figures_of).any(|[a, b]| {
+        known = true;
+        a > 0. || b > 0.
+    });
+    if !busy {
+        return Busiest {
+            unknown: !known && rows.next().is_some(),
+            ..Busiest::default()
+        };
+    }
+
     let keys = model::AppKeys::of(processes);
+    let mut groups: HashMap<&str, Group> = HashMap::new();
     for (index, p) in processes.iter().enumerate().filter(|(_, p)| p.pid > 0) {
-        let figures = figures_of(p);
-        known |= figures.is_some();
-        let figures = figures.unwrap_or_default();
+        let figures = figures_of(p).unwrap_or_default();
         let total = figures[0] + figures[1];
-        let group = groups
-            .entry(keys.get(index).to_owned())
-            .or_insert_with(|| Group {
-                figures: [0.; 2],
-                processes: 0,
-                using: 0,
-                ready: true,
-                top: p,
-                top_total: f64::NEG_INFINITY,
-                lead: p,
-            });
-        if model::lead_order(p) < model::lead_order(group.lead) {
+        let group = groups.entry(keys.get(index)).or_insert_with(|| Group {
+            figures: [0.; 2],
+            processes: 0,
+            using: 0,
+            ready: true,
+            top: p,
+            top_total: f64::NEG_INFINITY,
+            lead: p,
+        });
+        if group.processes != 0 && model::lead_order(p) < model::lead_order(group.lead) {
             group.lead = p;
         }
         group.figures[0] += figures[0];
@@ -277,13 +287,6 @@ fn ranked(
             group.top = p;
             group.top_total = total;
         }
-    }
-    // No process at all is no unknown figure.
-    if !known && !groups.is_empty() {
-        return Busiest {
-            unknown: true,
-            ..Busiest::default()
-        };
     }
     let total = |group: &Group| group.figures[0] + group.figures[1];
     let mut groups = groups
@@ -307,7 +310,7 @@ fn ranked(
                 None => group.figures,
             };
             App {
-                key: key.clone(),
+                key: (*key).to_owned(),
                 name: model::title(group.lead),
                 count: group.processes,
                 ready: group.ready,
@@ -394,13 +397,10 @@ impl Adapter {
 /// share is that of its busiest engine with its processes' work on each
 /// engine added up (`gpu_usage::aggregate`), as the processes page groups it.
 fn gpu_busiest(processes: &[ProcessRow], adapter: Option<&Adapter>, count: usize) -> Busiest {
-    let mut members = HashMap::<String, Vec<&ProcessRow>>::new();
     let keys = model::AppKeys::of(processes);
+    let mut members = HashMap::<&str, Vec<&ProcessRow>>::new();
     for (index, p) in processes.iter().enumerate().filter(|(_, p)| p.pid > 0) {
-        members
-            .entry(keys.get(index).to_owned())
-            .or_default()
-            .push(p);
+        members.entry(keys.get(index)).or_default().push(p);
     }
     let mut groups = Vec::new();
     for (key, members) in members {
@@ -426,7 +426,7 @@ fn gpu_busiest(processes: &[ProcessRow], adapter: Option<&Adapter>, count: usize
             .min_by_key(|m| model::lead_order(m))
             .unwrap_or(p);
         let app = App {
-            key,
+            key: key.to_owned(),
             name: model::title(lead),
             count: members.len(),
             ready: members.iter().all(|p| p.create_time.0 >= 0),
@@ -951,6 +951,25 @@ mod tests {
         assert_eq!(disk.apps[0].figures, [5000., 0.]);
         // No process at all: idle, not unknown.
         assert_eq!(busiest(&[], Device::Disk, 5), Busiest::default());
+    }
+
+    #[test]
+    fn idle_disk_readings_keep_unknown_counters_and_idle_parents_distinct() {
+        let mut list = processes(&[
+            process(0, "", json!({"diskRead": 90})),
+            process(1, r"C:\Apps\app.exe", json!({"description": "Browser"})),
+            process(2, r"C:\Apps\app.exe", json!({"ppid": 1})),
+        ]);
+        assert_eq!(busiest(&list[..1], Device::Disk, 5), Busiest::default());
+        assert!(busiest(&list, Device::Disk, 5).unknown);
+        list[2].disk_write = Some(0);
+        assert_eq!(busiest(&list, Device::Disk, 5), Busiest::default());
+        list[2].disk_write = Some(42);
+        let busy = busiest(&list, Device::Disk, 5);
+        assert_eq!(busy.apps.len(), 1);
+        let app = &busy.apps[0];
+        assert_eq!(app.name, "Browser");
+        assert_eq!((app.count, app.pid, app.figures), (2, 2, [0., 42.]));
     }
 
     #[test]
