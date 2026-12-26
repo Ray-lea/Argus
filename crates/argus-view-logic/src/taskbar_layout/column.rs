@@ -571,7 +571,7 @@ impl<F: Fonts> Column<'_, F> {
     /// at the column's ends.
     fn labels(&mut self, groups: &[Group]) -> i32 {
         let sizes = self.sizes(12., 14., 11., 14.);
-        let (side, pad, gap) = (self.px(4.), self.gap(6., 2.), self.gap(7., 2.));
+        let (side, pad, gap) = (self.px(4.), self.gap(6., 2.), self.gap(3., 1.));
         self.gap = gap;
         (self.left, self.right) = (side, self.right - side);
         self.y = pad;
@@ -613,7 +613,7 @@ impl<F: Fonts> Column<'_, F> {
         // beside it.
         let large = self.sizes(11., 20., 12., 16.);
         let body = self.sizes(12., 14., 11., 14.);
-        let (side, pad, gap) = (self.px(4.), self.gap(6., 2.), self.gap(8., 3.));
+        let (side, pad, gap) = (self.px(4.), self.gap(6., 2.), self.gap(4., 2.));
         self.gap = gap;
         (self.left, self.right) = (side, self.right - side);
         self.y = pad;
@@ -656,7 +656,7 @@ impl<F: Fonts> Column<'_, F> {
             self.px(3.),
             self.px(3.),
             self.gap(4., 2.),
-            self.gap(4., 2.),
+            self.gap(2., 1.),
             self.gap(14., 10.),
         );
         self.gap = gap;
@@ -710,7 +710,7 @@ impl<F: Fonts> Column<'_, F> {
             self.px(3.),
             self.px(3.),
             self.gap(4., 2.),
-            self.gap(4., 2.),
+            self.gap(2., 1.),
             self.gap(7., 4.),
         );
         self.gap = gap;
@@ -1058,15 +1058,15 @@ mod tests {
         assert!(figure.baseline > name.baseline);
         assert_eq!(right(run(&layout, "%")), (48 + 31) / 2);
         assert_eq!(figure.size, 14);
-        // Lines of 14 and 17 px, 6 px from the top, 7 apart.
+        // Lines of 14 and 17 px, 6 px from the top, 3 apart.
         assert_eq!(name.baseline, 6 + 11);
-        assert_eq!(run(&layout, "RAM").baseline, 6 + 14 + 17 + 7 + 11);
+        assert_eq!(run(&layout, "RAM").baseline, 6 + 14 + 17 + 3 + 11);
         // Every run inside the column, 4 px from its edges.
         for run in &layout.runs {
             assert!(run.x >= 4 && right(run) <= 44, "{run:?}");
         }
         // Six lines and the pair's 3 px apart: two readings, two rates.
-        assert_eq!(layout.height, 6 + 4 * (14 + 17) + 7 + 7 + 3 + 6);
+        assert_eq!(layout.height, 6 + 4 * (14 + 17) + 3 + 3 + 3 + 6);
     }
 
     #[test]
@@ -1157,7 +1157,7 @@ mod tests {
         let curves = lay_out_column(&groups, 48, 1., Style::Curves, &Scaled, None);
         assert_eq!(curves.tiles.len(), 3);
         for pair in curves.tiles.windows(2) {
-            assert_eq!(pair[1].rect[1] - pair[0].rect[3], 4);
+            assert_eq!(pair[1].rect[1] - pair[0].rect[3], 2);
         }
         let tile = &curves.tiles[0];
         assert_eq!((tile.rect[0], tile.rect[2]), (3, 45));
