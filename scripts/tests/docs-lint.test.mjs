@@ -256,6 +256,11 @@ test("literal delimiters leave real anchors visible", () => {
   assert.deepEqual([...anchorsOf(markdown)], ["real", "unmatched", "escaped", "after"]);
 });
 
+test("a backslash can escape the start of a comment, but two leave it active", () => {
+  assert.deepEqual([...anchorsOf('Use \\<!-- <a id="real"></a> -->.')], ["real"]);
+  assert.deepEqual([...anchorsOf('Use \\\\<!-- <a id="hidden"></a> -->.')], []);
+});
+
 test("named anchors inside a code fence with an info string on a fence-like line are ignored", () => {
   const markdown = ["```markdown", "```html", '<a id="example"></a>', "```", '<a name="real"></a>'].join("\n");
   assert.deepEqual([...anchorsOf(markdown)], ["real"]);

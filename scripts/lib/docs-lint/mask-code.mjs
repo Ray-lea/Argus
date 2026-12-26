@@ -2,7 +2,7 @@ const blank = (text) => text.replace(/[^\n]/g, " ");
 
 // Read comments and code spans in source order. Consume escapes and unmatched
 // backtick runs whole so a suffix cannot open a code span.
-const INLINE = /\\[\\`]|<!--[\s\S]*?-->|(`+)(?!`)[^\n]*?(?<!`)\1(?!`)|`+/g;
+const INLINE = /\\[\\`<]|<!--[\s\S]*?-->|(`+)(?!`)[^\n]*?(?<!`)\1(?!`)|`+/g;
 
 /**
  * Markdown with fenced code, inline code and HTML comments blanked out
