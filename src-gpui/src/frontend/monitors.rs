@@ -991,8 +991,7 @@ impl Desktop {
 
     /// What the desktop monitor draws of `gauges` as `settings` say: with
     /// their recent values where it shows them.
-    fn desk_content(&self, settings: &DesktopMonitor, mut gauges: Vec<Gauge>) -> Content {
-        reserve_desktop_rates(&mut gauges, self.bits(), ByteUnit::current());
+    fn desk_content(&self, settings: &DesktopMonitor, gauges: Vec<Gauge>) -> Content {
         let timeline = &self.charts.timeline;
         if settings.style.blocks() {
             return Content {
@@ -1916,7 +1915,7 @@ mod tests {
                 text: text.into(),
                 widest: "100%".into(),
                 value: None,
-                figure: None,
+                unit: None,
                 quiet: false,
             }],
             fraction,

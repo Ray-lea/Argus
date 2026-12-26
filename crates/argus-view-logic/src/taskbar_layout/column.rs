@@ -17,9 +17,8 @@
 //! too small to read; a large figure is first set up to a fifth smaller to
 //! keep its unit, and a figure wider than the column is set smaller. All of
 //! it follows the widest value a reading may take, so that the column
-//! keeps its height as the values change. A value keeps the room
-//! it took lately (`Reserve`), its widest without one, and lies at the right
-//! of that room, centred in the column: changing values seldom move it. A
+//! keeps its height as the values change. A value lies at the right of
+//! its format's width, centred in the column. A
 //! taskbar narrower than 32 px (at 100 %) shows nothing.
 use super::{
     Cell, Fonts, Group, Layout, Lit, Look, Mark, Paint, Pill, Reserve, Run, Shade, Shape, Spot,
@@ -31,8 +30,7 @@ use std::time::Instant;
 /// Lays out `groups` in `look` down a vertical taskbar `width` pixels wide
 /// at `scale`, its sizes following the width as a horizontal taskbar's
 /// follow its height (`size_scale`); labels, capsules and figures keep
-/// their recent room in `reserve` when given one, at the time given with
-/// it, and the room of their widest values without. Only the readings that
+/// recent excess width in `reserve` when given one. Only the readings that
 /// fit in `room` pixels down the taskbar show, the first ones. Nothing to
 /// show, or a taskbar too narrow, leaves the layout empty (no width).
 pub fn lay_out_column(
@@ -1129,7 +1127,7 @@ mod tests {
     }
 
     #[test]
-    fn a_value_keeps_the_room_it_took_lately() {
+    fn the_right_edge_is_fixed_before_and_after_the_reserve_expires() {
         let mut reserve = Reserve::default();
         let start = Instant::now();
         let mut lay = |cpu: &str, seconds: u64| {
@@ -1142,12 +1140,11 @@ mod tests {
                 Some((&mut reserve, start + Duration::from_secs(seconds))),
             )
         };
-        // "7%" (8 + 6) centred alone, then "100%" (25 + 6) widens its room
-        // at once, which holds a minute after it.
-        assert_eq!(right(run(&lay("7%", 0), "%")), (48 + 14) / 2);
+        // Centre the 31 px slot for "100%" from the start.
+        assert_eq!(right(run(&lay("7%", 0), "%")), (48 + 31) / 2);
         assert_eq!(right(run(&lay("100%", 5), "%")), (48 + 31) / 2);
         assert_eq!(right(run(&lay("7%", 30), "%")), (48 + 31) / 2);
-        assert_eq!(right(run(&lay("7%", 66), "%")), (48 + 14) / 2);
+        assert_eq!(right(run(&lay("7%", 66), "%")), (48 + 31) / 2);
     }
 
     #[test]

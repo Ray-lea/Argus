@@ -11,12 +11,10 @@
 //!   device's colour before its name and value;
 //! - figures: a small name over a large figure.
 //!
-//! On the taskbar a value keeps the room of the widest it took within the
-//! last minute (`Reserve`), so that changing values seldom move the
-//! readings or resize the window, without the room of a value it hardly
-//! ever takes; a curve's tile, and every value laid out without a reserve
-//! (the panel's previews), keep the room of the widest it may get
-//! (`Cell::widest`). The sizes follow the taskbar's height (`size_scale`).
+//! Both the taskbar and its previews reserve each format's width from
+//! the first sample (`Cell::widest`). The live taskbar also remembers
+//! unusually wide values for a minute (`Reserve`). The sizes follow the
+//! taskbar's height (`size_scale`).
 //! Curves, capsules and figures need two rows of text; a lower taskbar
 //! shows labels.
 //!
@@ -868,10 +866,7 @@ pub(super) fn curve_paint(group: &Group) -> Paint {
         .unwrap_or(Paint::Tone(group.tone))
 }
 
-/// How wide each capsule's values have been lately: a capsule keeps the
-/// room its value took within the last minute, widening at once for a wider
-/// value and narrowing a minute after it, rather than the room of the
-/// widest value it may ever take.
+/// Width history for values that exceed their format's normal range.
 #[derive(Default)]
 pub struct Reserve {
     font: i32,
@@ -908,26 +903,24 @@ impl Reserve {
     }
 }
 
-/// The room for a value that is `width` wide and may get `widest` wide:
-/// the room it took lately, kept in `reserve` under `key` when given one,
-/// its widest without.
+/// Always keep at least the format's width, including after the last
+/// wide sample expires. Longer readings must still fit in full.
 fn held(
     reserve: &mut Option<(&mut Reserve, Instant)>,
     key: String,
     width: i32,
     widest: i32,
 ) -> i32 {
+    let room = width.max(widest);
     match reserve.as_mut() {
-        Some((reserve, now)) => reserve.room(key, width, *now),
-        None => width.max(widest),
+        Some((reserve, now)) => reserve.room(key, room, *now),
+        None => room,
     }
 }
 
 /// Lays out `groups` in `look` in a window `height` pixels high at
-/// `scale`, its sizes following the height (`size_scale`); labels,
-/// capsules and figures keep their recent room in `reserve` when given
-/// one, at the time given with it, and the room of their widest values
-/// without.
+/// `scale`, its sizes following the height (`size_scale`). Labels, capsules
+/// and figures also keep recent excess width in `reserve` when given one.
 pub fn lay_out(
     groups: &[Group],
     height: i32,
@@ -1632,7 +1625,7 @@ fn capsules(
 
 /// Figures: a small name over a large figure, both
 /// from the column's left edge; a pair of rates in two rows. Each column
-/// keeps the room its values took lately, as capsules do. The layout's
+/// keeps the room of its format, as capsules do. The layout's
 /// width.
 fn figures(
     layout: &mut Layout,
@@ -2351,8 +2344,7 @@ mod tests {
             lay_out(&busier, 48, 1., look(Style::Labels), &Even, None).width,
             layout.width
         );
-        // On the taskbar a column keeps only the room its values took
-        // lately: "45%" 30, not the widest "100%".
+        // A newly started taskbar uses the same widths as the preview.
         let mut reserve = super::Reserve::default();
         let held = lay_out(
             &groups,
@@ -2362,7 +2354,7 @@ mod tests {
             &Even,
             Some((&mut reserve, std::time::Instant::now())),
         );
-        assert_eq!(held.width, layout.width - 10);
+        assert_eq!(held.width, layout.width);
         // A taskbar too low for two rows sets them side by side, everything
         // smaller: 13 px text, padding 7, gap 6, 10 between columns.
         let low = lay_out(&groups, 30, 1., look(Style::Labels), &Even, None);
@@ -2703,8 +2695,7 @@ mod tests {
         // The figure starts under its name.
         assert_eq!(figure.x, name.x);
         assert_eq!(layout.width, 8 + 40 + 8);
-        // On the taskbar a column keeps only the room its values took
-        // lately: "41%" 30, not the widest "100%".
+        // Both columns keep room for three digits from the first sample.
         let mut reserve = super::Reserve::default();
         let now = std::time::Instant::now();
         let held = lay_out(
@@ -2715,9 +2706,7 @@ mod tests {
             &Even,
             Some((&mut reserve, now)),
         );
-        // Padding 8, "41%" 30, gap 9, the name "GPU" 30 over "7%" 20,
-        // padding 8.
-        assert_eq!(held.width, 8 + 30 + 9 + 30 + 8);
+        assert_eq!(held.width, 8 + 40 + 9 + 40 + 8);
         // A taskbar too low for two rows shows labels instead.
         let low = lay_out(
             &[single("CPU", "41%")],
@@ -2868,6 +2857,70 @@ mod tests {
     }
 
     #[test]
+    fn live_readings_keep_the_previews_columns_hit_targets_and_overflow() {
+        use super::Reserve;
+        use std::time::{Duration, Instant};
+
+        let readings = |cpu, down, up| {
+            vec![
+                keyed(single("CPU", cpu), "cpu"),
+                keyed(rates(down, up), "disk"),
+                keyed(single("RAM", cpu), "memory"),
+                keyed(rates(up, down), "network"),
+            ]
+        };
+        let idle = readings("1%", "0 KB/s", "0 KB/s");
+        let busy = readings("100%", "999.9 MB/s", "1.23 GB/s");
+        let missing = readings("9%", "—", "—");
+        let marks = |layout: &Layout| {
+            layout
+                .runs
+                .iter()
+                .filter(|run| matches!(run.text.as_str(), "↓" | "↑" | "CPU" | "RAM"))
+                .map(|run| (run.x, run.baseline))
+                .collect::<Vec<_>>()
+        };
+        for style in [
+            Style::Labels,
+            Style::Graphs,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            for rows in [1, 2] {
+                let look = Look {
+                    rows,
+                    ..look(style)
+                };
+                let full = lay_out(&busy, 48, 1., look, &Even, None);
+                for room in [full.width, full.width - 1] {
+                    let preview = lay_out_within(&busy, 48, 1., look, &Even, None, room);
+                    let mut reserve = Reserve::default();
+                    let start = Instant::now();
+                    for (seconds, sample) in [(0, &idle), (1, &busy), (2, &missing), (62, &idle)] {
+                        let now = start + Duration::from_secs(seconds);
+                        let live = lay_out_within(
+                            sample,
+                            48,
+                            1.,
+                            look,
+                            &Even,
+                            Some((&mut reserve, now)),
+                            room,
+                        );
+                        assert_eq!(live.width, preview.width, "{style:?} {rows} {room}");
+                        assert_eq!(live.cut, preview.cut);
+                        assert_eq!(live.more, preview.more);
+                        assert_eq!(live.spots, preview.spots);
+                        assert_eq!(live.lit, preview.lit);
+                        assert_eq!(marks(&live), marks(&preview));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_reading_keeps_its_own_room_when_another_takes_its_place() {
         use super::Reserve;
         use std::time::{Duration, Instant};
@@ -2949,7 +3002,7 @@ mod tests {
     }
 
     #[test]
-    fn capsules_keep_the_room_their_values_took_within_a_minute() {
+    fn capsules_hold_excess_width_for_a_minute_then_return_to_the_format_width() {
         use super::Reserve;
         use std::time::{Duration, Instant};
         let mut reserve = Reserve::default();
@@ -2965,15 +3018,14 @@ mod tests {
             );
             layout.pills[0].rect[2] - layout.pills[0].rect[0]
         };
-        // Only as wide as the value: inside 9, dot 7 and 5, name 30 and 5,
-        // "1%" 20, inside 9.
+        // The format leaves room for "100%" even when showing "1%".
         let narrow = width("1%", 0);
-        assert_eq!(narrow, 85);
-        // A wider value widens it at once…
-        assert_eq!(width("100%", 5), narrow + 20);
-        // …and its room holds for a minute after it.
-        assert_eq!(width("1%", 30), narrow + 20);
-        assert_eq!(width("1%", 64), narrow + 20);
+        assert_eq!(narrow, 105);
+        assert_eq!(width("100%", 1), narrow);
+        // A value wider than the format still gets the extra room.
+        assert_eq!(width("1000%", 5), narrow + 10);
+        assert_eq!(width("1%", 30), narrow + 10);
+        assert_eq!(width("1%", 64), narrow + 10);
         assert_eq!(width("1%", 66), narrow);
         // Changing the text size drops widths measured for the old size at
         // once rather than holding them for a minute.

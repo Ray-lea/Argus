@@ -646,13 +646,12 @@ pub struct Part {
     /// The widest text the value takes, so that what holds it keeps its
     /// width.
     pub widest: String,
-    /// A pair's rate in bytes a second, which tells the faster of the two
-    /// (`pair_level`); none for a single value or an unknown rate.
+    /// The raw figure for formatting and averaging, in bytes a second
+    /// for rates (`pair_level`), absent while unknown.
     pub value: Option<f64>,
-    /// What `text` writes, where the taskbar may write it its own way
-    /// (`write_values`): a percent, degrees or a rate; none for other
-    /// values and while unknown.
-    pub figure: Option<Figure>,
+    /// The unit the taskbar can format. Retain it across missing samples
+    /// so that a dash reserves the same space as the next figure.
+    pub unit: Option<Unit>,
     /// `text` says why there is no value ("未开启") rather than writing
     /// one: shown quieter, as a unit (`mark_sensor_gaps`).
     pub quiet: bool,
@@ -776,7 +775,7 @@ pub fn gauges(
                 text: text.unwrap_or_else(|| missing.clone()),
                 widest,
                 value: None,
-                figure: None,
+                unit: None,
                 quiet: false,
             }],
             fraction: fraction.map(|fraction| fraction.clamp(0., 1.)),
@@ -794,7 +793,8 @@ pub fn gauges(
     };
     let widest = |unit: Unit| value_format::widest(unit, &plain, units);
     let figured = |mut shown: Shown, unit: Unit, value: Option<f64>| {
-        shown.parts[0].figure = value.map(|value| Figure { unit, value });
+        shown.parts[0].unit = Some(unit);
+        shown.parts[0].value = value;
         shown
     };
     let percent = |value: Option<f64>| {
@@ -842,7 +842,7 @@ pub fn gauges(
         let value = finite(value).filter(|value| *value >= 0.);
         single(
             value.map(|v| format!("{} W", watts(v))),
-            format!("{} W", watts(888.)),
+            format!("{} W", watts(0.888)),
             None,
             false,
             value,
@@ -876,10 +876,7 @@ pub fn gauges(
                     text: written(rate(network), value).unwrap_or_else(|| missing.clone()),
                     widest: widest(rate(network)),
                     value,
-                    figure: value.map(|value| Figure {
-                        unit: rate(network),
-                        value,
-                    }),
+                    unit: Some(rate(network)),
                     quiet: false,
                 }
             })
@@ -1147,7 +1144,7 @@ pub fn gauges(
                                 format!("{} W", watts(0.))
                             }
                         }),
-                        format!("-{} W", watts(888.)),
+                        format!("+{} W", watts(0.888)),
                         None,
                         false,
                         None,
@@ -1371,28 +1368,6 @@ pub fn settle(heat: &mut Heat, gauges: &mut [Gauge], now: Instant) {
     }
 }
 
-/// Desktop columns must hold rates even across a change of unit. Byte
-/// rates can reach 1023.99 GB/s before promotion, and the M in MB/s is
-/// wider than G. Bit rates already reserve three digits and a tenth.
-pub fn reserve_desktop_rates(gauges: &mut [Gauge], bits: bool, units: ByteUnit) {
-    let mut widest = None;
-    for gauge in gauges {
-        let metric = gauge.reading.metric;
-        if metric == Metric::Disk || (metric == Metric::Network && !bits) {
-            let text = widest.get_or_insert_with(|| {
-                crate::regional::number!(
-                    "{:.2} {}",
-                    units.multiple(crate::units::KILO) - 0.01,
-                    units.rate_symbol(crate::units::MEGA)
-                )
-            });
-            for part in &mut gauge.parts {
-                part.widest.clone_from(text);
-            }
-        }
-    }
-}
-
 /// Where `recent` keeps a part's latest values.
 fn recent_key(reading: &str, part: usize) -> String {
     format!("{reading}#{part}")
@@ -1418,9 +1393,7 @@ pub fn write_values(
                     .parts
                     .iter()
                     .enumerate()
-                    .filter_map(move |(at, part)| {
-                        Some((recent_key(&reading, at), part.figure?.value))
-                    })
+                    .filter_map(move |(at, part)| Some((recent_key(&reading, at), part.value?)))
             }),
         );
     }
@@ -1431,14 +1404,17 @@ pub fn write_values(
     for gauge in gauges {
         let reading = gauge.reading.text();
         for (at, part) in gauge.parts.iter_mut().enumerate() {
-            let Some(figure) = part.figure else {
+            let Some(unit) = part.unit else {
+                continue;
+            };
+            part.widest = value_format::widest(unit, format, units);
+            let Some(raw) = part.value else {
                 continue;
             };
             let value = recent
                 .average(&recent_key(&reading, at), format.average)
-                .unwrap_or(figure.value);
-            part.text = value_format::write(Figure { value, ..figure }, format, units);
-            part.widest = value_format::widest(figure.unit, format, units);
+                .unwrap_or(raw);
+            part.text = value_format::write(Figure { value, unit }, format, units);
         }
     }
 }
@@ -1460,10 +1436,8 @@ fn format_sample(bits: bool) -> Vec<Gauge> {
         for (part, (unit, value)) in gauge.parts.iter_mut().zip(figures) {
             let figure = Figure { unit, value };
             part.text = value_format::write(figure, &plain, units);
-            part.figure = Some(figure);
-            if unit == rate {
-                part.value = Some(value);
-            }
+            part.value = Some(value);
+            part.unit = Some(unit);
         }
     }
     sample
@@ -2154,27 +2128,48 @@ mod tests {
     }
 
     #[test]
-    fn desktop_rate_columns_hold_each_unit_even_before_the_first_sample() {
-        let readings = [Metric::Disk, Metric::Network].map(Reading::from);
+    fn monitor_rate_columns_hold_each_unit_even_before_the_first_sample() {
         for units in ByteUnit::ALL {
-            let mut shown = gauges(None, &readings, false);
-            reserve_desktop_rates(&mut shown, false, units);
-            let room = &shown[0].parts[0].widest;
-            assert!(
-                shown
-                    .iter()
-                    .flat_map(|g| &g.parts)
-                    .all(|p| &p.widest == room)
-            );
+            let unit = Unit::Rate { bits: false };
+            let room = value_format::widest(unit, &ValueFormat::default(), units);
             for power in [crate::units::MEGA, GIGA, crate::units::TERA] {
                 let rate = units.rate(units.multiple(power) * 0.99999);
                 assert!(rate.chars().count() <= room.chars().count());
             }
-            let mut mixed = gauges(None, &readings, true);
-            let network = mixed[1].parts.clone();
-            reserve_desktop_rates(&mut mixed, true, units);
-            assert_eq!(mixed[0].parts, shown[0].parts);
-            assert_eq!(mixed[1].parts, network);
+        }
+        let readings = plain(&[
+            Metric::Cpu,
+            Metric::GpuTemperature,
+            Metric::Disk,
+            Metric::Network,
+        ]);
+        let sample = snapshot();
+        for bits in [false, true] {
+            for format in [
+                ValueFormat::default(),
+                ValueFormat {
+                    brief: true,
+                    ..Default::default()
+                },
+                ValueFormat {
+                    decimals: Decimals::One,
+                    bare: true,
+                    ..Default::default()
+                },
+            ] {
+                let mut missing = gauges(None, &readings, bits);
+                let mut shown = gauges(Some(&sample), &readings, bits);
+                for gauges in [&mut missing, &mut shown] {
+                    write_values(gauges, &format, &mut Recent::default(), None);
+                }
+                for (idle, busy) in missing.iter().zip(shown) {
+                    for (empty, full) in idle.parts.iter().zip(busy.parts) {
+                        assert!(empty.value.is_none());
+                        assert_eq!(empty.widest, full.widest);
+                        assert_eq!(empty.unit, full.unit);
+                    }
+                }
+            }
         }
     }
 
