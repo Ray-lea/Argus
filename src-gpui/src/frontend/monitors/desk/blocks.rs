@@ -157,14 +157,17 @@ pub(super) fn figures(text: &str) -> String {
         .join(" ")
 }
 
-/// The unit both values of a pair are written in, when it is one.
+/// Only share a fixed unit (two fans). A rate can change units independently
+/// of its partner, so each keeps its own unit and the space for it.
 pub(super) fn shared_unit(values: &[Value]) -> Option<String> {
     let unit = |value: &Value| match pieces(&value.text).as_slice() {
         [(_, false), (unit, true)] => Some(unit.clone()),
         _ => None,
     };
     match values {
-        [one, two] => unit(one).filter(|of| unit(two).as_ref() == Some(of)),
+        [one, two] if one.metric == Metric::BoardFan => {
+            unit(one).filter(|of| unit(two).as_ref() == Some(of))
+        }
         _ => None,
     }
 }
@@ -258,8 +261,25 @@ pub(super) const REST: Face = Face {
 /// The room between a mark and its value.
 pub(super) const MARK_GAP: f32 = 4.;
 
-/// A reading after a block's first, as one line: ▲ past a limit, its mark
-/// where it has one, its value.
+const WARNING_SIZE: f32 = 8.;
+const WARNING_GAP: f32 = 3.;
+
+/// Keep the triangle's slot when the other direction is faster or the
+/// rate drops below its limit. Unconfigured rates use no extra space.
+pub(super) fn rate_warning_width(value: &Value) -> f32 {
+    if value.rate_warning {
+        WARNING_SIZE + WARNING_GAP
+    } else {
+        0.
+    }
+}
+
+pub(super) fn trailing_warning(value: &Value, i: &Inks) -> Option<Div> {
+    warning(value.level, WARNING_SIZE, i).map(|mark| mark.ml(px(WARNING_GAP)).self_center())
+}
+
+/// A secondary reading on one line. The warning follows a rate so its
+/// direction stays put, and precedes other readings.
 pub(super) fn rest(value: &Value, size: Face, i: &Inks) -> Div {
     let quiet = size.figure <= REST.figure;
     let shown = if quiet && i.level(value.level).is_none() {
@@ -276,7 +296,12 @@ pub(super) fn rest(value: &Value, size: Face, i: &Inks) -> Div {
         .flex()
         .flex_none()
         .items_baseline()
-        .children(warning(value.level, 8., i).map(|mark| mark.mr(px(3.)).self_center()))
+        .when(!value.rate_warning, |line| {
+            line.children(
+                warning(value.level, WARNING_SIZE, i)
+                    .map(|mark| mark.mr(px(WARNING_GAP)).self_center()),
+            )
+        })
         .when(!value.mark.is_empty(), |line| {
             line.child(
                 i.write(value.mark.clone(), 11.5, FontWeight::NORMAL, i.muted)
@@ -284,16 +309,19 @@ pub(super) fn rest(value: &Value, size: Face, i: &Inks) -> Div {
             )
         })
         .child(shown)
+        .when(value.rate_warning, |line| {
+            line.children(trailing_warning(value, i))
+        })
 }
 
-/// How wide `rest` draws `value` at its widest, without its ▲.
+/// How wide `rest` draws `value` at its widest, including a rate's warning.
 pub(super) fn rest_width(value: &Value, size: Face, window: &Window, cx: &App) -> f32 {
     let mark = if value.mark.is_empty() {
         0.
     } else {
         MARK_GAP + text_width(&value.mark, 11.5, FontWeight::NORMAL, false, window, cx)
     };
-    mark + reserved(value, size, FontWeight::NORMAL, window, cx)
+    mark + reserved(value, size, FontWeight::NORMAL, window, cx) + rate_warning_width(value)
 }
 
 /// ▲, `size` pixels across, for a value past a limit.

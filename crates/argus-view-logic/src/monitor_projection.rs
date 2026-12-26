@@ -1371,6 +1371,28 @@ pub fn settle(heat: &mut Heat, gauges: &mut [Gauge], now: Instant) {
     }
 }
 
+/// Desktop columns must hold rates even across a change of unit. Byte
+/// rates can reach 1023.99 GB/s before promotion, and the M in MB/s is
+/// wider than G. Bit rates already reserve three digits and a tenth.
+pub fn reserve_desktop_rates(gauges: &mut [Gauge], bits: bool, units: ByteUnit) {
+    let mut widest = None;
+    for gauge in gauges {
+        let metric = gauge.reading.metric;
+        if metric == Metric::Disk || (metric == Metric::Network && !bits) {
+            let text = widest.get_or_insert_with(|| {
+                crate::regional::number!(
+                    "{:.2} {}",
+                    units.multiple(crate::units::KILO) - 0.01,
+                    units.rate_symbol(crate::units::MEGA)
+                )
+            });
+            for part in &mut gauge.parts {
+                part.widest.clone_from(text);
+            }
+        }
+    }
+}
+
 /// Where `recent` keeps a part's latest values.
 fn recent_key(reading: &str, part: usize) -> String {
     format!("{reading}#{part}")
@@ -2129,6 +2151,31 @@ mod tests {
         let values = read.clone();
         mark_sensor_gaps(&mut read, Some(&snapshot()), Some(SensorGap::Unsupported));
         assert_eq!(read[..3], values[..3]);
+    }
+
+    #[test]
+    fn desktop_rate_columns_hold_each_unit_even_before_the_first_sample() {
+        let readings = [Metric::Disk, Metric::Network].map(Reading::from);
+        for units in ByteUnit::ALL {
+            let mut shown = gauges(None, &readings, false);
+            reserve_desktop_rates(&mut shown, false, units);
+            let room = &shown[0].parts[0].widest;
+            assert!(
+                shown
+                    .iter()
+                    .flat_map(|g| &g.parts)
+                    .all(|p| &p.widest == room)
+            );
+            for power in [crate::units::MEGA, GIGA, crate::units::TERA] {
+                let rate = units.rate(units.multiple(power) * 0.99999);
+                assert!(rate.chars().count() <= room.chars().count());
+            }
+            let mut mixed = gauges(None, &readings, true);
+            let network = mixed[1].parts.clone();
+            reserve_desktop_rates(&mut mixed, true, units);
+            assert_eq!(mixed[0].parts, shown[0].parts);
+            assert_eq!(mixed[1].parts, network);
+        }
     }
 
     #[test]

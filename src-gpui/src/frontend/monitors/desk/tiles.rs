@@ -4,8 +4,8 @@
 //! its values. A tile that has the room writes its other readings in
 //! columns with their names, one that does not under its value.
 use super::blocks::{
-    Behind, Inks, MARK_GAP, REST, Shown, curve, figures, flow, reserved, rest, rest_width,
-    shared_unit, track, warning, written, written_width,
+    Behind, Inks, MARK_GAP, REST, Shown, curve, figures, flow, rate_warning_width, reserved, rest,
+    rest_width, shared_unit, track, trailing_warning, warning, written, written_width,
 };
 use super::*;
 use crate::settings::DeskGraph;
@@ -184,7 +184,7 @@ impl Tiles<'_> {
                     .mr(px(MARK_GAP)),
             )
             .child(written(text, value, size, FontWeight::SEMIBOLD, &self.i))
-            .children(warning(value.level, 8., &self.i).map(|mark| mark.ml(px(5.)).self_center()))
+            .children(trailing_warning(value, &self.i))
     }
 
     fn mark_width(&self, block: &Block) -> f32 {
@@ -213,6 +213,7 @@ impl Tiles<'_> {
                 .gap_x(px(10.))
                 .children(values.iter().map(|value| {
                     rest(value, REST, &self.i)
+                        .min_w(px(rest_width(value, REST, self.window, self.cx)))
                         .h(theme::font(16.))
                         .items_center()
                 }))
@@ -289,7 +290,7 @@ impl Tiles<'_> {
             .iter()
             .map(|value| {
                 let (size, mark) = if pair {
-                    (PAIR, marks + MARK_GAP)
+                    (PAIR, marks + MARK_GAP + rate_warning_width(value))
                 } else {
                     (size, 0.)
                 };
@@ -423,15 +424,15 @@ impl Tiles<'_> {
                     self.window,
                     self.cx,
                 );
-                let taken = |text: &str| {
-                    let text = if shared {
-                        figures(text)
-                    } else {
-                        text.to_owned()
-                    };
-                    written_width(&text, *size, FontWeight::SEMIBOLD, self.window, self.cx)
-                };
-                mark + MARK_GAP + taken(&value.widest).max(taken(&value.text)) <= half
+                let digits = shared.then(|| figures(&value.widest));
+                let room = written_width(
+                    digits.as_deref().unwrap_or(&value.widest),
+                    *size,
+                    FontWeight::SEMIBOLD,
+                    self.window,
+                    self.cx,
+                );
+                mark + MARK_GAP + room <= half
             })
         };
         match SIZES.into_iter().find(holds) {
@@ -640,7 +641,7 @@ impl Tiles<'_> {
                     );
                     (
                         self.half(value, &value.text, PAIR, mark),
-                        mark + MARK_GAP + room(value, PAIR),
+                        mark + MARK_GAP + room(value, PAIR) + rate_warning_width(value),
                     )
                 } else {
                     (self.single(value, VALUE_STRIP), room(value, VALUE_STRIP))

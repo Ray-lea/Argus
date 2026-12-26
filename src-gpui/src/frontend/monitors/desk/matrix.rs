@@ -1,5 +1,5 @@
 //! The desktop monitor's matrix: a line a device, its name and its first
-//! value in columns that end together, its other readings right after; no
+//! value in aligned columns, its other readings right after; no
 //! curves and no bars. It is as wide as its readings at their widest: with
 //! the first two of each device, with all of them, or with all in two
 //! columns; in a strip each device takes two lines. A device's mark turns
@@ -62,11 +62,16 @@ fn others(block: &Block, form: DeskColumns) -> Vec<&Value> {
 /// The room the second of a pair takes: as the first is written, and a
 /// reading like any other for the rest.
 fn other_width(block: &Block, value: &Value, window: &Window, cx: &App) -> f32 {
-    if block.main.iter().any(|main| main.key == value.key) {
-        mark_width(value, window, cx) + reserved(value, MAIN, FontWeight::SEMIBOLD, window, cx)
+    let (size, weight) = if block.main.iter().any(|main| main.key == value.key) {
+        (MAIN, FontWeight::SEMIBOLD)
+    } else if value.rate_warning {
+        // The device already shows the triangle. Allow for the stronger
+        // weight when either rate crosses the limit.
+        (SMALL, FontWeight::SEMIBOLD)
     } else {
-        rest_width(value, SMALL, window, cx)
-    }
+        (SMALL, FontWeight::NORMAL)
+    };
+    mark_width(value, window, cx) + reserved(value, size, weight, window, cx)
 }
 
 fn mark_width(value: &Value, window: &Window, cx: &App) -> f32 {
@@ -81,21 +86,21 @@ fn mark_width(value: &Value, window: &Window, cx: &App) -> f32 {
 /// pair that shares it; and the room it keeps.
 fn leading(block: &Block, window: &Window, cx: &App) -> (String, f32) {
     let first = &block.main[0];
-    let pair = block.main.len() > 1;
-    let text = if pair && shared_unit(&block.main).is_some() {
-        figures(&first.text)
+    let (text, room) = if shared_unit(&block.main).is_some() {
+        let room = written_width(
+            &figures(&first.widest),
+            MAIN,
+            FontWeight::SEMIBOLD,
+            window,
+            cx,
+        );
+        (figures(&first.text), room)
     } else {
-        first.text.clone()
+        (
+            first.text.clone(),
+            reserved(first, MAIN, FontWeight::SEMIBOLD, window, cx),
+        )
     };
-    let widest = if pair {
-        figures(&first.widest)
-    } else {
-        first.widest.clone()
-    };
-    let room = [&text, &widest]
-        .map(|text| written_width(text, MAIN, FontWeight::SEMIBOLD, window, cx))
-        .into_iter()
-        .fold(0., f32::max);
     (text, mark_width(first, window, cx) + room)
 }
 
@@ -215,6 +220,9 @@ pub(super) fn panel(shown: &Shown, p: &Palette, window: &Window, cx: &App) -> Di
             .flex()
             .items_baseline()
             .gap(px(GAP))
+            // The smaller unit has a different baseline. A missing rate
+            // has no unit and must not shorten the row.
+            .h(theme::font(LINE))
             .line_height(theme::font(LINE))
             .child(
                 div()
@@ -234,7 +242,9 @@ pub(super) fn panel(shown: &Shown, p: &Palette, window: &Window, cx: &App) -> Di
                 div()
                     .flex()
                     .flex_none()
-                    .justify_end()
+                    // Anchor both marks at their column starts. Only a lone
+                    // value follows the right edge of the first column.
+                    .when(block.main.len() == 1, |column| column.justify_end())
                     .min_w(px(columns.main))
                     .child(first(&block.main[0], &text, MAIN, i)),
             )
