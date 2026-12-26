@@ -1983,7 +1983,7 @@ impl Desktop {
             && !m.platform
             && let Some(typed) = event.keystroke.key_char.as_deref()
             && let [typed] = typed.chars().collect::<Vec<_>>()[..]
-            && typed.is_ascii_alphanumeric()
+            && typed.is_alphanumeric()
         {
             let initials = self
                 .process

@@ -24,11 +24,8 @@ pub fn initial(name: &str) -> Option<char> {
 /// `initial`, comparing characters in the pinyin order with `compare`.
 fn initial_by(name: &str, compare: impl Fn(&str, &str) -> Ordering) -> Option<char> {
     let first = name.trim_start().chars().next()?;
-    if first.is_ascii_alphanumeric() {
-        return Some(first.to_ascii_uppercase());
-    }
     if !is_han(first) {
-        return None;
+        return first.is_alphanumeric().then(|| upper(first));
     }
     let first = first.to_string();
     let starts = PINYIN_INITIALS
@@ -40,6 +37,18 @@ fn initial_by(name: &str, compare: impl Fn(&str, &str) -> Ordering) -> Option<ch
         .rev()
         .find(|(_, start)| compare(&start.to_string(), &first) != Ordering::Greater)
         .map(|(letter, _)| *letter)
+}
+
+/// `c` in upper case, with the Turkish `İ` as a plain `I`: like the search
+/// boxes (`search_fold`), a letter key takes the four Turkish forms as one.
+fn upper(c: char) -> char {
+    let mut upper = c.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some('İ'), None) => 'I',
+        (Some(upper), None) => upper,
+        // `ß` and the like have no single capital.
+        _ => c,
+    }
 }
 
 /// A CJK unified or compatibility ideograph.
@@ -56,7 +65,7 @@ pub fn next_match(
     selected: Option<usize>,
     typed: char,
 ) -> Option<usize> {
-    let typed = typed.to_ascii_uppercase();
+    let typed = upper(typed);
     let count = initials.len();
     let start = selected.map_or(0, |index| index + 1);
     (0..count)
@@ -124,5 +133,35 @@ mod tests {
         assert_eq!(next_match(&rows, Some(0), 'a'), Some(0));
         assert_eq!(next_match(&rows, Some(0), 'z'), None);
         assert_eq!(next_match(&[], None, 'a'), None);
+    }
+
+    #[test]
+    fn letters_beyond_a_to_z_find_their_rows() {
+        let names = [
+            "Çalışma Klasörleri",
+            "Ödeme ve NFC/SE Yöneticisi",
+            "Şifreleme Hizmetleri",
+            "Журнал событий Windows",
+            "Überwachung",
+            "Sunucu",
+        ];
+        let rows = names.map(|name| initial_by(name, pinyin));
+        for (index, typed) in ['ç', 'ö', 'ş', 'ж', 'ü', 's'].into_iter().enumerate() {
+            assert_eq!(next_match(&rows, None, typed), Some(index), "{typed}");
+            // With Shift or Caps Lock.
+            let upper = typed.to_uppercase().next().unwrap();
+            assert_eq!(next_match(&rows, None, upper), Some(index), "{upper}");
+        }
+    }
+
+    #[test]
+    fn either_turkish_i_finds_names_with_any_of_the_four() {
+        let rows = ["İş İstasyonu", "Isı", "Intel", "ince"].map(|name| initial_by(name, pinyin));
+        for typed in ['i', 'ı', 'I', 'İ'] {
+            assert_eq!(next_match(&rows, None, typed), Some(0), "{typed}");
+            assert_eq!(next_match(&rows, Some(0), typed), Some(1), "{typed}");
+            assert_eq!(next_match(&rows, Some(1), typed), Some(2), "{typed}");
+            assert_eq!(next_match(&rows, Some(2), typed), Some(3), "{typed}");
+        }
     }
 }
