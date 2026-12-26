@@ -338,7 +338,7 @@ pub fn status() -> Result<Status> {
     let protected = (|| {
         let parent_dir = machine.dir.parent().ok_or(87u32)?;
         let parent = security::protect_directory(parent_dir, &machine.dir)?;
-        let dir = security::protect_directory(&machine.dir, &machine.dir)?;
+        let dir = pin_folder(&machine.dir, &live, crate::registration::is_registered)?;
         Ok::<_, u32>((parent, dir))
     })();
     let _pins = match protected {
@@ -509,6 +509,22 @@ pub(super) fn journal_state(journal: &Journal, live: &Observation) -> TaskmgrSta
         TaskmgrState::Revoked
     } else {
         TaskmgrState::Disabled
+    }
+}
+
+/// Pins the service folder. Without a registered service or a changed
+/// taskmgr.exe entry no folder is expected, so its absence is not logged.
+pub(super) fn pin_folder(
+    dir: &Path,
+    live: &Observation,
+    registered: impl Fn() -> bool,
+) -> crate::util::Result<crate::util::Handle> {
+    match security::protect_present(dir, dir) {
+        // Unlike `protect_present`, this logs the absence.
+        Err(2 | 3) if *live != Observation::default() || registered() => {
+            security::protect_directory(dir, dir)
+        }
+        pinned => pinned,
     }
 }
 
