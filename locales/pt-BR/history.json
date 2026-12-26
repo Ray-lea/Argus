@@ -263,6 +263,7 @@
     "search": "Pesquisar processos",
     "emptyRange": "Nenhum processo registrado neste intervalo",
     "netService": "Com permissões padrão, registrar o uso de rede por processo requer o serviço privilegiado.",
+    "netSlotsFull": "O Windows não tem mais sessões de rastreamento de eventos disponíveis, então o tráfego de rede por processo não pode ser medido por enquanto.",
     "live": "Processos mais recentes"
   },
   "column": {

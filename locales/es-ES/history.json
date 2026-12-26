@@ -263,6 +263,7 @@
     "search": "Buscar procesos",
     "emptyRange": "No hay procesos registrados en este intervalo",
     "netService": "Con permisos estándar, el registro del uso de red por proceso requiere el servicio privilegiado.",
+    "netSlotsFull": "Windows no tiene sesiones de seguimiento de eventos disponibles, por lo que no se puede medir el tráfico de red por proceso por ahora.",
     "live": "Procesos más recientes"
   },
   "column": {

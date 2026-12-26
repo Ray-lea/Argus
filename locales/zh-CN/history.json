@@ -247,6 +247,7 @@
     "search": "搜索进程",
     "emptyRange": "此范围内暂无进程记录",
     "netService": "标准权限下需启用特权服务，才能记录各进程的网络用量。",
+    "netSlotsFull": "Windows 的事件跟踪会话名额已满，暂时无法统计逐进程网络流量。",
     "live": "最新的进程"
   },
   "column": {

@@ -259,6 +259,7 @@
     "search": "İşlem ara",
     "emptyRange": "Bu aralıkta kaydedilmiş işlem yok",
     "netService": "Standart izinlerle işlem başına ağ kullanımını kaydetmek için ayrıcalıklı hizmet gerekir.",
+    "netSlotsFull": "Windows'ta boş olay izleme oturumu kalmadığından işlem başına ağ trafiği şimdilik ölçülemiyor.",
     "live": "En son işlemler"
   },
   "column": {

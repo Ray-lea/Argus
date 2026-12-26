@@ -259,6 +259,7 @@
     "search": "Prozesse suchen",
     "emptyRange": "In diesem Bereich sind keine Prozesse aufgezeichnet",
     "netService": "Mit Standardrechten wird zum Aufzeichnen der Netzwerknutzung pro Prozess der privilegierte Dienst benötigt.",
+    "netSlotsFull": "Windows hat keine freien Ereignisablaufverfolgungssitzungen mehr, daher kann der Netzwerkverkehr pro Prozess vorerst nicht gemessen werden.",
     "live": "Neueste Prozesse"
   },
   "column": {
