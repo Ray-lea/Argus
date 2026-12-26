@@ -1250,8 +1250,11 @@ impl Desktop {
     /// Never trim the working set of a visible window.
     fn schedule_page_reclaim(&mut self, cx: &mut Context<Self>) {
         self.charts.page_reclaim = None;
-        let left_history = (self.nav.page == Page::History).then(Instant::now);
-        if left_history.is_none() && self.nav.page != Page::Performance {
+        // Settings reads the same day indexes to estimate storage. A query
+        // on the destination page keeps any index it uses after this cutoff.
+        let index_cutoff =
+            matches!(self.nav.page, Page::History | Page::Settings).then(Instant::now);
+        if index_cutoff.is_none() && self.nav.page != Page::Performance {
             return;
         }
         self.charts.page_reclaim = Some(cx.spawn(async move |this, cx| {
@@ -1268,7 +1271,7 @@ impl Desktop {
             }
             cx.background_executor()
                 .spawn(async move {
-                    if let Some(cutoff) = left_history {
+                    if let Some(cutoff) = index_cutoff {
                         argus_core::history::release_indexes_before(cutoff);
                     }
                     crate::memory_pressure::decommit_unused_heaps();

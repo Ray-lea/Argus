@@ -33,13 +33,11 @@ fn component_rows() -> bool {
 }
 
 impl NativeTable {
-    /// Whether Argus draws this frame's rows. The component draws them for
-    /// assistive technology, which reads its rows and cells, and while
-    /// columns trade places, where each cell is drawn apart from its column
-    /// (`gliding_cell`).
+    /// The process list reports its own accessible rows and cells. Keep the
+    /// component's rows for other accessible tables and moving columns.
     pub(super) fn draws_rows(&self, now: Instant, window: &Window) -> bool {
         !component_rows()
-            && !window.is_a11y_active()
+            && (self.page == Page::Processes || !window.is_a11y_active())
             && self.header_drag.is_none()
             && self.lifted.is_none()
             && !self.flips.active(now)
@@ -475,6 +473,19 @@ fn row(
     let right_clicked = frame.right_clicked == Some(index);
     let bordered = selected || index + 1 != frame.rows || !frame.filled;
     let mut tr = state.delegate_mut().render_tr(index, window, cx);
+    if window.is_a11y_active() {
+        let current = state.selected_row() == Some(index);
+        let label = state.delegate().row_label(index, cx);
+        tr = tr
+            .role(gpui_kit::gpui::Role::Row)
+            .aria_row_index(index + 1)
+            .when_some(label, |row, label| row.aria_label(label))
+            .aria_selected(current)
+            .when(
+                current && state.focus_handle(cx).is_focused(window),
+                |row| row.aria_active_descendant(),
+            );
+    }
     let style = tr.style().clone();
     let theme = cx.theme();
     let (border, hover, active, outline) = (
@@ -710,7 +721,19 @@ impl Element for Cells {
             } else {
                 bounds.origin
             };
-            name.prepaint_at(name_origin, window, cx);
+            if window.is_a11y_active() {
+                window.report_a11y_table_row_count(frame.rows + 1);
+                let label = table.read(cx).delegate().cell_label(row, 0, cx);
+                let cell = Bounds::new(
+                    name_origin,
+                    size(px(name_width / scale), bounds.size.height),
+                );
+                window.with_a11y_table_cell(0, cell, label.as_deref(), |window| {
+                    name.prepaint_at(name_origin, window, cx);
+                });
+            } else {
+                name.prepaint_at(name_origin, window, cx);
+            }
         }
 
         // Each cell is a layout root of its own in the component: its place
@@ -732,15 +755,15 @@ impl Element for Cells {
                 } else {
                     list.origin + point(along, px(0.))
                 };
-                match cell {
+                let bounds = Bounds::new(
+                    window.pixel_snap_point(origin),
+                    size(
+                        px(snapped(frame.widths[scrolled]) / scale),
+                        px(cell_height / scale),
+                    ),
+                );
+                let paint_cell = |window: &mut Window, cx: &mut App| match cell {
                     Content::Text(mut cell) => {
-                        let bounds = Bounds::new(
-                            window.pixel_snap_point(origin),
-                            size(
-                                px(snapped(frame.widths[scrolled]) / scale),
-                                px(cell_height / scale),
-                            ),
-                        );
                         // Of what the cell's box gives its content
                         // (`cell_box`), the text reads the alignment.
                         cell.align(if text_right(frame.ends[scrolled], cx) {
@@ -752,11 +775,11 @@ impl Element for Cells {
                             .with_content_mask(Some(ContentMask { bounds }), |window| {
                                 cell.settle(bounds, 0., window, cx)
                             });
-                        drawn.push(DrawnCell::Text {
+                        DrawnCell::Text {
                             paint: cell.paint,
                             bounds,
                             placed,
-                        });
+                        }
                     }
                     Content::Element(content_element) => {
                         // The component's two boxes around the content.
@@ -778,9 +801,18 @@ impl Element for Cells {
                             cx,
                         );
                         element.prepaint_at(origin, window, cx);
-                        drawn.push(DrawnCell::Element(element));
+                        DrawnCell::Element(element)
                     }
-                }
+                };
+                drawn.push(if window.is_a11y_active() {
+                    let column = scrolled + 1;
+                    let label = table.read(cx).delegate().cell_label(row, column, cx);
+                    window.with_a11y_table_cell(column, bounds, label.as_deref(), |window| {
+                        paint_cell(window, cx)
+                    })
+                } else {
+                    paint_cell(window, cx)
+                });
             }
             drawn
         });

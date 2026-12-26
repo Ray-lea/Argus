@@ -232,9 +232,7 @@ impl TableDelegate for NativeTable {
     fn rows_count(&self, _cx: &App) -> usize {
         if self.own_rows { 0 } else { self.rows.len() }
     }
-    /// The text a cell shows, which names it for assistive technology. Only
-    /// the component's rows are read: Argus draws none while assistive
-    /// technology reads the window (`draws_rows`).
+    /// Both renderers use the displayed text as the accessible cell name.
     fn cell_label(&self, row_ix: usize, col_ix: usize, _cx: &App) -> Option<SharedString> {
         let text = display_cell(self.rows.get(row_ix)?, self.fields.get(col_ix)?, self.bits);
         (!text.is_empty()).then(|| text.into())
