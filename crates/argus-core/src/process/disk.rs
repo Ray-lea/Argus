@@ -72,10 +72,7 @@ impl DiskRates {
                 let rates = interval.as_ref().and_then(|(old, taken, elapsed)| {
                     let before = match old.get(&key) {
                         Some(&before) => before,
-                        None if key.1.raw() > *taken => DiskCounts {
-                            operations: now.operations.map(|_| (0, 0)),
-                            ..DiskCounts::default()
-                        },
+                        None if key.1.raw() > *taken => DiskCounts::new(0, 0, 0, 0),
                         None => return None,
                     };
                     now.per_second_since(before, *elapsed)
@@ -105,20 +102,12 @@ mod tests {
             ..ProcessRow::default()
         };
         let extra = |process: &ProcessRow| process.extra.clone().unwrap();
-        let frame = |ms, read, reads, operations: bool| DiskSnapshot {
+        let frame = |ms, read, reads| DiskSnapshot {
             sampled_at_ms: ms,
             counters: vec![(17, ProcessBirthMs::from_raw(10), read, 0)],
-            operations: if operations {
-                vec![(reads, 0)]
-            } else {
-                Vec::new()
-            },
+            operations: vec![(reads, 0)],
         };
-        rates.apply_with(
-            &frame(1000, 4096, 1, true),
-            std::slice::from_mut(&mut process),
-            0,
-        );
+        rates.apply_with(&frame(1000, 4096, 1), std::slice::from_mut(&mut process), 0);
         assert_eq!(extra(&process).disk_read_total, Some(4096));
         assert_eq!(extra(&process).disk_read_ops_total, Some(1));
         assert_eq!(extra(&process).disk_write_ops_total, Some(0));
@@ -127,24 +116,23 @@ mod tests {
             (None, None)
         );
         rates.apply_with(
-            &frame(2000, 12288, 3, true),
+            &frame(2000, 12288, 3),
             std::slice::from_mut(&mut process),
             0,
         );
         assert_eq!(process.disk_read, Some(8192));
         assert_eq!(extra(&process).disk_read_ops, Some(2));
         assert_eq!(extra(&process).disk_write_ops, Some(0));
-        // Without a request count for every process: bytes as before,
-        // requests unknown.
+        // A request counter reset affects only the request rates.
         rates.apply_with(
-            &frame(3000, 16384, 0, false),
+            &frame(3000, 16384, 0),
             std::slice::from_mut(&mut process),
             0,
         );
         assert_eq!(process.disk_read, Some(4096));
         assert_eq!(extra(&process).disk_read_total, Some(16384));
         assert_eq!(extra(&process).disk_read_ops, None);
-        assert_eq!(extra(&process).disk_read_ops_total, None);
+        assert_eq!(extra(&process).disk_read_ops_total, Some(0));
     }
 
     #[test]
@@ -156,7 +144,7 @@ mod tests {
                 &DiskSnapshot {
                     sampled_at_ms: ms,
                     counters: vec![(17, created, read, written)],
-                    operations: Vec::new(),
+                    operations: vec![(0, 0)],
                 },
                 &mut [],
                 0,
@@ -180,10 +168,10 @@ mod tests {
     #[test]
     fn processes_started_after_the_previous_snapshot_count_from_zero() {
         let mut rates = DiskRates::default();
-        let frame = |ms, counters| DiskSnapshot {
+        let frame = |ms, counters: Vec<_>| DiskSnapshot {
             sampled_at_ms: ms,
+            operations: vec![(4, 0); counters.len()],
             counters,
-            operations: Vec::new(),
         };
         let rate = |rates: &DiskRates, key| {
             rates
@@ -210,6 +198,10 @@ mod tests {
         assert_eq!(rate(&rates, (17, b(4000))), Some((1000, 0)));
         // Created after the previous snapshot: all of its bytes are new.
         assert_eq!(rate(&rates, (18, b(5500))), Some((2048, 0)));
+        assert_eq!(
+            rates.values[&(18, b(5500))].1.unwrap().operations,
+            Some((2, 0))
+        );
         // Created before it yet missing from it: no baseline to trust.
         assert_eq!(rate(&rates, (19, b(4500))), None);
     }

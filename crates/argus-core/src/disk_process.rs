@@ -154,21 +154,15 @@ pub struct DiskSnapshot {
 }
 
 impl DiskSnapshot {
-    /// Each process instance's counts, with requests when the snapshot has
-    /// them for every process.
+    /// The local query and the service client supply one request pair per process.
     pub(crate) fn counts(&self) -> impl Iterator<Item = ((u32, ProcessBirthMs), DiskCounts)> + '_ {
-        let operations = (self.operations.len() == self.counters.len()).then_some(&self.operations);
-        self.counters
-            .iter()
-            .enumerate()
-            .map(move |(i, &(pid, created, read, written))| {
-                let counts = DiskCounts {
-                    read,
-                    written,
-                    operations: operations.map(|all| all[i]),
-                };
+        debug_assert_eq!(self.counters.len(), self.operations.len());
+        self.counters.iter().zip(&self.operations).map(
+            |(&(pid, created, read, written), &(reads, writes))| {
+                let counts = DiskCounts::new(read, written, reads, writes);
                 ((pid, created), counts)
-            })
+            },
+        )
     }
 }
 
