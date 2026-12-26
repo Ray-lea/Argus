@@ -261,22 +261,17 @@ fn spawn_workers<T: Send + 'static>(
 fn handle_client(pipe: HANDLE, owner: &str, stop: HANDLE, context: &Context) -> Result<()> {
     let request: Request = receive(pipe, Some(stop), Instant::now() + READ_TIMEOUT)?;
     let pid = security::authenticate(pipe, owner)?;
-    // Never run a request of another protocol. A v13+ client understands an
-    // explicit ProtocolMismatch reply in a single RTT (including periodic
-    // reads and rule calls); older (< 13) clients expect the pipe to close
-    // without a reply so they fall back to Ping(v1) instead of hitting JSON
-    // deserialization error 87 on an unknown Reply variant.
+    // Never run a request of another protocol: the reply says so, and which
+    // protocol this service speaks.
     if request.protocol != crate::PROTOCOL && !matches!(request.operation, Operation::Ping) {
-        if request.protocol >= 13 {
-            let _ = send(
-                pipe,
-                &Reply::ProtocolMismatch {
-                    protocol: crate::PROTOCOL,
-                },
-                Some(stop),
-                Instant::now() + READ_TIMEOUT,
-            );
-        }
+        let _ = send(
+            pipe,
+            &Reply::ProtocolMismatch {
+                protocol: crate::PROTOCOL,
+            },
+            Some(stop),
+            Instant::now() + READ_TIMEOUT,
+        );
         return Err(INCOMPATIBLE);
     }
     if unsafe { WaitForSingleObject(stop, 0) } == WAIT_OBJECT_0 {
@@ -536,18 +531,6 @@ pub(crate) mod tests {
         send(
             raw.0,
             &Request {
-                protocol: 12,
-                operation: Operation::NetworkSnapshot,
-            },
-            None,
-            deadline,
-        )
-        .unwrap();
-        assert!(receive::<Reply>(raw.0, None, deadline).is_err());
-        let raw = server.connect();
-        send(
-            raw.0,
-            &Request {
                 protocol: 99,
                 operation: Operation::NetworkSnapshot,
             },
@@ -584,24 +567,14 @@ pub(crate) mod tests {
     }
 
     /// Serves `clients` connections as a service of `protocol` that runs
-    /// nothing: Ping gets its Pong, any other request is dropped unanswered,
-    /// as handle_client drops one of another protocol (or one whose
-    /// execution failed). Returns the operations received, in order.
-    pub(crate) fn dropping_server(
+    /// nothing: Ping gets its Pong. As handle_client does, a service of
+    /// another protocol refuses any other request; one of this protocol drops
+    /// it unanswered, as after a failure. Returns the operations received, in
+    /// order.
+    pub(crate) fn idle_server(
         name: &str,
         protocol: u32,
         clients: usize,
-    ) -> std::thread::JoinHandle<Vec<String>> {
-        losing_server(name, protocol, clients, 0)
-    }
-
-    /// Like `dropping_server`, but the first `lost` Pings go unanswered too,
-    /// as one whose answer is lost to a broken pipe or a timeout.
-    pub(crate) fn losing_server(
-        name: &str,
-        protocol: u32,
-        clients: usize,
-        mut lost: usize,
     ) -> std::thread::JoinHandle<Vec<String>> {
         let name = name.to_string();
         let (ready, listening) = std::sync::mpsc::channel();
@@ -620,19 +593,19 @@ pub(crate) mod tests {
                     receive(client.0, None, Instant::now() + READ_TIMEOUT).unwrap();
                 let op = format!("{:?}", request.operation);
                 seen.push(op.split([' ', '{']).next().unwrap().to_string());
-                if matches!(request.operation, Operation::Ping) {
-                    if lost > 0 {
-                        lost -= 1;
-                        continue;
-                    }
-                    let pong = Reply::Pong {
+                let reply = if matches!(request.operation, Operation::Ping) {
+                    Reply::Pong {
                         version: "0.0.0".into(),
                         protocol,
                         diagnostics: None,
                         sensor_driver_version: None,
-                    };
-                    send(client.0, &pong, None, Instant::now() + READ_TIMEOUT).unwrap();
-                }
+                    }
+                } else if protocol != crate::PROTOCOL {
+                    Reply::ProtocolMismatch { protocol }
+                } else {
+                    continue;
+                };
+                send(client.0, &reply, None, Instant::now() + READ_TIMEOUT).unwrap();
             }
             seen
         });
@@ -640,213 +613,44 @@ pub(crate) mod tests {
         server
     }
 
+    /// The client learns from one refusal that nothing ran. A dropped request
+    /// may have run, so its error stays.
     #[test]
-    fn an_old_service_that_drops_a_request_is_told_from_a_failure() {
-        let terminate = || Operation::Terminate {
-            pid: 5,
-            create_time: ProcessBirthMs::from_raw(1),
-        };
-        // An old service: the Ping after the dropped request reports its
-        // protocol, so the request is known not to have run.
-        for (operation, expected) in [
-            (terminate(), "Terminate"),
-            (
-                Operation::IoPriority {
-                    pid: 5,
-                    create_time: ProcessBirthMs::from_raw(1),
-                    priority: argus_core::actions::IoPriority::Low,
-                },
-                "IoPriority",
-            ),
-            (
-                Operation::MemoryPriority {
-                    pid: 5,
-                    create_time: ProcessBirthMs::from_raw(1),
-                    priority: argus_core::actions::MemoryPriority::Low,
-                },
-                "MemoryPriority",
-            ),
-            (
-                Operation::Cores {
-                    pid: 5,
-                    create_time: ProcessBirthMs::from_raw(1),
-                    change: argus_core::actions::CoreChange {
-                        sets: Some(Default::default()),
-                        affinity: None,
-                    },
-                },
-                "Cores",
-            ),
-        ] {
-            let name = name();
-            let server = dropping_server(&name, crate::PROTOCOL - 1, 2);
-            assert_eq!(
-                request(&name, std::process::id(), operation).unwrap_err(),
-                INCOMPATIBLE
-            );
-            assert_eq!(server.join().unwrap(), [expected, "Ping"]);
-        }
-        // A current service that dropped it may have run it: the error stays.
-        let name = self::name();
-        let server = dropping_server(&name, crate::PROTOCOL, 2);
-        assert_eq!(
-            request(&name, std::process::id(), terminate()).unwrap_err(),
-            109
-        );
-        assert_eq!(server.join().unwrap(), ["Terminate", "Ping"]);
-        // Periodic reads are not probed.
-        let name = self::name();
-        let server = dropping_server(&name, crate::PROTOCOL - 1, 1);
-        assert_eq!(
-            request(&name, std::process::id(), Operation::NetworkSnapshot).unwrap_err(),
-            109
-        );
-        assert_eq!(server.join().unwrap(), ["NetworkSnapshot"]);
-    }
-
-    #[test]
-    fn protocol_mismatch_handshake_handles_v12_and_v14_peers() {
-        // 1. v13 client -> simulated v12 server (Ping(v1) returns protocol 12,
-        //    non-Ping disconnects without a reply) -> INCOMPATIBLE.
-        let name = self::name();
-        let server = dropping_server(&name, 12, 2);
-        assert_eq!(
-            request(
-                &name,
-                std::process::id(),
+    fn a_refused_request_is_told_from_a_failure() {
+        let operations = || {
+            [
                 Operation::Terminate {
                     pid: 5,
                     create_time: ProcessBirthMs::from_raw(1),
                 },
-            )
-            .unwrap_err(),
-            INCOMPATIBLE
-        );
-        assert_eq!(server.join().unwrap(), ["Terminate", "Ping"]);
-
-        // 2. Simulated v12 client (protocol 12) -> v13 server: server closes
-        //    without Reply::ProtocolMismatch so client gets pipe disconnect
-        //    (109/232/233), then Ping(v1) reports protocol 13 -> INCOMPATIBLE.
-        let v13 = TestServer::new(security::current_sid().unwrap());
-        let raw = v13.connect();
-        let deadline = Instant::now() + READ_TIMEOUT;
-        send(
-            raw.0,
-            &Request {
-                protocol: 12,
-                operation: Operation::Terminate {
+                Operation::NetworkSnapshot,
+                Operation::ApplyRule {
                     pid: 5,
                     create_time: ProcessBirthMs::from_raw(1),
+                    priority: None,
+                    efficiency: None,
+                    io_priority: None,
+                    memory_priority: None,
+                    cores: None,
                 },
-            },
-            None,
-            deadline,
-        )
-        .unwrap();
-        assert!(matches!(
-            receive::<Reply>(raw.0, None, deadline),
-            Err(109 | 232 | 233)
-        ));
-        assert!(matches!(
-            v13.call(Operation::Ping).unwrap(),
-            Reply::Pong {
-                protocol: crate::PROTOCOL,
-                ..
-            }
-        ));
-
-        // 3. A newer client -> this server returns Reply::ProtocolMismatch with
-        //    its own protocol directly without Ping(v1), and a v13+ client maps
-        //    ProtocolMismatch directly to INCOMPATIBLE in a single RTT (even for
-        //    periodic snapshots & ApplyRule).
-        for op in [
-            Operation::NetworkSnapshot,
-            Operation::DiskSnapshot {},
-            Operation::SensorSnapshot {},
-            Operation::ApplyRule {
-                pid: 5,
-                create_time: ProcessBirthMs::from_raw(1),
-                priority: None,
-                efficiency: None,
-                io_priority: None,
-                memory_priority: None,
-                cores: None,
-            },
-        ] {
-            let raw = v13.connect();
-            send(
-                raw.0,
-                &Request {
-                    protocol: crate::PROTOCOL + 1,
-                    operation: op,
-                },
-                None,
-                deadline,
-            )
-            .unwrap();
-            assert!(matches!(
-                receive::<Reply>(raw.0, None, deadline).unwrap(),
-                Reply::ProtocolMismatch {
-                    protocol: crate::PROTOCOL
-                }
-            ));
-        }
-
-        // Verify v13 client handles Reply::ProtocolMismatch from a peer in 1 RTT
-        // without issuing a follow-up Ping(v1).
-        let mismatch_name = self::name();
-        let (ready, listening) = std::sync::mpsc::channel();
-        let mismatch_server = {
-            let mismatch_name = mismatch_name.clone();
-            std::thread::spawn(move || {
-                let owner = security::current_sid().unwrap();
-                let sd = security::Descriptor::new(&format!("D:P(A;;GA;;;{owner})")).unwrap();
-                let mut listener = create(&mismatch_name, &sd, true).unwrap();
-                ready.send(()).unwrap();
-                let mut seen = Vec::new();
-                for _ in 0..4 {
-                    accept(&listener);
-                    let next = create(&mismatch_name, &sd, false).unwrap();
-                    let client = std::mem::replace(&mut listener, next);
-                    let req: Request =
-                        receive(client.0, None, Instant::now() + READ_TIMEOUT).unwrap();
-                    seen.push(format!("{:?}", req.operation));
-                    send(
-                        client.0,
-                        &Reply::ProtocolMismatch {
-                            protocol: crate::PROTOCOL + 1,
-                        },
-                        None,
-                        Instant::now() + READ_TIMEOUT,
-                    )
-                    .unwrap();
-                }
-                seen
-            })
+            ]
         };
-        listening.recv_timeout(PATIENCE).unwrap();
-        for op in [
-            Operation::NetworkSnapshot,
-            Operation::DiskSnapshot {},
-            Operation::SensorSnapshot {},
-            Operation::ApplyRule {
-                pid: 5,
-                create_time: ProcessBirthMs::from_raw(1),
-                priority: None,
-                efficiency: None,
-                io_priority: None,
-                memory_priority: None,
-                cores: None,
-            },
+        let seen = ["Terminate", "NetworkSnapshot", "ApplyRule"];
+        for (protocol, expected) in [
+            (crate::PROTOCOL - 1, INCOMPATIBLE),
+            (crate::PROTOCOL + 1, INCOMPATIBLE),
+            (crate::PROTOCOL, 109),
         ] {
-            assert_eq!(
-                request(&mismatch_name, std::process::id(), op).unwrap_err(),
-                INCOMPATIBLE
-            );
+            let name = name();
+            let server = idle_server(&name, protocol, seen.len());
+            for operation in operations() {
+                assert_eq!(
+                    request(&name, std::process::id(), operation).unwrap_err(),
+                    expected
+                );
+            }
+            assert_eq!(server.join().unwrap(), seen);
         }
-        let seen = mismatch_server.join().unwrap();
-        assert_eq!(seen.len(), 4);
-        assert!(seen.iter().all(|s| !s.starts_with("Ping")));
     }
 
     #[test]
@@ -1234,20 +1038,12 @@ pub(crate) mod tests {
                     deadline,
                 )
                 .unwrap();
-                // v13+ receives an explicit ProtocolMismatch reply; older
-                // clients (< 13) see the pipe close without a reply so they
-                // fall back to Ping(v1) without a JSON error.
-                let reply = receive::<Reply>(raw.0, None, deadline);
-                if protocol >= 13 {
-                    assert!(matches!(
-                        reply.unwrap(),
-                        Reply::ProtocolMismatch {
-                            protocol: crate::PROTOCOL
-                        }
-                    ));
-                } else {
-                    assert!(reply.is_err());
-                }
+                assert!(matches!(
+                    receive::<Reply>(raw.0, None, deadline).unwrap(),
+                    Reply::ProtocolMismatch {
+                        protocol: crate::PROTOCOL
+                    }
+                ));
             }
         }
         assert_eq!(unsafe { GetPriorityClass(child.handle()) }, normal);

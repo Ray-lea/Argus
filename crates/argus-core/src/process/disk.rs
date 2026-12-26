@@ -134,7 +134,8 @@ mod tests {
         assert_eq!(process.disk_read, Some(8192));
         assert_eq!(extra(&process).disk_read_ops, Some(2));
         assert_eq!(extra(&process).disk_write_ops, Some(0));
-        // An older service: bytes as before, requests unknown.
+        // Without a request count for every process: bytes as before,
+        // requests unknown.
         rates.apply_with(
             &frame(3000, 16384, 0, false),
             std::slice::from_mut(&mut process),

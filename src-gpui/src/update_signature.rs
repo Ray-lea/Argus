@@ -121,8 +121,7 @@ fn verify_pq(
 }
 
 /// Checks a minisign signature and the version it was signed for (the
-/// trusted comment's `version:`), as releases up to 0.3.4 do. The error is
-/// for the log only.
+/// trusted comment's `version:`). The error is for the log only.
 pub(crate) fn verify_signed(
     data: &[u8],
     signature: &str,

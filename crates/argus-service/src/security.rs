@@ -431,30 +431,12 @@ impl PathError {
 }
 
 fn classify_protected_path(path: &Path, install_dir: &Path) -> Option<UnsafeTarget> {
-    let legacy = install_dir
-        .parent()
-        .map(|parent| parent.join(crate::util::LEGACY_RUNTIME));
-    classify_protected_path_in(path, install_dir, legacy.as_deref())
-}
-
-fn classify_protected_path_in(
-    path: &Path,
-    root: &Path,
-    legacy: Option<&Path>,
-) -> Option<UnsafeTarget> {
-    match path_relation(path, root) {
+    match path_relation(path, install_dir) {
         Some(false) => return Some(UnsafeTarget::ProtectedDir),
         Some(true) => return Some(UnsafeTarget::ProtectedItem),
         None => {}
     }
-    if let Some(legacy) = legacy {
-        match path_relation(path, legacy) {
-            Some(false) => return Some(UnsafeTarget::LegacyRuntimeDir),
-            Some(true) => return Some(UnsafeTarget::LegacyRuntimeItem),
-            None => {}
-        }
-    }
-    if let Some(programs) = root.parent()
+    if let Some(programs) = install_dir.parent()
         && path_relation(path, programs) == Some(false)
     {
         return Some(UnsafeTarget::ProgramFiles);
@@ -987,7 +969,6 @@ pub(crate) mod tests {
     #[test]
     fn protected_paths_encode_their_exact_location_and_failure_reason() {
         let root = Path::new(r"C:\Program Files\Argus Privileged");
-        let legacy = Path::new(r"C:\Program Files\Argus Runtime");
         for (path, expected) in [
             (r"C:\Program Files", Some(UnsafeTarget::ProgramFiles)),
             (r"c:\program files", Some(UnsafeTarget::ProgramFiles)),
@@ -1007,20 +988,12 @@ pub(crate) mod tests {
                 r"C:\Program Files\Argus Privileged\runtime\dev.argus\S-1-5-21-1-2-3-1001",
                 Some(UnsafeTarget::ProtectedItem),
             ),
-            (
-                r"C:\Program Files\Argus Runtime",
-                Some(UnsafeTarget::LegacyRuntimeDir),
-            ),
-            (
-                r"C:\Program Files\Argus Runtime\dev.argus\S-1-5-21-1-2-3-1001",
-                Some(UnsafeTarget::LegacyRuntimeItem),
-            ),
             (r"C:\Program Files\Other App", None),
             (r"C:\Program Files\Argus Privileged 2", None),
             (r"D:\Tools\Argus", None),
         ] {
             assert_eq!(
-                classify_protected_path_in(Path::new(path), root, Some(legacy)),
+                classify_protected_path(Path::new(path), root),
                 expected,
                 "{path}"
             );

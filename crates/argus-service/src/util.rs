@@ -37,36 +37,21 @@ pub const ORPHANED: u32 = 0x2000_000B;
 pub const START_DENIED: u32 = 0x2000_000C;
 const UNSAFE_PATH_BASE: u32 = 0x2000_0020;
 
-/// Where Argus 0.5 and earlier kept administrator startup, beside the
-/// service's folder in Program Files (`layout`). Here because the issue for
-/// an unsafe path names it, and the folders' module is built on this one.
-pub(crate) const LEGACY_RUNTIME: &str = "Argus Runtime";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UnsafeTarget {
     ProgramFiles,
     ProtectedDir,
     ProtectedItem,
-    LegacyRuntimeDir,
-    LegacyRuntimeItem,
 }
 
 impl UnsafeTarget {
-    pub(crate) const ALL: [Self; 5] = [
-        Self::ProgramFiles,
-        Self::ProtectedDir,
-        Self::ProtectedItem,
-        Self::LegacyRuntimeDir,
-        Self::LegacyRuntimeItem,
-    ];
+    pub(crate) const ALL: [Self; 3] = [Self::ProgramFiles, Self::ProtectedDir, Self::ProtectedItem];
 
     fn index(self) -> u32 {
         match self {
             Self::ProgramFiles => 0,
             Self::ProtectedDir => 1,
             Self::ProtectedItem => 2,
-            Self::LegacyRuntimeDir => 3,
-            Self::LegacyRuntimeItem => 4,
         }
     }
 
@@ -78,15 +63,11 @@ impl UnsafeTarget {
         match self {
             Self::ProgramFiles => install_dir.parent().ok_or(87).map(Path::to_path_buf),
             Self::ProtectedDir | Self::ProtectedItem => Ok(install_dir.to_path_buf()),
-            Self::LegacyRuntimeDir | Self::LegacyRuntimeItem => install_dir
-                .parent()
-                .ok_or(87)
-                .map(|parent| parent.join(LEGACY_RUNTIME)),
         }
     }
 
     fn is_item(self) -> bool {
-        matches!(self, Self::ProtectedItem | Self::LegacyRuntimeItem)
+        matches!(self, Self::ProtectedItem)
     }
 }
 

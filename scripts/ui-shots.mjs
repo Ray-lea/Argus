@@ -146,34 +146,21 @@ const tool = (...toolArgs) => {
 };
 const recorded = (name) => events.find((e) => e.event === "recorded" && String(e.dir).endsWith(name));
 // Waits until the instance has nothing left to draw and no command pending
-// (test control `settle`). With `--legacy-controls`, builds from before
-// `settle`/`inspectText` fall back after the first timeout to fixed pauses
-// and skip text audits; otherwise any timeout fails the run.
-let answersSettle = legacyControls ? undefined : true;
+// (test control `settle`).
 const unsettled = [];
 const settle = async (name, within = 5000) => {
-  if (answersSettle === false) return sleep(600);
-  const pending = next(
-    (e) => e.event === "ui-settled" && e.label === name,
-    answersSettle ? within + 20000 : Math.max(within, 15000) + 5000,
-  );
+  const pending = next((e) => e.event === "ui-settled" && e.label === name, within + 20000);
   send({ settle: name, within });
-  try {
-    const event = await pending;
-    answersSettle = true;
-    if (!event.settled) {
-      unsettled.push(name);
-      console.log(`still busy after ${event.ms} ms: ${name}`);
-    }
-    return event;
-  } catch (cause) {
-    if (!legacyControls || answersSettle) throw cause;
-    answersSettle = false;
-    console.log("this build does not answer settle: fixed pauses instead");
-    return sleep(600);
+  const event = await pending;
+  if (!event.settled) {
+    unsettled.push(name);
+    console.log(`still busy after ${event.ms} ms: ${name}`);
   }
+  return event;
 };
 
+// With `--legacy-controls`, a build that lacks `inspectText` (0.8.0) skips the
+// text audits after the first timeout; otherwise any timeout fails the run.
 let answersText = legacyControls ? undefined : true;
 const textAudits = [];
 const inspectText = async (name) => {

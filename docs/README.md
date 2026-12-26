@@ -79,7 +79,7 @@
 - [特权服务](architecture/privileged-service.md)：安装、授权边界、IPC 与验证
   - [内核传感器的读取](architecture/privileged-service/sensors.md)：PawnIO 模块、内存与主板传感器、SMU 表，以及硬件探测的保护
   - [PawnIO 驱动的准备](architecture/privileged-service/pawnio.md)：安装包的校验、安装与修复、替换其他软件的注册与旧版迁移
-- [管理员启动](architecture/administrator-startup.md)：启动通道、权限切换与迁移
+- [管理员启动](architecture/administrator-startup.md)：启动通道、权限切换与维护
 - [系统任务管理器替换](architecture/task-manager.md)：启动路径、开启与恢复、更新和卸载
 
 ## 设计

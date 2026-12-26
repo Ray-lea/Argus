@@ -564,9 +564,9 @@ mod tests {
     fn rules_run_here_while_the_service_is_outdated() {
         use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
         let name = crate::pipe_server::tests::name();
-        // Answers the rule's request (dropped) and the Ping after it; a third
-        // request would find no listener and fail.
-        let server = crate::pipe_server::tests::dropping_server(&name, crate::PROTOCOL - 1, 2);
+        // Refuses the rule's request; a second one would find no listener and
+        // fail.
+        let server = crate::pipe_server::tests::idle_server(&name, crate::PROTOCOL - 1, 1);
         let service = std::process::id();
         let handle = Arc::new(Handle(
             unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, service) }.unwrap(),
@@ -582,7 +582,7 @@ mod tests {
         executor
             .apply(&rule, service, ProcessBirthMs::KERNEL_BOOT)
             .unwrap();
-        assert_eq!(server.join().unwrap(), ["ApplyRule", "Ping"]);
+        assert_eq!(server.join().unwrap(), ["ApplyRule"]);
         assert!(executor.route.as_ref().unwrap().is_none());
         assert_eq!(executor.outdated, Some(service));
         executor

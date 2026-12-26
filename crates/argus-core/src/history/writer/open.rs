@@ -19,18 +19,9 @@ pub(in crate::history) fn open_day_with_worker(
     let mut file = open_writable(&path)?;
     let mut bytes = read_bounded(&mut file)?;
     let mut hist_len = bytes.len();
-    // A day begun by a pre-0.6 release (v1/v2) restarts in v5, as an empty or torn header
-    // does. A day begun in v3 (0.8.0) is repaired and continued in v3 until midnight.
-    let other = bytes.starts_with(b"ARGH")
-        && bytes.len() >= 5
-        && !bytes.starts_with(MAGIC)
-        && !bytes.starts_with(V3_MAGIC)
-        && !bytes.starts_with(MINUTE_MAGIC)
-        && !bytes.starts_with(V4_MAGIC);
-    if (bytes.len() < 5 && MAGIC.starts_with(&bytes)) || other {
-        if other {
-            publication::remove_sidecars(&path)?;
-        }
+    // An empty or torn header starts in v5. A day begun in v3 (0.8.0) is repaired and
+    // continued in v3 until midnight. Any other file is left as it is.
+    if bytes.len() < 5 && MAGIC.starts_with(&bytes) {
         file.set_len(0)?;
         file.rewind()?;
         file.write_all(MAGIC)?;

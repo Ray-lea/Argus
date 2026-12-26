@@ -4,7 +4,7 @@
 //! folders. The first two serve every account on the computer; the other
 //! accounts' administrator startup stays theirs.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::install::ServiceState;
 use crate::util::{Result, ServiceIssue, issue};
@@ -76,16 +76,14 @@ pub fn valid_account(account: &str) -> bool {
 /// accounts' administrator startup is no reason to ask for elevation. When
 /// unsure, it says yes.
 pub fn leftovers(id: &str, account: &str) -> bool {
-    let (Ok(base), Ok(folders)) = (
-        crate::layout::root(),
-        crate::admin::account_folders(id, account),
-    ) else {
+    let (Ok(base), Ok(folder)) = (crate::layout::root(), crate::admin::directory(id, account))
+    else {
         return true;
     };
-    leftovers_in(&base, &folders)
+    leftovers_in(&base, &folder)
 }
 
-fn leftovers_in(base: &Path, account_folders: &[PathBuf]) -> bool {
+fn leftovers_in(base: &Path, account_folder: &Path) -> bool {
     let shared = match std::fs::read_dir(base) {
         Ok(mut entries) => entries.any(|entry| {
             !entry.is_ok_and(|entry| {
@@ -96,7 +94,7 @@ fn leftovers_in(base: &Path, account_folders: &[PathBuf]) -> bool {
         }),
         Err(error) => error.kind() != std::io::ErrorKind::NotFound,
     };
-    shared || account_folders.iter().any(|folder| folder.exists())
+    shared || account_folder.exists()
 }
 
 /// Runs the elevated cleanup steps in-process (caller must already be
@@ -145,22 +143,18 @@ mod tests {
             std::env::temp_dir().join(format!("argus-portable-leftovers-{}", std::process::id()));
         let runtime = base.join(crate::layout::RUNTIME).join("dev.argus.test");
         let mine = runtime.join("S-1-5-21-1-2-3-1001");
-        let folders = [
-            mine.clone(),
-            base.join("legacy").join("S-1-5-21-1-2-3-1001"),
-        ];
         // Nothing there at all.
-        assert!(!leftovers_in(&base, &folders));
+        assert!(!leftovers_in(&base, &mine));
         // Only another account's administrator startup.
         fs::create_dir_all(runtime.join("S-1-5-21-1-2-3-1002")).unwrap();
-        assert!(!leftovers_in(&base, &folders));
+        assert!(!leftovers_in(&base, &mine));
         // This account's own.
         fs::create_dir_all(&mine).unwrap();
-        assert!(leftovers_in(&base, &folders));
+        assert!(leftovers_in(&base, &mine));
         fs::remove_dir(&mine).unwrap();
         // What every account shares: the service's or the replacement's files.
         fs::write(base.join("argus-service.exe"), b"x").unwrap();
-        assert!(leftovers_in(&base, &folders));
+        assert!(leftovers_in(&base, &mine));
         fs::remove_dir_all(&base).unwrap();
     }
 

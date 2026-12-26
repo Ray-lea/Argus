@@ -62,9 +62,8 @@ impl TipAnswer {
     /// moment at every point.
     ///
     /// For an adapter's lane (`adapter`), by each process's use of that
-    /// adapter; where some of it was recorded without its adapter (by an
-    /// earlier version), by the use of any adapter instead, which the second
-    /// value says.
+    /// adapter; where some of it was recorded without its adapter, by the
+    /// use of any adapter instead, which the second value says.
     fn ranking(&self, key: &str, adapter: Option<&str>) -> (Vec<(String, f64)>, bool) {
         let (processes, seconds): (Vec<&dyn table::Recorded>, _) = match self {
             TipAnswer::Frame(frame) => (

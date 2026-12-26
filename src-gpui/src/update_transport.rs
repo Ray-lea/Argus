@@ -84,7 +84,7 @@ fn client(timeout: Duration) -> Result<reqwest::Client, Error> {
         .user_agent(concat!("Argus/", env!("CARGO_PKG_VERSION")))
         .build()?)
 }
-/// The most of a manifest that is read; installed copies since 0.1 stop there.
+/// The most of a manifest that is read; installed copies stop there too.
 const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 
 /// Whether the source answered that it has no such file (HTTP 404), as for

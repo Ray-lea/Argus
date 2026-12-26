@@ -120,9 +120,7 @@ fn identity(process: HANDLE) -> Result<(u32, u64)> {
     ))
 }
 
-/// Beside the sensor driver's setup, in the protected folder. Argus 0.5 and
-/// earlier kept them in `Argus Sensor Setup` beside it in Program Files,
-/// which only the uninstaller and an installer's maintenance still clean up.
+/// Beside the sensor driver's setup, in the protected folder.
 fn root() -> Result<PathBuf> {
     crate::layout::setup()
 }

@@ -93,32 +93,15 @@ export function publishedVersions(manifests, releasing) {
 /** The portable executable a release publishes for an architecture (x64, arm64). */
 export const portableName = (version, arch) => `Argus_${version}_${arch}.exe`;
 
-/** The last release without the check. Its prereleases come before it and lack it too. */
-export const LAST_WITHOUT_CHECK = "0.7.0";
-
-/**
- * Whether a published build has the check; builds before it would start the
- * app instead. Told by the version, not by looking for the flag in the
- * program: the compiler turns the comparison with it into immediate values,
- * so its text is not there. A version that cannot be read counts as having
- * the check, so it fails loudly instead of being skipped.
- */
-export function hasCheck(version) {
-  const core = (text) => /^(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1, 4).map(Number);
-  const [have, last] = [core(version), core(LAST_WITHOUT_CHECK)];
-  if (!have) return true;
-  for (let i = 0; i < 3; i++) if (have[i] !== last[i]) return have[i] > last[i];
-  return false;
-}
-
 /** The last release whose updater reads no notes files by language (latest-v2.json). */
 export const LAST_WITHOUT_SPLIT_NOTES = "0.8.0";
 
 /**
  * Whether a published build reads the manifest that lists the notes by
- * language and downloads their files, so it must accept those too; told by
- * the version as `hasCheck` is. Prereleases of 0.9.0 count as later than
- * 0.8.0, as their updater may read them.
+ * language and downloads their files, so it must accept those too. Told by
+ * the version: prereleases of 0.9.0 count as later than 0.8.0, as their
+ * updater may read them, and so does a version that cannot be read, which
+ * then fails loudly instead of being let off.
  */
 export function readsSplitNotes(version) {
   const core = (text) => /^(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1, 4).map(Number);

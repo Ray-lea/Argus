@@ -41,7 +41,7 @@ pub struct HistoryFrame {
     pub processes: Vec<FrameProcess>,
     /// The programs running the most processes, of all the frame's last
     /// sample had (not only the processes it kept): most first, then by
-    /// name. Empty when unknown (frames written before 0.6).
+    /// name. Empty when unknown.
     pub programs: Vec<ProgramCount>,
     /// How many programs that sample had; 0 when unknown.
     #[serde(rename = "programCount")]

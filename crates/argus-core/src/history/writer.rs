@@ -255,7 +255,7 @@ mod tests {
     use crate::history::tests::{proc, snapshot, temp_dir};
 
     #[test]
-    fn days_of_other_versions_are_not_read_and_restart_when_recorded() {
+    fn days_of_other_versions_are_neither_read_nor_recorded_into() {
         let base = 20_737 * DAY_MS;
         for version in [1u8, 2] {
             let dir = temp_dir(&format!("other-version-{version}"));
@@ -278,12 +278,17 @@ mod tests {
             rec.record(&snapshot(base, 3., vec![proc(7, "a.exe", 1., 1024)]));
             rec.record(&snapshot(base + FRAME_MS, 1., Vec::new()));
             drop(rec);
-            assert!(fs::read(&path).unwrap().starts_with(MAGIC));
-            assert_eq!(frame(&dir, base).unwrap().processes[0].name, "a.exe");
-            assert_ne!(
-                fs::read(path.with_extension("idx")).ok(),
-                Some(vec![1, 2, 3])
-            );
+            assert_eq!(fs::read(&path).unwrap(), old);
+            assert_eq!(fs::read(path.with_extension("idx")).unwrap(), [1, 2, 3]);
+            assert!(frame(&dir, base).is_none());
+            // The next day is recorded beside it.
+            let next = base + DAY_MS;
+            let mut rec = HistoryRecorder::new(dir.clone());
+            rec.record(&snapshot(next, 3., vec![proc(7, "a.exe", 1., 1024)]));
+            rec.record(&snapshot(next + FRAME_MS, 1., Vec::new()));
+            drop(rec);
+            assert_eq!(frame(&dir, next).unwrap().processes[0].name, "a.exe");
+            assert_eq!(fs::read(&path).unwrap(), old);
             fs::remove_dir_all(&dir).unwrap();
         }
     }

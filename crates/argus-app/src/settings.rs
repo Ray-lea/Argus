@@ -5,9 +5,9 @@
 //!
 //! A save writes only what differs from the defaults (`saved`): a setting
 //! never changed follows the default of whichever version reads it, so a
-//! changed default needs no migration. Files earlier versions wrote in full
-//! shrink to that with their next save, and every version saves on its first
-//! start (`seen_version`).
+//! changed default needs no migration. A file that holds more shrinks to
+//! that with its next save, and every version saves on its first start
+//! (`seen_version`).
 
 mod closing;
 mod graphics;
@@ -1517,12 +1517,12 @@ mod tests {
     fn saves_keep_only_what_differs_from_the_defaults() {
         let dir = scratch();
         let path = dir.join("settings.json");
-        // A file an earlier version wrote in full, defaults and all.
+        // A file that holds defaults as well.
         std::fs::write(
             &path,
             serde_json::to_vec_pretty(&serde_json::json!({
                 "language": "system", "theme": "dark", "onboarding": 1,
-                "seenVersion": "0.5.0", "closeToTray": true, "minimizedInterval": 5000,
+                "seenVersion": "0.9.0", "closeToTray": true, "minimizedInterval": 5000,
                 "trayInterval": 30000, "hotkey": "Ctrl+Alt+Escape", "hotkeyEnabled": true,
                 "rules": [], "history": true, "kernelSensors": false, "updateCheck": true,
                 "updateChannel": "stable", "updateRoute": "auto",
@@ -1534,7 +1534,7 @@ mod tests {
         let store = SettingsStore::load(path.clone());
         store
             .update(|s| {
-                s.seen_version = "0.6.0".into();
+                s.seen_version = "0.9.2".into();
                 s.history_keep_days = None;
                 s.desktop_monitor.locked = true;
                 s.taskbar_monitor.style = TaskbarStyle::Figures;
@@ -1546,7 +1546,7 @@ mod tests {
         assert_eq!(
             file,
             serde_json::json!({
-                "theme": "dark", "onboarding": 1, "seenVersion": "0.6.0", "trayInterval": 30000,
+                "theme": "dark", "onboarding": 1, "seenVersion": "0.9.2", "trayInterval": 30000,
                 "historyKeepDays": null,
                 "desktopMonitor": {"locked": true},
                 "taskbarMonitor": {"style": "figures"},

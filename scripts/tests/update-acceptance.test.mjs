@@ -7,7 +7,6 @@ import test from "node:test";
 import {
   checksumOf,
   fetchPublished,
-  hasCheck,
   installerEntry,
   portableName,
   publishedVersions,
@@ -30,18 +29,15 @@ test("each build the channels offer is checked once, never the release itself", 
   }
 });
 
-test("builds without the check are told apart by version, without running them", () => {
-  for (const version of ["0.7.0", "0.7.0-beta.3", "0.6.1", "0.1.0"]) assert(!hasCheck(version), version);
-  for (const version of ["0.7.1", "0.7.1-beta.1", "0.8.0-rc.1", "1.0.0", "0.10.0"]) assert(hasCheck(version), version);
-  // An unreadable version is run, so a broken channel fails instead of passing unchecked.
-  assert(hasCheck("latest"));
-  assert.equal(portableName("1.2.0", "arm64"), "Argus_1.2.0_arm64.exe");
+test("builds that read the notes by language are told apart by version", () => {
+  for (const version of ["0.8.0", "0.8.0-beta.2"]) assert(!readsSplitNotes(version), version);
+  for (const version of ["0.9.0", "0.9.0-beta.1", "0.8.1", "1.0.0", "0.10.0"]) assert(readsSplitNotes(version), version);
+  // An unreadable version is asked for more, so a broken channel fails instead of passing unchecked.
+  assert(readsSplitNotes("latest"));
 });
 
-test("builds that read the notes by language are told apart by version", () => {
-  for (const version of ["0.8.0", "0.8.0-beta.2", "0.7.1"]) assert(!readsSplitNotes(version), version);
-  for (const version of ["0.9.0", "0.9.0-beta.1", "0.8.1", "1.0.0", "0.10.0"]) assert(readsSplitNotes(version), version);
-  assert(readsSplitNotes("latest"));
+test("a portable executable is named by version and architecture", () => {
+  assert.equal(portableName("1.2.0", "arm64"), "Argus_1.2.0_arm64.exe");
 });
 
 test("both channels require a complete version, including valid prerelease and build identifiers", () => {

@@ -573,9 +573,6 @@ pub(crate) fn run_helper(replace: bool) -> Result<()> {
             .open(root.join(SETUP_LOCK))
             .map_err(io),
     )?;
-    // What the setups of Argus 0.5 and earlier left (a portable Argus never
-    // runs the installer's maintenance that removes it otherwise).
-    let _ = retire_legacy_setup();
     let result = preparation_plan(replace).and_then(|plan| {
         let migrate = plan == Plan::MigrateLegacy;
         let attempts = InstallerExits::default();
@@ -629,10 +626,9 @@ fn remove_empty_parent(root: &Path) {
 
 /// For the uninstaller, after every other helper: once Argus is gone nothing
 /// reads the failure reports or an interrupted setup's staging folder. Removes
-/// those and the lock by name, then the folder if empty, here and where Argus
-/// 0.5 and earlier kept them, then the protected folder if nothing else is
-/// left in it; unknown files stay, and a setup still running in another
-/// session keeps everything.
+/// those and the lock by name, then the folder if empty, then the protected
+/// folder if nothing else is left in it; unknown files stay, and a setup
+/// still running in another session keeps everything.
 pub(crate) fn remove_setup_folder() -> Result<()> {
     if !argus_core::privilege::is_elevated() {
         return Err(5);
@@ -640,18 +636,7 @@ pub(crate) fn remove_setup_folder() -> Result<()> {
     let setup = crate::layout::setup()?;
     let result = remove_setup_folder_in(&setup);
     remove_empty_parent(&setup);
-    result.and(retire_legacy_setup())
-}
-
-/// Removes what the setups of Argus 0.5 and earlier left in
-/// `Program Files\Argus Sensor Setup`, as `remove_setup_folder` does: this
-/// version keeps it in the protected folder. An installer's maintenance and
-/// the uninstaller run it.
-pub(crate) fn retire_legacy_setup() -> Result<()> {
-    if !argus_core::privilege::is_elevated() {
-        return Err(5);
-    }
-    remove_setup_folder_in(&crate::layout::legacy_setup()?)
+    result
 }
 
 fn remove_setup_folder_in(root: &Path) -> Result<()> {
