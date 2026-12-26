@@ -928,6 +928,8 @@
   "plugins": {
     "title": "Plug-ins de idioma",
     "desc": "Traduções da interface feitas por terceiros e não revisadas pelo Argus. Um plug-in só substitui textos e não pode executar nada. Avisos importantes, como os que concedem acesso ou excluem algo, sempre mostram o texto do próprio Argus.",
+    "guide": "Plug-ins de idioma da comunidade",
+    "guideHint": "Acesse o site do Argus para saber como encontrar, adicionar e compartilhar plug-ins de idioma.",
     "add": "Adicionar…",
     "template": "Exportar modelo…",
     "follow": "Prévia ao vivo…",

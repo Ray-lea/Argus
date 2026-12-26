@@ -918,6 +918,8 @@
   "plugins": {
     "title": "Language plugins",
     "desc": "Interface translations by third parties, not reviewed by Argus. A plugin only replaces interface text and cannot run anything. Important prompts, such as those that grant access or delete, always show Argus’s own text.",
+    "guide": "Community language plugins",
+    "guideHint": "Visit the Argus website to learn how to find, add and share language plugins.",
     "add": "Add…",
     "template": "Export template…",
     "follow": "Live preview…",

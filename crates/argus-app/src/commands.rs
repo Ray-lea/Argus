@@ -1443,6 +1443,10 @@ pub fn project_page(
             "{}{docs}/guide/settings/ai-access/",
             homepage.trim_end_matches('/')
         ),
+        "communityLanguagePlugins" => format!(
+            "{}{docs}/guide/community-language-plugins/",
+            homepage.trim_end_matches('/')
+        ),
         // The issue forms, with the questions forum and the guide among them.
         "issues" => format!("{repository}/issues/new/choose"),
         "discussions" => format!("{repository}/discussions"),
@@ -2130,6 +2134,10 @@ mod tests {
                 page(locale, "aiAccess").as_deref(),
                 Some("https://argustask.com/docs/guide/settings/ai-access/")
             );
+            assert_eq!(
+                page(locale, "communityLanguagePlugins").as_deref(),
+                Some("https://argustask.com/docs/guide/community-language-plugins/")
+            );
         }
         for locale in Locale::ALL
             .iter()
@@ -2143,6 +2151,10 @@ mod tests {
             assert_eq!(
                 page(locale, "aiAccess").as_deref(),
                 Some("https://argustask.com/en/docs/guide/settings/ai-access/")
+            );
+            assert_eq!(
+                page(locale, "communityLanguagePlugins").as_deref(),
+                Some("https://argustask.com/en/docs/guide/community-language-plugins/")
             );
         }
         for name in ["issues", "discussions", "releases"] {

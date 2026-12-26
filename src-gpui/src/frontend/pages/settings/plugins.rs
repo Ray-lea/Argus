@@ -160,12 +160,55 @@ impl Desktop {
         choices
     }
 
+    /// Keep the guide next to the language choice at first run and the plugin
+    /// title in Settings, wrapping below the title when space is tight.
+    pub(in crate::frontend) fn title_with_plugin_guide(
+        &self,
+        id: &'static str,
+        title: String,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let guide = label("settings.plugins.guide");
+        let link = self
+            .btn_small_glyph(id, "", "ExternalIcon", 13., Tone::Ghost)
+            .role(Role::Link)
+            .accessibility_label(guide.clone())
+            .text_color(self.nav.palette.accent)
+            .text_size(theme::font(12.))
+            .max_w_full()
+            .h_auto()
+            .min_h(px(24.))
+            .child(div().min_w_0().whitespace_normal().child(guide))
+            .tooltip(|window, cx| {
+                let hint = label("settings.plugins.guideHint");
+                widgets::wrapping_tooltip(hint.into(), px(320.), window, cx)
+            })
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.request(
+                    AppCommand::OpenProjectPage {
+                        page: "communityLanguagePlugins".into(),
+                    },
+                    None,
+                    RequestMeta::default(),
+                    window,
+                    cx,
+                );
+            }));
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(4.))
+            .child(div().child(title))
+            .child(link)
+    }
+
     pub(super) fn plugins_setting(&self, cx: &mut Context<Self>) -> SectionCard {
         let p = self.nav.palette;
         let panel = &self.overlay.plugins;
         let title = label("settings.plugins.title");
         let desc = label("settings.plugins.desc");
-        let mut terms = vec![title.clone(), desc.clone()];
+        let mut terms = vec![title.clone(), desc.clone(), label("settings.plugins.guide")];
         let shown = language_plugins::shown();
         let current = shown
             .as_ref()
@@ -257,7 +300,7 @@ impl Desktop {
         let element = self.setting_card(
             "plugins",
             self.glyph("GlobeIcon"),
-            title,
+            self.title_with_plugin_guide("plugin-guide", title, cx),
             Some(desc.into_any_element()),
             None,
             vec![add, template, follow],

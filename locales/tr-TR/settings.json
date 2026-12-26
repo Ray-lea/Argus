@@ -918,6 +918,8 @@
   "plugins": {
     "title": "Dil eklentileri",
     "desc": "Üçüncü taraflarca hazırlanan ve Argus tarafından incelenmemiş arayüz çevirileri. Bir eklenti yalnızca arayüz metinlerini değiştirir, hiçbir şey çalıştıramaz. Yetki verme ve silme gibi önemli iletilerde her zaman Argus’un kendi metni gösterilir.",
+    "guide": "Topluluk dil eklentileri",
+    "guideHint": "Dil eklentilerini nasıl bulacağınızı, ekleyeceğinizi ve paylaşacağınızı Argus web sitesinden öğrenin.",
     "add": "Ekle…",
     "template": "Şablonu dışa aktar…",
     "follow": "Canlı önizleme…",

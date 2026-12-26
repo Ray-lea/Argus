@@ -178,7 +178,7 @@ impl Desktop {
 
     fn onboarding_row(
         &self,
-        title: String,
+        title: impl IntoElement,
         hint: Option<String>,
         control: impl IntoElement,
     ) -> AnyElement {
@@ -494,7 +494,11 @@ impl Desktop {
                     .child(self.onboarding_sources(cx))
                     .child(
                         self.onboarding_row(
-                            label("settings.language.title"),
+                            self.title_with_plugin_guide(
+                                "onboarding-plugin-guide",
+                                label("settings.language.title"),
+                                cx,
+                            ),
                             None,
                             div()
                                 .flex()

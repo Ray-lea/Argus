@@ -928,6 +928,8 @@
   "plugins": {
     "title": "Complementos de idioma",
     "desc": "Traducciones de la interfaz hechas por terceros y no revisadas por Argus. Un complemento solo sustituye textos y no puede ejecutar nada. Los avisos importantes, como los que conceden permisos o eliminan algo, muestran siempre el texto de Argus.",
+    "guide": "Complementos de idioma de la comunidad",
+    "guideHint": "Consulta cómo buscar, añadir y compartir complementos de idioma en el sitio web de Argus.",
     "add": "Añadir…",
     "template": "Exportar plantilla…",
     "follow": "Vista previa en directo…",
