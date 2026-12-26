@@ -63,6 +63,7 @@
     "total": "סך הכל",
     "kernel": "ליבת מערכת",
     "kernelTime": "זמן ליבת מערכת",
+    "showCoreMetrics": "הצג מדדים לכל ליבה",
     "showKernelTime": "הצג זמן ליבת מערכת",
     "coreTip": "מעבד לוגי {index}, ליבה פיזית {core}",
     "coreTipP": "מעבד לוגי {index}, ליבה פיזית {core} (ליבת P)",

@@ -991,6 +991,40 @@ mod tests {
     }
 
     #[test]
+    fn processor_grid_reclaims_the_caption_row_when_turned_off() {
+        let mut grid = core_grid(20, 904., 330.);
+        assert_eq!(core_grid_columns(&grid, 0).caption, CoreCaption::Short);
+        // No text measurement is needed when captions are off.
+        grid.header_height = 0.;
+        grid.caption_width = 0.;
+        grid.short_caption_width = 0.;
+        let layout = core_grid_columns(&grid, 0);
+        assert_eq!((layout.columns, layout.rows), (5, 4));
+        assert_eq!(layout.caption, CoreCaption::Hidden);
+        assert_eq!(layout.row_min, grid.card_width(5) / CORE_PLOT_FLATTEST);
+        grid.height = 600.;
+        assert_eq!(grid.arrangement(4).caption, CoreCaption::Hidden);
+    }
+
+    #[test]
+    fn processor_grid_leaves_narrow_columns_when_resized_back() {
+        let mut grid = core_grid(16, 715., 300.);
+        grid.short_caption_width = 60.;
+        let wide = core_grid_columns(&grid, 0);
+        assert_eq!((wide.columns, wide.caption), (8, CoreCaption::Short));
+        grid.width = 641.;
+        let back = core_grid_columns(&grid, wide.columns);
+        assert_eq!(back, core_grid_columns(&grid, 0));
+        assert_eq!((back.columns, back.rows), (4, 4));
+        // Widening past the score crossover by a pixel keeps four columns.
+        grid.width = 654.;
+        assert_eq!(core_grid_columns(&grid, 0).columns, 8);
+        assert_eq!(core_grid_columns(&grid, back.columns).columns, 4);
+        grid.width = 715.;
+        assert_eq!(core_grid_columns(&grid, back.columns).columns, 8);
+    }
+
+    #[test]
     fn processor_grid_keeps_its_columns_within_the_dead_band() {
         // Both fill their rows and their plots differ by a few percent.
         assert_eq!(core_columns(24, 1265., 560., 0), 6);

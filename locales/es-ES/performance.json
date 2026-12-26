@@ -63,6 +63,7 @@
     "total": "Total",
     "kernel": "Núcleo",
     "kernelTime": "Tiempo del núcleo",
+    "showCoreMetrics": "Mostrar métricas por núcleo",
     "showKernelTime": "Mostrar tiempo del núcleo",
     "coreTip": "Procesador lógico {index}, núcleo físico {core}",
     "coreTipP": "Procesador lógico {index}, núcleo físico {core} (rendimiento)",

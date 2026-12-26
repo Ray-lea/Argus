@@ -61,6 +61,7 @@
     "total": "Total",
     "kernel": "Kernel",
     "kernelTime": "Kernel time",
+    "showCoreMetrics": "Show per-core metrics",
     "showKernelTime": "Show kernel time",
     "coreTip": "Logical processor {index}, physical core {core}",
     "coreTipP": "Logical processor {index}, physical core {core} (P-core)",

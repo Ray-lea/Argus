@@ -55,6 +55,7 @@
     "total": "전체",
     "kernel": "커널",
     "kernelTime": "커널 시간",
+    "showCoreMetrics": "코어별 지표 표시",
     "showKernelTime": "커널 시간 표시",
     "coreTip": "논리 프로세서 {index}, 물리 코어 {core}",
     "coreTipP": "논리 프로세서 {index}, 물리 코어 {core} (P 코어)",
