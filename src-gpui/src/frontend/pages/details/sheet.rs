@@ -507,6 +507,17 @@ impl Desktop {
                     .map(|count| tr!("details.hardFaultRate", value = theme::count(count))),
             ),
         );
+        let disk = measured(Col::Disk);
+        let tip = if disk.is_some() {
+            title("disk")
+        } else {
+            self.missing_disk_hint(false)
+        };
+        facts.push(Fact::new(
+            column("disk"),
+            disk.map(byte_rate).unwrap_or_else(missing),
+            Look::Hinted("details-disk".into(), tip),
+        ));
         facts.extend(self.details_disk_facts(members, false));
         let io = [Col::IoRead, Col::IoWrite, Col::IoOther]
             .into_iter()

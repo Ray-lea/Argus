@@ -89,6 +89,7 @@ pub enum ProcessColumn {
     HardFaults,
     HardFaultRate,
     MemoryPriority,
+    Disk,
     DiskRead,
     DiskWrite,
     DiskReadOps,
@@ -193,6 +194,7 @@ impl ProcessColumn {
             "hardFaults" => Some(Self::HardFaults),
             "hardFaultRate" => Some(Self::HardFaultRate),
             "memoryPriority" => Some(Self::MemoryPriority),
+            "disk" => Some(Self::Disk),
             "diskRead" => Some(Self::DiskRead),
             "diskWrite" => Some(Self::DiskWrite),
             "diskReadOps" => Some(Self::DiskReadOps),
@@ -276,7 +278,8 @@ impl ProcessColumn {
     pub const fn is_disk(self) -> bool {
         matches!(
             self,
-            Self::DiskRead
+            Self::Disk
+                | Self::DiskRead
                 | Self::DiskWrite
                 | Self::DiskReadOps
                 | Self::DiskWriteOps
@@ -394,6 +397,10 @@ impl ProcessColumn {
             Self::Commit => Some(p.commit as f64),
             Self::VirtualSize => Some(p.counters.virtual_size as f64),
             Self::PageFaults => Some(f64::from(p.counters.page_faults)),
+            Self::Disk => match (p.disk_read, p.disk_write) {
+                (None, None) => None,
+                (read, write) => Some(read.unwrap_or(0) as f64 + write.unwrap_or(0) as f64),
+            },
             Self::DiskRead => p.disk_read.map(|v| v as f64),
             Self::DiskWrite => p.disk_write.map(|v| v as f64),
             Self::Io => Some((p.io_read + p.io_write + p.io_other) as f64),
@@ -866,6 +873,7 @@ pub const DEFINITIONS: &[Definition] = &[
         120.,
         false,
     ),
+    column(ProcessColumn::Disk, "disk", "io", Rate, 92., true),
     column(ProcessColumn::DiskRead, "diskRead", "io", Rate, 104., true),
     column(
         ProcessColumn::DiskWrite,

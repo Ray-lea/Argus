@@ -384,6 +384,10 @@
     "cores": {
       "label": "Núcleos da CPU",
       "title": "Núcleos que o processo pode usar, limitados por conjuntos de CPU ou pela afinidade da CPU; todos quando não há limite."
+    },
+    "disk": {
+      "label": "Disco",
+      "title": "Total de bytes lidos e gravados em disco por segundo, excluindo a rede e as operações de I/O de outros dispositivos"
     }
   },
   "noMatch": "Nenhum processo corresponde a “{query}”",

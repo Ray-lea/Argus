@@ -382,6 +382,10 @@
     "cores": {
       "label": "CPU çekirdekleri",
       "title": "İşlemin kullanabileceği çekirdekler; CPU kümeleri veya CPU benzeşimi ile sınırlanır, sınır yoksa tüm çekirdekler."
+    },
+    "disk": {
+      "label": "Disk",
+      "title": "Saniyede diskten okunan ve diske yazılan toplam bayt sayısı, ağ ve diğer cihaz I/O'su hariç"
     }
   },
   "noMatch": "“{query}” ile eşleşen işlem yok",

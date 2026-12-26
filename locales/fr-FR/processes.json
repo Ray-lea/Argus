@@ -384,6 +384,10 @@
     "cores": {
       "label": "Cœurs du CPU",
       "title": "Cœurs que le processus peut utiliser, limités par les ensembles de CPU ou l’affinité du CPU ; tous les cœurs sans limite."
+    },
+    "disk": {
+      "label": "Disque",
+      "title": "Total des octets lus et écrits sur le disque par seconde, hors I/O du réseau et des autres périphériques"
     }
   },
   "noMatch": "Aucun processus ne correspond à « {query} »",

@@ -71,16 +71,14 @@ impl Desktop {
                 }
             }
             "io" => theme::bytes((sys.io_read + sys.io_write + sys.io_other) as f64, true),
-            "diskRead" => processes
-                .iter()
-                .filter_map(|p| p.disk_read.map(|v| v as f64))
-                .reduce(|a, b| a + b)
-                .map(charts::byte_rate)?,
-            "diskWrite" => processes
-                .iter()
-                .filter_map(|p| p.disk_write.map(|v| v as f64))
-                .reduce(|a, b| a + b)
-                .map(charts::byte_rate)?,
+            "disk" | "diskRead" | "diskWrite" => {
+                let col = columns::ProcessColumn::from_key(key)?;
+                let total = processes
+                    .iter()
+                    .filter_map(|p| col.process_metric(p))
+                    .reduce(|a, b| a + b)?;
+                charts::byte_rate(total)
+            }
             "net" => self.network_total(processes, |p| p.net_sent + p.net_received),
             "netReceived" => self.network_total(processes, |p| p.net_received),
             "netSent" => self.network_total(processes, |p| p.net_sent),

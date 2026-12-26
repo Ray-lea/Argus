@@ -1670,6 +1670,31 @@ mod tests {
     }
 
     #[test]
+    fn process_disk_sums_measured_rates_and_sorts_missing_last() {
+        let processes = procs_from(&[
+            json!({"pid":1,"createTime":1,"name":"app.exe","path":"C:/app.exe","diskRead":1024,"diskWrite":2048,"ioOther":8192}),
+            json!({"pid":2,"ppid":1,"createTime":2,"name":"app.exe","path":"C:/app.exe","diskWrite":4096}),
+            json!({"pid":3,"createTime":3,"name":"idle.exe","diskRead":0,"diskWrite":0}),
+            json!({"pid":4,"createTime":4,"name":"missing.exe"}),
+            json!({"pid":5,"createTime":5,"name":"pending.exe","diskRead":8192,"countersPending":true}),
+        ]);
+        let disk = col("disk");
+        assert!(disk.is_disk());
+        let rows = |mode, desc| rows_of(&processes, mode, "", "disk", desc, &HashMap::new());
+        let list = rows("list", true);
+        assert_eq!(pids(&list), [2, 1, 3, 4, 5]);
+        assert_eq!(pids(&rows("list", false)), [3, 1, 2, 4, 5]);
+        assert_eq!(list[0].metric(disk), Some(4096.));
+        assert_eq!(list[1].metric(disk), Some(3072.));
+        assert_eq!(list[2].metric(disk), Some(0.));
+        assert_eq!(list[3].metric(disk), None);
+        assert_eq!(list[4].metric(disk), None);
+        let apps = rows("apps", true);
+        assert_eq!(apps[0].member_count(), 2);
+        assert_eq!(apps[0].metric(disk), Some(7168.));
+    }
+
+    #[test]
     fn unavailable_disk_counters_do_not_become_zero_or_a_complete_total() {
         let known = DiskStats {
             read: Some(1024),
