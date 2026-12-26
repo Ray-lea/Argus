@@ -63,7 +63,7 @@ The installed version upgrades through in-app updates:
 - Two update channels are available: Stable and Beta. When the download source is set to **Automatic**, Argus tries GitHub, the official Argus mirror, and an acceleration proxy in order.
 - Both installers and release metadata are verified by cryptographic signature; packages that fail verification are not installed.
 
-See [Updates](../guide/settings/updates.md) for update settings and download sources, and [Upgrading from older versions and data](../guide/settings/updates.md#upgrading-from-older-versions-and-data) for data handling when upgrading from 0.x releases.
+See [Updates](../guide/settings/updates.md) for update settings and download sources. [Upgrading from older versions and data](../guide/settings/updates.md#upgrading-from-older-versions-and-data) explains which versions support direct upgrades and what data is preserved.
 
 The portable version does not support in-app updates; download the new version from the website or GitHub and replace the existing executable. When Argus is not installed on the computer, the Task Manager replacement entry point opens a copy of the portable version, which likewise offers only a download link. If Task Manager replacement was turned on in the portable version, after replacing the executable, run the new version directly once and update the privileged service so the replacement entry point opens the new version; see [Task Manager replacement: Updates and uninstallation](../guide/settings/task-manager.md#updates-and-uninstallation).
 

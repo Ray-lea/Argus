@@ -4,7 +4,7 @@ This page describes the history file format, writing, background maintenance, qu
 
 ## History
 
-`history/` aggregates system readings and the top resource-using processes into 5-second frames stored by UTC day. Newly written raw daily files use v5 (`ARGH\x05`), and minute-merged files use v6 (`ARGH\x06`). Version 0.8 v3 raw daily files and v4 minute-merged files remain directly readable: on upgrade, an already-open v3 daily file for the current day continues appending in v3 through the end of that day and switches to v5 after UTC day rollover. Pre-0.6 v1/v2 daily files are not read. By default, history keeps 30 days with a 2 GiB cap, and daily files older than 7 days are merged to one frame per minute.
+`history/` aggregates system readings and the top resource-using processes into 5-second frames stored by UTC day. New raw daily files use v5 (`ARGH\x05`), and minute-merged files use v6 (`ARGH\x06`). Argus also reads v3 raw and v4 minute-merged files written by v0.8.0. After an upgrade, it continues appending to the current day's v3 file until midnight UTC, then starts a v5 file. Argus skips daily files with other format versions and leaves their contents intact. By default, history keeps 30 days with a 2 GiB cap, and daily files older than 7 days are merged to one frame per minute.
 
 At each 5-second window commit boundary (`flush_window`), each frame also summarizes the top 8 programs by process count and the total program count from the window's last sampled process-name list, avoiding per-second sorting and counting; programs are grouped by name case-insensitively. After minute merging, each minute retains the counts from its last frame. Changes to recorded groups and the process limit take effect on the next sample.
 

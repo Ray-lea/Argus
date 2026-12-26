@@ -381,7 +381,7 @@ Before exiting (in the app quit handler, after `run` returns, and in `exit_now` 
 
 Host-requested exits (tray menu, window close, Exit button on About, etc.) first wait for in-flight UI settings commands to reply so queued settings commands (see [Settings Command Ordering](#settings-command-ordering)) can flush in order before entering app shutdown. This wait is capped at 2 seconds (`QUIT_WAIT` in `src-gpui/src/frontend/backend/settings_edit.rs`); on timeout, exit proceeds normally without saving unsent edits, and the diagnostic log records whether a settings command was in flight, how many were queued, and whether taskbar monitor edits were pending. `exit_now` before update installation and Windows session shutdown bypass this wait.
 
-Full files written by v0.5.0 and earlier are pruned on the next save; on first launch of a new version, recording `seenVersion` triggers one save.
+The next save removes settings that match their defaults. Recording `seenVersion` triggers a save the first time a new version starts.
 
 ### Unreadable Settings File at Startup
 
@@ -419,7 +419,7 @@ When previously saved values must also change on upgrade, `MIGRATIONS` in `crate
 
 If a batch of preference writes fails (for example, disk full), it is retained and prepended ahead of the next write for that profile. Migrations run based on the step count stored in the file at write time rather than what was read at startup. If saving a migration fails, pending steps are saved alongside the next preference write while preserving choices made after the migration. If the file could not be read at startup (for example, locked by another program), already-recorded steps in the file are not re-executed; if all steps are recorded and no other changes exist, no write occurs.
 
-Step 1 removes the History page's saved time range: v0.5.0 and earlier saved clicked ranges even though opening History always defaulted to the last 1 hour.
+Step 1 is inactive. Its position stays reserved so existing migration counts still identify the correct next step.
 
 ### Configuration Import and Export
 

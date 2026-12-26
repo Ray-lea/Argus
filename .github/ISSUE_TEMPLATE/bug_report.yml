@@ -40,10 +40,10 @@ body:
     attributes:
       label: 诊断信息 / Diagnostic information
       description: |
-        在“关于”页单击“复制诊断信息”，然后粘贴到此处。旧版本没有此按钮；Argus 无法启动时，请按占位文字填写，未知项写“不确定”。版本可在 argus.exe 的“属性 → 详细信息”中查看；Windows 版本可运行 winver 查看。
-        On the About page, click "Copy diagnostic information" and paste the result here. Older versions do not have this button. If Argus cannot start, enter the items that the placeholder shows, and write "Not sure" for unknown items. Find the version in argus.exe → Properties → Details. Run winver to find the Windows version.
+        在“关于”页单击“复制诊断信息”，然后粘贴到此处。Argus 无法启动时，请按占位文字填写，未知项写“不确定”。在 argus.exe 的“属性 → 详细信息”中查看程序版本，运行 winver 查看 Windows 版本。
+        On the About page, click "Copy diagnostic information" and paste the result here. If Argus cannot start, fill in the items shown below and write "Not sure" for unknown items. Find the version in argus.exe → Properties → Details. Run winver to find the Windows version.
       placeholder: |
-        Argus 完整版本 / Full Argus version: 0.5.0+800.g123abcd
+        Argus 完整版本 / Full Argus version: 0.9.2+2265.g48271ea
         Windows 版本 / Windows version: Windows 11 24H2 (26100.4061)
         安装方式 / Installation: 安装版 / 免安装版 / 从源码构建 — Installed / Portable / Built from source
     validations:
@@ -71,12 +71,8 @@ body:
         - 资源占用：进程名称、指标、测量工具、读数和持续时间。
         - 其他软件或设备：名称、版本或型号，例如安全软件或 USB 设备。
 
-        旧版本可在“进程”页取消选中，在详细信息面板单击“复制配置为文字”，粘贴硬件配置。
-
         Add related information that the diagnostic information does not include:
 
         - Display: multiple monitors, Remote Desktop, HDR or graphics control panel settings.
         - Resource use: process name, metric, measurement tool, value and duration.
         - Other software or devices: name, version or model, for example security software or USB devices.
-
-        In older versions, clear the selection on the Processes page. Then click "Copy PC specifications as text" in the details pane and paste the hardware details.

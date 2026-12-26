@@ -31,8 +31,8 @@ body:
     attributes:
       label: 诊断信息 / Diagnostic information
       description: |
-        在“关于”页单击“复制诊断信息”，然后粘贴到此处。运行权限、特权服务和内核传感器决定部分读数的来源。旧版本没有此按钮，请填写 Argus 完整版本、Windows 版本、运行权限、特权服务和内核传感器的状态。
-        On the About page, click "Copy diagnostic information" and paste the result here. The permissions, the privileged service and the kernel sensors control the source of some values. Older versions do not have this button. In this condition, give the full Argus version, the Windows version, the permissions and the state of the privileged service and the kernel sensors.
+        在“关于”页单击“复制诊断信息”，然后粘贴到此处。运行权限、特权服务和内核传感器决定部分读数的来源。
+        On the About page, click "Copy diagnostic information" and paste the result here. Permissions, the privileged service, and kernel sensors determine the source of some readings.
     validations:
       required: true
   - type: textarea
@@ -49,5 +49,5 @@ body:
     attributes:
       label: 相关硬件（选填）/ Related hardware (optional)
       description: |
-        填写诊断信息未包含的型号，例如主板或笔记本型号、BIOS 版本、网卡或电池。旧版本可在“进程”页取消选中，在详细信息面板单击“复制配置为文字”。请删除设备 ID、产品 ID 和序列号。
-        Give the models that the diagnostic information does not include, for example the motherboard or laptop model, the BIOS version, the network adapter or the battery. In older versions, clear the selection on the Processes page. Then click "Copy PC specifications as text" in the details pane. Remove device IDs, product IDs and serial numbers.
+        填写诊断信息未包含的型号，例如主板或笔记本型号、BIOS 版本、网卡或电池。请删除设备 ID、产品 ID 和序列号。
+        Include any missing details such as the motherboard or laptop model, BIOS version, network adapter, or battery model. Remove device IDs, product IDs, and serial numbers.
