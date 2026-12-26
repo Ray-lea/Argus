@@ -219,6 +219,8 @@
       "title": "Couleur des valeurs",
       "desc": "Couleur des valeurs à l’état normal ; change selon les seuils en cas de dépassement.",
       "default": "Monochrome",
+      "device": "Par périphérique",
+      "level": "Par niveau",
       "custom": "Personnalisé",
       "pick": "Couleur"
     },

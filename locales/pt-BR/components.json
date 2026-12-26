@@ -239,6 +239,8 @@
       "title": "Cor dos valores",
       "desc": "Cor dos valores no estado normal; muda conforme os limites quando excedidos.",
       "default": "Monocromática",
+      "device": "Por dispositivo",
+      "level": "Por nível",
       "custom": "Personalizada",
       "pick": "Cor"
     },

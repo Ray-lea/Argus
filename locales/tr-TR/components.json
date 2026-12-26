@@ -239,6 +239,8 @@
       "title": "Değer rengi",
       "desc": "Normal durumdaki değer rengi; eşikler aşıldığında renklendirilir.",
       "default": "Tek renk",
+      "device": "Cihaza göre",
+      "level": "Seviyeye göre",
       "custom": "Özel",
       "pick": "Renk"
     },

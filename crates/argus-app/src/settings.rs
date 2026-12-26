@@ -743,6 +743,10 @@ mod tests {
                 r#"{"colored":true,"valueColorMode":"custom"}"#,
                 ColorMode::Custom,
             ),
+            (
+                r#"{"colored":true,"valueColorMode":"level"}"#,
+                ColorMode::Level,
+            ),
         ] {
             let settings: Settings =
                 serde_json::from_str(&format!(r#"{{"taskbarMonitor":{input}}}"#)).unwrap();
@@ -786,6 +790,7 @@ mod tests {
         for (mode, old_colored) in [
             (ColorMode::Monochrome, false),
             (ColorMode::Colored, true),
+            (ColorMode::Level, false),
             (ColorMode::Custom, false),
         ] {
             let mut settings = Settings::default();

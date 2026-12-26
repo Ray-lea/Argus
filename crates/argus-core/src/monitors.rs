@@ -904,6 +904,8 @@ pub enum ColorMode {
     #[default]
     Monochrome,
     Colored,
+    /// A calm success color while normal, so a column reads by state.
+    Level,
     Custom,
 }
 
@@ -911,6 +913,7 @@ impl From<String> for ColorMode {
     fn from(name: String) -> Self {
         match name.as_str() {
             "device" | "colored" => ColorMode::Colored,
+            "level" => ColorMode::Level,
             "custom" => ColorMode::Custom,
             _ => ColorMode::Monochrome,
         }
@@ -922,6 +925,7 @@ impl From<ColorMode> for String {
         match mode {
             ColorMode::Monochrome => "monochrome",
             ColorMode::Colored => "colored",
+            ColorMode::Level => "level",
             ColorMode::Custom => "custom",
         }
         .into()
@@ -1128,11 +1132,29 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        Decimals, DeskGraph, DeskStyle, DesktopMonitor, Limit, Metric, TaskbarMonitor,
+        ColorMode, Decimals, DeskGraph, DeskStyle, DesktopMonitor, Limit, Metric, TaskbarMonitor,
         TaskbarStyle, Thresholds, ValueFormat, font_family, taskbar_name, taskbar_names,
         taskbar_swapped,
     };
     use std::collections::{BTreeMap, BTreeSet};
+
+    #[test]
+    fn a_color_mode_round_trips_and_a_name_from_another_version_is_monochrome() {
+        for mode in [
+            ColorMode::Monochrome,
+            ColorMode::Colored,
+            ColorMode::Level,
+            ColorMode::Custom,
+        ] {
+            let stored: String = mode.into();
+            assert_eq!(ColorMode::from(stored), mode);
+        }
+        // The name the taskbar used before it had a separate label mode.
+        assert_eq!(ColorMode::from("device".to_owned()), ColorMode::Colored);
+        assert_eq!(ColorMode::from("colored".to_owned()), ColorMode::Colored);
+        assert_eq!(ColorMode::from("level".to_owned()), ColorMode::Level);
+        assert_eq!(ColorMode::from("contoso".to_owned()), ColorMode::Monochrome);
+    }
 
     #[test]
     fn the_desktop_monitors_sizes_and_names_are_kept_within_what_is_offered() {

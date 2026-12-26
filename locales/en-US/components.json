@@ -219,6 +219,8 @@
       "title": "Value color",
       "desc": "Value color in normal state; changes by thresholds when exceeded.",
       "default": "Monochrome",
+      "device": "By device",
+      "level": "By level",
       "custom": "Custom",
       "pick": "Color"
     },
