@@ -21,8 +21,13 @@ const CURVE_WIDTH: f32 = 150.;
 const CURVE_HEIGHT: f32 = 44.;
 /// A column of figures in the list: a little wider for rates, which take
 /// a longer unit ("888.8 MB/s").
-fn column(pair: bool) -> Pixels {
-    px(if pair { 70. } else { 66. })
+fn column(pair: bool, monitor: bool) -> Pixels {
+    let width = if pair { 70. } else { 66. };
+    if monitor {
+        px(width)
+    } else {
+        theme::font(width)
+    }
 }
 /// The room the list keeps after its figures, for "⋯".
 const MORE: f32 = 28.;
@@ -127,11 +132,11 @@ impl SensorNote {
 }
 
 /// What the card of a reading shows.
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(in crate::frontend) struct Detail {
     /// The reading, as saved: what the card follows at each sample.
     pub(super) reading: String,
-    device: Option<Device>,
+    apps: ApplicationList,
     subtitle: String,
     /// The main value: its figure (after a pair's first mark), its unit,
     /// what it measures, and a pair's second rate under it.
@@ -146,6 +151,15 @@ pub(in crate::frontend) struct Detail {
     stats: Vec<(String, String, bool)>,
     /// Why the processor's temperature is missing, under the figures.
     sensors: Option<SensorNote>,
+    /// The performance page's device it opens, if still connected.
+    page: String,
+}
+
+/// Shared by the monitors and Performance. The latter already shows
+/// figures and curves, so it only needs the list.
+#[derive(Clone, PartialEq)]
+pub(in crate::frontend) struct ApplicationList {
+    device: Device,
     rates_scope: Option<&'static str>,
     listed: Vec<Listed>,
     /// How many more processes use the device, and how much.
@@ -156,30 +170,26 @@ pub(in crate::frontend) struct Detail {
     /// Why no process tells what it takes of the device (a disk's, without
     /// the privileged service), as the processes page says it.
     unknown: Option<String>,
-    /// The performance page's device it opens, if still connected.
-    page: String,
 }
 
 impl Detail {
     /// What it tells about: its device's kind and which one of that kind
     /// (`Reading::device`). Readings of one device show the same card.
-    pub(super) fn card(&self) -> (Option<Device>, Option<String>) {
+    pub(super) fn card(&self) -> (Device, Option<String>) {
         let device = Reading::parse(&self.reading).and_then(|reading| reading.device);
-        (self.device, device)
+        (self.apps.device, device)
     }
 
     /// Its device's name, as screen readers name the card.
     pub(super) fn title(&self) -> String {
-        self.device
-            .map(|device| label(&format!("common.resource.{}", device.key())))
-            .unwrap_or_default()
+        label(&format!("common.resource.{}", self.apps.device.key()))
     }
 
     /// What a test reads of it: the device and the applications listed.
     pub(super) fn inspect(&self) -> Value {
         json!({
             "reading": self.reading,
-            "device": self.device.map(Device::key),
+            "device": self.apps.device.key(),
             "figure": self.figure,
             "stats": self.stats.len(),
             "quiet": self.stats.iter().filter(|(_, _, quiet)| *quiet).count(),
@@ -187,10 +197,10 @@ impl Detail {
                 "button": note.button.as_ref().map(|(_, card)| card),
                 "failing": note.failing,
             })),
-            "listed": self.listed.iter().map(|app| &app.name).collect::<Vec<_>>(),
-            "rest": self.rest.as_ref().map(|(count, _)| count),
-            "unknown": self.unknown.is_some(),
-            "byMemory": self.by_memory,
+            "listed": self.apps.listed_names(),
+            "rest": self.apps.rest.as_ref().map(|(count, _)| count),
+            "unknown": self.apps.unknown.is_some(),
+            "byMemory": self.apps.by_memory,
             "page": self.page,
         })
     }
@@ -202,7 +212,8 @@ impl Desktop {
     /// started) or before the first sample.
     pub(super) fn reading_detail(&self, text: &str) -> Option<Detail> {
         let reading = Reading::parse(text)?;
-        let device = Device::of(reading.metric)?;
+        let apps = self.reading_applications(&reading)?;
+        let device = apps.device;
         let snapshot = self.snapshot.as_deref()?;
         let bits = self.bits();
         let summary = reading_card::summary(
@@ -236,28 +247,9 @@ impl Desktop {
             (None, Some(trend)) => vec![history_of(timeline, trend, HISTORY)],
             (None, None) => Vec::new(),
         };
-        let busiest = reading_card::busiest_of(snapshot, &reading, device, LISTED);
-        let by_memory = busiest.memory;
-        let write = |value: f64| match device {
-            Device::Gpu if by_memory => theme::memory(value),
-            Device::Cpu | Device::Gpu => format!("{}%", theme::cpu(value)),
-            Device::Memory => theme::memory(value),
-            Device::Disk => theme::bytes(value, true),
-            Device::Network => theme::network(value, bits),
-        };
-        let written = |figures: [f64; 2]| {
-            [
-                write(figures[0]),
-                if device.pair() {
-                    write(figures[1])
-                } else {
-                    String::new()
-                },
-            ]
-        };
         Some(Detail {
             reading: text.to_owned(),
-            device: Some(device),
+            apps,
             subtitle: summary.subtitle,
             figure,
             unit,
@@ -285,6 +277,38 @@ impl Desktop {
                 })
                 .collect(),
             sensors: summary.sensors.map(SensorNote::of),
+            page: summary.page,
+        })
+    }
+
+    pub(in crate::frontend) fn reading_applications(
+        &self,
+        reading: &Reading,
+    ) -> Option<ApplicationList> {
+        let device = Device::of(reading.metric)?;
+        let snapshot = self.snapshot.as_deref()?;
+        let bits = self.bits();
+        let busiest = reading_card::busiest_of(snapshot, reading, device, LISTED);
+        let by_memory = busiest.memory;
+        let write = |value: f64| match device {
+            Device::Gpu if by_memory => theme::memory(value),
+            Device::Cpu | Device::Gpu => format!("{}%", theme::cpu(value)),
+            Device::Memory => theme::memory(value),
+            Device::Disk => theme::bytes(value, true),
+            Device::Network => theme::network(value, bits),
+        };
+        let written = |figures: [f64; 2]| {
+            [
+                write(figures[0]),
+                if device.pair() {
+                    write(figures[1])
+                } else {
+                    String::new()
+                },
+            ]
+        };
+        Some(ApplicationList {
+            device,
             rates_scope: match (device, reading.device.is_some()) {
                 (Device::Disk, true) => Some("components.taskbar.detail.allDiskRates"),
                 (Device::Network, true) => Some("components.taskbar.detail.allNetworkRates"),
@@ -313,7 +337,6 @@ impl Desktop {
                 Device::Network => label("components.taskbar.detail.networkUnavailable"),
                 _ => self.missing_disk_hint(false),
             }),
-            page: summary.page,
         })
     }
 
@@ -328,7 +351,7 @@ impl Desktop {
             open.flyout.update(cx, |flyout, cx| {
                 flyout.detail_menu = row.and_then(|row| {
                     let detail = flyout.readings.detail.as_ref()?;
-                    Some(detail.listed.get(row)?.key.clone())
+                    Some(detail.apps.listed.get(row)?.key.clone())
                 });
                 cx.notify();
             })
@@ -415,7 +438,7 @@ impl Flyout {
         let Some(detail) = self.readings.detail.clone() else {
             return div();
         };
-        let device = detail.device.unwrap_or(Device::Cpu);
+        let device = detail.apps.device;
         let (glyph, color) = match device {
             Device::Cpu => ("CpuIcon", p.cpu),
             Device::Memory => ("MemoryIcon", p.memory),
@@ -566,98 +589,8 @@ impl Flyout {
                     .clone()
                     .map(|note| self.sensor_note(note, p, cx)),
             );
-        let pair = device.pair();
-        let heads: Vec<String> = match device {
-            Device::Gpu if detail.by_memory => {
-                vec![label("components.taskbar.detail.stat.memory")]
-            }
-            Device::Cpu | Device::Memory | Device::Gpu => {
-                vec![label(&format!("common.resource.{}", device.key()))]
-            }
-            Device::Disk => vec![
-                label("components.taskbar.detail.stat.read"),
-                label("components.taskbar.detail.stat.write"),
-            ],
-            Device::Network => vec![
-                label("components.taskbar.detail.received"),
-                label("components.taskbar.detail.sent"),
-            ],
-        };
-        let column = |text: String, color: Hsla, weight: FontWeight| {
-            div()
-                .flex_shrink_0()
-                .w(column(pair))
-                .text_right()
-                .truncate()
-                .text_color(color)
-                .font_weight(weight)
-                .font_features(theme::tabular())
-                .child(text)
-        };
-        let head = div()
-            .flex()
-            .items_center()
-            .px(px(16.))
-            .pt(px(10.))
-            .pb(px(4.))
-            .text_size(theme::font(12.))
-            .text_color(p.muted)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(theme::LABEL_WEIGHT)
-                    .child(label("components.panel.busiest")),
-            )
-            // Columns only over rows: an empty list says why instead.
-            .when(!detail.listed.is_empty(), |head| {
-                head.children(
-                    heads
-                        .into_iter()
-                        .map(|text| column(text, p.faint, FontWeight::NORMAL)),
-                )
-                .child(div().flex_shrink_0().w(px(MORE)))
-            });
-        let rows = detail
-            .listed
-            .iter()
-            .enumerate()
-            .map(|(index, app)| self.detail_row(index, app, pair, color, p, cx))
-            .collect::<Vec<_>>();
-        let empty = detail.listed.is_empty().then(|| {
-            div()
-                .mx(px(16.))
-                .py(px(8.))
-                .text_center()
-                .text_size(theme::font(12.5))
-                .text_color(p.faint)
-                .child(
-                    detail
-                        .unknown
-                        .clone()
-                        .unwrap_or_else(|| label("components.taskbar.detail.idle")),
-                )
-        });
-        let rest = detail.rest.clone().map(|(count, values)| {
-            div()
-                .flex()
-                .items_center()
-                .h(px(REST_ROW))
-                .mx(px(8.))
-                .pl(px(32.))
-                .text_size(theme::font(12.5))
-                .text_color(p.faint)
-                .child(div().flex_1().min_w_0().truncate().child(theme::counted(
-                    "components.taskbar.detail.rest",
-                    count as u64,
-                    &[],
-                )))
-                .child(column(values[0].clone(), p.faint, FontWeight::NORMAL))
-                .when(pair, |row| {
-                    row.child(column(values[1].clone(), p.faint, FontWeight::NORMAL))
-                })
-                .child(div().flex_shrink_0().w(px(MORE)))
+        let applications = detail.apps.view(p, color, None, |index, app, body| {
+            self.detail_row(index, app, body, p, cx)
         });
         let footer = div()
             .flex()
@@ -696,8 +629,141 @@ impl Flyout {
             )
             .child(summary)
             .child(div().mt(px(12.)).h(px(1.)).bg(p.stroke))
+            .child(applications)
+            .child(footer)
+            .children(self.detail_menu(&detail, p, cx))
+    }
+}
+
+impl ApplicationList {
+    fn listed_names(&self) -> Vec<&str> {
+        self.listed.iter().map(|app| app.name.as_str()).collect()
+    }
+
+    pub(in crate::frontend) fn inspect_device_card(&self, device: &str) -> Value {
+        json!({
+            "device": device,
+            "listed": self.listed_names(),
+            "unavailable": self.unknown,
+        })
+    }
+
+    /// The monitors and the Performance page share the same list. Only
+    /// the flyout reserves room for a menu at the end of each row.
+    pub(in crate::frontend) fn view(
+        &self,
+        p: Palette,
+        color: Hsla,
+        performance_width: Option<Pixels>,
+        mut row: impl FnMut(usize, &Listed, Div) -> AnyElement,
+    ) -> Div {
+        let device = self.device;
+        let pair = device.pair();
+        // A narrow window at high zoom can leave only half a window
+        // beside the pointer. Keep names and bars instead of squeezing
+        // the name out between the icon and the rate columns.
+        let monitor = performance_width.is_none();
+        let trailing = if monitor { MORE } else { 8. };
+        let columns = if pair { 2 } else { 1 };
+        let figure_width = column(pair, monitor);
+        let figures = figure_width * columns as f32;
+        let columns = match performance_width {
+            Some(width) if width - px(64. + trailing) - figures < theme::font(64.) => 0,
+            _ => columns,
+        };
+        let heads: Vec<String> = match device {
+            Device::Gpu if self.by_memory => {
+                vec![label("components.taskbar.detail.stat.memory")]
+            }
+            Device::Cpu | Device::Memory | Device::Gpu => {
+                vec![label(&format!("common.resource.{}", device.key()))]
+            }
+            Device::Disk => vec![
+                label("components.taskbar.detail.stat.read"),
+                label("components.taskbar.detail.stat.write"),
+            ],
+            Device::Network => vec![
+                label("components.taskbar.detail.received"),
+                label("components.taskbar.detail.sent"),
+            ],
+        };
+        let column = |text: String| {
+            div()
+                .flex_shrink_0()
+                .w(figure_width)
+                .text_right()
+                .truncate()
+                .text_color(p.faint)
+                .font_weight(FontWeight::NORMAL)
+                .font_features(theme::tabular())
+                .child(text)
+        };
+        let head = div()
+            .flex()
+            .items_center()
+            .pl(px(16.))
+            .pr(px(16.))
+            .when(!monitor, |head| head.gap(px(8.)))
+            .pt(px(10.))
+            .pb(px(4.))
+            .text_size(theme::font(12.))
+            .text_color(p.muted)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(theme::LABEL_WEIGHT)
+                    .child(label("components.panel.busiest")),
+            )
+            // Columns only over rows: an empty list says why instead.
+            .when(!self.listed.is_empty(), |head| {
+                head.children(heads.into_iter().take(columns).map(column))
+                    .when(monitor, |head| {
+                        head.child(div().flex_shrink_0().w(px(MORE)))
+                    })
+            });
+        let rows = self
+            .listed
+            .iter()
+            .enumerate()
+            .map(|(index, app)| row(index, app, app.content(columns, figure_width, color, p)));
+        let empty = self.listed.is_empty().then(|| {
+            div()
+                .mx(px(16.))
+                .py(px(8.))
+                .text_center()
+                .text_size(theme::font(12.5))
+                .text_color(p.faint)
+                .child(
+                    self.unknown
+                        .clone()
+                        .unwrap_or_else(|| label("components.taskbar.detail.idle")),
+                )
+        });
+        let rest = self.rest.clone().map(|(count, values)| {
+            div()
+                .flex()
+                .items_center()
+                .h(px(REST_ROW))
+                .mx(px(8.))
+                .pl(px(32.))
+                .when(!monitor, |row| row.pr(px(trailing)).gap(px(8.)))
+                .text_size(theme::font(12.5))
+                .text_color(p.faint)
+                .child(div().flex_1().min_w_0().truncate().child(theme::counted(
+                    "components.taskbar.detail.rest",
+                    count as u64,
+                    &[],
+                )))
+                .children(values.into_iter().take(columns).map(column))
+                .when(monitor, |row| row.child(div().flex_shrink_0().w(px(MORE))))
+        });
+        div()
+            .flex()
+            .flex_col()
             .child(head)
-            .children(detail.rates_scope.map(|key| {
+            .children(self.rates_scope.map(|key| {
                 div()
                     .px(px(16.))
                     .pb(px(4.))
@@ -711,16 +777,18 @@ impl Flyout {
                 div()
                     .flex()
                     .flex_col()
-                    .min_h(px(LISTED as f32 * ROW + REST_ROW))
+                    .when(monitor, |list| {
+                        list.min_h(px(LISTED as f32 * ROW + REST_ROW))
+                    })
                     .when(empty.is_some(), |list| list.justify_center())
                     .children(rows)
                     .children(empty)
                     .children(rest),
             )
-            .child(footer)
-            .children(self.detail_menu(&detail, p, cx))
     }
+}
 
+impl Flyout {
     /// Why the card has no temperature, under its figures: a thermometer
     /// (a warning while the sensors fail), a title over a line, and under
     /// them the button to the setting where it helps: the card is too
@@ -808,24 +876,27 @@ impl Flyout {
             .child(div().min_w_0().truncate().child(name))
             .into_any_element()
     }
+}
 
-    /// An application of the list: its icon, name, how many processes it
-    /// has, the GPU engine it uses, what it takes, and a bar of its part of
-    /// the first's. A click shows it on the processes page; a right click
-    /// or "⋯" opens its menu.
-    fn detail_row(
-        &self,
-        index: usize,
-        app: &Listed,
-        pair: bool,
-        color: Hsla,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let group: SharedString = format!("detail-row-{index}").into();
-        let open = self.detail_menu.as_deref() == Some(app.key.as_str());
-        let bounds = self.detail_rows.clone();
-        let key = app.key.clone();
+impl Listed {
+    pub(in crate::frontend) fn target(&self) -> (u32, i64) {
+        (self.pid, self.create_time)
+    }
+
+    pub(in crate::frontend) fn button(&self) -> Stateful<Div> {
+        div()
+            .id(SharedString::from(format!("detail-row-{}", self.key)))
+            .role(Role::Button)
+            .aria_label(self.name.clone())
+            .relative()
+            .h(px(ROW))
+            .mx(px(8.))
+            .flex()
+            .items_center()
+            .rounded(px(4.))
+    }
+
+    fn content(&self, columns: usize, figure_width: Pixels, color: Hsla, p: Palette) -> Div {
         let name = div()
             .flex_1()
             .min_w_0()
@@ -833,20 +904,20 @@ impl Flyout {
             .items_baseline()
             .gap(px(6.))
             .overflow_hidden()
-            .child(div().min_w_0().truncate().child(app.name.clone()))
-            .when(app.count > 1, |line| {
+            .child(div().min_w_0().truncate().child(self.name.clone()))
+            .when(self.count > 1, |line| {
                 line.child(
                     div()
                         .flex_shrink_0()
                         .text_size(theme::font(12.))
                         .text_color(p.faint)
                         .font_features(theme::tabular())
-                        .child(format!("×{}", app.count)),
+                        .child(format!("×{}", self.count)),
                 )
             })
             // The engine takes only what the name leaves ("Video Decode"
             // beside a long name gives way first).
-            .when_some(app.engine.clone(), |line, engine| {
+            .when_some(self.engine.clone(), |line, engine| {
                 line.child(
                     div()
                         .flex_1()
@@ -860,7 +931,7 @@ impl Flyout {
         let figure = |text: String| {
             div()
                 .flex_shrink_0()
-                .w(column(pair))
+                .w(figure_width)
                 .text_right()
                 .whitespace_nowrap()
                 .font_weight(FontWeight::SEMIBOLD)
@@ -871,7 +942,7 @@ impl Flyout {
             .flex()
             .items_center()
             .gap(px(8.))
-            .child(match app.image.clone() {
+            .child(match self.image.clone() {
                 Some(image) => img(image).size(px(16.)).flex_shrink_0().into_any_element(),
                 None => icon("AppIcon", p.muted)
                     .size(px(16.))
@@ -879,8 +950,7 @@ impl Flyout {
                     .into_any_element(),
             })
             .child(name)
-            .child(figure(app.values[0].clone()))
-            .when(pair, |line| line.child(figure(app.values[1].clone())));
+            .children(self.values.iter().take(columns).cloned().map(figure));
         let bar = div()
             .ml(px(24.))
             .h(px(3.))
@@ -890,10 +960,39 @@ impl Flyout {
             .child(
                 div()
                     .h_full()
-                    .w(relative(app.share.clamp(0., 1.)))
+                    .w(relative(self.share.clamp(0., 1.)))
                     .rounded(px(2.))
                     .bg(color.opacity(0.8)),
             );
+        div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .pl(px(8.))
+            .flex()
+            .flex_col()
+            .justify_center()
+            .gap(px(4.))
+            .child(line)
+            .child(bar)
+    }
+}
+
+impl Flyout {
+    /// A click shows the application on the processes page. A right
+    /// click or "⋯" opens its menu.
+    fn detail_row(
+        &self,
+        index: usize,
+        app: &Listed,
+        body: Div,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let group: SharedString = format!("detail-row-{index}").into();
+        let open = self.detail_menu.as_deref() == Some(app.key.as_str());
+        let bounds = self.detail_rows.clone();
+        let key = app.key.clone();
         let menu_key = key.clone();
         let more = div()
             .id(("detail-more", index))
@@ -921,32 +1020,11 @@ impl Flyout {
             }));
         let reveal = Ask::Reveal(json!(app.pid), json!(app.create_time));
         let context_key = key.clone();
-        div()
-            .id(("detail-row", index))
+        app.button()
             .group(group)
-            .role(Role::Button)
-            .aria_label(app.name.clone())
-            .relative()
-            .h(px(ROW))
-            .mx(px(8.))
-            .flex()
-            .items_center()
-            .rounded(px(4.))
             .when(open, |row| row.bg(p.hover))
             .when(!open, |row| row.hover(|s| s.bg(p.hover)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .pl(px(8.))
-                    .flex()
-                    .flex_col()
-                    .justify_center()
-                    .gap(px(4.))
-                    .child(line)
-                    .child(bar),
-            )
+            .child(body)
             .child(more)
             // Where its menu opens.
             .child(
@@ -981,7 +1059,12 @@ impl Flyout {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let key = self.detail_menu.as_deref()?;
-        let app = detail.listed.iter().find(|app| app.key == key)?.clone();
+        let app = detail
+            .apps
+            .listed
+            .iter()
+            .find(|app| app.key == key)?
+            .clone();
         let row = *self.detail_rows.borrow().get(key)?;
         let item = |id: &'static str,
                     glyph: &'static str,

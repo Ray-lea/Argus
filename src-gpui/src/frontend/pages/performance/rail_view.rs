@@ -1044,10 +1044,27 @@ impl Desktop {
         if rail.read(cx).drag.is_some() && !cx.has_active_drag() {
             self.finish_device_drag(&rail, animate, cx);
         }
-        let device_list = window
-            .use_keyed_state("devices-scroll", cx, |_, _| ScrollHandle::new())
-            .read(cx)
-            .clone();
+        let scroll = window.use_keyed_state("devices-scroll", cx, |_, _| {
+            (
+                ScrollHandle::new(),
+                Cell::new(px(0.)),
+                Rc::new(Cell::new(None)),
+            )
+        });
+        let (device_list, previous, opened) = scroll.read(cx);
+        let device_list = device_list.clone();
+        let opened = opened.clone();
+        let offset = device_list.offset().y;
+        // GPUI cancels pending tooltips on scroll. Drop an open card
+        // immediately too, without its 500 ms grace period over a new row.
+        let scrolled = previous.replace(offset) != offset;
+        // The transparent gap to a card counts as part of its hover area.
+        // Retire older cards when another opens so they cannot reappear
+        // as the pointer travels back up the list. Restore builders next frame.
+        let newest = opened.take();
+        if scrolled || newest.is_some() {
+            window.request_animation_frame();
+        }
         // A wheel scrolls the list under a dragged row without moving the
         // pointer: the row keeps to the pointer and the order follows.
         if rail.read(cx).drag.is_some() {
@@ -1356,6 +1373,10 @@ impl Desktop {
                         .accessibility_label(device.title.clone()),
                     p,
                     height,
+                )
+                .when(
+                    !scrolled && newest.as_ref().is_none_or(|id| id == &device.id),
+                    |row| device.with_app_card(row, &device_list, &opened, cx),
                 )
                 .when(!current, |row| row.hover(move |style| style.bg(p.hover)))
                 .on_click(cx.listener({

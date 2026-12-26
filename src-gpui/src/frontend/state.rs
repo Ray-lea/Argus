@@ -182,6 +182,8 @@ pub(in crate::frontend) struct PerformanceState {
 /// itself only `disk_reads_held`.
 #[derive(Default)]
 pub(in crate::frontend) struct FixtureTrace {
+    /// Read the ranked rows from the fixture's card without keeping it open.
+    pub device_card: RefCell<Option<WeakEntity<pages::performance::AppCard>>>,
     /// The diagnostic summary a copy would have put on the clipboard.
     pub diagnostic_copy: Option<String>,
     /// What any other copy would have put there (`Desktop::copy_text`).
