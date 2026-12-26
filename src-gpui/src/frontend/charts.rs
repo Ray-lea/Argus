@@ -1,5 +1,6 @@
 //! Time-series adapter for GPUI's native plot primitives. Unknown samples remain gaps.
 use super::*;
+mod composition;
 mod geometry;
 mod hatch;
 mod raster;
@@ -529,7 +530,7 @@ fn content(series: &[Series]) -> u64 {
     count.hash(&mut hasher);
     hasher.finish()
 }
-/// How long a chart takes to ease to a new top.
+/// How long a chart takes to ease to a new range or composition.
 const RESCALE: Duration = Duration::from_millis(420);
 #[derive(Clone, Copy, Default)]
 pub(in crate::frontend) struct Rescale {
@@ -723,6 +724,7 @@ pub(super) struct ChartLayer {
     pixel_ends: HashMap<String, f64>,
     pixel_timer: Option<(Instant, Task<()>)>,
     last_balanced_at: Option<Instant>,
+    composition: Option<WeakEntity<composition::Bar>>,
     pub(super) fast_frames: u64,
     pub(super) frozen_groups: HashSet<String>,
 }
@@ -767,6 +769,7 @@ impl ChartLayer {
             pixel_ends: HashMap::new(),
             pixel_timer: None,
             last_balanced_at: None,
+            composition: None,
             fast_frames: 0,
             frozen_groups: HashSet::new(),
         }
@@ -842,6 +845,13 @@ impl ChartLayer {
         };
         self.last_end = now;
         if changed {
+            if let Some(bar) = &self.composition
+                && !bar
+                    .upgrade()
+                    .is_some_and(|bar| bar.read(cx).advance(bar.entity_id(), window))
+            {
+                self.composition = None;
+            }
             // Fast texture updates use layout coordinates. Repaint while the entire page moves.
             if self.shift.get() != Point::default() {
                 cx.notify();
