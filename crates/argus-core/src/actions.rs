@@ -832,17 +832,25 @@ pub(crate) mod tests {
         }
     }
 
-    /// A child that does nothing for half a minute, with its birth.
+    /// A child that does nothing for half a minute, with its birth. It has
+    /// started up: a process just created is still adding threads, and a
+    /// suspend can miss one that appears meanwhile.
     pub(crate) fn idle_child() -> (KillOnDrop, u32, super::ProcessBirthMs) {
+        use std::io::{BufRead, BufReader};
         use std::os::windows::process::CommandExt;
-        let child = KillOnDrop(
+        let mut child = KillOnDrop(
             std::process::Command::new("ping")
                 .args(["-n", "30", "127.0.0.1"])
-                .stdout(std::process::Stdio::null())
+                .stdout(std::process::Stdio::piped())
                 .creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0)
                 .spawn()
                 .unwrap(),
         );
+        // A blank line, the heading, then the first reply, in any language.
+        // The pipe stays open with the child, which goes on writing to it.
+        let output = BufReader::new(child.0.stdout.as_mut().unwrap());
+        let lines = output.split(b'\n').map(Result::unwrap);
+        assert_eq!(lines.take(3).count(), 3, "ping ended early");
         let pid = child.0.id();
         let created = crate::process::list_lineage()
             .into_iter()
@@ -1040,21 +1048,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_resume_undoes_one_suspend_and_keeps_the_programs_own() {
-        use std::os::windows::process::CommandExt;
-        let child = KillOnDrop(
-            std::process::Command::new("ping")
-                .args(["-n", "30", "127.0.0.1"])
-                .stdout(std::process::Stdio::null())
-                .creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0)
-                .spawn()
-                .unwrap(),
-        );
-        let pid = child.0.id();
-        let created = crate::process::list_lineage()
-            .into_iter()
-            .find(|&(p, ..)| p == pid)
-            .unwrap()
-            .2;
+        let (_child, pid, created) = idle_child();
         let birth = UnixBirthMs::try_from(created).unwrap();
         for stale in [
             ProcessBirthMs::KERNEL_BOOT,
