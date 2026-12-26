@@ -1,6 +1,9 @@
 //! Authenticate the executable only on the privileged pipe. The owner's
 //! other pipes (including the read-only MCP endpoint) have different peers.
 
+#[cfg(debug_assertions)]
+mod development;
+
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::Read;
@@ -121,7 +124,7 @@ fn image(process: HANDLE) -> Result<File> {
     Ok(file)
 }
 
-fn digest(mut file: File) -> Result<[u8; 32]> {
+fn digest(mut file: impl Read) -> Result<[u8; 32]> {
     let mut hash = Sha256::new();
     let mut buffer = vec![0; 128 * 1024];
     loop {
@@ -133,23 +136,50 @@ fn digest(mut file: File) -> Result<[u8; 32]> {
     }
 }
 
-struct Build {
-    len: u64,
-    digest: [u8; 32],
+enum Build {
+    Exact {
+        len: u64,
+        digest: [u8; 32],
+    },
+    #[cfg(debug_assertions)]
+    Watcher(development::Session),
 }
 
 impl Build {
     fn current() -> Result<Self> {
-        let file = image(unsafe { GetCurrentProcess() })?;
-        Ok(Self {
+        Self::from_service(image(unsafe { GetCurrentProcess() })?)
+    }
+
+    fn from_service(file: File) -> Result<Self> {
+        // The installed image is the trust anchor. Never take a key from
+        // the connecting client, its environment or the working directory.
+        #[cfg(debug_assertions)]
+        let file = {
+            let mut file = file;
+            if let Some(session) = development::Session::installed(&mut file)? {
+                return Ok(Self::Watcher(session));
+            }
+            file
+        };
+        Ok(Self::Exact {
             len: file.metadata().map_err(io)?.len(),
             digest: digest(file)?,
         })
     }
 
     fn matches(&self, process: HANDLE) -> Result<bool> {
-        let file = image(process)?;
-        Ok(file.metadata().map_err(io)?.len() == self.len && digest(file)? == self.digest)
+        self.matches_file(image(process)?)
+    }
+
+    fn matches_file(&self, file: File) -> Result<bool> {
+        match self {
+            Self::Exact {
+                len,
+                digest: expected,
+            } => Ok(file.metadata().map_err(io)?.len() == *len && digest(file)? == *expected),
+            #[cfg(debug_assertions)]
+            Self::Watcher(session) => session.matches(file),
+        }
     }
 }
 
@@ -273,8 +303,98 @@ mod tests {
         let mut build = Build::current().unwrap();
         let process = unsafe { GetCurrentProcess() };
         assert!(build.matches(process).unwrap());
-        build.digest[31] ^= 1;
+        match &mut build {
+            Build::Exact { digest, .. } => digest[31] ^= 1,
+            #[cfg(debug_assertions)]
+            Build::Watcher(_) => panic!("unexpected signature on the test binary"),
+        }
         assert!(!build.matches(process).unwrap());
+    }
+
+    #[test]
+    fn signed_rebuilds_are_accepted_only_by_their_own_development_service() {
+        use std::fs;
+        // Public vectors produced by scripts/lib/dev-signing.mjs. The last
+        // two have the same body and different watcher keys.
+        fn signed(body: &[u8], point_and_signature: &str) -> Vec<u8> {
+            let mut bytes = [body, b"Argus.Dev.IPC.v1"].concat();
+            let (pairs, rest) = point_and_signature.as_bytes().as_chunks::<2>();
+            assert!(rest.is_empty() && pairs.len() == 128);
+            bytes.extend(
+                pairs.iter().map(|pair| {
+                    u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap()
+                }),
+            );
+            bytes
+        }
+        let first = signed(
+            b"first debug build",
+            concat!(
+                "535c0225cc7a7e9bc60a2844f6d81419a9165caa5780f87acb06c4ec51ffbb8c",
+                "f2184b63210432b417e234730a929036be66cafa943ba474861b9d34fd661ec5",
+                "e5d52041b7e74c45d9c568f9ab33fa7e677f90a5552602444633d695265e24ba",
+                "463f0b103eb1589b4d8863bb3cf3386c20edfbf73810cd8330cb902a5d1a29ca",
+            ),
+        );
+        let second = signed(
+            b"recompiled debug build",
+            concat!(
+                "535c0225cc7a7e9bc60a2844f6d81419a9165caa5780f87acb06c4ec51ffbb8c",
+                "f2184b63210432b417e234730a929036be66cafa943ba474861b9d34fd661ec5",
+                "27a60238894896e449938ddc018f39eb7636b082398b591689983829beb4adaa",
+                "c2bfb887712b6ca572685121e7d4314f8389ced954fe0c774d732cade2e431aa",
+            ),
+        );
+        let other = signed(
+            b"recompiled debug build",
+            concat!(
+                "0b6fdc41bd301fb9e9b67d0b4caa2679e479a77b9cd5bd367e9cf9093e426387",
+                "30d9001c6495c05bb26a45ccd7a7a4e7f49187afed351c546fba98bd3bdd1c61",
+                "15feaa3a0debab46d4d523cd99a809ceb70dee2743203d2f07c75e1a168ea277",
+                "77682d08290ccc4c088d137651673d2558bc950f4938fbc5e4f9f4cda38dfac6",
+            ),
+        );
+        let folder =
+            std::env::temp_dir().join(format!("argus-session-{}", crate::taskmgr::id().unwrap()));
+        fs::create_dir(&folder).unwrap();
+        let path = folder.join("fixture.bin");
+        let file = |bytes: &[u8]| {
+            fs::write(&path, bytes).unwrap();
+            File::open(&path).unwrap()
+        };
+        let service = Build::from_service(file(&first)).unwrap();
+        assert!(service.matches_file(file(&first)).unwrap());
+        assert_eq!(
+            service.matches_file(file(&second)).unwrap(),
+            cfg!(debug_assertions)
+        );
+        assert!(!service.matches_file(file(&other)).unwrap());
+        assert!(
+            !service
+                .matches_file(file(b"recompiled debug build"))
+                .unwrap()
+        );
+        assert!(
+            !service
+                .matches_file(file(&second[..second.len() - 1]))
+                .unwrap()
+        );
+        for index in [0, second.len() - 144, second.len() - 128, second.len() - 1] {
+            let mut changed = second.clone();
+            changed[index] ^= 1;
+            assert!(!service.matches_file(file(&changed)).unwrap());
+        }
+        let exact = Build::from_service(file(b"unsigned")).unwrap();
+        assert!(!exact.matches_file(file(&second)).unwrap());
+        assert!(exact.matches_file(file(b"unsigned")).unwrap());
+        #[cfg(debug_assertions)]
+        {
+            let mut broken = first.clone();
+            broken[0] ^= 1;
+            assert!(Build::from_service(file(&broken)).is_err());
+        }
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(folder).unwrap();
     }
 
     #[test]

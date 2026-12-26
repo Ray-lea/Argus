@@ -9,7 +9,7 @@ use windows::Win32::Foundation::WAIT_TIMEOUT;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
 
 use crate::protocol::{Operation, Reply, RpcOperation};
-use crate::util::{Handle, INCOMPATIBLE, Result, win};
+use crate::util::{CLIENT_MISMATCH, Handle, INCOMPATIBLE, Result, win};
 
 /// How long a verified service stays pinned before it is verified again.
 pub(crate) const TTL: Duration = Duration::from_secs(5);
@@ -33,10 +33,10 @@ impl PinnedService {
 
 pub(crate) struct VerifiedService {
     cached: Mutex<Option<PinnedService>>,
-    /// The service process that refused a request as one of another protocol.
+    /// The service process that refused a request before dispatch, and why.
     /// It is sent nothing but Ping from then on. The handle keeps the refusal
     /// from passing to another process that reuses the PID.
-    refused: Mutex<Option<(u32, Arc<Handle>)>>,
+    refused: Mutex<Option<(u32, Arc<Handle>, u32)>>,
     ttl: Duration,
     resolve_pid: fn() -> Result<Option<u32>>,
 }
@@ -60,18 +60,22 @@ impl VerifiedService {
         *self.refused.lock().unwrap_or_else(|p| p.into_inner()) = None;
     }
 
-    /// Whether the running service `pid` is known to speak another protocol.
+    /// Whether the running service rejected the protocol or client image.
     pub(crate) fn outdated(&self, pid: u32) -> bool {
+        self.refusal(pid).is_some()
+    }
+
+    fn refusal(&self, pid: u32) -> Option<u32> {
         let guard = self.refused.lock().unwrap_or_else(|p| p.into_inner());
         guard
             .as_ref()
-            .is_some_and(|(known, process)| *known == pid && alive(process))
+            .filter(|(known, process, _)| *known == pid && alive(process))
+            .map(|(_, _, code)| *code)
     }
 
-    /// Records that the service `pid` refused a request as one of another
-    /// protocol.
-    pub(crate) fn mark_outdated(&self, pid: u32, process: &Arc<Handle>) {
-        *self.refused.lock().unwrap_or_else(|p| p.into_inner()) = Some((pid, process.clone()));
+    pub(crate) fn mark_outdated(&self, pid: u32, process: &Arc<Handle>, code: u32) {
+        *self.refused.lock().unwrap_or_else(|p| p.into_inner()) =
+            Some((pid, process.clone(), code));
     }
 
     pub(crate) fn invalidate_pid(&self, pid: u32) {
@@ -107,9 +111,8 @@ impl VerifiedService {
     }
 
     /// Sends `operation` to the pinned service: its reply and its PID, or
-    /// None without a service. `Err(INCOMPATIBLE)` means the service speaks
-    /// another protocol and ran nothing; once that is known, only Ping still
-    /// reaches the pipe.
+    /// None without a service. After an explicit refusal before dispatch,
+    /// only Ping still reaches that service process.
     fn exchange(
         &self,
         pipe_name: &str,
@@ -120,8 +123,8 @@ impl VerifiedService {
             return Ok(None);
         };
         let ping = matches!(operation, Operation::Ping);
-        if !ping && self.outdated(pid) {
-            return Err(INCOMPATIBLE);
+        if !ping && let Some(code) = self.refusal(pid) {
+            return Err(code);
         }
         let code = match crate::pipe::request_with_timeout_pinned(
             pipe_name, &process, pid, operation, timeout,
@@ -129,8 +132,8 @@ impl VerifiedService {
             Ok(reply) => return Ok(Some((pid, reply))),
             Err(code) => code,
         };
-        if code == INCOMPATIBLE {
-            self.mark_outdated(pid, &process);
+        if matches!(code, INCOMPATIBLE | CLIENT_MISMATCH) {
+            self.mark_outdated(pid, &process, code);
         } else if should_invalidate(code) {
             self.invalidate_pid(pid);
         }
@@ -294,6 +297,24 @@ mod tests {
             Err(code) if code != INCOMPATIBLE
         ));
         assert_eq!(OLD_SERVICE_RESOLVES.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn cached_image_refusal_keeps_its_reason_until_the_service_changes() {
+        let verified =
+            VerifiedService::new(Duration::from_secs(60), || Ok(Some(std::process::id())));
+        let (pid, process) = verified.pinned().unwrap().unwrap();
+        verified.mark_outdated(pid, &process, CLIENT_MISMATCH);
+        assert!(matches!(
+            verified.call(
+                &crate::pipe_server::tests::name(),
+                crate::protocol::DiskSnapshotOp,
+                READ_TIMEOUT
+            ),
+            Err(CLIENT_MISMATCH)
+        ));
+        verified.invalidate();
+        assert!(verified.refusal(pid).is_none());
     }
 
     #[test]

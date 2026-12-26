@@ -148,6 +148,11 @@ mod tests {
             assert!(status.version.is_none());
         }
 
+        let denied = pinged(Err(crate::util::CLIENT_MISMATCH));
+        assert!(!denied.incompatible);
+        assert_eq!(denied.error, Some(ServiceIssue::ClientMismatch));
+        assert!(denied.version.is_none());
+
         // A broken pipe or a timeout may pass: still an error, not incompatible.
         for code in [109, 1460] {
             let status = pinged(Err(code));

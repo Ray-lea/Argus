@@ -86,9 +86,9 @@ impl Executor for ServiceExecutor {
             Ok(result) => result.map(|limits| outcome(rule, limits.as_ref())),
             // Nothing ran. The next refresh reports a local executor, so the
             // engine checks every process again.
-            Err(crate::util::INCOMPATIBLE) => {
+            Err(code @ (crate::util::INCOMPATIBLE | crate::util::CLIENT_MISMATCH)) => {
                 self.outdated = Some(server);
-                crate::service().mark_outdated(server, handle);
+                crate::service().mark_outdated(server, handle, code);
                 self.route = Ok(None);
                 apply_here(rule, pid, created)
             }

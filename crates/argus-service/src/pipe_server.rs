@@ -550,7 +550,7 @@ pub(crate) mod tests {
         ] {
             let reply = request(&pipe, pid, op);
             if std::env::var_os("ARGUS_TEST_IMAGE_DENIED").is_some() {
-                assert_eq!(reply.unwrap_err(), INCOMPATIBLE);
+                assert_eq!(reply.unwrap_err(), crate::util::CLIENT_MISMATCH);
             } else {
                 assert!(
                     matches!(
