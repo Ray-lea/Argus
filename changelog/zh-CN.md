@@ -1,8 +1,72 @@
 # 更新日志
 
-**简体中文** · [繁體中文](zh-TW.md) · [English](en-US.md) · [Español](es-ES.md) · [Deutsch](de-DE.md) · [日本語](ja-JP.md) · [한국어](ko-KR.md) · [Français](fr-FR.md) · [Русский](ru-RU.md) · [Türkçe](tr-TR.md) · [Português (Brasil)](pt-BR.md) · [עברית](he-IL.md) · [Українська](uk-UA.md) · [العربية](ar-SA.md)
+**简体中文** · [繁體中文](zh-TW.md) · [English](en-US.md) · [Español](es-ES.md) · [Deutsch](de-DE.md) · [日本語](ja-JP.md) · [한국어](ko-KR.md) · [Français](fr-FR.md) · [Русский](ru-RU.md) · [Türkçe](tr-TR.md) · [Português (Brasil)](pt-BR.md) · [Italiano](it-IT.md) · [עברית](he-IL.md) · [Українська](uk-UA.md) · [العربية](ar-SA.md)
 
 Argus 各版本的用户可见变更。版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)；本文件由 `pnpm release` 根据 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/) 提交信息生成，发布说明取自对应条目，其他语言的版本由本文件逐条翻译而来。
+
+## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
+
+v0.9.2 新增进程名称旁的标识、数字签名校验、进程页的“分布”视图与任务栏监控的“双排曲线”样式，并改善了滚轮与触控板的滚动手感。本版还降低了部分主板开启内核传感器后整机卡死的风险，并修复了多种任务栏布局下任务栏监控的位置。使用特权服务或 AI 访问时，请先阅读“升级提示”。
+
+### 新功能
+
+- **进程名称旁的标识**：进程页在名称后标出“32 位”“未响应”“未签名”与“签名无效”，并用盾牌标出用户会话中以管理员身份运行的非系统进程；分组内任一进程符合时，整组显示对应标识，悬停可查看原因。可在“设置 → 语言与外观 → 名称旁的标识”中展开四个开关逐项关闭，默认全部开启，两种签名标识共用“数字签名”开关。
+- **历史与进程观察中的标识**：历史页与进程观察页也显示 32 位与数字签名标识。查看过去的记录或观察的程序未运行时，标识取自 Argus 上次见到同名程序时的状态。
+- **数字签名校验**：Argus 在后台离线校验程序文件的数字签名，不查询证书吊销状态；需要读取整个文件时，处理器繁忙则推迟校验。校验结果在本机最多缓存 30 天。进程页新增可选列“数字签名”，详细信息面板的“版本与签名”一节与 AI 访问的 `get_process` 可查看签名状态与经验证的签名者。
+- **分布视图**：进程页新增“分布”视图，以矩形面积比较各程序的 CPU 或内存占用，也可左右或上下并列查看两项。分组、名称、搜索与筛选沿用“按应用”视图，较小的块合并为“其他”。单击程序所在的块即选中对应的行，悬停可查看名称、数值与进程数。（[@Dynesshely](https://github.com/Dynesshely) [#467](https://github.com/Ray-lea/Argus/pull/467)）
+- **滚动与触控板手势**：滚轮连续滚动时速度更均匀，停转后更快停稳。用触控板或触摸屏滑过进程、服务等列表以及设置页、组件页与关于页的两端时，内容会回弹；历史图表支持双指捏合缩放与左右滑动平移。关闭“界面动画”后，滚轮与翻页键直接滚到目标位置，不再滑行。（[#582](https://github.com/Ray-lea/Argus/issues/582)）
+- **历史页的键盘操作**：历史页进程表支持用 ↑ ↓ 选择进程，按 Enter 与双击效果相同；屏幕阅读器可跟随当前选择。
+- **双排曲线样式**：任务栏监控新增“双排曲线”样式：名称与数值排成两行，文字背后画出各项读数最近 40 次采样的曲线。曲线随阈值变色；任务栏较矮时按“标签”样式显示，垂直任务栏上按“曲线”样式显示。（[@Nnnnn-xx](https://github.com/Nnnnn-xx) [#506](https://github.com/Ray-lea/Argus/pull/506)、[#505](https://github.com/Ray-lea/Argus/issues/505)）
+- **关闭窗口与后台运行**：“关闭窗口时保留在托盘”改名为“关闭窗口后继续在后台运行”，两种后台刷新间隔分别注明何时生效。关闭此项且任务栏监控或桌面监控正在显示时，关闭窗口前先询问：选择“继续运行”会开启此项并把窗口关闭到后台；勾选“不再询问”并选择“仍然退出”后，以后关闭窗口直接退出。（[#701](https://github.com/Ray-lea/Argus/issues/701)、[#731](https://github.com/Ray-lea/Argus/issues/731)）
+- **检查更新**：关于页新增“检查更新”按钮，发现新版本时直接打开更新对话框。更新对话框与更新内容的末尾新增“前往官网查看全部更新日志”。关闭自动检查更新后，“有新版本时发送通知”变淡，并注明只在单击“检查更新”后提示新版本。（[#729](https://github.com/Ray-lea/Argus/issues/729)）
+- **任务管理器入口淡入**：“设置 → 动画”新增“任务管理器入口淡入”，默认关闭。开启后，经 Ctrl+Shift+Esc、任务栏右键菜单等任务管理器入口打开窗口时也淡入；此项从属于“窗口过渡动画”，后者关闭时随之收起。
+- **免安装版的系统组件**：免安装版在启用特权服务、管理员运行、内核传感器或任务管理器替换前提示相关风险，并提供“改用安装版”入口。“设置 → 权限”与关于页新增“移除免安装版”：单击“清理系统组件”，可恢复 Windows 任务管理器、卸载特权服务，并移除当前账户的管理员运行与开机自启，只需一次管理员授权，还可选择同时删除应用数据。
+- **定时计划任务**：启动页新增“触发器”列，除登录与开机时触发的任务外，还列出按“定时”“每天”“每周”或“每月”触发的非系统计划任务。AI 访问返回的启动项也包含触发器。（[@nako-ruru](https://github.com/nako-ruru) [#705](https://github.com/Ray-lea/Argus/pull/705)、[#489](https://github.com/Ray-lea/Argus/issues/489)）
+- **进程搜索与列合计**：进程页的搜索同时匹配完整命令行，便于区分多个 node、python 等同名进程；仅由数字组成的关键字不匹配命令行。“网络接收”与“网络发送”列的列头显示全部进程的合计。（[@std-external](https://github.com/std-external) [#605](https://github.com/Ray-lea/Argus/pull/605)、[@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#734](https://github.com/Ray-lea/Argus/pull/734)、[#603](https://github.com/Ray-lea/Argus/issues/603)、[#733](https://github.com/Ray-lea/Argus/issues/733)）
+- **按网卡查询历史**：AI 访问的 MCP 工具 `get_history_series` 新增 `adapter` 参数，可按网卡的完整名称查询其接收与发送速率的历史。多张网卡同名时，可改用 `list_history_metrics` 返回的指标键查询。（[@Majkey25](https://github.com/Majkey25) [#636](https://github.com/Ray-lea/Argus/pull/636)）
+- **一次性操作提示**：详细信息面板中“本机配置”上方的操作提示改为一次性提示，单击关闭按钮后不再显示。此前收起过这些提示的，升级后不再显示。
+- **卸载时的 PawnIO 说明**：本机装有 PawnIO 驱动时，卸载完成页说明该驱动可能由其他硬件监控软件共用，未随 Argus 卸载；不再需要时，可在 Windows 的“设置 → 应用”中单独卸载。（[#617](https://github.com/Ray-lea/Argus/issues/617)）
+
+### 修复
+
+- **内核传感器的硬件探测**：调整部分主板的传感器探测方式，降低开启“内核传感器”后整机卡死的风险（已知 Intel X99 平台出现过）。检测 ITE Super I/O 芯片时保留其已有的配置模式，Intel X99、X299、W790 等平台不再扫描芯片组总线上的内存温度传感器。首次探测后 3 分钟内特权服务意外中断时，同一版本此后跳过该探测，更新 Argus 或重新安装服务后再试。
+- **现代待机与意外断电**：现代待机设备熄屏或系统挂起期间，暂停采样、内核传感器轮询、托盘更新与任务栏监控，恢复后重新采样。隐藏到托盘启动后整机死机或断电，下次启动不再误用软件渲染。（[#562](https://github.com/Ray-lea/Argus/issues/562)）
+- **Windhawk 与任务栏监控**：在 Windows 11 上用 Windhawk 等工具把开始按钮固定在左侧、任务按钮仍居中时，任务栏监控不再因开始按钮或小组件按钮的位置而消失。选择“任务栏左侧”时，监控优先显示在两组按钮之间，空间不足时改放在托盘旁。（[#656](https://github.com/Ray-lea/Argus/issues/656)）
+- **任务栏监控的位置**：修复部分 Windows 11 系统上监控与托盘间距过大、无法向托盘方向调整位置的问题。Windows 10 上，其他显示器任务栏上的监控紧贴时钟，监控也不再与停靠在任务栏上的语言栏重叠。在经典任务栏上与 TrafficMonitor 等程序同时使用时，反复开关监控不再使双方逐次左移。（[#655](https://github.com/Ray-lea/Argus/issues/655)、[#672](https://github.com/Ray-lea/Argus/issues/672)、[#673](https://github.com/Ray-lea/Argus/issues/673)、[#708](https://github.com/Ray-lea/Argus/issues/708)）
+- **任务栏监控的读数**：托盘运行时，内存温度不再在读数与“不支持”之间来回切换；读不到内存温度时，按内存传感器自身的状态显示“不支持”“不可用”或“—”。指针停在显存读数上时，打开按显存排列的卡片。断开显卡坞后残留的 GPU 读数可在组件页取消，磁盘与网卡同样适用。（[#698](https://github.com/Ray-lea/Argus/issues/698)、[#703](https://github.com/Ray-lea/Argus/issues/703)）
+- **总线争用时的温度**：其他监控软件短暂占用总线时，内存温度沿用 10 秒内的上次有效读数，不再消失；托盘运行或窗口最小化期间，AMD 处理器温度单次读取失败时也沿用上次有效读数。后台刷新间隔为 30 秒时，特权服务不再每次都重新加载模块并扫描内存总线。（[@JustGripex](https://github.com/JustGripex) [#652](https://github.com/Ray-lea/Argus/pull/652)）
+- **磁盘读数**：使用 Windows 自带 NVMe 驱动的 Kingston KC3000 等固态硬盘拒绝温度查询时，改从健康日志读取温度，也不再因反复查询而在盘内错误日志中增加条目。SMART 数据修订号为 0、校验和正确的 SATA 硬盘也能显示属性表与温度，iSCSI 磁盘显示正确的接口与类型。（[@ashishdhillon](https://github.com/ashishdhillon) [#689](https://github.com/Ray-lea/Argus/pull/689)、[@0x8A63F77D](https://github.com/0x8A63F77D) [#518](https://github.com/Ray-lea/Argus/pull/518)、[#627](https://github.com/Ray-lea/Argus/issues/627)、[#738](https://github.com/Ray-lea/Argus/issues/738)）
+- **CPU 与 GPU 读数**：显示器关闭或经远程桌面连接时，AMD 显卡恢复板卡功耗等厂商读数。部分 GeForce 显卡的“限频时长”不再随运行时间无限增长。开启内核传感器后，Intel 混合架构处理器空闲时的能效核频率不再偏高。（[#436](https://github.com/Ray-lea/Argus/issues/436)、[#681](https://github.com/Ray-lea/Argus/issues/681)）
+- **按应用视图与名称排序**：“按应用”视图对齐 Windows 11 26H2 的任务管理器，把没有独立任务栏窗口的异名辅助进程并入所属程序，部分未打包的程序显示开始菜单中的名称。名称排序改用 Windows 的规则：拉丁字母排在汉字之前，简体中文按拼音排序。开启“隐藏系统进程”后，Registry 与 Memory Compression 也一并隐藏。（[@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#737](https://github.com/Ray-lea/Argus/pull/737)、[#420](https://github.com/Ray-lea/Argus/issues/420)、[#736](https://github.com/Ray-lea/Argus/issues/736)）
+- **进程列表的显示**：进程列表的固定分组标题、分组色标与组名不再错位或滞后。指针从列表快速移出窗口后，“指针悬停时暂停排序”随即结束。展开行或开始滚动时，屏幕上不再闪现切换前的行与侧边栏画面。（[#728](https://github.com/Ray-lea/Argus/issues/728)）
+- **选中样式与屏幕阅读器**：列表的选中行改用强调色淡底与行首竖条，开关、分段标签与读数栏中的状态标记也更醒目。用屏幕阅读器浏览进程等列表时，朗读每行的名称以及各列的列名与读数。（[#713](https://github.com/Ray-lea/Argus/issues/713)）
+- **云母窗口的文字**：云母窗口的文字按系统设置使用 ClearType，笔画边缘不再发虚。曲线上方的文字仍使用灰阶抗锯齿。
+- **窗口图标、焦点与文件对话框**：Windows 11 26H2 的任务栏按钮不再显示空白图标。开启管理员运行后直接打开 Argus 时，新窗口可获得前台焦点。主窗口最大化时，文件对话框不再被遮挡；选择历史记录位置的对话框显示正确的标题。（[@anganing](https://github.com/anganing) [#664](https://github.com/Ray-lea/Argus/pull/664)、[@dddd-zdf](https://github.com/dddd-zdf) [#742](https://github.com/Ray-lea/Argus/pull/742)、[#142](https://github.com/Ray-lea/Argus/issues/142)、[#637](https://github.com/Ray-lea/Argus/issues/637)、[#658](https://github.com/Ray-lea/Argus/issues/658)）
+- **更新与安装**：本机没有安装版时，经任务管理器替换入口打开的免安装版只提供新版下载入口，不再另装一份安装版。从本版再次更新时，会自动重连的 AI 客户端不再占用正在替换的 `argus.exe`。安装程序能关闭以短文件名启动的 Argus，不再反复提示程序文件被占用。（[#685](https://github.com/Ray-lea/Argus/issues/685)、[#699](https://github.com/Ray-lea/Argus/issues/699)）
+- **首次使用时的更新检查**：完成或跳过首次引导之前，Argus 不自动检查更新；关闭自动检查后，切换更新通道也不再联网。（[@hippi345](https://github.com/hippi345) [#618](https://github.com/Ray-lea/Argus/pull/618)、[#616](https://github.com/Ray-lea/Argus/issues/616)）
+- **设置与提示**：取消勾选阈值后保留所填数值，重新勾选时恢复。录制快捷键时单击卡片下方的空白处，不再中断录制。准备 PawnIO 驱动期间仍可单击“PawnIO 官网”，“修复驱动”变暗表示暂不可用。（[@kkkklooooo](https://github.com/kkkklooooo) [#465](https://github.com/Ray-lea/Argus/pull/465)）
+- **CPU 多核视图**：性能页的多核视图不再显示内核传感器提示条，把高度留给各逻辑处理器的小图，减少滚动。
+- **历史记录的分钟合并**：缺少进程明细文件的历史日文件也能按分钟合并。因记录损坏而无法合并的文件，在文件未变化且 Argus 未重新启动时，不再每小时重复尝试。
+- **巴西葡萄牙语译文**：润色巴西葡萄牙语界面译文。（[@letsukki](https://github.com/letsukki) [#536](https://github.com/Ray-lea/Argus/pull/536)）
+
+### 其他
+
+- **界面框架**：界面框架升级到 GPUI Kit 1.0.0 与官方 GPUI 0.3.0。对话框的投影比此前更深、更宽，无需其他操作。
+- **Windows 代码签名**：正式发布的安装程序与免安装版带有 Windows 数字签名（Authenticode），可在文件属性的“数字签名”选项卡中查看签名者。
+
+### 升级提示
+
+- **特权服务**：本版的内核传感器探测、内存温度与 AMD 处理器温度等修复需要更新特权服务，安装版升级时一并更新已安装的服务。使用免安装版且已安装特权服务时，替换程序文件后直接运行新版 `argus.exe`，再在“设置 → 权限 → 特权服务”中单击“更新服务”并完成管理员授权；这一步也会更新任务管理器替换所用的程序。
+- **AI 访问**：Argus 与 AI 客户端所启动的 `argus.exe --mcp` 之间的通信协议已更新。升级后如提示版本不一致，请重新启动 Argus，并确认 AI 客户端配置中的程序路径指向正在使用的版本。
+
+## [0.9.1](https://github.com/Ray-lea/Argus/compare/v0.9.0...v0.9.1) - 2026-12-17
+
+### 修复
+
+- **任务栏监控与新版任务栏**：较新的 Windows 11 把通知图标与时钟放进了任务栏按钮所在的区域。v0.9.0 因此误判“托盘旁”没有空余：按钮居中时退到“任务栏左侧”，按钮靠左或在垂直任务栏上时不显示。现在任务栏监控可正常显示在托盘旁。（[#639](https://github.com/Ray-lea/Argus/issues/639)、[#640](https://github.com/Ray-lea/Argus/issues/640)、[#641](https://github.com/Ray-lea/Argus/issues/641)）
+- **任务栏监控时有时无**：尝试修复 Windows 11 任务栏按钮居中时（例如在其他显示器上），任务栏监控反复消失又出现、使用截图工具后消失的问题。开始按钮的位置改为以实际读到的按钮为准。
+- **管理员运行与免安装版**：开启“允许以管理员身份运行”后，以普通权限运行另放的免安装版，打开的是该免安装版本身，不再转而打开已授权的安装版。需要管理员权限时，以管理员身份运行它即可。
+- **界面偏好保存**：修复两次保存重叠时界面偏好文件末尾残留旧内容，此后每次保存都失败、偏好回到默认值的问题。这样损坏的文件在下次保存时自动修复，保留原有偏好与窗口位置，原文件另存为 `preferences.json.bad`。
 
 ## [0.9.0](https://github.com/Ray-lea/Argus/compare/v0.8.0...v0.9.0) - 2026-12-17
 

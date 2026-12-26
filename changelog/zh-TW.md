@@ -1,8 +1,72 @@
 # 更新記錄
 
-[简体中文](zh-CN.md) · **繁體中文** · [English](en-US.md) · [Español](es-ES.md) · [Deutsch](de-DE.md) · [日本語](ja-JP.md) · [한국어](ko-KR.md) · [Français](fr-FR.md) · [Русский](ru-RU.md) · [Türkçe](tr-TR.md) · [Português (Brasil)](pt-BR.md) · [עברית](he-IL.md) · [Українська](uk-UA.md) · [العربية](ar-SA.md)
+[简体中文](zh-CN.md) · **繁體中文** · [English](en-US.md) · [Español](es-ES.md) · [Deutsch](de-DE.md) · [日本語](ja-JP.md) · [한국어](ko-KR.md) · [Français](fr-FR.md) · [Русский](ru-RU.md) · [Türkçe](tr-TR.md) · [Português (Brasil)](pt-BR.md) · [Italiano](it-IT.md) · [עברית](he-IL.md) · [Українська](uk-UA.md) · [العربية](ar-SA.md)
 
 Argus 各版本的使用者可見變更。版本編號遵循[語意化版本](https://semver.org/lang/zh-TW/)。本檔案譯自[簡體中文更新記錄](zh-CN.md)，與原文逐項對應。
+
+## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
+
+v0.9.2 新增處理程序名稱旁的標記、數位簽章驗證、處理程序頁的「分佈」檢視與工作列監控的「雙排曲線」樣式，並改善了滑鼠滾輪與觸控板的捲動手感。本版還降低了部分主機板開啟核心感測器後系統凍結的風險，並修正了多種工作列配置下工作列監控的位置。使用特殊權限服務或 AI 存取時，請先閱讀「升級提示」。
+
+### 新功能
+
+- **處理程序名稱旁的標記**：處理程序頁在名稱後標出「32 位元」、「沒有回應」、「未簽署」與「簽章無效」，並以盾牌標出使用者工作階段中以系統管理員身分執行的非系統處理程序；群組內任一處理程序符合時，整個群組顯示對應標記，指標停留時可查看原因。可在「設定 → 語言與外觀 → 名稱旁的標記」中展開四個開關逐項關閉，預設全部開啟，兩種簽章標記共用「數位簽章」開關。
+- **歷程記錄與處理程序觀察中的標記**：歷程記錄頁與處理程序觀察頁也顯示 32 位元與數位簽章標記。查看過去的記錄或觀察的程式未執行時，標記取自 Argus 上次看到同名程式時的狀態。
+- **數位簽章驗證**：Argus 在背景離線驗證程式檔案的數位簽章，不查詢憑證撤銷狀態；需要讀取整個檔案時，若處理器忙碌則延後驗證。驗證結果在本機最多快取 30 天。處理程序頁新增可選的「數位簽章」欄，詳細資料窗格的「版本與簽章」一節與 AI 存取的 `get_process` 可查看簽章狀態與經驗證的簽署者。
+- **分佈檢視**：處理程序頁新增「分佈」檢視，以矩形面積比較各程式的 CPU 或記憶體使用量，也可左右或上下並列查看兩項。分組、名稱、搜尋與篩選沿用「依應用程式」檢視，較小的區塊合併為「其他」。按一下程式所在的區塊即選取對應的列，指標停留時可查看名稱、數值與處理程序數。（[@Dynesshely](https://github.com/Dynesshely) [#467](https://github.com/Ray-lea/Argus/pull/467)）
+- **捲動與觸控板手勢**：連續轉動滾輪時捲動速度更均勻，停止轉動後更快停穩。以觸控板或觸控螢幕滑過處理程序、服務等清單以及設定頁、元件頁與關於頁的兩端時，內容會回彈；歷程記錄圖表支援雙指捏合縮放與左右滑動平移。關閉「介面動畫」後，滾輪與翻頁鍵直接捲動到目標位置，不再滑行。（[#582](https://github.com/Ray-lea/Argus/issues/582)）
+- **歷程記錄頁的鍵盤操作**：歷程記錄頁的處理程序表支援以 ↑ ↓ 選取處理程序，按 Enter 與連按兩下效果相同；螢幕閱讀程式可跟隨目前的選取項目。
+- **雙排曲線樣式**：工作列監控新增「雙排曲線」樣式：名稱與數值排成兩行，文字後方繪出各項讀數最近 40 次取樣的曲線。曲線隨閾值變色；工作列較矮時依「標籤」樣式顯示，垂直工作列上依「曲線」樣式顯示。（[@Nnnnn-xx](https://github.com/Nnnnn-xx) [#506](https://github.com/Ray-lea/Argus/pull/506)、[#505](https://github.com/Ray-lea/Argus/issues/505)）
+- **關閉視窗與背景執行**：「關閉視窗時保留在系統匣」更名為「關閉視窗後繼續在背景執行」，兩種背景重新整理間隔分別註明何時生效。此項關閉且工作列監控或桌面監控正在顯示時，關閉視窗前會先詢問：選擇「繼續執行」會開啟此項並將視窗關閉到背景；勾選「不再詢問」並選擇「仍要結束」後，之後關閉視窗會直接結束。（[#701](https://github.com/Ray-lea/Argus/issues/701)、[#731](https://github.com/Ray-lea/Argus/issues/731)）
+- **檢查更新**：關於頁新增「檢查更新」按鈕，發現新版本時直接開啟更新對話方塊。更新對話方塊與更新內容的末尾新增「前往官網查看全部更新記錄」。關閉自動檢查更新後，「有新版本時傳送通知」會變淡，並註明只在按一下「檢查更新」後才提示新版本。（[#729](https://github.com/Ray-lea/Argus/issues/729)）
+- **工作管理員入口淡入**：「設定 → 動畫」新增「工作管理員入口淡入」，預設關閉。開啟後，透過 Ctrl+Shift+Esc、工作列右鍵選單等工作管理員入口開啟視窗時也會淡入；此項從屬於「視窗轉場動畫」，後者關閉時隨之收合。
+- **免安裝版的系統元件**：免安裝版在啟用特殊權限服務、系統管理員執行、核心感測器或工作管理員取代前會提示相關風險，並提供「改用安裝版」入口。「設定 → 權限」與關於頁新增「移除免安裝版」：按一下「清理系統元件」，可還原 Windows 工作管理員、解除安裝特殊權限服務，並移除目前帳戶的系統管理員執行與開機自啟，只需一次系統管理員授權，還可選擇同時刪除應用程式資料。
+- **定時排程工作**：啟動頁新增「觸發程序」欄，除登入與開機時觸發的工作外，還列出依「定時」、「每天」、「每週」或「每月」觸發的非系統排程工作。AI 存取傳回的啟動項目也包含觸發程序。（[@nako-ruru](https://github.com/nako-ruru) [#705](https://github.com/Ray-lea/Argus/pull/705)、[#489](https://github.com/Ray-lea/Argus/issues/489)）
+- **處理程序搜尋與欄合計**：處理程序頁的搜尋同時比對完整命令列，便於區分多個 node、python 等同名處理程序；僅由數字組成的關鍵字不比對命令列。「網路接收」與「網路傳送」欄的欄標題顯示全部處理程序的合計。（[@std-external](https://github.com/std-external) [#605](https://github.com/Ray-lea/Argus/pull/605)、[@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#734](https://github.com/Ray-lea/Argus/pull/734)、[#603](https://github.com/Ray-lea/Argus/issues/603)、[#733](https://github.com/Ray-lea/Argus/issues/733)）
+- **依網路介面卡查詢歷程**：AI 存取的 MCP 工具 `get_history_series` 新增 `adapter` 參數，可依網路介面卡的完整名稱查詢其接收與傳送速率的歷程。多張網路介面卡同名時，可改用 `list_history_metrics` 傳回的指標鍵查詢。（[@Majkey25](https://github.com/Majkey25) [#636](https://github.com/Ray-lea/Argus/pull/636)）
+- **一次性操作提示**：詳細資料窗格中「本機規格」上方的操作提示改為一次性提示，按一下關閉按鈕後不再顯示。先前收合過這些提示者，升級後不再顯示。
+- **解除安裝時的 PawnIO 說明**：本機裝有 PawnIO 驅動程式時，解除安裝完成頁會說明該驅動程式可能由其他硬體監控軟體共用，未隨 Argus 解除安裝；不再需要時，可在 Windows 的「設定 → 應用程式」中單獨解除安裝。（[#617](https://github.com/Ray-lea/Argus/issues/617)）
+
+### 修正
+
+- **核心感測器的硬體偵測**：調整部分主機板的感測器偵測方式，降低開啟「核心感測器」後系統凍結的風險（已知 Intel X99 平台曾發生）。偵測 ITE Super I/O 晶片時保留其既有的組態模式，Intel X99、X299、W790 等平台不再掃描晶片組匯流排上的記憶體溫度感測器。首次偵測後 3 分鐘內特殊權限服務意外中斷時，同一版本此後會略過該偵測，更新 Argus 或重新安裝服務後再試。
+- **現代待命與意外斷電**：現代待命裝置關閉螢幕或系統擱置期間，暫停取樣、核心感測器輪詢、系統匣更新與工作列監控，恢復後重新取樣。隱藏至系統匣啟動後系統當機或斷電時，下次啟動不再誤用軟體轉譯。（[#562](https://github.com/Ray-lea/Argus/issues/562)）
+- **Windhawk 與工作列監控**：在 Windows 11 上以 Windhawk 等工具將開始按鈕固定在左側、工作按鈕仍置中時，工作列監控不再因開始按鈕或小工具按鈕的位置而消失。選擇「工作列左側」時，監控優先顯示在兩組按鈕之間，空間不足時改放在系統匣旁。（[#656](https://github.com/Ray-lea/Argus/issues/656)）
+- **工作列監控的位置**：修正部分 Windows 11 系統上監控與系統匣間距過大、無法朝系統匣方向調整位置的問題。在 Windows 10 上，次要顯示器工作列上的監控緊貼時鐘，監控也不再與停駐在工作列上的語言列重疊。在傳統工作列上與 TrafficMonitor 等程式同時使用時，反覆開關監控不再使雙方逐次左移。（[#655](https://github.com/Ray-lea/Argus/issues/655)、[#672](https://github.com/Ray-lea/Argus/issues/672)、[#673](https://github.com/Ray-lea/Argus/issues/673)、[#708](https://github.com/Ray-lea/Argus/issues/708)）
+- **工作列監控的讀數**：在系統匣中執行時，記憶體溫度不再在讀數與「不支援」之間來回切換；讀不到記憶體溫度時，依記憶體感測器本身的狀態顯示「不支援」、「無法使用」或「—」。指標停在 GPU 記憶體讀數上時，開啟依 GPU 記憶體排列的卡片。拔除外接顯示卡盒後殘留的 GPU 讀數可在元件頁取消，磁碟與網路介面卡同樣適用。（[#698](https://github.com/Ray-lea/Argus/issues/698)、[#703](https://github.com/Ray-lea/Argus/issues/703)）
+- **匯流排爭用時的溫度**：其他監控軟體短暫佔用匯流排時，記憶體溫度沿用 10 秒內的上次有效讀數，不再消失；在系統匣中執行或視窗最小化期間，AMD 處理器溫度單次讀取失敗時也沿用上次有效讀數。背景重新整理間隔為 30 秒時，特殊權限服務不再每次都重新載入模組並掃描記憶體匯流排。（[@JustGripex](https://github.com/JustGripex) [#652](https://github.com/Ray-lea/Argus/pull/652)）
+- **磁碟讀數**：使用 Windows 內建 NVMe 驅動程式的 Kingston KC3000 等固態硬碟拒絕溫度查詢時，改從健康記錄讀取溫度，也不再因反覆查詢而在磁碟內的錯誤記錄中增加項目。SMART 資料修訂版本為 0 且總和檢查碼正確的 SATA 硬碟也能顯示屬性表與溫度，iSCSI 磁碟顯示正確的介面與類型。（[@ashishdhillon](https://github.com/ashishdhillon) [#689](https://github.com/Ray-lea/Argus/pull/689)、[@0x8A63F77D](https://github.com/0x8A63F77D) [#518](https://github.com/Ray-lea/Argus/pull/518)、[#627](https://github.com/Ray-lea/Argus/issues/627)、[#738](https://github.com/Ray-lea/Argus/issues/738)）
+- **CPU 與 GPU 讀數**：顯示器關閉或透過遠端桌面連線時，AMD 顯示卡恢復顯示板卡功耗等廠商讀數。部分 GeForce 顯示卡的「限頻時長」不再隨執行時間無限增長。開啟核心感測器後，Intel 混合架構處理器閒置時的效率核心頻率不再偏高。（[#436](https://github.com/Ray-lea/Argus/issues/436)、[#681](https://github.com/Ray-lea/Argus/issues/681)）
+- **依應用程式檢視與名稱排序**：「依應用程式」檢視對齊 Windows 11 26H2 的工作管理員，將沒有獨立工作列視窗、名稱不同的輔助處理程序併入所屬程式，部分未封裝的程式顯示開始功能表中的名稱。名稱排序改用 Windows 的規則：拉丁字母排在漢字之前，簡體中文依拼音排序。開啟「隱藏系統處理程序」後，Registry 與 Memory Compression 也一併隱藏。（[@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#737](https://github.com/Ray-lea/Argus/pull/737)、[#420](https://github.com/Ray-lea/Argus/issues/420)、[#736](https://github.com/Ray-lea/Argus/issues/736)）
+- **處理程序清單的顯示**：處理程序清單的固定群組標題、群組色標與群組名稱不再錯位或延遲。指標從清單快速移出視窗後，「游標停留時暫停排序」隨即結束。展開列或開始捲動時，畫面上不再閃現切換前的列與側邊欄畫面。（[#728](https://github.com/Ray-lea/Argus/issues/728)）
+- **選取樣式與螢幕閱讀程式**：清單的選取列改用淡強調色底色與列首直條，開關、分段標籤與讀數列中的狀態標記也更醒目。以螢幕閱讀程式瀏覽處理程序等清單時，會朗讀每列的名稱以及各欄的欄名與讀數。（[#713](https://github.com/Ray-lea/Argus/issues/713)）
+- **Mica 視窗的文字**：Mica 視窗的文字依系統設定使用 ClearType，筆畫邊緣不再模糊。曲線上方的文字仍使用灰階反鋸齒。
+- **視窗圖示、焦點與檔案對話方塊**：Windows 11 26H2 的工作列按鈕不再顯示空白圖示。開啟系統管理員執行後直接開啟 Argus 時，新視窗可取得前景焦點。主視窗最大化時，檔案對話方塊不再被遮住；選擇歷程記錄位置的對話方塊顯示正確的標題。（[@anganing](https://github.com/anganing) [#664](https://github.com/Ray-lea/Argus/pull/664)、[@dddd-zdf](https://github.com/dddd-zdf) [#742](https://github.com/Ray-lea/Argus/pull/742)、[#142](https://github.com/Ray-lea/Argus/issues/142)、[#637](https://github.com/Ray-lea/Argus/issues/637)、[#658](https://github.com/Ray-lea/Argus/issues/658)）
+- **更新與安裝**：本機沒有安裝版時，透過工作管理員取代入口開啟的免安裝版只提供新版下載入口，不再另外安裝一份安裝版。從本版再次更新時，會自動重新連線的 AI 用戶端不再佔用正在替換的 `argus.exe`。安裝程式可關閉以短檔名啟動的 Argus，不再反覆提示程式檔案被佔用。（[#685](https://github.com/Ray-lea/Argus/issues/685)、[#699](https://github.com/Ray-lea/Argus/issues/699)）
+- **首次使用時的更新檢查**：完成或略過首次啟動導覽之前，Argus 不會自動檢查更新；關閉自動檢查後，切換更新通道也不再連線網路。（[@hippi345](https://github.com/hippi345) [#618](https://github.com/Ray-lea/Argus/pull/618)、[#616](https://github.com/Ray-lea/Argus/issues/616)）
+- **設定與提示**：取消勾選閾值後保留已填的數值，重新勾選時恢復。錄製快速鍵時按一下卡片下方的空白處，不再中斷錄製。準備 PawnIO 驅動程式期間仍可按一下「PawnIO 官網」，「修復驅動程式」變暗表示暫時無法使用。（[@kkkklooooo](https://github.com/kkkklooooo) [#465](https://github.com/Ray-lea/Argus/pull/465)）
+- **CPU 多核心檢視**：效能頁的多核心檢視不再顯示核心感測器提示列，將高度留給各邏輯處理器的小圖，減少捲動。
+- **歷程記錄的分鐘合併**：缺少處理程序明細檔案的歷程日檔案也能依分鐘合併。因記錄損毀而無法合併的檔案，在檔案未變更且 Argus 未重新啟動時，不再每小時重複嘗試。
+- **巴西葡萄牙文譯文**：潤飾巴西葡萄牙文介面譯文。（[@letsukki](https://github.com/letsukki) [#536](https://github.com/Ray-lea/Argus/pull/536)）
+
+### 其他
+
+- **介面框架**：介面框架升級至 GPUI Kit 1.0.0 與官方 GPUI 0.3.0。對話方塊的陰影比先前更深、更寬，無需其他操作。
+- **Windows 程式碼簽署**：正式發行的安裝程式與免安裝版帶有 Windows 數位簽章（Authenticode），可在檔案內容的「數位簽章」索引標籤中查看簽署者。
+
+### 升級提示
+
+- **特殊權限服務**：本版的核心感測器偵測、記憶體溫度與 AMD 處理器溫度等修正需要更新特殊權限服務，安裝版升級時會一併更新已安裝的服務。使用免安裝版且已安裝特殊權限服務時，替換程式檔案後直接執行新版 `argus.exe`，再於「設定 → 權限 → 特殊權限服務」中按一下「更新服務」並完成系統管理員授權；這一步也會更新工作管理員取代所用的程式。
+- **AI 存取**：Argus 與 AI 用戶端所啟動的 `argus.exe --mcp` 之間的通訊協定已更新。升級後如提示版本不一致，請重新啟動 Argus，並確認 AI 用戶端設定中的程式路徑指向正在使用的版本。
+
+## [0.9.1](https://github.com/Ray-lea/Argus/compare/v0.9.0...v0.9.1) - 2026-12-17
+
+### 修正
+
+- **工作列監控與新版工作列**：較新的 Windows 11 把通知圖示與時鐘放進了工作列按鈕所在的區域。v0.9.0 因此誤判「系統匣旁」沒有空間：按鈕置中時退到「工作列左側」，按鈕靠左或在垂直工作列上時不顯示。現在工作列監控可正常顯示在系統匣旁。（[#639](https://github.com/Ray-lea/Argus/issues/639)、[#640](https://github.com/Ray-lea/Argus/issues/640)、[#641](https://github.com/Ray-lea/Argus/issues/641)）
+- **工作列監控時有時無**：嘗試修正 Windows 11 工作列按鈕置中時（例如在次要顯示器上），工作列監控反覆消失又出現、使用截圖工具後消失的問題。開始按鈕的位置改為以實際讀到的按鈕為準。
+- **系統管理員執行與免安裝版**：開啟「允許以系統管理員身分執行」後，以一般權限執行另外放置的免安裝版，開啟的是該免安裝版本身，不再轉而開啟已授權的安裝版。需要系統管理員權限時，以系統管理員身分執行它即可。
+- **介面偏好儲存**：修正兩次儲存重疊時介面偏好檔案結尾殘留舊內容，此後每次儲存都失敗、偏好回到預設值的問題。這樣損壞的檔案會在下次儲存時自動修復，保留原有偏好與視窗位置，原檔案另存為 `preferences.json.bad`。
 
 ## [0.9.0](https://github.com/Ray-lea/Argus/compare/v0.8.0...v0.9.0) - 2026-12-17
 

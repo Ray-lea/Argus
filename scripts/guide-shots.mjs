@@ -29,7 +29,7 @@ function run(program, args) {
 }
 if (!noBuild) {
   run(process.execPath, ["scripts/build.mjs", "--quick"]);
-  run("cargo", ["build", "--locked", "--release", "-p", "argus-window-probe", "--features", "capture"]);
+  run(process.execPath, ["scripts/build.mjs", "--probe"]);
 }
 const batch = `guide-${Date.now()}`;
 const inputs = resolve("target/native-validation", batch);

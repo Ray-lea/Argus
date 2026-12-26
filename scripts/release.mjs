@@ -13,6 +13,7 @@ import {
   FULL_IN_MANIFEST,
   changelogEntries,
   fitting,
+  fullWhereRoom,
   notesIn,
   outline,
   strayHeadings,
@@ -66,7 +67,7 @@ const kindHeading = (kind, locale) => CHANGELOG_CONF.sections[kind][locale][0];
 const NOTES_RELEASES = 15;
 /** The largest notes in the manifest the copies released before 0.9 accept. */
 const MAX_MANIFEST_NOTES_BYTES = 512 * 1024;
-/** The largest release notes the app accepts (MAX_NOTES_BYTES in src-gpui/src/updater.rs). */
+/** The largest release notes the app accepts (MAX_NOTES_BYTES in src-gpui/src/updater/notes.rs). */
 const MAX_NOTES_BYTES = 4 * 1024 * 1024;
 /** The sections a summarized translation keeps besides the introduction (summarized in release-notes.ts). */
 const SUMMARY_KINDS = ["breaking", "upgrade", "known"];
@@ -151,9 +152,10 @@ const HELP_EN = `Usage: node scripts/release.mjs <command>
   release-notes <version> <output folder>
                            Writes the notes the in-app update dialog shows: the entries of this version
                            and up to ${NOTES_RELEASES} releases before it. release-notes.json goes into the
-                           earlier manifest (Chinese and English in full, the other languages summarized
-                           with links); release-notes.<locale>.json holds each language in full for 0.9.0
-                           and later to download (JSON; the release workflow signs them)
+                           earlier manifest (Chinese and English in full, the other languages in full
+                           where 512 KiB leave room, else summarized with links);
+                           release-notes.<locale>.json holds each language in full for 0.9.0 and later
+                           to download (JSON; the release workflow signs them)
   notes-envelopes <version> <folder> <output folder>
                            Wraps each language's signed notes and signatures into the file the app
                            downloads (used by the release workflow)
@@ -844,10 +846,12 @@ function cmdNotes([version]) {
  *
  * - `legacy`: what the manifest of the copies released before 0.9 carries
  *   (`argus` in latest.json), the source with its translations by locale.
- *   Those copies take at most 512 KiB, so only FULL_IN_MANIFEST is there in
+ *   Those copies take at most 512 KiB. FULL_IN_MANIFEST is always there in
  *   full; the other languages get each entry's summary and links to the full
- *   text. An entry still untranslated, or without a summary, is left out, and
- *   the app falls back as it does for a missing one.
+ *   text, and then, newest first, the full text of each entry that still
+ *   fits, so the summaries decide how many releases are kept. A translation
+ *   still a draft, or without a summary, is left out, and the app falls back
+ *   as it does for a missing one.
  * - `files`: by locale, the text each language's file holds
  *   (`release-notes.<locale>.json`, which later copies download), the entries
  *   in full in that language, resolved as the app falls back.
@@ -886,7 +890,7 @@ function notesPayloads(version) {
       ),
     );
   const legacy =
-    fitting(shortened, (kept) => JSON.stringify({ version, releases: kept }), MAX_MANIFEST_NOTES_BYTES) ??
+    fullWhereRoom(releases, shortened, (kept) => JSON.stringify({ version, releases: kept }), MAX_MANIFEST_NOTES_BYTES) ??
     tooLarge(null, MAX_MANIFEST_NOTES_BYTES);
   const files = LANGUAGES.map(({ locale }) => {
     const inLocale = releases.map((entry) => ({ version: entry.version, date: entry.date, notes: notesIn(locale, entry) }));
@@ -895,7 +899,7 @@ function notesPayloads(version) {
       tooLarge(locale, MAX_NOTES_BYTES);
     return { locale, ...fit };
   });
-  return { all: releases.length, legacy: { ...legacy, releases: shortened.slice(0, legacy.kept) }, files };
+  return { all: releases.length, legacy, files };
 }
 
 /** The name of a language's file of notes; release-notes.json is the manifest's. */
@@ -909,9 +913,11 @@ function cmdReleaseNotes([version, dir]) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "release-notes.json"), legacy.text);
   for (const { locale, text } of files) writeFileSync(join(dir, notesFile(locale)), text);
-  const counts = legacy.releases.map((e) => {
+  const counts = legacy.releases.map((e, i) => {
     const count = Object.keys(e.translations ?? {}).length;
-    return t(`${e.version}（${count} 种译文）`, `${e.version} (${count} translations)`);
+    return legacy.inFull[i]
+      ? t(`${e.version}（${count} 种译文，均为全文）`, `${e.version} (${count} translations, all in full)`)
+      : t(`${e.version}（${count} 种译文，部分为概要）`, `${e.version} (${count} translations, some summarized)`);
   });
   const dropped = all - legacy.kept;
   console.log(

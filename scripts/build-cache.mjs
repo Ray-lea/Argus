@@ -22,10 +22,14 @@ try {
         console.log(name, text === "busy" ? t("构建目录正忙，已跳过。", "Build directory busy, skipped.") : t("无可识别的缓存目录。", "No recognized cache directory."));
         continue;
       }
-      const [total, units, deps, compiler, incremental, removed, freed] = text.split(" ").map(Number);
+      const [total, units, deps, compiler, incremental, removed, freed, replaced, replacedBytes] = text.split(" ").map(Number);
       console.log(name, t(
         `缓存 ${size(total)}，预算 ${size(bytes)}，候选 ${units} 项（旧依赖 ${size(deps)}，旧工具链 ${size(compiler)}，增量缓存 ${size(incremental)}）。`,
         `Cache ${size(total)}, budget ${size(bytes)}, ${units} candidates (old dependencies ${size(deps)}, old compilers ${size(compiler)}, incremental ${size(incremental)}).`,
+      ));
+      if (replaced) console.log(t(
+        `  另有 ${replaced} 项 Argus 自身的历史产物，${size(replacedBytes)}。仅统计，--apply 不会移除。`,
+        `  Also ${replaced} superseded builds of Argus's own crates, ${size(replacedBytes)}. Reported only, --apply keeps them.`,
       ));
       if (apply) console.log(t(`已移除 ${removed} 项，${size(freed)}。`, `Removed ${removed} entries, ${size(freed)}.`));
     }

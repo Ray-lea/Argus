@@ -37,7 +37,6 @@ const copy = {
     notes: "更新内容",
     all: "完整更新日志",
     sums: "SHA256SUMS.txt",
-    checks: "校验与签名：",
     requirements: "系统要求",
     history: ["历史版本", "早期版本可在 GitHub 发布页下载。"],
     withdrawn: "已撤回",
@@ -60,7 +59,6 @@ const copy = {
     notes: "What's new",
     all: "Full changelog",
     sums: "SHA256SUMS.txt",
-    checks: "Checksums and signing:",
     requirements: "System requirements",
     history: ["Earlier releases", "Earlier versions are available on GitHub."],
     withdrawn: "Withdrawn",
@@ -260,12 +258,8 @@ export function Download({ lang }: { lang: Language }) {
               <h2>{t.requirements}</h2>
               <div dangerouslySetInnerHTML={{ __html: site.translations[lang].requirements }} />
             </section>
-            <p className="dl-fine">
-              {t.checks}
+            <p className="dl-fine" id="checksums">
               <a href={downloadOrigin + "/" + r.tag + "/SHA256SUMS.txt"}>{t.sums}</a>
-              <SiteLink lang={lang} href={localized(lang, "/signing/")}>
-                {text[lang].signing}
-              </SiteLink>
               <a href={repo}>{t.source}</a>
             </p>
           </div>

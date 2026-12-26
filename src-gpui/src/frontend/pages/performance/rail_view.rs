@@ -3,6 +3,7 @@ use super::super::super::*;
 use super::disk::disk_title;
 use super::{battery_state, duration, gb, gb_symbol, ghz, missing, npu_percent, rail};
 use crate::frontend::layout::{PERFORMANCE_DEVICE_PICKER, Side};
+use argus_view_logic::disk_health_sheet::disk_kind;
 use charts::{Line, RateScale, Scale};
 use gpui_kit::base::ElementExt;
 use gpui_kit::component::ActiveTheme;
@@ -14,6 +15,8 @@ pub(super) const ROW_PADDING: f32 = 8.;
 pub(super) const PREVIEW_WIDTH: f32 = 76.;
 pub(super) const PREVIEW_GAP: f32 = 10.;
 pub(super) const ROW_GAP: f32 = 4.;
+/// The text size of a row's lines under its title.
+const SMALL_TEXT: f32 = 12.;
 pub(super) const SIDE_DEFAULT: f32 = 248.;
 pub(super) const SIDE_MIN: f32 = 200.;
 pub(super) const SIDE_MAX: f32 = 440.;
@@ -30,36 +33,53 @@ const CARD_HORIZONTAL_PADDING: f32 = 40.;
 /// captions inside the frames: `@container perf (max-height: 640px)`.
 const SHORT_CARD: f32 = 640.;
 
-/// The selection marker follows the actual wrapped names, including when
-/// the rail is resized or the user changes the base font size. `lines` is
-/// how many lines of small text go under the name: its readings, and a
-/// GPU's or adapter's model above them.
+/// A row's height: its title and, under it, the device's name, both wrapped
+/// to `width`, then one line of readings. The selection marker follows these
+/// heights, including when the rail is resized or the user changes the base
+/// font size.
 pub(super) fn row_height(
     title: &str,
-    lines: usize,
+    model: Option<&str>,
+    width: Pixels,
+    window: &Window,
+    cx: &App,
+) -> Pixels {
+    let readings = text_line_height(theme::font(SMALL_TEXT), window);
+    let title = wrapped_height(title, 13., theme::LABEL_WEIGHT, width, window, cx);
+    let model = model.map_or(px(0.), |model| {
+        wrapped_height(model, SMALL_TEXT, FontWeight::NORMAL, width, window, cx)
+    });
+    px(ROW_HEIGHT).max(title + model + readings + px(2. * ROW_PADDING + 2.))
+}
+
+fn text_line_height(size: Pixels, window: &Window) -> Pixels {
+    window.pixel_snap(theme::line_height().to_pixels(size.into(), window.rem_size()))
+}
+
+/// The height of `text` wrapped to `width`, at `size` in the theme's 13 px
+/// base. Kept across frames: the list asks for every row on each of them.
+fn wrapped_height(
+    text: &str,
+    size: f32,
+    weight: FontWeight,
     width: Pixels,
     window: &Window,
     cx: &App,
 ) -> Pixels {
     type StyleSig = (u32, u32, u32, SharedString);
-    type HeightCache = (Option<StyleSig>, HashMap<u32, HashMap<String, Pixels>>);
+    /// The width and the text size, as bits.
+    type Measure = (u32, u32);
+    type HeightCache = (Option<StyleSig>, HashMap<Measure, HashMap<String, Pixels>>);
     thread_local! {
         static HEIGHTS: RefCell<HeightCache> = RefCell::new((None, HashMap::new()));
     }
-    let size = theme::font(13.);
     let sig = (
-        f32::from(size).to_bits(),
+        f32::from(theme::font(13.)).to_bits(),
         f32::from(window.rem_size()).to_bits(),
         window.scale_factor().to_bits(),
         cx.theme().font_family.clone(),
     );
-    let width_bits = f32::from(width).to_bits();
-    let line_height = |size: Pixels| {
-        window.pixel_snap(theme::line_height().to_pixels(size.into(), window.rem_size()))
-    };
-    let below = line_height(theme::font(12.)) * lines as f32;
-    // The cache holds the name's height; the lines under it come after.
-    let row = |height: Pixels| px(ROW_HEIGHT).max(height + below + px(2. * ROW_PADDING + 2.));
+    let measure = (f32::from(width).to_bits(), size.to_bits());
     if let Some(cached) = HEIGHTS.with(|cache| {
         let mut cache = cache.borrow_mut();
         if cache.0.as_ref() != Some(&sig) {
@@ -68,20 +88,20 @@ pub(super) fn row_height(
         }
         cache
             .1
-            .get(&width_bits)
-            .and_then(|by_title| by_title.get(title).copied())
+            .get(&measure)
+            .and_then(|by_text| by_text.get(text).copied())
     }) {
-        return row(cached);
+        return cached;
     }
-    let title_line = line_height(size);
-    let run = theme::text_run(title, theme::LABEL_WEIGHT, cx);
+    let size = theme::font(size);
+    let line = text_line_height(size, window);
+    let run = theme::text_run(text, weight, cx);
     let height = window
         .text_system()
-        .shape_text(title.to_owned().into(), size, &[run], Some(width), None)
-        .map_or(title_line, |lines| {
-            lines.iter().map(|line| line.size(title_line).height).sum()
+        .shape_text(text.to_owned().into(), size, &[run], Some(width), None)
+        .map_or(line, |lines| {
+            lines.iter().map(|shaped| shaped.size(line).height).sum()
         });
-    let result = height;
     HEIGHTS.with(|cache| {
         let mut cache = cache.borrow_mut();
         let total: usize = cache.1.values().map(HashMap::len).sum();
@@ -90,11 +110,11 @@ pub(super) fn row_height(
         }
         cache
             .1
-            .entry(width_bits)
+            .entry(measure)
             .or_default()
-            .insert(title.to_owned(), result);
+            .insert(text.to_owned(), height);
     });
-    row(result)
+    height
 }
 
 #[derive(Clone)]
@@ -105,7 +125,7 @@ pub(in crate::frontend::pages::performance) struct Device {
     pub(in crate::frontend::pages::performance) color: Hsla,
     pub(in crate::frontend::pages::performance) kind: &'static str,
     pub(in crate::frontend::pages::performance) index: usize,
-    /// What the device is remembered by once hidden from the list (`rail::stable_key`).
+    /// What the device is remembered by once hidden from the list (`rail::disk_key` and the like).
     pub(in crate::frontend::pages::performance) stable: String,
     /// A disk's number and first drive letter, which the list can order disks by.
     pub(in crate::frontend::pages::performance) disk: Option<(u64, Option<String>)>,
@@ -903,7 +923,7 @@ impl Desktop {
                         .map(|v| format!("{}%", f64::from(v).round()))
                         .unwrap_or_else(missing),
                 ];
-                let kind = super::disk::disk_kind(&disk.info);
+                let kind = disk_kind(&disk.info);
                 if !kind.is_empty() {
                     parts.insert(0, kind);
                 }
@@ -932,7 +952,7 @@ impl Desktop {
                     parts.push(format!("{} °C", celsius.round()));
                 }
                 if let Some(power) = gpu.board_power.map(f64::from) {
-                    parts.push(format!("{} W", charts::watts(power)));
+                    parts.push(format!("{} W", units::watts(power)));
                 }
                 parts.join("  ")
             }
@@ -1025,15 +1045,24 @@ impl Desktop {
             self.finish_device_drag(&rail, animate, cx);
         }
         let scroll = window.use_keyed_state("devices-scroll", cx, |_, _| {
-            (ScrollHandle::new(), Cell::new(px(0.)))
+            (
+                ScrollHandle::new(),
+                Cell::new(px(0.)),
+                Rc::new(Cell::new(None)),
+            )
         });
-        let (device_list, previous) = scroll.read(cx);
+        let (device_list, previous, opened) = scroll.read(cx);
         let device_list = device_list.clone();
+        let opened = opened.clone();
         let offset = device_list.offset().y;
-        // GPUI keeps the bounds from when a hover started. Omit the
-        // builder for one frame to discard that tooltip and its timer.
+        // GPUI cancels pending tooltips on scroll. Drop an open card
+        // immediately too, without its 500 ms grace period over a new row.
         let scrolled = previous.replace(offset) != offset;
-        if scrolled {
+        // The transparent gap to a card counts as part of its hover area.
+        // Retire older cards when another opens so they cannot reappear
+        // as the pointer travels back up the list. Restore builders next frame.
+        let newest = opened.take();
+        if scrolled || newest.is_some() {
             window.request_animation_frame();
         }
         // A wheel scrolls the list under a dragged row without moving the
@@ -1088,7 +1117,7 @@ impl Desktop {
                 if *presence > 0. {
                     row_height(
                         &device.title,
-                        1 + usize::from(Self::shown_model(device, &nameless).is_some()),
+                        Self::shown_model(device, &nameless),
                         title_width,
                         window,
                         cx,
@@ -1270,16 +1299,17 @@ impl Desktop {
                         .font_weight(theme::LABEL_WEIGHT)
                         .child(device.title.clone()),
                 )
+                // A name too long for the row wraps (`row_height`): the end
+                // of it is often what tells two devices apart.
                 .children(Self::shown_model(device, &nameless).map(|model| {
                     div()
-                        .text_size(theme::font(12.))
+                        .text_size(theme::font(SMALL_TEXT))
                         .text_color(p.muted)
-                        .truncate()
                         .child(model.to_owned())
                 }))
                 .child(
                     div()
-                        .text_size(theme::font(12.))
+                        .text_size(theme::font(SMALL_TEXT))
                         .text_color(p.muted)
                         .truncate()
                         // Collapse runs of whitespace in the device subtitle.
@@ -1344,7 +1374,10 @@ impl Desktop {
                     p,
                     height,
                 )
-                .when(!scrolled, |row| device.with_app_card(row, cx))
+                .when(
+                    !scrolled && newest.as_ref().is_none_or(|id| id == &device.id),
+                    |row| device.with_app_card(row, &device_list, &opened, cx),
+                )
                 .when(!current, |row| row.hover(move |style| style.bg(p.hover)))
                 .on_click(cx.listener({
                     let id = device.id.clone();

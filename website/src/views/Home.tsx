@@ -10,6 +10,7 @@ import CurveCompare from "@/components/home/CurveCompare";
 import DeskWindow from "@/components/home/DeskWindow";
 import FeatureCards from "@/components/home/FeatureCards";
 import FileDrop from "@/components/home/FileDrop";
+import { HeroSponsors } from "@/components/home/HeroSponsors";
 import HeroTour from "@/components/home/HeroTour";
 import LatencyBoard from "@/components/home/LatencyBoard";
 import { OpenSource, ProjectStats } from "@/components/home/OpenSource";
@@ -260,7 +261,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             {/* The latest release and what it needs, beside the buttons (under
                 them on a narrow screen). A separator never starts a line. */}
             <div className="hero-meta">
-              <a href="#changelog">
+              <a href={localized(lang, "/changelog/") + "#v" + r.version}>
                 <b className="figures">{r.tag}</b>
                 <span>
                   {t.pill[0]}
@@ -283,6 +284,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             </div>
           </div>
         </div>
+        <HeroSponsors lang={lang} />
         {/* A Windows desktop at the width of the page, drawn at the scale a
             1920 × 1080 one has on a wide screen (home.css, .stage); the window
             can be moved, resized and maximized, and the desktop shown full

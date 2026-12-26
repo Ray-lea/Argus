@@ -41,7 +41,7 @@ pub struct HistoryFrame {
     pub processes: Vec<FrameProcess>,
     /// The programs running the most processes, of all the frame's last
     /// sample had (not only the processes it kept): most first, then by
-    /// name. Empty when unknown (frames written before 0.6).
+    /// name. Empty when unknown.
     pub programs: Vec<ProgramCount>,
     /// How many programs that sample had; 0 when unknown.
     #[serde(rename = "programCount")]
@@ -573,6 +573,7 @@ impl DayRead {
     pub(super) fn visit_v5_system_frames(
         &self,
         want: &[usize],
+        cache_frames: bool,
         mut visit: impl FnMut(i64, &[f64]),
     ) {
         let Some(chunks) = self.v5_chunk_span() else {
@@ -607,7 +608,7 @@ impl DayRead {
                         .map(|&j| vals.get(j).copied().unwrap_or(f64::NEG_INFINITY)),
                 );
             };
-            let cols = slot.and_then(|_| {
+            let cols = slot.filter(|_| cache_frames).and_then(|_| {
                 index::cached_sys_columns(kept.as_ref().map(|d| &d.data.cols[..]), &want)
             });
             let Some((slot, cols)) = slot.zip(cols) else {
@@ -848,7 +849,7 @@ thread_local! {
 }
 
 pub fn frame(dir: &Path, ts: i64) -> Option<HistoryFrame> {
-    let _read = maintenance::PUBLICATION
+    let _read = publication::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
     let lo = ts.saturating_sub(60_000);
@@ -907,7 +908,7 @@ pub fn frame(dir: &Path, ts: i64) -> Option<HistoryFrame> {
 }
 
 pub fn range(dir: &Path) -> Option<(i64, i64)> {
-    let _read = maintenance::PUBLICATION
+    let _read = publication::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
     let days = days(dir);

@@ -1,19 +1,21 @@
 # Guide de contribution
 
-[简体中文](../CONTRIBUTING.md) · [繁體中文](CONTRIBUTING.zh-TW.md) · [English](CONTRIBUTING.en.md) · [Español](CONTRIBUTING.es.md) · [Deutsch](CONTRIBUTING.de.md) · [日本語](CONTRIBUTING.ja.md) · [한국어](CONTRIBUTING.ko.md) · **Français** · [Русский](CONTRIBUTING.ru.md) · [Türkçe](CONTRIBUTING.tr.md)
+[简体中文](../CONTRIBUTING.md) · [繁體中文](CONTRIBUTING.zh-TW.md) · [English](CONTRIBUTING.en.md) · [Español](CONTRIBUTING.es.md) · [Deutsch](CONTRIBUTING.de.md) · [日本語](CONTRIBUTING.ja.md) · [한국어](CONTRIBUTING.ko.md) · **Français** · [Русский](CONTRIBUTING.ru.md) · [Türkçe](CONTRIBUTING.tr.md) · [Português (Brasil)](CONTRIBUTING.pt-BR.md)
 
 Merci de l’intérêt porté à Argus. Consulter cette page avant d’ouvrir un ticket (issue) ou une pull request.
 
 ## Signaler un problème
 
-- Les modèles de ticket couvrent les rapports de bogue, les mesures anormales, les suggestions de fonctionnalités et les problèmes de traduction ; pour les questions d’utilisation, utiliser [Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). Chaque ticket ne doit porter que sur un seul problème ou une seule demande.
-- Les rapports de bogue et d’anomalies de mesures nécessitent les informations de diagnostic : dans la page **À propos**, cliquer sur **Copier les informations de diagnostic** puis coller le contenu (version, état d’exécution, matériel et paramètres d’affichage). Si une ancienne version ne dispose pas de ce bouton ou si Argus ne démarre pas, indiquer la version complète d’Argus, la version de Windows et le mode d’installation.
+- Les modèles de ticket couvrent les rapports de bogue, les mesures anormales, la prise en charge du matériel, les suggestions de fonctionnalités et les problèmes de traduction ; pour les questions d’utilisation, utiliser [Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). Chaque ticket ne doit porter que sur un seul problème ou une seule demande.
+- Avant de suggérer une fonctionnalité, consulter les [demandes non prévues](../../docs/not-planned.md) (en chinois).
+- Les rapports de bogue et d’anomalies de mesures nécessitent les informations de diagnostic : dans la page **À propos**, cliquer sur **Copier les informations de diagnostic** puis coller le contenu (version, état d’exécution, matériel et paramètres d’affichage). Si Argus ne démarre pas, indiquer la version complète d’Argus, la version de Windows et le mode d’installation.
 - Les rapports de bogue et d’anomalies de mesures doivent impérativement inclure les journaux de diagnostic ; tout ticket sans journal sera fermé directement. Les journaux se trouvent sous **À propos → Ouvrir le dossier des journaux**. Si Argus ne démarre pas, saisir `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics` dans la barre d’adresse de l’Explorateur de fichiers. Joindre les journaux couvrant l’incident et préciser l’heure ainsi que le fuseau horaire. En cas de gel complet du système ou d’écran bleu, utiliser les journaux existants sans reproduire le plantage uniquement pour remplir le formulaire.
+- Lorsqu’Argus indique qu’un matériel n’est pas encore pris en charge, utiliser le modèle consacré à la prise en charge du matériel : dans **À propos → Prise en charge du matériel**, cliquer sur **Afficher**, puis sur **Copier le rapport** et coller le contenu. Les journaux ne sont pas nécessaires. Le contenu du rapport et la suite du traitement sont décrits dans [prise en charge du matériel](../../docs/guide/hardware-support.md) (en chinois). Avant d’écrire du code, lire [prendre en charge un nouveau matériel](../../docs/development/hardware-support.md) (en chinois).
 - Ne pas divulguer publiquement les vulnérabilités de sécurité ; les signaler en privé conformément à la [politique de sécurité](../SECURITY.md) (en chinois).
 
 ## Pull Requests
 
-- Pour les changements importants (nouvelles fonctionnalités, refonte d’architecture, nouvelles dépendances), ouvrir d’abord un ticket afin de discuter de l’orientation.
+- Pour les changements importants (nouvelles fonctionnalités, refonte d’architecture, nouvelles dépendances), consulter d’abord les [demandes non prévues](../../docs/not-planned.md) (en chinois), puis ouvrir un ticket afin de discuter de l’orientation.
 - Chaque pull request ne doit traiter qu’un seul sujet.
 - Pour les fonctionnalités nécessitant des privilèges d’administrateur ou un pilote noyau, expliquer d’abord la nécessité et les limites de sécurité dans un ticket.
 

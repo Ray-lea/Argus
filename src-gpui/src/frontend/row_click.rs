@@ -21,7 +21,7 @@ impl DetailsHold {
 }
 
 impl Desktop {
-    /// An animated pane starts closing as soon as the selection is gone.
+    /// An animated pane starts fading out as soon as the selection is gone.
     pub(super) fn details_visible_key(&self) -> Option<&str> {
         self.process_focus().or_else(|| {
             self.process
@@ -57,11 +57,6 @@ impl Desktop {
             return;
         }
         let keep_pane = row.expandable && self.details_shown() && !event.is_keyboard();
-        if self.details_shown() && self.process.details_mode != DetailsMode::Open {
-            // Keep the outgoing process on screen through the slide, even
-            // after the pointer leaves the double-click area.
-            self.process.closing_details = Some(row.key.clone());
-        }
         self.process.selected.remove(&Page::Processes);
         self.end_picks(None);
         if keep_pane {

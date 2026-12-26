@@ -11,7 +11,11 @@
       "expect": { "page": "processes", "selectedRow": "System", "processTree.selectedInView": true } },
     { "control": { "page": "performance", "device": "cpu", "pointerOutside": true } },
     { "control": { "hoverAnchor": "device-memory" }, "wait": 900, "capture": "memory" },
-    { "control": { "pointerOutside": true }, "wait": 500, "capture": "dismissed" },
+    { "note": "Cross the old tooltip area to the right of the next row's center. The row must still take the click." },
+    { "control": { "pointer": { "at": "device-disk:0", "dx": 30, "event": "down" } }, "wait": 60 },
+    { "control": { "pointer": { "event": "up" } }, "inspect": "layout", "label": "next-device",
+      "expect": { "page": "performance", "performance.selected": "disk:0" } },
+    { "control": { "device": "cpu", "pointerOutside": true }, "wait": 650, "capture": "dismissed" },
     { "control": { "hoverAnchor": "device-disk:0" }, "wait": 900, "capture": "disk" },
     { "control": { "pointerOutside": true }, "wait": 500 },
     { "control": { "hoverAnchor": "device-nic:1" }, "wait": 900, "capture": "network" },
@@ -35,6 +39,6 @@
     { "control": { "wheel": { "x": 130, "y": 190, "lines": 6 } }, "wait": 700 },
     { "control": { "pointer": { "at": "device-memory", "dx": 3, "event": "hover" } }, "wait": 900, "capture": "memory-back" },
     { "control": { "clickAnchor": "device-app-0" }, "inspect": "layout", "label": "reveal-after-scroll",
-      "expect": { "page": "processes", "selectedRow": "chrome.exe", "processTree.selectedInView": true } }
+      "expect": { "page": "processes", "selectedRow": "rust-analyzer.exe", "processTree.selectedInView": true } }
   ]
 }

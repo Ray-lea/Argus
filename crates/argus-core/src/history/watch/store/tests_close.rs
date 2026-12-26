@@ -331,11 +331,14 @@ fn close_timeout_is_1s_and_skips_extra_sync_calls_on_timeout() {
     }
     assert!(store.has_in_memory_only_data());
 
-    // Drop with the default `CLOSE_SYNC_TIMEOUT` (1 s, no `set_close_timeout_for_test`): it waits
+    // Drop with the product's `CLOSE_SYNC_TIMEOUT` (1 s; other tests have longer): it waits
     // the timeout out, then returns instead of hanging on the held sync, and issues no extra
     // `sync_data` call. The upper bound only catches a hang: writing the buffered points after the
     // timeout can take long on a loaded machine.
     assert_eq!(super::wal_sync::CLOSE_SYNC_TIMEOUT, Duration::from_secs(1));
+    store
+        .wal_sync
+        .set_close_timeout_for_test(super::wal_sync::CLOSE_SYNC_TIMEOUT);
     let drop_t0 = Instant::now();
     drop(store);
     let drop_elapsed = drop_t0.elapsed();

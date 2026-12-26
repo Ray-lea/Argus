@@ -12,7 +12,7 @@
       "desc": "Todos os estilos, exceto o ícone do aplicativo, mostram o uso da CPU em tempo real. Tendência, Distribuição e Número mudam de cor conforme o uso da CPU em “Limites”; a cor de Corrida indica o uso de memória: âmbar a partir de 70%, vermelho a partir de 90%.",
       "logo": "Ícone do aplicativo",
       "load": "Tendência",
-      "share": "Distribuição",
+      "share": "Proporção",
       "number": "Número",
       "runner": "Corrida"
     },
@@ -34,6 +34,7 @@
     "show": {
       "title": "Mostrar o ícone da bandeja",
       "desc": "Quando desativado, o Argus continua em execução em segundo plano; a amostragem, o histórico e as regras continuam funcionando.",
+      "exits": "Ocultar o ícone não afeta a amostragem, o histórico nem as regras. Fechar a janela encerra o Argus em vez de mantê-lo em segundo plano.",
       "onlyRelaunch": "O atalho global, o monitor da barra de tarefas e o monitor da área de trabalho estão desativados: depois de fechar a janela, só será possível abri-la iniciando o Argus novamente."
     },
     "hide": {
@@ -41,12 +42,21 @@
       "confirm": "Ocultar ícone",
       "body": "Ao ocultar, abra a janela iniciando o Argus novamente. A amostragem e as regras continuam rodando em segundo plano.",
       "toast": "Ícone da bandeja oculto. Você pode exibi-lo novamente a qualquer momento na página Componentes."
+    },
+    "closeQuit": {
+      "title": "Sair do Argus?",
+      "body": {
+        "both": "O monitor da barra de tarefas e o monitor da área de trabalho serão fechados com o Argus. “Continuar executando” ativa “Continuar em segundo plano ao fechar a janela”.",
+        "taskbar": "O monitor da barra de tarefas será fechado com o Argus. “Continuar executando” ativa “Continuar em segundo plano ao fechar a janela”.",
+        "desktop": "O monitor da área de trabalho será fechado com o Argus. “Continuar executando” ativa “Continuar em segundo plano ao fechar a janela”."
+      },
+      "keep": "Continuar executando",
+      "quit": "Sair mesmo assim",
+      "dontAsk": "Não perguntar novamente"
     }
   },
   "metrics": {
     "title": "Leituras exibidas",
-    "desc": "Arraste uma categoria ou leitura para alterar a ordem. Quando houver mais de uma GPU, disco ou adaptador de rede, é possível escolher as leituras para cada dispositivo.",
-    "taskbarDesc": "Arraste categorias ou leituras para reordenar; passe o cursor sobre uma leitura selecionada para renomeá-la ou trocar leitura e gravação.",
     "group": {
       "cpu": "CPU",
       "memory": "Memória",
@@ -207,19 +217,20 @@
     "desc": "Exibe as leituras escolhidas em uma pequena janela na área de trabalho. Clique duas vezes para abrir o Argus ou clique com o botão direito para abrir o menu.",
     "layout": {
       "title": "Disposição",
-      "desc": "O painel empilha os grupos de dispositivos verticalmente; a faixa os alinha na horizontal e quebra entre grupos quando falta espaço.",
       "panel": "Painel",
       "strip": "Faixa"
     },
     "style": {
       "title": "Estilo",
+      "tiles": "Blocos",
+      "matrix": "Matriz",
       "list": "Lista",
       "curves": "Curvas",
-      "gauges": "Medidores"
+      "gauges": "Medidores",
+      "classic": "Clássico"
     },
     "grouping": {
       "title": "Agrupamento",
-      "desc": "Como os estilos Lista e Curvas separam as leituras de cada dispositivo.",
       "cards": "Cartões",
       "stripes": "Faixas de cor",
       "rules": "Divisores"
@@ -238,8 +249,8 @@
       "title": "Bloquear posição"
     },
     "clickThrough": {
-      "title": "Atravessar cliques",
-      "desc": "Cliques e arrastos passam para a janela abaixo. Depois de ativado, só pode ser desativado nesta página."
+      "title": "Ignorar cliques",
+      "desc": "Cliques e ações de arrastar passam para a janela abaixo. Depois de ativado, desative na janela do Argus."
     },
     "opacity": {
       "title": "Opacidade"
@@ -248,13 +259,42 @@
       "open": "Abrir Argus",
       "topmost": "Sempre no topo",
       "locked": "Bloquear posição",
-      "settings": "Configurações de componentes…",
+      "settings": "Editar monitor da área de trabalho…",
       "hide": "Desativar monitor da área de trabalho",
       "look": "Disposição",
+      "tiles": "Painel de blocos",
+      "matrix": "Painel em matriz",
       "list": "Painel em lista",
       "curves": "Painel de curvas",
       "gauges": "Painel de medidores",
       "strip": "Faixa"
+    },
+    "background": {
+      "title": "Opacidade do plano de fundo",
+      "fixed": "O Argus está em execução com janelas opacas; esta opção não tem efeito."
+    },
+    "zoom": {
+      "title": "Zoom"
+    },
+    "width": {
+      "title": "Largura",
+      "brief": "Resumido",
+      "full": "Completo",
+      "double": "Duas colunas"
+    },
+    "graph": {
+      "title": "Gráfico",
+      "desc": "O que os blocos mostram junto aos valores. A alteração vale para todos os dispositivos; escolha outro para um só em Conteúdo.",
+      "curve": "Curva",
+      "bar": "Barra",
+      "none": "Nenhum"
+    },
+    "devices": {
+      "swap": "Trocar as duas leituras"
+    },
+    "card": {
+      "title": "Cartão de leitura ao passar o cursor",
+      "desc": "Enquanto o cursor permanece sobre um grupo de leituras, exibe ao lado um resumo do dispositivo e os aplicativos de maior uso. Não aparece com “Ignorar cliques” ativado."
     }
   },
   "taskbar": {
@@ -276,20 +316,19 @@
     },
     "style": {
       "title": "Estilo",
-      "desc": "Curvas, cápsulas e números grandes exigem altura para duas linhas de texto; em barras de tarefas mais baixas, são exibidos como rótulos.",
       "labels": "Rótulos",
+      "graphs": "Curvas em duas linhas",
       "curves": "Curvas",
       "capsules": "Cápsulas",
       "figures": "Números grandes"
     },
     "panel": {
-      "settings": "Configurações de componentes…",
+      "settings": "Editar monitor da barra de tarefas…",
       "adjust": "Ajustar posição",
       "hide": "Desativar monitor da barra de tarefas"
     },
     "rows": {
       "title": "Linhas",
-      "desc": "Organiza os rótulos em duas linhas ou uma em barras de tarefas horizontais; barras mais baixas usam sempre uma linha.",
       "two": "Duas linhas",
       "one": "Uma linha"
     },
@@ -303,7 +342,6 @@
     },
     "labelColor": {
       "title": "Cor dos rótulos",
-      "desc": "Cor apenas dos rótulos dos dispositivos (CPU, RAM, GPU etc.). Não muda ao atingir os limites.",
       "system": "Monocromática",
       "device": "Colorida",
       "custom": "Personalizada",
@@ -316,8 +354,7 @@
       "large": "Grande"
     },
     "opacity": {
-      "title": "Opacidade",
-      "desc": "Opacidade do texto e dos blocos do monitor. A janela não desenha fundo, portanto a barra de tarefas sempre aparece por trás."
+      "title": "Opacidade"
     },
     "format": {
       "title": "Formato numérico",
@@ -334,8 +371,6 @@
         "desc": "Média das 3 amostras mais recentes"
       },
       "custom": "Personalizado",
-      "unfold": "Mostrar opções",
-      "fold": "Ocultar opções",
       "brief": {
         "title": "Estilo das taxas",
         "desc": "O formato curto omite B e /s, mantendo apenas a primeira letra da unidade."
@@ -372,14 +407,6 @@
         "bare": "Sem sinal %"
       }
     },
-    "name": {
-      "open": "Renomear na barra de tarefas",
-      "label": "Nome na barra de tarefas",
-      "hint": "Apenas para o monitor da barra de tarefas, até {max} caracteres. Deixe em branco para usar o nome padrão.",
-      "preview": "Prévia na barra de tarefas",
-      "reset": "Restaurar nome padrão",
-      "shown": "“{name}”"
-    },
     "cut": {
       "title": {
         "one": "Sem espaço na barra de tarefas para mais {count} leitura",
@@ -388,9 +415,9 @@
       },
       "hint": "Clique com o botão direito para reordenar ou remover leituras",
       "note": {
-        "one": "Sem espaço na barra de tarefas: {count} leitura tracejada não é exibida",
-        "many": "Sem espaço na barra de tarefas: {count} leituras tracejadas não são exibidas",
-        "other": "Sem espaço na barra de tarefas: {count} leituras tracejadas não são exibidas"
+        "one": "Sem espaço na barra de tarefas: {count} leitura com borda tracejada não é exibida",
+        "many": "Sem espaço na barra de tarefas: {count} leituras com borda tracejada não são exibidas",
+        "other": "Sem espaço na barra de tarefas: {count} leituras com borda tracejada não são exibidas"
       },
       "tag": "Não exibida"
     },
@@ -411,13 +438,13 @@
       },
       "received": "Recebido",
       "sent": "Enviado",
-      "busiestDisk": "Mais ocupado: {disk}",
+      "busiestDisk": "Mais ativo: {disk}",
       "rest": {
         "one": "Mais {count} processo",
         "many": "Mais {count} processos",
         "other": "Mais {count} processos"
       },
-      "idle": "Nenhum processo está usando",
+      "idle": "Nenhum processo usando este recurso",
       "allDiskRates": "As taxas por aplicativo somam todos os discos.",
       "allNetworkRates": "As taxas por aplicativo somam todos os adaptadores de rede.",
       "networkUnavailable": "Os dados de tráfego de rede por processo não estão disponíveis.",
@@ -425,17 +452,12 @@
       "performance": "Abrir em Desempenho",
       "history": "Ver histórico"
     },
-    "swap": {
-      "label": "Inverter ordem",
-      "undo": "Restaurar ordem padrão"
-    },
     "font": {
       "title": "Fonte",
       "unsuitable": "A fonte {name} não consegue exibir as leituras. A fonte padrão está em uso."
     },
     "fontWeight": {
       "title": "Peso da fonte",
-      "desc": "O padrão usa peso normal nos rótulos e médio nos valores. Negrito destaca todo o texto do monitor da barra de tarefas.",
       "standard": "Padrão",
       "bold": "Negrito"
     },
@@ -466,6 +488,10 @@
       "fromTop": "Da borda superior",
       "hint": "Arraste o monitor para movê-lo; ele se ajusta à borda e ao ponto mais distante que mostra todas as leituras. Clicar em outro lugar também conclui.",
       "done": "Concluir"
+    },
+    "card": {
+      "title": "Cartão de leitura ao passar o cursor",
+      "desc": "Enquanto o cursor permanece sobre uma leitura, exibe um resumo do dispositivo e os aplicativos de maior uso; sobre “+N”, lista as leituras não exibidas."
     }
   },
   "planned": {
@@ -487,8 +513,8 @@
   },
   "card": {
     "click": "Clique: exibir ou ocultar a janela",
-    "rightPanel": "Clique direito: abrir o painel rápido",
-    "rightMenu": "Clique direito: abrir o menu",
+    "rightPanel": "Botão direito: abrir o painel rápido",
+    "rightMenu": "Botão direito: abrir o menu",
     "update": "Versão {version}"
   },
   "thresholds": {
@@ -505,5 +531,59 @@
     "reset": "Restaurar padrões",
     "resetAll": "Restaurar todos os padrões",
     "note": "A temperatura do disco usa por padrão a temperatura de aviso do dispositivo (ou 70 °C); a bateria vale apenas sem energia externa."
+  },
+  "editor": {
+    "edit": "Editar…",
+    "shows": "{style} · {names}",
+    "showsMore": {
+      "one": "{style} · {names} e mais ({count} item)",
+      "many": "{style} · {names} e mais ({count} itens)",
+      "other": "{style} · {names} e mais ({count} itens)"
+    },
+    "at": "{monitor} › {tab}",
+    "openAt": "Abrir no editor",
+    "tab": {
+      "content": "Conteúdo",
+      "look": "Aparência",
+      "window": "Janela",
+      "place": "Posição"
+    },
+    "show": "Exibir",
+    "nothing": "Nenhuma leitura exibida",
+    "remove": "Remover",
+    "empty": "Nenhum dispositivo está sendo exibido. Adicione um abaixo.",
+    "add": "Adicionar um dispositivo",
+    "back": "Voltar",
+    "device": {
+      "readings": "Leituras",
+      "names": "Nomes",
+      "graph": "Gráfico",
+      "device": "Dispositivo",
+      "single": "Padrão",
+      "double": "Dupla"
+    },
+    "look": {
+      "size": "Tamanho",
+      "colors": "Cor e opacidade",
+      "text": "Texto"
+    },
+    "place": {
+      "end": "Lado",
+      "drag": "Arrastar na barra de tarefas",
+      "adjust": "Ajustar posição"
+    },
+    "stage": {
+      "zoomed": "Zoom {zoom}%",
+      "width": "Tamanho real · largura {width}",
+      "actual": "Tamanho real",
+      "night": "Plano de fundo escuro",
+      "day": "Plano de fundo claro",
+      "white": "Plano de fundo branco",
+      "taskbar": "Barra de tarefas · {display}"
+    },
+    "title": {
+      "desktop": "Editar monitor da área de trabalho",
+      "taskbar": "Editar monitor da barra de tarefas"
+    }
   }
 }

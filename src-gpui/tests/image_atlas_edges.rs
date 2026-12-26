@@ -206,7 +206,7 @@ impl Render for ImageEdges {
 fn stretched_image_does_not_sample_neighboring_atlas_texels() {
     gpui_kit::application().run(|cx| {
         gpui_kit::init(cx);
-        gpui_kit::open_window(
+        let opened = gpui_kit::open_window(
             WindowOptions {
                 show: false,
                 focus: false,
@@ -296,7 +296,11 @@ fn stretched_image_does_not_sample_neighboring_atlas_texels() {
                 });
                 cx.new(|_| ImageEdges)
             },
-        )
-        .unwrap();
+        );
+        // GPUI opens windows from a task.
+        cx.spawn(async move |_| {
+            opened.await.unwrap();
+        })
+        .detach();
     });
 }

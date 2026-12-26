@@ -110,7 +110,7 @@ test("WinGet manifests render complete multi-file metadata with en-US defaultLoc
   assert.match(enYaml, /^License: AGPL-3\.0-or-later$/m);
   assert.match(enYaml, /^LicenseUrl: https:\/\/github\.com\/Ray-lea\/Argus\/blob\/v0\.8\.0\/LICENSE$/m);
   assert.match(enYaml, /GPUI Kit/);
-  assert.match(enYaml, /14 interface languages/);
+  assert.match(enYaml, /15 interface languages/);
   assert.match(enYaml, /^  DocumentUrl: https:\/\/argustask\.com\/en\/docs\/$/m);
   assert.doesNotMatch(enYaml, /Tauri|SolidJS/);
   assert.match(enYaml, /  - Per-GPU history: Added history support with argus\.exe\./);
@@ -121,7 +121,7 @@ test("WinGet manifests render complete multi-file metadata with en-US defaultLoc
   assert.match(zhYaml, /^PackageUrl: https:\/\/argustask\.com\/$/m);
   assert.match(zhYaml, /^PrivacyUrl: https:\/\/argustask\.com\/privacy\/$/m);
   assert.match(zhYaml, /GPUI Kit/);
-  assert.match(zhYaml, /14 种界面语言/);
+  assert.match(zhYaml, /15 种界面语言/);
   assert.match(zhYaml, /^  DocumentUrl: https:\/\/argustask\.com\/docs\/$/m);
   assert.match(zhYaml, /  - 分显卡历史：支持在文档中查看 argus\.exe 记录。/);
 });
@@ -232,8 +232,7 @@ test("release workflow, website release helper, and Scoop/WinGet contracts agree
   assert.equal(parsed.get("Argus_1.2.3_x64.exe"), sha("3"));
   assert.equal(parsed.get("Argus_1.2.3_arm64.exe"), sha("4"));
   for (const name of [names.portableX64, names.portableArm64]) {
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const scoopRegex = new RegExp(`([a-fA-F0-9]{64})[ \\t]+.*${escaped}(?:\\s|$)`);
+    const scoopRegex = new RegExp(`([a-fA-F0-9]{64})[ \\t]+.*${RegExp.escape(name)}(?:\\s|$)`);
     assert.match(checksumText, scoopRegex);
   }
 });
@@ -398,7 +397,8 @@ test("generated WinGet manifests for the current repo changelog pass local winge
     t.skip("winget CLI is Windows-only");
     return;
   }
-  const probe = spawnSync("winget", ["--version"], { encoding: "utf8", windowsHide: true });
+  // One that does not answer counts as not available.
+  const probe = spawnSync("winget", ["--version"], { encoding: "utf8", windowsHide: true, timeout: 30_000 });
   if (probe.error || probe.status !== 0) {
     t.skip("winget CLI is not available in this environment");
     return;

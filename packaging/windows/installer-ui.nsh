@@ -21,7 +21,6 @@
 !define /ifndef SS_CENTER 0x1
 !define /ifndef SS_PATHELLIPSIS 0x8000
 !define /ifndef STM_SETICON 0x170
-!define /ifndef STM_SETIMAGE 0x172
 !define /ifndef PBM_SETBARCOLOR 0x409
 !define /ifndef PBM_SETBKCOLOR 0x2001
 !define /ifndef PBS_SMOOTH 0x1
@@ -917,7 +916,18 @@ Function un.ArgusPageDone
   !insertmacro ArgusLogo $1 dialog 34 64
   !insertmacro ArgusText $1 dialog 110 36 "$(ArgusUninstalled)" $ArgusFontTitle ink
   !insertmacro ArgusText $1 dialog 150 22 "$(ArgusUninstalledText)" $ArgusFontBody ink2
-  !insertmacro ArgusButton $1 228 176 "$(ArgusClose)" 1
+  ; Kernel sensors install PawnIO, a driver other hardware monitors share:
+  ; the uninstall removes only its setup leftovers (installer-hooks.nsh), so
+  ; say that the driver stays and where to remove it. Up to three lines; the
+  ; button moves down to make room.
+  ClearErrors
+  ReadRegStr $2 HKLM "SYSTEM\CurrentControlSet\Services\PawnIO" "ImagePath"
+  ${If} ${Errors}
+    !insertmacro ArgusButton $1 228 176 "$(ArgusClose)" 1
+  ${Else}
+    !insertmacro ArgusText $1 dialog 180 52 "$(ArgusPawnIOKept)" $ArgusFontSmall ink3
+    !insertmacro ArgusButton $1 248 176 "$(ArgusClose)" 1
+  ${EndIf}
   ${NSD_OnClick} $1 un.ArgusNext
 
   Call un.ArgusHideButtons

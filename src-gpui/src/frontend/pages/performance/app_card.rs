@@ -26,20 +26,31 @@ fn reading(metric: Metric, stable: &str) -> Reading {
 }
 
 impl Device {
-    pub(super) fn with_app_card(&self, row: Button, cx: &Context<Desktop>) -> Button {
+    pub(super) fn with_app_card(
+        &self,
+        row: Button,
+        list: &ScrollHandle,
+        opened: &Rc<Cell<Option<String>>>,
+        cx: &Context<Desktop>,
+    ) -> Button {
         let Some(metric) = card_metric(self.kind) else {
             return row;
         };
         let desktop = cx.entity().downgrade();
         let id = self.id.clone();
+        let list = list.clone();
+        let opened = opened.clone();
         row.child(keep_device_long_press())
             .hoverable_tooltip(move |window, cx| {
+                opened.set(Some(id.clone()));
                 let x = window.mouse_position().x;
+                let edge = list.bounds().right();
                 cx.new(|_| AppCard {
                     desktop: desktop.clone(),
                     id: id.clone(),
                     metric,
                     x,
+                    edge,
                     sample: Weak::new(),
                     content: None,
                 })
@@ -69,10 +80,17 @@ fn keep_device_long_press() -> impl IntoElement {
     .inset_0()
 }
 
-/// Keep the initial pointer outside the card even when it fits neither
-/// above nor below the row. A click there must still select the device.
-fn card_width(preferred: Pixels, viewport: Pixels, x: Pixels) -> Pixels {
-    preferred.min(x.max(viewport - x) - px(2.))
+/// GPUI places the tooltip one pixel from the pointer. Leave the space
+/// over the list transparent so the next row still receives clicks.
+fn card_layout(preferred: Pixels, viewport: Pixels, x: Pixels, edge: Pixels) -> (Pixels, Pixels) {
+    let gap = (edge - x).max(px(0.));
+    let room = viewport - x - gap - px(2.);
+    if room >= px(240.) {
+        return (gap, preferred.min(room));
+    }
+    // At the narrowest sizes let GPUI choose the wider side of the
+    // pointer. Even if the card must overlap the rail, it cannot cover x.
+    (px(0.), preferred.min(x.max(viewport - x) - px(2.)))
 }
 
 struct AppCard {
@@ -80,6 +98,7 @@ struct AppCard {
     id: String,
     metric: Metric,
     x: Pixels,
+    edge: Pixels,
     // Chart frames can repaint the tooltip between samples. Rank the
     // processes just once per sample and never keep an old snapshot alive.
     sample: Weak<argus_core::Snapshot>,
@@ -91,7 +110,7 @@ impl AppCard {
         let owner = self.desktop.upgrade()?;
         let desktop = owner.read(cx);
         if desktop.nav.page != Page::Performance
-            || menus::in_the_way(cx)
+            || menu_presence::in_the_way(cx)
             || desktop.overlay.modal.is_some()
             || desktop.nav.drag.is_some()
             || cx.has_active_drag()
@@ -101,17 +120,23 @@ impl AppCard {
         let p = desktop.nav.palette;
         let snapshot = desktop.snapshot.as_ref()?;
         if !std::ptr::eq(self.sample.as_ptr(), Arc::as_ptr(snapshot)) {
-            let device = available_devices(Some(snapshot), p)
-                .into_iter()
-                .find(|device| device.id == self.id)?;
-            let reading = reading(self.metric, &device.stable);
-            let apps = desktop.reading_applications(&reading)?;
             self.sample = Arc::downgrade(snapshot);
-            self.content = Some((device, apps));
+            self.content = available_devices(Some(snapshot), p)
+                .into_iter()
+                .find(|device| device.id == self.id)
+                .and_then(|device| {
+                    let reading = reading(self.metric, &device.stable);
+                    Some((device, desktop.reading_applications(&reading)?))
+                });
         }
         let (device, apps) = self.content.as_ref()?;
         let (family, fallbacks) = theme::tooltip_font();
-        let width = card_width(theme::font(340.), window.viewport_size().width, self.x);
+        let (gap, width) = card_layout(
+            theme::font(340.),
+            window.viewport_size().width,
+            self.x,
+            self.edge,
+        );
         let mut card = div()
             .occlude()
             .w(width)
@@ -158,7 +183,7 @@ impl AppCard {
                         )
                     }),
             )
-            .child(apps.view(p, device.color, width, 8., |index, app, body| {
+            .child(apps.view(p, device.color, Some(width), |index, app, body| {
                 let owner = self.desktop.clone();
                 let (pid, created) = app.target();
                 app.button()
@@ -183,7 +208,7 @@ impl AppCard {
                     .into_any_element()
             }));
         card.text_style().font_fallbacks = Some(fallbacks);
-        Some(card)
+        Some(div().pl(gap).child(card))
     }
 }
 
@@ -195,17 +220,25 @@ impl Render for AppCard {
 
 #[cfg(test)]
 mod tests {
-    use super::{card_metric, card_width, reading};
+    use super::{card_layout, card_metric, reading};
     use argus_core::monitors::{Metric, Reading};
     use gpui_kit::px;
 
     #[test]
     fn a_click_at_the_hover_position_still_reaches_the_device() {
         for x in [110., 180., 315., 320., 380.] {
-            let width = card_width(px(523.), px(640.), px(x));
-            assert!(width + px(1.) <= px(x) || width + px(x + 1.) <= px(640.));
+            let (gap, width) = card_layout(px(523.), px(640.), px(x), px(430.));
+            assert!(width + gap + px(1.) <= px(x) || width + gap + px(x + 1.) <= px(640.));
         }
-        assert_eq!(card_width(px(340.), px(1120.), px(130.)), px(340.));
+    }
+
+    #[test]
+    fn moving_down_the_list_keeps_the_rows_clear() {
+        for x in [20., 130., 249.] {
+            let (gap, width) = card_layout(px(340.), px(1120.), px(x), px(250.));
+            assert_eq!(px(x) + gap, px(250.));
+            assert_eq!(width, px(340.));
+        }
     }
 
     #[test]

@@ -1,0 +1,21 @@
+[package]
+name = "argus-plugin"
+description = "Argus plugin files: bytes in, checked data out. No code runs from a plugin, and this crate reads no files."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# No doc examples: scripts/tests/rust-test-targets.test.mjs holds the crate to that.
+[lib]
+doctest = false
+
+# Nothing here may reach files, the network or Windows, and argus-core is not
+# a dependency: scripts/tests/plugin-policy.test.mjs holds the list to these.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11.1"

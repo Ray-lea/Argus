@@ -45,6 +45,7 @@
     "runTask": "Executar nova tarefa…",
     "fileLock": "Encontrar processos usando um arquivo…",
     "fileLockDetail": "Ou arraste arquivos",
+    "rules": "Regras de processos…",
     "exportCsv": "Exportar página atual como CSV…",
     "csvFile": "Arquivos CSV",
     "csvSaved": "Arquivo CSV exportado.",
@@ -68,7 +69,19 @@
   "search": {
     "processes": "Pesquisar nome, PID, caminho ou serviço",
     "short": "Pesquisar",
-    "clear": "Limpar pesquisa"
+    "clear": "Limpar pesquisa",
+    "suggest": {
+      "fields": "Campos de filtro",
+      "values": "Valores para {field}:",
+      "hint": "Espaço para E, | para OU · Tab para completar",
+      "window": "Título da janela",
+      "user": "Usuário",
+      "port": "Porta local ou remota",
+      "address": "Endereço local ou remoto",
+      "account": "Conta de logon",
+      "entry": "Nome da entrada",
+      "frozen": "Congelado"
+    }
   },
   "viewMode": {
     "apps": {
@@ -79,6 +92,9 @@
     },
     "list": {
       "label": "Lista"
+    },
+    "treemap": {
+      "label": "Distribuição"
     }
   },
   "status": {
@@ -105,7 +121,7 @@
   },
   "portable": {
     "title": "Esta é a versão portátil",
-    "body": "A versão portátil não tem atualizações no app, atalho no menu Iniciar nem entrada de desinstalação, e não atualiza o serviço automaticamente. Recomenda-se a versão instalada para uso diário (configurações e histórico são mantidos).",
+    "body": "A versão portátil não tem atualizações no app, atalho no menu Iniciar nem entrada de desinstalação no Windows. Se você ativar o serviço privilegiado, o início como administrador ou a substituição do Gerenciador de Tarefas, limpe-os nas configurações antes de excluir o executável; a versão instalada é recomendada para uso diário (configurações e histórico são mantidos).",
     "website": "Baixar pelo site",
     "github": "Baixar pelo GitHub"
   },

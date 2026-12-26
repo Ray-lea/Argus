@@ -12,8 +12,8 @@ Service configurations live in [`website/`](../../website/) and build outputs go
 | --- | --- |
 | `argustask.com` | Eleven-language homepage, downloads, changelog, policies, Chinese and English stable and dev docs, doc search, `/llms.txt`, and `/.well-known/security.txt` |
 | `www.argustask.com` | Permanent redirect to the same path on the apex domain |
-| `dl.argustask.com` | Versioned installers, portable executables, and `SHA256SUMS.txt` |
-| `update.argustask.com` | `latest.json` and `beta.json` with a 2-minute cache TTL |
+| `dl.argustask.com` | Versioned installers, portable executables, `SHA256SUMS.txt`, and each language's release-notes file `release-notes.<locale>.json` |
+| `update.argustask.com` | `latest.json` and `beta.json`, plus `latest-v2.json` and `beta-v2.json` since 0.9.0, with a 2-minute cache TTL |
 
 The apex homepage includes the FAQ and interactive demos, and `/llms.txt` serves language models. Legacy `/questions/` URLs permanently redirect to the homepage FAQ.
 
@@ -28,11 +28,15 @@ Sources for each part of the site:
 | Homepage data | See [sampling notes](../../website/src/data/README.md) |
 | Release notes on homepage, download page, and changelog page | Per-language `changelog/<locale>.md` from the stable tag |
 | Commit statistics | Development commit |
-| GitHub stars, forks, and download counts | Fetched from the GitHub API at build time |
+| GitHub stars, forks, and download counts | Fetched from the GitHub API at build time; star and fork counts are updated by the browser after the page loads |
 
-When a stable tag predates the `changelog/` directory, release notes fall back to the root Chinese and English files. When a stable tag lacks a language, published-version entries for that language are taken from the `main` commit.
+The **What's new** link at the top of the homepage leads to the **Changelog** page in the current language, scrolled to the version shown on the homepage. The lower part of the homepage keeps summaries of recent versions.
 
-Local previews query the GitHub API at most once per hour and reuse the previous result on failure; if no result is available, stars, forks, and download counts are omitted.
+If a stable tag lacks a language, the website takes that language's entries for published versions from the `main` commit.
+
+Local previews query the GitHub API at most once per hour and reuse the previous result on failure; if no result is available, the homepage omits stars, forks, and download counts.
+
+After the page loads, the browser reads the current star and fork counts directly from the GitHub API (without cookies or the referring page address), updates the numbers in the header and on the homepage, and stores them in local storage; pages within a minute of the last read do not read again. When GitHub is unreachable or the anonymous request limit is exceeded, the page keeps the newer of the build-time numbers and the last numbers read. The page's CSP therefore allows connections to `https://api.github.com`, as described in the [Privacy policy](../../PRIVACY.md).
 
 ### Documentation
 

@@ -40,6 +40,7 @@ pub(super) fn history_curve(
         readout: Default::default(),
         captions: None,
         redraw_alone: true,
+        prewarming: false,
         raster_span: drawn.1,
         corner: STEP_CORNER,
     }
@@ -91,18 +92,10 @@ impl Desktop {
                 .layer(true),
             );
         }
-        let main = if reading.is_pair() && !points.has(&reading.keys[0]) {
-            reading
-                .fallback
-                .clone()
-                .unwrap_or_else(|| reading.keys[0].clone())
-        } else {
-            reading.keys[0].clone()
-        };
         series.push(
             charts::Series::new(
                 String::new(),
-                points.line(&main, Part::Mean, end, |v| v),
+                points.line(reading.main_key(), Part::Mean, end, |v| v),
                 reading.color,
                 format,
             )
@@ -128,7 +121,7 @@ impl Desktop {
             let left = axes.left;
             // A pair's parts as in a lane of its own, the second dimmer.
             let mut lines = vec![(
-                overlay.main_key(points).to_owned(),
+                overlay.main_key().to_owned(),
                 overlay.color.opacity(alpha),
                 "overlay",
             )];

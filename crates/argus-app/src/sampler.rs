@@ -154,6 +154,8 @@ pub enum Control {
         fill: bool,
     },
     SetPaused(bool),
+    /// Power transitions also stop history, rules and the independent sensor clock.
+    Standby(bool),
     /// Take a sample now (e.g. right after ending a process, or on show).
     Refresh,
     /// Tells what the window is currently doing.
@@ -401,6 +403,11 @@ impl Schedule {
         self.next_tick.saturating_duration_since(now)
     }
 
+    /// Start a new grid after wake. Keep the minimum gap on a quick off/on.
+    fn resume(&mut self, now: Instant) {
+        self.next_tick = now.max(self.last_sample + MIN_SAMPLE_GAP);
+    }
+
     /// A changed cadence counts from the last sample.
     fn restart(&mut self, period: Duration) {
         // Startup controls may choose a long foreground or tray interval.
@@ -526,6 +533,7 @@ impl Sampler {
                 let mut minimized = BACKGROUND_INTERVAL;
                 let mut tray = BACKGROUND_INTERVAL;
                 let mut paused = false;
+                let mut standby = false;
                 let mut schedule = Schedule::new(Instant::now(), interval);
                 let mut last_cache_sweep = Instant::now();
                 // Both immediately sampled and deferred actions need an
@@ -533,7 +541,13 @@ impl Sampler {
                 let mut owed = None;
 
                 loop {
-                    let received = rx.recv_timeout(schedule.wait(Instant::now()));
+                    // Stay responsive to shutdown and storage barriers without
+                    // waking for expired ticks while the display is off.
+                    let received = if standby {
+                        rx.recv().map_err(|_| RecvTimeoutError::Disconnected)
+                    } else {
+                        rx.recv_timeout(schedule.wait(Instant::now()))
+                    };
                     let state = window.as_ref().map_or(WindowState::Shown, |probe| probe());
                     let forced = match received {
                         Ok(Control::SetKernelSensors(enabled)) => {
@@ -572,6 +586,19 @@ impl Sampler {
                         Ok(Control::SetPaused(p)) => {
                             paused = p;
                             schedule.restart(cadence(state, paused, interval, minimized, tray));
+                            continue;
+                        }
+                        Ok(Control::Standby(sleeping)) => {
+                            standby = sleeping;
+                            if sleeping {
+                                sensors.disable();
+                            } else {
+                                schedule.resume(Instant::now());
+                            }
+                            log::info!(
+                                "sampler: standby={sleeping} samples={}",
+                                SAMPLES.load(std::sync::atomic::Ordering::Relaxed)
+                            );
                             continue;
                         }
                         Ok(Control::Shutdown(reply)) => {
@@ -650,6 +677,12 @@ impl Sampler {
                     if forced {
                         owed = Some(now);
                     }
+                    if standby {
+                        continue;
+                    }
+                    let Some(epoch) = argus_core::standby::active() else {
+                        continue;
+                    };
                     if forced && !schedule.demand(now, period) {
                         schedule.owe();
                         continue;
@@ -659,6 +692,10 @@ impl Sampler {
                     collector.set_background(state != WindowState::Shown);
                     let tick_started = Instant::now();
                     let mut builder = collector.sample_unsealed();
+                    // A slow provider can finish after an entire sleep/wake cycle.
+                    if !epoch.current() {
+                        continue;
+                    }
                     let snapshot = builder.snapshot_mut();
                     sensors.enrich(snapshot, kernel_sensors, period, stale_after);
                     network.enrich(snapshot, stale_after);
@@ -675,7 +712,10 @@ impl Sampler {
                     let logical_cpus = snapshot.system.logical_cpus;
                     power.apply(&mut snapshot.processes, logical_cpus, Instant::now());
                     let snapshot = builder.seal();
-                    rules.observe(&snapshot.processes);
+                    if !epoch.current() {
+                        continue;
+                    }
+                    rules.observe(&snapshot.processes, &snapshot.hardware.cpu);
                     if let Some(recorder) = &mut history {
                         recorder.record(&snapshot);
                     }
@@ -903,14 +943,14 @@ mod tests {
             Sampler { tx }.shutdown();
             let _ = done.send(());
         });
-        let Control::Shutdown(reply) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
+        let Control::Shutdown(reply) = rx.recv_timeout(Duration::from_secs(60)).unwrap() else {
             panic!("unexpected sampler control");
         };
         assert_eq!(
             result.recv_timeout(Duration::from_millis(50)),
             Err(RecvTimeoutError::Timeout)
         );
-        result.recv_timeout(Duration::from_secs(3)).unwrap();
+        result.recv_timeout(Duration::from_secs(60)).unwrap();
         assert!(reply.send(()).is_err());
     }
 
@@ -972,7 +1012,9 @@ mod tests {
             m.tick(options, ts, start, None);
             let (tx, rx) = mpsc::channel();
             m.tx.send(MaintenanceJob::Barrier(tx)).unwrap();
-            rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            // The maintenance thread runs at a lower priority and may wait
+            // long for its turn on a busy machine.
+            rx.recv_timeout(Duration::from_secs(60)).unwrap();
             assert_eq!(past.exists(), exists);
         }
         std::fs::remove_dir_all(dir).unwrap();
@@ -987,6 +1029,23 @@ mod tests {
         assert_eq!(pending, Some(second));
         assert!(publish_refresh(&mut pending, Some(second)));
         assert_eq!(pending, None);
+    }
+
+    #[test]
+    fn standby_resume_starts_a_new_grid_and_respects_the_minimum_gap() {
+        let now = Instant::now();
+        let period = Duration::from_secs(30);
+        let mut schedule = Schedule::new(now, period);
+        let last = now + MIN_SAMPLE_GAP;
+        schedule.taken(last, false, period);
+        schedule.resume(last);
+        assert_eq!(schedule.wait(last), MIN_SAMPLE_GAP);
+        let wake = last + Duration::from_secs(7200);
+        schedule.resume(wake);
+        assert_eq!(schedule.wait(wake), Duration::ZERO);
+        schedule.tick(wake, period);
+        schedule.taken(wake, false, period);
+        assert_eq!(schedule.wait(wake), period);
     }
 
     #[test]

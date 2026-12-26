@@ -4,11 +4,14 @@
 use super::super::section_rail::SectionCard;
 use super::*;
 use crate::app_command::{AppCommand, RequestMeta};
+use crate::frontend::file_picker::file_name_part;
 use crate::frontend::widgets::ButtonExt;
+use crate::platform::file_picker::Pick;
 use argus_app::settings::transfer::{self, ImportedConfig};
 use time::OffsetDateTime;
 
 fn suggested_export_name(stem: &str, now: OffsetDateTime) -> String {
+    let stem = file_name_part(stem);
     format!(
         "{stem} {}_{:02}-{:02}-{:02}.json",
         now.date(),
@@ -98,7 +101,8 @@ impl Desktop {
         let dialog = rfd::FileDialog::new()
             .add_filter(label("settings.transfer.filter"), &["json"])
             .set_file_name(name);
-        let Some(picker) = self.start_picker(window, cx, "config-export", dialog, true) else {
+        let Some(picker) = self.start_picker(window, cx, "config-export", dialog, Pick::Save)
+        else {
             return;
         };
         cx.spawn_in(window, async move |this, cx| {
@@ -146,7 +150,8 @@ impl Desktop {
         }
         let dialog =
             rfd::FileDialog::new().add_filter(label("settings.transfer.filter"), &["json"]);
-        let Some(picker) = self.start_picker(window, cx, "config-import", dialog, false) else {
+        let Some(picker) = self.start_picker(window, cx, "config-import", dialog, Pick::File)
+        else {
             return;
         };
         cx.spawn_in(window, async move |this, cx| {
@@ -181,13 +186,7 @@ impl Desktop {
             .clone()
             .filter(|v| !v.trim().is_empty())
             .unwrap_or_else(|| label("format.missing"));
-        let time = imported
-            .exported_at
-            .map(|dt| {
-                let offset = time::UtcOffset::local_offset_at(dt).unwrap_or(time::UtcOffset::UTC);
-                crate::regional::date_time(dt.to_offset(offset))
-            })
-            .unwrap_or_else(|| label("format.missing"));
+        let time = exported_at(&imported);
         self.ask(
             label("settings.transfer.confirm.title"),
             tr!(
@@ -240,9 +239,18 @@ impl Desktop {
     }
 }
 
+/// When the file says it was exported, in local time. The file may name any
+/// time, ones no local date can hold included.
+fn exported_at(imported: &ImportedConfig) -> String {
+    imported
+        .exported_at
+        .and_then(crate::regional::local_time)
+        .map_or_else(|| label("format.missing"), crate::regional::date_time)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::suggested_export_name;
+    use super::{exported_at, suggested_export_name};
     use argus_core::i18n::{Locale, text_in};
 
     #[test]
@@ -262,5 +270,64 @@ mod tests {
                 "{locale:?}: {name}"
             );
         }
+    }
+
+    /// The last hours of the year 9999 may be the year 10000 in local time.
+    #[test]
+    fn a_file_exported_at_the_end_of_the_calendar_can_be_imported() {
+        crate::catalog::register();
+        let time = |stamp: &str| {
+            let file = serde_json::json!({
+                "argusConfig": 1,
+                "appVersion": "0.9.1",
+                "exportedAt": stamp,
+                "settings": {},
+                "preferences": {},
+            });
+            let imported = argus_app::settings::transfer::parse(file.to_string().as_bytes());
+            exported_at(&imported.unwrap())
+        };
+        let missing = crate::frontend::theme::label("format.missing");
+        // Past the end of the calendar in every time zone.
+        assert_eq!(time("9999-12-31T01:00:00-23:59"), missing);
+        assert_ne!(time("2026-12-10T12:00:00+08:00"), missing);
+        // Whether these have a local time depends on where the test runs.
+        time("9999-12-31T23:59:59Z");
+        time("-9999-01-01T00:00:00Z");
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    /// The time a settings file says it was exported at, as the dialog that
+    /// asks before importing shows it (`confirm_import_config`).
+    #[test]
+    fn fuzz_import_dialog_time() {
+        let file = |stamp: &str| {
+            serde_json::json!({"argusConfig": 1, "appVersion": "0.9.1", "exportedAt": stamp, "settings": {}, "preferences": {}})
+                .to_string()
+        };
+        argus_fuzz::Fuzz::new(
+            "host-import-time",
+            [
+                "2026-12-10T12:00:00+08:00",
+                "9999-12-31T01:00:00Z",
+                "0000-01-01T00:00:00Z",
+            ],
+        )
+        .words(&[
+            "9999-12-31",
+            "0000-01-01",
+            "T23:59:59",
+            "Z",
+            "+23:59",
+            "-23:59",
+        ])
+        .longest(40)
+        .run(|input| {
+            let bytes = file(&String::from_utf8_lossy(input));
+            let imported = argus_app::settings::transfer::parse(bytes.as_bytes()).unwrap();
+            std::hint::black_box(super::exported_at(&imported));
+        });
     }
 }

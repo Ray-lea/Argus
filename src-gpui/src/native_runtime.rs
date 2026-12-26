@@ -86,11 +86,42 @@ pub struct RestoredInfo {
     pub away_ms: u64,
     pub background_interval_ms: Option<u64>,
     pub first_show: Option<bool>,
+    /// The window came back for a page the user asked for
+    /// (`shell::show_main_at_page`), not for the one it opens on.
+    pub page_asked: bool,
+}
+
+/// The edge that stays where it is, as a position on screen, while the one
+/// across is dragged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fixed {
+    Left(i32),
+    Right(i32),
+}
+
+impl Fixed {
+    /// Where the left edge of a window `width` wide is.
+    pub fn left(self, width: i32) -> i32 {
+        match self {
+            Self::Left(left) => left,
+            Self::Right(right) => right - width,
+        }
+    }
+}
+
+/// An edge of the desktop monitor dragged to where its content would be
+/// `width` physical pixels wide; `done` once the button went up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stretch {
+    pub fixed: Fixed,
+    pub width: i32,
+    pub done: bool,
 }
 
 #[derive(Clone, Debug)]
 pub enum DesktopMonitorEvent {
     Moved([i32; 2]),
+    Stretch(Stretch),
     Menu(DeskMenuAction),
     /// The pointer rests on a group of readings (`shell::desk_hovered`), or
     /// moved on to another after resting: the card of its device opens
@@ -119,6 +150,10 @@ pub enum HostEvent {
     Restored(RestoredInfo),
     HotkeyChanged,
     ShowUpdate,
+    /// The main window was closed while that exits Argus and takes these
+    /// monitors with it (`Settings::closing_takes`): the interface asks
+    /// first.
+    CloseQuits(crate::settings::ShownMonitors),
     TrayPanel(crate::tray_anchor::Anchor),
     TrayCard {
         open: bool,
@@ -173,6 +208,7 @@ impl HostEvent {
             Self::Restored(_) => "argus-restored",
             Self::HotkeyChanged => "argus-hotkey-changed",
             Self::ShowUpdate => "argus-show-update",
+            Self::CloseQuits(_) => "argus-close-quits",
             Self::TrayPanel(_) => "argus-tray-panel",
             Self::TrayCard { .. } => "argus-tray-card",
             Self::TrayDismiss => "argus-tray-dismiss",
@@ -199,6 +235,7 @@ impl HostEvent {
             (Self::UpdateStatus(_), Self::UpdateStatus(_))
                 | (Self::ThemeChanged { .. }, Self::ThemeChanged { .. })
                 | (Self::LanguageChanged, Self::LanguageChanged)
+                | (Self::CloseQuits(_), Self::CloseQuits(_))
                 | (Self::TaskbarCut, Self::TaskbarCut)
                 | (Self::TaskbarReach, Self::TaskbarReach)
                 | (Self::TaskbarAdjust, Self::TaskbarAdjust)
@@ -274,6 +311,8 @@ impl HostServices {
             elevated: false,
             task_manager_start: false,
             meta: argus_core::meta::MetaStore::inactive(),
+            signatures: argus_core::SignatureStore::inactive(),
+            signature_checks: false,
             services: argus_core::services::ServiceCatalog::default(),
             rules: Arc::new(argus_service::RuleRunner::inactive()),
         };

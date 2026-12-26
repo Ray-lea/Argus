@@ -3,7 +3,7 @@
 // show half a change, and each save would otherwise restart the running
 // development instance. The hold is a small file with an expiry, so one that
 // is forgotten ends by itself.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 /** Where the hold of a checkout lives, relative to its root. */
@@ -23,12 +23,35 @@ export function readHold(path, now = Date.now()) {
   return { until: hold.until, reason: typeof hold.reason === "string" ? hold.reason : "" };
 }
 
-/** Starts or extends the hold for `minutes` from `now`; returns it. */
+/** Puts `from` in place of `to`, which Windows refuses for the moment that the development script has `to` open. */
+function replace(from, to) {
+  for (let left = 100; ; left--) {
+    try {
+      return renameSync(from, to);
+    } catch (error) {
+      if (left === 0 || !["EPERM", "EACCES", "EBUSY"].includes(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
+
+/**
+ * Starts or extends the hold for `minutes` from `now`; returns it. The file is
+ * replaced as a whole: the development script reads it every second, and one
+ * half written would say that the hold had ended.
+ */
 export function writeHold(path, minutes = DEFAULT_MINUTES, reason = "", now = Date.now()) {
   if (!Number.isFinite(minutes) || minutes <= 0 || minutes > MAX_MINUTES) throw new Error(`a hold lasts up to ${MAX_MINUTES} minutes`);
   const hold = { until: Math.round(now + minutes * 60000), reason };
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(hold)}\n`);
+  const staged = `${path}.${process.pid}.tmp`;
+  writeFileSync(staged, `${JSON.stringify(hold)}\n`);
+  try {
+    replace(staged, path);
+  } catch (error) {
+    rmSync(staged, { force: true });
+    throw error;
+  }
   return hold;
 }
 

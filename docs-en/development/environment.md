@@ -22,7 +22,9 @@ Variables in this section emit renderer diagnostics or switch rendering paths. F
 | `ARGUS_GPUI_VIEW_TRACE` | Any value | Test instances only: emit `ui-render-cost` on every desktop render |
 | `ARGUS_GPUI_GPU_TIMING` | Any value | Enable D3D11 GPU timestamp sampling and emit `gpu-timing` |
 | `ARGUS_GPUI_OPAQUE_WINDOW` | `1` or `true` | Same as `--opaque-window`: opaque swap chain without DirectComposition and solid background |
+| `ARGUS_GPUI_DISABLE_MICA_CLEARTYPE` | Any value | Fall back to grayscale antialiasing for text in Mica windows instead of precompositing RGB subpixel stroke edges against the theme's window background, for comparison; see [Window Appearance](../design/window.md#cleartype-on-mica-windows) |
 | `ARGUS_GPUI_COMPOSED_PRESENT` | Any value | Copy each frame to a DirectComposition bitmap before commit instead of flipping the swap chain; see [Window Appearance](../design/window.md) |
+| `ARGUS_GPUI_FULL_PRESENT` | Any value | Report the whole window to the system on every swap-chain flip instead of dirty rectangles, still redrawing only changed regions; used to tell whether on-screen ghosting comes from partial presentation; see [Charts and Timelines](../design/charts.md#root-visual-and-background-bitmap) |
 | `ARGUS_GPUI_USE_DWM_FLUSH` | Any value | Sync display via `DwmFlush` instead of the compositor clock |
 | `ARGUS_GPUI_DEFER_RESIZE_PAINT` | Any value | Skip pre-painting new sizes during resize, painting only after `WM_SIZE` |
 | `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` | Any value | `--test` instances only: use the outputless-adapter window resize path to verify buffer resize timing across large size jumps |
@@ -78,15 +80,19 @@ When `ARGUS_PROBE_CAPTURE` is unset, the probe falls back to `PrintWindow` only 
 | Variable | Value | Purpose |
 | --- | --- | --- |
 | `ARGUS_TEST_HISTORY` | `1` | Allow test instances to record history |
+| `ARGUS_TEST_SIGNATURES` | `1` | Allow test instances to verify program file digital signatures |
 | `ARGUS_TEST_TRAY_DELAY_MS` | Integer 1–10000 | Fault injection: sleep this many milliseconds on every tray call before reporting success |
 | `ARGUS_TEST_BACKDROP_BUILD` | Windows build number | Debug isolated test instances only: determine system backdrop support using this build number |
+| `ARGUS_TEST_SYSTEM_ANIMATIONS` | `1` or `0` | Debug isolated test instances only: use this instead of the Windows **Animation effects** setting, where `1` means on |
 | `ARGUS_TEST_DATA_ROOT` | Folder path | Redirect config and local data for isolated test identifiers under this folder |
 
 Additional notes:
 
 - `ARGUS_TEST_HISTORY`: Instances launched with `--test` or `--fixture` disable history writing by default; `perf-native.mjs --history` sets this automatically.
+- `ARGUS_TEST_SIGNATURES`: Instances launched with `--test` do not verify in the background by default, so file-reading overhead does not mix into measurements; the selected process's program is still verified. Instances launched with `--fixture` never verify.
 - `ARGUS_TEST_TRAY_DELAY_MS`: Restricted to `--test` instances with isolated test identifiers; set automatically by `resilience-native.mjs --tray-delay`.
 - `ARGUS_TEST_BACKDROP_BUILD`: Included in `backdrop-fallback.json`.
+- `ARGUS_TEST_SYSTEM_ANIMATIONS`: Hosted CI runners turn animation effects off, so reading cards do not fade or slide; `desk-detail.json` and `taskbar-detail.json` include `1`. The three animation options not set individually on the Settings page also take their defaults from this value.
 
 `ARGUS_TEST_DATA_ROOT` supports sandboxes that cannot write to the user profile (for example, `target\test-profiles`). Config and local data for isolated test identifiers (`dev.argus.taskmanager.test.<tag>`) are placed under `<root>\APPDATA\<id>` and `<root>\LOCALAPPDATA\<id>`.
 

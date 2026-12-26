@@ -119,23 +119,19 @@ test("signed in-app notes carry every finished translation and leave drafts out"
   assert.equal(de.releases[0].translations, undefined);
   assert.equal((await read("release-notes.ja-JP.json")).releases[0].notes, "### Fixes\n\n- Example release change.");
   assert.equal((await read("release-notes.zh-TW.json")).releases[0].notes, "### 修复\n\n- 版本变更示例。");
-  // The manifest's notes: English in full; the German entry has no summary to keep.
-  assert.deepEqual(Object.keys((await read("release-notes.json")).releases[0].translations), ["en-US"]);
+  // The manifest's notes: English, and German in full as they fit; the
+  // Japanese draft left out.
+  assert.deepEqual(Object.keys((await read("release-notes.json")).releases[0].translations), ["en-US", "de-DE"]);
 });
 
-test("the manifest's notes keep a summary of the other languages, with links to the full text", async t => {
+test("the manifest's notes carry the other languages in full where they fit", async t => {
   const de =
     "# Änderungsprotokoll\n\n## 1.2.3 - 2026-11-10\n\nDiese Version bringt Beispiele.\n\n" +
     "### Fehlerbehebungen\n\n- Beispielhafte Änderung.\n\n### Hinweise zur Aktualisierung\n\n- Zuerst lesen.\n";
   const f = await fixture(t, "1.2.3", true, { "de-DE": de });
   f.run("release-notes", "1.2.3", "notes");
   const legacy = JSON.parse(await readFile(join(f.root, "notes/release-notes.json"), "utf8"));
-  assert.equal(
-    legacy.releases[0].translations["de-DE"],
-    "Diese Version bringt Beispiele.\n\n### Hinweise zur Aktualisierung\n\n- Zuerst lesen.\n\n" +
-      "Vollständige Versionshinweise: [argustask.com](https://argustask.com/de/changelog/#v1.2.3) · " +
-      "[GitHub](https://github.com/fixture/argus/releases/tag/v1.2.3)",
-  );
+  assert(legacy.releases[0].translations["de-DE"].includes("- Beispielhafte Änderung."));
   const full = JSON.parse(await readFile(join(f.root, "notes/release-notes.de-DE.json"), "utf8"));
   assert(full.releases[0].notes.includes("- Beispielhafte Änderung."));
 });

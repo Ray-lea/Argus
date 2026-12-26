@@ -33,7 +33,7 @@ export default function SectionPage({
     const top = el.scrollTop + (node.getBoundingClientRect().top - el.getBoundingClientRect().top) / scaleOf(el) - 4;
     el.scrollTo({
       top,
-      behavior: animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant",
+      behavior: animate && !el.closest("[data-motion-off]") && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant",
     });
   }, []);
   // The rail is as wide as its longest name, 180 px at least, and the column of
@@ -94,6 +94,7 @@ export default function SectionPage({
           {entries.map(([id, name, icon], i) => (
             <button
               key={id}
+              data-i18n={id === "阈值" ? "limit" : undefined}
               type="button"
               role="tab"
               aria-selected={i === current}

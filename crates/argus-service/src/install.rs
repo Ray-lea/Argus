@@ -3,8 +3,7 @@ mod scm;
 mod tx;
 mod uac;
 
-pub(crate) use crate::registration::flush_key;
-pub use health::{Damage, RepairAction, ServiceState, ServiceStatus, status};
+pub use health::{RepairAction, ServiceState, ServiceStatus, status};
 pub(crate) use health::{directory, owner, running_pid};
 #[cfg(test)]
 pub(crate) use tx::IMAGE;
@@ -36,10 +35,12 @@ mod tests {
     };
     use super::uac::LOCK_FILE;
     use super::*;
-    use crate::registration::{RegKey, StoppedFailure, is_registered, marked_for_deletion, scm};
+    use crate::registration::{
+        RegKey, StoppedFailure, flush_key, is_registered, marked_for_deletion, scm,
+    };
     use crate::security;
     use crate::util::{
-        DAMAGED, Handle, INCOMPATIBLE, OTHER_OWNER, Result, START_DENIED, ServiceIssue,
+        DAMAGED, Damage, Handle, INCOMPATIBLE, OTHER_OWNER, Result, START_DENIED, ServiceIssue,
         TASK_MANAGER_ACTIVE, TASK_MANAGER_CONFLICT, UNSAFE_PATH, issue, wide,
     };
 
@@ -131,12 +132,12 @@ mod tests {
     #[test]
     fn a_ping_tells_an_incompatible_service_from_a_failed_one() {
         let connected = pinged(Ok(crate::Reply::Pong {
-            version: "0.2.0".into(),
+            version: crate::VERSION.into(),
             protocol: crate::PROTOCOL,
             diagnostics: None,
             sensor_driver_version: None,
         }));
-        assert_eq!(connected.version.as_deref(), Some("0.2.0"));
+        assert_eq!(connected.version.as_deref(), Some(crate::VERSION));
         assert!(connected.error.is_none() && !connected.incompatible);
 
         // Another protocol, refused by the pipe or answered with something else.
@@ -309,7 +310,6 @@ mod tests {
         let mut children = Vec::new();
         for (name, ours) in [
             (IMAGE, true),
-            ("argus-service-1234-5678.exe", true),
             ("argus-service.old.exe", true),
             ("argus.exe", false),
         ] {
@@ -356,14 +356,14 @@ mod tests {
 
         // What damage reads as there, with nothing touched: an image and a
         // folder that do not exist beside the real ones.
-        let absent = dir.join("argus-service-0-0.exe");
+        let absent = dir.join("absent.exe");
         assert_eq!(
             examine(&dir, &absent, &check).1,
             damaged(Damage::Image, 2, Some(&account))
         );
         let absent = dir.with_file_name(format!("Argus {}", crate::taskmgr::id().unwrap()));
         assert_eq!(
-            examine(&absent, &absent.join("argus-service-0-0.exe"), &check).1,
+            examine(&absent, &absent.join(IMAGE), &check).1,
             damaged(Damage::Directory, 2, None)
         );
     }
@@ -524,7 +524,7 @@ mod tests {
             |pid| {
                 assert_eq!(pid, 4242);
                 Ok(crate::Reply::Pong {
-                    version: "0.5.0".into(),
+                    version: crate::VERSION.into(),
                     protocol: crate::PROTOCOL,
                     diagnostics: None,
                     sensor_driver_version: None,
@@ -532,7 +532,7 @@ mod tests {
             },
         );
         assert_eq!(status.state, ServiceState::Running);
-        assert_eq!(status.version.as_deref(), Some("0.5.0"));
+        assert_eq!(status.version.as_deref(), Some(crate::VERSION));
 
         // An unsafe folder stays what it was: unavailable, with the cause.
         let status = describe(
@@ -563,8 +563,6 @@ mod tests {
             "argus-service.new.exe",
             "argus-service.old.exe",
             "argus-service.old-2.exe",
-            "argus-service-4242-1.exe",
-            "argus-service-1-18446744073709551615.exe",
         ] {
             assert!(image_name(name), "{name}");
         }
@@ -572,16 +570,10 @@ mod tests {
             "argus-service.exe.bak",
             "argus-service.new",
             "argus-service.old-0.exe",
-            "argus-service-.exe",
-            "argus-service--1.exe",
-            "argus-service-1-.exe",
             "argus-service-1.exe",
-            "argus-service-1-2-3.exe",
-            "argus-service-a-1.exe",
-            "argus-service-1-2.exe.bak",
-            "argus-service-1-2.dll",
+            "argus-service.old-2.dll",
             "argus-taskmgr-launcher.exe",
-            "argus-taskmgr-ui-01234567-89ab-cdef-0123-456789abcdef.exe",
+            "argus-taskmgr-ui.exe",
             "owner.sid",
             "install.lock",
             "",
@@ -874,11 +866,6 @@ mod tests {
             self.register(Some(image.into()));
             Ok(())
         }
-        fn point(&mut self, image: &Path) -> Result<()> {
-            self.step("point", &[image])?;
-            self.register(Some(image.into()));
-            Ok(())
-        }
         fn set_failure_actions(&mut self) {
             // They live in the SCM, which the world does not model beyond
             // whether they are there: nothing on disk changes and no later
@@ -964,49 +951,10 @@ mod tests {
     }
 
     #[test]
-    fn an_update_from_an_earlier_version_moves_to_the_fixed_image() {
-        let mut world = World::installed("old.exe", true);
-        world.files.insert("left.exe".into(), "old");
-        world.running = true;
-        assert_eq!(install_or_update(&mut world, ACCOUNT), Ok(()));
-        assert_eq!(
-            world.steps(),
-            [
-                "registered",
-                "write argus-service.new.exe",
-                "rename argus-service.new.exe argus-service.exe",
-                "point argus-service.exe",
-                "stop",
-                "start",
-                "registered",
-                "flush",
-                "remove left.exe",
-                "remove old.exe",
-            ]
-        );
-        assert_eq!(world.files(), [IMAGE]);
-        assert_eq!(world.scm.as_deref(), Some(Path::new(IMAGE)));
-        assert_eq!(world.build(), Some("new"));
-        assert!(world.running);
-        assert_eq!(world.record, Record::Account(ACCOUNT.into()));
-    }
-
-    #[test]
-    fn a_restart_the_scm_runs_as_the_service_stops_gets_the_new_image() {
-        let mut world = World::installed("old.exe", true).restarting_on_stop();
-        world.running = true;
-        assert_eq!(install_or_update(&mut world, ACCOUNT), Ok(()));
-        // The registration names the new image before anything stops, so the
-        // restart that runs in between starts that one: a start finding the
-        // service running has to be able to take it for its own.
-        assert_eq!(world.restarted, Some("new"));
-        assert_eq!(world.build(), Some("new"));
-        assert!(world.running);
-    }
-
-    #[test]
     fn an_update_replaces_the_fixed_image_where_the_registration_names_it() {
         let mut world = World::installed(IMAGE, true);
+        // An image an earlier update could not delete goes with this one.
+        world.files.insert("left.exe".into(), "old");
         world.running = true;
         assert_eq!(install_or_update(&mut world, ACCOUNT), Ok(()));
         assert_eq!(
@@ -1022,11 +970,13 @@ mod tests {
                 "registered",
                 "flush",
                 "remove argus-service.old.exe",
+                "remove left.exe",
             ]
         );
         assert_eq!(world.files(), [IMAGE]);
         assert_eq!(world.build(), Some("new"));
         assert_eq!(world.running_build, Some("new"));
+        assert_eq!(world.record, Record::Account(ACCOUNT.into()));
         assert!(world.running);
         assert_eq!(world.failure_actions, Some(true));
         // The registration never changed.
@@ -1141,7 +1091,6 @@ mod tests {
             "link",
             "stop",
             "start",
-            "point",
             "create",
             "delete",
             "flush",
@@ -1149,11 +1098,10 @@ mod tests {
             "authorize",
             "forget",
         ];
-        let worlds: [fn() -> World; 4] = [
-            || World::installed("old.exe", true),
+        let worlds: [fn() -> World; 3] = [
             || World::installed(IMAGE, true),
             // Registered, its image gone.
-            || World::installed("old.exe", false),
+            || World::installed(IMAGE, false),
             || World::new(None),
         ];
         for (index, make) in worlds.iter().enumerate() {
@@ -1198,84 +1146,32 @@ mod tests {
 
     #[test]
     fn without_the_flush_an_update_deletes_nothing() {
-        let mut world = World::installed("old.exe", true).refusing("flush", 1);
-        assert_eq!(install_or_update(&mut world, ACCOUNT), Ok(()));
-        assert_eq!(world.files(), [IMAGE, "old.exe"]);
-        assert_eq!(world.scm.as_deref(), Some(Path::new(IMAGE)));
-
         let mut world = World::installed(IMAGE, true).refusing("flush", 1);
         assert_eq!(install_or_update(&mut world, ACCOUNT), Ok(()));
         assert_eq!(world.files(), [IMAGE, BACKUP]);
     }
 
     #[test]
-    fn a_failed_update_goes_back_and_deletes_the_new_image_after_the_flush() {
-        let mut world = World::installed("old.exe", true).refusing("start", 1);
-        world.running = true;
-        assert_eq!(install_or_update(&mut world, ACCOUNT), Err(REFUSED));
-        assert_eq!(
-            world.steps(),
-            [
-                "registered",
-                "write argus-service.new.exe",
-                "rename argus-service.new.exe argus-service.exe",
-                "point argus-service.exe",
-                "stop",
-                "start",
-                "point old.exe",
-                "stop",
-                "start",
-                "registered",
-                "flush",
-                "remove argus-service.exe",
-            ]
-        );
-        assert_eq!(world.files(), ["old.exe"]);
-        assert_eq!(world.scm.as_deref(), Some(Path::new("old.exe")));
-        assert!(world.running);
-
-        // The path could not even be set: the old registration stands.
-        let mut world = World::installed("old.exe", true).refusing("point", 1);
-        assert_eq!(install_or_update(&mut world, ACCOUNT), Err(REFUSED));
-        assert_eq!(world.files(), ["old.exe"]);
-        assert_eq!(world.scm.as_deref(), Some(Path::new("old.exe")));
-
-        // Going back failed too: the image the registration names stays.
-        let mut world = World::installed("old.exe", true)
-            .refusing("start", 1)
-            .refusing("point", 2);
-        assert_eq!(install_or_update(&mut world, ACCOUNT), Err(REFUSED));
-        assert_eq!(world.scm.as_deref(), Some(Path::new(IMAGE)));
-        assert!(world.files.contains_key(Path::new(IMAGE)));
-
-        // Nothing could be copied: nothing changed.
-        let mut world = World::installed("old.exe", true).refusing("write", 1);
+    fn an_update_that_cannot_copy_its_image_changes_nothing() {
+        let mut world = World::installed(IMAGE, true).refusing("write", 1);
         assert_eq!(install_or_update(&mut world, ACCOUNT), Err(REFUSED));
         assert_eq!(world.steps(), ["registered", "write argus-service.new.exe"]);
     }
 
     #[test]
     fn an_update_brings_back_a_missing_image() {
-        for old in ["old.exe", IMAGE] {
-            let mut world = World::installed(old, false);
-            assert_eq!(install_or_update(&mut world, ACCOUNT), Ok(()), "{old}");
-            assert_eq!(world.files(), [IMAGE], "{old}");
-            assert_eq!(world.build(), Some("new"), "{old}");
-            assert!(world.running, "{old}");
-        }
+        let mut world = World::installed(IMAGE, false);
+        assert_eq!(install_or_update(&mut world, ACCOUNT), Ok(()));
+        assert_eq!(world.files(), [IMAGE]);
+        assert_eq!(world.build(), Some("new"));
+        assert!(world.running);
 
         // The new image does not start: there is no old one to go back to,
         // so the registration keeps naming a file that exists.
-        let mut world = World::installed("old.exe", false).refusing("start", 1);
+        let mut world = World::installed(IMAGE, false).refusing("start", 1);
         assert_eq!(install_or_update(&mut world, ACCOUNT), Err(REFUSED));
         assert_eq!(world.files(), [IMAGE]);
         assert_eq!(world.scm.as_deref(), Some(Path::new(IMAGE)));
-
-        // The new path could not be set: as damaged as before, without the copy.
-        let mut world = World::installed("old.exe", false).refusing("point", 1);
-        assert_eq!(install_or_update(&mut world, ACCOUNT), Err(REFUSED));
-        assert!(world.files.is_empty());
-        assert_eq!(world.scm.as_deref(), Some(Path::new("old.exe")));
     }
 
     #[test]
@@ -1286,7 +1182,7 @@ mod tests {
             (Record::Unusable(87), DAMAGED),
             (Record::Unsafe(UNSAFE_PATH), UNSAFE_PATH),
         ] {
-            let mut world = World::installed("old.exe", true);
+            let mut world = World::installed(IMAGE, true);
             world.record = record.clone();
             assert_eq!(install_or_update(&mut world, ACCOUNT), Err(error));
             assert_eq!(world.steps(), ["registered"]);
@@ -1403,10 +1299,10 @@ mod tests {
         assert_eq!(world.steps(), ["registered", "flush"]);
 
         // Kept by another program's handle: marked on disk, never to start.
-        let mut world = World::installed("old.exe", true);
+        let mut world = World::installed(IMAGE, true);
         world.held = true;
         assert_eq!(unregister(&mut world), Ok(true));
-        world.remove(Path::new("old.exe")).unwrap();
+        world.remove(Path::new(IMAGE)).unwrap();
     }
 
     #[test]
@@ -1469,14 +1365,7 @@ mod tests {
             "taskmgr-recovery.txt",
             LOCK_FILE,
         ];
-        let removed = [
-            OWNER_FILE,
-            IMAGE,
-            STAGED,
-            BACKUP,
-            "argus-service-4242-1.exe",
-            "argus-service-4242-2.exe",
-        ];
+        let removed = [OWNER_FILE, IMAGE, STAGED, BACKUP, "argus-service.old-2.exe"];
         for name in kept.iter().chain(&removed) {
             fs::write(dir.join(name), b"file").unwrap();
         }
@@ -1499,11 +1388,11 @@ mod tests {
 
         // What cannot be deleted is reported, after everything else went.
         fs::write(dir.join(OWNER_FILE), ACCOUNT).unwrap();
-        fs::create_dir(dir.join("argus-service-1-1.exe")).unwrap();
-        fs::write(dir.join("argus-service-2-2.exe"), b"file").unwrap();
+        fs::create_dir(dir.join(BACKUP)).unwrap();
+        fs::write(dir.join("argus-service.old-2.exe"), b"file").unwrap();
         assert!(clean(&directory, false).is_err());
         let mut expected = kept.map(str::to_owned).to_vec();
-        expected.push("argus-service-1-1.exe".into());
+        expected.push(BACKUP.into());
         expected.sort();
         assert_eq!(names(&dir), expected);
         drop(directory);

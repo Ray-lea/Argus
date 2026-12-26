@@ -37,14 +37,14 @@ Installation, uninstallation, and service changes are verified in isolated envir
 
 ## Migrating Unmaintained Dependencies
 
-The following indirect dependencies in Windows builds were reviewed on 2026-11-06. Replacements were deferred for v0.4.0 while keeping maintenance advisories visible in regular audits; future migrations must re-verify component interfaces, text and icon rendering, input interaction, and resource overhead.
+The review of these indirect Windows build dependencies on 2026-11-06 deferred replacement and kept maintenance advisories visible in regular audits. Future migrations must recheck component interfaces, text and icon rendering, input interaction, and resource overhead.
 
 | Dependency | Current path | Advisory | Planned direction |
 | --- | --- | --- | --- |
-| `instant 0.1.13` | `gpui-base`, `gpui-component` | [RUSTSEC-2024-0384](https://rustsec.org/advisories/RUSTSEC-2024-0384.html) | Follow upstream, evaluate `web-time`, verify animation, cursor, and undo timing |
 | `paste 1.0.15` | `gpui-component` | [RUSTSEC-2024-0436](https://rustsec.org/advisories/RUSTSEC-2024-0436.html) | Evaluate maintained `pastey` and review macro expansion |
-| `chrono 0.4.45` | `gpui-pre`, `gpui-pre-scheduler` | [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) | Follow upstream to `jiff` or `time`; do not add `chrono` usage in local patches |
-| `ttf-parser 0.25.1` | `gpui-pre` | [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192.html) | Follow upstream direct font lookup migration, evaluate Skrifa / Fontations, keep font coverage checks |
+| `ttf-parser 0.25.1` | `gpui` | [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192.html) | Follow upstream direct font lookup migration, evaluate Skrifa / Fontations, keep font coverage checks |
+
+After migrating to GPUI Kit 1.0 and the official `gpui` 0.3.0 on 2026-12-18, `instant 0.1.13` ([RUSTSEC-2024-0384](https://rustsec.org/advisories/RUSTSEC-2024-0384.html)) and `chrono 0.4.45` ([RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)) are no longer in the dependency tree. The table above lists only `paste`, brought in by GPUI Kit, and `ttf-parser`, brought in by vendored GPUI.
 
 After upgrading to GPUI Kit 0.12.0 on 2026-12-05, GPUI Kit still brings in `instant` and `paste`, and vendored GPUI brings in `chrono` and `ttf-parser`. The SVG dependency `usvg` 0.49 switched to HarfRust, removing `rustybuzz` ([RUSTSEC-2026-0206](https://rustsec.org/advisories/RUSTSEC-2026-0206.html)) from the dependency tree. Migrations must be evaluated alongside existing local GPUI patches.
 

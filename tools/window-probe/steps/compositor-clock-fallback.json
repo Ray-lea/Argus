@@ -9,7 +9,7 @@
   },
   "steps": [
     {"control": {"page": "settings", "pointerOutside": true, "contentZoom": 1.25}},
-    {"control": {"scrollTrace": 500, "wheel": {"x": 400, "y": 300, "lines": -30}},
+    {"control": {"scrollTrace": 500, "wheel": {"x": 400, "y": 300, "lines": -90}},
       "inspect": "layout", "label": "settings-glided", "expectNot": {"sections.settings": "language"}},
     {"control": {"page": "services", "pointerOutside": true, "contentZoom": 1.25}},
     {"control": {"scrollTrace": 500, "wheel": {"x": 400, "y": 300, "lines": -6}, "passive": true}, "wait": 350,

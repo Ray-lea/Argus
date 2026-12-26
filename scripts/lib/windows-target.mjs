@@ -1,5 +1,5 @@
 // Windows target architecture resolution and PE machine verification shared by
-// build, installer packaging and SignPath staging scripts.
+// build, installer packaging and Authenticode code-signing staging scripts.
 
 export const WINDOWS_TARGETS = {
   x64: {
@@ -47,11 +47,16 @@ export function resolveWindowsTarget(requestedArch = null, nodeArch = process.ar
   };
 }
 
-export function peMachine(data) {
+/** Where the PE signature stands, once it and the 20-byte file header after it are there. */
+export function peOffset(data) {
   if (data.length < 0x40 || data.readUInt16LE(0) !== 0x5a4d) throw new Error("Not a PE file");
   const pe = data.readUInt32LE(0x3c);
-  if (pe + 6 > data.length || data.readUInt32LE(pe) !== 0x4550) throw new Error("Invalid PE header");
-  return data.readUInt16LE(pe + 4);
+  if (pe + 24 > data.length || data.readUInt32LE(pe) !== 0x4550) throw new Error("Invalid PE header");
+  return pe;
+}
+
+export function peMachine(data) {
+  return data.readUInt16LE(peOffset(data) + 4);
 }
 
 export function verifyPeArchitecture(data, expectedArch) {

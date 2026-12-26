@@ -32,7 +32,8 @@ function policyForDocument(document) {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self' data:",
-    "connect-src 'self'",
+    // The pages keep the repository's stars and forks current from GitHub.
+    "connect-src 'self' https://api.github.com",
     "manifest-src 'self'",
     "form-action 'self'",
     "base-uri 'none'",

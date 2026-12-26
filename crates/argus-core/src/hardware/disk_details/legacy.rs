@@ -766,6 +766,14 @@ fn get_size(data: &[u8], at: usize) -> usize {
 }
 
 #[cfg(test)]
+pub(super) fn fuzz(status: u8, sense: &[u8]) {
+    for sat in [false, true] {
+        let _ = std::hint::black_box(scsi_status(status, sense, sat));
+    }
+    let _ = std::hint::black_box((descriptor_registers(sense), fixed_registers(sense)));
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

@@ -105,7 +105,19 @@ pub(in crate::frontend) struct Scrollbar {
     /// Tables can scroll a header or a wide list inside a stationary frame.
     /// Keep the track on the frame's edge across the scrolling axis.
     frame_edge: bool,
+    /// The scroller's stretch past an end, left out of its bounds.
+    stretch: Option<bounce::Stretch>,
+    /// Another length and content than the scroller's (`shorter`).
+    shorter: Option<Shorter>,
     dark: bool,
+}
+
+/// A horizontal scroller that ends `by` sooner than the one tracked, around
+/// `content` as wide as this.
+#[derive(Clone, Copy)]
+struct Shorter {
+    by: Pixels,
+    content: Pixels,
 }
 
 /// A vertical scrollbar for the scroller tracked by `handle`.
@@ -122,6 +134,8 @@ pub(in crate::frontend) fn scrollbar(
         border: px(0.),
         view: None,
         frame_edge: false,
+        stretch: None,
+        shorter: None,
         dark,
     }
 }
@@ -129,6 +143,12 @@ pub(in crate::frontend) fn scrollbar(
 impl Scrollbar {
     pub fn horizontal(mut self) -> Self {
         self.axis = Axis::Horizontal;
+        self
+    }
+
+    /// Tells a bar from another of the same scroller, drawn along with it.
+    pub fn named(mut self, id: &'static str) -> Self {
+        self.id = id.into();
         self
     }
 
@@ -154,6 +174,43 @@ impl Scrollbar {
     pub fn view(mut self, view: EntityId) -> Self {
         self.view = Some(view);
         self
+    }
+
+    /// A scroller that stretches past its ends (`bounce`): the stretch moves
+    /// the scroller's bounds with its content, and the bar stays.
+    pub fn stretch(mut self, stretch: bounce::Stretch) -> Self {
+        self.stretch = Some(stretch);
+        self
+    }
+
+    /// The bar the scroller would have if it ended `by` sooner, around
+    /// `content` as wide as this: how it was before it grew, or will be.
+    pub fn shorter(mut self, by: Pixels, content: Pixels) -> Self {
+        self.shorter = Some(Shorter { by, content });
+        self
+    }
+
+    /// Where the scroller is, without its stretch.
+    fn viewport(&self) -> Bounds<Pixels> {
+        let viewport = self.handle.bounds();
+        match (&self.stretch, self.axis) {
+            (Some(stretch), Axis::Vertical) => stretch.unstretched(viewport),
+            _ => match self.shorter {
+                Some(shorter) => {
+                    shorter.viewport(viewport, gpui_kit::gpui::is_right_to_left_interface())
+                }
+                None => viewport,
+            },
+        }
+    }
+
+    /// How far the scroller scrolls.
+    fn max_offset(&self) -> Point<Pixels> {
+        let mut max = self.handle.max_offset();
+        if let Some(shorter) = self.shorter {
+            max.x = (shorter.content - self.viewport().size.width).max(px(0.));
+        }
+        max
     }
 
     fn track(
@@ -187,8 +244,8 @@ impl Scrollbar {
     }
 
     fn geometry(&self, frame: Bounds<Pixels>) -> Option<Geometry> {
-        let viewport = self.handle.bounds();
-        let max = self.handle.max_offset();
+        let viewport = self.viewport();
+        let max = self.max_offset();
         let offset = self.handle.offset();
         let border = self.border;
         let (length, max, offset) = match self.axis {
@@ -259,6 +316,18 @@ pub(in crate::frontend) struct ScrollbarPrepaint {
     geometry: Geometry,
     hitbox: Hitbox,
     state: Rc<RefCell<BarState>>,
+}
+
+impl Shorter {
+    /// The bounds of the scroller itself, from the longer one's.
+    fn viewport(&self, longer: Bounds<Pixels>, right_to_left: bool) -> Bounds<Pixels> {
+        let mut viewport = longer;
+        viewport.size.width = (longer.size.width - self.by).max(px(0.));
+        if right_to_left {
+            viewport.origin.x = longer.right() - viewport.size.width;
+        }
+        viewport
+    }
 }
 
 impl Element for Scrollbar {

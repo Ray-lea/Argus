@@ -9,6 +9,7 @@ mod equivalence;
 mod events;
 mod frame_summaries;
 mod frames_kept_past_failures;
+mod fuzz;
 mod index_cache;
 mod merged_precision;
 mod minute_merge;

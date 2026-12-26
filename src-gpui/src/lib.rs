@@ -17,6 +17,7 @@ mod help;
 mod hotkey;
 mod installer;
 mod instance;
+mod language_plugins;
 mod leftovers;
 mod logging;
 mod memory_pressure;
@@ -25,6 +26,7 @@ pub use memory_report::allocator::CountingAllocator;
 mod native_runtime;
 mod packaging;
 mod platform;
+mod portable_cleanup;
 mod regional;
 mod restart;
 mod sampler;
@@ -49,7 +51,7 @@ mod window_state;
 
 include!(concat!(env!("OUT_DIR"), "/taskmgr-assets.rs"));
 
-use argus_core::{Collector, MetaStore, Snapshot, services::ServiceCatalog};
+use argus_core::{Collector, MetaStore, SignatureStore, Snapshot, services::ServiceCatalog};
 use argus_service::RuleRunner;
 use native_runtime::{Channel, Host, HostEvent};
 use sampler::{Control, Sampler};
@@ -65,6 +67,16 @@ use std::{
 
 static NETWORK_OWNED: AtomicBool = AtomicBool::new(false);
 static NETWORK_SESSION: OnceLock<String> = OnceLock::new();
+/// The name of the network ETW session. Such names are the machine's, while
+/// Argus runs once in each logon session: without the session in the name, two
+/// elevated instances would each take the other's for one left behind by a
+/// crash (`net_process`) and stop it.
+fn network_session_name(product: &str, identifier: &str, logon_session: Option<u32>) -> String {
+    match logon_session {
+        Some(session) => format!("{product} Network ({identifier}; session {session})"),
+        None => format!("{product} Network ({identifier})"),
+    }
+}
 pub(crate) fn stop_network_session() {
     if NETWORK_OWNED.swap(false, Ordering::AcqRel)
         && let Some(session) = NETWORK_SESSION.get()
@@ -87,6 +99,10 @@ pub struct AppState {
     elevated: bool,
     task_manager_start: bool,
     meta: Arc<MetaStore>,
+    signatures: Arc<SignatureStore>,
+    /// Whether signatures may be checked in the background: not in a test
+    /// instance, which would read the desktop's programs beside every check.
+    signature_checks: bool,
     services: ServiceCatalog,
     rules: Arc<RuleRunner>,
 }
@@ -158,6 +174,7 @@ pub fn run() -> anyhow::Result<()> {
         installer::run_mode,
         explorer::run_mode,
         tasks::run_mode,
+        portable_cleanup::run_mode,
         argus_app::reveal::run_mode,
     ] {
         if let Some(code) = mode() {
@@ -198,10 +215,10 @@ pub fn run() -> anyhow::Result<()> {
     if let Some(code) = automation::run_mode(&options.identifier) {
         std::process::exit(code);
     }
-    let _ = NETWORK_SESSION.set(format!(
-        "{} Network ({})",
+    let _ = NETWORK_SESSION.set(network_session_name(
         argus_app::config::product_name(),
-        options.identifier
+        &options.identifier,
+        platform::logon_session(),
     ));
     if let Some(code) = argus_service::admin::run_mode(&options.identifier) {
         std::process::exit(code);
@@ -256,6 +273,8 @@ pub fn run() -> anyhow::Result<()> {
     )?;
     let _startup = startup_timeline::start(started, entry);
     let local_data = paths.app_local_data_dir()?;
+    let language_plugin =
+        language_plugins::begin(&local_data, initial_settings.language_plugin.as_deref());
     #[cfg(windows)]
     graphics_startup::presentation::register(&local_data);
     // Read before the log opened, the failure was not logged then.
@@ -292,6 +311,14 @@ pub fn run() -> anyhow::Result<()> {
         argus_core::privilege::enable_debug_privilege();
     }
     let meta = argus_core::diagnostics::startup_phase("host.metadata", MetaStore::new);
+    // A fixture's programs are made up: there is nothing to check.
+    let signatures = if options.fixture.is_some() {
+        SignatureStore::inactive()
+    } else {
+        SignatureStore::new(Some(local_data.join("signatures.json")))
+    };
+    let signature_checks =
+        !options.test || std::env::var_os("ARGUS_TEST_SIGNATURES").is_some_and(|v| v == "1");
     let rules = Arc::new(RuleRunner::spawn(elevated));
     let sampler = if options.fixture.is_some() {
         log::info!(target: "argus_startup", "phase=host.sampler; fixture=true; native_collection=false");
@@ -300,6 +327,7 @@ pub fn run() -> anyhow::Result<()> {
         Sampler::spawn(
             {
                 let meta = meta.clone();
+                let signatures = signatures.clone();
                 let test = options.test;
                 move || {
                     let mut collector =
@@ -310,6 +338,7 @@ pub fn run() -> anyhow::Result<()> {
                                 Collector::new(meta)
                             }
                         });
+                    collector.set_signatures(signatures);
                     startup_timeline::mark(Step::CollectorBuilt);
                     if !test {
                         collector.defer_process_network(
@@ -334,6 +363,8 @@ pub fn run() -> anyhow::Result<()> {
         elevated,
         task_manager_start,
         meta,
+        signatures,
+        signature_checks,
         services: ServiceCatalog::default(),
         rules,
     };
@@ -484,7 +515,7 @@ pub fn run() -> anyhow::Result<()> {
     }
     ui_stall::install();
     let output = argus_core::diagnostics::startup_phase("graphics.event-loop", || {
-        frontend::run(host.clone(), options)
+        frontend::run(host.clone(), options, language_plugin)
     });
     shutdown_all(&host);
     stop_network_session();
@@ -514,9 +545,30 @@ pub(crate) fn exit_now(host: &Host) -> ! {
 pub fn shutdown_all(host: &native_runtime::HostServices) {
     memory_report::finish();
     graphics_startup::finish();
+    language_plugins::finish();
     automation::shutdown();
     flush_settings(host);
     host.app().sampler.shutdown();
     shell::shutdown(host);
     instance::shutdown(host);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::network_session_name;
+
+    /// Two users signed in at once may both run Argus as administrator; each
+    /// start stops the ETW session it finds under its own name.
+    #[test]
+    fn each_logon_session_has_a_network_session_name_of_its_own() {
+        let name = |session| network_session_name("Argus", "dev.argus.taskmanager", session);
+        assert_ne!(name(Some(1)), name(Some(2)));
+        assert_ne!(name(Some(1)), name(Some(11)));
+        assert_ne!(name(Some(1)), name(None));
+        assert_eq!(name(Some(2)), name(Some(2)), "a restart finds its leftover");
+        assert_ne!(
+            name(Some(1)),
+            network_session_name("Argus", "dev.argus.taskmanager.test.x", Some(1))
+        );
+    }
 }

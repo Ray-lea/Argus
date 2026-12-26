@@ -25,6 +25,7 @@ export const LABELS = {
   NEEDS_SCREENSHOT: "needs-screenshot",
   DUPLICATE: "duplicate",
   WONTFIX: "wontfix",
+  HARDWARE: "hardware-support",
 };
 
 /** Status labels on an issue that mean it does not need `needs-triage`. */
@@ -85,6 +86,7 @@ export const MARKERS = {
   WONTFIX: marker("wontfix"),
   SCREENSHOT: marker("screenshot"),
   DIGEST: marker("digest"),
+  HARDWARE: marker("hardware"),
 };
 
 /** Marker for overlapping added files across open pull requests. */
@@ -113,6 +115,10 @@ export const INFO_ITEMS = {
   perfmon: {
     zh: "可靠性监视器记录：按 Win+R 运行 `perfmon /rel`，附上问题发生时的记录，包括事件来源与 ID。",
     en: "Reliability Monitor records: press Win+R, run `perfmon /rel`, and attach the records from the time of the problem, with the event sources and IDs.",
+  },
+  report: {
+    zh: "硬件适配报告：在“关于”页的“硬件适配”中单击“查看”，再单击“复制报告”，粘贴到回复中。",
+    en: 'Hardware support report: on the About page, find "Hardware support", click "View", then click "Copy report" and paste it into a reply.',
   },
 };
 
@@ -265,6 +271,41 @@ export function screenshotMessage() {
     "此拉取请求改动了界面相关的文件，但正文中没有截图。请按模板在“改动后界面截图”一节附上改动后的实际界面；不涉及界面变化时，在该节写明“不涉及 UI / No UI changes”。补充后标签会自动移除。",
     'This pull request changes files that affect the interface, but its description has no screenshots. Add screenshots of the resulting UI under "UI screenshots" as the template asks. If nothing visible changes, write "No UI changes" in that section. The label is removed once that is done.',
     MARKERS.SCREENSHOT,
+  );
+}
+
+/**
+ * The hardware code of an issue, such as `amd-smu:004C0007`: what Argus puts
+ * in the title and in the form's field. The report below lists other parts of
+ * the same computer, so its codes do not count.
+ */
+export function hardwareCode({ title, body } = {}) {
+  const code = /(?<![\w-])(?:amd-smu|cpu|superio|memory|disk|usb-bridge|gpu):[0-9a-z][0-9a-z.:-]{1,63}/i;
+  const field = /^###[^\n]*\bHardware code\s*\n+([^\n]*)/im.exec(stripHtmlComments(body).replace(/\r/g, ""));
+  const found = code.exec(title ?? "") ?? code.exec(field?.[1] ?? "");
+  return found ? found[0].replace(/[.:-]+$/, "").toLowerCase() : null;
+}
+
+/** The issue that already collects data for `code`: the oldest open one, else the newest closed one. */
+export function findHardwareIssue(code, number, issues) {
+  const same = issues
+    .filter((item) => !item.pull_request && item.number !== number && hardwareCode(item) === code)
+    .sort((a, b) => a.number - b.number);
+  return same.find((item) => item.state === "open") ?? same.at(-1) ?? null;
+}
+
+export function hardwareMessage({ number, state }) {
+  if (state === "open") {
+    return withMarker(
+      `#${number} 正在收集同一硬件的数据。请把报告也回复到 #${number}，多份数据有助于核对读数，后续进展在该 Issue 中更新。`,
+      `#${number} already collects data for the same hardware. Please also post your report in #${number}: more data helps to check the values, and progress is posted there.`,
+      MARKERS.HARDWARE,
+    );
+  }
+  return withMarker(
+    `同一硬件此前已在 #${number} 中处理。请先更新 Argus 与特权服务到最新版本；更新后仍提示未适配时，在此说明当前版本。`,
+    `The same hardware was handled in #${number}. Update Argus and the privileged service to the latest version first. If Argus still says that it is not supported, give the version here.`,
+    MARKERS.HARDWARE,
   );
 }
 
@@ -836,6 +877,12 @@ function sanitizeLogin(login) {
   return String(login ?? "")
     .replaceAll("@", "")
     .trim();
+}
+
+/** Whether the digest discussion got its digest on the UTC day of `now`: as its first post or as a comment. */
+export function digestPostedOn(discussion, now = Date.now()) {
+  const posts = [discussion, ...(discussion.comments?.nodes ?? [])];
+  return posts.some((post) => isActionsBot(post.author) && Boolean(post.body?.includes(MARKERS.DIGEST)) && Boolean(post.createdAt) && formatUtcDate(post.createdAt) === formatUtcDate(now));
 }
 
 /**

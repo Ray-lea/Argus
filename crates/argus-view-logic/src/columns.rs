@@ -1,7 +1,7 @@
 //! Process column catalog and validated preferences. The header menu and
 //! the selection dialog are in the interface (`frontend/columns/dialog.rs`).
 
-use crate::prefs;
+use crate::{prefs, signatures};
 use argus_core::i18n::text as label;
 use argus_core::{ProcessRow, Snapshot};
 use serde::{Deserialize, Serialize};
@@ -30,6 +30,9 @@ pub enum Format {
     /// An estimate shown as one of `argus_core::power::LEVELS`, summed over
     /// a group's members and sorted by the level it shows.
     Power,
+    /// The logical processors a process is kept to, drawn and by name
+    /// (`Row::core_limits`); an app shows what all its processes share.
+    Cores,
 }
 
 #[repr(u8)]
@@ -46,6 +49,7 @@ pub enum ProcessColumn {
     Description,
     Company,
     Version,
+    Signature,
     Architecture,
     Elevated,
     CommandLine,
@@ -67,6 +71,7 @@ pub enum ProcessColumn {
     CpuUserTime,
     CpuKernelTime,
     BasePriority,
+    Cores,
     ContextSwitchRate,
     ContextSwitches,
     Mem,
@@ -109,6 +114,7 @@ pub enum ProcessColumn {
     Net,
     NetReceived,
     NetSent,
+    NetLoopback,
     Gpu,
     GpuEngine,
     GpuDedicated,
@@ -147,6 +153,7 @@ impl ProcessColumn {
             "description" => Some(Self::Description),
             "company" => Some(Self::Company),
             "version" => Some(Self::Version),
+            "signature" => Some(Self::Signature),
             "architecture" => Some(Self::Architecture),
             "elevated" => Some(Self::Elevated),
             "commandLine" => Some(Self::CommandLine),
@@ -168,6 +175,7 @@ impl ProcessColumn {
             "cpuUserTime" => Some(Self::CpuUserTime),
             "cpuKernelTime" => Some(Self::CpuKernelTime),
             "basePriority" => Some(Self::BasePriority),
+            "cores" => Some(Self::Cores),
             "contextSwitchRate" => Some(Self::ContextSwitchRate),
             "contextSwitches" => Some(Self::ContextSwitches),
             "mem" => Some(Self::Mem),
@@ -210,6 +218,7 @@ impl ProcessColumn {
             "net" => Some(Self::Net),
             "netReceived" => Some(Self::NetReceived),
             "netSent" => Some(Self::NetSent),
+            "netLoopback" => Some(Self::NetLoopback),
             "gpu" => Some(Self::Gpu),
             "gpuEngine" => Some(Self::GpuEngine),
             "gpuDedicated" => Some(Self::GpuDedicated),
@@ -288,6 +297,8 @@ impl ProcessColumn {
         )
     }
 
+    /// A level column's levels, lowest first. These are sampled with the
+    /// process counters, unlike the other text columns.
     pub const fn rank_levels(self) -> Option<&'static [&'static str]> {
         match self {
             // In the order the list sorted by name files them.
@@ -298,6 +309,8 @@ impl ProcessColumn {
         }
     }
 
+    /// Where a level column's value stands, lowest first; text columns without
+    /// levels sort by what they show.
     pub fn rank(self, value: &str) -> Option<usize> {
         self.rank_levels()?.iter().position(|level| *level == value)
     }
@@ -306,6 +319,7 @@ impl ProcessColumn {
         match self {
             Self::Architecture => label(&format!("details.arch.{value}")).into(),
             Self::Type => label(&format!("processes.type.{value}")).into(),
+            Self::Signature => signatures::column_text(value).map_or(value.into(), Cow::from),
             Self::IoPriority | Self::MemoryPriority => {
                 label(&format!("processes.{}.{value}", self.key())).into()
             }
@@ -324,8 +338,10 @@ impl ProcessColumn {
                 | Self::Description
                 | Self::Company
                 | Self::Version
+                | Self::Signature
                 | Self::Architecture
                 | Self::CommandLine
+                | Self::Cores
                 | Self::MemoryPriority
                 | Self::IoPriority
                 | Self::GpuEngine
@@ -345,6 +361,13 @@ impl ProcessColumn {
             Self::NetReceived => return (p.create_time.0 >= 0).then_some(p.net_received as f64),
             Self::Net => {
                 return (p.create_time.0 >= 0).then_some((p.net_sent + p.net_received) as f64);
+            }
+            Self::NetLoopback => {
+                return p
+                    .net_loopback_sent
+                    .zip(p.net_loopback_received)
+                    .filter(|_| p.create_time.0 >= 0)
+                    .map(|(sent, received)| (sent + received) as f64);
             }
             _ => {}
         }
@@ -440,8 +463,10 @@ impl ProcessColumn {
             | Self::Description
             | Self::Company
             | Self::Version
+            | Self::Signature
             | Self::Architecture
             | Self::CommandLine
+            | Self::Cores
             | Self::MemoryPriority
             | Self::IoPriority
             | Self::GpuEngine
@@ -453,6 +478,7 @@ impl ProcessColumn {
             | Self::GpuShared
             | Self::NetSent
             | Self::NetReceived
+            | Self::NetLoopback
             | Self::Net => unreachable!(),
         }
     }
@@ -465,6 +491,7 @@ impl ProcessColumn {
             Self::Description => p.description.as_deref(),
             Self::Company => p.company.as_deref(),
             Self::Version => p.version.as_deref(),
+            Self::Signature => p.signature.as_deref().and_then(signatures::column_value),
             Self::Architecture => p.facts.architecture,
             Self::CommandLine => p.facts.command_line.as_deref(),
             Self::GpuEngine => p.gpu_engine.as_deref(),
@@ -552,6 +579,14 @@ pub const DEFINITIONS: &[Definition] = &[
         "general",
         Text,
         130.,
+        false,
+    ),
+    column(
+        ProcessColumn::Signature,
+        "signature",
+        "general",
+        Text,
+        180.,
         false,
     ),
     column(
@@ -701,6 +736,7 @@ pub const DEFINITIONS: &[Definition] = &[
         100.,
         false,
     ),
+    column(ProcessColumn::Cores, "cores", "cpu", Cores, 180., false),
     column(
         ProcessColumn::ContextSwitchRate,
         "contextSwitchRate",
@@ -988,6 +1024,14 @@ pub const DEFINITIONS: &[Definition] = &[
         110.,
         true,
     ),
+    column(
+        ProcessColumn::NetLoopback,
+        "netLoopback",
+        "network",
+        Network,
+        110.,
+        true,
+    ),
     column(ProcessColumn::Gpu, "gpu", "gpu", Percent, 70., true),
     column(
         ProcessColumn::GpuEngine,
@@ -1125,18 +1169,6 @@ pub fn power_label(estimate: f64) -> String {
     ))
 }
 
-/// Where a level column's value stands, lowest first; text columns without
-/// levels sort by what they show.
-pub fn rank(key: &str, value: &str) -> Option<usize> {
-    ProcessColumn::from_key(key)?.rank(value)
-}
-
-/// A level column's levels, lowest first. These are sampled with the process
-/// counters, unlike the other text columns.
-pub fn rank_levels(key: &str) -> Option<&'static [&'static str]> {
-    ProcessColumn::from_key(key)?.rank_levels()
-}
-
 /// The columns of `category` ("all" for every one), or those matching every
 /// word of `query` by key, name or description.
 pub fn matching(category: &str, query: &str) -> Vec<&'static Definition> {
@@ -1240,6 +1272,13 @@ impl Preferences {
             .iter()
             .filter_map(|key| ProcessColumn::from_key(key))
             .any(ProcessColumn::is_extra)
+    }
+
+    /// Whether the signatures of all the programs are shown in a column.
+    pub fn shows_signatures(&self) -> bool {
+        self.selected
+            .iter()
+            .any(|key| ProcessColumn::from_key(key) == Some(ProcessColumn::Signature))
     }
 
     pub fn visible(&self, sources: Sources) -> Vec<&'static Definition> {
@@ -1533,6 +1572,9 @@ mod tests {
         assert!(prefs.needs_extra_counters());
         prefs.set_selected("diskReadOps", false);
         assert!(!prefs.needs_extra_counters());
+        assert!(!prefs.shows_signatures());
+        prefs.set_selected("signature", true);
+        assert!(prefs.shows_signatures());
     }
 
     #[test]

@@ -4,11 +4,10 @@
 use super::{
     super::{
         WatchError,
-        v2::{SEG_POINTS, WAL_SLOT_BYTES, WAL_SLOTS, encode_wal_slot},
+        v2::{SEG_POINTS, WAL_SLOT_BYTES, WAL_SLOTS, empty_entry, encode_wal_slot},
     },
     Entry, Store,
     arena::SegDiskLoc,
-    empty_store_entry,
     wal_sync::{PendingArenaReclaim, WalSlotState},
 };
 use std::io::{Seek, SeekFrom, Write};
@@ -439,7 +438,7 @@ impl Store {
             return Ok(());
         }
         let count = (active_len - persisted).min(free);
-        let mut buf = [empty_store_entry(); SEG_POINTS];
+        let mut buf = [empty_entry(); SEG_POINTS];
         buf[..count]
             .copy_from_slice(&self.entries.active_tail_slice()[persisted..persisted + count]);
         self.persist_entries_to_free_wal_slots(&buf[..count])?;

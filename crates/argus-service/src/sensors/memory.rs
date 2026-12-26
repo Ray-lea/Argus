@@ -8,10 +8,23 @@ use std::{
 };
 
 const PERIOD: Duration = Duration::from_secs(2);
+/// The oldest frame shown at the host's quicker cadences; slower ones allow
+/// for their own (`max_age`).
 const MAX_AGE: Duration = Duration::from_secs(5);
 // Allow for transport jitter between two polls. At expiry wait for the new
 // sample on the dedicated client thread, not for another polling interval.
 const CACHE: Duration = Duration::from_millis(1500);
+/// The reader keeps its modules, the sensors found on the bus and the scan
+/// and retry backoffs for as long as the CPU readers do:
+/// one missed request at the slowest host cadence, plus jitter
+/// (`COUNTER_GAP`). A 15 s lease lapsed between two requests at the 30 s
+/// background cadence, so each one reopened the modules and scanned the bus
+/// from cold.
+const POLICY: Policy = Policy {
+    period: CACHE,
+    max_age: CACHE,
+    idle: super::COUNTER_GAP,
+};
 
 impl SensorMonitor {
     #[cfg(test)]
@@ -22,7 +35,7 @@ impl SensorMonitor {
             Policy {
                 period: PERIOD,
                 max_age: MAX_AGE,
-                idle: Duration::from_secs(15),
+                ..POLICY
             },
             move || crate::snapshot::tests::Callback(read),
         )));
@@ -31,15 +44,7 @@ impl SensorMonitor {
 
     pub(crate) fn memory(&self) -> Option<MemorySensors> {
         let reader = self.memory.as_ref()?.get_or_init(|| {
-            Reader::spawn(
-                "argus-memory-sensors",
-                Policy {
-                    period: CACHE,
-                    max_age: CACHE,
-                    idle: Duration::from_secs(15),
-                },
-                cpu::memory::Source::default,
-            )
+            Reader::spawn("argus-memory-sensors", POLICY, cpu::memory::Source::default)
         });
         reader.snapshot().as_deref().cloned()
     }
@@ -57,8 +62,12 @@ impl Client {
         self.enabled_at = None;
         self.last = None;
     }
-    pub(super) fn sample(&mut self) -> Option<Arc<MemorySensors>> {
+    /// The latest frame young enough to show. A frame requested at one
+    /// sample arrives for the next, as old as the cadence between them:
+    /// `stale_after` (`SensorClient::enrich`).
+    pub(super) fn sample(&mut self, stale_after: Duration) -> Option<Arc<MemorySensors>> {
         let now = Instant::now();
+        let max_age = max_age(stale_after);
         let since = *self.enabled_at.get_or_insert(now);
         let worker = self.worker.get_or_insert_with(|| {
             HostSnapshotPoller::spawn_triggered("argus-memory-client", || {
@@ -87,9 +96,17 @@ impl Client {
         }
         worker
             .poll_latest()
-            .filter(|c| c.received >= since && c.received.elapsed() <= MAX_AGE)
+            .filter(|c| c.received >= since && c.received.elapsed() <= max_age)
             .map(|c| c.value.clone())
     }
+}
+
+/// How old a frame may be when a sample collects it: three of the host's
+/// samples apart, as the CPU's frames may be (`SensorClient::enrich`). A
+/// fixed 5 s at the tray's 5 s cadence dropped about every other frame, and
+/// the modules' temperature with it, by the jitter of the samples alone.
+fn max_age(stale_after: Duration) -> Duration {
+    MAX_AGE.max(stale_after * 3)
 }
 #[cfg(test)]
 mod tests {
@@ -106,6 +123,17 @@ mod tests {
         let response = Reply::Memory(Some(MemorySensors::default()));
         assert!(serde_json::from_slice::<Reply>(&serde_json::to_vec(&response).unwrap()).is_ok());
     }
+
+    #[test]
+    fn the_lease_outlasts_a_missed_request_at_the_slowest_host_cadence() {
+        use crate::sensors::MAX_SENSOR_POLL;
+        // Requests come up to `MAX_SENSOR_POLL` apart, each up to its
+        // two-second call late. The reader survives one missed request, as
+        // the CPU readers do, and is released once nobody asks.
+        assert!(POLICY.idle > MAX_SENSOR_POLL * 2 + Duration::from_secs(2));
+        assert!(POLICY.idle < MAX_SENSOR_POLL * 3);
+    }
+
     #[test]
     fn ordinary_snapshots_refresh_memory_only_with_enabled_supported_sensors() {
         use super::super::{SensorClient, tests::empty_snapshot};
@@ -137,7 +165,7 @@ mod tests {
         assert!(sample(&mut client, false).is_none());
         assert!(client.memory.last.is_none());
         // No page has been rendered. Wait for the asynchronous CPU and DIMM workers.
-        let deadline = Instant::now() + PERIOD;
+        let deadline = Instant::now() + crate::snapshot::tests::PATIENCE;
         let first = loop {
             if let Some(data) = sample(&mut client, true) {
                 break data;
@@ -151,7 +179,9 @@ mod tests {
 
         client.memory.last = Some(Instant::now() - PERIOD);
         sample(&mut client, true);
-        reads.recv_timeout(PERIOD).unwrap();
+        reads
+            .recv_timeout(crate::snapshot::tests::PATIENCE)
+            .unwrap();
         assert!(sample(&mut client, false).is_none());
         assert!(client.memory.last.is_none());
         assert!(client.memory.enabled_at.is_none());
@@ -170,5 +200,44 @@ mod tests {
         });
         assert!(sample(&mut old, true).is_none());
         assert!(old.memory.worker.is_none());
+    }
+
+    #[test]
+    fn a_frame_as_old_as_the_cadence_still_shows() {
+        let start = Instant::now();
+        let ago = |seconds: f32| start.checked_sub(Duration::from_secs_f32(seconds)).unwrap();
+        let mut client = Client {
+            worker: Some(HostSnapshotPoller::spawn_triggered(
+                "test-memory-age",
+                || Arc::new(MemorySensors::default()),
+            )),
+            ..Default::default()
+        };
+        // Whether a frame received `age` seconds ago shows at `cadence`.
+        let mut shown = |age: f32, cadence: u64| {
+            client.enabled_at = Some(ago(20.));
+            // Requested just now: no new read races the frame set here.
+            client.last = Some(Instant::now());
+            *client.worker.as_ref().unwrap().cache().lock().unwrap() =
+                Some(crate::poller::CachedSnapshot {
+                    value: Arc::new(MemorySensors {
+                        temperature_state: SensorState::Ready,
+                        ..Default::default()
+                    }),
+                    received: ago(age),
+                });
+            client.sample(Duration::from_secs(cadence)).is_some()
+        };
+        // At the tray's 5 s cadence the frame requested at the last sample
+        // is a little over 5 s old whenever this sample came a little late.
+        assert!(shown(5.2, 5));
+        assert!(shown(14.5, 5));
+        // Two requests missed.
+        assert!(!shown(15.5, 5));
+        // Quicker cadences keep the floor.
+        assert!(shown(4.8, 1));
+        assert!(!shown(5.2, 1));
+        // A frame from before the sensors were turned on never shows.
+        assert!(!shown(25., 30));
     }
 }

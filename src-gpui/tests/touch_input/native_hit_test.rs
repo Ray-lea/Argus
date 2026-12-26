@@ -51,7 +51,7 @@ fn forwarded_primary_taps_reach_the_client_without_a_mouse_move() {
     let after_release = counts.clone();
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
-        gpui_kit::open_window(
+        let opened = gpui_kit::open_window(
             WindowOptions {
                 show: false,
                 focus: false,
@@ -77,10 +77,16 @@ fn forwarded_primary_taps_reach_the_client_without_a_mouse_move() {
                         let contact =
                             POINTER_MESSAGE_FLAG_INCONTACT | POINTER_MESSAGE_FLAG_FIRSTBUTTON;
                         let down = contact | POINTER_MESSAGE_FLAG_PRIMARY;
+                        // Straight to the window procedure: in a Remote Desktop
+                        // session Windows refuses to send a pointer message
+                        // whose pointer it does not know.
+                        let procedure: WNDPROC =
+                            unsafe { std::mem::transmute(GetWindowLongPtrW(hwnd, GWLP_WNDPROC)) };
+                        assert!(procedure.is_some());
                         let send = |message, flags: u32| unsafe {
                             // A window message alone has no system POINTER_INFO.
                             let wparam = WPARAM(((flags as usize) << 16) | 0xffea);
-                            SendMessageW(hwnd, message, Some(wparam), Some(client))
+                            CallWindowProcW(procedure, hwnd, message, wparam, client)
                         };
                         let results = [
                             (contact, 0),
@@ -101,8 +107,12 @@ fn forwarded_primary_taps_reach_the_client_without_a_mouse_move() {
                 });
                 cx.new(|_| Caption(clicks))
             },
-        )
-        .unwrap();
+        );
+        // GPUI opens windows from a task.
+        cx.spawn(async move |_| {
+            opened.await.unwrap();
+        })
+        .detach();
     });
     assert_eq!(hits.get(), [HTCAPTION as isize, HTCLIENT as isize]);
     assert_eq!(counts.get(), [0, 0, 0, 1, 2]);

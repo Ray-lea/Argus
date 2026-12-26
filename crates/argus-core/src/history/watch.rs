@@ -520,6 +520,9 @@ fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
+#[cfg(test)]
+mod fuzz;
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
@@ -617,8 +620,13 @@ mod tests {
 
     #[test]
     fn samples_between_disk_writes_survive_a_folder_move_and_expire_after_stop() {
-        let dir = folder("recent-cadence");
-        let _ = fs::remove_dir_all(&dir);
+        // The move stays within a folder of the test's own: renaming an entry
+        // of the shared %TEMP% fails while any program keeps others from
+        // writing to it.
+        let root = folder("recent-cadence");
+        let _ = fs::remove_dir_all(&root);
+        let dir = root.join("before");
+        fs::create_dir_all(&root).unwrap();
         crate::history::prepare_directory(&dir, None).unwrap();
         let mut rec = WatchRecorder::open(dir.clone()).unwrap();
         rec.action(own_start()).unwrap();
@@ -651,7 +659,7 @@ mod tests {
         };
         assert!(rec.series(&other_run).unwrap().ts.is_empty());
         let resume = rec.suspend();
-        let moved = folder("recent-cadence-moved");
+        let moved = root.join("after");
         fs::rename(&dir, &moved).unwrap();
         let dir = moved;
         rec = resume(dir.clone()).unwrap();
@@ -670,7 +678,7 @@ mod tests {
                 .ts,
             [start]
         );
-        fs::remove_dir_all(dir).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

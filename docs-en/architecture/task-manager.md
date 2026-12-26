@@ -51,7 +51,9 @@ The UI self-test verifies the initiating process by PID, creation time, account,
 
 After receiving the first snapshot, the UI verifies the launcher's identity in the background and waits for permission to display. The launcher waits up to 7 seconds for a directly started UI to become ready, or up to 10 seconds for the enable-time self-test and after a handoff process exits cleanly—measured from UI process creation in all cases. After granting display permission, the launcher waits another 2 seconds. The handshake uses a random name, account ACL, parent creation time, and fixed launcher path. If the parent process exits, a late request does not show the window.
 
-On an actual activation, the UI shows the main window opaque immediately, interrupting any in-progress fade transition. The UI confirms display to the launcher only after completing a repaint while the window is visible and not minimized. The self-test verifies only the handshake and keeps the window hidden. On timeout, the launcher attempts to open Windows Task Manager while leaving any existing Argus process running. A UI instance spawned solely for the request that never finishes displaying exits after 15 seconds, forcing termination after another 2 seconds if shutdown blocks.
+On an actual activation, the UI by default shows the main window opaque immediately, interrupting any in-progress fade transition. When the `motion.taskManager` preference (**Fade in from Task Manager shortcuts**) is on and window transition animations are enabled, the main window instead fades in from transparent; if the fade clock is blocked and the fade does not finish within 500 ms, a timer on the window thread ends the fade directly so the window is fully shown.
+
+The UI confirms display to the launcher only after completing a repaint while the window is visible and not minimized; a window that is fading in also counts as visible. The self-test verifies only the handshake and keeps the window hidden. On timeout, the launcher attempts to open Windows Task Manager while leaving any existing Argus process running. A UI instance spawned solely for the request that never finishes displaying exits after 15 seconds, forcing termination after another 2 seconds if shutdown blocks.
 
 Single-instance handoff allows a standard-permission process to reach an already running administrator instance: the mutex requests only `SYNCHRONIZE`, and the dedicated message window allows only `WM_COPYDATA` across UIPI while still validating argument length, format, and handshake identity. Once the handoff process exits with 0, the launcher keeps waiting for confirmation from the original window; a non-zero exit reports the exit code immediately, and a handshake process whose handoff fails logs the reason and exits without popping up a dialog that would block the self-test.
 
@@ -88,7 +90,7 @@ When the recovery record is still `Active` yet the actual registry state has ret
 
 ### Self-Test Temporary Files
 
-Before running the self-test, the test binary's name is recorded in a separate file `taskmgr-probe.txt`; recovery, the next self-test, or service startup cleans up leftover temporary files from interrupted runs (including test binaries left by v0.5.0 and earlier). The self-test creates only a file—never temporary IFEO entries—and never touches `taskmgr.exe`'s value during testing.
+Before the self-test, Argus records the test binary's name in `taskmgr-probe.txt`. Recovery, the next self-test, or service startup removes temporary files left by interrupted runs. The self-test creates only a file and leaves IFEO entries and the replacement value for `taskmgr.exe` unchanged.
 
 ### Registry Access Permissions
 
@@ -173,8 +175,7 @@ Replacement updates to the new version in this order:
 
 1. Write the initiating `argus.exe` to `argus-taskmgr-ui.exe` (during an installer upgrade, this is the newly installed binary).
 2. Replace the launcher and recovery tool in place.
-3. If the recovery record still points to a 0.5 or earlier copy (`argus-taskmgr-ui-<GUID>.exe`), update it to `argus-taskmgr-ui.exe`.
-4. Update the emergency guide and delete unused copies.
+3. Update the emergency guide and delete unused copies.
 
 Because the IFEO value points only to the launcher, it stays unchanged—neither touching the system entry point nor re-running the self-test. The UI readiness check is not re-run either: if the new UI fails to become ready, the launcher falls back to Windows Task Manager as usual and logs the reason in `taskmgr.log`.
 

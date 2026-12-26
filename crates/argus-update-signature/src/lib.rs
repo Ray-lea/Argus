@@ -26,7 +26,6 @@ use std::fmt;
 
 /// FIPS 204 context string: binds every signature to this use and format.
 pub const CONTEXT: &[u8] = b"argus-update-v1";
-pub const PUBLIC_KEY_BYTES: usize = 1952;
 pub const SIGNATURE_BYTES: usize = 3309;
 const KEY_ID_BYTES: usize = 8;
 /// What a secret key's text starts with, so it is not taken for the minisign key.

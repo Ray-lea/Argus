@@ -37,11 +37,11 @@
       "other": "{count} processos finalizados."
     },
     "partial": {
-      "one": "{count} processo finalizado; não foi possível finalizar {failed} (acesso negado ou já encerrado).",
-      "many": "{count} processos finalizados; não foi possível finalizar {failed} (acesso negado ou já encerrados).",
-      "other": "{count} processos finalizados; não foi possível finalizar {failed} (acesso negado ou já encerrados)."
+      "one": "{count} processo finalizado; não foi possível finalizar {failed} (acesso negado ou processo já encerrado).",
+      "many": "{count} processos finalizados; não foi possível finalizar {failed} (acesso negado ou processo já encerrado).",
+      "other": "{count} processos finalizados; não foi possível finalizar {failed} (acesso negado ou processo já encerrado)."
     },
-    "unchecked": "{count} processos finalizados; {failed} não foram finalizados, incluindo {unchecked} cujo estado crítico não pôde ser verificado.",
+    "unchecked": "Finalizados: {count}; não finalizados: {failed}, incluindo {unchecked} cuja criticidade não pôde ser verificada.",
     "failed": "Não foi possível finalizar a árvore de processos de {name}. {error}"
   },
   "priority": {
@@ -51,9 +51,9 @@
     "failed": "Não foi possível alterar a prioridade de {name}. {error}",
     "downgraded": "A prioridade Tempo real requer privilégios de administrador; foi definida como “Alta”.",
     "partial": {
-      "one": "Prioridade alterada em {count} processo; não foi possível alterar {failed} (acesso negado ou já encerrado).",
-      "many": "Prioridade alterada em {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados).",
-      "other": "Prioridade alterada em {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados)."
+      "one": "Prioridade alterada em {count} processo; não foi possível alterar {failed} (acesso negado ou processo já encerrado).",
+      "many": "Prioridade alterada em {count} processos; não foi possível alterar {failed} (acesso negado ou processo já encerrado).",
+      "other": "Prioridade alterada em {count} processos; não foi possível alterar {failed} (acesso negado ou processo já encerrado)."
     },
     "done": "A prioridade de {name} foi definida como “{priority}”."
   },
@@ -75,31 +75,22 @@
     },
     "done": "A prioridade de memória de {name} foi definida como “{priority}”."
   },
-  "cpuSets": {
-    "failed": "Não foi possível alterar os núcleos usados por {name}. {error}",
-    "partial": {
-      "one": "Núcleos alterados em {count} processo; não foi possível alterar {failed}: {error}",
-      "many": "Núcleos alterados em {count} processos; não foi possível alterar {failed}: {error}",
-      "other": "Núcleos alterados em {count} processos; não foi possível alterar {failed}: {error}"
-    },
-    "done": "Os núcleos padrão de {name} foram definidos como “{priority}”."
-  },
   "efficiency": {
     "on": {
       "failed": "Não foi possível ativar o Modo de eficiência para {name}. {error}",
       "partial": {
-        "one": "Modo de eficiência ativado para {count} processo; não foi possível alterar {failed} (acesso negado ou já encerrado).",
-        "many": "Modo de eficiência ativado para {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados).",
-        "other": "Modo de eficiência ativado para {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados)."
+        "one": "Modo de eficiência ativado para {count} processo; não foi possível alterar {failed} (acesso negado ou processo já encerrado).",
+        "many": "Modo de eficiência ativado para {count} processos; não foi possível alterar {failed} (acesso negado ou processo já encerrado).",
+        "other": "Modo de eficiência ativado para {count} processos; não foi possível alterar {failed} (acesso negado ou processo já encerrado)."
       },
       "done": "Modo de eficiência ativado para {name}."
     },
     "off": {
       "failed": "Não foi possível desativar o Modo de eficiência para {name}. {error}",
       "partial": {
-        "one": "Modo de eficiência desativado para {count} processo; não foi possível alterar {failed} (acesso negado ou já encerrado).",
-        "many": "Modo de eficiência desativado para {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados).",
-        "other": "Modo de eficiência desativado para {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados)."
+        "one": "Modo de eficiência desativado para {count} processo; não foi possível alterar {failed} (acesso negado ou processo já encerrado).",
+        "many": "Modo de eficiência desativado para {count} processos; não foi possível alterar {failed} (acesso negado ou processo já encerrado).",
+        "other": "Modo de eficiência desativado para {count} processos; não foi possível alterar {failed} (acesso negado ou processo já encerrado)."
       },
       "done": "Modo de eficiência desativado para {name}."
     }
@@ -139,8 +130,8 @@
   },
   "ruleScope": {
     "title": "Adicionar regra para todos os processos com este nome?",
-    "body": "As regras correspondem ao nome do executável {name}. A regra será aplicada a todos os processos com esse nome, independentemente do host ou caminho de instalação.",
-    "confirm": "Continuar para as configurações de regras"
+    "body": "As regras fazem correspondência pelo nome do executável ({name}). A regra será aplicada a todos os processos com esse nome, independentemente do host ou caminho de instalação.",
+    "confirm": "Continuar para regras"
   },
   "copied": "Copiado: {what}.",
   "staleProcess": "As informações da instância do processo estão desatualizadas. Atualize e tente novamente.",
@@ -243,14 +234,6 @@
         "other": "A prioridade de memória de {count} processos foi definida como “{priority}”."
       }
     },
-    "cpuSets": {
-      "failed": "Não foi possível alterar os núcleos usados pelos processos selecionados. {error}",
-      "done": {
-        "one": "Os núcleos padrão de {count} processo foram definidos como “{priority}”.",
-        "many": "Os núcleos padrão de {count} processos foram definidos como “{priority}”.",
-        "other": "Os núcleos padrão de {count} processos foram definidos como “{priority}”."
-      }
-    },
     "efficiency": {
       "on": {
         "failed": "Não foi possível ativar o Modo de eficiência para os processos selecionados. {error}",
@@ -268,6 +251,14 @@
           "other": "Modo de eficiência desativado para {count} processos."
         }
       }
+    },
+    "cores": {
+      "failed": "Não foi possível alterar os núcleos usados pelos processos selecionados. {error}",
+      "done": "Os processos selecionados agora usam estes núcleos: {cores}.",
+      "lifted": "Os processos selecionados podem voltar a usar todos os núcleos.",
+      "undone": "A alteração dos núcleos dos processos selecionados foi desfeita.",
+      "held": "Outro limite também se aplica a alguns dos processos selecionados. Núcleos que podem usar de fato: {cores}.",
+      "confined": "A afinidade dos processos selecionados foi removida, mas até serem reiniciados alguns só poderão usar os núcleos do grupo de processadores atual."
     }
   },
   "window": {
@@ -287,5 +278,18 @@
     "refused": "O Argus não permite esta operação neste processo.",
     "notFound": "O processo já foi encerrado.",
     "notFoundNamed": "{name} já foi encerrado."
+  },
+  "cores": {
+    "failed": "Não foi possível alterar os núcleos usados por {name}. {error}",
+    "partial": {
+      "one": "Núcleos alterados em {count} processo; não foi possível alterar {failed}: {error}",
+      "many": "Núcleos alterados em {count} processos; não foi possível alterar {failed}: {error}",
+      "other": "Núcleos alterados em {count} processos; não foi possível alterar {failed}: {error}"
+    },
+    "done": "{name} agora usa estes núcleos: {cores}.",
+    "lifted": "{name} pode voltar a usar todos os núcleos.",
+    "undone": "A alteração dos núcleos de {name} foi desfeita.",
+    "held": "Outro limite também se aplica a {name}. Núcleos que pode usar de fato: {cores}.",
+    "confined": "A afinidade de {name} foi removida, mas até ser reiniciado só poderá usar os núcleos do grupo de processadores atual."
   }
 }

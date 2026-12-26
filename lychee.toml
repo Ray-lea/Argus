@@ -35,10 +35,6 @@ exclude = [
   # Intel's CDN answers requests from cloud addresses, such as GitHub's
   # runners, with 403; the documents open from other networks.
   '^https://www\.intel\.com/',
-  # Its redirect to signpath.io sends a header with a space before the
-  # colon ("Strict-Transport-Security : ..."), which lychee's HTTP client
-  # rejects. The README keeps SignPath's required wording and link.
-  '^https://about\.signpath\.io/',
   # Behind a Cloudflare challenge ("cf-mitigated: challenge") that answers
   # clients other than browsers with 403, from any network.
   '^https://linux\.do/',

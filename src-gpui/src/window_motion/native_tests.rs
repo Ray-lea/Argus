@@ -1,6 +1,10 @@
 //! Native visibility tests run on an inactive desktop, without SwitchDesktop.
-use super::{Motion, Op, SUBCLASS, Target, install, perform, procedure};
-use std::{cell::Cell, sync::mpsc, time::Duration};
+use super::{GUARD, Motion, Op, SUBCLASS, Target, install, perform, procedure};
+use std::{
+    cell::Cell,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
 use windows::{
     Win32::{
         Foundation::*,
@@ -122,6 +126,59 @@ fn task_manager_opens_opaque_even_with_a_stalled_fade() {
             assert!(!state.layered.get());
             assert!(state.enabled.get());
         }
+    });
+}
+
+#[test]
+#[ignore = "creates windows on an inactive desktop"]
+fn a_guarded_fade_in_ends_opaque_when_its_clock_stalls() {
+    with_window(|hwnd| unsafe {
+        install(hwnd, crate::shell::resync_visibility);
+        perform(hwnd, Op::Enable(true));
+        let raw = crate::subclass::data(hwnd, Some(procedure), SUBCLASS).unwrap();
+        let state = &*(raw as *const Motion);
+        super::show_guarded(hwnd);
+        let started = Instant::now();
+        assert!(super::shown(hwnd));
+        assert!(
+            state
+                .fade
+                .get()
+                .is_some_and(|fade| fade.target == Target::Shown)
+        );
+        assert!(state.layered.get());
+        // A starved clock: no more frames reach the window, its timer still does.
+        state.stop_clock();
+        let mut message = MSG::default();
+        while state.fade.get().is_some() && started.elapsed() < Duration::from_secs(3) {
+            while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&message);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(state.fade.get().is_none());
+        assert!(started.elapsed() >= Duration::from_millis(450));
+        assert!(!state.layered.get());
+        assert!(super::shown(hwnd));
+        // Shown already: nothing to fade, nothing to guard.
+        super::show_guarded(hwnd);
+        assert!(state.fade.get().is_none());
+        // A fade out begun before the timer fires is left to run.
+        perform(hwnd, Op::Go(Target::Hidden));
+        SendMessageW(hwnd, WM_TIMER, Some(WPARAM(GUARD)), Some(LPARAM(0)));
+        assert!(
+            state
+                .fade
+                .get()
+                .is_some_and(|fade| fade.target == Target::Hidden)
+        );
+        // With the fades off, a guarded show is an immediate one.
+        perform(hwnd, Op::Enable(false));
+        assert!(!IsWindowVisible(hwnd).as_bool());
+        super::show_guarded(hwnd);
+        assert!(super::shown(hwnd));
+        assert!(state.fade.get().is_none());
+        assert!(!state.layered.get());
     });
 }
 
@@ -251,10 +308,12 @@ fn window_placement_survives_hiding_and_reopening() {
     use crate::window_state;
     use argus_app::preferences::{WindowPlacement, save_window, window};
 
-    let file = std::env::temp_dir().join(format!(
-        "argus-window-placement-{}.json",
-        std::process::id()
-    ));
+    // A save renames the file into place, which other programs' use of the
+    // shared %TEMP% can refuse: the file has a folder of its own.
+    let folder =
+        std::env::temp_dir().join(format!("argus-window-placement-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("preferences.json");
     let rect = [90, 80, 890, 680];
     save_window(
         &file,
@@ -317,5 +376,5 @@ fn window_placement_survives_hiding_and_reopening() {
             );
         });
     }
-    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir_all(folder).unwrap();
 }

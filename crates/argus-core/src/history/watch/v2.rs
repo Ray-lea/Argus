@@ -128,7 +128,7 @@ pub(super) fn canonicalize_compact_point(mut p: CompactPoint) -> CompactPoint {
     p
 }
 
-fn empty_entry() -> Entry {
+pub(super) fn empty_entry() -> Entry {
     Entry {
         seq: 0,
         created: 0,

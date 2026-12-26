@@ -198,7 +198,7 @@ mod native {
     use std::collections::{BTreeMap, HashMap, HashSet};
     use std::time::{Duration, Instant};
 
-    use windows::Wdk::Foundation::{NtQueryObject, OBJECT_ATTRIBUTES, OBJECT_INFORMATION_CLASS};
+    use windows::Wdk::Foundation::OBJECT_ATTRIBUTES;
     use windows::Wdk::Storage::FileSystem::{
         FILE_OPEN, FILE_OPEN_FOR_BACKUP_INTENT, FILE_SYNCHRONOUS_IO_NONALERT, NtCreateFile,
     };
@@ -226,7 +226,7 @@ mod native {
     };
     use crate::error::ActionError;
     use crate::identity::NtBirthTicks;
-    use crate::nt::{self, ProcessIter, UnicodeString};
+    use crate::nt::{self, ProcessIter, object_text};
     use crate::paths::PathResolver;
     use crate::util::{AlignedBuf, OwnedHandle, filetime_ticks, from_wide, wide};
 
@@ -315,52 +315,6 @@ mod native {
             return Err(nt_error(status.0));
         }
         Ok(OwnedHandle(handle))
-    }
-
-    fn object_text(handle: HANDLE, class: i32) -> Option<String> {
-        let mut buffer = AlignedBuf::with_capacity(1024);
-        for _ in 0..3 {
-            let mut needed = 0;
-            let status = unsafe {
-                NtQueryObject(
-                    Some(handle),
-                    OBJECT_INFORMATION_CLASS(class),
-                    Some(buffer.as_mut_ptr()),
-                    buffer.len() as u32,
-                    Some(&mut needed),
-                )
-            };
-            if matches!(
-                status.0,
-                nt::STATUS_INFO_LENGTH_MISMATCH
-                    | nt::STATUS_BUFFER_TOO_SMALL
-                    | nt::STATUS_BUFFER_OVERFLOW
-            ) {
-                if needed as usize <= buffer.len() || needed > 128 * 1024 {
-                    return None;
-                }
-                buffer.grow_to(needed as usize);
-                continue;
-            }
-            if status.0 < 0 {
-                return None;
-            }
-            let text = unsafe { *(buffer.as_ptr().cast::<UnicodeString>()) };
-            if text.length == 0 {
-                return Some(String::new());
-            }
-            let start = text.buffer as usize;
-            let base = buffer.as_ptr() as usize;
-            if !text.length.is_multiple_of(2)
-                || !start.is_multiple_of(2)
-                || start < base
-                || start.checked_add(text.length as usize)? > base + buffer.len()
-            {
-                return None;
-            }
-            return Some(unsafe { text.to_string_lossy() });
-        }
-        None
     }
 
     #[derive(Clone, Copy, PartialEq, Eq)]

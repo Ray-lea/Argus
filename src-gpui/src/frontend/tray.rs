@@ -231,6 +231,17 @@ enum Ask {
     End(String, String),
 }
 
+impl Ask {
+    /// Whether it opens a page of the main window: that page stays when
+    /// the window comes back from the tray for it.
+    fn opens_page(&self) -> bool {
+        matches!(
+            self,
+            Self::Settings | Self::Device(_) | Self::Reveal(..) | Self::History | Self::Sensors(_)
+        )
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Phase {
     /// Not on screen; the window waits for the next flyout.
@@ -249,10 +260,23 @@ pub(in crate::frontend) struct Open {
     flyout: Entity<Flyout>,
 }
 
+/// A flyout asked for while its window was still being made: shown once the
+/// window is there, unless closed first.
+struct PendingShow {
+    kind: Kind,
+    anchor: Anchor,
+    readings: Readings,
+    requested: Instant,
+}
+
 /// The desktop's flyout window, once made.
 #[derive(Default)]
 pub(in crate::frontend) struct Flyouts {
     open: Option<Open>,
+    /// The window is being made: GPUI opens windows from a task.
+    opening: bool,
+    /// The latest flyout asked for while `opening`.
+    pending: Option<PendingShow>,
     /// The window is to be made once the interface is idle.
     warming: bool,
     /// Where the pointer is gets looked at, for a card that resting on a
@@ -537,24 +561,11 @@ impl Flyout {
         (at, t >= 1.)
     }
 
-    /// Give larger text room beside the rate columns without growing
-    /// over the monitor that opened the card.
-    fn physical_width(&self, scale: f32) -> i32 {
-        let width = self.kind.width();
-        let base = (width * scale).round() as i32;
-        if self.kind != Kind::Detail {
-            return base;
-        }
-        let preferred = (f32::from(theme::font(width)) * scale).round() as i32;
-        let room = self.anchor.widest((GAP * scale).round() as i32);
-        preferred.min(room).max(base)
-    }
-
     /// Gives the window `height` logical pixels beside the icon, or where
     /// it has glided to on its way there, and shows it.
     fn place(&mut self, height: f32, window: &mut Window, cx: &mut Context<Self>) {
         let scale = window.scale_factor();
-        let width = self.physical_width(scale);
+        let width = (self.kind.width() * scale).round() as i32;
         let tall = (height * scale).round() as i32;
         let (x, y) = if self.priming {
             (-32000, -32000)
@@ -574,7 +585,7 @@ impl Flyout {
             return false;
         }
         let scale = window.scale_factor();
-        let width = self.physical_width(scale);
+        let width = (self.kind.width() * scale).round() as i32;
         let tall = (self.placed * scale).round() as i32;
         let ((x, y), there) = self.position(width, tall, (GAP * scale).round() as i32);
         crate::shell::flyout::move_to(self.hwnd, x, y);
@@ -823,7 +834,9 @@ impl Flyout {
         // A program's folder opens in Explorer, leaving the window as it is.
         let shows = !matches!(ask, Ask::Pause | Ask::Quit | Ask::Locate(_));
         let closes = !matches!(ask, Ask::Pause | Ask::Quit);
-        if shows {
+        if ask.opens_page() {
+            crate::shell::show_main_at_page(&host);
+        } else if shows {
             crate::shell::show_main(&host);
         }
         match &ask {
@@ -917,12 +930,12 @@ impl Flyout {
         ];
         let size = theme::font(12.);
         thread_local! {
-            static CARD_NAME_WIDTH: Cell<Option<(&'static str, u32, Pixels)>> =
+            static CARD_NAME_WIDTH: Cell<Option<(argus_core::i18n::Revision, u32, Pixels)>> =
                 const { Cell::new(None) };
         }
-        let key = (argus_core::i18n::locale().tag(), f32::from(size).to_bits());
+        let key = (argus_core::i18n::revision(), f32::from(size).to_bits());
         let name_width = CARD_NAME_WIDTH.with(|slot| match slot.get() {
-            Some((locale, bits, width)) if locale == key.0 && bits == key.1 => width,
+            Some((language, bits, width)) if language == key.0 && bits == key.1 => width,
             _ => {
                 let width = names
                     .iter()
@@ -1441,7 +1454,7 @@ impl Render for Flyout {
             Kind::Panel => self.panel(p, cx),
             Kind::Monitor => self.monitor_panel(p, window, cx),
             Kind::Cut => self.cut_card(p, window),
-            Kind::Detail => self.detail_card(p, window.viewport_size().width, cx),
+            Kind::Detail => self.detail_card(p, cx),
             Kind::Adjust => self.adjust_strip(p, cx),
         };
         let content = match self.refilled() {
@@ -1751,7 +1764,7 @@ impl Desktop {
     /// Makes the flyout window, hidden, unless it exists: a flyout then only
     /// has to be shown.
     pub(in crate::frontend) fn warm_tray(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tray.open.is_some() || !self.tray_flyouts_used() {
+        if self.tray.open.is_some() || self.tray.opening || !self.tray_flyouts_used() {
             return;
         }
         let started = Instant::now();
@@ -1778,27 +1791,67 @@ impl Desktop {
             inactive_frame_interval: None,
             ..Default::default()
         };
+        // Made while Argus starts to the tray, the flyout may be the first
+        // window to create a swap chain and, once shown, to present.
+        let creating = crate::graphics_startup::hold();
         let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+            crate::graphics_startup::opened(creating, window);
             cx.new(|cx| Flyout::new(desktop, desktop_window, host, activate, test, window, cx))
         });
-        match opened {
-            Ok((window, flyout)) => {
-                if test {
-                    println!(
-                        "{}",
-                        json!({"event":"tray-flyout","phase":"made","ms":started.elapsed().as_secs_f64()*1000.})
-                    );
-                }
-                let readings = self.tray_readings(true);
-                let _ = window.update(cx, |_, window, cx| {
-                    flyout.update(cx, |flyout, cx| flyout.prime(readings, window, cx))
-                });
-                self.tray.open = Some(Open { window, flyout });
+        self.tray.opening = true;
+        cx.spawn_in(window, async move |this, cx| {
+            let opened = opened.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.tray.opening = false;
+                this.tray_window_opened(opened, started, test, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Keeps the flyout window `warm_tray` asked for and shows the flyout
+    /// asked for meanwhile, if any.
+    fn tray_window_opened(
+        &mut self,
+        opened: anyhow::Result<(AnyWindowHandle, Entity<Flyout>)>,
+        started: Instant,
+        test: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let pending = self.tray.pending.take();
+        let (flyout_window, flyout) = match opened {
+            Ok(opened) => opened,
+            Err(error) => {
+                argus_core::diagnostics::warn(
+                    "tray flyout creation",
+                    argus_core::diagnostics::error_chain(error.as_ref()),
+                );
+                return;
             }
-            Err(error) => argus_core::diagnostics::warn(
-                "tray flyout creation",
-                argus_core::diagnostics::error_chain(error.as_ref()),
-            ),
+        };
+        if test {
+            println!(
+                "{}",
+                json!({"event":"tray-flyout","phase":"made","ms":started.elapsed().as_secs_f64()*1000.})
+            );
+        }
+        let readings = self.tray_readings(true);
+        let _ = flyout_window.update(cx, |_, window, cx| {
+            flyout.update(cx, |flyout, cx| flyout.prime(readings, window, cx))
+        });
+        self.tray.open = Some(Open {
+            window: flyout_window,
+            flyout,
+        });
+        if let Some(PendingShow {
+            kind,
+            anchor,
+            readings,
+            requested,
+        }) = pending
+        {
+            self.show_tray_since(kind, anchor, readings, requested, window, cx);
         }
     }
 
@@ -1838,7 +1891,7 @@ impl Desktop {
         mut window: Option<&mut Window>,
         cx: &mut Context<Self>,
     ) {
-        self.release_monitor_caches(false, window.as_deref_mut(), cx);
+        self.release_monitor_caches(window.as_deref_mut(), cx);
         if !crate::shell::flyout_open() {
             self.process.icons.borrow_mut().release_hidden(window, cx);
         }
@@ -1879,9 +1932,36 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let requested = Instant::now();
+        self.show_tray_since(kind, anchor, readings, Instant::now(), window, cx);
+    }
+
+    /// `show_tray` for a flyout asked for at `requested`.
+    fn show_tray_since(
+        &mut self,
+        kind: Kind,
+        anchor: Anchor,
+        readings: Readings,
+        requested: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.warm_tray(window, cx);
         let Some(Open { window, flyout }) = self.tray.open.clone() else {
+            // A card does not take the place of a panel asked for, as it
+            // would not of one shown.
+            let panel_pending = self
+                .tray
+                .pending
+                .as_ref()
+                .is_some_and(|pending| !pending.kind.card());
+            if self.tray.opening && !(kind.card() && panel_pending) {
+                self.tray.pending = Some(PendingShow {
+                    kind,
+                    anchor,
+                    readings,
+                    requested,
+                });
+            }
             return;
         };
         let panel = (kind == Kind::Monitor).then(|| self.taskbar_panel(anchor.scale));
@@ -1903,6 +1983,14 @@ impl Desktop {
 
     /// Closes the flyout, if `kind` (or any) shows, with its fade.
     fn close_tray(&mut self, kind: Option<Kind>, cx: &mut App) {
+        if self
+            .tray
+            .pending
+            .as_ref()
+            .is_some_and(|pending| kind.is_none_or(|kind| kind == pending.kind))
+        {
+            self.tray.pending = None;
+        }
         if let Some(Open { window, flyout }) = self.tray.open.clone()
             && flyout.read(cx).showing(kind)
         {
@@ -1927,7 +2015,10 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (shown, closed) = self.tray.open.as_ref().map_or((false, None), |open| {
+        // A panel asked for while the flyout's window is still being made
+        // counts as shown, so that a second click takes it back.
+        let pending = (self.tray.pending.as_ref()).is_some_and(|pending| pending.kind == kind);
+        let (shown, closed) = self.tray.open.as_ref().map_or((pending, None), |open| {
             let flyout = open.flyout.read(cx);
             (
                 flyout.showing(Some(kind)),
@@ -2223,7 +2314,8 @@ impl Desktop {
     /// (`Kind::Detail`), or, for the taskbar monitor's mark, the readings it
     /// has no room for (`Kind::Cut`). It takes the place of a card of a
     /// monitor that shows, at once; another flyout keeps its place. Resting
-    /// where no card opens (a battery's charge) sends the one there away.
+    /// where no card opens (a battery's charge, a monitor whose cards are
+    /// turned off) sends the one there away.
     fn open_monitor_card(
         &mut self,
         target: crate::shell::TaskbarTarget,
@@ -2231,7 +2323,14 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let settings = &self.held.settings;
+        // Only the desktop monitor's cards open beside its window.
+        let wanted = match anchor.aside {
+            Some(_) => settings.desktop_monitor.card,
+            None => settings.taskbar_monitor.card,
+        };
         let card = match target {
+            _ if !wanted => None,
             crate::shell::TaskbarTarget::More => Some(self.cut_readings())
                 .filter(|readings| !readings.cut.is_empty())
                 .map(|readings| (Kind::Cut, readings)),

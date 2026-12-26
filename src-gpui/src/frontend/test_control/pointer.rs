@@ -24,14 +24,25 @@ impl Desktop {
         }
         if let Some(wheel) = control.get("wheel") {
             // A mouse-wheel notch at a point (test only): {"x":…,"y":…,"lines":…},
-            // or {"pages":…} as from a wheel set to scroll one screen at a time.
+            // or {"pages":…} as from a wheel set to scroll one screen at a time,
+            // or a touchpad packet: {"pixels":…,"pixelsX":…,"phase":"started|moved|ended"}.
             let delta = if wheel.get("pages").is_some() {
                 ScrollDelta::Pages(point(0., number(wheel, "pages") as f32))
+            } else if wheel.get("pixels").is_some() || wheel.get("pixelsX").is_some() {
+                ScrollDelta::Pixels(point(
+                    px(number(wheel, "pixelsX") as f32),
+                    px(number(wheel, "pixels") as f32),
+                ))
             } else {
                 ScrollDelta::Lines(point(
                     number(wheel, "linesX") as f32,
                     number(wheel, "lines") as f32,
                 ))
+            };
+            let touch_phase = match wheel["phase"].as_str() {
+                Some("started") => TouchPhase::Started,
+                Some("ended") => TouchPhase::Ended,
+                _ => TouchPhase::Moved,
             };
             let event = ScrollEvent {
                 position: point(px(number(wheel, "x") as f32), px(number(wheel, "y") as f32)),
@@ -40,7 +51,7 @@ impl Desktop {
                     shift: boolean(wheel, "shift"),
                     ..Default::default()
                 },
-                touch_phase: TouchPhase::Moved,
+                touch_phase,
                 source: ScrollSource::Pointer,
             };
             window.defer(cx, move |window, cx| {
@@ -48,6 +59,23 @@ impl Desktop {
                     println!("{}", json!({"event":"wheel","ms":ms}));
                 }
                 window.dispatch_event(PlatformInput::Scroll(event), cx);
+            });
+        }
+        if let Some(pinch) = control.get("pinch") {
+            // A touchpad pinch at a point (test only): {"x":…,"y":…,"delta":…,"phase":…},
+            // a delta of 0.1 spreading the fingers by a tenth.
+            let event = PinchEvent {
+                position: point(px(number(pinch, "x") as f32), px(number(pinch, "y") as f32)),
+                delta: number(pinch, "delta") as f32,
+                modifiers: Modifiers::default(),
+                phase: match pinch["phase"].as_str() {
+                    Some("started") => TouchPhase::Started,
+                    Some("ended") => TouchPhase::Ended,
+                    _ => TouchPhase::Moved,
+                },
+            };
+            window.defer(cx, move |window, cx| {
+                window.dispatch_event(PlatformInput::Pinch(event), cx);
             });
         }
         if self.options.fixture.is_some()
@@ -333,8 +361,9 @@ impl Desktop {
                 }
             }
         }
-        // `modifiers` ("ctrl", "shift" or "ctrl-shift"): the keys held through
-        // the step, as a Ctrl or Shift click on the process list picks rows.
+        // `modifiers` ("ctrl", "shift", "ctrl-shift" or "alt"): the keys held
+        // through the step, as a Ctrl or Shift click on the process list picks
+        // rows and an Alt click in the core picker a single thread.
         // They are let go after what the step's input set off has run, as a
         // key's release comes as input of its own: a table reports a click to
         // the desktop after the input that made it.
@@ -352,6 +381,7 @@ impl Desktop {
             let modifiers = Modifiers {
                 control: keys.contains("ctrl"),
                 shift: keys.contains("shift"),
+                alt: keys.contains("alt"),
                 ..Default::default()
             };
             for input in &mut pointer {

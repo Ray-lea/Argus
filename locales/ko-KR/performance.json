@@ -23,7 +23,6 @@
     "restore": "기본 표시 설정으로 복원"
   },
   "cpu": {
-    "coreType": "코어 유형",
     "coreKind": {
       "p": "성능 코어",
       "e": "효율 코어",
@@ -40,19 +39,9 @@
       "lp": "LP E 코어만"
     },
     "filterAll": "전체",
-    "filterTitle": {
-      "all": "모든 논리 프로세서 표시",
-      "p": "성능 코어(P 코어)만 표시",
-      "e": "효율 코어(E 코어)만 표시",
-      "lp": "저전력 효율 코어(LP E 코어)만 표시"
-    },
     "graph": "CPU 그래프",
     "overall": "전체",
     "logical": "논리 프로세서별",
-    "modeTitle": {
-      "overall": "모든 논리 프로세서의 전체 사용률",
-      "logical": "논리 프로세서별 사용률 그래프"
-    },
     "pages": "CPU 페이지",
     "page": {
       "overview": "개요",
@@ -60,13 +49,13 @@
     },
     "filterShort": {
       "p": "P 코어",
-      "e": "E 코어",
-      "lp": "LP E 코어"
+      "e": "E 코어"
     },
     "utilizationChart": "사용률 %",
     "total": "전체",
     "kernel": "커널",
     "kernelTime": "커널 시간",
+    "showCoreMetrics": "코어별 지표 표시",
     "showKernelTime": "커널 시간 표시",
     "coreTip": "논리 프로세서 {index}, 물리 코어 {core}",
     "coreTipP": "논리 프로세서 {index}, 물리 코어 {core} (P 코어)",
@@ -143,7 +132,6 @@
     "source": "출처: {source}",
     "smuPending": "확장 센서 읽는 중",
     "smuUnavailable": "현재 확장 센서를 읽을 수 없습니다.",
-    "smuUnsupported": "인식할 수 없는 센서 테이블: {version}",
     "columnCore": "코어",
     "columnClock": "클럭",
     "columnEffective": "유효 클럭",
@@ -296,6 +284,14 @@
     "inUseCompressed": "사용 중(압축)",
     "available": "사용 가능",
     "committed": "커밋됨",
+    "committedPageFile": "페이징 파일 {value}",
+    "committedValue": "커밋됨 {value}",
+    "committedDescription": "Windows가 프로세스와 자신에게 제공하기로 약속한 메모리입니다. 커밋된 각 페이지는 RAM 또는 페이징 파일에 공간이 필요합니다.",
+    "commitLimitValue": "커밋 한도 {value}",
+    "commitLimitSplit": "물리적 메모리 {memory}와 페이징 파일 {file}",
+    "commitLimitDescription": "남은 용량 {left}, Windows 시작 이후 커밋 최대 {peak}",
+    "pageFileUsage": "페이징 파일: 사용 중 {used}(최대 {peak}), 할당됨 {size}",
+    "pageFileDescription": "페이징 파일이 여러 개인 경우 최대 사용량은 각 파일 최대 사용량의 합입니다.",
     "cached": "캐시됨",
     "pagedPool": "페이지 풀",
     "nonPagedPool": "비페이지 풀",
@@ -405,6 +401,7 @@
       "serviceOutdated": "더 많은 SMART 정보를 보려면 ‘설정 → 권한’에서 특권 서비스를 업데이트하세요.",
       "smartDisabled": "이 장치의 SMART 기능이 꺼져 있습니다."
     },
+    "vendorDriver": "이 디스크는 제조업체의 저장소 드라이버({driver})로 관리됩니다. 일부 제조업체 드라이버는 상태 조회 시 시스템을 불안정하게 만들 수 있으므로, Argus는 Windows에 포함된 NVMe 드라이버를 통해서만 상태 정보와 온도를 읽습니다.",
     "device": "장치 정보",
     "model": "모델",
     "firmware": "펌웨어 버전",

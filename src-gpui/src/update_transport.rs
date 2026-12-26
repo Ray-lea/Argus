@@ -84,7 +84,7 @@ fn client(timeout: Duration) -> Result<reqwest::Client, Error> {
         .user_agent(concat!("Argus/", env!("CARGO_PKG_VERSION")))
         .build()?)
 }
-/// The most of a manifest that is read; installed copies since 0.1 stop there.
+/// The most of a manifest that is read; installed copies stop there too.
 const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 
 /// Whether the source answered that it has no such file (HTTP 404), as for
@@ -368,5 +368,48 @@ mod tests {
                 .is_err()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::parse_release;
+
+    /// A manifest from GitHub, a mirror or the proxy the user typed.
+    #[test]
+    fn fuzz_update_manifests() {
+        let keys = crate::update_signature::tests::keys(None, false);
+        let entry = serde_json::json!({"signature": "c2ln", "pqSignature": "cHE=", "url": "https://example.com/a.exe"});
+        let manifest = serde_json::json!({
+            "version": "v99.0.0-beta.1", "pub_date": "2026-12-04T14:32:05Z",
+            "platforms": {"windows-x86_64": entry, "windows-x86_64-nsis": entry, "windows-aarch64": entry},
+            "argus": {"releaseNotes": "{}", "signature": "c2ln", "pqSignature": null},
+            "notes": ["zh-CN", "en-US", "de-DE"],
+        });
+        let installed = semver::Version::parse("0.9.1").unwrap();
+        argus_fuzz::Fuzz::new("host-update-manifests", [manifest.to_string()])
+            .json()
+            .words(&[
+                "99999999999999999999",
+                "1.0.0+",
+                "https://",
+                "file:///",
+                "9999-12-31T23:59:59Z",
+                "null",
+            ])
+            .run(|input| {
+                if let Ok(raw) = serde_json::from_slice::<serde_json::Value>(input) {
+                    for prereleases in [false, true] {
+                        let _ = std::hint::black_box(parse_release(
+                            raw.clone(),
+                            &keys,
+                            &installed,
+                            prereleases,
+                        ));
+                    }
+                    crate::updater::fuzz_manifest(raw);
+                }
+                crate::updater::fuzz_text(&String::from_utf8_lossy(input));
+            });
     }
 }

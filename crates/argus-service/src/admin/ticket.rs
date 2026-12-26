@@ -1,4 +1,5 @@
 use super::*;
+use crate::taskmgr::ready::foreground;
 use crate::util::valid_guid;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, WAIT_TIMEOUT};
@@ -23,6 +24,12 @@ struct Handshake {
     probe: bool,
 }
 impl Request {
+    // Task Manager replacement already grants the final window owner directly.
+    fn foreground_id(&self, elevated: bool) -> Option<String> {
+        (elevated && !self.hidden && !self.updated && self.task_manager.is_none())
+            .then(|| format!("Admin.{}", self.nonce))
+    }
+
     fn new(args: &[String]) -> Result<Self> {
         let task_manager =
             if let Some(at) = args.iter().position(|a| a == crate::taskmgr::ready::ARG) {
@@ -160,6 +167,10 @@ fn prepare_inner(id: &str, args: &[String], elevated: bool) -> Result<Prepared> 
     let commit = event(&request.nonce, "commit", true)?;
     let done = event(&request.nonce, "done", true)?;
     let token = request.encode()?;
+    let listener = request.foreground_id(elevated).and_then(|id| {
+        let sd = security::pipe_descriptor(&sid).ok()?;
+        foreground::listen(&id, &sd)
+    });
     let _child = if elevated {
         let (dir, record) = grant(id, &sid)?.ok_or(2u32)?;
         if outdated(&dir, &record) {
@@ -169,7 +180,7 @@ fn prepare_inner(id: &str, args: &[String], elevated: bool) -> Result<Prepared> 
         None
     } else {
         security::allow_process_query(&sid)?;
-        let dir = located(id, &sid)?;
+        let dir = directory(id, &sid)?;
         let image = read_launch(&dir)
             .map(|r| dir.join(r.image))
             .unwrap_or(std::env::current_exe().map_err(io)?);
@@ -185,6 +196,11 @@ fn prepare_inner(id: &str, args: &[String], elevated: bool) -> Result<Prepared> 
     };
     if unsafe { WaitForSingleObject(ready.0, ready_wait_ms) } != WAIT_OBJECT_0 {
         return Err(1460);
+    }
+    // The bootstrap waits for this process to exit before creating the UI.
+    // Give it permission while both processes are still alive.
+    if let Some(pipe) = listener {
+        foreground::grant(&pipe);
     }
     Ok(Prepared {
         commit,
@@ -282,6 +298,9 @@ fn broker_as(id: &str, token: &str, elevated: bool) -> Result<()> {
     let ready = event(&request.nonce, "ready", false)?;
     let commit = event(&request.nonce, "commit", false)?;
     let done = event(&request.nonce, "done", false)?;
+    let connection = request
+        .foreground_id(elevated)
+        .and_then(|id| foreground::connect(&id));
     unsafe { SetEvent(ready.0) }.map_err(win)?;
     let commit_budget = if request.task_manager.is_some() {
         Duration::from_secs(5)
@@ -320,6 +339,13 @@ fn broker_as(id: &str, token: &str, elevated: bool) -> Result<()> {
     }
     let child = crate::taskmgr::launch::spawn(&current, &args, false)
         .map_err(|error| launch_failure("administrator interface spawn", error))?;
+    if connection.is_some() {
+        let pid = unsafe { GetProcessId(child.0) };
+        if pid != 0 {
+            let _ =
+                unsafe { windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(pid) };
+        }
+    }
     let done_budget = if request.task_manager.is_some() {
         Duration::from_secs(7)
             .saturating_sub(started.elapsed())
@@ -448,6 +474,38 @@ pub fn trusted_handoff(id: &str, args: &[String]) -> bool {
 mod tests {
     use super::*;
     #[test]
+    fn foreground_handoff_only_for_visible_administrator_launches() {
+        let request = Request::new(&[]).unwrap();
+        let id = request.foreground_id(true).unwrap();
+        assert!(request.foreground_id(false).is_none());
+        let sd = security::pipe_descriptor(&security::current_sid().unwrap()).unwrap();
+        let listener = foreground::listen(&id, &sd).unwrap();
+        assert!(foreground::client(&listener).is_none());
+        let peer = Request::decode(&request.encode().unwrap()).unwrap();
+        let _connection = foreground::connect(&peer.foreground_id(true).unwrap()).unwrap();
+        assert_eq!(foreground::client(&listener), Some(std::process::id()));
+        for flag in ["--hidden", "--updated"] {
+            assert!(
+                Request::new(&[flag.into()])
+                    .unwrap()
+                    .foreground_id(true)
+                    .is_none()
+            );
+        }
+        for mode in ["show", "probe"] {
+            let request = Request::new(&[
+                crate::taskmgr::ready::ARG.into(),
+                guid().unwrap(),
+                "123".into(),
+                "456".into(),
+                mode.into(),
+            ])
+            .unwrap();
+            assert!(request.foreground_id(true).is_none());
+        }
+    }
+
+    #[test]
     fn ticket_round_trips_only_fixed_intents() {
         let args = vec![
             "argus.exe".into(),
@@ -487,5 +545,36 @@ mod tests {
             assert!(!valid_guid(invalid));
         }
         assert!(Request::new(&[crate::taskmgr::ready::ARG.into(), "bad".into()]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+
+    /// The argument an elevated start is given.
+    #[test]
+    fn fuzz_ticket_arguments() {
+        let hex = |text: &str| text.bytes().map(|b| format!("{b:02x}")).collect::<String>();
+        let nonce = guid().unwrap();
+        let json = format!(
+            r#"{{"nonce":"{nonce}","pid":100,"created":5,"hidden":true,"updated":false,"taskManager":{{"nonce":"{nonce}","pid":4,"created":9,"probe":true}}}}"#
+        );
+        let plain = format!(
+            r#"{{"nonce":"{nonce}","pid":100,"created":5,"hidden":false,"updated":true,"task_manager":null}}"#
+        );
+        argus_fuzz::Fuzz::new("service-ticket", [hex(&json), hex(&plain), json, plain])
+            .words(&["7b", "22", "é", "{", "}", "18446744073709551615"])
+            .run(|input| {
+                let text = String::from_utf8_lossy(input);
+                for token in [text.clone().into_owned(), hex(&text)] {
+                    if let Ok(request) = Request::decode(&token) {
+                        std::hint::black_box((request.args(), request.encode().unwrap()));
+                    }
+                }
+                let mut args: Vec<String> = text.split(' ').map(str::to_owned).collect();
+                args.insert(0, crate::taskmgr::ready::ARG.to_owned());
+                let _ = Request::new(&args);
+            });
     }
 }

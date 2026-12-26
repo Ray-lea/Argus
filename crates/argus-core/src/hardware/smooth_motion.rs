@@ -79,6 +79,59 @@ type Session = unsafe extern "C" fn(Handle) -> Status;
 type Find = unsafe extern "C" fn(Handle, *const u16, *mut Handle, *mut Application) -> Status;
 type Global = unsafe extern "C" fn(Handle, *mut Handle) -> Status;
 type Get = unsafe extern "C" fn(Handle, Handle, u32, *mut Setting) -> Status;
+type Info = unsafe extern "C" fn(Handle, Handle, *mut Profile) -> Status;
+
+// NVAPI nvapi.h, NVDRS_PROFILE_V1.
+#[repr(C)]
+struct Profile {
+    version: u32,
+    name: Name,
+    gpu_support: u32,
+    predefined: u32,
+    applications: u32,
+    settings: u32,
+}
+
+/// The application profile the driver applies to Argus, for the log: the
+/// driver's own profiles match programs by file name alone, and one of them
+/// takes any `argus.exe` for GOM's measuring software, so that the NVIDIA
+/// App counts Argus as a game (#572).
+#[derive(Debug, PartialEq)]
+struct Matched {
+    /// A predefined profile's name. A profile the user made is not named:
+    /// its name may say anything.
+    name: Option<String>,
+    /// Whether the rule names a full path rather than a file name.
+    by_path: bool,
+}
+
+impl Matched {
+    fn of(application: &Application, profile: Option<&Profile>) -> Self {
+        let text = |name: &Name| {
+            let end = name
+                .iter()
+                .position(|unit| *unit == 0)
+                .unwrap_or(name.len());
+            String::from_utf16_lossy(&name[..end])
+        };
+        Self {
+            name: profile
+                .filter(|profile| profile.predefined != 0)
+                .map(|profile| text(&profile.name)),
+            by_path: text(&application.name).contains(['\\', '/']),
+        }
+    }
+
+    fn note(&self) {
+        let rule = if self.by_path { "path" } else { "file name" };
+        match &self.name {
+            Some(name) => log::info!(target: "argus::gpu",
+                "NVIDIA application profile: \"{name}\" (predefined); rule={rule}"),
+            None => log::info!(target: "argus::gpu",
+                "NVIDIA application profile: user profile; rule={rule}"),
+        }
+    }
+}
 
 // Resolve every entry before initialization, so a partial driver install
 // never leaves an open session. IDs are from NVIDIA's nvapi_interface.h.
@@ -110,6 +163,9 @@ fn read_profile() -> Option<bool> {
         let find = entry!(0xeee5_66b2, Find);
         let global = entry!(0x617b_ff9f, Global);
         let get = entry!(0x73bf_8338, Get);
+        // Only for the log: a driver without it still answers the rest.
+        let info = query(0x61cd_6fd6);
+        let info = (!info.is_null()).then(|| std::mem::transmute::<*const c_void, Info>(info));
 
         let read = |session| {
             if load(session) != 0 {
@@ -120,17 +176,23 @@ fn read_profile() -> Option<bool> {
             app.version = (1 << 16) | size_of::<Application>() as u32;
             // A full path resolves driver-specific matching rules. The
             // application profile already inherits global values.
-            match find(session, name.as_ptr(), &mut profile, &mut app) {
-                0 => {}
-                EXECUTABLE_NOT_FOUND if global(session, &mut profile) == 0 => {}
+            let matched = match find(session, name.as_ptr(), &mut profile, &mut app) {
+                0 => {
+                    let mut about: Profile = std::mem::zeroed();
+                    about.version = (1 << 16) | size_of::<Profile>() as u32;
+                    let found = info.is_some_and(|info| info(session, profile, &mut about) == 0);
+                    Some(Matched::of(&app, found.then_some(&about)))
+                }
+                EXECUTABLE_NOT_FOUND if global(session, &mut profile) == 0 => None,
                 _ => return None,
-            }
-            Some(affects_direct3d(|id| {
+            };
+            let active = affects_direct3d(|id| {
                 let mut setting: Setting = std::mem::zeroed();
                 setting.version = (1 << 16) | size_of::<Setting>() as u32;
                 (get(session, profile, id, &mut setting) == 0 && setting.kind == DWORD)
                     .then_some(setting.current[0])
-            }))
+            });
+            Some((active, matched))
         };
         if initialize() != 0 {
             return None;
@@ -144,7 +206,11 @@ fn read_profile() -> Option<bool> {
             None
         };
         unload();
-        result
+        let (active, matched) = result?;
+        if let Some(matched) = matched {
+            matched.note();
+        }
+        Some(active)
     }
 }
 
@@ -178,6 +244,43 @@ mod tests {
         assert_eq!(size_of::<Application>(), 12296);
         assert_eq!(size_of::<Setting>(), 12320);
         assert_eq!(std::mem::offset_of!(Setting, current), 8220);
+        assert_eq!(size_of::<Profile>(), 4116);
+    }
+
+    /// Issue 572: the log names the driver's own profile that took Argus,
+    /// and how, but not a profile the user named.
+    #[test]
+    fn the_log_names_only_predefined_profiles() {
+        fn name(text: &str) -> Name {
+            let mut name = [0; 2048];
+            for (unit, slot) in text.encode_utf16().zip(name.iter_mut()) {
+                *slot = unit;
+            }
+            name
+        }
+        // SAFETY: both are plain integers and arrays.
+        let mut app: Application = unsafe { std::mem::zeroed() };
+        app.name = name("argus.exe");
+        let mut profile: Profile = unsafe { std::mem::zeroed() };
+        profile.name = name("GOM - Optical Measuring Techniques");
+        profile.predefined = 1;
+        assert_eq!(
+            Matched::of(&app, Some(&profile)),
+            Matched {
+                name: Some("GOM - Optical Measuring Techniques".into()),
+                by_path: false,
+            }
+        );
+        profile.predefined = 0;
+        app.name = name(r"D:\Contoso\Tools\argus.exe");
+        assert_eq!(
+            Matched::of(&app, Some(&profile)),
+            Matched {
+                name: None,
+                by_path: true,
+            }
+        );
+        assert_eq!(Matched::of(&app, None).name, None);
     }
 
     #[test]

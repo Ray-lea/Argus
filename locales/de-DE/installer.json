@@ -28,6 +28,7 @@
   "ArgusUninstalling": "Deinstallation von Argus…",
   "ArgusUninstalled": "Argus wurde deinstalliert",
   "ArgusUninstalledText": "Argus wurde von diesem PC entfernt.",
+  "ArgusPawnIOKept": "Der gemeinsam genutzte Treiber PawnIO bleibt installiert, da andere Software ihn nutzen kann. Wird er nicht mehr benötigt, deinstallieren Sie ihn separat unter Windows-Einstellungen → Apps.",
   "appRunning": "{product} wird ausgeführt. Das Programm schließen und erneut versuchen.",
   "appRunningOkKill": "{product} wird ausgeführt.\nMit OK wird das Programm beendet.",
   "failedToKillApp": "{product} konnte nicht beendet werden. Das Programm schließen und erneut versuchen.",

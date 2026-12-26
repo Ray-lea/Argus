@@ -18,6 +18,8 @@ mod data;
 mod fonts;
 mod hotkey;
 mod language;
+mod name_marks;
+mod plugins;
 mod privilege;
 mod results;
 mod rules;
@@ -25,9 +27,11 @@ mod shortcuts;
 mod startup;
 mod transfer;
 mod update;
+pub(in crate::frontend) use fonts::FontTarget;
 
 pub(in crate::frontend) use animation::AdapterListing;
 pub(in crate::frontend) use cards::BODY_INDENT;
+pub(in crate::frontend) use plugins::PluginPanel;
 
 pub(super) const SECTIONS: [&str; 10] = [
     "language",
@@ -50,7 +54,7 @@ fn section_icon(section: &str) -> &'static str {
         "motion" => "SparkleIcon",
         "data" => "HistoryIcon",
         "ai" => "BotIcon",
-        "rules" => "BoltIcon",
+        "rules" => "RulesIcon",
         "update" => "UpdateIcon",
         "transfer" => "ArchiveIcon",
         _ => "InfoIcon",
@@ -59,11 +63,12 @@ fn section_icon(section: &str) -> &'static str {
 
 /// A short local time for "last checked" (month-day hour:minute).
 pub(super) fn short_time(ms: i64) -> String {
-    let Ok(value) = time::OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000)) else {
+    let Some(value) = time::OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000))
+        .ok()
+        .and_then(crate::regional::local_time)
+    else {
         return label("format.missing");
     };
-    let offset = time::UtcOffset::local_offset_at(value).unwrap_or(time::UtcOffset::UTC);
-    let value = value.to_offset(offset);
     format!(
         "{:02}-{:02} {:02}:{:02}",
         u8::from(value.month()),
@@ -74,8 +79,7 @@ pub(super) fn short_time(ms: i64) -> String {
 }
 
 impl Desktop {
-    /// Settings polls once on arrival; only the rule statistics and the
-    /// state of AI access follow.
+    /// Settings polls once on arrival; only the state of AI access follows.
     pub(in crate::frontend) fn poll_settings(
         &mut self,
         window: &mut Window,
@@ -120,14 +124,8 @@ impl Desktop {
                 cx,
             );
             self.read_graphics_adapters(cx);
+            self.read_plugins(window, cx);
         }
-        self.request(
-            crate::app_command::AppCommand::RuleStats,
-            Some(Answer::RuleStats),
-            crate::app_command::RequestMeta::default(),
-            window,
-            cx,
-        );
         self.request(
             crate::app_command::AppCommand::AiAccessStatus,
             Some(Answer::AiAccess),
@@ -174,15 +172,6 @@ impl Desktop {
             self.nav.located = None;
             changed = true;
         }
-        if self
-            .nav
-            .focus_rule
-            .as_ref()
-            .is_some_and(|(_, at)| at.elapsed() > Duration::from_millis(1600))
-        {
-            self.nav.focus_rule = None;
-            changed = true;
-        }
         changed
     }
 
@@ -191,7 +180,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.nav.located.is_some() || self.nav.focus_rule.is_some() {
+        if self.nav.located.is_some() {
             window.request_animation_frame();
         }
         let pending_update = self.held.updates.get().is_some_and(|status| {
@@ -201,6 +190,7 @@ impl Desktop {
         let sections = SECTIONS
             .into_iter()
             .map(|section| RailSection {
+                headed: true,
                 entry: RailEntry {
                     key: section,
                     name: label(&format!("settings.sections.{section}")),
@@ -241,6 +231,7 @@ impl Desktop {
                     ),
                     [lang_title],
                 ));
+                cards.push(self.plugins_setting(cx));
                 let themes = ["system", "light", "dark"]
                     .map(|value| (value, label(&format!("settings.theme.{value}"))));
                 let theme = String::from(self.held.settings.theme);
@@ -335,6 +326,13 @@ impl Desktop {
                     "settings.userGroups.desc",
                     vec![self.user_grouping_setting(cx)],
                 ));
+                cards.push(self.setting_text(
+                    "groupByType",
+                    "LayersIcon",
+                    "settings.typeGroups.title",
+                    "settings.typeGroups.desc",
+                    vec![self.type_grouping_setting(cx)],
+                ));
                 let hold = self.toggle(
                     "holdOrder",
                     label("settings.holdOrder.title"),
@@ -377,6 +375,7 @@ impl Desktop {
                     [confirm_end_title],
                 ));
                 cards.push(self.leak_setting(window, cx));
+                cards.push(self.name_marks_setting(window, cx));
             }
             "startup" => {
                 let autostart = self.setting_toggle(
@@ -387,13 +386,44 @@ impl Desktop {
                     window,
                     cx,
                 );
-                cards.push(self.setting_text(
-                    "autostart",
-                    "PowerIcon",
-                    "settings.startup.autostart.title",
-                    "settings.startup.autostart.desc",
-                    vec![autostart],
-                ));
+                if self.portable() {
+                    let title = label("settings.startup.autostart.title");
+                    let desc = label("settings.startup.autostart.desc");
+                    let note = label("settings.startup.autostart.portableNote");
+                    let p = self.nav.palette;
+                    cards.push(SectionCard::new(
+                        self.setting(
+                            "autostart",
+                            self.glyph("PowerIcon"),
+                            title.clone(),
+                            Some(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(2.))
+                                    .child(desc.clone())
+                                    .child(
+                                        div()
+                                            .text_size(theme::font(12.))
+                                            .text_color(p.muted)
+                                            .child(note.clone()),
+                                    )
+                                    .into_any_element(),
+                            ),
+                            None,
+                            vec![autostart],
+                        ),
+                        [title, desc, note],
+                    ));
+                } else {
+                    cards.push(self.setting_text(
+                        "autostart",
+                        "PowerIcon",
+                        "settings.startup.autostart.title",
+                        "settings.startup.autostart.desc",
+                        vec![autostart],
+                    ));
+                }
                 cards.push(self.start_page_setting(cx));
                 // The tray's settings are on the Components page.
                 cards.push(self.components_link(cx));
@@ -435,6 +465,9 @@ impl Desktop {
                     cards.push(self.sensors_card(window, cx));
                 }
                 cards.push(self.task_manager_card(cx));
+                if self.portable() {
+                    cards.push(self.portable_cleanup_card(cx));
+                }
             }
             "motion" => {
                 let window_motion = self.toggle(
@@ -460,6 +493,30 @@ impl Desktop {
                     "settings.motion.window.desc",
                     vec![window_motion],
                 ));
+                // The Task Manager entries fade in only with the window fades on;
+                // the choice is kept while they are off.
+                use crate::frontend::backend::TASK_MANAGER_FADE;
+                let task_manager_fade = self.toggle(
+                    "task-manager-fade",
+                    label("settings.motion.taskManager.title"),
+                    self.prefs.get::<bool>(TASK_MANAGER_FADE, false),
+                    false,
+                    |this, on, window, cx| {
+                        this.preference(TASK_MANAGER_FADE, json!(on), window, cx);
+                    },
+                    window,
+                    cx,
+                );
+                cards.push(
+                    self.setting_text(
+                        "taskManagerFade",
+                        "KeyboardIcon",
+                        "settings.motion.taskManager.title",
+                        "settings.motion.taskManager.desc",
+                        vec![task_manager_fade],
+                    )
+                    .folded("taskManagerFade", crate::window_motion::enabled()),
+                );
                 let motion = self.motion_toggle("ui-motion", window, cx);
                 cards.push(self.setting_text(
                     "uiMotion",
@@ -517,7 +574,7 @@ impl Desktop {
             }
             "data" => self.data_cards(&mut cards, window, cx),
             "ai" => self.ai_cards(&mut cards, window, cx),
-            "rules" => self.rule_cards(&mut cards, window, cx),
+            "rules" => cards.push(self.rules_setting(cx)),
             "update" => self.update_cards(&mut cards, window, cx),
             "transfer" => self.transfer_cards(&mut cards, cx),
             _ => {}

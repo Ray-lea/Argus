@@ -67,14 +67,6 @@
     },
     "done": "The memory priority of {name} has been set to “{priority}”."
   },
-  "cpuSets": {
-    "failed": "Couldn't change the cores {name} runs on. {error}",
-    "partial": {
-      "one": "Changed the cores of {count} process; {failed} couldn't be changed: {error}",
-      "other": "Changed the cores of {count} processes; {failed} couldn't be changed: {error}"
-    },
-    "done": "The default cores of {name} have been set to “{priority}”."
-  },
   "efficiency": {
     "on": {
       "failed": "Couldn't turn on Efficiency mode for {name}. {error}",
@@ -220,13 +212,6 @@
         "other": "The memory priority of {count} processes has been set to “{priority}”."
       }
     },
-    "cpuSets": {
-      "failed": "Couldn't change the cores the selected processes run on. {error}",
-      "done": {
-        "one": "The default cores of {count} process have been set to “{priority}”.",
-        "other": "The default cores of {count} processes have been set to “{priority}”."
-      }
-    },
     "efficiency": {
       "on": {
         "failed": "Couldn't turn on Efficiency mode for the selected processes. {error}",
@@ -242,6 +227,14 @@
           "other": "Turned off Efficiency mode for {count} processes."
         }
       }
+    },
+    "cores": {
+      "failed": "Couldn't change the cores the selected processes run on. {error}",
+      "done": "The selected processes now use these cores: {cores}.",
+      "lifted": "The selected processes can use all cores again.",
+      "undone": "The change of cores for the selected processes was undone.",
+      "held": "Another limit also applies to some of the selected processes. Cores they can actually use: {cores}.",
+      "confined": "The affinity limit of the selected processes was removed, but some can only use cores of their current processor group until they are restarted."
     }
   },
   "window": {
@@ -261,5 +254,17 @@
     "refused": "Argus doesn't allow this operation on this process.",
     "notFound": "The process has already exited.",
     "notFoundNamed": "{name} has already exited."
+  },
+  "cores": {
+    "failed": "Couldn't change the cores {name} runs on. {error}",
+    "partial": {
+      "one": "Changed the cores of {count} process; {failed} couldn't be changed: {error}",
+      "other": "Changed the cores of {count} processes; {failed} couldn't be changed: {error}"
+    },
+    "done": "{name} now uses these cores: {cores}.",
+    "lifted": "{name} can use all cores again.",
+    "undone": "The change of cores for {name} was undone.",
+    "held": "Another limit also applies to {name}. Cores it can actually use: {cores}.",
+    "confined": "The affinity limit of {name} was removed, but it can only use cores of its current processor group until it is restarted."
   }
 }

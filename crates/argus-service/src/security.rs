@@ -286,8 +286,11 @@ pub fn pipe_descriptor(owner: &str) -> Result<Descriptor> {
     ))
 }
 
+/// The service folder's permissions. The guide restores the same ones.
+const DIRECTORY_SDDL: &str = "O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)";
+
 pub fn directory_descriptor() -> Result<Descriptor> {
-    Descriptor::new("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)")
+    Descriptor::new(DIRECTORY_SDDL)
 }
 
 /// An installation folder outside Program Files: what Program Files hands
@@ -428,30 +431,12 @@ impl PathError {
 }
 
 fn classify_protected_path(path: &Path, install_dir: &Path) -> Option<UnsafeTarget> {
-    let legacy = install_dir
-        .parent()
-        .map(|parent| parent.join(crate::util::LEGACY_RUNTIME));
-    classify_protected_path_in(path, install_dir, legacy.as_deref())
-}
-
-fn classify_protected_path_in(
-    path: &Path,
-    root: &Path,
-    legacy: Option<&Path>,
-) -> Option<UnsafeTarget> {
-    match path_relation(path, root) {
+    match path_relation(path, install_dir) {
         Some(false) => return Some(UnsafeTarget::ProtectedDir),
         Some(true) => return Some(UnsafeTarget::ProtectedItem),
         None => {}
     }
-    if let Some(legacy) = legacy {
-        match path_relation(path, legacy) {
-            Some(false) => return Some(UnsafeTarget::LegacyRuntimeDir),
-            Some(true) => return Some(UnsafeTarget::LegacyRuntimeItem),
-            None => {}
-        }
-    }
-    if let Some(programs) = root.parent()
+    if let Some(programs) = install_dir.parent()
         && path_relation(path, programs) == Some(false)
     {
         return Some(UnsafeTarget::ProgramFiles);
@@ -806,6 +791,43 @@ pub(crate) mod tests {
         }
     }
 
+    /// The guide has readers write these permissions to Program Files and to
+    /// the service folder: a slip in either language locks them out of their
+    /// programs, or leaves the folder refused.
+    #[test]
+    fn the_guide_restores_permissions_the_checks_accept() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let restored = |guide: &str| -> Vec<String> {
+            let text = std::fs::read_to_string(root.join(guide)).unwrap();
+            text.lines()
+                .filter_map(|line| {
+                    line.strip_prefix("$acl.SetSecurityDescriptorSddlForm(\"")?
+                        .strip_suffix("\", \"Owner, Access\")")
+                })
+                .map(str::to_owned)
+                .collect()
+        };
+        let guide = restored("docs/guide/troubleshooting.md");
+        assert_eq!(guide, restored("docs-en/guide/troubleshooting.md"));
+        let [programs, service] = guide.as_slice() else {
+            panic!("the guide restores {} folders", guide.len());
+        };
+        assert_eq!(service, DIRECTORY_SDDL);
+        for sddl in &guide {
+            for hold in [Hold::Parent, Hold::Content] {
+                assert_eq!(inspect_acl_mask(sddl, hold.mask()), Ok(()));
+            }
+        }
+        // Installers write through what new folders inherit from Program Files.
+        for entry in [
+            "(A;OICIIO;GA;;;SY)",
+            "(A;OICIIO;GA;;;BA)",
+            "(A;OICIIO;GXGR;;;BU)",
+        ] {
+            assert!(programs.contains(entry), "{entry}");
+        }
+    }
+
     #[test]
     fn folders_above_an_installation_may_let_others_add_but_not_replace() {
         let mask = |hold: Hold| hold.mask();
@@ -947,7 +969,6 @@ pub(crate) mod tests {
     #[test]
     fn protected_paths_encode_their_exact_location_and_failure_reason() {
         let root = Path::new(r"C:\Program Files\Argus Privileged");
-        let legacy = Path::new(r"C:\Program Files\Argus Runtime");
         for (path, expected) in [
             (r"C:\Program Files", Some(UnsafeTarget::ProgramFiles)),
             (r"c:\program files", Some(UnsafeTarget::ProgramFiles)),
@@ -967,20 +988,12 @@ pub(crate) mod tests {
                 r"C:\Program Files\Argus Privileged\runtime\dev.argus\S-1-5-21-1-2-3-1001",
                 Some(UnsafeTarget::ProtectedItem),
             ),
-            (
-                r"C:\Program Files\Argus Runtime",
-                Some(UnsafeTarget::LegacyRuntimeDir),
-            ),
-            (
-                r"C:\Program Files\Argus Runtime\dev.argus\S-1-5-21-1-2-3-1001",
-                Some(UnsafeTarget::LegacyRuntimeItem),
-            ),
             (r"C:\Program Files\Other App", None),
             (r"C:\Program Files\Argus Privileged 2", None),
             (r"D:\Tools\Argus", None),
         ] {
             assert_eq!(
-                classify_protected_path_in(Path::new(path), root, Some(legacy)),
+                classify_protected_path(Path::new(path), root),
                 expected,
                 "{path}"
             );

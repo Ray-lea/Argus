@@ -7,13 +7,12 @@ use std::time::Instant;
 
 use argus_core::monitors::{DeskStyle, Metric, Reading, TaskbarStyle, Thresholds, ValueFormat};
 use argus_core::tr;
-use serde_json::Value;
 
 use crate::heat::{Bounds, DISK_WARNING, GPU_HOT, HIGH, Heat, LOW_BATTERY, Level};
 use crate::model;
 use crate::sensor_gap::SensorGap;
 use crate::taskbar_layout::{Cell as TaskbarCell, Group as TaskbarGroup, Tone as TaskbarTone};
-use crate::units::{ByteUnit, ByteUnitExt, GIGA};
+use crate::units::{ByteUnit, ByteUnitExt, GIGA, status_uptime, watts};
 use crate::value_format;
 pub use crate::value_format::{Figure, Recent, Unit};
 
@@ -23,7 +22,7 @@ pub const MARGIN: f32 = 24.;
 /// Off every display: where the window is laid out before it first shows.
 pub const AWAY: i32 = -32000;
 /// An idle disk's or adapter's curve stays low below this rate, 1 MB/s.
-const RATE_FLOOR: f64 = 1_048_576.;
+pub const RATE_FLOOR: f64 = 1_048_576.;
 /// How many samples a taskbar curve shows.
 const CURVE: usize = 40;
 /// How many samples a desktop monitor curve shows.
@@ -34,11 +33,28 @@ pub const CURVE_SAMPLES: usize = 60;
 pub type Curve = Vec<Vec<f32>>;
 
 // ---- Stable device keys ---------------------------------------------------------
+//
+// What a hidden device or a monitor's reading is remembered by. Not its place
+// in the list, its drive number or its adapter LUID: those change when it is
+// plugged in again, when another device comes before it or when Windows
+// restarts. Preferences and monitor settings keep these strings.
 
-pub fn disk_key(info: &argus_core::hardware::DiskInfo) -> String {
-    format!("disk:{}|{}|{}", info.bus, info.model, info.size)
+/// Bus component of a persisted disk key. Keep iSCSI under the former
+/// catch-all bus name so existing monitor readings and rail preferences match.
+fn disk_key_bus(bus: &str) -> &str {
+    if bus == "iscsi" { "other" } else { bus }
 }
 
+pub fn disk_key(info: &argus_core::hardware::DiskInfo) -> String {
+    format!(
+        "disk:{}|{}|{}",
+        disk_key_bus(info.bus),
+        info.model,
+        info.size
+    )
+}
+
+/// The connection name tells two ports of one adapter model apart.
 pub fn nic_key(info: &argus_core::hardware::NicInfo) -> String {
     format!("nic:{}|{}", info.description, info.name)
 }
@@ -61,32 +77,8 @@ pub fn battery_key(bat: &argus_core::hardware::BatteryInfo) -> String {
     format!("bat:{}|{}", bat.name, bat.serial)
 }
 
-fn field<'a>(info: &'a Value, name: &str) -> &'a str {
-    info[name].as_str().unwrap_or_default()
-}
-
-/// What a hidden device is remembered by. Not its place in the list, its
-/// drive number or its adapter LUID: those change when it is plugged in
-/// again, when another device comes before it or when Windows restarts.
-pub fn stable_key(kind: &str, info: &Value) -> String {
-    match kind {
-        "disk" => format!(
-            "disk:{}|{}|{}",
-            field(info, "bus"),
-            field(info, "model"),
-            info["size"].as_u64().unwrap_or(0)
-        ),
-        // The connection name tells two ports of one adapter model apart.
-        "network" => format!("nic:{}|{}", field(info, "description"), field(info, "name")),
-        "gpu" => format!("gpu:{}", field(info, "name")),
-        "npu" => format!("npu:{}", field(info, "name")),
-        "battery" => format!("bat:{}|{}", field(info, "name"), field(info, "serial")),
-        other => other.to_owned(),
-    }
-}
-
-/// Devices alike in everything `stable_key` reads (two drives of one model)
-/// are told apart by their order: "…", "…#1", "…#2".
+/// Devices whose keys come out alike (two drives of one model) are told apart
+/// by their order: "…", "…#1", "…#2".
 pub fn distinct(keys: Vec<String>) -> Vec<String> {
     let mut seen: HashMap<String, usize> = HashMap::new();
     keys.into_iter()
@@ -103,28 +95,6 @@ pub fn distinct(keys: Vec<String>) -> Vec<String> {
 }
 
 // ---- Metric & Device catalog ----------------------------------------------------
-
-fn watts(value: f64) -> String {
-    if value > 0. && value < 1. {
-        crate::regional::number!("{value:.3}")
-    } else if value < 10. {
-        crate::regional::number!("{value:.1}")
-    } else {
-        format!("{}", value.round())
-    }
-}
-
-fn status_uptime(seconds: f64) -> String {
-    let s = seconds as u64;
-    let (days, hours, minutes) = (s / 86400, s % 86400 / 3600, s % 3600 / 60);
-    if days > 0 {
-        tr!("format.uptime.days", days = days, hours = hours)
-    } else if hours > 0 {
-        tr!("format.uptime.hours", hours = hours, minutes = minutes)
-    } else {
-        tr!("format.uptime.minutes", minutes = minutes, seconds = s % 60)
-    }
-}
 
 /// A metric's name in settings and texts (`components.metric.*`).
 pub fn metric_key(metric: Metric) -> &'static str {
@@ -156,7 +126,7 @@ pub fn metric_key(metric: Metric) -> &'static str {
 }
 
 /// The kind of device a metric reads when it reads one of several, as the
-/// performance page names it (`stable_key`).
+/// performance page names it.
 pub fn device_kind(metric: Metric) -> Option<&'static str> {
     match metric {
         Metric::Gpu
@@ -695,6 +665,9 @@ pub struct Gauge {
     /// Its name on the desktop monitor: the metric's, or the device's with
     /// the metric's.
     pub name: String,
+    /// The name of the device it reads where it names one of several; empty
+    /// for the default device's.
+    pub device: String,
     /// Before a single value on the taskbar, and before the marks of a
     /// device's rates there.
     pub short: String,
@@ -877,7 +850,7 @@ pub fn gauges(
         )
     };
     let revolutions = |rpm: Option<f64>| {
-        let rpm = finite(rpm).filter(|rpm| *rpm > 0.);
+        let rpm = finite(rpm);
         single(
             rpm.map(|rpm| format!("{rpm:.0} RPM")),
             "8888 RPM".into(),
@@ -955,6 +928,12 @@ pub fn gauges(
                         };
                         (wanted, list.iter().find(|device| device.key == wanted))
                     });
+            let device_name = device
+                .as_ref()
+                .map(|(wanted, found)| {
+                    found.map_or_else(|| absent_name(wanted), |device| device.name.clone())
+                })
+                .unwrap_or_default();
             let (name, short) = match &device {
                 // A pair of rates goes by its marks alone.
                 None if paired(metric) => (
@@ -965,15 +944,14 @@ pub fn gauges(
                     argus_core::i18n::text(&format!("components.metric.{key}.name")),
                     argus_core::i18n::text(&format!("components.metric.{key}.short")),
                 ),
-                Some((wanted, found)) => {
-                    let device_name = found.map_or_else(|| absent_name(wanted), |d| d.name.clone());
+                Some((_, found)) => {
                     // A fan has one reading, which its name says.
                     let name = if paired(metric) || metric == Metric::BoardFan {
-                        device_name
+                        device_name.clone()
                     } else {
                         tr!(
                             "components.metric.onDevice",
-                            device = device_name,
+                            device = device_name.clone(),
                             metric =
                                 argus_core::i18n::text(&format!("components.metric.{key}.option"))
                         )
@@ -1033,7 +1011,7 @@ pub fn gauges(
                 ),
                 Metric::Memory => percent(system.and_then(|s| {
                     let total = s.mem_total as f64;
-                    (total > 0.).then(|| s.mem_used as f64 / total * 100.)
+                    (total > 0.).then_some(s.mem_used as f64 / total * 100.)
                 })),
                 Metric::MemoryUsed => {
                     let total = system.map_or(0., |s| s.mem_total as f64);
@@ -1067,7 +1045,7 @@ pub fn gauges(
                 ),
                 Metric::GpuMemory => percent(gpu.and_then(|gpu| {
                     let total = gpu.info.dedicated_total as f64;
-                    (total > 0.).then(|| gpu.dedicated_used as f64 / total * 100.)
+                    (total > 0.).then_some(gpu.dedicated_used as f64 / total * 100.)
                 })),
                 Metric::GpuClock => gigahertz(gpu.and_then(|gpu| gpu.clock_mhz.map(f64::from))),
                 Metric::GpuPower => match gpu {
@@ -1093,12 +1071,13 @@ pub fn gauges(
                     gpu => watts_shown(gpu.and_then(|gpu| gpu.board_power.map(f64::from))),
                 },
                 Metric::GpuFan => revolutions(gpu.and_then(|gpu| gpu.fan_rpm.map(f64::from))),
-                // The fastest of them without one named.
+                // The fastest of them without one named; one at rest has no
+                // reading.
                 Metric::BoardFan => revolutions(
                     fan_list
                         .iter()
                         .map(|fan| f64::from(fan.rpm))
-                        .filter(|rpm| rpm.is_finite())
+                        .filter(|rpm| rpm.is_finite() && *rpm > 0.)
                         .reduce(f64::max),
                 ),
                 Metric::Disk => pair(
@@ -1367,6 +1346,7 @@ pub fn gauges(
             Gauge {
                 reading: reading.clone(),
                 name,
+                device: device_name,
                 short,
                 parts: shown.parts,
                 fraction: shown.fraction,
@@ -1442,9 +1422,9 @@ pub fn write_values(
 }
 
 /// The processor, memory and the network's rates at made-up values,
-/// written as by default (rates in bits when `bits`): what a choice of
-/// format is shown on.
-pub fn format_sample(bits: bool) -> Vec<Gauge> {
+/// written as by default (rates in bits when `bits`).
+#[cfg(test)]
+fn format_sample(bits: bool) -> Vec<Gauge> {
     let readings = [Metric::Cpu, Metric::Memory, Metric::Network].map(Reading::from);
     let mut sample = gauges(None, &readings, bits, &Thresholds::default());
     let rate = Unit::Rate { bits };
@@ -1650,7 +1630,8 @@ pub fn tone(metric: Metric) -> TaskbarTone {
 /// power where Windows meters none, the memory modules' temperature, the
 /// motherboard's fans, and the temperature of an Intel processor's graphics. `gap` is why a value they give is missing
 /// (`SensorGap::for_missing`): none while they start, which keeps "—", as
-/// does a missing sample.
+/// does a missing sample. The memory modules' temperature goes by their
+/// own sensors' state (`memory_temperature_gap`).
 pub fn mark_sensor_gaps(
     gauges: &mut [Gauge],
     snapshot: Option<&argus_core::Snapshot>,
@@ -1661,8 +1642,14 @@ pub fn mark_sensor_gaps(
     };
     let missing = argus_core::i18n::text("format.missing");
     let word = argus_core::i18n::text(gap.word());
+    let memory_word = memory_temperature_gap(&snapshot.hardware, gap)
+        .map(|gap| argus_core::i18n::text(gap.word()));
     let gpus = devices(Some(snapshot), "gpu");
     for gauge in gauges {
+        let word = match gauge.reading.metric {
+            Metric::MemoryTemperature => memory_word.as_ref(),
+            _ => Some(&word),
+        };
         let sensed = match gauge.reading.metric {
             Metric::GpuTemperature => match gauge.reading.device.as_deref() {
                 None => main_gpu(&snapshot.hardware),
@@ -1677,10 +1664,42 @@ pub fn mark_sensor_gaps(
         if let [part] = gauge.parts.as_mut_slice()
             && sensed
             && part.text == missing
+            && let Some(word) = word
         {
-            part.text.clone_from(&word);
+            part.text.clone_from(word);
             part.quiet = true;
         }
+    }
+}
+
+/// Why the memory modules' temperature is missing, given why the kernel
+/// sensors' values are (`gap`): once they read, what the memory sensors
+/// said of it. A frame still on its way, or a read that failed this once,
+/// keeps the dash. Taken from the CPU's sensors alone, every such gap read
+/// "unsupported", and the taskbar went back and forth between it and the
+/// temperature.
+fn memory_temperature_gap(
+    hardware: &argus_core::hardware::Hardware,
+    gap: SensorGap,
+) -> Option<SensorGap> {
+    use argus_core::hardware::SensorState;
+    let Some(cpu) = hardware
+        .cpu_sensors
+        .as_ref()
+        .filter(|cpu| gap == SensorGap::Unsupported && cpu.state == SensorState::Ready)
+    else {
+        return Some(gap);
+    };
+    let Some(memory) = hardware.memory_sensors.as_deref() else {
+        // A privileged service from before the memory sensors reads none.
+        return (!cpu.memory_snapshot_available).then_some(SensorGap::Unsupported);
+    };
+    match memory.temperature_state {
+        SensorState::Unsupported => Some(SensorGap::Unsupported),
+        state @ (SensorState::ServiceUnavailable
+        | SensorState::DriverUnavailable
+        | SensorState::ModuleRejected) => Some(SensorGap::Failing(state)),
+        SensorState::Pending | SensorState::NoData | SensorState::Ready => None,
     }
 }
 
@@ -1706,6 +1725,12 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                 history: timeline
                     .zip(gauge.trend.as_ref())
                     .map(|(timeline, trend)| history(timeline, trend))
+                    .unwrap_or_default(),
+                pair: gauge
+                    .pair
+                    .as_ref()
+                    .zip(timeline)
+                    .map(|(pair, timeline)| pair_history(timeline, pair, CURVE))
                     .unwrap_or_default(),
                 cells: match gauge.parts.as_slice() {
                     [part] => vec![TaskbarCell {
@@ -1786,6 +1811,7 @@ pub fn with_swapped(
     for (group, gauge) in groups.iter_mut().zip(gauges) {
         if group.cells.len() == 2 && swapped.contains(&gauge.reading.text()) {
             group.cells.reverse();
+            group.pair.reverse();
         }
     }
     groups
@@ -1793,13 +1819,22 @@ pub fn with_swapped(
 
 /// What each of `gauges` goes by on the taskbar in `style` on `rows` rows
 /// without a name of its own: a single value's parameter after a reading of
-/// its device ("Temp"), else its short name ("CPU"); in labels, by where it
-/// stands, a column's first name naming its device (issue #553); a pair's
-/// short name, before its rates' marks (none for every disk or adapter).
+/// its device ("Temp"), else its short name ("CPU"); in labels and graphs,
+/// by where it stands, a column's first name naming its device (issue #553);
+/// a pair's short name, before its rates' marks (none for every disk or
+/// adapter).
 pub fn usual_names(gauges: &[Gauge], style: TaskbarStyle, rows: u8) -> Vec<String> {
     let groups = taskbar_groups(gauges, None);
+    // Graphs lays readings out like labels, on two rows whatever is chosen.
+    let rows = if style == TaskbarStyle::Graphs {
+        2
+    } else {
+        usize::from(rows).clamp(1, 2)
+    };
     let placed = match style {
-        TaskbarStyle::Labels => crate::taskbar_layout::label_tags(&groups, usize::from(rows)),
+        TaskbarStyle::Labels | TaskbarStyle::Graphs => {
+            crate::taskbar_layout::label_tags(&groups, rows)
+        }
         _ => vec![None; groups.len()],
     };
     groups
@@ -1842,6 +1877,10 @@ pub fn panel_width(style: DeskStyle) -> f32 {
         // Two tiles a row, each with room beside its ring for a name of
         // six characters ("磁盘活动时间").
         DeskStyle::Gauges => 336.,
+        // What they start at: tiles take the width chosen, the matrix as
+        // much as its readings do.
+        DeskStyle::Tiles => 336.,
+        DeskStyle::Matrix => 268.,
     }
 }
 
@@ -1920,12 +1959,12 @@ mod tests {
     use super::*;
     use crate::taskbar_layout::Tone as TaskbarTone;
     use argus_core::hardware::{
-        BatteryStats, CpuFanReading, CpuPower, CpuSensors, DiskInfo, DiskStats, GpuDetails,
-        GpuInfo, GpuStats, Hardware, MemorySensors, MemoryTemperature, NicInfo, NicStats,
+        BatteryInfo, BatteryStats, CpuFanReading, CpuPower, CpuSensors, DiskInfo, DiskStats,
+        GpuDetails, GpuInfo, GpuStats, Hardware, MemorySensors, MemoryTemperature, NicInfo,
+        NicStats, NpuStats,
     };
     use argus_core::monitors::{Decimals, Limit};
     use argus_core::{Snapshot, SystemStats};
-    use serde_json::json;
     use std::sync::Arc;
 
     /// The gauges with the built-in limits.
@@ -2135,34 +2174,44 @@ mod tests {
 
     #[test]
     fn a_device_is_remembered_by_what_survives_replugging_and_restarts() {
-        let disk = |index: u64| {
-            json!({"index": index, "model": "Portable SSD", "size": 1000, "bus": "usb",
-                "removable": true, "volumes": ["E:"]})
-        };
-        assert_eq!(stable_key("disk", &disk(2)), stable_key("disk", &disk(5)));
-        assert_eq!(stable_key("disk", &disk(2)), "disk:usb|Portable SSD|1000");
-        let nic = |luid: &str, name: &str| json!({"id": luid, "name": name, "description": "Tunnel Adapter"});
+        // Preferences and monitor settings hold these strings: a change here
+        // would forget the saved choices.
+        for (index, volume) in [(2, "E:"), (5, "F:")] {
+            let disk = disk_info(index, "usb", "Portable SSD", 1000, vec![volume.into()]);
+            assert_eq!(disk_key(&disk), "disk:usb|Portable SSD|1000");
+        }
+        let iscsi = disk_info(2, "iscsi", "SYNOLOGY Storage", 4_398_046_511_104, vec![]);
         assert_eq!(
-            stable_key("network", &nic("1688849860263936", "Tunnel")),
-            stable_key("network", &nic("1688849877041152", "Tunnel"))
+            disk_key(&iscsi),
+            "disk:other|SYNOLOGY Storage|4398046511104"
         );
-        assert_ne!(
-            stable_key("network", &nic("1", "Ethernet")),
-            stable_key("network", &nic("2", "Ethernet 2"))
-        );
-        let gpu = |luid: &str| json!({"id": luid, "name": "Graphics Adapter"});
+        for luid in ["1688849860263936", "1688849877041152"] {
+            let nic = nic_info(luid, "Tunnel", "Tunnel Adapter");
+            assert_eq!(nic_key(&nic), "nic:Tunnel Adapter|Tunnel");
+            let mut gpu = GpuInfo::default();
+            gpu.id = luid.into();
+            gpu.name = "Graphics Adapter".into();
+            assert_eq!(gpu_key(&gpu), "gpu:Graphics Adapter");
+            let npu = NpuStats {
+                id: luid.into(),
+                name: "Neural Adapter".into(),
+                util: None,
+            };
+            assert_eq!(npu_key(&npu), "npu:Neural Adapter");
+            let battery = BatteryInfo {
+                id: luid.into(),
+                name: "Primary".into(),
+                serial: "0042".into(),
+                ..Default::default()
+            };
+            assert_eq!(battery_key(&battery), "bat:Primary|0042");
+        }
+        // Two ports of one adapter model.
         assert_eq!(
-            stable_key("gpu", &gpu("71234")),
-            stable_key("gpu", &gpu("98765"))
+            nic_key(&nic_info("1", "Ethernet 2", "Tunnel Adapter")),
+            "nic:Tunnel Adapter|Ethernet 2"
         );
-        let npu = |luid: &str| json!({"id": luid, "name": "Neural Adapter", "util": null});
-        assert_eq!(
-            stable_key("npu", &npu("71234")),
-            stable_key("npu", &npu("98765"))
-        );
-        assert_eq!(stable_key("npu", &npu("71234")), "npu:Neural Adapter");
-        assert_eq!(stable_key("cpu", &json!(null)), "cpu");
-        assert_eq!(stable_key("memory", &json!(null)), "memory");
+        assert_eq!(fan_key(3), "fan:3");
     }
 
     #[test]
@@ -2616,12 +2665,14 @@ mod tests {
         // names the device.
         assert_eq!(power(TaskbarStyle::Labels, 1), text("gpuPower.tag"));
         assert_eq!(power(TaskbarStyle::Capsules, 2), text("gpuPower.tag"));
+        // Graphs lays out like labels on two rows, whatever rows say.
+        assert_eq!(power(TaskbarStyle::Graphs, 2), text("gpuPower.short"));
+        assert_eq!(power(TaskbarStyle::Graphs, 1), text("gpuPower.short"));
         // Under the GPU's share it goes by its own name on two rows too.
         let under = gauges(Some(&snap), &plain(&[Metric::Gpu, Metric::GpuPower]), false);
-        assert_eq!(
-            usual_names(&under, TaskbarStyle::Labels, 2)[1],
-            text("gpuPower.tag")
-        );
+        for style in [TaskbarStyle::Labels, TaskbarStyle::Graphs] {
+            assert_eq!(usual_names(&under, style, 2)[1], text("gpuPower.tag"));
+        }
     }
 
     #[test]
@@ -2939,6 +2990,30 @@ mod tests {
     ];
 
     #[test]
+    fn a_gpu_fan_at_rest_reads_zero_and_a_board_fan_nothing() {
+        crate::catalog::register();
+        let mut sample = sensed();
+        sample.hardware.gpus[1].fan_rpm = Some(0);
+        for fan in &mut sample.hardware.cpu_sensors.as_mut().unwrap().board_fans {
+            fan.rpm = 0.;
+        }
+        let read = |sample: &Snapshot| {
+            gauges(
+                Some(sample),
+                &plain(&[Metric::GpuFan, Metric::BoardFan]),
+                false,
+            )
+            .iter()
+            .map(|gauge| texts(gauge)[0].to_owned())
+            .collect::<Vec<_>>()
+        };
+        let missing = argus_core::i18n::text("format.missing");
+        assert_eq!(read(&sample), ["0 RPM".to_owned(), missing.to_string()]);
+        sample.hardware.gpus[1].fan_rpm = None;
+        assert_eq!(read(&sample)[0], missing.to_string());
+    }
+
+    #[test]
     fn hot_spots_memory_temperatures_and_board_fans_read_the_sample() {
         let sample = sensed();
         let mut readings = plain(&SENSED);
@@ -2970,7 +3045,59 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_memory_temperature_says_what_its_sensors_said() {
+        use argus_core::hardware::SensorState;
+        let readings = plain(&[Metric::MemoryTemperature, Metric::CpuTemperature]);
+        let word = |gap: SensorGap| argus_core::i18n::text(gap.word());
+        let dash = argus_core::i18n::text("format.missing");
+        let shown = |memory: Option<SensorState>, service: bool, gap| {
+            let mut sample = snapshot();
+            let cpu = sample.hardware.cpu_sensors.as_mut().unwrap();
+            cpu.state = SensorState::Ready;
+            cpu.package_celsius = None;
+            cpu.memory_snapshot_available = service;
+            sample.hardware.memory_sensors = memory.map(|state| {
+                Arc::new(MemorySensors {
+                    temperature_state: state,
+                    ..Default::default()
+                })
+            });
+            let mut shown = gauges(Some(&sample), &readings, false);
+            mark_sensor_gaps(&mut shown, Some(&sample), Some(gap));
+            let part = &shown[0].parts[0];
+            // The CPU's temperature still goes by the CPU's sensors.
+            assert_eq!(shown[1].parts[0].text, word(gap));
+            (part.text.clone(), part.quiet)
+        };
+        let unsupported = SensorGap::Unsupported;
+        // No frame yet, or none young enough: a dash, not "unsupported".
+        assert_eq!(shown(None, true, unsupported), (dash.clone(), false));
+        // A read that failed this once, or one still to come.
+        for state in [SensorState::NoData, SensorState::Pending] {
+            assert_eq!(shown(Some(state), true, unsupported), (dash.clone(), false));
+        }
+        // No sensor on these modules, or a service that reads none.
+        assert_eq!(
+            shown(Some(SensorState::Unsupported), true, unsupported),
+            (word(unsupported), true)
+        );
+        assert_eq!(shown(None, false, unsupported), (word(unsupported), true));
+        // The driver standing in the way.
+        let failing = SensorGap::Failing(SensorState::DriverUnavailable);
+        assert_eq!(
+            shown(Some(SensorState::DriverUnavailable), true, unsupported),
+            (word(failing), true)
+        );
+        // Sensors off say so whatever the last frame was.
+        assert_eq!(
+            shown(Some(SensorState::NoData), true, SensorGap::Off),
+            (word(SensorGap::Off), true)
+        );
+    }
+
+    #[test]
     fn a_fan_keeps_its_number_while_it_stands_still() {
+        crate::catalog::register();
         let fan = Reading {
             metric: Metric::BoardFan,
             device: Some(fan_key(1)),
@@ -3078,7 +3205,7 @@ mod tests {
     #[test]
     fn a_curve_follows_the_timeline_and_scales_to_its_reading() {
         let mut timeline = model::Timeline::new();
-        let at = |time: i64, cpu: f32, rx: u64| Snapshot {
+        let at = |time: i64, cpu: f32, rx: u64, tx: u64| Snapshot {
             timestamp: time,
             system: SystemStats {
                 cpu,
@@ -3090,20 +3217,20 @@ mod tests {
                 nics: vec![NicStats {
                     info: nic_info("1", "WLAN", ""),
                     rx,
-                    tx: 0,
+                    tx,
                 }],
                 ..Default::default()
             },
             ..Default::default()
         };
-        for (time, cpu, rx) in [
-            (1000, 10., 0),
-            (2000, 50., 2_097_152),
-            (3000, 30., 4_194_304),
+        for (time, cpu, rx, tx) in [
+            (1000, 10., 0, 0),
+            (2000, 50., 2_097_152, 1_048_576),
+            (3000, 30., 4_194_304, 0),
         ] {
-            timeline.push(&at(time, cpu, rx), 1000.);
+            timeline.push(&at(time, cpu, rx, tx), 1000.);
         }
-        let latest = at(3000, 30., 4_194_304);
+        let latest = at(3000, 30., 4_194_304, 0);
         let shown = gauges(
             Some(&latest),
             &plain(&[Metric::Cpu, Metric::Network]),
@@ -3111,7 +3238,18 @@ mod tests {
         );
         let groups = taskbar_groups(&shown, Some(&timeline));
         assert_eq!(groups[0].history, [0.1, 0.5, 0.3]);
-        assert_eq!(groups[1].history, [0., 0.5, 1.]);
+        assert_eq!(groups[1].history, [0., 0.75, 1.]);
+        // The network's two rates keep their own curves, scaled together:
+        // the same span as the merged rate, not each series' own peak.
+        // Received comes first on the taskbar, and swapping the pair turns
+        // them over.
+        assert_eq!(groups[1].pair, [vec![0., 0.5, 1.], vec![0., 0.25, 0.]]);
+        let swapped = with_swapped(
+            groups.clone(),
+            &shown,
+            &std::collections::BTreeSet::from(["network".to_owned()]),
+        );
+        assert_eq!(swapped[1].pair, [vec![0., 0.25, 0.], vec![0., 0.5, 1.]]);
     }
 
     #[test]

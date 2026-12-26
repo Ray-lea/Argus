@@ -1,5 +1,5 @@
 {
-  "about": "检查指针悬停时进程表的排序暂停：指针停在列表上时用 `sample` 改变 CPU 读数，行序保持不变，在行上右键打开菜单、指针在菜单上移动（菜单盖住列表）及按 Esc 关闭后仍保持；随后双击展开、折叠，以及单击展开按钮，展开的行跟在所属条目之后，其余行不移动；指针移出列表后恢复排序；菜单打开期间指针移出列表，菜单关闭后恢复排序；关闭 `holdOrderOnHover` 偏好后悬停不再保持行序；最后切换到按应用视图，展开有两个进程的应用后悬停，两个进程的读数对调且新出现一个进程时，新进程排在该应用的全部进程之后，不插进两个进程之间，指针移出列表后恢复排序。`inspectLayout.processTree` 的 `titles` 为各行标题，`heldOrder` 表示当前行序与排序结果不同。",
+  "about": "检查指针悬停时进程表的排序暂停：指针停在列表上时用 `sample` 改变 CPU 读数，行序保持不变，在行上右键打开菜单、指针在菜单上移动（菜单盖住列表）及按 Esc 关闭后仍保持；随后双击展开、折叠，以及单击展开按钮，展开的行跟在所属条目之后，其余行不移动；指针移出列表后恢复排序；菜单打开期间指针移出列表，菜单关闭后恢复排序；关闭 `holdOrderOnHover` 偏好后悬停不再保持行序；重新开启后指针停在行的左缘，再不经列表外的窗口区域直接移出窗口（#728），恢复排序（Windows 平台层把这种离开转为移到客户区外的指针移动与 `MouseExitEvent`，见 `pointer_leave.rs`；测试实例不接收系统指针，以 `pointerOutside` 代替）；最后切换到按应用视图，展开有两个进程的应用后悬停，两个进程的读数对调且新出现一个进程时，新进程排在该应用的全部进程之后，不插进两个进程之间，指针移出列表后恢复排序。`inspectLayout.processTree` 的 `titles` 为各行标题，`heldOrder` 表示当前行序与排序结果不同。",
   "window": [1400, 900],
   "steps": [
     {"control":{"page":"processes","view":"tree","details":false,"motion":"off","preference":{"processSort":{"key":"cpu","desc":true}},"sample":{"set":{"/system/processCount":6,"/processes":[
@@ -59,6 +59,8 @@
       {"pid":210,"ppid":200,"createTime":2,"name":"task.exe","description":"Task","path":"C:/Examples/task.exe","cpu":1,"privateWs":26214400},
       {"pid":300,"ppid":999,"createTime":3,"name":"orphan.exe","description":"Orphan","path":"C:/Examples/orphan.exe","cpu":0,"privateWs":10485760}
     ]}}},"wait":300,"inspect":"layout","label":"hover-on","expect":{"processTree.titles.0":"Alpha","processTree.heldOrder":true},"capture":"hover-on"},
+    {"control":{"pointer":{"at":"row:0","fraction":[0.01,0.5],"event":"hover"}},"wait":100,"inspect":"layout","label":"left-edge-held","expect":{"processTree.titles.0":"Alpha","processTree.heldOrder":true}},
+    {"control":{"pointerOutside":true},"wait":300,"inspect":"layout","label":"left-window","expect":{"processTree.titles.0":"Beta","processTree.heldOrder":false}},
     {"control":{"mouse":{"type":"move","x":700,"y":10}},"wait":300},
     {"control":{"view":"apps","sample":{"set":{"/system/processCount":3,"/processes":[
       {"pid":400,"ppid":0,"createTime":5,"name":"alpha.exe","description":"Alpha","path":"C:/Examples/alpha.exe","cpu":3,"privateWs":104857600,"appWindow":true},

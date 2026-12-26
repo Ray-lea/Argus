@@ -569,8 +569,8 @@ fn write_uvar_into(out: &mut [u8], pos: &mut usize, mut v: usize) {
 }
 
 /// What `pack_v5_lz_chunk_arenas` makes of a chunk: the system frames one after another,
-/// where each ends in that arena, the packed process frames and the time it took.
-pub(in crate::history) type PackedLzChunkArenas = (Vec<u8>, Vec<u32>, Vec<u8>, u64);
+/// where each ends in that arena, and the packed process frames.
+pub(in crate::history) type PackedLzChunkArenas = (Vec<u8>, Vec<u32>, Vec<u8>);
 
 /// Decodes the writer's `m` combined frames (`[uvar(sys_len), sys_raw, proc_raw]`, each
 /// compressed with the causal LZ coder) and packs their process frames as a sealed chunk
@@ -582,7 +582,6 @@ pub(in crate::history) fn pack_v5_lz_chunk_arenas(
     lz_arena: &mut Vec<u8>,
     lz_offs: &mut Vec<u32>,
 ) -> Option<PackedLzChunkArenas> {
-    let t0 = DiagClock::start();
     if m == 0 || lz_offs.len() != m + 1 {
         return None;
     }
@@ -627,7 +626,7 @@ pub(in crate::history) fn pack_v5_lz_chunk_arenas(
     };
     *lz_arena = Vec::new();
     *lz_offs = Vec::new();
-    Some((sys_arena, sys_offs, packed_proc, t0.ns()))
+    Some((sys_arena, sys_offs, packed_proc))
 }
 
 /// Decodes the writer's `m` combined frames one by one, for a chunk written as live frames

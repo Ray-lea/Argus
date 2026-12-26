@@ -11,7 +11,7 @@ The **Replace Task Manager** card in the **Permissions** section shows the curre
 
 Enabling requires administrator permission. Argus verifies the launcher, debugger detachment, and UI readiness; once those checks pass, it saves a recovery record and updates the `taskmgr.exe` configuration. If Argus does not respond, the standalone launcher attempts to open Windows Task Manager instead.
 
-When Argus is opened through a Task Manager entry point, the main window appears immediately without a fade-in animation. If a newly launched UI takes too long to become ready or an existing window fails to complete redrawing after activation, the launcher attempts to open Windows Task Manager instead.
+When Argus is opened through a Task Manager entry point, the main window appears immediately by default without a fade-in animation; to fade it in, turn on [Fade in from Task Manager shortcuts](animation.md#fade-in-from-task-manager-shortcuts) under **Settings → Animations**. If a newly launched UI takes too long to become ready or an existing window fails to complete redrawing after activation, the launcher attempts to open Windows Task Manager instead.
 
 If another replacement or path-filter configuration is already present, Argus refuses to enable replacement and does not overwrite it automatically. The card shows "Configured by something else" and lists what was found under the `taskmgr.exe` IFEO key:
 
@@ -81,12 +81,12 @@ While replacement is enabled, uninstalling the privileged service turns off repl
 
 Updating the privileged service keeps replacement enabled and updates the replacement UI and launcher to the new version; upgrading Argus with the installer does the same, preserving the Task Manager replacement configuration across in-place upgrades.
 
-In the following situations, Ctrl+Shift+Esc continues opening an older version, and the card displays that version number:
+In the following situations, Ctrl+Shift+Esc or **Task Manager** on the taskbar's context menu continues opening an older version, and the card displays that version number:
 
 - Replacing files manually in the portable version.
 - The installer could not finish updating the files, for example because the launcher was running at the time.
 
-Click **Update service** in the privileged service card to switch it to the current version.
+In that case, open the new version directly instead of through the replacement entry point: run the replaced program file for the portable version, or open it from the Start menu for the installed version. The old copy opened through the replacement entry point does not know the program file has changed, so it keeps showing and checking for updates as the old version. Click **Update service** in the new version's privileged service card to switch it to the current version.
 
 > [!TIP]
 > Before upgrading, exit any older Argus instance opened through replacement, such as one running in the tray. While it remains running, opening Argus continues showing that instance; exiting it from the tray switches to the new version.

@@ -21,13 +21,20 @@ const CURVE_WIDTH: f32 = 150.;
 const CURVE_HEIGHT: f32 = 44.;
 /// A column of figures in the list: a little wider for rates, which take
 /// a longer unit ("888.8 MB/s").
-fn column(pair: bool) -> Pixels {
-    theme::font(if pair { 70. } else { 66. })
+fn column(pair: bool, monitor: bool) -> Pixels {
+    let width = if pair { 70. } else { 66. };
+    if monitor {
+        px(width)
+    } else {
+        theme::font(width)
+    }
 }
 /// The room the list keeps after its figures, for "⋯".
 const MORE: f32 = 28.;
 /// A row of the list.
 const ROW: f32 = 38.;
+/// The total for processes outside the listed applications.
+const REST_ROW: f32 = 28.;
 /// A row of a row's menu, as the window's menus have them (`menus.rs`).
 const MENU_ROW: f32 = 30.;
 const MENU_WIDTH: f32 = 196.;
@@ -427,7 +434,7 @@ impl Flyout {
     /// The card of a reading (`Detail`): its device's main value and curve,
     /// three more figures, the applications using it the most, and where
     /// to see more.
-    pub(super) fn detail_card(&self, p: Palette, width: Pixels, cx: &mut Context<Self>) -> Div {
+    pub(super) fn detail_card(&self, p: Palette, cx: &mut Context<Self>) -> Div {
         let Some(detail) = self.readings.detail.clone() else {
             return div();
         };
@@ -582,7 +589,7 @@ impl Flyout {
                     .clone()
                     .map(|note| self.sensor_note(note, p, cx)),
             );
-        let applications = detail.apps.view(p, color, width, MORE, |index, app, body| {
+        let applications = detail.apps.view(p, color, None, |index, app, body| {
             self.detail_row(index, app, body, p, cx)
         });
         let footer = div()
@@ -635,8 +642,7 @@ impl ApplicationList {
         &self,
         p: Palette,
         color: Hsla,
-        width: Pixels,
-        trailing: f32,
+        performance_width: Option<Pixels>,
         mut row: impl FnMut(usize, &Listed, Div) -> AnyElement,
     ) -> Div {
         let device = self.device;
@@ -644,11 +650,15 @@ impl ApplicationList {
         // A narrow window at high zoom can leave only half a window
         // beside the pointer. Keep names and bars instead of squeezing
         // the name out between the icon and the rate columns.
-        let mut columns = if pair { 2 } else { 1 };
-        let names = width - px(64. + trailing) - column(pair) * columns as f32;
-        if names < theme::font(64.) {
-            columns = 0;
-        }
+        let monitor = performance_width.is_none();
+        let trailing = if monitor { MORE } else { 8. };
+        let columns = if pair { 2 } else { 1 };
+        let figure_width = column(pair, monitor);
+        let figures = figure_width * columns as f32;
+        let columns = match performance_width {
+            Some(width) if width - px(64. + trailing) - figures < theme::font(64.) => 0,
+            _ => columns,
+        };
         let heads: Vec<String> = match device {
             Device::Gpu if self.by_memory => {
                 vec![label("components.taskbar.detail.stat.memory")]
@@ -665,15 +675,14 @@ impl ApplicationList {
                 label("components.taskbar.detail.sent"),
             ],
         };
-        // A localized heading can be wider than its figures. Let it take
-        // space from the label on the left, keeping the right edges aligned.
         let column = |text: String| {
             div()
                 .flex_shrink_0()
-                .min_w(column(pair))
+                .w(figure_width)
                 .text_right()
-                .whitespace_nowrap()
+                .truncate()
                 .text_color(p.faint)
+                .font_weight(FontWeight::NORMAL)
                 .font_features(theme::tabular())
                 .child(text)
         };
@@ -681,8 +690,8 @@ impl ApplicationList {
             .flex()
             .items_center()
             .pl(px(16.))
-            .pr(px(8. + trailing))
-            .gap(px(8.))
+            .pr(px(16.))
+            .when(!monitor, |head| head.gap(px(8.)))
             .pt(px(10.))
             .pb(px(4.))
             .text_size(theme::font(12.))
@@ -698,16 +707,20 @@ impl ApplicationList {
             // Columns only over rows: an empty list says why instead.
             .when(!self.listed.is_empty(), |head| {
                 head.children(heads.into_iter().take(columns).map(column))
+                    .when(monitor, |head| {
+                        head.child(div().flex_shrink_0().w(px(MORE)))
+                    })
             });
         let rows = self
             .listed
             .iter()
             .enumerate()
-            .map(|(index, app)| row(index, app, app.content(columns, color, p)));
+            .map(|(index, app)| row(index, app, app.content(columns, figure_width, color, p)));
         let empty = self.listed.is_empty().then(|| {
             div()
                 .mx(px(16.))
                 .py(px(8.))
+                .text_center()
                 .text_size(theme::font(12.5))
                 .text_color(p.faint)
                 .child(
@@ -720,11 +733,10 @@ impl ApplicationList {
             div()
                 .flex()
                 .items_center()
-                .h(px(28.))
+                .h(px(REST_ROW))
                 .mx(px(8.))
                 .pl(px(32.))
-                .pr(px(trailing))
-                .gap(px(8.))
+                .when(!monitor, |row| row.pr(px(trailing)).gap(px(8.)))
                 .text_size(theme::font(12.5))
                 .text_color(p.faint)
                 .child(div().flex_1().min_w_0().truncate().child(theme::counted(
@@ -733,6 +745,7 @@ impl ApplicationList {
                     &[],
                 )))
                 .children(values.into_iter().take(columns).map(column))
+                .when(monitor, |row| row.child(div().flex_shrink_0().w(px(MORE))))
         });
         div()
             .flex()
@@ -746,8 +759,20 @@ impl ApplicationList {
                     .text_color(p.muted)
                     .child(label(key))
             }))
-            .child(div().flex().flex_col().children(rows).children(empty))
-            .children(rest)
+            // The flyout follows its content's height. Reserve the full list
+            // and its optional total so a new sample cannot move the card.
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .when(monitor, |list| {
+                        list.min_h(px(LISTED as f32 * ROW + REST_ROW))
+                    })
+                    .when(empty.is_some(), |list| list.justify_center())
+                    .children(rows)
+                    .children(empty)
+                    .children(rest),
+            )
     }
 }
 
@@ -859,7 +884,7 @@ impl Listed {
             .rounded(px(4.))
     }
 
-    fn content(&self, columns: usize, color: Hsla, p: Palette) -> Div {
+    fn content(&self, columns: usize, figure_width: Pixels, color: Hsla, p: Palette) -> Div {
         let name = div()
             .flex_1()
             .min_w_0()
@@ -894,7 +919,7 @@ impl Listed {
         let figure = |text: String| {
             div()
                 .flex_shrink_0()
-                .min_w(column(columns == 2))
+                .w(figure_width)
                 .text_right()
                 .whitespace_nowrap()
                 .font_weight(FontWeight::SEMIBOLD)

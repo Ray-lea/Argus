@@ -21,4 +21,4 @@ This page lists planned work grouped by platform and hardware, interface and int
 
 ## Dependency maintenance
 
-- [ ] **Migrate unmaintained indirect dependencies**: Address `instant`, `paste`, `chrono`, and `ttf-parser` while preserving existing GPUI behavior and re-verifying fonts, icons, interaction, and performance. See [Dependencies and security maintenance](development/security.md#migrating-unmaintained-dependencies) for current dependency paths and candidate replacements.
+- [ ] **Migrate unmaintained indirect dependencies**: Address `paste` and `ttf-parser` while preserving existing GPUI behavior and re-verifying fonts, icons, interaction, and performance. See [Dependencies and security maintenance](development/security.md#migrating-unmaintained-dependencies) for current dependency paths and candidate replacements.

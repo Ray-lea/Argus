@@ -183,6 +183,9 @@ impl VendorGpu {
                 let mut intel = crate::diagnostics::startup_phase("vendor.igcl", igcl::Igcl::load);
                 let mut last = std::collections::HashMap::<Pci, Instant>::new();
                 while let Ok(request) = rx.recv() {
+                    let Some(epoch) = crate::standby::active() else {
+                        continue;
+                    };
                     if worker_refresh.swap(false, Ordering::AcqRel) {
                         // Tear down old SDK handles before initializing fresh ones so
                         // global ADL/IGCL state never overlaps across lifecycles.
@@ -212,7 +215,8 @@ impl VendorGpu {
                         if let Some(intel) = &mut intel {
                             readings.extend(intel.sample(&asked));
                         }
-                        if !readings.is_empty()
+                        if epoch.current()
+                            && !readings.is_empty()
                             && let Ok(mut cache) = output.lock()
                         {
                             cache.retain(|reply| !asked.contains(&reply.pci));

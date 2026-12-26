@@ -4,43 +4,8 @@ use super::{
     BoundedWorker, CpuPower, EnergyPdhState, Instant, MeterPowerOrigin, SampleOutcome, meter_power,
     meter_request_ms, worker,
 };
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static POWER: Power = Power(AtomicU64::new(0));
-
-struct Power(AtomicU64);
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) struct Epoch(u64);
-
-impl Power {
-    fn pause(&self, paused: bool) {
-        // Odd epochs are paused. Duplicate notifications leave the baseline intact.
-        let _ = self.0.try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-            (n & 1 != u64::from(paused)).then(|| n.wrapping_add(1))
-        });
-    }
-
-    fn active(&self) -> Option<Epoch> {
-        let n = self.0.load(Ordering::Acquire);
-        (n & 1 == 0).then_some(Epoch(n))
-    }
-}
-
-/// Called from the host's power notifications. Never waits for PDH.
-pub fn set_energy_meter_paused(paused: bool) {
-    POWER.pause(paused);
-}
-
-pub(super) fn active() -> Option<Epoch> {
-    POWER.active()
-}
-
-impl Epoch {
-    pub(super) fn current(self) -> bool {
-        active() == Some(self)
-    }
-}
+pub(super) use crate::standby::{Epoch, active};
+use crate::standby::{POWER, Power};
 
 type Reply = (Epoch, (i64, CpuPower));
 pub(super) type Worker = BoundedWorker<(Epoch, i64), Reply>;
@@ -113,7 +78,7 @@ mod tests {
 
     #[test]
     fn suspend_rejects_late_and_cached_power_even_after_wake() {
-        let gate = Power(AtomicU64::new(0));
+        let gate = Power::default();
         let before = gate.active().unwrap();
         let value = (
             before,
@@ -130,13 +95,13 @@ mod tests {
                 .0
                 .package
         };
-        gate.pause(false);
+        assert!(!gate.pause(false));
         assert_eq!(read(true), Some(42.));
-        gate.pause(true);
-        gate.pause(true);
+        assert!(gate.pause(true));
+        assert!(!gate.pause(true));
         assert_eq!(gate.active(), None);
         assert_eq!(read(false), None);
-        gate.pause(false);
+        assert!(gate.pause(false));
         assert_ne!(gate.active().unwrap(), before);
         assert_eq!(read(true), None);
         assert_eq!(read(false), None);

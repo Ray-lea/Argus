@@ -1,0 +1,14 @@
+{
+  "about": "检查“按类型分组进程”：按内存排序时，自动模式不显示分类标题；选择始终分组后仍列出应用、后台进程与 Windows 进程三个分类标题，标题顺序固定，可折叠，组内按当前列排序；按用户分组时，用户标题不计入分类标题；选择不分组后按名称排序也不分组；并核对设置页中的“按类型分组进程”卡片。`inspectLayout` 的 `typeGroups` 输出所选模式与分类标题（键、标题、条目数与展开状态），`inspect columns` 的 `state.groups` 输出列表中的分类标题与颜色。",
+  "window": [1400, 900],
+  "steps": [
+    {"control":{"page":"processes","view":"apps","details":false,"motion":"off","pointerOutside":true,"preference":{"processSort":{"key":"mem","desc":true},"groupByUser":"off","groupByType":"auto"}},"inspect":"layout","label":"memory-auto","expect":{"typeGroups.mode":"auto","typeGroups.headings.length":0}},
+    {"control":{"preference":{"groupByType":"on"}},"inspect":"layout","label":"memory-on","expect":{"typeGroups.mode":"on","typeGroups.headings.length":3,"typeGroups.headings.0.key":"s:apps","typeGroups.headings.1.key":"s:background","typeGroups.headings.2.key":"s:windows","typeGroups.headings.0.title":"应用","typeGroups.headings.1.title":"后台进程","typeGroups.headings.2.title":"Windows 进程"},"capture":"memory-on"},
+    {"note":"in a user's group the categories keep their headings, and the user's is not one of them","control":{"preference":{"groupByUser":"on"}},"inspect":"layout","label":"memory-on-users","expect":{"userGroups.headings.length":1,"typeGroups.headings.length":3}},
+    {"control":{"preference":{"processSort":{"key":"name","desc":false},"groupByUser":"off","groupByType":"off"}},"inspect":"layout","label":"name-off","expect":{"typeGroups.mode":"off","typeGroups.headings.length":0}},
+    {"control":{"view":"list","preference":{"groupByType":"auto"}},"inspect":"layout","label":"name-auto-list","expect":{"typeGroups.mode":"auto","typeGroups.headings.length":3}},
+    {"control":{"foldRow":0},"inspect":"layout","label":"folded-apps","expect":{"typeGroups.headings.0.expanded":false,"typeGroups.headings.1.expanded":true}},
+    {"control":{"preference":{"groupByType":"on"},"page":"settings","settingsSection":"language"}},
+    {"control":{"reveal":"settings-group-by-type"},"capture":"settings"}
+  ]
+}

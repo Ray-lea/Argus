@@ -1,0 +1,8 @@
+# Links the x64 development builds and tests with the linker that ships with
+# Rust, several times faster than link.exe. Cargo cannot choose a linker by
+# profile, so scripts/build.mjs, which makes the release and quick builds, asks
+# for link.exe itself: what is published stays linked by it. ARM64 keeps
+# link.exe. The linker is part of every compiled crate's fingerprint: a change
+# here compiles all dependencies again (docs/development/build.md).
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"

@@ -1,7 +1,7 @@
 //! Optional NVML metrics. The PCIe throughput queries each wait for a driver
 //! observation window, so only a background reader issues them.
-use super::{Device, GPU_IS_LOST, Nvml, Query, Return, SUCCESS, export};
-use crate::hardware::{GpuDetails, GpuPolicy, GpuSlowdown, gpu::power, vendor_gpu::Pci};
+use super::{Device, GPU_IS_LOST, Nvml, Query, Return, SUCCESS, export, slowdown};
+use crate::hardware::{GpuDetails, GpuPolicy, gpu::power, vendor_gpu::Pci};
 use std::{
     sync::{Arc, atomic::Ordering, mpsc},
     time::{Duration, Instant},
@@ -20,11 +20,6 @@ struct Margin {
     celsius: i32,
 }
 const MARGIN_V1: u32 = size_of::<Margin>() as u32 | (1 << 24);
-
-/// Clocks event reason counters, in nanoseconds (nvml.h): the software power
-/// cap (`NVML_FI_DEV_PERF_POLICY_POWER`), software and hardware thermal
-/// slowdown and the external power brake.
-const SLOWDOWN_FIELDS: [u32; 4] = [74, 269, 270, 271];
 
 // nvmlFieldValue_t, including the 8-byte nvmlValue_t union.
 #[repr(C)]
@@ -72,28 +67,6 @@ impl Field {
             _ => None,
         }
     }
-}
-
-/// Seconds counted per reason since `start`, the counts first seen. A count
-/// that went back (a driver reload) starts over from its new value.
-fn since_start(start: &mut [Option<u64>; 4], now: [Option<u64>; 4]) -> Option<GpuSlowdown> {
-    if now.iter().all(Option::is_none) {
-        return None;
-    }
-    let mut seconds = [None; 4];
-    for ((start, now), seconds) in start.iter_mut().zip(now).zip(&mut seconds) {
-        let Some(now) = now else { continue };
-        let base = start.filter(|base| *base <= now).unwrap_or(now);
-        *start = Some(base);
-        *seconds = Some(((now - base) as f64 / 1e9) as f32);
-    }
-    let [power_cap, software_thermal, hardware_thermal, power_brake] = seconds;
-    Some(GpuSlowdown {
-        power_cap,
-        software_thermal,
-        hardware_thermal,
-        power_brake,
-    })
 }
 
 #[derive(Default)]
@@ -149,14 +122,15 @@ impl Nvml {
             ok(unsafe { f?(device, &mut v) }).then_some(v)
         };
         let q = &self.details;
+        let mask = q.reasons.and_then(|f| {
+            let mut mask = 0;
+            ok(unsafe { f(device, &mut mask) }).then_some(mask)
+        });
         let mut result = GpuDetails {
             generation: query(q.generation).filter(|n| (1..=7).contains(n)),
             lanes: query(q.width).filter(|v| matches!(v, 1 | 2 | 4 | 8 | 12 | 16 | 32)),
             replays: query(q.replays),
-            policy: q.reasons.and_then(|f| {
-                let mut mask = 0;
-                ok(unsafe { f(device, &mut mask) }).then_some(GpuPolicy::Nvml(mask))
-            }),
+            policy: mask.map(GpuPolicy::Nvml),
             thermal_margin_c: q.margin.and_then(|f| {
                 let mut margin = Margin {
                     version: MARGIN_V1,
@@ -169,7 +143,7 @@ impl Nvml {
             ..Default::default()
         };
         if let Some(fields) = q.fields {
-            let [a, b, c, d] = SLOWDOWN_FIELDS;
+            let [a, b, c, d] = slowdown::FIELDS;
             let mut values = [
                 Field::new(185),
                 Field::new(186),
@@ -181,10 +155,10 @@ impl Nvml {
             ];
             if ok(unsafe { fields(device, values.len() as i32, values.as_mut_ptr()) }) {
                 result.memory_c = values[2].number().filter(|v| (1.0..=160.).contains(v));
-                result.slowdown = since_start(
-                    &mut reader.slowdown_start,
-                    [3, 4, 5, 6].map(|i| values[i].count()),
-                );
+                result.slowdown =
+                    reader
+                        .slowdown
+                        .update(now, mask, [3, 4, 5, 6].map(|i| values[i].count()));
                 let watts = |f: &Field| {
                     f.number()
                         .filter(|v| (0.0..=2_000_000.).contains(v))
@@ -223,8 +197,8 @@ pub(in crate::hardware) struct Throughput {
     pending: bool,
     unsupported: bool,
     cache: Option<Reply>,
-    /// The adapter's clocks event reason counts when first read.
-    slowdown_start: [Option<u64>; 4],
+    /// The adapter's clocks event reason counts since first read.
+    slowdown: slowdown::Counters,
 }
 impl Throughput {
     fn request(&mut self, now: Instant, call: Pcie, device: Device, node: &power::Device) {
@@ -354,6 +328,7 @@ mod tests {
             power_usage: None,
             power_limit: None,
             utilization: None,
+            fan_count: None,
             details: Queries {
                 fields: Some(fields),
                 generation: Some(link),
@@ -377,30 +352,10 @@ mod tests {
         }
     }
     #[test]
-    fn slowdown_counts_start_at_the_first_reading_and_survive_a_reset() {
-        let ns = |s: u64| Some(s * 1_000_000_000);
-        let mut start = [None; 4];
-        assert_eq!(since_start(&mut start, [None; 4]), None);
-        let first = since_start(&mut start, [ns(12), ns(1), None, Some(0)]).unwrap();
-        assert_eq!(first.power_cap, Some(0.));
-        assert_eq!(first.hardware_thermal, None);
-        let later = since_start(&mut start, [ns(15), ns(1), ns(2), Some(0)]).unwrap();
-        assert_eq!(later.power_cap, Some(3.));
-        assert_eq!(later.software_thermal, Some(0.));
-        // A count first seen later starts there.
-        assert_eq!(later.hardware_thermal, Some(0.));
-        // Counts reset by a driver reload start over.
-        let reset = since_start(&mut start, [ns(1), ns(1), ns(4), Some(0)]).unwrap();
-        assert_eq!(reset.power_cap, Some(0.));
-        assert_eq!(reset.hardware_thermal, Some(2.));
-        let again = since_start(&mut start, [ns(3), ns(1), ns(4), Some(0)]).unwrap();
-        assert_eq!(again.power_cap, Some(2.));
-        assert_eq!((size_of::<Margin>(), MARGIN_V1), (8, 0x0100_0008));
-    }
-    #[test]
     fn fields_validate_individual_results_and_layout() {
         assert_eq!(size_of::<Field>(), 40);
         assert_eq!(std::mem::offset_of!(Field, value), 32);
+        assert_eq!((size_of::<Margin>(), MARGIN_V1), (8, 0x0100_0008));
         let mut f = Field::new(82);
         f.kind = 1;
         f.value = 43;

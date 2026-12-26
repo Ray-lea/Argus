@@ -2,7 +2,9 @@
 //! "Copy details" (Ctrl+Shift+C) puts on the clipboard as text. Both read
 //! the same list, so the copy never leaves out a fact the pane shows.
 use super::*;
+use crate::frontend::cores;
 use argus_core::details::{Architecture, ProcessDetails};
+use argus_view_logic::cores::{Layout, Means};
 
 /// How the pane shows a fact's text.
 pub(super) enum Look {
@@ -11,10 +13,24 @@ pub(super) enum Look {
     Selectable(&'static str),
     /// Quiet text, such as a reading Argus cannot take.
     Faint,
+    /// Text in the alerts' amber.
+    Alert,
     /// Text with a hint, by its element's id.
     Hinted(String, String),
     /// A link that selects the process row with this key.
     Link(String),
+    /// What one of the means keeps the process to.
+    Cores(Cores),
+}
+
+pub(super) struct Cores {
+    /// Its element's id.
+    pub id: &'static str,
+    /// The processor with those cores lit, where they are not all of it.
+    pub strip: Option<(Rc<Layout>, Vec<usize>)>,
+    /// The arguments of the picker that changes them, for the last of the
+    /// means.
+    pub choose: Option<Value>,
 }
 
 pub(super) struct Fact {
@@ -121,6 +137,7 @@ impl Desktop {
     /// The row's facts, with the details asked for it when they have come.
     pub(super) fn details_sheet(
         &self,
+        key: &str,
         picked: &Picked<'_>,
         info: Option<&ProcessDetails>,
     ) -> Sheet {
@@ -196,6 +213,9 @@ impl Desktop {
                 file_version.to_owned(),
             ));
         }
+        if !picked.group {
+            version.extend(self.signature_fact(key, process));
+        }
         Sheet {
             process: process_facts,
             resources,
@@ -204,6 +224,70 @@ impl Desktop {
             command_line,
             version,
         }
+    }
+
+    /// The signature of the process's program: as the samples tell it, else
+    /// as it was checked for the pane. None for a process without a file.
+    fn signature_fact(&self, key: &str, process: &argus_core::ProcessRow) -> Option<Fact> {
+        process.path.as_ref()?;
+        let name = column("signature");
+        let known = process
+            .signature
+            .as_deref()
+            .or_else(|| self.held.signatures.get(key));
+        let Some(signature) = known else {
+            let text = if self.awaits(&Answer::Signature(key.to_owned())) {
+                "details.signature.checking"
+            } else {
+                "format.missing"
+            };
+            return Some(Fact::new(name, label(text), Look::Faint));
+        };
+        let Some(told) = argus_view_logic::signatures::describe(signature) else {
+            return Some(Fact::plain(name, label("format.missing")));
+        };
+        let look = match told.hint {
+            _ if signature.state.invalid() => Look::Alert,
+            Some(hint) => Look::Hinted("details-signature".into(), hint),
+            None => Look::Plain,
+        };
+        Some(Fact::new(name, told.text, look).quiet(told.note))
+    }
+
+    /// What each means keeps the process to, and the way to change it.
+    fn core_facts(&self, process: &argus_core::ProcessRow) -> [Fact; 2] {
+        let layout = self.processor_layout();
+        [Means::Sets, Means::Affinity].map(|means| {
+            let known = layout.as_ref().zip(process.core_limits.as_ref());
+            let (text, count) = known.map_or_else(
+                || (label("format.missing"), None),
+                |(layout, limits)| cores::told(layout, means.of(limits)),
+            );
+            let strip = known
+                .map(|(layout, limits)| (layout, means.of(limits)))
+                .filter(|(_, processors)| !processors.is_empty())
+                .map(|(layout, processors)| (layout.clone(), layout.numbers(processors)));
+            // The menu's choice, which the service may grant even where what
+            // the process is kept to can't be read.
+            let ready = layout.is_some() && process.create_time.0 >= 0;
+            let choose = (ready && means == Means::Affinity).then(|| {
+                let member = json!({"pid": process.pid, "createTime": process.create_time.0});
+                json!({"name": model::title(process), "pid": process.pid, "members": [member]})
+            });
+            Fact::new(
+                cores::means_name(means),
+                text,
+                Look::Cores(Cores {
+                    id: match means {
+                        Means::Sets => "details-cpu-sets",
+                        Means::Affinity => "details-affinity",
+                    },
+                    strip,
+                    choose,
+                }),
+            )
+            .quiet(count.map(|count| tr!("details.inBrackets", text = count)))
+        })
     }
 
     fn details_process_fact_list(
@@ -270,6 +354,7 @@ impl Desktop {
                 label(if flag { on } else { off })
             }
         };
+        let [sets, affinity] = self.core_facts(process);
         vec![
             Fact::selectable(
                 "details-pid",
@@ -318,6 +403,8 @@ impl Desktop {
                     process.memory_priority.map(|p| p.as_str()),
                 ),
             ),
+            sets,
+            affinity,
             Fact::selectable(
                 "details-efficiency",
                 label("common.efficiencyMode"),
@@ -509,6 +596,23 @@ impl Desktop {
                 Look::Faint,
             )
         });
+        // Listed at zero too, so that local traffic coming and going does not
+        // move the rows below.
+        if network && measured(Col::NetLoopback).is_some() {
+            let rate = |of: fn(&argus_core::ProcessRow) -> Option<u64>| {
+                let sum = members.iter().filter_map(|m| of(m)).map(|v| v as f64).sum();
+                self.network_rate(sum)
+            };
+            facts.push(Fact::new(
+                column("netLoopback"),
+                tr!(
+                    "processes.netRates",
+                    sent = rate(|p| p.net_loopback_sent),
+                    received = rate(|p| p.net_loopback_received)
+                ),
+                Look::Hinted("details-netLoopback".into(), title("netLoopback")),
+            ));
+        }
         // A group's level is that of its members' estimates added up, as in the table.
         let power = measured(Col::Power).map(columns::power_label);
         let trend = measured(Col::PowerTrend).map(columns::power_label);
@@ -726,7 +830,7 @@ impl Desktop {
     fn picked_text(&self, key: &str, picked: Picked<'_>) -> Option<String> {
         let process = picked.process?;
         let info = self.held.details.get(key);
-        let sheet = self.details_sheet(&picked, info);
+        let sheet = self.details_sheet(key, &picked, info);
         let missing = label("format.missing");
         let lines = |facts: &[Fact]| {
             facts

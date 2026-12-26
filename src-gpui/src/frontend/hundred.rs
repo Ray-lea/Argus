@@ -21,7 +21,7 @@ const LIT: (f32, f32) = (440., 720.);
 const TURN: f32 = 860.;
 const TURNED: f32 = 1560.;
 /// The dots' size on the about page.
-const ABOUT_SIZE: f32 = 72.;
+pub(super) const ABOUT_SIZE: f32 = 72.;
 /// The radii, of the pitch: the A's dots, the rest of the lattice and every
 /// dot of the chart.
 const BIG: f32 = 0.43;

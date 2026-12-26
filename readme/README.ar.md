@@ -36,11 +36,17 @@
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
+<!-- sponsors:start · node scripts/sponsors.mjs -->
+<p align="center">
+  <b>الرعاة</b> · <a href="mailto:contact@argustask.com">كن راعيًا</a>
+  <br>
+  <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/sponsors/zhenapi-en-dark.svg"><img src="../docs/images/sponsors/zhenapi-en-light.svg" width="332" height="84" alt="ZhenAPI — Real official LLM APIs, clear pricing."></picture></a>
+</p>
+<!-- sponsors:end -->
+
 [الميزات](#features) · [المقارنة](#comparison) · [التنزيل](#download) · [التوثيق](#documentation) · [المجتمع](#community)
 
 </div>
-
-<br>
 
 <div dir="rtl">
 
@@ -75,7 +81,7 @@
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="تنتقل صفحة العمليات من عرض التطبيقات إلى شجرة العمليات، ثم يُبقي البحث عن code برنامج Visual Studio Code وعملياته الفرعية فقط"></picture><br><b>العمليات</b>: تصفّح حسب التطبيق أو شجرة العمليات أو القائمة، مع البحث والترتيب وإنهاء شجرة كاملة. حدّد عدة عمليات لإنهائها أو تغيير أولويتها معًا، واختر أنوية CPU، وافحص المقابض والوحدات ومؤشرات الترابط، مع تمييز البرامج المشتبه بتسريبها للموارد.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="تنتقل صفحة العمليات من عرض التطبيقات إلى شجرة العمليات، ثم يُبقي البحث عن code برنامج Visual Studio Code وعملياته الفرعية فقط"></picture><br><b>العمليات</b>: تصفّح حسب التطبيق أو شجرة العمليات أو القائمة أو التوزيع، مع البحث والترتيب وإنهاء شجرة كاملة. حدّد عدة عمليات لإنهائها أو تغيير أولويتها معًا، واختر أنوية CPU، وافحص المقابض والوحدات ومؤشرات الترابط. وتميّز العلامات بجوار الاسم البرامج ذات 32 بت وغير الموقّعة والتي لا تستجيب، والبرامج المشتبه بتسريبها للموارد.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-en-dark.svg"><img src="../docs/images/features/performance-en-light.svg" width="390" alt="تعرض صفحة الأداء استخدام المعالج وسرعته ودرجة حرارته واستهلاكه للطاقة، مع رسم بياني لكل نواة من نوع P ونوع E"></picture><br><b>الأداء</b>: حمل كل نواة من المعالج وسرعتها ودرجة حرارتها واستهلاكها للطاقة، وحركة الشبكة، وتفاصيل الذاكرة والأقراص (SMART) ووحدة معالجة الرسوميات</td>
 </tr>
 <tr>
@@ -98,7 +104,7 @@
 </tr>
 <tr>
 <td width="50%" valign="top"><b>استبدال مدير المهام</b><br>يمكنه <a href="../docs-en/architecture/task-manager.md">استبدال مدير مهام Windows</a> (بالإنجليزية) والفتح عند <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>؛ ويشغّل مهام جديدة ويعيد تشغيل Windows Explorer. يقدّم تشغيل مهمة جديدة خمسة خيارات ضمن «التشغيل بصفة».</td>
-<td width="50%" valign="top"><b>المظهر واللغات</b><br>خلفية Mica تتبع لون التمييز في النظام وسمته الفاتحة أو الداكنة؛ 14 لغة للواجهة، منها العربية بتخطيط معكوس من اليمين إلى اليسار</td>
+<td width="50%" valign="top"><b>المظهر واللغات</b><br>خلفية Mica تتبع لون التمييز في النظام وسمته الفاتحة أو الداكنة؛ 15 لغة للواجهة، منها العربية بتخطيط معكوس من اليمين إلى اليسار</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>التحديثات داخل التطبيق</b><br>قناتان مستقرة وتجريبية، وتنزيل في الخلفية، وملاحظات الإصدار داخل التطبيق</td>
@@ -115,6 +121,12 @@
 احصل على أحدث إصدار من [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) أو من [صفحة التنزيل الرسمية](https://argustask.com/en/download/).
 
 لمعرفة الفروق بين النسخة المثبّتة والنسخة المحمولة، والتحقق من التنزيلات، وطريقة التحديث، انظر [التثبيت والتحديثات](../docs-en/start/install.md) (بالإنجليزية).
+
+## 🔒 سياسة الخصوصية
+
+يعالج Argus بيانات العمليات والأجهزة واتصالات الشبكة واستهلاك الموارد محليًا. تُحفظ الإعدادات والسجل وسجلات التشخيص على الجهاز. لا يجمع Argus بيانات قياس الاستخدام ولا يتتبع الإعلانات ولا يرسل تقارير الأعطال تلقائيًا.
+
+لمعرفة كيفية التعامل مع البيانات عند التحديث وتنزيل برامج التشغيل واستخدام الخدمات الخارجية وإرسال الملاحظات، راجع [سياسة الخصوصية](../PRIVACY.md#english) ([简体中文](../PRIVACY.md#简体中文)).
 
 <a id="system-requirements"></a>
 
@@ -172,7 +184,7 @@
 المتطلبات:
 
 - سلسلة أدوات Rust ‏`stable-x86_64-pc-windows-msvc` أو `stable-aarch64-pc-windows-msvc` (الإصدار 1.100.0 أو أحدث)
-- Node.js 26.x بدءًا من 26.15.0 (وتُدعم أيضًا 24.x LTS بدءًا من 24.24.0) وpnpm 12.29.0
+- Node.js 26.x بدءًا من 26.15.0 (وتُدعم أيضًا 24.x LTS بدءًا من 24.24.0) وpnpm 12.30.1
 - Visual Studio Build Tools (حمل عمل «تطوير سطح المكتب بلغة C++»)
 
 شغّل الأوامر الآتية في PowerShell من جذر المستودع:
@@ -198,22 +210,6 @@
 
 - [ ] **توسيع مستشعرات العتاد**: مواصلة توسيع تغطية مستشعرات عتاد المستهلكين عبر مشغّل PawnIO الرسمي (انظر [تغطية العتاد](../docs-en/guide/hardware-data.md)، بالإنجليزية)
 - [ ] **توسيع اختصارات لوحة المفاتيح**: التمييز بين مفاتيح التعديل اليسرى واليمنى، ودعم التركيبات المكوّنة من مفاتيح التعديل وحدها أو من مفتاحين غير تعديليين
-
-<a id="code-signing-policy"></a>
-
-## 🔐 سياسة توقيع الشيفرة
-
-توقيع الشيفرة المجاني مقدَّم من [SignPath.io](https://about.signpath.io/)، والشهادة من [SignPath Foundation](https://signpath.org/).
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-التوقيع التجريبي مدمج؛ وتصدر الإصدارات الرسمية حاليًا دون توقيعات Windows Authenticode. وعند تفعيل التوقيع الإنتاجي سيشمل تطبيق Argus ومساعدات مدير المهام وبرنامج إلغاء التثبيت وبرنامج التثبيت المبنية من مصدر هذا المستودع عبر GitHub Actions. أما البرامج الخارجية المضمّنة فتحتفظ بتواقيعها الأصلية.
-
-- **المُودِعون والمراجعون**: [@Ray-lea](https://github.com/Ray-lea)، المسؤول عن صيانة الشيفرة ومراجعة المساهمات الخارجية.
-- **المعتمِدون**: [@Ray-lea](https://github.com/Ray-lea)، المسؤول عن الموافقة يدويًا على كل طلب توقيع إنتاجي.
-- **سياسة الخصوصية**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). وتغطي فحوص التحديث المفعّلة افتراضيًا، والرجوع إلى الوكيل، وتنزيلات PawnIO عند الطلب، وملاحظات المستخدمين الطوعية، والتعامل مع بيانات الأطراف الخارجية.
-
-تستخدم التحديثات داخل التطبيق مفتاح إصدار Minisign مستقلًا للتحقق من برامج التثبيت وأرقام الإصدارات؛ أما Windows Authenticode فيحدد هوية موقّع الملف التنفيذي.
 
 ## 🙏 شكر وتقدير
 

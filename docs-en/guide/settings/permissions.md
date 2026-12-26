@@ -15,6 +15,8 @@ After turning on **Allow running as administrator** and completing one Windows a
 - Regular shortcuts and pinned icons
 - Ctrl+Shift+Esc and the taskbar **Task Manager** entry point, when Task Manager replacement is also enabled
 
+The authorization applies only to the program file that was running when it was turned on. A copy of Argus elsewhere, such as a portable copy kept apart from the installed one, runs with the permissions it was started with and does not open the authorized build instead; to run it with administrator permissions, run it as administrator.
+
 The global shortcut shows the running administrator instance; it does not launch Argus when it is not running.
 
 The card displays both the authorization state and the current process permissions. Switching permissions restarts Argus while keeping settings and history; when switched during the welcome guide, the restart happens after the guide finishes or is skipped. Revoking authorization keeps the sign-in startup preference.
@@ -58,7 +60,9 @@ These operations include managing other users' processes, modifying Windows serv
 
 When installing or updating the privileged service, enabling Task Manager replacement, or installing or starting PawnIO, Argus runs itself as administrator; installing the privileged service also copies the executable to run as SYSTEM.
 
-The portable version can be placed anywhere. If its folder is writable by standard users (such as Downloads, Desktop, or the default Scoop directory), existing malware on the PC could replace `argus.exe` beforehand and abuse administrator approval to gain SYSTEM privileges. After updating the portable version manually, click **Update service**, and uninstall the service before deleting the portable folder; for the full comparison with the installed version, see [Install and update](../../start/install.md).
+The portable version can be placed anywhere. If its folder is writable by standard users (such as Downloads, Desktop, or the default Scoop directory), existing malware on the PC could replace `argus.exe` beforehand and abuse administrator approval to gain SYSTEM privileges. Before you enable the privileged service, running as administrator, kernel sensors, or Task Manager replacement in the portable version, Argus notes that the portable version has no Windows uninstall entry. After updating, click **Update service** manually.
+
+Before deleting the portable version's program file, run **Clean up system components** under **Settings → Permissions** or on the **About** page (or uninstall the service and turn off running as administrator and starting at sign-in one by one). The cleanup removes running as administrator only for the current account; the privileged service and Task Manager replacement apply to the whole computer, so they are removed even if another account turned them on. For the full scope of the cleanup, see [Removing the portable version](../../start/install.md#removing-the-portable-version); for the differences from the installed version, see [Install and update](../../start/install.md).
 
 ### Starting and updating the service
 

@@ -1,6 +1,6 @@
-//! Programs that start at logon or boot: Run keys, Startup folders, packaged
-//! startup tasks and non-system scheduled tasks. Each source retains its own
-//! identity and Windows enabled/disabled state.
+//! Programs that start at logon, boot or on a schedule: Run keys, Startup
+//! folders, packaged startup tasks and non-system scheduled tasks. Each source
+//! retains its own identity and Windows enabled/disabled state.
 
 #[cfg(windows)]
 mod packaged;
@@ -22,6 +22,10 @@ pub struct StartupItem {
     pub path: Option<String>,
     /// Run key, Startup folder or `package`.
     pub location: &'static str,
+    /// Trigger kinds of a scheduled task (`boot`, `logon`, `time`, `daily`,
+    /// `weekly`, `monthly`, in that order); empty for Run keys, Startup folders
+    /// and packaged startup tasks.
+    pub triggers: Vec<&'static str>,
     /// Applies to all users (needs administrator rights to change).
     pub machine: bool,
     pub enabled: bool,
@@ -55,6 +59,8 @@ struct StartupItemWire {
     command: String,
     path: Option<String>,
     location: String,
+    #[serde(default)]
+    triggers: Vec<String>,
     machine: bool,
     enabled: bool,
     blocked: Option<String>,
@@ -78,6 +84,11 @@ impl<'de> serde::Deserialize<'de> for StartupItem {
             } else {
                 crate::serde_intern::intern(&w.location, crate::serde_intern::STARTUP_LOCATIONS)
             },
+            triggers: w
+                .triggers
+                .iter()
+                .map(|t| crate::serde_intern::intern(t, crate::serde_intern::STARTUP_TRIGGERS))
+                .collect(),
             machine: w.machine,
             enabled: w.enabled,
             blocked: w
@@ -96,12 +107,12 @@ mod native {
     use std::{io::ErrorKind, os::windows::fs::OpenOptionsExt, path::Path};
 
     use windows::Win32::Foundation::{
-        ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, FILETIME, MAX_PATH, WIN32_ERROR,
+        ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, FILETIME,
+        MAX_PATH, WIN32_ERROR,
     };
     use windows::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_OPEN_REPARSE_POINT};
     use windows::Win32::System::Com::{
-        CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, IPersistFile,
-        STGM_READ,
+        CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ,
     };
     use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
     use windows::Win32::System::Registry::{
@@ -246,6 +257,7 @@ mod native {
                     command,
                     path,
                     location: loc.id,
+                    triggers: Vec::new(),
                     machine: loc.root == HKEY_LOCAL_MACHINE,
                     enabled,
                     blocked: None,
@@ -284,48 +296,101 @@ mod native {
             .unwrap_or_else(|| entry.to_owned())
     }
 
-    fn registry_entries(root: HKEY, path: &str) -> Vec<(String, String, Option<String>)> {
+    /// The most of a value that is shown: no command line is longer.
+    pub(super) const LONGEST_COMMAND: usize = 32_767;
+    /// A larger value is listed by its name alone rather than read into memory.
+    pub(super) const LARGEST_VALUE: usize = 4 << 20;
+
+    /// What `RegEnumValueW` says of a value.
+    struct Value {
+        result: WIN32_ERROR,
+        name_len: usize,
+        kind: u32,
+        /// Bytes of the value: read, or needed with `ERROR_MORE_DATA`.
+        len: usize,
+    }
+
+    fn enum_value(key: &Key, index: u32, name: &mut [u16], data: Option<&mut [u16]>) -> Value {
+        let mut name_len = name.len() as u32;
+        let mut len = data.as_ref().map_or(0, |data| size_of_val(&**data)) as u32;
+        let mut kind = 0u32;
+        let result = unsafe {
+            RegEnumValueW(
+                key.0,
+                index,
+                Some(PWSTR(name.as_mut_ptr())),
+                &mut name_len,
+                None,
+                Some(&mut kind),
+                data.map(|data| data.as_mut_ptr().cast()),
+                Some(&mut len),
+            )
+        };
+        Value {
+            result,
+            name_len: name_len as usize,
+            kind,
+            len: len as usize,
+        }
+    }
+
+    pub(super) fn registry_entries(
+        root: HKEY,
+        path: &str,
+    ) -> Vec<(String, String, Option<String>)> {
         let Some(key) = open_key(root, path, KEY_READ) else {
             return Vec::new();
         };
         let mut out = Vec::new();
+        // The longest name a value can have, and its NUL.
         let mut name = vec![0u16; 16384];
-        let mut data = vec![0u8; 64 * 1024];
+        let mut data = vec![0u16; 32 * 1024];
+        let mut failures = 0;
         for index in 0.. {
-            let mut name_len = name.len() as u32;
-            let mut data_len = data.len() as u32;
-            let mut kind = 0u32;
-            let r = unsafe {
-                RegEnumValueW(
-                    key.0,
-                    index,
-                    Some(PWSTR(name.as_mut_ptr())),
-                    &mut name_len,
-                    None,
-                    Some(&mut kind),
-                    Some(data.as_mut_ptr()),
-                    Some(&mut data_len),
-                )
-            };
-            if r != ERROR_SUCCESS {
-                break; // ERROR_NO_MORE_ITEMS (or an oversized value we skip)
+            let mut value = enum_value(&key, index, &mut name, Some(&mut data));
+            // Any program may write a value of any size here. One that hides the
+            // entries after it, or itself, is just what this list is for.
+            if value.result == ERROR_MORE_DATA && value.len <= LARGEST_VALUE {
+                data.resize(value.len.div_ceil(2).max(data.len()), 0);
+                value = enum_value(&key, index, &mut name, Some(&mut data));
             }
-            if kind != REG_SZ.0 && kind != REG_EXPAND_SZ.0 {
+            let read = value.result == ERROR_SUCCESS;
+            if value.result == ERROR_MORE_DATA {
+                value = enum_value(&key, index, &mut name, None);
+            }
+            if value.result == ERROR_NO_MORE_ITEMS {
+                break;
+            }
+            if value.result != ERROR_SUCCESS {
+                crate::diagnostics::warn(
+                    "startup RegEnumValueW",
+                    crate::diagnostics::code(value.result.0),
+                );
+                // One value may be unreadable; a key deleted meanwhile fails at
+                // every index.
+                failures += 1;
+                if failures == 16 {
+                    break;
+                }
                 continue;
             }
-            let value = from_wide(unsafe {
-                std::slice::from_raw_parts(data.as_ptr() as *const u16, data_len as usize / 2)
-            });
-            let command = expand(value.trim());
+            if value.kind != REG_SZ.0 && value.kind != REG_EXPAND_SZ.0 {
+                continue;
+            }
+            let name = String::from_utf16_lossy(&name[..value.name_len]);
+            if !read {
+                out.push((name, String::new(), None));
+                continue;
+            }
+            let text = from_wide(&data[..value.len / 2]);
+            let text = text.trim();
+            let end = text.char_indices().nth(LONGEST_COMMAND);
+            let command = expand(end.map_or(text, |(end, _)| &text[..end]));
             if command.is_empty() {
                 continue;
             }
             let path = exe_from_command(&command);
-            out.push((
-                String::from_utf16_lossy(&name[..name_len as usize]),
-                command,
-                path,
-            ));
+            out.push((name, command, path));
         }
         out
     }
@@ -385,33 +450,92 @@ mod native {
         command: &str,
         search_path: Option<&std::ffi::OsStr>,
     ) -> Option<String> {
+        program_of(command, search_path, Path::is_file)
+    }
+
+    pub(super) fn program_of(
+        command: &str,
+        search_path: Option<&std::ffi::OsStr>,
+        mut is_file: impl FnMut(&Path) -> bool,
+    ) -> Option<String> {
         let cmd = command.trim();
-        let quoted = cmd.strip_prefix('"');
-        let first = if let Some(rest) = quoted {
+        let first = if let Some(rest) = cmd.strip_prefix('"') {
             rest.split('"').next().filter(|s| !s.is_empty())?
         } else {
-            let mut candidates = cmd
-                .match_indices([' ', '\t'])
-                .map(|(i, _)| &cmd[..i])
-                .chain(std::iter::once(cmd))
-                .peekable();
-            let first = *candidates.peek()?;
+            let first = cmd.split([' ', '\t']).next()?;
+            // `CreateProcess` takes a program of at most MAX_PATH characters from a
+            // command line. Every word of a longer one would be looked for on disk,
+            // with ever longer names: seconds for a value of the greatest length.
+            let candidates = std::iter::once(first).chain(
+                cmd.match_indices([' ', '\t'])
+                    .map(|(i, _)| &cmd[..i])
+                    .chain(std::iter::once(cmd))
+                    .skip(1)
+                    .take_while(|candidate| candidate.chars().count() <= MAX_PATH as usize),
+            );
+            // When no candidate exists, the shortest one that names a program still
+            // shows the whole path of a missing file instead of its first word. The
+            // first file extension ends the program: a later one is in an argument.
+            let mut named = None;
             for candidate in candidates {
-                if Path::new(candidate).is_file() {
+                if named.is_none() && file_extension(candidate).is_some() {
+                    named = Some(candidate);
+                }
+                if is_file(Path::new(candidate)) {
                     return Some(candidate.to_owned());
                 }
                 let with_exe = format!("{candidate}.exe");
                 if !candidate.to_ascii_lowercase().ends_with(".exe")
-                    && Path::new(&with_exe).is_file()
+                    && is_file(Path::new(&with_exe))
                 {
                     return Some(with_exe);
                 }
             }
-            first
+            if let Some(found) = find_executable(first, None, search_path) {
+                return Some(found);
+            }
+            // The words after a bare command cannot be the rest of its path.
+            let named = named.filter(|candidate| {
+                first.contains(['\\', '/', ':'])
+                    && names_program(candidate)
+                    && !holds_argument(candidate)
+            });
+            return Some(named.unwrap_or(first).to_owned());
         };
-        // Unquoted candidates have already been tried in the current directory.
-        let current = quoted.map(|_| Path::new(""));
-        Some(find_executable(first, current, search_path).unwrap_or_else(|| first.to_owned()))
+        let found = find_executable(first, Some(Path::new("")), search_path);
+        Some(found.unwrap_or_else(|| first.to_owned()))
+    }
+
+    /// The file extension a candidate ends in; the version in `Contoso 2.0` is none.
+    fn file_extension(candidate: &str) -> Option<&str> {
+        Path::new(candidate)
+            .extension()?
+            .to_str()
+            .filter(|ext| ext.starts_with(|c: char| c.is_ascii_alphabetic()))
+    }
+
+    /// Leaves out `.com`, which also ends an address.
+    fn names_program(candidate: &str) -> bool {
+        file_extension(candidate).is_some_and(|ext| {
+            ["exe", "bat", "cmd"]
+                .iter()
+                .any(|known| ext.eq_ignore_ascii_case(known))
+        })
+    }
+
+    /// Whether an unquoted candidate reads as a program and its arguments rather than
+    /// as one path with spaces. AI access answers with the program but never with the
+    /// arguments, so a word that is unlikely in a path counts as an argument.
+    fn holds_argument(candidate: &str) -> bool {
+        candidate.contains(|c: char| c == '"' || c.is_control())
+            || candidate.split(' ').skip(1).any(|word| {
+                // Switches, and `\\server`, `\file` or `..\file`: the folder before
+                // them would end in a space or a dot, which no folder does. File names
+                // hold none of `:/<>|?*` and rarely the `=` of `name=value` or the `@`
+                // of an address.
+                word.starts_with(['-', '\\', '.'])
+                    || word.contains([':', '/', '<', '>', '|', '?', '*', '=', '@'])
+            })
     }
 
     pub(super) fn find_executable(
@@ -453,10 +577,12 @@ mod native {
     }
 
     /// Target and arguments of a `.lnk` shortcut.
-    fn resolve_shortcut(path: &str) -> Option<(String, String)> {
+    pub(super) fn resolve_shortcut(path: &str) -> Option<(String, String)> {
+        // Fine on any thread: MTA if nobody initialized COM here yet. Left again
+        // on return: this runs on Windows' shared thread pool, and a file dialog
+        // never appears when its work lands on a pool thread still in the MTA.
+        let _apartment = scheduled::Apartment::new();
         unsafe {
-            // Fine on any thread: MTA if nobody initialized COM here yet.
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let link: IShellLinkW =
                 CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
             let file: IPersistFile = link.cast().ok()?;
@@ -700,7 +826,8 @@ mod tests {
     use crate::util::wide;
     use windows::Win32::Foundation::ERROR_SUCCESS;
     use windows::Win32::System::Registry::{
-        HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_SZ, RegQueryValueExW, RegSetValueExW,
+        HKEY, HKEY_CURRENT_USER, KEY_ALL_ACCESS, KEY_READ, KEY_SET_VALUE, REG_OPTION_VOLATILE,
+        REG_SZ, RegCreateKeyExW, RegDeleteKeyW, RegQueryValueExW, RegSetValueExW,
     };
     use windows::core::PCWSTR;
 
@@ -740,6 +867,149 @@ mod tests {
             exe_from_command_with_path("ContosoMissing.exe\t/arg", None).as_deref(),
             Some("ContosoMissing.exe")
         );
+    }
+
+    #[test]
+    fn missing_unquoted_paths_with_spaces_keep_the_whole_executable() {
+        let dir = std::env::temp_dir().join(unique("argus missing "));
+        let exe = dir.join("Contoso Tool.exe");
+        let exe = exe.to_str().unwrap();
+        for command in [
+            exe.to_owned(),
+            format!("{exe} /arg"),
+            format!("{exe}\t/arg"),
+        ] {
+            assert_eq!(
+                exe_from_command_with_path(&command, None).as_deref(),
+                Some(exe),
+                "{command}"
+            );
+        }
+        let script = dir.join("Contoso Setup.cmd");
+        let script = script.to_str().unwrap();
+        assert_eq!(
+            exe_from_command_with_path(&format!("{script} --quiet"), None).as_deref(),
+            Some(script)
+        );
+        let first = dir.join("app.exe");
+        let first = first.to_str().unwrap();
+        assert_eq!(
+            exe_from_command_with_path(&format!(r"{first} C:\Other Dir\data.exe"), None).as_deref(),
+            Some(first)
+        );
+        let system = std::path::Path::new(
+            &std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()),
+        )
+        .join(r"System32\cmd.exe");
+        assert_eq!(
+            exe_from_command_with_path(&format!(r"cmd /c {}", script), None)
+                .map(std::path::PathBuf::from),
+            Some(system)
+        );
+        for arguments in [
+            r"--x C:\Other Dir\data.exe",
+            "--x data.exe",
+            r"--x \\srv\share\data.exe",
+            r"\\srv\share\data.exe",
+            r"C:\Other Dir\data.exe",
+            "/arg data.exe",
+        ] {
+            let command = format!(r"C:\ArgusMissingTools\run {arguments}");
+            assert_eq!(
+                exe_from_command_with_path(&command, None).as_deref(),
+                Some(r"C:\ArgusMissingTools\run"),
+                "{command}"
+            );
+        }
+        let no_extension = format!("{} --flag", dir.join("Contoso").display());
+        assert_eq!(
+            exe_from_command_with_path(&no_extension, None).as_deref(),
+            no_extension.split(' ').next()
+        );
+        for (command, program) in [
+            (
+                r"C:\FakeOrphan Dir\missing.exe",
+                r"C:\FakeOrphan Dir\missing.exe",
+            ),
+            (
+                r"C:\Program Files (x86)\Contoso Missing\dll\Contoso Notify.exe -s user@contoso.com",
+                r"C:\Program Files (x86)\Contoso Missing\dll\Contoso Notify.exe",
+            ),
+            (
+                r"C:\Contoso 2.0 Missing\Tool & Co\agent.BAT key=value",
+                r"C:\Contoso 2.0 Missing\Tool & Co\agent.BAT",
+            ),
+            (
+                r"\\?\C:\Contoso Missing\agent.exe helper.exe",
+                r"\\?\C:\Contoso Missing\agent.exe",
+            ),
+        ] {
+            assert_eq!(
+                exe_from_command_with_path(command, None).as_deref(),
+                Some(program),
+                "{command}"
+            );
+        }
+    }
+
+    /// AI access answers with the program and leaves the arguments out.
+    #[test]
+    fn arguments_of_missing_unquoted_programs_stay_out_of_the_program() {
+        for command in [
+            // A bare command that is neither in System32 nor on PATH.
+            "ContosoTool run helper.exe",
+            r"ContosoTool.exe user bin\helper.exe",
+            // Addresses, accounts and values.
+            r"C:\ArgusMissingTools\run https://contoso.com/setup.exe",
+            r"C:\ArgusMissingTools\run contoso.com/setup.exe",
+            r"C:\ArgusMissingTools\run admin@contoso.com",
+            r"C:\ArgusMissingTools\run admin@contoso.com helper.exe",
+            r"C:\ArgusMissingTools\run admin@contoso helper.exe",
+            r"C:\ArgusMissingTools\run user:secret helper.exe",
+            r"C:\ArgusMissingTools\run token=secret helper.exe",
+            r"C:\ArgusMissingTools\run contoso.com helper.exe",
+            // Files other than the program, and characters no path holds.
+            r"C:\ArgusMissingTools\run data.json helper.exe",
+            r"C:\ArgusMissingTools\run ..\helper.exe",
+            r"C:\ArgusMissingTools\run \helper.exe",
+            r"C:\ArgusMissingTools\run name:\\srv\share\helper.exe",
+            r"C:\ArgusMissingTools\run secret > helper.exe",
+            r#"C:\ArgusMissingTools\run name="a helper.exe" b.exe"#,
+            "C:\\ArgusMissingTools\\run\tsecret helper.exe",
+            "C:\\ArgusMissingTools\\run secret\thelper.exe",
+            // Programs of other types.
+            r"C:\ArgusMissingTools\run.com secret helper.exe",
+            r"C:\ArgusMissingTools\run.vbs secret helper.exe",
+            r"C:\ArgusMissingTools\run.exe secret helper.exe",
+        ] {
+            assert_eq!(
+                exe_from_command_with_path(command, None).as_deref(),
+                command.split([' ', '\t']).next(),
+                "{command}"
+            );
+        }
+    }
+
+    /// The disk is asked about the names `CreateProcess` can run, however long
+    /// the value is.
+    #[test]
+    fn a_long_unquoted_command_is_not_looked_up_word_by_word() {
+        let asked = |command: &str| {
+            let mut asked = Vec::new();
+            let found = program_of(command, Some("".as_ref()), |path| {
+                asked.push(path.as_os_str().len());
+                false
+            });
+            (asked, found)
+        };
+        let command = format!(r"C:\ArgusMissing\a{}", " a".repeat(16_000));
+        let (names, found) = asked(&command);
+        assert_eq!(found.as_deref(), Some(r"C:\ArgusMissing\a"));
+        assert!((200..=260).contains(&names.len()), "{} names", names.len());
+        assert!(names.iter().all(|len| *len <= 260 + ".exe".len()));
+        // A short one is looked up whole, and a long first word still is.
+        assert_eq!(asked(r"C:\ArgusMissing\a b").0.len(), 4);
+        assert_eq!(asked(&"a".repeat(1000)).0, [1000, 1004]);
     }
 
     #[test]
@@ -808,6 +1078,24 @@ mod tests {
         );
     }
 
+    /// Resolving a shortcut leaves COM on its thread as it was: a pool thread
+    /// left in the MTA keeps the system file dialog from appearing.
+    #[test]
+    fn resolving_a_shortcut_leaves_no_apartment_behind() {
+        use windows::Win32::System::Com::{
+            COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize,
+        };
+        std::thread::spawn(|| {
+            assert!(resolve_shortcut(r"C:\argus-test-missing.lnk").is_none());
+            // Refused with RPC_E_CHANGED_MODE on a thread still in the MTA.
+            let entered = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+            assert!(entered.is_ok(), "{entered:?}");
+            unsafe { CoUninitialize() };
+        })
+        .join()
+        .unwrap();
+    }
+
     /// A name no entry has, and none of another test run.
     fn unique(prefix: &str) -> String {
         let nanos = std::time::SystemTime::now()
@@ -835,6 +1123,78 @@ mod tests {
         let result =
             unsafe { RegQueryValueExW(key.0, PCWSTR(name.as_ptr()), None, None, None, None) };
         result == ERROR_SUCCESS
+    }
+
+    /// A key of the test's own, gone with the session if not before.
+    struct TestKey(String, Key);
+
+    impl TestKey {
+        fn new() -> Self {
+            let path = format!(r"Software\{}", unique("ArgusTest"));
+            let mut key = HKEY::default();
+            unsafe {
+                RegCreateKeyExW(
+                    HKEY_CURRENT_USER,
+                    PCWSTR(wide(&path).as_ptr()),
+                    None,
+                    PCWSTR::null(),
+                    REG_OPTION_VOLATILE,
+                    KEY_ALL_ACCESS,
+                    None,
+                    &mut key,
+                    None,
+                )
+            }
+            .ok()
+            .expect("test key");
+            Self(path, Key(key))
+        }
+
+        fn set(&self, name: &str, value: &str) {
+            let value: Vec<u8> = wide(value).into_iter().flat_map(u16::to_le_bytes).collect();
+            unsafe {
+                RegSetValueExW(
+                    self.1.0,
+                    PCWSTR(wide(name).as_ptr()),
+                    None,
+                    REG_SZ,
+                    Some(&value),
+                )
+            }
+            .ok()
+            .expect("test value");
+        }
+    }
+
+    impl Drop for TestKey {
+        fn drop(&mut self) {
+            let _ = unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, PCWSTR(wide(&self.0).as_ptr())) };
+        }
+    }
+
+    /// A program may write a value of any size: it hides neither itself nor
+    /// the entries after it.
+    #[test]
+    fn an_oversized_run_value_is_listed_with_the_others() {
+        let key = TestKey::new();
+        let padded = format!("{}{}", " ".repeat(LONGEST_COMMAND + 9), "padded.exe");
+        key.set("before", "before.exe");
+        key.set("long", &format!("long.exe {}", "a".repeat(40_000)));
+        key.set("padded", &padded);
+        key.set("huge", &"a".repeat(LARGEST_VALUE / 2 + 1));
+        key.set("blank", "  ");
+        key.set("after", "after.exe");
+        let mut entries = registry_entries(HKEY_CURRENT_USER, &key.0);
+        drop(key);
+        entries.sort();
+        let names: Vec<_> = entries.iter().map(|entry| entry.0.as_str()).collect();
+        assert_eq!(names, ["after", "before", "huge", "long", "padded"]);
+        let commands: Vec<_> = entries.iter().map(|entry| entry.1.as_str()).collect();
+        assert_eq!(commands[..3], ["after.exe", "before.exe", ""]);
+        assert!(commands[3].starts_with("long.exe a"));
+        assert_eq!(commands[3].len(), LONGEST_COMMAND);
+        assert_eq!(commands[4], "padded.exe");
+        assert_eq!(entries[3].2.as_deref(), Some("long.exe"));
     }
 
     /// A Run value of the test's own, disabled so that it has a switch too,
@@ -994,5 +1354,53 @@ mod tests {
             }
         }
         assert_eq!(found, 1, "the file is in the Recycle Bin, once");
+    }
+}
+
+#[cfg(all(test, windows))]
+mod fuzz {
+    use super::native::{LONGEST_COMMAND, program_of};
+
+    /// Commands of `Run` values and tasks, on a disk that has what the input
+    /// says it has.
+    #[test]
+    fn fuzz_startup_commands() {
+        argus_fuzz::Fuzz::new(
+            "core-startup-commands",
+            [
+                &b"\x00\"C:\\Program Files\\Contoso\\agent.exe\" --hidden"[..],
+                b"\x01C:\\Program Files\\Contoso Agent\\agent.exe -s user@contoso.com",
+                b"\x07C:\\Contoso 2.0\\Tool & Co\\agent.BAT key=value",
+                b"\x02rundll32.exe\tcontoso.dll,Start",
+                b"\x03\\\\?\\C:\\Contoso\\agent helper.exe",
+            ],
+        )
+        .words(&[
+            "\"", " ", "\t", ".exe", ".cmd", "\\", ":", "=", "\u{3000}", "\u{a0}",
+        ])
+        .longest(LONGEST_COMMAND)
+        .run(|input| {
+            let Some((&seen, text)) = input.split_first() else {
+                return;
+            };
+            let command = String::from_utf8_lossy(text);
+            let mut asked = 0;
+            let found = program_of(&command, Some("".as_ref()), |path| {
+                asked += 1;
+                seen != 0 && path.as_os_str().len() % usize::from(seen) == 1
+            });
+            assert!(asked <= 522, "{asked} names looked for");
+            // What it answers is the program, never all of a longer command.
+            if let Some(found) = found
+                && !command.trim().starts_with('"')
+            {
+                let first = command.trim().split([' ', '\t']).next().unwrap();
+                assert!(
+                    found.len() <= first.len().max(4 * 260) + 4,
+                    "{} bytes",
+                    found.len()
+                );
+            }
+        });
     }
 }

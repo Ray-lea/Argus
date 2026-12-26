@@ -7,15 +7,24 @@ use serde_json::Value;
 use std::{collections::BTreeMap, io, path::PathBuf, sync::Arc};
 
 /// Adapter wrapping [`FilePreferenceStore`] as an [`argus_view_logic::prefs::PreferenceStore`].
-struct HostFileStore(FilePreferenceStore);
+struct HostFileStore {
+    file: FilePreferenceStore,
+    /// Whether the data folder was removed for good
+    /// (`portable_cleanup::data_deleted`): nothing is written any more, or
+    /// the folder would come back.
+    deleted: fn() -> bool,
+}
 
 impl PreferenceStore for HostFileStore {
     fn load(&self) -> io::Result<BTreeMap<String, Value>> {
-        self.0.load()
+        self.file.load()
     }
 
     fn apply(&self, entries: Vec<(String, Option<Value>)>) -> io::Result<()> {
-        self.0.apply(entries)
+        if (self.deleted)() {
+            return Ok(());
+        }
+        self.file.apply(entries)
     }
 
     fn valid_key(&self, key: &str) -> bool {
@@ -30,7 +39,10 @@ pub trait PrefsFileExt {
 
 impl PrefsFileExt for Prefs {
     fn load(path: PathBuf) -> Self {
-        Self::with_store(Arc::new(HostFileStore(FilePreferenceStore::new(path))))
+        Self::with_store(Arc::new(HostFileStore {
+            file: FilePreferenceStore::new(path),
+            deleted: crate::portable_cleanup::data_deleted,
+        }))
     }
 }
 
@@ -51,4 +63,28 @@ pub(in crate::frontend) fn async_outcomes(
             }
         });
     Some(rx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FilePreferenceStore, HostFileStore, Prefs, flush};
+    use std::{fs, sync::Arc, time::Duration};
+
+    #[test]
+    fn preferences_do_not_bring_a_deleted_data_folder_back() {
+        let dir = std::env::temp_dir().join(format!("argus-prefs-deleted-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("preferences.json");
+        for (deleted, written) in [((|| true) as fn() -> bool, false), (|| false, true)] {
+            let mut prefs = Prefs::with_store(Arc::new(HostFileStore {
+                file: FilePreferenceStore::new(path.clone()),
+                deleted,
+            }));
+            prefs.set("services.filter", "running");
+            flush(Duration::from_secs(60));
+            assert_eq!(path.exists(), written);
+            assert_eq!(dir.exists(), written);
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

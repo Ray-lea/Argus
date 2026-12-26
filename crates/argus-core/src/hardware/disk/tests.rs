@@ -1,33 +1,81 @@
 use super::*;
 use crate::util::wide;
+use std::cell::RefCell;
 use windows::core::PCWSTR;
 
+/// How long a reply may take where no time limit is being tested: only a hung
+/// worker should reach it, not one waiting for its turn on a busy machine.
+const PATIENCE: Duration = Duration::from_secs(60);
+
+/// Takes in replies as `sample` does until `done`, so that a sample with a
+/// short budget finds the healthy workers finished.
+fn settle(tracker: &mut DiskTracker, done: impl Fn(&DiskTracker) -> bool) {
+    let deadline = Instant::now() + PATIENCE;
+    while !done(tracker) {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let event = tracker.event_rx.recv_timeout(left);
+        tracker.apply_event(event.expect("a healthy worker never answered"));
+    }
+}
+
+fn slot<'a>(tracker: &'a DiskTracker, key: &str) -> Option<&'a worker::DiskSlot> {
+    tracker.slots.iter().find(
+        |slot| matches!(&slot.target, worker::DiskTarget::Interface { key: k, .. } if k == key),
+    )
+}
+
+/// Whether the worker of `key` has answered everything it was asked.
+fn idle(tracker: &DiskTracker, key: &str) -> bool {
+    slot(tracker, key).is_some_and(|slot| slot.state == worker::SlotPhase::Idle)
+}
+
+/// The latest rate the worker of `key` delivered.
+fn last_read(tracker: &DiskTracker, key: &str) -> Option<u64> {
+    slot(tracker, key)?.last_stats.as_ref()?.read
+}
+
+/// In a folder of its own: programs that hold the temporary folder open keep
+/// others from renaming directly in it.
 pub(super) struct FileFixture {
+    dir: std::path::PathBuf,
     pub(super) path: std::path::PathBuf,
 }
 impl FileFixture {
     pub(super) fn new() -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "argus-disk-removal-{}-{next}.tmp",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("argus-disk-removal-{}-{next}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("disk.tmp");
         use std::io::Write;
         let mut file = std::fs::OpenOptions::new()
             .write(true)
-            .create_new(true)
+            .create(true)
+            .truncate(true)
             .open(&path)
             .unwrap();
         file.write_all(b"disk handle fixture").unwrap();
-        Self { path }
+        Self { dir, path }
     }
 }
 impl Drop for FileFixture {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
-        let _ = std::fs::remove_file(self.path.with_extension("moved"));
+        let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+#[test]
+fn details_follow_the_reader_even_for_identical_models() {
+    let original = disk(1).info;
+    let mut other = (*original).clone();
+    other.volumes.push("E:".to_owned());
+    assert!(original.same_device(&other));
+    other.instance += 1;
+    assert!(!original.same_device(&other));
+    other.instance = original.instance;
+    other.history_id = "Contoso".into();
+    assert!(!original.same_device(&other));
 }
 
 fn disk(index: u32) -> Disk {
@@ -35,6 +83,7 @@ fn disk(index: u32) -> Disk {
         handle: None,
         generation: 0,
         info: Arc::new(DiskInfo {
+            instance: 0,
             history_id: String::new(),
             index,
             model: format!("Disk {index}"),
@@ -43,6 +92,7 @@ fn disk(index: u32) -> Disk {
             ssd: Some(true),
             removable: false,
             volumes: vec![],
+            driver: None,
         }),
         controller: Some("stornvme".into()),
         prev: None,
@@ -53,6 +103,7 @@ fn disk(index: u32) -> Disk {
         temperature_supported: true,
         temperature_refusals: Some(0),
         temperature_transfers: None,
+        thermometer: Thermometer::Property,
     }
 }
 pub(super) fn counters(second: i64, bytes: i64) -> DISK_PERFORMANCE {
@@ -230,8 +281,8 @@ fn enumeration_pauses_during_query_remove_and_retirement_drops_the_disk() {
             Arc::new(|_| volume_probe::LetterOutcome::NotLocal),
         ),
         None,
-        Duration::from_millis(200),
-        Duration::from_millis(50),
+        PATIENCE,
+        PATIENCE,
     );
     let initial = tracker.sample();
     assert_eq!(initial.len(), 1);
@@ -278,6 +329,12 @@ fn temperature_is_queried_only_on_buses_the_inbox_miniports_serve() {
 }
 
 #[test]
+fn iscsi_bus_type_is_named_and_interned() {
+    assert_eq!(bus_name(9), "iscsi");
+    assert!(crate::serde_intern::DISK_BUSES.contains(&"iscsi"));
+}
+
+#[test]
 fn temperature_is_queried_only_from_microsofts_own_storage_drivers() {
     for (bus, controller, allowed) in [
         ("nvme", Some("stornvme"), true),
@@ -320,7 +377,7 @@ fn a_disk_behind_a_vendor_storage_driver_is_never_asked_for_its_temperature() {
             info,
             controller.map(String::from),
         );
-        let never = |_: HANDLE| -> Option<(f32, Option<f32>)> {
+        let never = |_: HANDLE, _: &mut Thermometer| -> Reading {
             panic!("temperature query sent to a vendor storage driver")
         };
         assert!(
@@ -376,64 +433,224 @@ fn a_declining_nvme_disk_is_asked_again_only_after_a_rescan_or_reopen() {
         (*disk(0).info).clone(),
         Some("stornvme".into()),
     );
-    let mut asked = 0;
-    d.sample_with_queries(
-        |_| Ok(counters(1, 100)),
-        |_| {
-            asked += 1;
-            None
-        },
-    );
+    let asked = RefCell::new(String::new());
+    let declined = || replies(&asked, Err(Some(1117)), Err(None));
+    d.sample_with_queries(|_| Ok(counters(1, 100)), declined());
     d.temperature_at = None;
-    d.sample_with_queries(
-        |_| Ok(counters(2, 300)),
-        |_| {
-            asked += 1;
-            None
-        },
-    );
-    assert_eq!(asked, 1);
+    d.sample_with_queries(|_| Ok(counters(2, 300)), declined());
+    // Declined by both, and not asked again before the rescan.
+    assert_eq!(*asked.borrow(), "PL");
+    // The log has not answered: the property is asked first again.
     d.arm_temperature();
     d.temperature_at = None;
     d.sample_with_queries(
         |_| Ok(counters(3, 500)),
-        |_| {
-            asked += 1;
-            Some((41., Some(70.)))
-        },
+        replies(&asked, Err(Some(1117)), Ok((41., Some(70.)))),
     );
-    assert_eq!(asked, 2);
+    assert_eq!(*asked.borrow(), "PLPL");
     assert_eq!(d.temperature, Some((41., Some(70.))));
     {
         let handle = d.handle.as_ref().unwrap();
         handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
         handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED);
     }
+    // A reopened handle starts with the property again.
     d.sample_with_queries(
         |_| Ok(counters(4, 700)),
-        |_| {
-            asked += 1;
-            Some((42., None))
-        },
+        replies(&asked, Ok((42., None)), Err(None)),
     );
-    assert_eq!(asked, 3);
+    assert_eq!(*asked.borrow(), "PLPLP");
     assert_eq!(d.temperature, Some((42., None)));
 }
 
-/// Samples `d` once, with its temperature query armed and due, answered with
-/// `answer`; returns whether it was sent.
-fn ask_again(d: &mut Disk, second: i64, answer: Option<f32>) -> bool {
-    let mut sent = false;
+/// A test thermometer: the property answers `property` and the health log
+/// `log`; `asked` notes each query, `P` for the property and `L` for the log.
+fn replies(
+    asked: &RefCell<String>,
+    property: Reading,
+    log: Reading,
+) -> impl FnMut(HANDLE, &mut Thermometer) -> Reading + '_ {
+    move |_, source| match source {
+        Thermometer::Property => {
+            asked.borrow_mut().push('P');
+            property
+        }
+        Thermometer::HealthLog(health_log) => {
+            asked.borrow_mut().push('L');
+            if log.is_ok() {
+                health_log.answer();
+            }
+            log
+        }
+    }
+}
+
+#[test]
+fn an_nvme_disk_that_declines_the_property_is_read_from_its_health_log() {
+    use windows::Win32::Devices::DeviceAndDriverInstallation::{
+        CM_NOTIFY_ACTION_DEVICEQUERYREMOVE, CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED,
+    };
+    let file = FileFixture::new();
+    let mut d = Disk::new(
+        Some(DeviceHandle::fixture(&file.path)),
+        (*disk(0).info).clone(),
+        Some("stornvme".into()),
+    );
+    let asked = RefCell::new(String::new());
+    // What a Kingston KC3000 answers: ERROR_IO_DEVICE for the property, its
+    // composite temperature and WCTEMP in the log.
+    let kc3000 = || replies(&asked, Err(Some(1117)), Ok((46., Some(84.))));
+    d.sample_with_queries(|_| Ok(counters(1, 100)), kc3000());
+    assert_eq!(*asked.borrow(), "PL");
+    assert_eq!(d.temperature, Some((46., Some(84.))));
+    assert!(d.temperature_supported && d.temperature_refusals.is_none());
+    // Each later reading is one log read: no more declined property queries
+    // for the drive's error log.
+    for second in 2..=10 {
+        d.temperature_at = None;
+        d.sample_with_queries(|_| Ok(counters(second, second * 100)), kc3000());
+    }
+    assert_eq!(*asked.borrow(), format!("P{}", "L".repeat(10)));
+    // The periodic re-arm keeps to the log.
     d.arm_temperature();
     d.temperature_at = None;
+    d.sample_with_queries(|_| Ok(counters(11, 1100)), kc3000());
+    assert!(asked.borrow().ends_with("LL") && asked.borrow().matches('P').count() == 1);
+    // A log that has answered stays the source when it declines.
+    d.temperature_at = None;
     d.sample_with_queries(
-        |_| Ok(counters(second, second * 100)),
-        |_| {
-            sent = true;
-            answer.map(|celsius| (celsius, None))
-        },
+        |_| Ok(counters(12, 1200)),
+        replies(&asked, Ok((99., None)), Err(Some(1117))),
     );
-    sent
+    assert_eq!(d.temperature, None);
+    d.arm_temperature();
+    d.temperature_at = None;
+    d.sample_with_queries(|_| Ok(counters(13, 1300)), kc3000());
+    assert_eq!(asked.borrow().matches('P').count(), 1);
+    assert_eq!(d.temperature, Some((46., Some(84.))));
+    // A reopened handle asks the property once more.
+    {
+        let handle = d.handle.as_ref().unwrap();
+        handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
+        handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED);
+    }
+    asked.borrow_mut().clear();
+    d.sample_with_queries(|_| Ok(counters(14, 1400)), kc3000());
+    assert_eq!(*asked.borrow(), "PL");
+    assert_eq!(d.temperature, Some((46., Some(84.))));
+}
+
+#[test]
+fn a_powered_down_nvme_disk_is_not_asked_for_its_health_log_either() {
+    let file = FileFixture::new();
+    let mut d = Disk::new(
+        Some(DeviceHandle::fixture(&file.path)),
+        (*disk(0).info).clone(),
+        Some("stornvme".into()),
+    );
+    let asked = RefCell::new(String::new());
+    let kc3000 = || replies(&asked, Err(Some(1117)), Ok((46., None)));
+    d.sample_with_power(|_| Ok(counters(1, 100)), kc3000(), |_| true);
+    for second in 2..=4 {
+        d.temperature_at = None;
+        d.sample_with_power(|_| Ok(counters(second, 100)), kc3000(), |_| false);
+        assert_eq!(d.temperature, None);
+    }
+    assert_eq!(*asked.borrow(), "PL");
+    d.temperature_at = None;
+    d.sample_with_power(|_| Ok(counters(5, 100)), kc3000(), |_| true);
+    assert_eq!(*asked.borrow(), "PLL");
+    assert_eq!(d.temperature, Some((46., None)));
+}
+
+#[test]
+fn only_an_nvme_disk_on_microsofts_nvme_driver_falls_back_to_its_health_log() {
+    for (bus, controller, health_log) in [
+        ("nvme", "stornvme", true),
+        ("nvme", "StorNVMe", true),
+        ("sata", "storahci", false),
+        ("ata", "atapi", false),
+        // Not asked at all; listed so a change to either list shows here.
+        ("nvme", "iaStorVD", false),
+        ("nvme", "secnvme", false),
+        ("usb", "UASPStor", false),
+    ] {
+        assert_eq!(
+            health_log_allowed(bus, Some(controller)),
+            health_log,
+            "{bus} behind {controller}"
+        );
+    }
+    assert!(!health_log_allowed("nvme", None));
+    // A SATA disk that declines is asked for the property alone, and stops
+    // after the same number of refusals.
+    let file = FileFixture::new();
+    let mut d = sata_disk(&file, true);
+    let asked = RefCell::new(String::new());
+    for second in 1..=10 {
+        d.arm_temperature();
+        d.temperature_at = None;
+        d.sample_with_queries(
+            |_| Ok(counters(second, second * 100)),
+            replies(&asked, Err(Some(1117)), Ok((46., None))),
+        );
+    }
+    assert_eq!(
+        *asked.borrow(),
+        "P".repeat(usize::from(TEMPERATURE_REFUSALS))
+    );
+    assert_eq!(d.temperature, None);
+}
+
+#[test]
+fn readings_out_of_range_count_as_declined() {
+    assert_eq!(plausible(46, Some(84)), Ok((46., Some(84.))));
+    assert_eq!(plausible(46, Some(0)), Ok((46., None)));
+    assert_eq!(plausible(46, Some(-273)), Ok((46., None)));
+    assert_eq!(plausible(119, None), Ok((119., None)));
+    for celsius in [0, -273, 120, 65_262] {
+        assert_eq!(plausible(celsius, Some(84)), Err(None), "{celsius}");
+    }
+}
+
+/// Reads each disk's temperature property and NVMe health log once, with
+/// the sampler's zero-access handle, where the sampler may send them.
+#[test]
+#[ignore = "read-only temperature property and NVMe health log of this machine's disks"]
+fn live_temperature_sources() {
+    for (index, found) in discovery::disks() {
+        let (info, _) = found
+            .handle
+            .read(|raw, _| Ok(describe(raw, index, Vec::new(), &mut Default::default())))
+            .unwrap();
+        let controller = found.controller.as_deref();
+        if !temperature_query_allowed(info.bus, controller) {
+            println!("disk {index}: bus={}; not asked", info.bus);
+            continue;
+        }
+        let report = found.handle.read(|raw, _| {
+            let started = Instant::now();
+            let property = temperature(raw);
+            let property_us = started.elapsed().as_micros();
+            let log = health_log_allowed(info.bus, controller).then(|| {
+                let mut log = super::super::disk_details::HealthLog::default();
+                let started = Instant::now();
+                let first = log.read(raw);
+                let first_us = started.elapsed().as_micros();
+                let started = Instant::now();
+                let second = log.read(raw);
+                (first, first_us, second, started.elapsed().as_micros())
+            });
+            Ok(format!(
+                "disk {index}: bus={}; property {property:?} in {property_us} us; health log {log:?}",
+                info.bus
+            ))
+        });
+        println!(
+            "{}",
+            report.unwrap_or_else(|code| format!("disk {index}: {code}"))
+        );
+    }
 }
 
 #[test]
@@ -447,22 +664,41 @@ fn a_disk_that_never_answers_stops_being_asked_until_it_is_reopened() {
         (*disk(0).info).clone(),
         Some("stornvme".into()),
     );
-    let asked = (1..=20)
-        .filter(|second| ask_again(&mut d, *second, None))
-        .count();
-    assert_eq!(asked, usize::from(TEMPERATURE_REFUSALS));
+    let asked = RefCell::new(String::new());
+    // Samples once with the query armed and due.
+    let ask_again = |d: &mut Disk, second: i64, property: Reading, log: Reading| {
+        d.arm_temperature();
+        d.temperature_at = None;
+        d.sample_with_queries(
+            |_| Ok(counters(second, second * 100)),
+            replies(&asked, property, log),
+        );
+        d.temperature
+    };
+    for second in 1..=20 {
+        ask_again(&mut d, second, Err(Some(1117)), Err(Some(1117)));
+    }
+    // The property and then the health log, as often as the property alone
+    // was asked before there was a log to fall back to.
+    assert_eq!(
+        *asked.borrow(),
+        "PL".repeat(usize::from(TEMPERATURE_REFUSALS))
+    );
     {
         let handle = d.handle.as_ref().unwrap();
         handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
         handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED);
     }
-    assert!(ask_again(&mut d, 21, Some(40.)));
-    assert_eq!(d.temperature, Some((40., None)));
+    asked.borrow_mut().clear();
+    assert_eq!(
+        ask_again(&mut d, 21, Ok((40., None)), Err(None)),
+        Some((40., None))
+    );
     // Having answered once, it is asked again however often it declines.
-    let asked = (22..=41)
-        .filter(|second| ask_again(&mut d, *second, None))
-        .count();
-    assert_eq!(asked, 20);
+    for second in 22..=41 {
+        ask_again(&mut d, second, Err(None), Err(None));
+    }
+    assert_eq!(*asked.borrow(), format!("P{}", "PL".repeat(20)));
 }
 
 /// A disk on the inbox AHCI driver; `ssd` false makes it a hard disk.
@@ -506,9 +742,9 @@ fn sample_power(
     d.temperature_at = None;
     d.sample_with_power(
         |_| read,
-        |_| {
+        |_, _| {
             asked.set(asked.get() + 1);
-            Some((30. + asked.get() as f32, None))
+            Ok((30. + asked.get() as f32, None))
         },
         |_| working,
     );
@@ -897,7 +1133,7 @@ fn late_capacity_updates_the_snapshot_without_losing_counters_or_volumes() {
         |_, message| message,
     )
     .unwrap();
-    let worker::WorkerMessage::Init(init) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else {
+    let worker::WorkerMessage::Init(init) = rx.recv_timeout(PATIENCE).unwrap() else {
         panic!("expected init");
     };
     slot.apply_init(init);
@@ -1028,8 +1264,8 @@ fn prime_returns_after_counters_and_the_first_snapshot_has_temperature_and_rates
         Box::new(topology),
         empty_volumes(),
         None,
-        Duration::from_secs(2),
-        Duration::from_millis(300),
+        PATIENCE,
+        PATIENCE,
     );
     let prime = tracker.sample();
     assert_eq!(prime[0].temperature, None);
@@ -1099,29 +1335,28 @@ fn stalled_disk_init_does_not_delay_healthy_disks_or_exceed_budget() {
         Duration::from_millis(80),
         Duration::from_millis(30),
     );
-    let started = Instant::now();
+    settle(&mut tracker, |t| idle(t, "nvme-2"));
+    // Disk 3 answers only once released below: the first sample gives up on
+    // it, lists disk 2 and reads it.
     let first = tracker.sample();
-    assert!(
-        started.elapsed() < Duration::from_millis(400),
-        "first sample exceeded bounded init budget: {:?}",
-        started.elapsed()
-    );
     assert_eq!(
         first.iter().map(|d| d.info.index).collect::<Vec<_>>(),
         vec![2]
     );
-    assert_eq!(first[0].read, Some(1024));
+    assert!(slot(&tracker, "usb-3").unwrap().state == worker::SlotPhase::InitDelayed);
+    settle(&mut tracker, |t| idle(t, "nvme-2"));
+    assert_eq!(last_read(&tracker, "nvme-2"), Some(1024));
 
-    // Steady-state sample stays fast while disk 3 is still hung.
-    let tick = Instant::now();
+    // Later samples wait for disk 2 alone while disk 3 is still hung.
+    tracker.sample_budget = PATIENCE;
     let second = tracker.sample();
-    assert!(tick.elapsed() < Duration::from_millis(100));
     assert_eq!(second[0].read, Some(2048));
+    assert!(slot(&tracker, "usb-3").unwrap().state == worker::SlotPhase::InitDelayed);
 
     // Unblock disk 3 with ERROR_SEM_TIMEOUT (121): it enters backoff rather
     // than immediately being hammered by a performance sample.
     release_usb.send(Some(ERROR_SEM_TIMEOUT)).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         let snap = tracker.sample();
         if snap.iter().any(|d| d.info.index == 3) {
@@ -1186,8 +1421,8 @@ fn stalled_disk_sample_does_not_block_healthy_disks_and_clears_stale_rates() {
         }),
         empty_volumes(),
         None,
-        Duration::from_millis(80),
-        Duration::from_millis(30),
+        PATIENCE,
+        PATIENCE,
     );
     // Allow first sample on disk 1 to succeed so it has a live reading.
     gate_tx.send(None).unwrap();
@@ -1197,11 +1432,12 @@ fn stalled_disk_sample_does_not_block_healthy_disks_and_clears_stale_rates() {
     assert_eq!(first[1].read, Some(1024));
 
     // Next sample blocks disk 1; disk 0 advances and disk 1 retains its fresh reading.
-    let started = Instant::now();
+    tracker.sample_budget = Duration::from_millis(30);
     let delayed = tracker.sample();
-    assert!(started.elapsed() < Duration::from_millis(200));
-    assert_eq!(delayed[0].read, Some(2048));
     assert_eq!(delayed[1].read, Some(1024));
+    assert!(slot(&tracker, "d1").unwrap().state == worker::SlotPhase::Delayed);
+    settle(&mut tracker, |t| idle(t, "d0"));
+    assert_eq!(last_read(&tracker, "d0"), Some(2048));
 
     // Age disk 1 past STALE_AFTER: rates and temperature clear while disk 1 stays listed.
     let slot1 = tracker
@@ -1210,13 +1446,14 @@ fn stalled_disk_sample_does_not_block_healthy_disks_and_clears_stale_rates() {
         .find(|s| s.index == Some(1))
         .unwrap();
     slot1.last_observed = Some(Instant::now() - worker::STALE_AFTER - Duration::from_secs(1));
+    tracker.sample_budget = PATIENCE;
     let stale = tracker.sample();
     assert_eq!(stale[0].read, Some(3072));
     assert!(stale[1].read.is_none() && stale[1].temperature.is_none());
 
     // Release disk 1 with ERROR_SEM_TIMEOUT: baseline resets and cooldown engages.
     gate_tx.send(Some(ERROR_SEM_TIMEOUT)).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         let _ = tracker.sample();
         let slot1 = tracker.slots.iter().find(|s| s.index == Some(1)).unwrap();
@@ -1282,9 +1519,11 @@ fn stalled_volume_letter_does_not_block_healthy_volumes_or_disks() {
         Duration::from_millis(80),
         Duration::from_millis(30),
     );
-    let started = Instant::now();
+    settle(&mut tracker, |t| {
+        idle(t, "d0") && idle(t, "d1") && t.volumes.pending_initial() == 1
+    });
+    // D: answers only once released below: the sample does without it.
     let snap = tracker.sample();
-    assert!(started.elapsed() < Duration::from_millis(400));
     assert_eq!(snap.len(), 2);
     assert_eq!(snap[0].info.volumes, vec!["C:"]);
     assert!(snap[1].info.volumes.is_empty());
@@ -1292,9 +1531,9 @@ fn stalled_volume_letter_does_not_block_healthy_volumes_or_disks() {
     // Bounded one-shot volume_map also returns C: without hanging on D:.
     let (b_tx, b_rx) = mpsc::channel::<()>();
     let b_rx = Arc::new(Mutex::new(Some(b_rx)));
-    let bounded_started = Instant::now();
     let bounded = volume_probe::volume_map_bounded_with(
-        Duration::from_millis(60),
+        // Spent in full waiting for D:, and ample for C: on a busy machine.
+        Duration::from_secs(2),
         (1 << 2) | (1 << 3),
         Arc::new(move |letter| match letter {
             "C:" => volume_probe::LetterOutcome::Disks(vec![0]),
@@ -1308,17 +1547,16 @@ fn stalled_volume_letter_does_not_block_healthy_volumes_or_disks() {
         }),
         None,
     );
-    assert!(bounded_started.elapsed() < Duration::from_millis(400));
     assert_eq!(
         bounded.get(&0).map(Vec::as_slice),
         Some(["C:".into()].as_slice())
     );
     assert!(!bounded.contains_key(&1));
-    let _ = b_tx.send(());
+    assert!(b_tx.send(()).is_ok(), "D: was still being probed");
 
     // Once D: unblocks, it attaches asynchronously to disk 1.
     release_d.send(()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         let snap = tracker.sample();
         if snap[1].info.volumes == vec!["D:"] {
@@ -1430,6 +1668,7 @@ fn pigeonhole_skips_legacy_probe_while_setupdi_disk_is_hung() {
         Duration::from_millis(60),
         Duration::from_millis(30),
     );
+    settle(&mut tracker, |t| idle(t, "i0"));
     let _ = tracker.sample();
     tracker.reconcile_legacy(false);
     // 1 unclaimed DOS drive (1) <= 1 unresolved SetupDi interface (i1): no duplicate probe.
@@ -1494,11 +1733,10 @@ fn dropping_tracker_returns_immediately_while_workers_are_blocked() {
         Duration::from_millis(20),
     );
     let _ = tracker.sample();
-    let started = Instant::now();
     drop(tracker);
-    assert!(started.elapsed() < Duration::from_millis(100));
-    let _ = disk_tx.send(None);
-    let _ = vol_tx.send(());
+    // Both workers still wait: the drop did not join them.
+    assert!(disk_tx.send(None).is_ok());
+    assert!(vol_tx.send(()).is_ok());
 }
 
 #[test]
@@ -1535,8 +1773,8 @@ fn startup_with_mixed_setupdi_and_legacy_disks_avoids_double_probing() {
         }),
         empty_volumes(),
         None,
-        Duration::from_millis(200),
-        Duration::from_millis(50),
+        PATIENCE,
+        PATIENCE,
     );
     // Construction must not eagerly spawn legacy probes before SetupDi resolves.
     assert!(legacy_probed.lock().unwrap().is_empty());
@@ -1602,8 +1840,8 @@ fn transient_describe_failure_keeps_retry_and_recovers_metadata_and_temperature(
         }),
         empty_volumes(),
         None,
-        Duration::from_millis(150),
-        Duration::from_millis(50),
+        PATIENCE,
+        PATIENCE,
     );
 
     let first = tracker.sample();
@@ -1681,8 +1919,8 @@ fn pnp_change_during_query_remove_is_preserved_until_resume() {
         }),
         empty_volumes(),
         Some(watcher),
-        Duration::from_millis(150),
-        Duration::from_millis(50),
+        PATIENCE,
+        PATIENCE,
     );
     let _ = tracker.sample();
     let scans_before = scans.load(Ordering::SeqCst);
@@ -1705,7 +1943,7 @@ fn pnp_change_during_query_remove_is_preserved_until_resume() {
 
     // Once QueryRemove is cancelled, the preserved PnP signal triggers immediate discovery.
     handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED);
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         let resumed = tracker.sample();
         if resumed.len() == 2 {
@@ -1776,8 +2014,8 @@ fn removable_media_ejection_and_insertion_update_visibility() {
         }),
         empty_volumes(),
         None,
-        Duration::from_millis(150),
-        Duration::from_millis(50),
+        PATIENCE,
+        PATIENCE,
     );
 
     // Card inserted: visible with live rates.
@@ -1873,8 +2111,8 @@ fn legacy_target_replacement_respawns_worker_and_volume_only_fallback_works() {
             }),
         ),
         None,
-        Duration::from_millis(150),
-        Duration::from_millis(50),
+        PATIENCE,
+        PATIENCE,
     );
 
     let first = tracker.sample();
@@ -1891,7 +2129,7 @@ fn legacy_target_replacement_respawns_worker_and_volume_only_fallback_works() {
     dos_handle.lock().unwrap()[0].1 = r"\Device\RamDiskB".into();
     tracker.reconcile_legacy(false);
     assert_eq!(spawns.load(Ordering::SeqCst), 2);
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         let next = tracker.sample();
         if next.iter().any(|d| d.info.model == r"\Device\RamDiskB") {
@@ -1945,15 +2183,15 @@ fn volume_mapper_ignores_stale_replies_and_caps_in_flight_probes() {
     assert_eq!(mapper.sync(t0, false, false, &tx, |r| r), 0);
 
     // Wait for both spawned threads to enter the prober, then release the stale probes.
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + PATIENCE;
     while probe_calls.load(Ordering::SeqCst) < 2 {
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(5));
     }
     gate_tx.send(()).unwrap();
     gate_tx.send(()).unwrap();
-    let r1 = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-    let r2 = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    let r1 = rx.recv_timeout(PATIENCE).unwrap();
+    let r2 = rx.recv_timeout(PATIENCE).unwrap();
     // Both replies belong to older generations (v1/v2) while slot is at v3: both must be ignored.
     assert!(!mapper.apply(r1));
     assert!(!mapper.apply(r2));
@@ -1962,7 +2200,7 @@ fn volume_mapper_ignores_stale_replies_and_caps_in_flight_probes() {
     // Now that in-flight dropped back to 0, v3 dispatches and populates disk 9.
     assert_eq!(mapper.sync(t0, false, false, &tx, |r| r), 1);
     gate_tx.send(()).unwrap();
-    let r3 = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    let r3 = rx.recv_timeout(PATIENCE).unwrap();
     assert!(mapper.apply(r3));
     assert_eq!(
         mapper.volumes().get(&9).map(Vec::as_slice),

@@ -108,7 +108,8 @@ impl Desktop {
                     .map(theme::memory)
                     .unwrap_or_else(|| label("format.missing")),
             ));
-        let sheet = self.details_sheet(&picked, None);
+        // Only what the rows add up to is shown, nothing asked for a row's key.
+        let sheet = self.details_sheet("", &picked, None);
         let names = self.fact_name_width(
             sheet
                 .resources
@@ -124,7 +125,7 @@ impl Desktop {
             .child(head)
             .child(figures)
             .child(self.details_section_title(tr!("processes.selection.items", count = rows.len())))
-            .child(self.details_picked_rows(rows, cx))
+            .child(self.details_picked_rows(rows, window.scale_factor(), cx))
             .child(self.details_section_title(label("details.section.resources")))
             .child(self.details_fact_rows(sheet.resources, names, cx))
             .child(self.details_section_title(label("details.section.totals")))
@@ -137,7 +138,7 @@ impl Desktop {
 
     /// The picked rows, busiest first: each one's icon, name and what it
     /// uses; a click selects that row alone.
-    fn details_picked_rows(&self, rows: &[&Row], cx: &Context<Self>) -> AnyElement {
+    fn details_picked_rows(&self, rows: &[&Row], scale: f32, cx: &Context<Self>) -> AnyElement {
         const MAX_SHOWN: usize = 50;
         let p = self.nav.palette;
         let sum = |row: &Row, col: columns::ProcessColumn| row.metric(col);
@@ -162,22 +163,20 @@ impl Desktop {
             let key = row.key.clone();
             let tip = tip.clone();
             let primary = row.primary_process();
-            let glyph = primary
-                .and_then(|proc| {
-                    proc.web_view
-                        .as_ref()
-                        .and_then(|w| w.host_icon)
-                        .or(proc.icon)
-                })
+            let picture = self.row_picture(row, ROW_ICON * scale);
+            let glyph = picture
+                .id
                 .and_then(|id| self.process_image(id))
                 .map(|image| img(image).size(px(ROW_ICON)).into_any_element())
                 .unwrap_or_else(|| {
                     icon(
-                        if primary.is_none_or(|proc| proc.path.is_none()) {
-                            "KernelIcon"
-                        } else {
-                            "AppIcon"
-                        },
+                        picture.glyph.unwrap_or(
+                            if primary.is_none_or(|proc| proc.path.is_none()) {
+                                "KernelIcon"
+                            } else {
+                                "AppIcon"
+                            },
+                        ),
                         p.muted,
                     )
                     .size(px(ROW_ICON))

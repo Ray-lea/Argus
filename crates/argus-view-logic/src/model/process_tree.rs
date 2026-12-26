@@ -122,8 +122,8 @@ pub(super) fn tree_rows(
     snapshot: &Arc<Snapshot>,
     indices: &[u32],
     options: &ProcessOptions<'_>,
-    query: &crate::search_fold::Query,
-    matches: &impl Fn(&ProcessRow) -> bool,
+    query: &crate::search_filter::StructuredQuery,
+    matches: &impl Fn(u32) -> bool,
     named: &impl Fn(u32, usize) -> Row,
     totals: bool,
 ) -> Listed {
@@ -151,7 +151,7 @@ pub(super) fn tree_rows(
     let mut visible = HashSet::new();
     if searching {
         for &idx in &visible_indices {
-            if !matches(&processes[idx as usize]) {
+            if !matches(idx) {
                 continue;
             }
             let mut current = Some(idx);
@@ -231,7 +231,7 @@ pub(super) fn tree_rows(
 mod tests {
     use super::*;
     use crate::columns::ProcessColumn;
-    use crate::model::{ProcessOptions, ProcessView, process_rows};
+    use crate::model::{ProcessOptions, ProcessView, TypeGrouping, process_rows};
     use argus_core::ProcessBirthMs;
 
     fn proc_row(pid: u32, ppid: u32, create_time: i64, name: &str) -> ProcessRow {
@@ -266,6 +266,7 @@ mod tests {
                 featured: None,
                 users: None,
                 user_folds: &empty,
+                type_grouping: TypeGrouping::Auto,
                 open: true,
             },
         )

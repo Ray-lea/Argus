@@ -496,7 +496,8 @@ impl Desktop {
                 }
                 _ => {}
             }
-            let keyed = choice == highlight;
+            let choice_at = choice;
+            let keyed = choice_at == highlight;
             choice += 1;
             let (label_text, color, indent, service, recorded, id) = match &line {
                 Line::Reading {
@@ -539,8 +540,18 @@ impl Desktop {
                 .pr(px(4.))
                 .rounded(px(5.))
                 .cursor_pointer()
+                // One line lit, wherever the keys or the pointer last put it,
+                // as in a drop-down: a lit line of each would look the same.
                 .when(keyed, |d| d.bg(p.hover))
-                .hover(move |s| s.bg(p.hover))
+                .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, window, cx| {
+                    if let Some(chooser) = &mut this.perf.history.chooser
+                        && chooser.highlight != Some(choice_at)
+                    {
+                        chooser.highlight = Some(choice_at);
+                        window.refresh();
+                        cx.notify();
+                    }
+                }))
                 .child(
                     div()
                         .size(px(8.))

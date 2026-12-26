@@ -24,7 +24,7 @@ impl ChildProcess {
             .join("PING.EXE");
         Self(
             Command::new(image)
-                .args(["-n", "30", "127.0.0.1"])
+                .args(["-n", "120", "127.0.0.1"])
                 .creation_flags(0x0800_0000 | if suspended { 4 } else { 0 })
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -70,9 +70,13 @@ impl Drop for ChildProcess {
     }
 }
 
+/// The query runs at a lower priority and may wait long for its turn on a busy
+/// machine; only a hang reaches this.
+const PATIENCE: Duration = Duration::from_secs(60);
+
 fn fresh_counters(tracker: &mut ProcessTracker, after: Instant) -> Vec<ProcessRow> {
     let cpus = std::thread::available_parallelism().unwrap().get() as u32;
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         let rows = tracker.sample_counters(cpus, None);
         if tracker.counted.is_some_and(|(started, _)| started >= after) {
@@ -346,10 +350,20 @@ fn a_suspended_process_keeps_its_query_handle() {
     let child = ChildProcess::start(true);
     let key = child.key();
     let mut tracker = ProcessTracker::new(MetaStore::new());
-    let rows = fresh_counters(&mut tracker, Instant::now());
-    let row = rows.iter().find(|row| row.pid == key.0).unwrap();
-    assert!(row.suspended && row.threads > 0);
-    assert!(tracker.tracked.get(&key).unwrap().handle.is_some());
+    // A thread created suspended only enters that state once it has had its
+    // first turn on a processor.
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let rows = fresh_counters(&mut tracker, Instant::now());
+        let row = rows.iter().find(|row| row.pid == key.0).unwrap();
+        assert!(row.threads > 0);
+        assert!(tracker.tracked.get(&key).unwrap().handle.is_some());
+        if row.suspended {
+            break;
+        }
+        assert!(Instant::now() < deadline, "never listed as suspended");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 #[test]
@@ -366,7 +380,7 @@ fn native_observation_time_survives_cached_rows_and_late_replies() {
             if calls < 2 {
                 ready.send(()).unwrap();
                 // A failed assertion drops the sender and releases the worker.
-                let _ = released.recv_timeout(Duration::from_secs(5));
+                let _ = released.recv_timeout(PATIENCE);
             }
             calls += 1;
             result
@@ -375,12 +389,12 @@ fn native_observation_time_survives_cached_rows_and_late_replies() {
     );
     let cpus = std::thread::available_parallelism().unwrap().get() as u32;
     let rows = tracker.sample_counters(cpus, None);
-    captured.recv_timeout(Duration::from_secs(5)).unwrap();
+    captured.recv_timeout(PATIENCE).unwrap();
     assert!(!rows.is_empty() && rows.iter().all(|row| row.sample_reused));
     assert_eq!(tracker.sample_started(), Some(original));
     let requested = Instant::now();
     release.send(()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + PATIENCE;
     while tracker.sample_started() == Some(original) {
         tracker.sample_counters(cpus, None);
         assert!(Instant::now() < deadline);
@@ -388,7 +402,7 @@ fn native_observation_time_survives_cached_rows_and_late_replies() {
     }
     // This newly accepted reply was captured before the action's refresh.
     assert!(tracker.sample_started().unwrap() < requested);
-    captured.recv_timeout(Duration::from_secs(5)).unwrap();
+    captured.recv_timeout(PATIENCE).unwrap();
     release.send(()).unwrap();
     fresh_counters(&mut tracker, requested);
     assert!(tracker.sample_started().unwrap() >= requested);

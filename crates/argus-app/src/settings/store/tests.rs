@@ -53,6 +53,42 @@ fn held_update(
     (release, saver)
 }
 
+/// The portable cleanup removes the data folder while the interface still
+/// runs: neither a save in progress nor a later one brings it back.
+#[test]
+fn a_retired_store_waits_for_the_save_in_progress_and_writes_no_more() {
+    let directory = scratch();
+    let path = directory.join("data").join("settings.json");
+    let store = Arc::new(SettingsStore::load(path.clone()));
+    let (release, saver) = held_update(&store, |s| s.theme = Theme::Dark);
+    let (retired, has_retired) = mpsc::channel();
+    let cleanup = std::thread::spawn({
+        let store = store.clone();
+        move || {
+            store.retire();
+            retired.send(()).unwrap();
+        }
+    });
+    assert!(
+        has_retired
+            .recv_timeout(Duration::from_millis(200))
+            .is_err(),
+        "the save in progress still writes"
+    );
+    release.send(()).unwrap();
+    saver.join().unwrap().unwrap();
+    cleanup.join().unwrap();
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+
+    let change = store.change(|s| s.theme = Theme::Light);
+    store.save(&change).unwrap();
+    store.update(|s| s.tray_card = !s.tray_card).unwrap();
+    store.flush().unwrap();
+    assert!(!path.parent().unwrap().exists());
+    assert_eq!(store.get().theme, Theme::Light, "it holds for this run");
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
 #[test]
 fn a_change_shows_at_once_and_reaches_the_file_when_saved() {
     let directory = scratch();

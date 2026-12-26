@@ -10,7 +10,9 @@ static DEFERRED: Mutex<Option<bool>> = Mutex::new(None);
 static FAILURE: OnceLock<AdminError> = OnceLock::new();
 
 /// Before single-instance ownership and before any window: relaunches through
-/// the grant when it is enabled. Returns whether this process should end.
+/// the grant when it is enabled and starts this program
+/// (`argus_service::admin::routes_this`). Returns whether this process should
+/// end.
 pub fn route(id: &str, args: &[String]) -> bool {
     let _ = START_ARGS.set(args.to_vec());
     if !argus_service::admin::supported() {
@@ -26,7 +28,10 @@ pub fn route(id: &str, args: &[String]) -> bool {
     {
         return false;
     }
-    if argus_core::privilege::is_elevated() || !argus_service::admin::enabled(id) {
+    if argus_core::privilege::is_elevated()
+        || !argus_service::admin::enabled(id)
+        || !argus_service::admin::routes_this(id)
+    {
         return false;
     }
     match argus_service::admin::prepare(id, args, true).and_then(|p| p.commit()) {
@@ -35,30 +40,6 @@ pub fn route(id: &str, args: &[String]) -> bool {
             let _ = FAILURE.set(AdminError::Service { issue: error });
             false
         }
-    }
-}
-
-/// Once per process, off the window's thread: when an installer running as
-/// another account moved this account's administrator startup folder, its
-/// shortcuts and sign-in entry follow the launcher there
-/// (`argus_service::admin::follow_layout`).
-#[allow(dead_code)]
-pub fn follow_layout_once(id: &str) {
-    static CHECKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if !argus_service::admin::supported()
-        || CHECKED.swap(true, std::sync::atomic::Ordering::Relaxed)
-    {
-        return;
-    }
-    let id = id.to_owned();
-    let spawned = std::thread::Builder::new()
-        .name("argus-admin-layout".into())
-        .spawn(move || argus_service::admin::follow_layout(&id));
-    if let Err(error) = spawned {
-        argus_core::diagnostics::warn(
-            "administrator shortcut move thread",
-            argus_core::diagnostics::io(&error),
-        );
     }
 }
 

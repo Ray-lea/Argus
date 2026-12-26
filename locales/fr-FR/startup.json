@@ -11,9 +11,6 @@
     "systemTask": "Tâche planifiée (SYSTEM)",
     "otherTask": "Tâche planifiée (autre utilisateur)"
   },
-  "menu": {
-    "copyCommand": "Copier la commande"
-  },
   "delete": {
     "title": "Supprimer l’application de démarrage {name} ?",
     "registry": "« {entry} » sera supprimé de {location}. Cette action est irréversible ; le programme lui-même est conservé.",
@@ -37,7 +34,8 @@
   "search": "Rechercher un nom, un éditeur ou une commande",
   "column": {
     "publisher": "Éditeur",
-    "location": "Emplacement"
+    "location": "Emplacement",
+    "trigger": "Déclencheur"
   },
   "missing": {
     "label": "Fichier manquant",
@@ -68,5 +66,13 @@
     "folder": "Dossier de démarrage",
     "package": "Package d’application",
     "task": "Tâche planifiée"
+  },
+  "trigger": {
+    "boot": "Démarrage",
+    "logon": "Connexion",
+    "time": "Planifié",
+    "daily": "Quotidien",
+    "weekly": "Hebdomadaire",
+    "monthly": "Mensuel"
   }
 }

@@ -1,7 +1,7 @@
 import { ViewTransition } from "react";
-import { docsBaseFor, localized, repo, site, text, type Language } from "@/lib/site";
-import { compact } from "@/components/home/OpenSource";
+import { builtFigures, docsBaseFor, localized, repo, site, text, type Language } from "@/lib/site";
 import { DownloadButton } from "./DownloadButton";
+import { GitHubBadge } from "./GitHubFigures";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { localize } from "@/lib/site-i18n";
 import { MastFrame, MastMenu, SearchButton, ThemePicker } from "./HeaderTools";
@@ -24,7 +24,7 @@ export function Header({ lang, path, alternate = true, wide = false }: Props) {
     { href: localized(lang, "/changelog/"), label: t.changelog, current: path === "/changelog/" },
     { href: localized(lang, "/#faq"), label: t.questions, current: false },
   ];
-  const stars = site.repository?.stars;
+  const figures = builtFigures();
   const menu = localize(lang, en ? "Menu" : "菜单");
   return (
     <MastFrame wide={wide}>
@@ -57,23 +57,7 @@ export function Header({ lang, path, alternate = true, wide = false }: Props) {
             <span className="label">{t.search}</span>
             <kbd>Ctrl K</kbd>
           </SearchButton>
-          <a
-            className="tool gh-stars"
-            href={repo}
-            aria-label={stars === undefined ? "GitHub" : "GitHub · " + stars + " " + localize(lang, en ? "stars" : "个星标")}
-          >
-            <span className="gh-mark">
-              <Icon name="github" size={16} />
-            </span>
-            {stars !== undefined && (
-              <span className="figures gh-count">
-                <span className="gh-star">
-                  <Icon name="star" size={12} />
-                </span>
-                {compact(stars)}
-              </span>
-            )}
-          </a>
+          <GitHubBadge built={figures} href={repo} unit={localize(lang, en ? "stars" : "个星标")} />
           <ThemePicker label={t.theme} options={t.themeOptions} />
           {alternate && (
             <>

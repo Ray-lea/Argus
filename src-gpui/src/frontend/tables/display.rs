@@ -117,6 +117,9 @@ fn cell(row: &Row, field: &Field) -> String {
             .map(|v| theme::bytes(v, true))
             .unwrap_or_else(missing),
         CellKind::Power => metric().map(columns::power_label).unwrap_or_else(missing),
+        CellKind::Cores => cores::of_row(row)
+            .map(|(layout, limits)| cores::brief_limits(&layout, limits))
+            .unwrap_or_else(missing),
         _ => ListEntry::from_row(row)
             .map(|entry| entry_cell(entry, field))
             .unwrap_or_default(),
@@ -183,6 +186,12 @@ pub(super) fn entry_cell(entry: ListEntry<'_>, field: &Field) -> String {
         (ListEntry::Startup(s), CellKind::StartupLocation) => {
             label(&format!("startup.location.{}", s.location))
         }
+        (ListEntry::Startup(s), CellKind::StartupTrigger) => s
+            .triggers
+            .iter()
+            .map(|trigger| label(&format!("startup.trigger.{trigger}")))
+            .collect::<Vec<_>>()
+            .join(" · "),
         (ListEntry::Connection(c), CellKind::Protocol) => c.protocol.to_uppercase(),
         (ListEntry::Connection(c), CellKind::Port | CellKind::PortDim) => match field.key {
             "localPort" => c.local_port.to_string(),

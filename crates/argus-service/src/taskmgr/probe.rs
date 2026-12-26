@@ -14,9 +14,7 @@ use std::time::Duration;
 
 /// Names the test program of a self-test that is not cleaned up yet.
 pub const RECORD: &str = "taskmgr-probe.txt";
-/// The test program, a copy of the launcher. Argus 0.5 and earlier gave each
-/// one a name of its own, `ArgusTaskmgrProbe-<GUID>.exe`, which a record left
-/// by an interrupted self-test may still name.
+/// The test program, a copy of the launcher.
 pub const PROGRAM: &str = "argus-taskmgr-probe.exe";
 
 /// What the self-test touches.
@@ -118,7 +116,7 @@ pub fn cleanup(probe: &mut impl Probe, step: Step) -> std::result::Result<(), Bo
     else {
         return Ok(());
     };
-    if !valid(&name) {
+    if name != PROGRAM {
         return Err(Failure::new(step, wrap(TaskmgrError::ProbeRecordInvalid)).into());
     }
     probe
@@ -151,17 +149,6 @@ fn refused(
         registry: error.os(),
         ..Failure::refused(step, wrap(error.into()), cause)
     })
-}
-
-fn valid(name: &str) -> bool {
-    name == PROGRAM || legacy(name)
-}
-
-/// The names Argus 0.5 and earlier gave the test program in `taskmgr-probe.txt`.
-fn legacy(name: &str) -> bool {
-    name.strip_prefix("ArgusTaskmgrProbe-")
-        .and_then(|s| s.strip_suffix(".exe"))
-        .is_some_and(|s| s.len() == 36 && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
 }
 
 /// The machine: files beside the launcher.
@@ -256,15 +243,6 @@ mod tests {
         fn left_anything(&self) -> bool {
             self.record.is_some() || self.program.is_some() || !self.entries.is_empty()
         }
-
-        fn legacy() -> Self {
-            let name = format!("ArgusTaskmgrProbe-{}.exe", super::super::id().unwrap());
-            Self {
-                record: Some(name.clone()),
-                program: Some(name),
-                ..Default::default()
-            }
-        }
     }
 
     impl Probe for Memory {
@@ -305,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn the_test_program_has_a_fixed_name_and_an_earlier_one_is_still_cleaned_up() {
+    fn the_test_program_has_a_fixed_name_and_only_that_one_is_cleaned_up() {
         // A self-test cut short leaves its record and program behind.
         let mut m = Memory {
             normal_exit: 13,
@@ -345,20 +323,15 @@ mod tests {
             assert_eq!(m.entries.get(PROGRAM), Some(&entry));
         }
 
-        // Argus 0.5 and earlier: a probe executable name of its own in taskmgr-probe.txt.
-        let mut m = Memory::legacy();
-        assert!(valid(m.record.as_deref().unwrap()));
-        run(&mut m).unwrap();
-        assert!(!m.left_anything());
-        assert!(!valid("argus-taskmgr-probe.old.exe") && !valid("ArgusTaskmgrProbe-x.exe"));
-
         // A corrupt or path-traversal record fails at ProbeLeftover.
-        let mut m = Memory {
-            record: Some(r"..\argus.exe".into()),
-            ..Default::default()
-        };
-        assert_eq!(run(&mut m).unwrap_err().step, Step::ProbeLeftover);
-        assert!(m.starts.is_empty());
+        for record in [r"..\argus.exe", "argus-taskmgr-probe.old.exe", ""] {
+            let mut m = Memory {
+                record: Some(record.into()),
+                ..Default::default()
+            };
+            assert_eq!(run(&mut m).unwrap_err().step, Step::ProbeLeftover);
+            assert!(m.starts.is_empty());
+        }
     }
 
     #[test]

@@ -30,12 +30,11 @@
     "openConsoleTitle": "Abrir o console de Serviços do Windows"
   },
   "menu": {
-    "startType": "Tipo de inicialização: {type}",
-    "copyName": "Copiar nome do serviço"
+    "startType": "Tipo de inicialização: {type}"
   },
   "delete": {
     "title": "Excluir serviço {name}?",
-    "body": "O serviço {service} e suas configurações serão removidos. Esta ação não pode ser desfeita; os arquivos de programa do serviço serão mantidos.",
+    "body": "O serviço {service} e suas configurações serão removidos. Esta ação não pode ser desfeita; os arquivos do programa do serviço serão mantidos.",
     "running": "O serviço ainda não foi parado; o Windows o removerá assim que ele parar.",
     "system": "O executável do serviço está na pasta do Windows. Excluir o serviço pode desativar recursos do sistema ou impedir a inicialização do Windows.",
     "done": "Serviço {name} excluído.",

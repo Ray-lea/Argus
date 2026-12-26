@@ -28,6 +28,7 @@
   "ArgusUninstalling": "מסיר את ההתקנה של Argus…",
   "ArgusUninstalled": "ההתקנה של Argus הוסרה",
   "ArgusUninstalledText": "Argus הוסר ממחשב זה.",
+  "ArgusPawnIOKept": "מנהל ההתקן המשותף PawnIO נשאר מותקן, כי תוכנות אחרות עשויות להשתמש בו. אם אין בו עוד צורך, הסירו אותו בנפרד תחת הגדרות Windows ← אפליקציות.",
   "appRunning": "{product} פועל. יש לסגור אותו ולנסות שוב.",
   "appRunningOkKill": "{product} פועל.\nיש ללחוץ על \"אישור\" כדי לסיים אותו.",
   "failedToKillApp": "לא ניתן היה לסיים את {product}. יש לסגור אותו ולנסות שוב.",

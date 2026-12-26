@@ -32,7 +32,7 @@ For the project overview and download links, see the [English README](../readme/
   - [AI access](guide/settings/ai-access.md): read-only queries from AI clients via MCP, client configuration, available data, and exclusions
   - [Rules](guide/settings/rules.md): automatically applying priority or efficiency mode when programs start
   - [Updates](guide/settings/updates.md): checking and installing updates, release notifications, star reminder, and upgrading from older versions
-- [Common errors](guide/troubleshooting.md): errors and fixes for folder permissions, the privileged service, and running as administrator
+- [Common errors](guide/troubleshooting.md): errors and fixes for folder permissions, the privileged service, and running as administrator, plus recording and startup problems caused by NVIDIA driver profiles
 - [Metric definitions](guide/metrics.md): how memory, GPU, disk counters, and power usage are measured
 - [Hardware data sources and limits](guide/hardware-data.md): sensor sources, OS compatibility, and hardware coverage
 
@@ -54,7 +54,7 @@ For the project overview and download links, see the [English README](../readme/
 - [Internationalization](development/i18n.md): locale files, usage, checks, adding languages, and glossary
 - [Commits and releases](development/release.md): CI, commit conventions, versioning, release steps, and update channels
 - [Website and release mirror](development/website.md): site build, release mirror, deployment, and distribution manifest
-- [Windows code signing](development/signing.md): SignPath configuration, test workflows, and production signing
+- [Windows code signing](development/signing.md): Authenticode configuration, runtime copies and release verification
 - [Dependencies and security maintenance](development/security.md): toolchain and dependencies, security boundaries, and migrating unmaintained dependencies
 - [Documentation style guide](development/docs-style.md): document categories, structure, writing style, formatting, and linting
 
@@ -71,7 +71,7 @@ For the project overview and download links, see the [English README](../readme/
 - [Native host](architecture/host.md): startup, sampling scheduler, windows, system tray, and monitors
 - [Native UI](architecture/frontend.md): data and preferences, tables, region painting, dialogs, and accessibility
 - [Privileged service](architecture/privileged-service.md): installation, authorization boundaries, IPC, and verification
-- [Administrator startup](architecture/administrator-startup.md): launch channels, privilege switching, and migration
+- [Administrator startup](architecture/administrator-startup.md): launch channels, privilege switching, and maintenance
 - [Task Manager replacement](architecture/task-manager.md): launch path, enabling and restoring, updates, and uninstalling
 
 ## Design
