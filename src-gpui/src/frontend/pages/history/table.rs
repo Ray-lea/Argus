@@ -1607,8 +1607,12 @@ impl Desktop {
                                 out.push(
                                     line.on_click(move |event: &ClickEvent, window, cx| {
                                         let _ = click_owner.update(cx, |this, cx| {
-                                            this.perf.history.selected = Some(select_key.clone());
-                                            if event.click_count() >= 2 {
+                                            let open = event.click_count() >= 2;
+                                            let selection = &mut this.perf.history.selected;
+                                            let same = selection.as_ref() == Some(&select_key);
+                                            *selection =
+                                                (open || !same).then(|| select_key.clone());
+                                            if open {
                                                 this.history_open_group(&select_key, window, cx);
                                             }
                                             this.history_table_redraw(window, cx);

@@ -881,7 +881,9 @@ impl TableDelegate for NativeTable {
                         state.delegate_mut().pressed_at = Some(Instant::now());
                     }),
                 )
-                .on_click(cx.listener(move |state, event: &ClickEvent, _, _| {
+            })
+            .when(selected && !picked, |d| {
+                d.on_click(cx.listener(move |state, event: &ClickEvent, _, _| {
                     let delegate = state.delegate_mut();
                     delegate.row_click = Some((index, event.clone(), delegate.pressed_at.take()));
                 }))
