@@ -31,15 +31,20 @@ fn navigation_row<'a>(
         ("end", _) => last,
         _ => 0,
     };
-    // Step past category headings in the direction of travel.
-    let index = if matches!(key, "down" | "pagedown" | "home") {
-        (index..rows.len()).find(|&i| rows[i].section.is_none())
+    // Skip headings in the direction of travel. If only collapsed groups
+    // remain, stop at the nearest selectable row instead of wrapping.
+    let selectable = |row: &&Row| row.section.is_none();
+    if matches!(key, "down" | "pagedown" | "home") {
+        rows[index..]
+            .iter()
+            .find(selectable)
+            .or_else(|| rows[..index].iter().rfind(selectable))
     } else {
-        (0..=index).rev().find(|&i| rows[i].section.is_none())
+        rows[..=index]
+            .iter()
+            .rfind(selectable)
+            .or_else(|| rows[index + 1..].iter().find(selectable))
     }
-    .or_else(|| rows.iter().position(|row| row.section.is_none()))
-    .unwrap_or(index);
-    rows.get(index)
 }
 
 /// The name a service's notices give it: the display name the menu passed
@@ -2336,7 +2341,33 @@ fn startup_failure_kind(scheduled_task: bool, elevated: bool, kind: &'static str
 
 #[cfg(test)]
 mod navigation_tests {
-    use super::navigation_row;
+    use super::{Row, navigation_row};
+
+    fn row(key: &str, section: Option<&'static str>) -> Row {
+        let mut row = Row::service(Default::default(), key.into(), String::new());
+        row.section = section;
+        row
+    }
+
+    #[test]
+    fn navigation_stops_at_selectable_rows_when_groups_are_collapsed() {
+        let rows = [
+            row("s:apps", Some("apps")),
+            row("a", None),
+            row("s:background", Some("background")),
+            row("b", None),
+            row("s:windows", Some("windows")),
+        ];
+        let target =
+            |key, index| navigation_row(&rows, key, Some(index), || 10).map(|row| row.key.as_str());
+        assert_eq!(target("down", 3), Some("b"));
+        assert_eq!(target("pagedown", 1), Some("b"));
+        assert_eq!(target("up", 1), Some("a"));
+        assert_eq!(target("pageup", 3), Some("a"));
+        assert_eq!(target("down", 1), Some("b"));
+        assert_eq!(target("up", 3), Some("a"));
+        assert!(navigation_row(&rows[4..], "home", None, || 10).is_none());
+    }
 
     #[test]
     fn all_six_navigation_keys_leave_an_empty_list_unselected() {
