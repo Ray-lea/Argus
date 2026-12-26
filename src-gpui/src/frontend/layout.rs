@@ -1101,7 +1101,7 @@ impl Desktop {
                     .child(
                         canvas(
                             move |bounds, window, cx| track(bounds, window, cx),
-                            |_, _, _, _| {},
+                            self.search_selection_handler(cx),
                         )
                         .absolute()
                         .inset_0(),
