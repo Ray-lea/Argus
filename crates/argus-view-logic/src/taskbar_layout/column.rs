@@ -5,8 +5,8 @@
 //! - labels: the name over the value;
 //! - figures: the same, the figure larger;
 //! - curves: a tile per reading, its name and value over its recent curve;
-//! - graphs: a curve's tile, as the labels' two rows need a horizontal
-//!   taskbar;
+//! - graphs: the same stacked readings, each over its recent curve, faint
+//!   enough to read through;
 //! - capsules: a capsule per reading, a dot in its device's colour before
 //!   its name.
 //!
@@ -22,9 +22,9 @@
 //! of that room, centred in the column: changing values seldom move it. A
 //! taskbar narrower than 32 px (at 100 %) shows nothing.
 use super::{
-    Cell, Fonts, Group, Layout, Lit, Look, Mark, Paint, Pill, Reserve, Run, Shade, Shape, Spot,
-    Style, Target, Tile, curve_paint, figure, figure_width, font_size, held, keys, label_paint,
-    size_scale, split, value_paint,
+    Band, Cell, Fonts, Group, Layout, Lit, Look, Mark, Paint, Pill, Reserve, Run, Shade, Shape,
+    Spot, Style, Target, Tile, curve_paint, figure, figure_width, font_size, held, keys,
+    label_paint, size_scale, split, value_paint,
 };
 use std::time::Instant;
 
@@ -63,12 +63,12 @@ pub fn lay_out_column(
     }
     let style = look.style;
     let (key, reserve) = match style {
-        Style::Labels => ("column-labels", reserve),
+        Style::Labels | Style::Graphs => ("column-labels", reserve),
         Style::Figures => ("column-figures", reserve),
         Style::Capsules => ("column-capsules", reserve),
         // A curve's tile keeps the room of its widest value, as on a
         // horizontal taskbar.
-        Style::Curves | Style::Graphs => ("column-curves", None),
+        Style::Curves => ("column-curves", None),
     };
     let mut column = Column {
         fonts,
@@ -86,9 +86,10 @@ pub fn lay_out_column(
         lit: Vec::new(),
     };
     let pad = match style {
-        Style::Labels => column.labels(groups),
+        Style::Labels => column.labels(groups, None),
+        Style::Graphs => column.labels(groups, Some(&mut layout.bands)),
         Style::Figures => column.figures(groups),
-        Style::Curves | Style::Graphs => column.curves(groups, &mut layout.tiles),
+        Style::Curves => column.curves(groups, &mut layout.tiles),
         Style::Capsules => column.capsules(groups, &mut layout.pills),
     };
     // The readings that fit, each whole (a tile or a capsule each), and
@@ -100,10 +101,10 @@ pub fn lay_out_column(
     let across = width - 2 * column.px(3.);
     let under = |fit: usize| {
         let (text, size) = mark.measure(fonts, count - fit);
-        let end = column.ends[fit - 1].0;
+        let end = column.ends[fit - 1].y;
         (size <= across && end + column.gap + mark.tall + pad <= room).then_some((fit, text, size))
     };
-    let fits = |fit: usize| column.ends[fit - 1].0 + pad <= room;
+    let fits = |fit: usize| column.ends[fit - 1].y + pad <= room;
     let (fit, more) = if fits(count) {
         (count, None)
     } else if let Some((fit, text, size)) = (1..count).rev().find_map(under) {
@@ -111,20 +112,22 @@ pub fn lay_out_column(
     } else {
         ((1..count).rev().find(|&fit| fits(fit)).unwrap_or(0), None)
     };
-    layout.cut = keys(groups, column.ends[fit..].iter().map(|&(.., place)| place));
-    let Some(&(end, runs, _)) = fit.checked_sub(1).and_then(|last| column.ends.get(last)) else {
+    layout.cut = keys(groups, column.ends[fit..].iter().map(|end| end.place));
+    let Some(end) = fit.checked_sub(1).and_then(|last| column.ends.get(last)) else {
         layout.tiles.clear();
+        layout.bands.clear();
         layout.pills.clear();
         layout.width = 0;
         return layout;
     };
     layout.lit = std::mem::take(&mut column.lit);
-    column.runs.truncate(runs);
+    column.runs.truncate(end.runs);
+    layout.bands.truncate(end.bands);
     layout.tiles.truncate(fit);
     layout.pills.truncate(fit);
-    layout.height = end + pad;
+    layout.height = end.y + pad;
     if let Some((text, size)) = more {
-        let y = end + column.gap;
+        let y = end.y + column.gap;
         layout.more = Some(mark.place(fonts, text, [(width - size) / 2, y], size));
         layout.height = y + mark.tall + pad;
     }
@@ -140,26 +143,35 @@ pub fn lay_out_column(
     layout
 }
 
+/// Where one laid-out reading ends, how many runs and bands it took up to
+/// that point, and its group's place.
+struct End {
+    y: i32,
+    runs: usize,
+    bands: usize,
+    place: usize,
+}
+
 /// The spots of the readings `ends` ends (each whole, by its group's
 /// place), each reaching halfway into the gaps above and below it, the
 /// first from the top and the last to the bottom at `height`, or to the
 /// mark under it where `more`, whose spot takes the rest.
 fn spots_down(
     groups: &[Group],
-    ends: &[(i32, usize, usize)],
+    ends: &[End],
     gap: i32,
     [width, height]: [i32; 2],
     more: bool,
 ) -> Vec<Spot> {
     let mut spots = Vec::with_capacity(ends.len() + 1);
     let mut top = 0;
-    for (index, &(end, _, place)) in ends.iter().enumerate() {
+    for (index, end) in ends.iter().enumerate() {
         let bottom = if index + 1 == ends.len() && !more {
             height
         } else {
-            end + gap / 2
+            end.y + gap / 2
         };
-        if let Some(cell) = groups.get(place).and_then(|group| group.cells.first()) {
+        if let Some(cell) = groups.get(end.place).and_then(|group| group.cells.first()) {
             spots.push(Spot {
                 target: Target::Reading(cell.key.clone()),
                 reading: Target::Reading(cell.key.clone()),
@@ -232,9 +244,9 @@ struct Column<'a, F: Fonts> {
     /// Where the next line starts.
     y: i32,
     runs: Vec<Run>,
-    /// Where each reading laid out ends, the runs laid out by then, and
-    /// its group's place.
-    ends: Vec<(i32, usize, usize)>,
+    /// Where each reading laid out ends, the runs and bands laid out by then,
+    /// and its group's place.
+    ends: Vec<End>,
     /// The space between two readings.
     gap: i32,
     /// What lights up of each reading laid out (`Layout::lit`).
@@ -519,13 +531,14 @@ impl<F: Fonts> Column<'_, F> {
         self.y += height;
     }
 
-    /// A pair of rates, each under its arrow, a
-    /// little apart.
-    fn rates(&mut self, group: &Group, sizes: Sizes) {
+    /// A pair of rates, each under its arrow, a little apart; with `bands`,
+    /// each rate over its own recent curve.
+    fn rates(&mut self, group: &Group, sizes: Sizes, mut bands: Option<&mut Vec<Band>>) {
         for (row, cell) in group.cells.iter().enumerate() {
             if row > 0 {
                 self.y += self.px(3.);
             }
+            let top = self.y;
             let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
             let name = Name {
                 text: &cell.label,
@@ -535,13 +548,27 @@ impl<F: Fonts> Column<'_, F> {
                 dot: None,
             };
             self.reading(cell, name, value_paint(cell, group.tone, self.look), sizes);
+            if let Some(bands) = bands.as_deref_mut() {
+                // A pair's rates keep their own curves, one per rate.
+                let history = group.pair.get(row).unwrap_or(&group.history);
+                bands.push(Band {
+                    curve: [self.left, top, self.right, self.y],
+                    history: history.clone(),
+                    paint: Paint::of(cell.level).unwrap_or(Paint::Tone(group.tone)),
+                });
+            }
         }
     }
 
     /// The reading of the group at `place` laid out: where it ends, for the
     /// column to end there.
-    fn ended(&mut self, place: usize) {
-        self.ends.push((self.y, self.runs.len(), place));
+    fn ended(&mut self, place: usize, bands: usize) {
+        self.ends.push(End {
+            y: self.y,
+            runs: self.runs.len(),
+            bands,
+            place,
+        });
     }
 
     /// Notes what lights up of `group`'s reading under the pointer.
@@ -565,9 +592,9 @@ impl<F: Fonts> Column<'_, F> {
         self.light(group, rect, Shape::Button);
     }
 
-    /// Labels: a name over its value. The padding
-    /// at the column's ends.
-    fn labels(&mut self, groups: &[Group]) -> i32 {
+    /// Labels: a name over its value; with `bands`, each reading over its
+    /// recent curve (`Style::Graphs`). The padding at the column's ends.
+    fn labels(&mut self, groups: &[Group], mut bands: Option<&mut Vec<Band>>) -> i32 {
         let sizes = self.sizes(12., 14., 11., 14.);
         let (side, pad, gap) = (self.px(4.), self.px(6.), self.px(7.));
         self.gap = gap;
@@ -594,12 +621,20 @@ impl<F: Fonts> Column<'_, F> {
                         dot: None,
                     };
                     self.reading(cell, name, value_paint(cell, group.tone, self.look), sizes);
+                    if let Some(bands) = bands.as_deref_mut() {
+                        bands.push(Band {
+                            curve: [self.left, top, self.right, self.y],
+                            history: group.history.clone(),
+                            paint: Paint::of(cell.level).unwrap_or(Paint::Tone(group.tone)),
+                        });
+                    }
                 }
-                _ => self.rates(group, sizes),
+                _ => self.rates(group, sizes, bands.as_deref_mut()),
             }
             self.light_text(group, top);
             before = group.cells.last();
-            self.ended(place);
+            let band_count = bands.as_deref().map_or(0, Vec::len);
+            self.ended(place, band_count);
         }
         pad
     }
@@ -637,10 +672,10 @@ impl<F: Fonts> Column<'_, F> {
                     };
                     self.reading(cell, name, value_paint(cell, group.tone, self.look), large);
                 }
-                _ => self.rates(group, body),
+                _ => self.rates(group, body, None),
             }
             self.light_text(group, top);
-            self.ended(place);
+            self.ended(place, 0);
         }
         pad
     }
@@ -683,7 +718,7 @@ impl<F: Fonts> Column<'_, F> {
                     };
                     self.reading(cell, name, value_paint(cell, group.tone, self.look), sizes);
                 }
-                _ => self.rates(group, sizes),
+                _ => self.rates(group, sizes, None),
             }
             let from = self.y;
             self.y += curve;
@@ -694,7 +729,7 @@ impl<F: Fonts> Column<'_, F> {
                 paint: curve_paint(group),
             });
             self.light(group, [left, top, right, self.y], Shape::Tile);
-            self.ended(place);
+            self.ended(place, 0);
         }
         pad
     }
@@ -740,7 +775,7 @@ impl<F: Fonts> Column<'_, F> {
                     self.reading(cell, name, value_paint(cell, group.tone, self.look), sizes)
                 }
                 _ => {
-                    self.rates(group, sizes);
+                    self.rates(group, sizes, None);
                     None
                 }
             };
@@ -751,7 +786,7 @@ impl<F: Fonts> Column<'_, F> {
                 paint,
             });
             self.light(group, [left, top, right, self.y], Shape::Pill);
-            self.ended(place);
+            self.ended(place, 0);
         }
         pad
     }
@@ -808,15 +843,18 @@ mod tests {
                 short.tiles.len() + short.pills.len(),
                 whole.tiles.len().min(2) + whole.pills.len().min(2)
             );
+            if style == Style::Graphs {
+                assert_eq!(whole.bands.len(), 4);
+                assert_eq!(short.bands, whole.bands[..2]);
+            }
             // Exactly its height holds it all; too little for one, none.
             assert_eq!(
                 lay_out_in(&groups, 48, 1., look(style), &Scaled, None, whole.height),
                 whole
             );
-            assert_eq!(
-                lay_out_in(&groups, 48, 1., look(style), &Scaled, None, 20).width,
-                0
-            );
+            let none = lay_out_in(&groups, 48, 1., look(style), &Scaled, None, 20);
+            assert_eq!(none.width, 0);
+            assert!(none.tiles.is_empty() && none.bands.is_empty() && none.pills.is_empty());
         }
         // Labels: CPU ends at 6 + 31, and with its padding takes 43.
         let one = lay_out_in(&groups, 48, 1., look(Style::Labels), &Scaled, None, 43);
@@ -894,7 +932,7 @@ mod tests {
                 let [lit_left, lit_top, lit_right, lit_bottom] = lit.bounds();
                 assert!(top <= lit_top && lit_bottom <= bottom, "{style:?} {key}");
                 match style {
-                    Style::Curves | Style::Graphs => assert_eq!(lit.shape, Shape::Tile),
+                    Style::Curves => assert_eq!(lit.shape, Shape::Tile),
                     Style::Capsules => assert_eq!(lit.shape, Shape::Pill),
                     // Across the whole width: the drawing keeps it clear of
                     // the taskbar's edges.
@@ -1121,6 +1159,11 @@ mod tests {
                 calm.tiles.iter().map(|tile| tile.rect).collect::<Vec<_>>(),
                 busy.tiles.iter().map(|tile| tile.rect).collect::<Vec<_>>()
             );
+            assert_eq!(
+                calm.bands.iter().map(|band| band.curve).collect::<Vec<_>>(),
+                busy.bands.iter().map(|band| band.curve).collect::<Vec<_>>(),
+                "{style:?}"
+            );
             assert_eq!(calm.pills, busy.pills, "{style:?}");
             for text in ["↓", "↑"] {
                 assert_eq!(run(&calm, text).x, run(&busy, text).x, "{style:?} {text}");
@@ -1280,5 +1323,74 @@ mod tests {
         assert_eq!(run(&medium, "41").paint, Paint::Monochrome);
         assert_eq!(run(&large, "41").paint, Paint::Tone(Tone::Cpu));
         assert_eq!(run(&large, "12.4").paint, Paint::Tone(Tone::Network));
+    }
+
+    #[test]
+    fn graphs_puts_a_band_behind_each_reading_and_each_rate_down_the_column() {
+        use crate::heat::Level;
+        let mut ram = single("RAM", "85%", "100%", Tone::Memory);
+        ram.cells[0].level = Level::High;
+        let mut net = rates("12.4 MB/s", "860 KB/s");
+        net.pair = vec![vec![0.1, 0.8], vec![0.4, 0.2]];
+        net.cells[1].level = Level::Critical;
+        let groups = vec![single("CPU", "41%", "100%", Tone::Cpu), ram, net];
+
+        let labels = lay_out_column(&groups, 94, 1.25, Style::Labels, &Scaled, None);
+        let graphs = lay_out_column(&groups, 94, 1.25, Style::Graphs, &Scaled, None);
+        assert!(graphs.tiles.is_empty() && graphs.pills.is_empty());
+        assert_eq!(graphs.height, labels.height);
+        assert_eq!(graphs.runs, labels.runs);
+        assert_eq!(graphs.spots, labels.spots);
+        assert_eq!(graphs.lit, labels.lit);
+        assert_eq!(graphs.bands.len(), 4);
+
+        // Single readings carry their device's tone or alert colour behind their text.
+        assert_eq!(graphs.bands[0].paint, Paint::Tone(Tone::Cpu));
+        assert_eq!(graphs.bands[0].history, groups[0].history);
+        assert_eq!(graphs.bands[1].paint, Paint::High);
+        // Each rate of a pair gets its own band and its own curve series.
+        assert_eq!(graphs.bands[2].paint, Paint::Tone(Tone::Network));
+        assert_eq!(graphs.bands[2].history, vec![0.1, 0.8]);
+        assert_eq!(graphs.bands[3].paint, Paint::Critical);
+        assert_eq!(graphs.bands[3].history, vec![0.4, 0.2]);
+        for pair in graphs.bands.windows(2) {
+            assert!(pair[0].curve[3] < pair[1].curve[1]);
+        }
+        // Every band sits behind its reading's text within the column's side margins.
+        let cpu_name = run(&graphs, "CPU");
+        let cpu_val = run(&graphs, "41");
+        let [band_left, band_top, band_right, band_bottom] = graphs.bands[0].curve;
+        assert!(band_left > 0 && band_right < 94);
+        assert!(band_top < cpu_name.baseline && cpu_val.baseline <= band_bottom);
+
+        // Graphs on a vertical taskbar uses Reserve just like Labels.
+        let mut reserve = Reserve::default();
+        let start = Instant::now();
+        let narrow = lay_out_column(
+            &[single("CPU", "7%", "100%", Tone::Cpu)],
+            48,
+            1.,
+            Style::Graphs,
+            &Scaled,
+            Some((&mut reserve, start)),
+        );
+        let wide = lay_out_column(
+            &[single("CPU", "100%", "100%", Tone::Cpu)],
+            48,
+            1.,
+            Style::Graphs,
+            &Scaled,
+            Some((&mut reserve, start + Duration::from_secs(5))),
+        );
+        let held = lay_out_column(
+            &[single("CPU", "7%", "100%", Tone::Cpu)],
+            48,
+            1.,
+            Style::Graphs,
+            &Scaled,
+            Some((&mut reserve, start + Duration::from_secs(30))),
+        );
+        assert!(right(run(&narrow, "%")) < right(run(&wide, "%")));
+        assert_eq!(right(run(&held, "%")), right(run(&wide, "%")));
     }
 }
