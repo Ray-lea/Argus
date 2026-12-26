@@ -111,7 +111,7 @@ test("changelog entries split at their headings", () => {
   assert.deepEqual(strayHeadings(changelog), []);
 });
 
-// scripts/release.mjs reads CHANGELOG.md with these functions and refuses stray
+// scripts/release.mjs reads changelog/<locale>.md with these functions and refuses stray
 // headings before the tag is pushed.
 test("a reworded entry heading is no entry and is reported", () => {
   const link = "## [0.2.0](https://github.com/o/r/compare/v0.1.0...v0.2.0)";

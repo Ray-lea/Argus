@@ -18,7 +18,6 @@ mod featured;
 mod file_picker;
 mod fixture;
 mod flip;
-mod gpu_usage;
 mod hardware_support;
 mod held;
 mod hundred;
@@ -28,6 +27,7 @@ mod layout;
 mod leaks;
 mod list_copy;
 mod lists;
+mod menu_presence;
 mod menus;
 mod mirror;
 mod model;
@@ -40,6 +40,7 @@ mod plain;
 mod portable;
 mod prefs;
 mod process_icons;
+mod process_types;
 mod recorder;
 mod regions;
 mod release_notes;
@@ -57,6 +58,7 @@ mod tables;
 mod test_control;
 mod theme;
 mod tips;
+mod tool_window;
 mod tray;
 mod treemap;
 mod type_search;
@@ -265,7 +267,8 @@ impl DetailsMode {
         match value {
             Value::String(mode) if mode == "auto" => Self::Auto,
             Value::String(mode) if mode == "closed" => Self::Closed,
-            // Versions 0.5 through 0.7 preserved an older boolean when saving other preferences.
+            // Profiles still in use may hold a closed pane as the boolean it once was:
+            // nothing rewrites the preference until the mode is changed.
             Value::Bool(false) => Self::Closed,
             _ => Self::Open,
         }
@@ -1043,6 +1046,10 @@ pub(crate) fn run(
                             // So are the settings changed on the interface thread.
                             crate::flush_settings(&owner);
                         }
+                        // At the end of the Windows session the process may
+                        // end before the end of `run`. A network session left
+                        // then has a name no later logon looks for.
+                        crate::stop_network_session();
                     }
                     async {}
                 }

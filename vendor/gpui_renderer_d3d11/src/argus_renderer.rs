@@ -1,11 +1,13 @@
 //! Windows retained presentation, buffer reuse and scoped depth rendering.
 use super::*;
+use crate::compositor_clock::{compositor_running, frames_reach_compositor};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible};
 
-/// Whether the window's contents can reach the screen: shown, not minimized
-/// and not cloaked by DWM. The same test as the platform's
-/// `is_window_presentable`, which lives in the other crate.
+/// Whether the window's contents can reach the screen: shown, not minimized,
+/// not cloaked by DWM, and with a compositor to show them. The platform's
+/// `is_window_presentable`, which lives in the other crate, asks the same and
+/// also whether anybody can see the desktop.
 fn is_window_presentable(hwnd: HWND) -> bool {
     let mut cloaked = 0u32;
     let cloaked = unsafe {
@@ -17,7 +19,9 @@ fn is_window_presentable(hwnd: HWND) -> bool {
         )
     }
     .is_ok_and(|()| cloaked != 0);
-    unsafe { IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() && !cloaked }
+    let shown =
+        unsafe { IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() && !cloaked };
+    shown && frames_reach_compositor(hwnd, compositor_running())
 }
 
 /// The longest a frame that puts the swap chain on screen again waits for the
@@ -111,11 +115,6 @@ impl D3D11Renderer {
             .as_ref()
             .expect("devices missing")
             .device_context;
-        static LINEAR_AREA: OnceLock<bool> = OnceLock::new();
-        let linear_area_filter = u32::from(
-            *LINEAR_AREA
-                .get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_LINEAR_AREA").is_none()),
-        );
         let FontRenderingParams {
             gamma_ratios,
             grayscale_enhanced_contrast,
@@ -129,7 +128,7 @@ impl D3D11Renderer {
             subpixel_enhanced_contrast,
             is_bgr: is_bgr as u32,
             compose_prefix: resources.compose_prefix as u32,
-            linear_area_filter,
+            _register_padding: 0,
             depth_scale: 0.,
             target_origin: resources.target_origin,
             subpixel_backdrop: self.subpixel_backdrop.packed(),
@@ -657,13 +656,11 @@ impl D3D11Renderer {
         // compositor visuals compare with the last rendered frame as well.
         self.fresh.extend(self.atlas.take_fresh_tiles());
         self.chart_motion.observe(scene, software);
-        if let Some(order) = scene.composition_overlay
-            && scene
-                .overlay_fade
-                .is_none_or(|(fade, _)| !fade.duration.is_zero())
+        if let (Some(order), Some(fade)) = (scene.composition_overlay, scene.overlay_fade)
+            && !fade.0.duration.is_zero()
             && self.supports_composition_overlay()
         {
-            match self.present_composition_overlay(scene, order) {
+            match self.present_composition_overlay(scene, order, fade) {
                 Ok(()) => return Ok(PresentOutcome::Presented),
                 Err(error) => {
                     log::warn!("Presenting composition overlay: {error:#}");
@@ -1374,29 +1371,6 @@ impl<T> PipelineState<T> {
     fn shrink_idle(&mut self, device: &ID3D11Device) -> Result<()> {
         self.instances.shrink_idle(device, self.initial_size)
     }
-    pub(super) fn draw(
-        &self,
-        device_context: &ID3D11DeviceContext,
-        topology: D3D_PRIMITIVE_TOPOLOGY,
-        vertex_count: u32,
-        instance_count: u32,
-    ) -> Result<()> {
-        set_pipeline_state(
-            device_context,
-            slice::from_ref(&self.instances.view),
-            topology,
-            &self.vertex,
-            &self.fragment,
-            &self.blend_state,
-            &self.depth_stencil_state,
-        );
-        unsafe {
-            self.draw_calls.set(self.draw_calls.get().wrapping_add(1));
-            device_context.DrawInstanced(vertex_count, instance_count, 0, 0);
-        }
-        Ok(())
-    }
-
     fn draw_cached_range(
         &self,
         device_context: &ID3D11DeviceContext,

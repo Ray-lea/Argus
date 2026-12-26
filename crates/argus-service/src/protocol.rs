@@ -14,6 +14,7 @@ pub const MAX_FRAME: usize = 16 * 1024;
 pub const MAX_REPLY: usize = 1024 * 1024;
 
 #[derive(Debug, Serialize, Deserialize)]
+#[cfg_attr(test, derive(Clone))]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Operation {
     Ping,
@@ -787,5 +788,95 @@ mod tests {
             )
             .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+    use serde_json::{Value, json};
+
+    /// Both ends of the pipe: a client of any user writes the requests, and
+    /// the replies are kept to the reader's limits all the same.
+    #[test]
+    fn fuzz_service_messages() {
+        let rule = json!({"op": "applyRule", "pid": 100, "create_time": 1_790_000_000_000u64,
+            "priority": "high", "efficiency": true, "io_priority": "low", "memory_priority": "low",
+            "cores": {"sets": [[0, 15]]}});
+        let operations = [
+            json!("ping"),
+            json!({"op": "ping"}),
+            json!({"op": "sensorSnapshot"}),
+            json!({"op": "diskDetails", "index": 1}),
+            json!({"op": "findHandles", "paths": [r"C:\Data\a.txt", r"\\?\C:\Data"]}),
+            rule,
+            json!({"op": "terminate", "pid": 100, "create_time": 1_790_000_000_000u64}),
+            json!({"op": "suspend", "pid": 100, "create_time": 1_790_000_000_000u64, "suspend": true}),
+            json!({"op": "controlService", "name": "Spooler", "action": "restart"}),
+            json!({"op": "serviceStartType", "name": "Spooler", "start_type": "manual"}),
+            json!({"op": "closeConnection", "local_address": "192.0.2.1", "local_port": 1,
+                "remote_address": "198.51.100.2", "remote_port": 443}),
+        ];
+        let mut seeds: Vec<Value> = operations
+            .iter()
+            .map(|operation| json!({"protocol": crate::PROTOCOL, "operation": operation}))
+            .collect();
+        for reply in [
+            Reply::Done,
+            Reply::Network(None),
+            Reply::Disk(None),
+            Reply::DiskDetails(Default::default()),
+            Reply::Sensors(Default::default()),
+            Reply::Memory(Some(Default::default())),
+            Reply::Handles(Default::default()),
+            Reply::ProtocolMismatch { protocol: 3 },
+            Reply::Pong {
+                version: "0.9.2".into(),
+                protocol: crate::PROTOCOL,
+                diagnostics: None,
+                sensor_driver_version: Some(2),
+            },
+        ] {
+            seeds.push(serde_json::to_value(reply).unwrap());
+        }
+        argus_fuzz::Fuzz::new("service-messages", seeds.iter().map(Value::to_string))
+            .json()
+            .words(&[
+                "op",
+                "kind",
+                "value",
+                "pid",
+                "create_time",
+                "4294967295",
+                "-1",
+                "\\u0000",
+                "0.0.0.0",
+                r"\\\\?\\",
+            ])
+            .longest(MAX_FRAME)
+            .run(|input| {
+                if let Ok(request) = serde_json::from_slice::<Request>(input) {
+                    let _ = std::hint::black_box(request.operation.validate());
+                    let again = serde_json::to_vec(&request).unwrap();
+                    assert!(serde_json::from_slice::<Request>(&again).is_ok());
+                }
+                let read = || serde_json::from_slice::<Reply>(input);
+                if let Ok(reply) = read() {
+                    if let Reply::DiskDetails(details) = &reply {
+                        let mut details = details.clone();
+                        details.refresh_ata_health();
+                        std::hint::black_box((
+                            details.unsupported(),
+                            details.unasked_driver().is_some(),
+                            details.needs_smart_supplement(),
+                        ));
+                    }
+                    let _ = PingOp::parse_reply(reply);
+                    let _ = NetworkSnapshotOp::parse_reply(read().unwrap());
+                    let _ = SensorSnapshotOp::parse_reply(read().unwrap());
+                    let _ = MemorySnapshotOp::parse_reply(read().unwrap());
+                    let _ = ApplyRuleOp::parse_reply(read().unwrap());
+                }
+            });
     }
 }

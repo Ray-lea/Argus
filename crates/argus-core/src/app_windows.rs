@@ -30,12 +30,14 @@ pub struct TaskbarWindow {
 }
 
 /// Result of one top-level window enumeration pass: taskbar windows for
-/// "Apps" classification and window rows, plus PIDs owning any visible,
-/// uncloaked, non-zero-area top-level window for Stage 5 ancestry detachment.
+/// "Apps" classification and window rows, PIDs owning any visible, uncloaked,
+/// non-zero-area top-level window for Stage 5 ancestry detachment, and visible
+/// `PseudoConsoleWindow` process PIDs mapped to their owning terminal host PID.
 #[derive(Debug, Default)]
 pub struct WindowScan {
     pub taskbar: Vec<TaskbarWindow>,
     pub visible_pids: std::collections::HashSet<u32>,
+    pub console_hosts: std::collections::HashMap<u32, u32>,
 }
 
 /// How long Windows waits for a window's thread before it calls the window
@@ -117,7 +119,7 @@ fn decode_title(wide: &[u16]) -> Arc<str> {
 
 #[cfg(windows)]
 mod native {
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
     use std::sync::{Arc, OnceLock};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -190,6 +192,7 @@ mod native {
             hung_since: now - HUNG_AFTER_MS,
             found: Vec::new(),
             visible_pids: HashSet::new(),
+            console_hosts: HashMap::new(),
         };
         unsafe {
             let _ = EnumWindows(Some(visit), LPARAM(&raw mut listing as isize));
@@ -200,6 +203,7 @@ mod native {
         WindowScan {
             taskbar: listing.found,
             visible_pids: listing.visible_pids,
+            console_hosts: listing.console_hosts,
         }
     }
 
@@ -226,6 +230,7 @@ mod native {
         hung_since: i64,
         found: Vec<TaskbarWindow>,
         visible_pids: HashSet<u32>,
+        console_hosts: HashMap<u32, u32>,
     }
 
     /// `pid`'s front-most taskbar window and its placement, or `None` when the
@@ -414,6 +419,10 @@ mod native {
                 title: window_title(window),
                 hung_since: hung.then_some(listing.hung_since),
             });
+        } else if is_pseudo_console(class) {
+            if let Some((pid, host_pid)) = pseudo_console_host(hwnd) {
+                listing.console_hosts.entry(pid).or_insert(host_pid);
+            }
         } else if let Some(pid) = detaching_visible_window_owner(hwnd, class) {
             listing.visible_pids.insert(pid);
         }
@@ -573,7 +582,7 @@ mod native {
     /// The process a taskbar window belongs to, and the window whose thread
     /// answers for it: the window itself, or for a packaged app's frame the
     /// app's core window inside it. None for every other window.
-    fn app_window(hwnd: HWND) -> Option<(u32, HWND)> {
+    pub(crate) fn app_window(hwnd: HWND) -> Option<(u32, HWND)> {
         if !unsafe { IsWindowVisible(hwnd) }.as_bool() {
             return None;
         }
@@ -635,6 +644,29 @@ mod native {
         };
         let ok = unsafe { query?(hwnd, &raw mut data) };
         ok.as_bool().then_some(visible != 0)
+    }
+
+    /// Resolves `(console_pid, host_pid)` for a visible `PseudoConsoleWindow`
+    /// whose `GW_OWNER` belongs to another process (such as Windows Terminal
+    /// hosting a CLI process launched via Windows 11 Default Terminal).
+    fn pseudo_console_host(hwnd: HWND) -> Option<(u32, u32)> {
+        let pid = process_id(hwnd);
+        if pid == 0 {
+            return None;
+        }
+        let owner = unsafe { GetWindow(hwnd, GW_OWNER) }.ok()?;
+        if owner.is_invalid() {
+            return None;
+        }
+        let mut owner_class = [0u16; 64];
+        let host_pid = if is_application_frame(class_name_wide(owner, &mut owner_class)) {
+            frame_core_window(owner)
+                .map(|(core_pid, _)| core_pid)
+                .unwrap_or_else(|| process_id(owner))
+        } else {
+            process_id(owner)
+        };
+        (host_pid != 0 && host_pid != pid).then_some((pid, host_pid))
     }
 
     /// A visible, uncloaked, non-zero-area top-level window that is not a
@@ -952,9 +984,10 @@ mod tests {
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow,
         GetMessageW, GetWindowThreadProcessId, HWND_BOTTOM, HWND_TOPMOST, IsWindow, MSG, PM_REMOVE,
         PeekMessageW, PostThreadMessageW, RegisterClassW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SetWindowPos, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_QUIT, WNDCLASSW,
-        WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-        WS_EX_TRANSPARENT, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+        SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos, TranslateMessage, WINDOW_EX_STYLE,
+        WINDOW_STYLE, WM_QUIT, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_OVERLAPPEDWINDOW, WS_POPUP,
+        WS_VISIBLE,
     };
     use windows::core::{PCWSTR, w};
 
@@ -1065,6 +1098,21 @@ mod tests {
         unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
     }
 
+    /// Registers the class of the test windows. Every test that creates one calls this, directly
+    /// or through `spawn_window_thread`: the tests run in any order, or alone.
+    fn register_test_class() {
+        static CLASS: OnceLock<()> = OnceLock::new();
+        CLASS.get_or_init(|| unsafe {
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(test_wndproc),
+                hInstance: GetModuleHandleW(None).unwrap().into(),
+                lpszClassName: w!("ArgusTestAppWindow"),
+                ..Default::default()
+            };
+            assert_ne!(RegisterClassW(&wc), 0, "register the test window class");
+        });
+    }
+
     fn spawn_window_thread(
         desktop: usize,
         ex_style: WINDOW_EX_STYLE,
@@ -1073,17 +1121,8 @@ mod tests {
         let (ready_tx, ready_rx) = mpsc::channel();
         let handle = std::thread::spawn(move || unsafe {
             enter_isolated_desktop(desktop);
-            static CLASS: OnceLock<()> = OnceLock::new();
+            register_test_class();
             let hinstance = GetModuleHandleW(None).unwrap();
-            CLASS.get_or_init(|| {
-                let wc = WNDCLASSW {
-                    lpfnWndProc: Some(test_wndproc),
-                    hInstance: hinstance.into(),
-                    lpszClassName: w!("ArgusTestAppWindow"),
-                    ..Default::default()
-                };
-                let _ = RegisterClassW(&wc);
-            });
             let hwnd = CreateWindowExW(
                 ex_style,
                 w!("ArgusTestAppWindow"),
@@ -1099,6 +1138,20 @@ mod tests {
                 None,
             )
             .expect("create test window");
+            // A program started hidden, as a script starts the tests, has
+            // that applied to the first window it creates.
+            if style.contains(WS_VISIBLE) {
+                SetWindowPos(
+                    hwnd,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )
+                .expect("show test window");
+            }
             let mut msg = MSG::default();
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                 let _ = TranslateMessage(&msg);
@@ -1911,6 +1964,7 @@ mod tests {
                 let (done_tx, done_rx) = mpsc::channel::<()>();
                 let join = std::thread::spawn(move || unsafe {
                     enter_isolated_desktop(desktop);
+                    register_test_class();
                     let hinstance = GetModuleHandleW(None).unwrap();
                     let hwnd = CreateWindowExW(
                         ex,
@@ -1945,6 +1999,7 @@ mod tests {
             let zero_scan = super::scan();
             assert!(!zero_scan.taskbar.iter().any(|w| w.pid == me));
             assert!(!zero_scan.visible_pids.contains(&me));
+            assert!(!zero_scan.console_hosts.contains_key(&me));
             let _ = z_done.send(());
             z_join.join().unwrap();
 

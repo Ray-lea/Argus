@@ -43,6 +43,7 @@
 
 - [环境与命令](development/README.md)：环境要求、常用命令、开发版、验证采集数据与分析崩溃转储
 - [构建与缓存](development/build.md)：工具链、构建脚本、quick 构建与构建缓存
+- [在构建机上编译与测试](development/remote-build.md)：把 Clippy、Rust 测试与构建交给局域网内的另一台 Windows 机器
 - [GPUI 开发](development/gpui.md)：代码结构与平台边界
   - [界面验证](development/gpui/verification.md)：启动参数、模拟快照、冒烟检查，以及按步骤文件截图、录制与对照
   - [测试控制](development/gpui/test-controls.md)：各类测试控制的作用与取值，以及布局检查的字段
@@ -78,7 +79,7 @@
 - [特权服务](architecture/privileged-service.md)：安装、授权边界、IPC 与验证
   - [内核传感器的读取](architecture/privileged-service/sensors.md)：PawnIO 模块、内存与主板传感器、SMU 表，以及硬件探测的保护
   - [PawnIO 驱动的准备](architecture/privileged-service/pawnio.md)：安装包的校验、安装与修复、替换其他软件的注册与旧版迁移
-- [管理员启动](architecture/administrator-startup.md)：启动通道、权限切换与迁移
+- [管理员启动](architecture/administrator-startup.md)：启动通道、权限切换与维护
 - [系统任务管理器替换](architecture/task-manager.md)：启动路径、开启与恢复、更新和卸载
 
 ## 设计

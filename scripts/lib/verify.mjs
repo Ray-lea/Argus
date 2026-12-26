@@ -49,6 +49,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/pages\/components(?:\.rs$|\/(?!thresholds\.rs$))/, ["monitor-editor", "tray-icon", "tray-hide", "setting-folds", "section-rail", "tray-flyouts", "thresholds"]],
   // The window that edits a monitor: its frame and preview, then its tabs.
   [/^src-gpui\/src\/frontend\/monitor_editor(\.rs$|\/(parts|stage)\.rs$)/, ["monitor-editor", "monitor-metrics", "monitor-order", "monitors", "monitor-display", "sensor-metrics", "desk-looks", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-font", "taskbar-offset"]],
+  [/^src-gpui\/src\/frontend\/tool_window\.rs$/, ["rules-window", "monitor-editor"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/content\.rs$/, ["monitor-editor", "monitor-metrics", "monitor-order", "sensor-metrics", "desk-tiles-settings", "taskbar-names", "taskbar-swap"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/names\.rs$/, ["taskbar-names", "desk-tiles-settings"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/look\.rs$/, ["monitor-editor", "desk-looks", "desk-tiles-settings"]],
@@ -68,6 +69,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/(tables|plain)/, ["table-rows", "list-columns", "column-widths", "column-widths-stable", "column-totals", "process-network-loopback", "process-groups", "startup-tasks"]],
   [/^src-gpui\/src\/frontend\/(tables\/view|scrollbar)\.rs$/, ["empty-list-navigation", "table-scrollbars"]],
   [/^src-gpui\/src\/frontend\/(pages\/history\/table|scrollbar)\.rs$/, ["history-table-scroll"]],
+  [/^src-gpui\/src\/frontend\/(pages\/history\/table|tables\/(rows|view))\.rs$|^crates\/argus-view-logic\/src\/held_order\.rs$/, ["history-order-held"]],
   [/^src-gpui\/src\/frontend\/(pages\/history\/(table|mod|bar|state)|pages\/history\/lanes\/header|widgets)\.rs$/, ["history-table-select"]],
   [/^src-gpui\/src\/frontend\/tables\/touch\.rs$/, ["touch-input"]],
   // The mark under an app's icon and the type column's cells.
@@ -78,16 +80,17 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/platform\/collation\.rs$/, ["process-groups", "process-selection", "process-copy", "details-peek"]],
   [/^src-gpui\/src\/frontend\/(lists|collation|type_search)\.rs$|^crates\/argus-view-logic\/src\/collation\.rs$/, ["process-tree", "process-groups", "process-order-held", "process-visibility"]],
   [/^src-gpui\/src\/frontend\/(users|visibility)\.rs$|^crates\/argus-view-logic\/src\/visibility\.rs$/, ["process-users", "process-visibility"]],
+  [/^src-gpui\/src\/frontend\/process_types\.rs$|^crates\/argus-view-logic\/src\/model\/type_grouping\.rs$/, ["process-type-groups"]],
   [/^src-gpui\/src\/frontend\/featured\.rs$|^crates\/argus-view-logic\/src\/(featured|search_fold)\.rs$/, ["process-featured"]],
   [/^src-gpui\/src\/frontend\/sensor_hint\.rs$|^crates\/argus-view-logic\/src\/sensor_gap\.rs$/, ["cpu-cores", "sensor-metrics", "taskbar-detail", "taskbar-format"]],
-  [/^src-gpui\/src\/frontend\/(monitors|tray\/monitor)|^src-gpui\/src\/shell\/((desk|displays|gdi_icon)\.rs$|taskbar(\.rs$|\/(?!(offset|classic|classic_tests|adjust)\.rs$))|taskbar_draw(\.rs$|\/))|^crates\/argus-view-logic\/src\/(taskbar_layout(\.rs$|\/)|(monitor_projection|desk_blocks)\.rs$)/, ["monitors", "monitor-display", "monitor-order", "monitor-metrics", "sensor-metrics", "monitor-vertical", "desk-looks", "desk-start", "desk-live", "desk-tiles", "desk-tiles-live", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-overflow", "taskbar-hover", "taskbar-font", "taskbar-offset", "taskbar-adjust"]],
+  [/^src-gpui\/src\/frontend\/(monitors|tray\/monitor)|^src-gpui\/src\/shell\/((desk|displays|gdi_icon|pixels)\.rs$|taskbar(\.rs$|\/(?!(offset|classic|classic_tests|adjust)\.rs$))|taskbar_draw(\.rs$|\/))|^crates\/argus-view-logic\/src\/(taskbar_layout(\.rs$|\/)|(monitor_projection|desk_blocks)\.rs$)/, ["monitors", "monitor-display", "monitor-order", "monitor-metrics", "sensor-metrics", "monitor-vertical", "desk-looks", "desk-start", "desk-live", "desk-tiles", "desk-tiles-live", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-overflow", "taskbar-hover", "taskbar-font", "taskbar-offset", "taskbar-adjust"]],
   // What lights up under the pointer on the taskbar monitor: only a reading
   // with a card, or the mark.
   [/^crates\/argus-view-logic\/src\/reading_card\.rs$/, ["taskbar-hover"]],
-  [/^src-gpui\/src\/frontend\/tray|^src-gpui\/src\/shell(\.rs$|\/(tray|flyout|foreground|gdi_icon|main_wndproc))/, ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]],
+  [/^src-gpui\/src\/frontend\/tray|^src-gpui\/src\/shell(\.rs$|\/(tray|flyout|foreground|gdi_icon|main_wndproc|pixels))/, ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]],
   // The cards that resting on the taskbar monitor opens: a reading's, and
   // the readings it has no room for.
-  [/^src-gpui\/src\/frontend\/tray(\.rs$|\/detail\.rs$)|^src-gpui\/src\/shell\/(main_wndproc\.rs$|taskbar(\.rs$|\/(input|parts)\.rs$))|^crates\/argus-view-logic\/src\/reading_card\.rs$/, ["taskbar-overflow", "taskbar-detail"]],
+  [/^src-gpui\/src\/frontend\/tray(\.rs$|\/detail\.rs$)|^src-gpui\/src\/shell\/(main_wndproc\.rs$|taskbar(\.rs$|\/(geometry|input|parts|surface)\.rs$))|^crates\/argus-view-logic\/src\/reading_card\.rs$/, ["taskbar-overflow", "taskbar-detail"]],
   // The card that resting on a group of the desktop monitor opens beside it.
   [/^src-gpui\/src\/frontend\/(tray(\.rs$|\/detail\.rs$)|monitors(\.rs$|\/desk(\.rs$|\/)))|^src-gpui\/src\/shell\/(desk(\.rs$|\/)|main_wndproc\.rs$)|^src-gpui\/src\/tray_anchor\.rs$|^crates\/argus-view-logic\/src\/(reading_card|monitor_projection|desk_blocks)\.rs$/, ["desk-detail"]],
   [/^src-gpui\/src\/errors\.rs$/, ["service-damaged", "criticality-unknown", "file-lock-layout", "error-help"]],
@@ -139,13 +142,15 @@ export const STEP_RULES = [
   [/^crates\/argus-view-logic\/src\/model\/core_grid\.rs$/, ["cpu-cores"]],
   [/^crates\/argus-view-logic\/src\/model\/process_tree\.rs$/, ["process-tree"]],
   [/^crates\/argus-view-logic\/src\/model\/user_groups\.rs$/, ["process-users"]],
-  [/^crates\/argus-view-logic\/src\/model\/(app_keys|process_rows)\.rs$/, ["process-groups", "process-facts", "process-counters", "power-columns", "process-window-rows", "process-search-command-line"]],
+  [/^crates\/argus-view-logic\/src\/model\/(app_keys|process_rows)\.rs$/, ["process-groups", "process-facts", "process-counters", "power-columns", "process-window-rows", "process-search-command-line", "process-type-groups", "process-app-marker"]],
+  // What counts as an app.
+  [/^(crates\/argus-view-logic\/src|src-gpui\/src\/frontend)\/model\.rs$/, ["localization", "process-app-marker"]],
   [/^src-gpui\/src\/frontend\/treemap\.rs$|^crates\/argus-view-logic\/src\/treemap(?:\/|\.rs$)/, ["treemap", "treemap-hover-edge", "treemap-rtl", "treemap-picks", "details-leave"]],
   [/^crates\/argus-view-logic\/src\/model\/sensor_layout\.rs$/, ["performance-menus", "cpu-cores"]],
   [/^crates\/argus-view-logic\/src\/model\/timeline\.rs$/, ["performance-menus", "desk-live"]],
   // The rest of the interface's logic outside GPUI, as for a frontend file
   // no rule names.
-  [/^crates\/argus-view-logic\/src\/(model|prefs|catalog|regional)\.rs$|^src-gpui\/src\/(catalog|regional)\.rs$/, ["localization"]],
+  [/^crates\/argus-view-logic\/src\/(prefs|catalog|regional)\.rs$|^src-gpui\/src\/(catalog|regional)\.rs$/, ["localization"]],
   [/^locales\//, ["localization"]],
   [/^vendor\/gpui_renderer_d3d11\/src\/(device_fallback|adapter_selection|directx_devices)\.rs$/, ["renderer-fallback", "hardware-acceleration"]],
   [/^vendor\/gpui_platform_windows\/src\/(frame_clock|vsync)\.rs$|^vendor\/gpui_renderer_d3d11\/src\/compositor_clock\.rs$/, ["compositor-clock-fallback"]],
@@ -164,6 +169,7 @@ export const RUST_PACKAGE_PATHS = {
   "crates/argus-update-signature": "argus-update-signature",
   "crates/argus-plugin": "argus-plugin",
   "tools/plugin-cli": "argus-plugin-cli",
+  "crates/argus-fuzz": "argus-fuzz",
 };
 
 /** The workspace package a path belongs to, or null. */
@@ -181,7 +187,7 @@ export function stepFilesFor(path) {
   return /^src-gpui\/src\/frontend[/.]|^crates\/argus-view-logic\/src\//.test(path) ? ["localization"] : [];
 }
 
-const isRust = (path) => /\.rs$|(^|\/)Cargo\.toml$|^Cargo\.lock$|(^|\/)build\.rs$/.test(path);
+const isRust = (path) => /\.rs$|(^|\/)Cargo\.toml$|^Cargo\.lock$|^\.cargo\/|^\.rust-version$/.test(path);
 
 /** The documentation check itself (`pnpm docs:lint`): a change here lints every document. */
 const DOCS_LINT = /^scripts\/docs-lint\.mjs$|^scripts\/lib\/docs-lint\/|^\.markdownlint-cli2\.jsonc$|^\.autocorrectrc$|^\.autocorrectignore$/;
@@ -233,13 +239,19 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
   // (scripts/module-cycles.mjs): read from the sources, in well under a second.
   add("module cycles", "node", ["scripts/module-cycles.mjs"], why((f) => /\.rs$/.test(f) && CRATES.some((crate) => f.startsWith(`${crate}/src/`))));
 
+  // A manifest can give one member features the others lack, and split the
+  // compiled dependencies (scripts/feature-sharing.mjs): the graph alone, in seconds.
+  add("feature sharing", "node", ["scripts/feature-sharing.mjs"], why((f) => /(^|\/)Cargo\.toml$|^Cargo\.lock$/.test(f)));
+
   // Rust: format the changed packages, Clippy them with what depends on them,
-  // test the changed ones. Vendored GPUI is checked through Argus.
+  // test the changed ones. Vendored GPUI is checked through Argus. The build
+  // scripts of several packages share `build-support`; `.cargo` and
+  // `.rust-version` choose the linker and the compiler of all of them.
   const changed = new Set();
   const reasons = new Map();
   for (const file of files.filter(isRust)) {
     const own = packageOf(file);
-    const name = own ?? (/^vendor\/gpui/.test(file) ? "argus" : /^Cargo\.(toml|lock)$/.test(file) ? "*" : null);
+    const name = own ?? (/^vendor\/gpui/.test(file) ? "argus" : /^Cargo\.(toml|lock)$|^\.rust-version$|^(build-support|\.cargo)\//.test(file) ? "*" : null);
     if (!name) continue;
     changed.add(name);
     reasons.set(name, [...(reasons.get(name) ?? []), file]);
@@ -283,7 +295,7 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
     if (!ui) notes.push(`step files left out (--no-ui): ${names.join(" ")}`);
     else {
       add("development build", "cargo", ["build", "-p", "argus", "--bin", "argus"], stepWhy);
-      add("window probe", "cargo", ["build", "--release", "-p", "argus-window-probe", "--features", "capture"], why((f) => /^tools\/window-probe\/(src|Cargo\.toml)/.test(f)));
+      add("window probe", "node", ["scripts/build.mjs", "--probe"], why((f) => /^tools\/window-probe\/(src|Cargo\.toml)/.test(f)));
       add("step files", "node", ["scripts/ui-steps.mjs", ...names], stepWhy);
     }
   }

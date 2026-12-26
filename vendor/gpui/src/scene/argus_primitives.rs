@@ -1,5 +1,5 @@
-//! Argus patch: the scroll regions a scene reports, the geometry of retained
-//! bars and the area-filter modes of polychrome sprites.
+//! Argus patch: the fading overlay of a scene, the scroll regions it reports
+//! and the area-filter modes of polychrome sprites.
 use super::*;
 
 /// A linear opacity ramp for a solid, full-window overlay. The same clock
@@ -70,69 +70,6 @@ pub struct ScrollRegion {
     pub clip: Bounds<ScaledPixels>,
     /// How far its content is scrolled, in device pixels.
     pub offset: Point<ScaledPixels>,
-}
-
-/// Physical geometry shared by the normal shader and compositor bar cache.
-#[derive(Clone, Copy, Debug)]
-pub struct RetainedBar {
-    /// Pixel-aligned sides and bottom, with a fractional top.
-    pub bounds: Bounds<ScaledPixels>,
-    /// Top of the reserved track.
-    pub ceiling: ScaledPixels,
-    /// Full-strength bar color.
-    pub color: Hsla,
-}
-
-impl RetainedBar {
-    /// The quad and compositor geometry for a bar under its paint transform.
-    pub(crate) fn placed(
-        mut self,
-        source: Quad,
-        transform: Option<VisualTransform>,
-    ) -> (Quad, Self) {
-        let Some(t) = transform else {
-            return (source, self);
-        };
-        let Primitive::Quad(mut quad) = t.apply(&Primitive::Quad(source)) else {
-            unreachable!()
-        };
-        self.bounds = t.bounds(self.bounds);
-        self.ceiling = self.ceiling * t.scale_y + t.offset.y;
-        self.color = self.color.opacity(t.at(&source.bounds).opacity);
-        if let Some((bounds, fill)) = self.paint() {
-            quad.bounds = bounds;
-            quad.background = fill;
-        }
-        (quad, self)
-    }
-
-    /// Geometry and coverage ramp for the antialiased leading edge.
-    pub fn paint(self) -> Option<(Bounds<ScaledPixels>, Background)> {
-        let Self {
-            bounds,
-            ceiling,
-            color,
-        } = self;
-        let top = bounds.top().0.min(bounds.bottom().0);
-        if bounds.size.width.0 <= 0. || bounds.bottom().0 - top < 1. / 256. {
-            return None;
-        }
-        let start = (top - 0.5).max(ceiling.0.min(top + 1e-3).floor());
-        let height = bounds.bottom().0 - start;
-        let fill = crate::linear_gradient(
-            180.,
-            crate::linear_color_stop(color.opacity(0.), (top - 0.5 - start) / height),
-            crate::linear_color_stop(color, (top + 0.5 - start) / height),
-        )
-        .coverage_ramp();
-        Some((
-            Bounds::from_corners(
-                point(bounds.left(), ScaledPixels(start)),
-                bounds.bottom_right(),
-            ),
-            fill,
-        ))
-    }
 }
 
 impl PolychromeSprite {

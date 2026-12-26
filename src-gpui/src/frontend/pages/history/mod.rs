@@ -153,7 +153,7 @@ fn precise_now_ms() -> f64 {
 fn local(ts: i64) -> Option<time::OffsetDateTime> {
     time::OffsetDateTime::from_unix_timestamp(ts.div_euclid(1000))
         .ok()
-        .map(|t| t.to_offset(time::UtcOffset::local_offset_at(t).unwrap_or(time::UtcOffset::UTC)))
+        .and_then(crate::regional::local_time)
 }
 /// The local midnight starting the day of `ts`: buckets are counted from it, so
 /// that six-hour buckets start at 0, 6, 12 and 18 o'clock.
@@ -288,27 +288,6 @@ fn edge_label(ts: i64, span: i64, now: i64) -> String {
         clock(ts, span <= 15 * MINUTE)
     } else {
         moment_label(ts, false)
-    }
-}
-/// A duration in words: "2 小时 5 分钟".
-pub(in crate::frontend) fn duration_label(ms: i64) -> String {
-    let minutes = ms / MINUTE;
-    if ms < MINUTE {
-        tr!("history.duration.seconds", count = (ms / SECOND).max(1))
-    } else if minutes < 60 {
-        tr!("history.duration.minutes", count = minutes)
-    } else if minutes < 24 * 60 {
-        tr!(
-            "history.duration.hoursMinutes",
-            hours = minutes / 60,
-            minutes = minutes % 60
-        )
-    } else {
-        tr!(
-            "history.duration.daysHours",
-            days = minutes / (24 * 60),
-            hours = minutes % (24 * 60) / 60
-        )
     }
 }
 
@@ -2338,6 +2317,7 @@ impl Desktop {
     /// The page's state for the test controls (`inspectLayout.history`).
     pub(in crate::frontend) fn history_inspect(&self, window: &Window, cx: &App) -> Value {
         let h = &self.perf.history;
+        let (groups, instances) = self.history_table_rows();
         json!({
             "page": h.source.as_str(),
             "follow": h.follow,
@@ -2355,6 +2335,9 @@ impl Desktop {
             "pin": h.pin,
             "selection": h.selection.map(|(a, b)| [a, b]),
             "tableSelected": h.selected,
+            "tableGroups": groups,
+            "tableInstances": instances,
+            "heldOrder": self.history_order_held(),
             "tableFocused": h.table_focus.as_ref().is_some_and(|focus| focus.is_focused(window)),
             "mode": if h.mode == TableMode::Range { "range" } else { "moment" },
             "lanes": h.live_lanes().map(|l| json!({"id": l.id, "reading": l.reading, "overlay": l.overlay, "weight": l.weight})).collect::<Vec<_>>(),

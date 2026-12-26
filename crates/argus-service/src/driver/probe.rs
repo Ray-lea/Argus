@@ -594,8 +594,9 @@ pub(super) fn inspect_current_with_trace(
 }
 
 /// Use the authenticated service for the same fixed version query when the
-/// GUI cannot open the admin-only device. Older services omit this optional
-/// Ping field, so they retain the existing protected-image preflight.
+/// GUI cannot open the admin-only device. A service that could not read it
+/// either leaves this optional Ping field out, and the protected-image
+/// preflight decides.
 pub(super) fn service_device_version() -> Result<Option<u32>> {
     match crate::service().call(
         crate::PIPE_NAME,

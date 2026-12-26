@@ -122,6 +122,40 @@ pub(crate) fn wake_on_cloaking(wake: &Arc<FrameWake>) {
     });
 }
 
+/// Whether the desktop itself cannot be seen: see [`set_desktop_unseen`].
+static DESKTOP_UNSEEN: AtomicBool = AtomicBool::new(false);
+
+/// The host found that nobody can see the desktop, such as while the session
+/// is locked or the display is off, or that it can be seen again. No window
+/// is presentable meanwhile: windows keep their demand, are reported hidden
+/// and are drawn at the next vblank after the desktop returns. Windows leaves
+/// them visible and uncloaked, and `Present` does not report occlusion every
+/// time, so an animation would otherwise go on drawing at the refresh
+/// rate. Call it on the thread that owns the windows; it wakes an idle clock.
+pub fn set_desktop_unseen(unseen: bool) {
+    if DESKTOP_UNSEEN.swap(unseen, Ordering::AcqRel) != unseen {
+        wake_clock();
+    }
+}
+
+/// Whether the host reported that nobody can see the desktop.
+pub fn desktop_unseen() -> bool {
+    DESKTOP_UNSEEN.load(Ordering::Acquire)
+}
+
+/// Wakes the clock of this thread's windows.
+fn wake_clock() {
+    // `try_with`: the thread's locals may be gone while it exits.
+    let wake = CLOAK_WAKE.try_with(|slot| {
+        slot.try_borrow()
+            .ok()
+            .and_then(|slot| slot.as_ref().and_then(Weak::upgrade))
+    });
+    if let Ok(Some(wake)) = wake {
+        wake.wake();
+    }
+}
+
 unsafe extern "system" fn cloaking_changed(
     _hook: HWINEVENTHOOK,
     _event: u32,
@@ -131,17 +165,8 @@ unsafe extern "system" fn cloaking_changed(
     _thread: u32,
     _time: u32,
 ) {
-    if object != OBJID_WINDOW.0 {
-        return;
-    }
-    // `try_with`: the thread's locals may be gone while it exits.
-    let wake = CLOAK_WAKE.try_with(|slot| {
-        slot.try_borrow()
-            .ok()
-            .and_then(|slot| slot.as_ref().and_then(Weak::upgrade))
-    });
-    if let Ok(Some(wake)) = wake {
-        wake.wake();
+    if object == OBJID_WINDOW.0 {
+        wake_clock();
     }
 }
 
@@ -189,6 +214,22 @@ impl FrameDemand {
 
     pub(crate) fn take_posted(&self) -> bool {
         self.posted.swap(false, Ordering::AcqRel)
+    }
+
+    /// Whether to draw the posted frame that just arrived. Not when another
+    /// draw has taken it already, nor when the window stopped being
+    /// presentable on the way: the clock has consumed the demand of that frame
+    /// then, so it is put back and served once the window can be presented
+    /// again.
+    pub(crate) fn accept_posted(&self, presentable: impl FnOnce() -> bool) -> bool {
+        if !self.take_posted() {
+            return false;
+        }
+        let accepted = presentable();
+        if !accepted {
+            self.request();
+        }
+        accepted
     }
 
     /// Asks for an invalidation `count` vblanks from now without delaying an
@@ -362,6 +403,16 @@ pub(crate) fn note_compositor_clock_retired(timeout_ms: u32, diagnostics: bool) 
         println!(
             "{{\"event\":\"gpu-frame-clock\",\"source\":\"dwm-flush\",\"reason\":\"compositor-timeout\"}}"
         );
+    }
+}
+
+/// Without a compositor, windows drawn through DirectComposition count as
+/// hidden and get no frames (`frames_reach_compositor` in the renderer).
+pub(crate) fn note_compositor(running: bool) {
+    if running {
+        log::info!(target: "argus::graphics", "Desktop compositor is running again");
+    } else {
+        log::warn!(target: "argus::graphics", "Desktop compositor is not running; windows shown through it pause drawing");
     }
 }
 

@@ -11,6 +11,11 @@ use std::collections::HashMap;
 /// this weight. Requesting 600 selects YaHei UI Bold for Chinese text.
 pub const LABEL_WEIGHT: FontWeight = FontWeight::MEDIUM;
 
+/// How much of the accent tints a selected row of a list on a page or in a
+/// dialog (`widgets::selection_mark`); the component tables' `table_active`
+/// too.
+pub(in crate::frontend) const SELECTED_TINT: f32 = 0.15;
+
 #[derive(Clone, Copy)]
 #[cfg_attr(test, derive(Default))]
 pub struct Palette {
@@ -268,7 +273,7 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     theme.colors.table_row_border = color("stroke").opacity(0.);
     // Selected rows: the accent at 15%, with the mark drawn by the row itself
     // (`widgets::selection_mark`).
-    theme.colors.table_active = theme.colors.primary.opacity(super::widgets::SELECTED_TINT);
+    theme.colors.table_active = theme.colors.primary.opacity(SELECTED_TINT);
     theme.colors.table_active_border = theme.colors.primary.opacity(0.);
     theme.list.active_highlight = true;
     // The library's danger role colours the caption close button: Windows red, white glyph.

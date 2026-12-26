@@ -9,6 +9,10 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
+# No doc examples: scripts/tests/rust-test-targets.test.mjs holds the crate to that.
+[lib]
+doctest = false
+
 # Nothing here may reach files, the network or Windows, and argus-core is not
 # a dependency: scripts/tests/plugin-policy.test.mjs holds the list to these.
 [dependencies]

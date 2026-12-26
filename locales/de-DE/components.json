@@ -291,6 +291,10 @@
     },
     "devices": {
       "swap": "Die beiden Werte tauschen"
+    },
+    "card": {
+      "title": "Messwertkarte beim Daraufzeigen",
+      "desc": "Ruht der Mauszeiger auf einer Gruppe von Werten, erscheint daneben eine Übersicht des Geräts mit den Apps mit der höchsten Auslastung. Nicht verfügbar, solange „Klicks durchlassen“ aktiviert ist."
     }
   },
   "taskbar": {
@@ -480,6 +484,10 @@
       "fromTop": "Vom oberen Rand",
       "hint": "Ziehen Sie die Anzeige, um sie zu verschieben; sie rastet am Rand und an der entferntesten Stelle ein, an der alle Werte sichtbar sind. Ein Klick an eine andere Stelle schließt ebenfalls ab.",
       "done": "Fertig"
+    },
+    "card": {
+      "title": "Messwertkarte beim Daraufzeigen",
+      "desc": "Ruht der Mauszeiger auf einem Wert, erscheint eine Übersicht des Geräts mit den Apps mit der höchsten Auslastung; auf „+N“ werden die nicht angezeigten Werte aufgelistet."
     }
   },
   "planned": {

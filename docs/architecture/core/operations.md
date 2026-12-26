@@ -76,6 +76,8 @@ Windows 服务控制管理器拒绝修改 MSIX 包服务的启动类型时，Arg
 
 `startup.rs`、`startup/packaged.rs` 与 `startup/scheduled.rs` 读取四类启动项：注册表 Run 键、启动文件夹（解析 `.lnk`）、当前账户的应用包启动任务，以及带登录、开机或时间触发器的非系统计划任务。列表显示程序名称、应用包本地化名称或脚本任务名，并保留原始的项目标识或任务路径；计划任务的 `triggers` 保留触发器类型（开机、登录、时间、每天、每周、每月），供界面与 AI 访问显示。
 
+Run 值的命令最多保留 32,767 个字符，即 Windows 允许的命令行长度；超过 4 MiB 的值只列出名称。命令未加引号时，依次把每个空格之前的部分当作程序名查找，与 `CreateProcess` 相同，长度不超过 260 个字符。
+
 `startup/scheduled.rs` 经 `ITaskService` 在标准权限下遍历任务计划程序目录，跳过 `\Microsoft\Windows` 树及 `\Microsoft` 下运行 Windows 系统组件的任务。仅保留至少含一个已启用登录（`TASK_TRIGGER_LOGON`）、开机（`TASK_TRIGGER_BOOT`）或时间（`TASK_TRIGGER_TIME`、`TASK_TRIGGER_DAILY` 等）触发器且带可执行操作的任务。按主体与触发范围区分当前用户、所有用户、SYSTEM 与其他用户。
 
 传统项目按 `StartupApproved` 中的值判断是否启用，应用包结合 AppModel 注册状态、首次激活与用户授权标记判断，计划任务直接读写 `IRegisteredTask` 的启用状态：

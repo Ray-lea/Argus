@@ -83,11 +83,12 @@ const catalogs = new Map(locales.map((l) => [l, load(l)]));
 const source = catalogs.get(SOURCE);
 if (!source) throw new Error(`locales/${SOURCE} is missing`);
 
-const registered = [...readFileSync(join(root, "crates/argus-view-logic/src/catalog.rs"), "utf8").matchAll(/register!\(\w+,\s*"([^"]+)"\)/g)].map(m => m[1]);
+const packed = readFileSync(join(root, "build-support/packed-text.rs"), "utf8").match(/LANGUAGES: \[&str; \d+\] = \[([^\]]*)\]/)?.[1].match(/[a-z]{2}-[A-Z]{2}/g) ?? [];
 const nativeLocales = [...readFileSync(join(root, "crates/argus-core/src/i18n.rs"), "utf8").matchAll(/#\[serde\(rename = "([^"]+)"\)\]/g)].map(m => m[1]);
-for (const [where, tags] of [["desktop catalogs", registered], ["native locales", nativeLocales], ["installer languages", Object.keys(installerLanguages)]]) {
+for (const [where, tags] of [["packed languages", packed], ["native locales", nativeLocales], ["installer languages", Object.keys(installerLanguages)]]) {
   if (tags.length !== locales.length || !same(new Set(locales), new Set(tags))) error(where, "registered languages differ from locales/");
 }
+if (packed.join() !== nativeLocales.join()) error("packed languages", "build-support/packed-text.rs does not list them in the order of Locale");
 const nsisLanguages = [...readFileSync(join(root, "packaging/windows/installer-template.nsi"), "utf8").matchAll(/^!insertmacro MUI_LANGUAGE "([^"]+)"/gm)].map(m => m[1].toUpperCase());
 if (nsisLanguages.length !== locales.length || !same(new Set(nsisLanguages), new Set(Object.values(installerLanguages)))) error("installer template", "MUI languages differ from installer catalogs");
 for (const [locale, namespaces] of catalogs) {

@@ -16,6 +16,7 @@ Argus 是 Windows（x64 与 ARM64）原生应用。`argus-core` 读取系统数�
 | `crates/argus-view-logic` | 不依赖 GPUI、操作系统接口与 `argus-app` 的纯界面逻辑 |
 | `crates/argus-update-signature` | 更新的 ML-DSA-65 后量子签名：客户端校验，签名工具生成 |
 | `crates/argus-plugin` | 语言插件的文件格式、解析与校验，不访问文件、网络与系统接口 |
+| `crates/argus-fuzz` | 仅供测试使用的模糊测试工具，见[模糊测试](../development/README.md#模糊测试) |
 | `src-gpui` | GPUI 视图、窗口生命周期、托盘、快捷键、平台适配和更新 |
 | `resources` | 应用元数据、图标、主题、动画参数与硬件指标定义 |
 | `tools` | 独立窗口捕获探针、发布签名工具与语言插件的命令行工具 |

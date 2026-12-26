@@ -290,7 +290,6 @@ impl V5DayWorkerState {
 
     /// Makes `.proc` and `.hist` durable before a `.tail` copy of their frames is deleted.
     pub(super) fn sync_frames(&mut self, stage: &'static str) -> io::Result<()> {
-        let ts0 = DiagClock::start();
         if let Some(Err(e)) = self.proc_file.as_ref().map(File::sync_data) {
             self.frame_write_failed(stage, &e, self.proc_path.clone());
             return Err(e);
@@ -299,7 +298,6 @@ impl V5DayWorkerState {
             self.frame_write_failed(stage, &e, self.hist_path.clone());
             return Err(e);
         }
-        diag_add(Diag::SyncNs, ts0.ns());
         Ok(())
     }
 
@@ -307,9 +305,7 @@ impl V5DayWorkerState {
     /// generation once the name is really free. Otherwise the deletion is retried later
     /// (`retry_pending_removals`) and the sampler keeps writing its current generation.
     pub(super) fn release_tail(&mut self, g: usize, path: &Path) -> bool {
-        let tr0 = DiagClock::start();
-        let gone = maintenance::remove_if_exists(path).is_ok() && tail_name_free(path);
-        diag_add(Diag::TailRotateNs, tr0.ns());
+        let gone = publication::remove_if_exists(path).is_ok() && tail_name_free(path);
         if gone {
             self.pending_removals[g & 1] = None;
             self.shared.gen_released[g & 1].store(true, Ordering::Release);
@@ -363,7 +359,6 @@ impl V5DayWorkerState {
         {
             return;
         }
-        let t0 = DiagClock::start();
         {
             // Claim the creation: while `preparing`, the sampler keeps its current generation
             // instead of creating this file itself; once the sampler has claimed the generation,
@@ -408,12 +403,11 @@ impl V5DayWorkerState {
         };
         if let Some(tf) = unwanted {
             drop(tf);
-            let _ = maintenance::remove_if_exists(path);
+            let _ = publication::remove_if_exists(path);
             lock(&self.shared.standby_tails[g]).preparing = false;
         }
         #[cfg(test)]
         self.shared.standby_ready.notify_all();
-        diag_add(Diag::TailRotateNs, t0.ns());
     }
 
     /// Writes what the sampler kept for `generation` while this worker was still creating its

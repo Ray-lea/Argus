@@ -42,7 +42,7 @@ impl Desktop {
             .relative()
             .rounded(px(6.))
             .when(active, |d| {
-                d.bg(p.accent.opacity(widgets::SELECTED_TINT))
+                d.bg(p.accent.opacity(theme::SELECTED_TINT))
                     .child(widgets::selection_mark(p.accent))
             })
             .when(!multi, |row| row.child(gutter()));

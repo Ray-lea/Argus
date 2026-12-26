@@ -328,7 +328,7 @@ impl Desktop {
     ) -> Vec<AnyElement> {
         let monitor = &self.held.settings.desktop_monitor;
         type Make = fn(bool) -> AppCommand;
-        let settings: [(&str, &str, bool, bool, Make); 3] = [
+        let settings: [(&str, &str, bool, bool, Make); 4] = [
             (
                 "editor-desktopTopmost",
                 "topmost",
@@ -365,6 +365,12 @@ impl Desktop {
                     })
                 },
             ),
+            ("editor-desktopCard", "card", monitor.card, true, |on| {
+                AppCommand::SetDesktopMonitor(DesktopMonitorPatch {
+                    card: Some(on),
+                    ..Default::default()
+                })
+            }),
         ];
         let rows = settings
             .into_iter()

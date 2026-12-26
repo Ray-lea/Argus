@@ -145,7 +145,7 @@ fn mean_iter(it: impl Iterator<Item = f64>) -> Option<f64> {
         sum += v;
         count += 1;
     }
-    (count > 0).then(|| sum / count as f64)
+    (count > 0).then_some(sum / count as f64)
 }
 
 pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups) -> Vec<f64> {
@@ -398,7 +398,7 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
 }
 
 pub fn channels(dir: &Path, from: i64, to: i64) -> Vec<HistoryChannel> {
-    let _read = maintenance::PUBLICATION
+    let _read = publication::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
     if from > to {

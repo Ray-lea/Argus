@@ -1,5 +1,5 @@
 //! Merged days. The current format is in `minute_v6`; this reads the v4
-//! merged days that 0.8.0 and earlier wrote (`ARGH\x04`): the dictionaries
+//! merged days written by 0.8.0 (`ARGH\x04`): the dictionaries
 //! of v3, then per minute zlib streams of its system bands and process
 //! totals, each with its own checksum, so that curves never inflate the
 //! processes.

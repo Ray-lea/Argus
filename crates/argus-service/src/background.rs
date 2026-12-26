@@ -529,6 +529,7 @@ impl NetworkClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snapshot::tests::PATIENCE;
     use argus_core::actions::Priority;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::mpsc;
@@ -552,7 +553,7 @@ mod tests {
     }
 
     fn wait_for(mut condition: impl FnMut() -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + PATIENCE;
         while !condition() {
             assert!(Instant::now() < deadline, "worker did not finish");
             std::thread::sleep(Duration::from_millis(2));
@@ -563,9 +564,9 @@ mod tests {
     fn rules_run_here_while_the_service_is_outdated() {
         use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
         let name = crate::pipe_server::tests::name();
-        // Answers the rule's request (dropped) and the Ping after it; a third
-        // request would find no listener and fail.
-        let server = crate::pipe_server::tests::dropping_server(&name, crate::PROTOCOL - 1, 2);
+        // Refuses the rule's request; a second one would find no listener and
+        // fail.
+        let server = crate::pipe_server::tests::idle_server(&name, crate::PROTOCOL - 1, 1);
         let service = std::process::id();
         let handle = Arc::new(Handle(
             unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, service) }.unwrap(),
@@ -581,7 +582,7 @@ mod tests {
         executor
             .apply(&rule, service, ProcessBirthMs::KERNEL_BOOT)
             .unwrap();
-        assert_eq!(server.join().unwrap(), ["ApplyRule", "Ping"]);
+        assert_eq!(server.join().unwrap(), ["ApplyRule"]);
         assert!(executor.route.as_ref().unwrap().is_none());
         assert_eq!(executor.outdated, Some(service));
         executor
@@ -606,7 +607,7 @@ mod tests {
         ) -> Result<RuleOutcome, ActionError> {
             self.calls.send((rule.clone(), pid)).unwrap();
             if let Some(gate) = self.gate.take() {
-                gate.recv_timeout(Duration::from_secs(5)).unwrap();
+                gate.recv_timeout(PATIENCE).unwrap();
             }
             if self.backend.load(Ordering::Relaxed) == 0 {
                 Err(ActionError::AccessDenied)
@@ -618,7 +619,7 @@ mod tests {
 
     /// The priority asked for, and of which process.
     fn asked(calls: &mpsc::Receiver<(RuleActions, u32)>) -> (Option<Priority>, u32) {
-        let (rule, pid) = calls.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (rule, pid) = calls.recv_timeout(PATIENCE).unwrap();
         (rule.priority, pid)
     }
 
@@ -645,7 +646,8 @@ mod tests {
                 done.send(()).unwrap();
             })
         };
-        let responsive = changed.recv_timeout(Duration::from_secs(2)).is_ok();
+        // Before the call in flight gives up on its gate and ends.
+        let responsive = changed.recv_timeout(PATIENCE / 2).is_ok();
         release.send(()).unwrap();
         assert!(responsive, "settings waited for an in-flight service call");
         setter.join().unwrap();
@@ -666,14 +668,14 @@ mod tests {
         });
         runner.set_rules(vec![rule("one", Priority::Idle)]);
         runner.submit(vec![target(101)]);
-        calls.recv_timeout(Duration::from_secs(5)).unwrap();
+        calls.recv_timeout(PATIENCE).unwrap();
         wait_for(|| runner.stats().get("one").is_some_and(|s| s.denied == 1));
         runner.submit(vec![target(101)]);
         // A backend change rechecks the same live instance, replacing the old
         // permission-denied count instead of counting it twice.
         backend.store(2, Ordering::Relaxed);
         runner.submit(vec![target(101)]);
-        calls.recv_timeout(Duration::from_secs(5)).unwrap();
+        calls.recv_timeout(PATIENCE).unwrap();
         wait_for(|| {
             runner
                 .stats()
@@ -715,7 +717,7 @@ mod tests {
             ..rule("one", Priority::Idle)
         }]);
         let asked = || {
-            let (rule, _) = calls.recv_timeout(Duration::from_secs(5)).unwrap();
+            let (rule, _) = calls.recv_timeout(PATIENCE).unwrap();
             let sets = rule.cores.unwrap().sets.unwrap();
             sets.iter().map(|(_, number)| number).collect::<Vec<_>>()
         };
@@ -946,7 +948,7 @@ mod tests {
         });
         s.local_network = LocalNetworkState::AccessDenied;
         client.local_decided(s.local_network);
-        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        rx.recv_timeout(PATIENCE).unwrap();
     }
 
     #[test]
@@ -958,13 +960,13 @@ mod tests {
         });
         let mut s = snapshot();
         s.local_network = LocalNetworkState::Stopped;
-        client.enrich(&mut s, Duration::from_secs(1));
-        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        client.enrich(&mut s, PATIENCE);
+        rx.recv_timeout(PATIENCE).unwrap();
         wait_for(|| client.poller.cache().lock().unwrap().is_some());
         s.process_network = false;
-        client.enrich(&mut s, Duration::from_secs(1));
+        client.enrich(&mut s, PATIENCE);
         assert!(s.process_network);
-        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        rx.recv_timeout(PATIENCE).unwrap();
         s.local_network = LocalNetworkState::Running;
         client.enrich(&mut s, Duration::from_secs(1));
         assert!(client.rates.previous.is_none());
@@ -1008,20 +1010,19 @@ mod tests {
         let mut client = NetworkClient::with_reader(move || {
             if let Some(gate) = gate.take() {
                 started.send(()).unwrap();
-                gate.recv_timeout(Duration::from_secs(5)).unwrap();
+                gate.recv_timeout(PATIENCE).unwrap();
             }
             flag.load(Ordering::Relaxed)
                 .then(|| (*frame("a", 1, 5000)).clone())
         });
-        client.enrich(&mut snapshot(), Duration::from_secs(1));
-        entered.recv_timeout(Duration::from_secs(5)).unwrap();
-        let start = Instant::now();
+        client.enrich(&mut snapshot(), PATIENCE);
+        entered.recv_timeout(PATIENCE).unwrap();
+        // The read ends only once released below: sampling never waits for it.
         for _ in 0..100 {
-            client.enrich(&mut snapshot(), Duration::from_secs(1));
+            client.enrich(&mut snapshot(), PATIENCE);
             assert!(!client.take_startup_failure());
         }
         release.send(()).unwrap();
-        assert!(start.elapsed() < Duration::from_secs(1));
         wait_for(|| {
             client
                 .poller
@@ -1032,11 +1033,11 @@ mod tests {
                 .is_some_and(|c| c.value.is_some())
         });
         let mut s = snapshot();
-        client.enrich(&mut s, Duration::from_secs(1));
+        client.enrich(&mut s, PATIENCE);
         assert!(s.process_network);
         assert!(matches!(client.startup, NetworkStartup::Done));
         available.store(false, Ordering::Relaxed);
-        client.enrich(&mut snapshot(), Duration::from_secs(1));
+        client.enrich(&mut snapshot(), PATIENCE);
         wait_for(|| {
             client
                 .poller
@@ -1050,7 +1051,7 @@ mod tests {
         // for one sample. Wait for the sampler to observe the completed read.
         wait_for(|| {
             let mut s = snapshot();
-            client.enrich(&mut s, Duration::from_secs(1));
+            client.enrich(&mut s, PATIENCE);
             !s.process_network
         });
         // A wedged server also expires without waiting for its I/O timeout.

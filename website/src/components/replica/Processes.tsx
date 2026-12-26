@@ -204,6 +204,8 @@ function appGroups(list: Process[]) {
   return groups;
 }
 
+/** Grouping the process list by type: automatic (sorted by name), always or never. */
+export type TypeGrouping = "auto" | "on" | "off";
 interface BuildOptions {
   marks: MarkPrefs;
   view: View;
@@ -221,13 +223,16 @@ interface BuildOptions {
   sortValue?: (row: Row) => number | string;
   /** Grouped by user: the signed-in user's group first, then the system's. */
   users?: boolean;
+  /** Grouped by type for any sort ("on"), for none ("off"), or by name only. */
+  types?: TypeGrouping;
   /** Prefixes the category headings' keys within a user's group. */
   scope?: string;
   /** Every group and branch open: the list the column widths measure (widths.rs `WidthRows`). */
   openAll?: boolean;
 }
 // Rows as the app builds them (frontend/model.rs): sorted by name, the list
-// falls into the Task Manager categories; any other sort keeps one list.
+// falls into the Task Manager categories; any other sort keeps one list,
+// unless the setting always or never groups them.
 // Grouped by user, each user's rows are built so under its own heading.
 export function buildRows(o: BuildOptions): Row[] {
   if (o.users) {
@@ -390,7 +395,7 @@ export function buildRows(o: BuildOptions): Row[] {
       .sort(compare);
     out.push(...members);
   };
-  if (o.sort === "name") {
+  if (o.types === "on" || (o.types !== "off" && o.sort === "name")) {
     for (const group of ["app", "background", "windows"] as Group[]) {
       const members = units.filter((u) => u.group === group).sort(compare);
       if (!members.length) continue;

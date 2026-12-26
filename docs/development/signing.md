@@ -46,7 +46,7 @@ GitHub Actions 从[签名脚本](../../scripts/lib/evsign.mjs)指定的版本地
 
 ## 验证工作流
 
-[`signing.yml`](../../.github/workflows/signing.yml) 供[正式发布](release.md#release)和手动验证共用。发布工作流在标签与代码检查通过后构建两个架构。手动验证在 `main` 上运行 **Code signing verification**，可选择 `all`、`x64` 或 `arm64`。手动验证的制品保留 14 天，包含文件名带提交短编号的免安装程序和安装包、SHA-256 校验值与签名报告。
+[`signing.yml`](../../.github/workflows/signing.yml) 供[正式发布](release.md#release)和手动验证共用。发布工作流在核对标签后构建两个架构，与代码检查同时进行；检查未通过时，已签名的程序不会进入更新签名与发布。手动验证在 `main` 上运行 **Code signing verification**，可选择 `all`、`x64` 或 `arm64`。手动验证的制品保留 14 天，包含文件名带提交短编号的免安装程序和安装包、SHA-256 校验值与签名报告。
 
 ### 签名顺序
 

@@ -165,7 +165,7 @@ mod tests {
         assert!(sample(&mut client, false).is_none());
         assert!(client.memory.last.is_none());
         // No page has been rendered. Wait for the asynchronous CPU and DIMM workers.
-        let deadline = Instant::now() + PERIOD;
+        let deadline = Instant::now() + crate::snapshot::tests::PATIENCE;
         let first = loop {
             if let Some(data) = sample(&mut client, true) {
                 break data;
@@ -179,7 +179,9 @@ mod tests {
 
         client.memory.last = Some(Instant::now() - PERIOD);
         sample(&mut client, true);
-        reads.recv_timeout(PERIOD).unwrap();
+        reads
+            .recv_timeout(crate::snapshot::tests::PATIENCE)
+            .unwrap();
         assert!(sample(&mut client, false).is_none());
         assert!(client.memory.last.is_none());
         assert!(client.memory.enabled_at.is_none());

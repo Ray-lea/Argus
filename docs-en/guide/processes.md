@@ -380,7 +380,7 @@ When a process query takes longer than usual, the table keeps the last valid rea
 
 **Disk read** and **Disk write** show each process's disk read and write rates separately, while **I/O** also includes network and device I/O. For how these counters are attributed, see [Disk read and write attribution](metrics.md#disk-read-and-write-attribution).
 
-Windows 11 24H2 and later prefer standard process queries; earlier versions collect per-process disk data via the privileged service or administrator permissions. Cumulative disk bytes, request counts, and ops/s come from the same source. Privileged service versions 0.6.0 and earlier do not report request counts—click **Update service** in **Settings → Permissions → Privileged service** to enable them.
+On Windows 11 24H2 and later, Argus prefers standard process queries. On earlier Windows versions, Argus collects per-process disk data through the privileged service or with administrator permissions. Cumulative disk bytes, request counts, and ops/s come from the same source.
 
 Idle processes show "0" and unavailable readings show "—" (hover for the reason). Table headers and app groups sum available readings and show "—" only when all readings are unavailable.
 

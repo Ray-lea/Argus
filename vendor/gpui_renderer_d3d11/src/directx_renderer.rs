@@ -1141,7 +1141,8 @@ struct GlobalParams {
     is_bgr: u32,
     depth_scale: f32,
     compose_prefix: u32,
-    linear_area_filter: u32,
+    /// Keeps `target_origin` at the start of the next 16-byte register.
+    _register_padding: u32,
     /// Added to target rows where a coverage image's ink dithers by window
     /// row (the shaders read only `y`; the pair fits the last 16 bytes).
     target_origin: [i32; 2],

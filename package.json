@@ -29,7 +29,7 @@
     "test": "node --test \"scripts/tests/*.test.mjs\" \"scripts/tests/*.test.ts\"",
     "test:startup": "node scripts/test-dev-startup.mjs",
     "test:hold": "node scripts/test-dev-hold.mjs",
-    "check": "pnpm lint && pnpm docs:lint && pnpm i18n && pnpm test && cargo fmt --all --check && cargo clippy --workspace --all-targets --target-dir target/rust-analyzer -- -D warnings && cargo test --workspace --target-dir target/rust-analyzer",
+    "check": "pnpm lint && pnpm docs:lint && pnpm i18n && pnpm test && node scripts/feature-sharing.mjs && cargo fmt --all --check && node scripts/remote.mjs run --or-here cargo clippy --workspace --all-targets --target-dir target/rust-analyzer -- -D warnings && node scripts/remote.mjs run --or-here cargo test --workspace --target-dir target/rust-analyzer",
     "verify": "node scripts/verify.mjs",
     "check:arm64": "cargo clippy --workspace --all-targets --target aarch64-pc-windows-msvc --target-dir target/rust-analyzer -- -D warnings",
     "check:portable": "cargo clippy --target aarch64-apple-darwin -p argus-plugin -p argus-core -p argus-view-logic -p argus-app --target-dir target/rust-analyzer -- -D warnings",

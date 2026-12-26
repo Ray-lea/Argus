@@ -291,6 +291,10 @@
     },
     "devices": {
       "swap": "Permuter les deux mesures"
+    },
+    "card": {
+      "title": "Fiche de mesure au survol",
+      "desc": "Lorsque le pointeur reste sur un groupe de mesures, affiche à côté un aperçu du périphérique et les applications les plus actives. Ne s’affiche pas si « Laisser passer les clics » est activé."
     }
   },
   "taskbar": {
@@ -484,6 +488,10 @@
       "fromTop": "Depuis le bord supérieur",
       "hint": "Faites glisser le moniteur pour le déplacer ; il s’aimante au bord et au point le plus éloigné qui affiche toutes les valeurs. Un clic ailleurs termine aussi.",
       "done": "Terminé"
+    },
+    "card": {
+      "title": "Fiche de mesure au survol",
+      "desc": "Lorsque le pointeur reste sur une mesure, affiche un aperçu du périphérique et les applications les plus actives ; sur « +N », énumère les mesures non affichées."
     }
   },
   "planned": {

@@ -23,6 +23,7 @@ import HistorySettings from "./HistorySettings";
 import { store, useShared } from "./store";
 import { disks, gpus, machine } from "./model";
 import { listCopy } from "./tableActions";
+import type { TypeGrouping } from "./Processes";
 import { aiCommand, aiConfig, aiPrompt } from "./ai";
 import type { Motion } from "./Curve";
 import { language, translate } from "./i18n";
@@ -1056,7 +1057,7 @@ export interface Ask {
   run: () => void;
 }
 // The accelerating proxies the updater knows (argus-app config.rs, PROXY_PRESETS).
-const proxies = ["gh-proxy.com", "gh-proxy.org", "ghfast.top"];
+const proxies = ["gh-proxy.com", "gh-proxy.org"];
 // The sampling choices while minimized or in the tray (argus-app settings.rs).
 const backgroundIntervals = [500, 1000, 2000, 5000, 10000, 30000];
 // The pages a start can open on, with their navigation icons: the card wears the chosen one's.
@@ -1363,6 +1364,8 @@ export function Settings({
   onVitals,
   userGroups,
   onUserGroups,
+  typeGroups,
+  onTypeGroups,
   uiMotion,
   onUiMotion,
   onShortcuts,
@@ -1392,6 +1395,8 @@ export function Settings({
   onVitals: (mode: VitalsMode) => void;
   userGroups: UserGrouping;
   onUserGroups: (mode: UserGrouping) => void;
+  typeGroups: TypeGrouping;
+  onTypeGroups: (mode: TypeGrouping) => void;
   uiMotion: boolean;
   onShortcuts: () => void;
   onUiMotion: (on: boolean) => void;
@@ -1540,6 +1545,23 @@ export function Settings({
               context="userGroups"
               value={userGroups}
               onChange={onUserGroups}
+              options={[
+                { value: "auto", label: "自动" },
+                { value: "on", label: "始终分组" },
+                { value: "off", label: "不分组" },
+              ]}
+            />
+          </Setting>
+          <Setting
+            icon="layers"
+            title="按类型分组进程"
+            desc="在按应用与列表视图中，把进程分为应用、后台进程与 Windows 进程。自动模式仅在按名称排序时分组。"
+          >
+            <Select
+              label="按类型分组进程"
+              context="typeGroups"
+              value={typeGroups}
+              onChange={onTypeGroups}
               options={[
                 { value: "auto", label: "自动" },
                 { value: "on", label: "始终分组" },

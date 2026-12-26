@@ -46,7 +46,7 @@ const fn moved(
     }
 }
 
-const DESKTOP: [Moved; 9] = [
+const DESKTOP: [Moved; 10] = [
     moved(
         Tab::Content,
         "SortIcon",
@@ -109,9 +109,15 @@ const DESKTOP: [Moved; 9] = [
         "components.desktop.opacity.title",
         &[],
     ),
+    moved(
+        Tab::Place,
+        "PointerIcon",
+        "components.desktop.card.title",
+        &["components.desktop.card.desc"],
+    ),
 ];
 
-const TASKBAR: [Moved; 12] = [
+const TASKBAR: [Moved; 13] = [
     moved(
         Tab::Content,
         "SortIcon",
@@ -129,6 +135,12 @@ const TASKBAR: [Moved; 12] = [
             "components.taskbar.format.percent.title",
             "components.taskbar.format.average.title",
         ],
+    ),
+    moved(
+        Tab::Content,
+        "PointerIcon",
+        "components.taskbar.card.title",
+        &["components.taskbar.card.desc"],
     ),
     moved(
         Tab::Look,

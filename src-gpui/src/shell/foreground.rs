@@ -212,12 +212,6 @@ fn watch_active_app() {
     if RUNTIME.watching_active_app.swap(true, Ordering::Relaxed) {
         return;
     }
-    let foreground = unsafe { GetForegroundWindow() };
-    if !is_taskbar(foreground) {
-        RUNTIME
-            .active_app
-            .store(foreground.0 as isize, Ordering::Relaxed);
-    }
     unsafe {
         let hook = SetWinEventHook(
             EVENT_SYSTEM_FOREGROUND,
@@ -233,6 +227,14 @@ fn watch_active_app() {
                 .active_app_hook
                 .store(hook.0 as isize, Ordering::Relaxed);
         }
+    }
+    // Asked with the hook in place: a change from here on is heard of, and
+    // comes to this thread's message loop after what is noted here.
+    let foreground = unsafe { GetForegroundWindow() };
+    if !is_taskbar(foreground) {
+        RUNTIME
+            .active_app
+            .store(foreground.0 as isize, Ordering::Relaxed);
     }
 }
 

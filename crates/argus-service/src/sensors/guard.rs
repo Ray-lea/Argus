@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::layout::SENSOR_PROBE_FILES;
+
 /// How long the machine runs on after a probe began before the probe counts
 /// as survived; a probe that hangs the machine does so at once. A probe
 /// whose caller stopped waiting for the bus as long ago is no longer
@@ -28,9 +30,6 @@ use std::time::{Duration, Instant};
 const SETTLE: Duration = Duration::from_secs(180);
 /// How often the record is settled while it holds probes.
 const WATCH: Duration = Duration::from_secs(15);
-/// The record in the service folder, and the copy written before it
-/// replaces the record.
-pub(crate) const FILES: [&str; 2] = ["sensor-probes.json", "sensor-probes.new"];
 /// More than any record this writes.
 const LIMIT: u64 = 4096;
 /// `ERROR_PATH_NOT_FOUND`: there is no service folder to record in.
@@ -130,7 +129,7 @@ impl<F: Files> Store for Disk<F> {
     }
 
     fn save(&mut self, bytes: &[u8]) -> Result<(), u32> {
-        let staged = self.path.with_file_name(FILES[1]);
+        let staged = self.path.with_file_name(SENSOR_PROBE_FILES[1]);
         let result = self
             .files
             .create(&staged, bytes)
@@ -176,12 +175,15 @@ enum Admission {
     First,
     /// The probe is recorded or ran in this process already.
     Again,
+    /// The service stops: nothing more is recorded, so nothing is probed.
+    Stopped,
 }
 
 /// What `Guard::begin` decided.
 #[derive(Debug, PartialEq, Eq)]
 enum Start {
-    /// It is not recorded (any more): it is admitted again first.
+    /// It is not recorded (any more): it is admitted again first. Once the
+    /// service stops, nothing begins.
     Refused,
     /// Its first run in this process begins.
     First,
@@ -197,6 +199,10 @@ struct Guard {
     probes: Vec<(Probe, Phase)>,
     /// A thread settles the record (`watch`).
     watched: bool,
+    /// The service stops. A reader told to stop may still be in the middle of
+    /// a read when the record is cleared: a probe it recorded afterwards would
+    /// look like an unclean stop to the next start.
+    stopped: bool,
 }
 
 impl Guard {
@@ -218,6 +224,7 @@ impl Guard {
             skipped: probes(&record.skipped),
             probes: Vec::new(),
             watched: false,
+            stopped: false,
         };
         let unsettled = probes(&record.armed);
         for &probe in &unsettled {
@@ -246,6 +253,9 @@ impl Guard {
     /// Before the caller waits for the bus: the probe is recorded on disk,
     /// or was already.
     fn admit(&mut self, probe: Probe, now: Instant) -> Admission {
+        if self.stopped {
+            return Admission::Stopped;
+        }
         self.settle(now);
         if self.skipped.contains(&probe) {
             argus_core::diagnostics::warn(
@@ -276,6 +286,9 @@ impl Guard {
 
     /// With the bus taken, right before the probe: its time starts now.
     fn begin(&mut self, probe: Probe, now: Instant) -> Start {
+        if self.stopped {
+            return Start::Refused;
+        }
         self.settle(now);
         let Some(phase) = self.phase(probe) else {
             return Start::Refused;
@@ -313,7 +326,9 @@ impl Guard {
         self.probes.iter().any(|&(_, phase)| phase.recorded())
     }
 
+    /// Clears the record; nothing is admitted or begins afterwards.
     fn stop(&mut self) {
+        self.stopped = true;
         if self.recorded() {
             self.probes
                 .retain(|&(_, phase)| !matches!(phase, Phase::Waiting(_)));
@@ -385,7 +400,7 @@ fn disk() -> Option<Box<dyn Store>> {
         return None;
     }
     Some(Box::new(Disk {
-        path: crate::layout::root().ok()?.join(FILES[0]),
+        path: crate::layout::root().ok()?.join(SENSOR_PROBE_FILES[0]),
         files: System,
     }))
 }
@@ -414,11 +429,11 @@ pub(crate) fn begin(probe: Probe) -> bool {
     })
 }
 
-/// The service stops cleanly: what ran in this process did not end it.
+/// The service stops cleanly: what ran in this process did not end it. A read
+/// still under way probes nothing new from here on, also when none asked
+/// before.
 pub(crate) fn stopped() {
-    if let Some(guard) = GUARD.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        guard.stop();
-    }
+    with(Guard::stop);
 }
 
 #[cfg(test)]
@@ -466,7 +481,7 @@ mod tests {
 
     impl Folder {
         fn record(&self) -> PathBuf {
-            PathBuf::from(r"C:\Program Files\Argus Privileged").join(FILES[0])
+            PathBuf::from(r"C:\Program Files\Argus Privileged").join(SENSOR_PROBE_FILES[0])
         }
 
         fn start(&self, release: &'static str) -> Guard {
@@ -539,7 +554,6 @@ mod tests {
         run(&mut stopped, Probe::SuperIo, now);
         stopped.stop();
         assert!(folder.armed().is_empty());
-        assert_eq!(stopped.admit(Probe::SuperIo, now), Admission::Again);
         let mut settled = folder.start("1.0.0");
         assert_eq!(run(&mut settled, Probe::SuperIo, now), Admission::First);
         // Not yet settled at the end of the window; settled after it.
@@ -550,6 +564,37 @@ mod tests {
         drop(settled);
         let mut later = folder.start("1.0.0");
         assert_eq!(run(&mut later, Probe::SuperIo, now), Admission::First);
+    }
+
+    /// The snapshot readers are only told to stop: one may ask for its next
+    /// probe after the record was cleared, before the process ends.
+    #[test]
+    fn a_read_that_outlives_the_stop_records_and_probes_nothing() {
+        let folder = Folder::default();
+        let now = Instant::now();
+        let mut guard = folder.start("1.0.0");
+        assert_eq!(run(&mut guard, Probe::SuperIo, now), Admission::First);
+        // Its caller waits for the bus while the service stops.
+        assert_eq!(guard.admit(Probe::MemoryBus, now), Admission::First);
+        guard.stop();
+        assert_eq!(guard.begin(Probe::MemoryBus, now), Start::Refused);
+        assert_eq!(guard.begin(Probe::SuperIo, now), Start::Refused);
+        for probe in Probe::ALL {
+            assert_eq!(guard.admit(probe, now), Admission::Stopped);
+        }
+        assert!(folder.armed().is_empty());
+        drop(guard);
+        let mut next = folder.start("1.0.0");
+        for probe in Probe::ALL {
+            assert_eq!(run(&mut next, probe, now), Admission::First);
+        }
+
+        // Stopped before the first read asked.
+        let folder = Folder::default();
+        let mut idle = folder.start("1.0.0");
+        idle.stop();
+        assert_eq!(idle.admit(Probe::ChipsetThermal, now), Admission::Stopped);
+        assert_eq!(folder.read(&folder.record()), None);
     }
 
     #[test]

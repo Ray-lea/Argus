@@ -232,9 +232,7 @@ impl TableDelegate for NativeTable {
     fn rows_count(&self, _cx: &App) -> usize {
         if self.own_rows { 0 } else { self.rows.len() }
     }
-    /// The text a cell shows, which names it for assistive technology. Only
-    /// the component's rows are read: Argus draws none while assistive
-    /// technology reads the window (`draws_rows`).
+    /// Both renderers use the displayed text as the accessible cell name.
     fn cell_label(&self, row_ix: usize, col_ix: usize, _cx: &App) -> Option<SharedString> {
         let text = display_cell(self.rows.get(row_ix)?, self.fields.get(col_ix)?, self.bits);
         (!text.is_empty()).then(|| text.into())
@@ -672,21 +670,7 @@ impl TableDelegate for NativeTable {
                         .flex_shrink_0(),
                 )
             })
-            // Rows held out of this order (`Desktop::holds_order`): the
-            // arrow gives way to a pause mark in the accent until they re-sort.
-            .when(sort.0 && sort.2, |d| {
-                let tip = theme::label("processes.orderHeld");
-                d.child(
-                    div()
-                        .id("order-held-mark")
-                        .flex()
-                        .flex_shrink_0()
-                        .child(icon("PauseIcon", p.accent).size(px(12.)))
-                        .tooltip(move |window, cx| {
-                            widgets::wrapping_tooltip(tip.clone().into(), px(320.), window, cx)
-                        }),
-                )
-            });
+            .when(sort.0 && sort.2, |d| d.child(order_held_mark(p.accent)));
         let hover = p.hover;
         let press = p.press;
         let header_bounds = owner
@@ -929,6 +913,21 @@ impl TableDelegate for NativeTable {
     ) -> PopupMenu {
         menu
     }
+}
+/// The mark of rows held out of the order they sort by
+/// (`Desktop::holds_order`): beside the heading of the sorted column, in the
+/// accent and in the arrow's place, until they re-sort. Here and in the
+/// history page's table.
+pub(in crate::frontend) fn order_held_mark(accent: Hsla) -> impl IntoElement {
+    let tip = theme::label("processes.orderHeld");
+    div()
+        .id("order-held-mark")
+        .flex()
+        .flex_shrink_0()
+        .child(icon("PauseIcon", accent).size(px(12.)))
+        .tooltip(move |window, cx| {
+            widgets::wrapping_tooltip(tip.clone().into(), px(320.), window, cx)
+        })
 }
 /// How far the brackets in a process header's figures are raised, in em.
 /// The display font has no case-sensitive forms: its brackets reach below

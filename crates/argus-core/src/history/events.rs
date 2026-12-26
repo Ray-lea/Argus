@@ -524,7 +524,7 @@ fn top(dir: &Path, days: &[i64], kind: ResourceKind, from: i64, to: i64) -> Opti
         ResourceKind::Net => "net",
         ResourceKind::Disk => "disk",
     };
-    let mut query = TableQuery::new(from, to, metric, 0);
+    let mut query = TableQuery::new(from, to, &[], 0);
     for &day in overlapping(days, from, to) {
         let path = day_path(dir, day);
         if let Some(idx) = index(&path) {
@@ -569,7 +569,7 @@ pub fn events(dir: &Path, from: i64, to: i64) -> Option<HistoryEvents> {
     if from >= to || from.abs_diff(to) > (400 * DAY_MS) as u64 {
         return None;
     }
-    let _read = maintenance::PUBLICATION
+    let _read = publication::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
     let days = days(dir);

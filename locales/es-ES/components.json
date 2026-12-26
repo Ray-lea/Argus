@@ -291,6 +291,10 @@
     },
     "devices": {
       "swap": "Intercambiar las dos lecturas"
+    },
+    "card": {
+      "title": "Tarjeta de lecturas al pasar el puntero",
+      "desc": "Mientras el puntero está sobre un grupo de lecturas, muestra al lado un resumen del dispositivo y las aplicaciones más activas. No aparece con «Dejar pasar los clics» activado."
     }
   },
   "taskbar": {
@@ -484,6 +488,10 @@
       "fromTop": "Desde el borde superior",
       "hint": "Arrastre el monitor para moverlo; se ajusta al borde y al punto más lejano que muestra todas las lecturas. Hacer clic en otro lugar también termina.",
       "done": "Listo"
+    },
+    "card": {
+      "title": "Tarjeta de lecturas al pasar el puntero",
+      "desc": "Mientras el puntero está sobre una lectura, muestra un resumen del dispositivo y las aplicaciones más activas; sobre «+N», enumera las lecturas no mostradas."
     }
   },
   "planned": {

@@ -44,8 +44,10 @@ impl Desktop {
     /// The side whose offset the row changes: the one the monitor lies on,
     /// or the one asked for while it shows nowhere.
     fn offset_side(&self) -> TaskbarPlace {
-        crate::shell::taskbar_reach()
-            .map_or(self.held.settings.taskbar_monitor.place, |reach| reach.side)
+        crate::shell::taskbar_reach().map_or_else(
+            || crate::shell::taskbar_place(&self.held.settings.taskbar_monitor),
+            |reach| reach.side,
+        )
     }
 
     /// Sets the offset of the side the monitor lies on; the monitor moves at
@@ -126,7 +128,7 @@ impl Desktop {
         let p = self.nav.palette;
         let reach = crate::shell::taskbar_reach();
         let monitor = &self.held.settings.taskbar_monitor;
-        let side = reach.map_or(monitor.place, |reach| reach.side);
+        let side = reach.map_or_else(|| crate::shell::taskbar_place(monitor), |reach| reach.side);
         let vertical = reach.is_some_and(|reach| reach.vertical);
         let offset = monitor.offsets.of(side);
         let most = reach.map_or(UNKNOWN_MOST.max(offset), |reach| reach.most.max(1));

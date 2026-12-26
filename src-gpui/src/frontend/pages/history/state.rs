@@ -105,9 +105,8 @@ pub(super) const PRESETS: [(&str, i64); 8] = [
 ];
 
 impl Range {
-    /// The saved preference (`historyRange`); earlier versions saved `24h`.
+    /// The saved preference (`historyRange`).
     pub(super) fn parse(saved: &str) -> Self {
-        let saved = if saved == "24h" { "1d" } else { saved };
         if saved == "all" {
             return Self::All;
         }
@@ -2099,7 +2098,7 @@ mod tests {
 
     #[test]
     fn saved_ranges_read_back_and_unknown_ones_fall_back() {
-        assert_eq!(Range::parse("24h"), Range::Last(24 * HOUR));
+        assert_eq!(Range::parse("1d"), Range::Last(24 * HOUR));
         assert_eq!(Range::parse("all"), Range::All);
         assert_eq!(Range::parse("nonsense"), Range::Last(5 * MINUTE));
     }

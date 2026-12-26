@@ -270,7 +270,7 @@ pub(in crate::history) fn merge_legacy_v4(dir: &Path, day: i64, cap: u32) -> io:
         }
         out.get_ref().sync_all()?;
         drop(out);
-        let _publish = maintenance::PUBLICATION
+        let _publish = publication::PUBLICATION
             .write()
             .unwrap_or_else(|e| e.into_inner());
         let current = fs::metadata(&path)?;
@@ -280,12 +280,12 @@ pub(in crate::history) fn merge_legacy_v4(dir: &Path, day: i64, cap: u32) -> io:
         {
             return Err(invalid());
         }
-        maintenance::rename_file(&tmp, &path, maintenance::RenameMode::Replace)?;
+        publication::rename_file(&tmp, &path, publication::RenameMode::Replace)?;
         forget(dir);
-        maintenance::remove_sidecars(&path)
+        publication::remove_sidecars(&path)
     })();
     if result.is_err() {
-        let _ = maintenance::remove_if_exists(&tmp);
+        let _ = publication::remove_if_exists(&tmp);
     }
     result
 }

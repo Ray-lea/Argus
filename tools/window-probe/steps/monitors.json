@@ -4,7 +4,7 @@
   "steps": [
     {"control":{"page":"components"}},
     {"control":{"desktopMonitor":{"enabled":true}},"wait":1500},
-    {"control":{"taskbarMonitor":{"enabled":true}},"wait":1500},
+    {"control":{"taskbarMonitor":{"enabled":true,"place":"tray"}},"wait":1500},
     {"inspect":"layout","label":"on","expect":{"monitors.desktop.visible":true,"monitors.desktop.placed":true}},
     {"captureWindow":{"name":"desktop-dark","class":"Zed::Window","title":"桌面监控"}},
     {"captureWindow":{"name":"taskbar-dark","class":"ArgusTestTaskbar"}},

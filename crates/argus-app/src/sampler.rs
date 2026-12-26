@@ -943,14 +943,14 @@ mod tests {
             Sampler { tx }.shutdown();
             let _ = done.send(());
         });
-        let Control::Shutdown(reply) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
+        let Control::Shutdown(reply) = rx.recv_timeout(Duration::from_secs(60)).unwrap() else {
             panic!("unexpected sampler control");
         };
         assert_eq!(
             result.recv_timeout(Duration::from_millis(50)),
             Err(RecvTimeoutError::Timeout)
         );
-        result.recv_timeout(Duration::from_secs(3)).unwrap();
+        result.recv_timeout(Duration::from_secs(60)).unwrap();
         assert!(reply.send(()).is_err());
     }
 
@@ -1012,7 +1012,9 @@ mod tests {
             m.tick(options, ts, start, None);
             let (tx, rx) = mpsc::channel();
             m.tx.send(MaintenanceJob::Barrier(tx)).unwrap();
-            rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            // The maintenance thread runs at a lower priority and may wait
+            // long for its turn on a busy machine.
+            rx.recv_timeout(Duration::from_secs(60)).unwrap();
             assert_eq!(past.exists(), exists);
         }
         std::fs::remove_dir_all(dir).unwrap();

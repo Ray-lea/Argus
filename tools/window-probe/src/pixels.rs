@@ -67,7 +67,7 @@ fn stroke_x(width: u32, pixels: &[u8]) -> Option<f64> {
             count += 1;
         }
     }
-    (count != 0 && 4 * count >= 3 * height).then(|| positions / count as f64)
+    (count != 0 && 4 * count >= 3 * height).then_some(positions / count as f64)
 }
 
 fn peak_center(row: &[[u8; 3]]) -> Option<f64> {

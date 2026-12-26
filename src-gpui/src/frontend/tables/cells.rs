@@ -742,7 +742,10 @@ impl NativeTable {
         let owner = self.owner.clone();
         let mut element = self.content_box(field.end);
         if column == 0 {
-            return Content::Element(self.name_cell(row_index, element, cx).into_any_element());
+            return Content::Element(
+                self.name_cell(row_index, element, window.scale_factor(), cx)
+                    .into_any_element(),
+            );
         }
         let spec = self.cell_values.get(row_index, row, field);
         let (value, color) = (spec.text.clone(), spec.color);
@@ -1015,7 +1018,7 @@ fn unsigned_hint(group: bool, count: usize) -> String {
 /// The "not responding" tag's hint: for how long, and in a group whose
 /// process, or how many of them and the longest wait.
 fn hung_hint(row: &Row, marks: name_marks::Counts) -> String {
-    let span = crate::frontend::pages::history::duration_label(marks.hung_ms as i64);
+    let span = units::duration_label(marks.hung_ms as i64);
     if row.member_count() <= 1 {
         tr!("processes.marks.hungFor", span = span)
     } else if marks.hung == 1
@@ -1067,6 +1070,7 @@ impl NativeTable {
         &mut self,
         row_index: usize,
         size: Size<Pixels>,
+        scale: f32,
         cx: &mut Context<TableState<Self>>,
     ) -> AnyElement {
         let element = self
@@ -1075,7 +1079,8 @@ impl NativeTable {
             .h(size.height)
             .flex_shrink_0()
             .relative();
-        self.name_cell(row_index, element, cx).into_any_element()
+        self.name_cell(row_index, element, scale, cx)
+            .into_any_element()
     }
 
     /// Add the current hint to an already styled cell, only under the pointer.
@@ -1386,6 +1391,7 @@ impl NativeTable {
         &mut self,
         row_index: usize,
         element: Plain,
+        scale: f32,
         cx: &mut Context<TableState<Self>>,
     ) -> Plain {
         self.name_facts(row_index, cx);
@@ -1572,10 +1578,18 @@ impl NativeTable {
             };
         }
         if self.page != Page::Services {
-            let image = facts
-                .icon_id
+            let picture = app
+                .filter(|_| processes)
+                .map(|desktop| desktop.row_picture(row, 16. * scale));
+            let image = picture
+                .map_or(facts.icon_id, |pic| pic.id)
                 .and_then(|id| app.and_then(|desktop| desktop.process_image(id)));
             let kernel = processes && facts.kernel;
+            let fallback = picture.and_then(|pic| pic.glyph).unwrap_or(if kernel {
+                "KernelIcon"
+            } else {
+                "AppIcon"
+            });
             let mark = if processes { row.app_mark() } else { None };
             // An image is the flex item itself, where the box around the
             // fallback icon gives that icon its place; an app's icon shares
@@ -1585,8 +1599,7 @@ impl NativeTable {
                 (image, mark) => {
                     let shown = match image {
                         Some(image) => img(image).size_4().into_any_element(),
-                        None => icon(if kernel { "KernelIcon" } else { "AppIcon" }, p.glyph)
-                            .into_any_element(),
+                        None => icon(fallback, p.glyph).into_any_element(),
                     };
                     let mut icon_box = plain().relative().size_4().flex_shrink_0().child(shown);
                     if let Some(mark) = mark {

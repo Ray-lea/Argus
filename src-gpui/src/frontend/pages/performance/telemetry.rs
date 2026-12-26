@@ -368,8 +368,8 @@ impl Desktop {
                     if list.is_empty() {
                         return None;
                     }
-                    let low = charts::watts(list.iter().copied().fold(f64::INFINITY, f64::min));
-                    let high = charts::watts(list.iter().copied().fold(0., f64::max));
+                    let low = units::watts(list.iter().copied().fold(f64::INFINITY, f64::min));
+                    let high = units::watts(list.iter().copied().fold(0., f64::max));
                     Some(range(low, high, "W"))
                 }),
             ]);

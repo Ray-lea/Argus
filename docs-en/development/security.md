@@ -37,7 +37,7 @@ Installation, uninstallation, and service changes are verified in isolated envir
 
 ## Migrating Unmaintained Dependencies
 
-The following indirect dependencies in Windows builds were reviewed on 2026-11-06. Replacements were deferred for v0.4.0 while keeping maintenance advisories visible in regular audits; future migrations must re-verify component interfaces, text and icon rendering, input interaction, and resource overhead.
+The review of these indirect Windows build dependencies on 2026-11-06 deferred replacement and kept maintenance advisories visible in regular audits. Future migrations must recheck component interfaces, text and icon rendering, input interaction, and resource overhead.
 
 | Dependency | Current path | Advisory | Planned direction |
 | --- | --- | --- | --- |

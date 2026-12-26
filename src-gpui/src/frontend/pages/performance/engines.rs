@@ -1008,7 +1008,7 @@ impl Desktop {
         if let Some(watts) = gpu.board_power.map(f64::from) {
             stats.push(self.stat(
                 label("performance.gpu.power"),
-                charts::watts(watts),
+                units::watts(watts),
                 Some("W".into()),
                 None,
             ));
@@ -1088,7 +1088,7 @@ impl Desktop {
         if let Some(limit) = gpu.board_power_limit.map(f64::from).filter(|v| *v != 0.) {
             rows.push((
                 label("performance.gpu.powerLimit"),
-                plain(format!("{} W", charts::watts(limit))),
+                plain(format!("{} W", units::watts(limit))),
             ));
         }
         if let Some(max) = info.temperature_max.map(f64::from).filter(|v| *v != 0.) {

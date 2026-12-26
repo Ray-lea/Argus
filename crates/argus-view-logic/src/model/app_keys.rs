@@ -17,10 +17,13 @@
 //!   each app by its `AUMID` without pulling shared brokers into a single app.
 //!   When the manifest count is not yet known, processes fall back to grouping
 //!   by `AUMID` and folding `app_id: None` brokers only when one app is running.
-//! - Stage 5 (Ancestry, Rank 4): any remaining process merges up its live
-//!   parent chain while the parent predates it, is not fixed-isolated, and
-//!   either shares the same executable name or the child does not detach into
-//!   its own app row (`!child.detaches_from_parent()`). Headless helpers,
+//! - Stage 5 (Ancestry, Rank 4): any remaining process first follows its live
+//!   terminal host (`console_host_pid`, from a visible `PseudoConsoleWindow`
+//!   owned by another process such as Windows Terminal via Default Terminal)
+//!   when it does not detach into its own GUI/tray row; otherwise it merges up
+//!   its live parent chain while the parent predates it, is not fixed-isolated,
+//!   and either shares the same executable name or the child does not detach
+//!   into its own app row (`!child.detaches_from_parent()`). Headless helpers,
 //!   renderers and embedded WebView2 trees fold into their host app, whereas
 //!   an app with a taskbar window — or a standalone tray/GUI app that has
 //!   already detached or owns a visible non-zero-area window — detaches into
@@ -181,6 +184,27 @@ impl AppKeys {
             if p.pid == 0 || p.is_non_aggregatable() {
                 return None;
             }
+            // A visible `PseudoConsoleWindow` owned by another process (such
+            // as Windows Terminal hosting a CLI launched by an external
+            // launcher via Windows 11 Default Terminal) attributes the console
+            // tree to its actual terminal host instead of `ppid`. GUI/tray
+            // processes still detach, and an unavailable/isolated external
+            // host does not fall back to the launcher.
+            if let Some(host_pid) = p.console_host_pid {
+                if let Some(&j) = by_pid.get(&host_pid) {
+                    let host = &processes[j];
+                    if j != i
+                        && host.session_id == p.session_id
+                        && !host.is_non_aggregatable()
+                        && (same_executable_name(&host.name, &p.name) || !p.detaches_from_parent())
+                    {
+                        return Some(j);
+                    }
+                }
+                if host_pid != p.ppid {
+                    return None;
+                }
+            }
             if p.ppid != 0
                 && let Some(&j) = by_pid.get(&p.ppid)
             {
@@ -280,14 +304,16 @@ impl AppKeys {
 
 /// Orders an app row's members: first the one that stands for the app and
 /// names the row (Start-listed packaged executable, then window-owning app
-/// process, non-WebView before embedded WebView2, real app executable before
-/// package brokers such as Runtime Broker / Background Task Host, packaged app
-/// before package-only service); the earliest-started first.
-pub fn lead_order(p: &ProcessRow) -> (bool, bool, bool, bool, bool, ProcessBirthMs) {
+/// process, non-WebView before embedded WebView2, terminal host before its
+/// hosted console children, real app executable before package brokers such as
+/// Runtime Broker / Background Task Host, packaged app before package-only
+/// service); the earliest-started first.
+pub fn lead_order(p: &ProcessRow) -> (bool, bool, bool, bool, bool, bool, ProcessBirthMs) {
     (
         !p.listed_app,
         !p.in_apps(),
         p.web_view.is_some(),
+        p.console_host_pid.is_some(),
         is_package_broker(&p.name),
         p.app_id.is_none(),
         p.create_time,
@@ -918,5 +944,149 @@ mod tests {
         assert_eq!(keys[1], "g:tree:20:2");
         assert_eq!(keys[2], keys[1]);
         assert_eq!(keys[3], keys[0]);
+    }
+
+    #[test]
+    fn pseudo_console_children_group_under_their_terminal_host_instead_of_launcher() {
+        let term_pkg = "Contoso.Terminal_1.0.0.0_x64__abc";
+        let processes = [
+            process(
+                10,
+                1,
+                100,
+                "launcher.exe",
+                json!({"sessionId": 1, "appWindow": true}),
+            ),
+            // CLI launched by launcher.exe, hosted in Windows Terminal (born
+            // later on cold-start Default Terminal), with its own worker child.
+            process(
+                20,
+                10,
+                200,
+                "cli-service.exe",
+                json!({"sessionId": 1, "consoleHostPid": 50}),
+            ),
+            process(21, 20, 210, "worker.exe", json!({"sessionId": 1})),
+            // CLI that opened its own GUI window detaches instead of folding into terminal.
+            process(
+                22,
+                10,
+                220,
+                "gui-cli.exe",
+                json!({"sessionId": 1, "appWindow": true, "consoleHostPid": 50}),
+            ),
+            // External console host missing or fixed-isolated: detaches from launcher.
+            process(
+                23,
+                10,
+                230,
+                "detached-cli.exe",
+                json!({"sessionId": 1, "consoleHostPid": 999}),
+            ),
+            process(
+                24,
+                10,
+                240,
+                "isolated-host-cli.exe",
+                json!({"sessionId": 1, "consoleHostPid": 60}),
+            ),
+            process(
+                50,
+                1,
+                250,
+                "terminal.exe",
+                json!({
+                    "sessionId": 1,
+                    "appWindow": true,
+                    "appId": "Contoso.Terminal_abc!App",
+                    "package": term_pkg,
+                    "packageApps": 1,
+                    "listedApp": true,
+                }),
+            ),
+            // Shell started directly by terminal (`consoleHostPid == ppid`).
+            process(
+                51,
+                50,
+                260,
+                "pwsh.exe",
+                json!({"sessionId": 1, "consoleHostPid": 50}),
+            ),
+            // Orphaned CLI whose original launcher exited, still hosted in terminal.
+            process(
+                52,
+                888,
+                270,
+                "cmd.exe",
+                json!({"sessionId": 1, "consoleHostPid": 50}),
+            ),
+            process(
+                60,
+                1,
+                50,
+                "explorer.exe",
+                json!({"sessionId": 1, "windowsCore": true, "appWindow": true}),
+            ),
+            // Headless embedded ConPTY (`consoleHostPid: None`) stays inside IDE.
+            process(
+                70,
+                1,
+                100,
+                "ide.exe",
+                json!({"sessionId": 1, "appWindow": true}),
+            ),
+            process(71, 70, 280, "pwsh.exe", json!({"sessionId": 1})),
+        ];
+        let keys = keys(&processes);
+        assert_eq!(keys[0], "g:tree:10:100");
+        assert_eq!(keys[6], "g:pfn:contoso.terminal_abc");
+        assert_eq!(keys[1], keys[6]);
+        assert_eq!(keys[2], keys[6]);
+        assert_eq!(keys[3], "g:tree:22:220");
+        assert_eq!(keys[4], "g:tree:23:230");
+        assert_eq!(keys[5], "g:tree:24:240");
+        assert_eq!(keys[7], keys[6]);
+        assert_eq!(keys[8], keys[6]);
+        assert_eq!(keys[10], "g:tree:70:100");
+        assert_eq!(keys[11], keys[10]);
+    }
+
+    #[test]
+    fn unpackaged_terminal_leads_over_earlier_console_child_and_hidden_host_splits_siblings() {
+        let processes = [
+            // Unpackaged terminal hidden to tray (`appWindow: false`) and born
+            // after its cold-started console child still leads the group.
+            process(
+                80,
+                1,
+                300,
+                "term.exe",
+                json!({"sessionId": 1, "windowDetached": true, "windowsProcess": true}),
+            ),
+            process(
+                81,
+                1,
+                200,
+                "shell_a.exe",
+                json!({"sessionId": 1, "consoleHostPid": 80}),
+            ),
+            process(
+                82,
+                1,
+                210,
+                "shell_b.exe",
+                json!({"sessionId": 1, "consoleHostPid": 80}),
+            ),
+        ];
+        let all = keys(&processes);
+        assert_eq!(all[0], "g:tree:80:300");
+        assert_eq!(all[1], all[0]);
+        assert_eq!(all[2], all[0]);
+        assert!(lead_order(&processes[0]) < lead_order(&processes[1]));
+
+        // When the terminal host is hidden by a filter, hosted siblings stay separate.
+        let filtered = AppKeys::of_shown(&processes, |p| !p.windows_process);
+        assert_eq!(filtered.get(1), "g:tree:81:200");
+        assert_eq!(filtered.get(2), "g:tree:82:210");
     }
 }

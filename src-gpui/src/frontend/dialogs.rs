@@ -379,12 +379,12 @@ impl Desktop {
             "update" => (String::new(), String::new(), None),
             "license" => (
                 "GNU Affero General Public License".into(),
-                include_str!("../../../LICENSE").into(),
+                argus_core::packed_text!("LICENSE").into(),
                 None,
             ),
             "notices" => (
                 label("settings.about.notices.dialog"),
-                include_str!("../../../THIRD-PARTY-NOTICES.txt").into(),
+                argus_core::packed_text!("THIRD-PARTY-NOTICES.txt").into(),
                 None,
             ),
             "shortcuts" => (label("settings.shortcuts.title"), String::new(), None),
@@ -1087,12 +1087,14 @@ impl Desktop {
         size: f32,
         cx: &App,
     ) -> AnyElement {
-        let id = process.and_then(|p| p.icon);
-        let image = id.and_then(|id| self.process_image(id));
+        let picture = process
+            .map(|p| self.process_picture(p, size))
+            .unwrap_or_default();
+        let image = picture.id.and_then(|id| self.process_image(id));
         let _ = cx;
         match image {
             Some(image) => img(image).size(px(size)).flex_shrink_0().into_any_element(),
-            None => icon("AppIcon", self.nav.palette.muted)
+            None => icon(picture.glyph.unwrap_or("AppIcon"), self.nav.palette.muted)
                 .size(px(size))
                 .flex_shrink_0()
                 .into_any_element(),

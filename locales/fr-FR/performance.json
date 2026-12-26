@@ -31,7 +31,6 @@
     "restore": "Rétablir l’affichage par défaut"
   },
   "cpu": {
-    "coreType": "Type de cœur",
     "coreKind": {
       "p": "Cœurs P",
       "e": "Cœurs E",
@@ -48,19 +47,9 @@
       "lp": "Cœurs LP E uniquement"
     },
     "filterAll": "Tous",
-    "filterTitle": {
-      "all": "Afficher tous les processeurs logiques",
-      "p": "Afficher uniquement les cœurs de performances (cœurs P)",
-      "e": "Afficher uniquement les cœurs efficaces (cœurs E)",
-      "lp": "Afficher uniquement les cœurs efficaces basse consommation (cœurs LP E)"
-    },
     "graph": "Graphique CPU",
     "overall": "Global",
     "logical": "Multicœur",
-    "modeTitle": {
-      "overall": "Utilisation de tous les processeurs logiques ensemble",
-      "logical": "Un graphique par processeur logique"
-    },
     "pages": "Pages CPU",
     "page": {
       "overview": "Vue d’ensemble",
@@ -68,13 +57,13 @@
     },
     "filterShort": {
       "p": "Cœurs P",
-      "e": "Cœurs E",
-      "lp": "Cœurs LP E"
+      "e": "Cœurs E"
     },
     "utilizationChart": "% d’utilisation",
     "total": "Total",
     "kernel": "Noyau",
     "kernelTime": "Temps du noyau",
+    "showCoreMetrics": "Afficher les mesures par cœur",
     "showKernelTime": "Afficher le temps du noyau",
     "coreTip": "Processeur logique {index}, cœur physique {core}",
     "coreTipP": "Processeur logique {index}, cœur physique {core} (cœur P)",
@@ -311,6 +300,14 @@
     "inUseCompressed": "Utilisée (compressée)",
     "available": "Disponible",
     "committed": "Validée",
+    "committedPageFile": "Fichier d’échange {value}",
+    "committedValue": "Validée {value}",
+    "committedDescription": "Mémoire que Windows a promise aux processus et à lui-même. Chaque page validée a besoin de place dans la RAM ou dans le fichier d’échange.",
+    "commitLimitValue": "Limite de validation {value}",
+    "commitLimitSplit": "Mémoire physique {memory} plus fichier d’échange {file}",
+    "commitLimitDescription": "Reste {left} ; pic de mémoire validée depuis le démarrage de Windows : {peak}",
+    "pageFileUsage": "Fichier d’échange : {used} utilisés (pic {peak}), {size} alloués",
+    "pageFileDescription": "Avec plusieurs fichiers d’échange, le pic est la somme des pics de chaque fichier",
     "cached": "En cache",
     "pagedPool": "Pool paginé",
     "nonPagedPool": "Pool non paginé",

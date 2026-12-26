@@ -26,6 +26,8 @@ pub(super) use details::Throughput;
 type Device = *mut c_void;
 type Return = i32;
 const SUCCESS: Return = 0;
+/// `NVML_ERROR_NOT_SUPPORTED`.
+const NOT_SUPPORTED: Return = 3;
 /// `NVML_ERROR_GPU_IS_LOST` (TDR, eGPU removal, or driver reset).
 const GPU_IS_LOST: Return = 15;
 
@@ -63,6 +65,7 @@ pub(crate) struct Nvml {
     power_limit: Option<Query>,
     details: details::Queries,
     utilization: Option<UtilizationQuery>,
+    fan_count: Option<Query>,
     /// PCI bus and device number of each GPU NVML manages.
     devices: Vec<(u32, u32, u32, Device)>,
     gpu_lost: AtomicBool,
@@ -96,6 +99,7 @@ impl Nvml {
             let power_usage = export(module, s!("nvmlDeviceGetPowerUsage"));
             let power_limit = export(module, s!("nvmlDeviceGetEnforcedPowerLimit"));
             let utilization = export(module, s!("nvmlDeviceGetUtilizationRates"));
+            let fan_count = export(module, s!("nvmlDeviceGetNumFans"));
             // Initialized for the rest of the process; NVML is never shut down.
             if startup_native("nvml.init", 0, 0, || init()) != SUCCESS {
                 return None;
@@ -111,6 +115,7 @@ impl Nvml {
                 power_limit,
                 details: details::Queries::load(module),
                 utilization,
+                fan_count,
                 devices,
                 gpu_lost: AtomicBool::new(false),
             })
@@ -161,6 +166,32 @@ impl Nvml {
         (status == SUCCESS && value.gpu <= 100).then_some(value.gpu as f32)
     }
 
+    /// Whether the board has fans of its own: without any, NVML counts none or
+    /// calls the query unsupported. None when the driver does not answer.
+    pub fn has_fan(&self, bus: u32, device: u32, function: u32) -> Option<bool> {
+        let query = self.fan_count?;
+        let &(_, _, _, handle) = self
+            .devices
+            .iter()
+            .find(|&&(b, d, f, _)| (b, d, f) == (bus, device, function))?;
+        let mut fans = 0;
+        let status = startup_native(
+            "nvml.fan-count",
+            pci_key(bus, device, function),
+            0,
+            || unsafe { query(handle, &mut fans) },
+        );
+        match status {
+            SUCCESS => Some(fans > 0),
+            NOT_SUPPORTED => Some(false),
+            GPU_IS_LOST => {
+                self.gpu_lost.store(true, Ordering::Relaxed);
+                None
+            }
+            _ => None,
+        }
+    }
+
     /// Board power draw and the limit the driver enforces, in watts.
     pub fn power(&self, bus: u32, device: u32, function: u32) -> (Option<f32>, Option<f32>) {
         let Some(&(_, _, _, handle)) = self
@@ -180,7 +211,7 @@ impl Nvml {
                 return None;
             }
             (status == SUCCESS && (allow_zero || milliwatts > 0) && milliwatts <= 2_000_000)
-                .then(|| milliwatts as f32 / 1000.0)
+                .then_some(milliwatts as f32 / 1000.0)
         };
         (
             self.power_usage.and_then(|q| read("nvml.power", q, true)),
@@ -322,8 +353,17 @@ mod tests {
         }
         SUCCESS
     }
+    unsafe extern "C" fn fans(device: Device, out: *mut u32) -> Return {
+        // From 900 on, a status instead of a count.
+        let value = device as usize;
+        if value >= 900 {
+            return (value - 900) as Return;
+        }
+        unsafe { *out = value as u32 };
+        SUCCESS
+    }
     #[test]
-    fn driver_utilization_is_optional_bounded_and_matched_by_pci_address() {
+    fn driver_utilization_and_fans_are_optional_bounded_and_matched_by_pci_address() {
         unsafe extern "C" fn zero_count(_: *mut u32) -> Return {
             3
         }
@@ -341,6 +381,7 @@ mod tests {
             power_limit: Some(unavailable),
             details: Default::default(),
             utilization: Some(sample),
+            fan_count: Some(fans),
             devices: vec![(1, 0, 0, 100usize as Device)],
             gpu_lost: AtomicBool::new(false),
         };
@@ -354,5 +395,24 @@ mod tests {
         }
         nvml.utilization = None;
         assert_eq!(nvml.utilization(1, 0, 0), None);
+
+        const UNKNOWN: Return = 999;
+        for (fans, has_fan) in [
+            (0, Some(false)),
+            (2, Some(true)),
+            // A board without fans, which is an answer; any other error is not.
+            (900 + NOT_SUPPORTED, Some(false)),
+            (900 + UNKNOWN, None),
+        ] {
+            nvml.devices[0].3 = fans as usize as Device;
+            assert_eq!(nvml.has_fan(1, 0, 0), has_fan);
+            assert!(!nvml.take_gpu_lost());
+        }
+        nvml.devices[0].3 = (900 + GPU_IS_LOST) as usize as Device;
+        assert_eq!(nvml.has_fan(1, 0, 0), None);
+        assert!(nvml.take_gpu_lost());
+        assert_eq!(nvml.has_fan(2, 0, 0), None);
+        nvml.fan_count = None;
+        assert_eq!(nvml.has_fan(1, 0, 0), None);
     }
 }

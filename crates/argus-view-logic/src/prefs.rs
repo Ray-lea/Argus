@@ -45,10 +45,8 @@ pub trait PreferenceStore: Send + Sync + 'static {
 /// value an earlier version saved but never restored. Only append: a step's
 /// place is its number.
 const MIGRATIONS: [Migration; 2] = [
-    // Releases up to 0.5.0 saved the history range a click picked but always
-    // opened the page at an hour. The page restores what is saved now, which
-    // would open it at whatever was clicked last back then.
-    |_| vec![("historyRange".into(), None)],
+    // Keep the retired step's position in the count saved by 0.8.0.
+    |_| Vec::new(),
     // Releases up to 0.9.1 folded the details pane's tips under their
     // heading; they now show until closed for good. Folded tips were tips
     // the user no longer needed.
@@ -494,25 +492,25 @@ mod tests {
     }
 
     #[test]
-    fn a_range_left_by_an_earlier_release_reads_as_the_default_once() {
+    fn a_step_runs_once_and_a_choice_made_afterwards_stays() {
         let initial = BTreeMap::from([
-            ("historyRange".into(), Value::from("7d")),
+            ("overviewTipsExpanded".into(), Value::from(false)),
             ("netUnit".into(), Value::from("bits")),
         ]);
         let store = MemoryStore::with(initial);
         let mut prefs = Prefs::with_store(store.clone());
         prefs.migrate();
-        assert_eq!(prefs.get::<String>("historyRange", "5m".into()), "5m");
+        assert!(prefs.get("overviewTipsDismissed", false));
         flush(Duration::from_secs(2));
         let saved = store.snapshot();
-        assert!(!saved.contains_key("historyRange"));
+        assert!(!saved.contains_key("overviewTipsExpanded"));
         assert_eq!(saved[MIGRATED], MIGRATIONS.len());
-        // A range picked afterwards stays across restarts.
-        prefs.set("historyRange", "3d");
+        // What is chosen afterwards stays across restarts.
+        prefs.set("overviewTipsDismissed", false);
         flush(Duration::from_secs(2));
         let mut restored = Prefs::with_store(store);
         restored.migrate();
-        assert_eq!(restored.get::<String>("historyRange", "5m".into()), "3d");
+        assert!(!restored.get("overviewTipsDismissed", true));
         assert_eq!(restored.get::<String>("netUnit", String::new()), "bits");
         assert_eq!(restored.get::<usize>(MIGRATED, 0), MIGRATIONS.len());
     }
@@ -540,7 +538,7 @@ mod tests {
     #[test]
     fn failed_migration_retries_all_changes_after_restart() {
         let initial = BTreeMap::from([
-            ("historyRange".into(), Value::from("7d")),
+            ("overviewTipsExpanded".into(), Value::from(false)),
             ("unrelated".into(), Value::from(42)),
         ]);
         let store = MemoryStore::with(initial);
@@ -560,23 +558,27 @@ mod tests {
         }
         flush(Duration::from_secs(5));
         assert!(outcomes.try_recv().is_err());
-        assert_eq!(store.snapshot()["historyRange"], "7d");
+        assert_eq!(store.snapshot()["overviewTipsExpanded"], false);
         assert_eq!(store.snapshot()["unrelated"], 42);
         let mut restored = Prefs::with_store(store.clone());
         restored.migrate();
         flush(Duration::from_secs(5));
         let saved = store.snapshot();
-        assert!(!saved.contains_key("historyRange"));
+        assert!(!saved.contains_key("overviewTipsExpanded"));
+        assert_eq!(saved["overviewTipsDismissed"], true);
         assert_eq!(saved[MIGRATED], MIGRATIONS.len());
         assert_eq!(saved["unrelated"], 42);
     }
 
-    /// The migration's write fails (a full disk), then a range picked
+    /// The migration's write fails (a full disk), then a choice made
     /// afterwards is saved: the restart finds the migration done and keeps
-    /// the range.
+    /// the choice.
     #[test]
-    fn a_range_saved_after_failed_migration_survives_restart() {
-        let store = MemoryStore::with(BTreeMap::new());
+    fn a_choice_saved_after_failed_migration_survives_restart() {
+        let store = MemoryStore::with(BTreeMap::from([(
+            "overviewTipsExpanded".into(),
+            Value::from(false),
+        )]));
         let mut prefs = Prefs::with_store(store.clone());
         let outcomes = prefs.outcomes().unwrap();
         store.fail_writes.store(true, Ordering::Release);
@@ -584,27 +586,24 @@ mod tests {
         assert_eq!(outcomes.recv_timeout(Duration::from_secs(5)), Ok(false));
 
         store.fail_writes.store(false, Ordering::Release);
-        prefs.set("historyRange", "3d");
+        prefs.set("overviewTipsDismissed", false);
         assert_eq!(outcomes.recv_timeout(Duration::from_secs(5)), Ok(true));
-        assert_eq!(store.snapshot()["historyRange"], "3d");
+        assert_eq!(store.snapshot()["overviewTipsDismissed"], false);
         let mut restored = Prefs::with_store(store.clone());
         restored.migrate();
         flush(Duration::from_secs(5));
-        assert_eq!(
-            store.snapshot().get("historyRange"),
-            Some(&Value::from("3d"))
-        );
+        assert_eq!(store.snapshot()["overviewTipsDismissed"], false);
     }
 
     /// Another program holds the file at the start: neither the read nor the
     /// migration's write gets through. Once the file is free, a change to
     /// another preference is saved by the count of steps the file holds,
-    /// none being due: the range chosen after the migration stays.
+    /// none being due: what was saved after the migration stays.
     #[test]
-    fn a_profile_unread_at_the_start_keeps_the_range_chosen_after_its_migration() {
+    fn a_profile_unread_at_the_start_keeps_what_was_saved_after_its_migration() {
         let initial = BTreeMap::from([
             (MIGRATED.into(), Value::from(MIGRATIONS.len())),
-            ("historyRange".into(), Value::from("7d")),
+            ("overviewTipsExpanded".into(), Value::from(false)),
         ]);
         let store = MemoryStore::with(initial);
         store.fail_loads.store(true, Ordering::Release);
@@ -619,17 +618,17 @@ mod tests {
         prefs.set("unrelated", 42);
         assert_eq!(outcomes.recv_timeout(Duration::from_secs(5)), Ok(true));
         let saved = store.snapshot();
-        assert_eq!(saved["historyRange"], "7d");
+        assert_eq!(saved["overviewTipsExpanded"], false);
         assert_eq!(saved["unrelated"], 42);
         assert_eq!(saved[MIGRATED], MIGRATIONS.len());
     }
 
     /// The same with a profile an earlier release saved, its steps not run:
-    /// they run in the first write that gets through, before a range chosen
+    /// they run in the first write that gets through, before a choice made
     /// meanwhile, which stays across a restart.
     #[test]
-    fn a_profile_unread_at_the_start_runs_its_steps_before_a_range_chosen_meanwhile() {
-        let initial = BTreeMap::from([("historyRange".into(), Value::from("7d"))]);
+    fn a_profile_unread_at_the_start_runs_its_steps_before_a_choice_made_meanwhile() {
+        let initial = BTreeMap::from([("overviewTipsExpanded".into(), Value::from(false))]);
         let store = MemoryStore::with(initial);
         store.fail_loads.store(true, Ordering::Release);
         store.fail_writes.store(true, Ordering::Release);
@@ -640,14 +639,15 @@ mod tests {
 
         store.fail_loads.store(false, Ordering::Release);
         store.fail_writes.store(false, Ordering::Release);
-        prefs.set("historyRange", "3d");
+        prefs.set("overviewTipsDismissed", false);
         assert_eq!(outcomes.recv_timeout(Duration::from_secs(5)), Ok(true));
         assert_eq!(store.snapshot()[MIGRATED], MIGRATIONS.len());
+        assert!(!store.snapshot().contains_key("overviewTipsExpanded"));
         let mut restored = Prefs::with_store(store.clone());
         restored.migrate();
         flush(Duration::from_secs(5));
-        assert_eq!(restored.get::<String>("historyRange", "5m".into()), "3d");
-        assert_eq!(store.snapshot()["historyRange"], "3d");
+        assert!(!restored.get("overviewTipsDismissed", true));
+        assert_eq!(store.snapshot()["overviewTipsDismissed"], false);
     }
 
     /// A profile migrated already, held at the start and unread, and free
@@ -658,7 +658,7 @@ mod tests {
     fn a_migration_found_done_as_it_is_written_writes_nothing() {
         let initial = BTreeMap::from([
             (MIGRATED.into(), Value::from(MIGRATIONS.len())),
-            ("historyRange".into(), Value::from("7d")),
+            ("overviewTipsExpanded".into(), Value::from(false)),
         ]);
         let store = MemoryStore::with(initial.clone());
         store.fail_loads.store(true, Ordering::Release);
@@ -677,18 +677,17 @@ mod tests {
         let store = MemoryStore::with(BTreeMap::new());
         let mut prefs = Prefs::with_store(store.clone());
         prefs.migrate();
-        prefs.set("historyRange", "1h");
+        prefs.set("overviewTipsExpanded", false);
         flush(Duration::from_secs(2));
         let mut restored = Prefs::with_store(store.clone());
         restored.migrate();
-        assert_eq!(restored.get::<String>("historyRange", "5m".into()), "1h");
+        assert!(!restored.get("overviewTipsExpanded", true));
         // A count from a newer version that has more steps runs none here.
         restored.set(MIGRATED, MIGRATIONS.len() + 3);
-        restored.set("historyRange", "7d");
         flush(Duration::from_secs(2));
         let mut newer = Prefs::with_store(store);
         newer.migrate();
-        assert_eq!(newer.get::<String>("historyRange", "5m".into()), "7d");
+        assert!(!newer.get("overviewTipsExpanded", true));
         assert_eq!(newer.get::<usize>(MIGRATED, 0), MIGRATIONS.len() + 3);
     }
 
@@ -737,7 +736,7 @@ mod tests {
         // Replace with an older profile lacking `migrations`, plus an invalid empty key.
         let imported = BTreeMap::from([
             ("".into(), Value::from("invalid")),
-            ("historyRange".into(), Value::from("7d")),
+            ("overviewTipsExpanded".into(), Value::from(true)),
             ("fontSize".into(), Value::from(15)),
         ]);
         let rx = prefs.replace(imported);
@@ -752,13 +751,13 @@ mod tests {
         let mut restarted = Prefs::with_store(store.clone());
         restarted.migrate();
         flush(Duration::from_secs(2));
-        assert!(!store.snapshot().contains_key("historyRange"));
+        assert!(!store.snapshot().contains_key("overviewTipsExpanded"));
         assert_eq!(store.snapshot()["fontSize"], 15);
         assert_eq!(store.snapshot()[MIGRATED], MIGRATIONS.len());
 
         // Replacing with a newer migration count preserves that count untouched.
         let newer = BTreeMap::from([
-            ("historyRange".into(), Value::from("7d")),
+            ("overviewTipsExpanded".into(), Value::from(false)),
             (MIGRATED.into(), Value::from(MIGRATIONS.len() + 4)),
         ]);
         let rx = restarted.replace(newer);
@@ -767,7 +766,7 @@ mod tests {
         let mut after_newer = Prefs::with_store(store.clone());
         after_newer.migrate();
         flush(Duration::from_secs(2));
-        assert_eq!(after_newer.get::<String>("historyRange", "1h".into()), "7d");
+        assert!(!after_newer.get("overviewTipsExpanded", true));
         assert_eq!(after_newer.get::<usize>(MIGRATED, 0), MIGRATIONS.len() + 4);
     }
 

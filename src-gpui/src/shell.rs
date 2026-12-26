@@ -7,6 +7,7 @@ mod foreground;
 mod gdi_icon;
 pub(crate) mod hotkey;
 mod main_wndproc;
+mod pixels;
 mod taskbar;
 mod taskbar_draw;
 mod tray;
@@ -31,7 +32,7 @@ use windows::{
 use crate::{
     native_runtime::{Host, HostEvent},
     sampler::{Control, WindowState},
-    settings::{Metric, Settings, TaskbarMonitor, Theme, Thresholds, ValueFormat},
+    settings::{Metric, Settings, TaskbarMonitor, TaskbarPlace, Theme, Thresholds, ValueFormat},
 };
 
 use crate::tray_anchor;
@@ -511,6 +512,16 @@ pub fn apply_taskbar_monitor(app: &Host, monitor: &TaskbarMonitor) {
             argus_core::diagnostics::io(&error),
         ),
     }
+}
+
+/// Where the taskbar monitor is set to sit: the place chosen, or the usual
+/// one on the taskbar of its display (`TaskbarPlace::usual`). Where it lies
+/// may differ (`taskbar::Reach::side`).
+pub fn taskbar_place(monitor: &TaskbarMonitor) -> TaskbarPlace {
+    monitor.place.unwrap_or_else(|| {
+        let test = std::env::args().any(|arg| arg == "--test");
+        taskbar::usual_place(&monitor.display, test)
+    })
 }
 
 /// Puts a test instance's stand-in taskbars, and the taskbar monitor with

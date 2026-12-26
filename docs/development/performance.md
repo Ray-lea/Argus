@@ -41,7 +41,7 @@ GPU 频率、最忙引擎占用和实际 FPS 一并记录，调度模式的变�
 探针的默认路径为 `target/release/argus-window-probe.exe`，先用以下命令构建：
 
 ```powershell
-cargo build --release -p argus-window-probe --features capture
+node scripts/build.mjs --probe
 ```
 
 运行 `node scripts/perf-native.mjs <标签> <EXE路径>`。`<标签>` 只含小写字母、数字和连字符；省略 `<EXE路径>` 时测量 `target/release/argus.exe`。脚本预热 25 秒后，依次测量进程页（曲线动画为流畅与关闭各一段）、CPU 总览、多核、静态设置页和隐藏状态。
@@ -105,7 +105,7 @@ cargo build --release -p argus-window-probe --features capture
 
 ### 测量场景
 
-`tools/window-probe/scenarios` 提供八个预设场景文件。以下五个场景配合 `--fixture tools/window-probe/fixtures/desktop.json --stream-fixture` 使用：
+`tools/window-probe/scenarios` 提供九个预设场景文件。以下五个场景配合 `--fixture tools/window-probe/fixtures/desktop.json --stream-fixture` 使用：
 
 - `process-scroll.json`：在进程页的应用视图与列表视图中，用滚轮连续上下滚动并在半程推进采样。
 - `sampling.json`：在进程页、CPU 总览和多核视图中，每秒推进一次采样。
@@ -113,10 +113,11 @@ cargo build --release -p argus-window-probe --features capture
 - `stationary-pages.json`：在进程页、性能页各设备、历史页、服务页与设置页停留，每秒推进一次采样。
 - `high-speed-scroll.json`：在进程页两种视图与注入 240 行合成数据的服务页高速纵向滚动，并在历史页横向平移曲线与纵向滚动进程表。
 
-以下三个场景使用实时采样，不传 `--fixture`：
+以下四个场景使用实时采样，不传 `--fixture`：
 
 - `live-history-glide.json`：配合 `--history` 保留历史写入，依次测量进程页流畅曲线、服务页高速滚动，以及历史页在 5 分钟范围下跟随采样的曲线平移。
 - `tray-monitors.json`：将隐藏后释放内存设为 1 分钟，对照前台、最小化、进入托盘、等待内存回收与恢复显示，再组合启停**桌面监控**与**任务栏监控**测量前台与托盘开销。
+- `desktop-unseen.json`：在进程页与 CPU 总览依次测量正常显示、以 `desktopUnseen` 模拟锁屏或熄屏，以及恢复显示。
 - `page-churn.json`：将隐藏后释放内存设为 1 分钟，执行三轮跨页面、设备、视图、列表滚动、列配置对话框、深浅主题、组件预览及两个监控的切换与短时隐藏，最后测量静置与托盘回收后的内存。
 
 窗口缩放与长时驻留场景由 `chart-memory.mjs` 生成，用法见[曲线尺寸与图集](performance/scenarios.md#曲线尺寸与图集)。
@@ -168,7 +169,7 @@ node scripts/perf-ab.mjs <标签> <基准EXE> <新EXE> [--pairs N] -- <perf-nati
 
 汇总按阶段列出两侧的中位数、每对相对差（新／基准 − 1）的中位数与范围，以及各对的方向是否一致。比较的数值如下：
 
-- 每个呈现帧与每秒的进程 CPU 周期数
+- 每个呈现帧与每秒的进程 CPU 周期数（阶段开始和结束时的进程不一致，或任一进程的周期数缺测，该对不计入这两项）
 - 进程与界面线程的 CPU 时间
 - 最忙 GPU 引擎占用
 - 阶段结束时的私有提交量与私有工作集
@@ -179,7 +180,7 @@ node scripts/perf-ab.mjs <标签> <基准EXE> <新EXE> [--pairs N] -- <perf-nati
 
 ### 解读对照结果
 
-结论以各对一致为准，单独一对的差值不足为据。
+结论以各对一致为准，单独一对的差值不足为据。某项数值只有部分配对参与比较时，该行末尾注明参与的对数：`all lower (2 of 3)` 表示三对中只比较了两对，这两对都降低。
 
 机器上有其他负载时，每秒的 CPU 数值在各对之间可相差数十个百分点；绘制耗时的中位数受影响较小，但同样会变宽。先看范围和各对的方向是否一致，再看中位数。范围跨过零或远大于中位数时，增加对数，或等负载降低后重测。
 

@@ -23,7 +23,6 @@
     "restore": "還原預設顯示"
   },
   "cpu": {
-    "coreType": "核心類型",
     "coreKind": {
       "p": "效能核心",
       "e": "效率核心",
@@ -40,19 +39,9 @@
       "lp": "僅低功耗效率核心"
     },
     "filterAll": "全部",
-    "filterTitle": {
-      "all": "顯示所有邏輯處理器",
-      "p": "只顯示效能核心（P 核心）",
-      "e": "只顯示效率核心（E 核心）",
-      "lp": "只顯示低功耗效率核心（LP E 核心）"
-    },
     "graph": "CPU 圖表",
     "overall": "整體",
     "logical": "多核心",
-    "modeTitle": {
-      "overall": "所有邏輯處理器的整體使用率",
-      "logical": "每個邏輯處理器一張折線圖"
-    },
     "pages": "CPU 頁面",
     "page": {
       "overview": "概觀",
@@ -60,13 +49,13 @@
     },
     "filterShort": {
       "p": "P 核心",
-      "e": "E 核心",
-      "lp": "LP E 核心"
+      "e": "E 核心"
     },
     "utilizationChart": "使用率 %",
     "total": "總計",
     "kernel": "核心",
     "kernelTime": "核心時間",
+    "showCoreMetrics": "顯示各核心指標",
     "showKernelTime": "顯示核心時間",
     "coreTip": "邏輯處理器 {index}，實體核心 {core}",
     "coreTipP": "邏輯處理器 {index}，實體核心 {core}（效能核心）",
@@ -295,6 +284,14 @@
     "inUseCompressed": "使用中（已壓縮）",
     "available": "可用",
     "committed": "已認可",
+    "committedPageFile": "分頁檔 {value}",
+    "committedValue": "已認可 {value}",
+    "committedDescription": "Windows 已向處理程序與系統本身承諾提供的記憶體。每個已認可的頁面都需要實體記憶體或分頁檔中的空間。",
+    "commitLimitValue": "認可限制 {value}",
+    "commitLimitSplit": "實體記憶體 {memory} 加分頁檔 {file}",
+    "commitLimitDescription": "剩餘 {left}；自 Windows 啟動以來，已認可記憶體的峰值為 {peak}",
+    "pageFileUsage": "分頁檔：使用中 {used}（峰值 {peak}），已配置 {size}",
+    "pageFileDescription": "有多個分頁檔時，峰值為各檔案峰值的總和",
     "cached": "已快取",
     "pagedPool": "分頁集區",
     "nonPagedPool": "非分頁集區",

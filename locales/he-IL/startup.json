@@ -11,9 +11,6 @@
     "systemTask": "משימה מתוזמנת (SYSTEM)",
     "otherTask": "משימה מתוזמנת (משתמש אחר)"
   },
-  "menu": {
-    "copyCommand": "העתק פקודה"
-  },
   "delete": {
     "title": "למחוק את אפליקציית האתחול {name}?",
     "registry": "\"{entry}\" יוסר מ{location}. לא ניתן לבטל פעולה זו; התוכנית עצמה תישמר.",

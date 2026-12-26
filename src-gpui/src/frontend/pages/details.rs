@@ -3,6 +3,7 @@ use super::*;
 use crate::frontend::charts::{bit_rate, byte_rate};
 use crate::frontend::units::{ByteUnit, ByteUnitExt, GIGA, link_speed};
 use argus_core::ExtraCounters;
+use argus_view_logic::disk_health_sheet::disk_kind;
 use gpui_kit::base::ElementExt;
 use gpui_kit::base::SelectableText;
 use sheet::{Fact, Look};
@@ -1319,26 +1320,22 @@ impl Desktop {
     pub(in crate::frontend) fn details_process_icon(
         &self,
         process: &argus_core::ProcessRow,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
         let size = px(32.);
-        let id = process
-            .web_view
-            .as_ref()
-            .and_then(|w| w.host_icon)
-            .or(process.icon);
-        if let Some(id) = id
+        let picture = self.process_picture(process, 32. * window.scale_factor());
+        if let Some(id) = picture.id
             && let Some(image) = self.process_image(id)
         {
             return img(image).size(size).into_any_element();
         }
         icon(
-            if process.path.is_none() {
+            picture.glyph.unwrap_or(if process.path.is_none() {
                 "KernelIcon"
             } else {
                 "AppIcon"
-            },
+            }),
             design_color("glyph-stroke", cx),
         )
         .w(size)
@@ -2067,13 +2064,10 @@ pub(in crate::frontend) fn date_time(unix_ms: f64) -> String {
     if unix_ms <= 0. || !unix_ms.is_finite() {
         return label("format.sinceBoot");
     }
-    let Ok(value) = time::OffsetDateTime::from_unix_timestamp((unix_ms / 1000.).floor() as i64)
-    else {
-        return label("format.missing");
-    };
-    let offset = time::UtcOffset::local_offset_at(value).unwrap_or(time::UtcOffset::UTC);
-    let value = value.to_offset(offset);
-    crate::regional::date_time(value)
+    time::OffsetDateTime::from_unix_timestamp((unix_ms / 1000.).floor() as i64)
+        .ok()
+        .and_then(crate::regional::local_time)
+        .map_or_else(|| label("format.missing"), crate::regional::date_time)
 }
 
 /// A drive's capacity in the chosen byte units.
@@ -2081,44 +2075,11 @@ fn capacity(bytes: f64) -> String {
     ByteUnit::current().capacity(bytes)
 }
 
-/// Media and bus of a disk: "SSD (NVMe)".
-fn disk_kind(info: &argus_core::hardware::DiskInfo) -> String {
-    let bus = match info.bus {
-        "nvme" => "NVMe",
-        "iscsi" => "iSCSI",
-        "usb" => "USB",
-        "sata" => "SATA",
-        "ata" => "ATA",
-        "scsi" => "SCSI",
-        "sas" => "SAS",
-        "raid" => "RAID",
-        _ => "",
-    };
-    let media = match info.ssd {
-        Some(true) => "SSD".to_owned(),
-        Some(false) => "HDD".to_owned(),
-        None if info.removable => label("performance.disk.removableMedia"),
-        None => String::new(),
-    };
-    joined_with(
-        " ",
-        [
-            media,
-            if bus.is_empty() {
-                String::new()
-            } else {
-                format!("({bus})")
-            },
-        ],
-    )
-}
-
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
-    use super::{bit_rate, byte_rate, capacity, cpu_time, disk_kind, joined, link_speed};
+    use super::{bit_rate, byte_rate, capacity, cpu_time, joined, link_speed};
     use crate::regional;
-    use argus_core::hardware::DiskInfo;
 
     const MB: f64 = 1_048_576.;
     const GB: f64 = 1_073_741_824.;
@@ -2147,17 +2108,6 @@ mod tests {
         assert_eq!(link_speed(1.201e9), regional::numeric("1.2 Gbps".into()));
         assert_eq!(link_speed(1e9), "1 Gbps");
         assert_eq!(link_speed(1e8), "100 Mbps");
-        let mut disk = DiskInfo::default();
-        disk.bus = "nvme";
-        disk.ssd = Some(true);
-        disk.removable = false;
-        assert_eq!(disk_kind(&disk), "SSD (NVMe)");
-        disk.bus = "iscsi";
-        assert_eq!(disk_kind(&disk), "SSD (iSCSI)");
-        disk.ssd = Some(false);
-        assert_eq!(disk_kind(&disk), "HDD (iSCSI)");
-        disk.ssd = None;
-        assert_eq!(disk_kind(&disk), "(iSCSI)");
         assert_eq!(joined(["a".into(), String::new(), "b".into()]), "a · b");
     }
 }

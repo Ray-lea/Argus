@@ -3196,19 +3196,6 @@ pub fn windows_opaque_window_requested() -> bool {
     })
 }
 
-/// Asks the Windows renderer to draw with the system's software rasterizer
-/// (WARP) instead of a graphics card, or with a card again. Set before the
-/// application starts, it decides the first device; set later, open windows
-/// move to a device of the other kind within a frame.
-#[cfg(target_os = "windows")]
-pub fn set_windows_software_rendering(requested: bool) {
-    set_windows_graphics_request(if requested {
-        WindowsGraphicsRequest::Software
-    } else {
-        WindowsGraphicsRequest::Auto
-    });
-}
-
 /// Whether the Windows renderer was asked to draw without a graphics card.
 #[cfg(target_os = "windows")]
 pub fn windows_software_rendering_requested() -> bool {

@@ -599,6 +599,7 @@ impl Desktop {
                         self.user_grouping(),
                         self.process.user_folds.clone(),
                         self.featured_filter(),
+                        self.type_grouping(),
                     )
                 });
                 let leak_filter = self.leak_filter();
@@ -623,6 +624,7 @@ impl Desktop {
                                 featured: options.11.as_ref(),
                                 users: users.as_ref(),
                                 user_folds: &options.10,
+                                type_grouping: options.12,
                                 open: false,
                             },
                         )
@@ -706,8 +708,9 @@ impl Desktop {
     ) {
         let leaks = super::leaks::LeakAnnotations::compute(&snapshot, &self.leak_filter());
         self.accept_snapshot_prepared(snapshot, leaks, None, None, window, cx);
-        // Fixture samples feed the monitors as live ones do.
+        // Fixture samples feed the monitors and open flyout in the same order as live ones.
         self.refresh_monitors(cx);
+        self.refresh_tray(cx);
     }
 
     /// List data arrives through its own command/row notifications. A sample
@@ -797,6 +800,7 @@ impl Desktop {
                 ]
                 .into_iter()
                 .flatten()
+                .chain(process.artwork.iter().flat_map(|a| a.ids()))
             })
             .collect();
         self.process
@@ -1247,8 +1251,11 @@ impl Desktop {
     /// Never trim the working set of a visible window.
     fn schedule_page_reclaim(&mut self, cx: &mut Context<Self>) {
         self.charts.page_reclaim = None;
-        let left_history = (self.nav.page == Page::History).then(Instant::now);
-        if left_history.is_none() && self.nav.page != Page::Performance {
+        // Settings reads the same day indexes to estimate storage. A query
+        // on the destination page keeps any index it uses after this cutoff.
+        let index_cutoff =
+            matches!(self.nav.page, Page::History | Page::Settings).then(Instant::now);
+        if index_cutoff.is_none() && self.nav.page != Page::Performance {
             return;
         }
         self.charts.page_reclaim = Some(cx.spawn(async move |this, cx| {
@@ -1265,7 +1272,7 @@ impl Desktop {
             }
             cx.background_executor()
                 .spawn(async move {
-                    if let Some(cutoff) = left_history {
+                    if let Some(cutoff) = index_cutoff {
                         argus_core::history::release_indexes_before(cutoff);
                     }
                     crate::memory_pressure::decommit_unused_heaps();
@@ -1307,6 +1314,11 @@ impl Desktop {
                 self.process.details_hold = None;
                 self.process.treemap_hovered.take();
                 if self.nav.page != page {
+                    // The history page's list is another element than the
+                    // other pages': the one left never says the pointer left it.
+                    if page == Page::History || self.nav.page == Page::History {
+                        self.table_chrome.pointer_in_table = false;
+                    }
                     self.nav.page_epoch = self.nav.page_epoch.wrapping_add(1);
                     if self.nav.page == Page::History {
                         // Release the table's cached trend pixels and atlas tiles

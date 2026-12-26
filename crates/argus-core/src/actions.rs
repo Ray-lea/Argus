@@ -407,14 +407,12 @@ const SETTLE: Duration = Duration::from_millis(250);
 /// Image names whose stall cannot be undone from Argus, though Windows does
 /// not mark them critical: the Desktop Window Manager (the whole screen,
 /// Argus's window included, stops updating) and Argus's own privileged
-/// service (`argus-service.exe`, or `argus-service-<pid>-<stamp>.exe` as
-/// Argus 0.5 and earlier named it), which every Argus waits on.
+/// service (`argus-service.exe`), which every Argus waits on.
 #[cfg(windows)]
 pub(crate) fn essential_image(name: &str) -> bool {
-    let name = name.to_lowercase();
-    name == "dwm.exe"
-        || name == "argus-service.exe"
-        || (name.starts_with("argus-service-") && name.ends_with(".exe"))
+    ["dwm.exe", "argus-service.exe"]
+        .iter()
+        .any(|image| name.eq_ignore_ascii_case(image))
 }
 
 /// The file name of the process's image, from a handle with limited query rights.
@@ -1129,12 +1127,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_desktop_window_manager_and_argus_service_are_essential() {
-        for name in [
-            "dwm.exe",
-            "DWM.EXE",
-            "argus-service.exe",
-            "argus-service-123-456.exe",
-        ] {
+        for name in ["dwm.exe", "DWM.EXE", "Argus-Service.exe"] {
             assert!(super::essential_image(name), "{name}");
         }
         for name in [
@@ -1195,7 +1188,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn settles_short_circuits_immediately_when_target_exits() {
+    fn an_exited_target_settles_whichever_way_it_was_asked_to() {
         use std::os::windows::{io::AsRawHandle, process::CommandExt};
         let mut child = std::process::Command::new("cmd.exe")
             .args(["/d", "/c", "exit 0"])
@@ -1211,9 +1204,11 @@ pub(crate) mod tests {
         let birth =
             UnixBirthMs::try_from(NtBirthTicks(filetime_ticks(created)).to_birth_ms()).unwrap();
         let _ = child.wait();
-        let started = Instant::now();
-        assert!(super::settles(handle, pid, birth, false));
-        assert!(started.elapsed() < Duration::from_millis(100));
+        // What ends the wait at its first look.
+        assert!(super::process_exited(handle));
+        for suspend in [false, true] {
+            assert!(super::settles(handle, pid, birth, suspend));
+        }
     }
     use super::*;
 

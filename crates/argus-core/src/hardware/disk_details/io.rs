@@ -431,6 +431,14 @@ fn u32_at(data: &[u8], offset: usize) -> Result<u32> {
 }
 
 #[cfg(test)]
+pub(super) fn fuzz(data: &[u8]) {
+    for length in [512, 4096] {
+        let _ = std::hint::black_box(protocol_payload(data, 2, length));
+    }
+    let _ = std::hint::black_box((descriptor(data, 36), identity(data)));
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

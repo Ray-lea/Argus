@@ -129,9 +129,11 @@ macOS 支持已列入[路线图](roadmap.md)。社区的 macOS 分支稳定之�
 
 ### 界面语言
 
-界面语言以 15 种为限，意大利语是计划内的最后一种，见 [#519](https://github.com/Ray-lea/Argus/issues/519)。此后不再新增语言，包括已附完整译文的拉取请求。每种语言都包含界面、安装程序与更新日志的译文，需要随各版本持续更新。
+界面语言以现有的 15 种为限，最后加入的是意大利语，见 [#519](https://github.com/Ray-lea/Argus/issues/519)。此后不再新增语言，包括已附完整译文的拉取请求。每种语言都包含界面、安装程序与更新日志的译文，需要随各版本持续更新。
 
 其他语言可由第三方以[语言插件](guide/settings/language-plugins.md)提供，译文由插件作者维护，不收入本仓库。制作方法见[编写语言插件](development/plugins.md)。
+
+`README.md` 与 `readme/` 中的各语言版本只为界面支持的语言提供，不接受其他语言的译本，例如 [#800](https://github.com/Ray-lea/Argus/pull/800)。
 
 现有语言的译文仍可改进：用“翻译问题”模板提交 Issue，或直接修改 `locales/`，规则见[多语言](development/i18n.md)。
 

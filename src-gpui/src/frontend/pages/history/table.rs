@@ -7,6 +7,7 @@ use super::marks::{MarkHints, mark_elements};
 use super::state::{Section, TableMode};
 use super::*;
 use argus_core::history::{FrameProcess, GpuAdapterUse, HistoryFrame, HistoryTable, TableProcess};
+use argus_view_logic::held_order::{keep_listed, keep_places};
 use argus_view_logic::name_marks;
 use widgets::Tone;
 mod trends;
@@ -22,6 +23,9 @@ const ROW_INSET: f32 = 6.;
 const TREND_WIDTH: f32 = 96.;
 /// The groups listed while the table follows the running processes.
 const LIVE_GROUPS: usize = 40;
+
+/// The instances an open group lists; the rest share one row.
+const OPEN_INSTANCES: usize = 4;
 
 /// The header and every virtual row share this minimum. The vertical
 /// scrollbar has its own gutter outside the horizontal viewport.
@@ -326,6 +330,11 @@ impl<'a> ProcRef<'a> {
         }
     }
 
+    /// The process itself, whatever its PID is used for later.
+    fn instance(self) -> Instance {
+        (self.pid(), self.create_time())
+    }
+
     fn target(self, frame: Option<i64>, live_by_key: &HashMap<(u32, i64), &str>) -> Option<Value> {
         let created = self.create_time().filter(|time| *time > 0)?;
         let end = frame?.checked_add(argus_core::history::FRAME_MS)?;
@@ -354,6 +363,21 @@ impl<'a> ProcRef<'a> {
                 }),
         }
     }
+}
+
+/// A process by its PID and when it started.
+type Instance = (u32, Option<i64>);
+
+/// The order the running processes are listed in, held under the pointer
+/// (`Desktop::holds_order`).
+#[derive(Clone, Default)]
+struct Places {
+    /// The groups, by lowercase name.
+    groups: Vec<String>,
+    /// The instances listed under each open group.
+    instances: HashMap<String, Vec<Instance>>,
+    /// Holding them lists other rows, or in another order, than sorting anew.
+    out_of_order: bool,
 }
 
 /// A line of the table: a category's heading (its groups, whether it is
@@ -469,6 +493,8 @@ impl Listed {
 struct TableCacheKey {
     mode: TableMode,
     live: bool,
+    /// The order is held (`Places`).
+    held: bool,
     snapshot: Option<Arc<argus_core::Snapshot>>,
     answer: Option<Listed>,
     frame: Option<i64>,
@@ -501,6 +527,7 @@ impl PartialEq for TableCacheKey {
         };
         self.mode == other.mode
             && self.live == other.live
+            && self.held == other.held
             && same_arc
             && same_answer
             && self.frame == other.frame
@@ -522,6 +549,8 @@ impl PartialEq for TableCacheKey {
 pub(super) struct CachedHistoryTable {
     key: TableCacheKey,
     data: Rc<PreparedTable>,
+    /// Shared, as every redraw keeps them.
+    places: Rc<Places>,
     lines: Option<Rc<TrendLines>>,
 }
 
@@ -575,7 +604,33 @@ impl Desktop {
             + 2.
     }
 
-    fn history_table_redraw(&mut self, window: &Window, cx: &mut Context<Self>) {
+    /// The groups the table lists, in order, and the PIDs under those open,
+    /// for the test controls.
+    pub(super) fn history_table_rows(&self) -> (Vec<&str>, Vec<&str>) {
+        let cached = self.perf.history.table_cache.iter();
+        let (mut groups, mut instances) = (Vec::new(), Vec::new());
+        for row in cached.flat_map(|cached| &cached.data.rows) {
+            match row {
+                PreparedRow::Group { name, .. } => groups.push(name.as_str()),
+                PreparedRow::Instance { pid, .. } => instances.push(pid.as_str()),
+                PreparedRow::Heading { .. } | PreparedRow::Rest { .. } => {}
+            }
+        }
+        (groups, instances)
+    }
+
+    /// Whether the table lists the running processes out of the order it
+    /// sorts by, held there (`holds_order`).
+    pub(in crate::frontend) fn history_order_held(&self) -> bool {
+        let cached = self.perf.history.table_cache.as_ref();
+        cached.is_some_and(|cached| cached.places.out_of_order)
+    }
+
+    pub(in crate::frontend) fn history_table_redraw(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.nav.page != Page::History {
             return;
         }
@@ -750,6 +805,7 @@ impl Desktop {
         let cache_key = TableCacheKey {
             mode,
             live,
+            held: live && self.holds_order(),
             snapshot: self.snapshot.clone(),
             answer: answer.clone(),
             frame,
@@ -766,15 +822,32 @@ impl Desktop {
             kinds_version: self.perf.history.kinds.version,
             marks: name_marks::Shown::load(&self.prefs),
         };
-        let prepared = if let Some(cached) = self
+        let (prepared, places) = if let Some(cached) = self
             .perf
             .history
             .table_cache
             .as_ref()
             .filter(|c| c.key == cache_key)
         {
-            cached.data.clone()
+            (cached.data.clone(), cached.places.clone())
         } else {
+            // The places to hold: those of the last draw, unless it listed
+            // something else or in another order.
+            let held = self
+                .perf
+                .history
+                .table_cache
+                .as_ref()
+                .filter(|cached| {
+                    cache_key.held
+                        && cached.key.live
+                        && cached.key.sort_key == sort_key
+                        && cached.key.descending == descending
+                        && cached.key.search == search
+                })
+                .map(|cached| cached.places.clone());
+            let held_groups = held.as_ref().map_or(&[][..], |held| &held.groups);
+            let mut places = Places::default();
             let live_slice = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
             let recorded = |process| ProcRef::Recorded(process);
             let processes: Vec<ProcRef<'_>> = if live {
@@ -865,7 +938,12 @@ impl Desktop {
                         .sum(),
                 };
                 groups.sort_by(|a, b| busy(b).total_cmp(&busy(a)));
-                groups.truncate(LIVE_GROUPS);
+                // Those listed stay listed: others only take the places of
+                // processes that exited.
+                places.out_of_order |=
+                    keep_listed(&mut groups, LIVE_GROUPS, held_groups, |group| {
+                        group.name_lower.clone()
+                    });
             }
             groups.sort_by(|a, b| {
                 let order = match sort_index {
@@ -876,6 +954,14 @@ impl Desktop {
                 };
                 if descending { order.reverse() } else { order }
             });
+            // Each group in its place among those listed beside it.
+            let mut place = |members: &mut [usize]| {
+                let name = |index: &usize| groups[*index].name_lower.clone();
+                places.out_of_order |= keep_places(members, held_groups, name);
+                if live {
+                    places.groups.extend(members.iter().map(name));
+                }
+            };
             let section_of = |group: &Group<'_>| {
                 if live {
                     Section::of(
@@ -889,12 +975,13 @@ impl Desktop {
             let mut entries = Vec::new();
             if sort_index.is_none() {
                 for section in Section::ALL {
-                    let members = (0..groups.len())
+                    let mut members = (0..groups.len())
                         .filter(|i| section_of(&groups[*i]) == section)
                         .collect::<Vec<_>>();
                     if members.is_empty() {
                         continue;
                     }
+                    place(&mut members);
                     let open = searching || !self.perf.history.folded.contains(section.key());
                     entries.push(Entry::Heading(section, members.clone(), open));
                     if open {
@@ -902,7 +989,9 @@ impl Desktop {
                     }
                 }
             } else {
-                entries.extend((0..groups.len()).map(Entry::Row));
+                let mut members = (0..groups.len()).collect::<Vec<_>>();
+                place(&mut members);
+                entries.extend(members.into_iter().map(Entry::Row));
             }
             let missing_label: SharedString = label("format.missing").into();
             let format = |column: &Column, value: Option<f64>| -> SharedString {
@@ -937,7 +1026,7 @@ impl Desktop {
                     }
                     Kind::Power => columns::power_label(v).into(),
                     Kind::Count => crate::regional::count(v).into(),
-                    Kind::Duration => duration_label(v as i64).into(),
+                    Kind::Duration => units::duration_label(v as i64).into(),
                 }
             };
             let heat = |column: &Column, value: Option<f64>| -> f32 {
@@ -1052,7 +1141,20 @@ impl Desktop {
                                         .total_cmp(&a.value(key).unwrap_or(f64::NEG_INFINITY))
                                 });
                             }
-                            let rest = instances.split_off(instances.len().min(4));
+                            if let Some(held) = held
+                                .as_ref()
+                                .and_then(|held| held.instances.get(&group.name_lower))
+                            {
+                                places.out_of_order |=
+                                    keep_places(&mut instances, held, |process| process.instance());
+                            }
+                            let rest = instances.split_off(instances.len().min(OPEN_INSTANCES));
+                            if live {
+                                places.instances.insert(
+                                    group.name_lower.clone(),
+                                    instances.iter().map(|p| p.instance()).collect(),
+                                );
+                            }
                             for process in instances {
                                 let pid = process.pid_display();
                                 let pid_label = tr!("history.table.pid", pid = &pid).into();
@@ -1080,7 +1182,10 @@ impl Desktop {
                     }
                 }
             }
-            Rc::new(PreparedTable { net_missing, rows })
+            (
+                Rc::new(PreparedTable { net_missing, rows }),
+                Rc::new(places),
+            )
         };
         // Only the trend column changes when a live snapshot is shown over
         // another time range. Keep sorting and formatted rows independent.
@@ -1102,28 +1207,38 @@ impl Desktop {
         } else {
             None
         };
+        let was_held = self.history_order_held();
         self.perf.history.table_cache = Some(CachedHistoryTable {
             key: cache_key,
             data: prepared.clone(),
+            places,
             lines: lines.clone(),
         });
+        if self.history_order_held() != was_held {
+            // The status bar says so too, and was drawn before the table.
+            let desktop = cx.entity_id();
+            window.defer(cx, move |window, _| window.request_view_redraw(desktop));
+        }
         let net_missing = prepared.net_missing;
         let net_shown = shown.iter().any(|c| c.key == "net");
         let column_name = |key: &str| label(&format!("history.column.{mode_key}.{key}"));
         // Each column as wide as set, or as its heading with the sort arrow
-        // and padding where that is wider: a heading in a longer language is
-        // not cut short, and the column keeps its width as the order changes.
+        // (or the pause mark in its place) and padding where that is wider: a
+        // heading in a longer language is not cut short, and the column keeps
+        // its width as the order changes.
         let widths: Rc<[f32]> = shown
             .iter()
             .map(|column| {
-                let heading = format!("{} ↓", column_name(column.key));
-                let text = theme::text_width(&heading, theme::font(12.), window, cx);
+                let name = column_name(column.key);
+                let text =
+                    |text: &str| f32::from(theme::text_width(text, theme::font(12.), window, cx));
+                let heading = text(&format!("{name} ↓")).max(text(&name) + 4. + 12.);
                 let mark = if column.key == "net" && net_missing {
                     12. + 4.
                 } else {
                     0.
                 };
-                column.width.max((f32::from(text) + 16. + mark).ceil())
+                column.width.max((heading + 16. + mark).ceil())
             })
             .collect();
         let min_width = columns_min_width(&widths, has_trend);
@@ -1391,7 +1506,7 @@ impl Desktop {
                                     .aria_selected(selected)
                                     .when(*expandable, |d| d.aria_expanded(*expanded))
                                     .when(selected, |d| {
-                                        d.bg(p.accent.opacity(widgets::SELECTED_TINT))
+                                        d.bg(p.accent.opacity(theme::SELECTED_TINT))
                                             .aria_active_descendant()
                                             .child(widgets::selection_mark(p.accent))
                                     })
@@ -1627,6 +1742,18 @@ impl Desktop {
         let table = div()
             .id("history-processes")
             .relative()
+            // A key press (Esc closing a menu, the arrows) ends no hover here:
+            // the pointer is still on the list, and its rows stay held.
+            .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
+            .on_hover(cx.listener(|this, hovered, window, cx| {
+                if *hovered {
+                    this.table_chrome.pointer_in_table = true;
+                } else if this.overlay.popup.is_none() && this.overlay.modal.is_none() {
+                    // Under a menu or dialog the pointer has not left the
+                    // list; `leave_watch` follows it from there.
+                    this.pointer_left_table(window, cx);
+                }
+            }))
             .flex_1()
             .min_h_0()
             .pr(px(scrollbar::SIZE))
@@ -1690,7 +1817,8 @@ impl Desktop {
                         })),
                 )
             })
-            .child(scrollbar::table_columns(&column_scroll, p.dark, view));
+            .child(scrollbar::table_columns(&column_scroll, p.dark, view))
+            .child(self.leave_watch(cx));
         // The card's head: whose processes, the mode, a search, the columns.
         let clearing = self.perf.history.pin.is_some() || self.perf.history.selection.is_some();
         let mode_choice = self.segments(
@@ -2142,7 +2270,9 @@ impl Desktop {
     ) -> AnyElement {
         let p = self.nav.palette;
         let active = key == sort_key;
-        let arrow = if !active {
+        // Rows held out of this order: `order_held_mark` takes the arrow's place.
+        let held = active && self.history_order_held();
+        let arrow = if !active || held {
             ""
         } else if descending {
             " ↓"
@@ -2171,6 +2301,7 @@ impl Desktop {
                 d.child(icon("ShieldAlertIcon", p.io).size(px(12.)))
             })
             .child(div().truncate().child(format!("{name}{arrow}")))
+            .when(held, |d| d.child(tables::order_held_mark(p.accent)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 if let Some(key) = column {
                     let order = tables::Sort {

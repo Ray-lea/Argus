@@ -120,8 +120,6 @@ export const excerpt = (text, chars = 24) => {
   return all.length > chars ? `${all.slice(0, chars).join("")}…` : all.join("");
 };
 
-export const isHeading = (token) => token.type === "atxHeading" || token.type === "setextHeading";
-
 export function headingLevel(token) {
   if (token.type === "atxHeading") return token.children.find((child) => child.type === "atxHeadingSequence")?.text.length ?? 0;
   if (token.type === "setextHeading") return token.children.find((child) => child.type === "setextHeadingLine")?.text.trim().startsWith("=") ? 1 : 2;

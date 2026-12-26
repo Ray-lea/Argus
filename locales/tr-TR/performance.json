@@ -29,7 +29,6 @@
     "restore": "Varsayılan görünümü geri yükle"
   },
   "cpu": {
-    "coreType": "Çekirdek türü",
     "coreKind": {
       "p": "P çekirdekleri",
       "e": "E çekirdekleri",
@@ -46,19 +45,9 @@
       "lp": "Yalnızca LP E çekirdekleri"
     },
     "filterAll": "Tümü",
-    "filterTitle": {
-      "all": "Tüm mantıksal işlemcileri göster",
-      "p": "Yalnızca performans çekirdeklerini (P çekirdekleri) göster",
-      "e": "Yalnızca verimli çekirdekleri (E çekirdekleri) göster",
-      "lp": "Yalnızca düşük güçlü verimli çekirdekleri (LP E çekirdekleri) göster"
-    },
     "graph": "CPU grafiği",
     "overall": "Genel",
     "logical": "Mantıksal",
-    "modeTitle": {
-      "overall": "Tüm mantıksal işlemcilerin birlikte kullanımı",
-      "logical": "Her mantıksal işlemci için bir grafik"
-    },
     "pages": "CPU sayfaları",
     "page": {
       "overview": "Genel bakış",
@@ -66,13 +55,13 @@
     },
     "filterShort": {
       "p": "P çekirdekleri",
-      "e": "E çekirdekleri",
-      "lp": "LP E çekirdekleri"
+      "e": "E çekirdekleri"
     },
     "utilizationChart": "% Kullanım",
     "total": "Toplam",
     "kernel": "Çekirdek",
     "kernelTime": "Çekirdek süresi",
+    "showCoreMetrics": "Çekirdek başına ölçümleri göster",
     "showKernelTime": "Çekirdek süresini göster",
     "coreTip": "Mantıksal işlemci {index}, fiziksel çekirdek {core}",
     "coreTipP": "Mantıksal işlemci {index}, fiziksel çekirdek {core} (P çekirdeği)",
@@ -307,6 +296,14 @@
     "inUseCompressed": "Kullanımda (Sıkıştırılmış)",
     "available": "Kullanılabilir",
     "committed": "Kaydedilen",
+    "committedPageFile": "Disk belleği dosyası {value}",
+    "committedValue": "Kaydedilen {value}",
+    "committedDescription": "Windows'un işlemlere ve kendisine sağlamayı taahhüt ettiği bellek. Kaydedilen her sayfa için RAM'de veya disk belleği dosyasında yer gerekir.",
+    "commitLimitValue": "Kaydetme sınırı {value}",
+    "commitLimitSplit": "Fiziksel bellek {memory} artı disk belleği dosyası {file}",
+    "commitLimitDescription": "{left} kaldı; Windows başladığından beri kaydedilen belleğin en yüksek değeri: {peak}",
+    "pageFileUsage": "Disk belleği dosyası: {used} kullanımda (en yüksek {peak}), {size} ayrılmış",
+    "pageFileDescription": "Birden fazla disk belleği dosyası varsa en yüksek değer, her dosyanın en yüksek değerinin toplamıdır",
     "cached": "Önbellekte",
     "pagedPool": "Disk belleğine alınan havuz",
     "nonPagedPool": "Disk belleğine alınmayan havuz",

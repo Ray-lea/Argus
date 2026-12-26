@@ -6,10 +6,10 @@
 //!
 //! It lives outside the interface crate (`argus`, `src-gpui`) so that a
 //! change here, and its tests, compile in seconds instead of rebuilding the
-//! whole interface. The interface keeps each module at its old path as a
-//! re-export (`src-gpui/src/frontend/model.rs` and so on), so its callers
-//! name the items as before. Nothing here may depend on GPUI; what needs it
-//! stays in the interface.
+//! whole interface. For some of the modules the interface has one of the same
+//! name that only re-exports the items (`src-gpui/src/frontend/model.rs`), so
+//! that its callers name them as before; the others are named here directly.
+//! Nothing here may depend on GPUI; what needs it stays in the interface.
 
 pub mod catalog;
 pub mod collation;
@@ -22,6 +22,7 @@ pub mod fonts;
 pub mod gpu_usage;
 pub mod hardware_report;
 pub mod heat;
+pub mod held_order;
 pub mod history_series;
 pub mod inspector;
 pub mod model;
@@ -49,3 +50,6 @@ pub mod update_notice;
 pub mod value_format;
 pub mod views;
 pub mod visibility;
+
+#[cfg(test)]
+mod fuzz;

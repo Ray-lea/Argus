@@ -38,8 +38,11 @@ jobs:
     needs: verify
     uses: ./.github/workflows/check.yml
 
+  # Beside the checks, not after them: compiling and signing take longer than
+  # they do. Update signatures and everything after wait for both, so a tag
+  # that fails a check is never published.
   signed:
-    needs: check
+    needs: verify
     uses: ./.github/workflows/signing.yml
     secrets:
       EVSIGN_KEY: ${{ secrets.EVSIGN_KEY }}
@@ -47,17 +50,17 @@ jobs:
 
   build:
     name: Sign updates (${{ matrix.arch }})
-    needs: signed
+    needs: [check, signed]
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: x64
             runner: windows-latest
-            toolchain: stable-x86_64-pc-windows-msvc
+            host: x86_64-pc-windows-msvc
           - arch: arm64
             runner: windows-11-arm
-            toolchain: stable-aarch64-pc-windows-msvc
+            host: aarch64-pc-windows-msvc
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:
@@ -70,15 +73,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      # No dependency or build caches: release binaries come from a clean build.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 12.30.1
+      # No build cache: release binaries come from a clean build.
       - name: Install Rust
         run: |
-          rustup toolchain install ${{ matrix.toolchain }} --profile minimal --no-self-update
-          rustup default ${{ matrix.toolchain }}
-      - run: pnpm install --frozen-lockfile
+          toolchain="$(cat .rust-version)-${{ matrix.host }}"
+          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          rustup default "$toolchain"
       - name: Version
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 

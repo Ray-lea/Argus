@@ -6,9 +6,9 @@
 //! side of each) when the main key goes down. It cannot tell left from right,
 //! take modifiers alone or use CapsLock as a modifier (measured: a hotkey on
 //! VK_RCONTROL never fires, Ctrl+VK_CONTROL fires on either Ctrl alone). The
-//! keys and the combinations refused are in `resources/hotkey-table.json`,
-//! which the settings page reads too; the page also warns about combinations
-//! this side accepts.
+//! keys and the combinations refused are in `resources/hotkey-table.json`.
+//! The settings page judges a recording by the same `parse` and `check`, and
+//! also warns about combinations they accept (`frontend/recorder.rs`).
 
 use std::sync::{LazyLock, Mutex};
 
@@ -24,10 +24,10 @@ pub(crate) fn recording_key(down: bool) -> Option<(&'static str, [bool; 4])> {
 }
 
 // RegisterHotKey's modifier bits.
-const ALT: u32 = 1;
-const CTRL: u32 = 2;
-const SHIFT: u32 = 4;
-const WIN: u32 = 8;
+pub(crate) const ALT: u32 = 1;
+pub(crate) const CTRL: u32 = 2;
+pub(crate) const SHIFT: u32 = 4;
+pub(crate) const WIN: u32 = 8;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,18 +38,52 @@ struct Table {
     editing: Vec<String>,
 }
 
+/// A main key a combination may have.
 #[derive(Deserialize)]
-struct Key {
+pub(crate) struct Key {
     /// Stable settings identifier, paired with a Windows virtual key.
-    code: String,
+    pub(crate) code: String,
     vk: u16,
-    group: String,
+    pub(crate) group: String,
+    /// What a keyboard prints on it, for a key the layout gives no character.
+    #[serde(default)]
+    pub(crate) label: Option<String>,
 }
 
 static TABLE: LazyLock<Table> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../resources/hotkey-table.json"))
         .expect("hotkey-table.json")
 });
+
+/// The key `code` names, in any case.
+pub(crate) fn key_by_code(code: &str) -> Option<&'static Key> {
+    key_index(code).map(|index| &TABLE.keys[index])
+}
+
+fn key_index(code: &str) -> Option<usize> {
+    TABLE
+        .keys
+        .iter()
+        .position(|k| k.code.eq_ignore_ascii_case(code))
+}
+
+/// The stored form of a combination: `Ctrl+Alt+Shift+Super+<code>`, the
+/// modifiers in that order.
+pub(crate) fn stored_form(mods: u32, code: &str) -> String {
+    let mut parts = Vec::new();
+    for (bit, name) in [
+        (CTRL, "Ctrl"),
+        (ALT, "Alt"),
+        (SHIFT, "Shift"),
+        (WIN, "Super"),
+    ] {
+        if mods & bit != 0 {
+            parts.push(name);
+        }
+    }
+    parts.push(code);
+    parts.join("+")
+}
 
 /// Maps the active keyboard layout's character back to RegisterHotKey's VK.
 /// The UI receives characters, so US punctuation tables would misrecord AZERTY
@@ -116,25 +150,13 @@ pub struct Accelerator {
 }
 
 impl Accelerator {
-    fn key(&self) -> &'static Key {
+    pub(crate) fn key(&self) -> &'static Key {
         &TABLE.keys[self.key]
     }
 
-    /// The stored form: `Ctrl+Alt+Shift+Super+<code>`, modifiers in that order.
+    /// The stored form (`stored_form`).
     pub fn canonical(&self) -> String {
-        let mut parts = Vec::new();
-        for (bit, name) in [
-            (CTRL, "Ctrl"),
-            (ALT, "Alt"),
-            (SHIFT, "Shift"),
-            (WIN, "Super"),
-        ] {
-            if self.mods & bit != 0 {
-                parts.push(name);
-            }
-        }
-        parts.push(&self.key().code);
-        parts.join("+")
+        stored_form(self.mods, &self.key().code)
     }
 
     /// Within the 0x0000–0xBFFF that RegisterHotKey leaves to applications.
@@ -206,7 +228,7 @@ pub fn parse(text: &str) -> Result<Accelerator, Issue> {
     if modifier(last).is_some() {
         return Err(Issue::NoKey);
     }
-    let key = key_index(last).ok_or(Issue::Unsupported)?;
+    let key = key_named(last).ok_or(Issue::Unsupported)?;
     Ok(Accelerator { mods, key })
 }
 
@@ -221,7 +243,8 @@ fn modifier(token: &str) -> Option<u32> {
     }
 }
 
-fn key_index(token: &str) -> Option<usize> {
+/// The key a combination's last part names, by its code or an alias.
+fn key_named(token: &str) -> Option<usize> {
     let lower = token.to_ascii_lowercase();
     let name = match lower.as_str() {
         "esc" => "Escape".to_string(),
@@ -231,10 +254,7 @@ fn key_index(token: &str) -> Option<usize> {
         s if s.len() == 1 && s.as_bytes()[0].is_ascii_digit() => format!("Digit{s}"),
         _ => lower,
     };
-    TABLE
-        .keys
-        .iter()
-        .position(|k| k.code.eq_ignore_ascii_case(&name))
+    key_index(&name)
 }
 
 /// The rules for a new combination. Saved ones are registered as they are,

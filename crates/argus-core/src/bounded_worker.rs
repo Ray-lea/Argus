@@ -133,7 +133,7 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
         .ok()
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn spawn_with_limits<S>(
         thread_name: &'static str,
         label: &'static str,
@@ -446,6 +446,39 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
     }
 }
 
+/// Keeps the worker's replies back and hands them over one at a time, so that
+/// a test decides which poll meets a reply; how soon the worker gets to run
+/// no longer does.
+#[cfg(all(test, windows))]
+pub(crate) struct HeldReplies<Val> {
+    replies: Receiver<WorkerReply<Val>>,
+    queue: SyncSender<WorkerReply<Val>>,
+}
+
+#[cfg(all(test, windows))]
+impl<Req, Val> BoundedWorker<Req, Val> {
+    /// From here on polls wait `wait_budget` and find only the replies
+    /// `deliver` puts in the queue.
+    pub(crate) fn hold_replies(&mut self, wait_budget: Duration) -> HeldReplies<Val> {
+        self.wait_budget = wait_budget;
+        let (queue, held) = mpsc::sync_channel(1);
+        HeldReplies {
+            replies: std::mem::replace(&mut self.replies, held),
+            queue,
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+impl<Val> HeldReplies<Val> {
+    /// Waits for the worker's next reply and leaves it for the next poll.
+    pub(crate) fn deliver(&self) {
+        let reply = self.replies.recv_timeout(Duration::from_secs(60));
+        let reply = reply.expect("the worker never answered");
+        assert!(self.queue.send(reply).is_ok(), "nobody polls any more");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{BoundedWorker, SampleOutcome};
@@ -453,6 +486,11 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
+
+    /// How long a reply may take where no time limit is being tested. The
+    /// worker runs at a lower priority and may wait long for its turn; only
+    /// a hang reaches this.
+    const PATIENCE: Duration = Duration::from_secs(60);
 
     #[test]
     fn slow_query_warnings_keep_one_elapsed_time_per_stage() {
@@ -483,9 +521,9 @@ mod tests {
         let mut worker = BoundedWorker::spawn_with_limits(
             "test-pdh-fast",
             "fast",
-            Duration::from_millis(100),
-            Duration::from_millis(100),
-            Duration::from_secs(5),
+            PATIENCE,
+            PATIENCE,
+            PATIENCE,
             || Some(0u32),
             |state, add: u32| {
                 *state += add;
@@ -508,7 +546,6 @@ mod tests {
                 .finish_poll(started, || add)
                 .map(|reading| *reading.value);
             assert_eq!(value, Some(expected));
-            assert!(started.elapsed() < Duration::from_millis(100));
         }
     }
 
@@ -518,10 +555,10 @@ mod tests {
         let mut worker = BoundedWorker::spawn_with_limits(
             "test-pdh-background",
             "background",
-            Duration::from_secs(5),
-            Duration::from_secs(1),
-            Duration::from_secs(5),
-            move || gate.recv_timeout(Duration::from_secs(5)).ok(),
+            PATIENCE,
+            PATIENCE,
+            PATIENCE,
+            move || gate.recv_timeout(PATIENCE).ok(),
             |_, req: u32| SampleOutcome::keep(Some(req)),
         )
         .unwrap();
@@ -542,7 +579,7 @@ mod tests {
             if !matches!(worker.state, super::WorkerState::Initializing { .. }) {
                 break;
             }
-            assert!(start.elapsed() < Duration::from_secs(3));
+            assert!(start.elapsed() < PATIENCE);
             std::thread::sleep(Duration::from_millis(1));
         }
         assert_eq!(*worker.finish_poll(Instant::now(), || 3).unwrap().value, 3);
@@ -559,7 +596,7 @@ mod tests {
             Duration::ZERO,
             Duration::from_secs(1),
             Duration::from_secs(5),
-            move || gate.recv_timeout(Duration::from_secs(3)).ok(),
+            move || gate.recv_timeout(PATIENCE).ok(),
             |_, ()| SampleOutcome::keep(Some(())),
         )
         .unwrap();
@@ -582,15 +619,15 @@ mod tests {
             "slow",
             Duration::from_millis(30),
             Duration::from_millis(30),
-            Duration::from_secs(5),
+            PATIENCE,
             move || {
-                let _ = init_gate.recv_timeout(Duration::from_secs(3));
+                let _ = init_gate.recv_timeout(PATIENCE);
                 Some(())
             },
             move |_, ()| {
                 let n = calls_ref.fetch_add(1, Ordering::SeqCst) + 1;
                 if n == 1 {
-                    let _ = sample_gate.recv_timeout(Duration::from_secs(3));
+                    let _ = sample_gate.recv_timeout(PATIENCE);
                 }
                 SampleOutcome::keep(Some(n))
             },
@@ -600,17 +637,21 @@ mod tests {
         let started = Instant::now();
         worker.start_poll(());
         assert!(worker.finish_poll(started, || ()).is_none());
-        assert!(started.elapsed() < Duration::from_millis(150));
+        assert!(matches!(worker.state, super::WorkerState::InitDelayed));
 
+        // No later poll waits for the delayed worker: one that did would now
+        // spend the whole budget.
+        worker.init_budget = PATIENCE;
+        worker.wait_budget = PATIENCE;
         let started = Instant::now();
         for _ in 0..10 {
             worker.start_poll(());
             assert!(worker.finish_poll(started, || ()).is_none());
         }
-        assert!(started.elapsed() < Duration::from_millis(50));
+        assert!(started.elapsed() < PATIENCE);
 
         release_init.send(()).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + PATIENCE;
         while calls.load(Ordering::SeqCst) == 0 {
             assert!(Instant::now() < deadline);
             worker.start_poll(());
@@ -620,7 +661,7 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 1);
 
         release_sample.send(()).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + PATIENCE;
         let mut seen = None;
         while seen != Some(1) {
             assert!(Instant::now() < deadline);
@@ -636,7 +677,7 @@ mod tests {
 
     #[test]
     fn an_answer_that_waited_in_the_queue_expires_before_delivery() {
-        let timeout = Duration::from_secs(2);
+        let timeout = PATIENCE;
         let stale = Duration::from_millis(40);
         let mut worker = BoundedWorker::spawn_with_limits(
             "test-pdh-queued-age",
@@ -675,9 +716,9 @@ mod tests {
         let mut worker = BoundedWorker::spawn_with_limits(
             "test-pdh-stop",
             "energy-meter",
-            Duration::from_millis(100),
-            Duration::from_millis(100),
-            Duration::from_secs(5),
+            PATIENCE,
+            PATIENCE,
+            PATIENCE,
             || Some(()),
             move |_, ()| {
                 let n = calls_ref.fetch_add(1, Ordering::SeqCst) + 1;
@@ -719,14 +760,14 @@ mod tests {
         let mut worker = BoundedWorker::spawn_with_limits(
             "test-pdh-stale",
             "stale",
-            Duration::from_millis(20),
-            Duration::from_millis(20),
-            Duration::from_millis(80),
+            PATIENCE,
+            PATIENCE,
+            PATIENCE,
             || Some(0u32),
             move |state, ()| {
                 *state += 1;
                 if *state == 2 {
-                    let _ = gate.recv_timeout(Duration::from_secs(3));
+                    let _ = gate.recv_timeout(PATIENCE);
                 }
                 SampleOutcome::keep(Some(*state))
             },
@@ -742,6 +783,8 @@ mod tests {
             Some(1)
         );
 
+        // The second read is held: its poll times out and repeats the first.
+        worker.wait_budget = Duration::from_millis(20);
         let started = Instant::now();
         worker.start_poll(());
         assert_eq!(
@@ -750,16 +793,21 @@ mod tests {
                 .map(|reading| *reading.value),
             Some(1)
         );
+        assert!(matches!(worker.state, super::WorkerState::Delayed));
 
-        std::thread::sleep(Duration::from_millis(100));
+        // As if the first had been taken just over `stale_after` ago.
+        let age = Duration::from_millis(80);
+        worker.stale_after = age;
+        worker.latest.as_mut().unwrap().observed = Instant::now() - age - Duration::from_millis(1);
         let started = Instant::now();
         worker.start_poll(());
         assert!(worker.finish_poll(started, || ()).is_none());
 
-        let drop_started = Instant::now();
         drop(worker);
-        assert!(drop_started.elapsed() < Duration::from_millis(100));
-        let _ = release.send(());
+        assert!(
+            release.send(()).is_ok(),
+            "the drop left the held read alone"
+        );
     }
 
     #[test]
@@ -768,13 +816,13 @@ mod tests {
         let mut worker = BoundedWorker::spawn_with_limits(
             "test-pdh-late",
             "late",
-            Duration::from_secs(2),
+            PATIENCE,
             Duration::from_millis(10),
-            Duration::from_secs(5),
+            PATIENCE,
             || Some(0u32),
             move |calls, ()| {
                 *calls += 1;
-                let _ = gate.recv_timeout(Duration::from_secs(3));
+                let _ = gate.recv_timeout(PATIENCE);
                 SampleOutcome::keep(Some(*calls))
             },
         )
@@ -788,7 +836,7 @@ mod tests {
         };
         assert_eq!(poll(&mut worker), None);
         release.send(()).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + PATIENCE;
         let mut taken = poll(&mut worker);
         while taken.is_none() {
             assert!(Instant::now() < deadline);

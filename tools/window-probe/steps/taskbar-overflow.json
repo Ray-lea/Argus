@@ -4,7 +4,7 @@
   "steps": [
     {"note":"nine readings on a stand-in 600 logical pixels long: the first five fit in three columns of labels, then +4; the disk's activity, which would share the third column, does not show while the network before it is left out"},
     {"control":{"taskbarLength":600}},
-    {"control":{"taskbarMonitor":{"enabled":true,"style":"labels","metrics":["cpu","cpuTemperature","memory","gpu","gpuTemperature","network","diskActive","battery","uptime"]}},"wait":1500},
+    {"control":{"taskbarMonitor":{"enabled":true,"place":"tray","style":"labels","metrics":["cpu","cpuTemperature","memory","gpu","gpuTemperature","network","diskActive","battery","uptime"]}},"wait":1500},
     {"inspect":"layout","label":"labels","expect":{"monitors.taskbarCut":["network","diskActive","battery","uptime"],"tray.cutScrolls":false,"tray.cutEnd":false}},
     {"captureWindow":{"name":"labels","class":"ArgusTestTaskbar"}},
     {"note":"the pointer resting on the monitor opens the card of the readings cut"},

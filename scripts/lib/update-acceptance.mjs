@@ -85,6 +85,15 @@ export function publishedVersions(manifests, releasing) {
       const channel = CHANNELS[index];
       throw Error(t(`${channel} 的 version 字段需要完整的语义化版本号`, `${channel} requires a full SemVer string in its version field`));
     }
+    // Builds without the verification command would start the GUI instead.
+    const [major, minor] = version.split(".");
+    if (major === "0" && Number(minor) < 8) {
+      const channel = CHANNELS[index];
+      throw Error(t(
+        `${channel} 指向 ${version}，发布验收要求 0.8.0 及之后版本`,
+        `${channel} points to ${version}. Update acceptance requires 0.8.0 or later.`,
+      ));
+    }
     if (version !== releasing && !versions.includes(version)) versions.push(version);
   }
   return versions;
@@ -93,39 +102,9 @@ export function publishedVersions(manifests, releasing) {
 /** The portable executable a release publishes for an architecture (x64, arm64). */
 export const portableName = (version, arch) => `Argus_${version}_${arch}.exe`;
 
-/** The last release without the check. Its prereleases come before it and lack it too. */
-export const LAST_WITHOUT_CHECK = "0.7.0";
-
-/**
- * Whether a published build has the check; builds before it would start the
- * app instead. Told by the version, not by looking for the flag in the
- * program: the compiler turns the comparison with it into immediate values,
- * so its text is not there. A version that cannot be read counts as having
- * the check, so it fails loudly instead of being skipped.
- */
-export function hasCheck(version) {
-  const core = (text) => /^(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1, 4).map(Number);
-  const [have, last] = [core(version), core(LAST_WITHOUT_CHECK)];
-  if (!have) return true;
-  for (let i = 0; i < 3; i++) if (have[i] !== last[i]) return have[i] > last[i];
-  return false;
-}
-
-/** The last release whose updater reads no notes files by language (latest-v2.json). */
-export const LAST_WITHOUT_SPLIT_NOTES = "0.8.0";
-
-/**
- * Whether a published build reads the manifest that lists the notes by
- * language and downloads their files, so it must accept those too; told by
- * the version as `hasCheck` is. Prereleases of 0.9.0 count as later than
- * 0.8.0, as their updater may read them.
- */
+/** Of the builds accepted by publishedVersions, only 0.8.0 reads just the inline notes. */
 export function readsSplitNotes(version) {
-  const core = (text) => /^(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1, 4).map(Number);
-  const [have, last] = [core(version), core(LAST_WITHOUT_SPLIT_NOTES)];
-  if (!have) return true;
-  for (let i = 0; i < 3; i++) if (have[i] !== last[i]) return have[i] > last[i];
-  return false;
+  return version.split(/[+-]/, 1)[0] !== "0.8.0";
 }
 
 /** The expected SHA-256 of a file in a release's SHA256SUMS.txt. */

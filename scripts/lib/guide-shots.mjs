@@ -84,5 +84,3 @@ export function guideStepsFor(language = "zh-CN") {
     ],
   };
 }
-
-export const guideSteps = guideStepsFor("zh-CN");

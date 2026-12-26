@@ -237,6 +237,10 @@ impl Desktop {
             layout["rules"] = self.rules_state();
             layout["editor"] = self.editor_state(cx);
             layout["keyboardFocus"] = json!(self.keyboard_focus_state(window, cx));
+            layout["typeGroups"] = json!({
+                "mode": self.type_grouping().key(),
+                "headings": self.process.rows.iter().filter(|row| row.section.is_some() && row.user.is_none()).map(|row| json!({"key": row.key, "title": row.title, "count": row.entry_count(), "expanded": row.expanded})).collect::<Vec<_>>(),
+            });
             // The details pane's saved mode, and whether it shows now: a
             // hidden one shows for a row whose details were asked for. What
             // it is about and how opaque, while it takes its place: it keeps

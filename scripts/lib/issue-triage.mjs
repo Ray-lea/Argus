@@ -879,6 +879,12 @@ function sanitizeLogin(login) {
     .trim();
 }
 
+/** Whether the digest discussion got its digest on the UTC day of `now`: as its first post or as a comment. */
+export function digestPostedOn(discussion, now = Date.now()) {
+  const posts = [discussion, ...(discussion.comments?.nodes ?? [])];
+  return posts.some((post) => isActionsBot(post.author) && Boolean(post.body?.includes(MARKERS.DIGEST)) && Boolean(post.createdAt) && formatUtcDate(post.createdAt) === formatUtcDate(now));
+}
+
 /**
  * Builds the weekly maintenance digest in Chinese Markdown.
  * Never outputs `@` (preventing mentions), and links items solely as `#number`.

@@ -3,42 +3,34 @@
 use super::*;
 
 /// The sealed process blob `stream_v5_sealed_proc_blob` hands over, collected in one
-/// buffer: tests hold the two equal. Returns the time it took.
+/// buffer: tests hold the two equal.
 pub(in crate::history) fn finish_v5_sealed_proc_blob(
     packed: Vec<u8>,
     level: i32,
     out: &mut Vec<u8>,
-) -> u64 {
-    let t1 = DiagClock::start();
+) {
     out.clear();
     lz::deflate_compress_into(&packed, level, out);
     drop(packed);
     let crc = crc32c(out);
     out.extend_from_slice(&crc.to_le_bytes());
-    t1.ns()
 }
 
 /// The payload of `write_v5_sealed_chunk_packet`, built in a buffer of its own: tests hold
-/// the packet built in place equal to it. Returns the times packing and compressing took.
+/// the packet built in place equal to it.
 pub(in crate::history) fn encode_v5_sealed_hist_payload<S: AsRef<[u8]>>(
     clocks: &[(i64, i64, i64)],
     proc_blob_len: usize,
     sys_frames: &[S],
     level: i32,
     out: &mut Vec<u8>,
-) -> (u64, u64) {
+) {
     debug_assert!(!clocks.is_empty() && clocks.len() == sys_frames.len());
-    let t0 = DiagClock::start();
     out.clear();
     put_v5_sealed_hist_head(clocks, proc_blob_len, out);
     let packed_sys = pack_v5_sealed_sys(sys_frames);
-    let pack_ns = t0.ns();
-
-    let t1 = DiagClock::start();
     lz::deflate_compress_into(&packed_sys, level, out);
     drop(packed_sys);
-    let compress_ns = t1.ns();
-    (pack_ns, compress_ns)
 }
 
 impl ChunkPredictor {

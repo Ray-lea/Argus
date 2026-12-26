@@ -7,14 +7,12 @@
 import { t } from "../../console-language.mjs";
 import { applies, join, locate, ofType, pieces, rangeOf, settings } from "../tokens.mjs";
 
-const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /** The matchers of a configuration, longest words first so that 你们 wins over 你. */
 export function matchers({ words = [], patterns = [] }) {
   const entries = words.flatMap((entry) => entry.match.map((word) => ({ word, message: entry.message, except: entry.except ?? [] })));
   entries.sort((a, b) => b.word.length - a.word.length);
   const list = [];
-  if (entries.length) list.push({ regex: new RegExp(entries.map((entry) => escape(entry.word)).join("|"), "gu"), entry: (found) => entries.find((entry) => entry.word === found) });
+  if (entries.length) list.push({ regex: new RegExp(entries.map((entry) => RegExp.escape(entry.word)).join("|"), "gu"), entry: (found) => entries.find((entry) => entry.word === found) });
   for (const pattern of patterns) list.push({ regex: new RegExp(pattern.regex, "gu"), entry: () => ({ message: pattern.message, except: pattern.except ?? [] }) });
   return list;
 }

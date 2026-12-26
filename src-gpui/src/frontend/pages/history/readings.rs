@@ -5,7 +5,7 @@ use super::series::{Part, Points, nice_top};
 use super::tip::TipList;
 use crate::frontend::charts;
 use crate::frontend::theme::{self, Palette, label};
-use crate::frontend::units::{ByteUnit, GIGA, KILO, MEGA, TERA};
+use crate::frontend::units::{ByteUnit, GIGA, KILO, MEGA, TERA, watts_tenths};
 use argus_core::hardware::Hardware;
 use argus_core::tr;
 use gpui_kit::gpui::Hsla;
@@ -99,8 +99,6 @@ pub(super) struct Reading {
     pub(super) keys: Vec<String>,
     /// The names of a pair's two parts.
     pub(super) parts: Option<(String, String)>,
-    /// One channel standing in for a pair in records from before the split.
-    pub(super) fallback: Option<String>,
     /// The channel of the highest sample in each frame (CPU), the band's top.
     pub(super) peak: Option<String>,
     /// The channel the axis tops at.
@@ -127,7 +125,6 @@ pub(super) struct Reading {
 /// The channels one query needs to draw `reading`.
 pub(super) fn query_keys(reading: &Reading) -> Vec<String> {
     let mut keys = reading.keys.clone();
-    keys.extend(reading.fallback.clone());
     keys.extend(reading.peak.clone());
     keys.extend(reading.total.clone());
     keys
@@ -153,7 +150,6 @@ impl Reading {
             axis,
             keys: vec![id.into()],
             parts: None,
-            fallback: None,
             peak: None,
             total: None,
             service: false,
@@ -202,28 +198,18 @@ impl Reading {
         self.keys.len() == 2
     }
 
-    /// The channel drawn as the main line: a pair's first part, or the
-    /// combined channel of older records.
-    pub(super) fn main_key<'a>(&'a self, points: &Points) -> &'a str {
-        match &self.fallback {
-            Some(fallback) if !points.has(&self.keys[0]) && points.has(fallback) => fallback,
-            _ => &self.keys[0],
-        }
+    /// The channel drawn as the main line: a pair's first part.
+    pub(super) fn main_key(&self) -> &str {
+        &self.keys[0]
     }
 
     /// The value at point `i`: a pair's sum. With `parts`, also each part.
     pub(super) fn value(&self, points: &Points, i: usize) -> Option<f64> {
         if self.is_pair() {
-            if let (Some(a), Some(b)) = (
-                points.value(&self.keys[0], Part::Mean, i),
-                points.value(&self.keys[1], Part::Mean, i),
-            ) {
-                return Some(a + b);
-            }
-            return self
-                .fallback
-                .as_deref()
-                .and_then(|key| points.value(key, Part::Mean, i));
+            return Some(
+                points.value(&self.keys[0], Part::Mean, i)?
+                    + points.value(&self.keys[1], Part::Mean, i)?,
+            );
         }
         points.value(&self.keys[0], Part::Mean, i)
     }
@@ -265,7 +251,7 @@ impl Reading {
         end: i64,
         banded: bool,
     ) -> (f64, f64) {
-        let main = self.main_key(points);
+        let main = self.main_key();
         let mut highest = points.highest(main, Part::Mean, from, to, end);
         if self.is_pair() {
             highest = larger(
@@ -448,10 +434,10 @@ pub(super) fn format_unit(unit: Unit, value: f64, bits: bool) -> String {
         Unit::NetworkRate => charts::net_rate(value, bits),
         Unit::Celsius => format!("{}°C", value.round()),
         Unit::Megahertz => crate::regional::number!("{:.2} GHz", value / 1000.),
-        Unit::Watts => format!("{} W", charts::watts_tenths(value.max(0.))),
+        Unit::Watts => format!("{} W", watts_tenths(value.max(0.))),
         Unit::Milliwatts => {
             let watts = value / 1000.;
-            let text = charts::watts_tenths(watts.abs());
+            let text = watts_tenths(watts.abs());
             if watts > 0.05 {
                 format!("+{text} W")
             } else if watts < -0.05 {
@@ -630,7 +616,6 @@ pub(super) fn catalogue(
         ("history.part.read", "history.part.write"),
     )
     .process("disk");
-    disk.fallback = Some("disk".into());
     disk.recorded = true;
     out.push(disk);
     let mut disks: Vec<(&str, Option<&str>)> = Vec::new();
@@ -721,7 +706,6 @@ pub(super) fn catalogue(
         ("history.part.receive", "history.part.send"),
     )
     .process("net");
-    network.fallback = Some("network".into());
     network.recorded = true;
     out.push(network);
     let mut nics: Vec<(&str, Option<&str>)> = Vec::new();
@@ -887,7 +871,7 @@ pub(super) fn catalogue(
             )
             .trend("gpu")
             .of_device(&device, text.trim_start_matches("history.device."));
-            reading.total = total.map(&key);
+            reading.total = total.map(key);
             match part {
                 "util" => {
                     reading.tip = TipList::Processes("gpu");

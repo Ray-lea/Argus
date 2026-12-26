@@ -21,7 +21,7 @@ use crate::settings::{DeskLayout, DesktopMonitor};
 use argus_core::tr;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
@@ -570,6 +570,29 @@ pub(crate) fn client_size(width: f32, height: f32, scale: f32) -> (i32, i32) {
     )
 }
 
+/// How long a window that lost its size again is left with the one it has:
+/// a program or a driver that insists on another is not fought every frame.
+const REFIT_PAUSE: Duration = Duration::from_secs(2);
+
+/// The window's client area, physical pixels; none while it is hidden or
+/// minimised, when its size says nothing.
+pub(crate) fn client(window: super::WindowHandle) -> Option<(i32, i32)> {
+    let mut client = RECT::default();
+    unsafe { GetClientRect(window.0, &mut client) }.ok()?;
+    (client.right > 0 && client.bottom > 0 && visible(window))
+        .then_some((client.right, client.bottom))
+}
+
+/// Whether a window last given `wanted` is to be given it again, its client
+/// area being `client` now. `since`: how long ago that was last done.
+pub(crate) fn lost_size(
+    client: Option<(i32, i32)>,
+    wanted: (i32, i32),
+    since: Option<Duration>,
+) -> bool {
+    client.is_some_and(|client| client != wanted) && since.is_none_or(|since| since >= REFIT_PAUSE)
+}
+
 /// Where the monitor opens, physical pixels: where it was left, if that is
 /// still on a display, or else `margin` inside the top-right corner of the
 /// primary display's work area. `width` and `height` are its client size.
@@ -778,7 +801,10 @@ pub(crate) fn visible(window: super::WindowHandle) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Fixed, after_display_change, client_size, grip, inside, kept};
+    use super::{
+        Fixed, REFIT_PAUSE, after_display_change, client_size, grip, inside, kept, lost_size,
+    };
+    use std::time::Duration;
     use windows::Win32::Foundation::RECT;
 
     const WORK: RECT = RECT {
@@ -878,6 +904,25 @@ mod tests {
         assert_eq!(grip(99, 100, 336, 6), None);
         assert_eq!(Fixed::Right(436).left(200), 236);
         assert_eq!(Fixed::Left(100).left(200), 100);
+    }
+
+    #[test]
+    fn a_lost_size_is_given_back_but_not_fought_over() {
+        // Left at the size it had at 100 % on a display back at 150 %.
+        let wanted = client_size(280., 362.67, 1.5);
+        assert_eq!(wanted, (420, 544));
+        assert!(lost_size(Some((280, 367)), wanted, None));
+        assert!(lost_size(Some((420, 367)), wanted, None));
+        assert!(!lost_size(Some(wanted), wanted, None));
+        // Hidden or minimised: there is nothing to go by.
+        assert!(!lost_size(None, wanted, None));
+        // Taken away again right after it was given back: later.
+        assert!(!lost_size(
+            Some((280, 367)),
+            wanted,
+            Some(Duration::from_millis(16))
+        ));
+        assert!(lost_size(Some((280, 367)), wanted, Some(REFIT_PAUSE)));
     }
 
     #[test]

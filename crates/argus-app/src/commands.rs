@@ -1410,7 +1410,7 @@ pub fn website_page(homepage: &str, locale: Locale, path: &str) -> String {
         Locale::RuRu => "/ru",
         Locale::TrTr => "/tr",
         Locale::UkUa => "/uk",
-        Locale::PtBr | Locale::HeIl | Locale::ArSa => "/en",
+        Locale::PtBr | Locale::ItIt | Locale::HeIl | Locale::ArSa => "/en",
     };
     format!("{}{folder}{path}", homepage.trim_end_matches('/'))
 }
@@ -1892,14 +1892,8 @@ mod tests {
 
     #[test]
     fn sensor_reboot_reminder_survives_reload_without_enabling_collection() {
-        let path = std::env::temp_dir().join(format!(
-            "argus-sensor-reboot-{}-{}.json",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let folder = crate::test_dir::TestDir::new("sensor-reboot");
+        let path = folder.path().join("settings.json");
         let sampler = Sampler::inactive();
         for resume in [false, true] {
             let store = SettingsStore::load(path.clone());
@@ -1934,7 +1928,6 @@ mod tests {
             assert!(!saved.sensor_setup_pending);
             assert_eq!(saved.kernel_sensors, resume);
         }
-        std::fs::remove_file(path).unwrap();
     }
 
     /// A process action denied with administrator rights in hand, elevated
@@ -2065,10 +2058,15 @@ mod tests {
         // Every language the website offers has its own address.
         let pages = Locale::ALL
             .iter()
-            .filter(|locale| !matches!(locale, Locale::PtBr | Locale::HeIl | Locale::ArSa))
+            .filter(|locale| {
+                !matches!(
+                    locale,
+                    Locale::PtBr | Locale::ItIt | Locale::HeIl | Locale::ArSa
+                )
+            })
             .map(|locale| website_page("https://argustask.com", *locale, "/download/"))
             .collect::<std::collections::HashSet<_>>();
-        assert_eq!(pages.len(), Locale::ALL.len() - 3);
+        assert_eq!(pages.len(), Locale::ALL.len() - 4);
         assert_eq!(
             website_page("https://argustask.com", Locale::KoKr, "/download/"),
             "https://argustask.com/ko/download/"

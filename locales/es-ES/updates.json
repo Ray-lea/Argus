@@ -42,7 +42,6 @@
     "collapseAll": "Contraer todo",
     "earlier": "Las notas de versiones anteriores están en GitHub.",
     "empty": "No hay notas de la versión para mostrar aquí; consulte los lanzamientos en GitHub.",
-    "language": "Algunas de estas notas de la versión solo están disponibles en chino.",
     "hint": "La instalación requiere permiso de administrador. Argus se cierra brevemente y se vuelve a abrir en la misma página cuando finaliza la instalación.",
     "portable": "La versión portátil no se actualiza automáticamente. Descargue la nueva versión desde la página de lanzamiento.",
     "github": "Ver en GitHub",

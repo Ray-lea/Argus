@@ -7,18 +7,23 @@
 界面中不依赖 GPUI、操作系统接口及 `argus-app` 的逻辑集中在 [`crates/argus-view-logic`](../../crates/argus-view-logic)，包括：
 
 - `model/`（`app_keys`、`core_grid`、`process_rows`、`process_tree`、`sensor_layout`、`timeline`、`user_groups`）
-- `collation`、`fonts`、`gpu_usage`、`prefs`、`units`、`update_notice`、`regional`
+- `collation`、`fonts`、`gpu_usage`、`prefs`、`update_notice`、`regional`，以及 `units` 的带单位数值（容量、速率、功耗与时长）
 - `columns` 的列定义与列偏好（`ProcessColumn`）
 - `visibility` 的系统进程筛选规则、`featured` 的关注进程匹配、`search_fold` 与 `type_ahead` 的列表搜索和直接键入，以及 `selection` 的多选（Ctrl、Shift 与全选）
+- `name_marks`（进程名称后的标记）与 `signatures`（数字签名的说明文字）
+- `cores`（处理器的核心与缓存分组，供核心选择使用）与 `rules`（规则窗口的可选程序与核心）
 - `section_search`（设置页与组件页的分组和设置项搜索）与 `inspector`（进程检查页签与导出格式）
-- `history_series`（历史曲线分桶）与 `taskbar_layout`（任务栏监控排版）
+- `history_series`（历史曲线分桶）、`held_order`（暂停排序时历史页进程表的行序）与 `taskbar_layout`（任务栏监控排版）
 - `rate_scale`（磁盘、网络吞吐量图表的纵轴上限和单位标签）
-- `disk_health_sheet`（磁盘健康评估与多表响应式 `Sheet` 布局求解）
+- `disk_health_sheet`（磁盘健康评估、介质与总线名称，以及多表响应式 `Sheet` 布局求解）
 - `monitor_projection`（桌面监控、任务栏监控与设备列表共用的仪表、曲线与设备键投影，以及读数在任务栏上的名称）与 `heat`（读数的偏高与严重等级及其持续判定）
+- `desk_blocks`（桌面监控的磁贴与矩阵各显示哪些读数、如何分配宽度）与 `treemap`（分布视图的矩形排布）
 - `reading_card`（悬停读数卡片的数据与前 5 名应用聚合）与 `sensor_gap`（内核传感器缺失原因与引导动作）
 - `value_format`（任务栏监控的数值格式：预设，按格式写出的占比、温度与速率，以及数值平滑所用的最近几次采样）
 - `page`（窗口的九个页面 `Page`：导航顺序，以及偏好、文案键与测试控制使用的名称）
 - `views`（页面内的选择：进程与连接的视图、CPU 图表的模式、设备的概览与详情页，以及各自保存的名称）
+- `hardware_report`（硬件支持报告的内容）与 `report_text`（硬件与系统文字写入报告前的处理）
+- `plugins`（语言插件核对所用的英文文案与可翻译范围）
 - `catalog::register` 界面文案目录注册
 
 平台相关能力通过注入端口接入：
@@ -27,7 +32,7 @@
 - `src-gpui/src/platform/regional.rs` 实现 `RegionalFormatProvider`。
 - `crates/argus-app/src/preferences.rs` 的 `FilePreferenceStore` 实现 `PreferenceStore`。
 
-`src-gpui` 在原路径保留同名模块，只重新导出其中的项，调用方的写法不变。需要 GPUI 或 DirectWrite 的部分留在 `src-gpui`：列对话框、筛选规则编辑、任务栏监控的 `Painter` 与 `catalog::set_locale`。
+`src-gpui` 中的 `model`、`units` 等同名模块只重新导出其中的项，其余模块由调用方直接引用 `argus_view_logic`。需要 GPUI 或 DirectWrite 的部分留在 `src-gpui`：列对话框、筛选规则编辑、任务栏监控的 `Painter` 与 `catalog::set_locale`。
 
 该 crate 不依赖 `gpui` 与 `gpui_kit`。改动其中的逻辑后，用 `cargo test -p argus-view-logic` 运行测试，只需重编这一个 crate（耗时见[构建与缓存](../development/build.md)）。
 
@@ -41,7 +46,7 @@
 
 `model/` 另以 `RowKind::Window` 表示按应用视图中的窗口行，仅保存 `Snapshot::windows` 的下标与所属进程的下标。窗口行不代表进程，`members()`、`pid()` 与 `primary_process()` 均为空，进程操作、多选（`selection::Picks`）与详情窗格会跳过此类行。
 
-各列表的排序列是该表自己的类型（`tables/sorting.rs`）：进程页用 `ProcessColumn`，服务、启动项、连接与历史页的进程表各有一个只列出可排序列的枚举，合为 `SortColumn`。四个列表页的当前顺序集中保存在 `Sorts`，切换页面不必保存和恢复；历史页进程表的顺序只保存在偏好里。表头是否可单击排序，取决于该列在本表的排序列枚举里有没有对应项。
+各列表的排序列是该表自己的类型（`tables/sorting.rs`）：进程页用 `ProcessColumn`，服务、启动项、连接与历史页的进程表各有一个只列出可排序列的枚举，合为 `SortColumn`。四个列表页的当前顺序集中保存在 `Sorts`，切换页面不必保存和恢复；历史页进程表的顺序只保存在偏好里，暂停排序时的行序记在表格缓存中（`Places`）。表头是否可单击排序，取决于该列在本表的排序列枚举里有没有对应项。
 
 `model/timeline.rs` 以强类型 `SeriesKey` 管理曲线时间线，跳过空可选传感器的键构造，并在进程突发退出或降频采样后收缩缓冲区高水位容量。`model/sensor_layout.rs` 的 `SensorFieldMask` 仅记录出现过的传感器字段而非数值，在采样短暂缺测时保留卡片结构。`frontend/leaks.rs` 从 `Snapshot::leaks` 与过滤规则计算不可变的 `LeakAnnotations` 侧表，无泄漏或关闭检测时走零分配快速路径。
 
@@ -91,7 +96,9 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 进程图标
 
-`process_icons` 按当前快照持有程序及 WebView2 宿主的原始 PNG，表格、详情窗格和规则界面共用同一份图像。解码后的 `Arc<Image>` 按 PNG 内容哈希去重并维护引用计数，前台可见期间以 LRU 保留最多 128 项解码图像与图集贴图。
+`process_icons` 按当前快照持有文件、应用包、窗口及 WebView2 宿主的原始 PNG，表格、详情窗格和规则界面共享图像。解码后的 `Arc<Image>` 按 PNG 内容哈希去重并维护引用计数，前台可见期间以 LRU 保留最多 128 项解码图像与图集贴图。
+
+表格两条绘制路径、分布图和详情面板按当前主题与设备像素尺寸选图。应用条目提供 20、32、48 像素的候选图，主题适配版本优先。切换主题或缩放后从快照重新选择，绘制时无需查询外壳。系统服务主机按服务清单区分单项和多项服务。按应用展开时，Edge 和 WebView2 子进程的工作单元类型一致且可识别时显示角色图标，其他情况沿用进程或宿主图标。
 
 主窗口隐藏或最小化时立即丢弃 GPU 与 WARP 图集贴图（配合 `IDXGIDevice3::Trim` 释放 4 MiB 多色图集页），内存中仅保留最近使用的 24 项解码缓冲以保证恢复首帧无闪烁。达到**隐藏时释放内存**时限后，`release_hidden` 清空剩余解码缓冲（主窗口更新回调内直接借用 `&mut Window` 释放）；暂停与隐藏期间仍保留快照的原始 PNG 引用。
 
@@ -122,11 +129,11 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 隐藏设备的标识
 
-`perfHiddenDevices` 与 `perfHiddenDeviceNames` 中的标识由 `argus-view-logic` 中 `monitor_projection::stable_key`（由 `performance/rail.rs` 重导出）生成：
+`perfHiddenDevices`、`perfHiddenDeviceNames` 与 `perfDeviceOrder` 中的标识由 `argus-view-logic` 的 `monitor_projection` 生成。每种设备有自己的函数：`disk_key`、`nic_key`、`gpu_key`、`npu_key` 与 `battery_key`，由 `performance/rail.rs` 重导出。标识的组成如下：
 
 - **磁盘**：总线、型号与容量。
 - **网络适配器**：适配器型号与连接名称。
-- **显卡**：名称。
+- **显卡与 NPU**：名称。
 - **电池**：名称与序列号。
 
 标识相同的设备按列表顺序追加序号。磁盘编号和适配器 LUID 随插拔顺序与重启变化，不用作标识。
@@ -205,7 +212,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 名称单元格与带标记的单元格里不响应输入的方框用 `plain` 构建（`frontend/plain.rs`）：样式通过精简的 `PlainStyled` 特征构造，布局、裁剪和填充与 `div` 一致，但不带交互状态与完整反射开销。只含一行文字的方框（名称、镜像名、分组标题）与文字合为一个布局节点（`PlainText`），名称单元格的外框与内边距框合为一个。展开按钮、开关、图标和图片仍是各自的元素。
 
-键盘移动选中行由 `TableFrame` 先于组件处理。辅助技术读取窗口、拖动列和列换位动画期间仍由组件绘制行，两种绘制逐像素相同。
+键盘移动选中行由 `TableFrame` 先于组件处理。拖动列和列换位动画期间由组件绘制行。辅助技术读取进程表格时，Argus 沿用原来的绘制路径，同时报告行和单元格。其他表格在辅助技术读取期间由组件绘制行。
 
 ### 单元格文字
 
@@ -259,7 +266,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 规则窗口
 
-`frontend/rules.rs` 管理独立的规则窗口，`rules/` 下的 `list`、`editor` 与 `programs` 分别绘制规则列表、编辑区与可添加的程序。可选程序的排序与筛选、核心选择与规则之间的换算在 `argus-view-logic` 的 `rules` 模块。
+`frontend/rules.rs` 管理独立的规则窗口，`rules/` 下的 `list`、`editor` 与 `programs` 分别绘制规则列表、编辑区与可添加的程序。可选程序的排序与筛选、核心选择与规则之间的换算在 `argus-view-logic` 的 `rules` 模块。窗口由 `tool_window.rs` 打开，与监控的编辑窗口共用：按界面缩放与屏幕确定大小和位置，并记录创建失败。
 
 - 状态保存在 `Desktop` 的 `rules` 中，窗口的视图只负责绘制；文本框属于该窗口，窗口关闭时一并释放。
 - 命令一律经主窗口发出（`in_main`），窗口提前关闭时仍能收到回复。规则窗口绘制时也读取 `Desktop`，因此 `Desktop` 以 `App::keep_in_window` 固定在主窗口中更新；否则 GPUI 会改用最后绘制它的窗口，后台任务随该窗口关闭而终止。
@@ -323,6 +330,8 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 这两处随指针变化的内容自行请求重绘：单元格提示由 `tips` 在指针停稳后请求，带动效的图标由 `icon_probe` 自带的悬停样式触发。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。
 
 ### 页面切换
+
+复杂页面有时需要更多界面元素。GPUI 的元素内存池在最外层绘制结束、元素全部释放后检查闲置的空间。连续 30 秒未用到尾部内存块时，按这段时间的最高用量回收，保留前两块供常规绘制复用。回收随绘制执行，无需单独唤醒界面线程。
 
 切换页面和性能设备时，先按目标位置布局，绘制时再滑入。页面与导航选中标记的移动都用 250 ms。从托盘恢复并打开默认页时，窗口本身刚刚出现，页面、选中标记与顶部选项卡直接就位（`FrontendAction::PageInPlace`）。
 
@@ -455,4 +464,4 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 区域重放的帧不携带辅助功能节点，这样的帧不发送树。辅助技术保留上一棵完整的树，随后补绘一帧完整画面：停顿后立即补绘，动画持续时至多每 250 ms 一次。焦点变化本身就完整重绘。
 
-辅助技术读取窗口期间，表格行由组件绘制（`NativeTable::draws_rows`），单元格以显示的文字为名称（`cell_label`）。行以名称列的文字开头，其后依次为其余各列的列名与读数，略去缺失的读数（`row_label`）；选中行在表格持有焦点时作为活动后代。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。
+进程表格直接绘制行时，在预绘制阶段按已有位置报告可见单元格（`Window::with_a11y_table_cell`），省去每格的额外布局。单元格标识由行和原始列序号确定，表格总行数包含表头和视口外的行。两条绘制路径均以显示的文字为单元格名称（`cell_label`）。行以名称列的文字开头，其后依次为其余各列的列名与读数，略去缺失的读数（`row_label`）。表格持有焦点时，选中行作为活动后代。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。

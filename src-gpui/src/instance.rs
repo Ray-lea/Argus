@@ -586,3 +586,37 @@ mod tests {
         assert!(acquire(&id, &[]).unwrap().is_some());
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    /// A message any program on the desktop can send, and arguments.
+    #[test]
+    fn fuzz_instance_messages() {
+        argus_fuzz::Fuzz::new(
+            "host-instance-messages",
+            [
+                &b"1|--hidden|--page|processes\0"[..],
+                b"4|\0",
+                b"Ctrl+Shift+Numpad1\0",
+                b"1|--after-exit|1234\0",
+            ],
+        )
+        .words(&[
+            "|",
+            "\0",
+            "+",
+            "--after-exit",
+            "Ctrl",
+            "F24",
+            "4294967295",
+            "é",
+        ])
+        .run(|input| {
+            if let Some(args) = super::decode(input) {
+                std::hint::black_box(crate::restart::parse_after_exit(&args));
+            }
+            let text = String::from_utf8_lossy(input);
+            let _ = std::hint::black_box(crate::hotkey::parse(&text));
+        });
+    }
+}

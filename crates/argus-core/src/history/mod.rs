@@ -8,8 +8,8 @@
 //! completed days into v6 (`ARGH\x06`, see `minute_v6`). Legacy `0.8` raw v3
 //! (`ARGH\x03`, see `encoding` and `checkpoints`) and merged v4 (`ARGH\x04`,
 //! see `minute`) days remain readable in place; an active UTC day opened in v3
-//! before upgrade continues in v3 until UTC midnight, while pre-0.6 v1/v2 files
-//! are ignored and restarted in v5 when encountered for today.
+//! before upgrade continues in v3 until UTC midnight. Files of any other
+//! version are neither read, merged nor written to.
 //!
 //! Wire layouts, tags, and quantization bounds live with their implementation
 //! constants in `v5`, `minute_v6`, `quant`, `encoding`, and `minute`;
@@ -46,11 +46,13 @@ mod events;
 pub use events::{HistoryEvent, HistoryEvents, HistoryTop, ResourceKind, events};
 mod options;
 pub use options::*;
+mod marker;
+mod publication;
+pub(crate) use marker::owned_directory;
 mod directory;
-pub(crate) use directory::owned_directory;
 pub use directory::{prepare_directory, remove_directory, select_directory, validate_directory};
 mod maintenance;
-pub use maintenance::{maintain, maintain_at, maintain_until};
+pub use maintenance::{maintain, maintain_at};
 mod migration;
 pub use migration::{Moved, move_records};
 mod standard_access;
@@ -91,11 +93,8 @@ pub use index::{Gap, index_memory, release_indexes_before, sweep_index_cache};
 pub use reading::{FrameProcess, HistoryFrame, ProgramCount, frame, range};
 pub use recorder::{HistoryRecorder, recent_memory, recent_size};
 pub use series::{Column, HistorySeries, SERIES_BUCKETS_MS, plot_series, series};
-pub use table::{HistoryTable, TableProcess, TableSort, table, table_sorted};
+pub use table::{HistoryTable, TableProcess, TableSort, table, table_sorted, tables_of_pid};
 pub use usage::{Breakdown, HistoryEstimate, HistoryUsage, usage, usage_with};
-#[cfg(feature = "seal-breakdown")]
-#[doc(hidden)]
-pub use writer::{reset_seal_breakdown, seal_breakdown, stage_marks, worker_phase};
 
 // The parts share their items with one another and with the modules above
 // (`use super::*`) through this module.

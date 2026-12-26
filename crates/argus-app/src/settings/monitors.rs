@@ -33,6 +33,7 @@ pub struct DesktopMonitorPatch {
     pub topmost: Option<bool>,
     pub locked: Option<bool>,
     pub click_through: Option<bool>,
+    pub card: Option<bool>,
     pub value_color_mode: Option<ColorMode>,
     pub value_color: Option<String>,
     pub opacity: Option<u8>,
@@ -126,6 +127,9 @@ impl DesktopMonitorPatch {
         if newer.click_through.is_some() {
             self.click_through = newer.click_through;
         }
+        if newer.card.is_some() {
+            self.card = newer.card;
+        }
         if newer.value_color_mode.is_some() {
             self.value_color_mode = newer.value_color_mode;
         }
@@ -200,6 +204,9 @@ impl DesktopMonitorPatch {
         if let Some(click_through) = self.click_through {
             monitor.click_through = click_through;
         }
+        if let Some(card) = self.card {
+            monitor.card = card;
+        }
         if let Some(mode) = self.value_color_mode {
             monitor.value_color_mode = mode;
         }
@@ -273,6 +280,7 @@ pub struct TaskbarMonitorPatch {
     pub value_color_mode: Option<ColorMode>,
     pub value_color: Option<Box<str>>,
     pub opacity: Option<u8>,
+    pub card: Option<bool>,
     pub display: Option<String>,
     pub format: Option<ValueFormat>,
     /// Every reading's own name, in place of those saved.
@@ -360,6 +368,9 @@ impl TaskbarMonitorPatch {
         if newer.opacity.is_some() {
             self.opacity = newer.opacity;
         }
+        if newer.card.is_some() {
+            self.card = newer.card;
+        }
         if newer.display.is_some() {
             self.display = newer.display;
         }
@@ -400,7 +411,7 @@ impl TaskbarMonitorPatch {
             monitor.order = distinct(order);
         }
         if let Some(place) = self.place {
-            monitor.place = place;
+            monitor.place = Some(place);
         }
         if let Some(offset) = self.tray_offset {
             monitor.offsets = monitor.offsets.with(TaskbarPlace::Tray, offset);
@@ -433,6 +444,9 @@ impl TaskbarMonitorPatch {
         }
         if let Some(opacity) = self.opacity {
             monitor.opacity = opacity;
+        }
+        if let Some(card) = self.card {
+            monitor.card = card;
         }
         if let Some(display) = self.display {
             monitor.display = display;
@@ -585,6 +599,40 @@ mod tests {
         assert!(monitor.titles.is_empty() && monitor.swapped.is_empty());
         assert!(monitor.wide.is_empty());
         assert_eq!(monitor.names.len(), 1);
+    }
+
+    #[test]
+    fn cards_on_hover_are_turned_off_for_one_monitor_at_a_time() {
+        use argus_core::monitors::TaskbarMonitor;
+        // Settings saved before the choice existed open them.
+        let mut desktop: DesktopMonitor = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        let mut taskbar: TaskbarMonitor = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        assert!(desktop.card && taskbar.card);
+        // A change waiting to be sent keeps it when another joins it.
+        let mut off = DesktopMonitorPatch {
+            card: Some(false),
+            ..Default::default()
+        };
+        off.merge(DesktopMonitorPatch {
+            locked: Some(true),
+            ..Default::default()
+        });
+        off.apply(&mut desktop);
+        assert!(!desktop.card && desktop.locked);
+        let mut off = TaskbarMonitorPatch::default();
+        off.merge(TaskbarMonitorPatch {
+            card: Some(false),
+            ..Default::default()
+        });
+        off.apply(&mut taskbar);
+        assert!(!taskbar.card);
+        // Other changes leave it as it is.
+        TaskbarMonitorPatch {
+            rows: Some(1),
+            ..Default::default()
+        }
+        .apply(&mut taskbar);
+        assert!(!taskbar.card);
     }
 
     #[test]

@@ -291,6 +291,10 @@
     },
     "devices": {
       "swap": "Trocar as duas leituras"
+    },
+    "card": {
+      "title": "Cartão de leitura ao passar o cursor",
+      "desc": "Enquanto o cursor permanece sobre um grupo de leituras, exibe ao lado um resumo do dispositivo e os aplicativos de maior uso. Não aparece com “Ignorar cliques” ativado."
     }
   },
   "taskbar": {
@@ -484,6 +488,10 @@
       "fromTop": "Da borda superior",
       "hint": "Arraste o monitor para movê-lo; ele se ajusta à borda e ao ponto mais distante que mostra todas as leituras. Clicar em outro lugar também conclui.",
       "done": "Concluir"
+    },
+    "card": {
+      "title": "Cartão de leitura ao passar o cursor",
+      "desc": "Enquanto o cursor permanece sobre uma leitura, exibe um resumo do dispositivo e os aplicativos de maior uso; sobre “+N”, lista as leituras não exibidas."
     }
   },
   "planned": {

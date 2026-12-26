@@ -25,6 +25,7 @@ test("installer escapes paths and carries native updater restart flags", () => {
   assert.ok(text.includes("C:\\a $$b\\argus.exe"));
   assert.ok(text.includes('!define VERSIONWITHBUILD "1.2.3.0"'));
   assert.ok(text.includes("--argus-launch-installed $R0"));
+  assert.match(text, /^ *SetCompressor \/SOLID "lzma"\n(?: *;.*\n)* *SetCompressorDictSize 32$/m);
   assert.ok(!text.includes("WebView"));
   assert.ok(!text.includes("{{"));
 });

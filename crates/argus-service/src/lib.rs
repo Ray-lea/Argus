@@ -39,13 +39,11 @@ pub use background::{NetworkClient, RuleRunner};
 pub use diagnostics::ServiceDiagnostics;
 pub use disk::DiskClient;
 pub use driver::{DriverError, ForeignDriverReason};
-pub use install::{
-    Damage, ManageServiceAction, RepairAction, ServiceState, ServiceStatus, manage, status,
-};
+pub use install::{ManageServiceAction, RepairAction, ServiceState, ServiceStatus, manage, status};
 pub use network::NetworkFrame;
 pub use protocol::{Operation, Reply, RpcOperation};
 pub use sensors::{MAX_SENSOR_POLL, SensorClient};
-pub use util::{ServiceIssue, UnsafeReason, issue_for_path};
+pub use util::{Damage, ServiceIssue, UnsafeReason, issue_for_path};
 
 pub const SERVICE_NAME: &str = if cfg!(debug_assertions) {
     "ArgusPrivilegedDev"
@@ -149,7 +147,16 @@ fn remove_for_uninstall() -> i32 {
             {
                 0
             }
-            _ => 1,
+            // The uninstaller reads the exit code alone; a script that runs
+            // this command gets the reason too.
+            Ok(s) => {
+                eprintln!("the privileged service is still installed: {:?}", s.state);
+                1
+            }
+            Err(issue) => {
+                eprintln!("the privileged service was not removed: {issue:?}");
+                1
+            }
         },
     }
 }

@@ -225,7 +225,7 @@ impl Desktop {
                                 .aria_label(row.program.name.clone())
                                 .aria_selected(picked == Some(index))
                                 .when(picked == Some(index), |line| {
-                                    line.bg(p.accent.opacity(widgets::SELECTED_TINT))
+                                    line.bg(p.accent.opacity(theme::SELECTED_TINT))
                                         .aria_active_descendant()
                                         .child(widgets::selection_mark(p.accent))
                                 })

@@ -42,7 +42,21 @@ export function sides(pair) {
 }
 
 const finite = (value) => (Number.isFinite(value) ? value : null);
-const cycles = (mark) => mark.processes.reduce((total, process) => total + (process.cpuCycles ?? 0), 0);
+
+// Each mark samples the live processes again. A PID can also be reused.
+function cycleDelta(before, after) {
+  if (!before?.processes.length || before.processes.length !== after?.processes.length) return null;
+  const starts = new Map(before.processes.map((process) => [process.pid, process]));
+  let total = 0;
+  for (const { pid, created, cpuCycles } of after.processes) {
+    const start = starts.get(pid);
+    if (!start || start.created !== created) return null;
+    if (!Number.isFinite(start.cpuCycles) || !Number.isFinite(cpuCycles)) return null;
+    total += cpuCycles - start.cpuCycles;
+    starts.delete(pid);
+  }
+  return total;
+}
 
 // PDH reports one instance per process and adapter. A missing counter or
 // failed read must stay distinct from a valid zero on a software device.
@@ -77,7 +91,7 @@ export function phaseFigures(result) {
   return result.summaries.map((summary) => {
     const before = marks.get(`${summary.tag}-begin`);
     const after = marks.get(`${summary.tag}-end`);
-    const spent = before && after ? cycles(after) - cycles(before) : null;
+    const spent = cycleDelta(before, after);
     const frames = summary.observedFrames;
     const drawn = before && after ? draws.filter((event) => event.atQpc >= before.qpc100ns && event.atQpc <= after.qpc100ns).map((event) => event.totalUs / 1000).sort((a, b) => a - b) : [];
     return {
@@ -169,8 +183,10 @@ export function format(report) {
       }
       const all = row.pairs > 1 ? "all " : "";
       const agreement = row.lower === row.pairs ? `${all}lower` : row.higher === row.pairs ? `${all}higher` : row.lower + row.higher === 0 ? "equal" : `${row.lower} lower, ${row.higher} higher`;
+      // "all lower" covers only the pairs that have this figure on both sides.
+      const partial = row.pairs < pairs ? ` (${row.pairs} of ${pairs})` : "";
       lines.push(
-        `  ${name.padEnd(22)}${row.base.toFixed(digits).padStart(10)}${row.new.toFixed(digits).padStart(10)}${percent(row.change).padStart(9)}  ${`${percent(row.least)} … ${percent(row.most)}`.padEnd(17)}${agreement}`,
+        `  ${name.padEnd(22)}${row.base.toFixed(digits).padStart(10)}${row.new.toFixed(digits).padStart(10)}${percent(row.change).padStart(9)}  ${`${percent(row.least)} … ${percent(row.most)}`.padEnd(17)}${agreement}${partial}`,
       );
     }
   }

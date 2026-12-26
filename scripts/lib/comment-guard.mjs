@@ -60,6 +60,7 @@ const SAVE = [
   new RegExp(String.raw`\.downloadfile(?:async|taskasync)?\s*\([^,\n]*,\s*${PATH}`, "g"),
 ];
 
+// Not RegExp.escape: comment-guard.yml runs this with the runner's own Node, which may be older than ours.
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Whether a download's operand names something: not left out (`...`), not a placeholder (`URL`). */

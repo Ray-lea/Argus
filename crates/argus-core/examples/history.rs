@@ -2,8 +2,7 @@
 //! cargo +stable-x86_64-pc-windows-msvc run -p argus-core --example history --release -- 60 [--month | --merge-day]
 //! `--trace <file>` records a captured trace instead and measures its writes, merge, reopen
 //! and queries (options: `--all-procs`, `--breakdown`, `--size-only`, `--merge-day`,
-//! `--cadence <s>`, `--frame-gap-ms <ms>`, `--diag`; `--stage-dump <file>` needs
-//! `--features seal-breakdown`).
+//! `--cadence <s>`, `--frame-gap-ms <ms>`, `--diag`).
 #[path = "history/files.rs"]
 mod files;
 #[path = "history/sim.rs"]
@@ -39,32 +38,11 @@ const KEYS: [&str; 8] = [
 struct CountingAlloc;
 static HEAP_BYTES: AtomicIsize = AtomicIsize::new(0);
 static PEAK_HEAP_BYTES: AtomicIsize = AtomicIsize::new(0);
-/// The highest heap seen during each worker phase (`history::worker_phase`).
-#[cfg(feature = "seal-breakdown")]
-static PHASE_PEAK: [AtomicIsize; 16] = [const { AtomicIsize::new(0) }; 16];
-/// The most the heap grew within one stay in each worker phase, from where it was when the
-/// phase began (as far as allocations show it).
-#[cfg(feature = "seal-breakdown")]
-static PHASE_RISE: [AtomicIsize; 16] = [const { AtomicIsize::new(0) }; 16];
-#[cfg(feature = "seal-breakdown")]
-static PHASE_SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-#[cfg(feature = "seal-breakdown")]
-static PHASE_ENTRY: AtomicIsize = AtomicIsize::new(0);
 
 #[inline]
 fn record_heap_add(delta: isize) {
-    let prev = HEAP_BYTES.fetch_add(delta, Ordering::Relaxed);
-    let cur = prev + delta;
+    let cur = HEAP_BYTES.fetch_add(delta, Ordering::Relaxed) + delta;
     if delta > 0 {
-        #[cfg(feature = "seal-breakdown")]
-        {
-            let ph = (history::worker_phase() as usize).min(15);
-            PHASE_PEAK[ph].fetch_max(cur, Ordering::Relaxed);
-            if PHASE_SEEN.swap(ph as u64, Ordering::Relaxed) != ph as u64 {
-                PHASE_ENTRY.store(prev, Ordering::Relaxed);
-            }
-            PHASE_RISE[ph].fetch_max(cur - PHASE_ENTRY.load(Ordering::Relaxed), Ordering::Relaxed);
-        }
         PEAK_HEAP_BYTES.fetch_max(cur, Ordering::Relaxed);
     }
 }
@@ -107,16 +85,6 @@ fn heap_bytes() -> usize {
 fn reset_peak_heap() -> usize {
     let cur = HEAP_BYTES.load(Ordering::Relaxed).max(0);
     PEAK_HEAP_BYTES.store(cur, Ordering::Relaxed);
-    #[cfg(feature = "seal-breakdown")]
-    {
-        for p in &PHASE_PEAK {
-            p.store(cur, Ordering::Relaxed);
-        }
-        for p in &PHASE_RISE {
-            p.store(0, Ordering::Relaxed);
-        }
-        PHASE_ENTRY.store(cur, Ordering::Relaxed);
-    }
     cur as usize
 }
 
@@ -149,44 +117,6 @@ fn recording(all_procs: bool) -> Recording {
         groups: RecordGroups::default(),
         processes: if all_procs { 0 } else { 20 },
     }
-}
-
-/// The sampler stages that ended since `start` (`history::stage_marks`), as
-/// `slot:µs` in the order they ran, each the time since the previous one.
-/// Slots 15 and 16 are the worker's last seal start and end: `W` marks a seal
-/// running when the call began, `w` one that began during the call.
-#[cfg(feature = "seal-breakdown")]
-fn stage_summary((start, before): (u64, [u64; 32])) -> String {
-    let (_, marks) = history::stage_marks();
-    let mut out = String::new();
-    if before[15] > before[16] {
-        out.push_str(" W");
-    } else if marks[15] >= start {
-        out.push_str(" w");
-    }
-    let mut ended: Vec<(usize, u64)> = marks
-        .iter()
-        .enumerate()
-        .filter(|&(i, &t)| t >= start && i < 15)
-        .map(|(i, &t)| (i, t))
-        .collect();
-    ended.sort_by_key(|&(_, t)| t);
-    let mut prev = start;
-    for (slot, t) in ended {
-        out.push_str(&format!(" {slot}:{}", (t - prev) / 1000));
-        prev = t;
-    }
-    out
-}
-
-#[cfg(feature = "seal-breakdown")]
-fn print_phase_heaps(label: &str, by_phase: &[AtomicIsize; 16]) {
-    let text: Vec<String> = by_phase
-        .iter()
-        .enumerate()
-        .map(|(i, p)| format!("{i}:{}", p.load(Ordering::Relaxed)))
-        .collect();
-    println!("breakdown [{label}]: {}", text.join(" "));
 }
 
 /// Median, p95 and largest of `values` (sorted here), in µs.
@@ -272,7 +202,8 @@ fn usage(dir: &Path, recording: Recording) -> history::HistoryUsage {
 }
 
 /// Times the queries of the History page over the 30 days before `end`: curves over three
-/// spans, every channel, the process table (from `table_from`) and the channel catalog.
+/// spans, every channel, the process table (from `table_from`), one process's trends over
+/// the same range (as AI access asks for them) and the channel catalog.
 /// Returns the channel keys, which the trace counts in its resident heap.
 fn bench_queries(
     dir: &Path,
@@ -299,7 +230,12 @@ fn bench_queries(
     print!("table 30d, 96 bins: ");
     let t = measure(|| history::table(dir, table_from, end, "disk", 96));
     println!("{} instances, {} ms", t.processes.len(), t.recorded);
+    let pid = t.processes.first().map_or(0, |p| p.pid);
     drop(t);
+    print!("one process 30d, 5 trends, 200 bins: ");
+    let trends = ["cpu", "mem", "disk", "net", "gpu"];
+    let bin = (end - table_from).unsigned_abs().div_ceil(200);
+    measure(|| history::tables_of_pid(dir, table_from, end, &trends, bin, pid));
     print!("table 30d, cropped boundaries, 97 bins: ");
     measure(|| history::table(dir, table_from + 1234, end - 2345, "cpu", 97));
     print!("channel catalog 30d: ");
@@ -425,14 +361,6 @@ fn run_trace(root: &Path, trace_path: &str, all_procs: bool, merge_only: bool) -
     let frame_gap_ms = option::<u64>("--frame-gap-ms").filter(|&v| v > 0);
     let dir = history::prepare_directory(&root.join("trace-day"), None)?;
 
-    // Instrumented builds only, allocated up front so the peak below leaves them out
-    // (except the stage texts themselves, a few dozen KiB).
-    #[cfg(feature = "seal-breakdown")]
-    let mut stage_texts: Vec<String> = Vec::with_capacity(snaps.len() / 4);
-    #[cfg(feature = "seal-breakdown")]
-    let mut frame_heaps: Vec<(usize, usize)> = Vec::with_capacity(snaps.len() / 4);
-    #[cfg(feature = "seal-breakdown")]
-    history::reset_seal_breakdown();
     let heap_before_rec = reset_peak_heap();
     let write_before = process_write_bytes();
     let mut rec = HistoryRecorder::new(dir.clone());
@@ -451,8 +379,6 @@ fn run_trace(root: &Path, trace_path: &str, all_procs: bool, merge_only: bool) -
     let mut hwm_info: (usize, usize, usize) = (0, 0, 0);
 
     for (idx, s) in snaps.iter().enumerate() {
-        #[cfg(feature = "seal-breakdown")]
-        let stage_start = history::stage_marks();
         let t = Instant::now();
         rec.record(s);
         let cost = t.elapsed().as_secs_f64() * 1e6;
@@ -464,11 +390,6 @@ fn run_trace(root: &Path, trace_path: &str, all_procs: bool, merge_only: bool) -
             frame_idx += 1;
             writes.push(cost);
             write_spikes.push((cost, frame_idx, s.timestamp - first_ts));
-            #[cfg(feature = "seal-breakdown")]
-            {
-                stage_texts.push(stage_summary(stage_start));
-                frame_heaps.push((frame_idx, heap_bytes().saturating_sub(heap_before_rec)));
-            }
             heap_after_warm.get_or_insert_with(heap_bytes);
         } else if last != 0 {
             samples.push(cost);
@@ -528,33 +449,6 @@ fn run_trace(root: &Path, trace_path: &str, all_procs: bool, merge_only: bool) -
             print!(" f#{fidx}@{:.0}s={us:.0}us", *rel_ms as f64 / 1e3);
         }
         println!();
-        #[cfg(feature = "seal-breakdown")]
-        {
-            for (us, fidx, _) in write_spikes.iter().take(10) {
-                println!("  stages f#{fidx} ({us:.0}us): {}", stage_texts[fidx - 1]);
-            }
-            // Every frame, slowest first: index, offset (ms), cost (µs), heap after it, stages.
-            if let Some(path) = option::<PathBuf>("--stage-dump") {
-                let mut text = String::new();
-                for (us, fidx, rel_ms) in &write_spikes {
-                    let heap = frame_heaps.get(fidx - 1).map_or(0, |h| h.1);
-                    let stages = &stage_texts[fidx - 1];
-                    text.push_str(&format!("{fidx}\t{rel_ms}\t{us:.0}\t{heap}\t{stages}\n"));
-                }
-                let _ = fs::write(path, text);
-            }
-            let near = |f: usize| {
-                [hwm_info.2, 180, 360, 540]
-                    .iter()
-                    .any(|&c| f + 3 >= c && f <= c + 2)
-            };
-            let line: Vec<String> = frame_heaps
-                .iter()
-                .filter(|(f, _)| near(*f))
-                .map(|(f, h)| format!("f#{f}={h}"))
-                .collect();
-            println!("  heap after frames: {}", line.join(" "));
-        }
     }
     if let Some((live_only, total_rec, meta)) = heap_at_10m {
         println!(
@@ -566,13 +460,6 @@ fn run_trace(root: &Path, trace_path: &str, all_procs: bool, merge_only: bool) -
             "breakdown [peak-heap]: hwm_during_loop={}B (snap#{}, f#{}), before_drop={}B, after_drop={}B",
             hwm_info.0, hwm_info.1, hwm_info.2, peak_before_drop, peak_recorder_heap
         );
-        // Seal stage timings need `--features seal-breakdown`; they are not public API.
-        #[cfg(feature = "seal-breakdown")]
-        {
-            println!("breakdown [seal-stages]: {}", history::seal_breakdown());
-            print_phase_heaps("phase-peak", &PHASE_PEAK);
-            print_phase_heaps("phase-rise", &PHASE_RISE);
-        }
     }
 
     let u = usage(&dir, recording);

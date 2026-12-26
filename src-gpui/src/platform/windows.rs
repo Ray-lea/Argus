@@ -278,6 +278,17 @@ fn window_station_check(
     }
 }
 
+/// The logon session this process runs in; none when Windows does not say.
+pub(crate) fn logon_session() -> Option<u32> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn ProcessIdToSessionId(pid: u32, session: *mut u32) -> i32;
+    }
+
+    let mut session = 0u32;
+    (unsafe { ProcessIdToSessionId(std::process::id(), &mut session) } != 0).then_some(session)
+}
+
 /// Checks whether this process's window station can display desktop windows
 /// (`WSF_VISIBLE`). Services, OpenSSH logins and non-interactive scheduled
 /// tasks run in Session 0 without a visible window station.
@@ -287,14 +298,7 @@ pub(crate) fn require_interactive_desktop() -> Result<(), NonInteractiveSession>
         GetProcessWindowStation, GetUserObjectInformationW, UOI_FLAGS, USEROBJECTFLAGS,
     };
 
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn ProcessIdToSessionId(pid: u32, session: *mut u32) -> i32;
-    }
-
-    let mut session = 0u32;
-    let session_id =
-        (unsafe { ProcessIdToSessionId(std::process::id(), &mut session) } != 0).then_some(session);
+    let session_id = logon_session();
     let station_flags = unsafe { GetProcessWindowStation() }
         .ok()
         .and_then(|station| {

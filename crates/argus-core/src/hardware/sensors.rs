@@ -1526,31 +1526,21 @@ mod tests {
         }
     }
 
-    /// An Energy Meter whose reads report 40 W, then 10 W. The second read
-    /// waits for `release`, any third for `hold` (or for either to drop).
+    /// An Energy Meter whose reads report 40 W, then 10 W. How long its
+    /// provider blocks is up to the test (`hold_replies`); a poll that waits
+    /// for a reply until then waits as long as the worker takes.
     #[cfg(windows)]
-    fn gated_meter(
-        release: std::sync::mpsc::Receiver<()>,
-        hold: std::sync::mpsc::Receiver<()>,
-    ) -> worker::BoundedWorker<i64, (i64, CpuPower)> {
-        use std::time::Duration;
+    fn energy_meter() -> worker::BoundedWorker<i64, (i64, CpuPower)> {
+        const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
         worker::BoundedWorker::spawn_with_limits(
             "test-energy-history",
             "energy-history",
-            Duration::from_secs(2),
-            Duration::from_millis(200),
-            Duration::from_secs(10),
+            PATIENCE,
+            PATIENCE,
+            PATIENCE,
             || Some(0u32),
             move |reads, request_ms| {
                 *reads += 1;
-                let gate = match *reads {
-                    2 => Some(&release),
-                    3 => Some(&hold),
-                    _ => None,
-                };
-                if let Some(gate) = gate {
-                    let _ = gate.recv_timeout(Duration::from_secs(10));
-                }
                 let package = Some(if *reads == 1 { 40.0 } else { 10.0 });
                 worker::SampleOutcome::keep(Some((
                     request_ms,
@@ -1593,24 +1583,9 @@ mod tests {
         dir
     }
 
-    /// Samples from `from`, `step` apart, until the view shows the 10 W
-    /// reading.
+    /// How long a poll waits for the provider once it blocks.
     #[cfg(windows)]
-    fn record_until_recovered(
-        meter: &mut worker::BoundedWorker<i64, (i64, CpuPower)>,
-        history: &mut crate::history::HistoryRecorder,
-        from: i64,
-        step: i64,
-    ) -> Vec<Option<f32>> {
-        let mut shown = Vec::new();
-        while shown.last() != Some(&Some(10.0)) {
-            assert!(shown.len() < 20, "the provider never recovered: {shown:?}");
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            let at = from + shown.len() as i64 * step;
-            shown.push(record_meter_sample(meter, history, at));
-        }
-        shown
-    }
+    const BLOCKED_WAIT: std::time::Duration = std::time::Duration::from_millis(10);
 
     /// A fast Energy Meter reading, then a provider that blocks for a few
     /// samples, then a new reading: the view shows the first reading all
@@ -1619,28 +1594,23 @@ mod tests {
     #[test]
     fn one_meter_reading_counts_once_in_history_while_the_provider_blocks() {
         use crate::history::{FRAME_MS, HistoryRecorder};
-        let (release, gate) = std::sync::mpsc::channel();
-        let (_hold, held) = std::sync::mpsc::channel();
-        let mut meter = gated_meter(gate, held);
+        let mut meter = energy_meter();
         let dir = meter_history_dir("meter-history");
         let mut history = HistoryRecorder::new(dir.clone());
         // Samples 200 ms apart from the start of a history frame.
         let start = 20_737 * 86_400_000;
-        let mut shown: Vec<_> = (0..4)
-            .map(|i| record_meter_sample(&mut meter, &mut history, start + i * 200))
-            .collect();
-        release.send(()).unwrap();
-        shown.extend(record_until_recovered(
-            &mut meter,
-            &mut history,
-            start + 800,
-            200,
-        ));
+        let mut shown = vec![record_meter_sample(&mut meter, &mut history, start)];
+        let provider = meter.hold_replies(BLOCKED_WAIT);
+        shown
+            .extend((1..4).map(|i| record_meter_sample(&mut meter, &mut history, start + i * 200)));
+        provider.deliver();
+        shown
+            .extend((4..6).map(|i| record_meter_sample(&mut meter, &mut history, start + i * 200)));
         // A sample in the next frame closes this one.
         record_meter_sample(&mut meter, &mut history, start + FRAME_MS);
         drop(history);
         assert_eq!(shown[..4], [Some(40.0); 4]);
-        assert!(shown[4..shown.len() - 1].iter().all(|w| *w == Some(40.0)));
+        assert_eq!(shown[4..], [Some(10.0); 2]);
         let frame = crate::history::frame(&dir, start).unwrap();
         // The mean of the two readings, however long the first one stayed.
         assert_eq!(frame.system["cpuPower"], Some(25.0));
@@ -1654,26 +1624,21 @@ mod tests {
     #[test]
     fn a_meter_reply_picked_up_a_frame_late_is_only_shown() {
         use crate::history::{FRAME_MS, HistoryRecorder};
-        let (release, gate) = std::sync::mpsc::channel();
-        let (hold, held) = std::sync::mpsc::channel::<()>();
-        let mut meter = gated_meter(gate, held);
+        let mut meter = energy_meter();
         let dir = meter_history_dir("meter-late-history");
         let mut history = HistoryRecorder::new(dir.clone());
         let start = 20_737 * 86_400_000;
-        let mut shown = vec![
-            record_meter_sample(&mut meter, &mut history, start),
-            // The second read blocks past this sample.
-            record_meter_sample(&mut meter, &mut history, start + FRAME_MS),
-        ];
-        release.send(()).unwrap();
-        shown.extend(record_until_recovered(
+        let mut shown = vec![record_meter_sample(&mut meter, &mut history, start)];
+        let provider = meter.hold_replies(BLOCKED_WAIT);
+        // The second read blocks past this sample.
+        shown.push(record_meter_sample(
             &mut meter,
             &mut history,
-            start + 2 * FRAME_MS,
-            200,
+            start + FRAME_MS,
         ));
-        // The third read blocks: the next frames only repeat the second.
-        for frame in 3..5 {
+        provider.deliver();
+        // The third read blocks: the later frames only repeat the second.
+        for frame in 2..5 {
             shown.push(record_meter_sample(
                 &mut meter,
                 &mut history,
@@ -1681,9 +1646,8 @@ mod tests {
             ));
         }
         drop(history);
-        drop(hold);
         assert_eq!(shown[..2], [Some(40.0); 2]);
-        assert_eq!(shown[shown.len() - 3..], [Some(10.0); 3]);
+        assert_eq!(shown[2..], [Some(10.0); 3]);
         let recorded = |frame: i64| {
             let frame = crate::history::frame(&dir, start + frame * FRAME_MS).unwrap();
             frame.system.get("cpuPower").copied().flatten()

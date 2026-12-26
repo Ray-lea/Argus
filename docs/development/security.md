@@ -4,7 +4,7 @@
 
 ## 工具链与依赖
 
-`Cargo.toml`、`.node-version` 与 `package.json` 声明工具链版本，`Cargo.lock` 和 `pnpm-lock.yaml` 锁定依赖。`pnpm check:security` 检查依赖漏洞。
+`Cargo.toml`、`.rust-version`、`.node-version` 与 `package.json` 声明工具链版本，`Cargo.lock` 和 `pnpm-lock.yaml` 锁定依赖。`pnpm check:security` 检查依赖漏洞。
 
 升级依赖后，依次完成以下步骤：
 
@@ -48,7 +48,7 @@
 
 ## 停维护依赖的后续迁移
 
-2026-11-06 核对了以下 Windows 构建中的间接依赖。v0.4.0 暂缓替换，保留常规审计中的维护提示；后续迁移需复核组件接口、文字与图标绘制、输入交互及资源开销。
+2026-11-06 核对了以下 Windows 构建中的间接依赖。当时暂缓替换，保留常规审计中的维护提示。后续迁移需复核组件接口、文字与图标绘制、输入交互及资源开销。
 
 | 依赖 | 当前引入路径 | 维护公告 | 后续方向 |
 | --- | --- | --- | --- |

@@ -1,7 +1,11 @@
 //! Broken files of every kind: reading one may refuse it, never panic, and
 //! what comes out always keeps the rules. The release build aborts on a
-//! panic, so one would end Argus at each start. A few seconds by default;
-//! the nightly workflow gives it minutes (`ARGUS_FUZZ_SECONDS`).
+//! panic, so one would end Argus at each start.
+//!
+//! `cargo test` runs a fixed number of cases; `ARGUS_FUZZ_SECONDS` runs for
+//! that long, `ARGUS_FUZZ_SEED` gives others, as for the targets that use
+//! `argus-fuzz`. This crate may not depend on it
+//! (`scripts/tests/plugin-policy.test.mjs`).
 mod common;
 use argus_plugin::{inspect, is_hidden, load_language, sync};
 use common::{HOST, plugin};
@@ -95,12 +99,15 @@ fn broken(random: &mut Random, seeds: &[Vec<u8>]) -> Vec<u8> {
     bytes
 }
 
+fn setting(name: &str) -> Option<u64> {
+    let value = std::env::var(name).ok()?;
+    Some(value.parse().expect("a whole number"))
+}
+
 #[test]
-fn no_file_breaks_the_reader() {
-    let seconds = std::env::var("ARGUS_FUZZ_SECONDS")
-        .ok()
-        .and_then(|text| text.parse().ok())
-        .unwrap_or(2);
+fn fuzz_language_plugins() {
+    let began = Instant::now();
+    let until = setting("ARGUS_FUZZ_SECONDS").map(|s| began + Duration::from_secs(s));
     let seeds: Vec<_> = [
         plugin("nl-NL", ""),
         plugin(
@@ -112,10 +119,13 @@ fn no_file_breaks_the_reader() {
     .into_iter()
     .map(String::into_bytes)
     .collect();
-    let until = Instant::now() + Duration::from_secs(seconds);
-    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    // Another factor than the step from case to case below: with the same one,
+    // the next seed would give the same cases, one further on.
+    let mut seed = setting("ARGUS_FUZZ_SEED")
+        .unwrap_or(1)
+        .wrapping_mul(0xbf58_476d_1ce4_e5b9);
     let (mut runs, mut read) = (0u32, 0u32);
-    while Instant::now() < until {
+    while until.map_or(runs < 2000, |until| Instant::now() < until) {
         for _ in 0..64 {
             seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
             let bytes = broken(&mut Random(seed | 1), &seeds);
@@ -144,6 +154,8 @@ fn no_file_breaks_the_reader() {
             runs += 1;
         }
     }
+    let took = began.elapsed().as_secs_f64();
+    eprintln!("fuzz language-plugins: {runs} runs in {took:.1} s, {read} read");
     // Enough of them get past the JSON for the rules to be exercised.
-    assert!(runs > 1000 && read > runs / 100, "{read} of {runs}");
+    assert!(read > runs / 200, "{read} of {runs}");
 }

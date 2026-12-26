@@ -203,6 +203,7 @@
 | `taskbarCardWheel` | 如同在列出未显示读数的卡片的列表上滚动鼠标滚轮 |
 | `taskbarCardMenu` | 打开或关闭读数卡片中某一应用的菜单 |
 | `taskbarHover` | 如同指针移到任务栏监控的某项读数或“+N”上，或离开监控 |
+| `desktopUnseen` | 如同会话锁定或显示器关闭，停止绘制所有窗口，或恢复绘制 |
 | `nativeResize` | 同步调整主窗口的原生客户区；仅模拟快照 |
 | `restoreWindow` | 写入窗口位置并经正式的恢复路径应用；仅模拟快照 |
 | `pickWindow` | 驱动页面栏的窗口拾取状态或注入一次拾取结果；仅模拟快照 |
@@ -212,24 +213,26 @@
 - `desktopMonitor`、`taskbarMonitor`：经组件页使用的 `set_desktop_monitor`、`set_taskbar_monitor` 修改设置。值如 `{ "enabled": true }`、`{ "metrics": ["cpu", "network"] }`、`{ "opacity": 70 }`。模拟快照下同样执行，只改变测试实例自身的设置与窗口。
 - `taskbarMonitor` 的 `format` 整体替换任务栏监控的数值格式，未写的项取默认值，如 `{ "format": { "brief": true, "average": 3 } }`。
 - `taskbarMonitor` 的 `names` 整体替换各读数在任务栏上的名称，按读数的保存写法为键，如 `{ "names": { "cpuTemperature": "核心" } }`。名称与在名称框中输入时同样整理：去掉首尾空白，最多 12 个字符；空名称与无法识别的读数被舍去。
+- `taskbarMonitor` 的 `place` 为 `tray`（托盘旁）或 `start`（任务栏左侧）。未设定时，替身任务栏如同按钮居中的 Windows 11 任务栏，监控位于任务栏左侧；核对托盘旁的画面时须写明 `tray`。
 - `taskbarMonitor` 的 `trayOffset`、`startOffset` 分别设定托盘旁与任务栏左侧的偏移，100% 缩放下的像素，最大 4000，如 `{ "trayOffset": 120 }`。
 - `thresholds`：如同在组件页的阈值表中修改，经 `set_thresholds` 保存，表中的输入框随之显示新值。值如 `{ "limits": { "cpu": { "high": 30, "critical": 60, "hold": 3 } } }`；某项读数的值为 `null` 时恢复其默认值，`{ "reset": true }` 恢复全部默认值。`hold` 只能取 0、3、5 或 10，读数名称或取值无效时测试实例中止。模拟快照下同样执行。
 - `desktopMonitor` 的 `graphs`、`widen`、`retitle` 逐个设备组修改磁贴的图形、双倍宽度与标题，不影响未写出的组。键为 `cpu`、`memory` 等，指定设备时如 `gpu@<设备>`；`graphs` 与 `retitle` 的值为 `null` 时恢复默认。
 - `desktopMonitor` 的 `rename`、`swap` 逐项修改读数的名称与一对速率的先后，键为读数的保存写法。一对速率的第二项前加 `+`，如 `{ "rename": { "network": "收", "+network": "发" } }`；`rename` 的值为 `null` 时恢复默认。
 - `desktopMonitorMenu`：`topmost`、`locked`、`hide` 或 `look:tiles`、`look:matrix`、`look:list`、`look:curves`、`look:gauges`、`look:strip`。
 - `desktopMonitorStretch`：`{ "edge": "left" | "right", "width", "done" }`，如同把小窗口的左或右边缘拖到使其宽 `width` 物理像素处；`done` 为 `true` 时如同松开，宽度贴合后保存。
-- `desktopCard`：组的第一项读数的保存写法（如 `cpu`、`memory`），如同指针停在桌面监控的该组上，在小窗口旁打开其设备的读数卡片。其余与 `taskbarCard` 相同：不取得前台，已有监控的卡片时就地换为新的，没有卡片的组使卡片关闭。`false` 如同在小窗口上按下鼠标按键，关闭卡片。监控未显示该组时测试实例中止。
+- `desktopCard`：组的第一项读数的保存写法（如 `cpu`、`memory`），如同指针停在桌面监控的该组上，在小窗口旁打开其设备的读数卡片。其余与 `taskbarCard` 相同：不取得前台，已有监控的卡片时就地换为新的，没有卡片的组使卡片关闭。`false` 如同在小窗口上按下鼠标按键，关闭卡片。`desktopMonitor` 的 `card` 为 `false` 时各组均按没有卡片处理。监控未显示该组时测试实例中止。
 - `taskbarPanelDrag`：`[[列表, 部分, 项], [列表, 部分, 项], 比例]`。从第一项的中心按下，分八步移到第二项高度的该比例处后松开；面板须已打开。
 - `taskbarDisplays`：`[{ "key", "name", "primary", "rect" }, …]`。组件页与面板列出这些显示器，任务栏监控为每台显示器建一条替身任务栏；空数组恢复系统的显示器。显示器改变时，主显示器的替身任务栏保留并改属新的主显示器，其余重建。
 - `taskbarEdge`：`bottom`（默认）、`top`、`left` 或 `right`，任务栏监控随之附着；其他值使测试实例中止。左右两侧为垂直任务栏，托盘在底部，隐藏的 `Start` 窗口在中部偏上（按钮居中时从那里开始）。
 - `taskbarLength`：替身任务栏沿所在边的长度，逻辑像素，取 200–4000；`null` 恢复原长，即显示器的长度，水平时最长 1280，垂直时最长 900。替身任务栏过短时，任务栏监控只显示放得下的读数。
-- `taskbarCard`：如同指针停在任务栏监控上，打开卡片而不取得前台；另有浮层显示时不打开，已有任务栏监控的卡片时就地换为新的。`false` 关闭卡片。测试实例不接收系统的指针，真实的停留不会打开卡片。
+- `taskbarCard`：如同指针停在任务栏监控上，打开卡片而不取得前台；另有浮层显示时不打开，已有任务栏监控的卡片时就地换为新的。`false` 关闭卡片。`taskbarMonitor` 的 `card` 为 `false` 时，读数与“+N”均按没有卡片处理。测试实例不接收系统的指针，真实的停留不会打开卡片。
   - 读数的保存写法（如 `cpu`、`network`）：在该读数所在的块（相邻、同一设备的读数）上方打开其设备的读数卡片。读数未显示时对齐整个监控，没有卡片的读数（电池、正常运行时间）使卡片关闭。卡片已打开且换到别处时，按真实的指针一样滑到新位置。
   - `true`：在“+N”上方打开列出未显示读数的卡片，没有未显示的读数时不打开。
 - `taskbarWork`：`taskbarCard` 打开的卡片与 `taskbarPanel` 打开的面板所在工作区的高度，逻辑像素，取 200–4000；保留工作区靠任务栏的一边（任务栏在顶部时为上边，其余为下边），不超过显示器的工作区。卡片能放下多少读数、面板是否需要滚动由此与运行测试的显示器无关。`null` 恢复显示器的工作区。
 - `taskbarCardWheel`：行数，如同指针在列出未显示读数的卡片的列表中部转动鼠标滚轮，负数向下；该卡片未显示时测试实例中止。
 - `taskbarCardMenu`：读数卡片中应用的序号（从 0 起），如同单击该行的“⋯”，打开其菜单；`null` 关闭菜单。
-- `taskbarHover`：读数的保存写法（如 `cpu`）或 `true`（“+N”），如同指针移到该处：有卡片的读数连同所在的块与“+N”点亮，电池与正常运行时间不点亮。`false` 如同指针离开监控。只改变监控的画面，不打开卡片（卡片用 `taskbarCard`）；监控隐藏后重新显示时恢复为未点亮。
+- `taskbarHover`：读数的保存写法（如 `cpu`）或 `true`（“+N”），如同指针移到该处：有卡片的读数连同所在的块与“+N”点亮，电池与正常运行时间不点亮，`taskbarMonitor` 的 `card` 为 `false` 时均不点亮。`false` 如同指针离开监控。只改变监控的画面，不打开卡片（卡片用 `taskbarCard`）；监控隐藏后重新显示时恢复为未点亮。
+- `desktopUnseen`：`true` 停止绘制，`false` 恢复。测试实例不跟随系统的锁屏与熄屏通知，开发机锁屏时步骤照常运行。停止期间，采样与其他控制照常处理，画面不更新。
 - `nativeResize`：`[宽, 高]`，逻辑像素，各 64–8192。
 - `restoreWindow`：`{ "rect": [左, 上, 右, 下], "maximized" }`，主窗口须仍处于隐藏。
 - `pickWindow`：`start`（或 `true`）、`cancel`（或 `false`）、`clicked`，或 `{ "pid", "createTime"? }`。模拟快照不启用原生鼠标捕获与窗口置底，由此核对准星按钮状态、单击提示及跨页定位行为。
@@ -341,6 +344,7 @@
 | `treemap` | 分布视图的度量（`mode`）、图的尺寸（`panel`）、各块（`blocks`）与悬停卡片所指的块（`card`），其他视图为 `null` |
 | `visibility` | 当前页的**隐藏系统进程**是否开启，以及列表中进程的 PID |
 | `userGroups` | 按用户分组的方式、是否已分组、各会话的用户与分组标题 |
+| `typeGroups` | 按类型分组的方式（`auto`/`on`/`off`）与当前显示的分类标题（键、标题、条目数与展开状态） |
 | `vitals` | 进程页概况带是否显示、高度（`height`）、目标高度（`target`）与过渡是否结束（`settled`，见 [取整](#单位与模拟快照的取值)） |
 | `dialog` | 最上层对话框的种类、标题、位置与滚动，没有对话框时为 `null`；核心选择对话框另有 `cores`：限制方式、所选编号、能否应用与将提交的更改 |
 | `toasts` | 正在显示的通知文字 |
@@ -398,7 +402,7 @@
 
 ### 规则窗口、监控、托盘与历史页字段
 
-`rules`、`editor`、`monitors`、`tray` 与 `history.pickerState` 导出规则窗口、监控的编辑窗口、监控、托盘浮层与历史范围对话框的诊断状态。完整字段定义见 `src-gpui/src/frontend/inspect.rs`（以及 `shell/taskbar.rs` 的投影），常用组摘要如下：
+`rules`、`editor`、`monitors`、`tray` 与 `history.pickerState` 导出规则窗口、监控的编辑窗口、监控、托盘浮层与历史范围对话框的诊断状态。报告由 `src-gpui/src/frontend/test_control/report.rs` 汇总，各组的完整字段见其中调用的函数。常用组摘要如下：
 
 | 组 | 主要字段 |
 | --- | --- |
@@ -407,5 +411,7 @@
 | `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称与 `desktop.spots` |
 | `tray` | 浮层状态（`adjust`/`cut`/`detail`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
 | `history.pickerState` | 自定义范围对话框状态：`range`、`column`、`picking` 与 `overview` |
+
+`history.tableGroups` 为历史页进程表各分组行的进程名，`history.tableInstances` 为展开的分组下各实例的 PID，均按显示的顺序。`history.heldOrder` 表示排序是否暂停，即所列各行与重新排序的结果不同。
 
 `monitors.taskbarReach` 按 100% 缩放像素报告监控位置，首次读取会触发监控此后 5 秒内计算，经一次刷新后为当前值。`monitors.taskbarLit` 报告物理像素高亮区；编辑窗口中名称框的输入在 `formValues` 中为 `name-<读数>`，设备的名称为 `name-<设备>-device`，输入后立即保存。

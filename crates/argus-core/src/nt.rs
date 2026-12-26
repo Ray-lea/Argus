@@ -1,6 +1,7 @@
 //! Native API structures not (fully) exposed by the `windows` crate.
 //! Layouts follow the phnt headers (System Informer) for x64.
 
+use windows::Wdk::Foundation::{NtQueryObject, OBJECT_INFORMATION_CLASS};
 use windows::Wdk::System::SystemInformation::{NtQuerySystemInformation, SYSTEM_INFORMATION_CLASS};
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, PROCESSINFOCLASS};
 use windows::Win32::Foundation::{HANDLE, NTSTATUS};
@@ -77,6 +78,11 @@ pub const SYSTEM_BASIC_PROCESS_INFORMATION: SYSTEM_INFORMATION_CLASS =
 pub const SYSTEM_EXTENDED_HANDLE_INFORMATION: SYSTEM_INFORMATION_CLASS =
     SYSTEM_INFORMATION_CLASS(64);
 pub const SYSTEM_MEMORY_LIST_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(80);
+pub const SYSTEM_PAGE_FILE_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(18);
+/// A `SYSTEM_PAGEFILE_INFORMATION` record without the file name after it: the
+/// next record's offset, the total, in-use and peak size in pages (`u32` each),
+/// then the name as a `UNICODE_STRING`.
+pub const SYSTEM_PAGE_FILE_RECORD: usize = 16 + size_of::<UnicodeString>();
 
 #[repr(C)]
 #[derive(Default)]
@@ -370,6 +376,54 @@ impl UnicodeString {
         let s = unsafe { std::slice::from_raw_parts(self.buffer, self.length as usize / 2) };
         String::from_utf16_lossy(s)
     }
+}
+
+/// A text `NtQueryObject` returns for `handle`: the object's name (class 1) or
+/// the name of its type (class 2). None when the query fails or the text does
+/// not lie within what it returned. A name query can block on a pipe or a
+/// device, so only the helper processes ask for one.
+pub(crate) fn object_text(handle: HANDLE, class: i32) -> Option<String> {
+    let mut buffer = AlignedBuf::with_capacity(1024);
+    for _ in 0..3 {
+        let mut needed = 0;
+        let status = unsafe {
+            NtQueryObject(
+                Some(handle),
+                OBJECT_INFORMATION_CLASS(class),
+                Some(buffer.as_mut_ptr()),
+                buffer.len() as u32,
+                Some(&mut needed),
+            )
+        };
+        if matches!(
+            status.0,
+            STATUS_INFO_LENGTH_MISMATCH | STATUS_BUFFER_TOO_SMALL | STATUS_BUFFER_OVERFLOW
+        ) {
+            if needed as usize <= buffer.len() || needed > 128 * 1024 {
+                return None;
+            }
+            buffer.grow_to(needed as usize);
+            continue;
+        }
+        if status.0 < 0 {
+            return None;
+        }
+        let text = unsafe { *buffer.as_ptr().cast::<UnicodeString>() };
+        if text.length == 0 {
+            return Some(String::new());
+        }
+        let start = text.buffer as usize;
+        let base = buffer.as_ptr() as usize;
+        if !text.length.is_multiple_of(2)
+            || !start.is_multiple_of(2)
+            || start < base
+            || start.checked_add(text.length as usize)? > base + buffer.len()
+        {
+            return None;
+        }
+        return Some(unsafe { text.to_string_lossy() });
+    }
+    None
 }
 
 #[repr(C)]

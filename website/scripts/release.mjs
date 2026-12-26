@@ -83,7 +83,7 @@ async function smallText(url, { limit = 2 * 1024 * 1024, optional = false } = {}
   return Buffer.concat(parts).toString("utf8");
 }
 
-// The app's own limit on a notes file (MAX_NOTES_FILE_BYTES in src-gpui/src/updater.rs).
+// The app's own limit on a notes file (MAX_NOTES_FILE_BYTES in src-gpui/src/updater/notes.rs).
 const notesFileLimit = 8 * 1024 * 1024;
 const localePattern = /^[a-z]{2,3}-[A-Z]{2}$/;
 

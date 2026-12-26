@@ -28,6 +28,8 @@ fn column(pair: bool) -> Pixels {
 const MORE: f32 = 28.;
 /// A row of the list.
 const ROW: f32 = 38.;
+/// The total for processes outside the listed applications.
+const REST_ROW: f32 = 28.;
 /// A row of a row's menu, as the window's menus have them (`menus.rs`).
 const MENU_ROW: f32 = 30.;
 const MENU_WIDTH: f32 = 196.;
@@ -627,6 +629,7 @@ impl Flyout {
             div()
                 .mx(px(16.))
                 .py(px(8.))
+                .text_center()
                 .text_size(theme::font(12.5))
                 .text_color(p.faint)
                 .child(
@@ -640,7 +643,7 @@ impl Flyout {
             div()
                 .flex()
                 .items_center()
-                .h(px(28.))
+                .h(px(REST_ROW))
                 .mx(px(8.))
                 .pl(px(32.))
                 .text_size(theme::font(12.5))
@@ -702,8 +705,18 @@ impl Flyout {
                     .text_color(p.muted)
                     .child(label(key))
             }))
-            .child(div().flex().flex_col().children(rows).children(empty))
-            .children(rest)
+            // The flyout follows its content's height. Reserve the full list
+            // and its optional total so a new sample cannot move the card.
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .min_h(px(LISTED as f32 * ROW + REST_ROW))
+                    .when(empty.is_some(), |list| list.justify_center())
+                    .children(rows)
+                    .children(empty)
+                    .children(rest),
+            )
             .child(footer)
             .children(self.detail_menu(&detail, p, cx))
     }

@@ -714,9 +714,13 @@ pub(super) fn group_rows(
     } else {
         Default::default()
     };
-    // Like Windows Task Manager: sorted by name, apps come first under their
-    // own heading. Other sorts keep one list.
-    if options.sort != ProcessColumn::Name && !top.iter().any(|row| row.expanded && row.expandable)
+    // Like Windows Task Manager: apps come first under their own heading
+    // when the grouping shows. Other sorts keep one list unless the user
+    // always groups by category.
+    let grouped_by_type = options.type_grouping.groups(options.sort);
+    if !grouped_by_type
+        && options.sort != ProcessColumn::Name
+        && !top.iter().any(|row| row.expanded && row.expandable)
     {
         return Listed {
             rows: top,
@@ -725,7 +729,7 @@ pub(super) fn group_rows(
         };
     }
     let mut out = Vec::with_capacity(top.len() + 3);
-    if options.sort == ProcessColumn::Name {
+    if grouped_by_type {
         let mut buckets: [Vec<Row>; 3] = Default::default();
         for row in top {
             let slot = match SectionKind::of(row.members()) {
@@ -980,7 +984,7 @@ mod tests {
     use argus_core::{ProcessRow, Snapshot};
     use serde_json::{Value, json};
 
-    use super::super::{ProcessOptions, Row, UserGroups, app_key};
+    use super::super::{ProcessOptions, Row, TypeGrouping, UserGroups, app_key};
     use super::process_rows;
     use crate::columns::ProcessColumn;
     use crate::views::ProcessView;
@@ -1031,6 +1035,7 @@ mod tests {
                 featured: None,
                 users,
                 user_folds: &none,
+                type_grouping: TypeGrouping::Auto,
                 open: false,
             },
         )
@@ -1427,6 +1432,7 @@ mod tests {
                 featured: None,
                 users: None,
                 user_folds: &none,
+                type_grouping: TypeGrouping::Auto,
                 open: false,
             },
         )
@@ -1647,6 +1653,7 @@ mod tests {
                 featured: None,
                 users: None,
                 user_folds: &none,
+                type_grouping: TypeGrouping::Auto,
                 open: false,
             },
         )
@@ -1718,6 +1725,7 @@ mod tests {
                 featured: None,
                 users: None,
                 user_folds: &none,
+                type_grouping: TypeGrouping::Auto,
                 open: true,
             },
         );
@@ -1850,6 +1858,7 @@ mod tests {
                 featured: None,
                 users: None,
                 user_folds: &none,
+                type_grouping: TypeGrouping::Auto,
                 open: false,
             },
         );
@@ -1894,6 +1903,7 @@ mod tests {
                 featured: None,
                 users: None,
                 user_folds: &none,
+                type_grouping: TypeGrouping::Auto,
                 open: true,
             },
         );

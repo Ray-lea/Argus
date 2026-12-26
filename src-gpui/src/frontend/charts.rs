@@ -307,27 +307,10 @@ impl MetricFormat {
                 value = net_rate(value, bits),
                 alt = net_rate(value, !bits)
             ),
-            Self::Watts => format!("{} W", watts(value)),
+            Self::Watts => format!("{} W", units::watts(value)),
             Self::Celsius => format!("{} °C", value.round()),
             Self::Unit(unit, digits) => crate::regional::number!("{value:.digits$} {unit}"),
         }
-    }
-}
-/// Watts with sensible precision: 7.4, 78, and the sub-watt readings of an
-/// idle integrated GPU kept: 0.012.
-pub(in crate::frontend) fn watts(value: f64) -> String {
-    if value > 0. && value < 1. {
-        crate::regional::number!("{value:.3}")
-    } else {
-        watts_tenths(value)
-    }
-}
-/// Watts to a tenth below 10 W, as the history page shows them: 7.4, 78.
-pub(in crate::frontend) fn watts_tenths(value: f64) -> String {
-    if value < 10. {
-        crate::regional::number!("{value:.1}")
-    } else {
-        format!("{}", value.round())
     }
 }
 /// A byte rate with its unit always shown: "0 KB/s", "312 KB/s", "1.2 MB/s".
@@ -1342,11 +1325,12 @@ impl Plot for TimePlot {
         // The dots sit on the curve as drawn this frame; the text reads it on
         // the readout's own clock (see `readout_end`).
         let dots = read(at);
-        let mut end_read = self.readout_end(x, end, false);
+        let now = Instant::now();
+        let mut end_read = self.readout_end(x, end, false, now);
         let mut rows = read(at + (end_read - end));
         if rows.is_empty() && end_read != end {
             // The curve under the cursor only just began: read it now.
-            end_read = self.readout_end(x, end, true);
+            end_read = self.readout_end(x, end, true, now);
             rows = read(at);
         }
         if rows.is_empty() || dots.is_empty() {
@@ -1477,7 +1461,7 @@ impl TimePlot {
     /// unless the pointer moves, a sample arrives or the mode changes.
     /// Pixel and off modes move the curve a pixel or a sample at a time, so the
     /// text follows each step, as there. `fresh` reads anew regardless.
-    fn readout_end(&self, x: Pixels, end: f64, fresh: bool) -> f64 {
+    fn readout_end(&self, x: Pixels, end: f64, fresh: bool, now: Instant) -> f64 {
         let Some(clock) = &self.live_clock else {
             return end;
         };
@@ -1485,7 +1469,6 @@ impl TimePlot {
         // The layer moves `start` and `end` on every frame; the drawing's
         // first time changes only with the data.
         let key = (f32::from(x).to_bits(), self.geometry_start.to_bits(), mode);
-        let now = Instant::now();
         let shown = self.readout.get();
         let held = !fresh
             && matches!(mode, motion::Mode::Fluid | motion::Mode::Balanced)
@@ -2432,6 +2415,7 @@ mod tests {
         cell::{Cell, RefCell},
         collections::{HashMap, HashSet},
         rc::Rc,
+        time::{Duration, Instant},
     };
     fn live_plot(clock: Rc<RefCell<motion::Clock>>) -> TimePlot {
         TimePlot {
@@ -2475,20 +2459,23 @@ mod tests {
     fn readout_text_reads_a_gliding_curve_ten_times_a_second() {
         let clock = Rc::new(RefCell::new(motion::Clock::new(motion::Mode::Fluid)));
         let mut plot = live_plot(clock.clone());
-        assert_eq!(plot.readout_end(px(40.), 1000., false), 1000.);
+        let start = Instant::now();
+        let after = |ms| start + Duration::from_millis(ms);
+        assert_eq!(plot.readout_end(px(40.), 1000., false, start), 1000.);
         // The next frames: the text still reads where it did.
-        assert_eq!(plot.readout_end(px(40.), 1006., false), 1000.);
+        assert_eq!(plot.readout_end(px(40.), 1006., false, after(6)), 1000.);
+        assert_eq!(plot.readout_end(px(40.), 1099., false, after(99)), 1000.);
         // The pointer moves, or a sample arrives: it reads at once.
-        assert_eq!(plot.readout_end(px(41.), 1012., false), 1012.);
+        assert_eq!(plot.readout_end(px(41.), 1012., false, after(12)), 1012.);
         plot.geometry_start += 1000.;
-        assert_eq!(plot.readout_end(px(41.), 1018., false), 1018.);
-        assert_eq!(plot.readout_end(px(41.), 1024., true), 1024.);
-        std::thread::sleep(READOUT_EVERY);
-        assert_eq!(plot.readout_end(px(41.), 1130., false), 1130.);
+        assert_eq!(plot.readout_end(px(41.), 1018., false, after(18)), 1018.);
+        assert_eq!(plot.readout_end(px(41.), 1024., true, after(24)), 1024.);
+        let next = start + Duration::from_millis(24) + READOUT_EVERY;
+        assert_eq!(plot.readout_end(px(41.), 1130., false, next), 1130.);
         // A curve moving a pixel (or a sample) at a time is read at each step.
         clock.borrow_mut().mode = motion::Mode::Pixel;
-        assert_eq!(plot.readout_end(px(41.), 1131., false), 1131.);
-        assert_eq!(plot.readout_end(px(41.), 1132., false), 1132.);
+        assert_eq!(plot.readout_end(px(41.), 1131., false, next), 1131.);
+        assert_eq!(plot.readout_end(px(41.), 1132., false, next), 1132.);
     }
     #[test]
     fn smoothing_preserves_peaks_and_uneven_sample_times() {

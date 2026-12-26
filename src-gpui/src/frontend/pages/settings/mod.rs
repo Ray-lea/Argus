@@ -63,11 +63,12 @@ fn section_icon(section: &str) -> &'static str {
 
 /// A short local time for "last checked" (month-day hour:minute).
 pub(super) fn short_time(ms: i64) -> String {
-    let Ok(value) = time::OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000)) else {
+    let Some(value) = time::OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000))
+        .ok()
+        .and_then(crate::regional::local_time)
+    else {
         return label("format.missing");
     };
-    let offset = time::UtcOffset::local_offset_at(value).unwrap_or(time::UtcOffset::UTC);
-    let value = value.to_offset(offset);
     format!(
         "{:02}-{:02} {:02}:{:02}",
         u8::from(value.month()),
@@ -324,6 +325,13 @@ impl Desktop {
                     "settings.userGroups.title",
                     "settings.userGroups.desc",
                     vec![self.user_grouping_setting(cx)],
+                ));
+                cards.push(self.setting_text(
+                    "groupByType",
+                    "LayersIcon",
+                    "settings.typeGroups.title",
+                    "settings.typeGroups.desc",
+                    vec![self.type_grouping_setting(cx)],
                 ));
                 let hold = self.toggle(
                     "holdOrder",

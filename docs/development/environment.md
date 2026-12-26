@@ -26,14 +26,11 @@
 | `ARGUS_GPUI_COMPOSED_PRESENT` | 设置即开启 | 每帧复制到 DirectComposition 位图后提交，不翻转交换链，见[窗口外观](../design/window.md) |
 | `ARGUS_GPUI_FULL_PRESENT` | 设置即开启 | 交换链每次翻转都向系统报告整个窗口，不报告脏矩形；仍只重画变化的区域。用于判断屏幕上的残影是否来自局部呈现，见[曲线与时间轴](../design/charts.md#根节点与背景位图) |
 | `ARGUS_GPUI_USE_DWM_FLUSH` | 设置即开启 | 显示同步改用 `DwmFlush`，不使用合成器时钟 |
-| `ARGUS_GPUI_DEFER_RESIZE_PAINT` | 设置即开启 | 窗口缩放时不预先绘制新尺寸，恢复为 `WM_SIZE` 之后才绘制 |
 | `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` | 设置即开启 | 仅带 `--test` 的实例使用无显示输出显卡的窗口缩放路径，验证大幅缩放时的缓冲区调整时机 |
 | `ARGUS_GPUI_DISABLE_CHART_LAYERS` | 设置即开启 | 关闭图表合成图层，曲线经交换链逐帧绘制 |
 | `ARGUS_GPUI_DISABLE_CHART_BACKDROP_CACHE` | 设置即开启 | 填充曲线不交给合成图层，在窗口内逐帧合成 |
 | `ARGUS_GPUI_DISABLE_SCENE_CACHE` | 设置即开启 | 关闭静态画面缓存与局部绘制，每帧完整绘制；滚动复制随之关闭 |
-| `ARGUS_GPUI_DISABLE_PREFIX_REPAIR` | 设置即开启 | 缓存的静态前缀不做局部修补，变化后完整重绘 |
 | `ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION` | 设置即开启 | 关闭曲线背景合成 |
-| `ARGUS_GPUI_DISABLE_LINEAR_AREA` | 设置即开启 | 预乘曲线纹理改用逐纹素面积采样 |
 | `ARGUS_GPUI_DISABLE_SCROLL_COPY` | 设置即开启 | 关闭列表滚动与页面切换时对上一帧像素的复制 |
 | `ARGUS_GPUI_TEST_DYNAMIC_CHARTS` | 设置即开启 | 仅带 `--test` 的实例：强制使用局部重绘表面的路径 |
 | `ARGUS_GPUI_TEST_MAX_CHART_BUDGET` | 设置即开启 | 带 `--test` 的实例使用 256 MiB 合成树预算，便于在小显存设备上复查大预算下的图层选择 |
@@ -120,7 +117,7 @@
 | `ARGUS_BUILD_ASSETS` | 含 `argus-taskmgr-launcher.exe` 与 `argus-taskmgr-recover.exe` 的目录 | 构建脚本从该目录把任务管理器辅助程序嵌入 `argus.exe` |
 | `ARGUS_NSIS` | `makensis.exe` 的路径 | 优先使用该 NSIS 编译器 |
 | `ARGUS_SIGNING_PRIVATE_KEY`、`ARGUS_SIGNING_PRIVATE_KEY_PASSWORD` | 更新签名私钥及其密码 | 仅发布工作流设置，见[提交与发布](release.md) |
-| `ARGUS_LAB_CONFIG` | `config.json` 的路径 | 虚拟机实验环境的配置位置，见[管理实验虚拟机](performance/vm.md#管理实验虚拟机) |
+| `ARGUS_LAB_CONFIG` | `config.json` 的路径 | 实验虚拟机与构建机的配置位置，见[管理实验虚拟机](performance/vm.md#管理实验虚拟机)与[配置构建机](remote-build.md#配置构建机) |
 | `ARGUS_DISPOSABLE_MACHINE` | `1` | 允许会改动所在机器的测试脚本在本机运行，仅用于实验虚拟机 |
 | `ARGUS_DOCS_DEV_REF` | Git 引用 | 官网的开发版文档取自该引用，由官网工作流设置 |
 | `ARGUS_NEXT_DIR` | 相对 `website/` 的目录 | 官网 Next.js 的输出目录，默认 `.next` |
@@ -130,27 +127,39 @@
 > [!CAUTION]
 > 不要在开发机上设置 `ARGUS_DISPOSABLE_MACHINE=1`：设置后，升级、特权服务与实机测试的脚本会改动这台机器。
 
-`upgrade-smoke.mjs`、`privileged-smoke.mjs` 与 `live-tests.mjs` 只在 GitHub Actions 中，或 `ARGUS_DISPOSABLE_MACHINE` 为 `1` 时运行，否则直接退出，见[在实验虚拟机中运行](release.md#在实验虚拟机中运行)。
+`upgrade-smoke.mjs`、`privileged-smoke.mjs` 与 `live-tests.mjs` 只在 GitHub Actions 中，或 `ARGUS_DISPOSABLE_MACHINE` 为 `1` 时运行，否则直接退出，见[在实验虚拟机中运行](release.md#在实验虚拟机中运行)。`live-tests.mjs` 的 `--list` 与 `--build-only` 不运行测试，不受此限制。
 
 需要同时运行第二个官网开发服务器时，把 `ARGUS_NEXT_DIR` 设为另一个目录（如 `.next-<名称>`），并用 `start-website.bat dev --port <端口>` 换用其他端口。用完后删除该目录，并撤销 Next.js 在 `website/tsconfig.json` 的 `include` 中加入的对应项。`website/scripts/build.mjs` 构建时忽略该变量，始终使用 `.next`。
+
+## 模糊测试
+
+以下变量由名称以 `fuzz_` 开头的测试读取，用法见[模糊测试](README.md#模糊测试)。`scripts/fuzz.mjs` 设置前三个变量：
+
+| 变量 | 取值 | 作用 |
+| --- | --- | --- |
+| `ARGUS_FUZZ_SECONDS` | 正整数（秒） | 每个目标运行的时间；未设置时运行固定的次数 |
+| `ARGUS_FUZZ_SEED` | 非负整数 | 随机种子，默认 1 |
+| `ARGUS_FUZZ_OUT` | 目录 | 保存失败的输入 |
+| `ARGUS_FUZZ_INPUT` | 文件路径 | 只运行该文件中的输入 |
+
+`argus-plugin` 的目标只读取 `ARGUS_FUZZ_SECONDS` 与 `ARGUS_FUZZ_SEED`。
 
 ## 仅供个别测试使用
 
 以下变量只被标有 `#[ignore]` 或需要特定环境的测试读取，日常的 `cargo test` 不需要它们。
 
 > [!CAUTION]
-> 读取 `ARGUS_VM_TEST` 的测试只在一次性虚拟机中运行：`vm_registration_security` 与 `vm_ambiguous_account_principal` 会注册临时计划任务，`vm_dump_reach` 为指定的进程创建转储。
+> 读取 `ARGUS_VM_TEST` 的测试只在一次性虚拟机中运行：`vm_registration_security` 与 `vm_ambiguous_account_principal` 会注册临时计划任务，`vm_dump_reach` 为指定的进程创建转储。`an_animated_window_pauses_without_a_compositor` 会结束桌面窗口管理器，并短暂挂起 `winlogon.exe`。
 
 | 变量 | 取值 | 包 | 测试 |
 | --- | --- | --- | --- |
-| `ARGUS_FUZZ_SECONDS` | 秒数，默认 2 | `argus-plugin` | `no_file_breaks_the_reader` |
 | `ARGUS_SERVICE_SOAK_SECONDS` | 5–300 的整数 | `argus-service` | `slow_native_reads_leave_the_pipe_responsive_and_keep_recent_snapshots` |
 | `ARGUS_TASKBAR_SAMPLES` | PNG 输出路径 | `argus` | `cargo test -p argus --lib taskbar_samples -- --ignored` |
 | `ARGUS_TASKBAR_PARTS` | 正整数（采样次数） | `argus` | `cargo test -p argus --lib read_this_desktops_taskbars -- --ignored` |
 | `ARGUS_TASKS_HOST` | 已构建的 `argus.exe` | `argus-app` | `live_shell_helper` |
 | `ARGUS_TEST_LAUNCHER` | 已构建的发布版启动器 | `argus-service` | `release_launcher_runs_normally_and_after_debug_detachment` |
 | `ARGUS_PAWNIO_SAMPLES` | 解压后的官方安装包样本目录 | `argus-service` | `official_driver_samples` |
-| `ARGUS_VM_TEST` | `1` | `argus-service`、`argus-core`、`argus-app` | 计划任务、进程转储及跨账户环境测试 |
+| `ARGUS_VM_TEST` | `1` | `argus-service`、`argus-core`、`argus-app`、`argus` | 计划任务、进程转储、跨账户环境及桌面窗口管理器退出测试 |
 | `ARGUS_VM_ACCOUNT` | 实验账户名 | `argus-service`、`argus-app` | 两项计划任务测试及跨账户环境测试 |
 | `ARGUS_VM_COM_MODE` | `fixed`、`identify` 或 `anonymous` | `argus-service` | `vm_registration_security` |
 | `ARGUS_DUMP_EXPECT` | 逗号分隔的 `pid=结果` | `argus-core` | `vm_dump_reach` |
@@ -161,8 +170,7 @@
 
 各变量在测试中的作用：
 
-- `ARGUS_FUZZ_SECONDS`：语言插件解析的变异测试持续的秒数，每晚的工作流设为 300。
-- `ARGUS_SERVICE_SOAK_SECONDS`：慢读取阶段持续的秒数。
+- `ARGUS_SERVICE_SOAK_SECONDS`：改为计时运行，慢读取阶段持续的秒数。
 - `ARGUS_TASKBAR_SAMPLES`：测试输出任务栏监控各样式的样张，另存一张放大 4 倍的图。
 - `ARGUS_TASKBAR_PARTS`：只读读取当前桌面各任务栏的部件位置与耗时，不修改任务栏。
 - `ARGUS_TASKS_HOST`：测试经桌面外壳启动其辅助进程。

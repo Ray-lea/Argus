@@ -180,7 +180,7 @@ fn prepare_inner(id: &str, args: &[String], elevated: bool) -> Result<Prepared> 
         None
     } else {
         security::allow_process_query(&sid)?;
-        let dir = located(id, &sid)?;
+        let dir = directory(id, &sid)?;
         let image = read_launch(&dir)
             .map(|r| dir.join(r.image))
             .unwrap_or(std::env::current_exe().map_err(io)?);
@@ -545,5 +545,36 @@ mod tests {
             assert!(!valid_guid(invalid));
         }
         assert!(Request::new(&[crate::taskmgr::ready::ARG.into(), "bad".into()]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+
+    /// The argument an elevated start is given.
+    #[test]
+    fn fuzz_ticket_arguments() {
+        let hex = |text: &str| text.bytes().map(|b| format!("{b:02x}")).collect::<String>();
+        let nonce = guid().unwrap();
+        let json = format!(
+            r#"{{"nonce":"{nonce}","pid":100,"created":5,"hidden":true,"updated":false,"taskManager":{{"nonce":"{nonce}","pid":4,"created":9,"probe":true}}}}"#
+        );
+        let plain = format!(
+            r#"{{"nonce":"{nonce}","pid":100,"created":5,"hidden":false,"updated":true,"task_manager":null}}"#
+        );
+        argus_fuzz::Fuzz::new("service-ticket", [hex(&json), hex(&plain), json, plain])
+            .words(&["7b", "22", "é", "{", "}", "18446744073709551615"])
+            .run(|input| {
+                let text = String::from_utf8_lossy(input);
+                for token in [text.clone().into_owned(), hex(&text)] {
+                    if let Ok(request) = Request::decode(&token) {
+                        std::hint::black_box((request.args(), request.encode().unwrap()));
+                    }
+                }
+                let mut args: Vec<String> = text.split(' ').map(str::to_owned).collect();
+                args.insert(0, crate::taskmgr::ready::ARG.to_owned());
+                let _ = Request::new(&args);
+            });
     }
 }

@@ -291,6 +291,10 @@
     },
     "devices": {
       "swap": "İki değerin yerini değiştir"
+    },
+    "card": {
+      "title": "Üzerine gelince değer kartı",
+      "desc": "İşaretçi bir değer grubunun üzerinde durduğunda, yanında cihazın özetini ve en yoğun uygulamaları gösterir. “Tıklamaları geçir” açıkken gösterilmez."
     }
   },
   "taskbar": {
@@ -480,6 +484,10 @@
       "fromTop": "Üst kenardan",
       "hint": "Taşımak için izleyiciyi sürükleyin; kenara ve tüm değerlerin göründüğü en uzak noktaya yapışır. Başka bir yere tıklamak da işlemi bitirir.",
       "done": "Bitti"
+    },
+    "card": {
+      "title": "Üzerine gelince değer kartı",
+      "desc": "İşaretçi bir değerin üzerinde durduğunda cihazın özetini ve en yoğun uygulamaları gösterir; “+N” üzerinde ise gösterilmeyen değerleri listeler."
     }
   },
   "planned": {

@@ -485,6 +485,9 @@ pub struct DesktopMonitor {
     pub locked: bool,
     /// Clicks pass through it to the windows below.
     pub click_through: bool,
+    /// The pointer resting on a group of readings opens the card of its
+    /// device beside the window.
+    pub card: bool,
     /// Normal value color mode (`system` or `custom`).
     #[serde(deserialize_with = "lenient_monitor")]
     pub value_color_mode: ColorMode,
@@ -549,6 +552,7 @@ impl Default for DesktopMonitor {
             topmost: true,
             locked: false,
             click_through: false,
+            card: true,
             value_color_mode: ColorMode::Monochrome,
             value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
@@ -647,12 +651,11 @@ fn lenient_tiles_width<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D:
 }
 
 /// Where on the taskbar the taskbar monitor sits. Stored as its name; one
-/// this version does not know reads as the default.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(from = "String", into = "String")]
+/// this version does not know reads as none chosen (`TaskbarMonitor::place`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum TaskbarPlace {
     /// Beside the notification area.
-    #[default]
     Tray,
     /// At the start of the taskbar: before the centred buttons of Windows
     /// 11's own taskbar, after the start button of a classic one, its task
@@ -661,23 +664,24 @@ pub enum TaskbarPlace {
     Start,
 }
 
-impl From<String> for TaskbarPlace {
-    fn from(name: String) -> Self {
-        match name.as_str() {
-            "start" => TaskbarPlace::Start,
-            _ => TaskbarPlace::Tray,
+impl TaskbarPlace {
+    /// Where the monitor sits while no place was chosen: at the start of
+    /// Windows 11's own taskbar with its buttons centred (`centred`), which
+    /// leaves that end free; beside the tray on any other taskbar, whose
+    /// start the buttons take.
+    pub fn usual(centred: bool) -> Self {
+        if centred {
+            TaskbarPlace::Start
+        } else {
+            TaskbarPlace::Tray
         }
     }
 }
 
-impl From<TaskbarPlace> for String {
-    fn from(place: TaskbarPlace) -> Self {
-        match place {
-            TaskbarPlace::Tray => "tray",
-            TaskbarPlace::Start => "start",
-        }
-        .into()
-    }
+/// The place chosen; one that does not read is none.
+fn lenient_place<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<TaskbarPlace>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok())
 }
 
 /// The most the taskbar monitor keeps from where it sits, pixels at 100 %
@@ -959,7 +963,10 @@ pub struct TaskbarMonitor {
     /// How its readings were arranged, as the desktop monitor's `order`.
     #[serde(deserialize_with = "lenient_order")]
     pub order: Vec<Metric>,
-    pub place: TaskbarPlace,
+    /// Where it was chosen to sit; none until a place is chosen, which
+    /// leaves it to the taskbar it sits on (`TaskbarPlace::usual`).
+    #[serde(deserialize_with = "lenient_place")]
+    pub place: Option<TaskbarPlace>,
     /// How far it keeps from where it sits, on each side; offsets that do
     /// not read (a hand edit) are none.
     #[serde(deserialize_with = "lenient_monitor")]
@@ -995,6 +1002,9 @@ pub struct TaskbarMonitor {
     /// How opaque the monitor is, percent; one of `MONITOR_OPACITIES`. The
     /// taskbar's own background always shows through.
     pub opacity: u8,
+    /// The pointer resting on it opens a card: of the device whose readings
+    /// it is on, or of the readings with no room.
+    pub card: bool,
     /// The display whose taskbar it sits on, by what keeps that display
     /// apart across restarts (its monitor's device path); empty for the
     /// primary display, whichever that is. While that display is away or
@@ -1084,7 +1094,7 @@ impl Default for TaskbarMonitor {
                 .map(Reading::from)
                 .to_vec(),
             order: Vec::new(),
-            place: TaskbarPlace::default(),
+            place: None,
             offsets: TaskbarOffsets::default(),
             style: TaskbarStyle::default(),
             size: TaskbarSize::default(),
@@ -1096,6 +1106,7 @@ impl Default for TaskbarMonitor {
             value_color_mode: ColorMode::Monochrome,
             value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
+            card: true,
             display: String::new(),
             format: ValueFormat::default(),
             names: BTreeMap::new(),

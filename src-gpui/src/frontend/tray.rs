@@ -2313,7 +2313,8 @@ impl Desktop {
     /// (`Kind::Detail`), or, for the taskbar monitor's mark, the readings it
     /// has no room for (`Kind::Cut`). It takes the place of a card of a
     /// monitor that shows, at once; another flyout keeps its place. Resting
-    /// where no card opens (a battery's charge) sends the one there away.
+    /// where no card opens (a battery's charge, a monitor whose cards are
+    /// turned off) sends the one there away.
     fn open_monitor_card(
         &mut self,
         target: crate::shell::TaskbarTarget,
@@ -2321,7 +2322,14 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let settings = &self.held.settings;
+        // Only the desktop monitor's cards open beside its window.
+        let wanted = match anchor.aside {
+            Some(_) => settings.desktop_monitor.card,
+            None => settings.taskbar_monitor.card,
+        };
         let card = match target {
+            _ if !wanted => None,
             crate::shell::TaskbarTarget::More => Some(self.cut_readings())
                 .filter(|readings| !readings.cut.is_empty())
                 .map(|readings| (Kind::Cut, readings)),

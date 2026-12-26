@@ -7,6 +7,8 @@ use std::{
     rc::Rc,
 };
 
+#[path = "argus_arena_reclaim.rs"]
+mod argus_arena_reclaim;
 #[path = "argus_event_arena.rs"]
 mod argus_event_arena;
 
@@ -88,6 +90,7 @@ pub struct Arena {
     current_chunk_index: usize,
     chunk_size: NonZeroUsize,
     scope_depth: usize,
+    reclaim: argus_arena_reclaim::IdleChunks,
 }
 
 impl Drop for Arena {
@@ -106,6 +109,7 @@ impl Arena {
             current_chunk_index: 0,
             chunk_size,
             scope_depth: 0,
+            reclaim: Default::default(),
         }
     }
 
@@ -144,7 +148,10 @@ impl Arena {
     /// deferred: the outer draw's own clear will drop both draws' allocations.
     pub fn clear(&mut self) {
         if self.scope_depth == 0 {
+            let used = self.current_chunk_index + 1;
             self.force_clear();
+            self.reclaim
+                .trim(&mut self.chunks, used, std::time::Instant::now);
         } else {
             log::debug!(
                 "deferring arena clear; {} enclosing scope(s) still active",

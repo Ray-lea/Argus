@@ -389,7 +389,7 @@ fn read_series(
     keys: &[String],
     cache_frames: bool,
 ) -> HistorySeries {
-    let _read = maintenance::PUBLICATION
+    let _read = publication::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
     if keys.len() > MAX_CHANNELS || keys.iter().any(|k| k.len() > MAX_METADATA_BYTES) {

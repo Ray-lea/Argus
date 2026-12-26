@@ -12,7 +12,7 @@ use super::{
     arena::SegSlot,
     encode_ack_slot, validate_meta,
 };
-use crate::history::maintenance::{RenameMode, rename_file};
+use crate::history::publication::{RenameMode, rename_file};
 #[cfg(test)]
 use std::fs::OpenOptions;
 use std::{

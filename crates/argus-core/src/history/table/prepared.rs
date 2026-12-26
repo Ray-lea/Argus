@@ -1,13 +1,17 @@
 //! Days of a multi-day table query folded ahead in helper threads: per
-//! instance of the day, its totals and trend, which the query then adds in
+//! instance of the day, its totals and trends, which the query then adds in
 //! one pass. All days in flight share one byte budget.
-use super::query::{DayFrames, TrendKey, merge_observation, parse_valid_v5_rolls};
+use super::query::{
+    DayFrames, Observed, TrendKey, add_to_last, merge_observation, nothing_measured,
+    parse_valid_v5_rolls,
+};
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub(super) struct PreparedDayRow {
     pub(super) day_id: u32,
     pub(super) totals: Totals,
+    /// As `Instance::trend`.
     pub(super) trend: Vec<(u16, f64, i64)>,
 }
 
@@ -46,9 +50,10 @@ enum Observation<'a> {
 /// A day being folded, and the budget it draws on.
 struct Folding<'a> {
     binning: TableBinning,
-    trend_key: &'a str,
-    trend_of: TrendKey,
-    ids: usize,
+    trend_keys: &'a [TrendKey],
+    ids: &'a [Identity],
+    /// `TableQuery::only`.
+    only: Option<u32>,
     budget: &'a AtomicUsize,
     recorded: i64,
     rows: Vec<PreparedDayRow>,
@@ -69,10 +74,13 @@ impl Folding<'_> {
         true
     }
 
-    /// Folds an observation of the day's instance `day_id` into `bin`;
-    /// `false` once the budget has run out.
+    /// Folds an observation of the day's instance `day_id` into `bin`, unless
+    /// the query is not about it; `false` once the budget has run out.
     fn fold(&mut self, day_id: usize, obs: Observation<'_>, bin: usize) -> bool {
-        if day_id >= self.ids {
+        let Some(id) = self.ids.get(day_id) else {
+            return true;
+        };
+        if self.only.is_some_and(|pid| id.pid != pid) {
             return true;
         }
         let key_id = day_id as u32;
@@ -92,34 +100,52 @@ impl Folding<'_> {
             s
         };
         let entry = &mut self.rows[slot];
-        let (v, n) = match obs {
+        let (observed, span) = match obs {
             Observation::Totals(t) => {
                 entry.totals.merge(*t);
-                t.trend(self.trend_key)
+                (Observed::of(t), t.seen)
             }
             Observation::Metrics(m, ts, span) => {
-                match merge_observation(&mut entry.totals, m, ts, span) {
-                    Some(o) => self.trend_of.of_observed(&o, span),
-                    None => {
-                        let t = Totals::observation(*m, ts, span);
-                        entry.totals.merge(t);
-                        t.trend(self.trend_key)
-                    }
-                }
+                let observed = merge_observation(&mut entry.totals, m, ts, span);
+                let observed = observed.unwrap_or_else(|| {
+                    let t = Totals::observation(*m, ts, span);
+                    entry.totals.merge(t);
+                    Observed::of(&t)
+                });
+                (observed, span)
             }
         };
-        if self.binning.points != 0 && n > 0 {
-            let b16 = bin as u16;
-            if let Some(last) = self.rows[slot].trend.last_mut().filter(|l| l.0 == b16) {
-                last.1 += v;
-                last.2 += n;
-            } else {
-                if !self.reserve(TREND_POINT_BYTES) {
-                    return false;
-                }
-                self.rows[slot].trend.push((b16, v, n));
-            }
+        if self.binning.points == 0 {
+            return true;
         }
+        // One key apart from several, as in `TableQuery::follow`.
+        if let [key] = *self.trend_keys {
+            let point = key.of_observed(&observed, span);
+            self.add_trends(slot, bin, std::iter::once(point))
+        } else {
+            self.add_trends(slot, bin, observed.points(self.trend_keys, span))
+        }
+    }
+
+    /// Adds an observation's points, one of each key, to the trends of row
+    /// `slot` in `bin`; `false` once the budget has run out.
+    #[inline]
+    fn add_trends(
+        &mut self,
+        slot: usize,
+        bin: usize,
+        points: impl ExactSizeIterator<Item = (f64, i64)> + Clone,
+    ) -> bool {
+        let bin = bin as u16;
+        let trend = &mut self.rows[slot].trend;
+        if nothing_measured(points.clone()) || add_to_last(trend, bin, points.clone()) {
+            return true;
+        }
+        if !self.reserve(points.len() * TREND_POINT_BYTES) {
+            return false;
+        }
+        let points = points.map(|(v, n)| (bin, v, n));
+        self.rows[slot].trend.extend(points);
         true
     }
 
@@ -172,7 +198,8 @@ impl Folding<'_> {
 /// itself).
 pub(super) fn prepare_day_table(
     binning: TableBinning,
-    trend_key: &str,
+    trend_keys: &[TrendKey],
+    only: Option<u32>,
     path: &Path,
     day: i64,
     idx: &Arc<Index>,
@@ -183,9 +210,9 @@ pub(super) fn prepare_day_table(
     }
     let mut f = Folding {
         binning,
-        trend_key,
-        trend_of: TrendKey::of(trend_key),
-        ids: idx.ids.len(),
+        trend_keys,
+        ids: &idx.ids,
+        only,
         budget,
         recorded: 0,
         rows: Vec::new(),
