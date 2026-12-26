@@ -847,6 +847,7 @@ impl Desktop {
     fn side_width(&self, page: f32) -> f32 {
         self.perf
             .sidebar_width
+            .value
             .min(SIDE_MAX)
             .min(page / 2.)
             .max(SIDE_MIN)
@@ -1030,6 +1031,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.perf.sidebar_width.advance(window, cx);
         // A device hidden from the list collapses, and one shown again
         // returns, while the rows below glide to their places (`rail`).
         let rail =
@@ -1531,15 +1533,16 @@ impl Desktop {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    let start = this.side_width(this.page_width(window));
                     if event.click_count >= 2 {
-                        this.perf.sidebar_width = SIDE_DEFAULT;
+                        this.perf.sidebar_width = PanelSize::resetting(start, SIDE_DEFAULT, cx);
                         this.prefs.set("perfSideWidth", SIDE_DEFAULT);
                         this.nav.drag = None;
                     } else {
-                        let page = this.page_width(window);
-                        this.nav.drag =
-                            Some(("perf-sidebar".into(), event.position, this.side_width(page)));
+                        this.perf.sidebar_width.interrupt();
+                        this.nav.drag = Some(("perf-sidebar".into(), event.position, start));
                     }
+                    cx.stop_propagation();
                     cx.notify();
                 }),
             );

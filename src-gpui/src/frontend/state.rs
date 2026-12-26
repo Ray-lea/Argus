@@ -87,7 +87,7 @@ pub(in crate::frontend) struct ProcessPageState {
     /// The row whose details were asked for while the pane is hidden: the
     /// pane shows while it stays selected, without changing the saved mode.
     pub details_peek: Option<String>,
-    pub details_width: f32,
+    pub details_width: PanelSize,
     /// What the details pane's overview of the machine showed when a sample
     /// last drew it (`Desktop::details_follow_sample`).
     pub overview_seen: Cell<Option<u64>>,
@@ -155,7 +155,7 @@ pub(in crate::frontend) struct PerformanceState {
     pub disk_raw_hex: bool,
     /// Currently open disk details subpage, if one is open.
     pub disk_details_open: Option<DiskDetailsOpen>,
-    pub sidebar_width: f32,
+    pub sidebar_width: PanelSize,
     /// Viewport height less performance card content height, as last laid out.
     pub card_chrome: Rc<Cell<Option<Pixels>>>,
     pub device_scroll: ScrollHandle,

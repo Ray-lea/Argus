@@ -2253,9 +2253,11 @@ impl Desktop {
     fn end_drag(&mut self, cx: &mut Context<Self>) {
         if let Some((kind, _, _)) = self.nav.drag.take() {
             if kind == "details" {
-                self.prefs.set("detailsWidth", self.process.details_width);
+                self.prefs
+                    .set("detailsWidth", self.process.details_width.value);
             } else if kind == "perf-sidebar" {
-                self.prefs.set("perfSideWidth", self.perf.sidebar_width);
+                self.prefs
+                    .set("perfSideWidth", self.perf.sidebar_width.value);
             } else if kind == "nav" {
                 self.nav.side_nav.finish_drag();
                 self.save_side_nav();
@@ -2279,13 +2281,13 @@ impl Desktop {
         }
         if let Some((kind, origin, start)) = &self.nav.drag {
             if kind == "details" {
-                self.process.details_width = Self::clamp_details_width(
+                self.process.details_width.value = Self::clamp_details_width(
                     *start - mirror::logical_x(event.position.x - origin.x),
                     window,
                 );
                 cx.notify();
             } else if kind == "perf-sidebar" {
-                self.perf.sidebar_width =
+                self.perf.sidebar_width.value =
                     (*start + mirror::logical_x(event.position.x - origin.x)).clamp(200., 440.);
                 cx.notify();
             } else if kind == "vitals" {

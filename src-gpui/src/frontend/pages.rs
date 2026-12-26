@@ -30,6 +30,7 @@ impl Desktop {
         }
         match self.nav.page {
             Page::Processes => {
+                self.process.details_width.advance(window, cx);
                 if self.snapshot.is_none() {
                     return div()
                         .flex_1()

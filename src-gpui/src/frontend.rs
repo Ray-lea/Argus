@@ -52,6 +52,7 @@ mod search_suggest;
 mod sensor_hint;
 use mirror::{PlacedAt, left_to_right, physical};
 mod shift;
+mod splitter;
 mod star;
 mod state;
 mod tables;
@@ -85,6 +86,7 @@ use gpui_kit::*;
 use model::{Row, boolean, number, text, values};
 use prefs::PrefsFileExt as _;
 use serde_json::{Value, json};
+use splitter::PanelSize;
 use state::CardError;
 use std::{
     cell::{Cell, RefCell},
@@ -634,7 +636,7 @@ impl Desktop {
                 details_hold: None,
                 details_mode,
                 details_peek: None,
-                details_width,
+                details_width: PanelSize::new(details_width),
                 overview_seen: Cell::new(None),
                 first_seen: HashMap::new(),
                 leaks: Arc::default(),
@@ -664,7 +666,7 @@ impl Desktop {
                 disk_page,
                 disk_raw_hex,
                 disk_details_open: None,
-                sidebar_width,
+                sidebar_width: PanelSize::new(sidebar_width),
                 card_chrome: Rc::new(Cell::new(None)),
                 device_scroll: ScrollHandle::new(),
                 grid_bounds: RefCell::new(HashMap::new()),
