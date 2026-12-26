@@ -987,7 +987,7 @@ pub struct TaskbarMonitor {
     /// One row of labels or two on a horizontal taskbar; the other styles
     /// need two rows and ignore it.
     pub rows: u8,
-    /// Tighter spacing and type, independent of the value format.
+    /// Tighter spacing, independent of type size and value format.
     #[serde(deserialize_with = "lenient_monitor")]
     pub compact_layout: bool,
     /// How taskbar labels are colored (`monochrome`, `colored`, `custom`).

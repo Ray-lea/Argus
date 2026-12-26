@@ -840,9 +840,10 @@ pub fn gauges(
     };
     let watts_shown = |value: Option<f64>| {
         let value = finite(value).filter(|value| *value >= 0.);
+        // Both monitors use whole watts. Limits still take the raw sample.
         single(
-            value.map(|v| format!("{} W", watts(v))),
-            format!("{} W", watts(0.888)),
+            value.map(|v| format!("{} W", v.round())),
+            "888 W".into(),
             None,
             false,
             value,
@@ -3333,6 +3334,31 @@ mod tests {
             );
         }
         assert_eq!(history(&steady, &clock), [0.5, 0.5]);
+    }
+
+    #[test]
+    fn cpu_and_gpu_power_use_whole_watts_without_rounding_the_sample() {
+        let mut sample = snapshot();
+        let readings = plain(&[Metric::CpuPower, Metric::GpuPower]);
+        let room = gauges(None, &readings, false);
+        for (watts, shown) in [
+            (0.031, "0 W"),
+            (0.5, "1 W"),
+            (7.4, "7 W"),
+            (19.5, "20 W"),
+            (195., "195 W"),
+        ] {
+            sample.hardware.power.package = Some(watts);
+            for gpu in &mut sample.hardware.gpus {
+                gpu.board_power = Some(watts);
+            }
+            for (gauge, idle) in gauges(Some(&sample), &readings, false).iter().zip(&room) {
+                assert_eq!(texts(gauge), [shown]);
+                assert_eq!(gauge.value, Some(f64::from(watts)));
+                assert_eq!(gauge.parts[0].widest, idle.parts[0].widest);
+                assert_eq!(gauge.parts[0].widest.len(), "999 W".len());
+            }
+        }
     }
 
     #[test]

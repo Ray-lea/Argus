@@ -2,7 +2,7 @@
 //! (`TaskbarStyle`):
 //!
 //! - labels: short readings in columns of two rows (one on a taskbar too low
-//!   for two), each a name on the left and its value on the right;
+//!   for two), each value following its name;
 //! - graphs: the same two rows, each reading over its recent curve, faint
 //!   enough to read through;
 //! - curves: a tile per reading, its name and value over its recent curve in
@@ -725,17 +725,6 @@ impl From<&TaskbarMonitor> for Look {
 }
 
 impl Look {
-    /// Share the type scale with the real and preview painters. Keep the
-    /// smallest text size legible on a short taskbar.
-    pub fn text_scale(self) -> f32 {
-        let factor = self.size.factor();
-        if self.compact_layout {
-            (factor * 0.9).max(TaskbarSize::Small.factor())
-        } else {
-            factor
-        }
-    }
-
     fn spacing(self, normal: f32, compact: f32) -> f32 {
         if self.compact_layout { compact } else { normal }
     }
@@ -967,7 +956,7 @@ pub fn lay_out_within(
     let low = height < (36. * scale).round() as i32;
     let style = if low { Style::Labels } else { look.style };
     let bar_scale = scale;
-    let scale = size_scale(height, scale) * look.text_scale();
+    let scale = size_scale(height, scale) * look.size.factor();
     // Lays out `laid`, noting where each reading (each column of labels)
     // ends.
     let mut pass = |laid: &[Group]| {
@@ -1277,6 +1266,70 @@ impl Mark {
     }
 }
 
+/// Keep the label next to the number. Measure the suffix separately so
+/// a font's word space does not become part of every column's padding.
+struct LabelValue<'a> {
+    number: &'a str,
+    suffix: &'a str,
+    advance: i32,
+    width: i32,
+}
+
+impl<'a> LabelValue<'a> {
+    fn new(text: &'a str, fonts: &impl Fonts, font: i32, unit: i32, space: i32) -> Self {
+        let (number, suffix) = split(text);
+        let Some(suffix) = suffix.strip_prefix(' ') else {
+            return Self {
+                number: text,
+                suffix: "",
+                advance: 0,
+                width: fonts.width(text, font, true),
+            };
+        };
+        let advance = fonts.width(number, font, true) + space;
+        Self {
+            number,
+            suffix,
+            advance,
+            width: advance + fonts.width(suffix, unit, true),
+        }
+    }
+
+    /// Leave room for four digits with the full rate unit, or the
+    /// longest figure with its prefix. Keep the actual digits intact.
+    fn fit_rate(
+        &mut self,
+        widest: &mut Self,
+        fonts: &impl Fonts,
+        font: i32,
+        unit: i32,
+        space: i32,
+    ) {
+        if !matches!(widest.suffix, "MB/s" | "MiB/s")
+            || widest.number.bytes().filter(u8::is_ascii_digit).count() <= 4
+        {
+            return;
+        }
+        let sample = if widest.number.contains(',') {
+            "999,9"
+        } else {
+            "999.9"
+        };
+        let regular =
+            fonts.width(sample, font, true) + space + fonts.width(widest.suffix, unit, true);
+        widest.width = regular.max(widest.advance + fonts.width("M", unit, true));
+        if self.width > widest.width
+            && let Some(prefix) = self
+                .suffix
+                .strip_suffix("iB/s")
+                .or_else(|| self.suffix.strip_suffix("B/s"))
+        {
+            self.width = self.advance + fonts.width(prefix, unit, true);
+            self.suffix = prefix;
+        }
+    }
+}
+
 /// Labels: names and values in columns of two rows (or one); with
 /// `behind`, each reading over its recent curve. The layout's width.
 #[allow(clippy::too_many_arguments)]
@@ -1306,23 +1359,21 @@ fn labels(
         ((font as f32 * 4. / 3.).round() as i32).min((height - margin).max(font) / rows as i32);
     // The capitals' middle on the row's middle.
     let baseline = ((line as f32 + fonts.cap(font)) / 2.).round() as i32;
-    // A row lights up `around` beyond its column, short of halfway to the
-    // next.
-    let pad = px(look.spacing(5., 3.));
-    let inner = px(look.spacing(4., 2.5));
-    let gap = px(look.spacing(9., 6.));
+    let pad = px(look.spacing(4., 2.));
+    let inner = px(look.spacing(3., 2.));
+    let gap = px(look.spacing(7., 4.));
     // Keep percentages intact. Longer suffixes share the figure's baseline
     // at a smaller size, both in the width sample and on screen.
-    let unit = px(look.spacing(12., 11.));
-    let separate = |text: &str| split(text).1.starts_with(' ');
-    let measure = |text: &str| {
-        if separate(text) {
-            figure_width(fonts, text, font, unit)
-        } else {
-            fonts.width(text, font, true)
-        }
+    let unit = px(12.);
+    let space = px(look.spacing(1.5, 0.5)).max(1);
+    // The gap before the unit is part of the measured value.
+    let reserve_key = if look.compact_layout {
+        "compact-labels"
+    } else {
+        "labels"
     };
-    let around = px(3.).min((gap / 2 - 1).max(0));
+    // Leave a gap between the highlights of adjacent columns.
+    let around = px(2.).min((gap / 2 - 1).max(0));
     ends.gap = gap;
     let mut x = pad;
     let columns = columns(groups, rows);
@@ -1342,18 +1393,18 @@ fn labels(
             .collect::<Vec<_>>();
         let values = column
             .iter()
-            .map(|(cell, _)| measure(&cell.value))
+            .map(|(cell, _)| {
+                let mut value = LabelValue::new(&cell.value, fonts, font, unit, space);
+                let mut widest = LabelValue::new(&cell.widest, fonts, font, unit, space);
+                value.fit_rate(&mut widest, fonts, font, unit, space);
+                (value, widest.width)
+            })
             .collect::<Vec<_>>();
         let mut width = 0;
-        for (row, (((cell, place), name), value)) in
+        for (row, (((cell, place), name), (value, widest))) in
             column.iter().zip(&names).zip(&values).enumerate()
         {
-            let room = held(
-                &mut reserve,
-                cell.kept("labels"),
-                *value,
-                measure(&cell.widest),
-            );
+            let room = held(&mut reserve, cell.kept(reserve_key), value.width, *widest);
             let row_width = if tags[row].is_empty() {
                 room
             } else {
@@ -1370,8 +1421,7 @@ fn labels(
         }
         // A lone cell sits in the middle of the column's height.
         let top = (height - column.len() as i32 * line) / 2;
-        for (row, (((cell, place), tag), value)) in
-            column.iter().zip(&tags).zip(&values).enumerate()
+        for (row, (((cell, place), tag), name)) in column.iter().zip(&tags).zip(&names).enumerate()
         {
             let group = &groups[*place];
             let line_top = top + row as i32 * line;
@@ -1404,26 +1454,28 @@ fn labels(
                 });
             }
             let paint = value_paint(cell, group.tone, look);
-            if separate(&cell.value) {
-                figure(
-                    &mut layout.runs,
-                    fonts,
-                    cell,
-                    x + width,
-                    y,
-                    font,
-                    unit,
-                    paint,
-                );
-            } else {
+            // Keep each name and its value together. A shorter value leaves
+            // room before the next column, never inside the reading.
+            let left = x + if tag.is_empty() { 0 } else { name + inner };
+            let value = &values[row].0;
+            layout.runs.push(Run {
+                text: value.number.to_owned(),
+                x: left,
+                baseline: y,
+                size: font,
+                value: true,
+                paint,
+                shade: cell.value_shade(),
+            });
+            if !value.suffix.is_empty() {
                 layout.runs.push(Run {
-                    text: cell.value.clone(),
-                    x: x + width - value,
+                    text: value.suffix.to_owned(),
+                    x: left + value.advance,
                     baseline: y,
-                    size: font,
+                    size: unit,
                     value: true,
                     paint,
-                    shade: cell.value_shade(),
+                    shade: Shade::Unit,
                 });
             }
         }
@@ -1931,9 +1983,9 @@ mod tests {
             look(Style::Labels),
             &Even,
             None,
-            5 + 74 + 5,
+            4 + 73 + 4,
         );
-        assert_eq!((first.width, first.runs.len()), (5 + 74 + 5, 4));
+        assert_eq!((first.width, first.runs.len()), (4 + 73 + 4, 4));
         assert!(labels.width > first.width);
     }
 
@@ -1975,7 +2027,12 @@ mod tests {
             assert_eq!(more.run.text, "+1");
             let [left, top, right, bottom] = more.rect;
             let last = short.runs.iter().map(|run| run.x).max().unwrap_or(0);
-            assert!(last < left && right + 5 == short.width, "{style:?}");
+            let pad = if matches!(style, Style::Labels | Style::Graphs) {
+                4
+            } else {
+                5
+            };
+            assert!(last < left && right + pad == short.width, "{style:?}");
             assert!(short.width <= room, "{style:?}");
             // In the middle of the height.
             assert_eq!(top + bottom, 48, "{style:?}");
@@ -1987,8 +2044,8 @@ mod tests {
         // Room for nothing but the first column: it shows without the mark,
         // which would leave room for none; for none, every reading is cut.
         let labels = look(Style::Labels);
-        let first = lay_out_within(&groups, 48, 1., labels, &Even, None, 5 + 74 + 5);
-        assert_eq!((first.width, first.more.as_ref()), (5 + 74 + 5, None));
+        let first = lay_out_within(&groups, 48, 1., labels, &Even, None, 4 + 73 + 4);
+        assert_eq!((first.width, first.more.as_ref()), (4 + 73 + 4, None));
         assert_eq!(first.cut, ["network", "gpu"]);
         let none = lay_out_within(&groups, 48, 1., labels, &Even, None, 20);
         assert_eq!(none.cut, ["cpu", "memory", "network", "gpu"]);
@@ -2063,14 +2120,14 @@ mod tests {
         let labels = look(Style::Labels);
         let shown = |layout: &Layout, text: &str| layout.runs.iter().any(|run| run.text == text);
         let mark = |layout: &Layout| layout.more.as_ref().map(|more| more.run.text.clone());
-        // The CPU and the rates with "+1" fit in 270, all three do not.
-        assert!(lay_out(&groups, 48, 1., labels, &Even, None).width > 270);
-        let layout = lay_out_within(&groups, 48, 1., labels, &Even, None, 270);
+        // The CPU and the rates with "+1" fit in 245, all three do not.
+        assert!(lay_out(&groups, 48, 1., labels, &Even, None).width > 245);
+        let layout = lay_out_within(&groups, 48, 1., labels, &Even, None, 245);
         assert_eq!(layout.cut, ["memory"]);
         assert_eq!(mark(&layout).as_deref(), Some("+1"));
-        assert!(shown(&layout, "CPU") && shown(&layout, "1") && shown(&layout, " KB/s"));
+        assert!(shown(&layout, "CPU") && shown(&layout, "1") && shown(&layout, "KB/s"));
         assert!(!shown(&layout, "MemoryLong"));
-        assert!(layout.width <= 270);
+        assert!(layout.width <= 245);
         // In 150 the CPU's column with the long name in it does not fit,
         // the CPU's alone does, with "+2".
         let layout = lay_out_within(&groups, 48, 1., labels, &Even, None, 150);
@@ -2142,7 +2199,7 @@ mod tests {
         ];
         let reading = |key: &str| Target::Reading(key.into());
         // Two rows of labels: the processor's line over the memory's, each
-        // across its column and 3 px beyond it, within its spot; the rates'
+        // across its column and 2 px beyond it, within its spot; the rates'
         // two lines as one, and the GPU's alone in the middle.
         let labels = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
         let lit = |key: &str| labels.lit(&reading(key)).unwrap();
@@ -2150,7 +2207,7 @@ mod tests {
         assert_eq!((cpu.shape, memory.shape), (Shape::Button, Shape::Button));
         let (cpu, memory) = (cpu.bounds(), memory.bounds());
         assert_eq!((cpu[0], cpu[2]), (memory[0], memory[2]));
-        assert_eq!(cpu[0], 5 - 3);
+        assert_eq!(cpu[0], 4 - 2);
         assert_eq!(cpu[3], memory[1]);
         assert_eq!(cpu[3] - cpu[1], memory[3] - memory[1]);
         assert_eq!(cpu[1] + memory[3], 48);
@@ -2383,14 +2440,14 @@ mod tests {
     fn labels_keep_the_width_of_their_widest_value_and_rows_centre() {
         let groups = vec![single("CPU", "1%"), single("MEM", "45%")];
         let layout = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
-        // Padding 5, name 30, gap 4, the widest value "100%" 40, padding 5.
-        assert_eq!(layout.width, 5 + 30 + 4 + 40 + 5);
+        // Padding 4, name 30, gap 3, the widest value "100%" 40, padding 4.
+        assert_eq!(layout.width, 4 + 30 + 3 + 40 + 4);
         assert_eq!(layout.font, 15);
         assert!(layout.tiles.is_empty());
         // Two rows of 20 px in the middle of 48, the capitals centred.
         let shown = values(&layout.runs);
-        assert_eq!((shown[0].x, shown[0].baseline), (5 + 74 - 20, 4 + 15));
-        assert_eq!((shown[1].x, shown[1].baseline), (5 + 74 - 30, 24 + 15));
+        assert_eq!((shown[0].x, shown[0].baseline), (4 + 30 + 3, 4 + 15));
+        assert_eq!((shown[1].x, shown[1].baseline), (4 + 30 + 3, 24 + 15));
         // The same readings with other values keep the size.
         let busier = vec![single("CPU", "100%"), single("MEM", "99%")];
         assert_eq!(
@@ -2409,10 +2466,10 @@ mod tests {
         );
         assert_eq!(held.width, layout.width);
         // A taskbar too low for two rows sets them side by side, everything
-        // smaller: 13 px text, padding 4, gap 3, 8 between columns.
+        // smaller: 13 px text, padding 3, gap 3, 6 between columns.
         let low = lay_out(&groups, 30, 1., look(Style::Labels), &Even, None);
         assert_eq!(low.font, 13);
-        assert_eq!(low.width, 4 + 73 + 8 + 73 + 4);
+        assert_eq!(low.width, 3 + 73 + 6 + 73 + 3);
         assert!(low.runs.iter().all(|run| run.baseline == 6 + 13));
         // Windows 10's 40 px taskbar still takes two rows of 13 px.
         let lower = lay_out(&groups, 40, 1., look(Style::Labels), &Even, None);
@@ -2935,7 +2992,15 @@ mod tests {
                     |look| super::lay_out_column(&groups, across, scale, look, &Even, None, 4096);
                 let (wide, short) = (row(normal), row(compact));
                 assert!(short.width < wide.width, "{style:?}");
-                assert_eq!(texts(&short.runs), texts(&wide.runs));
+                let type_sizes = |layout: &Layout| {
+                    layout
+                        .runs
+                        .iter()
+                        .map(|run| (run.text.clone(), run.size))
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(short.font, wide.font);
+                assert_eq!(type_sizes(&short), type_sizes(&wide));
                 assert_eq!(short.spots.len(), groups.len());
                 for spot in &short.spots {
                     let [l, t, r, b] = spot.rect;
@@ -2943,8 +3008,45 @@ mod tests {
                 }
                 let (tall, tight) = (column(normal), column(compact));
                 assert!(tight.height < tall.height, "{style:?}");
+                assert_eq!(type_sizes(&tight), type_sizes(&tall));
                 assert_eq!(tight.spots.len(), groups.len());
             }
+        }
+    }
+
+    #[test]
+    fn changing_density_never_reuses_the_other_unit_gap() {
+        use super::Reserve;
+        use std::time::{Duration, Instant};
+        let mut reserve = Reserve::default();
+        let start = Instant::now();
+        for (seconds, compact_layout, watts, rate) in [
+            (0, false, "95 W", "719.2 MB/s"),
+            (1, true, "0 W", "0 KB/s"),
+            (2, true, "357 W", "1023.99 GB/s"),
+            (64, true, "19 W", "129.7 MB/s"),
+            (65, false, "19 W", "0 KB/s"),
+        ] {
+            let mut power = keyed(single("CPU", watts), "cpuPower");
+            power.cells[0].widest = "888 W".into();
+            let mut pair = keyed(rates(rate, "0 KB/s"), "disk");
+            for cell in &mut pair.cells {
+                cell.widest = "1023.99 MB/s".into();
+            }
+            let groups = [power, pair];
+            let look = Look {
+                compact_layout,
+                ..look(Style::Labels)
+            };
+            let now = start + Duration::from_secs(seconds);
+            let live = lay_out(&groups, 48, 1., look, &Even, Some((&mut reserve, now)));
+            let fresh = lay_out(&groups, 48, 1., look, &Even, None);
+            assert_eq!(live.width, fresh.width);
+            let spacing = if compact_layout { 1 } else { 2 };
+            let power_slot = 30 + 30 + 10 + spacing + if compact_layout { 2 } else { 3 };
+            let rate_slot = 10 + 50 + 40 + spacing + if compact_layout { 2 } else { 3 };
+            let margins = if compact_layout { 8 } else { 15 };
+            assert_eq!(live.width, power_slot + rate_slot + margins);
         }
     }
 

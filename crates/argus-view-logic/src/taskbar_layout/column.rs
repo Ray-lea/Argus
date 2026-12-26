@@ -43,7 +43,7 @@ pub fn lay_out_column(
     room: i32,
 ) -> Layout {
     let narrow = width < (32. * scale).round() as i32;
-    let scale = size_scale(width, scale) * look.text_scale();
+    let scale = size_scale(width, scale) * look.size.factor();
     let mut layout = Layout {
         width,
         font: font_size(scale),
@@ -571,7 +571,7 @@ impl<F: Fonts> Column<'_, F> {
     /// at the column's ends.
     fn labels(&mut self, groups: &[Group]) -> i32 {
         let sizes = self.sizes(12., 14., 11., 14.);
-        let (side, pad, gap) = (self.gap(4., 2.), self.gap(6., 3.), self.gap(7., 3.));
+        let (side, pad, gap) = (self.px(4.), self.gap(6., 2.), self.gap(7., 2.));
         self.gap = gap;
         (self.left, self.right) = (side, self.right - side);
         self.y = pad;
@@ -613,7 +613,7 @@ impl<F: Fonts> Column<'_, F> {
         // beside it.
         let large = self.sizes(11., 20., 12., 16.);
         let body = self.sizes(12., 14., 11., 14.);
-        let (side, pad, gap) = (self.gap(4., 2.), self.gap(6., 3.), self.gap(8., 4.));
+        let (side, pad, gap) = (self.px(4.), self.gap(6., 2.), self.gap(8., 3.));
         self.gap = gap;
         (self.left, self.right) = (side, self.right - side);
         self.y = pad;
@@ -653,8 +653,8 @@ impl<F: Fonts> Column<'_, F> {
     fn curves(&mut self, groups: &[Group], tiles: &mut Vec<Tile>) -> i32 {
         let sizes = self.sizes(11., 13., 11., 13.);
         let (side, inside, pad, gap, curve) = (
-            self.gap(3., 2.),
-            self.gap(3., 2.),
+            self.px(3.),
+            self.px(3.),
             self.gap(4., 2.),
             self.gap(4., 2.),
             self.gap(14., 10.),
@@ -707,8 +707,8 @@ impl<F: Fonts> Column<'_, F> {
     fn capsules(&mut self, groups: &[Group], pills: &mut Vec<Pill>) -> i32 {
         let sizes = self.sizes(11., 14., 11., 14.);
         let (side, inside, pad, gap, ends) = (
-            self.gap(3., 2.),
-            self.gap(3., 2.),
+            self.px(3.),
+            self.px(3.),
             self.gap(4., 2.),
             self.gap(4., 2.),
             self.gap(7., 4.),
