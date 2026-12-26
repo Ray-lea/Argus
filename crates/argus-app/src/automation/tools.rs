@@ -8,7 +8,9 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::format::parse_time;
-use super::protocol::{HistorySort, ProcessMetric, ProcessSort, Query, SeriesMetrics};
+use super::protocol::{
+    HardwareSection, HistorySort, ProcessMetric, ProcessSort, Query, SeriesMetrics,
+};
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
@@ -46,11 +48,37 @@ fn range_arguments() -> Vec<(&'static str, Value)> {
     ]
 }
 
+const SECTIONS: &[(&str, HardwareSection)] = &[
+    ("all", HardwareSection::All),
+    ("system", HardwareSection::System),
+    ("cpu", HardwareSection::Cpu),
+    ("memory", HardwareSection::Memory),
+    ("graphics", HardwareSection::Graphics),
+    ("disks", HardwareSection::Disks),
+    ("network", HardwareSection::Network),
+    ("batteries", HardwareSection::Batteries),
+];
+
 const TOOLS: &[Tool] = &[
     Tool {
         name: "get_overview",
         description: "Current state of this Windows computer as Argus measures it: CPU, memory, disks, network adapters, GPUs, batteries, process counts, suspected handle or process leaks, and the time range of recorded history. Call it first: it also gives the computer's current local time, which the history tools take times in.",
         arguments: Vec::new,
+        required: &[],
+    },
+    Tool {
+        name: "get_hardware",
+        description: "Hardware specifications and readings from Argus's latest sample. Use cpu for package, core and CCD temperatures, clocks, power limits, throttling and fans, memory for slots and timings, graphics for GPUs and NPUs, or system for Windows version and uptime. Null means unavailable. Network rates and GPU usage can be zero before a full sampling interval. A negative battery rateMilliwatts means discharging. CPU sensorState disabled means kernel sensors were off. This call does not start sensors or query disk health.",
+        arguments: || {
+            vec![(
+                "section",
+                json!({
+                    "type": "string",
+                    "enum": SECTIONS.iter().map(|(name, _)| name).collect::<Vec<_>>(),
+                    "description": "Choose one section for a smaller answer. Defaults to all.",
+                }),
+            )]
+        },
         required: &[],
     },
     Tool {
@@ -290,6 +318,9 @@ pub fn query(
     };
     Ok(match name {
         "get_overview" => Query::Overview,
+        "get_hardware" => Query::Hardware {
+            section: args.choice("section", HardwareSection::All, SECTIONS)?,
+        },
         "list_processes" => Query::Processes {
             sort: args.choice("sortBy", ProcessSort::Cpu, RESOURCES)?,
             limit: args.limit(15, 100)?,
@@ -689,6 +720,9 @@ mod tests {
             ),
             ("list_services", json!({"state": "paused"})),
             ("get_overview", json!([1])),
+            ("get_hardware", json!({"section": "smart"})),
+            ("get_hardware", json!({"section": 42})),
+            ("get_hardware", json!({"includeSerials": true})),
         ] {
             assert!(
                 matches!(ask(name, arguments.clone()), Err(CallError::Arguments(_))),
