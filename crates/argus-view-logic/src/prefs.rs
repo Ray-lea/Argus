@@ -45,8 +45,7 @@ pub trait PreferenceStore: Send + Sync + 'static {
 /// value an earlier version saved but never restored. Only append: a step's
 /// place is its number.
 const MIGRATIONS: [Migration; 2] = [
-    // Retired with the profiles it served (0.5.0 and earlier). The place
-    // stays: later profiles count it among the steps that have run.
+    // Keep the retired step's position in the count saved by 0.8.0.
     |_| Vec::new(),
     // Releases up to 0.9.1 folded the details pane's tips under their
     // heading; they now show until closed for good. Folded tips were tips

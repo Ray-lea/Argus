@@ -132,12 +132,12 @@ mod tests {
     #[test]
     fn a_ping_tells_an_incompatible_service_from_a_failed_one() {
         let connected = pinged(Ok(crate::Reply::Pong {
-            version: "0.2.0".into(),
+            version: crate::VERSION.into(),
             protocol: crate::PROTOCOL,
             diagnostics: None,
             sensor_driver_version: None,
         }));
-        assert_eq!(connected.version.as_deref(), Some("0.2.0"));
+        assert_eq!(connected.version.as_deref(), Some(crate::VERSION));
         assert!(connected.error.is_none() && !connected.incompatible);
 
         // Another protocol, refused by the pipe or answered with something else.
@@ -524,7 +524,7 @@ mod tests {
             |pid| {
                 assert_eq!(pid, 4242);
                 Ok(crate::Reply::Pong {
-                    version: "0.5.0".into(),
+                    version: crate::VERSION.into(),
                     protocol: crate::PROTOCOL,
                     diagnostics: None,
                     sensor_driver_version: None,
@@ -532,7 +532,7 @@ mod tests {
             },
         );
         assert_eq!(status.state, ServiceState::Running);
-        assert_eq!(status.version.as_deref(), Some("0.5.0"));
+        assert_eq!(status.version.as_deref(), Some(crate::VERSION));
 
         // An unsafe folder stays what it was: unavailable, with the cause.
         let status = describe(

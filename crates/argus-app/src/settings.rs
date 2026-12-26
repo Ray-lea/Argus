@@ -1101,15 +1101,15 @@ mod tests {
     }
 
     #[test]
-    fn what_changed_shows_by_default_and_old_settings_have_seen_no_version() {
-        let old: Settings =
+    fn what_changed_defaults_to_on_and_keeps_the_saved_choice_and_version() {
+        let defaults: Settings =
             serde_json::from_str(r#"{"closeToTray": true, "onboarding": 1}"#).unwrap();
-        assert!(old.whats_new);
-        assert_eq!(old.seen_version, "");
+        assert!(defaults.whats_new);
+        assert_eq!(defaults.seen_version, "");
         let saved: Settings =
-            serde_json::from_str(r#"{"whatsNew": false, "seenVersion": "0.2.0"}"#).unwrap();
+            serde_json::from_str(r#"{"whatsNew": false, "seenVersion": "0.8.0"}"#).unwrap();
         assert!(!saved.whats_new);
-        assert_eq!(saved.seen_version, "0.2.0");
+        assert_eq!(saved.seen_version, "0.8.0");
     }
 
     #[test]

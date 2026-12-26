@@ -446,7 +446,7 @@ mod tests {
         // to prove import ignores them, plus a subset of transferable settings.
         let file = json!({
             "argusConfig": 1,
-            "appVersion": "0.7.9",
+            "appVersion": "0.9.0",
             "exportedAt": "2026-11-01T09:30:00+00:00",
             "settings": {
                 "theme": "light",
@@ -468,7 +468,7 @@ mod tests {
             }
         });
         let imported = parse(&serde_json::to_vec(&file).unwrap()).unwrap();
-        assert_eq!(imported.app_version.as_deref(), Some("0.7.9"));
+        assert_eq!(imported.app_version.as_deref(), Some("0.9.0"));
         assert!(imported.exported_at.is_some());
 
         let merged = merge_settings(&imported.settings, &local);

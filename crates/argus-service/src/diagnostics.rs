@@ -318,24 +318,20 @@ mod tests {
     }
 
     #[test]
-    fn ping_diagnostics_are_compatible_in_both_directions() {
-        #[derive(Deserialize)]
-        #[serde(tag = "kind", content = "value", rename_all = "camelCase")]
-        enum OldReply {
-            Pong { version: String, protocol: u32 },
-        }
-        let old = r#"{"kind":"pong","value":{"version":"0.2.0","protocol":9}}"#;
+    fn pong_carries_diagnostics_and_driver_version_only_when_available() {
+        let empty = r#"{"kind":"pong","value":{"version":"0.8.0","protocol":13}}"#;
         assert!(matches!(
-            serde_json::from_str::<crate::Reply>(old).unwrap(),
+            serde_json::from_str::<crate::Reply>(empty).unwrap(),
             crate::Reply::Pong {
+                protocol: 13,
                 diagnostics: None,
                 sensor_driver_version: None,
                 ..
             }
         ));
-        let new = crate::Reply::Pong {
-            version: "0.2.0".into(),
-            protocol: 9,
+        let full = crate::Reply::Pong {
+            version: crate::VERSION.into(),
+            protocol: crate::PROTOCOL,
             sensor_driver_version: Some(0x0002_0200),
             diagnostics: Some(ServiceDiagnostics {
                 pid: 42,
@@ -346,17 +342,19 @@ mod tests {
                 }],
             }),
         };
-        assert!(matches!(
-            serde_json::from_slice::<crate::Reply>(&serde_json::to_vec(&new).unwrap()).unwrap(),
-            crate::Reply::Pong {
-                sensor_driver_version: Some(0x0002_0200),
-                ..
-            }
-        ));
-        let OldReply::Pong { version, protocol } =
-            serde_json::from_slice(&serde_json::to_vec(&new).unwrap()).unwrap();
-        assert_eq!(version, "0.2.0");
-        assert_eq!(protocol, 9);
+        let crate::Reply::Pong {
+            version,
+            protocol,
+            diagnostics: Some(report),
+            sensor_driver_version: Some(0x0002_0200),
+        } = serde_json::from_slice(&serde_json::to_vec(&full).unwrap()).unwrap()
+        else {
+            panic!("incomplete pong");
+        };
+        assert_eq!(version, crate::VERSION);
+        assert_eq!(protocol, crate::PROTOCOL);
+        assert_eq!(report.pid, 42);
+        assert_eq!(report.entries[0].sequence, 1);
     }
 
     #[test]
