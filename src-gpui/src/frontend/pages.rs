@@ -197,6 +197,7 @@ impl Desktop {
                                     .children(pane),
                             ),
                     )
+                    .child(self.vitals_splitter(window, cx))
                     .into_any_element()
             }
             Page::Performance => self.performance_view(window, cx),

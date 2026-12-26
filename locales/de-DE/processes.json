@@ -478,7 +478,8 @@
     "open": "{device} unter Leistung anzeigen",
     "diskActive": "Aktiv {value} %",
     "netTitle": "R: empfangen, S: gesendet",
-    "netRates": "R: {received} S: {sent}"
+    "netRates": "R: {received} S: {sent}",
+    "resize": "Höhe der Prozessübersicht ändern"
   },
   "memoryScope": {
     "vital": "Der belegte physische Speicher entspricht dem Gesamtspeicher abzüglich des verfügbaren Speichers. Er umfasst verwendeten und geänderten Speicher.",

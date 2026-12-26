@@ -164,6 +164,9 @@ pub(in crate::frontend) struct Look {
 /// curve passes under is drawn here, after it. Painted when the layer draws
 /// in full; the frames that only move curves keep it as painted.
 pub(in crate::frontend) struct Overlay {
+    /// Follow the enclosing card through a partial reveal, even when its
+    /// layout and chart placement are replayed from the previous frame.
+    pub opacity: Rc<Cell<f32>>,
     /// Where the plot's edges sit inside the box.
     pub inset: Edges<Pixels>,
     /// Fractions of the plot where ink starts to appear and reaches full opacity.
@@ -1039,9 +1042,11 @@ impl Render for ChartLayer {
                         } else {
                             (placement.bounds, placement.mask)
                         };
-                        // The details pane's curves fade with what is around them.
+                        // Curves and their overlaid text fade with their own container.
                         let alpha = if pane_charts.contains(key) {
                             pane.opacity()
+                        } else if let Some(overlay) = &placement.overlay {
+                            overlay.opacity.get()
                         } else {
                             1.
                         };

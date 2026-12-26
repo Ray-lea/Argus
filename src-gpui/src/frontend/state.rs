@@ -31,6 +31,17 @@ pub(in crate::frontend) struct ProcessChromeMeasurement {
     pub top_navigation: bool,
 }
 
+#[derive(Default)]
+pub(in crate::frontend) struct VitalsState {
+    /// Pointer preview and last displayed height both include the gap.
+    pub preview: Option<f32>,
+    pub displayed: Pixels,
+    /// The chart and the hit targets have the same height, even mid-slide.
+    pub card: Pixels,
+    /// Shared with the chart layer painted outside the page's clip.
+    pub opacity: Rc<Cell<f32>>,
+}
+
 /// Process list state: rows, query/view/sort/folds, row selection/picks,
 /// details pane sizing, process icons, and window picker tracking.
 pub(in crate::frontend) struct ProcessPageState {
@@ -64,6 +75,7 @@ pub(in crate::frontend) struct ProcessPageState {
     /// Full process page height, independent of whether the overview band
     /// exists; `None` until the page area was first laid out.
     pub page_height: Rc<Cell<Option<Pixels>>>,
+    pub vitals: VitalsState,
     pub regular_chrome: Rc<Cell<Option<ProcessChromeMeasurement>>>,
     pub selected: HashMap<Page, String>,
     /// Process rows picked together with the selected one (`picks`).

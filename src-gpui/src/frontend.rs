@@ -622,6 +622,7 @@ impl Desktop {
                 width_rows: None,
                 width_pending: false,
                 page_height: Rc::new(Cell::new(None)),
+                vitals: Default::default(),
                 regular_chrome: Rc::new(Cell::new(None)),
                 selected: HashMap::new(),
                 picks: Default::default(),

@@ -50,6 +50,7 @@ pub mod update_notice;
 pub mod value_format;
 pub mod views;
 pub mod visibility;
+pub mod vitals;
 
 #[cfg(test)]
 mod fuzz;

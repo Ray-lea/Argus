@@ -2291,7 +2291,7 @@ impl Desktop {
         .absolute()
         .size_0()
     }
-    /// Ends a splitter drag and keeps the width it left.
+    /// Ends a splitter drag and keeps the size it left.
     fn end_drag(&mut self, cx: &mut Context<Self>) {
         if let Some((kind, _, _)) = self.nav.drag.take() {
             if kind == "details" {
@@ -2301,6 +2301,8 @@ impl Desktop {
             } else if kind == "nav" {
                 self.nav.side_nav.finish_drag();
                 self.save_side_nav();
+            } else if kind == "vitals" {
+                self.finish_vitals_drag(cx);
             }
         }
         cx.notify();
@@ -2328,6 +2330,8 @@ impl Desktop {
                 self.perf.sidebar_width =
                     (*start + mirror::logical_x(event.position.x - origin.x)).clamp(200., 440.);
                 cx.notify();
+            } else if kind == "vitals" {
+                self.drag_vitals(*start, f32::from(event.position.y - origin.y), cx);
             } else if kind == "nav" {
                 let width = *start + mirror::logical_x(event.position.x - origin.x);
                 let limit = Self::side_nav_limit(window);
@@ -2478,6 +2482,18 @@ impl Render for Desktop {
             // across the rail. The window capture listeners still get input.
             .when(self.resizing_nav(), |d| {
                 d.child(div().absolute().inset_0().occlude().cursor_col_resize())
+            })
+            .when(self.resizing_vitals(), |d| {
+                // The table observes moves at window level for column edges.
+                // Keep it from highlighting a column as the band slides down.
+                d.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .occlude()
+                        .cursor_row_resize()
+                        .on_mouse_move(|_, _, cx| cx.stop_propagation()),
+                )
             })
             .children(overlays);
         if let Some(render_started) = render_started {
