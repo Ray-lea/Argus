@@ -1,5 +1,5 @@
 {
-  "about": "启动时按设置加载 `fixtures/language-plugin.argusplugin`，页面与设置分组使用插件译文，语言插件卡片等受保护文字保持内置语言，未通过检查与需要核对的译文计入数量。核对停用、重新使用、按 Esc 和超时恢复、实时预览及删除。在使用插件时和列表为空时分别单击社区语言插件指南，核对打开的文档和当前语言。",
+  "about": "启动时按设置加载 `fixtures/language-plugin.argusplugin`，页面与设置分组使用插件译文，语言插件卡片等受保护文字保持内置语言，未通过检查与需要核对的译文计入数量。核对停用、重新使用、按 Esc 和超时恢复、实时预览及删除。在使用插件时和列表为空时分别打开分享分区和官网指南，核对两处地址和当前语言。",
   "window": [1240, 900],
   "run": {
     "settings": { "languagePlugin": "contoso.sample" },
@@ -12,6 +12,8 @@
       "capture": "started" },
     { "control": { "clickAnchor": "plugin-guide", "pointerOutside": true }, "inspect": "layout", "label": "community-guide",
       "expect": { "skippedRequest.command": "open_project_page", "skippedRequest.args.page": "communityLanguagePlugins", "languagePlugins.shown.id": "contoso.sample", "dialog": null } },
+    { "control": { "clickAnchor": "plugin-browse", "pointerOutside": true }, "inspect": "layout", "label": "community-browse",
+      "expect": { "skippedRequest.command": "open_project_page", "skippedRequest.args.page": "languagePluginDiscussions", "languagePlugins.shown.id": "contoso.sample", "dialog": null } },
     { "control": { "clickAnchor": "plugin-0-stop", "pointerOutside": true }, "wait": 500, "inspect": "layout", "label": "stopped",
       "expect": { "languagePlugins.shown": null, "languagePlugins.problem": null }, "capture": "stopped" },
     { "control": { "clickAnchor": "plugin-0-use", "pointerOutside": true }, "wait": 500, "inspect": "layout", "label": "asked",
@@ -40,6 +42,8 @@
     { "control": { "keys": ["enter"], "data": { "skippedRequest": { "command": "none" } } }, "wait": 800, "inspect": "layout", "label": "deleted",
       "expect": { "dialog": null, "languagePlugins.listed": [], "skippedRequest.command": "none" } },
     { "control": { "clickAnchor": "plugin-guide", "pointerOutside": true }, "inspect": "layout", "label": "guide-without-plugins",
-      "expect": { "skippedRequest.command": "open_project_page", "skippedRequest.args.page": "communityLanguagePlugins", "languagePlugins.shown": null }, "capture": "empty" }
+      "expect": { "skippedRequest.command": "open_project_page", "skippedRequest.args.page": "communityLanguagePlugins", "languagePlugins.shown": null }, "capture": "empty" },
+    { "control": { "clickAnchor": "plugin-browse", "pointerOutside": true }, "inspect": "layout", "label": "browse-without-plugins",
+      "expect": { "skippedRequest.command": "open_project_page", "skippedRequest.args.page": "languagePluginDiscussions", "languagePlugins.shown": null, "dialog": null } }
   ]
 }

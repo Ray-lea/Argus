@@ -928,7 +928,9 @@
   "plugins": {
     "title": "Plugin di lingua",
     "desc": "Traduzioni dell'interfaccia di terze parti, non verificate da Argus. Un plugin sostituisce solo il testo dell'interfaccia e non può eseguire nulla. I messaggi importanti, come quelli per concedere autorizzazioni o eliminare dati, mostrano sempre il testo di Argus.",
-    "guide": "Plugin di lingua della community",
+    "browse": "Sfoglia i plugin della community",
+    "browseHint": "Trova e condividi plugin di lingua nella categoria Language Plugins su GitHub.",
+    "guide": "Guida ai plugin di lingua",
     "guideHint": "Visita il sito di Argus per scoprire come trovare, aggiungere e condividere i plugin di lingua.",
     "add": "Aggiungi…",
     "template": "Esporta modello…",

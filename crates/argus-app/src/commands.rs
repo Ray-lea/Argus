@@ -1450,6 +1450,9 @@ pub fn project_page(
         // The issue forms, with the questions forum and the guide among them.
         "issues" => format!("{repository}/issues/new/choose"),
         "discussions" => format!("{repository}/discussions"),
+        "languagePluginDiscussions" => {
+            format!("{repository}/discussions/categories/language-plugins")
+        }
         "releases" => format!("{repository}/releases"),
         "discord" => manifest()["community"]["discord"].as_str()?.to_owned(),
         _ => return None,
@@ -2155,6 +2158,12 @@ mod tests {
             assert_eq!(
                 page(locale, "communityLanguagePlugins").as_deref(),
                 Some("https://argustask.com/en/docs/guide/community-language-plugins/")
+            );
+        }
+        for locale in Locale::ALL {
+            assert_eq!(
+                page(locale, "languagePluginDiscussions"),
+                Some(format!("{repo}/discussions/categories/language-plugins"))
             );
         }
         for name in ["issues", "discussions", "releases"] {

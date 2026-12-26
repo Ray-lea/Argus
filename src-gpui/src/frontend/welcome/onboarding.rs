@@ -494,8 +494,8 @@ impl Desktop {
                     .child(self.onboarding_sources(cx))
                     .child(
                         self.onboarding_row(
-                            self.title_with_plugin_guide(
-                                "onboarding-plugin-guide",
+                            self.title_with_plugin_links(
+                                "onboarding-plugin",
                                 label("settings.language.title"),
                                 cx,
                             ),

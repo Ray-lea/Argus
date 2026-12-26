@@ -6,7 +6,7 @@
 
 ## 添加并使用插件
 
-在**设置 → 语言与外观 → 语言插件**中，单击[**社区语言插件指南**](../community-language-plugins.md)，可在官网查看如何查找、更新和分享插件。
+在**设置 → 语言与外观 → 语言插件**中，单击**浏览社区插件**前往 GitHub 的 [Language Plugins 分区](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins)。查找、试用、更新和分享插件的方法见[**社区语言插件指南**](../community-language-plugins.md)。
 
 下载插件后，从本机文件添加：
 

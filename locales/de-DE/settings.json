@@ -918,7 +918,9 @@
   "plugins": {
     "title": "Sprach-Plug-ins",
     "desc": "Übersetzungen der Oberfläche von Dritten, nicht von Argus geprüft. Ein Plug-in ersetzt nur Texte und kann nichts ausführen. Wichtige Hinweise, etwa zu Berechtigungen oder zum Löschen, zeigen immer den Text von Argus.",
-    "guide": "Sprach-Plug-ins der Community",
+    "browse": "Community-Plug-ins",
+    "browseHint": "Sprach-Plug-ins auf GitHub in der Kategorie „Language Plugins“ finden und teilen.",
+    "guide": "Anleitung für Sprach-Plug-ins",
     "guideHint": "Auf der Argus-Website erfahren Sie, wie Sie Sprach-Plug-ins finden, hinzufügen und teilen.",
     "add": "Hinzufügen…",
     "template": "Vorlage exportieren…",

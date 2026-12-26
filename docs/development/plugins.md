@@ -16,7 +16,7 @@
 
 添加后单击**复制检查结果**，可得到未通过检查、需要核对与尚未翻译的条目的键名。
 
-检查完成后，可在 Argus 讨论区[分享语言插件](../guide/community-language-plugins.md#分享语言插件)。
+检查完成后，在 Argus 讨论区的 [Language Plugins 分区](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins)按双语模板发帖。发布与更新方法见[分享语言插件](../guide/community-language-plugins.md#分享语言插件)。
 
 ## 使用命令行工具
 

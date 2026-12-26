@@ -928,7 +928,9 @@
   "plugins": {
     "title": "Extensions de langue",
     "desc": "Traductions de l’interface réalisées par des tiers et non vérifiées par Argus. Une extension remplace uniquement des textes et ne peut rien exécuter. Les messages importants, comme ceux qui accordent un accès ou suppriment un élément, affichent toujours le texte d’Argus.",
-    "guide": "Extensions de langue de la communauté",
+    "browse": "Parcourir les extensions",
+    "browseHint": "Trouvez et partagez des extensions de langue dans la catégorie Language Plugins sur GitHub.",
+    "guide": "Guide des extensions de langue",
     "guideHint": "Découvrez comment trouver, ajouter et partager des extensions de langue sur le site d’Argus.",
     "add": "Ajouter…",
     "template": "Exporter un modèle…",

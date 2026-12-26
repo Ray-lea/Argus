@@ -4,7 +4,9 @@
 
 ## 查找插件
 
-打开 [Argus 讨论区的 Show and tell 分区](https://github.com/Ray-lea/Argus/discussions/categories/show-and-tell)，按语言的原生名称或语言标签查找分享帖。例如，查找荷兰语时，可以搜索 `Nederlands` 或 `nl-NL`。
+在首次启动引导的**界面语言**旁，或在**设置 → 语言与外观 → 语言插件**中，单击**浏览社区插件**。浏览器会打开 [Argus 讨论区的 Language Plugins 分区](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins)。单击旁边的**社区语言插件指南**可回到本页。
+
+分区顶部的[语言插件分享与使用指南](https://github.com/Ray-lea/Argus/discussions/913)提供中英文说明。查找分享帖时，保留搜索框中的分区条件，输入语言原名或标签。例如，查找荷兰语时输入 `Nederlands` 或 `nl-NL`。
 
 找到插件后，查看适用的 Argus 版本和翻译进度，并确认能读懂插件的回退语言。Argus 会用这种内置语言显示尚未翻译的文字和授权、删除等重要提示。
 
@@ -32,6 +34,8 @@ Argus 将插件副本保存在本机。更新时，从原作者的发布页下�
 
 还没有所需语言的插件时，可以在**语言插件**卡片中单击**导出模板**，按[编写语言插件](../development/plugins.md)制作并检查译文。
 
-将 `.argusplugin` 文件放在公开的发布页，例如插件仓库的 GitHub Releases。在 [Show and tell 分区](https://github.com/Ray-lea/Argus/discussions/categories/show-and-tell)发帖时，建议在标题中写明语言名称和标签，例如 `[Language plugin] Nederlands (nl-NL)`。
+将 `.argusplugin` 文件放在公开的发布页，例如插件仓库的 GitHub Releases。登录 GitHub 后，打开[语言插件发帖表单](https://github.com/Ray-lea/Argus/discussions/new?category=language-plugins)。在标题中写明语言原名和标签，例如 `[Language plugin] Nederlands (nl-NL)`。
 
-在正文中提供插件下载地址、作者、许可证、插件版本、对应的 Argus 版本、翻译进度和回退语言。发布新版时，保留插件标识，在原帖更新下载地址和版本信息，方便使用者跟进。
+按双语模板填写语言名称和标签、下载地址、作者、插件版本、测试使用的 Argus 版本、翻译覆盖率、回退语言和译文许可证。翻译覆盖率见**语言插件**卡片。补充说明中可列出尚未翻译的部分和反馈方式。
+
+每个插件使用一个帖子。发布新版时，保留插件标识，在原帖更新下载地址、版本和覆盖率，方便使用者跟进。
