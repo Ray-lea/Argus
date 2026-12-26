@@ -26,8 +26,8 @@
 //!   into its own app row (`!child.detaches_from_parent()`). Headless helpers,
 //!   renderers and embedded WebView2 trees fold into their host app, whereas
 //!   an app with a taskbar window — or a standalone tray/GUI app that has
-//!   already detached or owns a visible non-zero-area window — detaches into
-//!   its own row.
+//!   already detached or owns a visible non-zero-area window or a hidden app
+//!   window — detaches into its own row.
 //! - Stage 6 (DefaultRoot, Rank 5): an orphaned WebView2 tree (or one started
 //!   directly by a fixed-isolated host such as `explorer.exe`) falls back to
 //!   grouping by its WebView2 runtime instance; everything else roots on itself.
@@ -944,6 +944,28 @@ mod tests {
         assert_eq!(keys[1], "g:tree:20:2");
         assert_eq!(keys[2], keys[1]);
         assert_eq!(keys[3], keys[0]);
+    }
+
+    #[test]
+    fn launcher_stays_separate_from_hidden_apps_and_their_helpers_stay_with_them() {
+        let processes = [
+            process(10, 1, 1, "Quicker.exe", json!({"appWindow": true})),
+            // Apps launched by a launcher and kept in the tray have no taskbar
+            // window, but their hidden app window sets windowDetached.
+            process(20, 10, 2, "QQ.exe", json!({"windowDetached": true})),
+            process(21, 20, 3, "QQHelper.exe", json!({})),
+            process(30, 10, 4, "Weixin.exe", json!({"windowDetached": true})),
+            process(31, 30, 5, "WeChatAppEx.exe", json!({})),
+            // A headless child launched directly by the launcher still folds in.
+            process(40, 10, 6, "QuickerHelper.exe", json!({})),
+        ];
+        let keys = keys(&processes);
+        assert_eq!(keys[0], "g:tree:10:1");
+        assert_eq!(keys[1], "g:tree:20:2");
+        assert_eq!(keys[2], keys[1]);
+        assert_eq!(keys[3], "g:tree:30:4");
+        assert_eq!(keys[4], keys[3]);
+        assert_eq!(keys[5], keys[0]);
     }
 
     #[test]

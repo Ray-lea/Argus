@@ -30,13 +30,13 @@ pub struct TaskbarWindow {
 }
 
 /// Result of one top-level window enumeration pass: taskbar windows for
-/// "Apps" classification and window rows, PIDs owning any visible, uncloaked,
-/// non-zero-area top-level window for Stage 5 ancestry detachment, and visible
+/// "Apps" classification and window rows, PIDs owning a top-level window that
+/// detaches Stage 5 ancestry from a different-named parent, and visible
 /// `PseudoConsoleWindow` process PIDs mapped to their owning terminal host PID.
 #[derive(Debug, Default)]
 pub struct WindowScan {
     pub taskbar: Vec<TaskbarWindow>,
-    pub visible_pids: std::collections::HashSet<u32>,
+    pub detaching_pids: std::collections::HashSet<u32>,
     pub console_hosts: std::collections::HashMap<u32, u32>,
 }
 
@@ -180,10 +180,29 @@ mod native {
         eq_ascii(class, b"PseudoConsoleWindow")
     }
 
+    /// Hidden top-level windows every GUI thread may own for input methods.
+    fn is_input_method(class: &[u16]) -> bool {
+        eq_ascii(class, b"IME")
+            || eq_ascii(class, b"Default IME")
+            || eq_ascii(class, b"MSCTFIME UI")
+    }
+
+    /// Window classes a hidden top-level window must not have to detach its
+    /// process: shell surfaces, console placeholders, packaged-app frames, hung
+    /// window ghosts, core windows, and input-method helpers.
+    pub(super) fn is_excluded_hidden_detaching_class(class: &[u16]) -> bool {
+        is_shell_class(class)
+            || is_pseudo_console(class)
+            || is_application_frame(class)
+            || is_ghost(class)
+            || is_core_window(class)
+            || is_input_method(class)
+    }
+
     /// Single-pass enumeration returning taskbar windows (Z-order, front to
-    /// back) together with PIDs owning any visible, uncloaked, non-zero-area
-    /// top-level window (for detaching standalone tray/auxiliary GUI apps from
-    /// their launchers without promoting them into "Apps").
+    /// back) together with PIDs owning a visible or hidden app window (for
+    /// detaching standalone tray/auxiliary GUI apps from their launchers without
+    /// promoting them into "Apps").
     pub fn scan() -> WindowScan {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -191,7 +210,7 @@ mod native {
         let mut listing = Listing {
             hung_since: now - HUNG_AFTER_MS,
             found: Vec::new(),
-            visible_pids: HashSet::new(),
+            detaching_pids: HashSet::new(),
             console_hosts: HashMap::new(),
         };
         unsafe {
@@ -202,7 +221,7 @@ mod native {
         listing.found.retain(|window| listed.insert(window.handle));
         WindowScan {
             taskbar: listing.found,
-            visible_pids: listing.visible_pids,
+            detaching_pids: listing.detaching_pids,
             console_hosts: listing.console_hosts,
         }
     }
@@ -229,7 +248,7 @@ mod native {
         /// When a window found hung now stopped responding, at the latest.
         hung_since: i64,
         found: Vec<TaskbarWindow>,
-        visible_pids: HashSet<u32>,
+        detaching_pids: HashSet<u32>,
         console_hosts: HashMap<u32, u32>,
     }
 
@@ -399,6 +418,9 @@ mod native {
         // SAFETY: `windows` passes its listing and outlives the enumeration.
         let listing = unsafe { &mut *(lparam.0 as *mut Listing) };
         if !unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            if let Some(pid) = detaching_hidden_window_owner(hwnd) {
+                listing.detaching_pids.insert(pid);
+            }
             return true.into();
         }
         let mut class_buf = [0u16; 64];
@@ -424,7 +446,7 @@ mod native {
                 listing.console_hosts.entry(pid).or_insert(host_pid);
             }
         } else if let Some(pid) = detaching_visible_window_owner(hwnd, class) {
-            listing.visible_pids.insert(pid);
+            listing.detaching_pids.insert(pid);
         }
         true.into()
     }
@@ -667,6 +689,27 @@ mod native {
             process_id(owner)
         };
         (host_pid != 0 && host_pid != pid).then_some((pid, host_pid))
+    }
+
+    /// A hidden top-level window that would count as an app window if shown:
+    /// not an excluded class, non-zero area, not a tool or no-activate window,
+    /// not owned by a visible window, and not cloaked. Hidden helper windows
+    /// with those styles, zero area, or an excluded class therefore do not
+    /// split their host app.
+    ///
+    /// Runs inside the existing `EnumWindows` pass. The class check comes
+    /// first, so hidden helper classes cost only a class-name read; remaining
+    /// candidates then check style, owner, rectangle and DWM state. No extra
+    /// pass or thread is added.
+    fn detaching_hidden_window_owner(hwnd: HWND) -> Option<u32> {
+        let mut class_buf = [0u16; 64];
+        let class = class_name_wide(hwnd, &mut class_buf);
+        if is_excluded_hidden_detaching_class(class) || !taskbar_styled(hwnd) || cloaked(hwnd) != 0
+        {
+            return None;
+        }
+        let pid = process_id(hwnd);
+        (pid != 0).then_some(pid)
     }
 
     /// A visible, uncloaked, non-zero-area top-level window that is not a
@@ -1956,7 +1999,7 @@ mod tests {
     }
 
     #[test]
-    fn scan_collects_non_zero_visible_windows_for_detachment_and_skips_zero_area() {
+    fn scan_detaches_app_windows_and_skips_hidden_helpers() {
         on_isolated_desktop(|desktop| {
             let me = std::process::id();
             let make_window = |ex: WINDOW_EX_STYLE, style: WINDOW_STYLE, w: i32, h: i32| {
@@ -1988,6 +2031,56 @@ mod tests {
                 let _ = ready_rx.recv().unwrap();
                 (done_tx, join)
             };
+            let make_owned_window = |owner_visible: bool| {
+                let (ready_tx, ready_rx) = mpsc::channel();
+                let (done_tx, done_rx) = mpsc::channel::<()>();
+                let join = std::thread::spawn(move || unsafe {
+                    enter_isolated_desktop(desktop);
+                    register_test_class();
+                    let hinstance = GetModuleHandleW(None).unwrap();
+                    let (owner_ex, owner_style) = if owner_visible {
+                        (WINDOW_EX_STYLE::default(), WS_OVERLAPPEDWINDOW | WS_VISIBLE)
+                    } else {
+                        (WS_EX_TOOLWINDOW, WS_POPUP)
+                    };
+                    let owner = CreateWindowExW(
+                        owner_ex,
+                        w!("ArgusTestAppWindow"),
+                        w!(""),
+                        owner_style,
+                        60,
+                        60,
+                        80,
+                        60,
+                        None,
+                        None,
+                        Some(hinstance.into()),
+                        None,
+                    )
+                    .expect("create owner test window");
+                    let owned = CreateWindowExW(
+                        WINDOW_EX_STYLE::default(),
+                        w!("ArgusTestAppWindow"),
+                        w!(""),
+                        WS_OVERLAPPEDWINDOW,
+                        60,
+                        60,
+                        40,
+                        40,
+                        Some(owner),
+                        None,
+                        Some(hinstance.into()),
+                        None,
+                    )
+                    .expect("create owned test window");
+                    ready_tx.send(()).unwrap();
+                    let _ = done_rx.recv_timeout(Duration::from_secs(5));
+                    let _ = DestroyWindow(owned);
+                    let _ = DestroyWindow(owner);
+                });
+                ready_rx.recv().unwrap();
+                (done_tx, join)
+            };
 
             // 0x0 visible popup (like ConPTY's PseudoConsoleWindow): neither taskbar nor detaching.
             let (z_done, z_join) = make_window(
@@ -1998,18 +2091,70 @@ mod tests {
             );
             let zero_scan = super::scan();
             assert!(!zero_scan.taskbar.iter().any(|w| w.pid == me));
-            assert!(!zero_scan.visible_pids.contains(&me));
+            assert!(!zero_scan.detaching_pids.contains(&me));
             assert!(!zero_scan.console_hosts.contains_key(&me));
             let _ = z_done.send(());
             z_join.join().unwrap();
 
-            // Hidden non-zero window: neither taskbar nor detaching.
+            // Hidden non-zero tool window: neither taskbar nor detaching.
             let (h_done, h_join) = make_window(WS_EX_TOOLWINDOW, WS_POPUP, 40, 40);
-            let hidden_scan = super::scan();
-            assert!(!hidden_scan.taskbar.iter().any(|w| w.pid == me));
-            assert!(!hidden_scan.visible_pids.contains(&me));
+            let hidden_tool_scan = super::scan();
+            assert!(!hidden_tool_scan.taskbar.iter().any(|w| w.pid == me));
+            assert!(!hidden_tool_scan.detaching_pids.contains(&me));
             let _ = h_done.send(());
             h_join.join().unwrap();
+
+            // Hidden non-zero no-activate popup: neither taskbar nor detaching.
+            let (n_done, n_join) = make_window(WS_EX_NOACTIVATE, WS_POPUP, 40, 40);
+            let hidden_noactivate_scan = super::scan();
+            assert!(!hidden_noactivate_scan.taskbar.iter().any(|w| w.pid == me));
+            assert!(!hidden_noactivate_scan.detaching_pids.contains(&me));
+            let _ = n_done.send(());
+            n_join.join().unwrap();
+
+            // Hidden 0x0 app window: no area, so neither taskbar nor detaching.
+            let (hz_done, hz_join) = make_window(WINDOW_EX_STYLE::default(), WS_POPUP, 0, 0);
+            let hidden_zero_scan = super::scan();
+            assert!(!hidden_zero_scan.taskbar.iter().any(|w| w.pid == me));
+            assert!(!hidden_zero_scan.detaching_pids.contains(&me));
+            let _ = hz_done.send(());
+            hz_join.join().unwrap();
+
+            // Hidden non-zero app window (like a program started in the tray):
+            // not a taskbar app window, but detaches from a different-named parent.
+            let (ha_done, ha_join) =
+                make_window(WINDOW_EX_STYLE::default(), WS_OVERLAPPEDWINDOW, 40, 40);
+            let hidden_app_scan = super::scan();
+            assert!(!hidden_app_scan.taskbar.iter().any(|w| w.pid == me));
+            assert!(hidden_app_scan.detaching_pids.contains(&me));
+            let _ = ha_done.send(());
+            ha_join.join().unwrap();
+
+            // Hidden window explicitly asking for a taskbar button: detaches.
+            let (happ_done, happ_join) =
+                make_window(WS_EX_TOOLWINDOW | WS_EX_APPWINDOW, WS_POPUP, 40, 40);
+            let hidden_appwindow_scan = super::scan();
+            assert!(!hidden_appwindow_scan.taskbar.iter().any(|w| w.pid == me));
+            assert!(hidden_appwindow_scan.detaching_pids.contains(&me));
+            let _ = happ_done.send(());
+            happ_join.join().unwrap();
+
+            // Hidden app window owned by a visible taskbar window: no detach.
+            let (ov_done, ov_join) = make_owned_window(true);
+            let owned_visible_scan = super::scan();
+            assert!(owned_visible_scan.taskbar.iter().any(|w| w.pid == me));
+            assert!(!owned_visible_scan.detaching_pids.contains(&me));
+            let _ = ov_done.send(());
+            ov_join.join().unwrap();
+
+            // Hidden app window owned by a hidden tool window: the hidden owner
+            // does not hide it, so the window still detaches.
+            let (oh_done, oh_join) = make_owned_window(false);
+            let owned_hidden_scan = super::scan();
+            assert!(!owned_hidden_scan.taskbar.iter().any(|w| w.pid == me));
+            assert!(owned_hidden_scan.detaching_pids.contains(&me));
+            let _ = oh_done.send(());
+            oh_join.join().unwrap();
 
             // Visible non-zero tool/no-activate window (like a tray app's helper
             // window): not a taskbar app window, but detaches from parent.
@@ -2021,9 +2166,44 @@ mod tests {
             );
             let vis_scan = super::scan();
             assert!(!vis_scan.taskbar.iter().any(|w| w.pid == me));
-            assert!(vis_scan.visible_pids.contains(&me));
+            assert!(vis_scan.detaching_pids.contains(&me));
             let _ = v_done.send(());
             v_join.join().unwrap();
         });
+    }
+
+    #[test]
+    fn hidden_detaching_class_rule_skips_shell_and_helper_windows() {
+        use super::native::is_excluded_hidden_detaching_class;
+        let wide = |name: &str| name.encode_utf16().collect::<Vec<_>>();
+        for name in [
+            "Progman",
+            "WorkerW",
+            "Shell_TrayWnd",
+            "Shell_SecondaryTrayWnd",
+            "PseudoConsoleWindow",
+            "ApplicationFrameWindow",
+            "Ghost",
+            "Windows.UI.Core.CoreWindow",
+            "IME",
+            "Default IME",
+            "MSCTFIME UI",
+        ] {
+            assert!(
+                is_excluded_hidden_detaching_class(&wide(name)),
+                "{name} must not detach a hidden window"
+            );
+        }
+        for name in [
+            "ArgusTestAppWindow",
+            "Chrome_WidgetWin_1",
+            "Qt5QWindowIcon",
+            "IMEHelper",
+        ] {
+            assert!(
+                !is_excluded_hidden_detaching_class(&wide(name)),
+                "{name} is an app window class"
+            );
+        }
     }
 }

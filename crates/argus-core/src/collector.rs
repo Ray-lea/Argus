@@ -60,7 +60,7 @@ pub trait ProcessSource {
     fn window_scan(&self) -> crate::app_windows::WindowScan {
         crate::app_windows::WindowScan {
             taskbar: self.taskbar_windows(),
-            visible_pids: HashSet::new(),
+            detaching_pids: HashSet::new(),
             console_hosts: HashMap::new(),
         }
     }
@@ -760,7 +760,7 @@ where
                 }
                 _ => false,
             };
-            p.window_detached = sticky || scan.visible_pids.contains(&p.pid);
+            p.window_detached = sticky || scan.detaching_pids.contains(&p.pid);
         }
         self.had_app_windows
             .retain(|key| live_windowed.contains(key));
@@ -1267,7 +1267,7 @@ mod tests {
         extra: crate::ExtraCounters,
         rows: Vec<ProcessRow>,
         windows: Vec<TaskbarWindow>,
-        visible_pids: HashSet<u32>,
+        detaching_pids: HashSet<u32>,
         console_hosts: HashMap<u32, u32>,
         first_seen: Instant,
         /// By PID, the instance listed before the sample and whether it is
@@ -1302,7 +1302,7 @@ mod tests {
         fn window_scan(&self) -> crate::app_windows::WindowScan {
             crate::app_windows::WindowScan {
                 taskbar: self.windows.clone(),
-                visible_pids: self.visible_pids.clone(),
+                detaching_pids: self.detaching_pids.clone(),
                 console_hosts: self.console_hosts.clone(),
             }
         }
@@ -1427,7 +1427,7 @@ mod tests {
                     hung_since: None,
                 },
             ],
-            visible_pids: HashSet::new(),
+            detaching_pids: HashSet::new(),
             console_hosts: HashMap::new(),
             first_seen: started,
             instances: HashMap::from([(100, (ProcessBirthMs::KERNEL_BOOT, false))]),
@@ -1543,8 +1543,9 @@ mod tests {
         let mut collector = fake_collector(started);
         collector.processes.rows[0].create_time = ProcessBirthMs(1_000);
         collector.processes.rows[1].create_time = ProcessBirthMs(2_000);
-        // PID 200 has only a non-taskbar visible helper window (e.g. tray app).
-        collector.processes.visible_pids.insert(200);
+        // PID 200 has only a non-taskbar helper window (e.g. tray app or a
+        // hidden app window).
+        collector.processes.detaching_pids.insert(200);
 
         let first = collector.sample();
         let app = first.processes.iter().find(|p| p.pid == 100).unwrap();
@@ -1553,9 +1554,9 @@ mod tests {
         assert!(!tray.app_window && tray.window_detached);
 
         // PID 100 minimizes to tray (loses taskbar window): stays sticky detached.
-        // PID 200 closes its visible helper window: no longer detached.
+        // PID 200 closes its helper window: no longer detached.
         collector.processes.windows.clear();
-        collector.processes.visible_pids.clear();
+        collector.processes.detaching_pids.clear();
         let second = collector.sample();
         let app = second.processes.iter().find(|p| p.pid == 100).unwrap();
         let tray = second.processes.iter().find(|p| p.pid == 200).unwrap();
@@ -1681,7 +1682,7 @@ mod tests {
             extra: crate::ExtraCounters::Off,
             rows: Vec::new(),
             windows: Vec::new(),
-            visible_pids: HashSet::new(),
+            detaching_pids: HashSet::new(),
             console_hosts: HashMap::new(),
             first_seen: Instant::now(),
             instances: HashMap::new(),

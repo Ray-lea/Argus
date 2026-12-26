@@ -233,10 +233,18 @@
 - 窗口可见、无可见所有者（`GW_OWNER` 指向隐藏窗口时仍计入），排除工具窗口（`WS_EX_TOOLWINDOW`）、不激活叠层窗口（`WS_EX_NOACTIVATE`）、桌面与任务栏；显式声明 `WS_EX_APPWINDOW` 的窗口例外。
 - 排除被 DWM 隐藏的窗口，计入其他虚拟桌面上的窗口。
 - 打包应用的外框窗口（`ApplicationFrameWindow`）按子窗口或 `0xA91B` 属性归到内部核心窗口所属进程。外框被 Shell 隐藏时仅在 `WCA_VISIBLE_FOR_SWITCHING` 为真（如最小化后被冻结或位于其他虚拟桌面）时计入，预启动或已关闭的挂起 UWP 应用不计入。
-- 同一次顶层窗口枚举顺带记录拥有可见、未被隐藏且面积非零的顶层窗的进程，排除桌面、任务栏、`0×0` 的 `PseudoConsoleWindow` 与跨进程被拥有弹窗。该结果与采集器按实例保持的“曾拥有任务栏窗口”粘性标记合并写入 `window_detached`，供按应用视图脱离异名父进程而不强制归入**应用**。
+- 同一次顶层窗口枚举顺带记录可脱离异名父进程的进程。该进程拥有可见、未隐藏且面积非零的顶层窗，排除桌面、任务栏、`0×0` 的 `PseudoConsoleWindow` 与跨进程被拥有弹窗；或拥有隐藏但符合任务栏窗口样式规则的顶层窗。
+  - 隐藏窗须非工具窗口、非不激活窗口、未被可见窗口拥有，且不属于 Shell、`PseudoConsoleWindow`、`ApplicationFrameWindow`、`Ghost`、核心窗口或输入法辅助类。显式声明 `WS_EX_APPWINDOW` 的窗口不受前三项限制。
+  - 后者让保留隐藏窗口的独立程序不被并入父程序，如输入法更新程序、启动器拉起后收起到托盘的应用。
+  - 该结果与采集器按实例保持的“曾拥有任务栏窗口”粘性标记合并写入 `window_detached`，按应用视图脱离异名父进程，而不强制归入**应用**。
+  - 隐藏窗口复用同一次枚举，不新增枚举或线程。
 - 可见的 `PseudoConsoleWindow` 另取其 `GW_OWNER` 所属进程作为控制台宿主（`console_host_pid`）。采集器按实例在宿主存活期间粘性保持该归属，外部宿主退出时转为粘性脱离，避免被托管的命令行进程回弹到原启动器下。
 
-每轮采样同时经 `app_windows::windows` 按从前到后的枚举顺序，将这些任务栏窗口连同所属 PID、顶层窗口句柄与标题记入 `Snapshot::windows`。标题用 `InternalGetWindowText` 读入固定栈缓冲（最多 512 个 UTF-16 码元）。不使用 `GetWindowTextW` 或 `GetWindowTextLengthW`：它们向窗口发送 `WM_GETTEXT`，采样线程可能与 Argus 自身的界面线程互相等待，也可能卡在无响应的窗口上。
+每轮采样同时经 `app_windows::windows` 按从前到后的枚举顺序，将这些任务栏窗口连同所属 PID、顶层窗口句柄与标题记入 `Snapshot::windows`。`app_windows::scan` 对隐藏顶层窗口先只读一次类名；排除系统与输入法辅助类后，剩余窗口才检查样式、所有者可见性、窗口面积与 DWM 隐藏状态。
+
+标题用 `InternalGetWindowText` 读入固定栈缓冲（最多 512 个 UTF-16 码元）。不使用 `GetWindowTextW` 或 `GetWindowTextLengthW`：它们向窗口发送 `WM_GETTEXT`，采样线程可能与 Argus 自身的界面线程互相等待，也可能卡在无响应的窗口上。
+
+### 窗口控制
 
 进程右键菜单的**窗口**子菜单复用同一规则定位该进程位于最前的任务栏窗口。菜单打开时，`app_windows::window` 返回该窗口的句柄与 `GetWindowPlacement` 读取的普通、最小化或最大化状态，各项命令都带上这个句柄。
 
@@ -279,7 +287,7 @@
 1. **固定隔离**：`non_aggregatable` 进程优先级最高。即便携带应用包身份（如打包应用派生的 `conhost.exe` 或 `WerFault.exe`），也既不并入父进程，也不吸收子进程；`roster.merge` 首拍占位行也按固定核心宿主名预判，避免新进程首拍闪入父组。
 2. **PWA 辅助进程**：映像名包含 `pwahelper.exe` 的进程提升为独立顶层根，归入**应用**分组并继续吸收自身无窗口子进程。
 3. **应用包聚合**：显式排除 MSIX `Notepad.exe`（多实例各自成行），并保留无 AUMID 的打包进程。采集层解析 `AppxManifest.xml` 中未设 `AppListEntry="none"` 的应用数（`package_apps`）并按包全名缓存。
-4. **父子链与默认根**：带 `console_host_pid` 且未自行脱离的进程优先并入真实终端宿主（外部宿主不可用时不回退启动器）。其余进程沿存活、非固定隔离且先启动的父进程合并（同名必合，异名在 `!detaches_from_parent` 时合并）。独立托盘与非零可见窗借 `window_detached` 脱离，断链 WebView2 可回退已核验 `Work Unit` 宿主。
+4. **父子链与默认根**：带 `console_host_pid` 且未自行脱离的进程优先并入真实终端宿主（外部宿主不可用时不回退启动器）。其余进程沿存活、非固定隔离且先启动的父进程合并（同名必合，异名在 `!detaches_from_parent` 时合并）。独立托盘、非零可见窗与隐藏应用窗借 `window_detached` 脱离，断链 WebView2 可回退已核验 `Work Unit` 宿主。
 
 隐藏规则过滤可见成员时，父子链仍穿透被隐藏的中间进程向上寻找最高的可见祖先，避免拆散同一应用；仅当整条祖先链均不可见时，各可见子进程各自独立成行。
 
