@@ -1,0 +1,16 @@
+{
+  "about": "Connections: a process may bind one UDP endpoint several times. Each of those rows is selected alone, and the arrow keys walk through them to the row below.",
+  "window": [1280, 640],
+  "steps": [
+    {"control":{"page":"network","data":{"connections":[
+      {"protocol":"udp","ipv6":false,"localAddress":"0.0.0.0","localPort":5050,"pid":1785},
+      {"protocol":"udp","ipv6":false,"localAddress":"0.0.0.0","localPort":5353,"pid":10166},
+      {"protocol":"udp","ipv6":false,"localAddress":"0.0.0.0","localPort":5353,"pid":10166},
+      {"protocol":"udp","ipv6":false,"localAddress":"0.0.0.0","localPort":5353,"pid":10166},
+      {"protocol":"udp","ipv6":false,"localAddress":"0.0.0.0","localPort":6000,"pid":4}
+    ]}},"wait":600,"inspect":"layout","label":"rows","expect":{"processTree.visibleRows":5}},
+    {"control":{"selectRow":0},"inspect":"layout","label":"first","expect":{"selectedRow":"Windows 服务主进程"}},
+    {"control":{"keys":["down","down"]},"wait":200,"inspect":"layout","label":"repeated","expect":{"selectedRow":"Google Chrome"},"capture":"repeated"},
+    {"control":{"keys":["down","down"]},"wait":200,"inspect":"layout","label":"past-repeated","expect":{"selectedRow":"System"},"capture":"past-repeated"}
+  ]
+}

@@ -355,6 +355,9 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                 .collect();
             let exited = label("connections.exited");
             let owner_of = |c: &Connection| (c.pid != 0).then(|| owners.get(&c.pid)).flatten();
+            // A process may bind one endpoint several times (browsers do so with
+            // UDP 5353); each row needs a key of its own to be selected alone.
+            let mut seen: HashMap<String, usize> = HashMap::new();
             let ordered: Vec<(Order, Row)> = connections
                 .iter()
                 .filter(|c| {
@@ -376,7 +379,7 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                     })
                 })
                 .filter_map(|c| {
-                    let row_key = format!(
+                    let mut row_key = format!(
                         "{}|{}|{}|{}|{}|{}|{}",
                         c.protocol,
                         c.ipv6,
@@ -386,6 +389,11 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                         c.remote_address.as_deref().unwrap_or(""),
                         c.remote_port.map_or(String::new(), |p| p.to_string()),
                     );
+                    let count = seen.entry(row_key.clone()).or_default();
+                    *count += 1;
+                    if *count > 1 {
+                        row_key.push_str(&format!("|{count}"));
+                    }
                     let process = owner_of(c);
                     let title = match process {
                         Some(p) if p.description.is_empty() => p.name.clone(),
@@ -1170,6 +1178,39 @@ mod tests {
         // Connections whose processes exited gather under that title.
         assert_eq!(rows[1].entry_count(), Some(2));
         assert!(rows[1].key.starts_with("c:|"));
+    }
+
+    #[test]
+    fn sockets_on_one_endpoint_have_their_own_row_keys() {
+        let socket = json!({"protocol":"udp","ipv6":false,"localAddress":"0.0.0.0","localPort":5353,"pid":10});
+        let source = conns_from(vec![
+            socket.clone(),
+            json!({"protocol":"udp","ipv6":false,"localAddress":"0.0.0.0","localPort":6000,"pid":10}),
+            socket.clone(),
+            socket,
+        ]);
+        let owners = owners(&processes(), &source);
+        for descending in [false, true] {
+            let rows = list_rows(
+                &spec("localPort", descending, "", json!({})),
+                ListSource::Connections(&source),
+                &owners,
+            );
+            let endpoint = "udp|false|10|0.0.0.0|5353||";
+            let keys: Vec<&str> = rows
+                .iter()
+                .filter(|row| row.connection_info().unwrap().local_port == 5353)
+                .map(|row| row.key.as_str())
+                .collect();
+            assert_eq!(
+                keys,
+                [
+                    endpoint.to_owned(),
+                    format!("{endpoint}|2"),
+                    format!("{endpoint}|3"),
+                ]
+            );
+        }
     }
 
     #[test]
