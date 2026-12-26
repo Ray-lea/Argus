@@ -1320,26 +1320,22 @@ impl Desktop {
     pub(in crate::frontend) fn details_process_icon(
         &self,
         process: &argus_core::ProcessRow,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
         let size = px(32.);
-        let id = process
-            .web_view
-            .as_ref()
-            .and_then(|w| w.host_icon)
-            .or(process.icon);
-        if let Some(id) = id
+        let picture = self.process_picture(process, 32. * window.scale_factor());
+        if let Some(id) = picture.id
             && let Some(image) = self.process_image(id)
         {
             return img(image).size(size).into_any_element();
         }
         icon(
-            if process.path.is_none() {
+            picture.glyph.unwrap_or(if process.path.is_none() {
                 "KernelIcon"
             } else {
                 "AppIcon"
-            },
+            }),
             design_color("glyph-stroke", cx),
         )
         .w(size)

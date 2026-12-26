@@ -241,6 +241,7 @@ struct Package {
     app_id: Option<Arc<str>>,
     /// The app's name if this process is the app's own executable.
     own_name: Option<Arc<str>>,
+    own_artwork: Option<Arc<crate::artwork::Artwork>>,
     /// Cached count of Start-listed apps in the package's `AppxManifest.xml`.
     package_apps: Option<u16>,
     /// While the app's name is pending, the process shows its executable's
@@ -560,6 +561,7 @@ impl ProcessTracker {
                                 identity,
                                 app: None,
                                 own_name: None,
+                                own_artwork: None,
                                 package_apps,
                                 since: now,
                             })
@@ -670,6 +672,7 @@ impl ProcessTracker {
                         app: None,
                         app_id: None,
                         own_name: None,
+                        own_artwork: None,
                         package_apps,
                         since: now,
                     }));
@@ -698,10 +701,11 @@ impl ProcessTracker {
                 entry.fact_reads += 1;
                 entry.fact_pending = true;
             }
-            if entry.meta.is_none()
+            if entry.meta.as_ref().is_none_or(|m| m.needs_refresh(now))
                 && let Some(path) = &entry.path
+                && let Some(meta) = self.meta.get_or_request(path)
             {
-                entry.meta = self.meta.get_or_request(path);
+                entry.meta = Some(meta);
             }
             if entry.signature.is_none()
                 && (signatures_told || !entry.signature_asked)
@@ -711,13 +715,18 @@ impl ProcessTracker {
                 entry.signature_asked = true;
             }
             if let Some(package) = entry.package.as_mut()
-                && package.app.is_none()
+                && package
+                    .app
+                    .as_ref()
+                    .is_none_or(|a| a.retry_at.is_some_and(|t| now >= t))
             {
                 if package.package_apps.is_none() {
                     package.package_apps = self.meta.cached_package_apps(&package.full_name);
                 }
                 if let Some(app) = self.meta.app_or_request(&package.identity) {
-                    package.own_name = app.name_for(entry.path.as_deref());
+                    let own = app.for_executable(entry.path.as_deref());
+                    package.own_name = own.and_then(|a| a.name.clone());
+                    package.own_artwork = own.and_then(|a| a.artwork.clone());
                     if app.name.is_none() {
                         package.app_id = None;
                     }
@@ -784,6 +793,11 @@ impl ProcessTracker {
                 signature: entry.signature.clone(),
                 facts: entry.facts.clone(),
                 icon: meta.and_then(|m| m.icon),
+                artwork: entry
+                    .package
+                    .as_ref()
+                    .and_then(|p| p.own_artwork.clone())
+                    .or_else(|| meta.and_then(|m| m.artwork.clone())),
                 web_view: None,
                 subprocess: None,
                 cpu,

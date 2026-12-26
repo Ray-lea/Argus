@@ -1,5 +1,8 @@
 //! Combines system and process sampling into one snapshot.
 
+#[cfg(windows)]
+mod window_icons;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -442,6 +445,8 @@ pub struct CollectorWith<S, P, G, H> {
     leaks: LeakTracker,
     /// When each taskbar window that has not responded since stopped.
     hung_windows: crate::app_windows::HungWindows,
+    #[cfg(windows)]
+    window_icons: Option<window_icons::Resolver>,
     /// Live process instances `(pid, create_time)` that have owned a taskbar
     /// window (or detached from an exited external console host) in at least
     /// one sample (sticky detachment after minimizing to tray).
@@ -486,7 +491,8 @@ impl Collector {
 
     fn with_counter_start(meta: Arc<MetaStore>, defer_counters: bool) -> Self {
         let system = WinSystemSource::new();
-        let mut processes = startup_phase("collector.processes", || ProcessTracker::new(meta));
+        let mut processes =
+            startup_phase("collector.processes", || ProcessTracker::new(meta.clone()));
         startup_phase("collector.prime-processes", || {
             processes.sample(system.logical_cpus(), system.precise_idle_fraction())
         });
@@ -500,7 +506,9 @@ impl Collector {
         if defer_counters && let Some(tracker) = &mut gpu_processes {
             tracker.defer_counter_init();
         }
-        Self::with_sources(system, processes, hardware, gpu_processes)
+        let mut collector = Self::with_sources(system, processes, hardware, gpu_processes);
+        collector.window_icons = window_icons::Resolver::new(meta);
+        collector
     }
 
     /// Has the rows tell their files' signatures, as `store` checks them.
@@ -545,6 +553,8 @@ where
             processes,
             leaks: LeakTracker::new(),
             hung_windows: Default::default(),
+            #[cfg(windows)]
+            window_icons: None,
             had_app_windows: HashSet::new(),
             console_hosts: HashMap::new(),
             hardware,
@@ -577,6 +587,10 @@ where
     /// ticks avoid per-process priority queries unused by monitors or history.
     pub fn set_background(&mut self, background: bool) {
         self.processes.set_background(background);
+        #[cfg(windows)]
+        if let Some(icons) = &mut self.window_icons {
+            icons.background = background;
+        }
     }
 
     pub fn sample(&mut self) -> Snapshot {
@@ -654,6 +668,12 @@ where
         let scan = self.processes.window_scan();
         let mut windows = scan.taskbar;
         self.hung_windows.carry(&mut windows);
+        #[cfg(windows)]
+        if let Some(icons) = &mut self.window_icons {
+            icons.update(&mut processes, &windows, |pid| {
+                self.processes.instance(pid).map(|i| i.0)
+            });
+        }
         let apps: HashSet<u32> = windows.iter().map(|w| w.pid).collect();
         let mut host_lookup: HashMap<u32, (crate::identity::ProcessBirthMs, u32, bool)> =
             HashMap::new();

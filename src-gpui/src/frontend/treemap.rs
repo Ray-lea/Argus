@@ -106,7 +106,7 @@ impl Desktop {
         area.width = (area.width - pane).max(px(0.));
         let (metrics, panel) = self.treemap_panels(area);
         let panels = metrics.iter().map(|&metric| {
-            let blocks = self.treemap_tiles(metric);
+            let blocks = self.treemap_tiles(metric, window.scale_factor());
             let blocks = blocks
                 .iter()
                 .map(|view| self.tile_content(self.tile_box(view), view, panel, window, cx));
@@ -164,7 +164,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let views = self.treemap_tiles(metric);
+        let views = self.treemap_tiles(metric, window.scale_factor());
         let card = self
             .hovered_tile(metric, &views)
             .map(|view| self.treemap_card(view, panel, window, cx));
@@ -378,7 +378,7 @@ impl Desktop {
         let panels: serde_json::Map<String, Value> = metrics
             .iter()
             .map(|&metric| {
-                let views = self.treemap_tiles(metric);
+                let views = self.treemap_tiles(metric, window.scale_factor());
                 let blocks: Vec<Value> = views
                     .iter()
                     .map(|view| {
@@ -394,7 +394,7 @@ impl Desktop {
             })
             .collect();
         let hovered = metrics.iter().find_map(|&metric| {
-            let views = self.treemap_tiles(metric);
+            let views = self.treemap_tiles(metric, window.scale_factor());
             self.hovered_tile(metric, &views)
                 .map(|view| view.title.clone())
         });
@@ -407,7 +407,7 @@ impl Desktop {
     }
 
     /// The blocks a panel draws, placed.
-    fn treemap_tiles(&self, metric: Metric) -> Vec<TileView> {
+    fn treemap_tiles(&self, metric: Metric, scale: f32) -> Vec<TileView> {
         let Some(snapshot) = self.snapshot.as_deref() else {
             return Vec::new();
         };
@@ -443,14 +443,15 @@ impl Desktop {
                     Share::Program(index) => {
                         let row = rows.get(index)?;
                         let lead = row.primary_process()?;
+                        let picture = self.row_picture(row, CORNER_ICON * scale);
                         TileView {
                             key: row.key.clone(),
                             title: row.title.clone(),
                             value: String::new(),
                             members: row.member_count(),
                             colour: tile_colour(&row.key, &p),
-                            icon: tables::row_icon_id(row, None),
-                            glyph: windows_glyph(&lead.name),
+                            icon: picture.id,
+                            glyph: picture.glyph.or_else(|| windows_glyph(&lead.name)),
                             row: true,
                             selected: selected == Some(&row.key) || self.is_picked(&row.key),
                             rect: placed.rect,

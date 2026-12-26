@@ -799,6 +799,7 @@ impl Desktop {
                 ]
                 .into_iter()
                 .flatten()
+                .chain(process.artwork.iter().flat_map(|a| a.ids()))
             })
             .collect();
         self.process

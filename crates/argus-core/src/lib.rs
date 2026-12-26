@@ -6,6 +6,7 @@
 
 pub mod actions;
 pub mod app_windows;
+pub mod artwork;
 #[cfg(windows)]
 pub(crate) mod bounded_worker;
 pub mod collector;

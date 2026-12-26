@@ -1,4 +1,7 @@
 //! One icon owner for the displayed snapshot, shared by tables and details.
+use super::{Desktop, model};
+use argus_core::ProcessRow;
+use argus_view_logic::views::ProcessView;
 use gpui_kit::gpui::{
     AnyWindowHandle, App, Image, ImageFormat, Subscription, Window, WindowVisibility,
 };
@@ -20,6 +23,87 @@ const MAX_DECODED_VISIBLE: usize = 128;
 /// Restoring the window re-uploads those visible icons on frame 1 without
 /// waiting for async PNG decoding.
 const MAX_DECODED_HIDDEN: usize = 24;
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Picture {
+    pub id: Option<u32>,
+    pub glyph: Option<&'static str>,
+}
+
+fn task_glyph(p: &ProcessRow) -> Option<&'static str> {
+    let units = &p.subprocess.as_ref()?.work_units;
+    let first = units.first()?.kind;
+    if units.iter().any(|unit| unit.kind != first) {
+        return None;
+    }
+    if p.web_view.is_none() && !p.name.eq_ignore_ascii_case("msedge.exe") {
+        return None;
+    }
+    match first {
+        1001 => Some("ServicesIcon"),
+        1005 => Some("GlobeIcon"),
+        1012 | 1013 | 1023 => Some("AppIcon"),
+        1015 | 1017 => Some("MonoFontIcon"),
+        1019 => Some("SettingsIcon"),
+        1021 => Some("GpuIcon"),
+        _ => None,
+    }
+}
+
+impl Desktop {
+    pub(super) fn row_picture(&self, row: &model::Row, pixels: f32) -> Picture {
+        if let Some((window, p)) = row.window() {
+            if let Some(image) = p.artwork.as_ref().and_then(|a| a.window(window.handle)) {
+                return Picture {
+                    id: Some(image.select(self.nav.palette.dark, pixels)),
+                    glyph: None,
+                };
+            }
+            return self.process_picture(p, pixels);
+        }
+        let Some(p) = row.primary_process() else {
+            return Picture::default();
+        };
+        if row.depth > 0
+            && self.process.view == ProcessView::Apps
+            && row.member_count() == 1
+            && let Some(glyph) = task_glyph(p)
+        {
+            return Picture {
+                id: None,
+                glyph: Some(glyph),
+            };
+        }
+        self.process_picture(p, pixels)
+    }
+
+    pub(super) fn process_picture(&self, p: &ProcessRow, pixels: f32) -> Picture {
+        let art = p.artwork.as_deref();
+        let mut id = art
+            .and_then(|a| a.app.as_ref())
+            .map(|i| i.select(self.nav.palette.dark, pixels));
+        if art.is_some_and(|a| a.service_host) {
+            let services = self
+                .net_lists
+                .services
+                .as_ref()
+                .and_then(|list| list.hosted.get(&u64::from(p.pid)));
+            if services.is_some_and(|names| names.len() > 1) {
+                id = None;
+            }
+            return Picture {
+                id,
+                glyph: Some("SettingsIcon"),
+            };
+        }
+        Picture {
+            id: id
+                .or_else(|| p.web_view.as_ref().and_then(|w| w.host_icon))
+                .or(p.icon),
+            glyph: None,
+        }
+    }
+}
 
 struct Entry {
     // Pin the core's PNG while a paused or hidden snapshot can still show it.
@@ -325,6 +409,38 @@ mod tests {
     use gpui_kit::gpui::WindowVisibility;
     use gpui_test::{AppContext, Context, Image, IntoElement, Render, TestAppContext, Window, img};
     use std::{collections::HashSet, sync::Arc};
+
+    #[test]
+    fn task_glyphs_need_a_recognized_browser_and_an_unambiguous_role() {
+        let mut p = argus_core::ProcessRow {
+            name: "msedge.exe".into(),
+            ..Default::default()
+        };
+        let set = |kinds: &[u32]| {
+            Some(Arc::new(argus_core::SubprocessInfo {
+                work_units: kinds
+                    .iter()
+                    .map(|&kind| argus_core::WorkUnit {
+                        kind,
+                        title: Default::default(),
+                    })
+                    .collect(),
+                ..Default::default()
+            }))
+        };
+        for kinds in [&[][..], &[1000], &[2001], &[1001, 1005]] {
+            p.subprocess = set(kinds);
+            assert!(super::task_glyph(&p).is_none());
+        }
+        p.subprocess = set(&[1001]);
+        let extension = super::task_glyph(&p).unwrap();
+        p.subprocess = set(&[1021]);
+        assert_ne!(extension, super::task_glyph(&p).unwrap());
+        p.name = "helper.exe".into();
+        assert!(super::task_glyph(&p).is_none());
+        p.web_view = Some(Default::default());
+        assert!(super::task_glyph(&p).is_some());
+    }
 
     struct Picture(Arc<Image>);
     impl Render for Picture {

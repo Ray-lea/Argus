@@ -54,6 +54,9 @@ pub struct ProcessRow {
     #[serde(flatten)]
     pub facts: Facts,
     pub icon: Option<u32>,
+    /// Live, context-specific alternatives to the executable's own icon.
+    #[serde(skip)]
+    pub artwork: Option<Arc<crate::artwork::Artwork>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub web_view: Option<Arc<WebViewInfo>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -236,6 +239,7 @@ impl Clone for ProcessRow {
             signature: self.signature.clone(),
             facts: self.facts.clone(),
             icon: self.icon,
+            artwork: self.artwork.clone(),
             web_view: self.web_view.clone(),
             subprocess: self.subprocess.clone(),
             cpu: self.cpu,
@@ -313,6 +317,7 @@ impl Clone for ProcessRow {
                     elevated,
                 },
             icon,
+            artwork,
             web_view,
             subprocess,
             cpu,
@@ -380,6 +385,7 @@ impl Clone for ProcessRow {
         self.facts.architecture = *architecture;
         self.facts.elevated = *elevated;
         self.icon = *icon;
+        clone_arc_opt(&mut self.artwork, artwork);
         clone_arc_opt(&mut self.web_view, web_view);
         clone_arc_opt(&mut self.subprocess, subprocess);
         self.cpu = *cpu;
@@ -624,6 +630,7 @@ impl<'de> Deserialize<'de> for ProcessRow {
             signature: w.signature,
             facts: w.facts,
             icon: w.icon,
+            artwork: None,
             web_view: w.web_view,
             subprocess: w.subprocess,
             cpu: w.cpu,
@@ -887,6 +894,7 @@ mod tests {
                 elevated: Some(true),
             },
             icon: Some(3),
+            artwork: None,
             web_view: Some(Arc::new(WebViewInfo {
                 browser_pid: 400,
                 host_pid: Some(300),
