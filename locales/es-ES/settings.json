@@ -765,7 +765,7 @@
   },
   "ai": {
     "title": "Permitir clientes de IA",
-    "desc": "Los clientes de IA de este equipo pueden consultar, solo en lectura, procesos, rendimiento, historial, servicios y elementos de inicio mediante MCP. No pueden finalizar procesos ni cambiar la configuración.",
+    "desc": "Los clientes de IA de este equipo pueden consultar procesos, rendimiento, historial, servicios y elementos de inicio mediante MCP. No pueden cambiar la configuración.",
     "scope": "No se facilitan líneas de comandos, nombres de cuenta, conexiones de red ni direcciones; las carpetas de usuario de las rutas aparecen como variables de entorno.",
     "guide": "Guía",
     "error": "No se pudo guardar la configuración: {error}",
@@ -797,6 +797,10 @@
       "copy": "Copiar instrucción",
       "what": "instrucción",
       "text": "Añada Argus como servidor MCP local (nombre argus, transporte stdio, comando `{program}`, argumentos `{args}`) a la configuración de MCP de este cliente de IA y explique cómo recargarla para que el cambio surta efecto."
+    },
+    "end": {
+      "title": "Permitir solicitudes para finalizar procesos",
+      "desc": "Argus muestra el proceso y el motivo del cliente y le pregunta cada vez; nada finaliza sin su aprobación. Se excluyen los procesos de Windows y los ejecutados como administrador."
     }
   },
   "fonts": {

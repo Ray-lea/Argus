@@ -93,11 +93,33 @@ impl Roots {
         })
     }
 
+    /// Whether `path` lies anywhere under the Windows folder; None while that
+    /// folder is not known.
+    pub(crate) fn in_windows(&self, path: &str) -> Option<bool> {
+        if self.windows.is_empty() {
+            return None;
+        }
+        let path = comparable(path);
+        Some(
+            path.strip_prefix(&self.windows)
+                .is_some_and(|rest| rest.starts_with('\\')),
+        )
+    }
+
     fn of(&self, root: Root) -> &str {
         match root {
             Root::Windows => &self.windows,
             Root::ProgramFiles => &self.program_files,
         }
+    }
+}
+
+/// `path` in the spelling the folders are kept in.
+fn comparable(path: &str) -> String {
+    let path = path.replace('/', "\\").to_lowercase();
+    match path.strip_prefix(r"\\?\") {
+        Some(rest) => rest.to_owned(),
+        None => path,
     }
 }
 
@@ -115,8 +137,7 @@ fn matches_any(path: &str, roots: &Roots, table: &[(Root, &str)]) -> bool {
 /// Classifies `path` against Task Manager's fixed Windows-core and
 /// non-aggregatable path lists.
 pub(crate) fn classify(path: &str, roots: &Roots) -> PathClass {
-    let path = path.replace('/', "\\").to_lowercase();
-    let path = path.strip_prefix(r"\\?\").unwrap_or(&path);
+    let path = &comparable(path);
     if matches_any(path, roots, WINDOWS_CORE_PATHS) {
         PathClass {
             windows_core: true,

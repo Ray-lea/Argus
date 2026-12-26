@@ -754,15 +754,21 @@ fn adapter_labels_must_identify_one_network_device() {
     );
 }
 
+/// The question a call of a reading tool asks.
+fn called(tool: &str, arguments: &Value) -> Query {
+    use crate::automation::tools::{Call, call};
+    match call(tool, arguments, NOW, &|_| 0) {
+        Ok(Call::Read(query)) => query,
+        other => panic!("not a question: {other:?}"),
+    }
+}
+
 #[test]
 fn named_adapter_reads_both_directions_from_history() {
-    let query = crate::automation::tools::query(
+    let query = called(
         "get_history_series",
         &json!({"adapter": "Wi-Fi", "points": 1}),
-        NOW,
-        &|_| 0,
-    )
-    .unwrap();
+    );
     let result = recorded_answer("adapter", query, |rec| {
         let mut info = NicInfo::default();
         info.name = "Wi-Fi".into();
@@ -830,13 +836,7 @@ fn explicit_keys_still_return_the_recorded_subset() {
 
 #[test]
 fn default_series_returns_cpu_values_from_a_recorded_day() {
-    let query = crate::automation::tools::query(
-        "get_history_series",
-        &serde_json::json!({"keys": ["cpu"]}),
-        NOW,
-        &|_| 0,
-    )
-    .unwrap();
+    let query = called("get_history_series", &json!({"keys": ["cpu"]}));
     let result = recorded_answer("day", query, |rec| {
         for at in [NOW - 20_000, NOW - 15_000, NOW - 10_000] {
             record_cpu(rec, at, 37.);
@@ -1169,6 +1169,12 @@ fn fuzz_automation_messages() {
             let request = protocol::read_request(&sent).expect("the bridge's own request");
             answer(&request.query, &self.0).map_err(|(_, message)| message)
         }
+        fn request_end(&mut self, _: &tools::EndRequest) -> Result<Value, String> {
+            Err("Nothing is ended here.".into())
+        }
+        fn end_result(&mut self, _: &str) -> Result<Value, String> {
+            Err("Nothing is ended here.".into())
+        }
         fn now(&self) -> i64 {
             NOW
         }
@@ -1238,6 +1244,13 @@ fn fuzz_automation_messages() {
             name: Some("Browser".into()),
             by_name: true,
         }),
+        request(Query::End(protocol::EndCall::Collect {
+            id: 1,
+            target: protocol::Target {
+                pid: 100,
+                started: NOW,
+            },
+        })),
     ];
     seeds.push(br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#.to_vec());
     for tool in tools::list()["tools"].as_array().unwrap() {

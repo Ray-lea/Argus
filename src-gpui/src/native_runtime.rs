@@ -154,6 +154,9 @@ pub enum HostEvent {
     /// monitors with it (`Settings::closing_takes`): the interface asks
     /// first.
     CloseQuits(crate::settings::ShownMonitors),
+    /// An AI client proposed ending a process (`automation::end`): the
+    /// interface asks the user.
+    EndProposed,
     TrayPanel(crate::tray_anchor::Anchor),
     TrayCard {
         open: bool,
@@ -209,6 +212,7 @@ impl HostEvent {
             Self::HotkeyChanged => "argus-hotkey-changed",
             Self::ShowUpdate => "argus-show-update",
             Self::CloseQuits(_) => "argus-close-quits",
+            Self::EndProposed => "argus-end-proposed",
             Self::TrayPanel(_) => "argus-tray-panel",
             Self::TrayCard { .. } => "argus-tray-card",
             Self::TrayDismiss => "argus-tray-dismiss",
@@ -236,6 +240,7 @@ impl HostEvent {
                 | (Self::ThemeChanged { .. }, Self::ThemeChanged { .. })
                 | (Self::LanguageChanged, Self::LanguageChanged)
                 | (Self::CloseQuits(_), Self::CloseQuits(_))
+                | (Self::EndProposed, Self::EndProposed)
                 | (Self::TaskbarCut, Self::TaskbarCut)
                 | (Self::TaskbarReach, Self::TaskbarReach)
                 | (Self::TaskbarAdjust, Self::TaskbarAdjust)

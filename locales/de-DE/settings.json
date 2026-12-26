@@ -755,7 +755,7 @@
   },
   "ai": {
     "title": "KI-Clients zulassen",
-    "desc": "KI-Clients auf diesem Computer können über MCP Prozesse, Leistung, Verlauf, Dienste und Autostartelemente lesen. Sie können keine Prozesse beenden und keine Einstellungen ändern.",
+    "desc": "KI-Clients auf diesem Computer können über MCP Prozesse, Leistung, Verlauf, Dienste und Autostartelemente lesen. Sie können keine Einstellungen ändern.",
     "scope": "Befehlszeilen, Kontonamen, Netzwerkverbindungen und Adressen werden nicht weitergegeben; Benutzerordner in Pfaden erscheinen als Umgebungsvariablen.",
     "guide": "Anleitung",
     "error": "Die Einstellung konnte nicht gespeichert werden: {error}",
@@ -787,6 +787,10 @@
       "copy": "Anweisung kopieren",
       "what": "Anweisung",
       "text": "Fügen Sie Argus als lokalen MCP-Server (Name argus, Transport stdio, Befehl `{program}`, Argumente `{args}`) zur MCP-Konfiguration dieses KI-Clients hinzu und erklären Sie, wie sie neu geladen wird, damit die Änderung wirksam wird."
+    },
+    "end": {
+      "title": "Anfragen zum Beenden von Prozessen zulassen",
+      "desc": "Argus zeigt den Prozess und den Grund des Clients an und fragt jedes Mal nach; ohne Ihre Zustimmung wird nichts beendet. Windows-Prozesse und als Administrator ausgeführte Prozesse sind ausgenommen."
     }
   },
   "fonts": {

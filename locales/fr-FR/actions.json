@@ -8,6 +8,22 @@
     "error": {
       "critical": "Il s’agit d’un processus système critique. Son arrêt ferait planter Windows ; l’opération a été bloquée.",
       "criticalityUnknown": "Argus n’a pas pu vérifier s’il s’agit d’un processus système critique ; l’opération a été bloquée."
+    },
+    "ai": {
+      "asks": "{client} demande l’arrêt de ce processus.",
+      "asksUnnamed": "Un client IA demande l’arrêt de ce processus.",
+      "unverified": "{publisher} (signature non vérifiée)",
+      "reason": "Motif rédigé par le client IA, non vérifié par Argus",
+      "unsaved": "Les données non enregistrées de ce programme seront perdues.",
+      "expires": {
+        "one": "{count} seconde restante ; l’absence de réponse vaut refus.",
+        "many": "{count} de secondes restantes ; l’absence de réponse vaut refus.",
+        "other": "{count} secondes restantes ; l’absence de réponse vaut refus."
+      },
+      "refuse": "Refuser",
+      "expired": "La demande d’arrêt de {name} a expiré sans réponse. Rien n’a été arrêté.",
+      "notCarriedOut": "La demande d’arrêt de {name} n’a pas été exécutée.",
+      "unknown": "Argus n’a pas pu confirmer si {name} s’est arrêté."
     }
   },
   "endGroup": {

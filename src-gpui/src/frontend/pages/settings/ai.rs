@@ -67,6 +67,32 @@ impl Desktop {
         ));
         // How it stands and how a client is set up matter only while it is on.
         cards.push(self.ai_status_card(on).folded("aiAccessStatus", on));
+        let ends = self.setting_toggle(
+            "aiEndProcess",
+            "settings.ai.end.title",
+            self.held.settings.ai_end_process,
+            |enabled| crate::app_command::AppCommand::SetAiEndProcess { enabled },
+            window,
+            cx,
+        );
+        cards.push(
+            SectionCard::new(
+                self.setting(
+                    "aiEndProcess",
+                    self.glyph("EndIcon"),
+                    label("settings.ai.end.title"),
+                    Some(label("settings.ai.end.desc").into_any_element()),
+                    None,
+                    vec![ends],
+                ),
+                [
+                    label("settings.ai.end.title"),
+                    label("settings.ai.end.desc"),
+                    "MCP".to_owned(),
+                ],
+            )
+            .folded("aiEndProcess", on),
+        );
         cards.push(self.ai_prompt_card(cx).folded("aiAccessPrompt", on));
         cards.push(self.ai_client_card(cx).folded("aiAccessClient", on));
     }

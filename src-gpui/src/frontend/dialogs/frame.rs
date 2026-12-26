@@ -49,6 +49,7 @@ pub(in crate::frontend) enum ModalKind {
     PortableCleanup,
     HardwareSupport,
     CloseQuit,
+    AiEnd,
     CorePicker,
 }
 
@@ -87,6 +88,7 @@ impl ModalKind {
             "portableCleanup" => Some(Self::PortableCleanup),
             "hardwareSupport" => Some(Self::HardwareSupport),
             "closeQuit" => Some(Self::CloseQuit),
+            "aiEnd" => Some(Self::AiEnd),
             "corePicker" => Some(Self::CorePicker),
             _ => None,
         }
@@ -126,6 +128,7 @@ impl ModalKind {
             Self::PortableCleanup => "portableCleanup",
             Self::HardwareSupport => "hardwareSupport",
             Self::CloseQuit => "closeQuit",
+            Self::AiEnd => "aiEnd",
             Self::CorePicker => "corePicker",
         }
     }
@@ -147,6 +150,8 @@ impl ModalKind {
                 // Closing the window asks over whatever was in progress,
                 // which cancelling returns to.
                 | Self::CloseQuit
+                // An AI client asks at any time; what was open stays.
+                | Self::AiEnd
         )
     }
 }
@@ -291,6 +296,7 @@ impl Desktop {
         if let Some(top) = self.overlay.modal.take() {
             self.overlay.below.push(top);
         }
+        self.unsettle_ai_end(window, cx);
         let owner = cx.entity().downgrade();
         window.open_dialog(cx, move |dialog, window, cx| {
             if let Some(owner) = owner.upgrade() {
@@ -461,6 +467,9 @@ impl Desktop {
                 window,
                 cx,
             );
+        }
+        if closed.kind == ModalKind::AiEnd {
+            self.ai_end_closed(&closed, window, cx);
         }
         if matches!(closed.kind, ModalKind::Task | ModalKind::Columns) {
             self.overlay.input_subscriptions.clear();
@@ -1017,6 +1026,14 @@ impl Desktop {
             ModalKind::CloseQuit => {
                 let dialog = self.surface(dialog, id, 480., 16., window, cx);
                 self.close_quit_dialog(dialog, &modal, cx)
+            }
+            ModalKind::AiEnd => {
+                // A click beside it that brings the window forward does not
+                // refuse; on its button it does not accept (`Settling`).
+                let dialog = self
+                    .surface(dialog, id, 500., 16., window, cx)
+                    .overlay_closable(false);
+                self.ai_end_dialog(dialog, &modal, cx)
             }
             ModalKind::CorePicker => {
                 let dialog = self.surface(dialog, id, 760., 16., window, cx);

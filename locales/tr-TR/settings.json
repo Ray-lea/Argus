@@ -755,7 +755,7 @@
   },
   "ai": {
     "title": "Yapay zekâ istemcilerine izin ver",
-    "desc": "Bu bilgisayardaki yapay zekâ istemcileri MCP üzerinden işlemleri, performansı, geçmişi, hizmetleri ve başlangıç öğelerini okuyabilir. İşlemleri sonlandıramaz veya ayarları değiştiremezler.",
+    "desc": "Bu bilgisayardaki yapay zekâ istemcileri MCP üzerinden işlemleri, performansı, geçmişi, hizmetleri ve başlangıç öğelerini okuyabilir. Ayarları değiştiremezler.",
     "scope": "Komut satırları, hesap adları, ağ bağlantıları ve adresleri dışarıda bırakılır; yollardaki kullanıcı klasörleri ortam değişkeni olarak görünür.",
     "guide": "Kılavuz",
     "error": "Ayar kaydedilemedi: {error}",
@@ -787,6 +787,10 @@
       "copy": "Talimatı kopyala",
       "what": "Talimat",
       "text": "Argus'u yerel bir MCP sunucusu olarak (ad argus, aktarım stdio, komut `{program}`, bağımsız değişkenler `{args}`) bu yapay zekâ istemcisinin MCP yapılandırmasına ekle ve değişikliğin geçerli olması için nasıl yeniden yükleneceğini açıkla."
+    },
+    "end": {
+      "title": "İşlem sonlandırma isteklerine izin ver",
+      "desc": "Argus işlemi ve istemcinin nedenini gösterir ve her seferinde size sorar; onayınız olmadan hiçbir şey sonlandırılmaz. Windows işlemleri ve yönetici olarak çalıştırılan işlemler kapsam dışıdır."
     }
   },
   "fonts": {

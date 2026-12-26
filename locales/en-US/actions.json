@@ -8,6 +8,21 @@
     "error": {
       "critical": "This is a critical system process. Ending it would crash Windows, so the action was blocked.",
       "criticalityUnknown": "Argus couldn't check whether this is a critical system process, so the action was blocked."
+    },
+    "ai": {
+      "asks": "{client} asks to end this process.",
+      "asksUnnamed": "An AI client asks to end this process.",
+      "unverified": "{publisher} (signature not verified)",
+      "reason": "Reason written by the AI client, not checked by Argus",
+      "unsaved": "Unsaved data in this program will be lost.",
+      "expires": {
+        "one": "{count} second left; no answer counts as a refusal.",
+        "other": "{count} seconds left; no answer counts as a refusal."
+      },
+      "refuse": "Refuse",
+      "expired": "The request to end {name} expired without an answer. Nothing was ended.",
+      "notCarriedOut": "The request to end {name} was not carried out.",
+      "unknown": "Argus couldn't confirm whether {name} has ended."
     }
   },
   "endGroup": {

@@ -291,6 +291,9 @@ pub struct Settings {
     /// Answer AI clients' read-only questions (`argus --mcp`) over the
     /// user's local pipe; off, the pipe does not exist.
     pub ai_access: bool,
+    /// Let AI clients propose ending a process, which the user confirms
+    /// each time; only with `ai_access`.
+    pub ai_end_process: bool,
     /// Check for updates in the background.
     pub update_check: bool,
     /// Say in a Windows notification that an update waits while the window
@@ -342,6 +345,7 @@ impl Default for Settings {
             kernel_sensors: false,
             sensor_setup_pending: false,
             ai_access: false,
+            ai_end_process: false,
             update_check: true,
             update_notify: true,
             update_channel: UpdateChannel::default(),
