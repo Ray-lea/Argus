@@ -400,7 +400,7 @@ pub(super) fn invariant_tsc() -> bool {
     }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(all(windows, target_arch = "x86_64"), test))]
 fn tsc_mhz_from_cpuid15(den: u32, num: u32, crystal_hz: u32) -> Option<f64> {
     if den == 0 || num == 0 || crystal_hz == 0 {
         return None;
