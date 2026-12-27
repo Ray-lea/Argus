@@ -1,11 +1,12 @@
 import { copyFor, localize } from "@/lib/site-i18n";
 import type { CSSProperties, ReactNode } from "react";
-import { GitHubChecked, GitHubCount } from "@/components/site/GitHubFigures";
+import { GitHubChecked, GitHubCount, MirrorRequests } from "@/components/site/GitHubFigures";
 import { Icon, type IconName } from "@/components/site/Icon";
 import { SiteLink } from "@/components/site/SiteLink";
 import { builtFigures, localized, repo, site, type Language } from "@/lib/site";
 import { dateLocale } from "@/lib/languages";
 import { shortDate } from "@/lib/repository";
+import qq from "../../../content/qq.json";
 import { Supporters } from "./Supporters";
 
 // The project in figures and in the open: GitHub's counts (left out when the
@@ -33,7 +34,14 @@ export function ProjectStats({ lang }: { lang: Language }) {
             <GitHubChecked built={figures} lang={lang} />
           </>,
         ],
-        [number(gh.downloads), localize(lang, en ? "Downloads" : "下载次数"), "download", localize(lang, en ? "From GitHub Releases" : "GitHub Releases 累计")],
+        [
+          <GitHubCount built={figures} lang={lang} field="downloads" full />,
+          localize(lang, en ? "Downloads" : "下载次数"), "download",
+          <>
+            {localize(lang, en ? "From GitHub Releases" : "GitHub Releases 累计")}
+            <MirrorRequests built={figures} lang={lang} label={localize(lang, en ? "Full file requests to the mirror" : "镜像整包请求")} />
+          </>,
+        ],
       ]
     : [];
   const items: [ReactNode, string, IconName, ReactNode][] = [
@@ -66,7 +74,7 @@ export function OpenSource({ lang, guide }: { lang: Language; guide: string }) {
   const recent = days.reduce((sum, [, n]) => sum + n, 0);
   const tags = ["Rust", "GPUI", "Direct3D 11", "NT API", "Windows 11"];
   const community: [string, string, string][] = localize(lang, [
-    ...(localize(lang, en ? [] : ([["QQ 群 453803497", "反馈问题、提出建议或交流使用心得", "https://qm.qq.com/q/97YqJAQRNK"]] as [string, string, string][]))),
+    ...(localize(lang, en ? [] : ([[`QQ 群 ${qq.group}`, "反馈问题、提出建议或交流使用心得", qq.url]] as [string, string, string][]))),
     [localize(lang, en ? "Official Discord server" : "官方 Discord 服务器"), localize(lang, en ? "Ask questions, share feedback and chat with users" : "提问交流、反馈问题与分享使用心得"), "https://discord.gg/DUJzvrTNDq"],
     [localize(lang, en ? "Telegram channel" : "Telegram 频道"), localize(lang, en ? "Get release updates and project news" : "获取版本更新与项目动态"), "https://t.me/argustask"],
     [localize(lang, en ? "GitHub Issues" : "GitHub 问题"), localize(lang, en ? "Report a bug or suggest a feature" : "报告缺陷或提出功能建议"), repo + "/issues/new/choose"],

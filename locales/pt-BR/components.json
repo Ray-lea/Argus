@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Cartão ao passar o cursor",
-      "desc": "Exibe leituras em tempo real de CPU, memória, GPU e rede enquanto o cursor permanece sobre o ícone da bandeja. Quando desativado, exibe a dica do sistema."
+      "desc": "Exibe leituras em tempo real de CPU, memória, GPU, NPU e rede enquanto o cursor permanece sobre o ícone da bandeja. Quando desativado, exibe a dica do sistema."
     },
     "menu": {
       "title": "Clique com o botão direito no ícone da bandeja",
@@ -69,7 +69,8 @@
       "disk": "Disco",
       "network": "Rede",
       "board": "Placa-mãe",
-      "other": "Outros"
+      "other": "Outros",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Exibição inteligente de discos",
@@ -215,6 +216,12 @@
       "numbered": "Vent. {index}",
       "short": "Vent.",
       "option": "Ventoinha"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Utilização",
+      "tag": "Uso",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -454,6 +461,7 @@
       "allDiskRates": "As taxas por aplicativo somam todos os discos.",
       "allNetworkRates": "As taxas por aplicativo somam todos os adaptadores de rede.",
       "networkUnavailable": "Os dados de tráfego de rede por processo não estão disponíveis.",
+      "npuUnavailable": "O uso da NPU por processo está indisponível.",
       "more": "Mais ações",
       "performance": "Abrir em Desempenho",
       "history": "Ver histórico"

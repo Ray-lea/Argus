@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "暫留卡片",
-      "desc": "指標停留在系統匣圖示上時顯示 CPU、記憶體、GPU 與網路的即時讀數；關閉後顯示系統提示。"
+      "desc": "指標停留在系統匣圖示上時顯示 CPU、記憶體、GPU、NPU 與網路的即時讀數；關閉後顯示系統提示。"
     },
     "menu": {
       "title": "以滑鼠右鍵按一下系統匣圖示",
@@ -69,7 +69,8 @@
       "disk": "磁碟",
       "network": "網路",
       "board": "主機板",
-      "other": "其他"
+      "other": "其他",
+      "npu": "NPU"
     },
     "all": {
       "disk": "磁碟智慧顯示",
@@ -215,6 +216,12 @@
       "numbered": "風扇{index}",
       "short": "風扇",
       "option": "風扇"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "使用率",
+      "tag": "使用率",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -442,6 +449,7 @@
       "allDiskRates": "應用程式速率為所有磁碟的合計值。",
       "allNetworkRates": "應用程式速率為所有網路介面卡的合計值。",
       "networkUnavailable": "暫無各處理程序的網路流量資料。",
+      "npuUnavailable": "目前沒有個別處理程序的 NPU 使用率資料。",
       "more": "更多動作",
       "performance": "在效能頁面開啟",
       "history": "檢視歷程記錄"

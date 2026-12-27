@@ -609,7 +609,7 @@ impl Desktop {
                     let start = Instant::now();
                     let rows = options.map(|options| {
                         let users = model::UserGroups::grouping(&snapshot.sessions, options.9);
-                        model::process_rows(
+                        model::process_listing(
                             &snapshot,
                             model::ProcessOptions {
                                 mode: options.0,
@@ -770,7 +770,7 @@ impl Desktop {
         &mut self,
         snapshot: Arc<argus_core::Snapshot>,
         leaks: super::leaks::LeakAnnotations,
-        rows: Option<Vec<Row>>,
+        rows: Option<model::ProcessListing>,
         open: Option<tables::WidthRows>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1314,6 +1314,7 @@ impl Desktop {
                 self.process.details_hold = None;
                 self.process.treemap_hovered.take();
                 if self.nav.page != page {
+                    self.nav.located = None;
                     // The history page's list is another element than the
                     // other pages': the one left never says the pointer left it.
                     if page == Page::History || self.nav.page == Page::History {
@@ -1600,6 +1601,14 @@ impl Desktop {
             FrontendAction::ProcessColumnsReset => {
                 self.set_process_columns(columns::Preferences::default(), cx);
             }
+            FrontendAction::ResourcePercentage(column, percent) => {
+                let mut prefs = columns::Preferences::load(&self.prefs);
+                let previous = prefs.resources;
+                prefs.resources.set_percentage(column, percent);
+                if prefs.resources != previous {
+                    self.set_process_columns(prefs, cx);
+                }
+            }
             FrontendAction::ProcessSort { column, desc } => self.sort_processes(column, desc, cx),
             FrontendAction::ToggleProcessColumn(key) => self.toggle_process_column(&key, cx),
             FrontendAction::HideProcessColumn(key) => self.show_process_column(&key, false, cx),
@@ -1627,6 +1636,9 @@ impl Desktop {
             FrontendAction::Pin(id) => self.toggle_pin(id.as_deref().unwrap_or_default(), cx),
             FrontendAction::SettingsSection(section) => {
                 self.set_settings_section(&section, window, cx);
+            }
+            FrontendAction::LocateSetting(section, item) => {
+                self.locate_setting(section, item, window, cx);
             }
             FrontendAction::SetDeviceHidden(value) => self.set_device_hidden(&value),
             FrontendAction::SetDeviceNameHidden(value) => self.set_device_name_hidden(&value),

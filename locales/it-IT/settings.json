@@ -218,7 +218,7 @@
     "devClientMismatch": "Il servizio di sviluppo non ha potuto verificare questa build. Se viene richiesto un aggiornamento dopo ogni compilazione, riavviare start.bat e aggiornare il servizio una volta nella nuova finestra.",
     "install": {
       "title": "Abilitare il servizio privilegiato?",
-      "body": "Il servizio si avvia con Windows e consente ad Argus, senza altre conferme, di:\n· di terminare, sospendere o riprendere i processi di qualsiasi utente (eccetto i processi critici di sistema) e di modificarne priorità, core CPU e modalità efficienza;\n· di avviare, arrestare ed eliminare qualsiasi servizio di Windows e di modificarne il tipo di avvio, inclusi i servizi di software di sicurezza e Windows Update;\n· di chiudere qualsiasi connessione TCP IPv4 e di visualizzare i file bloccati, il traffico di rete e le letture e scritture su disco di ogni processo;\n· di leggere i dati SMART dei dischi e i sensori del kernel, in sola lettura.\n\nSolo le copie verificate di Argus in questo account possono usare il servizio. Installarlo solo su un account personale. L'installazione richiede diritti di amministratore. Il servizio può essere rimosso in Impostazioni.",
+      "body": "Il servizio si avvia con Windows e consente ad Argus, senza altre conferme, di:\n· di terminare, sospendere o riprendere i processi di qualsiasi utente (eccetto i processi critici di sistema) e di modificarne priorità, core CPU e modalità efficienza;\n· di avviare, arrestare ed eliminare qualsiasi servizio di Windows e di modificarne il tipo di avvio, inclusi i servizi di software di sicurezza e Windows Update;\n· di chiudere qualsiasi connessione TCP IPv4 e di visualizzare il nome utente, i file bloccati, il traffico di rete e le letture e scritture su disco di ogni processo;\n· di leggere i dati SMART dei dischi e i sensori del kernel, in sola lettura.\n\nSolo le copie verificate di Argus in questo account possono usare il servizio. Installarlo solo su un account personale. L'installazione richiede diritti di amministratore. Il servizio può essere rimosso in Impostazioni.",
       "portableWarning": "È in esecuzione la versione portatile, che non ha una voce di disinstallazione in Windows. L'installazione registra un servizio ad avvio automatico in Program Files\\Argus Privileged; prima di eliminare questo file, disinstallare il servizio o usare «Pulisci componenti di sistema» in Impostazioni. Per l'uso quotidiano si consiglia la versione installata.",
       "action": "Installa e abilita"
     },
@@ -385,6 +385,8 @@
         "nicsDesc": "Velocità di ricezione e invio",
         "gpus": "Ogni GPU",
         "gpusDesc": "Utilizzo, memoria GPU dedicata, potenza",
+        "npus": "NPU",
+        "npusDesc": "Utilizzo della NPU per dispositivo e processo",
         "batteryDetail": "Dettagli batteria",
         "batteryDetailDesc": "Tensione e temperatura",
         "processDisk": "Processi: disco",

@@ -66,6 +66,7 @@ pub(in crate::frontend) struct ProcessPageState {
     /// Folded user groups of the process list (`collapsedUsers`).
     pub user_folds: HashSet<String>,
     pub rows: Arc<Vec<Row>>,
+    pub app_counts: model::AppCounts,
     pub rows_epoch: u64,
     /// The latest sample arrived while the main process table was hidden.
     pub rows_deferred: bool,
@@ -310,7 +311,8 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub gesture_origin: Cell<Option<Point<Pixels>>>,
     pub system_motion: Option<bool>,
     pub ticks: u64,
-    pub located: Option<(String, Instant)>,
+    /// The card pointed out from elsewhere (`locate_setting`).
+    pub located: Option<pages::section_rail::Located>,
     /// Whether the settings card of the marks beside names shows its switches.
     pub name_marks_open: bool,
     /// Page epoch when the About page last polled privileged service status.

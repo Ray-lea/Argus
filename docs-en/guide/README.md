@@ -230,7 +230,7 @@ Under **Project and support**, three community cards open the invite or channel 
 
 | Community | Number or link | Purpose |
 | --- | --- | --- |
-| QQ group (Chinese) | `453803497` | Share tips and report feedback (in Chinese) |
+| QQ group (Chinese) | [1102367945](https://qm.qq.com/q/vDZcqepGZU) | Share tips and report feedback (in Chinese) |
 | Official Discord server | [discord.gg/DUJzvrTNDq](https://discord.gg/DUJzvrTNDq) | Click **Join server** to open the invite page and confirm in Discord |
 | Telegram channel | [t.me/argustask](https://t.me/argustask) | Release updates and project news |
 

@@ -48,6 +48,7 @@ pub enum SeriesKey {
     TotalsDisk,
     TotalsNetwork,
     TotalsGpu,
+    TotalsNpu,
     TotalsBatteryPower,
     CpuTemperature,
     /// The hottest memory module's.
@@ -143,6 +144,7 @@ impl SeriesKey {
             "totals.disk" => Some(Self::TotalsDisk),
             "totals.network" => Some(Self::TotalsNetwork),
             "totals.gpu" => Some(Self::TotalsGpu),
+            "totals.npu" => Some(Self::TotalsNpu),
             "totals.batteryPower" => Some(Self::TotalsBatteryPower),
             "derived.cpuTemperature" => Some(Self::CpuTemperature),
             "derived.memoryTemperature" => Some(Self::MemoryTemperature),
@@ -638,6 +640,14 @@ impl Timeline {
                     push_some(SeriesKey::GpuEngine(id.clone(), ei), v);
                 }
             }
+        }
+        if let Some(v) = hw
+            .npus
+            .iter()
+            .filter_map(|n| finite_opt(n.util))
+            .reduce(f64::max)
+        {
+            push_some(SeriesKey::TotalsNpu, v);
         }
         for npu in &hw.npus {
             if let Some(v) = finite_opt(npu.util) {

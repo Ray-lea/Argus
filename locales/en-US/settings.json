@@ -218,7 +218,7 @@
     "devClientMismatch": "The development service couldn’t verify this build. If each rebuild prompts for an update, restart start.bat, then update the service once in the new window.",
     "install": {
       "title": "Enable the privileged service?",
-      "body": "The service starts with Windows and lets Argus perform these actions without further approval:\n· end, suspend or resume processes of any user (except critical system processes) and change their priority, CPU cores and efficiency mode;\n· start, stop and delete any Windows service and change its startup type, including services of security software and Windows Update;\n· close any IPv4 TCP connection, and see every process's file locks, network traffic, and disk reads and writes;\n· query disk SMART and kernel sensor data, read-only.\n\nOnly verified copies of Argus running under this account can use the service. Install it only on a personal account. Installation requires administrator approval. You can uninstall it in Settings.",
+      "body": "The service starts with Windows and lets Argus perform these actions without further approval:\n· end, suspend or resume processes of any user (except critical system processes) and change their priority, CPU cores and efficiency mode;\n· start, stop and delete any Windows service and change its startup type, including services of security software and Windows Update;\n· close any IPv4 TCP connection, and see every process's user name, file locks, network traffic, and disk reads and writes;\n· query disk SMART and kernel sensor data, read-only.\n\nOnly verified copies of Argus running under this account can use the service. Install it only on a personal account. Installation requires administrator approval. You can uninstall it in Settings.",
       "portableWarning": "You are running the portable build, which has no Windows uninstall entry. Installing registers an auto-start service under Program Files\\Argus Privileged; uninstall the service or use “Clean up system components” in Settings before deleting this file. The installer is recommended for daily use.",
       "action": "Install and enable"
     },
@@ -385,6 +385,8 @@
         "nicsDesc": "Receive and send rates",
         "gpus": "Each GPU",
         "gpusDesc": "Utilization, dedicated GPU memory, power",
+        "npus": "NPU",
+        "npusDesc": "NPU utilization by device and process",
         "batteryDetail": "Battery details",
         "batteryDetailDesc": "Voltage and temperature",
         "processDisk": "Processes: disk",

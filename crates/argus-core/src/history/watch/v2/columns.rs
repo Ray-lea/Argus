@@ -27,7 +27,7 @@ pub(super) struct SegmentLayout {
     pub seq_offset: usize,
     pub ts_offset: usize,
     pub state_offset: usize,
-    pub col_ranges: [(u16, u16); 14],
+    pub col_ranges: [(u16, u16); 15],
 }
 
 pub(super) fn parse_layout(data: &[u8]) -> Option<SegmentLayout> {
@@ -143,10 +143,10 @@ pub(super) fn parse_layout(data: &[u8]) -> Option<SegmentLayout> {
         }
     }
 
-    let mut col_ranges = [(0u16, 0u16); 14];
+    let mut col_ranges = [(0u16, 0u16); 15];
     let active_cols = common_present.count_ones() as usize;
     if active_cols > 0 {
-        let mut lens = [0usize; 14];
+        let mut lens = [0usize; 15];
         let mut sum_prev = 0usize;
         for slot in &mut lens[..active_cols - 1] {
             let l = usize::try_from(get_uvar(&mut cur)?).ok()?;
@@ -349,12 +349,16 @@ pub(super) fn encode_metric_column(
             }
             encode_mem_col(&vals[..n], &anchors[..n], out);
         }
-        3 | 4 => {
+        3 | 4 | 14 => {
             let mut vals = [0.0f32; SEG_POINTS];
             let mut n = 0usize;
             for e in entries {
                 if e.point.present & (1 << bit) != 0 {
-                    vals[n] = if bit == 3 { e.point.cpu } else { e.point.gpu };
+                    vals[n] = match bit {
+                        3 => e.point.cpu,
+                        4 => e.point.gpu,
+                        _ => e.point.npu,
+                    };
                     n += 1;
                 }
             }

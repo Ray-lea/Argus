@@ -106,6 +106,13 @@ test("vendored GPUI is checked through Argus and the step files that cover it", 
   assert(find(result, "step files").args.includes("table-rows"));
 });
 
+test("changes to cross-page navigation check both settings links", () => {
+  for (const path of ["frontend.rs", "frontend/backend.rs", "frontend/pages.rs", "frontend/pages/section_rail.rs", "frontend/pages/settings/cards.rs", "frontend/pages/settings/mod.rs"]) {
+    const steps = stepFilesFor(`src-gpui/src/${path}`);
+    assert.ok(steps.includes("history-setting-links") && steps.includes("leak-alerts"), path);
+  }
+});
+
 test("a frontend file runs its step files; one no rule names runs localization", () => {
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/star.rs"), ["star-reminder"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/something_new.rs"), ["localization"]);
@@ -134,7 +141,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/shell/foreground.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]);
   assert(stepFilesFor("src-gpui/src/shell/gdi_icon.rs").includes("tray-icon"));
   assert(stepFilesFor("src-gpui/src/shell/gdi_icon.rs").includes("monitor-metrics"));
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/tray.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon", "taskbar-overflow", "taskbar-detail", "desk-detail"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/tray.rs"), ["npu", "tray-flyouts", "tray-reopen", "tray-page", "tray-icon", "taskbar-overflow", "taskbar-detail", "desk-detail"]);
   // The desktop monitor's hover, beside the files it shares with the rest of the monitor.
   assert.deepEqual(stepFilesFor("src-gpui/src/shell/desk/hover.rs"), ["desk-detail"]);
   assert(stepFilesFor("src-gpui/src/shell/desk.rs").includes("desk-looks"));

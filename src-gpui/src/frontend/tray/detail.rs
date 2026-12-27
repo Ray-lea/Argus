@@ -82,6 +82,7 @@ pub(in crate::frontend) struct Listed {
     create_time: i64,
     path: Option<Arc<str>>,
     image: Option<Arc<Image>>,
+    glyph: Option<&'static str>,
 }
 
 impl PartialEq for Listed {
@@ -96,6 +97,7 @@ impl PartialEq for Listed {
             && self.pid == other.pid
             && self.create_time == other.create_time
             && self.path == other.path
+            && self.glyph == other.glyph
             && match (&self.image, &other.image) {
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
                 (None, None) => true,
@@ -210,9 +212,9 @@ impl Desktop {
     /// What the card of `text` (a reading as saved) shows now; none for a
     /// reading without one (a battery's charge, the time since Windows
     /// started) or before the first sample.
-    pub(super) fn reading_detail(&self, text: &str) -> Option<Detail> {
+    pub(super) fn reading_detail(&self, text: &str, scale: f32) -> Option<Detail> {
         let reading = Reading::parse(text)?;
-        let apps = self.reading_applications(&reading)?;
+        let apps = self.reading_applications(&reading, scale)?;
         let device = apps.device;
         let snapshot = self.snapshot.as_deref()?;
         let bits = self.bits();
@@ -284,6 +286,7 @@ impl Desktop {
     pub(in crate::frontend) fn reading_applications(
         &self,
         reading: &Reading,
+        scale: f32,
     ) -> Option<ApplicationList> {
         let device = Device::of(reading.metric)?;
         let snapshot = self.snapshot.as_deref()?;
@@ -292,7 +295,7 @@ impl Desktop {
         let by_memory = busiest.memory;
         let write = |value: f64| match device {
             Device::Gpu if by_memory => theme::memory(value),
-            Device::Cpu | Device::Gpu => format!("{}%", theme::cpu(value)),
+            Device::Cpu | Device::Gpu | Device::Npu => format!("{}%", theme::cpu(value)),
             Device::Memory => theme::memory(value),
             Device::Disk => theme::bytes(value, true),
             Device::Network => theme::network(value, bits),
@@ -317,24 +320,29 @@ impl Desktop {
             listed: busiest
                 .apps
                 .into_iter()
-                .map(|app| Listed {
-                    values: written(app.figures),
-                    share: app.share as f32,
-                    image: app.icon.and_then(|id| self.process_image(id)),
-                    key: app.key,
-                    name: app.name,
-                    count: app.count,
-                    engine: app.engine,
-                    ready: app.ready,
-                    pid: app.pid,
-                    create_time: app.create_time.0,
-                    path: app.path,
+                .map(|app| {
+                    let picture = self.source_picture(&app.icon_source, 16. * scale, app.count > 1);
+                    Listed {
+                        values: written(app.figures),
+                        share: app.share as f32,
+                        image: picture.id.and_then(|id| self.process_image(id)),
+                        glyph: picture.glyph,
+                        key: app.key,
+                        name: app.name,
+                        count: app.count,
+                        engine: app.engine,
+                        ready: app.ready,
+                        pid: app.pid,
+                        create_time: app.create_time.0,
+                        path: app.path,
+                    }
                 })
                 .collect(),
             rest: busiest.rest.map(|rest| (rest.count, written(rest.figures))),
             by_memory,
             unknown: busiest.unknown.then(|| match device {
                 Device::Network => label("components.taskbar.detail.networkUnavailable"),
+                Device::Npu => label("components.taskbar.detail.npuUnavailable"),
                 _ => self.missing_disk_hint(false),
             }),
         })
@@ -443,6 +451,7 @@ impl Flyout {
             Device::Cpu => ("CpuIcon", p.cpu),
             Device::Memory => ("MemoryIcon", p.memory),
             Device::Gpu => ("GpuIcon", p.gpu),
+            Device::Npu => ("CpuIcon", p.npu),
             Device::Disk => ("DiskIcon", p.io),
             Device::Network => ("NetworkIcon", p.network),
         };
@@ -675,7 +684,7 @@ impl ApplicationList {
             Device::Gpu if self.by_memory => {
                 vec![label("components.taskbar.detail.stat.memory")]
             }
-            Device::Cpu | Device::Memory | Device::Gpu => {
+            Device::Cpu | Device::Memory | Device::Gpu | Device::Npu => {
                 vec![label(&format!("common.resource.{}", device.key()))]
             }
             Device::Disk => vec![
@@ -944,7 +953,7 @@ impl Listed {
             .gap(px(8.))
             .child(match self.image.clone() {
                 Some(image) => img(image).size(px(16.)).flex_shrink_0().into_any_element(),
-                None => icon("AppIcon", p.muted)
+                None => icon(self.glyph.unwrap_or("AppIcon"), p.muted)
                     .size(px(16.))
                     .flex_shrink_0()
                     .into_any_element(),

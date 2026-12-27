@@ -69,6 +69,7 @@ fn reading_names(metric: Metric) -> (String, String) {
         | Metric::GpuClock
         | Metric::GpuPower
         | Metric::GpuFan => label("components.metrics.group.gpu"),
+        Metric::Npu => label("common.resource.npu"),
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => {
             label("components.metrics.group.disk")
         }

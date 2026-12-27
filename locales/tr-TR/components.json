@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Üzerine gelme kartı",
-      "desc": "İşaretçi sistem tepsisi simgesinin üzerinde durduğunda canlı CPU, bellek, GPU ve ağ değerlerini gösterir. Kapalıyken bunun yerine sistem araç ipucu gösterilir."
+      "desc": "İşaretçi sistem tepsisi simgesinin üzerinde durduğunda canlı CPU, bellek, GPU, NPU ve ağ değerlerini gösterir. Kapalıyken bunun yerine sistem araç ipucu gösterilir."
     },
     "menu": {
       "title": "Sistem tepsisi simgesine sağ tıklama",
@@ -69,7 +69,8 @@
       "disk": "Disk",
       "network": "Ağ",
       "board": "Anakart",
-      "other": "Diğer"
+      "other": "Diğer",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Akıllı disk gösterimi",
@@ -215,6 +216,12 @@
       "numbered": "Fan {index}",
       "short": "Fan",
       "option": "Fan"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Kullanım",
+      "tag": "Yük",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -451,6 +458,7 @@
       "allDiskRates": "Uygulama hızları tüm disklerin toplamıdır.",
       "allNetworkRates": "Uygulama hızları tüm ağ bağdaştırıcılarının toplamıdır.",
       "networkUnavailable": "İşlem başına ağ trafiği verisi kullanılamıyor.",
+      "npuUnavailable": "İşlem başına NPU kullanımı verisi yok.",
       "more": "Diğer eylemler",
       "performance": "Performans'ta aç",
       "history": "Geçmişi görüntüle"

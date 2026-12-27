@@ -79,11 +79,13 @@
     },
     "cpu": {
       "label": "CPU",
-      "title": "Porcentagem da capacidade total do processador"
+      "title": "Porcentagem da capacidade total do processador",
+      "alternateTitle": "Tempo de CPU por segundo somado em todos os processadores lógicos."
     },
     "mem": {
       "label": "Memória",
-      "title": "Conjunto de trabalho privado: memória física usada exclusivamente por este processo"
+      "title": "Conjunto de trabalho privado: memória física usada exclusivamente por este processo",
+      "alternateTitle": "O cabeçalho mostra o uso de memória do sistema. Cada linha mostra o conjunto de trabalho privado como porcentagem da memória física total."
     },
     "diskRead": {
       "label": "Leitura de disco",
@@ -99,11 +101,13 @@
     },
     "gpu": {
       "label": "GPU",
-      "title": "Proporção de tempo em que o processo usa o mecanismo de GPU mais ocupado"
+      "title": "Proporção de tempo em que o processo usa o mecanismo de GPU mais ocupado",
+      "alternateTitle": "Tempo por segundo no mecanismo de GPU mais ocupado."
     },
     "net": {
       "label": "Rede",
-      "title": "Bytes enviados e recebidos por segundo, sem o loopback"
+      "title": "Bytes enviados e recebidos por segundo, sem o loopback",
+      "alternateTitle": "Estimativa com base na taxa do processo e na velocidade do link do adaptador com mais tráfego, dando preferência aos adaptadores físicos."
     },
     "threads": {
       "label": "Threads",
@@ -387,11 +391,21 @@
     },
     "disk": {
       "label": "Disco",
-      "title": "Total de bytes lidos e gravados em disco por segundo, excluindo a rede e as operações de I/O de outros dispositivos"
+      "title": "Total de bytes lidos e gravados em disco por segundo, excluindo a rede e as operações de I/O de outros dispositivos",
+      "alternateTitle": "Tempo de atividade do disco mais ocupado, dividido conforme os bytes lidos e gravados. ≈ indica uma estimativa."
     },
     "userName": {
       "label": "Nome de usuário",
       "title": "Conta do Windows que executa o processo."
+    },
+    "npuEngine": {
+      "title": "Mecanismo de NPU mais ocupado pelo processo.",
+      "label": "Mecanismo de NPU"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "Proporção de tempo em que o processo usa o mecanismo de NPU mais ocupado",
+      "alternateTitle": "Tempo por segundo no mecanismo de NPU mais ocupado."
     }
   },
   "noMatch": "Nenhum processo corresponde a “{query}”",
@@ -407,7 +421,12 @@
   "section": {
     "apps": "Aplicativos",
     "background": "Processos em segundo plano",
-    "windows": "Processos do Windows"
+    "windows": "Processos do Windows",
+    "entries": {
+      "one": "{count} item",
+      "many": "{count} itens",
+      "other": "{count} itens"
+    }
   },
   "user": {
     "system": "Sistema",
@@ -499,6 +518,9 @@
     "section": "Soma dos conjuntos de trabalho privados desta categoria. Memória compartilhada e do sistema são contabilizadas à parte."
   },
   "columns": {
+    "resourceValues": "Valores de recursos",
+    "percentages": "Porcentagens",
+    "values": "Valores",
     "choose": "Selecionar colunas",
     "autoWidth": "Larguras automáticas",
     "fullWidth": "Largura total",
@@ -523,7 +545,8 @@
       "io": "Disco e I/O",
       "network": "Rede",
       "gpu": "GPU",
-      "all": "Todas"
+      "all": "Todas",
+      "npu": "NPU"
     },
     "order": "Ordem das colunas",
     "moveUp": "Mover para cima",
@@ -535,7 +558,8 @@
     "noMatch": "Nenhuma coluna correspondente",
     "fixed": "Fixa",
     "selectionSummary": "Selecionadas: {count}",
-    "virtualAliases": "memória virtual bytes virtuais reserva de endereços"
+    "virtualAliases": "memória virtual bytes virtuais reserva de endereços",
+    "npuUnavailable": "Nenhuma NPU detectada. As colunas de NPU selecionadas ficam ocultas."
   },
   "basePriorityBetween": "Prioridade base definida pelo Windows, entre {below} e {above}.",
   "basePriorityCustom": "Prioridade base definida pelo Windows para este processo.",

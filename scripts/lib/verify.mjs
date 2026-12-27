@@ -32,6 +32,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/(hardware_support|dialogs\/support_report)\.rs$|^crates\/(argus-core\/src\/hardware\/support|argus-view-logic\/src\/hardware_report)\.rs$/, ["hardware-support", "hardware-support-disks"]],
   [/^src-gpui\/src\/frontend\/pages\/(history|watch)\/|^crates\/argus-view-logic\/src\/history_series\.rs$/, ["history-page", "history-menus", "history-picker"]],
   [/^src-gpui\/src\/frontend\/(pages\/history\/(mod|readings|state)|pages\/performance\/rail_view|monitors)\.rs$|^crates\/(argus-core\/src\/history\/mod|argus-view-logic\/src\/monitor_projection)\.rs$/, ["gpu-numbering"]],
+  [/^src-gpui\/src\/frontend\/(pages\/(history\/readings|vitals|components)|tray|monitors|columns)\.rs$|^crates\/(argus-core\/src\/(gpu_process|hardware\/npu|monitors|history\/catalog)|argus-view-logic\/src\/(monitor_projection|reading_card|columns))\.rs$/, ["npu"]],
   // What the history page draws while it slides in.
   [/^src-gpui\/src\/frontend\/(pages\/history\/(axes|mod|state|lanes\/(column|mod))|widgets)\.rs$/, ["history-enter"]],
   [/^src-gpui\/src\/frontend\/pages\/history\/settings\.rs$/, ["history-settings", "setting-folds"]],
@@ -43,6 +44,9 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/pages\/performance\/app_card\.rs$/, ["touch-input"]],
   [/^src-gpui\/src\/frontend\/(charts|gpu_usage|hundred)|^crates\/argus-view-logic\/src\/(gpu_usage|rate_scale)\.rs$/, ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]],
   [/^src-gpui\/src\/frontend\/pages\/(settings\/|section_rail\.rs$)/, ["section-rail", "setting-folds", "service-damaged", "hardware-acceleration", "history-settings"]],
+  // Links from other pages open settings at one card.
+  [/^src-gpui\/src\/frontend(\/(backend|pages|pages\/(settings\/(mod|cards)|section_rail)))?\.rs$/, ["history-setting-links", "leak-alerts"]],
+  [/^src-gpui\/src\/frontend\/pages\/history\/(mod|table)\.rs$/, ["history-setting-links"]],
   [/^src-gpui\/src\/frontend\/pages\/settings\/data\.rs$/, ["byte-units"]],
   [/^src-gpui\/src\/frontend\/pages\/settings\/ai\.rs$/, ["ai-access"]],
   [/^src-gpui\/src\/(frontend\/pages\/settings\/(plugins|language)|language_plugins|catalog)\.rs$|^crates\/(argus-app\/src\/plugins(\.rs$|\/)|argus-plugin\/src\/|argus-view-logic\/src\/(plugins|catalog)\.rs$)|^resources\/plugin-policy\.json$/, ["language-plugin", "language-plugin-recovery", "language-plugin-missing"]],

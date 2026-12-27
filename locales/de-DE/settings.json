@@ -218,7 +218,7 @@
     "devClientMismatch": "Der Entwicklungsdienst konnte diesen Build nicht prüfen. Erscheint der Hinweis nach jedem Build, starten Sie start.bat neu und aktualisieren Sie den Dienst einmal im neuen Fenster.",
     "install": {
       "title": "Privilegierten Dienst aktivieren?",
-      "body": "Der Dienst startet mit Windows. Argus kann ohne erneute Freigabe:\n· Prozesse beliebiger Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse, und deren Priorität, CPU-Kerne und Effizienzmodus ändern;\n· beliebige Windows-Dienste starten, beenden und löschen und ihren Starttyp ändern, einschließlich Diensten von Sicherheitssoftware und Windows Update;\n· beliebige IPv4 TCP-Verbindungen schließen und Dateisperren, Netzwerkverkehr sowie Datenträger-Lese- und Schreibzugriffe aller Prozesse abfragen;\n· SMART-Daten der Datenträger und Kernelsensoren ausschließlich lesend abfragen.\n\nNur geprüfte Argus-Kopien dieses Kontos können den Dienst nutzen. Nur für ein persönliches Konto installieren. Die Installation erfordert Administratorrechte. Der Dienst lässt sich in den Einstellungen entfernen.",
+      "body": "Der Dienst startet mit Windows. Argus kann ohne erneute Freigabe:\n· Prozesse beliebiger Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse, und deren Priorität, CPU-Kerne und Effizienzmodus ändern;\n· beliebige Windows-Dienste starten, beenden und löschen und ihren Starttyp ändern, einschließlich Diensten von Sicherheitssoftware und Windows Update;\n· beliebige IPv4 TCP-Verbindungen schließen und Benutzernamen, Dateisperren, Netzwerkverkehr sowie Datenträger-Lese- und Schreibzugriffe aller Prozesse abfragen;\n· SMART-Daten der Datenträger und Kernelsensoren ausschließlich lesend abfragen.\n\nNur geprüfte Argus-Kopien dieses Kontos können den Dienst nutzen. Nur für ein persönliches Konto installieren. Die Installation erfordert Administratorrechte. Der Dienst lässt sich in den Einstellungen entfernen.",
       "portableWarning": "Sie nutzen die portable Version ohne Windows-Deinstallationseintrag. Die Installation registriert einen Autostart-Dienst unter Program Files\\Argus Privileged; deinstallieren Sie den Dienst oder nutzen Sie „Systemkomponenten bereinigen“ in den Einstellungen, bevor Sie diese Datei löschen. Für den Alltag wird die installierte Version empfohlen.",
       "action": "Installieren und aktivieren"
     },
@@ -385,6 +385,8 @@
         "nicsDesc": "Empfangs- und Senderate",
         "gpus": "Jede GPU",
         "gpusDesc": "Auslastung, dedizierter GPU-Speicher, Leistung",
+        "npus": "NPU",
+        "npusDesc": "NPU-Auslastung pro Gerät und Prozess",
         "batteryDetail": "Akku im Detail",
         "batteryDetailDesc": "Spannung und Temperatur",
         "processDisk": "Prozesse: Datenträger",

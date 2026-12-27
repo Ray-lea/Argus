@@ -140,7 +140,10 @@ impl AppCard {
                 .find(|device| device.id == self.id)
                 .and_then(|device| {
                     let reading = reading(self.metric, &device.stable);
-                    Some((device, desktop.reading_applications(&reading)?))
+                    Some((
+                        device,
+                        desktop.reading_applications(&reading, window.scale_factor())?,
+                    ))
                 });
         }
         let (device, apps) = self.content.as_ref()?;

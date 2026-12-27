@@ -176,6 +176,8 @@ pub(in crate::frontend) enum FrontendAction {
     FitProcessColumn(String),
     /// Resets process columns to defaults.
     ProcessColumnsReset,
+    /// Changes the unit of one primary resource column.
+    ResourcePercentage(columns::ProcessColumn, bool),
     /// Orders the process list by a column, in the direction given.
     ProcessSort {
         column: columns::ProcessColumn,
@@ -219,6 +221,8 @@ pub(in crate::frontend) enum FrontendAction {
     Pin(Option<String>),
     /// Navigates to Settings and selects a section.
     SettingsSection(String),
+    /// Navigates to a card of a Settings section (both by key), pointing it out.
+    LocateSetting(&'static str, &'static str),
     /// Hides or unhides a performance device in the rail.
     SetDeviceHidden(Value),
     /// Shows or leaves out a performance device's name in the rail.
@@ -626,6 +630,7 @@ impl Desktop {
                 sections,
                 user_folds,
                 rows: Arc::new(vec![]),
+                app_counts: Default::default(),
                 rows_epoch: 0,
                 rows_deferred: false,
                 width_rows: None,

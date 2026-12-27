@@ -229,6 +229,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         self.clear_section_search("components", window, cx);
+        self.nav.located = None;
         if let Some(index) = SECTIONS.iter().position(|key| *key == section) {
             self.nav.components_rail.open_at(index);
         }
@@ -270,18 +271,29 @@ impl Desktop {
             },
             cx,
         );
+        let metrics = TrayMetric::ALL
+            .into_iter()
+            .filter(|m| {
+                *m != TrayMetric::Npu
+                    || *m == settings.tray_metric
+                    || self
+                        .snapshot
+                        .as_ref()
+                        .is_some_and(|s| !s.hardware.npus.is_empty())
+            })
+            .collect::<Vec<_>>();
         let metric = self.select_superseded(
             format!("{prefix}-trayMetric"),
             label("components.tray.metric.title"),
-            TrayMetric::ALL.into_iter().map(tray_metric_name).collect(),
-            TrayMetric::ALL
+            metrics.iter().copied().map(tray_metric_name).collect(),
+            metrics
                 .iter()
                 .position(|value| *value == settings.tray_metric),
             settings.tray_icon == TrayIcon::Logo,
-            |this, index, window, cx| {
+            move |this, index, window, cx| {
                 this.request(
                     crate::app_command::AppCommand::SetTray(TrayPatch {
-                        metric: Some(TrayMetric::ALL[index]),
+                        metric: Some(metrics[index]),
                         ..TrayPatch::default()
                     }),
                     Some(Answer::Settings),
@@ -552,6 +564,24 @@ impl Desktop {
         let devices = devices(snapshot, kind);
         let mut rows = match devices.as_slice() {
             [] => vec![row(group.into(), group_title, String::new(), None)],
+            many if kind == "npu" => {
+                let mut rows = Vec::new();
+                if chosen
+                    .iter()
+                    .any(|r| r.metric == Metric::Npu && r.device.is_none())
+                {
+                    rows.push(row(group.into(), group_title, String::new(), None));
+                }
+                rows.extend(many.iter().enumerate().map(|(index, d)| {
+                    row(
+                        format!("npu-{index}"),
+                        d.detail.clone(),
+                        d.title.clone(),
+                        Some(d.key.clone()),
+                    )
+                }));
+                rows
+            }
             // A disk selected by key stays distinct from the smart entry
             // when the remaining drives are unplugged.
             [only]

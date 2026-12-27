@@ -1,4 +1,5 @@
 {
+  "Full file requests to the mirror": "Запити цілих файлів до дзеркала",
   "Home": "Головна",
   "Docs": "Документація",
   "Download": "Завантажити",
@@ -482,8 +483,8 @@
   "Cloudflare serves the official website, documentation and downloads. It can process the IP address, request time, resource path and browser or client identifier. Documentation search runs in the browser. Cloudflare forwards mail addressed to the project to its maintainer. See the {link0}.": "Cloudflare обслуговує офіційний сайт, документацію та завантаження. Сервіс може обробляти IP-адресу, час запиту, шлях до ресурсу й ідентифікатор браузера або клієнта. Пошук у документації працює в браузері. Cloudflare пересилає пошту, адресовану проєкту, його супровіднику. Див. {link0}.",
   "Third-party services handle request data under their own privacy rules:": "Сторонні служби обробляють дані запитів відповідно до власних правил конфіденційності:",
   "GitHub Privacy Statement": "Заява GitHub про конфіденційність",
-  "After a website page loads, the browser reads the project's star and fork counts directly from the GitHub API. GitHub can see the IP address, request time and browser identifier; the request carries no cookies or referring page address.": "Після завантаження сторінки сайту браузер отримує кількість зірок і форків проєкту безпосередньо з API GitHub. GitHub бачить IP-адресу, час запиту й ідентифікатор браузера; запит не містить файлів cookie та адреси сторінки, з якої він надісланий.",
-  "GitHub update downloads, PawnIO installer downloads, star and fork counts on the website, and issue reports: {link0}.": "Завантаження оновлень із GitHub, інсталяторів PawnIO, кількість зірок і форків на сайті та надсилання повідомлень про проблеми: {link0}.",
+  "Argus servers fetch public project statistics from GitHub. The browser reads them from Argus without sending cookies or a referrer. The mirror counts full download requests by file, without visitor identifiers.": "Сервери Argus отримують відкриту статистику проєкту з GitHub. Браузер запитує її в Argus без файлів cookie й адреси сторінки переходу. Дзеркало підраховує запити на завантаження кожного файлу повністю без ідентифікаторів відвідувачів.",
+  "GitHub downloads, PawnIO installer downloads and issue reports: {link0}.": "Завантаження з GitHub, завантаження інсталятора PawnIO та повідомлення про проблеми: {link0}.",
   "GH-Proxy Privacy Policy": "Політика конфіденційності GH-Proxy",
   "{code0} and {code1}, which currently redirects there: {link0}. Custom proxy operators publish their own privacy rules. Each operator manages its proxy service. Selecting GitHub only avoids sending update requests to proxies.": "{code0} і {code1}, який нині перенаправляє туди: {link0}. Оператори власних проксі публікують свої політики конфіденційності. Кожен оператор сам відповідає за власний проксі. Вибір «Лише GitHub» запобігає передаванню запитів оновлення до проксі.",
   "Tencent's product policies": "Політики продуктів Tencent",

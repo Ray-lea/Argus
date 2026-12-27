@@ -4,15 +4,10 @@ import { dateLocale, type Language } from "@/lib/languages";
 import { compact, shortDate, type Figures } from "@/lib/repository";
 import { Icon } from "./Icon";
 
-// The repository's stars and forks, kept current. Pages carry the figures the
-// build fetched; once a page shows them, the browser asks GitHub for the
-// current ones and keeps them for the pages that follow. Without GitHub (no
-// network, blocked or rate limited) the pages keep the newest figures they
-// have. GitHub serves the figures with a one-minute cache, so pages within a
-// minute of the last answer do not ask again.
-const api = "https://api.github.com/repos/Ray-lea/Argus";
+// Keep the build snapshot and refresh via the project's aggregate API only.
+const api = "https://api.argustask.com/v1/project";
 const key = "argus-github";
-const fresh = 60_000;
+const fresh = 300_000;
 
 let live: Figures | null = null;
 let restored = false;
@@ -21,8 +16,11 @@ const listeners = new Set<() => void>();
 
 const valid = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 const figures = (value: unknown): Figures | null => {
-  const { stars, forks, checked } = (value ?? {}) as Partial<Figures>;
-  return valid(stars) && valid(forks) && typeof checked === "string" && !Number.isNaN(Date.parse(checked)) ? { stars, forks, checked } : null;
+  const { stars, forks, checked, downloads, downloadsChecked, releases, mirrorRequests } = (value ?? {}) as Partial<Figures>;
+  if (!valid(stars) || !valid(forks) || typeof checked !== "string" || !Number.isFinite(Date.parse(checked))) return null;
+  return { stars, forks, checked, downloads: valid(downloads) ? downloads : undefined,
+    downloadsChecked: downloadsChecked && Number.isFinite(Date.parse(downloadsChecked)) ? downloadsChecked : checked,
+    releases: valid(releases) ? releases : undefined, mirrorRequests: valid(mirrorRequests) ? mirrorRequests : undefined };
 };
 const newer = (a: Figures | null, b: Figures | null) => (!a ? b : !b ? a : Date.parse(a.checked) >= Date.parse(b.checked) ? a : b);
 
@@ -32,6 +30,7 @@ function publish(next: Figures) {
 }
 
 function refresh() {
+  if (process.env.NEXT_PUBLIC_ARGUS_EDGE !== "true") return;
   if (!restored) {
     restored = true;
     try {
@@ -41,17 +40,16 @@ function refresh() {
         asked = Date.parse(stored.checked);
       }
     } catch {
-      // Without storage every page asks GitHub once.
+      // Without storage each page loads the project snapshot once.
     }
   }
   const now = Date.now();
   if (now - asked < fresh) return;
   asked = now;
-  // Only the request itself reaches GitHub: no cookies, no page address.
   fetch(api, { credentials: "omit", referrerPolicy: "no-referrer" })
     .then((response) => (response.ok ? response.json() : null))
     .then((info) => {
-      const next = figures({ stars: info?.stargazers_count, forks: info?.forks_count, checked: new Date().toISOString() });
+      const next = figures(info);
       if (!next) return;
       publish(next);
       try {
@@ -75,9 +73,16 @@ function useFigures(built: Figures | null) {
   );
 }
 
-export function GitHubCount({ built, field = "stars", full = false, lang }: { built: Figures | null; field?: "stars" | "forks"; full?: boolean; lang: Language }) {
-  const n = useFigures(built)?.[field];
+export function GitHubCount({ built, field = "stars", full = false, lang }: { built: Figures | null; field?: "stars" | "forks" | "downloads"; full?: boolean; lang: Language }) {
+  const current = useFigures(built);
+  const n = field === "downloads" && built && current?.downloadsChecked && Date.parse(current.downloadsChecked) < Date.parse(built.checked)
+    ? built.downloads : current?.[field] ?? built?.[field];
   return n === undefined ? null : full ? n.toLocaleString(dateLocale(lang)) : compact(n);
+}
+
+export function MirrorRequests({ built, label, lang }: { built: Figures | null; label: string; lang: Language }) {
+  const count = useFigures(built)?.mirrorRequests;
+  return count === undefined ? null : <><br />{label} · {count.toLocaleString(dateLocale(lang))}</>;
 }
 
 export function GitHubChecked({ built, lang }: { built: Figures | null; lang: Language }) {

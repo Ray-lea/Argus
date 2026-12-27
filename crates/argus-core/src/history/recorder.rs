@@ -63,6 +63,7 @@ pub(super) struct ProcAcc {
     pub(super) mem: u64,
     pub(super) io: f64,
     pub(super) gpu: f64,
+    pub(super) npu: f64,
     pub(super) gpu_untold: f64,
     /// `gpu` by adapter when two or more adapters are recorded; `None` otherwise, which keeps
     /// the row 64 bytes smaller.
@@ -203,6 +204,11 @@ pub struct HistoryRecorder {
     /// and the catalog index of its `gpu.<id>.util` channel. Empty while the
     /// day records fewer than two adapters (`tell_adapters`).
     gpu_adapters: Vec<(u64, u16)>,
+    npu_channel: Option<u16>,
+    /// Preserve GPU time even if the process also has NPU readings and
+    /// individual GPU channels are disabled or ambiguous.
+    unattributed_gpu: Option<u16>,
+    npu_adapters: Vec<(u64, u16)>,
     /// Exponential backoff after open/write errors (e.g. full or read-only
     /// disk) so `record()` does not repeatedly scan `.hist` and rebuild `.idx`.
     retry_after: Option<Instant>,
@@ -235,13 +241,37 @@ impl HistoryRecorder {
     /// over all adapters is that adapter's).
     fn tell_adapters(&mut self, s: &Snapshot) {
         self.gpu_adapters.clear();
+        self.npu_channel = if s.hardware.npus.is_empty() || !self.recording.groups.npus {
+            None
+        } else {
+            self.catalog
+                .by_key
+                .get("npu")
+                .and_then(|&i| u16::try_from(i).ok())
+        };
+        self.unattributed_gpu = self
+            .npu_channel
+            .and_then(|_| self.catalog.by_key.get("gpu"))
+            .and_then(|&slot| u16::try_from(slot).ok());
+        self.npu_adapters.clear();
+        if self.npu_channel.is_some() && s.hardware.npus.len() > 1 {
+            for (i, n) in s.hardware.npus.iter().enumerate() {
+                let id = catalog::npu_id(&s.hardware, i);
+                if let Ok(luid) = n.id.parse()
+                    && let Some(&slot) = self.catalog.by_key.get(&format!("npu.{id}.util"))
+                    && let Ok(slot) = u16::try_from(slot)
+                {
+                    self.npu_adapters.push((luid, slot));
+                }
+            }
+        }
         let recorded = self
             .catalog
             .rows
             .iter()
             .filter(|c| c.key.starts_with("gpu.") && c.key.ends_with(".util"))
             .count();
-        if recorded < 2 {
+        if recorded < 2 && self.npu_channel.is_none() {
             return;
         }
         for g in &s.hardware.gpus {
@@ -312,6 +342,9 @@ impl HistoryRecorder {
             pending_recording: None,
             measurement: Measurement::default(),
             gpu_adapters: Vec::new(),
+            npu_channel: None,
+            unattributed_gpu: None,
+            npu_adapters: Vec::new(),
             retry_after: None,
             io_failures: 0,
             dir,
@@ -508,12 +541,40 @@ impl HistoryRecorder {
             acc.gpu += p.gpu as f64;
             if p.gpu > 0. {
                 if self.gpu_adapters.is_empty() {
-                    acc.gpu_untold += f64::from(p.gpu);
+                    if let Some(slot) = self.unattributed_gpu {
+                        acc.gpu_shares
+                            .get_or_insert_with(|| Box::new(GpuShares::default()))
+                            .add(slot, f64::from(p.gpu));
+                    } else {
+                        acc.gpu_untold += f64::from(p.gpu);
+                    }
                 } else {
                     let shares = acc
                         .gpu_shares
                         .get_or_insert_with(|| Box::new(GpuShares::default()));
                     add_adapter_use(shares, &self.gpu_adapters, &p.gpu_engines);
+                }
+            }
+            if let Some(channel) = self.npu_channel
+                && let Some(n) = p.npu.as_deref()
+                && n.util.is_finite()
+                && !p.counters_pending
+            {
+                acc.npu += f64::from(n.util);
+                let shares = acc
+                    .gpu_shares
+                    .get_or_insert_with(|| Box::new(GpuShares::default()));
+                shares.add_if_room(channel, f64::from(n.util));
+                for &(luid, slot) in &self.npu_adapters {
+                    if let Some(peak) = n
+                        .engines
+                        .iter()
+                        .filter(|e| e.adapter() == Some(luid))
+                        .map(|e| e.util)
+                        .reduce(f32::max)
+                    {
+                        shares.add_if_room(slot, f64::from(peak));
+                    }
                 }
             }
             if self.recording.groups.process_network {
@@ -747,7 +808,7 @@ impl HistoryRecorder {
                     0 => p.cpu / n,
                     1 => p.mem as f64,
                     2 => p.io / n,
-                    3 => p.gpu / n,
+                    3 => p.gpu.max(p.npu) / n,
                     4 => p.net / n,
                     _ => {
                         p.disk_read.get().unwrap_or_default()

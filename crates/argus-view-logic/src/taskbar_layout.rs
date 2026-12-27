@@ -112,6 +112,7 @@ pub enum Tone {
     Cpu,
     Memory,
     Gpu,
+    Npu,
     Disk,
     Network,
     Battery,

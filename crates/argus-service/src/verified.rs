@@ -262,6 +262,14 @@ mod tests {
             Err(INCOMPATIBLE)
         ));
         assert!(verified.outdated(service));
+        assert!(matches!(
+            verified.call(
+                &pipe,
+                crate::protocol::ProcessUsersOp(vec![(4, 0)]),
+                READ_TIMEOUT
+            ),
+            Err(INCOMPATIBLE)
+        ));
         for _ in 0..3 {
             assert!(matches!(
                 verified.call(&pipe, NetworkSnapshotOp, READ_TIMEOUT),

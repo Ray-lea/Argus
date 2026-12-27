@@ -22,7 +22,7 @@
 
 `crates/argus-app` 作为不依赖界面的应用层，通过 `ports.rs` 定义 `PrivilegeRouter`、`ShellPort`、`GraphicsPort` 与 `DialogPromptPort` 端口。`commands.rs` 返回 `AppActionError`，设置模块拆分为 `settings/{store,monitors,graphics,transfer}.rs`。界面偏好由 `preferences.rs` 的 `FilePreferenceStore` 持久化。
 
-`crates/argus-service` 使用第 14 版协议（`PROTOCOL = 14`）与 `Reply::ProtocolMismatch`。`VerifiedService` 缓存已校验的服务 PID 与同步句柄（5 秒 TTL），`HostSnapshotPoller<T>` 为网络、磁盘和传感器客户端提供非阻塞工作线程与双缓冲缓存。
+`crates/argus-service` 使用[第 15 版协议](privileged-service.md#协议版本与限额)与 `Reply::ProtocolMismatch`。`VerifiedService` 缓存已校验的服务 PID 与同步句柄（5 秒 TTL），`HostSnapshotPoller<T>` 为网络、磁盘和传感器客户端提供非阻塞工作线程与双缓冲缓存。[进程用户名](privileged-service.md#进程用户名)由本地账户查询线程按需补全。
 
 服务与驱动维护由 `ServiceState`、`ManageServiceAction`、`install/{scm,health,tx,uac}.rs`、`driver/{probe,plan}.rs`、`pe_version.rs` 与 `uac.rs` 负责。它们向宿主返回结构化的 `ServiceIssue`、`DriverError`、`AdminError` 与 `HandleFailure`。
 
@@ -657,12 +657,12 @@ Windows 11 原生任务栏也保留经典任务栏的按钮区窗口：条带（
 
 ### 替换桌面
 
-替代进程准备好后，按以下顺序替换桌面：
+请求旧桌面退出前，Argus 用临时隐藏窗口监听 Windows 的 `TaskbarCreated` 广播。以管理员权限运行时，该窗口也接收普通权限的资源管理器发来的这条消息。替代进程准备好后，Argus 按以下顺序替换桌面。
 
 1. 若桌面窗口与当前任务栏均响应消息，向任务栏请求退出并等待最多 5 秒；无响应或任务栏缺失时跳过等待，直接结束旧实例。
-2. 旧桌面仍在运行时，使用事先打开的句柄直接结束该实例，再等待最多 5 秒确认退出。
+2. 旧桌面仍在运行时，使用事先打开的句柄直接结束该实例，再等待最多 30 秒确认退出。
 3. Windows 已恢复桌面时使用该实例，否则启动准备好的 Explorer。
-4. 新桌面与任务栏持续 1 秒响应消息后报告完成。
+4. 收到与新资源管理器实例和任务栏窗口匹配的创建广播，且两者持续 1 秒响应消息后，报告重启完成。两项检查同时进行。新任务栏可能在开始菜单初始化期间就已响应消息，因此等待就绪的上限为 40 秒，超时后报告恢复失败。
 
 即使原有资源管理器已卡死或无任务栏，准备阶段仍通过内核句柄校验并继承其账户令牌，避免“桌面挂死且无法重启桌面”的死锁；若任务栏属于第三方外壳进程则直接拒绝。进程结束入口会识别当前桌面 Explorer，文件占用对话框也为它提供**重新启动**按钮。
 
@@ -728,7 +728,7 @@ Windows 11 原生任务栏也保留经典任务栏的按钮区窗口：条带（
 
 ## 更新
 
-更新器负责下载、取消和安装前复验。客户端用 `resources/app.json` 中的公钥验证安装包与更新说明的签名，并核对签名绑定的版本。
+更新器负责下载、取消和安装前复验。客户端用 `resources/app.json` 中的公钥校验 Minisign 和 ML-DSA-65 签名及其绑定的版本号。下载完成、启动时恢复缓存和安装前都要求安装包通过两种校验。更新说明单独验签，校验失败时隐藏该说明。
 
 安装程序退出运行中的界面副本，更新已有管理员启动记录并刷新特权服务。通过管理员启动或任务管理器替换运行的安装版仍可应用内更新，免安装版提供下载入口。
 

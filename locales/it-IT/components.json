@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Scheda al passaggio",
-      "desc": "Mostra le letture in tempo reale di CPU, memoria, GPU e rete mentre il puntatore sosta sull'icona dell'area di notifica. Quando è disattivata, viene mostrato il suggerimento di sistema."
+      "desc": "Mostra le letture in tempo reale di CPU, memoria, GPU, NPU e rete mentre il puntatore sosta sull'icona dell'area di notifica. Quando è disattivata, viene mostrato il suggerimento di sistema."
     },
     "menu": {
       "title": "Clic destro sull'icona",
@@ -69,7 +69,8 @@
       "disk": "Disco",
       "network": "Rete",
       "board": "Scheda madre",
-      "other": "Altro"
+      "other": "Altro",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Visualizzazione intelligente dischi",
@@ -215,6 +216,12 @@
       "numbered": "Vent. {index}",
       "short": "Vent.",
       "option": "Ventola"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Utilizzo",
+      "tag": "Carico",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -454,6 +461,7 @@
       "allDiskRates": "Le velocità delle applicazioni sono totali su tutti i dischi.",
       "allNetworkRates": "Le velocità delle applicazioni sono totali su tutte le schede di rete.",
       "networkUnavailable": "I dati sul traffico di rete per processo non sono disponibili.",
+      "npuUnavailable": "Utilizzo della NPU per processo non disponibile.",
       "more": "Altre azioni",
       "performance": "Apri in Prestazioni",
       "history": "Visualizza cronologia"

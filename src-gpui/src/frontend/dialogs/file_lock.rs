@@ -536,19 +536,12 @@ impl Desktop {
         }
         // Process icon: own icon, else the app glyph, or the kernel glyph when
         // there is no path (a process the snapshot does not know has none).
-        let glyph = match process.as_ref().filter(|q| q.icon.is_some()) {
+        let glyph = match process.as_ref() {
             Some(process) => self.process_icon(Some(process), 16., cx),
-            None => icon(
-                if process.as_ref().is_none_or(|q| q.path.is_none()) {
-                    "KernelIcon"
-                } else {
-                    "AppIcon"
-                },
-                p.glyph,
-            )
-            .size(px(16.))
-            .flex_shrink_0()
-            .into_any_element(),
+            None => icon("KernelIcon", p.glyph)
+                .size(px(16.))
+                .flex_shrink_0()
+                .into_any_element(),
         };
         let tag = |content: String| {
             div()

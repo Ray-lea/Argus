@@ -31,6 +31,7 @@ pub mod name_marks;
 pub mod page;
 pub mod plugins;
 pub mod prefs;
+pub mod process_icon;
 pub mod rate_scale;
 pub mod reading_card;
 pub mod regional;

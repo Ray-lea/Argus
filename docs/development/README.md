@@ -234,6 +234,7 @@ README 预览图在启用透明效果的 Windows 11 上生成。探针让测试�
 cargo run -p argus-core --example dump --release                 # 进程（按 CPU 排序）
 cargo run -p argus-core --example cpu_idle --release -- 30       # CPU 占用与旧空闲计数、% Processor Time、Utility、进程合计、空闲周期逐秒对照
 cargo run -p argus-core --example process_columns --release      # 新增进程计数与采样耗时
+cargo run -p argus-service --example process_users                # 比较本地和服务补全的用户名数量，不输出账户名
 cargo run -p argus-core --example sampling_cadence -- 120 --trace # 快照间隔、分项耗时与过期进程计数
 cargo build -p argus-core --example process_sources --release    # 构建普通权限进程来源对照工具
 node scripts/process-sources.mjs comparison --samples 60 --interval 1000 # 三路交替采集及数值校验

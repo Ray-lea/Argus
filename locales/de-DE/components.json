@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Hoverkarte",
-      "desc": "Zeigt aktuelle Werte für CPU, Arbeitsspeicher, GPU und Netzwerk, solange der Mauszeiger auf dem Symbol ruht. Ausgeschaltet erscheint die QuickInfo des Systems."
+      "desc": "Zeigt aktuelle Werte für CPU, Arbeitsspeicher, GPU, NPU und Netzwerk, solange der Mauszeiger auf dem Symbol ruht. Ausgeschaltet erscheint die QuickInfo des Systems."
     },
     "menu": {
       "title": "Rechtsklick auf das Symbol",
@@ -69,7 +69,8 @@
       "disk": "Laufwerk",
       "network": "Netzwerk",
       "board": "Motherboard",
-      "other": "Sonstiges"
+      "other": "Sonstiges",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Datenträger (smart)",
@@ -215,6 +216,12 @@
       "numbered": "Lüfter {index}",
       "short": "Lüfter",
       "option": "Lüfter"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Auslastung",
+      "tag": "Last",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -451,6 +458,7 @@
       "allDiskRates": "Die Datenraten je Anwendung werden über alle Datenträger summiert.",
       "allNetworkRates": "Die Datenraten je Anwendung werden über alle Netzwerkadapter summiert.",
       "networkUnavailable": "Für den Netzwerkverkehr pro Prozess sind keine Daten verfügbar.",
+      "npuUnavailable": "Die NPU-Auslastung pro Prozess ist nicht verfügbar.",
       "more": "Weitere Aktionen",
       "performance": "In Leistung öffnen",
       "history": "Verlauf anzeigen"

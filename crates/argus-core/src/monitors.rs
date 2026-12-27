@@ -31,6 +31,7 @@ pub enum Metric {
     GpuClock,
     GpuPower,
     GpuFan,
+    Npu,
     /// Read and write rates of all disks.
     Disk,
     /// The busiest disk's active time.
@@ -52,7 +53,7 @@ pub enum Metric {
 impl Metric {
     /// Every metric, in the order the components page offers them and the
     /// monitors show them: by device.
-    pub const ALL: [Metric; 23] = [
+    pub const ALL: [Metric; 24] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
@@ -68,6 +69,7 @@ impl Metric {
         Metric::GpuClock,
         Metric::GpuPower,
         Metric::GpuFan,
+        Metric::Npu,
         Metric::Disk,
         Metric::DiskActive,
         Metric::DiskTemperature,
@@ -91,6 +93,7 @@ impl Metric {
                 | Metric::GpuClock
                 | Metric::GpuPower
                 | Metric::GpuFan
+                | Metric::Npu
                 | Metric::Disk
                 | Metric::DiskActive
                 | Metric::DiskTemperature
@@ -115,7 +118,7 @@ impl Metric {
 
     /// The metrics with limits of their own, in the order the thresholds
     /// list them.
-    pub const LIMITED: [Metric; 20] = [
+    pub const LIMITED: [Metric; 21] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
@@ -130,6 +133,7 @@ impl Metric {
         Metric::GpuClock,
         Metric::GpuPower,
         Metric::GpuFan,
+        Metric::Npu,
         Metric::Disk,
         Metric::DiskActive,
         Metric::DiskTemperature,

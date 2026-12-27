@@ -108,6 +108,7 @@ fn plain(metric: Metric) -> bool {
             | Metric::Memory
             | Metric::MemoryUsed
             | Metric::Gpu
+            | Metric::Npu
             | Metric::Disk
             | Metric::Network
             | Metric::Battery
@@ -134,6 +135,7 @@ pub fn block_key(reading: &Reading) -> String {
         | Metric::GpuClock
         | Metric::GpuPower
         | Metric::GpuFan => "gpu",
+        Metric::Npu => "npu",
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => "disk",
         Metric::Network => "network",
         Metric::BoardFan => return "fan".into(),

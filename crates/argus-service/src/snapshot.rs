@@ -62,6 +62,19 @@ impl<T> State<T> {
     }
 }
 
+/// Outcome of checking a supplementary reader without blocking.
+pub(crate) enum Trigger<T> {
+    /// A frame within `max_age` was already cached (a background refresh may
+    /// have been started if `period` elapsed).
+    Cached(Arc<T>),
+    /// No fresh frame was cached; this call woke an idle worker and may await
+    /// the read with a bounded timeout via `wait_for`.
+    Triggered,
+    /// No fresh frame was cached, and either a read is already in flight,
+    /// another caller is waiting, or the worker is stopped.
+    Busy,
+}
+
 pub(crate) struct Reader<T> {
     shared: Arc<(Mutex<State<T>>, Condvar)>,
     clock: Clock,
@@ -162,12 +175,66 @@ impl<T: Send + Sync + 'static> Reader<T> {
     /// Warm requests return immediately. One cold requester may await the first
     /// sample; additional requesters return Pending and keep IPC slots available.
     pub fn snapshot(&self) -> Option<Arc<T>> {
-        self.request(true)
+        self.request()
     }
 
-    /// A supplementary source must never delay an independently fresh reading.
-    pub fn snapshot_without_wait(&self) -> Option<Arc<T>> {
-        self.request(false)
+    /// Returns a fresh cached frame, or starts a read without blocking.
+    /// Callers that receive `Trigger::Triggered` started an idle worker and
+    /// may await it via `wait_for`; `Trigger::Busy` means a read is already in
+    /// flight (for example a stalled core) so supplementary callers skip waiting.
+    pub fn trigger_or_cached(&self) -> Trigger<T> {
+        let now = self.clock.now();
+        let mut state = self.shared.0.lock().unwrap();
+        if state.stop
+            || self
+                .thread
+                .as_ref()
+                .is_none_or(|thread| thread.is_finished())
+        {
+            return Trigger::Busy;
+        }
+        state.last_request = Some(now);
+        if let Some(frame) = state.cached(now, self.policy.max_age) {
+            if state
+                .frame
+                .as_ref()
+                .is_none_or(|(at, _)| now.saturating_duration_since(*at) >= self.policy.period)
+                && !state.requested
+            {
+                state.requested = true;
+                self.shared.1.notify_all();
+            }
+            return Trigger::Cached(frame);
+        }
+        if state.requested || state.waiting {
+            return Trigger::Busy;
+        }
+        state.requested = true;
+        self.shared.1.notify_all();
+        Trigger::Triggered
+    }
+
+    /// Waits up to `timeout` for a fresh frame produced by an already-triggered
+    /// read. Checks the cache first so a fast read that finished before this
+    /// call still succeeds even if `timeout` is zero.
+    pub fn wait_for(&self, timeout: Duration) -> Option<Arc<T>> {
+        let now = self.clock.now();
+        let state = self.shared.0.lock().unwrap();
+        if state.stop
+            || self
+                .thread
+                .as_ref()
+                .is_none_or(|thread| thread.is_finished())
+        {
+            return None;
+        }
+        if let Some(frame) = state.cached(now, self.policy.max_age) {
+            return Some(frame);
+        }
+        if state.waiting || timeout.is_zero() {
+            return None;
+        }
+        self.wait_locked(state, now + timeout)
     }
 
     /// An explicit table sample needs a contemporary reference. Keep the
@@ -206,7 +273,7 @@ impl<T: Send + Sync + 'static> Reader<T> {
         }
     }
 
-    fn request(&self, wait: bool) -> Option<Arc<T>> {
+    fn request(&self) -> Option<Arc<T>> {
         let now = self.clock.now();
         let mut state = self.shared.0.lock().unwrap();
         if state.stop
@@ -228,11 +295,18 @@ impl<T: Send + Sync + 'static> Reader<T> {
             state.requested = true;
             self.shared.1.notify_all();
         }
-        if frame.is_some() || state.waiting || !wait {
+        if frame.is_some() || state.waiting {
             return frame;
         }
+        self.wait_locked(state, now + COLD_WAIT)
+    }
+
+    fn wait_locked(
+        &self,
+        mut state: std::sync::MutexGuard<'_, State<T>>,
+        deadline: Instant,
+    ) -> Option<Arc<T>> {
         state.waiting = true;
-        let deadline = now + COLD_WAIT;
         let frame = loop {
             let now = self.clock.now();
             if state.stop {
@@ -284,7 +358,7 @@ impl<T: Send + Sync + 'static> Reader<T> {
 
     /// Lets `time` pass for this reader at once.
     #[cfg(test)]
-    fn advance(&self, time: Duration) {
+    pub(crate) fn advance(&self, time: Duration) {
         let _state = self.shared.0.lock().unwrap();
         self.clock.ahead_ms.fetch_add(
             time.as_millis() as u64,
@@ -514,6 +588,51 @@ pub(crate) mod tests {
         reader.advance(lease);
         idled.recv_timeout(PATIENCE).unwrap();
         assert_eq!(reader.snapshot().as_deref(), Some(&1));
+        reader.stop_and_join();
+    }
+
+    #[test]
+    fn trigger_and_wait_delivers_fresh_frames_after_expiry_and_skips_in_flight_stalls() {
+        let (entered, started) = mpsc::channel();
+        let (release, gate) = mpsc::channel();
+        let mut count = 0u32;
+        let mut reader = Reader::spawn("snapshot-trigger-test", POLICY, move || {
+            Callback(move || {
+                count += 1;
+                if count == 3 {
+                    entered.send(()).unwrap();
+                    gate.recv_timeout(PATIENCE).unwrap();
+                }
+                count
+            })
+        });
+        assert!(matches!(
+            reader.trigger_or_cached(),
+            super::Trigger::Triggered
+        ));
+        assert_eq!(reader.wait_for(PATIENCE).as_deref(), Some(&1));
+
+        // Slow cadence: frame is past max_age, worker is idle -> Triggered -> wait gets fresh #2.
+        reader.advance(POLICY.max_age + Duration::from_secs(1));
+        assert!(matches!(
+            reader.trigger_or_cached(),
+            super::Trigger::Triggered
+        ));
+        assert_eq!(reader.wait_for(PATIENCE).as_deref(), Some(&2));
+        // A completed read is still returned even when wait_for receives a zero timeout.
+        assert_eq!(reader.wait_for(Duration::ZERO).as_deref(), Some(&2));
+
+        // Slow read #3 stalls past a short wait; subsequent calls see Busy and do not wait.
+        reader.advance(POLICY.max_age + Duration::from_secs(1));
+        assert!(matches!(
+            reader.trigger_or_cached(),
+            super::Trigger::Triggered
+        ));
+        started.recv_timeout(PATIENCE).unwrap();
+        assert!(reader.wait_for(Duration::from_millis(10)).is_none());
+        assert!(matches!(reader.trigger_or_cached(), super::Trigger::Busy));
+        release.send(()).unwrap();
+        assert_eq!(reader.wait_for(PATIENCE).as_deref(), Some(&3));
         reader.stop_and_join();
     }
 }

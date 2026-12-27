@@ -30,7 +30,23 @@ CPU 虚拟化状态优先使用 Windows 的可用标志。Hyper-V 或 VBS 占用
 
 ## CPU 频率
 
-Intel 混合架构处理器收到就绪的内核传感器帧后，`sensors/hybrid.rs` 按处理器组、组内编号、物理核心与类型核对读数。每个物理核心以有效频率除以 C0 活跃比例得到工作频率，同核线程共用；活跃比例低于 0.5% 或结果无效的核心改用同帧 `IA32_PERF_STATUS` 换算的实际频率。整体速度按活跃比例加权，全部空闲时取线程平均。两种读数都缺失或拓扑不符时保留原有路径，并限频记录 `hybrid clocks fallback`。首次取得含活跃核心的对照时，日志按核心类型记录两种来源的平均频率。
+CPU 频率按精度与可用性依次采用内核传感器、Hyper-V 周期计数与 Windows 性能计数，休眠恢复或异常读数自动回退到下一级来源。
+
+### 内核传感器与 Hyper-V 周期计数
+
+Intel 混合架构处理器收到就绪的内核传感器帧后，`sensors/hybrid.rs` 按处理器组、组内编号、物理核心与类型核对读数。物理核心以有效频率除以 C0 活跃比例得到工作频率，同核线程共用；低于 0.5% 或无效时改用同帧 `IA32_PERF_STATUS`。整体速度按活跃比例加权，全部空闲时取线程平均。
+
+仅含封装数据的空核心帧直接保留原有路径，不记录回退警告；读数缺失或拓扑不符时回退并限频记录 `hybrid clocks fallback`。首次取得含活跃核心的对照时，日志按核心类型记录两种来源的平均频率。
+
+在启用了 Hyper-V 或 VBS 的 x64 宿主（`Hv#1` 根分区）上，若 Intel 或 AMD Family 17h 及以上处理器具备不变 TSC，`sensors/hv_clock.rs` 会在标准权限下启用周期频率采集。该模块在独立后台线程（`argus-hv-clock`）读取 PDH 的 `\Hyper-V Hypervisor Logical Processor(*)` 原始计数，并与 PCW 及其他 PDH 查询并行轮询。
+
+采样读取 `Root Vp Index`、`Global TSC Count`、`Reference Cycle Count 0`、`Actual Cycle Count 0` 与 `Counter Refresh Reference Time`。这些计数反映未乘以标称频率的硬件 `APERF`/`MPERF` 增量，首次生效时在诊断日志中记录一次与 PCW 的对照。
+
+逻辑处理器按 `Root Vp Index` 跨处理器组映射到 `CpuInfo::threads`，忽略 `_Total` 与未绑定实例；重复映射时丢弃整帧。TSC 频率优先取自 `CPUID.15H`，缺失时由有效逻辑处理器的 `ΔGlobal TSC / ΔRefresh` 中位数推导并校验一致性。
+
+各线程工作频率按 `TSC × ΔActual / ΔReference` 计算，整体速度按活跃参考周期加权；空闲线程保留为 0，不混入 Windows 性能百分比估算。挂起恢复后按唤醒纪元重置基线，间隔超过 65 秒、计数回退或比例越界时自动回退 Windows PCW。
+
+### Windows 性能计数与基准速度
 
 `clock.rs` 在标准权限下通过 Windows PCW 读取 CPU 整体和各逻辑处理器的原始频率计数。它按实例配对连续样本，并处理 32 位基数回绕及实例替换。`sensors.rs` 合并这些频率读数，PCW 与 PDH 查询相互独立。已启用内核传感器时，可用物理核心时钟补齐对应线程。通过任务管理器入口冷启动时，首份快照照常使用 PCW 频率。若后台的 PDH 查询尚未就绪，依赖该查询的频率、空闲驻留时间和功耗读数在后续采样中补齐。
 
@@ -168,7 +184,7 @@ DDR4 的 TSE2004 类器件按大端温度字和 1/16 °C 步长解码。DDR5 SPD
 
 占用率结合有效的进程引擎读数与 NVIDIA 核心利用率，并注明来源。适配器最高温度同时识别十分之一摄氏度与整摄氏度口径，风扇转速过滤 `0xFFFF` 等未接线哨兵值。PCI 地址用于匹配厂商设备。
 
-`gpu/metadata.rs` 在枚举时读取驱动版本、INF 驱动日期和 PnP 位置标志，保存在共享的 `GpuInfo` 中，周期采样复用结果。PnP 属性与 DXGI 适配器均按完整 LUID 匹配。
+`gpu/metadata.rs` 在枚举时读取驱动版本、INF 驱动日期和用于排序的 PnP 位置标志。PnP 属性与 DXGI 适配器均按完整 LUID 匹配。显卡名称取自 D3DKMT 的 `AdapterString`。若 AMD 显卡仅报告“AMD Radeon(TM) Graphics”等通用名称，且唯一匹配到一个设备，Argus 依次检查设备描述、设备名称和驱动描述。找到 Radeon PRO W 系列型号时采用首个匹配的名称，否则保留原名。名称和驱动信息保存在共享的 `GpuInfo` 中，供周期采样复用。
 
 启动时，采集器在首份快照之后首次读取显卡驱动时查询 DirectX 能力。独立显卡持续休眠时，DirectX 版本一行保持未知，等显卡唤醒后再查询，避免为读取版本而唤醒显卡。查询使用 Direct3D 12 的空设备输出探测最高功能级别，失败时查询 Direct3D 11。结果保存在 `GpuInfo` 中，缺失字段保持未知。
 

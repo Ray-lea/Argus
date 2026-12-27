@@ -48,7 +48,7 @@
     "features": {
       "end": "Finalizar, suspender o reanudar procesos de otros usuarios, excepto procesos críticos del sistema",
       "tune": "Ajustar la prioridad y el modo de eficiencia (también mediante reglas), y la prioridad de I/O y de memoria",
-      "inspect": "Consultar archivos en uso, tráfico de red y lecturas y escrituras de disco de cada proceso, y los datos SMART de los discos",
+      "inspect": "Consultar el usuario, los archivos en uso y la actividad de red y disco de cada proceso, y los datos SMART de los discos",
       "control": "Controlar y eliminar servicios de Windows y cerrar conexiones de red",
       "sensors": "Acceder a los sensores del kernel; el controlador se activa por separado"
     },

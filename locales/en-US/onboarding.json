@@ -48,7 +48,7 @@
     "features": {
       "end": "End, suspend or resume other users' processes (except critical system processes)",
       "tune": "Set priority and efficiency mode (also through rules), and I/O and memory priority",
-      "inspect": "See file locks, per-process network and disk traffic, and disks' SMART data",
+      "inspect": "View user names, file locks, network and disk activity per process, and disk SMART data",
       "control": "Control and delete Windows services, and close network connections",
       "sensors": "Provide access to kernel sensors (the driver is enabled separately)"
     },

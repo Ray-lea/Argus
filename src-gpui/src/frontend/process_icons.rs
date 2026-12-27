@@ -1,7 +1,7 @@
 //! One icon owner for the displayed snapshot, shared by tables and details.
 use super::{Desktop, model};
 use argus_core::ProcessRow;
-use argus_view_logic::views::ProcessView;
+use argus_view_logic::{process_icon::Source, views::ProcessView};
 use gpui_kit::gpui::{
     AnyWindowHandle, App, Image, ImageFormat, Subscription, Window, WindowVisibility,
 };
@@ -40,12 +40,13 @@ fn task_glyph(p: &ProcessRow) -> Option<&'static str> {
         return None;
     }
     match first {
-        1001 => Some("ServicesIcon"),
-        1005 => Some("GlobeIcon"),
-        1012 | 1013 | 1023 => Some("AppIcon"),
-        1015 | 1017 => Some("MonoFontIcon"),
-        1019 => Some("SettingsIcon"),
-        1021 => Some("GpuIcon"),
+        1001..=1004 | 1010 | 1011 | 1018 => Some("ServicesIcon"),
+        1005..=1007 | 1014..=1017 | 1022 => Some("DocumentIcon"),
+        1008 | 1009 | 1020 => Some("NoteIcon"),
+        1012 | 1013 => Some("GaugeIcon"),
+        1019 => Some("UtilityIcon"),
+        1021 => Some("ChipIcon"),
+        1023 | 1024 => Some("AppIcon"),
         _ => None,
     }
 }
@@ -78,29 +79,34 @@ impl Desktop {
     }
 
     pub(super) fn process_picture(&self, p: &ProcessRow, pixels: f32) -> Picture {
-        let art = p.artwork.as_deref();
-        let mut id = art
-            .and_then(|a| a.app.as_ref())
-            .map(|i| i.select(self.nav.palette.dark, pixels));
-        if art.is_some_and(|a| a.service_host) {
-            let services = self
-                .net_lists
-                .services
-                .as_ref()
-                .and_then(|list| list.hosted.get(&u64::from(p.pid)));
-            if services.is_some_and(|names| names.len() > 1) {
-                id = None;
-            }
-            return Picture {
-                id,
-                glyph: Some("SettingsIcon"),
-            };
-        }
+        self.source_picture(&Source::of(p), pixels, false)
+    }
+
+    pub(super) fn source_picture(&self, source: &Source, pixels: f32, grouped: bool) -> Picture {
+        let many = source.service_pid.is_some_and(|pid| {
+            grouped
+                || self
+                    .net_lists
+                    .services
+                    .as_ref()
+                    .and_then(|list| list.hosted.get(&u64::from(pid)))
+                    .is_some_and(|names| names.len() > 1)
+        });
         Picture {
-            id: id
-                .or_else(|| p.web_view.as_ref().and_then(|w| w.host_icon))
-                .or(p.icon),
-            glyph: None,
+            id: if many {
+                None
+            } else {
+                source.select(self.nav.palette.dark, pixels)
+            },
+            glyph: if many {
+                Some("ServiceHostIcon")
+            } else if source.service_pid.is_some() {
+                Some("SettingsIcon")
+            } else if source.kernel {
+                Some("KernelIcon")
+            } else {
+                None
+            },
         }
     }
 }
@@ -436,6 +442,17 @@ mod tests {
         let extension = super::task_glyph(&p).unwrap();
         p.subprocess = set(&[1021]);
         assert_ne!(extension, super::task_glyph(&p).unwrap());
+        for kind in 1001..=1024 {
+            p.subprocess = set(&[kind]);
+            assert!(super::task_glyph(&p).is_some(), "{kind}");
+        }
+        p.subprocess = set(&[1014, 1014]);
+        let renderer = super::task_glyph(&p).unwrap();
+        p.subprocess = set(&[1012]);
+        assert_ne!(renderer, super::task_glyph(&p).unwrap());
+        p.subprocess = set(&[1025]);
+        assert!(super::task_glyph(&p).is_none());
+        p.subprocess = set(&[1014]);
         p.name = "helper.exe".into();
         assert!(super::task_glyph(&p).is_none());
         p.web_view = Some(Default::default());

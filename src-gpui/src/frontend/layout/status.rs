@@ -8,6 +8,7 @@ use units::{ByteUnit, GIGA, MEGA};
 const UPTIME: &str = "status-uptime";
 const MEMORY: &str = "status-memory";
 const GPU: &str = "status-gpu";
+const NPU: &str = "status-npu";
 const BATTERY: &str = "status-battery";
 const CPU: &str = "status-cpu";
 const NETWORK: &str = "status-network";
@@ -218,6 +219,15 @@ impl Desktop {
                     format!("{}%", percent.round()),
                 )));
             }
+            if let Some(n) = argus_view_logic::monitor_projection::busiest_npu(hw) {
+                row = row.children(add(Figure::new(
+                    NPU,
+                    "common.resource.npu",
+                    n.util
+                        .map(|v| format!("{}%", v.round()))
+                        .unwrap_or_else(|| label("format.missing")),
+                )));
+            }
             if !hw.nics.is_empty() {
                 let (rx, tx) = rates(
                     snapshot,
@@ -314,6 +324,18 @@ impl Desktop {
                     theme::memory(sys.kernel_paged as f64),
                 ),
             ],
+            NPU => hw
+                .npus
+                .iter()
+                .enumerate()
+                .map(|(index, n)| {
+                    MenuItem::new(
+                        format!("{} {index} · {}", label("common.resource.npu"), n.name),
+                        FrontendAction::Device(format!("npu:{}", n.id)),
+                    )
+                    .detail(n.util.map_or_else(missing, |v| format!("{}%", v.round())))
+                })
+                .collect(),
             GPU => {
                 if let Some(gpu) = status::dedicated(hw) {
                     vec![

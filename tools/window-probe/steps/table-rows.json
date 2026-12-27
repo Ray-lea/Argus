@@ -70,6 +70,16 @@
     {"control":{"pointer":{"at":"row:1","event":"down"}}},
     {"control":{"pointer":{"event":"up"}},"inspect":"layout","label":"another-connection","expectSame":{"selectedRow":"connection-selected"}},
     {"control":{"pointer":{"at":"row:1","event":"down"}}},
-    {"control":{"pointer":{"event":"up"}},"inspect":"layout","label":"connection-cleared","expect":{"selectedRow":null}}
+    {"control":{"pointer":{"event":"up"}},"inspect":"layout","label":"connection-cleared","expect":{"selectedRow":null}},
+    {"note":"按应用合并一个两进程应用和两个单进程条目，分类、子行和用户的折叠状态均不改变表头计数。"},
+    {"note":"A second sample starts scrolling the charts. Keep the table static for pixel comparison.","control":{"preference":{"vitalsMode":"hide"}}},
+    {"control":{"page":"processes","view":"apps","details":"closed","query":"","pointerOutside":true,"uiScale":100,"fontSize":13,"preference":{"groupByType":"on","groupByUser":"off","processSort":{"key":"name","desc":false},"processColumns":{"selected":["name","cpu","mem"],"autoWidth":false,"widths":{"name":320}}},"sample":{"set":{"/system/processCount":4,"/processes":[{"name":"Contoso.exe","pid":400,"createTime":1,"appWindow":true},{"name":"Contoso.exe","pid":401,"ppid":400,"createTime":2},{"name":"Worker.exe","pid":500,"createTime":3},{"name":"SystemHost.exe","pid":600,"createTime":4,"windowsCore":true,"windowsProcess":true}]}}},"inspect":"columns","label":"app-counts","expect":{"state.totals.name":"4 个进程 · 3 项"},"capture":"app-counts"},
+    {"control":{"foldRow":1},"inspect":"columns","label":"app-members","expectSame":{"state.totals.name":"app-counts"},"capture":"app-members"},
+    {"control":{"foldRow":0},"inspect":"columns","label":"category-closed","expectSame":{"state.totals.name":"app-counts"}},
+    {"control":{"preference":{"processColumns":{"selected":["name","cpu","mem"],"autoWidth":false,"widths":{"name":220}}}},"capture":"app-counts-narrow"},
+    {"control":{"query":"pid:401"},"inspect":"columns","label":"app-match","expect":{"state.totals.name":"2 / 4 个进程 · 1 项"},"capture":"app-match"},
+    {"control":{"query":"","preference":{"groupByUser":"on"}}},
+    {"control":{"foldRow":0},"inspect":"columns","label":"user-closed","expectSame":{"state.totals.name":"app-counts"}},
+    {"control":{"preference":{"groupByUser":"off","hideSystem.processes":true}},"inspect":"columns","label":"app-hidden","expect":{"state.totals.name":"3 / 4 个进程 · 2 项"}}
   ]
 }

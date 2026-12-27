@@ -63,7 +63,10 @@ pub fn nic_key(info: &argus_core::hardware::NicInfo) -> String {
 }
 
 pub fn gpu_key(info: &argus_core::hardware::GpuInfo) -> String {
-    format!("gpu:{}", info.name)
+    format!(
+        "gpu:{}",
+        info.reported_name.as_deref().unwrap_or(&info.name)
+    )
 }
 
 /// A motherboard fan's key: its channel on the board's sensor chip, which
@@ -110,6 +113,7 @@ pub fn metric_key(metric: Metric) -> &'static str {
         Metric::MemoryUsed => "memoryUsed",
         Metric::MemoryTemperature => "memoryTemperature",
         Metric::Gpu => "gpu",
+        Metric::Npu => "npu",
         Metric::GpuTemperature => "gpuTemperature",
         Metric::GpuHotspot => "gpuHotspot",
         Metric::GpuMemoryTemperature => "gpuMemoryTemperature",
@@ -140,6 +144,7 @@ pub fn device_kind(metric: Metric) -> Option<&'static str> {
         | Metric::GpuClock
         | Metric::GpuPower
         | Metric::GpuFan => Some("gpu"),
+        Metric::Npu => Some("npu"),
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => Some("disk"),
         Metric::Network => Some("network"),
         Metric::BoardFan => Some("fan"),
@@ -173,6 +178,7 @@ pub fn offered(
         return !matches!(
             metric,
             Metric::GpuHotspot
+                | Metric::Npu
                 | Metric::GpuMemoryTemperature
                 | Metric::MemoryTemperature
                 | Metric::BoardFan
@@ -189,6 +195,7 @@ pub fn offered(
         gpu.is_some_and(|gpu| gpu.low_power || gpu.details.as_deref().and_then(reads).is_some())
     };
     match metric {
+        Metric::Npu => !hardware.npus.is_empty(),
         Metric::GpuHotspot => gpu(|details| details.hotspot_c),
         Metric::GpuMemoryTemperature => gpu(|details| details.memory_c),
         Metric::MemoryTemperature => memory_temperature(hardware).is_some(),
@@ -228,6 +235,7 @@ pub fn paired(metric: Metric) -> bool {
 #[derive(Clone, Copy, Debug)]
 enum DeviceSample<'a> {
     Gpu(&'a argus_core::hardware::GpuStats),
+    Npu(&'a argus_core::hardware::NpuStats),
     Disk(&'a argus_core::hardware::DiskStats),
     Nic(&'a argus_core::hardware::NicStats),
     Fan(&'a argus_core::hardware::CpuFanReading),
@@ -338,6 +346,32 @@ fn clipped(text: &str, count: usize) -> String {
     }
 }
 
+/// Prefer the first device on ties. Retain its identity even with no usable samples.
+pub fn busiest_npu(hw: &argus_core::hardware::Hardware) -> Option<&argus_core::hardware::NpuStats> {
+    hw.npus.iter().reduce(|a, b| {
+        if b.util.filter(|v| v.is_finite()) > a.util.filter(|v| v.is_finite()) {
+            b
+        } else {
+            a
+        }
+    })
+}
+
+pub fn selected_npu<'a>(
+    snapshot: &'a argus_core::Snapshot,
+    key: Option<&str>,
+) -> Option<&'a argus_core::hardware::NpuStats> {
+    let Some(key) = key else {
+        return busiest_npu(&snapshot.hardware);
+    };
+    devices(Some(snapshot), "npu")
+        .into_iter()
+        .find_map(|d| match d.sample {
+            DeviceSample::Npu(npu) if d.key == key => Some(npu),
+            _ => None,
+        })
+}
+
 /// The devices of `kind` in the sample, in its order.
 pub fn devices<'a>(snapshot: Option<&'a argus_core::Snapshot>, kind: &str) -> Vec<Device<'a>> {
     let Some(hw) = snapshot.map(|s| &s.hardware) else {
@@ -367,6 +401,30 @@ pub fn devices<'a>(snapshot: Option<&'a argus_core::Snapshot>, kind: &str) -> Ve
                         prefix.clone()
                     },
                     sample: DeviceSample::Gpu(sample),
+                })
+                .collect()
+        }
+        "npu" => {
+            let keys = distinct(hw.npus.iter().map(npu_key).collect());
+            let prefix = argus_core::i18n::text("common.resource.npu");
+            hw.npus
+                .iter()
+                .zip(keys)
+                .enumerate()
+                .map(|(index, (sample, key))| {
+                    let short = if hw.npus.len() > 1 {
+                        format!("{prefix}{index}")
+                    } else {
+                        prefix.clone()
+                    };
+                    Device {
+                        key,
+                        title: sample.name.clone(),
+                        detail: format!("{prefix} {index}"),
+                        name: short.clone(),
+                        short,
+                        sample: DeviceSample::Npu(sample),
+                    }
                 })
                 .collect()
         }
@@ -464,7 +522,7 @@ pub fn absent_name(key: &str) -> String {
 /// panel offer them until arranged otherwise: a block of options each, its
 /// key naming it in texts (`components.metrics.group.*`), its metrics in
 /// the order of `Metric::ALL`.
-pub const KINDS: [(&str, &[Metric]); 7] = [
+pub const KINDS: [(&str, &[Metric]); 8] = [
     (
         "cpu",
         &[
@@ -495,6 +553,7 @@ pub const KINDS: [(&str, &[Metric]); 7] = [
             Metric::GpuFan,
         ],
     ),
+    ("npu", &[Metric::Npu]),
     (
         "disk",
         &[Metric::Disk, Metric::DiskActive, Metric::DiskTemperature],
@@ -621,7 +680,8 @@ fn arrange_blocks(
     mut readings: Vec<Reading>,
     blocks: &DeviceOrder,
 ) -> Vec<Reading> {
-    let lists = ["gpu", "disk", "network", "fan"].map(|kind| (kind, devices(snapshot, kind)));
+    let lists =
+        ["gpu", "npu", "disk", "network", "fan"].map(|kind| (kind, devices(snapshot, kind)));
     let rank = |reading: &Reading| match (&reading.device, device_kind(reading.metric)) {
         (Some(key), Some(kind)) => lists
             .iter()
@@ -907,6 +967,7 @@ pub fn gauges(
             .try_fold(0., |sum, device| Some(sum + f(device)?))
     }
     let gpus = devices(snapshot, "gpu");
+    let npus = devices(snapshot, "npu");
     let disks = devices(snapshot, "disk");
     let nics = devices(snapshot, "network");
     let fans = devices(snapshot, "fan");
@@ -927,6 +988,7 @@ pub fn gauges(
                     .map(|(wanted, kind)| {
                         let list = match kind {
                             "gpu" => &gpus,
+                            "npu" => &npus,
                             "disk" => &disks,
                             "fan" => &fans,
                             _ => &nics,
@@ -973,6 +1035,14 @@ pub fn gauges(
             let gpu = match &device {
                 None => hardware.and_then(main_gpu),
                 Some((_, found)) => found.and_then(|device| device.sample.as_gpu()),
+            };
+            let npu = match device {
+                None if metric == Metric::Npu => hardware.and_then(busiest_npu),
+                Some((_, Some(d))) => match d.sample {
+                    DeviceSample::Npu(n) => Some(n),
+                    _ => None,
+                },
+                _ => None,
             };
             let (disk_list, nic_list): (
                 Vec<&argus_core::hardware::DiskStats>,
@@ -1037,6 +1107,7 @@ pub fn gauges(
                 }
                 Metric::MemoryTemperature => celsius(hardware.and_then(memory_temperature), HIGH),
                 Metric::Gpu => percent(gpu.map(|gpu| f64::from(gpu.util))),
+                Metric::Npu => percent(npu.and_then(|n| n.util).map(f64::from)),
                 Metric::GpuTemperature => {
                     celsius(gpu.and_then(|gpu| gpu.temperature.map(f64::from)), HIGH)
                 }
@@ -1200,6 +1271,9 @@ pub fn gauges(
                 )),
                 Metric::MemoryTemperature => {
                     Some(Trend::one(SeriesKey::MemoryTemperature, Scale::Percent))
+                }
+                Metric::Npu => {
+                    npu.map(|n| Trend::one(SeriesKey::NpuUtil(n.id.clone()), Scale::Percent))
                 }
                 Metric::Gpu => {
                     gpu.map(|g| Trend::one(SeriesKey::GpuUtil(g.info.id.clone()), Scale::Percent))
@@ -1622,6 +1696,7 @@ pub fn tone(metric: Metric) -> TaskbarTone {
         | Metric::GpuClock
         | Metric::GpuPower
         | Metric::GpuFan => TaskbarTone::Gpu,
+        Metric::Npu => TaskbarTone::Npu,
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => TaskbarTone::Disk,
         Metric::Network => TaskbarTone::Network,
         Metric::Battery | Metric::BatteryPower => TaskbarTone::Battery,
@@ -1899,6 +1974,7 @@ fn family(metric: Metric) -> u8 {
         Metric::Uptime => 7,
         metric => match device_kind(metric) {
             Some("gpu") => 2,
+            Some("npu") => 8,
             Some("disk") => 3,
             _ => 4,
         },
@@ -2179,6 +2255,38 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn npu_gauges_follow_named_devices_and_keep_missing_distinct_from_idle() {
+        crate::catalog::register();
+        let mut s = snapshot();
+        assert!(!offered(Some(&s), Metric::Npu, None));
+        s.hardware.npus = vec![
+            NpuStats {
+                id: "1".into(),
+                name: "Contoso A".into(),
+                util: Some(0.),
+            },
+            NpuStats {
+                id: "2".into(),
+                name: "Contoso B".into(),
+                util: Some(38.),
+            },
+        ];
+        let list = devices(Some(&s), "npu");
+        let chosen = [
+            of(Metric::Npu, &list[0]),
+            of(Metric::Npu, &list[1]),
+            Metric::Npu.into(),
+        ];
+        s.hardware.npus.reverse();
+        let values = gauges(Some(&s), &chosen, false);
+        assert_eq!(values[0].parts[0].value, Some(0.));
+        assert_eq!(values[1].parts[0].value, Some(38.));
+        assert_eq!(values[2].parts[0].value, Some(38.));
+        s.hardware.npus.pop();
+        assert_eq!(gauges(Some(&s), &chosen, false)[0].parts[0].value, None);
     }
 
     #[test]
@@ -2862,6 +2970,28 @@ mod tests {
     }
 
     #[test]
+    fn a_resolved_gpu_model_keeps_both_saved_keys_when_the_reported_names_match() {
+        let mut snapshot = several();
+        let reported = "AMD Radeon(TM) Graphics";
+        let model = "AMD Radeon PRO W6600";
+        for gpu in &mut snapshot.hardware.gpus {
+            Arc::make_mut(&mut gpu.info).name = reported.into();
+        }
+        let saved = devices(Some(&snapshot), "gpu")
+            .into_iter()
+            .map(|gpu| gpu.key)
+            .collect::<Vec<_>>();
+        let card = Arc::make_mut(&mut snapshot.hardware.gpus[0].info);
+        card.reported_name = Some(std::mem::replace(&mut card.name, model.into()));
+        let gpus = devices(Some(&snapshot), "gpu");
+        assert_eq!(gpus[0].title, model);
+        assert_eq!(gpus[1].title, reported);
+        assert_eq!(gpus[0].key, saved[0]);
+        assert_eq!(gpus[1].key, saved[1]);
+        assert_ne!(saved[0], saved[1]);
+    }
+
+    #[test]
     fn gpu_numbers_follow_the_sample_while_saved_readings_follow_the_device() {
         crate::catalog::register();
         let mut snapshot = several();
@@ -3183,12 +3313,16 @@ mod tests {
         assert_eq!(order_of(&arranged(&[])), Metric::ALL);
         assert_eq!(
             key(&arranged(&[])),
-            ["cpu", "memory", "gpu", "disk", "network", "board", "other"]
+            [
+                "cpu", "memory", "gpu", "npu", "disk", "network", "board", "other"
+            ]
         );
         let kinds = arranged(&[Metric::Uptime, Metric::DiskTemperature, Metric::Cpu]);
         assert_eq!(
             key(&kinds),
-            ["other", "disk", "cpu", "memory", "gpu", "network", "board"]
+            [
+                "other", "disk", "cpu", "memory", "gpu", "npu", "network", "board"
+            ]
         );
         assert_eq!(
             kinds[0].metrics,
@@ -3203,7 +3337,9 @@ mod tests {
         assert_eq!(arranged(&order), kinds);
         assert_eq!(
             key(&arranged(&with_kinds(&order, &["gpu", "other"]))),
-            ["gpu", "disk", "cpu", "memory", "other", "network", "board"]
+            [
+                "gpu", "disk", "cpu", "memory", "other", "npu", "network", "board"
+            ]
         );
         let cpu = with_metrics(&[], &[Metric::CpuPower, Metric::Cpu]);
         assert_eq!(
