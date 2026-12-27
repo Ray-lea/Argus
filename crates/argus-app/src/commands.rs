@@ -2066,7 +2066,7 @@ mod tests {
             })
             .map(|locale| website_page("https://argustask.com", *locale, "/download/"))
             .collect::<std::collections::HashSet<_>>();
-        assert_eq!(pages.len(), Locale::ALL.len() - 4);
+        assert_eq!(pages.len(), Locale::ALL.len() - 5);
         assert_eq!(
             website_page("https://argustask.com", Locale::KoKr, "/download/"),
             "https://argustask.com/ko/download/"

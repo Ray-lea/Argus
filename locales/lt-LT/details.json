@@ -19,9 +19,9 @@
       "many": "{count} branduolio",
       "other": "{count} branduolių"
     },
-    "hybrid": " ({performance} P-branduoliai + {efficiency} E-branduoliai)",
-    "hybridLp": " ({performance} P-branduoliai + {efficiency} E-branduoliai + {lowPower} LP E-branduoliai)",
-    "hybridLpOnly": " ({performance} P-branduoliai + {lowPower} LP E-branduoliai)",
+    "hybrid": " (P: {performance} + E: {efficiency})",
+    "hybridLp": " (P: {performance} + E: {efficiency} + LP E: {lowPower})",
+    "hybridLpOnly": " (P: {performance} + LP E: {lowPower})",
     "threads": {
       "one": "{count} gija",
       "few": "{count} gijos",

@@ -311,8 +311,8 @@
       "error": "Atvaizdavimo GPU pakeisti nepavyko: {error}"
     },
     "taskManager": {
-      "title": "Išblukti iš Task Manager sparčiųjų klavišų",
-      "desc": "Išblukinti langą, kai Ctrl+Shift+Esc, užduočių juostos meniu ar kitas Task Manager spartusis klavišas atidaro Argus. Išjungus langas pasirodo iš karto, net sistemai veikiant lėtai."
+      "title": "Laipsniškas pasirodymas iš Task Manager sparčiųjų klavišų",
+      "desc": "Laipsniškai rodyti langą, kai Ctrl+Shift+Esc, užduočių juostos meniu ar kitas Task Manager spartusis klavišas atidaro Argus. Išjungus langas pasirodo iš karto, net sistemai veikiant lėtai."
     }
   },
   "data": {
@@ -505,10 +505,10 @@
       "separator": ". ",
       "sentence": "{parts}.",
       "limited": {
-        "one": "{count} procesą kiti branduoliai laiko kito dalyko",
-        "few": "{count} procesus kiti branduoliai laiko kito dalyko",
-        "many": "{count} procesų kiti branduoliai laiko kito dalyko",
-        "other": "{count} procesų kiti branduoliai laiko kito dalyko"
+        "one": "{count} procesą kitas apribojimas laiko kituose branduoliuose",
+        "few": "{count} procesus kitas apribojimas laiko kituose branduoliuose",
+        "many": "{count} procesų kitas apribojimas laiko kituose branduoliuose",
+        "other": "{count} procesų kitas apribojimas laiko kituose branduoliuose"
       },
       "noAction": "Pasirinkite žemiau, ką taikyti."
     },

@@ -83,7 +83,7 @@
     "pick": "Vilkite taikiklio mygtuką viršuje dešinėje ant bet kurio lango, kad rastumėte jo procesą",
     "drop": "Numeskite failą ar aplanką ant lango, kad rastumėte jį naudojančius procesus",
     "history": "Puslapis Istorija įrašo išteklių naudojimą ir užimčiausius procesus kiekvienu momentu; Stebėti procesą proceso kontekstiniame meniu toliau įrašo tos programos rodmenis",
-    "ai": "Įjunkite Nustatymai → AI prieiga, kad šiame kompiuteryje esantys AI klientai per MCP galėtų skaityti procesus, našumą ir istoriją",
+    "ai": "Įjunkite Nustatymai → DI prieiga, kad šiame kompiuteryje esantys DI klientai per MCP galėtų skaityti procesus, našumą ir istoriją",
     "reopen": "Šį vadovą bet kada galima vėl atidaryti puslapyje Apie."
   }
 }

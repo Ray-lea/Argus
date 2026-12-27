@@ -583,7 +583,7 @@
       "other": "Baigti {count} pasirinktų procesų"
     },
     "names": {
-      "one": "{names} ({count} elementas)",
+      "one": "{names} ir daugiau, iš viso {count} elementas",
       "few": "{names} ir daugiau, iš viso {count} elementai",
       "many": "{names} ir daugiau, iš viso {count} elemento",
       "other": "{names} ir daugiau, iš viso {count} elementų"
