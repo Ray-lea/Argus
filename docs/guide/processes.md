@@ -75,7 +75,7 @@
 
 - 按住 Ctrl 单击：加选或取消选择该项。
 - 按住 Shift 单击：选择从上次单击的项到该项之间的全部项；同时按住 Ctrl 时，在已选的项之外再加选这一段。
-- Shift+↑ 或 Shift+↓：从上次单击的项起连续选择，也可配合 PageUp、PageDown、Home 与 End。
+- Shift+↑ 或 Shift+↓：从上次单击的项起连续选择，也可配合 PageUp、PageDown、Home 与 End。方向键和翻页键跳过分类标题，到达首尾时停在可选行上。
 - Ctrl+A：选择列表中显示的全部项。
 
 不按 Ctrl 或 Shift 单击某一项，或只按方向键时，回到单选；按 Esc 取消选择。按住 Ctrl 加选期间刷新暂停，松开后恢复，见[暂停刷新](README.md#暂停刷新)。

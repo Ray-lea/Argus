@@ -25,21 +25,27 @@ fn navigation_row<'a>(
     let last = rows.len().checked_sub(1)?;
     let index = match (key, selected) {
         ("up", Some(i)) => i.saturating_sub(1),
-        ("down", Some(i)) => (i + 1).min(last),
+        ("down", Some(i)) => i.saturating_add(1),
         ("pageup", Some(i)) => i.saturating_sub(page()),
-        ("pagedown", Some(i)) => (i + page()).min(last),
+        ("pagedown", Some(i)) => i.saturating_add(page()),
         ("end", _) => last,
         _ => 0,
-    };
-    // Step past category headings in the direction of travel.
-    let index = if matches!(key, "down" | "pagedown" | "home") {
-        (index..rows.len()).find(|&i| rows[i].section.is_none())
-    } else {
-        (0..=index).rev().find(|&i| rows[i].section.is_none())
     }
-    .or_else(|| rows.iter().position(|row| row.section.is_none()))
-    .unwrap_or(index);
-    rows.get(index)
+    .min(last);
+    // At a folded edge, stay at the last selectable row in that direction.
+    // Wrapping to the other end would extend a Shift selection across the list.
+    let selectable = |row: &&Row| row.section.is_none();
+    if matches!(key, "down" | "pagedown" | "home") {
+        rows[index..]
+            .iter()
+            .find(selectable)
+            .or_else(|| rows[..index].iter().rfind(selectable))
+    } else {
+        rows[..=index]
+            .iter()
+            .rfind(selectable)
+            .or_else(|| rows[index + 1..].iter().find(selectable))
+    }
 }
 
 /// The name a service's notices give it: the display name the menu passed
@@ -2399,7 +2405,43 @@ fn startup_failure_kind(scheduled_task: bool, elevated: bool, kind: &'static str
 
 #[cfg(test)]
 mod navigation_tests {
-    use super::navigation_row;
+    use super::{Row, navigation_row};
+
+    #[test]
+    fn arrows_and_pages_never_wrap_a_selection_across_collapsed_groups() {
+        for mask in 0u16..256 {
+            let rows: Vec<_> = (0..8)
+                .map(|i| {
+                    let mut row = Row::service(Default::default(), i.to_string(), String::new());
+                    row.section = (mask & (1 << i) == 0).then_some("folded");
+                    row
+                })
+                .collect();
+            let items: Vec<_> = (0..rows.len())
+                .filter(|&i| rows[i].section.is_none())
+                .collect();
+            let target = |key, pos| navigation_row(&rows, key, pos, || 10).map(|r| r.key.as_str());
+            for key in ["home", "up", "pageup", "end", "down", "pagedown"] {
+                if items.is_empty() {
+                    assert_eq!(target(key, None), None);
+                    continue;
+                }
+                for (n, &i) in items.iter().enumerate() {
+                    let expected = match key {
+                        "up" => items[n.saturating_sub(1)],
+                        "down" => items[(n + 1).min(items.len() - 1)],
+                        "home" | "pageup" => items[0],
+                        _ => *items.last().unwrap(),
+                    };
+                    assert_eq!(
+                        target(key, Some(i)),
+                        Some(rows[expected].key.as_str()),
+                        "{mask} {key} {i}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn all_six_navigation_keys_leave_an_empty_list_unselected() {
