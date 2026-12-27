@@ -14,13 +14,12 @@ use windows::Win32::{
         Direct3D::D3D_FEATURE_LEVEL,
         Direct3D11::{ID3D11Device, ID3D11DeviceContext},
         Dxgi::{
-            CreateDXGIFactory1, DXGI_ADAPTER_DESC1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIAdapter1,
-            IDXGIFactory1, IDXGIFactory6,
+            CreateDXGIFactory1, DXGI_ADAPTER_DESC1, IDXGIAdapter1, IDXGIFactory1, IDXGIFactory6,
         },
     },
 };
 
-use super::{get_adapter, try_adapter};
+use super::{DXGI_ADAPTER_FLAG_SOFTWARE, get_adapter, try_adapter};
 
 fn query_kmt<T>(handle: u32, kind: KMTQUERYADAPTERINFOTYPE, data: &mut T) -> bool {
     let mut query = D3DKMT_QUERYADAPTERINFO {
@@ -66,11 +65,19 @@ fn adapter_kernel_info(luid: LUID) -> (bool, Option<(u32, u32, u32)>) {
     (render_hardware, pci)
 }
 
+// The display and render-only variants of the Basic Render Driver can share IDs.
+pub(super) fn is_software(desc: &DXGI_ADAPTER_DESC1) -> bool {
+    desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0
+}
+
+pub(super) fn matches_pass(desc: Option<&DXGI_ADAPTER_DESC1>, software_only: bool) -> bool {
+    !software_only || desc.is_some_and(is_software)
+}
+
 fn target_of(desc: &DXGI_ADAPTER_DESC1) -> (bool, gpui::WindowsAdapterTarget) {
-    let dxgi_software = desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0;
     let (render_hardware, pci) = adapter_kernel_info(desc.AdapterLuid);
     (
-        render_hardware && !dxgi_software,
+        render_hardware && !is_software(desc),
         gpui::WindowsAdapterTarget {
             vendor_id: desc.VendorId,
             device_id: desc.DeviceId,
@@ -98,7 +105,7 @@ pub(super) fn luid_key(luid: LUID) -> u64 {
 /// The host may know that entering a driver is unsafe even before the first
 /// device is created. Always keep the software rasterizer as a fallback.
 fn compatible(desc: &DXGI_ADAPTER_DESC1) -> bool {
-    desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0
+    is_software(desc)
         || gpui::windows_graphics_adapter_allowed(
             desc.VendorId,
             desc.DeviceId,
@@ -187,16 +194,23 @@ pub(super) fn select_adapter(
     ID3D11DeviceContext,
     D3D_FEATURE_LEVEL,
 )> {
+    let in_order = |software_only| {
+        get_adapter(
+            dxgi_factory,
+            debug_layer_available,
+            request,
+            software_only,
+            excluded,
+        )
+    };
     match request {
-        gpui::WindowsGraphicsRequest::Software => {
-            get_adapter(dxgi_factory, debug_layer_available, true, excluded).or_else(|_| {
-                log::warn!(
-                    target: "argus::graphics",
-                    "DirectX software adapter unavailable; using the hardware adapters",
-                );
-                get_adapter(dxgi_factory, debug_layer_available, false, excluded)
-            })
-        }
+        gpui::WindowsGraphicsRequest::Software => in_order(true).or_else(|_| {
+            log::warn!(
+                target: "argus::graphics",
+                "DirectX software adapter unavailable; using system adapter order",
+            );
+            in_order(false)
+        }),
         gpui::WindowsGraphicsRequest::Adapter(preferred) => {
             let mut entries = Vec::new();
             let mut targets = Vec::new();
@@ -220,23 +234,42 @@ pub(super) fn select_adapter(
                 let (index, adapter, desc) = entries.swap_remove(chosen);
                 if compatible(&desc)
                     && let Ok(selected) =
-                        try_adapter(index, adapter, Ok(desc), false, debug_layer_available)
+                        try_adapter(index, adapter, Ok(desc), request, debug_layer_available)
                 {
                     return Ok(selected);
                 }
             }
             log::warn!(
                 target: "argus::graphics",
-                "DirectX preferred adapter unavailable; vendor_id=0x{:04X}; device_id=0x{:04X}; using the hardware adapters",
+                "DirectX preferred adapter unavailable; vendor_id=0x{:04X}; device_id=0x{:04X}; using system adapter order",
                 preferred.vendor_id,
                 preferred.device_id,
             );
-            get_adapter(dxgi_factory, debug_layer_available, false, excluded)
+            in_order(false)
         }
-        gpui::WindowsGraphicsRequest::Auto => {
-            get_adapter(dxgi_factory, debug_layer_available, false, excluded)
-        }
+        gpui::WindowsGraphicsRequest::Auto => in_order(false),
     }
+}
+
+pub(super) fn selection_details(
+    request: gpui::WindowsGraphicsRequest,
+    desc: Option<&DXGI_ADAPTER_DESC1>,
+) -> String {
+    let requested = match request {
+        gpui::WindowsGraphicsRequest::Auto => "auto",
+        gpui::WindowsGraphicsRequest::Software => "software",
+        gpui::WindowsGraphicsRequest::Adapter(_) => "adapter",
+    };
+    let Some(desc) = desc else {
+        return format!("requested={requested}; description=unavailable");
+    };
+    format!(
+        "requested={requested}; vendor_id=0x{:04X}; device_id=0x{:04X}; flags=0x{:08X}; software={}",
+        desc.VendorId,
+        desc.DeviceId,
+        desc.Flags,
+        is_software(desc),
+    )
 }
 
 pub fn log_renderer_change(request: gpui::WindowsGraphicsRequest) {
@@ -261,8 +294,34 @@ pub fn log_renderer_change(request: gpui::WindowsGraphicsRequest) {
 #[cfg(test)]
 mod tests {
     use super::super::{DXGI_ADAPTER_FLAG_SOFTWARE, DirectXDevices};
-    use super::{adapter_name, list_hardware_adapters};
+    use super::{DXGI_ADAPTER_DESC1, adapter_name, list_hardware_adapters, matches_pass};
     use gpui::{WindowsAdapterTarget, WindowsGraphicsRequest};
+
+    #[test]
+    fn software_pass_distinguishes_basic_render_adapters_with_the_same_ids() {
+        let display = DXGI_ADAPTER_DESC1 {
+            VendorId: 0x1414,
+            DeviceId: 0x008C,
+            ..Default::default()
+        };
+        let warp = DXGI_ADAPTER_DESC1 {
+            Flags: DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32,
+            ..display
+        };
+        let gpu = DXGI_ADAPTER_DESC1 {
+            VendorId: 0x10DE,
+            DeviceId: 0x2684,
+            ..Default::default()
+        };
+        let adapters = [display, gpu, warp];
+        let first = |software_only| {
+            adapters
+                .iter()
+                .position(|desc| matches_pass(Some(desc), software_only))
+        };
+        assert_eq!(first(false), Some(0));
+        assert_eq!(first(true), Some(2));
+    }
 
     #[test]
     fn target_selection_prefers_exact_slot_then_unique_device_ids() {
