@@ -4,6 +4,62 @@
 
 Alterações visíveis para o usuário em cada versão do Argus. As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). Este arquivo é traduzido do [registro de alterações em chinês simplificado](zh-CN.md), entrada por entrada.
 
+## [0.10.0] - 2026-12-27
+
+Se estiver usando a v0.7.0 ou uma versão anterior, baixe e execute manualmente a [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2) antes de atualizar para a v0.10.0, mesmo que receba um aviso de atualização. Na edição instalada, conclua a instalação da versão intermediária e abra-a uma vez.
+
+### Novos recursos
+
+- Nas visualizações por aplicativo e em lista, é possível manter aplicativos, processos em segundo plano e processos do Windows em grupos separados em qualquer ordem de classificação. ([@huxc573](https://github.com/huxc573) [#828](https://github.com/Ray-lea/Argus/pull/828), [#437](https://github.com/Ray-lea/Argus/issues/437))
+- A pesquisa nas listas permite combinar vários campos e completa automaticamente os nomes dos campos e os valores disponíveis. ([@kkkklooooo](https://github.com/kkkklooooo) [#862](https://github.com/Ray-lea/Argus/pull/862))
+- A lista de processos tem novas colunas para nome de usuário, núcleos da CPU e taxa total de leitura e gravação em disco. Clique com o botão direito no cabeçalho para escolher entre porcentagem e valor numérico para cada recurso. ([#282](https://github.com/Ray-lea/Argus/issues/282), [#286](https://github.com/Ray-lea/Argus/issues/286))
+- Nos detalhes do processo, é possível selecionar e copiar o título da janela, o nome do processo e o nome da empresa. ([@Xiasts](https://github.com/Xiasts) [#923](https://github.com/Ray-lea/Argus/pull/923), [#892](https://github.com/Ray-lea/Argus/issues/892))
+- O mapa de núcleos permite definir os conjuntos de CPU ou a afinidade da CPU de um processo. A janela de regras também permite aplicar automaticamente os núcleos, a prioridade de I/O e a prioridade de memória ao iniciar um programa.
+- A taxa de rede por processo exclui o tráfego de loopback local. As leituras de loopback podem ser consultadas separadamente.
+- Processos, Histórico, o monitor da área de trabalho e o monitor da barra de tarefas podem exibir a utilização da NPU.
+- Arraste a borda da barra lateral para ajustar a largura ou recolher a navegação. Arraste a borda inferior da faixa de resumo dos processos para ajustar a altura ou ocultá-la. Clique em uma leitura na barra de status para ver os detalhes do recurso.
+- O monitor da área de trabalho ganhou os layouts Blocos e Matriz. O monitor da barra de tarefas ganhou um layout compacto. Nos dois, é possível visualizar e editar a configuração em uma janela separada, reordenar cada disco e desativar os cartões exibidos ao passar o ponteiro.
+- No Windows 11, quando os botões da barra de tarefas estão centralizados, o monitor fica à esquerda por padrão. Ainda é possível posicioná-lo manualmente ao lado da bandeja do sistema. O ícone da bandeja do sistema também pode mostrar a memória, a GPU, a memória da GPU, o tempo de atividade do disco ou a NPU.
+- A página Desempenho mostra o uso do arquivo de paginação, a composição do limite de confirmação e os valores de pico. A visualização com vários núcleos permite ocultar as métricas por núcleo. Os gráficos de vários núcleos não ficam mais estreitos demais ao abrir a visualização pela primeira vez. ([@kamilmirza](https://github.com/kamilmirza) [#613](https://github.com/Ray-lea/Argus/pull/613), [#594](https://github.com/Ray-lea/Argus/issues/594), [#890](https://github.com/Ray-lea/Argus/issues/890))
+- Quando faltam leituras de hardware, é possível consultar as informações de compatibilidade e gerar um relatório. Mais SSDs SATA exibem a vida útil restante e os totais de dados lidos e gravados. ([#622](https://github.com/Ray-lea/Argus/issues/622), [#739](https://github.com/Ray-lea/Argus/issues/739))
+- A interface e o instalador estão disponíveis em italiano. É possível testar plug-ins de idioma da comunidade a partir de um arquivo e substituir as traduções integradas. ([@Andreito08](https://github.com/Andreito08) [#650](https://github.com/Ray-lea/Argus/pull/650), [#519](https://github.com/Ray-lea/Argus/issues/519))
+- O acesso de IA permite consultar a evolução do uso de CPU, memória, disco, rede, GPU e NPU de um processo em um intervalo pela interface MCP somente leitura. ([@santoshtanugula](https://github.com/santoshtanugula) [#845](https://github.com/Ray-lea/Argus/pull/845), [#773](https://github.com/Ray-lea/Argus/issues/773))
+- As atualizações no aplicativo escolhem automaticamente a rota de download por padrão. A opção “Somente o espelho oficial” limita essa escolha. O Argus pode retomar o download do instalador e verifica as assinaturas Minisign e ML-DSA-65.
+
+### Correções
+
+- Corrigido o agrupamento de inicializadores, janelas ocultas, aplicativos empacotados e processos do terminal. Processos auxiliares como o WebView2 continuam agrupados com o aplicativo correspondente. ([@YrFnS](https://github.com/YrFnS) [#904](https://github.com/Ray-lea/Argus/pull/904), [#875](https://github.com/Ray-lea/Argus/issues/875), [#840](https://github.com/Ray-lea/Argus/issues/840), [#909](https://github.com/Ray-lea/Argus/issues/909))
+- Quando o último grupo está recolhido, Shift+↓ estende a seleção até o último item visível. ([@hayxe1](https://github.com/hayxe1) [#934](https://github.com/Ray-lea/Argus/pull/934))
+- O texto e os ícones mantêm a nitidez após sucessivas atualizações parciais. Foram incluídos os ícones ausentes de aplicativos e hosts de serviço. ([#842](https://github.com/Ray-lea/Argus/issues/842))
+- Corrigido um vazamento de identificadores ao encerrar o Gerenciador de Janelas da Área de Trabalho. A renderização é pausada quando a sessão é bloqueada ou a tela é desligada. A coleta de amostras pode continuar em sessões da Área de Trabalho Remota. ([@SuzumiyaHaruhi719](https://github.com/SuzumiyaHaruhi719) [#825](https://github.com/Ray-lea/Argus/pull/825), [#674](https://github.com/Ray-lea/Argus/issues/674), [#786](https://github.com/Ray-lea/Argus/issues/786))
+- Os atalhos do Gerenciador de Tarefas exibem diretamente o Argus quando ele já está em execução em segundo plano. Ao reiniciar o Explorador de Arquivos, o Argus aguarda a barra de tarefas ficar pronta antes de confirmar o êxito. ([#929](https://github.com/Ray-lea/Argus/issues/929))
+- O monitor da área de trabalho continua visível por inteiro após mudanças de resolução ou escala. As leituras dos monitores mantêm suas posições. ([#846](https://github.com/Ray-lea/Argus/issues/846))
+- A coleta de tráfego de rede por processo é reiniciada automaticamente se houver perdas contínuas de eventos sem leituras. As sessões de administrador não interrompem mais a coleta umas das outras. Quando o Argus é executado como administrador, o histórico avisa se todas as sessões de rastreamento estão ocupadas. ([@Renakoni](https://github.com/Renakoni) [#907](https://github.com/Ray-lea/Argus/pull/907), [#867](https://github.com/Ray-lea/Argus/issues/867))
+- O histórico exibe “Sem registros” para os intervalos em que a coleta foi pausada com a tela desligada. Corrigida a entrada de horários nos dias de mudança do horário de verão. ([@Renakoni](https://github.com/Renakoni) [#910](https://github.com/Ray-lea/Argus/pull/910), [#870](https://github.com/Ray-lea/Argus/issues/870))
+- A classificação é pausada enquanto o ponteiro permanece sobre a lista de processos em tempo real no histórico. ([@santoshtanugula](https://github.com/santoshtanugula) [#830](https://github.com/Ray-lea/Argus/pull/830), [#816](https://github.com/Ray-lea/Argus/issues/816))
+- Corrigidos o cálculo da frequência da CPU em computadores x64 com Hyper-V ou VBS e a ausência de leituras por núcleo com intervalos longos de atualização em segundo plano.
+- Corrigidas as leituras ausentes em algumas NPUs da AMD e os nomes incompletos dos modelos de algumas placas Radeon PRO W. As ventoinhas da GPU paradas agora indicam 0 RPM. ([@luoshuijs](https://github.com/luoshuijs) [#811](https://github.com/Ray-lea/Argus/pull/811), [#752](https://github.com/Ray-lea/Argus/issues/752), [#524](https://github.com/Ray-lea/Argus/issues/524), [@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#798](https://github.com/Ray-lea/Argus/pull/798), [#797](https://github.com/Ray-lea/Argus/issues/797))
+- Com o driver NVIDIA 32.0.15.6624, o Argus evita as consultas NVML que podiam causar falhas ao sair da suspensão. Atualize o driver e reinicie o Argus para recuperar leituras como a potência da placa. ([#765](https://github.com/Ray-lea/Argus/issues/765))
+- Corrigidos o cálculo da vida útil restante de alguns SSDs ADATA SU650 e os limites de leitura de 12 tabelas de sensores SMU da AMD. ([@YrFnS](https://github.com/YrFnS) [#694](https://github.com/Ray-lea/Argus/pull/694), [#666](https://github.com/Ray-lea/Argus/issues/666))
+- Comandos de inicialização muito longos não bloqueiam mais as entradas seguintes. O caminho completo é mantido quando o arquivo de destino está ausente. ([@clemensjl](https://github.com/clemensjl) [#770](https://github.com/Ray-lea/Argus/pull/770), [#760](https://github.com/Ray-lea/Argus/issues/760))
+- Corrigido um problema que às vezes impedia a abertura das caixas de diálogo de arquivos. O Argus verifica o arquivo novamente assim que o processo que o bloqueava é encerrado. ([#868](https://github.com/Ray-lea/Argus/issues/868), [#903](https://github.com/Ray-lea/Argus/issues/903))
+- Ao abrir Configurações em Processos ou Histórico, a página rola até a opção correspondente e a destaca. ([@Plastic-time](https://github.com/Plastic-time) [#886](https://github.com/Ray-lea/Argus/pull/886), [#747](https://github.com/Ray-lea/Argus/issues/747))
+- Cancelar a composição no editor de método de entrada preserva o texto selecionado. A importação de registros de data e hora inválidos não encerra mais o Argus. Um bloqueio momentâneo do arquivo de configurações não impede mais o salvamento.
+- O acesso de IA retorna um valor nulo para leituras ainda não coletadas. O agrupamento de processos também ignora diferenças de maiúsculas e minúsculas em nomes em outros idiomas. ([@La2o](https://github.com/La2o) [#775](https://github.com/Ray-lea/Argus/pull/775) [#776](https://github.com/Ray-lea/Argus/pull/776))
+
+### Desempenho
+
+- O zoom repetido no histórico ficou mais fluido e o consumo de memória após a troca de página diminuiu. Em um teste comparativo de versões de desenvolvimento com 90 minutos de uso misto, a mediana do conjunto de trabalho privado caiu de 96,5 MiB para 88,8 MiB.
+
+### Outras alterações
+
+- O Argus passou a usar os componentes do GPUI Kit 1.1.0 e o Rust 1.101.0. Nenhuma ação adicional é necessária.
+
+### Notas de atualização
+
+- O serviço privilegiado agora verifica a conta autorizada e o arquivo executável. Se você substituir a edição portátil ou se o serviço não for atualizado junto com a edição instalada, execute a nova versão em um disco local. Em Configurações, clique em “Atualizar serviço” e feche as cópias anteriores ainda em execução. Use a nova versão que corresponde à do serviço.
+- O histórico de rede anterior à atualização inclui tráfego de loopback local. Faça backup das configurações e da pasta do histórico antes de voltar a uma versão anterior.
+
 ## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
 
 A v0.9.2 adiciona marcas ao lado dos nomes dos processos, verificação de assinaturas digitais, a visualização “Distribuição” em Processos e o estilo “Curvas em duas linhas” no monitor da barra de tarefas, além de melhorar a rolagem com a roda do mouse e o touchpad. Esta versão também reduz o risco de o computador inteiro travar ao ativar os sensores do kernel em algumas placas-mãe e corrige a posição do monitor da barra de tarefas em vários layouts da barra de tarefas. Ao usar o serviço privilegiado ou o acesso de IA, leia primeiro as “Notas de atualização”.

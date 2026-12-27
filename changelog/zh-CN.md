@@ -4,6 +4,62 @@
 
 Argus 各版本的用户可见变更。版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)；本文件由 `pnpm release` 根据 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/) 提交信息生成，发布说明取自对应条目，其他语言的版本由本文件逐条翻译而来。
 
+## [0.10.0] - 2026-12-27
+
+使用 v0.7.0 或更早版本时，即使收到新版提示，也请先手动下载并运行 [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2)，再升级到 v0.10.0。安装版请先完成中间版本的安装并启动一次。
+
+### 新功能
+
+- 在按应用和列表视图中，可始终将应用、后台进程和 Windows 进程分开显示。（[@huxc573](https://github.com/huxc573) [#828](https://github.com/Ray-lea/Argus/pull/828)、[#437](https://github.com/Ray-lea/Argus/issues/437)）
+- 列表搜索支持组合多个字段，并自动补全字段名和可选值。（[@kkkklooooo](https://github.com/kkkklooooo) [#862](https://github.com/Ray-lea/Argus/pull/862)）
+- 进程列表新增用户名、CPU 核心和磁盘读写总速率列。右键单击表头可为不同资源分别选择百分比或数值。（[#282](https://github.com/Ray-lea/Argus/issues/282)、[#286](https://github.com/Ray-lea/Argus/issues/286)）
+- 进程详情支持选择和复制窗口标题、进程名与公司名。（[@Xiasts](https://github.com/Xiasts) [#923](https://github.com/Ray-lea/Argus/pull/923)、[#892](https://github.com/Ray-lea/Argus/issues/892)）
+- 在核心图上为进程设置 CPU 集或 CPU 相关性。独立的规则窗口还可在程序启动时自动设置核心、I/O 优先级与内存优先级。
+- 进程的网络速率排除本机回环流量。可单独查看回环读数。
+- 进程、历史、桌面监控和任务栏监控均可显示 NPU 利用率。
+- 可拖动侧边栏调整宽度或收起导航，拖动进程概况带下沿调整高度或隐藏。单击状态栏的资源读数可查看详情。
+- 桌面监控新增磁贴和矩阵布局，任务栏监控新增紧凑布局。两者均可在独立窗口预览和编辑、逐盘排序或关闭悬停卡片。
+- Windows 11 的任务栏按钮居中时，任务栏监控默认靠左，也可手动选择托盘旁。托盘图标可改为显示内存、GPU、显存、磁盘活动时间或 NPU。
+- 性能页可查看分页文件用量、提交限制的组成和峰值。多核视图可隐藏每核指标，并修正了首次打开时图表过窄的问题。（[@kamilmirza](https://github.com/kamilmirza) [#613](https://github.com/Ray-lea/Argus/pull/613)、[#594](https://github.com/Ray-lea/Argus/issues/594)、[#890](https://github.com/Ray-lea/Argus/issues/890)）
+- 硬件读数缺失时可查看适配说明并生成报告。更多 SATA 固态硬盘可显示剩余寿命与累计读写量。（[#622](https://github.com/Ray-lea/Argus/issues/622)、[#739](https://github.com/Ray-lea/Argus/issues/739)）
+- 新增意大利语界面和安装程序。可从文件试用社区语言插件，也可替换内置译文。（[@Andreito08](https://github.com/Andreito08) [#650](https://github.com/Ray-lea/Argus/pull/650)、[#519](https://github.com/Ray-lea/Argus/issues/519)）
+- AI 访问可通过只读 MCP 查询单个进程一段时间内的 CPU、内存、磁盘、网络、GPU 和 NPU 变化。（[@santoshtanugula](https://github.com/santoshtanugula) [#845](https://github.com/Ray-lea/Argus/pull/845)、[#773](https://github.com/Ray-lea/Argus/issues/773)）
+- 应用内更新默认自动选择下载线路，可限定使用官方镜像。安装包支持断点续传，并同时校验 Minisign 和 ML-DSA-65 签名。
+
+### 修复
+
+- 修正启动器、隐藏窗口、打包应用和终端进程的归组。WebView2 等辅助进程仍随所属应用显示。（[@YrFnS](https://github.com/YrFnS) [#904](https://github.com/Ray-lea/Argus/pull/904)、[#875](https://github.com/Ray-lea/Argus/issues/875)、[#840](https://github.com/Ray-lea/Argus/issues/840)、[#909](https://github.com/Ray-lea/Argus/issues/909)）
+- 最后一组折叠时，按 Shift+↓ 扩选会停在最后一个可见项。（[@hayxe1](https://github.com/hayxe1) [#934](https://github.com/Ray-lea/Argus/pull/934)）
+- 修复局部刷新后文字与图标逐渐变模糊的问题，补全应用和服务主机图标。（[#842](https://github.com/Ray-lea/Argus/issues/842)）
+- 修复桌面窗口管理器退出期间的句柄泄漏。锁屏或熄屏后暂停绘制，远程桌面会话可继续采样。（[@SuzumiyaHaruhi719](https://github.com/SuzumiyaHaruhi719) [#825](https://github.com/Ray-lea/Argus/pull/825)、[#674](https://github.com/Ray-lea/Argus/issues/674)、[#786](https://github.com/Ray-lea/Argus/issues/786)）
+- 从任务管理器入口可直接唤醒常驻的 Argus。重启资源管理器时，等任务栏就绪后再报告成功。（[#929](https://github.com/Ray-lea/Argus/issues/929)）
+- 修复更改分辨率或缩放后桌面监控显示不全，以及监控读数位置跳动的问题。（[#846](https://github.com/Ray-lea/Argus/issues/846)）
+- 进程网络采集持续丢失事件且没有读数时自动重试。多个管理员会话不再互相中断采集。以管理员身份运行时，历史页会说明跟踪名额不足的情况。（[@Renakoni](https://github.com/Renakoni) [#907](https://github.com/Ray-lea/Argus/pull/907)、[#867](https://github.com/Ray-lea/Argus/issues/867)）
+- 历史页将熄屏暂停采样的时段标为无记录。修正夏令时切换当天的时间输入。（[@Renakoni](https://github.com/Renakoni) [#910](https://github.com/Ray-lea/Argus/pull/910)、[#870](https://github.com/Ray-lea/Argus/issues/870)）
+- 指针停在历史页实时进程列表上时暂停排序。（[@santoshtanugula](https://github.com/santoshtanugula) [#830](https://github.com/Ray-lea/Argus/pull/830)、[#816](https://github.com/Ray-lea/Argus/issues/816)）
+- 修正启用 Hyper-V 或 VBS 的 x64 电脑上 CPU 频率的换算偏差，以及后台刷新间隔较长时每核读数缺失的问题。
+- 修复部分 AMD NPU 缺少读数、部分 Radeon PRO W 显卡型号显示不全和显卡风扇停转时缺少零读数的问题。（[@luoshuijs](https://github.com/luoshuijs) [#811](https://github.com/Ray-lea/Argus/pull/811)、[#752](https://github.com/Ray-lea/Argus/issues/752)、[#524](https://github.com/Ray-lea/Argus/issues/524)、[@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#798](https://github.com/Ray-lea/Argus/pull/798)、[#797](https://github.com/Ray-lea/Argus/issues/797)）
+- 避开可能在唤醒时引发崩溃的 NVIDIA 驱动 32.0.15.6624 的 NVML 查询。更新驱动并重启 Argus 可恢复板卡功耗等读数。（[#765](https://github.com/Ray-lea/Argus/issues/765)）
+- 修正部分 ADATA SU650 的剩余寿命，修正 12 种 AMD SMU 传感器表的读取范围。（[@YrFnS](https://github.com/YrFnS) [#694](https://github.com/Ray-lea/Argus/pull/694)、[#666](https://github.com/Ray-lea/Argus/issues/666)）
+- 过长的启动命令不再阻塞后续条目。目标文件缺失时保留完整路径。（[@clemensjl](https://github.com/clemensjl) [#770](https://github.com/Ray-lea/Argus/pull/770)、[#760](https://github.com/Ray-lea/Argus/issues/760)）
+- 修复文件对话框偶尔无法打开的问题。结束占用进程后立即重新检查文件。（[#868](https://github.com/Ray-lea/Argus/issues/868)、[#903](https://github.com/Ray-lea/Argus/issues/903)）
+- 从进程页和历史页打开设置时，自动滚动到目标选项并高亮。（[@Plastic-time](https://github.com/Plastic-time) [#886](https://github.com/Ray-lea/Argus/pull/886)、[#747](https://github.com/Ray-lea/Argus/issues/747)）
+- 修复输入法取消组字后所选文字丢失、导入异常时间戳导致退出和设置文件短暂被占用时保存失败的问题。
+- AI 访问将尚未采集的读数返回为空值，合并进程时忽略非英文名称的大小写差异。（[@La2o](https://github.com/La2o) [#775](https://github.com/Ray-lea/Argus/pull/775) [#776](https://github.com/Ray-lea/Argus/pull/776)）
+
+### 性能
+
+- 减少历史页连续缩放时的卡顿和切换页面后的内存占用。开发构建的 90 分钟混合使用对照中，专用工作集中位数从 96.5 MiB 降至 88.8 MiB。
+
+### 其他
+
+- 升级到 GPUI Kit 1.1.0 组件和 Rust 1.101.0。无需额外操作。
+
+### 升级提示
+
+- 特权服务现在会同时核对授权账户和程序文件。更换免安装版或服务未随安装版更新时，请从本地磁盘运行新版，在设置中单击“更新服务”。退出仍在运行的旧副本，改用与服务匹配的新版。
+- 升级前记录的网络流量仍含本机回环。降级前请备份设置和历史目录。
+
 ## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
 
 v0.9.2 新增进程名称旁的标识、数字签名校验、进程页的“分布”视图与任务栏监控的“双排曲线”样式，并改善了滚轮与触控板的滚动手感。本版还降低了部分主板开启内核传感器后整机卡死的风险，并修复了多种任务栏布局下任务栏监控的位置。使用特权服务或 AI 访问时，请先阅读“升级提示”。

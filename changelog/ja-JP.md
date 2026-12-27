@@ -4,6 +4,62 @@
 
 Argus の各バージョンにおける、利用者向けの変更内容です。バージョン番号は[セマンティック バージョニング](https://semver.org/lang/ja/)に従います。このファイルは[簡体字中国語の更新履歴](zh-CN.md)を翻訳したもので、各項目が原文に対応しています。
 
+## [0.10.0] - 2026-12-27
+
+v0.7.0 以前をお使いの場合は、新しいバージョンの通知が届いても、まず [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2) を手動でダウンロードして実行してから v0.10.0 に更新してください。インストール版では、先に v0.9.2 のインストールを完了し、一度起動してください。
+
+### 新機能
+
+- 「アプリ」と「一覧」の両方で、アプリ、バックグラウンド プロセス、Windows プロセスを常に分けて表示できるようになりました。（[@huxc573](https://github.com/huxc573) [#828](https://github.com/Ray-lea/Argus/pull/828)、[#437](https://github.com/Ray-lea/Argus/issues/437)）
+- 一覧の検索で複数のフィールドを組み合わせられるようになりました。フィールド名と選択可能な値を自動補完できます。（[@kkkklooooo](https://github.com/kkkklooooo) [#862](https://github.com/Ray-lea/Argus/pull/862)）
+- プロセス一覧にユーザー名、CPU コア、ディスクの読み書き速度の合計を示す列を追加しました。列見出しを右クリックすると、リソースごとにパーセント表示と数値表示を切り替えられます。（[#282](https://github.com/Ray-lea/Argus/issues/282)、[#286](https://github.com/Ray-lea/Argus/issues/286)）
+- プロセスの詳細でウィンドウ タイトル、プロセス名、会社名を選択してコピーできるようになりました。（[@Xiasts](https://github.com/Xiasts) [#923](https://github.com/Ray-lea/Argus/pull/923)、[#892](https://github.com/Ray-lea/Argus/issues/892)）
+- コアの配置図からプロセスの CPU セットや CPU の関係を設定できます。独立したルール ウィンドウでは、プログラムの起動時にコア、I/O 優先度、メモリ優先度を自動で設定できます。
+- プロセスのネットワーク速度からローカルのループバック通信を除外しました。ループバックの値は個別に確認できます。
+- プロセス、履歴、デスクトップ モニター、タスク バー モニターで NPU 使用率を表示できます。
+- サイドバーをドラッグして幅を変更したり、折りたたんだりできます。プロセスの概要バーの下端をドラッグすると、高さの変更や非表示の切り替えができます。ステータス バーのリソースの値をクリックすると詳細が開きます。
+- デスクトップ モニターに「タイル」と「マトリックス」、タスク バー モニターに「コンパクト表示」を追加しました。どちらも別ウィンドウでプレビューと編集ができ、ディスクごとの並べ替えやホバー時のカードの無効化にも対応しました。
+- Windows 11 のタスク バー ボタンが中央揃えのとき、タスク バー モニターの既定の位置は左側になります。手動で「通知領域の横」も選べます。通知領域のアイコンにはメモリ、GPU、GPU メモリ、ディスクのアクティブ時間、NPU も表示できます。
+- パフォーマンス ページでページング ファイルの使用量、コミット上限の内訳、コミットのピーク値を確認できます。マルチコア表示ではコアごとの指標を非表示にできます。初めて開いたときにマルチコアのグラフが狭すぎる問題も修正しました。（[@kamilmirza](https://github.com/kamilmirza) [#613](https://github.com/Ray-lea/Argus/pull/613)、[#594](https://github.com/Ray-lea/Argus/issues/594)、[#890](https://github.com/Ray-lea/Argus/issues/890)）
+- ハードウェアの値が取得できない場合に、対応状況を確認してレポートを作成できます。残り寿命と累積読み書き量を表示できる SATA SSD の機種を増やしました。（[#622](https://github.com/Ray-lea/Argus/issues/622)、[#739](https://github.com/Ray-lea/Argus/issues/739)）
+- 画面とインストーラーがイタリア語に対応しました。コミュニティの言語プラグインをファイルから試し、組み込みの訳文を置き換えることもできます。（[@Andreito08](https://github.com/Andreito08) [#650](https://github.com/Ray-lea/Argus/pull/650)、[#519](https://github.com/Ray-lea/Argus/issues/519)）
+- AI アクセスで、読み取り専用の MCP を通じて、指定した期間の個別プロセスの CPU、メモリ、ディスク、ネットワーク、GPU、NPU の推移を照会できます。（[@santoshtanugula](https://github.com/santoshtanugula) [#845](https://github.com/Ray-lea/Argus/pull/845)、[#773](https://github.com/Ray-lea/Argus/issues/773)）
+- アプリ内更新では既定でダウンロード元を自動選択します。公式ミラーのみに限定することもできます。インストーラーのダウンロードを途中から再開でき、Minisign と ML-DSA-65 の両方の署名を検証します。
+
+### 修正
+
+- ランチャー、非表示のウィンドウ、パッケージ アプリ、ターミナル プロセスのグループ分けを修正しました。WebView2 などの補助プロセスは引き続き所属アプリにまとめて表示します。（[@YrFnS](https://github.com/YrFnS) [#904](https://github.com/Ray-lea/Argus/pull/904)、[#875](https://github.com/Ray-lea/Argus/issues/875)、[#840](https://github.com/Ray-lea/Argus/issues/840)、[#909](https://github.com/Ray-lea/Argus/issues/909)）
+- 最後のグループを折りたたんでいるとき、Shift+↓ で選択範囲を広げると最後の表示項目で止まるようになりました。（[@hayxe1](https://github.com/hayxe1) [#934](https://github.com/Ray-lea/Argus/pull/934)）
+- 部分更新のたびに文字やアイコンが徐々にぼやける問題を修正しました。欠けていたアプリとサービス ホストのアイコンも表示されます。（[#842](https://github.com/Ray-lea/Argus/issues/842)）
+- デスクトップ ウィンドウ マネージャーの終了時にハンドルがリークする問題を修正しました。ロック中や画面の消灯中は描画を停止し、リモート デスクトップのセッションではサンプリングを継続できます。（[@SuzumiyaHaruhi719](https://github.com/SuzumiyaHaruhi719) [#825](https://github.com/Ray-lea/Argus/pull/825)、[#674](https://github.com/Ray-lea/Argus/issues/674)、[#786](https://github.com/Ray-lea/Argus/issues/786)）
+- タスク マネージャーの起動操作で常駐中の Argus を直接表示できます。エクスプローラーの再起動はタスク バーの準備が整ってから成功を通知します。（[#929](https://github.com/Ray-lea/Argus/issues/929)）
+- 解像度や表示スケールの変更後にデスクトップ モニターの一部が欠ける問題と、モニターの値の位置がずれる問題を修正しました。（[#846](https://github.com/Ray-lea/Argus/issues/846)）
+- プロセスのネットワーク計測でイベントの欠落が続き、値を取得できないときに自動で再試行します。複数の管理者セッションが互いの計測を中断する問題も修正しました。管理者として実行中にトレース セッションの空きがない場合は、履歴ページに理由を表示します。（[@Renakoni](https://github.com/Renakoni) [#907](https://github.com/Ray-lea/Argus/pull/907)、[#867](https://github.com/Ray-lea/Argus/issues/867)）
+- 画面の消灯でサンプリングを停止した期間を履歴で「記録なし」と表示します。夏時間の切り替え日の時刻入力を修正しました。（[@Renakoni](https://github.com/Renakoni) [#910](https://github.com/Ray-lea/Argus/pull/910)、[#870](https://github.com/Ray-lea/Argus/issues/870)）
+- 履歴ページのリアルタイム プロセス一覧にポインターがある間は、並べ替えを一時停止します。（[@santoshtanugula](https://github.com/santoshtanugula) [#830](https://github.com/Ray-lea/Argus/pull/830)、[#816](https://github.com/Ray-lea/Argus/issues/816)）
+- Hyper-V または VBS が有効な x64 PC での CPU 周波数の換算誤差と、バックグラウンド更新間隔が長いときにコア別の値が欠落する問題を修正しました。
+- 一部の AMD NPU の値が表示されない問題、一部の Radeon PRO W のモデル名が欠ける問題、GPU ファンの停止時に回転数が 0 と表示されない問題を修正しました。（[@luoshuijs](https://github.com/luoshuijs) [#811](https://github.com/Ray-lea/Argus/pull/811)、[#752](https://github.com/Ray-lea/Argus/issues/752)、[#524](https://github.com/Ray-lea/Argus/issues/524)、[@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#798](https://github.com/Ray-lea/Argus/pull/798)、[#797](https://github.com/Ray-lea/Argus/issues/797)）
+- NVIDIA ドライバー 32.0.15.6624 でスリープ復帰時にクラッシュを招く可能性がある NVML の照会を避けるようにしました。ドライバーを更新して Argus を再起動すると、ボード電力などの値を再び確認できます。（[#765](https://github.com/Ray-lea/Argus/issues/765)）
+- 一部の ADATA SU650 の残り寿命と、12 種類の AMD SMU センサー テーブルの読み取り範囲を修正しました。（[@YrFnS](https://github.com/YrFnS) [#694](https://github.com/Ray-lea/Argus/pull/694)、[#666](https://github.com/Ray-lea/Argus/issues/666)）
+- 長すぎるスタートアップ コマンドが後続の項目の表示を妨げる問題を修正しました。対象ファイルがなくても完全なパスを表示します。（[@clemensjl](https://github.com/clemensjl) [#770](https://github.com/Ray-lea/Argus/pull/770)、[#760](https://github.com/Ray-lea/Argus/issues/760)）
+- ファイル ダイアログが開かないことがある問題を修正しました。ファイルを使用中のプロセスを終了するとすぐに再確認します。（[#868](https://github.com/Ray-lea/Argus/issues/868)、[#903](https://github.com/Ray-lea/Argus/issues/903)）
+- プロセスまたは履歴ページから設定を開くと、目的の項目まで自動でスクロールして強調表示します。（[@Plastic-time](https://github.com/Plastic-time) [#886](https://github.com/Ray-lea/Argus/pull/886)、[#747](https://github.com/Ray-lea/Argus/issues/747)）
+- IME の変換を取り消すと選択中の文字が消える問題、不正なタイムスタンプを読み込むとアプリが終了する問題、設定ファイルが一時的に使用中だと保存に失敗する問題を修正しました。
+- AI アクセスは未取得の値に null を返します。プロセスをまとめる際、英語以外の名前でも大文字と小文字を区別しません。（[@La2o](https://github.com/La2o) [#775](https://github.com/Ray-lea/Argus/pull/775) [#776](https://github.com/Ray-lea/Argus/pull/776)）
+
+### パフォーマンス
+
+- 履歴を連続して拡大・縮小するときの引っかかりと、ページ切り替え後のメモリ使用量を抑えました。開発ビルドを使った 90 分間の複合使用の比較テストでは、プライベート ワーキング セットの中央値が 96.5 MiB から 88.8 MiB に減少しました。
+
+### その他
+
+- GPUI Kit のコンポーネントを 1.1.0、Rust を 1.101.0 に更新しました。追加の操作は不要です。
+
+### アップデート時の注意
+
+- 特権サービスが承認済みアカウントとプログラム ファイルの両方を確認するようになりました。ポータブル版を置き換えた場合やインストール版と一緒にサービスが更新されなかった場合は、ローカル ディスクから新版を実行し、設定で「サービスを更新」をクリックしてください。実行中の旧版を終了し、サービスと一致する新版に切り替えてください。
+- 更新前のネットワーク履歴にはループバック通信も含まれます。ダウングレード前に設定と履歴フォルダーをバックアップしてください。
+
 ## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
 
 v0.9.2 では、プロセス名の横のマーク、デジタル署名の検証、プロセス ページの「分布」表示、タスク バー モニターの「2 段の曲線」スタイルを追加し、マウス ホイールとタッチパッドでのスクロールの操作感を改善しました。また、一部のマザーボードでカーネル センサーを有効にした後にシステムがフリーズするリスクを下げ、さまざまなタスク バーのレイアウトでのタスク バー モニターの位置を修正しました。特権サービスまたは AI アクセスを使用している場合は、先に「アップデート時の注意」をお読みください。

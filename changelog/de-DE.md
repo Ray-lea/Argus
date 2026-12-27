@@ -4,6 +4,62 @@
 
 Für Benutzer sichtbare Änderungen der einzelnen Argus-Versionen. Die Versionsnummern folgen der [semantischen Versionierung](https://semver.org/lang/de/). Diese Datei ist eine Übersetzung des [vereinfachten chinesischen Änderungsprotokolls](zh-CN.md) und entspricht ihm Eintrag für Eintrag.
 
+## [0.10.0] - 2026-12-27
+
+Wer v0.7.0 oder eine ältere Version verwendet, muss auch bei einem Updatehinweis zuerst [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2) manuell herunterladen und ausführen. Bei der installierten Ausgabe die Zwischenversion vollständig installieren und einmal starten. Anschließend auf v0.10.0 aktualisieren.
+
+### Neue Funktionen
+
+- In der Ansicht nach App und in der Listenansicht lassen sich Apps, Hintergrundprozesse und Windows-Prozesse dauerhaft getrennt anzeigen. ([@huxc573](https://github.com/huxc573) [#828](https://github.com/Ray-lea/Argus/pull/828), [#437](https://github.com/Ray-lea/Argus/issues/437))
+- Die Listensuche kombiniert mehrere Felder und vervollständigt Feldnamen und mögliche Werte automatisch. ([@kkkklooooo](https://github.com/kkkklooooo) [#862](https://github.com/Ray-lea/Argus/pull/862))
+- Die Prozessliste bietet neue Spalten für Benutzername, CPU-Kerne und die gesamte Lese- und Schreibrate des Datenträgers. Per Rechtsklick auf eine Spaltenüberschrift lässt sich für jede Ressource zwischen Prozent- und Zahlenwerten wählen. ([#282](https://github.com/Ray-lea/Argus/issues/282), [#286](https://github.com/Ray-lea/Argus/issues/286))
+- In den Prozessdetails lassen sich Fenstertitel, Prozessname und Firmenname markieren und kopieren. ([@Xiasts](https://github.com/Xiasts) [#923](https://github.com/Ray-lea/Argus/pull/923), [#892](https://github.com/Ray-lea/Argus/issues/892))
+- In der Kernübersicht lassen sich CPU-Sets oder die CPU-Zugehörigkeit für einen Prozess festlegen. Im separaten Regelfenster können Kerne, I/O-Priorität und Speicherpriorität automatisch beim Programmstart zugewiesen werden.
+- Die Netzwerkgeschwindigkeit pro Prozess schließt lokalen Loopback-Verkehr aus. Loopback-Werte sind separat abrufbar.
+- Prozesse, Verlauf, Desktopanzeige und Taskleistenanzeige können die NPU-Auslastung anzeigen.
+- Durch Ziehen lässt sich die Seitenleiste anpassen oder einklappen. Am unteren Rand lässt sich das Übersichtsband der Prozessseite in der Höhe verstellen oder ausblenden. Ein Klick auf einen Ressourcenwert in der Statusleiste öffnet die Details.
+- Die Desktopanzeige bietet Kacheln und eine Matrix, die Taskleistenanzeige ein kompaktes Layout. Beide lassen sich in einem eigenen Fenster mit Vorschau bearbeiten. Datenträger können einzeln sortiert und Karten beim Zeigen deaktiviert werden.
+- Bei zentrierten Taskleistenschaltflächen unter Windows 11 steht die Taskleistenanzeige standardmäßig links. Die Position neben dem Infobereich bleibt manuell wählbar. Das Symbol im Infobereich kann auch Arbeitsspeicher, GPU, GPU-Speicher, aktive Zeit des Datenträgers oder NPU anzeigen.
+- Unter Leistung sind die Nutzung der Auslagerungsdatei, die Zusammensetzung der Zusicherungsgrenze und die Spitzenwerte sichtbar. In der Mehrkernansicht lassen sich die Messwerte je Kern ausblenden. Die Mehrkerndiagramme sind beim ersten Öffnen nicht mehr zu schmal. ([@kamilmirza](https://github.com/kamilmirza) [#613](https://github.com/Ray-lea/Argus/pull/613), [#594](https://github.com/Ray-lea/Argus/issues/594), [#890](https://github.com/Ray-lea/Argus/issues/890))
+- Bei fehlenden Hardwarewerten gibt es Hinweise zur Unterstützung und die Möglichkeit, einen Bericht zu erstellen. Weitere SATA-SSDs zeigen die verbleibende Lebensdauer sowie die insgesamt gelesene und geschriebene Datenmenge an. ([#622](https://github.com/Ray-lea/Argus/issues/622), [#739](https://github.com/Ray-lea/Argus/issues/739))
+- Oberfläche und Installationsprogramm sind jetzt auf Italienisch verfügbar. Sprach-Plug-ins aus der Community lassen sich aus einer Datei ausprobieren und können integrierte Übersetzungen ersetzen. ([@Andreito08](https://github.com/Andreito08) [#650](https://github.com/Ray-lea/Argus/pull/650), [#519](https://github.com/Ray-lea/Argus/issues/519))
+- Der KI-Zugriff kann über die schreibgeschützte MCP-Schnittstelle den Verlauf von CPU-, Speicher-, Datenträger-, Netzwerk-, GPU- und NPU-Werten eines einzelnen Prozesses für einen Zeitraum abfragen. ([@santoshtanugula](https://github.com/santoshtanugula) [#845](https://github.com/Ray-lea/Argus/pull/845), [#773](https://github.com/Ray-lea/Argus/issues/773))
+- Updates in der App wählen die Downloadquelle standardmäßig automatisch. „Nur offizieller Spiegelserver“ beschränkt die Auswahl. Downloads des Installationspakets lassen sich fortsetzen. Argus prüft die Signaturen von Minisign und ML-DSA-65.
+
+### Fehlerbehebungen
+
+- Die Gruppierung von Startprogrammen, ausgeblendeten Fenstern, gepackten Apps und Terminalprozessen wurde korrigiert. Hilfsprozesse wie WebView2 bleiben ihrer App zugeordnet. ([@YrFnS](https://github.com/YrFnS) [#904](https://github.com/Ray-lea/Argus/pull/904), [#875](https://github.com/Ray-lea/Argus/issues/875), [#840](https://github.com/Ray-lea/Argus/issues/840), [#909](https://github.com/Ray-lea/Argus/issues/909))
+- Ist die letzte Gruppe eingeklappt, erweitert Umschalt+↓ die Auswahl nur bis zum letzten sichtbaren Eintrag. ([@hayxe1](https://github.com/hayxe1) [#934](https://github.com/Ray-lea/Argus/pull/934))
+- Text und Symbole werden nach Teilaktualisierungen nicht mehr allmählich unscharf. Fehlende Symbole für Apps und Diensthosts wurden ergänzt. ([#842](https://github.com/Ray-lea/Argus/issues/842))
+- Ein Handle-Leck beim Beenden des Desktopfenster-Managers wurde behoben. Bei gesperrtem oder ausgeschaltetem Bildschirm pausiert die Darstellung. In Remotedesktopsitzungen kann die Erfassung weiterlaufen. ([@SuzumiyaHaruhi719](https://github.com/SuzumiyaHaruhi719) [#825](https://github.com/Ray-lea/Argus/pull/825), [#674](https://github.com/Ray-lea/Argus/issues/674), [#786](https://github.com/Ray-lea/Argus/issues/786))
+- Über den Task-Manager lässt sich eine im Hintergrund laufende Argus-Instanz direkt einblenden. Nach einem Neustart des Explorers meldet Argus erst dann Erfolg, wenn die Taskleiste bereit ist. ([#929](https://github.com/Ray-lea/Argus/issues/929))
+- Die Desktopanzeige bleibt nach einem Wechsel der Auflösung oder Skalierung vollständig sichtbar. Messwerte in den Anzeigen springen nicht mehr hin und her. ([#846](https://github.com/Ray-lea/Argus/issues/846))
+- Bei anhaltenden Ereignisverlusten ohne Messwerte startet die Erfassung des Prozessnetzwerkverkehrs automatisch einen neuen Versuch. Mehrere Administratorsitzungen unterbrechen die Erfassung der jeweils anderen Sitzungen nicht mehr. Bei Ausführung als Administrator weist der Verlauf auf fehlende freie Plätze für die Ablaufverfolgung hin. ([@Renakoni](https://github.com/Renakoni) [#907](https://github.com/Ray-lea/Argus/pull/907), [#867](https://github.com/Ray-lea/Argus/issues/867))
+- Pausen der Erfassung bei ausgeschaltetem Bildschirm erscheinen im Verlauf als „Keine Aufzeichnungen“. Die Zeiteingabe an Tagen mit Zeitumstellung wurde korrigiert. ([@Renakoni](https://github.com/Renakoni) [#910](https://github.com/Ray-lea/Argus/pull/910), [#870](https://github.com/Ray-lea/Argus/issues/870))
+- Solange der Mauszeiger über der Live-Prozessliste im Verlauf steht, bleibt die Sortierung angehalten. ([@santoshtanugula](https://github.com/santoshtanugula) [#830](https://github.com/Ray-lea/Argus/pull/830), [#816](https://github.com/Ray-lea/Argus/issues/816))
+- Die CPU-Frequenzberechnung auf x64-Systemen mit Hyper-V oder VBS wurde korrigiert. Bei langen Aktualisierungsintervallen im Hintergrund fehlen keine Kernmesswerte mehr.
+- Fehlende Messwerte einiger AMD-NPUs und unvollständige Modellbezeichnungen einiger Radeon-PRO-W-Grafikkarten wurden korrigiert. Stillstehende GPU-Lüfter zeigen jetzt 0 U/min an. ([@luoshuijs](https://github.com/luoshuijs) [#811](https://github.com/Ray-lea/Argus/pull/811), [#752](https://github.com/Ray-lea/Argus/issues/752), [#524](https://github.com/Ray-lea/Argus/issues/524), [@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#798](https://github.com/Ray-lea/Argus/pull/798), [#797](https://github.com/Ray-lea/Argus/issues/797))
+- Argus überspringt bei NVIDIA-Treiber 32.0.15.6624 die NVML-Abfragen, die beim Aufwachen einen Absturz verursachen konnten. Nach einem Treiberupdate und dem Neustart von Argus sind Werte wie die Leistungsaufnahme der Karte wieder verfügbar. ([#765](https://github.com/Ray-lea/Argus/issues/765))
+- Die verbleibende Lebensdauer einiger ADATA SU650 und die Lesebereiche von 12 AMD-SMU-Sensortabellen wurden korrigiert. ([@YrFnS](https://github.com/YrFnS) [#694](https://github.com/Ray-lea/Argus/pull/694), [#666](https://github.com/Ray-lea/Argus/issues/666))
+- Überlange Autostartbefehle blockieren nachfolgende Einträge nicht mehr. Fehlt die Zieldatei, bleibt der vollständige Pfad erhalten. ([@clemensjl](https://github.com/clemensjl) [#770](https://github.com/Ray-lea/Argus/pull/770), [#760](https://github.com/Ray-lea/Argus/issues/760))
+- Dateidialoge öffnen sich wieder zuverlässig. Nach dem Beenden eines Prozesses, der eine Datei sperrt, prüft Argus die Datei sofort erneut. ([#868](https://github.com/Ray-lea/Argus/issues/868), [#903](https://github.com/Ray-lea/Argus/issues/903))
+- Beim Öffnen der Einstellungen aus Prozesse oder Verlauf scrollt Argus zur gewünschten Option und hebt sie hervor. ([@Plastic-time](https://github.com/Plastic-time) [#886](https://github.com/Ray-lea/Argus/pull/886), [#747](https://github.com/Ray-lea/Argus/issues/747))
+- Beim Abbrechen einer Eingabe über den Eingabemethoden-Editor bleibt die Textauswahl erhalten. Ungültige Zeitstempel beim Import führen nicht mehr zum Beenden von Argus. Kurzzeitig gesperrte Einstellungsdateien lassen sich wieder speichern.
+- Der KI-Zugriff liefert für noch nicht erfasste Werte null zurück. Beim Zusammenfassen von Prozessen wird die Groß- und Kleinschreibung auch bei nicht englischen Namen ignoriert. ([@La2o](https://github.com/La2o) [#775](https://github.com/Ray-lea/Argus/pull/775) [#776](https://github.com/Ray-lea/Argus/pull/776))
+
+### Leistung
+
+- Wiederholtes Zoomen im Verlauf ruckelt weniger. Nach Seitenwechseln sinkt der Speicherbedarf. In einem 90-minütigen Vergleich von Entwicklungsbuilds bei gemischter Nutzung sank der Median des privaten Arbeitssatzes von 96,5 MiB auf 88,8 MiB.
+
+### Sonstiges
+
+- Argus verwendet jetzt Komponenten von GPUI Kit 1.1.0 und Rust 1.101.0. Es sind keine weiteren Schritte nötig.
+
+### Hinweise zur Aktualisierung
+
+- Der privilegierte Dienst prüft jetzt sowohl das autorisierte Konto als auch die Programmdatei. Nach dem Austausch der portablen Version oder falls die Installation den Dienst nicht mitaktualisiert hat, die neue Version von einem lokalen Datenträger starten. In den Einstellungen auf „Dienst aktualisieren“ klicken und alle noch laufenden älteren Kopien beenden. Anschließend die neue Version verwenden, die zum Dienst passt.
+- Vor dem Upgrade aufgezeichneter Netzwerkverkehr enthält weiterhin lokalen Loopback-Verkehr. Vor einem Downgrade die Einstellungen und den Verlaufsordner sichern.
+
 ## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
 
 Version v0.9.2 ergänzt Kennzeichen neben Prozessnamen, die Prüfung digitaler Signaturen, die Ansicht „Verteilung“ auf der Prozessseite und den Stil „Zweizeilige Kurven“ für die Taskleistenanzeige und verbessert das Scrollgefühl mit Mausrad und Touchpad. Außerdem senkt diese Version auf einigen Motherboards das Risiko, dass der gesamte Rechner nach dem Einschalten der Kernelsensoren einfriert, und korrigiert die Position der Taskleistenanzeige bei verschiedenen Taskleisten-Layouts. Wenn Sie den privilegierten Dienst oder den KI-Zugriff verwenden, lesen Sie zuerst „Hinweise zur Aktualisierung“.

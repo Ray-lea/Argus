@@ -4,6 +4,62 @@
 
 User-visible changes in each Argus release. Versions follow [Semantic Versioning](https://semver.org/). This file is translated from the [Simplified Chinese changelog](zh-CN.md), entry for entry.
 
+## [0.10.0] - 2026-12-27
+
+If you use v0.7.0 or earlier, manually download and run [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2) before upgrading to v0.10.0, even if Argus offers the latest update. If you use the installer, install and start v0.9.2 once.
+
+### Features
+
+- Both Apps and List views can keep apps, background processes and Windows processes in separate groups. ([@huxc573](https://github.com/huxc573) [#828](https://github.com/Ray-lea/Argus/pull/828), [#437](https://github.com/Ray-lea/Argus/issues/437))
+- Combine fields in list searches and get suggestions for field names and values. ([@kkkklooooo](https://github.com/kkkklooooo) [#862](https://github.com/Ray-lea/Argus/pull/862))
+- The process list adds columns for user name, CPU cores and combined disk throughput. Right-click a heading to choose percentages or values for each resource. ([#282](https://github.com/Ray-lea/Argus/issues/282), [#286](https://github.com/Ray-lea/Argus/issues/286))
+- Select and copy the window title, process name and company name in process details. ([@Xiasts](https://github.com/Xiasts) [#923](https://github.com/Ray-lea/Argus/pull/923), [#892](https://github.com/Ray-lea/Argus/issues/892))
+- Choose CPU sets or processor affinity on the core map. The separate rules window can also assign cores and set I/O and memory priorities when a program starts.
+- Process network rates exclude local loopback traffic. You can view loopback separately.
+- NPU usage is available in Processes, History and both desktop and taskbar monitors.
+- Drag the sidebar to resize or collapse it. Drag the bottom edge of the process overview to resize or hide it. Click status bar readings for details.
+- The desktop monitor adds tile and matrix layouts. The taskbar monitor adds a compact layout. Both have separate editors with previews, individual drive ordering and optional hover cards.
+- With centered taskbar buttons on Windows 11, the taskbar monitor defaults to the left. You can still place it next to the tray. The tray icon can show memory, GPU, video memory, disk active time or NPU usage.
+- Performance shows page file usage, a breakdown of the commit limit and peak commit. You can hide per-core readings in the multicore view. Fixed charts appearing too narrow on first opening this view. ([@kamilmirza](https://github.com/kamilmirza) [#613](https://github.com/Ray-lea/Argus/pull/613), [#594](https://github.com/Ray-lea/Argus/issues/594), [#890](https://github.com/Ray-lea/Argus/issues/890))
+- When readings are missing, check hardware support and generate a report. More SATA SSDs show remaining life and lifetime reads and writes. ([#622](https://github.com/Ray-lea/Argus/issues/622), [#739](https://github.com/Ray-lea/Argus/issues/739))
+- Italian is available in the app and installer. Try community language plugins from local files or override built-in translations. ([@Andreito08](https://github.com/Andreito08) [#650](https://github.com/Ray-lea/Argus/pull/650), [#519](https://github.com/Ray-lea/Argus/issues/519))
+- AI access through read-only MCP can show CPU, memory, disk, network, GPU and NPU usage for one process over time. ([@santoshtanugula](https://github.com/santoshtanugula) [#845](https://github.com/Ray-lea/Argus/pull/845), [#773](https://github.com/Ray-lea/Argus/issues/773))
+- In-app updates select a download route automatically by default. You can restrict downloads to the official mirror. Downloads can resume, and Argus verifies both Minisign and ML-DSA-65 signatures.
+
+### Fixes
+
+- Corrected grouping for launchers, hidden windows, packaged apps and terminal processes. Helpers such as WebView2 stay with their host app. ([@YrFnS](https://github.com/YrFnS) [#904](https://github.com/Ray-lea/Argus/pull/904), [#875](https://github.com/Ray-lea/Argus/issues/875), [#840](https://github.com/Ray-lea/Argus/issues/840), [#909](https://github.com/Ray-lea/Argus/issues/909))
+- With the last group collapsed, Shift+↓ stops at the last visible item. ([@hayxe1](https://github.com/hayxe1) [#934](https://github.com/Ray-lea/Argus/pull/934))
+- Partial refreshes no longer blur text and icons over time. Added missing app and service host icons. ([#842](https://github.com/Ray-lea/Argus/issues/842))
+- Fixed a handle leak when Desktop Window Manager exits. Drawing pauses when Windows locks or the display turns off. Sampling continues in Remote Desktop sessions. ([@SuzumiyaHaruhi719](https://github.com/SuzumiyaHaruhi719) [#825](https://github.com/Ray-lea/Argus/pull/825), [#674](https://github.com/Ray-lea/Argus/issues/674), [#786](https://github.com/Ray-lea/Argus/issues/786))
+- The Task Manager shortcut can bring up a running copy of Argus directly. When restarting Explorer, Argus waits until the taskbar is ready before reporting success. ([#929](https://github.com/Ray-lea/Argus/issues/929))
+- Fixed clipped desktop monitors after resolution or scaling changes and shifting readings in monitors. ([#846](https://github.com/Ray-lea/Argus/issues/846))
+- Process network sampling retries after persistent event loss with no readings. Administrator sessions no longer interrupt each other’s sampling. When run as administrator, History explains when tracing slots run out. ([@Renakoni](https://github.com/Renakoni) [#907](https://github.com/Ray-lea/Argus/pull/907), [#867](https://github.com/Ray-lea/Argus/issues/867))
+- History marks pauses while the screen was off as gaps in recording. Fixed time entry on days when daylight saving time changes. ([@Renakoni](https://github.com/Renakoni) [#910](https://github.com/Ray-lea/Argus/pull/910), [#870](https://github.com/Ray-lea/Argus/issues/870))
+- The live process list in History pauses sorting while the pointer is over it. ([@santoshtanugula](https://github.com/santoshtanugula) [#830](https://github.com/Ray-lea/Argus/pull/830), [#816](https://github.com/Ray-lea/Argus/issues/816))
+- Corrected CPU frequency estimates on x64 systems with Hyper-V or VBS and restored missing per-core readings at longer background refresh intervals.
+- Restored missing readings on some AMD NPUs and model names on some Radeon PRO W cards. Stopped GPU fans show 0 RPM. ([@luoshuijs](https://github.com/luoshuijs) [#811](https://github.com/Ray-lea/Argus/pull/811), [#752](https://github.com/Ray-lea/Argus/issues/752), [#524](https://github.com/Ray-lea/Argus/issues/524), [@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#798](https://github.com/Ray-lea/Argus/pull/798), [#797](https://github.com/Ray-lea/Argus/issues/797))
+- Argus skips NVML queries that can crash on wake with NVIDIA driver 32.0.15.6624. Update the driver and restart Argus to restore readings such as board power. ([#765](https://github.com/Ray-lea/Argus/issues/765))
+- Corrected the remaining life of some ADATA SU650 drives and the read boundaries for 12 AMD SMU sensor tables. ([@YrFnS](https://github.com/YrFnS) [#694](https://github.com/Ray-lea/Argus/pull/694), [#666](https://github.com/Ray-lea/Argus/issues/666))
+- Long startup commands no longer hide later entries. Missing program files retain their full paths. ([@clemensjl](https://github.com/clemensjl) [#770](https://github.com/Ray-lea/Argus/pull/770), [#760](https://github.com/Ray-lea/Argus/issues/760))
+- Fixed occasional failures to open file dialogs. Argus checks the file again immediately after ending a process that held it open. ([#868](https://github.com/Ray-lea/Argus/issues/868), [#903](https://github.com/Ray-lea/Argus/issues/903))
+- Opening Settings from Processes or History scrolls to and highlights the relevant option. ([@Plastic-time](https://github.com/Plastic-time) [#886](https://github.com/Ray-lea/Argus/pull/886), [#747](https://github.com/Ray-lea/Argus/issues/747))
+- Fixed lost selections after canceling IME composition, crashes on importing invalid timestamps and save failures when another program briefly holds the settings file.
+- AI access returns null for pending readings and groups non-English process names regardless of case. ([@La2o](https://github.com/La2o) [#775](https://github.com/Ray-lea/Argus/pull/775) [#776](https://github.com/Ray-lea/Argus/pull/776))
+
+### Performance
+
+- Smoother repeated zooming in History and lower memory use after switching pages. In a 90-minute mixed-use comparison of development builds, median private working set fell from 96.5 MiB to 88.8 MiB.
+
+### Other
+
+- Updated GPUI Kit components to 1.1.0 and Rust to 1.101.0. No action is needed.
+
+### Upgrading
+
+- The privileged service now verifies both the authorized account and the executable. After replacing a portable copy, or if setup did not update the service, run the new copy from a local drive and click Update service in Settings. Exit older instances and switch to the new version that matches the service.
+- Network history recorded before this upgrade still includes loopback traffic. Back up settings and the history folder before downgrading.
+
 ## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
 
 v0.9.2 adds marks beside process names, digital signature verification, the “Distribution” view on Processes and the “Two-row curves” style for the taskbar monitor, and makes mouse wheel and touchpad scrolling feel better. This release also lowers the risk of a full system freeze after turning on kernel sensors on some motherboards, and fixes the taskbar monitor's position on several taskbar layouts. If you use the privileged service or AI access, read “Upgrading” first.

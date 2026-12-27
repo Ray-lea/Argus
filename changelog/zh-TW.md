@@ -4,6 +4,62 @@
 
 Argus 各版本的使用者可見變更。版本編號遵循[語意化版本](https://semver.org/lang/zh-TW/)。本檔案譯自[簡體中文更新記錄](zh-CN.md)，與原文逐項對應。
 
+## [0.10.0] - 2026-12-27
+
+使用 v0.7.0 或更早版本時，即使收到新版提示，也請先手動下載並執行 [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2)，再升級至 v0.10.0。使用安裝版時，請先安裝並啟動一次 v0.9.2。
+
+### 新功能
+
+- 在依應用程式和清單檢視中，可固定將應用程式、背景處理程序與 Windows 處理程序分組顯示。（[@huxc573](https://github.com/huxc573) [#828](https://github.com/Ray-lea/Argus/pull/828)、[#437](https://github.com/Ray-lea/Argus/issues/437)）
+- 清單搜尋可組合多個欄位，並自動完成欄位名稱與可選值。（[@kkkklooooo](https://github.com/kkkklooooo) [#862](https://github.com/Ray-lea/Argus/pull/862)）
+- 處理程序清單新增使用者名稱、CPU 核心與磁碟讀寫總速率欄。以滑鼠右鍵按一下欄標題，即可為各項資源分別選擇百分比或數值。（[#282](https://github.com/Ray-lea/Argus/issues/282)、[#286](https://github.com/Ray-lea/Argus/issues/286)）
+- 可選取並複製詳細資料中的視窗標題、處理程序名稱和公司名稱。（[@Xiasts](https://github.com/Xiasts) [#923](https://github.com/Ray-lea/Argus/pull/923)、[#892](https://github.com/Ray-lea/Argus/issues/892)）
+- 可在核心圖設定 CPU 集合或 CPU 親和性。獨立的規則視窗還能在程式啟動時自動設定核心、I/O 優先順序與記憶體優先順序。
+- 處理程序的網路速率排除本機回送流量。可另外檢視回送流量。
+- 處理程序、歷程記錄、桌面監控和工作列監控皆可顯示 NPU 使用率。
+- 拖曳側邊欄可調整寬度或收合導覽。拖曳處理程序概覽底端可調整高度或隱藏，按一下狀態列讀數即可檢視詳細資料。
+- 桌面監控新增磚塊與矩陣版面，工作列監控新增精簡版面。兩者皆可在獨立視窗預覽和編輯、分別排序各磁碟或關閉懸停卡片。
+- Windows 11 的工作列按鈕置中時，工作列監控預設靠左，也可手動選擇系統匣旁。系統匣圖示可顯示記憶體、GPU、視訊記憶體、磁碟使用時間或 NPU。
+- 效能頁可檢視分頁檔用量、認可上限的組成及尖峰值。多核心檢視可隱藏每個核心的指標，並修正首次開啟時圖表過窄的問題。（[@kamilmirza](https://github.com/kamilmirza) [#613](https://github.com/Ray-lea/Argus/pull/613)、[#594](https://github.com/Ray-lea/Argus/issues/594)、[#890](https://github.com/Ray-lea/Argus/issues/890)）
+- 缺少讀數時可查看硬體支援說明並產生報告。更多 SATA 固態硬碟可顯示剩餘壽命和累計讀寫量。（[#622](https://github.com/Ray-lea/Argus/issues/622)、[#739](https://github.com/Ray-lea/Argus/issues/739)）
+- 新增義大利文介面和安裝程式。可從檔案試用社群語言外掛程式，也可取代內建翻譯。（[@Andreito08](https://github.com/Andreito08) [#650](https://github.com/Ray-lea/Argus/pull/650)、[#519](https://github.com/Ray-lea/Argus/issues/519)）
+- AI 存取可透過唯讀 MCP 查詢單一處理程序在一段時間內的 CPU、記憶體、磁碟、網路、GPU 與 NPU 變化。（[@santoshtanugula](https://github.com/santoshtanugula) [#845](https://github.com/Ray-lea/Argus/pull/845)、[#773](https://github.com/Ray-lea/Argus/issues/773)）
+- 應用程式內更新預設自動選擇下載路線，亦可限用官方鏡像。安裝程式支援續傳，且同時驗證 Minisign 和 ML-DSA-65 簽章。
+
+### 修正
+
+- 修正啟動器、隱藏視窗、封裝應用程式及終端機處理程序的分組。WebView2 等輔助處理程序仍隨所屬應用程式顯示。（[@YrFnS](https://github.com/YrFnS) [#904](https://github.com/Ray-lea/Argus/pull/904)、[#875](https://github.com/Ray-lea/Argus/issues/875)、[#840](https://github.com/Ray-lea/Argus/issues/840)、[#909](https://github.com/Ray-lea/Argus/issues/909)）
+- 最後一組收合時，按 Shift+↓ 延伸選取會停在最後一個可見項目。（[@hayxe1](https://github.com/hayxe1) [#934](https://github.com/Ray-lea/Argus/pull/934)）
+- 修正局部更新後文字與圖示逐漸模糊的問題，補齊應用程式和服務主機圖示。（[#842](https://github.com/Ray-lea/Argus/issues/842)）
+- 修正桌面視窗管理員結束期間的控制代碼流失。鎖定或關閉螢幕時暫停繪製，遠端桌面工作階段可繼續取樣。（[@SuzumiyaHaruhi719](https://github.com/SuzumiyaHaruhi719) [#825](https://github.com/Ray-lea/Argus/pull/825)、[#674](https://github.com/Ray-lea/Argus/issues/674)、[#786](https://github.com/Ray-lea/Argus/issues/786)）
+- 從工作管理員入口可直接喚醒常駐的 Argus。重新啟動檔案總管時，會等到工作列就緒再回報成功。（[#929](https://github.com/Ray-lea/Argus/issues/929)）
+- 修正變更解析度或縮放比例後桌面監控顯示不全，以及監控讀數位置跳動的問題。（[#846](https://github.com/Ray-lea/Argus/issues/846)）
+- 處理程序網路取樣持續遺失事件且沒有讀數時自動重試。多個系統管理員工作階段不再互相中斷取樣。以系統管理員身分執行時，歷程記錄頁會說明追蹤名額不足的情況。（[@Renakoni](https://github.com/Renakoni) [#907](https://github.com/Ray-lea/Argus/pull/907)、[#867](https://github.com/Ray-lea/Argus/issues/867)）
+- 歷程記錄頁將關閉螢幕後暫停取樣的時段標示為無記錄。修正日光節約時間切換當天的時間輸入。（[@Renakoni](https://github.com/Renakoni) [#910](https://github.com/Ray-lea/Argus/pull/910)、[#870](https://github.com/Ray-lea/Argus/issues/870)）
+- 指標停在歷程記錄頁的即時處理程序清單上時暫停排序。（[@santoshtanugula](https://github.com/santoshtanugula) [#830](https://github.com/Ray-lea/Argus/pull/830)、[#816](https://github.com/Ray-lea/Argus/issues/816)）
+- 修正啟用 Hyper-V 或 VBS 的 x64 電腦上 CPU 頻率的換算偏差，以及背景更新間隔較長時每個核心的讀數缺失問題。
+- 修正部分 AMD NPU 讀數缺失與部分 Radeon PRO W 顯示卡型號不完整的問題。顯示卡風扇停轉時顯示 0 RPM。（[@luoshuijs](https://github.com/luoshuijs) [#811](https://github.com/Ray-lea/Argus/pull/811)、[#752](https://github.com/Ray-lea/Argus/issues/752)、[#524](https://github.com/Ray-lea/Argus/issues/524)、[@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#798](https://github.com/Ray-lea/Argus/pull/798)、[#797](https://github.com/Ray-lea/Argus/issues/797)）
+- 避開 NVIDIA 驅動程式 32.0.15.6624 可能在喚醒時造成當機的 NVML 查詢。更新驅動程式並重啟 Argus 可恢復板卡功耗等讀數。（[#765](https://github.com/Ray-lea/Argus/issues/765)）
+- 修正部分 ADATA SU650 的剩餘壽命與 12 種 AMD SMU 感應器表格的讀取範圍。（[@YrFnS](https://github.com/YrFnS) [#694](https://github.com/Ray-lea/Argus/pull/694)、[#666](https://github.com/Ray-lea/Argus/issues/666)）
+- 過長的啟動命令不再妨礙後續項目顯示。找不到目標檔案時保留完整路徑。（[@clemensjl](https://github.com/clemensjl) [#770](https://github.com/Ray-lea/Argus/pull/770)、[#760](https://github.com/Ray-lea/Argus/issues/760)）
+- 修正偶爾無法開啟檔案對話方塊的問題。結束佔用檔案的處理程序後立即重新檢查檔案。（[#868](https://github.com/Ray-lea/Argus/issues/868)、[#903](https://github.com/Ray-lea/Argus/issues/903)）
+- 從處理程序頁和歷程記錄頁開啟設定時，自動捲動至目標選項並醒目提示。（[@Plastic-time](https://github.com/Plastic-time) [#886](https://github.com/Ray-lea/Argus/pull/886)、[#747](https://github.com/Ray-lea/Argus/issues/747)）
+- 修正取消輸入法組字後選取的文字遺失、匯入異常時間戳記時程式結束及設定檔短暫遭佔用時儲存失敗的問題。
+- AI 存取會將尚未取得的讀數傳回為空值，合併處理程序時忽略非英文名稱的大小寫差異。（[@La2o](https://github.com/La2o) [#775](https://github.com/Ray-lea/Argus/pull/775) [#776](https://github.com/Ray-lea/Argus/pull/776)）
+
+### 效能
+
+- 改善歷程記錄頁連續縮放時的流暢度，並降低切換頁面後的記憶體用量。在開發版的 90 分鐘混合使用比較中，私人工作集中位數從 96.5 MiB 降至 88.8 MiB。
+
+### 其他
+
+- 升級至 GPUI Kit 1.1.0 元件和 Rust 1.101.0，無需額外操作。
+
+### 升級提示
+
+- 特權服務現在會同時核對授權帳戶和程式檔案。更換免安裝版或服務未隨安裝版更新時，請從本機磁碟執行新版，在設定中按一下「更新服務」。結束仍在執行的舊副本，改用與服務相符的新版。
+- 升級前記錄的網路流量仍含本機回送。降級前請備份設定與歷程記錄資料夾。
+
 ## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
 
 v0.9.2 新增處理程序名稱旁的標記、數位簽章驗證、處理程序頁的「分佈」檢視與工作列監控的「雙排曲線」樣式，並改善了滑鼠滾輪與觸控板的捲動手感。本版還降低了部分主機板開啟核心感測器後系統凍結的風險，並修正了多種工作列配置下工作列監控的位置。使用特殊權限服務或 AI 存取時，請先閱讀「升級提示」。

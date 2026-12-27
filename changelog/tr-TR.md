@@ -4,6 +4,62 @@
 
 Her Argus sürümündeki kullanıcının görebileceği değişiklikler. Sürümler [Anlamsal Sürümleme](https://semver.org/) kurallarına uyar. Bu dosya, [Basitleştirilmiş Çince değişiklik günlüğünden](zh-CN.md) madde madde çevrilmiştir.
 
+## [0.10.0] - 2026-12-27
+
+v0.7.0 veya daha eski bir sürüm kullanıyorsanız yeni sürüm bildirimi alsanız bile önce [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2) sürümünü elle indirip çalıştırın, ardından v0.10.0 sürümüne geçin. Kurulu sürümde önce v0.9.2 kurulumunu tamamlayıp uygulamayı bir kez açın.
+
+### Yeni özellikler
+
+- Uygulamalar ve Liste görünümlerinde uygulamaları, arka plan işlemlerini ve Windows işlemlerini her zaman ayrı gruplarda gösterebilirsiniz. ([@huxc573](https://github.com/huxc573) [#828](https://github.com/Ray-lea/Argus/pull/828), [#437](https://github.com/Ray-lea/Argus/issues/437))
+- Listelerde arama yaparken birden fazla alanı birleştirebilirsiniz. Alan adları ve kullanılabilir değerler otomatik tamamlanır. ([@kkkklooooo](https://github.com/kkkklooooo) [#862](https://github.com/Ray-lea/Argus/pull/862))
+- İşlem listesine kullanıcı adı, CPU çekirdekleri ve toplam disk okuma ve yazma hızı sütunları eklendi. Başlığa sağ tıklayarak her kaynak için yüzde veya değer gösterimini ayrı ayrı seçebilirsiniz. ([#282](https://github.com/Ray-lea/Argus/issues/282), [#286](https://github.com/Ray-lea/Argus/issues/286))
+- İşlem ayrıntılarında pencere başlığını, işlem adını ve şirket adını seçip kopyalayabilirsiniz. ([@Xiasts](https://github.com/Xiasts) [#923](https://github.com/Ray-lea/Argus/pull/923), [#892](https://github.com/Ray-lea/Argus/issues/892))
+- Çekirdek haritasında her işlem için CPU kümelerini veya CPU benzeşimini ayarlayabilirsiniz. Ayrı kural penceresinden program başlatıldığında çekirdeklerin, G/Ç önceliğinin ve bellek önceliğinin otomatik ayarlanmasını sağlayabilirsiniz.
+- İşlemlerin ağ hızına yerel geri döngü trafiği artık dahil edilmiyor. Geri döngü değerlerini ayrı olarak görebilirsiniz.
+- İşlemler, Geçmiş, masaüstü izleyicisi ve görev çubuğu izleyicisi NPU kullanımını gösterebilir.
+- Kenar çubuğunu sürükleyerek genişliğini ayarlayabilir veya daraltabilirsiniz. İşlem özetinin alt kenarını sürükleyerek yüksekliğini değiştirebilir ya da özeti gizleyebilirsiniz. Ayrıntılar için durum çubuğundaki kaynak değerlerine tıklayın.
+- Masaüstü izleyicisine Kutucuklar ve Matris, görev çubuğu izleyicisine Kompakt düzen eklendi. İki izleyicide de ayrı bir pencerede önizleme ve düzenleme yapabilir, diskleri tek tek sıralayabilir veya üzerine gelince açılan kartları kapatabilirsiniz.
+- Windows 11'de görev çubuğu düğmeleri ortalandığında görev çubuğu izleyicisi varsayılan olarak solda görünür. “Sistem tepsisinin yanında” seçeneğini elle de seçebilirsiniz. Sistem tepsisi simgesi bellek, GPU, GPU belleği, disk etkinlik süresi veya NPU kullanımını da gösterebilir.
+- Performans sayfasında disk belleği dosyası kullanımını, kaydetme sınırının bileşenlerini ve kaydedilen belleğin en yüksek değerini görebilirsiniz. Çok çekirdekli görünümde çekirdek başına ölçümleri gizleyebilirsiniz. Çok çekirdekli grafiklerin ilk açılışta çok dar görünmesi düzeltildi. ([@kamilmirza](https://github.com/kamilmirza) [#613](https://github.com/Ray-lea/Argus/pull/613), [#594](https://github.com/Ray-lea/Argus/issues/594), [#890](https://github.com/Ray-lea/Argus/issues/890))
+- Donanım değerleri eksik olduğunda destek açıklamasını görebilir ve rapor oluşturabilirsiniz. Daha fazla SATA SSD'de kalan ömür ve toplam okuma ve yazma miktarı gösteriliyor. ([#622](https://github.com/Ray-lea/Argus/issues/622), [#739](https://github.com/Ray-lea/Argus/issues/739))
+- Arayüze ve yükleyiciye İtalyanca desteği eklendi. Topluluk dil eklentilerini dosyadan deneyebilir ve yerleşik çevirileri değiştirebilirsiniz. ([@Andreito08](https://github.com/Andreito08) [#650](https://github.com/Ray-lea/Argus/pull/650), [#519](https://github.com/Ray-lea/Argus/issues/519))
+- Yapay zekâ erişimi ile salt okunur MCP üzerinden tek bir işlemin belirli bir dönemdeki CPU, bellek, disk, ağ, GPU ve NPU kullanımının nasıl değiştiğini sorgulayabilirsiniz. ([@santoshtanugula](https://github.com/santoshtanugula) [#845](https://github.com/Ray-lea/Argus/pull/845), [#773](https://github.com/Ray-lea/Argus/issues/773))
+- Uygulama içi güncellemelerde indirme kaynağı varsayılan olarak otomatik seçilir. Yalnızca resmî yansıyı kullanabilirsiniz. Yükleyici indirmeleri kaldığı yerden devam edebilir. Hem Minisign hem de ML-DSA-65 imzaları doğrulanır.
+
+### Düzeltmeler
+
+- Başlatıcıların, gizli pencerelerin, paketlenmiş uygulamaların ve terminal işlemlerinin gruplandırılması düzeltildi. WebView2 gibi yardımcı işlemler ait oldukları uygulamayla birlikte gösterilmeye devam eder. ([@YrFnS](https://github.com/YrFnS) [#904](https://github.com/Ray-lea/Argus/pull/904), [#875](https://github.com/Ray-lea/Argus/issues/875), [#840](https://github.com/Ray-lea/Argus/issues/840), [#909](https://github.com/Ray-lea/Argus/issues/909))
+- Son grup daraltıldığında Shift+↓ ile seçimi genişletme son görünür öğede durur. ([@hayxe1](https://github.com/hayxe1) [#934](https://github.com/Ray-lea/Argus/pull/934))
+- Kısmi yenilemelerden sonra metin ve simgelerin giderek bulanıklaşması düzeltildi. Eksik uygulama ve hizmet ana bilgisayarı simgeleri tamamlandı. ([#842](https://github.com/Ray-lea/Argus/issues/842))
+- Masaüstü Pencere Yöneticisi kapanırken oluşan tanıtıcı sızıntısı giderildi. Ekran kilitlendiğinde veya kapandığında çizim duraklatılır. Uzak Masaüstü oturumlarında örnekleme sürebilir. ([@SuzumiyaHaruhi719](https://github.com/SuzumiyaHaruhi719) [#825](https://github.com/Ray-lea/Argus/pull/825), [#674](https://github.com/Ray-lea/Argus/issues/674), [#786](https://github.com/Ray-lea/Argus/issues/786))
+- Görev Yöneticisi kısayolları arka planda çalışan Argus'u doğrudan açar. Dosya Gezgini yeniden başlatıldığında başarı bildirimi görev çubuğu hazır olana kadar bekler. ([#929](https://github.com/Ray-lea/Argus/issues/929))
+- Çözünürlük veya ölçek değişince masaüstü izleyicisinin kısmen kesilmesi ve izleyicideki değerlerin yer değiştirmesi düzeltildi. ([#846](https://github.com/Ray-lea/Argus/issues/846))
+- İşlem ağ verileri toplanırken sürekli olay kaybı yaşanıyor ve veri alınamıyorsa Argus otomatik olarak yeniden dener. Birden çok yönetici oturumu artık birbirinin veri toplamasını kesintiye uğratmıyor. Argus yönetici olarak çalışırken izleme oturumu sınırına ulaşıldığında Geçmiş sayfasında açıklama gösterilir. ([@Renakoni](https://github.com/Renakoni) [#907](https://github.com/Ray-lea/Argus/pull/907), [#867](https://github.com/Ray-lea/Argus/issues/867))
+- Ekran kapandığında örneklemeye ara verilen dönemler Geçmiş'te kayıt yok olarak gösterilir. Yaz saati geçiş günlerinde saat girişi düzeltildi. ([@Renakoni](https://github.com/Renakoni) [#910](https://github.com/Ray-lea/Argus/pull/910), [#870](https://github.com/Ray-lea/Argus/issues/870))
+- İşaretçi Geçmiş sayfasındaki canlı işlem listesinin üzerindeyken sıralama duraklatılır. ([@santoshtanugula](https://github.com/santoshtanugula) [#830](https://github.com/Ray-lea/Argus/pull/830), [#816](https://github.com/Ray-lea/Argus/issues/816))
+- Hyper-V veya VBS açık olan x64 sistemlerde CPU frekansı hesabı düzeltildi. Uzun arka plan yenileme aralıklarında eksik kalan çekirdek değerleri artık gösteriliyor.
+- Bazı AMD NPU'larda eksik ölçümler, bazı Radeon PRO W kartlarında eksik model adları ve ekran kartı fanı durduğunda sıfır değerinin gösterilmemesi düzeltildi. ([@luoshuijs](https://github.com/luoshuijs) [#811](https://github.com/Ray-lea/Argus/pull/811), [#752](https://github.com/Ray-lea/Argus/issues/752), [#524](https://github.com/Ray-lea/Argus/issues/524), [@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#798](https://github.com/Ray-lea/Argus/pull/798), [#797](https://github.com/Ray-lea/Argus/issues/797))
+- NVIDIA 32.0.15.6624 sürücüsünde uyku modundan çıkarken çökmeye neden olabilen NVML sorguları atlanır. Kart gücü gibi değerleri yeniden görmek için sürücüyü güncelleyip Argus'u yeniden başlatın. ([#765](https://github.com/Ray-lea/Argus/issues/765))
+- Bazı ADATA SU650 disklerin kalan ömrü ve 12 AMD SMU sensör tablosunun okuma aralıkları düzeltildi. ([@YrFnS](https://github.com/YrFnS) [#694](https://github.com/Ray-lea/Argus/pull/694), [#666](https://github.com/Ray-lea/Argus/issues/666))
+- Çok uzun başlangıç komutları sonraki öğeleri artık engellemiyor. Hedef dosya eksikse tam yol korunuyor. ([@clemensjl](https://github.com/clemensjl) [#770](https://github.com/Ray-lea/Argus/pull/770), [#760](https://github.com/Ray-lea/Argus/issues/760))
+- Dosya iletişim kutusunun bazen açılmaması düzeltildi. Dosyayı kullanan işlem sonlandırıldığında dosya hemen yeniden denetlenir. ([#868](https://github.com/Ray-lea/Argus/issues/868), [#903](https://github.com/Ray-lea/Argus/issues/903))
+- İşlemler veya Geçmiş sayfasından ayarları açtığınızda ilgili seçeneğe otomatik olarak kaydırılır ve seçenek vurgulanır. ([@Plastic-time](https://github.com/Plastic-time) [#886](https://github.com/Ray-lea/Argus/pull/886), [#747](https://github.com/Ray-lea/Argus/issues/747))
+- Giriş yöntemiyle metin oluşturmayı iptal ederken seçili metnin kaybolması, geçersiz zaman damgalarının içe aktarılırken uygulamayı kapatması ve ayarlar dosyası kısa süreliğine kullanımdayken kaydın başarısız olması düzeltildi.
+- Yapay zekâ erişimi henüz toplanmamış değerler için null döndürür. İşlemler birleştirilirken İngilizce dışındaki adlarda da büyük ve küçük harf farkları yok sayılır. ([@La2o](https://github.com/La2o) [#775](https://github.com/Ray-lea/Argus/pull/775) [#776](https://github.com/Ray-lea/Argus/pull/776))
+
+### Performans
+
+- Geçmiş'te art arda yakınlaştırma ve uzaklaştırma sırasındaki takılmalar ve sayfa geçişlerinden sonraki bellek kullanımı azaltıldı. Geliştirme derlemeleriyle yapılan 90 dakikalık karma kullanım karşılaştırmasında özel çalışma kümesinin ortancası 96,5 MiB'den 88,8 MiB'ye düştü.
+
+### Diğer
+
+- GPUI Kit bileşenleri 1.1.0, Rust 1.101.0 sürümüne yükseltildi. Ek işlem gerekmez.
+
+### Yükseltme notları
+
+- Ayrıcalıklı hizmet artık hem yetkili hesabı hem de program dosyasını denetler. Taşınabilir sürümü değiştirdiyseniz veya hizmet kurulu sürümle birlikte güncellenmediyse yeni sürümü yerel diskten çalıştırın, ayarlarda “Hizmeti güncelle”ye tıklayın. Çalışan eski kopyaları kapatıp hizmetle eşleşen yeni sürümü kullanın.
+- Yükseltmeden önce kaydedilen ağ geçmişi yerel geri döngü trafiğini içerir. Eski sürüme dönmeden önce ayarları ve geçmiş klasörünü yedekleyin.
+
 ## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
 
 v0.9.2, işlem adlarının yanına işaretler, dijital imza doğrulaması, İşlemler sayfasına “Dağılım” görünümü ve görev çubuğu izleyicisine “İki satır eğri” stilini ekler; fare tekerleği ve dokunmatik yüzeyle kaydırma hissini de iyileştirir. Bu sürüm ayrıca bazı anakartlarda çekirdek sensörleri açıldıktan sonra tüm sistemin donma riskini azaltır ve çeşitli görev çubuğu düzenlerinde görev çubuğu izleyicisinin konumunu düzeltir. Ayrıcalıklı hizmeti veya yapay zekâ erişimini kullanıyorsanız önce “Yükseltme notları”nı okuyun.
