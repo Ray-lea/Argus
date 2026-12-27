@@ -142,6 +142,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/(pages|layout)\.rs$|^src-gpui\/src\/frontend\/tables\/filters\.rs$/, ["reveal-filtered-service"]],
   // The more menu, its items checked by position.
   [/^src-gpui\/src\/frontend\/layout\.rs$/, ["table-csv", "history-menus"]],
+  [/^src-gpui\/src\/frontend\/(tables\/(startup|rows|cells|view|delegate)|backend|test_control\/data)\.rs$/, ["startup-order"]],
   // The startup page's failure notices: the reason chosen in the backend and
   // its wording.
   [/^src-gpui\/src\/frontend\/backend\.rs$|^locales\/[^/]+\/startup\.json$/, ["startup-tasks", "delete-entries"]],

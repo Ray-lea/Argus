@@ -372,6 +372,9 @@ impl Desktop {
             self.after_close(closed, cancelled, window, cx);
         }
         self.restore_after_last_dialog(window, cx);
+        if self.nav.page == Page::Startup {
+            self.schedule_startup_order(Duration::ZERO, cx);
+        }
         window.refresh();
         cx.notify();
     }
