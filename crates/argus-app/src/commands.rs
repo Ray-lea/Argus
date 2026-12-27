@@ -193,6 +193,10 @@ pub fn set_extra_counters(sampler: &Sampler, rows: argus_core::ExtraCounters, fi
     sampler.send(Control::SetExtraCounters { rows, fill });
 }
 
+pub fn set_process_user_names(sampler: &Sampler, enabled: bool) {
+    sampler.send(Control::SetProcessUserNames(enabled));
+}
+
 pub fn process_details(pid: u32, path: Option<String>) -> ProcessDetails {
     process_details_instance(pid, ProcessBirthMs::PENDING, path)
 }
@@ -979,6 +983,9 @@ pub fn set_tray(
             if let Some(icon) = patch.icon {
                 s.tray_icon = icon;
             }
+            if let Some(metric) = patch.metric {
+                s.tray_metric = metric;
+            }
             if let Some(card) = patch.card {
                 s.tray_card = card;
             }
@@ -1440,9 +1447,16 @@ pub fn project_page(
             "{}{docs}/guide/settings/ai-access/",
             homepage.trim_end_matches('/')
         ),
+        "communityLanguagePlugins" => format!(
+            "{}{docs}/guide/community-language-plugins/",
+            homepage.trim_end_matches('/')
+        ),
         // The issue forms, with the questions forum and the guide among them.
         "issues" => format!("{repository}/issues/new/choose"),
         "discussions" => format!("{repository}/discussions"),
+        "languagePluginDiscussions" => {
+            format!("{repository}/discussions/categories/language-plugins")
+        }
         "releases" => format!("{repository}/releases"),
         "discord" => manifest()["community"]["discord"].as_str()?.to_owned(),
         _ => return None,
@@ -2127,6 +2141,10 @@ mod tests {
                 page(locale, "aiAccess").as_deref(),
                 Some("https://argustask.com/docs/guide/settings/ai-access/")
             );
+            assert_eq!(
+                page(locale, "communityLanguagePlugins").as_deref(),
+                Some("https://argustask.com/docs/guide/community-language-plugins/")
+            );
         }
         for locale in Locale::ALL
             .iter()
@@ -2140,6 +2158,16 @@ mod tests {
             assert_eq!(
                 page(locale, "aiAccess").as_deref(),
                 Some("https://argustask.com/en/docs/guide/settings/ai-access/")
+            );
+            assert_eq!(
+                page(locale, "communityLanguagePlugins").as_deref(),
+                Some("https://argustask.com/en/docs/guide/community-language-plugins/")
+            );
+        }
+        for locale in Locale::ALL {
+            assert_eq!(
+                page(locale, "languagePluginDiscussions"),
+                Some(format!("{repo}/discussions/categories/language-plugins"))
             );
         }
         for name in ["issues", "discussions", "releases"] {

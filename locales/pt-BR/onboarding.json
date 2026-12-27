@@ -27,7 +27,7 @@
   "components": {
     "title": "Bandeja do sistema e monitores",
     "body": "Acompanhe o estado do sistema sem abrir a janela: a bandeja do sistema, a barra de tarefas e a área de trabalho podem exibir leituras em tempo real.",
-    "trayHint": "Todos os estilos, exceto o ícone do aplicativo, refletem o uso da CPU em tempo real.",
+    "trayHint": "Escolha um estilo dinâmico para ver a métrica abaixo.",
     "taskbarHint": "Mantém leituras de CPU, memória e outras na barra de tarefas.",
     "desktopHint": "Exibe leituras em uma pequena janela na área de trabalho.",
     "more": "As leituras, os estilos e os limites podem ser ajustados na página Componentes."
@@ -52,7 +52,7 @@
       "control": "Controlar e excluir serviços do Windows e encerrar conexões de rede",
       "sensors": "Fornecer acesso aos sensores do kernel (o driver é ativado separadamente)"
     },
-    "risk": "A autorização pertence à conta atual do Windows: qualquer programa executado nessa conta pode usar essas funções, o que equivale a privilégios parciais de administrador. Instale apenas em uma conta de uso próprio.",
+    "risk": "Somente cópias verificadas do Argus nesta conta do Windows podem usar o serviço. Essas ações dispensam nova confirmação e podem interferir no antivírus ou nos backups. Baixe o Argus de uma fonte confiável.",
     "replace": "As próximas etapas oferecem os sensores do kernel e a substituição do Gerenciador de Tarefas.",
     "manage": "Consulte os detalhes, atualize ou reinstale o serviço em Configurações → Permissões."
   },

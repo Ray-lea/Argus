@@ -382,6 +382,14 @@
     "cores": {
       "label": "CPU çekirdekleri",
       "title": "İşlemin kullanabileceği çekirdekler; CPU kümeleri veya CPU benzeşimi ile sınırlanır, sınır yoksa tüm çekirdekler."
+    },
+    "disk": {
+      "label": "Disk",
+      "title": "Saniyede diskten okunan ve diske yazılan toplam bayt sayısı, ağ ve diğer cihaz I/O'su hariç"
+    },
+    "userName": {
+      "label": "Kullanıcı adı",
+      "title": "İşlemin çalıştığı Windows hesabı."
     }
   },
   "noMatch": "“{query}” ile eşleşen işlem yok",
@@ -478,7 +486,8 @@
     "open": "{device} cihazını Performans'ta görüntüle",
     "diskActive": "Etkin %{value}",
     "netTitle": "A: alınan, G: gönderilen",
-    "netRates": "A: {received} G: {sent}"
+    "netRates": "A: {received} G: {sent}",
+    "resize": "İşlem özetinin yüksekliğini ayarla"
   },
   "memoryScope": {
     "vital": "Sistem genelinde fiziksel bellek kullanımı, toplamdan kullanılabilir belleğin çıkarılmasıdır. Kullanımdaki ve değiştirilmiş belleği içerir.",

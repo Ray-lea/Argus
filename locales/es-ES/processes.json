@@ -384,6 +384,14 @@
     "cores": {
       "label": "Núcleos de CPU",
       "title": "Núcleos que puede usar el proceso, limitados por conjuntos de CPU o por la afinidad de CPU; todos si no hay límite."
+    },
+    "disk": {
+      "label": "Disco",
+      "title": "Total de bytes leídos y escritos en disco por segundo, sin incluir la red ni las operaciones de I/O de otros dispositivos"
+    },
+    "userName": {
+      "label": "Nombre de usuario",
+      "title": "Cuenta de Windows con la que se ejecuta el proceso."
     }
   },
   "noMatch": "Ningún proceso coincide con “{query}”",
@@ -482,7 +490,8 @@
     "open": "Ver {device} en Rendimiento",
     "diskActive": "Activo {value} %",
     "netTitle": "R: recibido, S: enviado",
-    "netRates": "R: {received} S: {sent}"
+    "netRates": "R: {received} S: {sent}",
+    "resize": "Ajustar la altura del resumen de procesos"
   },
   "memoryScope": {
     "vital": "La memoria física usada en el sistema es la total menos la disponible. Incluye la memoria en uso y la modificada.",

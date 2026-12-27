@@ -398,7 +398,7 @@ struct Group<'a> {
 #[derive(Clone)]
 struct PreparedCell {
     alpha: f32,
-    quiet: bool,
+    missing: bool,
     text: SharedString,
 }
 
@@ -995,9 +995,6 @@ impl Desktop {
             }
             let missing_label: SharedString = label("format.missing").into();
             let format = |column: &Column, value: Option<f64>| -> SharedString {
-                if column.key == "net" && net_missing {
-                    return missing_label.clone();
-                }
                 let Some(v) = value else {
                     return missing_label.clone();
                 };
@@ -1031,7 +1028,7 @@ impl Desktop {
             };
             let heat = |column: &Column, value: Option<f64>| -> f32 {
                 let Some(v) = value else { return 0. };
-                if column.heat.is_empty() || (column.key == "net" && net_missing) {
+                if column.heat.is_empty() {
                     return 0.;
                 }
                 let v = if column.kind == Kind::Total {
@@ -1057,10 +1054,13 @@ impl Desktop {
                 shown
                     .iter()
                     .zip(values)
-                    .map(|(column, value)| PreparedCell {
-                        alpha: if with_heat { heat(column, *value) } else { 0. },
-                        quiet: column.key == "net" && net_missing,
-                        text: format(column, *value),
+                    .map(|(column, &value)| {
+                        let value = value.filter(|_| column.key != "net" || !net_missing);
+                        PreparedCell {
+                            alpha: if with_heat { heat(column, value) } else { 0. },
+                            missing: value.is_none(),
+                            text: format(column, value),
+                        }
                     })
                     .collect()
             };
@@ -1321,7 +1321,7 @@ impl Desktop {
                             .items_center()
                             .justify_end()
                             .when(c.alpha > 0., |d| d.bg(p.heat.opacity(c.alpha)))
-                            .when(c.quiet, |d| d.text_color(p.faint))
+                            .when(c.missing, |d| d.text_color(p.faint))
                             .child(div().min_w_0().truncate().child(c.text.clone()))
                     };
                     let mut out = Vec::with_capacity(visible.len());
@@ -1365,6 +1365,7 @@ impl Desktop {
                                     })
                                     .aria_expanded(*open)
                                     .bg(tone.opacity(tables::HEADING_TINT))
+                                    .when(*open, |d| d.text_color(p.muted))
                                     .when(!searching, |d| d.cursor_pointer())
                                     .child(
                                         div()
@@ -1581,7 +1582,7 @@ impl Desktop {
                                                     div()
                                                         .flex_shrink_0()
                                                         .text_size(theme::font(11.))
-                                                        .text_color(p.faint)
+                                                        .text_color(p.muted)
                                                         .child(badge),
                                                 )
                                             })
@@ -1590,7 +1591,7 @@ impl Desktop {
                                                     div()
                                                         .flex_shrink_0()
                                                         .text_size(theme::font(11.))
-                                                        .text_color(p.faint)
+                                                        .text_color(p.muted)
                                                         .child(badge),
                                                 )
                                             })
@@ -1600,7 +1601,7 @@ impl Desktop {
                                                         .min_w_0()
                                                         .truncate()
                                                         .text_size(theme::font(11.))
-                                                        .text_color(p.faint)
+                                                        .text_color(p.muted)
                                                         .child(publisher),
                                                 )
                                             })
@@ -1621,8 +1622,12 @@ impl Desktop {
                                 out.push(
                                     line.on_click(move |event: &ClickEvent, window, cx| {
                                         let _ = click_owner.update(cx, |this, cx| {
-                                            this.perf.history.selected = Some(select_key.clone());
-                                            if event.click_count() >= 2 {
+                                            let open = event.click_count() >= 2;
+                                            let selection = &mut this.perf.history.selected;
+                                            let same = selection.as_ref() == Some(&select_key);
+                                            *selection =
+                                                (open || !same).then(|| select_key.clone());
+                                            if open {
                                                 this.history_open_group(&select_key, window, cx);
                                             }
                                             this.history_table_redraw(window, cx);

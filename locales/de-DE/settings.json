@@ -215,9 +215,10 @@
     },
     "outdated": "Die Dienstversion {service} stimmt nicht mit Argus {app} überein. Klicken Sie auf Dienst aktualisieren.",
     "incompatible": "Klicken Sie auf „Dienst aktualisieren“, um die zu Argus passende Version zu installieren und die Verbindung herzustellen.",
+    "devClientMismatch": "Der Entwicklungsdienst konnte diesen Build nicht prüfen. Erscheint der Hinweis nach jedem Build, starten Sie start.bat neu und aktualisieren Sie den Dienst einmal im neuen Fenster.",
     "install": {
       "title": "Privilegierten Dienst aktivieren?",
-      "body": "Der Hintergrunddienst startet mit Windows. Das aktuelle Windows-Konto kann damit ohne erneute Freigabe:\n· Prozesse beliebiger Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse, und deren Priorität, CPU-Kerne und Effizienzmodus ändern;\n· beliebige Windows-Dienste starten, beenden und löschen und ihren Starttyp ändern, einschließlich Diensten von Sicherheitssoftware und Windows Update;\n· beliebige IPv4 TCP-Verbindungen schließen und Dateisperren, Netzwerkverkehr sowie Datenträger-Lese- und Schreibzugriffe aller Prozesse abfragen;\n· SMART-Daten der Datenträger und Kernelsensoren ausschließlich lesend abfragen.\n\nAndere Programme dieses Kontos können den Dienst ebenfalls nutzen, was teilweisen Administratorrechten entspricht. Installieren Sie ihn nur auf einem persönlichen Konto. Die Installation erfordert Administratorrechte und lässt sich jederzeit in den Einstellungen entfernen.",
+      "body": "Der Dienst startet mit Windows. Argus kann ohne erneute Freigabe:\n· Prozesse beliebiger Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse, und deren Priorität, CPU-Kerne und Effizienzmodus ändern;\n· beliebige Windows-Dienste starten, beenden und löschen und ihren Starttyp ändern, einschließlich Diensten von Sicherheitssoftware und Windows Update;\n· beliebige IPv4 TCP-Verbindungen schließen und Dateisperren, Netzwerkverkehr sowie Datenträger-Lese- und Schreibzugriffe aller Prozesse abfragen;\n· SMART-Daten der Datenträger und Kernelsensoren ausschließlich lesend abfragen.\n\nNur geprüfte Argus-Kopien dieses Kontos können den Dienst nutzen. Nur für ein persönliches Konto installieren. Die Installation erfordert Administratorrechte. Der Dienst lässt sich in den Einstellungen entfernen.",
       "portableWarning": "Sie nutzen die portable Version ohne Windows-Deinstallationseintrag. Die Installation registriert einen Autostart-Dienst unter Program Files\\Argus Privileged; deinstallieren Sie den Dienst oder nutzen Sie „Systemkomponenten bereinigen“ in den Einstellungen, bevor Sie diese Datei löschen. Für den Alltag wird die installierte Version empfohlen.",
       "action": "Installieren und aktivieren"
     },
@@ -233,6 +234,7 @@
     },
     "start": "Dienst starten",
     "update": "Dienst aktualisieren",
+    "manualUpdate": "Manuell aktualisieren",
     "ready": "Der privilegierte Dienst ist bereit.",
     "uninstalled": "Der privilegierte Dienst wurde deinstalliert.",
     "broken": {
@@ -245,7 +247,7 @@
     "deletePending": "Der Dienst wurde deinstalliert. Windows schließt das Entfernen ab, sobald Programme geschlossen sind, die den Dienst anzeigen, etwa die Konsole „Dienste“; aktualisieren Sie den Status zur Kontrolle. Ein Neustart von Windows schließt es ebenfalls ab.",
     "repair": {
       "title": "Privilegierten Dienst reparieren?",
-      "body": "Der Berechtigungsnachweis fehlt, sodass das ursprünglich autorisierte Konto nicht geprüft werden kann. Die Reparatur installiert die Dienstdateien neu und autorisiert das aktuelle Windows-Konto (andere Programme dieses Kontos können den Dienst ebenfalls nutzen; nur auf einem persönlichen Konto ausführen). Eine aktive Task-Manager-Ersetzung wird zuvor zurückgesetzt. Administratorrechte erforderlich.",
+      "body": "Der Berechtigungsnachweis fehlt, sodass das ursprünglich autorisierte Konto nicht geprüft werden kann. Die Reparatur installiert die Dienstdateien neu und autorisiert das aktuelle Windows-Konto (nur für geprüfte Argus-Kopien). Eine aktive Task-Manager-Ersetzung wird zuvor zurückgesetzt. Administratorrechte erforderlich.",
       "confirm": "Reparieren und aktivieren",
       "action": "Dienst reparieren"
     }
@@ -593,10 +595,6 @@
       "label": "Benutzerdefinierte Proxy-URL",
       "save": "Speichern"
     },
-    "star": {
-      "title": "Stern-Erinnerung",
-      "desc": "Zeigt einmal täglich unten rechts im Fenster eine Karte mit der Bitte um einen Stern auf GitHub an."
-    },
     "notify": {
       "title": "Bei neuen Versionen benachrichtigen",
       "desc": "Ist das Fenster im Infobereich ausgeblendet oder nicht im Vordergrund, meldet eine Windows-Benachrichtigung neue Versionen. Ein Klick darauf zeigt die Neuerungen. Ausgeschaltet zeigt nur das Fenster den Hinweis.",
@@ -922,6 +920,10 @@
   "plugins": {
     "title": "Sprach-Plug-ins",
     "desc": "Übersetzungen der Oberfläche von Dritten, nicht von Argus geprüft. Ein Plug-in ersetzt nur Texte und kann nichts ausführen. Wichtige Hinweise, etwa zu Berechtigungen oder zum Löschen, zeigen immer den Text von Argus.",
+    "browse": "Community-Plug-ins",
+    "browseHint": "Sprach-Plug-ins auf GitHub in der Kategorie „Language Plugins“ finden und teilen.",
+    "guide": "Anleitung für Sprach-Plug-ins",
+    "guideHint": "Auf der Argus-Website erfahren Sie, wie Sie Sprach-Plug-ins finden, hinzufügen und teilen.",
     "add": "Hinzufügen…",
     "template": "Vorlage exportieren…",
     "follow": "Live-Vorschau…",

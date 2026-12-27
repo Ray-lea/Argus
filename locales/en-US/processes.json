@@ -382,6 +382,14 @@
     "cores": {
       "label": "CPU cores",
       "title": "The cores the process may use, as limited by CPU Sets or CPU affinity; all cores when nothing limits it."
+    },
+    "disk": {
+      "label": "Disk",
+      "title": "Total bytes read from and written to disk per second, excluding network and other device I/O"
+    },
+    "userName": {
+      "label": "User name",
+      "title": "The Windows account the process runs under."
     }
   },
   "noMatch": "No processes match “{query}”",
@@ -478,7 +486,8 @@
     "open": "View {device} in Performance",
     "diskActive": "Active {value}%",
     "netTitle": "R: received, S: sent",
-    "netRates": "R: {received} S: {sent}"
+    "netRates": "R: {received} S: {sent}",
+    "resize": "Resize the process overview"
   },
   "memoryScope": {
     "vital": "System-wide physical memory usage is total minus available memory. It includes in-use and modified memory.",

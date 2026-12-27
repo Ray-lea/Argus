@@ -20,6 +20,8 @@ mod query;
 mod rates;
 #[cfg(windows)]
 mod roster;
+#[cfg(windows)]
+mod users;
 
 pub use cores::{CoreChange, CoreLimits, Processors};
 #[cfg(windows)]

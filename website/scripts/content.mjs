@@ -99,6 +99,7 @@ const pageIcons = {
   "docs/guide/connections.md": "Network",
   "docs/guide/history.md": "History",
   "docs/guide/resident-mode.md": "Keyboard",
+  "docs/guide/community-language-plugins.md": "Languages",
   "docs/guide/settings.md": "Settings",
   "docs/guide/metrics.md": "Calculator",
   "docs/guide/hardware-data.md": "Cpu",

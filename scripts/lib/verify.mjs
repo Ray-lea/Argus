@@ -25,7 +25,7 @@ const PORTABLE_CLIPPY = ["clippy", "--locked", "--target", PORTABLE_TARGET, ...P
  */
 export const STEP_RULES = [
   [/^(src-gpui\/src\/frontend\/pages\/performance\/memory_details(?:\/sensors)?|crates\/argus-service\/src\/sensors\/(?:cpu\/memory\/(?:amd|intel|mod|thermal)|memory)|crates\/argus-core\/src\/hardware\/memory)\.rs$/, ["memory-sensors", "hardware-support-disks"]],
-  [/^(src-gpui\/src\/frontend\/pages\/performance\/(memory|engines|memory_details|gpu_details)|crates\/argus-core\/src\/hardware\/(memory|gpu_details|gpu|nvml\/details|vendor_gpu\/adl|vendor_gpu\/igcl\/telemetry))\.rs$/, ["hardware-details"]],
+  [/^(src-gpui\/src\/frontend\/(charts\/composition|pages\/performance\/(memory|engines|memory_details|gpu_details))|crates\/argus-core\/src\/hardware\/(memory|gpu_details|gpu|nvml\/details|vendor_gpu\/adl|vendor_gpu\/igcl\/telemetry))\.rs$/, ["hardware-details"]],
   [/^src-gpui\/src\/frontend\/dialogs\/inspector(?:\.rs$|\/)|^crates\/argus-view-logic\/src\/inspector\.rs$/, ["process-inspector"]],
   [/^src-gpui\/src\/frontend\/pages\/about(?:\.rs$|\/)/, ["about-links", "about-scroll", "about-update-check", "diagnostic-summary"]],
   [/^src-gpui\/src\/frontend\/diagnostic_summary\.rs$/, ["diagnostic-summary"]],
@@ -64,7 +64,8 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/tray\/adjust\.rs$|^src-gpui\/src\/shell\/taskbar\/adjust\.rs$/, ["taskbar-adjust"]],
   [/^src-gpui\/src\/frontend\/pages\/components\/thresholds\.rs$|^crates\/argus-view-logic\/src\/heat\.rs$/, ["thresholds", "sensor-metrics", "monitors"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/value_format\.rs$|^crates\/argus-view-logic\/src\/value_format\.rs$/, ["taskbar-format", "monitors"]],
-  [/^src-gpui\/src\/frontend\/pages\/vitals\.rs$/, ["vitals-visibility"]],
+  [/^src-gpui\/src\/frontend\/pages\/vitals(\.rs$|\/)|^crates\/argus-view-logic\/src\/vitals\.rs$/, ["vitals-visibility", "vitals-resize"]],
+  [/^src-gpui\/src\/frontend\/(splitter|layout|pages\/details|pages\/performance\/(rail_view|engines))\.rs$/, ["panel-reset"]],
   [/^src-gpui\/src\/frontend\/pages\/details/, ["process-copy", "process-facts", "process-counters", "power-columns", "process-selection", "details-peek", "overview-tips", "process-network-loopback"]],
   [/^src-gpui\/src\/frontend\/picks\.rs$|^crates\/argus-view-logic\/src\/selection\.rs$/, ["process-selection", "process-window-rows", "treemap-picks"]],
   [/^src-gpui\/src\/frontend\/(row_click|fade|backend|pages\/details|tables\/(delegate|view))\.rs$/, ["process-row-click", "process-copy", "details-peek", "details-fade", "details-leave"]],
@@ -129,6 +130,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/(theme|appearance|assets)\.rs$/, ["localization", "backdrop-fallback", "caption-buttons"]],
   [/^src-gpui\/src\/frontend\/units\.rs$|^crates\/argus-view-logic\/src\/units\.rs$/, ["byte-units", "column-widths", "monitor-metrics", "vitals-visibility"]],
   [/^src-gpui\/src\/frontend\.rs$|^src-gpui\/src\/frontend\/(layout|pages|widgets|inline|state)\.rs$/, ["localization", "status-rate", "nav-icons", "window-picker"]],
+  [/^(src-gpui\/src\/frontend\/layout|crates\/argus-view-logic\/src)\/status\.rs$/, ["status-rate"]],
   [/^src-gpui\/src\/window_picker\.rs$/, ["window-picker"]],
   [/^src-gpui\/src\/(window_state|platform\/)/, ["window-maximized-restore", "window-restore"]],
   [/^src-gpui\/src\/frontend\/(backend|command_backend)\.rs$/, ["localization", "process-order-held", "nav-icons"]],

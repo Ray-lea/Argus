@@ -141,6 +141,7 @@ impl Desktop {
     pub(in crate::frontend) fn details_display_width(&self, window: &Window) -> f32 {
         self.process
             .details_width
+            .value
             .min(f32::from(window.viewport_size().width) * WINDOW_SHARE)
             .max(1.)
     }
@@ -268,9 +269,13 @@ impl Desktop {
         // pane has the selected one checked itself (`details_track`).
         crate::commands::set_signature_checks(
             self.host.app(),
-            shown.shows_signatures()
+            shown.shows(columns::ProcessColumn::Signature)
                 || argus_view_logic::name_marks::Shown::load(&self.prefs).signature,
         );
+        let user_names = shown.shows(columns::ProcessColumn::UserName);
+        if self.process_user_names.replace(user_names) != user_names {
+            crate::commands::set_process_user_names(self.host.app(), user_names);
+        }
         let rows = if shown.needs_extra_counters() {
             ExtraCounters::All
         } else if self.nav.page == Page::Processes && self.details_shown() {
@@ -516,19 +521,27 @@ impl Desktop {
             .track_focus(&focus)
             .role(Role::Splitter)
             .aria_label(label("details.resize"))
+            .when(self.options.test, |d| {
+                d.child(layout::anchor_probe(
+                    "details-splitter",
+                    self.nav.anchors.clone(),
+                ))
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    let start = this.details_display_width(window);
                     if event.click_count >= 2 {
                         this.nav.drag = None;
-                        this.process.details_width = Self::clamp_details_width(
+                        let target = Self::clamp_details_width(
                             f32::from(theme::dimension("detailsWidth")),
                             window,
                         );
-                        this.prefs.set("detailsWidth", this.process.details_width);
+                        this.process.details_width = PanelSize::resetting(start, target, cx);
+                        this.prefs.set("detailsWidth", target);
                     } else {
-                        this.nav.drag =
-                            Some(("details".into(), event.position, this.process.details_width));
+                        this.process.details_width.interrupt();
+                        this.nav.drag = Some(("details".into(), event.position, start));
                     }
                     cx.stop_propagation();
                     cx.notify();
@@ -537,14 +550,15 @@ impl Desktop {
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 // The pane sits right of its handle: moving the handle left widens it.
                 let width = match mirror::logical_key(event.keystroke.key.as_str()) {
-                    "left" => this.process.details_width + KEY_STEP,
-                    "right" => this.process.details_width - KEY_STEP,
+                    "left" => this.process.details_width.value + KEY_STEP,
+                    "right" => this.process.details_width.value - KEY_STEP,
                     "home" => Self::DETAILS_MIN_WIDTH,
                     "end" => Self::DETAILS_MAX_WIDTH,
                     _ => return,
                 };
-                this.process.details_width = Self::clamp_details_width(width, window);
-                this.prefs.set("detailsWidth", this.process.details_width);
+                let width = Self::clamp_details_width(width, window);
+                this.process.details_width = PanelSize::new(width);
+                this.prefs.set("detailsWidth", width);
                 cx.stop_propagation();
                 cx.notify();
             }))

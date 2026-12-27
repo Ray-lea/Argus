@@ -39,6 +39,8 @@ pub struct Cell {
     /// The widest text it takes, so that what holds it keeps its width.
     pub widest: String,
     pub level: Level,
+    /// Either direction can be the faster one and show a warning.
+    pub rate_warning: bool,
     /// `text` says why there is no value.
     pub quiet: bool,
     /// It has an upper limit, and a bar.
@@ -295,6 +297,10 @@ pub fn blocks(gauges: &[Gauge], timeline: Option<&Timeline>, look: &DesktopMonit
                     } else {
                         gauge.level
                     },
+                    rate_warning: paired
+                        && gauge.bounds.is_some_and(|bounds| {
+                            bounds.high.is_some() || bounds.critical.is_some()
+                        }),
                     quiet: part.quiet,
                     bar: gauge.bar || (leads && (paired || turns(metric))),
                     fill: fill.map(steps),
@@ -552,6 +558,18 @@ mod tests {
         assert_eq!(marks.collect::<Vec<_>>(), ["#2", "#7"]);
         assert_eq!(fills(2), [Some(165), Some(478)]);
         assert!(shown.iter().all(|block| block.curve.is_empty()));
+    }
+
+    #[test]
+    fn both_rates_keep_warning_room_only_with_a_limit() {
+        let readings = [Metric::Disk, Metric::Network].map(Reading::from);
+        let mut limits = Thresholds::default();
+        limits.0.entry(Metric::Disk.name()).or_default().critical = Some(2_000_000.);
+        let gauges = gauges(Some(&snapshot()), &readings, false, &limits);
+        let blocks = blocks(&gauges, None, &DesktopMonitor::default());
+        assert_ne!(blocks[0].main[0].level, blocks[0].main[1].level);
+        assert!(blocks[0].main.iter().all(|cell| cell.rate_warning));
+        assert!(blocks[1].main.iter().all(|cell| !cell.rate_warning));
     }
 
     #[test]

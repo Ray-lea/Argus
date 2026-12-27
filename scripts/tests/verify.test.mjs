@@ -125,6 +125,8 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert(stepFilesFor("crates/argus-view-logic/src/reading_card.rs").includes("device-apps"));
   assert(stepFilesFor("src-gpui/src/frontend/pages/performance/app_card.rs").includes("touch-input"));
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/state.rs"), ["localization", "status-rate", "nav-icons", "window-picker"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/layout/status.rs"), ["status-rate"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/status.rs"), ["status-rate"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/command_backend.rs"), ["localization", "process-order-held", "nav-icons"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/flip.rs"), ["device-order", "device-drag-scroll", "monitor-order", "column-drag"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/test_control/memory.rs"), ["localization"]);

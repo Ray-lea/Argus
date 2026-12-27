@@ -1120,11 +1120,7 @@ impl Desktop {
         if let Some((_, width)) = self.perf.history.geometry.borrow().plot_x() {
             return width;
         }
-        let navigation = if self.navigation_at_top(window) {
-            0.
-        } else {
-            self.visible_side_nav_width(window) + if self.nav.nav_expanded { 8. } else { 0. }
-        };
+        let navigation = self.chart_nav_width(window);
         (f32::from(window.viewport_size().width) - navigation - 24. - 2. * lanes::GUTTER - 40.)
             .max(120.)
     }

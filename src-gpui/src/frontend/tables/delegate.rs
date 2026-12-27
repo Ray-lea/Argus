@@ -17,7 +17,7 @@ pub(in crate::frontend) struct NativeTable {
     pub(super) byte_unit: ByteUnit,
     pub(super) bits: bool,
     pub(super) scope: (String, String),
-    pub(super) totals: HashMap<String, String>,
+    pub(super) totals: HashMap<String, totals::Total>,
     pub(super) auto_widths: widths::AutoWidths,
     /// The process list the automatic widths measure (`WidthRows`); the
     /// rows shown stand in until there is one.
@@ -609,7 +609,7 @@ impl TableDelegate for NativeTable {
                     .text_size(theme::font(15.))
                     .line_height(relative(1.25))
                     .font_family(theme::display_font())
-                    .text_color(p.ink)
+                    .text_color(if total.missing { p.faint } else { p.ink })
                     .whitespace_nowrap()
                     .max_w_full()
                     .overflow_hidden()
@@ -628,7 +628,7 @@ impl TableDelegate for NativeTable {
                                 }),
                         )
                     })
-                    .child(raised_brackets(total, theme::font(15.)))
+                    .child(raised_brackets(total.text, theme::font(15.)))
                     .children(leak_mark),
             );
         }
@@ -881,7 +881,9 @@ impl TableDelegate for NativeTable {
                         state.delegate_mut().pressed_at = Some(Instant::now());
                     }),
                 )
-                .on_click(cx.listener(move |state, event: &ClickEvent, _, _| {
+            })
+            .when(selected && !picked, |d| {
+                d.on_click(cx.listener(move |state, event: &ClickEvent, _, _| {
                     let delegate = state.delegate_mut();
                     delegate.row_click = Some((index, event.clone(), delegate.pressed_at.take()));
                 }))

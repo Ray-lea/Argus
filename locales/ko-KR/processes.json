@@ -376,6 +376,14 @@
     "cores": {
       "label": "CPU 코어",
       "title": "프로세스가 사용할 수 있는 코어로, CPU 집합이나 CPU 선호도로 제한됩니다. 제한이 없으면 모든 코어를 사용합니다."
+    },
+    "disk": {
+      "label": "디스크",
+      "title": "초당 디스크에서 읽고 쓴 바이트 수의 합계입니다. 네트워크 및 기타 장치 I/O는 제외합니다."
+    },
+    "userName": {
+      "label": "사용자 이름",
+      "title": "프로세스를 실행하는 Windows 계정입니다."
     }
   },
   "noMatch": "‘{query}’ 검색 결과에 해당하는 프로세스가 없습니다",
@@ -466,7 +474,8 @@
     "open": "성능에서 ‘{device}’ 보기",
     "diskActive": "활성 시간 {value}%",
     "netTitle": "수신 및 송신 속도",
-    "netRates": "수신 {received} 송신 {sent}"
+    "netRates": "수신 {received} 송신 {sent}",
+    "resize": "프로세스 개요 높이 조절"
   },
   "memoryScope": {
     "vital": "시스템 전체의 물리 메모리에서 사용 가능한 메모리를 뺀 값입니다. 사용 중인 메모리와 수정된 메모리를 포함합니다.",

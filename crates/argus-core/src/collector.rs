@@ -516,6 +516,11 @@ impl Collector {
         self.processes.set_signatures(store);
     }
 
+    /// Resolve process accounts only while the user name column is selected.
+    pub fn set_process_user_names(&mut self, enabled: bool) {
+        self.processes.set_user_names(enabled);
+    }
+
     /// Standalone probes start the reader immediately.
     pub fn enable_process_network(&mut self, session_name: &str) -> bool {
         if self.network.tracker.is_some() {

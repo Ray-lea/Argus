@@ -483,9 +483,8 @@ impl Desktop {
                                 this.sync_table_selection(cx);
                             } else if let Some((clicked, event, pressed)) = click
                                 && clicked == *index
-                                && this.nav.page == Page::Processes
-                                && this.process_focus() == Some(&row.key)
-                                && !this.picking()
+                                && this.process.selected.get(&this.nav.page) == Some(&row.key)
+                                && (this.nav.page != Page::Processes || !this.picking())
                             {
                                 this.click_selected(&row, &event, pressed, window, cx);
                             } else {

@@ -384,6 +384,14 @@
     "cores": {
       "label": "Cœurs du CPU",
       "title": "Cœurs que le processus peut utiliser, limités par les ensembles de CPU ou l’affinité du CPU ; tous les cœurs sans limite."
+    },
+    "disk": {
+      "label": "Disque",
+      "title": "Total des octets lus et écrits sur le disque par seconde, hors I/O du réseau et des autres périphériques"
+    },
+    "userName": {
+      "label": "Nom d’utilisateur",
+      "title": "Compte Windows sous lequel le processus s’exécute."
     }
   },
   "noMatch": "Aucun processus ne correspond à « {query} »",
@@ -482,7 +490,8 @@
     "open": "Afficher {device} dans Performances",
     "diskActive": "{value} % actif",
     "netTitle": "R : reçu, S : envoyé",
-    "netRates": "R : {received} S : {sent}"
+    "netRates": "R : {received} S : {sent}",
+    "resize": "Ajuster la hauteur de l’aperçu des processus"
   },
   "memoryScope": {
     "vital": "La mémoire physique utilisée par le système correspond au total moins la mémoire disponible. Elle comprend la mémoire en cours d’utilisation et la mémoire modifiée.",

@@ -359,6 +359,14 @@
     "cores": {
       "label": "CPU 核心",
       "title": "處理程序可使用的核心，受 CPU 集合或 CPU 同質性限制；沒有限制時為全部核心。"
+    },
+    "disk": {
+      "label": "磁碟",
+      "title": "每秒磁碟讀取和寫入的位元組數合計，不包含網路及其他裝置 I/O"
+    },
+    "userName": {
+      "label": "使用者名稱",
+      "title": "執行此處理程序的 Windows 帳戶。"
     }
   },
   "noMatch": "沒有與「{query}」相符的處理程序",
@@ -449,7 +457,8 @@
     "open": "在「效能」中檢視{device}",
     "diskActive": "活動 {value}%",
     "netTitle": "接收 / 傳送",
-    "netRates": "收 {received} 發 {sent}"
+    "netRates": "收 {received} 發 {sent}",
+    "resize": "調整處理程序概況列高度"
   },
   "memoryScope": {
     "vital": "整台電腦的已用實體記憶體為總量減去可用記憶體，包含使用中與已修改的記憶體。",

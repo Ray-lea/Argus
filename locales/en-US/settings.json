@@ -215,9 +215,10 @@
     },
     "outdated": "Service version {service} doesn't match Argus {app}. Click Update service.",
     "incompatible": "Click Update service to install the version that matches Argus; Argus then connects to it.",
+    "devClientMismatch": "The development service couldn’t verify this build. If each rebuild prompts for an update, restart start.bat, then update the service once in the new window.",
     "install": {
       "title": "Enable the privileged service?",
-      "body": "The background service starts with Windows and lets the current Windows account, without asking for permission again:\n· end, suspend or resume processes of any user (except critical system processes) and change their priority, CPU cores and efficiency mode;\n· start, stop and delete any Windows service and change its startup type, including services of security software and Windows Update;\n· close any IPv4 TCP connection, and see every process's file locks, network traffic, and disk reads and writes;\n· query disk SMART and kernel sensor data, read-only.\n\nOther programs under this account can also call the service, effectively granting partial administrator rights. Install it only on a personal account. Installation requires administrator permission and can be uninstalled anytime in Settings.",
+      "body": "The service starts with Windows and lets Argus perform these actions without further approval:\n· end, suspend or resume processes of any user (except critical system processes) and change their priority, CPU cores and efficiency mode;\n· start, stop and delete any Windows service and change its startup type, including services of security software and Windows Update;\n· close any IPv4 TCP connection, and see every process's file locks, network traffic, and disk reads and writes;\n· query disk SMART and kernel sensor data, read-only.\n\nOnly verified copies of Argus running under this account can use the service. Install it only on a personal account. Installation requires administrator approval. You can uninstall it in Settings.",
       "portableWarning": "You are running the portable build, which has no Windows uninstall entry. Installing registers an auto-start service under Program Files\\Argus Privileged; uninstall the service or use “Clean up system components” in Settings before deleting this file. The installer is recommended for daily use.",
       "action": "Install and enable"
     },
@@ -233,6 +234,7 @@
     },
     "start": "Start service",
     "update": "Update service",
+    "manualUpdate": "Update manually",
     "ready": "The privileged service is ready.",
     "uninstalled": "The privileged service has been uninstalled.",
     "broken": {
@@ -245,7 +247,7 @@
     "deletePending": "The service has been uninstalled. Windows finishes removing it once programs that show the service, such as the Services console, are closed; refresh the status to check. Restarting Windows also completes the removal.",
     "repair": {
       "title": "Repair the privileged service?",
-      "body": "The authorization record is missing, so the previously authorized account cannot be verified. Repair reinstalls the service files and authorizes the current Windows account (other programs under this account can call it too; proceed only on a personal account). Any active Task Manager replacement is restored first. Requires administrator permission.",
+      "body": "The authorization record is missing, so the previously authorized account cannot be verified. Repair reinstalls the service files and authorizes the current Windows account (verified copies of Argus only). Any active Task Manager replacement is restored first. Requires administrator permission.",
       "confirm": "Repair and enable",
       "action": "Repair service"
     }
@@ -593,10 +595,6 @@
       "label": "Custom proxy URL",
       "save": "Save"
     },
-    "star": {
-      "title": "Star reminder",
-      "desc": "Shows a card in the bottom-right corner of the window once a day, asking for a star on GitHub."
-    },
     "notify": {
       "title": "Notify me when an update is available",
       "desc": "While the window is hidden in the system tray or not in front, a Windows notification announces new versions. Click it to see what's new. When off, only the window shows the notice.",
@@ -922,6 +920,10 @@
   "plugins": {
     "title": "Language plugins",
     "desc": "Interface translations by third parties, not reviewed by Argus. A plugin only replaces interface text and cannot run anything. Important prompts, such as those that grant access or delete, always show Argus’s own text.",
+    "browse": "Browse community plugins",
+    "browseHint": "Find and share language plugins in the Language Plugins category on GitHub.",
+    "guide": "Plugin guide",
+    "guideHint": "Visit the Argus website to learn how to find, add and share language plugins.",
     "add": "Add…",
     "template": "Export template…",
     "follow": "Live preview…",

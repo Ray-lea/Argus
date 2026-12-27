@@ -27,7 +27,7 @@
   "components": {
     "title": "Tray and monitors",
     "body": "See how the system is doing without opening the window: the tray, the taskbar and the desktop can all show live readings.",
-    "trayHint": "Every style but the app icon shows CPU usage live.",
+    "trayHint": "Choose a live style to show the metric below.",
     "taskbarHint": "Keeps CPU, memory and other readings on the taskbar.",
     "desktopHint": "Shows readings in a small window on the desktop.",
     "more": "Choose the readings, styles and thresholds on the Components page."
@@ -52,7 +52,7 @@
       "control": "Control and delete Windows services, and close network connections",
       "sensors": "Provide access to kernel sensors (the driver is enabled separately)"
     },
-    "risk": "The permission belongs to the current Windows account: any program running under it can use these functions, which amounts to partial administrator rights. Only install it on an account you use yourself.",
+    "risk": "Only verified copies of Argus running under this Windows account can use the service. These actions need no further approval and can disrupt security software or backups. Use Argus from a trusted source.",
     "replace": "The following steps offer kernel sensors and Task Manager replacement.",
     "manage": "See the details, update or reinstall it in Settings → Permissions."
   },

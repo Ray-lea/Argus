@@ -281,6 +281,7 @@ pub struct ProcessTracker {
     /// `SignatureStore::told` as of the last sample.
     signatures_told: u64,
     facts: Option<facts::Reader>,
+    users: Option<super::users::Reader>,
     work_units: WorkUnitTracker,
     last_instant: Option<Instant>,
     last_aligned: bool,
@@ -316,6 +317,7 @@ impl ProcessTracker {
             signatures: None,
             signatures_told: 0,
             facts: facts::Reader::new(),
+            users: None,
             work_units: WorkUnitTracker::new(),
             last_instant: None,
             last_aligned: false,
@@ -339,6 +341,12 @@ impl ProcessTracker {
     /// pane show (`ProcessRow::extra`), from the next sample on.
     pub fn set_extra_counters(&mut self, rows: ExtraCounters) {
         self.extra = rows;
+    }
+
+    pub(crate) fn set_user_names(&mut self, enabled: bool) {
+        if enabled != self.users.is_some() {
+            self.users = enabled.then(super::users::Reader::new).flatten();
+        }
     }
 
     /// Where the signatures of the files processes run come from; without a
@@ -493,6 +501,9 @@ impl ProcessTracker {
         self.kernel_shares.clear();
         self.webviews.clear();
         let core_map = super::cores::core_map();
+        if let Some(users) = &mut self.users {
+            users.poll(observed.started);
+        }
 
         for ProcessEntry { info: p, threads } in ProcessIter::new(buf) {
             let pid = p.unique_process_id.0 as usize as u32;
@@ -773,6 +784,10 @@ impl ProcessTracker {
                 ppid: p.inherited_from_unique_process_id.0 as usize as u32,
                 create_time: key.1.to_birth_ms(),
                 name: entry.name.clone(),
+                user_name: self
+                    .users
+                    .as_mut()
+                    .and_then(|users| users.name(pid, p.session_id, entry.first_seen)),
                 path: entry.path.clone(),
                 description: match entry.package.as_deref() {
                     Some(p)
@@ -863,6 +878,9 @@ impl ProcessTracker {
             };
             super::disk::fill(&mut row, disk, disk_rates);
             rows.push(row);
+        }
+        if let Some(users) = &mut self.users {
+            users.refresh(self.background);
         }
         // A retained handle keeps the old instance queryable after exit and PID
         // reuse. Include its last interval before releasing the handle. Never

@@ -58,7 +58,7 @@ impl Desktop {
             .child(
                 div()
                     .min_w_0()
-                    .max_w(px(180.))
+                    .max_w(px(280.))
                     // Clipped to its line when cut short: a line as tall as
                     // the family's descenders.
                     .line_height(relative(1.5))

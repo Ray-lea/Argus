@@ -384,6 +384,14 @@
     "cores": {
       "label": "Núcleos da CPU",
       "title": "Núcleos que o processo pode usar, limitados por conjuntos de CPU ou pela afinidade da CPU; todos quando não há limite."
+    },
+    "disk": {
+      "label": "Disco",
+      "title": "Total de bytes lidos e gravados em disco por segundo, excluindo a rede e as operações de I/O de outros dispositivos"
+    },
+    "userName": {
+      "label": "Nome de usuário",
+      "title": "Conta do Windows que executa o processo."
     }
   },
   "noMatch": "Nenhum processo corresponde a “{query}”",
@@ -482,7 +490,8 @@
     "open": "Ver {device} em Desempenho",
     "diskActive": "Ativo {value}%",
     "netTitle": "R: recebido, E: enviado",
-    "netRates": "R: {received} E: {sent}"
+    "netRates": "R: {received} E: {sent}",
+    "resize": "Ajustar a altura do resumo de processos"
   },
   "memoryScope": {
     "vital": "A memória física usada pelo sistema é o total menos a memória disponível, incluindo memória em uso e modificada.",

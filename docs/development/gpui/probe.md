@@ -56,6 +56,7 @@
 | `cargo test -p argus --test frame_reentry_native` | 在屏幕外不激活的窗口上，于应用更新内隐藏后重新显示，检查逐帧自行续排的动画继续运行 |
 | `cargo run -p argus --example display_reentry` | 在自身隐藏窗口的初始化回调内发送 `WM_DISPLAYCHANGE`，检查真实 Windows 消息路径 |
 | `tools/window-probe/steps/backdrop-fallback.json` | 模拟 Windows 11 21H2 的背景能力判定，核对深浅主题的实色回退 |
+| [`taskbar-font.json`](../../../tools/window-probe/steps/taskbar-font.json) | 切换任务栏监控的字体和布局，用 `editor.settingsScrolls` 检查默认窗口能否完整显示外观设置 |
 | `pnpm test:startup` | 在独立 Windows 桌面运行开发脚本，检查默认启动和 `--hidden` 的窗口可见性 |
 | `pnpm test:hold` | 以隐藏的隔离实例运行开发脚本，检查暂停期间的文件变更不触发重建、解除后只重建一次，以及此后的变更立即重建 |
 

@@ -202,6 +202,7 @@ pub(super) fn compare_rows(a: &Row, b: &Row, sort: ProcessColumn, descending: bo
                 ProcessColumn::Cpu | ProcessColumn::Gpu => 10.,
                 ProcessColumn::Mem => 1. / 104858.,
                 ProcessColumn::Io
+                | ProcessColumn::Disk
                 | ProcessColumn::DiskRead
                 | ProcessColumn::DiskWrite
                 | ProcessColumn::Net => 1. / 1024.,

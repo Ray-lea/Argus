@@ -35,11 +35,7 @@ impl CsvTable {
                     // Names, descriptions and command lines are external text.
                     if matches!(
                         field.kind,
-                        CellKind::Name
-                            | CellKind::Dim
-                            | CellKind::Mono
-                            | CellKind::MonoDim
-                            | CellKind::ProcessText
+                        CellKind::Name | CellKind::Text | CellKind::Mono | CellKind::ProcessText
                     ) {
                         inert(value)
                     } else {
@@ -220,7 +216,7 @@ mod tests {
         };
         let mut table = CsvTable {
             fields: vec![
-                field("command", CellKind::MonoDim),
+                field("command", CellKind::Mono),
                 field("name", CellKind::Name),
             ],
             rows: Arc::new(vec![

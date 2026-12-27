@@ -52,6 +52,7 @@ mod search_suggest;
 mod sensor_hint;
 use mirror::{PlacedAt, left_to_right, physical};
 mod shift;
+mod splitter;
 mod star;
 mod state;
 mod tables;
@@ -71,6 +72,7 @@ use crate::{Options, native_runtime::Host};
 use answers::Answer;
 use argus_core::tr;
 pub(in crate::frontend) use argus_view_logic::page::Page;
+use argus_view_logic::side_nav::{self, SideNav};
 pub(in crate::frontend) use argus_view_logic::views::{
     ConnectionView, CpuMode, DevicePage, ProcessView, TreemapMode,
 };
@@ -84,6 +86,7 @@ use gpui_kit::*;
 use model::{Row, boolean, number, text, values};
 use prefs::PrefsFileExt as _;
 use serde_json::{Value, json};
+use splitter::PanelSize;
 use state::CardError;
 use std::{
     cell::{Cell, RefCell},
@@ -300,6 +303,8 @@ pub(in crate::frontend) struct MenuItem {
     hint: Option<&'static str>,
     /// A quiet figure at the end of the row, such as "4/13".
     detail: Option<String>,
+    /// A label and live value, with no action or selection state.
+    reading: bool,
     scrollable: bool,
     /// A check that toggles in place: the menu stays open for the next one.
     stay: bool,
@@ -320,6 +325,7 @@ impl MenuItem {
             danger: false,
             hint: None,
             detail: None,
+            reading: false,
             scrollable: false,
             stay: false,
             separator: false,
@@ -406,6 +412,7 @@ struct Desktop {
     /// The process rows last asked to carry the optional counters
     /// (`sync_extra_counters`).
     extra_counters: RefCell<argus_core::ExtraCounters>,
+    process_user_names: Cell<bool>,
     snapshot_pending: bool,
     last_poll: Instant,
     last_privilege: Instant,
@@ -532,8 +539,10 @@ impl Desktop {
             .get("detailsWidth", f32::from(theme::dimension("detailsWidth")))
             .clamp(Self::DETAILS_MIN_WIDTH, Self::DETAILS_MAX_WIDTH);
         let nav_top = prefs.get::<String>("navPosition", "top".into()) == "top";
-        let nav_expanded = prefs.get("navExpanded", false);
-        let nav_width = Desktop::clamp_nav_width(prefs.get("navWidth", layout::NAV_WIDTH));
+        let side_nav = SideNav::new(
+            prefs.get("navExpanded", false),
+            prefs.get("navWidth", side_nav::DEFAULT),
+        );
         let sections: HashSet<String> = prefs
             .get::<Vec<String>>("collapsedSections", vec![])
             .into_iter()
@@ -584,6 +593,7 @@ impl Desktop {
             paused: false,
             control_paused: false,
             extra_counters: RefCell::default(),
+            process_user_names: Cell::default(),
             snapshot_pending: false,
             last_poll: Instant::now() - Duration::from_secs(10),
             last_privilege: Instant::now() - Duration::from_secs(60),
@@ -621,13 +631,14 @@ impl Desktop {
                 width_rows: None,
                 width_pending: false,
                 page_height: Rc::new(Cell::new(None)),
+                vitals: Default::default(),
                 regular_chrome: Rc::new(Cell::new(None)),
                 selected: HashMap::new(),
                 picks: Default::default(),
                 details_hold: None,
                 details_mode,
                 details_peek: None,
-                details_width,
+                details_width: PanelSize::new(details_width),
                 overview_seen: Cell::new(None),
                 first_seen: HashMap::new(),
                 leaks: Arc::default(),
@@ -657,7 +668,7 @@ impl Desktop {
                 disk_page,
                 disk_raw_hex,
                 disk_details_open: None,
-                sidebar_width,
+                sidebar_width: PanelSize::new(sidebar_width),
                 card_chrome: Rc::new(Cell::new(None)),
                 device_scroll: ScrollHandle::new(),
                 grid_bounds: RefCell::new(HashMap::new()),
@@ -724,8 +735,8 @@ impl Desktop {
                 render_count: Default::default(),
                 regions: regions::Regions::default(),
                 nav_top,
-                nav_expanded,
-                nav_width,
+                side_width: side_nav.width(),
+                side_nav,
                 mark: Default::default(),
                 navigation_regions: Rc::new(RefCell::new([Bounds::default(); PAGES.len() + 1])),
                 toolbar_regions: Rc::new(RefCell::new([Bounds::default(); 3])),

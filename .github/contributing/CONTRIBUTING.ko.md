@@ -13,6 +13,12 @@ Argus에 관심을 가져 주셔서 감사합니다. Issue나 Pull Request를 �
 - Argus에 하드웨어가 아직 지원되지 않는다고 표시되면 하드웨어 지원 템플릿을 사용해 주세요. **앱 정보 → 하드웨어 지원**에서 **보기**를 클릭한 다음 **보고서 복사**를 클릭해 붙여 넣습니다. 로그는 첨부하지 않아도 됩니다. 보고서 내용과 이후 절차는 [하드웨어 지원](../../docs/guide/hardware-support.md)(중국어)을 참고하세요. 지원 코드를 직접 작성하기 전에 [새 하드웨어 지원](../../docs/development/hardware-support.md)(중국어)을 읽어 주세요.
 - 보안 취약점은 공개적으로 제보하지 말고 [보안 정책](../SECURITY.md)(중국어)에 따라 비공개로 보고해 주세요.
 
+## 번역 기여하기
+
+Argus의 기본 제공 표시 언어는 최대 15개이며 현재 15개를 모두 지원합니다. 다른 언어의 번역은 `.argusplugin` 파일로 만들어 [Language Plugins 게시판](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins)에 공유해 주세요. 게시 및 업데이트 방법은 [영어와 중국어로 작성된 고정 안내문](https://github.com/Ray-lea/Argus/discussions/913)을 참고하세요.
+
+기존 번역을 개선하려면 **Translation issue** 템플릿으로 제보하거나 `locales/`를 수정한 Pull Request를 제출해 주세요.
+
 ## Pull Request
 
 - 큰 변경(새 기능, 아키텍처 조정, 새 의존성 추가)은 먼저 [계획에 없는 요청](../../docs/not-planned.md)(중국어)을 확인한 뒤 Issue를 열어 방향을 논의해 주세요.

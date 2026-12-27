@@ -93,7 +93,7 @@ pub(super) struct Contents<'a> {
     pub range: Range<usize>,
     /// The list measured in full (`WidthRows`).
     pub measured: &'a Arc<Vec<WidthRow>>,
-    pub totals: &'a HashMap<String, String>,
+    pub totals: &'a HashMap<String, totals::Total>,
     pub values: &'a mut CellValues,
     pub bits: bool,
 }
@@ -892,7 +892,7 @@ impl AutoWidths {
         let shown = contents
             .totals
             .get(field.key)
-            .map(String::as_str)
+            .map(|total| total.text.as_str())
             .unwrap_or("");
         let mut total = if numeric(field.kind) {
             self.measure_figures(shown, Role::Total, system, cx)
@@ -1072,9 +1072,7 @@ impl AutoWidths {
         let system = gpui_kit::gpui::WindowTextSystem::new(cx.text_system().clone());
         let measure_entry = |widths: &mut Self, shown: &str, field: &Field| {
             let content = match field.kind {
-                CellKind::Mono | CellKind::MonoDim => {
-                    widths.measure(shown, Role::Mono, &system, cx)
-                }
+                CellKind::Mono => widths.measure(shown, Role::Mono, &system, cx),
                 kind if numeric(kind) || kind == CellKind::ServicePid => {
                     widths.measure_figures(shown, Role::Cell, &system, cx)
                 }
@@ -1121,7 +1119,7 @@ impl AutoWidths {
             let natural = match field.track {
                 Track::Fill(_) => Natural::fixed(all.max(floor).ceil()),
                 // A few much longer names or descriptions are cut short.
-                _ if matches!(field.kind, CellKind::Name | CellKind::Dim) => {
+                _ if matches!(field.kind, CellKind::Name | CellKind::Text) => {
                     let typical = stepped(typical(widths).clamp(floor, ceiling));
                     let all = stepped(all.clamp(floor, ceiling)).max(typical);
                     let typical = settled(current.map(|natural| natural.typical), typical);

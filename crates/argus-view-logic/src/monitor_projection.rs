@@ -16,6 +16,9 @@ use crate::units::{ByteUnit, ByteUnitExt, GIGA, status_uptime, watts};
 use crate::value_format;
 pub use crate::value_format::{Figure, Recent, Unit};
 
+mod device_order;
+pub use device_order::DeviceOrder;
+
 /// How far inside the work area's top-right corner it first opens, and
 /// what a strip leaves free at either side of its display.
 pub const MARGIN: f32 = 24.;
@@ -599,14 +602,24 @@ pub fn with_metrics(order: &[Metric], metrics: &[Metric]) -> Vec<Metric> {
     order_of(&kinds)
 }
 
-/// `readings` in the order the monitors show them: by kind as `order`
+/// The default order of `readings`, before applying individual disk
+/// positions (`DeviceOrder`): by kind as `order`
 /// arranges them; within a kind the default device's first, then each
 /// device's in the sample's order, those of a device that is away last;
 /// each device's metrics in the kind's order.
 pub fn arrange(
     snapshot: Option<&argus_core::Snapshot>,
     order: &[Metric],
+    readings: Vec<Reading>,
+) -> Vec<Reading> {
+    DeviceOrder::from_keys(order, &[]).readings(snapshot, order, readings)
+}
+
+fn arrange_blocks(
+    snapshot: Option<&argus_core::Snapshot>,
+    order: &[Metric],
     mut readings: Vec<Reading>,
+    blocks: &DeviceOrder,
 ) -> Vec<Reading> {
     let lists = ["gpu", "disk", "network", "fan"].map(|kind| (kind, devices(snapshot, kind)));
     let rank = |reading: &Reading| match (&reading.device, device_kind(reading.metric)) {
@@ -617,17 +630,11 @@ pub fn arrange(
             .map_or(usize::MAX, |position| position + 1),
         _ => 0,
     };
-    let kinds = arranged(order);
-    let kind_rank = |metric: Metric| {
-        kinds
-            .iter()
-            .position(|kind| kind.key == KINDS[kind_of(metric)].0)
-    };
-    let metrics = order_of(&kinds);
+    let metrics = order_of(&arranged(order));
     let metric_rank = |metric: Metric| metrics.iter().position(|of| *of == metric);
-    readings.sort_by_key(|reading| {
+    readings.sort_by_cached_key(|reading| {
         (
-            kind_rank(reading.metric),
+            blocks.reading_rank(reading),
             rank(reading),
             metric_rank(reading.metric),
         )
@@ -646,13 +653,12 @@ pub struct Part {
     /// The widest text the value takes, so that what holds it keeps its
     /// width.
     pub widest: String,
-    /// A pair's rate in bytes a second, which tells the faster of the two
-    /// (`pair_level`); none for a single value or an unknown rate.
+    /// The raw figure for formatting and averaging, in bytes a second
+    /// for rates (`pair_level`), absent while unknown.
     pub value: Option<f64>,
-    /// What `text` writes, where the taskbar may write it its own way
-    /// (`write_values`): a percent, degrees or a rate; none for other
-    /// values and while unknown.
-    pub figure: Option<Figure>,
+    /// The unit the taskbar can format. Retain it across missing samples
+    /// so that a dash reserves the same space as the next figure.
+    pub unit: Option<Unit>,
     /// `text` says why there is no value ("未开启") rather than writing
     /// one: shown quieter, as a unit (`mark_sensor_gaps`).
     pub quiet: bool,
@@ -776,7 +782,7 @@ pub fn gauges(
                 text: text.unwrap_or_else(|| missing.clone()),
                 widest,
                 value: None,
-                figure: None,
+                unit: None,
                 quiet: false,
             }],
             fraction: fraction.map(|fraction| fraction.clamp(0., 1.)),
@@ -794,7 +800,8 @@ pub fn gauges(
     };
     let widest = |unit: Unit| value_format::widest(unit, &plain, units);
     let figured = |mut shown: Shown, unit: Unit, value: Option<f64>| {
-        shown.parts[0].figure = value.map(|value| Figure { unit, value });
+        shown.parts[0].unit = Some(unit);
+        shown.parts[0].value = value;
         shown
     };
     let percent = |value: Option<f64>| {
@@ -840,9 +847,10 @@ pub fn gauges(
     };
     let watts_shown = |value: Option<f64>| {
         let value = finite(value).filter(|value| *value >= 0.);
+        // Both monitors use whole watts. Limits still take the raw sample.
         single(
-            value.map(|v| format!("{} W", watts(v))),
-            format!("{} W", watts(888.)),
+            value.map(|v| format!("{} W", v.round())),
+            "888 W".into(),
             None,
             false,
             value,
@@ -876,10 +884,7 @@ pub fn gauges(
                     text: written(rate(network), value).unwrap_or_else(|| missing.clone()),
                     widest: widest(rate(network)),
                     value,
-                    figure: value.map(|value| Figure {
-                        unit: rate(network),
-                        value,
-                    }),
+                    unit: Some(rate(network)),
                     quiet: false,
                 }
             })
@@ -1147,7 +1152,7 @@ pub fn gauges(
                                 format!("{} W", watts(0.))
                             }
                         }),
-                        format!("-{} W", watts(888.)),
+                        format!("+{} W", watts(0.888)),
                         None,
                         false,
                         None,
@@ -1396,9 +1401,7 @@ pub fn write_values(
                     .parts
                     .iter()
                     .enumerate()
-                    .filter_map(move |(at, part)| {
-                        Some((recent_key(&reading, at), part.figure?.value))
-                    })
+                    .filter_map(move |(at, part)| Some((recent_key(&reading, at), part.value?)))
             }),
         );
     }
@@ -1409,14 +1412,17 @@ pub fn write_values(
     for gauge in gauges {
         let reading = gauge.reading.text();
         for (at, part) in gauge.parts.iter_mut().enumerate() {
-            let Some(figure) = part.figure else {
+            let Some(unit) = part.unit else {
+                continue;
+            };
+            part.widest = value_format::widest(unit, format, units);
+            let Some(raw) = part.value else {
                 continue;
             };
             let value = recent
                 .average(&recent_key(&reading, at), format.average)
-                .unwrap_or(figure.value);
-            part.text = value_format::write(Figure { value, ..figure }, format, units);
-            part.widest = value_format::widest(figure.unit, format, units);
+                .unwrap_or(raw);
+            part.text = value_format::write(Figure { value, unit }, format, units);
         }
     }
 }
@@ -1438,10 +1444,8 @@ fn format_sample(bits: bool) -> Vec<Gauge> {
         for (part, (unit, value)) in gauge.parts.iter_mut().zip(figures) {
             let figure = Figure { unit, value };
             part.text = value_format::write(figure, &plain, units);
-            part.figure = Some(figure);
-            if unit == rate {
-                part.value = Some(value);
-            }
+            part.value = Some(value);
+            part.unit = Some(unit);
         }
     }
     sample
@@ -2129,6 +2133,52 @@ mod tests {
         let values = read.clone();
         mark_sensor_gaps(&mut read, Some(&snapshot()), Some(SensorGap::Unsupported));
         assert_eq!(read[..3], values[..3]);
+    }
+
+    #[test]
+    fn monitor_rate_columns_hold_each_unit_even_before_the_first_sample() {
+        for units in ByteUnit::ALL {
+            let unit = Unit::Rate { bits: false };
+            let room = value_format::widest(unit, &ValueFormat::default(), units);
+            for power in [crate::units::MEGA, GIGA, crate::units::TERA] {
+                let rate = units.rate(units.multiple(power) * 0.99999);
+                assert!(rate.chars().count() <= room.chars().count());
+            }
+        }
+        let readings = plain(&[
+            Metric::Cpu,
+            Metric::GpuTemperature,
+            Metric::Disk,
+            Metric::Network,
+        ]);
+        let sample = snapshot();
+        for bits in [false, true] {
+            for format in [
+                ValueFormat::default(),
+                ValueFormat {
+                    brief: true,
+                    ..Default::default()
+                },
+                ValueFormat {
+                    decimals: Decimals::One,
+                    bare: true,
+                    ..Default::default()
+                },
+            ] {
+                let mut missing = gauges(None, &readings, bits);
+                let mut shown = gauges(Some(&sample), &readings, bits);
+                for gauges in [&mut missing, &mut shown] {
+                    write_values(gauges, &format, &mut Recent::default(), None);
+                }
+                for (idle, busy) in missing.iter().zip(shown) {
+                    for (empty, full) in idle.parts.iter().zip(busy.parts) {
+                        assert!(empty.value.is_none());
+                        assert_eq!(empty.widest, full.widest);
+                        assert_eq!(empty.unit, full.unit);
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -3291,6 +3341,31 @@ mod tests {
             );
         }
         assert_eq!(history(&steady, &clock), [0.5, 0.5]);
+    }
+
+    #[test]
+    fn cpu_and_gpu_power_use_whole_watts_without_rounding_the_sample() {
+        let mut sample = snapshot();
+        let readings = plain(&[Metric::CpuPower, Metric::GpuPower]);
+        let room = gauges(None, &readings, false);
+        for (watts, shown) in [
+            (0.031, "0 W"),
+            (0.5, "1 W"),
+            (7.4, "7 W"),
+            (19.5, "20 W"),
+            (195., "195 W"),
+        ] {
+            sample.hardware.power.package = Some(watts);
+            for gpu in &mut sample.hardware.gpus {
+                gpu.board_power = Some(watts);
+            }
+            for (gauge, idle) in gauges(Some(&sample), &readings, false).iter().zip(&room) {
+                assert_eq!(texts(gauge), [shown]);
+                assert_eq!(gauge.value, Some(f64::from(watts)));
+                assert_eq!(gauge.parts[0].widest, idle.parts[0].widest);
+                assert_eq!(gauge.parts[0].widest.len(), "999 W".len());
+            }
+        }
     }
 
     #[test]

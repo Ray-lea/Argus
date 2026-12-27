@@ -247,26 +247,9 @@ impl Desktop {
         if !self.held.settings.unread {
             self.update_preferences(cards, window, cx);
         }
-        let star = self.toggle(
-            "star-reminder",
-            label("settings.update.star.title"),
-            self.prefs.get(star::REMIND, true),
-            false,
-            |this, on, window, cx| this.preference(star::REMIND, json!(on), window, cx),
-            window,
-            cx,
-        );
-        cards.push(self.setting_text(
-            "starReminder",
-            "StarIcon",
-            "settings.update.star.title",
-            "settings.update.star.desc",
-            vec![star],
-        ));
     }
 
-    /// The update preferences come from settings.json. The star reminder
-    /// above is independent and is kept in preferences.json.
+    /// The update preferences come from settings.json.
     fn update_preferences(
         &mut self,
         cards: &mut Vec<SectionCard>,

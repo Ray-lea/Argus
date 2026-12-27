@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Sistem tepsisi simgesi",
-      "desc": "Uygulama simgesi dışındaki tüm stiller canlı CPU kullanımını gösterir. Eğilim, Pay ve Sayı, “Eşikler” bölümündeki CPU kullanımına göre renk değiştirir; Koşucu'nun rengi bellek kullanımını gösterir: %70 ve üzerinde kehribar, %90 ve üzerinde kırmızı.",
+      "desc": "Uygulama simgesi sabit kalır. Diğer stiller aşağıda seçilen ölçümü anlık olarak gösterir.",
       "logo": "Uygulama simgesi",
       "load": "Eğilim",
       "share": "Pay",
@@ -53,6 +53,11 @@
       "keep": "Çalışmaya devam et",
       "quit": "Yine de çık",
       "dontAsk": "Bir daha sorma"
+    },
+    "metric": {
+      "title": "Gösterilen ölçüm",
+      "desc": "Eğilim, Pay ve Sayı, seçilen ölçümün eşiklerine göre renk değiştirir.",
+      "runner": "Değer yükseldikçe koşucu hızlanır. Bellek kullanımı %70’e ulaştığında kehribar rengine, %90’a ulaştığında kırmızıya döner."
     }
   },
   "metrics": {
@@ -332,6 +337,7 @@
       "two": "İki satır",
       "one": "Tek satır"
     },
+    "compactLayout": "Kompakt düzen",
     "color": {
       "title": "Değer rengi",
       "desc": "Normal durumdaki değer rengi; eşikler aşıldığında renklendirilir.",
@@ -515,7 +521,7 @@
   },
   "thresholds": {
     "title": "Yüksek ve kritik",
-    "desc": "Masaüstü ve görev çubuğu izleyicileri için ortaktır; sistem tepsisi simgesi, Koşucu dışında, CPU kullanımı satırını izler. Değerler “Yüksek”te kehribar, “Kritik”te kırmızı olur; “Bekleme”, renk değişmeden önce eşiğin ne kadar süre aşılması gerektiğini belirler.",
+    "desc": "Bu eşikler masaüstü ve görev çubuğu izleyicileri ile Koşucu dışındaki sistem tepsisi simgeleri için ortaktır. Değerler “Yüksek”te kehribar rengine, “Kritik”te kırmızıya döner. “Bekleme” renk değişmeden önce eşiğin ne kadar süre aşılması gerektiğini belirler.",
     "reading": "Değer",
     "now": "Şimdi",
     "high": "Yüksek",
@@ -560,7 +566,8 @@
     "look": {
       "size": "Boyut",
       "colors": "Renk ve opaklık",
-      "text": "Metin"
+      "text": "Metin",
+      "layout": "Düzen"
     },
     "place": {
       "end": "Taraf",

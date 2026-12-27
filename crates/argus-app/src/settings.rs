@@ -101,7 +101,7 @@ impl From<Theme> for String {
     }
 }
 
-/// What the tray icon shows: the app's icon, or the CPU load live as the
+/// What the tray icon shows: the app's icon, or a live percentage as the
 /// recent samples (`Load`), as the share of a hundred dots, as a figure, or
 /// as a runner whose pace follows the load. Stored as its name; one this
 /// version does not know reads as the default.
@@ -139,6 +139,41 @@ impl From<TrayIcon> for String {
             TrayIcon::Runner => "runner",
         }
         .into()
+    }
+}
+
+/// Percentage readings supported by every live tray style. Older settings
+/// and unknown choices keep the original CPU reading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TrayMetric {
+    Memory,
+    Gpu,
+    GpuMemory,
+    DiskActive,
+    #[default]
+    #[serde(other)]
+    Cpu,
+}
+
+impl TrayMetric {
+    pub const ALL: [Self; 5] = [
+        Self::Cpu,
+        Self::Memory,
+        Self::Gpu,
+        Self::GpuMemory,
+        Self::DiskActive,
+    ];
+
+    /// Shares the corresponding monitor's label and thresholds.
+    pub fn metric(self) -> Metric {
+        match self {
+            Self::Cpu => Metric::Cpu,
+            Self::Memory => Metric::Memory,
+            Self::Gpu => Metric::Gpu,
+            Self::GpuMemory => Metric::GpuMemory,
+            Self::DiskActive => Metric::DiskActive,
+        }
     }
 }
 
@@ -181,6 +216,7 @@ pub struct TrayPatch {
     /// Whether the icon shows (`Settings::tray_visible`).
     pub visible: Option<bool>,
     pub icon: Option<TrayIcon>,
+    pub metric: Option<TrayMetric>,
     pub card: Option<bool>,
     pub menu: Option<TrayMenu>,
 }
@@ -245,6 +281,8 @@ pub struct Settings {
     pub tray_visible: bool,
     /// What the tray icon shows.
     pub tray_icon: TrayIcon,
+    /// The selected reading is kept even while the app icon is shown.
+    pub tray_metric: TrayMetric,
     /// Hovering the tray icon shows a card of live readings; off, the
     /// system tooltip shows them.
     pub tray_card: bool,
@@ -322,6 +360,7 @@ impl Default for Settings {
             close_to_tray: true,
             tray_visible: true,
             tray_icon: TrayIcon::default(),
+            tray_metric: TrayMetric::default(),
             tray_card: true,
             tray_menu: TrayMenu::default(),
             minimized_interval: DEFAULT_BACKGROUND_INTERVAL,
@@ -651,6 +690,7 @@ mod tests {
         let settings: Settings = serde_json::from_str(r#"{"closeToTray": false}"#).unwrap();
         assert!(settings.tray_visible);
         assert_eq!(settings.tray_icon, TrayIcon::Logo);
+        assert_eq!(settings.tray_metric, TrayMetric::Cpu);
         assert!(settings.tray_card);
         assert_eq!(settings.tray_menu, TrayMenu::Panel);
         let hidden = Settings {
@@ -662,12 +702,27 @@ mod tests {
         assert!(!read.tray_visible);
         // Names from a newer version keep the other settings.
         let settings: Settings = serde_json::from_str(
-            r#"{"trayIcon": "sparkline", "trayMenu": "wheel", "closeToTray": false}"#,
+            r#"{"trayIcon":"sparkline","trayMetric":"power","trayMenu":"wheel","closeToTray":false}"#,
         )
         .unwrap();
         assert_eq!(settings.tray_icon, TrayIcon::Logo);
+        assert_eq!(settings.tray_metric, TrayMetric::Cpu);
         assert_eq!(settings.tray_menu, TrayMenu::Panel);
         assert!(!settings.close_to_tray);
+        for metric in TrayMetric::ALL {
+            let settings = Settings {
+                tray_metric: metric,
+                ..Default::default()
+            };
+            let written = serde_json::to_value(&settings).unwrap();
+            assert_eq!(written["trayMetric"], metric.metric().name());
+            assert_eq!(
+                serde_json::from_value::<Settings>(written)
+                    .unwrap()
+                    .tray_metric,
+                metric
+            );
+        }
         for icon in [
             TrayIcon::Logo,
             TrayIcon::Load,
@@ -690,6 +745,33 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn taskbar_compact_layout_is_independent_of_format_and_text_size() {
+        let mut settings: Settings =
+            serde_json::from_str(r#"{"taskbarMonitor":{"size":"large","format":{"brief":true}}}"#)
+                .unwrap();
+        let monitor = &mut settings.taskbar_monitor;
+        assert!(!monitor.compact_layout);
+        let format = monitor.format;
+        let mut patch = TaskbarMonitorPatch::default();
+        patch.merge(TaskbarMonitorPatch {
+            compact_layout: Some(true),
+            ..Default::default()
+        });
+        patch.merge(TaskbarMonitorPatch {
+            rows: Some(1),
+            ..Default::default()
+        });
+        patch.apply(monitor);
+        assert!(monitor.compact_layout);
+        assert_eq!(monitor.size, TaskbarSize::Large);
+        assert_eq!(monitor.format, format);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["taskbarMonitor"]["compactLayout"], true);
+        let restored: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.taskbar_monitor, settings.taskbar_monitor);
     }
 
     #[test]
@@ -1000,6 +1082,7 @@ mod tests {
                 style: TaskbarStyle::Curves,
                 size: TaskbarSize::Large,
                 rows: 1,
+                compact_layout: true,
                 label_color_mode: ColorMode::Custom,
                 label_color: "#111111".into(),
                 value_color_mode: ColorMode::Custom,

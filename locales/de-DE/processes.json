@@ -382,6 +382,14 @@
     "cores": {
       "label": "CPU-Kerne",
       "title": "Kerne, die der Prozess verwenden darf, begrenzt durch CPU-Sets oder CPU-Zugehörigkeit; ohne Begrenzung alle Kerne."
+    },
+    "disk": {
+      "label": "Datenträger",
+      "title": "Pro Sekunde insgesamt vom Datenträger gelesene und darauf geschriebene Bytes, ohne Netzwerk- und sonstige Geräte-I/O"
+    },
+    "userName": {
+      "label": "Benutzername",
+      "title": "Windows-Konto, unter dem der Prozess ausgeführt wird."
     }
   },
   "noMatch": "Keine Prozesse stimmen mit „{query}“ überein.",
@@ -478,7 +486,8 @@
     "open": "{device} unter Leistung anzeigen",
     "diskActive": "Aktiv {value} %",
     "netTitle": "R: empfangen, S: gesendet",
-    "netRates": "R: {received} S: {sent}"
+    "netRates": "R: {received} S: {sent}",
+    "resize": "Höhe der Prozessübersicht ändern"
   },
   "memoryScope": {
     "vital": "Der belegte physische Speicher entspricht dem Gesamtspeicher abzüglich des verfügbaren Speichers. Er umfasst verwendeten und geänderten Speicher.",

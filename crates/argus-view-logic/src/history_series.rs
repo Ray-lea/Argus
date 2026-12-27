@@ -883,16 +883,9 @@ pub fn ticks(from: i64, to: i64, step: i64) -> Vec<i64> {
 pub fn live_process_value(process: &argus_core::ProcessRow, key: &str) -> Option<f64> {
     use crate::columns::ProcessColumn as Column;
     let column = match key {
-        "disk" => {
-            let read = Column::DiskRead.process_metric(process);
-            let write = Column::DiskWrite.process_metric(process);
-            return match (read, write) {
-                (None, None) => None,
-                (read, write) => Some(read.unwrap_or(0.) + write.unwrap_or(0.)),
-            };
-        }
         "cpu" => Column::Cpu,
         "mem" => Column::Mem,
+        "disk" => Column::Disk,
         "diskRead" => Column::DiskRead,
         "diskWrite" => Column::DiskWrite,
         "io" => Column::Io,

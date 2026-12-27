@@ -1,28 +1,41 @@
 //! The figures above the process columns' labels.
 use super::*;
 
+#[derive(Clone, Default, PartialEq)]
+pub(super) struct Total {
+    pub text: String,
+    pub missing: bool,
+}
+
 impl Desktop {
     pub(super) fn process_column_totals(
         &self,
         preferences: &columns::Preferences,
-    ) -> HashMap<String, String> {
+    ) -> HashMap<String, Total> {
         if self.nav.page != Page::Processes {
             return HashMap::new();
         }
         preferences
             .selected
             .iter()
-            .map(|key| (key.clone(), self.column_total(key)))
+            .map(|key| {
+                let value = self.column_total(key);
+                let total = Total {
+                    missing: value.is_none(),
+                    text: value.unwrap_or_else(|| label("format.missing")),
+                };
+                (key.clone(), total)
+            })
             .collect()
     }
-    /// The figure above a process column label.
-    pub(in crate::frontend) fn column_total(&self, key: &str) -> String {
+    /// A column without a total stays blank. None means its reading is missing.
+    fn column_total(&self, key: &str) -> Option<String> {
         let Some(snapshot) = self.snapshot.as_ref() else {
-            return String::new();
+            return Some(String::new());
         };
         let sys = &snapshot.system;
         let processes = &snapshot.processes;
-        match key {
+        Some(match key {
             "name" => {
                 let total = tr!("processes.total", count = sys.process_count as usize);
                 // With system processes hidden, how many of them the list leaves out.
@@ -58,24 +71,20 @@ impl Desktop {
                 }
             }
             "io" => theme::bytes((sys.io_read + sys.io_write + sys.io_other) as f64, true),
-            "diskRead" => processes
-                .iter()
-                .filter_map(|p| p.disk_read.map(|v| v as f64))
-                .reduce(|a, b| a + b)
-                .map(charts::byte_rate)
-                .unwrap_or_else(|| label("format.missing")),
-            "diskWrite" => processes
-                .iter()
-                .filter_map(|p| p.disk_write.map(|v| v as f64))
-                .reduce(|a, b| a + b)
-                .map(charts::byte_rate)
-                .unwrap_or_else(|| label("format.missing")),
+            "disk" | "diskRead" | "diskWrite" => {
+                let col = columns::ProcessColumn::from_key(key)?;
+                let total = processes
+                    .iter()
+                    .filter_map(|p| col.process_metric(p))
+                    .reduce(|a, b| a + b)?;
+                charts::byte_rate(total)
+            }
             "net" => self.network_total(processes, |p| p.net_sent + p.net_received),
             "netReceived" => self.network_total(processes, |p| p.net_received),
             "netSent" => self.network_total(processes, |p| p.net_sent),
             // Unknown from a privileged service that does not tell it apart.
             "netLoopback" if processes.iter().all(|p| p.net_loopback_sent.is_none()) => {
-                label("format.missing")
+                return None;
             }
             "netLoopback" => self.network_total(processes, |p| {
                 p.net_loopback_sent.unwrap_or(0) + p.net_loopback_received.unwrap_or(0)
@@ -83,7 +92,7 @@ impl Desktop {
             "threads" => theme::count(f64::from(sys.thread_count)),
             "handles" => theme::count(f64::from(sys.handle_count)),
             _ => String::new(),
-        }
+        })
     }
 
     /// The traffic of every process in the network unit the user picked.
