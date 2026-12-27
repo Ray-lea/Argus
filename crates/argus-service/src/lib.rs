@@ -12,6 +12,7 @@ mod handles;
 mod holders;
 pub mod inspector;
 mod install;
+pub mod instance;
 mod layout;
 mod network;
 mod operations;

@@ -172,6 +172,10 @@ fn split_elevated(token: HANDLE) -> Result<bool> {
     if elevation_type(token)? != TokenElevationTypeFull {
         return Ok(false);
     }
+    elevated(token)
+}
+
+fn elevated(token: HANDLE) -> Result<bool> {
     let mut elevation = TOKEN_ELEVATION::default();
     let mut size = 0;
     unsafe {
@@ -184,6 +188,37 @@ fn split_elevated(token: HANDLE) -> Result<bool> {
         )
     }?;
     Ok(elevation.TokenIsElevated != 0)
+}
+
+/// Keep the process alive as an identity reference while sending to its
+/// window. The ordinary startup path handles any pending privilege change.
+pub(super) fn resident(
+    pid: u32,
+    owner: &str,
+    admin_enabled: impl FnOnce() -> bool,
+) -> Option<Handle> {
+    let process = Handle(
+        unsafe {
+            OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+                false,
+                pid,
+            )
+        }
+        .ok()?,
+    );
+    let token = process_token(process.0, TOKEN_QUERY).ok()?;
+    let mut session = 0;
+    let mut current = 0;
+    if unsafe { ProcessIdToSessionId(pid, &mut session) } == 0
+        || unsafe { ProcessIdToSessionId(std::process::id(), &mut current) } == 0
+        || session != current
+        || token_user(token.0).ok()? != owner
+        || (!elevated(token.0).ok()? && admin_enabled())
+    {
+        return None;
+    }
+    Some(process)
 }
 
 fn process_token(process: HANDLE, access: TOKEN_ACCESS_MASK) -> Result<Handle> {
