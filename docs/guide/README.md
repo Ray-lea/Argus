@@ -240,7 +240,7 @@ Alt+E 使用与右键菜单相同的确认和权限处理，选中应用组时�
 
 | 社区 | 群号或链接 | 用途 |
 | --- | --- | --- |
-| QQ 群 | `453803497` | 交流使用心得与反馈问题 |
+| QQ 群 | [1102367945](https://qm.qq.com/q/vDZcqepGZU) | 交流使用心得与反馈问题 |
 | 官方 Discord 服务器 | [discord.gg/DUJzvrTNDq](https://discord.gg/DUJzvrTNDq) | 单击**加入服务器**打开邀请页，在 Discord 中确认加入 |
 | Telegram 频道 | [t.me/argustask](https://t.me/argustask) | 获取版本更新与项目动态 |
 

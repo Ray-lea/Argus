@@ -171,7 +171,7 @@ Os guias detalhados estão disponíveis em inglês. A [documentação on-line](h
 
 ## 💬 Comunidade
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Servidor oficial do Discord](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![Grupo do QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Canal do Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Servidor oficial do Discord](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![Grupo do QQ 1102367945](https://img.shields.io/badge/QQ-1102367945-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/vDZcqepGZU) [![Canal do Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
 Perguntas sobre o uso podem ser feitas no [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). O [servidor oficial do Discord](https://discord.gg/DUJzvrTNDq) e o grupo do QQ (em chinês) permitem relatar problemas, sugerir recursos e trocar experiências com outros usuários. O canal do Telegram publica avisos de novas versões e novidades do projeto. Os três também podem ser abertos pelo Argus em **Sobre** (**Entrar no servidor**, **Entrar no grupo do QQ** e **Entrar no canal**).
 

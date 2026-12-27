@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from "react";
 import { Icon, Logo, ProcessIcon, type UiIcon } from "./icons";
+import qq from "../../../content/qq.json";
 import SectionPage from "./SectionPage";
 import Hundred from "./Hundred";
 // Dialogs the window opens over any page, loaded with these pages.
@@ -2168,7 +2169,7 @@ export function About({
         <div className="a-community">
           {(
             [
-              ["chat", "QQ 群", "453803497", "453803497", "复制群号", "群号", "加入 QQ 群", "https://qm.qq.com/q/97YqJAQRNK"],
+              ["chat", "QQ 群", qq.group, qq.group, "复制群号", "群号", "加入 QQ 群", qq.url],
               ["discussion", "官方 Discord 服务器", "discord.gg/DUJzvrTNDq", "https://discord.gg/DUJzvrTNDq", "复制链接", "Discord 邀请链接", "加入服务器", "https://discord.gg/DUJzvrTNDq"],
               ["channel", "Telegram 频道", "t.me/argustask", "https://t.me/argustask", "复制链接", "频道链接", "加入频道", "https://t.me/argustask"],
             ] as [UiIcon, string, string, string, string, string, string, string][]

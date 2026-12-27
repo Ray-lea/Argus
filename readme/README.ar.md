@@ -173,7 +173,7 @@
 
 ## 💬 المجتمع
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![خادم Discord الرسمي](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![مجموعة QQ ‏453803497](https://img.shields.io/badge/QQ%20group-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![قناة Telegram ‏@argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![خادم Discord الرسمي](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![مجموعة QQ ‏1102367945](https://img.shields.io/badge/QQ%20group-1102367945-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/vDZcqepGZU) [![قناة Telegram ‏@argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
 يمكنك طرح أسئلة الاستخدام في [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). كما يمكنك الانضمام إلى [خادم Discord الرسمي](https://discord.gg/DUJzvrTNDq) أو مجموعة QQ الناطقة بالصينية للإبلاغ عن المشكلات واقتراح الميزات وتبادل الخبرات مع المستخدمين الآخرين، ومتابعة قناة Telegram لأخبار الإصدارات والمشروع. ويمكن الوصول إلى الروابط الثلاثة أيضًا من داخل Argus عبر صفحة **حول** (**الانضمام إلى الخادم**، و**الانضمام إلى مجموعة QQ**، و**الانضمام إلى القناة**).
 
