@@ -145,7 +145,7 @@ node scripts/live-tests.mjs [组名…]   # --list 列出各组
 - 核对标签、版本号、`changelog/zh-CN.md`、其他语言已译完的条目与更新公钥，并确认标签在 `main` 上。
 - 运行 `check.yml` 的检查。
 - 同时调用 `signing.yml`，在 x64 与 ARM64 原生运行器上构建并完成 [Windows 代码签名](signing.md)，核对安装后的各个副本。
-- 检查与代码签名都完成后，在新的运行器上复验安装包与免安装程序的 Authenticode 签名，再为安装包生成应用内更新签名，核对签名与版本号。配置了[后量子公钥](#后量子签名)时，同时生成并校验 ML-DSA 签名。
+- 检查与代码签名都完成后，在新的运行器上复验安装包与免安装程序的 Authenticode 签名。随后为安装包生成 Minisign 和 [ML-DSA-65 签名](#后量子签名)，核对两种签名和版本号。
 - 在各架构的原生系统上静默安装，核对卸载项，以及安装文件、运行副本与免安装下载的更新类型，再静默卸载。
 - 为更新对话框显示的更新内容签名并校验。
 - 生成双架构的更新清单。
@@ -572,7 +572,7 @@ GitHub Release 包含以下文件：
 
 以下密钥用于应用内更新的验证，与 Windows 代码签名证书分开管理。Windows Authenticode 代码签名的配置与验证流程见 [Windows 代码签名](signing.md)。
 
-应用内更新只安装用这把密钥签名的安装包。签名同时覆盖版本号（可信注释中的 `version:` 字段，安装前再次校验）。这与代码签名无关，消除不了 SmartScreen 提示。
+应用内更新要求安装包同时通过 Minisign 和[后量子签名](#后量子签名)校验。两种签名都绑定版本号，Minisign 将版本号写在可信注释的 `version:` 字段中。客户端在安装前再次校验。应用内更新签名不影响 Windows 的 SmartScreen 提示。
 
 仓库继续使用现有的发布密钥、公钥与 Actions Secrets，迁移不生成新密钥。发布工作流将已有 Secrets 映射为 `ARGUS_SIGNING_PRIVATE_KEY` 与 `ARGUS_SIGNING_PRIVATE_KEY_PASSWORD`，仅在签名工具进程内读取。签名工具接收既有的 Base64 私钥文本，环境变量须保存密钥的 Base64 内容。
 
@@ -587,7 +587,7 @@ GitHub Release 包含以下文件：
 更新对话框显示的更新内容同样签名，发布工作流依次执行：
 
 1. `node scripts/release.mjs release-notes <版本> <目录>` 在目录中写出更新内容的 JSON（不带私钥的步骤）。
-2. 签名步骤运行 `argus-update-signer <版本> <文件…>`，与安装包一起用同一私钥为目录中的每个文件签名，并把版本号写进可信注释。
+2. 签名步骤运行 `argus-update-signer <版本> <文件…>`，使用与安装包相同的两把签名密钥，分别为目录中的每个文件生成两种签名。
 3. `check-signature` 逐个校验签名（不带私钥的步骤）。
 4. `node scripts/release.mjs notes-envelopes <版本> <目录> <输出目录>` 把各语言的文件连同签名写成发布用的 `release-notes.<语言>.json`。
 
@@ -614,7 +614,7 @@ GitHub Release 包含以下文件：
 
 ### 后量子签名
 
-安装包与更新内容在 Minisign（Ed25519）签名之外，可另附 ML-DSA-65（FIPS 204）签名。两种签名都要求通过后，单独攻破其中一种算法不足以伪造更新，例如量子计算机攻破 Ed25519，或 ML-DSA 的实现有缺陷。ML-DSA 签名不替换 Minisign 签名，已安装的客户端继续只认现有的公钥。
+安装包与更新内容分别使用 Minisign（Ed25519）和 ML-DSA-65（FIPS 204）签名。客户端要求两种签名都有效，即使其中一种算法或实现失效，另一种仍能阻止伪造更新。安装包缺签或验签失败时，客户端拒绝安装。更新内容单独验签，校验失败时隐藏相应内容，安装包仍按自身的签名校验。
 
 ML-DSA 签名的对象是一段声明：文件的种类（某一架构的安装包或更新内容）、版本号与文件的 SHA-512，上下文字符串为 `argus-update-v1`。同一签名因此不能用于其他版本、其他架构或其他种类的文件。`check-signature` 用 Node 内置的 OpenSSL 再校验一次，作为客户端所用 RustCrypto 实现之外的独立实现。
 
@@ -623,22 +623,22 @@ ML-DSA 签名的对象是一段声明：文件的种类（某一架构的安装�
 | 配置 | 内容 |
 | --- | --- |
 | `resources/app.json` 的 `updater.pqPubkeys` | 客户端信任的 ML-DSA 公钥列表：主密钥与离线保存的备用密钥 |
-| `resources/app.json` 的 `updater.pqRequired` | 为 `true` 时，客户端拒绝缺少 ML-DSA 签名或签名未通过的更新 |
+| `resources/app.json` 的 `updater.pqRequired` | 当前为 `true`，客户端和官网镜像构建都要求 ML-DSA 签名通过校验 |
 | Actions Secret `ARGUS_PQ_SIGNING_KEY` | 主密钥的私钥文本；签名工具据此为每个文件另写 `<文件>.pqsig` |
 
-`pqPubkeys` 为空时，发布流程与客户端的行为与之前相同。列有公钥后，发布文件缺少 `.pqsig` 时，`check-signature` 与 `manifest` 拒绝继续。
+`pqRequired` 为 `true` 时，`pqPubkeys` 必须包含有效的公钥。发布文件缺少 `.pqsig` 时，`check-signature` 与 `manifest` 拒绝继续。
 
 #### 分阶段启用
 
-启用分两个版本进行，期间不中断已安装客户端的更新：
+验签规则由当前运行的客户端决定。旧版按自身规则接收首个强制双签名版本，安装完成后，后续更新必须通过两种签名校验。
 
 | 阶段 | `resources/app.json` | 客户端 | 发布工作流 |
 | --- | --- | --- | --- |
-| 启用前 | 没有 `pqPubkeys` | 只校验 Minisign 签名 | 不生成 ML-DSA 签名 |
-| 版本 N | 列出两把公钥，`pqRequired` 为 `false` | 校验 ML-DSA 签名，结果只写入诊断日志 | 生成 ML-DSA 签名，由新构建严格核对 |
-| 版本 N+1 起 | `pqRequired` 改为 `true` | 缺少 ML-DSA 签名或签名未通过时拒绝更新 | 另由已发布的版本 N 严格核对 |
+| 0.7.0 及更早版本 | 没有 `pqPubkeys` | 只校验 Minisign 签名 | 不生成 ML-DSA 签名 |
+| 0.8.0 至 0.9.2 | 列出两把公钥，`pqRequired` 为 `false` | 校验 ML-DSA 签名，结果只写入诊断日志 | 生成两种签名，由新构建和支持双签名的已发布版本严格核对 |
+| 0.9.2 之后的版本 | 保留两把公钥，`pqRequired` 为 `true` | 两种签名必须同时通过 | 新构建和通道中的已发布版本均严格核对两种签名 |
 
-维护者按以下步骤启用：
+首次配置后量子签名时，维护者分阶段分发公钥并启用校验。
 
 1. 在离线的设备上生成主密钥与备用密钥。命令打印密钥标识与公钥，已有同名文件时不覆盖：
 
@@ -653,8 +653,8 @@ ML-DSA 签名的对象是一段声明：文件的种类（某一架构的安装�
    gh secret set ARGUS_PQ_SIGNING_KEY < <主密钥文件>
    ```
 
-3. 把两把公钥依次写入 `updater.pqPubkeys`，随版本 N 发布。
-4. 在版本 N+1 中把 `updater.pqRequired` 设为 `true`。
+3. 把两把公钥依次写入 `updater.pqPubkeys`，将 `updater.pqRequired` 设为 `false`，随客户端发布。
+4. 确认稳定版与测试版通道的安装包和更新内容都通过双签名校验后，在后续版本中把 `updater.pqRequired` 设为 `true`。
 
 #### 密钥的保管与更换
 
@@ -675,7 +675,7 @@ ML-DSA 的实现 `ml-dsa` 尚未经过审计，固定在确切的版本号上。
 
 `SHA256SUMS.txt` 与 EXE 来自同一个 Release，能替换 EXE 的人也能替换它。因此运行已发布的 EXE 之前，脚本还要求以下各项全部成立，否则该版本记为失败，不运行它：
 
-- 同一版本的安装包按 `resources/app.json` 中的公钥通过 `release.mjs check-signature`，签名取自通道清单，绑定版本号。
+- 同一版本的安装包按 `resources/app.json` 中的公钥通过 `release.mjs check-signature`。两种签名取自通道清单，均须绑定版本号。
 - 用 7-Zip 从安装包中取出的 `$PLUGINSDIR\argus-installer.exe` 与 EXE 逐字节相同。
 - EXE 的 PE 机器类型与架构相符。
 
@@ -712,7 +712,7 @@ node scripts/publish-beta.mjs manifest-v2.json beta-v2.json
 
 0.8.0 的更新对话框从 `argus.releaseNotes` 和 `argus.signature` 读取更新内容原文及其签名，见[更新内容的签名](#更新内容的签名)。`-v2` 清单（`manifest --split-notes <目录>`）用 `notes` 取代 `argus`，按优先顺序列出发布了 `release-notes.<语言>.json` 的语言标签。
 
-`resources/app.json` 列有后量子公钥时，`platforms` 的每一项与 `argus` 另有 `pqSignature`，即对应文件的 ML-DSA 签名，见[后量子签名](#后量子签名)。这个字段的值为非字符串时，客户端按缺少后量子签名处理，保留同一项的其他内容。
+`platforms` 的每一项、旧版清单的 `argus` 和每份分语言更新内容都包含 `signature` 与 `pqSignature`。两者分别是 Minisign 和 [ML-DSA-65 签名](#后量子签名)。客户端将非字符串的 `pqSignature` 视为缺签，拒绝对应的安装包或隐藏对应的更新内容。
 
 ## 发布后发现严重问题时
 
