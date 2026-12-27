@@ -27,6 +27,7 @@ import {
 } from "../../website/scripts/edge.mjs";
 import { clientKey, dailyReads, reserveReads } from "../../website/workers/limits.mjs";
 import { DatabaseSync } from "node:sqlite";
+import { bucketAccess } from "../../website/scripts/r2-s3.mjs";
 import { readFileSync } from "node:fs";
 import { filenames } from "../../website/scripts/release.mjs";
 
@@ -118,6 +119,18 @@ test("publisher verifies every byte before remote writes and requires real bindi
   };
   await publishEdge(config, "test.json", true, run, dir);
   assert.deepEqual(calls.splice(0), [["deploy", "--config", "test.json", "--dry-run"]]);
+  const staged = [];
+  await publishEdge(config, "test.json", false, run, dir, {
+    put: (f, path) => staged.push([f.name ?? f.path, path]),
+  });
+  assert.deepEqual(
+    calls.splice(0).map((a) => a[0]),
+    ["d1", "deploy"],
+  );
+  assert.deepEqual(
+    staged,
+    first.files.map((f) => [f.path, join(dir, f.path)]),
+  );
   await publishEdge(config, "test.json", false, run, dir);
   assert.deepEqual(
     calls.map((a) => a[0]),
@@ -155,6 +168,41 @@ test("publisher verifies every byte before remote writes and requires real bindi
   const api = await settings("api", {}, true);
   assert.deepEqual(api.triggers.crons, ["*/5 * * * *"]);
   assert.equal(api.workers_dev, false);
+});
+
+test("bucket token stays out of command lines and storage checks reject incomplete S3 inventories", async () => {
+  const id = "1".repeat(32),
+    account = "a".repeat(32),
+    token = "fixture-only",
+    bucket = "argustask-releases";
+  const request = async (url) =>
+    url.includes("/accounts/") ? Response.json({ result: { status: "active", id } }) : Response.error();
+  const calls = [];
+  const listing = { KeyCount: 1, Contents: [{ Key: "existing", Size: 123 }], IsTruncated: false };
+  const spawn = (bin, args, options) => {
+    assert.equal(bin, "aws");
+    assert(!args.join(" ").includes(token));
+    assert.equal(options.env.AWS_ACCESS_KEY_ID, id);
+    assert.equal(options.env.AWS_SECRET_ACCESS_KEY, createHash("sha256").update(token).digest("hex"));
+    assert(!("CLOUDFLARE_API_TOKEN" in options.env));
+    assert(args.includes("https://" + account + ".r2.cloudflarestorage.com") && args.includes(bucket));
+    calls.push(args[1]);
+    return { status: 0, stdout: JSON.stringify(args[1] === "list-objects-v2" ? listing : { ETag: "ok" }) };
+  };
+  const access = await bucketAccess(account, token, bucket, { request, spawn });
+  assert.equal(storageBudget(first, access.inventory), 123 + first.files.reduce((a, f) => a + f.size, 0));
+  access.put(first.files[0], "example.exe");
+  assert.deepEqual(calls, ["list-objects-v2", "put-object"]);
+  listing.IsTruncated = true;
+  await assert.rejects(bucketAccess(account, token, bucket, { request, spawn }), /Incomplete/);
+  await assert.rejects(
+    bucketAccess(account, token, bucket, { request, spawn: () => ({ status: 1, stderr: "AccessDenied" }) }),
+    /AccessDenied/,
+  );
+  await assert.rejects(
+    bucketAccess(account, token, bucket, { request: async () => new Response(null, { status: 403 }), spawn }),
+    /verify/,
+  );
 });
 
 function fixture() {

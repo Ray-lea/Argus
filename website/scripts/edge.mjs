@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { workDir, websiteRoot, put } from "./paths.mjs";
 import { channelDownloads, verifyOnlineDownloads } from "./verify-downloads.mjs";
+import { bucketAccess } from "./r2-s3.mjs";
 import { dl, keyOf, latestPath, nextCatalog, site } from "../workers/catalog.mjs";
 import { catalogFromWeb, checked, probePackage, readBounded } from "../workers/probe.mjs";
 
@@ -112,9 +113,17 @@ async function checkBucket(config) {
       signal: AbortSignal.timeout(30000),
     },
   );
-  assert(response.ok, "Cannot check R2 storage: HTTP " + response.status);
-  const bytes = storageBudget(config.vars.CATALOG, await response.json());
+  let s3;
+  if (response.status === 403) {
+    await response.body?.cancel();
+    console.log("R2 REST inventory returned 403. Checking the scoped bucket through S3.");
+    s3 = await bucketAccess(account, token, bucket);
+  } else {
+    assert(response.ok, "Cannot check R2 storage: HTTP " + response.status);
+  }
+  const bytes = storageBudget(config.vars.CATALOG, s3 ? s3.inventory : await response.json());
   console.log("Projected R2 bytes", bytes);
+  return s3;
 }
 
 async function deployed() {
@@ -124,7 +133,7 @@ async function deployed() {
   return JSON.parse(await readBounded(res, 65536));
 }
 
-export async function publishEdge(config, path, dry, run, cache = join(workDir, "cache")) {
+export async function publishEdge(config, path, dry, run, cache = join(workDir, "cache"), s3) {
   const catalog = config.vars.CATALOG;
   if (catalog) {
     await verifyInputs(catalog, cache);
@@ -140,7 +149,11 @@ export async function publishEdge(config, path, dry, run, cache = join(workDir, 
         "website/cloudflare/counts.sql",
         "--yes",
       ]);
-      for (const file of catalog.files.filter((f) => !f.until))
+      for (const file of catalog.files.filter((f) => !f.until)) {
+        if (s3) {
+          await s3.put(file, join(cache, file.path));
+          continue;
+        }
         await run([
           "r2",
           "object",
@@ -150,6 +163,7 @@ export async function publishEdge(config, path, dry, run, cache = join(workDir, 
           "--file",
           "target/official-web/cache" + file.path,
         ]);
+      }
     }
   }
   await run(["deploy", "--config", path, ...(dry ? ["--dry-run"] : [])]);
@@ -183,10 +197,10 @@ export async function deployEdge(service, dry, run) {
   const data =
     service === "downloads" ? catalog : { ...input.repository, version: release.version, beta: release.beta };
   const config = await settings(service, data, dry);
-  if (!dry && service === "downloads") await checkBucket(config);
+  const s3 = !dry && service === "downloads" ? await checkBucket(config) : undefined;
   const path = configDir + "/" + service + ".json";
   await put(join(workDir, "edge"), service + ".json", JSON.stringify(config, null, 2));
-  await publishEdge(config, path, dry, run);
+  await publishEdge(config, path, dry, run, join(workDir, "cache"), s3);
 }
 
 export async function verifyEdge(release, request = fetch) {
